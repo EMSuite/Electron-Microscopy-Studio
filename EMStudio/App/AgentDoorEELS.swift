@@ -192,6 +192,10 @@ extension MacTEMAgentDoor {
             "file_name": session.fileName,
             "one_spectrum": session.isSingleSpectrum,
             "map_size": ["width": source.image.nx, "height": source.image.ny],
+            // The spectrum image's own scan pixel, as Info's "Scan pixel" row (the survey image in Open Items has its own, suite#198).
+            "scan_pixel": AgentJSON.orNull(source.scanPixelSize.map { size -> [String: Any] in
+                ["per_pixel": AgentJSON.number(size), "unit": AgentJSON.orNull(source.scanPixelUnit)]
+            }),
             "low_loss": session.hasLowLoss, "core_loss": session.workingCoreLoss != nil,
             "beam_energy_kev": AgentJSON.number(session.beamEnergyKeV),
             "beam_energy_typed": session.typedBeamEnergyKeV != nil,
