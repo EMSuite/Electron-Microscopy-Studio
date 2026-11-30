@@ -158,6 +158,12 @@ the rasters its Texture tab draws (`Sources/TEMSEM/Texture/TextureRaster.swift`)
 | --- | --- | --- | --- | --- |
 | `TextureRaster.stereographic`, `.section` | none (drawing) | `testRastersDrawTheBinsTheyFallIn` | each pixel the value of its bin | values, not colours: the Maps room colours them with the shared colormap (D-SEM-68) |
 
+Known limit, as orix (#1185): a pole figure can show radial streaks from its centre where few poles lie near it. orix 0.15.0
+smooths the 1° histogram with `scipy.ndimage.gaussian_filter` in bin-index space on its azimuth by polar-angle grid; near the
+pole an azimuthal bin is a thin wedge, so the smoothing covers almost no area there and single poles stay as wedges. orix draws
+the same streaks on the same map (`DemoData/sdss_ferrite_austenite.ang`, ferrite: maxima {100} 19.25, {110} 11.21, {111}
+12.15 MRD in both).
+
 ## Slip analysis and GND density
 
 DefDAP 1.3.1's slip systems, Schmid factors, slip traces, the Nye tensor and GND density moved to DiffractoKit 0.27.0 with
