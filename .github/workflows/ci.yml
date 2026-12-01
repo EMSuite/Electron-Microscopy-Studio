@@ -308,7 +308,7 @@ jobs:
           xcodebuild -version
       - name: Restore the SwiftPM repository cache
         if: needs.changes.outputs.light != 'true'
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ~/Library/Caches/org.swift.swiftpm
           key: swiftpm-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
@@ -350,7 +350,7 @@ jobs:
       - name: Restore the SEM reference data (nightly and by hand)
         # sem-parity.yml's cache of what fetch-data.sh downloads; the next step fetches whatever it lacks.
         if: needs.changes.outputs.light != 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: References/sem-data
           key: sem-data-${{ hashFiles('tools/parity/sem/data-manifest.txt') }}
@@ -433,7 +433,7 @@ jobs:
           xcodebuild -version
           swift --version
       - name: Restore the SwiftPM repository cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ~/Library/Caches/org.swift.swiftpm
           key: swiftpm-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
@@ -451,7 +451,7 @@ jobs:
           python-version: '3.14'
       - name: Restore the reference venv
         # tools/lib/python.sh uses it only while it is exactly tools/lib/references-lock.txt, and builds it afresh otherwise.
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: References/python-venv
           key: python-venv-${{ runner.os }}-${{ steps.python.outputs.python-version }}-${{ hashFiles('tools/lib/references-lock.txt') }}
@@ -483,7 +483,7 @@ jobs:
           xcode-select -p
           xcodebuild -version
       - name: Restore the SwiftPM repository cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ~/Library/Caches/org.swift.swiftpm
           key: swiftpm-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
@@ -517,7 +517,7 @@ jobs:
           xcode-select -p
           xcodebuild -version
       - name: Restore the SwiftPM repository cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ~/Library/Caches/org.swift.swiftpm
           key: swiftpm-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
