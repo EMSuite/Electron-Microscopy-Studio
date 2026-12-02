@@ -810,17 +810,18 @@ nonisolated enum MapsFigure {
         case .ipf(let direction):
             for key in keys {
                 text("\(key.name) · IPF-\(direction.rawValue.uppercased())", at: CGPoint(x: x, y: y), size: 12, ctx: ctx)
-                y += 18
+                y += 18 + figureKeyLabelBand
                 let w = CGFloat(legendW - 20), h = w * CGFloat(key.image.height) / CGFloat(max(key.image.width, 1))
+                let keyRect = CGRect(x: x, y: y, width: w, height: h)
                 if let image = cgImage(key.image) {
                     ctx.interpolationQuality = .high
-                    draw(image, in: CGRect(x: x, y: y, width: w, height: h), ctx: ctx)
+                    draw(image, in: keyRect, ctx: ctx)
                     ctx.interpolationQuality = .none
                 }
                 for label in key.labels {
-                    let px = x + CGFloat(label.column) * w / CGFloat(key.image.width)
-                    let py = y + CGFloat(label.row) * h / CGFloat(key.image.height)
-                    text(label.text, at: CGPoint(x: px - 12, y: py + 2), size: 10, ctx: ctx)
+                    let origin = figureKeyLabelOrigin(column: label.column, row: label.row, imageWidth: key.image.width,
+                                                      imageHeight: key.image.height, key: keyRect)
+                    text(label.text, at: origin, size: figureKeyLabelSize, ctx: ctx)
                 }
                 y += h + 22
             }
@@ -869,11 +870,26 @@ nonisolated enum MapsFigure {
     }
 
     /// The legend column's height: a title and a key per phase, a row per phase, or two lines.
+    /// The corner labels of an IPF key in a figure (#1187): 10 pt, a corner in the key's upper half labelled in a band above the key, one in
+    /// the lower half just below it, as the Detail panel's `MapsKeyLayout` (#725) places them; drawn at the corner, "[111]" sat on the m-3m
+    /// triangle's dark blue tip.
+    static let figureKeyLabelSize: CGFloat = 10
+    static let figureKeyLabelBand: CGFloat = 14
+
+    /// The top left of a corner label's text (about 24 pt wide, centred on the corner's x) for the corner at key-image pixel (`column`, `row`)
+    /// of a key drawn in `key` (y down).
+    static func figureKeyLabelOrigin(column: Double, row: Double, imageWidth: Int, imageHeight: Int, key: CGRect) -> CGPoint {
+        let px = key.minX + CGFloat(column) * key.width / CGFloat(max(imageWidth, 1))
+        let py = key.minY + CGFloat(row) * key.height / CGFloat(max(imageHeight, 1))
+        let upper = row < Double(imageHeight) / 2
+        return CGPoint(x: px - 12, y: upper ? key.minY - figureKeyLabelBand : max(py, key.maxY) + 2)
+    }
+
     static func legendHeight(layer: OrientationMapLayer, map: CrystalMap, keys: [OrientationMapSession.PhaseKey], width: Int) -> Int {
         switch layer {
         case .ipf:
             return keys.reduce(0) { sum, key in
-                sum + 18 + Int((Double(width - 20) * Double(key.image.height) / Double(max(key.image.width, 1))).rounded(.up)) + 22
+                sum + 18 + Int(figureKeyLabelBand) + Int((Double(width - 20) * Double(key.image.height) / Double(max(key.image.width, 1))).rounded(.up)) + 22
             }
         case .phase: return map.phasesInData.count * 24
         case .property, .derived: return 56
