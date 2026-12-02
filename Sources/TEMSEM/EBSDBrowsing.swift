@@ -149,7 +149,8 @@ package nonisolated enum EBSDBrowsing {
         if let phases = dataset.map?.phaseList() {
             for (id, phase) in phases.entries where id != PhaseList.notIndexedID {
                 var words = phase.name
-                if let group = phase.spaceGroup { words += " (space group \(group)" + (phase.lattice?.first.map { ", \(four($0)) Å" } ?? "") + ")" }
+                // In ångström whatever unit the file stores (kikuchipy and orix store nm: Ni read "0.3524 Å", the 2.6.1 walk).
+                if let group = phase.spaceGroup { words += " (space group \(group)" + (phase.latticeInAngstrom?.first.map { ", \(four($0)) Å" } ?? "") + ")" }
                 rows.append(Row("Phase", words))
             }
         }

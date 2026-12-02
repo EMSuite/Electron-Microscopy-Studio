@@ -254,6 +254,8 @@ nonisolated final class PatternsRoomTests: XCTestCase {
         XCTAssertTrue(value("Projection centre")?.contains("first of 9") == true, value("Projection centre") ?? "none")
         XCTAssertTrue(value("Step")?.contains("µm") == true)
         XCTAssertEqual(rows.filter { $0.label == "Phase" }.count, 1)
+        // The lattice in ångström: kikuchipy stores nm (0.3524), and the row said "0.3524 Å" (the 2.6.1 walk).
+        XCTAssertTrue(value("Phase")?.contains(", 3.524") == true, value("Phase") ?? "none")
         XCTAssertEqual(Set(rows.map(\.id)).count, rows.count, "every row has its own identity")
         XCTAssertEqual(rows.first { $0.label == "Sample tilt" }?.key, "sample-tilt")
         let info = EBSDBrowsing.infoRows(dataset, fileName: "x.h5")
