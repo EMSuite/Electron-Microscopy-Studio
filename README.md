@@ -7,6 +7,8 @@ TEM and SEM images, EDS and EELS spectrum images, electron diffraction and EBSD,
 Electron Microscopy Studio is the companion to [4DSTEM Studio](https://github.com/EMSuite/4DSTEM-Studio). Both are free, open source and built for
 Apple silicon.
 
+<p align="center"><a href="https://apps.apple.com/app/id6833483438"><img src="https://toolbox.marketingtools.apple.com/api/badges/download-on-the-mac-app-store/black/en-us?size=250x83" alt="Download on the Mac App Store" height="54"></a></p>
+
 **Documentation:** [mac4dstem.com/docs/electron-microscopy-studio](https://mac4dstem.com/docs/electron-microscopy-studio/), with the
 [tutorials](https://mac4dstem.com/docs/tasks/) and the [example data](https://mac4dstem.com/docs/data/). In the app, Help opens them
 (⌘? for the documentation).
@@ -15,8 +17,10 @@ Apple silicon.
 
 The current version is 2.6.0. <!-- x-release-please-version -->
 
-Get the signed and notarised DMG from the [latest release](https://github.com/EMSuite/Electron-Microscopy-Studio/releases/latest). It needs
-macOS 26 or later on an Apple silicon Mac. The latest release has everything below.
+Get it from the [Mac App Store](https://apps.apple.com/app/id6833483438), or get the signed and notarised DMG from the
+[latest release](https://github.com/EMSuite/Electron-Microscopy-Studio/releases/latest). Both need macOS 26 or later on an Apple
+silicon Mac. The latest release has everything below; the App Store version follows once Apple has reviewed it, so it can be
+a version behind.
 
 From 2.1 the download checks for updates itself (Microscopy Studio > Check for Updates…, and a daily check you can turn off
 in Settings); the App Store version updates through the store.
