@@ -15,7 +15,7 @@ Apple silicon.
 
 ## Download
 
-The current version is 2.6.0. <!-- x-release-please-version -->
+The current version is 2.6.1. <!-- x-release-please-version -->
 
 Get it from the [Mac App Store](https://apps.apple.com/app/id6833483438), or get the signed and notarised DMG from the
 [latest release](https://github.com/EMSuite/Electron-Microscopy-Studio/releases/latest). Both need macOS 26 or later on an Apple
