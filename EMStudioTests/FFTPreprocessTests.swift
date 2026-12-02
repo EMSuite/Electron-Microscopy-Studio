@@ -131,7 +131,7 @@ nonisolated final class FFTPreprocessTests: XCTestCase {
     }
 
     /// A planted display: two sharp lattice reflections (one bin at 0.9 on a floor of 0.2) and a brighter but broad hump (a Gaussian of
-    /// 4 bins peaking at 1.0, the low-frequency power of a non-periodic blob). Ranked by local contrast the lattice comes first and the
+    /// 10 bins peaking at 1.0, the low-frequency power of a non-periodic blob, broader than the contrast ring of 8 to 16 bins, #1184). Ranked by local contrast the lattice comes first and the
     /// hump after, though it is the highest value; a count of two keeps the lattice only. Red under: ranking by value (the hump first);
     /// cutting to `count` before ranking (with a count of two the hump crowds out a reflection).
     func testTheFinderRanksSharpReflectionsAboveABrighterBroadHump() throws {
@@ -140,7 +140,7 @@ nonisolated final class FFTPreprocessTests: XCTestCase {
         let hump = (row: c + 30, column: c - 25)
         for r in 0..<n { for col in 0..<n {
             let d2 = Double((r - hump.row) * (r - hump.row) + (col - hump.column) * (col - hump.column))
-            values[r * n + col] += Float(0.8 * exp(-d2 / (2 * 16)))
+            values[r * n + col] += Float(0.8 * exp(-d2 / (2 * 100)))
         } }
         values[c * n + c + 16] = 0.9
         values[(c + 16) * n + c] = 0.9
@@ -156,6 +156,29 @@ nonisolated final class FFTPreprocessTests: XCTestCase {
         settings.count = 2
         let two = try FFTSpotFinder.find(values: values, width: n, height: n, settings: settings)
         XCTAssertEqual(Set(two.map { "\($0.row),\($0.column)" }), ["\(c),\(c + 16)", "\(c + 16),\(c)"])
+    }
+
+    /// #1184 (the 2.6.1 walk, an HRTEM image's FFT): the finder kept six single-bin noise maxima and missed the lattice. A planted display
+    /// on a floor of 0.2: a streak through the centre (the transform of the image's edges, a broad rise to 0.95 twenty bins out) and one
+    /// point reflection at 0.9 off it. The reflection ranks first and the streak stands out of nothing; the masked centre at -1 (the
+    /// display's floor for the DC bin) no longer stretches the threshold's range. Red under: the 2.6.0 ring of 3 to 6 bins and its
+    /// whole-ring median (the streak's top at a contrast of 0.75 ranks above the reflection's 0.7); the range taken with the centre
+    /// (a threshold of 0.75 of -1 to 0.95 lets in a bin at 0.6).
+    func testTheFinderRanksAPointReflectionAboveAStreakThroughTheCentre() throws {
+        let n = 128, c = n / 2
+        var values = [Float](repeating: 0.2, count: n * n)
+        for r in 0..<n { values[r * n + c] = 0.2 + Float(0.75 * exp(-pow(Double(abs(r - c) - 20), 2) / 800)) }
+        values[c * n + c] = -1
+        let reflection = (row: c + 20, column: c + 30)
+        values[reflection.row * n + reflection.column] = 0.9
+        let low = (row: c + 40, column: c - 35)
+        values[low.row * n + low.column] = 0.6
+        let found = try FFTSpotFinder.find(values: values, width: n, height: n, settings: FFTSpotFinder.Settings())
+        XCTAssertEqual(found.first?.row, reflection.row, "\(found)")
+        XCTAssertEqual(found.first?.column, reflection.column, "\(found)")
+        XCTAssertEqual(found.first?.contrast ?? 0, 0.7, accuracy: 1e-5)
+        XCTAssertFalse(found.contains { $0.row == low.row && $0.column == low.column }, "0.6 is below 0.75 of the off-centre range 0.2 to 0.95")
+        XCTAssertTrue(found.dropFirst().allSatisfy { $0.contrast < 0.2 }, "the streak stands out of its own line: \(found)")
     }
 
     /// Through the room's owner: Find Spots puts the reflections on the transform, the existing estimator measures their d (1.6 nm, the planted

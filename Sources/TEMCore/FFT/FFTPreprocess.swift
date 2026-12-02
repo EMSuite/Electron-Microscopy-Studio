@@ -85,12 +85,13 @@ package nonisolated struct FFTPreprocess: Equatable, Sendable {
 }
 
 /// "Find spots": the strongest local maxima of the spectrum's display, off the centre, for the d-spacing readout. ImagoKit's
-/// `PeakLocalMax.find` on the display values (the log of the power); the room then measures each with the existing spot estimator.
+/// `PeakLocalMax.find` on the display values (the log of the power); the room then ranks them by how much each stands out as a point
+/// (`contrast`) and measures each with the existing spot estimator.
 package nonisolated enum FFTSpotFinder {
     package struct Settings: Equatable, Sendable {
         /// The least distance between two peaks, in bins.
         package var minDistance = 8
-        /// A peak must exceed this fraction of the display's range above its minimum (0 to 1).
+        /// A peak must exceed this fraction of the display's range above its minimum (0 to 1), the range taken off the centre (#1184).
         package var thresholdFraction = 0.75
         /// The most spots to put on the spectrum.
         package var count = 6
@@ -103,51 +104,96 @@ package nonisolated enum FFTSpotFinder {
     package struct Found: Equatable, Sendable {
         package let row: Int
         package let column: Int
-        /// The peak's display value minus the median of the ring around it (`ringRadii`, in bins): how far a sharp reflection
-        /// stands out of its neighbourhood. A broad hump (a non-periodic feature's low-frequency power) is high but not contrasted.
+        /// How far the peak stands out as a point (`contrast`, display units): a sharp reflection does, a broad hump (a non-periodic
+        /// feature's low-frequency power) and a streak through the centre (the image edges' transform) do not.
         package let contrast: Float
     }
 
-    /// The ring a peak's contrast is taken against: bins at a distance from `inner` to `outer` (inclusive) from the peak.
-    package static let ringRadii = (inner: 3, outer: 6)
+    /// The ring a peak's contrast is taken against, in bins: from `minDistance` to twice it, outside a reflection's own skirt. The
+    /// 2.6.0 ring of 3 to 6 bins sat on the skirt of a real micrograph's lattice reflections (about ten bins wide), so they ranked below
+    /// single-bin noise maxima (#1184).
+    package static func ringRadii(minDistance: Int) -> (inner: Int, outer: Int) {
+        let inner = max(minDistance, 3)
+        return (inner, 2 * inner)
+    }
 
-    /// The peaks as bins of the spectrum, highest local contrast first (`Found.contrast`; equal contrasts keep the kit's order,
-    /// strongest first). `values` are the display's, row-major `width` x `height`; a spectrum is centrosymmetric, so a peak and its
-    /// mirror are both found: only the half-plane with the larger (row, column) is kept. Every peak above the threshold is ranked
-    /// before the cut to `count`, so a bright hump cannot crowd out a sharper reflection.
+    /// How far a ring bin may lie off the line through the centre and the peak, in bins, to count as on it: a streak through the centre
+    /// (the transform of the image's edges) runs along that line.
+    package static let radialLineHalfWidth = 0.5
+
+    /// The peaks as bins of the spectrum, highest contrast first (`Found.contrast`; equal contrasts keep the kit's order, strongest
+    /// first). `values` are the display's, row-major `width` x `height`; a spectrum is centrosymmetric, so a peak and its mirror are both
+    /// found: only the half-plane with the larger (row, column) is kept. Every peak above the threshold is ranked before the cut to
+    /// `count`, so a bright hump cannot crowd out a sharper reflection. The threshold's range is the display's off the centre-exclusion
+    /// disk: the masked centre reads as the display's floor and stretched the range down (a 0.75 acted as about 0.5, #1184).
     package static func find(values: [Float], width: Int, height: Int, settings: Settings) throws -> [Found] {
-        let finite = values.map { $0.isFinite ? $0 : -Float.infinity }
-        guard let lo = finite.filter({ $0.isFinite }).min(), let hi = finite.max(), hi > lo else { return [] }
-        let clean = finite.map { $0.isFinite ? $0 : lo }
+        guard width > 0, height > 0, values.count == width * height else { return [] }
+        let centreRow = height / 2, centreColumn = width / 2
+        let exclusion2 = settings.centreExclusion * settings.centreExclusion
+        var lo = Float.infinity, hi = -Float.infinity
+        for r in 0..<height {
+            for c in 0..<width {
+                let dr = r - centreRow, dc = c - centreColumn
+                guard dr * dr + dc * dc > exclusion2 else { continue }
+                let v = values[r * width + c]
+                guard v.isFinite else { continue }
+                lo = min(lo, v); hi = max(hi, v)
+            }
+        }
+        guard lo.isFinite, hi.isFinite, hi > lo else { return [] }
+        let clean = values.map { $0.isFinite ? $0 : lo }
         // The centre exclusion and one of each mirror pair (the half-plane dy > 0, or dy == 0 with dx > 0) are the kit's `SpectrumSymmetry`.
-        let symmetry = SpectrumSymmetry(centreRow: height / 2, centreColumn: width / 2, excludedRadius: settings.centreExclusion)
+        let symmetry = SpectrumSymmetry(centreRow: centreRow, centreColumn: centreColumn, excludedRadius: settings.centreExclusion)
         let peaks = try PeakLocalMax.find(clean, rows: height, columns: width, minDistance: settings.minDistance,
                                           thresholdAbs: Double(lo) + settings.thresholdFraction * Double(hi - lo),
                                           numPeaks: nil, symmetry: symmetry)
+        let ring = ringRadii(minDistance: settings.minDistance)
         let found = peaks.map { Found(row: $0.row, column: $0.column,
-                                      contrast: contrast(clean, width: width, height: height, row: $0.row, column: $0.column)) }
+                                      contrast: contrast(clean, width: width, height: height, row: $0.row, column: $0.column,
+                                                         ring: ring, centreExclusion: settings.centreExclusion)) }
         let ranked = found.enumerated().sorted { a, b in
             a.element.contrast > b.element.contrast || (a.element.contrast == b.element.contrast && a.offset < b.offset)
         }
         return ranked.prefix(max(settings.count, 0)).map(\.element)
     }
 
-    /// The value at (`row`, `column`) minus the median of the ring around it (the lower middle of an even count); 0 when the ring
-    /// holds no bin inside the spectrum.
-    package static func contrast(_ values: [Float], width: Int, height: Int, row: Int, column: Int) -> Float {
-        let (inner, outer) = ringRadii
-        var ring: [Float] = []
+    /// The value at (`row`, `column`) less the higher of two medians of the ring around it (`ring`, in bins; bins inside the centre's
+    /// `centreExclusion` disk left out): the whole ring's, and that of its bins on the line through the centre and the peak (within
+    /// `radialLineHalfWidth`, towards and away from the centre together). A point reflection stands above both; a bin of a streak through
+    /// the centre has the streak's own bins on that line, as high as itself.
+    /// The lower middle of an even count; 0 when the ring holds no bin inside the spectrum.
+    package static func contrast(_ values: [Float], width: Int, height: Int, row: Int, column: Int,
+                                 ring: (inner: Int, outer: Int) = ringRadii(minDistance: Settings().minDistance),
+                                 centreExclusion: Int = Settings().centreExclusion) -> Float {
+        let (inner, outer) = ring
+        let centreRow = height / 2, centreColumn = width / 2
+        let radial = (row: Double(row - centreRow), column: Double(column - centreColumn))
+        let radialLength = (radial.row * radial.row + radial.column * radial.column).squareRoot()
+        let exclusion2 = centreExclusion * centreExclusion
+        var all: [Float] = [], line: [Float] = []
         for dr in -outer...outer {
             for dc in -outer...outer {
                 let d2 = dr * dr + dc * dc
                 guard d2 >= inner * inner, d2 <= outer * outer else { continue }
                 let r = row + dr, c = column + dc
                 guard r >= 0, r < height, c >= 0, c < width else { continue }
-                ring.append(values[r * width + c])
+                let fr = r - centreRow, fc = c - centreColumn
+                guard fr * fr + fc * fc > exclusion2 else { continue }
+                let v = values[r * width + c]
+                all.append(v)
+                if radialLength > 0 {
+                    let offLine = abs(Double(dr) * radial.column - Double(dc) * radial.row) / radialLength
+                    if offLine <= radialLineHalfWidth { line.append(v) }
+                }
             }
         }
-        guard !ring.isEmpty else { return 0 }
-        ring.sort()
-        return values[row * width + column] - ring[(ring.count - 1) / 2]
+        guard !all.isEmpty else { return 0 }
+        let background = max(lowerMedian(all), line.isEmpty ? -Float.infinity : lowerMedian(line))
+        return values[row * width + column] - background
+    }
+
+    private static func lowerMedian(_ values: [Float]) -> Float {
+        let sorted = values.sorted()
+        return sorted[(sorted.count - 1) / 2]
     }
 }
