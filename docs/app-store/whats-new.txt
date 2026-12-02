@@ -4,3 +4,4 @@
 - Add Phase writes formulas as GaAs and names each match's space group.
 - Image: the profile chart and the objects table sit under the image, and the exports are one Export section.
 - The Results room's divider drags, the Output log stays closed until you open it, and histograms read min, mean and max.
+- Find Spots ranks real reflections above streaks through the centre, Auto ID marks an element whose Kα lies past the fit as fit only, and the map figure's IPF key labels sit clear of the key.
