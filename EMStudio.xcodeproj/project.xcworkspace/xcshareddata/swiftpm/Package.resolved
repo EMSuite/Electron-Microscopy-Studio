@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/EMSuite/EMSuiteUI",
       "state" : {
-        "revision" : "87af67e7b7e09fe7cb2c4c985ac4de7f2db9bc4f",
-        "version" : "0.22.0"
+        "revision" : "7b356df4e47d3b0aea06f14e6cc1daf6967c7b63",
+        "version" : "0.22.1"
       }
     },
     {

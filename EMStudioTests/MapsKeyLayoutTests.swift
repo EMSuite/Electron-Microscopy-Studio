@@ -29,4 +29,25 @@ nonisolated final class MapsKeyLayoutTests: XCTestCase {
         }
         XCTAssertTrue(labels.contains { layout.labelCentre(column: $0.column, row: $0.row).y < top }, "the top corner's label is above")
     }
+
+    /// #1187 (the 2.6.1 walk, the Maps map figure): the figure drew each corner label at its corner, so "[111]" sat on the m-3m triangle's
+    /// dark blue tip. Every label's 10 pt line now lies wholly above or below the key, inside the band the legend's height counts. Red under
+    /// the label at the corner (x - 12, y + 2).
+    func testTheFigureKeysCornerLabelsLieOffTheKey() throws {
+        let (image, labels) = OrientationMaps.keyImage(for: try XCTUnwrap(PointGroup.named("m-3m")))
+        XCTAssertEqual(labels.count, 3)
+        let w: CGFloat = 200, h = w * CGFloat(image.height) / CGFloat(image.width)
+        let key = CGRect(x: 300, y: 50 + MapsFigure.figureKeyLabelBand, width: w, height: h)
+        let line = MapsFigure.figureKeyLabelSize + 2
+        for label in labels {
+            let origin = MapsFigure.figureKeyLabelOrigin(column: label.column, row: label.row, imageWidth: image.width,
+                                                         imageHeight: image.height, key: key)
+            let outside = origin.y + line <= key.minY || origin.y >= key.maxY
+            XCTAssertTrue(outside, "\(label.text) at y \(origin.y) overlaps the key \(key.minY)...\(key.maxY)")
+            XCTAssertGreaterThanOrEqual(origin.y, key.minY - MapsFigure.figureKeyLabelBand, label.text)
+            XCTAssertLessThanOrEqual(origin.y + line, key.maxY + 22, label.text)
+        }
+        XCTAssertTrue(labels.contains { $0.text == "[111]" && MapsFigure.figureKeyLabelOrigin(column: $0.column, row: $0.row, imageWidth: image.width,
+                                                                                              imageHeight: image.height, key: key).y < key.minY })
+    }
 }

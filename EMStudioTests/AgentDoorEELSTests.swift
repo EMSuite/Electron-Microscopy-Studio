@@ -83,6 +83,10 @@ nonisolated final class AgentDoorEELSTests: XCTestCase {
         XCTAssertEqual(room["low_loss"] as? Bool, true)
         XCTAssertEqual(room["core_loss"] as? Bool, true, "the demo holds a core loss beside its low loss (#1088)")
         XCTAssertEqual((room["map_size"] as? [String: Any])?["width"] as? Int, state.eels.source?.image.nx)
+        // The spectrum image's own scan pixel, as Info shows it (suite#198: the walk read the survey image's instead).
+        let pixel = room["scan_pixel"] as? [String: Any]
+        XCTAssertEqual(pixel?["per_pixel"] as? Double, state.eels.source?.scanPixelSize)
+        XCTAssertEqual(pixel?["unit"] as? String, state.eels.source?.scanPixelUnit)
         XCTAssertNotNil(room["processing"] as? [String: Any])
 
         let mfp = try await call("set_eels", ["mfp": "given", "lambda_nm": 100])
