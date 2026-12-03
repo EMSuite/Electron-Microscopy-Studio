@@ -3,8 +3,8 @@ message: >-
   If you use Electron Microscopy Studio in published work, please cite it, and please also cite the
   Python packages whose methods it follows: HyperSpy and eXSpy for EDS;
   kikuchipy, PyEBSDIndex, orix, diffsims and DefDAP for EBSD and TKD; and
-  RosettaSciIO and NexusLIMS for the SEM-EDS and SEM TIFF readers. All are
-  listed under references.
+  RosettaSciIO and NexusLIMS for the SEM-EDS and SEM TIFF readers. The EMSuite
+  Swift kits it is built on are listed with them under references.
 title: Electron Microscopy Studio
 abstract: >-
   A native macOS application for transmission and scanning electron microscopy
@@ -122,3 +122,51 @@ references:
     authors:
       - name: "Datasophos"
     repository-code: "https://github.com/datasophos/NexusLIMS"
+  - type: software
+    title: "FormatoKit"
+    abstract: "EMSuite Swift package: file readers and writers for electron microscopy data."
+    authors:
+      - family-names: Lobpreis
+        given-names: Paul
+    license: GPL-3.0-only
+    repository-code: "https://github.com/EMSuite/FormatoKit"
+  - type: software
+    title: "ImagoKit"
+    abstract: "EMSuite Swift package: image processing."
+    authors:
+      - family-names: Lobpreis
+        given-names: Paul
+    license: GPL-3.0-only
+    repository-code: "https://github.com/EMSuite/ImagoKit"
+  - type: software
+    title: "DiffractoKit"
+    abstract: "EMSuite Swift package: electron diffraction."
+    authors:
+      - family-names: Lobpreis
+        given-names: Paul
+    license: GPL-3.0-only
+    repository-code: "https://github.com/EMSuite/DiffractoKit"
+  - type: software
+    title: "SpectroKit"
+    abstract: "EMSuite Swift package: EDS and EELS spectroscopy."
+    authors:
+      - family-names: Lobpreis
+        given-names: Paul
+    license: GPL-3.0-only
+    repository-code: "https://github.com/EMSuite/SpectroKit"
+  - type: software
+    title: "SimulatoKit"
+    abstract: "EMSuite Swift package: diffraction simulation."
+    authors:
+      - family-names: Lobpreis
+        given-names: Paul
+    license: GPL-3.0-only
+    repository-code: "https://github.com/EMSuite/SimulatoKit"
+  - type: software
+    title: "EMSuiteUI"
+    abstract: "EMSuite Swift package: the shared window shell, controls and Metal view of the EMSuite apps."
+    authors:
+      - family-names: Lobpreis
+        given-names: Paul
+    license: GPL-3.0-only
+    repository-code: "https://github.com/EMSuite/EMSuiteUI"
