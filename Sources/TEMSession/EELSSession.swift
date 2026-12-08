@@ -203,9 +203,10 @@ package final class EELSSession {
     private var coreOnlyView: CoreLossSpectrumImage?
 
     /// Whether the low loss holds the zero-loss peak (its energy window contains 0 eV).
+    /// Read from the file's own axis (`LoadedEELS.fileAxis`), never from cubes an Align replaced, so no stage can change what the file is (#1208).
     package var hasLowLoss: Bool {
-        guard let image = source?.image else { return false }
-        return image.energyOffsetEV <= 0 && image.energy(ofChannel: image.channels - 1) >= 0
+        guard let axis = source?.fileAxis, axis.channels > 0 else { return false }
+        return axis.offsetEV <= 0 && axis.offsetEV + axis.scaleEV * Double(axis.channels - 1) >= 0
     }
     /// A file whose only cube is a core loss: no t/λ, no t, no zero-loss peak to align (the room's "only core loss" state).
     package var onlyCoreLoss: Bool { hasImage && !hasLowLoss && source?.coreLoss == nil }
@@ -324,7 +325,16 @@ package final class EELSSession {
     /// Run does every stage that is not current, in order; nothing to do when all are. Fit joins them only when it can run.
     package var canRun: Bool {
         guard hasImage, !isBusy else { return false }
-        return stages.contains { $0.stage.isRun && $0.state != .current && ($0.stage != .fit || fitBlockerBeforeDeconvolution == nil) }
+        return stages.contains { $0.stage.isRun && $0.state != .current && runs($0.stage) && ($0.stage != .fit || fitBlockerBeforeDeconvolution == nil) }
+    }
+
+    /// Whether Run does this stage on this file: Align needs a zero-loss peak, and a file whose only cube is a core loss has no thickness (#1208).
+    private func runs(_ stage: EELSStage) -> Bool {
+        switch stage {
+        case .align: hasLowLoss
+        case .thickness: !onlyCoreLoss
+        default: true
+        }
     }
 
     /// The microscope the model needs: the beam energy (the file's or typed) and the two angles (the file's or typed); nil until all are known.
@@ -1048,7 +1058,8 @@ package final class EELSSession {
     /// of `alignChoice`, and the kit's defaults otherwise (recalibrate the offset, subpixel pass). Lands only if no newer request was made; the thickness map is then stale until it runs.
     @discardableResult
     package func align() -> Task<Void, Never>? {
-        guard let loaded = source else { return nil }
+        // A file with no zero-loss peak has nothing to align: the kit would take its strongest channel as the peak and call it 0 eV (#1208).
+        guard let loaded = source, hasLowLoss else { return nil }
         passTask?.cancel()
         generation += 1
         let gen = generation
@@ -1123,9 +1134,9 @@ package final class EELSSession {
             guard let self, !Task.isCancelled, self.canRun else { return }
             // An earlier refusal ends that Run only: this one starts over, and each stage sets its own failure again if it still refuses.
             self.failure = nil
-            if self.alignState != .current { await self.align()?.value }
+            if self.runs(.align), self.alignState != .current { await self.align()?.value }
             guard !Task.isCancelled, self.failure == nil else { return }
-            if self.thicknessState != .current { await self.refresh()?.value }
+            if self.runs(.thickness), self.thicknessState != .current { await self.refresh()?.value }
             guard !Task.isCancelled, self.failure == nil else { return }
             if self.deconvolveState != .current { await self.deconvolve()?.value }
             guard !Task.isCancelled, self.failure == nil else { return }

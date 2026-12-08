@@ -370,4 +370,26 @@ nonisolated final class EELSControlsTests: XCTestCase {
         XCTAssertEqual(line, EELSRoomFormat.noLowLossLine)
         XCTAssertFalse(try XCTUnwrap(session.resultsCSV).contains("t/λ 0"), "no t/λ number in the results CSV")
     }
+
+    /// Run on a file whose only cube is a core loss fits the edges and neither aligns nor maps a thickness (#1208). Red before: Run
+    /// aligned the core loss as a zero-loss peak, the recalibrated axis spanned 0 eV, and the room then took the file for a low loss.
+    @MainActor func testRunOnACoreLossOnlyFileNeitherAlignsNorMapsThickness() async throws {
+        let planted = try Self.core()
+        let image = try LowLossSpectrumImage(nx: planted.nx, ny: planted.ny, channels: planted.channels, storedCounts: planted.storedCounts,
+                                             energyOffsetEV: planted.energyOffsetEV, energyScaleEV: planted.energyScaleEV)
+        let session = EELSSession()
+        await session.bind(LoadedEELS(fileName: "high-loss.dm4", image: image, beamEnergyKeV: 200, convergenceMrad: 0, collectionMrad: 10,
+                                      origin: "planted")).value
+        await session.settled()
+        XCTAssertNil(session.align(), "nothing to align without a zero-loss peak")
+        for (edge, _) in Self.amounts { session.toggleEdge(edge) }
+        XCTAssertTrue(session.canRun)
+        await session.run().value
+        await session.settled()
+        XCTAssertEqual(session.alignState, .notRun)
+        XCTAssertTrue(session.onlyCoreLoss); XCTAssertFalse(session.hasLowLoss)
+        XCTAssertNil(session.map, "no thickness map of a core loss")
+        XCTAssertNotNil(session.model, session.failure ?? session.fitRefusal ?? "no fit")
+        XCTAssertFalse(session.canRun, "every stage this file has is current")
+    }
 }
