@@ -32,7 +32,7 @@ extension MacTEMAgentDoor {
                       + "found but poor, tied, one row, not found, scale at its limit) and its line as the header writes it, the "
                       + "solutions (at most five, the best first, then those the pattern cannot tell from it: zone axis, degrees off it, orix "
                       + "quaternion), the score, the fitted scale (measured |q| over |g|), the misfit, spots explained, zone_axis_only "
-                      + "(clicked spots: no tilt), scale_changed and spots_changed (Index again), the rows (spot, hkl, R px, R mm, "
+                      + "(clicked spots: no tilt), scale_changed, centre_changed and spots_changed (Index again), the rows (spot, hkl, R px, R mm, "
                       + "q, d, d expected, Δd/d %, phase, the dynamical intensity) and every spot marked, found (with its intensity) "
                       + "or clicked. A Simulation document's rows are its simulated spots, strongest first, as its Spots table "
                       + "lists them. With csv true, the Spots CSV as Export Spots CSV… writes it.",
@@ -272,6 +272,7 @@ extension MacTEMAgentDoor {
                 "solutions": solutions, "tied": tied, "score": AgentJSON.number(o.agreement), "scale": AgentJSON.number(o.scale),
                 "misfit_percent": AgentJSON.number(o.misfitPercent), "explained": o.explained, "indexed": o.indexed,
                 "zone_axis_only": o.zoneAxisOnly, "scale_changed": analysis.indexIsStale, "spots_changed": analysis.indexSpotsChanged,
+                "centre_changed": analysis.indexCentreMoved,
                 "solution": analysis.solutionIndex + 1,
             ] as [String: Any]
         } else {

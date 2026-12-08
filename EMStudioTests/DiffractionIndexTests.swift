@@ -125,6 +125,14 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
         XCTAssertEqual(hypot(strongest.row - 256, strongest.column - 256), hypot(g.position.x, g.position.y) / (Self.deltaQ * 1.02), accuracy: 1e-9)
         a.typedDeltaQ = Self.deltaQ
         XCTAssertFalse(a.indexIsStale, "the scale Index ran under again")
+        // A moved centre makes the answer stale too (#1205): its q, d and hkl were measured about the old one. Red before: no note.
+        let ranAt = try XCTUnwrap(a.centre)
+        XCTAssertFalse(a.indexCentreMoved)
+        a.setCentre(row: ranAt.row + 1, column: ranAt.column)
+        XCTAssertTrue(a.indexCentreMoved)
+        XCTAssertTrue(try XCTUnwrap(a.indexLine).hasSuffix(" · the centre changed since: Index again"))
+        a.setCentre(row: ranAt.row, column: ranAt.column)
+        XCTAssertFalse(a.indexCentreMoved, "the centre Index ran about again")
 
         // Typing a zone axis takes the drawn spots off Index's orientation.
         a.setZoneAxis(SIMD3(0, 0, 1))
@@ -313,10 +321,11 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
         XCTAssertEqual(csv[0], "# \(AppName.writer) diffraction spots")
         XCTAssertEqual(csv[1], "# file: planted Al")
         XCTAssertEqual(csv[2], "# index: \(try XCTUnwrap(a.indexLine))")
-        XCTAssertEqual(csv[3], "spot,hkl,R_px,R_mm,q_per_A,d_A,d_expected_A,delta_percent,phase")
-        XCTAssertEqual(csv.count, 4 + rows.count)
+        XCTAssertTrue(csv[3].hasPrefix("# centre: row "), csv[3])
+        XCTAssertEqual(csv[4], "spot,hkl,R_px,R_mm,q_per_A,d_A,d_expected_A,delta_percent,phase")
+        XCTAssertEqual(csv.count, 5 + rows.count)
         let first = try XCTUnwrap(explained.first)
-        let line = csv[3 + first.number].split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+        let line = csv[4 + first.number].split(separator: ",", omittingEmptySubsequences: false).map(String.init)
         XCTAssertEqual(line.count, 9)
         XCTAssertEqual(line[0], "\(first.number)")
         let hkl = try XCTUnwrap(first.hkl)

@@ -166,6 +166,8 @@ package final class DiffractionAnalysis {
     private var indexScaleKey: IndexScaleKey?
     /// The spots Index read, by id (`indexSpotsChanged`).
     private var indexedSpots: [UUID] = []
+    /// The centre Index measured its spots about (`indexCentreMoved`).
+    private var indexCentre: DiffractionCentre?
     /// Index fits the scale within ±3 % (#787); off, it holds the room's scale (|q| over |g| at 1). Read when Index runs.
     package var fitScale = true
     /// Which of Index's solutions the overlay draws (0 the best; `PatternIndexing.solutions`).
@@ -517,14 +519,14 @@ package final class DiffractionAnalysis {
                                                   misfitPercent: nil)
             }
             if Task.isCancelled { return }
-            await self?.landIndex(outcome, found: found, generation: gen, scale: started, spots: startedSpots, volts: volts)
+            await self?.landIndex(outcome, found: found, generation: gen, scale: started, spots: startedSpots, volts: volts, centre: centre)
         }
         indexTask = task
         return task
     }
 
     private func landIndex(_ outcome: PatternIndexing.Outcome, found: [PatternIndexing.Mark]?, generation gen: Int, scale started: IndexScaleKey,
-                           spots startedSpots: [MeasuredSpot], volts: Double) {
+                           spots startedSpots: [MeasuredSpot], volts: Double, centre ranAt: DiffractionCentre) {
         guard gen == indexGeneration else { return }
         isIndexing = false
         indexTask = nil
@@ -540,6 +542,7 @@ package final class DiffractionAnalysis {
         indexVolts = volts
         indexScaleKey = started
         indexedSpots = spots.map(\.id)
+        indexCentre = ranAt
         solutionIndex = 0
         onEvent?(.indexed(outcome, solutions: solutions.count))
         guard let orientation = outcome.orientation else { return }
@@ -581,7 +584,8 @@ package final class DiffractionAnalysis {
 
     /// The Spots CSV (#785): the table's columns, its rows by number, under the file and Index's line.
     package func spotsExportText(image: CalibratedImage) -> String {
-        PatternIndexing.csv(rows: indexSpotRows, fileName: image.fileName, line: indexLine ?? "")
+        PatternIndexing.csv(rows: indexSpotRows, fileName: image.fileName, line: indexLine ?? "",
+                            centre: indexOutcome == nil ? nil : indexCentre.map { (row: $0.row, column: $0.column) })
     }
 
     // MARK: A Simulation document (#907)
@@ -617,7 +621,14 @@ package final class DiffractionAnalysis {
         return PatternIndexing.csv(rows: simulatedSpotRows(image: image), fileName: image.fileName, line: line, lineName: "simulation")
     }
 
-    /// The header's line for Index's answer, with what changed since: a scale (a ring calibrated, Δq typed) or the spots. The CSV
+    /// The centre moved since Index answered (#1205): each spot's q, d, hkl and misfit were measured about the old one. The header
+    /// says so; the answer stays on screen until Index runs again, as after a scale change.
+    package var indexCentreMoved: Bool {
+        guard indexOutcome != nil, let ranAt = indexCentre, let centre else { return false }
+        return ranAt.row != centre.row || ranAt.column != centre.column
+    }
+
+    /// The header's line for Index's answer, with what changed since: a scale (a ring calibrated, Δq typed), the centre or the spots. The CSV
     /// and the door read it with a decimal point; the header row draws `indexHeaderLine(locale:)` in the reader's (#1039).
     package var indexLine: String? { indexHeaderLine(locale: UnitDisplay.point) }
 
@@ -632,6 +643,7 @@ package final class DiffractionAnalysis {
         let n = solutions.count
         var since = ""
         if indexIsStale { since += " · the scale changed since: Index again" }
+        if indexCentreMoved { since += " · the centre changed since: Index again" }
         if indexSpotsChanged { since += " · the spots changed since: Index again" }
         let full = PatternIndexing.header(outcome, locale: locale) + (n > 1 ? " · solution \(solutionIndex + 1) of \(n)" : "") + since
         let short = PatternIndexing.header(outcome, locale: locale, spotCount: false) + since
