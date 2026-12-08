@@ -561,6 +561,9 @@ package final class OpenItem: Identifiable {
         guard session.finishOpen(sessionToken, image: opened.image, url: opened.url, metadata: opened.metadata, sem: opened.sem) else { return false }
         presentation.show(opened.canvas)
         measurements.refresh(on: opened.image)
+        // The particle report and the mask preview belong to the pixels they were measured on: another frame or a recomputed
+        // image drops them, as a re-read with other pixels does (#1203).
+        particles.reset()
         summary = ImageSummary(opened.image, thumbnail: opened.thumbnail ?? summary?.thumbnail)
         return true
     }

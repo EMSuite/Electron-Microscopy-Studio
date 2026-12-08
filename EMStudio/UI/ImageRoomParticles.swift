@@ -26,7 +26,8 @@ struct ImageRoomParticlesSection: View {
     let rawRange: ClosedRange<Float>?
     @Environment(\.openWindow) private var openWindow
 
-    private struct PreviewKey: Equatable { var settings: ParticleSettings; var on: Bool }
+    /// The image's generation is in the key, so the tint is made again for another frame or a recomputed image (#1203).
+    private struct PreviewKey: Equatable { var settings: ParticleSettings; var on: Bool; var generation: Int }
 
     var body: some View {
         let analysis = item.particles
@@ -97,7 +98,7 @@ struct ImageRoomParticlesSection: View {
             }
             if let note = ParticleFormat.renderNote(notes: image.notes) { InspectorNote(note).accessibilityIdentifier("particles.renderNote") }
         }
-        .task(id: PreviewKey(settings: settings, on: analysis.previewsMask)) {
+        .task(id: PreviewKey(settings: settings, on: analysis.previewsMask, generation: item.session.generation)) {
             guard analysis.previewsMask else { return }
             try? await Task.sleep(for: .milliseconds(150))
             if !Task.isCancelled { analysis.updatePreview(image: image) }
