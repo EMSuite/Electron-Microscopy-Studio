@@ -227,6 +227,18 @@ nonisolated final class AgentDoorSimulationTests: XCTestCase {
         XCTAssertFalse(png.refused, png.text)
         let bytes = try Data(contentsOf: root.appendingPathComponent("pattern.png"))
         XCTAssertEqual(Array(bytes.prefix(4)), [0x89, 0x50, 0x4E, 0x47], "a PNG")
+
+        // An agent adds files and never replaces one (#1209). Red before: the second write replaced spots.csv, and a PNG could be
+        // written over any file of the folder whatever its extension.
+        let again = try await call("save_diffraction", ["which": "spots_csv", "file": "spots.csv"])
+        XCTAssertFalse(again.refused, again.text)
+        XCTAssertEqual(try json(again.text)["written"] as? String, "spots 2.csv", "a taken name is numbered, as Finder numbers a copy")
+        XCTAssertEqual(try String(contentsOf: root.appendingPathComponent("spots.csv"), encoding: .utf8), written, "the first file is untouched")
+        let raw = root.appendingPathComponent("SAED_003.dm4")
+        try Data([1, 2, 3]).write(to: raw)
+        let over = try await call("save_diffraction", ["which": "png", "file": "SAED_003.dm4"])
+        XCTAssertTrue(over.refused, "a PNG is not written under another extension")
+        XCTAssertEqual(try Data(contentsOf: raw), Data([1, 2, 3]))
     }
 
     /// #1158: with no phase shown, a Simulation document's Spots table is empty on screen, and get_spot_table and the Spots CSV say

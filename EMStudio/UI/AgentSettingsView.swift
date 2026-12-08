@@ -42,7 +42,7 @@ struct AgentSettingsView: View {
                 }
             }
             Text("An agent can list the files in this folder and its subfolders, and, with \"Let agents run analyses\" on, open "
-                + "them. It never changes, replaces or deletes a file. Nothing outside the folder is reached.")
+                + "them and save its results as new files here. It never changes, replaces or deletes a file. Nothing outside the folder is reached.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
