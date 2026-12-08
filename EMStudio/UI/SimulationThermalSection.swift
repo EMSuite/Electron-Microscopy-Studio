@@ -85,13 +85,16 @@ struct SimulationThermalSection: View {
                             .accessibilityIdentifier("simulation.thermal.simulate")
                     }
                 }
-                if let convergence = model.convergence, let waves = model.exitWaves, waves.thermal != nil {
+                // The stale note comes first: a convergence line of an earlier run does not hide it (#1206).
+                let current = model.exitWavesAreCurrent(crystal: crystal, zoneAxis: zoneAxis)
+                if !current, !model.isSimulating {
+                    InspectorNote("Simulate to average the configurations at these settings.")
+                        .accessibilityIdentifier("simulation.thermal.stale")
+                } else if let convergence = model.convergence, let waves = model.exitWaves, waves.thermal != nil {
                     InspectorNote("The last configuration changed the image by \(UnitDisplay.number(convergence.change * 100, digits: 2)) % "
                                   + "(\(waves.configurations.count) averaged; read at \(UnitDisplay.number(convergence.defocusNM, digits: 4)) nm "
                                   + "defocus, \(UnitDisplay.number(waves.thicknessNM(at: convergence.thicknessIndex), digits: 3)) nm thick).")
                         .accessibilityIdentifier("simulation.thermal.convergence")
-                } else if !model.exitWavesAreCurrent(crystal: crystal, zoneAxis: zoneAxis), !model.isSimulating {
-                    InspectorNote("Simulate to average the configurations at these settings.")
                 }
             }
         }

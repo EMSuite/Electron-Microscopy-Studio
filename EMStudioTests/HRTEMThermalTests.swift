@@ -72,6 +72,23 @@ nonisolated final class HRTEMThermalTests: XCTestCase {
             .contains("frozen phonons, 2 configurations, σ Si 0.1 Å"))
     }
 
+    /// An ensemble simulated at 200 kV is labelled 200 kV whatever voltage is typed afterwards, and says it was not simulated at
+    /// the new one (#1206). Red before: the method line and the image's voltage read the typed optics.
+    func testAnEnsembleIsLabelledWithTheVoltageItWasSimulatedAt() throws {
+        let built = try supercell(nm: 0.5)
+        let optics = HRTEMOptics()
+        let thermal = HRTEMThermal(sigmas: [14: 0.1], configurations: 1)
+        let empty = try HRTEMImage.thermalEnsemble(built, optics: optics, thermal: thermal, specimen: "Si [1 1 0]")
+        let one = try HRTEMImage.addingConfiguration(to: empty, built: built, optics: optics, thermal: thermal, index: 0) { _ in }
+        var typed = optics
+        typed.volts = 300_000
+        XCTAssertTrue(HRTEMImage.methodLine(one, thicknessIndex: 0, defocusNM: 30, optics: typed).contains(" · 200 kV · "))
+        let image = try HRTEMImage.image(one, thicknessIndex: 0, defocusNM: 30, optics: typed, name: "Si")
+        XCTAssertEqual(image.voltage, 200_000)
+        XCTAssertTrue(image.notes.contains("simulated at 200 kV, not at the 300 kV set now: Simulate again"), "\(image.notes)")
+        XCTAssertNil(HRTEMImage.staleVoltageNote(one, optics: optics))
+    }
+
     /// Simulate with two configurations, then two more by Continue, gives the image a run of four gives, bit for bit; the busy line
     /// and the run's gate clear when it ends. Mutation: Continue starting over, configurations seeded by run instead of by index.
     @MainActor func testAStoppedRunContinuedEqualsOneUninterrupted() async throws {
