@@ -140,8 +140,16 @@ extension AppState {
             // selection only on the next click; two files at launch left the last in the room and the first selected, 2026-10-23). The others
             // are reached by selecting their row (`spectrumRoomsFollowSelection`).
             var roomOpens: [Task<Void, Never>] = []   // the rooms' own opens, each ending when its room has the file (or has failed)
-            if let first = edsBatch.first { roomOpens.append(holdingFolder(of: first) { edx.open(url: $0) }) }
-            if let first = eelsBatch.first { roomOpens.append(holdingFolder(of: first) { eels.open(url: $0) }) }
+            // A file its room already holds, unchanged on disk, is not read again: the room keeps its picks and fits (#1194).
+            if let first = edsBatch.first,
+               !spectrumFiles.holdsUnchanged(first, roomPath: edx.source?.metadata.filePath ?? "", opening: edx.isOpening) {
+                spectrumFiles.noteOpened(first)
+                roomOpens.append(holdingFolder(of: first) { edx.open(url: $0) })
+            }
+            if let first = eelsBatch.first, !spectrumFiles.holdsUnchanged(first, roomPath: eels.filePath, opening: eels.isOpening) {
+                spectrumFiles.noteOpened(first)
+                roomOpens.append(holdingFolder(of: first) { eels.open(url: $0) })
+            }
             // The Patterns room holds one dataset, as the spectrum rooms do; the batch's first is it. A NORDIF scan's settings and
             // background are read with the dataset: its folder's grant is held from before the read until the open ends (`FolderGrants`).
             if let first = ebsdBatch.first {
@@ -663,8 +671,8 @@ extension AppState {
         let follow = SpectrumFiles.roomsToFollow(selected: url, edsFiles: spectrumFiles.edsFiles, eelsFiles: spectrumFiles.eelsFiles, edsFile: edx.fileName, eelsFile: eels.fileName,
                                         edsPath: edx.source?.metadata.filePath ?? "", eelsPath: eels.filePath,
                                         edsOpening: edx.isOpening, eelsOpening: eels.isOpening)
-        if follow.eds, let url { holdingFolder(of: url) { edx.open(url: $0) } }
-        if follow.eels, let url { holdingFolder(of: url) { eels.open(url: $0) } }
+        if follow.eds, let url { spectrumFiles.noteOpened(url); holdingFolder(of: url) { edx.open(url: $0) } }
+        if follow.eels, let url { spectrumFiles.noteOpened(url); holdingFolder(of: url) { eels.open(url: $0) } }
     }
 
     /// A room's open of `url`, with the folder granted for it held until the open ends (`FolderGrants`): a TIA series that an .emi

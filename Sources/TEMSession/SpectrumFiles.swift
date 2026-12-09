@@ -20,8 +20,28 @@ package final class SpectrumFiles {
     /// The files that opened into the EDS room and into the EELS room: a room follows the selected file (`roomsToFollow`).
     package var edsFiles: Set<URL> = []
     package var eelsFiles: Set<URL> = []
+    /// Each file a spectrum room was asked to open, as it was on disk then (`stamp`): an Open of a file the room holds unchanged keeps
+    /// the room, its picks and its fits (#1194); one replaced at the same path is read again.
+    package var roomFileStamps: [String: String] = [:]
 
     package init() {}
+
+    /// The file's size and modification date in one string; nil for a file that cannot be looked at.
+    package nonisolated static func stamp(of url: URL) -> String? {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path), let size = attributes[.size] as? Int,
+              let modified = attributes[.modificationDate] as? Date else { return nil }
+        return "\(size):\(modified.timeIntervalSinceReferenceDate)"
+    }
+
+    /// A room is about to read `url`.
+    package func noteOpened(_ url: URL) { roomFileStamps[Self.key(url)] = Self.stamp(of: url) }
+
+    /// Whether the room that holds the file at `roomPath` (and is not opening another) would read the same bytes again from `url`:
+    /// the same file, with the size and date it had when the room read it.
+    package func holdsUnchanged(_ url: URL, roomPath: String, opening: Bool) -> Bool {
+        guard !opening, !roomPath.isEmpty, Self.key(URL(fileURLWithPath: roomPath)) == Self.key(url), let now = Self.stamp(of: url) else { return false }
+        return roomFileStamps[Self.key(url)] == now
+    }
 
     /// Which spectrum rooms must reopen the selected file: the EDS and EELS sessions hold one document each, so a file that opened into a room is
     /// read into it again when its row is selected while another file holds the room (drive 6, 2026-10-22: clicking another open file did nothing
