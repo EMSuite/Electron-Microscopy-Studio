@@ -281,9 +281,18 @@ package nonisolated enum HRTEMImage {
         let x = AxisCalibration(scale: field.samplingY / 10, unit: "nm")
         let y = AxisCalibration(scale: field.samplingX / 10, unit: "nm")
         return CalibratedImage(width: width, height: height, pixels: pixels, x: x, y: y, fileName: name, source: name,
-                               voltage: optics.volts,
+                               voltage: exit.volts,
                                notes: ["simulated image, no measured data",
-                                       methodLine(exit, thicknessIndex: thicknessIndex, defocusNM: defocusNM, optics: optics)])
+                                       methodLine(exit, thicknessIndex: thicknessIndex, defocusNM: defocusNM, optics: optics)]
+                                   + (staleVoltageNote(exit, optics: optics).map { [$0] } ?? []))
+    }
+
+    /// The exit waves carry the wavelength the image is made with, so the image is labelled with their voltage. When the Microscope
+    /// section's voltage is another one (frozen phonons are simulated on Simulate, not as the settings move), the image says so (#1206).
+    package static func staleVoltageNote(_ exit: HRTEMExitWaves, optics: HRTEMOptics) -> String? {
+        guard exit.volts != optics.volts else { return nil }
+        func kV(_ volts: Double) -> String { UnitDisplay.number(volts / 1000, digits: 4) }
+        return "simulated at \(kV(exit.volts)) kV, not at the \(kV(optics.volts)) kV set now: Simulate again"
     }
 
     /// The potential every HRTEM image is computed with, as the HRTEM section and the method line name it.
@@ -295,7 +304,7 @@ package nonisolated enum HRTEMImage {
     package static func methodLine(_ exit: HRTEMExitWaves, thicknessIndex: Int, defocusNM: Double, optics: HRTEMOptics) -> String {
         func n(_ v: Double, _ digits: Int = 3) -> String { UnitDisplay.number(v, digits: digits) }
         let aperture = optics.apertureMrad.map { "aperture \(n($0)) mrad" } ?? "no aperture"
-        return ["HRTEM", exit.specimen, "\(n(optics.volts / 1000, 4)) kV", "\(n(exit.thicknessNM(at: thicknessIndex))) nm",
+        return ["HRTEM", exit.specimen, "\(n(exit.volts / 1000, 4)) kV", "\(n(exit.thicknessNM(at: thicknessIndex))) nm",
                 "defocus \(n(defocusNM, 4)) nm", "Cs \(n(optics.csMM, 4)) mm", "focal spread \(n(optics.focalSpreadNM)) nm",
                 "angular spread \(n(optics.angularSpreadMrad)) mrad", aperture,
                 "\(potentialName), \(n(SimulationSpecimen.sliceThickness)) Å slices", lattice(exit), "exact (float64)"]

@@ -176,6 +176,23 @@ nonisolated final class ImageStackTests: XCTestCase {
         XCTAssertEqual(item.requestedFrame, 4)
     }
 
+    /// Show Objects on one frame is not the next frame's report: a step drops the report, the outlines and the mask preview (#1203).
+    /// Red before: `replaceImage` left `particles` alone, so frame 1's objects stayed current on frame 2.
+    @MainActor func testAStepDropsThePreviousFramesParticleReport() async throws {
+        let url = try Self.tempStack(frames: 3)
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.open(urls: [url])?.value
+        let item = try XCTUnwrap(state.openItems.selected)
+        await item.particles.analyse(image: try XCTUnwrap(item.session.image)).value
+        XCTAssertNotNil(item.particles.report, "Show Objects made a report on frame 1")
+        XCTAssertTrue(item.particles.showsObjects)
+        state.openItems.stepFrame(item, by: 1)
+        try await waitUntil("frame 1 to land", seconds: 10) { item.frame == 1 }
+        XCTAssertNil(item.particles.report, "frame 1's report is not frame 2's")
+        XCTAssertFalse(item.particles.showsObjects)
+        XCTAssertNil(item.particles.maskPreview)
+    }
+
     /// The sidebar's thumbnail follows the frame shown. On the demo stack (a block that moves right by four pixels a frame) frame 1 and frame 6
     /// look different; a thumbnail left at the first frame is the same. Red under: `readFrame` answering no thumbnail.
     @MainActor func testTheThumbnailFollowsTheFrameShown() async throws {

@@ -161,7 +161,11 @@ extension EELSSession {
         isRefreshingRegions = true
         let thicknessMade = thicknessSignature, fitMade = fitSignature
         let run = pinDataRun, pins = pins, core = shownCoreLoss, fitCore = fitCoreLoss
-        let edges = fittableEdges, microscope = microscope, convolve = effectiveConvolve, edgeWindows = fitWindows
+        // A region's edges are fitted with the inputs of the fit on screen, and only while that fit is current (#1207): the footer, the
+        // Results CSV's method line and the methods record name that fit, so a row made with other inputs would be mislabelled. With no
+        // fit, or a stale one, a region has its sums and its thickness; Run fits it with the map.
+        let edges = fitState == .current ? fittableEdges : []
+        let microscope = microscope, convolve = effectiveConvolve, edgeWindows = fitWindows
         let kind = fitModel, fitOnly = fitOnlyElements, answered = shownAnswered, fitTo = fitModel == .mlls ? fitToEV : nil, refs = fitReferences
         let rawCounts = !deconvolutionChoice.feedsTheFit
         let threshold = threshold, lambda = try? EELSCompute.source(meanFreePath, beamEnergyKeV: beamEnergyKeV)

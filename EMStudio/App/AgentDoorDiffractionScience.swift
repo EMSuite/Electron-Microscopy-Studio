@@ -208,19 +208,40 @@ extension MacTEMAgentDoor {
         writeAgentFile(Data(text.utf8), file: file, fallback: fallback)
     }
 
-    /// Writes `data` into the Agent folder as `file` (or `fallback`), answering the name written.
+    /// Writes `data` into the Agent folder as `file` (or `fallback`), answering the name written. An agent adds files and never
+    /// replaces one (#1209): a name already taken is written as "name 2.ext", "name 3.ext", ... beside it, as Finder numbers a copy,
+    /// and a name whose extension is not the kind being written (`fallback`'s) is refused, so a PNG never lands on a `.dm4`.
     static func writeAgentFile(_ data: Data, file: String?, fallback: String) -> Written {
         let name = file.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 } ?? fallback
+        let kind = (fallback as NSString).pathExtension.lowercased()
+        guard (name as NSString).pathExtension.lowercased() == kind else {
+            return .refused(.refusal(status: 400, message: "This writes a .\(kind) file: give a file name ending in .\(kind)."))
+        }
         switch folder.resolve(name) {
         case .failure(let refusal): return .refused(.refusal(status: 403, message: refusal.message))
         case .success(let url):
             do {
-                let written = try ExportDirectoryFile.write(data, named: url.lastPathComponent, into: url.deletingLastPathComponent())
+                guard let free = unusedName(for: url) else {
+                    return .refused(.refusal(status: 409, message: "\(name) and its numbered copies exist already: give another file name."))
+                }
+                let written = try ExportDirectoryFile.write(data, named: free.lastPathComponent, into: free.deletingLastPathComponent())
                 return .written(folder.relativePath(of: written))
             } catch {
                 return .refused(.refusal(status: 500, message: "Could not write \(name): \(error.localizedDescription)"))
             }
         }
+    }
+
+    /// `url` when nothing is there, else the first of "name 2.ext" ... "name 999.ext" beside it that is free; nil when all are taken.
+    nonisolated static func unusedName(for url: URL, fileManager: FileManager = .default) -> URL? {
+        guard fileManager.fileExists(atPath: url.path) else { return url }
+        let folder = url.deletingLastPathComponent(), ext = url.pathExtension
+        let stem = url.deletingPathExtension().lastPathComponent
+        for n in 2...999 {
+            let candidate = folder.appendingPathComponent(ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)")
+            if !fileManager.fileExists(atPath: candidate.path) { return candidate }
+        }
+        return nil
     }
 
     /// "2, 5" → [1, 4] (0-based); nil when a number is not a variant of `count`.

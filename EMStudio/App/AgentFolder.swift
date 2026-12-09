@@ -4,7 +4,7 @@
 //        copied unchanged but for this header). The person chooses it; the app keeps a security-scoped bookmark
 //        (`MacTEMAgentDoor.folderKey`) and holds the folder open while it is chosen. Every path
 //        an agent names is resolved inside it, symbolic links followed, and refused when it leads outside. Nothing here deletes,
-//        moves or overwrites a file.
+//        moves or overwrites a file. The door's write tools add new files only (`writeAgentFile`, #1209).
 //
 
 import Foundation

@@ -149,6 +149,32 @@ nonisolated final class EELSRegionSpectraTests: XCTestCase {
         XCTAssertEqual(session.plot?.regionName, "Whole map")
     }
 
+    /// Before a Run a region is not fitted (#1207): its rows would carry numbers that no footer, CSV method line or methods record names.
+    /// After a fit a region is fitted with it; once the fit is stale, a region drawn then waits for Run again. Red before: a region drawn
+    /// with edges picked and no fit was fitted with the inputs of the moment, under a footer reading "No fit yet" or naming another fit.
+    @MainActor func testARegionIsFittedOnlyWithTheFitOnScreen() async throws {
+        let session = try await openRoom()
+        session.toggleEdge(.nitrogenK)
+        session.toggleEdge(.oxygenK)
+        session.drawRegion(.rectangle(PixelRect(x0: 0, y0: 0, x1: 1, y1: 1)))
+        XCTAssertFalse(session.isFittingSelectedRegion, "no fit on screen: a region waits for Run")
+        await session.settled()
+        XCTAssertTrue(session.resultRows.isEmpty)
+        XCTAssertNil(session.resultsCSV)
+
+        await session.fit()?.value
+        await session.settled()
+        XCTAssertFalse(session.resultRows.isEmpty, "the fit landed: the region is fitted with it")
+        XCTAssertTrue(session.pinRowsFitCurrent)
+
+        session.setFitModel(.mlls)
+        XCTAssertEqual(session.fitState, .stale)
+        session.drawRegion(.rectangle(PixelRect(x0: 1, y0: 0, x1: 2, y1: 1)))
+        XCTAssertFalse(session.isFittingSelectedRegion, "a stale fit: the new region waits for Run")
+        await session.settled()
+        XCTAssertTrue(session.resultRows.isEmpty, "no row made with inputs the footer does not name")
+    }
+
     /// With no drag before it the spectrum still follows the selection at once: a region drawn by Return, a click back to the whole map and a pick in the
     /// Regions table each put the selected shape's own spectrum up ahead of the fitted plot. On the 2026-11-11 re-drive the header kept Region 1 under a
     /// new Region 2 and under Whole map while the fitted plots ran. While a new region's fit runs, the results say it is fitting, not "Run fits them".
@@ -157,6 +183,9 @@ nonisolated final class EELSRegionSpectraTests: XCTestCase {
         let session = try await openRoom()
         session.toggleEdge(.nitrogenK)
         session.toggleEdge(.oxygenK)
+        // A region is fitted with the fit on screen (#1207), so the map is fitted first.
+        await session.fit()?.value
+        await session.settled()
         let first = try XCTUnwrap(session.drawRegion(.rectangle(PixelRect(x0: 0, y0: 0, x1: 1, y1: 2))))
         XCTAssertTrue(session.isFittingSelectedRegion, "the new region's rows are on their way")
         XCTAssertEqual(EELSRoomFormat.fittingLine(region: session.selectedRegionName), "Fitting Region 1…")

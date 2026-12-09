@@ -324,7 +324,15 @@ package final class EELSSession {
     /// Run does every stage that is not current, in order; nothing to do when all are. Fit joins them only when it can run.
     package var canRun: Bool {
         guard hasImage, !isBusy else { return false }
-        return stages.contains { $0.stage.isRun && $0.state != .current && ($0.stage != .fit || fitBlockerBeforeDeconvolution == nil) }
+        return stages.contains { $0.stage.isRun && $0.state != .current && runs($0.stage) && ($0.stage != .fit || fitBlockerBeforeDeconvolution == nil) }
+    }
+
+    /// Whether Run does this stage on this file: a file whose only cube is a core loss has no zero-loss peak to align and no thickness (#1208).
+    private func runs(_ stage: EELSStage) -> Bool {
+        switch stage {
+        case .align, .thickness: !onlyCoreLoss
+        default: true
+        }
     }
 
     /// The microscope the model needs: the beam energy (the file's or typed) and the two angles (the file's or typed); nil until all are known.
@@ -1048,7 +1056,10 @@ package final class EELSSession {
     /// of `alignChoice`, and the kit's defaults otherwise (recalibrate the offset, subpixel pass). Lands only if no newer request was made; the thickness map is then stale until it runs.
     @discardableResult
     package func align() -> Task<Void, Never>? {
-        guard let loaded = source else { return nil }
+        // A file whose only cube is a core loss has nothing to align: the kit would take its strongest channel as the zero-loss peak and
+        // call it 0 eV, and the room would then take the file for a low loss (#1208). A low loss beside a core loss is aligned even when
+        // its stored axis does not span 0 eV yet: Align is what calibrates it.
+        guard let loaded = source, !onlyCoreLoss else { return nil }
         passTask?.cancel()
         generation += 1
         let gen = generation
@@ -1123,9 +1134,9 @@ package final class EELSSession {
             guard let self, !Task.isCancelled, self.canRun else { return }
             // An earlier refusal ends that Run only: this one starts over, and each stage sets its own failure again if it still refuses.
             self.failure = nil
-            if self.alignState != .current { await self.align()?.value }
+            if self.runs(.align), self.alignState != .current { await self.align()?.value }
             guard !Task.isCancelled, self.failure == nil else { return }
-            if self.thicknessState != .current { await self.refresh()?.value }
+            if self.runs(.thickness), self.thicknessState != .current { await self.refresh()?.value }
             guard !Task.isCancelled, self.failure == nil else { return }
             if self.deconvolveState != .current { await self.deconvolve()?.value }
             guard !Task.isCancelled, self.failure == nil else { return }

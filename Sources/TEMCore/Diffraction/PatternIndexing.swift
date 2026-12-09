@@ -375,14 +375,17 @@ package nonisolated enum PatternIndexing {
 
     /// The Spots CSV: the file, the crystal and Index's line as `#` lines, then one line per row in the order given.
     /// `lineName` names the line: "index" for Index's answer, "simulation" for a Simulation document's settings.
-    package static func csv(rows: [SpotRow], fileName: String, line: String, lineName: String = "index") -> String {
+    /// `centre` is the centre the rows were measured about (Index's, #1205), written as its own line when given.
+    package static func csv(rows: [SpotRow], fileName: String, line: String, lineName: String = "index",
+                            centre: (row: Double, column: Double)? = nil) -> String {
         func g(_ v: Double?) -> String { v.map { String(format: "%.9g", $0) } ?? "" }
         var lines = [
             "# \(AppName.writer) diffraction spots",
             "# file: \(CSVText.headerValue(fileName))",
             "# \(lineName): \(CSVText.headerValue(line))",
-            csvColumns,
         ]
+        if let centre { lines.append("# centre: row \(g(centre.row)), column \(g(centre.column)) px (the centre these spots were measured about)") }
+        lines.append(csvColumns)
         for r in rows {
             // The hkl as plain signed integers ("1 -1 1"): a reader parses it without the overbar.
             let hkl = r.hkl.map { "\($0.h) \($0.k) \($0.l)" } ?? ""
