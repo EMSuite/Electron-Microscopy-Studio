@@ -181,6 +181,23 @@ package nonisolated enum NLPAR {
     /// (#624; each pattern writes only its own σ and its own nine slots, with the arithmetic of the serial loop), then the
     /// normalisation, which reads the neighbours' σ, in parallel bands. `isCancelled` is asked before each row; a yes ends the tile
     /// with `CancellationError`, even if a later question says no.
+    /// Which of a tile's patterns hold only finite values, and the largest finite value. A float32 scan holds an all-NaN pattern where
+    /// a stage could not scale a flat or saturated frame; such a pattern is no neighbour of any other and passes through as it is
+    /// (#1251: one made the up to 49 patterns around it NaN). With every value finite this is all true and `data.max()`.
+    static func usablePatterns(_ data: [Float], count: Int, pixels: Int) -> (usable: [Bool], top: Float) {
+        var usable = [Bool](repeating: true, count: count)
+        var top = -Float.infinity
+        data.withUnsafeBufferPointer { d in
+            for p in 0..<count {
+                for q in (p * pixels)..<((p + 1) * pixels) {
+                    let v = d[q]
+                    if v.isFinite { if v > top { top = v } } else { usable[p] = false }
+                }
+            }
+        }
+        return (usable, top.isFinite ? top : 0)
+    }
+
     static func tileSigma(_ data: [Float], rows: Int, columns: Int, pixels: Int, indices: [Int], saturationProtect: Bool,
                           isCancelled: @Sendable () -> Bool) throws -> (sigma: [Float], distances: [Float], counts: [Float]) {
         let nn = 1, slots = 9
@@ -190,7 +207,8 @@ package nonisolated enum NLPAR {
         var nout = [Float](repeating: 0, count: n * slots)
         var dij = [Int](repeating: 0, count: n * slots)   // neighbour's flat index in the tile
         let n0 = Float(pixels)
-        let top = Double(data.max() ?? 0)
+        let (usable, finiteTop) = usablePatterns(data, count: n, pixels: pixels)
+        let top = Double(finiteTop)
         let mxval = saturationProtect ? top * 0.9961 : top + 1.0
         let stops = UnsafeMutableBufferPointer<UInt8>.allocate(capacity: max(rows, 1))   // a row that saw a yes marks its own slot
         stops.initialize(repeating: 0)
@@ -225,7 +243,10 @@ package nonisolated enum NLPAR {
                                                 dIJ[slot] = b
                                                 var d2: Float = 0
                                                 nOut[slot] = n0
-                                                if b != a {
+                                                if b != a, !(usable[a] && usable[b]) {
+                                                    // A pattern with a non-finite value is no neighbour (#1251).
+                                                    nOut[slot] = 0
+                                                } else if b != a {
                                                     var n2 = Double(Float(Double(1e-12)))
                                                     let pa = a * pixels, pb = b * pixels
                                                     if let ip = shared.indices {
@@ -490,7 +511,7 @@ package nonisolated enum NLPAR {
                             isCancelled: @Sendable () -> Bool) {
         let lam2 = 1.0 / Double(lambda * lambda)
         let (row0, column0) = origin
-        let top = data.max() ?? 0
+        let (usable, top) = usablePatterns(data, count: rows * columns, pixels: pixels)
         let mxval: Float = saturationProtect ? top * Float(Double(0.999)) : top + Float(1.0)
         let winsz = (2 * sr + 1) * (2 * sr + 1)
         data.withUnsafeBufferPointer { d in
@@ -512,6 +533,13 @@ package nonisolated enum NLPAR {
                             let wy0 = max(j - sr, 0) - max(j + sr - (rows - 1), 0)
                             let wy1 = min(j + sr, rows - 1) + max(sr - j, 0) + 1
                             let a = i + columns * j
+                            // The pattern's place in the scan's result.
+                            let g = ((row0 + j) * scanColumns + column0 + i) * pixels
+                            if !usable[a] {
+                                // A pattern with a non-finite value passes through as it is (#1251).
+                                for q in 0..<pixels { op[g + q] = dp[a * pixels + q] }
+                                continue
+                            }
                             let s0 = sp[a] * sp[a]
                             var c = 0
                             for jn in wy0..<wy1 {
@@ -520,6 +548,9 @@ package nonisolated enum NLPAR {
                                     neighbour[c] = b
                                     if b == a {
                                         weights[c] = -1.0e6
+                                    } else if !usable[b] {
+                                        // No neighbour: its weight is exp(−∞) = 0, and a weight of 0 adds nothing below (0 × NaN is NaN).
+                                        weights[c] = .infinity
                                     } else {
                                         let s1 = sp[b] * sp[b]
                                         var d2: Float = 0, n2: Float = 0
@@ -548,11 +579,11 @@ package nonisolated enum NLPAR {
                                 weights[k] = w
                                 sum += w
                             }
-                            // The pattern's place in the scan's result, summed from zero as the tile buffer was.
-                            let g = ((row0 + j) * scanColumns + column0 + i) * pixels
+                            // Summed from zero as the tile buffer was. A weight of 0 adds 0 to every pixel, so it is left out.
                             for q in 0..<pixels { op[g + q] = 0 }
                             for k in 0..<winsz {
                                 let w = weights[k] / sum
+                                if w == 0 { continue }
                                 let pb = neighbour[k] * pixels
                                 for q in 0..<pixels { op[g + q] += dp[pb + q] * w }
                             }

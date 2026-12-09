@@ -81,7 +81,10 @@ Brewick, Wright and Rowenhorst 2019, Ultramicroscopy 200, 50), references `tools
 `m2/nlpar-nickel-ebsd-large` (the shipped demo scan, run in every unit-test pass) and `m2/nlpar-kikuchipy-h5ebsd`.
 pyebsdindex has no NLPAR test of its own; the tolerances are the harness rule for float32 results (D-SEM-13). The port keeps
 pyebsdindex's float32 arithmetic and order of sums (D-SEM-30), so σ and the distances are expected bit-identical and the
-denoised values differ only where float64 `exp` rounds differently.
+denoised values differ only where float64 `exp` rounds differently. One departure, on input pyebsdindex has no answer for
+(#1251): a float32 pattern with a non-finite value (a frame Normalise could not scale) is no neighbour of any pattern and passes
+through unchanged, where upstream's arithmetic turns the patterns within the search radius to NaN; with every value finite the
+numbers are as before (`testNLPARKeepsARefusedPatternOutOfItsNeighbours`).
 
 | Function | Reference | Test | Tolerance | Notes |
 |---|---|---|---|---|
