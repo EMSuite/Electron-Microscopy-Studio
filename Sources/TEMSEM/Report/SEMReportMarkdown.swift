@@ -14,6 +14,14 @@ package nonisolated enum SEMReportMarkdown {
         var parts = ["# " + oneLine(document.title)]
         if !document.subtitle.isEmpty { parts.append(oneLine(document.subtitle)) }
         var figureNumber = 0
+        // A file exported again under the same name holds the later picture only: the Markdown links it once, under the last figure
+        // that wrote it, and the earlier one says so, never showing the newer picture under the older caption (#1289).
+        var lastFigureOfFile: [String: Int] = [:]
+        var counted = 0
+        for case .figure(let figure) in document.blocks {
+            counted += 1
+            if let file = figure.file { lastFigureOfFile[file.standardizedFileURL.path] = counted }
+        }
         for block in document.blocks {
             switch block {
             case .heading(let level, let text):
@@ -27,7 +35,11 @@ package nonisolated enum SEMReportMarkdown {
                 parts.append(self.table(table))
             case .figure(let figure):
                 figureNumber += 1
-                parts.append(self.figure(figure, number: figureNumber, directory: directory))
+                if let file = figure.file, let last = lastFigureOfFile[file.standardizedFileURL.path], last != figureNumber {
+                    parts.append("Figure \(figureNumber). " + oneLine(figure.caption) + " The file was written again later: its picture is Figure \(last)'s.")
+                } else {
+                    parts.append(self.figure(figure, number: figureNumber, directory: directory))
+                }
             }
         }
         return parts.joined(separator: "\n\n") + "\n"
@@ -55,10 +67,12 @@ package nonisolated enum SEMReportMarkdown {
     /// The figure's name when it is in `directory`, its file URL otherwise; spaces and other characters a link cannot hold are
     /// percent-encoded.
     static func link(to file: URL, from directory: URL?) -> String {
+        // A parenthesis ends a Markdown link's target ("map (1).png"): it is percent-encoded with the rest.
+        func closed(_ link: String) -> String { link.replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29") }
         if let directory, file.deletingLastPathComponent().standardizedFileURL.path == directory.standardizedFileURL.path {
-            return file.lastPathComponent.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? file.lastPathComponent
+            return closed(file.lastPathComponent.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? file.lastPathComponent)
         }
-        return file.absoluteString
+        return closed(file.absoluteString)
     }
 
     /// A cell: one line, its pipes escaped.

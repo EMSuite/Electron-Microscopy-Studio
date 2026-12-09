@@ -79,6 +79,27 @@ nonisolated final class SEMSessionReportTests: XCTestCase {
         XCTAssertTrue(text.contains("| Mn Kα | 0 ± 35 | model | \(ResultRow.edsAtBound) |"), text)
     }
 
+    // MARK: - Figures
+
+    /// A picture exported twice under one name is linked once, under the later figure, and the earlier figure says the file was
+    /// written again; a name with parentheses is a working link (#1289). Red before: both figures linked the one file on disk, the
+    /// newer picture under the older caption, and "map (1).png" broke the image syntax.
+    func testAnOverwrittenFigureIsLinkedOnce() throws {
+        let file = Self.folder.appendingPathComponent("map (1).png")
+        func export(_ id: String, _ layer: String, at offset: TimeInterval) throws -> SEMSessionRow {
+            SEMSessionRow(id: id, kind: .export, label: "map (1).png", value: "Map PNG, 2 × 2 px", source: "Indexing · patterns_v2.h5",
+                          time: Self.t0.addingTimeInterval(offset), fields: [SEMSessionField("Layer", layer)], methods: [.ipfColours], file: file,
+                          figure: SEMReportFigure(png: try Self.png(), pixelWidth: 2, pixelHeight: 2, caption: "", file: file))
+        }
+        let rows = [try export("export:0", "IPF-Z", at: 10), try export("export:1", "IPF-X", at: 20)]
+        let document = SEMSessionReport.document(rows, options: Self.options(.markdown, [.figures]), context: Self.context)
+        let text = SEMReportMarkdown.text(of: document, directory: Self.folder)
+        XCTAssertEqual(text.components(separatedBy: "![Figure").count - 1, 1, text)
+        XCTAssertTrue(text.contains("![Figure 2](map%20%281%29.png)"), text)
+        XCTAssertTrue(text.contains("Layer IPF-Z"), text)
+        XCTAssertTrue(text.contains("The file was written again later: its picture is Figure 2's."), text)
+    }
+
     // MARK: - Markdown
 
     /// The whole Markdown of the planted session, section by section.
