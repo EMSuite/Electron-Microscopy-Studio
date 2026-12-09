@@ -201,7 +201,10 @@ package nonisolated enum SEMSessionReport {
         }
         for group in bySource {
             blocks.append(.heading(level: 3, text: group.source))
-            let names = group.rows.first?.fields.map(\.name) ?? []
+            // Every field any row of the spectrum carries, in first-seen order: a note only a later element has (held at 0 by the fit:
+            // an upper limit) keeps its column, and a row without the field has an empty cell (#1264).
+            var names: [String] = []
+            for name in group.rows.flatMap({ $0.fields.map(\.name) }) where !names.contains(name) { names.append(name) }
             let table = SEMReportTable(header: ["Line"] + names, rows: group.rows.map { row in
                 [row.label] + names.map { name in row.fields.first { $0.name == name }?.value ?? "" }
             })

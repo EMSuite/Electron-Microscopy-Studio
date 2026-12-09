@@ -59,6 +59,26 @@ nonisolated final class SEMSessionReportTests: XCTestCase {
         SEMSessionReport.Options(title: "Nickel session", sections: sections, format: format)
     }
 
+    // MARK: - Spectra
+
+    /// The Spectra table's columns are every field any row carries: a note only the second element has (held at 0 by the fit) is in
+    /// the Markdown, and the first row's cell is empty (#1264). Red before: the header came from the first row alone, so the note of a
+    /// later element was dropped and a non-detection read as a measurement.
+    func testALaterRowsNoteKeepsItsColumn() throws {
+        let rows = [
+            SEMSessionRow(id: "c:0", kind: .composition, label: "Fe Kα", value: "", source: "steel.msa", time: Self.t0,
+                          fields: [SEMSessionField("Intensity", "1200 ± 40"), SEMSessionField("Fit", "model")]),
+            SEMSessionRow(id: "c:1", kind: .composition, label: "Mn Kα", value: "", source: "steel.msa", time: Self.t0,
+                          fields: [SEMSessionField("Intensity", "0 ± 35"), SEMSessionField("Fit", "model"),
+                                   SEMSessionField("Note", ResultRow.edsAtBound)]),
+        ]
+        let document = SEMSessionReport.document(rows, options: Self.options(.markdown, [.spectra]), context: Self.context)
+        let text = SEMReportMarkdown.text(of: document, directory: Self.folder)
+        XCTAssertTrue(text.contains("| Line | Intensity | Fit | Note |"), text)
+        XCTAssertTrue(text.contains("| Fe Kα | 1200 ± 40 | model |  |"), text)
+        XCTAssertTrue(text.contains("| Mn Kα | 0 ± 35 | model | \(ResultRow.edsAtBound) |"), text)
+    }
+
     // MARK: - Markdown
 
     /// The whole Markdown of the planted session, section by section.
