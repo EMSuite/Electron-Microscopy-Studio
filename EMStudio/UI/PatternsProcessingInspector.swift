@@ -295,7 +295,7 @@ struct PatternsProcessingSections: View {
                 }
                 InspectorRow("Clip limit") {
                     OptionalNumericField(title: "Clip limit", value: pipeline.intensity.clipLimit, format: Self.number, unit: nil,
-                                         prompt: "0") { v in session.editPipeline { $0.intensity.clipLimit = v } }
+                                         prompt: "0") { v in session.editPipeline { $0.intensity.clipLimit = min(max(v, 0), 1) } }
                         .help("Limits the contrast each region may gain, 0 to 1; 0 limits nothing (scikit-image clip_limit)")
                         .accessibilityIdentifier("patterns.intensity.clipLimit")
                 }

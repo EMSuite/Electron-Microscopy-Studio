@@ -27,6 +27,17 @@ nonisolated final class PatternFilterStagesTests: XCTestCase {
                                 bytes: try reader.row(0).bytes.subdata(in: 0..<n))
     }
 
+    /// A clip limit at or above 1 clips nothing, whatever its size: a typed 1e17 gives the pattern a limit of 1 gives and does not
+    /// overflow (#1252, a crash before). Mutation: the limit taken to Int unbounded (traps here).
+    func testAHugeClipLimitClipsNothingAndDoesNotTrap() throws {
+        let (dataset, reader) = try opened()
+        let rows = dataset.patternRows, columns = dataset.patternColumns
+        let pattern = PatternPipeline.unsigned(try firstPattern(dataset, reader), as: UInt8.self)
+        let one = try AdaptiveHistogramEqualization.equalize(pattern, rows: rows, columns: columns, kernel: (10, 10), clipLimit: 1, bins: 128)
+        let huge = try AdaptiveHistogramEqualization.equalize(pattern, rows: rows, columns: columns, kernel: (10, 10), clipLimit: 1e17, bins: 128)
+        XCTAssertEqual(huge, one)
+    }
+
     func testEqualiseThenTheFFTFilterRunOnTheBackgroundCorrectedPattern() throws {
         let (dataset, reader) = try opened()
         let rows = dataset.patternRows, columns = dataset.patternColumns
