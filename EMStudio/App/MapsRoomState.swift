@@ -79,6 +79,9 @@ final class MapsRoomState {
     /// export is asked for; the record is of that moment too.
     @MainActor func exportMap(from session: OrientationMapSession, format: FigureExport.Format = .png, directory: URL? = nil,
                               report: (String) -> Void) async {
+        // A layer just switched to is still being drawn: its picture is waited for, so the figure, its name and its record are of
+        // one layer (#1260).
+        await session.whenDrawn()
         guard let document = session.document, let raster = session.raster else {
             report("Nothing to export yet: the map has not landed."); return
         }

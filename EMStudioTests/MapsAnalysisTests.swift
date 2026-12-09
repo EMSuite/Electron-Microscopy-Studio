@@ -338,10 +338,14 @@ nonisolated final class MapsAnalysisTests: XCTestCase {
         XCTAssertTrue(lines[0].hasPrefix("grain,phase,points,area_"))
         XCTAssertTrue(reports[1].hasPrefix("Exported ebsd-sdss-ferrite-austenite texture "))
 
-        // The map figure of a derived layer carries the boundaries and its range.
-        await session.setLayer(.derived(.grains)).value
+        // The map figure of a derived layer carries the boundaries and its range. The export is asked for while the layer is still
+        // being drawn, and waits for it (#1260: it wrote the layer before's picture under this layer's name).
+        let drawing = session.setLayer(.derived(.grains))
+        XCTAssertTrue(session.isDrawing)
         reports = []
         await state.exportMap(from: session, directory: dir) { reports.append($0) }
+        XCTAssertFalse(session.isDrawing, "the export waited for the layer's picture")
+        await drawing.value
         XCTAssertEqual(reports, ["Exported ebsd-sdss-ferrite-austenite map Grains.png"])
     }
 
