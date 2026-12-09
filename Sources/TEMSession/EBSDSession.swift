@@ -496,6 +496,9 @@ package final class EBSDSession {
         mixRGBA = nil
         if case .tile = mapChoice { mapChoice = .mean }
         if mapChoice == .mix { mapChoice = .mean }
+        // The mean has landed and does not depend on the grid: shown at once, so the pane and Map PNG never hold the old grid's tile
+        // or mix under the mean's name while the pass runs (#1245).
+        remakeMap()
         mapGeneration += 1
         mapTask?.cancel()
         startMap(document)
@@ -529,6 +532,8 @@ package final class EBSDSession {
         guard let r = mixTiles[0], let g = mixTiles[1], let b = mixTiles[2],
               let red = tileImage(r), let green = tileImage(g), let blue = tileImage(b) else {
             mixRGBA = nil
+            // No mix to show: the map goes back to the mean under the mean's name (#1249).
+            if mapChoice == .mix { mapChoice = .mean }
             remakeMap()
             return Task {}
         }
@@ -539,6 +544,8 @@ package final class EBSDSession {
             if rgba != nil {
                 self.mixVersion &+= 1
                 if showing { self.mapChoice = .mix }
+            } else if self.mapChoice == .mix {
+                self.mapChoice = .mean
             }
             self.remakeMap()
         }
@@ -607,6 +614,9 @@ package final class EBSDSession {
         cache = [:]; cacheOrder = []; cacheBytes = 0
         pinned = .origin
         patternPosition = nil; meanCanvas = nil; mapFailure = nil; mapProgress = 0
+        // The scan before's map leaves the pane and Map PNG now, not when this scan's pass lands (#1244). Its pattern stays: this
+        // scan's first lands after one read.
+        mapPresentation.releaseCanvas()
         virtualCanvases = nil; mixTiles = [nil, nil, nil]; mixRGBA = nil; mapChoice = .mean
         qualityTask?.cancel(); imageQualityCanvas = nil; dotProductCanvas = nil; isQualityMapping = false; qualityProgress = 0
         resetOverlay()

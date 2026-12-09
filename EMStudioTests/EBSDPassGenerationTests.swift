@@ -30,6 +30,20 @@ nonisolated final class EBSDPassGenerationTests: XCTestCase {
         XCTAssertEqual(session.virtualImages?.count, 10, "the virtual-image pass ran again on the 3 x 3 grid")
     }
 
+    /// A second scan opened over the first: the first's map is off the pane (and out of Map PNG, which needs a canvas) from the
+    /// bind on, not left there under the new file's name until the new pass lands (#1244). Mutation: the canvas kept through bind.
+    @MainActor func testASecondScanDoesNotKeepTheFirstsMap() async throws {
+        let session = EBSDSession()
+        await session.bind(try DemoDocuments.ebsd()).value
+        try await waitUntil("the map pass to end", seconds: 30) { !session.isMapping }
+        XCTAssertNotNil(session.mapPresentation.canvas)
+        let second = session.bind(try DemoDocuments.ebsd())
+        XCTAssertNil(session.mapPresentation.canvas, "the scan before's map is gone before this scan's pass lands")
+        await second.value
+        try await waitUntil("the second map pass to end", seconds: 30) { !session.isMapping }
+        XCTAssertEqual(session.mapPresentation.canvas, session.meanCanvas)
+    }
+
     /// A new grid while Process runs: the run lands and the room is no longer busy.
     @MainActor func testANewGridDuringProcessKeepsTheRun() async throws {
         let session = EBSDSession()
