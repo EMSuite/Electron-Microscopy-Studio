@@ -34,6 +34,31 @@ nonisolated final class STEMImageTests: XCTestCase {
         XCTAssertNil(STEMDetector.matching(STEMBand(inner: 31, outer: 60), semiangleMrad: 20))
     }
 
+    /// The scan's two steps agree, so the image drawn one pixel per position is not stretched (#1232): SrTiO3 [1 1 0] (3.905 by
+    /// 5.523 Å) at the Nyquist step of a 10 mrad probe at 200 kV took 7 × 9 positions, 9 % apart; GaN [1 1 -2 0] (5.186 by 5.524 Å)
+    /// 6 %; Si [1 1 0] 2 %. Each count is at least ⌈extent / step⌉, and a square unit keeps abTEM's counts. Mutation: each axis on
+    /// its own (9 %), a step coarser than asked for, more positions than the square pair of fewest.
+    func testTheScansStepsAgreeWithinHalfAPercent() throws {
+        let step = try STEMImage.nyquistStep(semiangleMrad: 10, volts: 200_000)
+        for extent in [SIMD2(3.905, 3.905 * 2.0.squareRoot()), SIMD2(5.186, 5.524), SIMD2(5.4309, 5.4309 * 2.0.squareRoot())] {
+            let (nx, ny) = STEMImage.squareScan(extent: extent, step: step)
+            let x = extent.x / Double(nx), y = extent.y / Double(ny)
+            XCTAssertLessThanOrEqual(abs(x - y) / max(x, y), HRTEMImage.squarePixelTolerance, "\(extent): \(nx) × \(ny)")
+            XCTAssertLessThanOrEqual(x, step)
+            XCTAssertLessThanOrEqual(y, step)
+            XCTAssertLessThanOrEqual(nx, 2 * Int((extent.x / step).rounded(.up)), "no finer than it has to be")
+        }
+        let square = STEMImage.squareScan(extent: SIMD2(5.4309, 5.4309), step: step)
+        XCTAssertEqual(square.nx, Int((5.4309 / step).rounded(.up)))
+        XCTAssertEqual(square.ny, square.nx)
+
+        let built = try SimulationSpecimen.build(CrystalPresets.silicon, zoneAxis: SIMD3(1, 1, 0), thicknessNM: 2,
+                                                 lateralSize: HRTEMThermal.lateralSize).get()
+        let scan = try STEMImage.scan(built, settings: STEMSettings(), volts: 200_000)
+        let x = built.box.x / Double(scan.nx), y = built.box.y / Double(scan.ny)
+        XCTAssertLessThanOrEqual(abs(x - y) / max(x, y), HRTEMImage.squarePixelTolerance)
+    }
+
     /// A small static run: Si [1 1 0], 2 nm, 20 Å across, a 20 mrad probe, 1 Å steps, rings to 100 mrad.
     private func smallScan() throws -> STEMScan {
         let built = try SimulationSpecimen.build(CrystalPresets.silicon, zoneAxis: SIMD3(1, 1, 0), thicknessNM: 2,
