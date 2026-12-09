@@ -175,6 +175,20 @@ nonisolated final class EELSRegionSpectraTests: XCTestCase {
         XCTAssertTrue(session.resultRows.isEmpty, "no row made with inputs the footer does not name")
     }
 
+    /// A region moved or resized has no row until its new one lands: the table and the CSVs never list the old shape's numbers under
+    /// the new shape (#1287). Red before: the old row (1 px) stayed up, and Regions CSV wrote it, while the 2 px region was summed.
+    @MainActor func testAResizedRegionHasNoRowUntilItsNewOneLands() async throws {
+        let session = try await openRoom()
+        let pin = try XCTUnwrap(session.drawRegion(.rectangle(PixelRect(x0: 0, y0: 0, x1: 1, y1: 1))))
+        await session.settled()
+        XCTAssertEqual(session.pinRows.map(\.pixels), [1])
+        session.setPinRegion(pin.id, .rectangle(PixelRect(x0: 0, y0: 0, x1: 2, y1: 1)))
+        XCTAssertTrue(session.pinRows.isEmpty, "the old shape's row is gone at once")
+        XCTAssertNil(session.regionsCSV)
+        await session.settled()
+        XCTAssertEqual(session.pinRows.map(\.pixels), [2])
+    }
+
     /// With no drag before it the spectrum still follows the selection at once: a region drawn by Return, a click back to the whole map and a pick in the
     /// Regions table each put the selected shape's own spectrum up ahead of the fitted plot. On the 2026-11-11 re-drive the header kept Region 1 under a
     /// new Region 2 and under Whole map while the fitted plots ran. While a new region's fit runs, the results say it is fitting, not "Run fits them".

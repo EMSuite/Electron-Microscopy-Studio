@@ -53,8 +53,10 @@ package nonisolated enum EELSRegionCompute {
     package static func row(pin: EDXPin, low: LowLossSpectrumImage, core: CoreLossSpectrumImage?, edges: [CoreLossEdge], microscope: EELSMicroscope?,
                             convolve: Bool, threshold: EELSThresholdChoice, meanFreePath: MeanFreePathSource?, edgeWindows: [EdgeWindows]? = nil,
                             model: EELSFitModel = .exactNNLS, fitOnly: Set<String> = [], answered: PixelMask? = nil, fitToEV: Double? = nil,
-                            references: [[Double]] = [], rawCounts: Bool = true) -> EELSRegionRow? {
-        guard let lowSum = summedLowLoss(low, region: pin.region) else { return nil }
+                            references: [[Double]] = [], rawCounts: Bool = true, lowSum given: LowLossSpectrumImage? = nil,
+                            coreSum givenCore: CoreLossSpectrumImage? = nil) -> EELSRegionRow? {
+        // `lowSum` and `coreSum`: the region's sums of `low` and of `core` (with `answered`) when the caller holds them already.
+        guard let lowSum = given ?? summedLowLoss(low, region: pin.region) else { return nil }
         let pixels = pin.region.pixelCount(nx: low.nx, ny: low.ny)
         let t: Double?, tWhy: String?
         do {
@@ -71,7 +73,7 @@ package nonisolated enum EELSRegionCompute {
         if let core, !edges.isEmpty, let microscope, core.nx == low.nx, core.ny == low.ny {
             do {
                 let mask = Self.mask(pin.region, nx: core.nx, ny: core.ny, answered: answered)
-                let coreSum = try core.sum(mask: mask)
+                let coreSum = try givenCore ?? core.sum(mask: mask)
                 let fit = try EELSFitCompute.fit(coreLoss: coreSum, edges: edges, microscope: microscope, lowLoss: convolve ? lowSum : nil,
                                                  model: model, edgeWindows: edgeWindows, fitToEV: fitToEV, references: references)
                 edgeRows = EELSFitCompute.rows(fit, composition: EELSFitCompute.composition(fit, fitOnly: fitOnly), fitOnly: fitOnly, rawCounts: rawCounts)

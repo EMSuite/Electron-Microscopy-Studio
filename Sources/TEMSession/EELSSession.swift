@@ -132,6 +132,11 @@ package final class EELSSession {
     /// summed without the model and landed before the fitted plot.
     @ObservationIgnored package internal(set) var plotInterimTask: Task<Void, Never>?
     @ObservationIgnored var plotRun = 0
+    /// The `plotRun` whose plot (with the model, where there is a fit) is on screen.
+    @ObservationIgnored var plotLandedRun = 0
+    /// The plot is being drawn again (after a fit, a new selection, a threshold): what is on screen, and what Spectrum CSV would
+    /// write, is the previous plot or the quick spectrum without the model (#1196).
+    package var isPlotPending: Bool { workingLowLoss != nil && plotLandedRun != plotRun }
     /// The shape the plot on screen was made for, quick or fitted (`.wholeMap` for the whole map); nil while a drag's live spectrum or nothing is shown.
     @ObservationIgnored var plottedRegion: EDXRegion?
     /// The live spectrum of a drag (`previewRegion`): the running sum, the shape waiting for it, and whether the plot shows a preview.
@@ -876,7 +881,8 @@ package final class EELSSession {
         let deconvolved = deconvolutionChoice.feedsTheFit ? deconvolution : nil
         // The pixels the deconvolution answered: the others are the kit's zeros, never summed or fitted.
         let answered = deconvolved?.answered
-        let used = EELSPlotFit(edges: edges, microscope: microscope, convolve: low != nil, windows: windows, model: kind, deconvolved: deconvolved != nil, references: refs)
+        let used = EELSPlotFit(edges: edges, microscope: microscope, convolve: low != nil, windows: windows, model: kind, deconvolved: deconvolved != nil, references: refs,
+                               fitToEV: fitTo)
         failure = nil
         fitRefusal = nil
         isComputing = true

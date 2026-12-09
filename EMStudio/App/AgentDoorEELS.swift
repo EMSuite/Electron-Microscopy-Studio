@@ -39,7 +39,8 @@ extension MacTEMAgentDoor {
             guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
             let session = appState.eels
             guard session.hasImage else { return noEELS }
-            guard let csv = session.spectrumCSV else {
+            // Right after a fit the plot is drawn again with the model: until it lands the CSV would hold no model column (#1196).
+            guard !session.isPlotPending, let csv = session.spectrumCSV else {
                 return .refusal(status: 404, message: "The spectrum is not drawn yet; ask again when get_eels says not busy.")
             }
             return .json(["region": session.selectedRegionName, "spectrum_csv": csv, "regions_csv": AgentJSON.orNull(session.regionsCSV)])
@@ -234,7 +235,7 @@ extension MacTEMAgentDoor {
             "mean_free_path_nm": AgentJSON.number(session.map?.meanFreePathNM),
             "can_run": session.canRun,
             "failure": AgentJSON.orNull(session.failure),
-            "busy": session.isBusy,
+            "busy": session.isBusy || session.isPlotPending || session.isRefreshingRegions,
             "computing": AgentJSON.orNull(session.computingStage?.rawValue),
             "progress": AgentJSON.number(session.isComputing ? session.progress : nil),
         ]

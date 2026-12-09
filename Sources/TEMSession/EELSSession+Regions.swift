@@ -104,6 +104,9 @@ extension EELSSession {
               let c = Self.clipped(new, nx: image.nx, ny: image.ny), c.pixelCount(nx: image.nx, ny: image.ny) > 0,
               c != pins[i].region, !pins.contains(where: { $0.id != id && $0.region == c }) else { return }
         pins[i].region = c
+        // The row of the previous shape goes at once: until the new one lands, the table and the CSVs hold no numbers for this region,
+        // never the old shape's under the new one (#1287).
+        pinRows.removeAll { $0.id == id }
         refreshPinData()
     }
 
@@ -180,13 +183,19 @@ extension EELSSession {
             var rows: [EELSRegionRow] = []
             for pin in pins {
                 if Task.isCancelled { return }
-                if pin.isVisible, let sum = EELSRegionCompute.summedLowLoss(low, region: pin.region) { spectra[pin.id] = sum.counts }
-                if pin.isVisible, let core, pin.region.mask(nx: core.nx, ny: core.ny) != nil,
-                   let sum = try? core.sum(mask: EELSRegionCompute.mask(pin.region, nx: core.nx, ny: core.ny, answered: answered)) { coreSpectra[pin.id] = sum.counts }
+                // Each region's low loss and core loss are summed once, for its plot layers and for its row (#1287). The core loss the
+                // fit takes is the shown one whenever there is one to fit (`fitCoreLoss`), so its sum serves both.
+                let lowSum = EELSRegionCompute.summedLowLoss(low, region: pin.region)
+                if pin.isVisible, let lowSum { spectra[pin.id] = lowSum.counts }
+                var coreSum: CoreLossSpectrumImage?
+                if pin.isVisible || fitCore != nil, let core, pin.region.mask(nx: core.nx, ny: core.ny) != nil {
+                    coreSum = try? core.sum(mask: EELSRegionCompute.mask(pin.region, nx: core.nx, ny: core.ny, answered: answered))
+                }
+                if pin.isVisible, let coreSum { coreSpectra[pin.id] = coreSum.counts }
                 if let row = EELSRegionCompute.row(pin: pin, low: low, core: fitCore, edges: edges, microscope: microscope, convolve: convolve,
                                                    threshold: threshold, meanFreePath: lambda ?? nil, edgeWindows: edgeWindows, model: kind, fitOnly: fitOnly,
                                                    answered: fitCore == nil ? nil : answered, fitToEV: fitTo, references: refs,
-                                                   rawCounts: rawCounts) { rows.append(row) }
+                                                   rawCounts: rawCounts, lowSum: lowSum, coreSum: fitCore == nil ? nil : coreSum) { rows.append(row) }
             }
             if Task.isCancelled { return }
             await self?.landPinData(spectra: spectra, coreSpectra: coreSpectra, rows: rows, run: run, thickness: thicknessMade, fit: fitMade)
@@ -255,6 +264,7 @@ extension EELSSession {
 
     private func landPlot(_ data: EELSPlotData?, whole: EELSPlotData?, region: EDXRegion, run: Int) {
         guard run == plotRun else { return }
+        plotLandedRun = run
         isPreviewing = false
         plot = data
         wholeMapPlot = whole
