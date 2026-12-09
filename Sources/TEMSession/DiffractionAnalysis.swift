@@ -686,6 +686,14 @@ package final class DiffractionAnalysis {
         return true
     }
 
+    /// Index's orientation as the pattern shows it now (#1228): the solution stepped to, flipped or turned by hand, else Index's
+    /// first. The tilt plan, the tilt-axis calibration and the variants read this one, so they follow the solution on screen. nil
+    /// before Index found an orientation.
+    package var indexedOrientation: CrystalOrientation? {
+        guard let first = indexOutcome?.orientation else { return nil }
+        return simulation.indexed ?? first
+    }
+
     /// The orientation the overlay draws now: Index's (or a solution, or a hand-turned one), else the typed zone axis and turn.
     package var drawnOrientation: CrystalOrientation? { try? simulation.orientation(cell: crystal.structure.cell) }
 

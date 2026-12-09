@@ -88,7 +88,7 @@ package final class DiffractionVariants {
     package func inputs(analysis: DiffractionAnalysis, image: CalibratedImage) -> Inputs? {
         guard let volts = analysis.volts(for: image) else { return nil }
         return Inputs(precipitate: precipitate, matrix: analysis.crystal.name, matrixStructure: analysis.crystal.structure,
-                      relationship: relationship, orientation: analysis.indexOutcome?.orientation, volts: volts, hidden: hidden,
+                      relationship: relationship, orientation: analysis.indexedOrientation, volts: volts, hidden: hidden,
                       doubleDiffraction: doubleDiffraction)
     }
 

@@ -176,6 +176,25 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
         XCTAssertNil(a.simulation.indexed)
     }
 
+    /// The tilt plan, the axis calibration and the variants read Index's orientation as it is drawn: after Flip (or a step to another
+    /// solution) it is the drawn one, not solution 1 (#1228). Red before: they read `indexOutcome.orientation`, so a pole's α and β
+    /// kept solution 1's sense under a pattern showing solution 2.
+    @MainActor func testTheOrientationReadAfterIndexIsTheOneDrawn() async throws {
+        let al = try XCTUnwrap(StandardCrystals.named("Al"))
+        let truth = try CrystalOrientation(zoneAxis: SIMD3(0, 0, 1), inPlaneAngle: 0.2, cell: al.structure.cell)
+        let image = try planted(truth, crystal: al)
+        let a = analysis(for: image, crystal: al)
+        XCTAssertNil(a.indexedOrientation, "nothing before Index")
+        await a.index(image: image)?.value
+        let first = try XCTUnwrap(a.indexOutcome?.orientation)
+        XCTAssertEqual(a.indexedOrientation, a.simulation.indexed ?? first)
+        a.flip()
+        let flipped = try XCTUnwrap(a.simulation.indexed)
+        XCTAssertNotEqual(flipped, first)
+        XCTAssertEqual(a.indexedOrientation, flipped, "the plan follows the orientation on screen")
+        XCTAssertEqual(a.indexOutcome?.orientation, first, "Index's own answer is unchanged")
+    }
+
     // MARK: Found spots are marks (#784)
 
     /// A found spot removed is a spot Index no longer reads: the header says the spots changed, and Index again reads the marks
