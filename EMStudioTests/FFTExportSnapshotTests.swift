@@ -175,6 +175,22 @@ nonisolated final class FFTExportSnapshotTests: XCTestCase {
         XCTAssertEqual(snapshot.message, "\(bins) bins \u{00B7} |q| in nm\u{207B}\u{00B9} and 1/nm \u{00B7} mean |F|\u{00B2} of the transform, unwindowed")
     }
 
+    /// With a window on, the profile's file, its panel line and its methods record say the transform is of the preprocessed pixels
+    /// (#1204). Red before: all three said "NO window" / "unwindowed" over the windowed transform's numbers.
+    @MainActor func testAWindowedTransformIsExportedAsWindowed() async throws {
+        let (image, analysis) = try await landed()
+        analysis.setPreprocess(FFTPreprocess(window: .hann))
+        try await waitUntil("the windowed spectrum lands", seconds: 10) { analysis.isSpectrumCurrent && analysis.spectrum?.key.preprocess.window == .hann }
+        let snapshot = try XCTUnwrap(ExportSnapshot.radialProfileSnapshot(image: image, url: Self.url, analysis: analysis, software: Self.software))
+        XCTAssertEqual(snapshot.header.preprocess, "Hann window")
+        XCTAssertTrue(snapshot.message.hasSuffix("mean |F|\u{00B2} of the transform, after Hann window"), snapshot.message)
+        let text = try XCTUnwrap(FFTExport.text(snapshot.profile, header: snapshot.header))
+        XCTAssertTrue(text.contains("AFTER preprocessing (Hann window)"), text)
+        XCTAssertFalse(text.contains("NO window"), text)
+        XCTAssertEqual(FFTRoomFormat.infoTransformOf(FFTPreprocess(window: .hann)), "Transformed after Hann window, not from the pixels as read.")
+        XCTAssertEqual(FFTRoomFormat.infoTransformOf(FFTPreprocess()), FFTRoomFormat.infoUnwindowed)
+    }
+
     /// The list: the measured spots in order, the others counted as not listed, the mask as the owner has it, the accuracy
     /// note at 64 px. Red under: an unmeasured spot listed; the omitted count dropped; the note dropped.
     @MainActor func testTheSpotsSnapshotListsMeasuredSpotsAndCountsTheRest() async throws {

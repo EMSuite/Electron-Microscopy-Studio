@@ -208,8 +208,10 @@ extension ExportSnapshot {
         return " This region is \(width) × \(height) bins: the file has one pixel per bin, so it is \(ratio(file)) where the room shows it \(ratio(room))."
     }
 
-    nonisolated static func radialProfileMessage(bins: Int, reciprocalLabel: String, nativeUnit: String) -> String {
-        "\(bins == 1 ? "1 bin" : "\(bins) bins") · |q| in \(reciprocalLabel) and \(nativeUnit) · mean |F|² of the transform, unwindowed"
+    /// `preprocess`: the window, smoothing or band-pass the transform was made after (`FFTPreprocess.summary`), nil for none (#1204).
+    nonisolated static func radialProfileMessage(bins: Int, reciprocalLabel: String, nativeUnit: String, preprocess: String? = nil) -> String {
+        "\(bins == 1 ? "1 bin" : "\(bins) bins") · |q| in \(reciprocalLabel) and \(nativeUnit) · mean |F|² of the transform, "
+            + (preprocess.map { "after \($0)" } ?? "unwindowed")
     }
 
     nonisolated static func spotsMessage(listed: Int, omitted: Int) -> String {
@@ -240,7 +242,8 @@ extension ExportSnapshot {
         FFTExportHeader(software: software, fileName: image.fileName, object: image.source, imageWidth: image.width,
                         imageHeight: image.height, x: image.x, y: image.y, notes: image.notes, crop: spectrum.key.crop,
                         spectrumWidth: spectrum.width, spectrumHeight: spectrum.height, spacingX: spectrum.spacingX,
-                        spacingY: spectrum.spacingY, unitsX: spectrum.unitsX, unitsY: spectrum.unitsY)
+                        spacingY: spectrum.spacingY, unitsX: spectrum.unitsX, unitsY: spectrum.unitsY,
+                        preprocess: spectrum.key.preprocess.isNone ? nil : spectrum.key.preprocess.summary)
     }
 
     /// The transform through the owner's window as the shader gets it (grey, gamma 1), and one ring per measured spot.
@@ -280,7 +283,8 @@ extension ExportSnapshot {
             header: fftHeader(image: image, spectrum: spectrum, software: software), profile: profile,
             defaultName: fftName(fileName: image.fileName, product: "radial-profile", crop: spectrum.key.crop),
             directory: ExportPanels.defaultFolder(for: url),
-            message: radialProfileMessage(bins: bins, reciprocalLabel: shown.label, nativeUnit: profile.units), bins: bins)
+            message: radialProfileMessage(bins: bins, reciprocalLabel: shown.label, nativeUnit: profile.units,
+                                          preprocess: spectrum.key.preprocess.isNone ? nil : spectrum.key.preprocess.summary), bins: bins)
     }
 
     static func spotsSnapshot(image: CalibratedImage, url: URL?, analysis: FFTAnalysis, software: String) -> ExportSpotsSnapshot? {

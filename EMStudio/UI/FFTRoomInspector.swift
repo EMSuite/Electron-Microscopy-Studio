@@ -311,7 +311,7 @@ private struct FFTSpotsSection: View {
     @ViewBuilder
     private func notes(for spots: [FFTSpot]) -> some View {
         if spots.contains(where: { $0.measured != nil }), let key = spots.last?.spectrumKey {
-            InspectorNote(FFTRoomFormat.measuredOn(key.crop, imageWidth: image.width, imageHeight: image.height))
+            InspectorNote(FFTRoomFormat.measuredOn(key.crop, imageWidth: image.width, imageHeight: image.height, preprocess: key.preprocess))
             if spots.contains(where: { $0.measured?.neighbour == true }) {
                 InspectorWarning(FFTRoomFormat.neighbourNote)
             }
@@ -877,7 +877,7 @@ struct FFTRoomInspectorInfo: View {
             if let spectrum {
                 frequencyRows(of: spectrum)
             }
-            InspectorNote(FFTRoomFormat.infoUnwindowed)
+            InspectorNote(FFTRoomFormat.infoTransformOf(spectrum?.key.preprocess ?? analysis.preprocess))
             InspectorNote(FFTRoomFormat.infoSpotsWindowed)
             InspectorNote(FFTRoomFormat.infoDCNotDrawn)
         }
