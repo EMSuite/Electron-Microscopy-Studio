@@ -73,7 +73,7 @@ extension MacTEMAgentDoor {
                     return .refusal(status: 409, message: "\(analysis.isIndexing ? "Index" : "A ring fit") is running; ask again when get_spot_table says indexing false.")
                 }
                 if let why = analysis.indexBlocker(image: image) { return .refusal(status: 409, message: why + ".") }
-                if call.arguments["remove_spots"] == "true" { DiffractionUndo.removeSpots(in: analysis, undoManager: nil) }
+                if call.arguments["remove_spots"] == "true" { DiffractionUndo.removeSpots(in: analysis, undoManager: appState.undoManager) }
                 if let fit = call.arguments["fit_scale"] { analysis.fitScale = fit == "true" }
                 analysis.index(image: image)
                 return .json(spotTable(item))

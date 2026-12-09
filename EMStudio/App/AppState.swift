@@ -149,6 +149,9 @@ final class AppState {
     /// to a tab of its own through them (`open(urls:refused:)`), and the last-session record is made over all of them. Nil for a
     /// state no window shows (a test's, or before the window appears): everything then opens here, as it did with one window.
     @ObservationIgnored weak var windows: AppWindows?
+    /// The window's undo manager, set while the window is on screen (`ImageWindow`): what the agent door removes (marks, spots, a
+    /// calibration) registers the same Edit > Undo as the room's own Remove buttons (#1268). Nil for a state no window shows.
+    @ObservationIgnored weak var undoManager: UndoManager?
     /// The launch's `--open` files after the first, each for a tab of its own once the window is on screen (taken once).
     @ObservationIgnored var launchFilesForTabs: [URL] = []
     /// Opens whose routing or reads are still running: a window with one is taken, though it holds nothing yet.
