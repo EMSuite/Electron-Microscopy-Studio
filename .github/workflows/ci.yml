@@ -252,9 +252,11 @@ jobs:
     # changes only docs (DOCS ONLY in the header). `!cancelled()` runs it although `changes` is skipped (a tag, by hand,
     # nightly) or failed (then its answer is empty and the job runs, the safe side).
     if: ${{ !cancelled() && (needs.changes.outputs.macos != 'false' || needs.changes.outputs.light == 'true') }}
+    # MAC OFFLINE: `changes` sees a busy Mac, not an offline one (the token cannot read the org's runners), so a pull request
+    # labelled `github-runner` runs this job on macos-26 whatever the Mac holds. Label it and re-run when the Mac is off.
     # A same-repo pull request: the org's Mac runner while MACEM_MAC_RUNNER is set and `changes` found it free (MAC OR GITHUB
     # in the header; an empty answer counts as free); anything else: GitHub's macos-26.
-    runs-on: ${{ needs.changes.outputs.light == 'true' && 'ubuntu-latest' || github.event_name == 'pull_request' && vars.MACEM_MAC_RUNNER && !github.event.pull_request.head.repo.fork && needs.changes.outputs.mac != 'false' && fromJSON(vars.MACEM_MAC_RUNNER) || 'macos-26' }}
+    runs-on: ${{ needs.changes.outputs.light == 'true' && 'ubuntu-latest' || github.event_name == 'pull_request' && vars.MACEM_MAC_RUNNER && !github.event.pull_request.head.repo.fork && needs.changes.outputs.mac != 'false' && !contains(github.event.pull_request.labels.*.name, 'github-runner') && fromJSON(vars.MACEM_MAC_RUNNER) || 'macos-26' }}
     timeout-minutes: 90
     steps:
       - name: No build left over from an earlier job (self-hosted only)
