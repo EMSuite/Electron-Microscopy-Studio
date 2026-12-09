@@ -166,11 +166,12 @@ extension AppState {
         switch area {
         case .edx: edx.isBusy
         case .eels: isEELSRoomBusy
-        case .diffraction: openItems.items.contains(where: { $0.diffraction.isFitting || $0.diffraction.isIndexing })
+        // A CBED run and a STEM scan take minutes and belong to their Simulation document, selected or not (#1211).
+        case .diffraction: openItems.items.contains(where: { $0.diffraction.isFitting || $0.diffraction.isIndexing || $0.cbed.isComputing })
         case .patterns: ebsd.isBusy
         case .indexing: indexing.isBusy
         case .maps: maps.isBusy
-        case .image: simulatingDocument != nil
+        case .image: simulatingDocument != nil || openItems.items.contains(where: { $0.stem.isRunning })
         case .fft, .results: false
         }
     }
