@@ -153,7 +153,9 @@ final class PatternsRoomState {
                 let name = (document.fileName as NSString).deletingPathExtension + kind.suffix(position: exportPosition, map: exportMap)
                 // The pattern is encoded off the main actor; the overlay is drawn on it here, as AppKit draws its labels.
                 guard let plain = try await Self.png(picture),
-                      let png = KikuchiOverlayExport.png(patternPNG: plain, fileName: document.fileName, overlay: overlay, settings: settings) else {
+                      let png = KikuchiOverlayExport.png(patternPNG: plain, fileName: document.fileName, overlay: overlay, settings: settings,
+                                                         detectorColumns: document.dataset.patternColumns,
+                                                         detectorRows: document.dataset.patternRows) else {
                     report("Export failed: the pattern with its overlay could not be encoded."); return
                 }
                 await finish(kind, data: png, record: record, name: name, document: document, directory: directory, report: report)
