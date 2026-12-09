@@ -524,4 +524,22 @@ private extension CrystalOrientation {
         // swiftlint:disable:next force_try
         try! CrystalOrientation(zoneAxis: SIMD3(0, 0, 1), cell: StandardCrystals.named("Al")!.structure.cell)
     }
+
+    /// A calibration standard picked after the specimen was chosen leaves the specimen (#1229): Use Phase Al, then Standard Au, and
+    /// the crystal is still Al. With no specimen chosen the standard is the room's fallback crystal, as before. Red before: the
+    /// standard replaced a preset specimen, and Index then ran against Au on an Al pattern.
+    @MainActor func testAStandardLeavesAChosenSpecimen() throws {
+        let au = try XCTUnwrap(StandardCrystals.named("Au")), al = try XCTUnwrap(StandardCrystals.named("Al"))
+        let analysis = DiffractionAnalysis()
+        analysis.setCrystal(.preset(al))
+        analysis.setStandard(au)
+        XCTAssertEqual(analysis.crystal, .preset(al))
+        XCTAssertTrue(analysis.isCrystalChosen)
+        XCTAssertEqual(analysis.standard.name, "Au", "the ring is calibrated on the standard picked")
+
+        let fallback = DiffractionAnalysis()
+        fallback.setStandard(al)
+        XCTAssertEqual(fallback.crystal, .preset(al))
+        XCTAssertFalse(fallback.isCrystalChosen)
+    }
 }

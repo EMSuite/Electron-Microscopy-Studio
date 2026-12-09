@@ -277,10 +277,12 @@ package final class DiffractionAnalysis {
         cifRefusal = nil
     }
 
+    /// The standard a ring is calibrated on. It replaces the crystal only while none is chosen (the fallback): a specimen the person
+    /// chose, a preset too, stays with its Index result until they change it (#1229).
     package func setStandard(_ new: StandardCrystal) {
         standard = new
         familyIndex = 0
-        if case .preset = crystal, crystal != .preset(new) { dropIndex(); crystal = .preset(new) }
+        if !isCrystalChosen, case .preset = crystal, crystal != .preset(new) { dropIndex(); crystal = .preset(new) }
     }
 
     /// Why Index and the simulated spots wait for a phase on a measured pattern; nil once the person chose the crystal. A Simulation
