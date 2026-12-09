@@ -599,11 +599,15 @@ package final class SimulationModel {
         return nil
     }
 
-    /// The stored configurations can be continued: they are of this specimen, optics and vibrations, and fewer than asked for.
+    /// The stored configurations can be continued: they are of this specimen, optics and vibrations, fewer than asked for, and stored
+    /// at the planes a run of the count asked for stores. The stored-waves budget is shared by the configurations, so a raised count can
+    /// store fewer planes; that run starts over, and the verb says Simulate before it is pressed, not Continue (#1235).
     package func canContinue(crystal: DiffractionCrystal?, zoneAxis: SIMD3<Int>) -> Bool {
         guard let thermal, let exitWaves, exitWaves.thermal != nil, exitWavesAreCurrent(crystal: crystal, zoneAxis: zoneAxis)
         else { return false }
-        return !exitWaves.configurations.isEmpty && exitWaves.configurations.count < thermal.configurations
+        guard !exitWaves.configurations.isEmpty, exitWaves.configurations.count < thermal.configurations,
+              case .success(let built) = thermalSpecimen(crystal: crystal, zoneAxis: zoneAxis) else { return false }
+        return (try? HRTEMImage.thermalPlanePeriods(built, optics: optics, thermal: thermal)) == exitWaves.planePeriods
     }
 
     /// The plan line of a run (grid, slices, configurations, memory, and the time once measured), or why it does not fit this Mac;
