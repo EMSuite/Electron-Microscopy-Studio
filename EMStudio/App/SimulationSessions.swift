@@ -73,7 +73,7 @@ enum SimulationSessions {
         panel.nameFieldStringValue = files[item.id]?.deletingPathExtension().lastPathComponent ?? item.url.lastPathComponent
         panel.allowedContentTypes = [contentType]
         panel.prompt = "Save"
-        panel.message = "\(AppName.display) keeps this simulation's phase and settings in this file; open it to simulate the same pattern again."
+        panel.message = saveMessage
         panel.canCreateDirectories = true
         guard await ExportPanels.present(panel, on: window) == .OK, let url = panel.url else { return }
         do {
@@ -82,6 +82,13 @@ enum SimulationSessions {
         } catch {
             appState.present(error)
         }
+    }
+
+    /// The save panel's line: what the file keeps, and what it does not keep yet (#1233), so nobody closes a Dynamical, HRTEM, CBED
+    /// or STEM setup believing it saved.
+    static var saveMessage: String {
+        "\(AppName.display) keeps the phase, the microscope, the zone axis and the spot pattern's settings in this file. "
+            + "Thickness, Dynamical, the HRTEM, CBED and STEM settings and an atom model are not saved yet."
     }
 
     /// Writes `item`'s session to `url`, replacing the file whole, and remembers it as the document's file.
