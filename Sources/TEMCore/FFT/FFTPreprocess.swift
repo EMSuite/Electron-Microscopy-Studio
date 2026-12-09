@@ -54,11 +54,16 @@ package nonisolated struct FFTPreprocess: Equatable, Sendable {
         switch bandpass {
         case .none: break
         case .differenceOfGaussians(let s): parts.append("difference of Gaussians (low \u{03C3} \(Self.num(s)) px)")
-        case .butterworth(let c, let high): parts.append("Butterworth \(high ? "high" : "low")-pass at \(Self.num(c))")
+        case .butterworth(let c, let high): parts.append("Butterworth \(high ? "high" : "low")-pass at \(Self.num(c)) \(Self.cutoffUnit)")
         }
         if window != .none { parts.append("\(window.title) window") }
         return parts.isEmpty ? "none" : parts.joined(separator: ", ")
     }
+
+    /// The Butterworth cutoff's unit (#1220): scikit-image's `cutoff_frequency_ratio`, a frequency in cycles per pixel, where 0.5 is
+    /// Nyquist. The field read "× Nyquist", which is twice the fraction typed.
+    package static let cutoffUnit = "cycles/px"
+    package static let cutoffHelp = "The half-power frequency in cycles per pixel, as scikit-image's cutoff_frequency_ratio: 0.5 is Nyquist, 0.25 half of Nyquist."
 
     private static func num(_ v: Double) -> String { String(format: "%.3g", v) }
 

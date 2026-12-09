@@ -97,7 +97,8 @@ nonisolated final class FFTPreprocessTests: XCTestCase {
         let w = try WindowFunction.window2D(.hann, rows: 128, columns: 128)
         let expected = dog.indices.map { dog[$0] * Float(w[$0]) }
         XCTAssertEqual(try all.apply(m).pixels, expected, "smoothing, then band-pass, then window")
-        XCTAssertEqual(FFTPreprocess(bandpass: .butterworth(cutoff: 0.1, highPass: false)).summary, "Butterworth low-pass at 0.1")
+        XCTAssertEqual(FFTPreprocess(bandpass: .butterworth(cutoff: 0.1, highPass: false)).summary, "Butterworth low-pass at 0.1 cycles/px")
+        XCTAssertTrue(FFTPreprocess.cutoffHelp.contains("0.5 is Nyquist"), "the field no longer reads × Nyquist (#1220)")
     }
 
     // MARK: Find spots
