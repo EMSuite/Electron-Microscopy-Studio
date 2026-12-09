@@ -38,9 +38,15 @@ enum EELSRegionBridge {
         else { state.linesFocused = true; session.selectLine(id) }
     }
 
-    /// The delete key: the selected region (or line) goes; the selection falls back to the whole map.
+    /// The delete key: the selected region (or line) goes; the selection falls back to the whole map. It acts only on what the map
+    /// highlights (`set(_:linesFocused:).selected`): with the lines in focus a region is never deleted, and when the last line is gone
+    /// the focus leaves the lines and the selection is the whole map, so a second Delete removes nothing (#1238).
     static func deleteSelected(in session: EELSSession, state: EELSRoomState) {
-        if state.linesFocused, let id = session.selectedLineID { session.removeLine(id); return }
+        if state.linesFocused {
+            if let id = session.selectedLineID { session.removeLine(id) }
+            if session.selectedLineID == nil { state.linesFocused = false; session.selectWholeMap() }
+            return
+        }
         guard let pin = session.selectedPin else { return }
         session.removePin(pin.id)
         session.selectWholeMap()
