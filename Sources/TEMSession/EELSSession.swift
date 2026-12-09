@@ -203,10 +203,9 @@ package final class EELSSession {
     private var coreOnlyView: CoreLossSpectrumImage?
 
     /// Whether the low loss holds the zero-loss peak (its energy window contains 0 eV).
-    /// Read from the file's own axis (`LoadedEELS.fileAxis`), never from cubes an Align replaced, so no stage can change what the file is (#1208).
     package var hasLowLoss: Bool {
-        guard let axis = source?.fileAxis, axis.channels > 0 else { return false }
-        return axis.offsetEV <= 0 && axis.offsetEV + axis.scaleEV * Double(axis.channels - 1) >= 0
+        guard let image = source?.image else { return false }
+        return image.energyOffsetEV <= 0 && image.energy(ofChannel: image.channels - 1) >= 0
     }
     /// A file whose only cube is a core loss: no t/λ, no t, no zero-loss peak to align (the room's "only core loss" state).
     package var onlyCoreLoss: Bool { hasImage && !hasLowLoss && source?.coreLoss == nil }
@@ -328,11 +327,10 @@ package final class EELSSession {
         return stages.contains { $0.stage.isRun && $0.state != .current && runs($0.stage) && ($0.stage != .fit || fitBlockerBeforeDeconvolution == nil) }
     }
 
-    /// Whether Run does this stage on this file: Align needs a zero-loss peak, and a file whose only cube is a core loss has no thickness (#1208).
+    /// Whether Run does this stage on this file: a file whose only cube is a core loss has no zero-loss peak to align and no thickness (#1208).
     private func runs(_ stage: EELSStage) -> Bool {
         switch stage {
-        case .align: hasLowLoss
-        case .thickness: !onlyCoreLoss
+        case .align, .thickness: !onlyCoreLoss
         default: true
         }
     }
@@ -1058,8 +1056,10 @@ package final class EELSSession {
     /// of `alignChoice`, and the kit's defaults otherwise (recalibrate the offset, subpixel pass). Lands only if no newer request was made; the thickness map is then stale until it runs.
     @discardableResult
     package func align() -> Task<Void, Never>? {
-        // A file with no zero-loss peak has nothing to align: the kit would take its strongest channel as the peak and call it 0 eV (#1208).
-        guard let loaded = source, hasLowLoss else { return nil }
+        // A file whose only cube is a core loss has nothing to align: the kit would take its strongest channel as the zero-loss peak and
+        // call it 0 eV, and the room would then take the file for a low loss (#1208). A low loss beside a core loss is aligned even when
+        // its stored axis does not span 0 eV yet: Align is what calibrates it.
+        guard let loaded = source, !onlyCoreLoss else { return nil }
         passTask?.cancel()
         generation += 1
         let gen = generation

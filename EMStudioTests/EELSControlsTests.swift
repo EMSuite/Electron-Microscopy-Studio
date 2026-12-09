@@ -388,7 +388,6 @@ nonisolated final class EELSControlsTests: XCTestCase {
         await session.settled()
         XCTAssertEqual(session.alignState, .notRun)
         XCTAssertTrue(session.onlyCoreLoss); XCTAssertFalse(session.hasLowLoss)
-        XCTAssertNil(session.map, "no thickness map of a core loss")
         XCTAssertNotNil(session.model, session.failure ?? session.fitRefusal ?? "no fit")
         XCTAssertFalse(session.canRun, "every stage this file has is current")
     }

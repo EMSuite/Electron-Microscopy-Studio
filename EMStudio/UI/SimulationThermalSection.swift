@@ -89,7 +89,6 @@ struct SimulationThermalSection: View {
                 let current = model.exitWavesAreCurrent(crystal: crystal, zoneAxis: zoneAxis)
                 if !current, !model.isSimulating {
                     InspectorNote("Simulate to average the configurations at these settings.")
-                        .accessibilityIdentifier("simulation.thermal.stale")
                 } else if let convergence = model.convergence, let waves = model.exitWaves, waves.thermal != nil {
                     InspectorNote("The last configuration changed the image by \(UnitDisplay.number(convergence.change * 100, digits: 2)) % "
                                   + "(\(waves.configurations.count) averaged; read at \(UnitDisplay.number(convergence.defocusNM, digits: 4)) nm "
