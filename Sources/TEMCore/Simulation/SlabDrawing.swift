@@ -105,6 +105,14 @@ package nonisolated enum SlabDrawing {
     /// the multislice computes from, projected along the beam and merged within `columnTolerance` (periodically across the box).
     package static func projectedColumns(_ built: SimulationSpecimen.Built) -> [(x: Double, y: Double, atomicNumbers: [Int])] {
         let box = built.box
+        return mergedColumns(built.slab.structure.atoms.lazy.filter { $0.position.z < box.z }
+            .map { (x: $0.position.x, y: $0.position.y, atomicNumber: $0.atomicNumber) }, boxX: box.x, boxY: box.y)
+    }
+
+    /// Atoms at (x, y) Å in a periodic box merged into columns within `columnTolerance`, sorted by position.
+    package static func mergedColumns(_ atoms: some Sequence<(x: Double, y: Double, atomicNumber: Int)>, boxX: Double, boxY: Double)
+        -> [(x: Double, y: Double, atomicNumbers: [Int])] {
+        let box = SIMD2(boxX, boxY)
         var columns: [(x: Double, y: Double, atomicNumbers: Set<Int>)] = []
         func wrapped(_ v: Double, _ length: Double) -> Double {
             let w = v - (v / length).rounded(.down) * length
@@ -114,11 +122,32 @@ package nonisolated enum SlabDrawing {
             let d = abs(a - b)
             return min(d, length - d)
         }
-        for atom in built.slab.structure.atoms where atom.position.z < box.z {
-            let x = wrapped(atom.position.x, box.x), y = wrapped(atom.position.y, box.y)
-            if let i = columns.firstIndex(where: { distance($0.x, x, box.x) < columnTolerance && distance($0.y, y, box.y) < columnTolerance }) {
-                columns[i].atomicNumbers.insert(atom.atomicNumber)
+        // The columns are found through bins one tolerance wide, so the work grows with the atoms, not with their square (#1234): a
+        // relaxed or amorphous model of 100,000 atoms has as many columns, and a scan of every earlier column for each atom froze the
+        // window. A column within the tolerance lies in the atom's bin or a neighbouring one (periodically); of several, the earliest
+        // made takes the atom, as before.
+        func bins(_ length: Double) -> Int { max(1, Int((length / columnTolerance).rounded(.down))) }
+        let binsX = bins(box.x), binsY = bins(box.y)
+        func bin(_ v: Double, _ count: Int) -> Int { min(max(Int(v / columnTolerance), 0), count - 1) }
+        func neighbours(_ b: Int, _ count: Int) -> Set<Int> { [(b + count - 1) % count, b, (b + 1) % count] }
+        struct Bin: Hashable { let x: Int, y: Int }
+        var byBin: [Bin: [Int]] = [:]
+        for atom in atoms {
+            let x = wrapped(atom.x, box.x), y = wrapped(atom.y, box.y)
+            let bx = bin(x, binsX), by = bin(y, binsY)
+            var found: Int?
+            for nx in neighbours(bx, binsX) {
+                for ny in neighbours(by, binsY) {
+                    for i in byBin[Bin(x: nx, y: ny)] ?? []
+                    where distance(columns[i].x, x, box.x) < columnTolerance && distance(columns[i].y, y, box.y) < columnTolerance {
+                        found = min(found ?? i, i)
+                    }
+                }
+            }
+            if let found {
+                columns[found].atomicNumbers.insert(atom.atomicNumber)
             } else {
+                byBin[Bin(x: bx, y: by), default: []].append(columns.count)
                 columns.append((x, y, [atom.atomicNumber]))
             }
         }

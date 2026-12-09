@@ -42,6 +42,51 @@ nonisolated final class SlabDrawingTests: XCTestCase {
         }
     }
 
+    /// A model of 100,000 atoms at their own places (relaxed, amorphous) has as many columns, and they are found in a time that grows
+    /// with the atoms (#1234): the same columns as the plain search of every earlier column gives on 2,000 atoms, and 100,000 atoms
+    /// within seconds. Mutation: every earlier column scanned for each atom (minutes here), the neighbouring bins not looked at (two
+    /// atoms 0.005 Å apart across a bin's edge become two columns), the merge not periodic across the box.
+    func testManyColumnsAreMergedInLinearTime() {
+        var generator = SystemRandomNumberGenerator()
+        func atoms(_ count: Int, box: Double) -> [(x: Double, y: Double, atomicNumber: Int)] {
+            (0..<count).flatMap { i -> [(x: Double, y: Double, atomicNumber: Int)] in
+                let x = Double.random(in: 0..<box, using: &generator), y = Double.random(in: 0..<box, using: &generator)
+                // Each place holds a second atom of another element 0.005 Å away, across the box's edge where it is near one.
+                return [(x, y, 14), ((x + 0.005).truncatingRemainder(dividingBy: box), y, 8 + i % 2)]
+            }
+        }
+        let tolerance = SlabDrawing.columnTolerance
+        func plain(_ atoms: [(x: Double, y: Double, atomicNumber: Int)], box: Double) -> [(x: Double, y: Double, atomicNumbers: Set<Int>)] {
+            var columns: [(x: Double, y: Double, atomicNumbers: Set<Int>)] = []
+            func wrapped(_ v: Double) -> Double { box - v < tolerance ? 0 : v }
+            func distance(_ a: Double, _ b: Double) -> Double { min(abs(a - b), box - abs(a - b)) }
+            for atom in atoms {
+                let x = wrapped(atom.x), y = wrapped(atom.y)
+                if let i = columns.firstIndex(where: { distance($0.x, x) < tolerance && distance($0.y, y) < tolerance }) {
+                    columns[i].atomicNumbers.insert(atom.atomicNumber)
+                } else {
+                    columns.append((x, y, [atom.atomicNumber]))
+                }
+            }
+            return columns.sorted { ($0.x, $0.y) < ($1.x, $1.y) }
+        }
+        let few = atoms(1000, box: 3)
+        let merged = SlabDrawing.mergedColumns(few, boxX: 3, boxY: 3), reference = plain(few, box: 3)
+        XCTAssertEqual(merged.count, reference.count)
+        for (m, r) in zip(merged, reference) {
+            XCTAssertEqual(m.x, r.x)
+            XCTAssertEqual(m.y, r.y)
+            XCTAssertEqual(m.atomicNumbers, r.atomicNumbers.sorted())
+        }
+
+        let many = atoms(50000, box: 400)
+        let start = Date()
+        let columns = SlabDrawing.mergedColumns(many, boxX: 400, boxY: 400)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 20, "100,000 atoms are merged in seconds, not minutes")
+        XCTAssertGreaterThan(columns.count, 49000)
+        XCTAssertLessThanOrEqual(columns.count, 50000)
+    }
+
     /// The marks are the columns of every whole unit the image tiles, each on its position over the image's own sampling: Si [1 1 0]
     /// on 216 × 150 pixels of a / 108 by a√2 / 150 is two units down and one across, sixteen marks. And on the kit's grid of one unit
     /// (120 × 160, the HRTEM image's before #1006), each mark lies within one pixel of a maximum of the projected potential of the period the
