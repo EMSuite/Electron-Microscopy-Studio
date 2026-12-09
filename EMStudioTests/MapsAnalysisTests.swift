@@ -214,6 +214,12 @@ nonisolated final class MapsAnalysisTests: XCTestCase {
         XCTAssertEqual(texture.poleFigures[2].maximum, density.maximum)
         XCTAssertEqual(texture.odfSections.map(\.title), ["φ₂ = 0°", "φ₂ = 45°", "φ₂ = 65°"])
         XCTAssertLessThanOrEqual(texture.odfPoints, MapTexture.odfPointLimit)
+        // The Texture PNG says when its ODF is of a sample (#1263): one line for a texture of every point, a second naming the sample.
+        // Mutation: the sample named only in the methods record, which the figure does not show.
+        XCTAssertEqual(MapsRoomFormat.textureFigureLines(texture).count, texture.odfPoints == texture.points ? 1 : 2)
+        XCTAssertEqual(MapsRoomFormat.textureFigureLines(points: 4125, odfPoints: 4125).count, 1)
+        XCTAssertEqual(MapsRoomFormat.textureFigureLines(points: 1_000_000, odfPoints: 5000).last,
+                       "The pole figures are of every point; the ODF is of 5000 of the \(UnitDisplay.count(1_000_000, "point", "points")) (a seeded random sample).")
         XCTAssertNotNil(texture.inversePoleFigure)
         XCTAssertNotNil(MapsFigure.textureImage(texture.poleFigures[0].raster))
         let png = try MapsFigure.texturePNG(texture, fileName: "sdss.ang", side: 80)
