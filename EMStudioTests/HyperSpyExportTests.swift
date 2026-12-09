@@ -178,6 +178,29 @@ nonisolated final class HyperSpyExportTests: XCTestCase {
         XCTAssertEqual(read.signalType, "EELS")
         guard case .text(let json)? = read.metadata[HyperSpyExport.recordKey]?.value else { return XCTFail("no record") }
         XCTAssertEqual(try MethodsRecord.decode(json).room, "eels")
+        XCTAssertEqual(try MethodsRecord.decode(json).drawn, [HyperSpyExportPanel.storedCountsNote])
+    }
+
+    /// After Align the stages ran on the aligned cubes while the file holds the stored counts: the record names the alignment and
+    /// says what the file holds (#1276). Red before: no Alignment step, and nothing said the cube was unaligned.
+    @MainActor func testAnAlignedRoomsRecordNamesTheAlignment() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.eels.bind(try EELSRegionSpectraTests.planted()).value
+        state.navigation.workspaceArea = .eels
+        await state.eels.settled()
+        await state.eels.align()?.value
+        await state.eels.settled()
+        XCTAssertNotNil(state.eels.alignment, state.eels.failure ?? "not aligned")
+        let snapshot = try XCTUnwrap(HyperSpyExportPanel.snapshot(of: state))
+        let url = folder.appendingPathComponent("eels-aligned.hspy")
+        try await HyperSpyExportPanel.write(snapshot, to: url, leaveOutFileNames: false, software: "test")
+        guard case .text(let json)? = try HSPYReader.readStored(url: url).metadata[HyperSpyExport.recordKey]?.value else { return XCTFail("no record") }
+        let record = try MethodsRecord.decode(json)
+        let step = try XCTUnwrap(record.steps.first { $0.name == "Alignment" })
+        XCTAssertEqual(step.method, "zero-loss peak alignment (exSpy align_zero_loss_peak)")
+        XCTAssertEqual(step.settings.first { $0.name == "crop" }?.value, .flag(true))
+        XCTAssertEqual(step.settings.first { $0.name == "signal_range_low_eV" }?.units, "eV")
+        XCTAssertEqual(record.drawn, [HyperSpyExportPanel.storedCountsNote])
     }
 
     /// A cube's write is the EELS room's running work: the toolbar names it with its fraction, ⌘. stops it, and the File menu has no

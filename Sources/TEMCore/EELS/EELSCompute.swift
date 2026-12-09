@@ -172,10 +172,12 @@ extension EELSCompute {
     /// `deconvolution` is the Deconvolve stage's method and parameters (`EELSDeconvolveCompute.parameters`), `fit` the edge model's, when they ran.
     /// With no map (a file with only a core loss, or a thickness the room refused) the record says so in `thicknessUnavailable`'s words and keeps the
     /// rest. `sha256` is the SHA-256 of the record itself: the object without that key as compact sorted-keys JSON (`JSONSerialization`, `.sortedKeys`),
-    /// as the EDS method JSON carries the hash of its method's sorted-keys encoding.
+    /// as the EDS method JSON carries the hash of its method's sorted-keys encoding. `alignment` is the Align stage's record (its method, signal range
+    /// and crop) when the stages below ran on aligned cubes (#1276).
     package static func methodJSON(_ map: ThicknessMap?, fileName: String, origin: String, width: Int, height: Int, thicknessUnavailable: String? = nil,
-                                   deconvolution: [String: Any]? = nil, fit: [String: Any]? = nil) -> String {
+                                   alignment: [String: Any]? = nil, deconvolution: [String: Any]? = nil, fit: [String: Any]? = nil) -> String {
         var d: [String: Any] = ["file": fileName, "origin": origin, "width": width, "height": height]
+        if let alignment { d["alignment"] = alignment }
         if let deconvolution { d["deconvolution"] = deconvolution }
         if let fit { d["edge_fit"] = fit }
         if let map {

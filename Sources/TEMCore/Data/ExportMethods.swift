@@ -271,7 +271,7 @@ package nonisolated enum ExportMethods {
             results += quantities(object.filter { ["pixels_with_t_over_lambda", "pixels_unavailable"].contains($0.key) })
             cite(object["reference"])
         }
-        for (key, name) in [("deconvolution", "Deconvolution"), ("edge_fit", "Edge fit")] {
+        for (key, name) in [("alignment", "Alignment"), ("deconvolution", "Deconvolution"), ("edge_fit", "Edge fit")] {
             guard let stage = object[key] as? [String: Any] else { continue }
             let method = (stage["method"] as? String) ?? (stage["model"] as? String) ?? name.lowercased()
             steps.append(MethodsRecord.Step(name: name, method: method,
