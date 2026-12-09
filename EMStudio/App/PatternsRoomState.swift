@@ -220,6 +220,16 @@ final class PatternsRoomState {
         exporting = kind
     }
 
+    /// The record's Pattern field: "Raw", "Processed", or, for the one-pattern preview of a pipeline with scan stages on,
+    /// "Processed, one-pattern preview (without neighbour averaging and NLPAR)".
+    nonisolated static func patternWord(shown: PatternPipeline?, set: PatternPipeline) -> String {
+        guard let shown else { return EBSDSession.PatternDisplay.raw.title }
+        let left = [set.averaging.isOn && !shown.averaging.isOn ? "neighbour averaging" : nil, set.nlpar.isOn && !shown.nlpar.isOn ? "NLPAR" : nil]
+            .compactMap { $0 }
+        let processed = EBSDSession.PatternDisplay.processed.title
+        return left.isEmpty ? processed : "\(processed), one-pattern preview (without \(left.joined(separator: " and ")))"
+    }
+
     /// The export as the session record keeps it: what it is, the map or the position it is of, the methods that made it, and, given
     /// the bytes, the PNG's. Read from the session when the export is asked for, before the picture is made.
     @MainActor private func exportRecord(_ kind: PatternsExportKind, session: EBSDSession, fileName: String) -> (Data) -> SEMExportedFile {
@@ -237,8 +247,11 @@ final class PatternsRoomState {
             case .dotProduct: methods = [.averageDotProduct]
             }
         case .patternPNG:
-            fields = [position, SEMSessionField("Pattern", session.patternDisplay.title)]
-            methods = [.patternReading] + (session.patternDisplay == .raw ? [] : processing)
+            // What the pattern on screen went through, not what the rows are set to (#1248): the one-pattern preview has no
+            // neighbour averaging and no NLPAR, and a refused pipeline leaves the pattern as read.
+            let shown = session.shownPatternPipeline
+            fields = [position, SEMSessionField("Pattern", Self.patternWord(shown: shown, set: session.pipeline))]
+            methods = [.patternReading] + (shown.map(SEMSessionLedger.processingMethods) ?? [])
         case .overlayPNG, .overlayCSV:
             let overlay = session.overlaySettings
             let drawsSimulation = kind == .overlayPNG && overlay.kinematical && session.canDrawBandWidth

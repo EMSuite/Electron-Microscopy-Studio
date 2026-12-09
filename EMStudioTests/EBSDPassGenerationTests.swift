@@ -44,6 +44,29 @@ nonisolated final class EBSDPassGenerationTests: XCTestCase {
         XCTAssertEqual(session.mapPresentation.canvas, session.meanCanvas)
     }
 
+    /// A Pattern PNG's record names what the pattern on screen went through (#1248): nothing as read; the stages without NLPAR for
+    /// the one-pattern preview, which cannot show it; all of them once the scan's run is shown. Mutation: the record built from the
+    /// rows' settings (NLPAR listed for a picture without it).
+    @MainActor func testTheShownPatternKnowsWhatItWentThrough() async throws {
+        let session = EBSDSession()
+        await session.bind(try DemoDocuments.ebsd()).value
+        try await waitUntil("the mean and map passes to end", seconds: 30) { !session.isComputingMean && !session.isMapping }
+        XCTAssertNil(session.shownPatternPipeline)
+        XCTAssertEqual(PatternsRoomState.patternWord(shown: nil, set: session.pipeline), "Raw")
+        session.editPipeline { $0.nlpar.isOn = true }
+        session.setPatternDisplay(.processed)
+        try await waitUntil("the preview to land", seconds: 20) { session.patternIsProcessed }
+        let preview = try XCTUnwrap(session.shownPatternPipeline)
+        XCTAssertFalse(preview.nlpar.isOn)
+        XCTAssertFalse(SEMSessionLedger.processingMethods(preview).contains(.nlpar))
+        XCTAssertEqual(PatternsRoomState.patternWord(shown: preview, set: session.pipeline), "Processed, one-pattern preview (without NLPAR)")
+        await session.process().value
+        try await waitUntil("the run's pattern to land", seconds: 30) { session.shownPatternPipeline?.nlpar.isOn == true }
+        let run = try XCTUnwrap(session.shownPatternPipeline)
+        XCTAssertTrue(SEMSessionLedger.processingMethods(run).contains(.nlpar))
+        XCTAssertEqual(PatternsRoomState.patternWord(shown: run, set: session.pipeline), "Processed")
+    }
+
     /// A new grid while Process runs: the run lands and the room is no longer busy.
     @MainActor func testANewGridDuringProcessKeepsTheRun() async throws {
         let session = EBSDSession()
