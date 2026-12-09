@@ -184,7 +184,7 @@ nonisolated final class FFTExportSnapshotTests: XCTestCase {
         let snapshot = try XCTUnwrap(ExportSnapshot.radialProfileSnapshot(image: image, url: Self.url, analysis: analysis, software: Self.software))
         XCTAssertEqual(snapshot.header.preprocess, "Hann window")
         XCTAssertTrue(snapshot.message.hasSuffix("mean |F|\u{00B2} of the transform, after Hann window"), snapshot.message)
-        let text = try XCTUnwrap(FFTExport.text(snapshot.profile, header: snapshot.header))
+        let text = try XCTUnwrap(RadialProfileCSV.text(snapshot.profile, header: snapshot.header))
         XCTAssertTrue(text.contains("AFTER preprocessing (Hann window)"), text)
         XCTAssertFalse(text.contains("NO window"), text)
         XCTAssertEqual(FFTRoomFormat.infoTransformOf(FFTPreprocess(window: .hann)), "Transformed after Hann window, not from the pixels as read.")
