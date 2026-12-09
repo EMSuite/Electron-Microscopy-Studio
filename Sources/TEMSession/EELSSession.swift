@@ -765,6 +765,8 @@ package final class EELSSession {
     package func setDeconvolution(_ new: EELSDeconvolutionChoice) {
         guard new != deconvolutionChoice else { return }
         if let why = new.kind.blocker(hasLowLoss: hasLowLoss, hasCoreLoss: workingCoreLoss != nil) { deconvolutionNotice = why; return }
+        if new.kind == .fourierRatio, let low = workingLowLoss, let core = workingCoreLoss,
+           let why = EELSDeconvolveCompute.fourierRatioDispersionBlocker(low: low, core: core) { deconvolutionNotice = why; return }
         deconvolutionNotice = nil
         deconvolutionChoice = new
         refreshPlot()

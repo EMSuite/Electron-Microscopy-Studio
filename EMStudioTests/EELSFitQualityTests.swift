@@ -20,9 +20,9 @@ import TEMSession
 
 nonisolated final class EELSFitQualityTests: XCTestCase {
 
-    @MainActor private func room() async throws -> EELSSession {
+    @MainActor private func room(coreScale: Double = 1) async throws -> EELSSession {
         let loaded = LoadedEELS(fileName: "quality.dm4", image: try EELSRoomTests.image(), beamEnergyKeV: 200, convergenceMrad: 0, collectionMrad: 10,
-                                origin: "planted", coreLoss: try EELSControlsTests.core(), coreLossOrigin: "planted core")
+                                origin: "planted", coreLoss: try EELSControlsTests.core(scale: coreScale), coreLossOrigin: "planted core")
         let session = EELSSession()
         await session.bind(loaded).value
         session.setThreshold(.fixed(2.5))
@@ -98,7 +98,7 @@ nonisolated final class EELSFitQualityTests: XCTestCase {
     /// On a Fourier-ratio deconvolved core loss the counts are not Poisson: the exact fit's composition carries no σ and the quality no χ², only the RSS.
     /// Red under: a σ or a χ² shown on deconvolved data.
     @MainActor func testADeconvolvedCoreLossCarriesNoSigmaAndNoChiSquared() async throws {
-        let session = try await room()
+        let session = try await room(coreScale: EELSRoomTests.scale)
         session.setDeconvolution(.fourierRatio)
         await session.run().value
         await session.settled()
