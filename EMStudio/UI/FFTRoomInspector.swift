@@ -76,6 +76,7 @@ private struct FFTRegionSection: View {
     let session: ImageSession
     private var image: CalibratedImage { session.imageOrBlank }
     let analysis: FFTAnalysis
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         let region = analysis.region
@@ -93,11 +94,17 @@ private struct FFTRegionSection: View {
                 }
             }
             InspectorActionRow {
-                Button("Clear Region") { PendingEdits.run { analysis.setRegion(nil, committed: true) } }
+                Button("Clear Region") {
+                    PendingEdits.run { FFTRegionUndo.commit(nil, in: analysis, undoManager: undoManager, actionName: "Clear Region") }
+                }
                     .disabled(region == nil)
                     .accessibilityIdentifier("fft.region.clear")
-                Button("Use Centred Square") { PendingEdits.run { analysis.setRegion(centred, committed: true) } }
-                    .disabled(centred == nil || centred == region)
+                Button("Use Centred Square") {
+                    PendingEdits.run {
+                        FFTRegionUndo.commit(centred, in: analysis, undoManager: undoManager, actionName: "Use Centred Square")
+                    }
+                }
+                .disabled(centred == nil || centred == region)
                     .accessibilityIdentifier("fft.region.centredSquare")
             }
             if let spectrum {
@@ -131,7 +138,7 @@ private struct FFTRegionSection: View {
               let crop = FFTRoomFormat.region(typing: typed, into: field, current: current,
                                               width: image.width, height: image.height),
               crop != current else { return }
-        analysis.setRegion(crop, committed: true)
+        FFTRegionUndo.commit(crop, in: analysis, undoManager: undoManager, actionName: "Change Region")
     }
 }
 
@@ -297,9 +304,9 @@ private struct FFTSpotsSection: View {
             if let spectrum {
                 FFTSpotFinderRows(analysis: analysis)
                 InspectorActionRow {
-                    Button("Find Spots") { analysis.findSpots() }
+                    Button("Find Spots") { FFTRegionUndo.findSpots(in: analysis, undoManager: undoManager) }
                         .disabled(analysis.isFindingSpots)
-                        .help("Put the strongest reflections of the transform on it, each measured as a click would be")
+                        .help("Put the strongest reflections of the transform on it, each measured as a click would be. Replaces the spots already there; Edit > Undo brings them back")
                         .accessibilityIdentifier("fft.spots.find")
                 }
                 if let why = analysis.findSpotsFailure { InspectorNote(why) }
@@ -705,6 +712,7 @@ private struct FFTFiltersSection: View {
     let session: ImageSession
     private var image: CalibratedImage { session.imageOrBlank }
     let analysis: FFTAnalysis
+    @Environment(\.undoManager) private var undoManager
     @SceneStorage("fft.inspector.filtersExpanded") private var isExpanded = false
     @State private var parametersOpen = false
 
@@ -750,8 +758,12 @@ private struct FFTFiltersSection: View {
                 // The filters take the pixels as they are: a region always, the whole image only when it is square and even.
                 if !FFTRegion.filterable(width: region?.width ?? image.width, height: region?.height ?? image.height) {
                     InspectorActionRow {
-                        Button("Use Centred Square") { PendingEdits.run { analysis.setRegion(centred, committed: true) } }
-                            .disabled(centred == nil)
+                        Button("Use Centred Square") {
+                            PendingEdits.run {
+                                FFTRegionUndo.commit(centred, in: analysis, undoManager: undoManager, actionName: "Use Centred Square")
+                            }
+                        }
+                        .disabled(centred == nil)
                             .accessibilityIdentifier("fft.filter.centredSquare")
                     }
                 }

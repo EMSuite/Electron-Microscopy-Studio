@@ -314,6 +314,7 @@ struct FFTFilteringIndicator: View {
 struct FFTRegionOverlay: View {
     let analysis: FFTAnalysis
     let geometry: MarkGeometry
+    @Environment(\.undoManager) private var undoManager
 
     /// True while the gesture lives and false the moment it ends or is cancelled: the cancel hook for `drag`.
     @GestureState private var isDragging = false
@@ -365,7 +366,9 @@ struct FFTRegionOverlay: View {
     private func finishDrag() {
         guard let finished = drag else { return }
         drag = nil
-        if finished.wrote { analysis.setRegion(analysis.region, committed: true) }
+        if finished.wrote {
+            FFTRegionUndo.commit(analysis.region, in: analysis, undoManager: undoManager, actionName: "Change Region")
+        }
     }
 
     // MARK: Drawing
@@ -397,6 +400,7 @@ struct FFTSourceImagePane: View {
     @Binding var keyPane: FFTKeyPane?
     @State private var zoomModel = PaneZoomModel()
     private var zp: ZoomPan { zoomModel.state }
+    @Environment(\.undoManager) private var undoManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var analysis: FFTAnalysis { item.fft }
@@ -567,10 +571,10 @@ struct FFTSourceImagePane: View {
     @ViewBuilder
     private var contextMenu: some View {
         let centred = FFTRegion.centredSquare(width: image.width, height: image.height)
-        Button("Clear Region") { analysis.setRegion(nil, committed: true) }
+        Button("Clear Region") { FFTRegionUndo.commit(nil, in: analysis, undoManager: undoManager, actionName: "Clear Region") }
             .disabled(analysis.region == nil)
         Button("Use Centred Square") {
-            if let centred { analysis.setRegion(centred, committed: true) }
+            if let centred { FFTRegionUndo.commit(centred, in: analysis, undoManager: undoManager, actionName: "Use Centred Square") }
         }
         .disabled(centred == nil)
         Divider()
