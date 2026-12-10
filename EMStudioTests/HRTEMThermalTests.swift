@@ -117,6 +117,26 @@ nonisolated final class HRTEMThermalTests: XCTestCase {
         XCTAssertEqual(parts.convergence, whole.convergence)
     }
 
+    /// The stored-waves budget is shared by the configurations: Si [1 1 0] at 10 nm (13 periods on 462 × 490 points) stores every
+    /// period for up to five configurations and fewer planes for more. Two finished configurations continue to four, and a raise to
+    /// ten would store other planes, so it is a new run and is not offered as Continue (#1235). Mutation: Continue offered on the
+    /// count alone (the run then starts at the first configuration and drops the finished ones).
+    @MainActor func testContinueIsOfferedOnlyWhileTheStoredPlanesStay() async throws {
+        let crystal = DiffractionCrystal.phase(PhaseCrystal(id: "mp-149", name: "Si", structure: CrystalPresets.silicon))
+        let model = SimulationModel()
+        XCTAssertTrue(model.setThermal(HRTEMThermal(sigmas: [14: 0.1], configurations: 2)))
+        await model.simulate(crystal: crystal, zoneAxis: si)
+        let stored = try XCTUnwrap(model.exitWaves)
+        XCTAssertEqual(stored.configurations.count, 2)
+        XCTAssertTrue(model.setThermal(HRTEMThermal(sigmas: [14: 0.1], configurations: 4)))
+        XCTAssertTrue(model.canContinue(crystal: crystal, zoneAxis: si), "the same planes: the two are kept")
+        XCTAssertTrue(model.setThermal(HRTEMThermal(sigmas: [14: 0.1], configurations: 10)))
+        let built = try model.thermalSpecimen(crystal: crystal, zoneAxis: si).get()
+        let planes = try HRTEMImage.thermalPlanePeriods(built, optics: model.optics, thermal: try XCTUnwrap(model.thermal))
+        XCTAssertLessThan(planes.count, stored.planePeriods.count, "ten configurations store fewer planes")
+        XCTAssertFalse(model.canContinue(crystal: crystal, zoneAxis: si), "other planes: a new run, named Simulate")
+    }
+
     /// A setting the run was started for, changed mid-run, stops it: nothing lands for the old settings, and the one-run gate is free
     /// for the next document. Mutation: the run left going (it lands its configuration over the new thickness), the gate held.
     @MainActor func testAChangedSettingStopsTheRunAndFreesTheGate() async throws {

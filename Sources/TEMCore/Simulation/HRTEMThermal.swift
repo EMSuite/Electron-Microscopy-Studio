@@ -160,11 +160,17 @@ extension HRTEMImage {
         return "\(UnitDisplay.number(seconds / 3600, digits: 2)) h"
     }
 
+    /// The periods a frozen-phonon run stores a wave at: the stored-waves budget is shared by the configurations, so more of them
+    /// store fewer planes.
+    package static func thermalPlanePeriods(_ built: SimulationSpecimen.Built, optics: HRTEMOptics, thermal: HRTEMThermal) throws -> [Int] {
+        let (nx, ny) = try thermalGrid(built, optics: optics)
+        return planePeriods(periods: built.periods, points: nx * ny * thermal.configurations)
+    }
+
     /// The empty ensemble a frozen-phonon run fills, with the planes it stores.
     package static func thermalEnsemble(_ built: SimulationSpecimen.Built, optics: HRTEMOptics, thermal: HRTEMThermal,
                                         specimen: String) throws -> HRTEMExitWaves {
-        let (nx, ny) = try thermalGrid(built, optics: optics)
-        return HRTEMExitWaves(configurations: [], planePeriods: planePeriods(periods: built.periods, points: nx * ny * thermal.configurations),
+        return HRTEMExitWaves(configurations: [], planePeriods: try thermalPlanePeriods(built, optics: optics, thermal: thermal),
                               periodNM: built.box.z / 10, volts: optics.volts, apertureMrad: optics.apertureMrad, specimen: specimen,
                               thermal: thermal)
     }

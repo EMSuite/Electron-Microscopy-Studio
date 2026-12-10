@@ -229,10 +229,43 @@ package nonisolated enum STEMImage {
                 SimulationPlan.fftFriendlyLength(atLeast: Int((box.y / sampling).rounded(.up))))
     }
 
-    /// The scan over one orthogonal unit at the origin, at the step set or Nyquist's.
+    /// The scan over one orthogonal unit at the origin, at the step set or Nyquist's: the two counts are chosen together so the
+    /// image's pixels are square (`squareScan`, #1232).
     package static func scan(_ built: SimulationSpecimen.Built, settings: STEMSettings, volts: Double) throws -> GridScan {
         let step = try settings.scanStepAngstrom ?? nyquistStep(semiangleMrad: settings.semiangleMrad, volts: volts)
-        return try GridScan(start: .zero, end: SIMD2(built.box.x, built.box.y), samplingX: step, samplingY: step)
+        let extent = SIMD2(built.box.x, built.box.y)
+        guard step.isFinite, step > 0, extent.x.isFinite, extent.y.isFinite, extent.x > 0, extent.y > 0 else {
+            return try GridScan(start: .zero, end: extent, samplingX: step, samplingY: step)
+        }
+        let (nx, ny) = squareScan(extent: extent, step: step)
+        return try GridScan(start: .zero, end: extent, nx: nx, ny: ny)
+    }
+
+    /// The positions of a scan of `extent` (Å) at `step` (Å) whose two steps agree (#1232). abTEM takes each axis on its own,
+    /// ⌈extent / step⌉, which leaves the steps of a small unit apart (SrTiO3 [1 1 0]: 7 × 9 positions, 0.558 and 0.614 Å, 9 %), and the
+    /// image is drawn one pixel per position. Each count is at least abTEM's (no step coarser than asked for), and the pair is the one
+    /// of fewest positions whose steps agree within `HRTEMImage.squarePixelTolerance`; the search runs to twice the least count (at
+    /// least 16 more), and with no such pair there, the pair whose steps are closest.
+    package static func squareScan(extent: SIMD2<Double>, step: Double) -> (nx: Int, ny: Int) {
+        let leastX = max(1, Int((extent.x / step).rounded(.up))), leastY = max(1, Int((extent.y / step).rounded(.up)))
+        func mismatch(_ nx: Int, _ ny: Int) -> Double {
+            let px = extent.x / Double(nx), py = extent.y / Double(ny)
+            return abs(px - py) / max(px, py)
+        }
+        var square: (nx: Int, ny: Int, mismatch: Double)?
+        var closest: (nx: Int, ny: Int, mismatch: Double) = (leastX, leastY, mismatch(leastX, leastY))
+        for nx in leastX ... max(2 * leastX, leastX + 16) {
+            let ideal = Double(nx) * extent.y / extent.x
+            for ny in Set([Int(ideal.rounded(.down)), Int(ideal.rounded(.up))].map { max($0, leastY) }).sorted() {
+                let m = mismatch(nx, ny)
+                if m <= HRTEMImage.squarePixelTolerance,
+                   square.map({ nx * ny < $0.nx * $0.ny || (nx * ny == $0.nx * $0.ny && m < $0.mismatch) }) ?? true {
+                    square = (nx, ny, m)
+                }
+                if m < closest.mismatch { closest = (nx, ny, m) }
+            }
+        }
+        return square.map { ($0.nx, $0.ny) } ?? (closest.nx, closest.ny)
     }
 
     /// The kit's plan of a run (grid, slices, positions, configurations, memory) against `limits`; throws `HRTEMImage.PlanRefusal`
