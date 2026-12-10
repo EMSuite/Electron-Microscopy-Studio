@@ -168,6 +168,7 @@ unit_tests() (
     ccache=(COMPILATION_CACHE_ENABLE_CACHING=YES)
     echo "unit: compilation cache at $MACTEM_COMPILATION_CACHE ($(du -sh "$MACTEM_COMPILATION_CACHE" | cut -f1) before the build)"
   fi
+  local started=$SECONDS
   LLVM_PROFILE_FILE="$work/default-%p.profraw" \
     xcodebuild test -project "$ROOT/EMStudio.xcodeproj" -scheme EMStudio \
       -configuration Debug -destination 'platform=macOS' \
@@ -184,7 +185,7 @@ unit_tests() (
   grep -E -A8 "Stack dump|PLEASE submit|Segmentation fault|Assertion failed|terminated due to signal|Illegal instruction" "$work/unit.log" | head -40 || true
   echo "unit: xcodebuild exit $rc"
   if (( ${#ccache} )); then
-    echo "unit: compilation cache: $(grep -c "cache hit" "$work/unit.log" || true) hits, $(grep -c "cache miss" "$work/unit.log" || true) misses, $(du -sh "$MACTEM_COMPILATION_CACHE" | cut -f1) after the build"
+    echo "unit: compilation cache: $(du -sh "$MACTEM_COMPILATION_CACHE" | cut -f1) after the build; xcodebuild took $(( SECONDS - started )) s"
   fi
   # The app's own compiler warnings (tools/lib/app-warnings.sh): each distinct one under EMStudio/ or EMStudioTests/, then the count.
   # Listed here, failed at the end, so a red test or a refused skip is named first. 0 since #438's run on 10 Nov 2026 (#335).
