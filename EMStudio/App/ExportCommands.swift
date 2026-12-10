@@ -26,6 +26,7 @@
 
 import ShellSpectroscopy
 import SwiftUI
+import TEMSession
 
 struct ExportCommands: Commands {
     @FocusedValue(\.appState) private var appState
