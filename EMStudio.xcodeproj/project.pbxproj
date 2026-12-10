@@ -12,6 +12,7 @@
 		A00000000000000000000027 /* Licenses in Resources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000026 /* Licenses */; };
 		A00000000000000000000029 /* DemoData in Resources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000028 /* DemoData */; };
 		B0000000000000000000000C /* TEMCore in Frameworks */ = {isa = PBXBuildFile; productRef = B0000000000000000000000B /* TEMCore */; };
+		1A0000000000000000000011 /* TEMBase in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000010 /* TEMBase */; };
 		B0000000000000000000000E /* TEMSession in Frameworks */ = {isa = PBXBuildFile; productRef = B0000000000000000000000D /* TEMSession */; };
 		B00000000000000000000112 /* ShellMetal in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000111 /* ShellMetal */; };
 		B00000000000000000000122 /* ShellControls in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000121 /* ShellControls */; };
@@ -191,6 +192,7 @@
 		1A0000000000000000000006 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
+				1A0000000000000000000011 /* TEMBase in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -376,6 +378,9 @@
 				1A0000000000000000000003 /* EMStudioPad */,
 			);
 			name = EMStudioPad;
+			packageProductDependencies = (
+				1A0000000000000000000010 /* TEMBase */,
+			);
 			productName = EMStudioPad;
 			productReference = 1A0000000000000000000002 /* EMStudioPad.app */;
 			productType = "com.apple.product-type.application";
@@ -1347,6 +1352,10 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		1A0000000000000000000010 /* TEMBase */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TEMBase;
+		};
 		B0000000000000000000000B /* TEMCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = TEMCore;

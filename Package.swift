@@ -6,13 +6,15 @@ import PackageDescription
 
 let package = Package(
     name: "EMStudio",
-    platforms: [.macOS(.v26)],
+    // iPadOS for TEMBase alone so far (#1302): the iPad target links it with the base kits. The other targets build for macOS.
+    platforms: [.macOS(.v26), .iOS(.v26)],
     products: [
+        .library(name: "TEMBase", targets: ["TEMBase"]),
         .library(name: "TEMCore", targets: ["TEMCore"]),
         .library(name: "TEMSession", targets: ["TEMSession"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/EMSuite/FormatoKit", from: "0.23.1"),
+        .package(url: "https://github.com/EMSuite/FormatoKit", from: "0.25.0"),
         .package(url: "https://github.com/EMSuite/DiffractoKit", from: "0.27.0"),
         .package(url: "https://github.com/EMSuite/ImagoKit", from: "0.13.1"),
         .package(url: "https://github.com/EMSuite/SpectroKit", from: "0.17.3"),
