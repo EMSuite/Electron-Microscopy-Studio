@@ -110,7 +110,9 @@ extension ExportSnapshot {
             return FigureExport.PatternOverlay.Measured(points: [ImagePoint(x: column, y: row)], label: labels[spot.id] ?? "")
         }
         // The spots the room draws: a Simulation document's Dynamical beams where they are shown (#1157).
-        let simulated = (try? item.simulatedSpots(image: image)?.get()) ?? []
+        // None while a Simulation document shows its empty state (#1224): the room draws no pattern there, and the analysis would
+        // otherwise simulate the calibration standard (Au) under hkl labels.
+        let simulated = SimulationEmptyState.isShown(for: item) ? [] : (try? item.simulatedSpots(image: image)?.get()) ?? []
         let mode = analysis.simulation.labelMode
         let overlay = FigureExport.PatternOverlay(centre: analysis.centre.map { ImagePoint(x: $0.column, y: $0.row) }, rings: rings, spots: spots,
                                                   simulated: simulated, labelMode: mode)
@@ -132,6 +134,8 @@ extension ExportSnapshot {
     static func diffractionFigureAvailable(in appState: AppState) -> Bool {
         guard appState.navigation.workspaceArea == .diffraction, !appState.imageSession.isLoading, let item = appState.openItems.selected,
               let image = item.session.image, let canvas = item.diffractionView.presentation.canvas else { return false }
+        // A Simulation document with no phase has nothing to draw (#1224).
+        guard !SimulationEmptyState.isShown(for: item) else { return false }
         return canvas.width == image.width && canvas.height == image.height
     }
 

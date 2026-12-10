@@ -90,9 +90,10 @@ package final class DiffractionHolder {
         calibrationRefusal = nil
     }
 
-    /// The plan of the room's crystal at Index's orientation; nil before Index found one.
+    /// The plan of the room's crystal at Index's orientation as drawn (the selected solution, `indexedOrientation`); nil before Index
+    /// found one.
     package func plan(analysis: DiffractionAnalysis, image: CalibratedImage) -> TiltPlan? {
-        guard let orientation = analysis.indexOutcome?.orientation else { return nil }
+        guard let orientation = analysis.indexedOrientation else { return nil }
         let wavelength = analysis.volts(for: image).map { ElectronWavelength.angstroms(volts: $0) }
         let key = PlanKey(phase: analysis.crystal.name, structure: analysis.crystal.structure, orientation: orientation,
                           holder: settings, wavelength: wavelength)
@@ -105,7 +106,7 @@ package final class DiffractionHolder {
 
     /// Calibrates the tilt axis against another indexed pattern of the same crystal at its own tilts.
     package func calibrate(analysis: DiffractionAnalysis, other: DiffractionAnalysis, otherHolder: DiffractionHolder, otherName: String) {
-        guard let mine = analysis.indexOutcome?.orientation, let theirs = other.indexOutcome?.orientation else {
+        guard let mine = analysis.indexedOrientation, let theirs = other.indexedOrientation else {
             calibrationRefusal = "Both patterns need an orientation from Index."
             return
         }

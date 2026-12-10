@@ -157,7 +157,7 @@ extension MacTEMAgentDoor {
         AgentParameter("sigma", .number(0.1...50), summary: "The smoothing's σ, px."),
         AgentParameter("bandpass", .choice(["none", "differenceOfGaussians", "highPass", "lowPass"]), summary: "The band-pass before the transform."),
         AgentParameter("low_sigma", .number(0.1...50), summary: "Difference of Gaussians' low σ, px."),
-        AgentParameter("cutoff", .number(0.001...0.5), summary: "Butterworth's cutoff, a fraction of Nyquist."),
+        AgentParameter("cutoff", .number(0.001...0.5), summary: "Butterworth's cutoff. \(FFTPreprocess.cutoffHelp)"),
         AgentParameter("view", .choice(FFTAnalysis.SourceView.allCases.map(\.rawValue)), summary: "What the source pane shows."),
         AgentParameter("mask_radius", .number(FFTMask.radiusRange), summary: "The mask's radius round each spot, bins."),
         AgentParameter("mask_edge", .number(FFTMask.edgeRange), summary: "The mask's soft edge beyond the radius, bins."),

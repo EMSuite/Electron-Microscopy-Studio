@@ -30,14 +30,19 @@ nonisolated final class ImageRoomStateTests: XCTestCase {
         XCTAssertEqual(only.high, 1)
     }
 
-    /// A window never draws the image blank: one outside the range is clamped into it, an empty or inverted one falls
-    /// back to the full range, and so does an image with no finite range. Red under: the clamp removed; the fallback
-    /// removed (an inverted window reaches the shader).
-    func testAStaleOrEmptyWindowFallsBackToTheFullRange() {
+    /// A window is drawn as it is set, also where it reaches past the frame's range or lies beside it (#1218): a frame of a stack
+    /// under a window pinned on another frame is dark, bright or flat, never stretched over its own range. An empty or inverted
+    /// window falls back to the full range, and so does an image with no finite range. Red before: the fractions were clamped to
+    /// 0…1, so a frame wholly below a pinned window was drawn at full contrast. Red under: the fallback removed (an inverted window
+    /// reaches the shader).
+    func testAWindowIsDrawnAsSetAndAnEmptyOneFallsBackToTheFullRange() {
         let range: ClosedRange<Float> = 0...10
         let wide = DisplayWindow.fractions(low: -50, high: 50, rawRange: range)
-        XCTAssertEqual(wide.low, 0)
-        XCTAssertEqual(wide.high, 1)
+        XCTAssertEqual(wide.low, -5)
+        XCTAssertEqual(wide.high, 5)
+        let below = DisplayWindow.fractions(low: 200, high: 1000, rawRange: 0...100)
+        XCTAssertEqual(below.low, 2, "the whole frame is under the window: black")
+        XCTAssertEqual(below.high, 10)
         let inverted = DisplayWindow.fractions(low: 8, high: 2, rawRange: range)
         XCTAssertEqual(inverted.low, 0)
         XCTAssertEqual(inverted.high, 1)

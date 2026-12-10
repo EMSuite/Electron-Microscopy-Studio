@@ -740,6 +740,7 @@ package final class FFTAnalysis {
             case .success(let peaks):
                 dropSpots()
                 reconcileMask()
+                reconcileStrain()
                 if peaks.isEmpty { findSpotsFailure = "No spot stands out of the transform: lower the threshold or the minimum distance." }
                 for p in peaks { measureSpot(row: p.row, col: p.column, contrast: p.contrast) }
             case .failure(let error):
@@ -770,11 +771,26 @@ package final class FFTAnalysis {
         guard spots.contains(where: { $0.id == id }) else { return }
         remove(spotWithID: id)
         reconcileMask()
+        reconcileStrain()
     }
 
     package func removeAllSpots() {
         dropSpots()
         reconcileMask()
+        reconcileStrain()
+    }
+
+    /// The strain maps name their two reflections by spot number: when either spot leaves the list, or the list is replaced (Find
+    /// Spots numbers from 1 again), the maps and their plate go, as the masked inverse does (#1221). They would otherwise name
+    /// reflections they were not computed from.
+    private func reconcileStrain() {
+        guard let key = wantedStrainKey else { return }
+        func held(_ g: FFTStrainReflection) -> Bool {
+            spots.contains { spot in
+                spot.number == g.spot && spot.spectrumKey == key.spectrum && spot.measured.map { FFTStrainReflection($0, spot: spot.number) } == g
+            }
+        }
+        if !held(key.g1) || !held(key.g2) { dropStrainResult() }
     }
 
     /// Edit > Undo of a removal (#325): puts the spots back at their places in the list, with their ids, numbers, answers and In Mask; a

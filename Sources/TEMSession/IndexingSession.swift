@@ -596,6 +596,9 @@ package final class IndexingSession {
         if isLoadingMaster, phasesOn.contains(where: { master(for: $0)?.master.phase.spaceGroup != $0.spaceGroup }) {
             return "The master pattern is being read."
         }
+        // The kept matches of the whole scan must fit the plan's budget: said before the run, which would otherwise replace the
+        // previous Dictionary run and its refinement and then fail in the plan (#1257).
+        if let why = dictionarySettings.keptMatchesRefusal(points: document.dataset.scanRows * document.dataset.scanColumns) { return why }
         return DictionaryIndexingPlan.refusal(phases: phases, masters: mastersOn, settings: dictionarySettings,
                                               detector: document.dataset.detector, beamEnergy: document.dataset.sem.beamEnergyKeV)
     }
