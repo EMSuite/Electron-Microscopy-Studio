@@ -89,4 +89,3 @@ nonisolated enum FFTExportMenu {
     /// What the three buttons save, in one sentence (the section's spoken hint).
     static let help = "Save the transform as a PNG (one pixel per bin, with a reciprocal scale bar; the panel says when its shape differs from the room's), the radial profile as a CSV (|q|, the mean |F|² and the pixel count of each bin) or the measured spots as a CSV (d, |q|, qx, qy and whether each is in the mask)"
 }
-

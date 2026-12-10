@@ -87,7 +87,6 @@ nonisolated enum DiffractionPart: String, CaseIterable, Identifiable, Sendable {
         return list.filter(has.contains)
     }
 
-
     /// The sections that start closed in `part`: Display, where the part's job is not the picture.
     static func startsClosed(_ section: DiffractionSections.Section, in part: DiffractionPart) -> Bool {
         section == .display && part != .calibrate

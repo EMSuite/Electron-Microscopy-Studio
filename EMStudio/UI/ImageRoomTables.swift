@@ -127,4 +127,3 @@ struct ImageTableOffers: ViewModifier {
         appState.imageRoomTools.offer(table, in: appState.navigation.panels)
     }
 }
-

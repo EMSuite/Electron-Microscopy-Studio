@@ -688,4 +688,3 @@ private struct DiffractionDisplaySection: View {
                                 log: Binding(get: { view.useLog }, set: { view.useLog = $0 }), startsExpanded: startsExpanded)
     }
 }
-
