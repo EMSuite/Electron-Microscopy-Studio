@@ -19,6 +19,10 @@ nonisolated final class ImageInfoFormatTests: XCTestCase {
     private static let plantedY = AxisCalibration(scale: Double(Float(bitPattern: 0x3cc9_85f0)), unit: "nm", origin: -4.5)
 
     private static func n(_ value: Double) -> String { UnitDisplay.number(value) }
+    private static func px(_ scale: Double, _ unit: String) -> String {
+        let size = UnitDisplay.pixelSize(scale, unit: unit)
+        return "\(size.number) \(size.unit)/px"
+    }
 
     func testThePlantedScalesDisplayAsTheirDecimalsAtSixSignificantDigits() {
         let posix = Locale(identifier: "en_US_POSIX")
@@ -29,12 +33,12 @@ nonisolated final class ImageInfoFormatTests: XCTestCase {
     }
 
     @MainActor func testThePlantedAxesRead() {
-        XCTAssertEqual(ImageInfoFormat.sampling(Self.plantedX), "\(Self.n(Self.plantedX.scale)) nm/px")
-        XCTAssertEqual(ImageInfoFormat.sampling(Self.plantedY), "\(Self.n(Self.plantedY.scale)) nm/px")
+        XCTAssertEqual(ImageInfoFormat.sampling(Self.plantedX), Self.px(12.3, "pm"))
+        XCTAssertEqual(ImageInfoFormat.sampling(Self.plantedY), Self.px(24.6, "pm"))
         XCTAssertEqual(ImageInfoFormat.axis(Self.plantedX),
-                       "\(Self.n(Self.plantedX.scale)) nm/px · origin \(Self.n(12)) px")
+                       "\(Self.px(12.3, "pm")) · origin \(Self.n(12)) px")
         XCTAssertEqual(ImageInfoFormat.axis(Self.plantedY),
-                       "\(Self.n(Self.plantedY.scale)) nm/px · origin \(Self.n(-4.5)) px")
+                       "\(Self.px(24.6, "pm")) · origin \(Self.n(-4.5)) px")
         // The planted pixels run from -12000 to 23 * 1000 + 39 - 12000.
         XCTAssertEqual(ImageInfoFormat.range(-12000, 11039), "\(Self.n(-12000)) … \(Self.n(11039))")
     }
@@ -53,7 +57,7 @@ nonisolated final class ImageInfoFormatTests: XCTestCase {
     @MainActor func testANegativeScaleIsNotACalibration() {
         let negative = AxisCalibration(scale: -0.0123, unit: "nm", origin: 0)
         XCTAssertEqual(ImageInfoFormat.sampling(negative), "Not calibrated")
-        XCTAssertEqual(ImageInfoFormat.axis(negative), "\(Self.n(-0.0123)) nm/px · origin \(Self.n(0)) px",
+        XCTAssertEqual(ImageInfoFormat.axis(negative), "\(Self.px(-12.3, "pm")) · origin \(Self.n(0)) px",
                        "the axis row still shows what the file stores")
     }
 

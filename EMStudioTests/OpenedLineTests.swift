@@ -20,12 +20,16 @@ nonisolated final class OpenedLineTests: XCTestCase {
                         fileName: file, source: "ImageList.2 · planted", voltage: 200_000)
     }
     private static func n(_ value: Double) -> String { UnitDisplay.number(value) }
+    private static func px(_ scale: Double, _ unit: String) -> String {
+        let size = UnitDisplay.pixelSize(scale, unit: unit)
+        return "\(size.number) \(size.unit)/px"
+    }
 
     func testACalibratedImageNamesItsFileSizeAndXSampling() {
         let x = AxisCalibration(scale: Double(Float(0.0123)), unit: "nm", origin: 12)
         let y = AxisCalibration(scale: Double(Float(0.0246)), unit: "nm", origin: -4.5)
         XCTAssertEqual(AppState.openedLine(Self.image(x, y, file: "planted-2d.dm4")),
-                       "Opened planted-2d.dm4 — 40 × 24 px, \(Self.n(x.scale)) nm/px")
+                       "Opened planted-2d.dm4 — 40 × 24 px, \(Self.px(12.3, "pm"))")
         XCTAssertEqual(UnitDisplay.number(x.scale, locale: Locale(identifier: "en_US_POSIX")),
                        "0.0123")
     }

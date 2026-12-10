@@ -34,8 +34,8 @@ nonisolated enum OpenItemRowFormat {
     static func sampling(_ x: AxisCalibration?) -> (number: String, unit: String)? {
         // A pattern's reciprocal axis is shown in Å⁻¹, the Diffraction room's unit, whatever the file wrote (nm⁻¹ beside Å⁻¹ on one screen).
         if let q = UnitDisplay.reciprocalAngstromsPerPixel(x) { return (UnitDisplay.number(q), "Å⁻¹") }
-        guard let shown = DisplaySampling.perPixel(x), shown.isCalibrated else { return nil }
-        return (UnitDisplay.number(shown.scale), UnitDisplay.label(shown.unit))
+        guard let x, x.isCalibrated else { return nil }
+        return UnitDisplay.pixelSize(x.scale, unit: x.unit)
     }
 
     /// "2048 × 2048 · 0.045 nm/px", or "2048 × 2048 · not calibrated".

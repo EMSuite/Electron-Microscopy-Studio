@@ -618,11 +618,11 @@ extension AppState {
         if let q = UnitDisplay.reciprocalAngstromsPerPixel(image.x) {
             return "Opened \(image.fileName) — \(size), \(UnitDisplay.number(q)) Å⁻¹/px"
         }
-        guard let x = DisplaySampling.perPixel(image.x), x.isCalibrated else {
+        guard let x = image.x, x.isCalibrated else {
             return "Opened \(image.fileName) — \(size), not calibrated"
         }
-        let unit = UnitDisplay.label(x.unit)
-        return "Opened \(image.fileName) — \(size), \(UnitDisplay.number(x.scale)) \(unit)/px"
+        let pixel = UnitDisplay.pixelSize(x.scale, unit: x.unit)
+        return "Opened \(image.fileName) — \(size), \(pixel.number) \(pixel.unit)/px"
     }
 }
 

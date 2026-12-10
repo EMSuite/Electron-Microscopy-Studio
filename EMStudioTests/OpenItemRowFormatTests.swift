@@ -13,15 +13,19 @@ import TEMCore
 nonisolated final class OpenItemRowFormatTests: XCTestCase {
 
     private static func n(_ value: Double) -> String { UnitDisplay.number(value) }
+    private static func px(_ scale: Double, _ unit: String) -> String {
+        let size = UnitDisplay.pixelSize(scale, unit: unit)
+        return "\(size.number) \(size.unit)/px"
+    }
 
     /// Mutation: write `height × width`; drop the unit conversion (a metre axis prints "4.5e-11 m/px"); print the unit
     /// without `displayLabel` (1/nm instead of nm⁻¹).
     func testTheDetailLineGivesTheSizeAndTheXSampling() {
         let metres = AxisCalibration(scale: 4.5e-11, unit: "m", origin: 0)
         XCTAssertEqual(OpenItemRowFormat.detailLine(width: 2048, height: 1024, x: metres),
-                       "2048 × 1024 · \(Self.n(0.045)) nm/px")
+                       "2048 × 1024 · \(Self.px(45, "pm"))")
         let nm = AxisCalibration(scale: 0.25, unit: "nm", origin: 0)
-        XCTAssertEqual(OpenItemRowFormat.detailLine(width: 68, height: 68, x: nm), "68 × 68 · \(Self.n(0.25)) nm/px")
+        XCTAssertEqual(OpenItemRowFormat.detailLine(width: 68, height: 68, x: nm), "68 × 68 · \(Self.px(0.25, "nm"))")
         let reciprocal = AxisCalibration(scale: 0.05, unit: "1/nm", origin: 0)
         XCTAssertEqual(OpenItemRowFormat.detailLine(width: 40, height: 24, x: reciprocal),
                        "40 × 24 · \(Self.n(0.005)) Å⁻¹/px", "a pattern's reciprocal axis is shown in Å⁻¹, the Diffraction room's unit")
