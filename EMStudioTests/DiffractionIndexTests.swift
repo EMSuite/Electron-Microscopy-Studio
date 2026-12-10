@@ -536,13 +536,6 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
         XCTAssertNil(analysis.centre)
         XCTAssertEqual(DiffractionRingCalibration.blocker(analysis), "Calibrate needs the pattern's centre")
     }
-}
-
-private extension CrystalOrientation {
-    nonisolated static var identityForTests: CrystalOrientation {
-        // swiftlint:disable:next force_try
-        try! CrystalOrientation(zoneAxis: SIMD3(0, 0, 1), cell: StandardCrystals.named("Al")!.structure.cell)
-    }
 
     /// A calibration standard picked after the specimen was chosen leaves the specimen (#1229): Use Phase Al, then Standard Au, and
     /// the crystal is still Al. With no specimen chosen the standard is the room's fallback crystal, as before. Red before: the
@@ -560,5 +553,12 @@ private extension CrystalOrientation {
         fallback.setStandard(al)
         XCTAssertEqual(fallback.crystal, .preset(al))
         XCTAssertFalse(fallback.isCrystalChosen)
+    }
+}
+
+private extension CrystalOrientation {
+    nonisolated static var identityForTests: CrystalOrientation {
+        // swiftlint:disable:next force_try
+        try! CrystalOrientation(zoneAxis: SIMD3(0, 0, 1), cell: StandardCrystals.named("Al")!.structure.cell)
     }
 }
