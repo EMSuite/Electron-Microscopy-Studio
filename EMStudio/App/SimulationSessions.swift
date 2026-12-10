@@ -84,16 +84,16 @@ enum SimulationSessions {
         }
     }
 
-    /// The save panel's line: what the file keeps, and what it does not keep yet (#1233), so nobody closes a Dynamical, HRTEM, CBED
-    /// or STEM setup believing it saved.
+    /// The save panel's line: what the file keeps, and what it does not keep yet (#1233), so nobody closes an atom model's
+    /// document believing it saved.
     static var saveMessage: String {
-        "\(AppName.display) keeps the phase, the microscope, the zone axis and the spot pattern's settings in this file. "
-            + "Thickness, Dynamical, the HRTEM, CBED and STEM settings and an atom model are not saved yet."
+        "\(AppName.display) keeps the phase, the microscope, the zone axis, the thickness and the spot, HRTEM, CBED and STEM "
+            + "settings in this file. An atom model and a Place Beside image are not saved yet."
     }
 
     /// Writes `item`'s session to `url`, replacing the file whole, and remembers it as the document's file.
     static func write(_ item: OpenItem, to url: URL) throws {
-        let data = try SimulationSessionFile(analysis: item.diffraction).encoded()
+        let data = try SimulationSessionFile(item: item).encoded()
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         try data.write(to: url, options: .atomic)
@@ -135,7 +135,7 @@ enum SimulationSessions {
     static func landReopened(_ item: OpenItem) {
         guard let reopened = pending.removeValue(forKey: item.url) else { return }
         if let image = item.session.image { item.diffraction.bind(image) }
-        reopened.session.apply(to: item.diffraction)
+        reopened.session.apply(toDocument: item)
         files[item.id] = reopened.file
     }
 }

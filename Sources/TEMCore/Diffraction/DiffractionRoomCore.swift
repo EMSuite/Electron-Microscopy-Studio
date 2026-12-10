@@ -179,14 +179,38 @@ package nonisolated enum DiffractionCompute {
         return extent < 0.9 * Double(min(width, height)) / 2 ? extent : nil
     }
 
-    /// The radius (px) of a point about the centre, corrected by the calibrating ring's ellipse when there is one (the kit's
-    /// `EllipseTransform`): the radius a circle of the same scale would have.
+    /// The radius (px) of a point about the centre, corrected by the calibrating ring's ellipse when there is one: the length of
+    /// `offset`, the radius a circle of the calibration's scale would have. The one radius the readout, Index and the simulated
+    /// spots share (#1231).
     package static func radius(row: Double, column: Double, centre: DiffractionCentre, ellipse: RingEllipse?) -> Double {
+        let o = offset(row: row, column: column, centre: centre, ellipse: ellipse)
+        return (o.row * o.row + o.column * o.column).squareRoot()
+    }
+
+    /// The factor that puts the kit's ellipse-corrected offsets on the calibration's scale. `EllipseTransform` (py4DSTEM's matrix)
+    /// shrinks the a axis by b/a and leaves the other, so the calibrating ellipse becomes a circle of radius b; Δq was calibrated on
+    /// the ring's radius (a + b)/2 (`RingCalibration.radius`). Times (a + b)/(2b), the calibrating ring keeps that radius.
+    static func ellipseScale(_ ellipse: RingEllipse) -> Double { (ellipse.a + ellipse.b) / (2 * ellipse.b) }
+
+    /// The offset (px) of a point from the centre with the calibrating ring's ellipse taken out, on the calibration's scale
+    /// (`ellipseScale`); the plain offset without an ellipse.
+    package static func offset(row: Double, column: Double, centre: DiffractionCentre, ellipse: RingEllipse?) -> (row: Double, column: Double) {
         let dRow = row - centre.row, dColumn = column - centre.column
-        guard let ellipse, ellipse.a > 0, ellipse.b > 0,
-              let transform = EllipseTransform(a: ellipse.a, b: ellipse.b, theta: ellipse.theta) else { return (dRow * dRow + dColumn * dColumn).squareRoot() }
+        guard let ellipse, ellipse.a > 0, ellipse.b > 0, ellipse.a.isFinite, ellipse.b.isFinite,
+              let transform = EllipseTransform(a: ellipse.a, b: ellipse.b, theta: ellipse.theta) else { return (dRow, dColumn) }
         let corrected = transform.correctedOffset(dx: Float(dColumn), dy: Float(dRow))
-        return (Double(corrected.x * corrected.x + corrected.y * corrected.y)).squareRoot()
+        let scale = ellipseScale(ellipse)
+        return (Double(corrected.y) * scale, Double(corrected.x) * scale)
+    }
+
+    /// The inverse of `offset`: where on the detector a corrected offset (px, on the calibration's scale) lies from the centre, so
+    /// a simulated spot is drawn on the measured one of the same q.
+    package static func detectorOffset(row: Double, column: Double, ellipse: RingEllipse?) -> (row: Double, column: Double) {
+        guard let ellipse, ellipse.a > 0, ellipse.b > 0, ellipse.a.isFinite, ellipse.b.isFinite,
+              let transform = EllipseTransform(a: ellipse.a, b: ellipse.b, theta: ellipse.theta) else { return (row, column) }
+        let scale = ellipseScale(ellipse)
+        let raw = transform.uncorrectedOffset(dx: Float(column / scale), dy: Float(row / scale))
+        return (Double(raw.y), Double(raw.x))
     }
 
     /// The kinematic list of a structure to k_max (Å⁻¹), by the kit.

@@ -196,7 +196,8 @@ package nonisolated enum ZoneAxisOverlay {
     /// orientation puts its g: a beam the kinematical pattern also has is a spot, one it has not (a forbidden reflection made by
     /// double diffraction) an open ring, and a beam below `DynamicalBeams.drawnFraction` of the strongest is left out.
     package static func spots(simulator: SpotPatternSimulator, settings: Settings, volts: Double, calibration: DiffractionCalibration,
-                              centre: DiffractionCentre, width: Int, height: Int, dynamical: DynamicalBeams? = nil) throws -> [Spot] {
+                              centre: DiffractionCentre, width: Int, height: Int, dynamical: DynamicalBeams? = nil,
+                              ellipse: RingEllipse? = nil) throws -> [Spot] {
         let orientation = try settings.orientation(cell: simulator.structure.cell)
         let scale = settings.scale.isFinite && settings.scale > 0 ? settings.scale : 1
         let pattern = try simulator.pattern(orientation: orientation, volts: volts, settings: settings.patternSettings)
@@ -205,7 +206,9 @@ package nonisolated enum ZoneAxisOverlay {
             let q = scale * (position.x * position.x + position.y * position.y).squareRoot()
             guard q > 0 else { return nil }
             let r = radius(q: q, calibration: calibration)
-            let row = centre.row + r * scale * position.x / q, column = centre.column + r * scale * position.y / q
+            // On a pattern whose calibrating ring is an ellipse the spot is drawn where the detector shows that q (#1231).
+            let offset = DiffractionCompute.detectorOffset(row: r * scale * position.x / q, column: r * scale * position.y / q, ellipse: ellipse)
+            let row = centre.row + offset.row, column = centre.column + offset.column
             guard row.isFinite, column.isFinite, row >= -0.5, row <= Double(height) - 0.5, column >= -0.5, column <= Double(width) - 0.5
             else { return nil }
             return (row, column)

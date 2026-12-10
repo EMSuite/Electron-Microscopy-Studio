@@ -17,7 +17,7 @@ import TEMBase
 
 /// The thermal vibrations of an HRTEM simulation: one σ per element (Å, the standard deviation per axis, B = 8π²σ²) and the number of
 /// configurations. Off (nil in the model) is the static lattice, which keeps the image live.
-package nonisolated struct HRTEMThermal: Sendable, Equatable {
+package nonisolated struct HRTEMThermal: Sendable, Equatable, Codable {
     /// σ per atomic number, Å.
     package var sigmas: [Int: Double]
     /// Frozen-phonon configurations to average.

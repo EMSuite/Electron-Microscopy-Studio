@@ -97,6 +97,60 @@ nonisolated final class SimulationSessionFileTests: XCTestCase {
         XCTAssertEqual(SimulationSessions.saveTitle(for: document), "Save Simulation", "no panel: no ellipsis")
     }
 
+    /// #1233: the specimen and the HRTEM, CBED and STEM settings come back (schema 2), and a schema 1 file still opens, at the
+    /// models' defaults. Red before: the reopened document was kinematic at 10 nm with the default optics and a Parallel beam.
+    /// Mutation: a model's setting left out of the file or not applied; a file with models readable by a schema 1 reader.
+    @MainActor func testTheSpecimenAndTheSimulationsSettingsComeBack() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        let (item, _) = try await simulation(in: state)
+        item.multislice.setThickness(nm: 35)
+        item.multislice.setDynamical(true)
+        XCTAssertTrue(item.multislice.changeOptics { $0.csMM = 0.001; $0.focalSpreadNM = 3; $0.apertureMrad = 12 })
+        item.multislice.setDefocus(nm: -8)
+        XCTAssertTrue(item.multislice.setThermal(HRTEMThermal(sigmas: [79: 0.08], configurations: 40)))
+        item.multislice.setMarksColumns(true)
+        item.cbed.setConvergent(true)
+        XCTAssertTrue(item.cbed.changeSettings { $0.semiangleMrad = 6.5; $0.largestThicknessNM = 120 })
+        XCTAssertTrue(item.stem.changeSettings { $0.semiangleMrad = 20; $0.scanStepAngstrom = 0.3 })
+        XCTAssertTrue(item.stem.setBand(STEMBand(inner: 70, outer: 150)))
+
+        let url = folder.appendingPathComponent("Au models.\(SimulationSessionFile.fileExtension)")
+        try SimulationSessions.write(item, to: url)
+        let saved = try SimulationSessionFile.read(try Data(contentsOf: url), name: url.lastPathComponent)
+        XCTAssertEqual(saved.schema, 2)
+        XCTAssertEqual(saved.minReaderSchema, 2, "a schema 1 reader refuses it as newer, and does not open it at the defaults")
+        XCTAssertNotNil(saved.models)
+
+        let document = try await reopened(url, in: state, besides: item)
+        XCTAssertEqual(document.multislice.thicknessNM, 35)
+        XCTAssertTrue(document.multislice.isDynamical)
+        XCTAssertEqual(document.multislice.optics, item.multislice.optics)
+        XCTAssertEqual(document.multislice.defocusNM, -8)
+        XCTAssertEqual(document.multislice.thermal, HRTEMThermal(sigmas: [79: 0.08], configurations: 40))
+        XCTAssertTrue(document.multislice.marksColumns)
+        XCTAssertTrue(document.cbed.isConvergent)
+        XCTAssertEqual(document.cbed.settings, item.cbed.settings)
+        XCTAssertEqual(document.stem.settings, item.stem.settings)
+        XCTAssertNil(document.stem.detector, "the custom band")
+        XCTAssertEqual(document.stem.band, STEMBand(inner: 70, outer: 150))
+
+        // A schema 1 file: no models, a reader of schema 1 is enough, and it opens with the models at their defaults.
+        let old = SimulationSessionFile(analysis: item.diffraction)
+        XCTAssertNil(old.models)
+        XCTAssertEqual(old.minReaderSchema, 1)
+        let oldURL = folder.appendingPathComponent("Au old.\(SimulationSessionFile.fileExtension)")
+        try old.encoded().write(to: oldURL)
+        let plain = try await reopened(oldURL, in: state, besides: document)
+        XCTAssertFalse(plain.multislice.isDynamical)
+        XCTAssertEqual(plain.multislice.thicknessNM, SimulationSpecimen.defaultThicknessNM)
+        XCTAssertFalse(plain.cbed.isConvergent)
+
+        // A setting that is no number is refused by name.
+        var broken = saved
+        broken.models?.thicknessNM = -1
+        XCTAssertThrowsError(try SimulationSessionFile.read(try broken.encoded(), name: "broken.emsim"))
+    }
+
     /// Mutation: the orientation set by hand not saved, or the typed zone axis drawn in its place on reopening.
     @MainActor func testAnOrientationSetByHandComesBack() async throws {
         let state = AppState(launch: LaunchOptions(arguments: []))
@@ -116,12 +170,12 @@ nonisolated final class SimulationSessionFileTests: XCTestCase {
     @MainActor func testANewerOrUnreadableFileIsRefusedByName() async throws {
         let state = AppState(launch: LaunchOptions(arguments: []))
         let newer = folder.appendingPathComponent("from the future.emsim")
-        try Data(#"{"kind": "simulation", "schema": 2, "minReaderSchema": 2}"#.utf8).write(to: newer)
+        try Data(#"{"kind": "simulation", "schema": 3, "minReaderSchema": 3}"#.utf8).write(to: newer)
         let damaged = folder.appendingPathComponent("damaged.emsim")
         try Data("not a simulation".utf8).write(to: damaged)
 
         XCTAssertThrowsError(try SimulationSessionFile.read(try Data(contentsOf: newer), name: "from the future.emsim")) { error in
-            XCTAssertEqual(error as? SimulationSessionFile.Refusal, .newer(name: "from the future.emsim", reader: 2))
+            XCTAssertEqual(error as? SimulationSessionFile.Refusal, .newer(name: "from the future.emsim", reader: 3))
         }
 
         await state.open(urls: [newer])?.value
