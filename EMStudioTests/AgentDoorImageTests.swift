@@ -101,6 +101,9 @@ nonisolated final class AgentDoorImageTests: XCTestCase {
         XCTAssertTrue(item.session.image?.notes.contains("Pixel size set by hand from a line of 100 px = 50 µm") == true,
                       "an export's source carries the image's notes")
         XCTAssertEqual(item.session.fileX?.unit, "nm", "the Info panel keeps what the file said")
+        XCTAssertTrue(state.activityLog.messages.contains { $0.hasSuffix("Scale set by hand: 0.5 µm/px") }
+                      || state.statusText.hasSuffix("0.5 µm/px") || state.statusText.hasSuffix("0,5 µm/px"),
+                      "the status line names the scale (#1322): \(state.statusText)")
 
         let back = try json(try await call("set_image_room", ["use_file_calibration": true]).text)
         XCTAssertEqual(back["calibration_source"] as? String, "The file")

@@ -59,23 +59,44 @@ final class ImageRoomTools {
     }
 
     var tool: Tool = .pan
-    /// Set Scale… while it is open (#1317): the known length typed so far and its unit. Nil when the panel is closed.
+    /// Set Scale… while it is open (#1317): the known length as typed so far and its unit. Nil when the panel is closed.
     var scaleEntry: ScaleEntry?
 
-    /// What Set Scale's panel holds before Apply.
+    /// What Set Scale's panel holds before Apply. The length is the text as typed, read on every change, so Apply follows the
+    /// typing without Return (#1322).
     struct ScaleEntry: Equatable {
-        var length: Double?
+        var text: String
         var unit: String
+
+        /// The typed length, or nil while the text is not a number: a comma is read in the reader's locale, a point as written.
+        func length(locale: Locale = .autoupdatingCurrent) -> Double? {
+            let typed = text.trimmingCharacters(in: .whitespaces)
+            guard !typed.isEmpty else { return nil }
+            if typed.contains(","), let value = try? FloatingPointFormatStyle<Double>.number.locale(locale).parseStrategy.parse(typed) {
+                return value
+            }
+            return Double(typed)
+        }
     }
 
+    /// Where the last unit Set Scale applied is kept, so the next Set Scale on an image without a calibration starts in it.
+    static let scaleUnitKey = "image.scale.unit"
+
     /// Opens Set Scale: the panel shows and the Distance tool is on, so the next drag draws the line. The unit starts as the
-    /// image's own when it is one Set Scale offers, else nm.
-    func beginSettingScale(imageUnit: String?) {
+    /// image's own when it is one Set Scale offers, else the last one applied, else nm. A distance already drawn is selected, so
+    /// the line the panel uses is the one marked on the picture.
+    func beginSettingScale(imageUnit: String?, measurements: ImageMeasurements? = nil, defaults: UserDefaults = .standard) {
         let known: [Double: String] = [1e-3: "pm", 1: "nm", 1e3: "µm", 1e6: "mm"]
-        let unit = imageUnit.flatMap { LengthUnit.nanometres(per: $0) }.flatMap { known[$0] } ?? "nm"
-        scaleEntry = ScaleEntry(length: nil, unit: unit)
+        let last = defaults.string(forKey: Self.scaleUnitKey).flatMap { HandScale.units.contains($0) ? $0 : nil }
+        let unit = imageUnit.flatMap { LengthUnit.nanometres(per: $0) }.flatMap { known[$0] } ?? last ?? "nm"
+        scaleEntry = ScaleEntry(text: "", unit: unit)
         tool = .distance
+        if let measurements, measurements.mark(measurements.selection)?.kind != .distance,
+           let line = measurements.marks.last(where: { $0.kind == .distance }) {
+            measurements.selection = line.id
+        }
     }
+
     /// The status line's cursor readout over the picture (`ImageReadout`); nil when the pointer is elsewhere.
     var readout: String?
     /// The FFT room's readout over the power spectrum (`FFTSpectrumReadout`): the frequency under the pointer; nil when it is elsewhere.
