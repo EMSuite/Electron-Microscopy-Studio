@@ -449,6 +449,13 @@ nonisolated final class IndexingDictionaryRoomTests: XCTestCase {
         let (_, indexing) = try await openNickel()
         indexing.setMethod(.dictionary)
         XCTAssertNil(indexing.dictionaryRefusal)
+        // More kept matches than the scan's budget holds is said before the run, with what to change (#1257). Red before: the verb
+        // ran, replaced the previous run and its refinement, and failed in the plan.
+        indexing.editDictionarySettings { $0.keep = 6000 }
+        XCTAssertEqual(indexing.dictionaryRefusal, indexing.dictionarySettings.keptMatchesRefusal(points: 55 * 75))
+        XCTAssertNotNil(indexing.dictionaryRefusal)
+        indexing.editDictionarySettings { $0.keep = DictionaryIndexingSettings.roomDefault.keep }
+        XCTAssertNil(indexing.dictionaryRefusal)
         let ni = try XCTUnwrap(indexing.phases.first)
         let master = try XCTUnwrap(indexing.master(for: ni))
         let detector = try XCTUnwrap(indexing.patterns.dataset?.detector)

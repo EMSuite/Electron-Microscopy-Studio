@@ -202,9 +202,10 @@ private struct FFTPreprocessRows: View {
         case .butterworth(let c, let high):
             InspectorRow("Cutoff") {
                 OptionalNumericField(title: "Cutoff frequency ratio", value: c, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...3)),
-                                     unit: "× Nyquist", prompt: "0.1") { v in
+                                     unit: FFTPreprocess.cutoffUnit, prompt: "0.1") { v in
                     var n = p; n.bandpass = .butterworth(cutoff: min(max(v, 0.001), 0.5), highPass: high); analysis.setPreprocess(n)
                 }
+                .help(FFTPreprocess.cutoffHelp)
             }
         }
         if !p.isNone {

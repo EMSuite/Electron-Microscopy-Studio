@@ -49,6 +49,7 @@ extension MacTEMAgentDoor {
             switch diffractionItem(appState) {
             case .refused(let refusal): return refusal
             case .item(let item):
+                if SimulationEmptyState.isShown(for: item) { return .refusal(status: 409, message: SimulationEmptyState.paneSentence) }
                 if let image = item.session.image, max(image.width, image.height) <= ImageExport.maximumSide { showPatternNow(item, image: image) }
                 guard let snapshot = ExportSnapshot.diffractionFigureSnapshot(of: appState) else {
                     return .refusal(status: 404, message: "The pattern's display is still being built; ask again in a moment.")

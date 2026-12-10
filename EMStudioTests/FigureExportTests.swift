@@ -298,4 +298,16 @@ nonisolated final class FigureExportTests: XCTestCase {
         XCTAssertTrue(svg.contains(">50.0 nm<"))
         XCTAssertTrue(svg.contains(">\(plan.label)<"))
     }
+
+    /// A Simulation document with no phase has no figure: Export Figure is off and no snapshot carries simulated spots (#1224). Red
+    /// before: the figure was offered and drew the calibration standard's Au spots with hkl labels over the empty state.
+    @MainActor func testASimulationWithNoPhaseHasNoDiffractionFigure() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.newSimulation()?.value
+        let simulation = try XCTUnwrap(state.openItems.selected)
+        state.navigation.workspaceArea = .diffraction
+        XCTAssertTrue(SimulationEmptyState.isShown(for: simulation))
+        XCTAssertFalse(ExportSnapshot.diffractionFigureAvailable(in: state))
+        XCTAssertEqual(ExportSnapshot.diffractionFigureSnapshot(of: state)?.overlay.simulated.count ?? 0, 0)
+    }
 }

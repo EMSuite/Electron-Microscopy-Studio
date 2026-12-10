@@ -259,6 +259,36 @@ nonisolated final class FFTStrainTests: XCTestCase {
         }
     }
 
+    /// The maps name their two spots: when one of them is removed, or every spot is, the maps and the plate go; a third spot's
+    /// removal leaves them (#1221). Red before: `removeSpot` and `removeAllSpots` kept maps that then named other reflections.
+    @MainActor func testTheMapsGoWithTheirSpots() async throws {
+        for change in ["third", "first", "all"] {
+            let rig = try await landed()
+            let third = (row: Self.first.row + 5, col: Self.first.col + 3)
+            rig.owner.measureSpot(row: third.row, col: third.col)
+            try await waitUntil("the third spot job starts", seconds: 8) { await rig.spotJobs.asked.count == 3 }
+            await rig.spotJobs.finish(2, .success(.measured(try FFTAnalysisTests.measured(row: third.row, col: third.col))))
+            try await waitUntil("the third spot lands", seconds: 8) { rig.owner.spots.count == 3 && rig.owner.spots[2].measured != nil }
+            rig.owner.runStrain()
+            try await waitUntil("the run starts", seconds: 8) { await rig.strains.asked.count == 1 }
+            await rig.finishStrain(0)
+            try await waitUntil("the maps land", seconds: 8) { rig.owner.strain != nil }
+            switch change {
+            case "third":
+                rig.owner.removeSpot(rig.owner.spots[2].id)
+                XCTAssertNotNil(rig.owner.strain, "a spot the maps were not made of")
+            case "first":
+                rig.owner.removeSpot(rig.owner.spots[0].id)
+                XCTAssertNil(rig.owner.strain, change)
+                XCTAssertEqual(rig.owner.sourceView, .original, change)
+            default:
+                rig.owner.removeAllSpots()
+                XCTAssertNil(rig.owner.strain, change)
+                XCTAssertEqual(rig.owner.sourceView, .original, change)
+            }
+        }
+    }
+
     /// An answer for region A that lands while region B is transformed is dropped (R2). Red under: the strain lane's wanted key
     /// left as the stored one.
     @MainActor func testMapsAnsweredForAnOldRegionAreNotPublished() async throws {

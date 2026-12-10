@@ -259,15 +259,16 @@ package nonisolated struct CanvasPixels: Sendable, Equatable {
 
 /// The contrast window the shader takes: fractions of the canvas's raw range, since the canvas is normalised over it.
 package nonisolated enum DisplayWindow {
-    /// `low…high` (raw values; nil is the full range) as fractions of `rawRange`, clamped to 0…1 with low < high. A
-    /// window that is empty or outside the range falls back to the full range: the image is never drawn blank by a
-    /// stale window. With no finite range (every pixel masked) the full range.
+    /// `low…high` (raw values; nil is the full range) as fractions of `rawRange`, low < high. The fractions are not held to 0…1
+    /// (#1218): a window pinned on another frame of a stack may lie beside this frame's range or reach past it, and the frame is then
+    /// drawn on that window (dark, bright or flat, as it is), never stretched over its own range. The shader clamps the value it
+    /// draws. An empty or inverted window, or no finite range (every pixel masked), is the full range.
     package static func fractions(low: Float?, high: Float?, rawRange: ClosedRange<Float>?) -> (low: Float, high: Float) {
         guard let rawRange, rawRange.upperBound > rawRange.lowerBound else { return (0, 1) }
         let span = rawRange.upperBound - rawRange.lowerBound
-        let lo = min(max(((low ?? rawRange.lowerBound) - rawRange.lowerBound) / span, 0), 1)
-        let hi = min(max(((high ?? rawRange.upperBound) - rawRange.lowerBound) / span, 0), 1)
-        return lo < hi ? (lo, hi) : (0, 1)
+        let lo = ((low ?? rawRange.lowerBound) - rawRange.lowerBound) / span
+        let hi = ((high ?? rawRange.upperBound) - rawRange.lowerBound) / span
+        return lo < hi && lo.isFinite && hi.isFinite ? (lo, hi) : (0, 1)
     }
 
     /// The `quantiles` (fractions, linear between ranks as numpy's `percentile` does) of the canvas's finite pixels, in raw values: the

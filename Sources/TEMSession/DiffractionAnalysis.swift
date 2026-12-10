@@ -277,10 +277,12 @@ package final class DiffractionAnalysis {
         cifRefusal = nil
     }
 
+    /// The standard a ring is calibrated on. It replaces the crystal only while none is chosen (the fallback): a specimen the person
+    /// chose, a preset too, stays with its Index result until they change it (#1229).
     package func setStandard(_ new: StandardCrystal) {
         standard = new
         familyIndex = 0
-        if case .preset = crystal, crystal != .preset(new) { dropIndex(); crystal = .preset(new) }
+        if !isCrystalChosen, case .preset = crystal, crystal != .preset(new) { dropIndex(); crystal = .preset(new) }
     }
 
     /// Why Index and the simulated spots wait for a phase on a measured pattern; nil once the person chose the crystal. A Simulation
@@ -682,6 +684,14 @@ package final class DiffractionAnalysis {
         guard let base = drawnOrientation else { return false }
         turnByHand(to: ZoneAxisOverlay.tilted(base, drag: SIMD2(down, across) / ZoneAxisOverlay.degreesPerPoint))
         return true
+    }
+
+    /// Index's orientation as the pattern shows it now (#1228): the solution stepped to, flipped or turned by hand, else Index's
+    /// first. The tilt plan, the tilt-axis calibration and the variants read this one, so they follow the solution on screen. nil
+    /// before Index found an orientation.
+    package var indexedOrientation: CrystalOrientation? {
+        guard let first = indexOutcome?.orientation else { return nil }
+        return simulation.indexed ?? first
     }
 
     /// The orientation the overlay draws now: Index's (or a solution, or a hand-turned one), else the typed zone axis and turn.
