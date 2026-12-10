@@ -75,6 +75,36 @@ nonisolated final class DemoDataTests: XCTestCase {
         XCTAssertEqual(state.navigation.workspaceArea, .edx)
     }
 
+    /// A generated demo asked for in a window that holds another spectrum image gets a tab of its own (#1212). Red before: the EELS
+    /// demo was bound into the asking window (and the EDS demo over a held EDS file reset its picks, regions and fit).
+    @MainActor func testAGeneratedDemoInAWindowThatHoldsADocumentGetsATabOfItsOwn() async throws {
+        let windows = AppWindows()
+        var made: [AppState] = []
+        windows.openWindow = {
+            let tab = AppState(launch: LaunchOptions(arguments: []))
+            windows.enroll(tab)
+            made.append(tab)
+        }
+        let first = AppState(launch: LaunchOptions(arguments: []))
+        windows.enroll(first)
+        await first.openDemo(.edx)?.value
+        await first.edx.settled()
+        if !first.edx.picks.contains(where: { $0.symbol == "Zr" }) { first.edx.toggle("Zr") }
+        let picked = first.edx.picks.map(\.symbol)
+
+        XCTAssertNil(first.openDemo(.eels), "nothing opens in the asking window")
+        XCTAssertFalse(first.eels.hasImage)
+        XCTAssertEqual(first.edx.picks.map(\.symbol), picked)
+        XCTAssertEqual(first.navigation.workspaceArea, .edx, "the asking window keeps its room")
+
+        // The window the app opened for the demo takes it, as `ImageWindow` does when it appears.
+        let tab = try XCTUnwrap(made.first)
+        await windows.handWaiting(to: tab)?.value
+        XCTAssertTrue(tab.eels.hasImage)
+        XCTAssertEqual(tab.navigation.workspaceArea, .eels)
+        XCTAssertNil(windows.handWaiting(to: tab), "taken once")
+    }
+
     /// #804: the recorded spot pattern opens as the selected file in the Diffraction room, and the silicon simulation is a Simulation
     /// document whose simulated phase is the shipped CIF's, with no Add Phase sheet over it (#1111). Mutation: the simulation keeps the
     /// room's standard, the CIF is set as a loose crystal (no simulated phase), the pattern is not selected - red.
