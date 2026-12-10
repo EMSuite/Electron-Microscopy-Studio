@@ -52,7 +52,7 @@ nonisolated final class SEMRoomsAccessibilityTests: XCTestCase {
         let room = try ui("PatternsRoom.swift")
         XCTAssertTrue(room.contains(".modifier(ReadoutAccessibilityValue(readout: { state.patternReadout }, fallback: title))"))
         XCTAssertFalse(room.contains(".accessibilityValue(title)"), "the static value is gone")
-        XCTAssertTrue(room.contains("state.setPatternReadout(EBSDBrowsing.patternReadout(x: x, y: y, value: value))"))
+        XCTAssertTrue(room.contains("state.setPatternReadout(EBSDBrowsing.patternReadout(x: x, y: y, value: value, binning: binning))"))
         XCTAssertFalse(room.contains("state.readout = EBSDBrowsing.patternReadout"), "the pane's hover marks its readout as its own")
         XCTAssertTrue(room.contains("case .ended: state.setPatternReadout(nil)"))
 

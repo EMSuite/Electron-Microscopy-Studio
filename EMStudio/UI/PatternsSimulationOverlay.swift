@@ -206,7 +206,8 @@ struct SimulationOverlayControls: View {
                     var s = settings; s.minDSpacing = min(max(v, 0.3), 10); setSettings(s)
                 }), format: Self.number, unit: "Å")
                     .disabled(!isOn)
-                    .help("Bands of every family the lattice centring allows down to this spacing, one per direction")
+                    .help("Bands of every family the lattice centring allows down to this spacing, one per direction. "
+                          + "Absences from glide planes and screw axes are not applied: hcp (0001) and diamond-cubic {200} are drawn.")
                     .accessibilityIdentifier(ids.minD)
             }
             InspectorRow("Band width") {

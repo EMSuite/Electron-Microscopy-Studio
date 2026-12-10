@@ -24,7 +24,18 @@ nonisolated enum KikuchiOverlayExport {
     /// The figure as PNG bytes: `patternPNG` (one pixel per detector pixel) enlarged by `scale(width:height:)` with the overlay drawn in
     /// `accent`, through the app's one encoder (`ImageExport.encodePNG`) with `fileName` as Title, macEM as Software and what is
     /// drawn as Description; nil when the PNG cannot be read or written.
+    /// Where detector pixel (x, y) is drawn on a picture `width` × `height` of a detector `columns` × `rows`: the pixel's centre, with
+    /// the pattern's binning folded in (#1246: a Bin 2 pattern is half the detector's size, and the overlay's points are in detector
+    /// pixels, so a factor of the picture's enlargement alone drew every band at twice its distance from the corner).
+    static func picturePoint(x: Double, y: Double, width: Int, height: Int, detectorColumns columns: Int, detectorRows rows: Int) -> CGPoint {
+        CGPoint(x: (CGFloat(x) + 0.5) * CGFloat(width) / CGFloat(max(columns, 1)),
+                y: (CGFloat(y) + 0.5) * CGFloat(height) / CGFloat(max(rows, 1)))
+    }
+
+    /// `detectorColumns` and `detectorRows` are the detector's size the overlay's points are in; nil is the pattern picture's own
+    /// (an unbinned pattern).
     @MainActor static func png(patternPNG: Data, fileName: String, overlay: KikuchiOverlay.Pattern, settings: KikuchiOverlay.Settings,
+                               detectorColumns: Int? = nil, detectorRows: Int? = nil,
                                accent: CGColor = CGColor(srgbRed: 0.04, green: 0.52, blue: 1, alpha: 1)) -> Data? {
         guard let source = CGImageSourceCreateWithData(patternPNG as CFData, nil),
               let pattern = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
@@ -45,7 +56,10 @@ nonisolated enum KikuchiOverlayExport {
         context.translateBy(x: 0, y: CGFloat(height))
         context.scaleBy(x: 1, y: -1)
         let k = CGFloat(s)
-        func point(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: (CGFloat(x) + 0.5) * k, y: (CGFloat(y) + 0.5) * k) }
+        func point(_ x: Double, _ y: Double) -> CGPoint {
+            picturePoint(x: x, y: y, width: width, height: height, detectorColumns: detectorColumns ?? pattern.width,
+                         detectorRows: detectorRows ?? pattern.height)
+        }
         let rect = CGRect(x: 0, y: 0, width: width, height: height)
         let lineWidth = max(1.2, k * 0.2)
 

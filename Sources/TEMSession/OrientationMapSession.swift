@@ -443,6 +443,15 @@ package final class OrientationMapSession {
         return draw()
     }
 
+    /// Returns when no draw is in flight, so `raster` and the property canvas are the shown layer's. An export that reads them
+    /// right after a layer switch waits here, and does not give the layer before's picture the new layer's name (#1260).
+    package func whenDrawn() async {
+        while isDrawing, let drawTask {
+            await drawTask.value
+            await Task.yield()
+        }
+    }
+
     /// Makes the picture of the current layer off the main actor; it lands if nothing newer was asked for.
     @discardableResult
     private func draw() -> Task<Void, Never> {

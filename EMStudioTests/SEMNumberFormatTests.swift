@@ -151,12 +151,22 @@ nonisolated final class SEMNumberFormatTests: XCTestCase {
     }
 
     /// The Patterns room's status line and Info rows take the locale they are given, never grouped. Red before: no locale to pass.
-    func testThePatternsReadoutsTakeTheLocale() {
+    func testThePatternsReadoutsTakeTheLocale() throws {
         XCTAssertEqual(EBSDBrowsing.mapReadout(EBSDPosition(row: 1, column: 2), mean: 118.3, map: (label: "r2 c1", value: 12_034.5), locale: de),
                        "row 1 · col 2 · mean 118,3 · r2 c1 12034,5")
         XCTAssertEqual(EBSDBrowsing.mapReadout(EBSDPosition(row: 1, column: 2), mean: 118.3, map: (label: "r2 c1", value: 12_034.5), locale: en),
                        "row 1 · col 2 · mean 118.3 · r2 c1 12034.5")
         XCTAssertEqual(EBSDBrowsing.patternReadout(x: 10, y: 20, value: 1234.5, locale: de), "x 10, y 20 · 1234,5")
         XCTAssertEqual(EBSDBrowsing.patternReadout(x: 10, y: 20, value: 1234.5, locale: en), "x 10, y 20 · 1234.5")
+        // A binned processed pattern (#1247): detector pixel (40, 30) of 160 × 120 at Bin 2 is read in binned pixel (20, 15), and
+        // (100, 80), past the binned canvas's 80 columns, still has a pixel. Mutation: the detector pixel looked up on the canvas as it is.
+        XCTAssertEqual(EBSDBrowsing.patternReadout(x: 40, y: 30, value: 143, binning: 2, locale: en), "x 40, y 30 · 143 · binned 2×")
+        let near = try XCTUnwrap(EBSDBrowsing.shownPixel(detectorX: 40, detectorY: 30, columns: 160, rows: 120, width: 80, height: 60))
+        XCTAssertEqual(near.x, 20); XCTAssertEqual(near.y, 15)
+        let far = try XCTUnwrap(EBSDBrowsing.shownPixel(detectorX: 100, detectorY: 80, columns: 160, rows: 120, width: 80, height: 60))
+        XCTAssertEqual(far.x, 50); XCTAssertEqual(far.y, 40)
+        let same = try XCTUnwrap(EBSDBrowsing.shownPixel(detectorX: 159, detectorY: 119, columns: 160, rows: 120, width: 160, height: 120))
+        XCTAssertEqual(same.x, 159); XCTAssertEqual(same.y, 119)
+        XCTAssertNil(EBSDBrowsing.shownPixel(detectorX: 160, detectorY: 0, columns: 160, rows: 120, width: 80, height: 60))
     }
 }

@@ -10,6 +10,7 @@
 import XCTest
 import TEMCore
 import TEMSession
+@testable import EMStudio
 
 nonisolated final class EBSDPassGenerationTests: XCTestCase {
 
@@ -28,6 +29,43 @@ nonisolated final class EBSDPassGenerationTests: XCTestCase {
         XCTAssertNil(session.processingRefusal)
         XCTAssertTrue(session.canProcess)
         XCTAssertEqual(session.virtualImages?.count, 10, "the virtual-image pass ran again on the 3 x 3 grid")
+    }
+
+    /// A second scan opened over the first: the first's map is off the pane (and out of Map PNG, which needs a canvas) from the
+    /// bind on, not left there under the new file's name until the new pass lands (#1244). Mutation: the canvas kept through bind.
+    @MainActor func testASecondScanDoesNotKeepTheFirstsMap() async throws {
+        let session = EBSDSession()
+        await session.bind(try DemoDocuments.ebsd()).value
+        try await waitUntil("the map pass to end", seconds: 30) { !session.isMapping }
+        XCTAssertNotNil(session.mapPresentation.canvas)
+        let second = session.bind(try DemoDocuments.ebsd())
+        XCTAssertNil(session.mapPresentation.canvas, "the scan before's map is gone before this scan's pass lands")
+        await second.value
+        try await waitUntil("the second map pass to end", seconds: 30) { !session.isMapping }
+        XCTAssertEqual(session.mapPresentation.canvas, session.meanCanvas)
+    }
+
+    /// A Pattern PNG's record names what the pattern on screen went through (#1248): nothing as read; the stages without NLPAR for
+    /// the one-pattern preview, which cannot show it; all of them once the scan's run is shown. Mutation: the record built from the
+    /// rows' settings (NLPAR listed for a picture without it).
+    @MainActor func testTheShownPatternKnowsWhatItWentThrough() async throws {
+        let session = EBSDSession()
+        await session.bind(try DemoDocuments.ebsd()).value
+        try await waitUntil("the mean and map passes to end", seconds: 30) { !session.isComputingMean && !session.isMapping }
+        XCTAssertNil(session.shownPatternPipeline)
+        XCTAssertEqual(PatternsRoomState.patternWord(shown: nil, set: session.pipeline), "Raw")
+        session.editPipeline { $0.nlpar.isOn = true }
+        session.setPatternDisplay(.processed)
+        try await waitUntil("the preview to land", seconds: 20) { session.patternIsProcessed }
+        let preview = try XCTUnwrap(session.shownPatternPipeline)
+        XCTAssertFalse(preview.nlpar.isOn)
+        XCTAssertFalse(SEMSessionLedger.processingMethods(preview).contains(.nlpar))
+        XCTAssertEqual(PatternsRoomState.patternWord(shown: preview, set: session.pipeline), "Processed, one-pattern preview (without NLPAR)")
+        await session.process().value
+        try await waitUntil("the run's pattern to land", seconds: 30) { session.shownPatternPipeline?.nlpar.isOn == true }
+        let run = try XCTUnwrap(session.shownPatternPipeline)
+        XCTAssertTrue(SEMSessionLedger.processingMethods(run).contains(.nlpar))
+        XCTAssertEqual(PatternsRoomState.patternWord(shown: run, set: session.pipeline), "Processed")
     }
 
     /// A new grid while Process runs: the run lands and the room is no longer busy.

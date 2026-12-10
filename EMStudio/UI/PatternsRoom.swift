@@ -386,9 +386,13 @@ struct LivePatternPane: View {
             guard let canvas, let range = canvas.rawRange else { state.setPatternReadout(nil); return }
             let q = geometry.imagePoint(atPanePoint: p)
             let x = Int(q.x.rounded()), y = Int(q.y.rounded())
-            guard x >= 0, x < canvas.width, y >= 0, y < canvas.height else { state.setPatternReadout(nil); return }
-            let value = range.lowerBound + canvas.normalizedValue(at: y * canvas.width + x) * (range.upperBound - range.lowerBound)
-            state.setPatternReadout(EBSDBrowsing.patternReadout(x: x, y: y, value: value))
+            // The geometry is the detector's; a binned processed pattern's canvas is smaller, so the pixel is looked up through the
+            // binning (#1247).
+            guard let shown = EBSDBrowsing.shownPixel(detectorX: x, detectorY: y, columns: dataset.patternColumns, rows: dataset.patternRows,
+                                                      width: canvas.width, height: canvas.height) else { state.setPatternReadout(nil); return }
+            let value = range.lowerBound + canvas.normalizedValue(at: shown.y * canvas.width + shown.x) * (range.upperBound - range.lowerBound)
+            let binning = max(1, dataset.patternColumns / max(canvas.width, 1))
+            state.setPatternReadout(EBSDBrowsing.patternReadout(x: x, y: y, value: value, binning: binning))
         case .ended:
             state.setPatternReadout(nil)
         }

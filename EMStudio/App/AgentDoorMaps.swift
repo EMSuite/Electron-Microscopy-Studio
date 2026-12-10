@@ -340,7 +340,8 @@ extension MacTEMAgentDoor {
                 }
                 png = try MapsFigure.texturePNG(texture, fileName: document.fileName)
             } else {
-                guard let raster = session.raster else {
+                // While a layer is drawn the raster is the layer before's (#1260).
+                guard let raster = session.raster, !session.isDrawing else {
                     return .refusal(status: 404, message: "The map has not landed yet; wait until get_maps says not busy.")
                 }
                 png = try MapsFigure.png(raster: raster, layer: session.layer, map: document.map, keys: session.keys,
