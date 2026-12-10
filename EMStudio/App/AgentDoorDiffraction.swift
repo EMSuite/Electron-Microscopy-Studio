@@ -74,7 +74,7 @@ extension MacTEMAgentDoor {
             case .refused(let refusal): return refusal
             case .item(let item):
                 guard let image = item.session.image else { return noPattern }
-                if let refusal = applyDiffraction(call.arguments, to: item, image: image) { return refusal }
+                if let refusal = applyDiffraction(call.arguments, to: item, image: image, undoManager: appState.undoManager) { return refusal }
                 return .json(diffraction(item, image: image))
             }
         }),
@@ -92,7 +92,7 @@ extension MacTEMAgentDoor {
             case .refused(let refusal): return refusal
             case .item(let item):
                 guard let image = item.session.image else { return noPattern }
-                if let refusal = applyDiffractionMarks(call.arguments, to: item, image: image) { return refusal }
+                if let refusal = applyDiffractionMarks(call.arguments, to: item, image: image, undoManager: appState.undoManager) { return refusal }
                 return .json(diffraction(item, image: image))
             }
         }),
@@ -223,7 +223,7 @@ extension MacTEMAgentDoor {
 
     /// `set_diffraction`: every check first, so a refused call changes nothing; then the controls' intents in the inspector's order,
     /// the fits last so they use the annulus, the standard and the camera given in the same call.
-    static func applyDiffraction(_ a: [String: String], to item: OpenItem, image: CalibratedImage) -> AgentToolOutput? {
+    static func applyDiffraction(_ a: [String: String], to item: OpenItem, image: CalibratedImage, undoManager: UndoManager? = nil) -> AgentToolOutput? {
         let analysis = item.diffraction, view = item.diffractionView
         let number = { (key: String) -> Double? in a[key].flatMap(Double.init) }
         if (a["centre_row"] == nil) != (a["centre_column"] == nil) {
@@ -266,7 +266,7 @@ extension MacTEMAgentDoor {
         if let n = a["use_ring_centre"].flatMap(Int.init) { analysis.useCentre(ofRing: analysis.rings[n - 1].id) }
         if a["standard"] != nil { analysis.setStandard(standard) }
         if let f = a["family"].flatMap(Int.init) { analysis.familyIndex = f }
-        if a["clear_calibration"] == "true" { DiffractionUndo.clearCalibration(in: analysis, undoManager: nil) }
+        if a["clear_calibration"] == "true" { DiffractionUndo.clearCalibration(in: analysis, undoManager: undoManager) }
         if let dq = number("delta_q") { analysis.typedDeltaQ = dq }
         if let kv = number("beam_kv") { analysis.typedBeamKV = kv }
         if let camera = a["camera"] { analysis.pitchMM = CameraPitches.all.first { $0.name == camera }?.pitchMM }
@@ -302,7 +302,8 @@ extension MacTEMAgentDoor {
     }
 
     /// `set_diffraction_marks`: a spot added as a click adds it, the selection, a removal through the room's undo.
-    static func applyDiffractionMarks(_ a: [String: String], to item: OpenItem, image: CalibratedImage) -> AgentToolOutput? {
+    static func applyDiffractionMarks(_ a: [String: String], to item: OpenItem, image: CalibratedImage,
+                                      undoManager: UndoManager? = nil) -> AgentToolOutput? {
         let analysis = item.diffraction, view = item.diffractionView
         var spotAt: (row: Double, column: Double)?
         if let words = a["add_spot"] {
@@ -335,9 +336,9 @@ extension MacTEMAgentDoor {
         if let selectID { view.selection = selectID }
         if let removeIDs {
             if removeIDs.isEmpty {
-                DiffractionUndo.removeAll(in: analysis, undoManager: nil)
+                DiffractionUndo.removeAll(in: analysis, undoManager: undoManager)
             } else {
-                for id in removeIDs { DiffractionUndo.remove(id, in: analysis, undoManager: nil) }
+                for id in removeIDs { DiffractionUndo.remove(id, in: analysis, undoManager: undoManager) }
             }
             if let selection = view.selection, !analysis.rings.contains(where: { $0.id == selection }),
                !analysis.spots.contains(where: { $0.id == selection }) {

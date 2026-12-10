@@ -120,6 +120,26 @@ nonisolated final class AgentDoorImageTests: XCTestCase {
         XCTAssertTrue(missing.refused)
     }
 
+    /// What an agent removes, Edit > Undo brings back, as after the room's own Remove All (#1268). Red before: the door passed no
+    /// undo manager, so the marks a person placed by hand were gone for good.
+    @MainActor func testUndoRestoresTheMarksAnAgentRemoved() async throws {
+        let state = try await imageWindow()
+        let undo = UndoManager()
+        state.undoManager = undo
+        let item = try XCTUnwrap(state.openItems.selected)
+        for points in ["100 100 200 100", "100 150 200 150"] {
+            let added = try await call("set_marks", ["add": "distance", "points": points])
+            XCTAssertFalse(added.refused, added.text)
+        }
+        let before = item.measurements.marks.map(\.id)
+        let gone = try await call("set_marks", ["remove": "all"])
+        XCTAssertFalse(gone.refused, gone.text)
+        XCTAssertTrue(item.measurements.marks.isEmpty)
+        XCTAssertTrue(undo.canUndo, "the removal registered an undo")
+        undo.undo()
+        XCTAssertEqual(item.measurements.marks.map(\.id), before)
+    }
+
     /// Mutation: set_particles' threshold not mapped onto the Level slider's fraction, show not pressing Show Objects, or the
     /// counts not the report's; a threshold taken under Otsu - red.
     @MainActor func testParticlesFindTheFivePlantedDiscs() async throws {

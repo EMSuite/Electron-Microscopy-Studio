@@ -105,6 +105,13 @@ nonisolated final class FileRoutingTests: XCTestCase {
         XCTAssertThrowsError(try FileRouting.spectrumFile(path: negative.path)) {
             XCTAssertEqual(($0 as? LocalizedError)?.errorDescription, "The spectrum holds negative or non-finite values: it is not a count spectrum.")
         }
+        // A fractional value is refused, never rounded (#1213). Red before: 0.3 opened as 0 and the total changed without a word.
+        let fractional = try Self.temp("frac.msa", try EDXExports.msa(counts: [1, 2, 3], axis: axis, title: "x", beamEnergyKeV: nil, host: .macTEM).replacingBytes("1.000000", with: "0.300000"))
+        XCTAssertThrowsError(try FileRouting.spectrumFile(path: fractional.path)) {
+            XCTAssertEqual(($0 as? LocalizedError)?.errorDescription, "The spectrum " + FileRouting.fractionalValues)
+        }
+        XCTAssertEqual(FileRouting.wholeCounts([0, 2.0000001, 3e9]), [0, 2, 3_000_000_000])
+        XCTAssertNil(FileRouting.wholeCounts([1, 0.5]))
     }
 
     /// FormatoKit's planted Velox single spectrum (12 channels of 5 eV from -480 eV, 200 kV): it opens as a one-pixel spectrum image.
@@ -146,6 +153,33 @@ nonisolated final class FileRoutingTests: XCTestCase {
         await state.open(urls: [mib])?.value
         XCTAssertTrue(state.errorMessage?.contains("4D dataset") == true, "the alert says what the file is: \(state.errorMessage ?? "none")")
         XCTAssertEqual(state.openItems.items.count, 1, "a refused file opens nothing")
+    }
+
+    /// Opening the spectrum the EDS room already holds keeps the room: its picks stay (#1194). The same path with other bytes is read
+    /// again. Red before: every Open of the held file read it again and the picks were gone.
+    @MainActor func testOpeningTheHeldSpectrumAgainKeepsItsPicks() async throws {
+        let counts: [UInt64] = (0..<512).map { UInt64($0 % 23) * 2 + 1 }
+        let axis = EnergyAxis(offset: 0, scale: 0.01, size: counts.count)
+        let msa = try Self.temp("held.msa", try EDXExports.msa(counts: counts, axis: axis, title: "t", beamEnergyKeV: 200, host: .macTEM))
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.open(urls: [msa])?.value
+        try await waitUntil("the spectrum to land in the EDS room", seconds: 10) { state.edx.hasImage && !state.edx.isOpening }
+        await state.edx.settled()
+        state.edx.toggle("Fe")
+        XCTAssertTrue(state.edx.picks.contains { $0.symbol == "Fe" })
+
+        await state.open(urls: [msa])?.value
+        await state.edx.settled()
+        XCTAssertFalse(state.edx.isOpening, "the held file is not read again")
+        XCTAssertTrue(state.edx.picks.contains { $0.symbol == "Fe" }, "the picks stay")
+        XCTAssertEqual(state.navigation.workspaceArea, .edx)
+
+        // Other bytes at the same path: read again.
+        let longer = counts + [5, 5, 5, 5]
+        try EDXExports.msa(counts: longer, axis: EnergyAxis(offset: 0, scale: 0.01, size: longer.count), title: "t", beamEnergyKeV: 200, host: .macTEM)
+            .write(to: msa)
+        await state.open(urls: [msa])?.value
+        try await waitUntil("the replaced file to land", seconds: 10) { !state.edx.isOpening && state.edx.totalCounts == longer.reduce(0, +) }
     }
 
     /// A GMS spectrum image saved with the spectra picked from it (#553): the EELS cube and two single spectra, no image. It opens in

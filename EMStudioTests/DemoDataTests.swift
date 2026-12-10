@@ -60,6 +60,21 @@ nonisolated final class DemoDataTests: XCTestCase {
         XCTAssertFalse(EDXRoomHost.macTEM.regionsTitle.contains("EDX"), EDXRoomHost.macTEM.regionsTitle)
     }
 
+    /// Open Demo Data on the demo a room already holds keeps the room: its picks stay (#1212). Red before: the demo was bound again
+    /// and the picks and fits were gone.
+    @MainActor func testOpeningAHeldDemoAgainKeepsItsPicks() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.openDemo(.edx)?.value
+        await state.edx.settled()
+        if !state.edx.picks.contains(where: { $0.symbol == "Zr" }) { state.edx.toggle("Zr") }
+        let picked = state.edx.picks.map(\.symbol)
+        XCTAssertTrue(picked.contains("Zr"))
+        await state.openDemo(.edx)?.value
+        await state.edx.settled()
+        XCTAssertEqual(state.edx.picks.map(\.symbol), picked)
+        XCTAssertEqual(state.navigation.workspaceArea, .edx)
+    }
+
     /// #804: the recorded spot pattern opens as the selected file in the Diffraction room, and the silicon simulation is a Simulation
     /// document whose simulated phase is the shipped CIF's, with no Add Phase sheet over it (#1111). Mutation: the simulation keeps the
     /// room's standard, the CIF is set as a loose crystal (no simulated phase), the pattern is not selected - red.

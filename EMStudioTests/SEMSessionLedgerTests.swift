@@ -195,6 +195,12 @@ nonisolated final class SEMSessionLedgerTests: XCTestCase {
             XCTAssertFalse(method.title.isEmpty, method.rawValue)
             XCTAssertTrue(method.sentence.hasSuffix("."), method.rawValue)
             XCTAssertFalse(method.references.isEmpty, method.rawValue)
+            // The EDS room's own fit is held to no pinned package and says so (#1266); every other method names one.
+            if method == .edsModelFit {
+                XCTAssertEqual(method.parityReference, SEMMethod.noParityReference)
+                XCTAssertFalse(pinned.contains { method.parityReference.contains($0) || method.sentence.contains("exspy") })
+                continue
+            }
             XCTAssertTrue(pinned.contains { method.parityReference.contains($0) }, "\(method.rawValue): \(method.parityReference)")
         }
     }

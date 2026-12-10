@@ -120,7 +120,7 @@ extension MacTEMAgentDoor {
             switch fftItem(appState) {
             case .refused(let refusal): return refusal
             case .item(let item):
-                if let refusal = applySpots(call.arguments, to: item.fft) { return refusal }
+                if let refusal = applySpots(call.arguments, to: item.fft, undoManager: appState.undoManager) { return refusal }
                 return .json(fft(item))
             }
         }),
@@ -445,7 +445,7 @@ extension MacTEMAgentDoor {
     }
 
     /// `set_fft_spots`: Find Spots, Measure at…, the selection, removals and In Mask, as the Spots section's controls.
-    static func applySpots(_ a: [String: String], to analysis: FFTAnalysis) -> AgentToolOutput? {
+    static func applySpots(_ a: [String: String], to analysis: FFTAnalysis, undoManager: UndoManager? = nil) -> AgentToolOutput? {
         var measureBin: (row: Int, col: Int)?
         if let words = a["measure_at"] {
             guard let spectrum = analysis.spectrum, analysis.isSpectrumCurrent else {
@@ -488,7 +488,7 @@ extension MacTEMAgentDoor {
         for id in lists["in_mask"] ?? [] { analysis.setInMask(id, true) }
         for id in lists["out_of_mask"] ?? [] { analysis.setInMask(id, false) }
         if let n = a["select"].flatMap(Int.init) { analysis.selection = analysis.spots.first { $0.number == n }?.id }
-        if let ids = lists["remove"] { FFTSpotUndo.remove(ids, in: analysis, undoManager: nil) }
+        if let ids = lists["remove"] { FFTSpotUndo.remove(ids, in: analysis, undoManager: undoManager) }
         if a["find"] == "true" { analysis.findSpots() }
         if let bin = measureBin { analysis.measureSpot(row: bin.row, col: bin.col) }
         return nil

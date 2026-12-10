@@ -9,6 +9,7 @@
 //
 
 import XCTest
+import DiffractoCore
 import ImagoCore
 @testable import EMStudio
 import TEMCore
@@ -161,5 +162,32 @@ nonisolated final class CloseGuardTests: XCTestCase {
         state.indexing.stop()
         await run.value
         XCTAssertFalse(state.busyRooms.contains("Indexing"), "stopped: the room is no longer named")
+    }
+
+    /// A STEM scan in flight is the Imaging room's running work: quitting asks, and the app holds its activity while it runs (#1211).
+    /// Red before: `busyRooms` was empty during a scan, so a quit or a close ended minutes of work without a question.
+    @MainActor func testARunningSTEMScanIsNamedAtQuit() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.newSimulation()?.value
+        let simulation = try XCTUnwrap(state.openItems.selected)
+        simulation.diffraction.setCrystal(.phase(PhaseCrystal(id: "mp-149", name: "Si", structure: CrystalPresets.silicon)))
+        simulation.diffraction.setZoneAxis(SIMD3(1, 1, 0))
+        simulation.multislice.setThickness(nm: 5)
+        simulation.stem.changeSettings {
+            $0.semiangleMrad = 20
+            $0.scanStepAngstrom = 0.5
+            $0.collectMrad = 100
+            $0.defocusNM = 0
+        }
+        XCTAssertNil(state.stemVerbRefusal(of: simulation), "the run can go")
+        XCTAssertFalse(state.busyRooms.contains(WorkspaceArea.image.title), "nothing runs yet")
+        let shown = state.showSTEMImage(of: simulation)
+        try await waitUntil("the scan to start", seconds: 60) { simulation.stem.isRunning }
+        XCTAssertTrue(state.busyRooms.contains(WorkspaceArea.image.title), "\(state.busyRooms)")
+        XCTAssertNotNil(state.quitQuestion, "quitting now would end the scan")
+        simulation.stem.stop()
+        await shown?.value
+        try await waitUntil("the scan to stop", seconds: 60) { !simulation.stem.isRunning }
+        XCTAssertFalse(state.busyRooms.contains(WorkspaceArea.image.title), "stopped: the room is no longer named")
     }
 }

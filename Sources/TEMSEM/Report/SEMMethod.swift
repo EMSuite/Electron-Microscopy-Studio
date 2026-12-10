@@ -122,7 +122,8 @@ package nonisolated enum SEMMethod: String, Sendable, Equatable, CaseIterable, I
         case .edsLines:
             "The X-ray line intensities of the spectrum summed over each line's window, with the background estimated from windows on either side, as exspy's get_lines_intensity does."
         case .edsModelFit:
-            "Each line's area from one fit of the whole spectrum, Gaussian lines on a bremsstrahlung continuum, as exspy's EDS model fit and its get_lines_intensity give it."
+            // The EDS room's own path (#1266): SpectroKit's fit, which no parity test holds to exspy (docs/parity.md, SEM-EDS).
+            "Each line's area from one fit of the whole spectrum, Gaussian lines on a continuum, by SpectroKit's EDS model fit, with the background and the escape and sum peaks the fit's own record names."
         case .cliffLorimer:
             "The weight and atomic fractions from the line intensities and k-factors by the Cliff-Lorimer ratio method, as exspy's quantification does."
         }
@@ -183,8 +184,10 @@ package nonisolated enum SEMMethod: String, Sendable, Equatable, CaseIterable, I
             ["Hielscher and Schaeben 2008, J. Appl. Cryst. 41, 1024", Self.orix]
         case .angWriter, .ctfWriter:
             [Self.orix]
-        case .edsLines, .edsModelFit:
+        case .edsLines:
             [Self.exspy]
+        case .edsModelFit:
+            [Self.spectroKit]
         case .cliffLorimer:
             ["Cliff and Lorimer 1975, J. Microsc. 103, 203", Self.exspy]
         }
@@ -212,11 +215,16 @@ package nonisolated enum SEMMethod: String, Sendable, Equatable, CaseIterable, I
             SEMReferenceVersions.label("orix")
         case .grains, .kam, .gos, .gnd, .schmid:
             SEMReferenceVersions.label("defdap")
-        case .edsLines, .edsModelFit, .cliffLorimer:
+        case .edsLines, .cliffLorimer:
             SEMReferenceVersions.label("exspy")
+        case .edsModelFit:
+            Self.noParityReference
         }
     }
 
+    /// What a method that is the suite's own, held to no pinned package, says where the others name one (#1266).
+    package static let noParityReference = "none: SpectroKit's own whole-spectrum fit, not compared with a Python package"
+    static let spectroKit = "SpectroKit, the suite's spectroscopy kit (github.com/EMSuite/SpectroKit)"
     static let kikuchipy = "kikuchipy: Ånes et al., Zenodo, doi:10.5281/zenodo.3597646"
     static let pyebsdindex = "PyEBSDIndex: Rowenhorst, Callahan and Ånes 2024, J. Appl. Cryst. 57, 3"
     static let orix = "orix: Johnstone et al. 2020, J. Appl. Cryst. 53, 1293"

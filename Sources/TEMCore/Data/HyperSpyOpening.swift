@@ -119,8 +119,8 @@ package nonisolated enum HyperSpyOpening {
 
     // MARK: - An EDS spectrum image
 
-    /// The file's first EDS spectrum image as the EDS room holds it: whole counts (a float cube rounded; negative or non-finite counts
-    /// refused), the energy axis in keV, the scan step and the beam energy where the file states them. Off the main actor.
+    /// The file's first EDS spectrum image as the EDS room holds it: whole counts (a float cube of whole values; fractional, negative or non-finite
+    /// values refused), the energy axis in keV, the scan step and the beam energy where the file states them. Off the main actor.
     package static func edsSpectrumImage(path: String) throws -> LoadedSpectrumImage {
         let name = (path as NSString).lastPathComponent
         guard let first = contents(of: try experiments(path: path)).edsSpectrumImages.first else {
@@ -138,12 +138,12 @@ package nonisolated enum HyperSpyOpening {
             }
             image = DenseSpectrumImage(ny: ny, nx: nx, channels: channels, counts16: counts)
         } else {
-            var counts = [UInt32](repeating: 0, count: signal.data.count)
-            for (i, value) in signal.data.doubles().enumerated() {
-                guard value.isFinite, value >= 0 else {
-                    throw HyperSpySpectrumFile.Refusal(text: "\(name): the EDS spectrum image holds negative or non-finite values: it is not counts.")
-                }
-                counts[i] = UInt32(min(value.rounded(), Double(UInt32.max)))
+            let values = signal.data.doubles()
+            guard values.allSatisfy({ $0.isFinite && $0 >= 0 }) else {
+                throw HyperSpySpectrumFile.Refusal(text: "\(name): the EDS spectrum image holds negative or non-finite values: it is not counts.")
+            }
+            guard let counts = FileRouting.wholeCounts(values) else {
+                throw HyperSpySpectrumFile.Refusal(text: "\(name): the EDS spectrum image " + FileRouting.fractionalValues)
             }
             image = DenseSpectrumImage(ny: ny, nx: nx, channels: channels, counts: counts)
         }

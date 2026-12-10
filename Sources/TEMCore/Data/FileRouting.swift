@@ -300,7 +300,7 @@ package nonisolated enum FileRouting {
     }
 
     /// Spectra laid out rows, columns, channels as a spectrum image of whole counts on a keV axis (eV unless `units` says keV): each
-    /// value rounded, a negative or non-finite one refused, the beam energy and instrument when the file states them. A single spectrum
+    /// value a whole count (a fractional one refused, #1213), a negative or non-finite one refused, the beam energy and instrument when the file states them. A single spectrum
     /// is 1 x 1; a TIA series is its scan (`TIASpectra`).
     package static func countImage(name: String, path: String, values: [Double], rows: Int, columns: Int, offset: Double, scale: Double,
                                    units: String, beamEnergyKeV: Double?, instrument: String?) throws -> LoadedSpectrumImage {
@@ -318,8 +318,23 @@ package nonisolated enum FileRouting {
                                          energyOffsetEV: offset * toKeV * 1000, energyDispersionEV: scale * toKeV * 1000)
         meta.beamEnergyKeV = beamEnergyKeV
         meta.instrument = instrument
-        let counts = values.map { UInt32(min($0.rounded(), Double(UInt32.max))) }
+        guard let counts = wholeCounts(values) else { throw SpectrumReadError(text: "The spectrum " + fractionalValues) }
         return LoadedSpectrumImage(image: DenseSpectrumImage(ny: rows, nx: columns, channels: channels, counts: counts), metadata: meta,
                                    energyAxis: energyAxis)
+    }
+
+    /// Why a spectrum of fractional values is refused (#1213): a normalised, averaged or live-time-scaled spectrum is not counts, and
+    /// rounding it (0.3 to 0) would change its totals and its Poisson statistics without a word.
+    package static let fractionalValues = "holds fractional values: it is not a count spectrum (normalised, averaged or scaled), and the EDS room works on whole counts."
+
+    /// `values` as whole counts; nil when one is not a whole number (to a millionth of itself, a float's own error).
+    package static func wholeCounts(_ values: [Double]) -> [UInt32]? {
+        var counts = [UInt32](repeating: 0, count: values.count)
+        for (i, value) in values.enumerated() {
+            let whole = value.rounded()
+            guard abs(value - whole) <= 1e-6 * max(1, abs(value)) else { return nil }
+            counts[i] = UInt32(min(max(whole, 0), Double(UInt32.max)))
+        }
+        return counts
     }
 }

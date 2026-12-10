@@ -68,6 +68,8 @@ private struct ImageWindow: View {
     @Environment(\.appearsActive) private var appearsActive
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openWindow) private var openWindow
+    /// The window's undo manager, handed to the state so the agent door's removals can be undone (#1268).
+    @Environment(\.undoManager) private var undoManager
 
     init(menuRelay: MenuActionRelay, windows: AppWindows, recents: RecentFiles, lastSession: LastSession) {
         self.menuRelay = menuRelay
@@ -97,6 +99,7 @@ private struct ImageWindow: View {
                 let open = openWindow
                 windows.openWindow = { open(id: "image") }
                 windows.enroll(appState)
+                appState.undoManager = undoManager
                 // The agent door (Settings > Agents) lists this window, and opens when it was left on.
                 MacTEMAgentDoor.start(with: appState)
                 // The launch's other `--open` files, each in a tab of its own (one file per window).
@@ -107,6 +110,7 @@ private struct ImageWindow: View {
             }
             // New windows join the front window's tabs (`WindowTabbing`, AppKit). The tab's title is the window's (`AppState.windowTitle`).
             .background(WindowTabbing(state: appState, windows: windows))
+            .onChange(of: undoManager.map(ObjectIdentifier.init)) { appState.undoManager = undoManager }
             .onDisappear {
                 windows.withdraw(appState)
                 MacTEMAgentDoor.withdraw(appState)

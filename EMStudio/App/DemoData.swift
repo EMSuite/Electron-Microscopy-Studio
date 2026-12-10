@@ -9,6 +9,8 @@
 
 import DiffractoCore
 import Foundation
+import SpectroCore
+import TEMCore
 import TEMSession
 import ShellEDXModel
 import ShellSpectroscopy
@@ -68,39 +70,57 @@ extension AppState {
     /// load like a file); the generated spectrum images bind at once.
     @discardableResult
     func openDemo(_ demo: DemoDocument, regions: Bool = false) -> Task<Void, Never>? {
+        // As the window was before the demo's Open began (the Open itself counts as one in flight).
+        let wasTaken = isTaken, heldBefore = heldFiles
         var task: Task<Void, Never>?
+        // The file an Open route demo opens: in a window that holds another document it gets a tab of its own, and this window
+        // then keeps its room (#1212).
+        var opened: URL?
         switch demo {
         case .lattice:
+            opened = DemoDocuments.latticeURL
             task = open(urls: [DemoDocuments.latticeURL])
         case .diffraction:
+            opened = DemoDocuments.patternURL
             task = open(urls: [DemoDocuments.patternURL])
         case .edx:
-            edx.bind(DemoDocuments.edx())
-            if regions { DemoDocuments.drawRegions(on: edx) }
+            // The demo the room already holds stays as it is, with its picks and fits (#1212).
+            let loaded = DemoDocuments.edx()
+            if !(edx.hasImage && edx.fileName == loaded.metadata.fileName && (edx.source?.metadata.filePath ?? "").isEmpty) || regions {
+                edx.bind(loaded)
+                if regions { DemoDocuments.drawRegions(on: edx) }
+            }
         case .eels:
             guard let loaded = try? DemoDocuments.eels() else { return nil }
-            eels.bind(loaded)
-            if regions { DemoDocuments.drawRegions(on: eels) }
+            if !(eels.hasImage && eels.fileName == loaded.fileName && eels.filePath.isEmpty) || regions {
+                eels.bind(loaded)
+                if regions { DemoDocuments.drawRegions(on: eels) }
+            }
         case .semImage:
             // The file just written, through the Open route (`FileRouting`: a TIFF lands in the Image room, its SEM header read).
             guard let url = try? DemoDocuments.semImageFile() else { return nil }
+            opened = url
             task = open(urls: [url])
         case .semSpectrum:
             // The file in the bundle, through the Open route (`FileRouting`: a `.hspy` of one spectrum lands in the EDS room).
             guard let url = DemoDocuments.Shipped.semEDSSpectrum.url else { return nil }
+            opened = url
             task = open(urls: [url])
         case .ebsd:
             // The file in the bundle, through the Open route (`FileRouting`: an h5ebsd file lands in the Patterns room).
             guard let url = DemoDocuments.Shipped.nickelEBSD.url else { return nil }
+            opened = url
             task = open(urls: [url])
         case .orientationMap:
             // The file in the bundle, through the Open route (`FileRouting`: an `.ang` without patterns lands in the Maps room).
             guard let url = DemoDocuments.Shipped.duplexSteelMap.url else { return nil }
+            opened = url
             task = open(urls: [url])
         case .spotPattern:
             // The file in the bundle, through the Open route (`FileRouting`: a `.hspy` of one 2D signal is an image, which the
             // Diffraction room shows).
             guard let url = DemoDocuments.Shipped.nanowirePattern.url else { return nil }
+            opened = url
             task = open(urls: [url])
         case .siliconSimulation:
             // New Simulation's document with the shipped CIF as its shown phase (#1111). The phase is held for the document and set
@@ -111,10 +131,20 @@ extension AppState {
                   let silicon = try? CrystalLoading.load(bytes: bytes, fileName: url.lastPathComponent) else { return nil }
             let document = Self.nextSimulationURL()
             DemoSimulations.hold(DiffractionPhases.crystal(forCIF: silicon), for: document)
+            opened = document
             task = open(urls: [document])
         }
-        navigation.workspaceArea = demo.room
+        if demoLandsHere(opened, before: wasTaken, held: heldBefore) { navigation.workspaceArea = demo.room }
         return task
+    }
+}
+
+extension AppState {
+    /// Whether the demo that opened `url` (nil: one generated into this window's room) is shown in this window: a file goes to a tab
+    /// of its own when this window held another document (`OpenBatch.perWindow`), and that tab chooses its own room.
+    func demoLandsHere(_ url: URL?, before wasTaken: Bool, held: Set<String>) -> Bool {
+        guard let url, let windows, windows.canOpenTabs else { return true }
+        return !wasTaken || held.contains(url.standardizedFileURL.path)
     }
 }
 

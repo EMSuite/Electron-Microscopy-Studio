@@ -315,7 +315,7 @@ extension MacTEMAgentDoor {
                 if let missing = numbers.first(where: { !measurements.marks.indices.contains($0 - 1) }) { return noMark(missing, measurements) }
                 ids = numbers.map { measurements.marks[$0 - 1].id }
             }
-            MarkUndo.remove(ids, in: measurements, session: item.session, undoManager: nil)
+            MarkUndo.remove(ids, in: measurements, session: item.session, undoManager: appState.undoManager)
         }
         return nil
     }
