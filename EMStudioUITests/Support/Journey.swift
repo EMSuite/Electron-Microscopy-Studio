@@ -102,6 +102,16 @@ nonisolated class Journey: XCTestCase {
         return e
     }
 
+    /// File > `title`: an export of the room on screen. Export lives in the toolbar's Export and the File menu, one list (#1330).
+    @MainActor
+    func chooseExport(_ title: String, timeout: TimeInterval = 30, file: StaticString = #filePath, line: UInt = #line) {
+        app.menuBars.menuBarItems["File"].click()
+        let item = app.menuBars.menuItems[title].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: timeout), "File > \(title) did not appear", file: file, line: line)
+        XCTAssertTrue(item.isEnabled, "File > \(title) is disabled", file: file, line: line)
+        item.click()
+    }
+
     /// Opens the inspector section titled `title` when `id`, a control inside it, is not shown: a section such as Export starts
     /// closed (control placement §2) and opens by its whole title row. Returns the control once it is there.
     @discardableResult

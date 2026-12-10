@@ -459,16 +459,17 @@ nonisolated final class FFTRoomWiringTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(checked, 2, "the pin found no Charts files: it checks nothing")
     }
 
-    // MARK: The Settings tab's order (the Export placement fix, 2026-10-15)
+    // MARK: The Settings tab's order
 
-    /// Export is the last section of the Settings tab (control placement standard): plain buttons at the end of the column.
-    /// Red under: Export back after Calibration or anywhere but last.
-    func testExportSitsLast() {
+    /// The Settings tab has no Export section: Export lives in the toolbar only (#1330). Calibration stays first.
+    /// Red under: an Export section back in the column.
+    func testTheTabHasNoExportSection() throws {
         for measured in [false, true] {
             let order = FFTRoomSections.order(hasMeasuredSpot: measured)
             XCTAssertEqual(order.first, .calibration, "Calibration stays first (measured: \(measured))")
-            XCTAssertEqual(order.last, .export, "Export is the last section (measured: \(measured)): \(order)")
         }
+        XCTAssertFalse(FFTRoomSections.Section.allCases.map { "\($0)" }.contains("export"))
+        XCTAssertFalse(try Self.squeezedUI("FFTRoomInspector.swift").contains("ExportSection"))
     }
 
     /// Every section once, and Masked Inverse only with a measured spot. Red under: a section dropped, listed twice, or Masked
@@ -480,7 +481,6 @@ nonisolated final class FFTRoomWiringTests: XCTestCase {
         let without = FFTRoomSections.order(hasMeasuredSpot: false)
         XCTAssertEqual(Set(without), Set(FFTRoomSections.Section.allCases).subtracting([.maskedInverse, .strain]))
         XCTAssertEqual(without.count, withSpot.count - 2)
-        XCTAssertEqual(withSpot.last, .export)
         XCTAssertEqual(withSpot[1], .display, "Display is second (control placement §2)")
         XCTAssertLessThan(try XCTUnwrap(withSpot.firstIndex(of: .spots)), try XCTUnwrap(withSpot.firstIndex(of: .maskedInverse)))
     }
@@ -496,7 +496,6 @@ nonisolated final class FFTRoomWiringTests: XCTestCase {
         XCTAssertFalse(squeezed.contains("InspectorAdaptiveMenu"), "no pull-down of actions in the inspector")
         let views: [FFTRoomSections.Section: String] = [
             .calibration: "ImageRoomCalibrationSection(session: session)",
-            .export: "FFTExportSection(analysis: analysis)",
             .region: "FFTRegionSection(session: session, analysis: analysis)",
             .spots: "FFTSpotsSection(session: session, analysis: analysis)",
             .radialProfile: "FFTRadialProfileSection(session: session, analysis: analysis)",
@@ -563,6 +562,14 @@ nonisolated final class FFTRoomWiringTests: XCTestCase {
         let ui = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath()
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("EMStudio/UI")
         let text = try String(contentsOf: ui.appendingPathComponent(name), encoding: .utf8)
+        return text.split(whereSeparator: \.isWhitespace).joined(separator: " ") + " "
+    }
+
+    /// A file of EMStudio/App, squeezed the same way.
+    static func squeezedApp(_ name: String) throws -> String {
+        let app = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("EMStudio/App")
+        let text = try String(contentsOf: app.appendingPathComponent(name), encoding: .utf8)
         return text.split(whereSeparator: \.isWhitespace).joined(separator: " ") + " "
     }
 }

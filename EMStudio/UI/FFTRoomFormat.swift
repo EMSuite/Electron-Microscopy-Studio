@@ -498,12 +498,12 @@ nonisolated enum FFTRoomFormat {
 /// order is Calibration · Display · the job · Export (control placement §2).
 nonisolated enum FFTRoomSections {
     enum Section: CaseIterable, Sendable {
-        case calibration, display, region, spots, radialProfile, maskedInverse, strain, filters, export
+        case calibration, display, region, spots, radialProfile, maskedInverse, strain, filters
     }
 
     /// Every section once; Masked Inverse and Strain only once a spot is measured (a refused spot has no centroid).
     static func order(hasMeasuredSpot: Bool) -> [Section] {
         [.calibration, .display, .region, .spots, .radialProfile] + (hasMeasuredSpot ? [.maskedInverse, .strain] : [])
-            + [.filters, .export]
+            + [.filters]
     }
 }

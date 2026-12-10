@@ -27,9 +27,6 @@ struct ResultsRoomSettings: View {
     var body: some View {
         let state = appState.resultsRoom
         let rows = appState.resultRows(of: item)
-        let availability = ExportSnapshot.availability(hasImage: appState.hasImage, area: appState.navigation.workspaceArea,
-                                                       isLoading: appState.imageSession.isLoading,
-                                                       profileHasSamples: false, resultRows: rows.count)
         InspectorSection("Show") {
             ForEach(ResultRow.Group.allCases, id: \.self) { group in
                 InspectorRow("\(ResultsFormat.title(group)) · \(rows.filter { $0.group == group }.count)") {
@@ -43,14 +40,6 @@ struct ResultsRoomSettings: View {
         }
         InspectorSection("Session") {
             ImageRoomSessionTail(item: item)
-        }
-        InspectorSection("Export") {
-            InspectorActionRow {
-                Button(ResultsExportButton.title) { ExportPanels.exportResults(appState: appState) }
-                    .disabled(!availability.results)
-                    .help(ResultsExportButton.help(enabled: availability.results, hasRows: !rows.isEmpty))
-                    .accessibilityIdentifier("results.export")
-            }
         }
     }
 }

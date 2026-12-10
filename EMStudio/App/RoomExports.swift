@@ -58,7 +58,7 @@ extension ExportSnapshot {
 
 // MARK: - EELS
 
-/// Which of the EELS room's File-menu exports are enabled, by the rules of the room's own Export buttons (`EELSExportSection`).
+/// Which of the EELS room's File-menu exports are enabled, by the room's own rules.
 nonisolated struct EELSExportAvailability: Sendable, Equatable {
     /// Spectrum CSV… and Spectrum MSA…: a spectrum is plotted.
     let spectrum: Bool
@@ -161,7 +161,7 @@ extension ExportSnapshot {
 
 // MARK: - Indexing
 
-/// Whether the Indexing room's File-menu exports are enabled, by the one rule of the room's own Export buttons (`IndexingExportSection`).
+/// Whether the Indexing room's File-menu exports are enabled, by the room's one rule.
 nonisolated struct IndexingExportAvailability: Sendable, Equatable {
     /// All five (the map, the results, the .ang, the .ctf and the method): the run on screen has reached a point.
     let indexed: Bool
@@ -191,7 +191,7 @@ extension ExportSnapshot {
 
 // MARK: - Maps
 
-/// The Maps room's six files, named as the room's Export buttons are (`MapsExportSection`); the room state has one call for each.
+/// The Maps room's six files, named as the Export menu lists them; the room state has one call for each.
 nonisolated enum MapsExportKind: String, CaseIterable, Identifiable, Sendable {
     case map, mapPDF, mapSVG, grains, histogram, texture
 
@@ -210,7 +210,7 @@ nonisolated enum MapsExportKind: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Which of the Maps room's File-menu exports are enabled, by the rules of the room's own Export buttons (`MapsExportSection`).
+/// Which of the Maps room's File-menu exports are enabled, by the room's own rules.
 nonisolated struct MapsExportAvailability: Sendable, Equatable {
     /// Map PNG…: the map's picture has landed.
     let map: Bool

@@ -262,7 +262,7 @@ nonisolated final class EELSExportInfoTests: XCTestCase {
 
     // MARK: The picture
 
-    /// The Export section (Spectrum MSA beside Spectrum CSV) beside the Info section with its new rows, rendered offscreen. Writes
+    /// The Info section with its new rows, rendered offscreen (the Export section went to the toolbar, #1330). Writes
     /// `macTEM-98-export-info.png` when MACEM_SHOT_DIR is set (TEST_RUNNER_MACEM_SHOT_DIR); otherwise only checks that it renders.
     @MainActor func testTheExportAndInfoSectionsRenderOffscreen() async throws {
         let appState = AppState()
@@ -272,10 +272,8 @@ nonisolated final class EELSExportInfoTests: XCTestCase {
         await appState.eels.bind(loaded).value
         appState.eels.setThreshold(.fixed(2.5))
         await appState.eels.settled()
-        let state = EELSRoomState()
         let view = HStack(alignment: .top, spacing: 12) {
-            ScrollView { EELSExportSection(session: appState.eels, state: state).padding(.horizontal, 12) }.frame(width: 340)
-            ScrollView { EELSRoomInfo().padding(.horizontal, 12) }.frame(width: 340)
+                        ScrollView { EELSRoomInfo().padding(.horizontal, 12) }.frame(width: 340)
         }
         .padding(12)
         .environment(appState)

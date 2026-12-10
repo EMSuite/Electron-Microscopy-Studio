@@ -324,12 +324,13 @@ nonisolated final class EELSRealFileJourney: Journey {
         }
 
         line(11, "export results CSV, spectrum CSV, maps PNG, method JSON") {
-            try step("the Export section") {
-                inspectorTab("Settings"); openSection("Export", showing: "eels.export.method")
-                let present = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'eels.export.'")).allElementsBoundByIndex.map { "\($0.identifier) \"\($0.label)\"" }
-                attach("export buttons", present.joined(separator: "\n"))
+            try step("the File menu's exports") {
+                app.menuBars.menuBarItems["File"].click()
+                let present = app.menuBars.menuItems.matching(NSPredicate(format: "title BEGINSWITH 'Export '")).allElementsBoundByIndex.map(\.title)
+                app.typeKey(.escape, modifierFlags: [])
+                attach("export items", present.joined(separator: "\n"))
                 let labels = present.joined(separator: " ")
-                for want in ["Results", "Spectrum", "Maps", "Method"] { XCTAssertTrue(labels.localizedCaseInsensitiveContains(want), "no \(want) export; the section offers \(present)") }
+                for want in ["Results", "Spectrum", "Maps", "Method"] { XCTAssertTrue(labels.localizedCaseInsensitiveContains(want), "no \(want) export; the menu offers \(present)") }
             }
         }
 

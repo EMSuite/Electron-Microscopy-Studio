@@ -71,7 +71,6 @@ struct MapsRoomSettings: View {
             MapsGrainsSection(session: session)
             MapsSlipSection(session: session)
             MapsTextureSection(session: session)
-            MapsExportSection(session: session, state: appState.mapsRoom)
         } else {
             ContentUnavailableView("No orientation map open", systemImage: "map",
                                    description: Text("Open an .ang or .ctf map, an .h5oina saved without patterns, orix's .h5, or an EBSD pattern file that carries one. Its controls appear here."))
@@ -99,66 +98,6 @@ struct MapsDisplaySection: View {
         if !session.layer.isColour {
             InspectorSection("Display") {
                 ImageRoomDisplayRows(presentation: session.propertyPresentation, colormapID: "maps.colormap")
-            }
-        }
-    }
-}
-
-/// Export (closed until opened, as the other rooms'): the map with its colour key, phase legend or range, and a scale bar.
-struct MapsExportSection: View {
-    @Environment(AppState.self) private var appState
-    let session: OrientationMapSession
-    let state: MapsRoomState
-
-    var body: some View {
-        InspectorSection("Export", startsExpanded: false) {
-            InspectorActionRow {
-                Button("Map PNG…") {
-                    Task { await state.exportMap(from: session, directory: appState.exportDirectory, report: { appState.statusText = $0 }) }
-                }
-                .disabled(session.raster == nil)
-                .help("The map on screen as a PNG figure: whole pixels per point, a scale bar, and the colour key or phase legend beside it")
-                .accessibilityIdentifier("maps.export.map")
-            }
-            InspectorActionRow {
-                Button("Map PDF…") {
-                    Task { await state.exportMap(from: session, format: .pdf, directory: appState.exportDirectory, report: { appState.statusText = $0 }) }
-                }
-                .disabled(session.raster == nil)
-                .help("The map on screen as a 90 mm vector figure: the map, its boundaries as lines, a scale bar and the key below, with live text")
-                .accessibilityIdentifier("maps.export.mapPDF")
-            }
-            InspectorActionRow {
-                Button("Map SVG…") {
-                    Task { await state.exportMap(from: session, format: .svg, directory: appState.exportDirectory, report: { appState.statusText = $0 }) }
-                }
-                .disabled(session.raster == nil)
-                .help("The same vector figure as SVG, for Illustrator or Inkscape")
-                .accessibilityIdentifier("maps.export.mapSVG")
-            }
-            InspectorActionRow {
-                Button("Grains CSV…") {
-                    Task { await state.exportGrains(from: session, directory: appState.exportDirectory, report: { appState.statusText = $0 }) }
-                }
-                .disabled(session.analysis == nil)
-                .help("The grain table as CSV: size, equivalent diameter, mean orientation, GOS, neighbours and the largest Schmid factor of each grain")
-                .accessibilityIdentifier("maps.export.grains")
-            }
-            InspectorActionRow {
-                Button("Histogram CSV…") {
-                    Task { await state.exportHistogram(from: session, directory: appState.exportDirectory, report: { appState.statusText = $0 }) }
-                }
-                .disabled(session.analysis == nil)
-                .help("The Histogram tab's distribution (KAM, GOS or grain size) as CSV: each bin's edges and count")
-                .accessibilityIdentifier("maps.export.histogram")
-            }
-            InspectorActionRow {
-                Button("Texture PNG…") {
-                    Task { await state.exportTexture(from: session, directory: appState.exportDirectory, report: { appState.statusText = $0 }) }
-                }
-                .disabled(session.texture == nil)
-                .help("The pole figures, the IPF-Z density and the ODF sections of the texture phase as one figure, each with its colour bar")
-                .accessibilityIdentifier("maps.export.texture")
             }
         }
     }

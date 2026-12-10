@@ -12,13 +12,14 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
 
     private func ui(_ name: String) throws -> String { try FFTRoomWiringTests.squeezedUI(name) }
 
-    /// The Results room's export is one plain full-width button in an Export section, disabled with its reason as help, no pull-down.
-    /// Red under: the adaptive menu back, the reason in a menu title, the identifier lost.
-    func testResultsExportIsOnePlainButton() throws {
+    /// The Results room's export is the toolbar's and the File menu's (#1330): the inspector has no Export section, and the menu item
+    /// says why it is off. Red under: the section back in the inspector, the reason lost.
+    func testResultsExportIsInTheMenuWithItsReason() throws {
         let source = try ui("ResultsRoomInspector.swift")
-        XCTAssertTrue(source.contains("InspectorSection(\"Export\") { InspectorActionRow { Button(ResultsExportButton.title) { ExportPanels.exportResults(appState: appState) } .disabled(!availability.results)"))
-        XCTAssertTrue(source.contains(".help(ResultsExportButton.help(enabled: availability.results, hasRows: !rows.isEmpty)) .accessibilityIdentifier(\"results.export\")"))
+        XCTAssertFalse(source.contains("InspectorSection(\"Export\")"), "Export lives in the toolbar only")
         XCTAssertFalse(source.contains("InspectorAdaptiveMenu("), "no pull-down")
+        let menu = try FFTRoomWiringTests.squeezedApp("ExportCommands.swift")
+        XCTAssertTrue(menu.contains(".help(ResultsExportButton.help(enabled: availability?.results == true, hasRows: hasResultRows))"))
         XCTAssertEqual(ResultsExportButton.title, "All results as CSV…")
         XCTAssertEqual(ResultsExportButton.help(enabled: false, hasRows: false), "nothing measured yet")
         XCTAssertEqual(ResultsExportButton.help(enabled: false, hasRows: true), "a read is running")
@@ -49,8 +50,7 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
         XCTAssertEqual(DiffractionSections.tools(.measured), [.ring, .spot, .tilt])
         XCTAssertTrue(source.contains(".accessibilityIdentifier(\"diffraction.tool\")"))
         XCTAssertFalse(source.contains("InspectorRow(\"Tool\")"))
-        let display = try XCTUnwrap(source.components(separatedBy: "private struct DiffractionDisplaySection").last?
-            .components(separatedBy: "private struct DiffractionExportSection").first)
+        let display = try XCTUnwrap(source.components(separatedBy: "private struct DiffractionDisplaySection").last)
         XCTAssertFalse(display.contains("Tool"), "Display no longer holds the tool")
     }
 
@@ -60,7 +60,7 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
     @MainActor func testDiffractionDisplayIsTheImageRoomsSectionAndSecond() throws {
         let source = try ui("DiffractionRoomInspector.swift")
         // The order is the part's (#1044, `DiffractionPart.sections`, from `DiffractionSections`, #1043), drawn before Export.
-        XCTAssertTrue(source.contains("ForEach(DiffractionPart.sections(part, kind: kind), id: \\.self) { section in self.section(section, kind: kind, part: part, analysis: analysis, view: view) } if DiffractionPart.showsExport(part) { DiffractionExportSection("))
+        XCTAssertTrue(source.contains("ForEach(DiffractionPart.sections(part, kind: kind), id: \\.self) { section in self.section(section, kind: kind, part: part, analysis: analysis, view: view) } } .onAppear { analysis.bind(image) }"))
         XCTAssertEqual(Array(DiffractionSections.order(.measured).prefix(4)), [.centre, .calibration, .display, .tools])
         XCTAssertTrue(source.contains("ImageRoomDisplaySection(presentation: view.presentation, colormapID: \"diffraction.colormap\", logID: \"diffraction.log\", log: Binding(get: { view.useLog }, set: { view.useLog = $0 }), startsExpanded: startsExpanded)"))
         XCTAssertFalse(source.contains("InspectorRow(\"View\")") || source.contains(".controlSize(.small)"))

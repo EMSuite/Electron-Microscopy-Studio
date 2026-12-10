@@ -257,7 +257,7 @@ nonisolated final class IndexingMapsHandOffTests: XCTestCase {
         XCTAssertEqual(euler(.patterns, EBSDFileFormat.kikuchipyH5EBSD.rawValue), orix)
     }
 
-    /// The Export section offers `Open in Maps` through the window's hand-off; the Maps inspector's Source pop-up moves between the
+    /// The Maps section offers `Open in Maps` through the window's hand-off; the Maps inspector's Source pop-up moves between the
     /// maps held and the stale note shows; the room shows the patterns beside any map on the scan and rebuilds on a new source.
     func testTheRoomsAreWired() throws {
         let indexing = squeezed(try source("EMStudio/UI/IndexingRoomInspector.swift"))

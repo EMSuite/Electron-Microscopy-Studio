@@ -54,7 +54,6 @@ struct FFTRoomInspectorSettings: View {
             ForEach(sections, id: \.self) { section in
                 switch section {
                 case .calibration: ImageRoomCalibrationSection(session: session)
-                case .export: FFTExportSection(analysis: analysis)
                 case .region: FFTRegionSection(session: session, analysis: analysis)
                 case .spots: FFTSpotsSection(session: session, analysis: analysis)
                 case .radialProfile: FFTRadialProfileSection(session: session, analysis: analysis)

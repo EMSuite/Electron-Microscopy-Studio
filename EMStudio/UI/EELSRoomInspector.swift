@@ -31,7 +31,6 @@ struct EELSRoomSettings: View {
             EELSEdgesSection(session: session)
             EELSProcessingSection(session: session)
             EELSFittingSection(session: session)
-            EELSExportSection(session: session, state: appState.eelsRoom)
         } else {
             ContentUnavailableView("No EELS spectrum image open", systemImage: "chart.xyaxis.line",
                                    description: Text("Open an EELS spectrum image to map its thickness. Its controls appear here."))
@@ -534,75 +533,6 @@ private struct EELSReferencesBlock: View {
         .fileImporter(isPresented: $importing, allowedContentTypes: [UTType(filenameExtension: "msa"), .plainText].compactMap { $0 }, allowsMultipleSelection: false) { result in
             if case .success(let urls) = result, let url = urls.first { selected = session.importReference(url: url)?.id }
         }
-    }
-}
-
-/// Export: the buttons the session can serve today, each disabled with its reason before its stage ran.
-/// Export: the EDS room's rows (the owner's drive, 2026-10-23): Results and Method, Spectrum CSV and MSA, Regions and Maps, the per-pixel thickness; the maps'
-/// region switch.
-struct EELSExportSection: View {
-    @Environment(AppState.self) private var appState
-    let session: EELSSession
-    @Bindable var state: EELSRoomState
-
-    var body: some View {
-        let hasMap = session.map != nil, hasFit = !session.resultRows.isEmpty
-        InspectorSection("Export", startsExpanded: false) {
-            // The EDS room's rows (control placement §4): Results and Method, Spectrum CSV and MSA, Regions and Maps; the per-pixel thickness alone, full width.
-            InspectorActionRow {
-                exportButton(.results, "Results CSV…", "tablecells", enabled: hasFit, help: "The results table: each edge's I and its 1σ, the areal density, at%, wt% and r, with the thickness line and the methods' references")
-                exportButton(.method, "Method JSON…", "curlybraces", enabled: session.hasMethodRecord,
-                             help: "What made the map and the fit, each method with its reference, and the record's SHA-256")
-            }
-            InspectorActionRow {
-                exportButton(.spectrum, "Spectrum CSV…", "waveform", enabled: session.plot != nil, help: "The shown spectrum: the low loss and the core loss, energy and counts, and the model where it is fitted")
-                exportButton(.spectrumMSA, "Spectrum MSA…", "waveform.path", enabled: session.plot != nil,
-                             help: "The shown spectrum as an EMSA/MAS file: the core loss when the file has one, else the low loss")
-            }
-            InspectorActionRow {
-                exportButton(.regions, "Regions CSV…", "square.dashed", enabled: !session.pinRows.isEmpty, help: "Each kept region's pixels, I total, t/λ and the edges' I and at%")
-                exportButton(.mapsPNG, "Maps…", "photo", enabled: hasMap, help: "The colour mix and the maps as one PNG")
-            }
-            // The figures for a paper (#902): live text, the spectrum one path, the maps at their own pixels.
-            InspectorActionRow {
-                exportButton(.spectrumPDF, "Spectrum PDF…", "doc.richtext", enabled: session.plot != nil,
-                             help: "The core loss with its edges marked (else the low loss) as a 90 mm vector figure")
-                exportButton(.spectrumSVG, "Spectrum SVG…", "doc.richtext", enabled: session.plot != nil,
-                             help: "The same spectrum figure as SVG, for Illustrator or Inkscape")
-            }
-            InspectorActionRow {
-                exportButton(.mapsPDF, "Maps PDF…", "doc.richtext", enabled: hasMap,
-                             help: "The colour mix and the maps as a 190 mm vector figure, each map at its own pixels with its colour bar")
-                exportButton(.mapsSVG, "Maps SVG…", "doc.richtext", enabled: hasMap, help: "The same maps figure as SVG, for Illustrator or Inkscape")
-            }
-            InspectorActionRow {
-                exportButton(.diagnostics, "Per-pixel CSV…", "tablecells.badge.ellipsis", enabled: hasMap,
-                             help: "Every pixel: t/λ, its counting σ, I₀, I total, the zero-loss centre, the threshold, t and the reason where there is none")
-            }
-            InspectorRow("Scale bar") {
-                let hasPixelSize = session.scanPixel != nil
-                Toggle("Scale bar", isOn: Binding(get: { state.exportScaleBar && hasPixelSize }, set: { state.exportScaleBar = $0 })).labelsHidden().toggleStyle(.switch)
-                    .disabled(!hasPixelSize)
-                    .help(hasPixelSize ? "Draw the scale bar on the exported maps" : "The file has no pixel size")
-                    .accessibilityIdentifier("eels.export.scaleBar")
-            }
-            InspectorRow("Regions") {
-                Toggle("Regions", isOn: $state.exportRegions).labelsHidden().toggleStyle(.switch)
-                    .help("Draw the selected region on the exported maps")
-                    .accessibilityIdentifier("eels.export.regions")
-            }
-            if !hasMap { InspectorNote("The exports need the thickness map: Run first.") } else if !hasFit { InspectorNote("Results need the edges fitted: pick edges, then Run.") }
-        }
-    }
-
-    private func exportButton(_ kind: EELSExportKind, _ title: String, _ symbol: String, enabled: Bool, help: String) -> some View {
-        Button(title, systemImage: symbol) {
-            let maps = EELSMapsBlock.shownMaps(session, state)
-            Task { await state.export(kind, from: session, maps: maps, directory: appState.exportDirectory) { appState.statusText = $0 } }
-        }
-        .disabled(!enabled)
-        .help(help)
-        .accessibilityIdentifier("eels.export.\(kind.rawValue)")
     }
 }
 

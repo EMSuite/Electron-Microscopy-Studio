@@ -20,7 +20,10 @@ The writers are ported from orix (`io.plugins.ang`, `ctf`) and kikuchipy (`h5ebs
 tests: write, read back with the Python package in `tools/parity`, compare exact for indices and metadata, within
 float32 for angles.
 
-## 2. The Export section of each SEM room
+## 2. The exports of each SEM room
+
+Since 2.7.0 (#1330) Export has one home: the toolbar's Export button, which lists the room's files as the File menu does. No
+inspector has an Export section. The table names each room's files; the EELS room's two map switches sit in the same menu.
 
 | Room | Buttons (width sets, plain, disabled with the reason) | Switches under them |
 |---|---|---|

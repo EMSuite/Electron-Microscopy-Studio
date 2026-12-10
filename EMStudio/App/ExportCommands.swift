@@ -64,6 +64,10 @@ struct RoomExportItems: View {
     var body: some View {
         let availability = appState.map(ExportSnapshot.availability(of:))
         let fft = appState.map(ExportSnapshot.fftAvailability(of:))
+        // Why an FFT item is off, or what it saves: the words the inspector's buttons had (`FFTExportMenu`, #1330).
+        let fftEntries = appState.map { FFTExportMenu.entries(ExportSnapshot.fftAvailability(of: $0),
+                                                              hasSpectrum: $0.openItems.selected?.fft.isSpectrumCurrent == true) } ?? []
+        let hasResultRows = appState.flatMap { state in state.openItems.selected.map { !state.resultRows(of: $0).isEmpty } } ?? false
         let session = appState.map(SEMSessionLedger.hasRows(_:))
         let eds = appState.flatMap(ExportSnapshot.edsAvailability(of:))
         let eels = appState.flatMap(ExportSnapshot.eelsAvailability(of:))
@@ -100,6 +104,8 @@ struct RoomExportItems: View {
             }
             .disabled(availability?.profile != true)
         }
+        // The Image room's objects and the Diffraction room's tables: the files that had a button in the inspector only (#1330).
+        if let appState { textItems(appState) }
         // The FFT room's three, enabled with the spectrum on screen current.
         if fixed.contains(.fft) {
             if dividesFromAbove { Divider() }
@@ -108,14 +114,17 @@ struct RoomExportItems: View {
             }
             .keyboardShortcut("e", modifiers: [.command, .option])
             .disabled(fft?.transform != true)
+            .help(Self.help(.transform, in: fftEntries))
             Button("Export Radial Profile…") {
                 if let appState { ExportPanels.exportRadialProfile(appState: appState) }
             }
             .disabled(fft?.profile != true)
+            .help(Self.help(.profile, in: fftEntries))
             Button("Export Spots…") {
                 if let appState { ExportPanels.exportSpots(appState: appState) }
             }
             .disabled(fft?.spots != true)
+            .help(Self.help(.spots, in: fftEntries))
         }
         if dividesFromAbove && (fixed.contains(.results) || fixed.contains(.sessionReport)) { Divider() }
         // The Results room's one: every finished measurement of the file as one CSV. ⇧⌥⌘E is free (⌘E is the
@@ -124,6 +133,7 @@ struct RoomExportItems: View {
             Button("Export Results…") { if let appState { ExportPanels.exportResults(appState: appState) } }
             .keyboardShortcut("e", modifiers: [.command, .option, .shift])
             .disabled(availability?.results != true)
+            .help(ResultsExportButton.help(enabled: availability?.results == true, hasRows: hasResultRows))
         }
         // The SEM session as one report (D-SEM-103): enabled wherever the SEM rooms hold a result; no key.
         if fixed.contains(.sessionReport) {
@@ -151,6 +161,28 @@ struct RoomExportItems: View {
         Button("Export Methods Record…") { if let appState { MethodsRecordExport.exportRecord(appState: appState) } }
             .disabled(methods != true)
             .accessibilityIdentifier("menu.exportMethodsRecord")
+    }
+
+    /// Why an FFT item is off, or what it saves.
+    private static func help(_ item: FFTExportMenu.Item, in entries: [FFTExportMenu.Entry]) -> String {
+        entries.first { $0.item == item }?.help ?? item.saves
+    }
+
+    /// The Image room's Particles CSV and the Diffraction room's Readout, Spots, Tilt List and Powder files (`RoomTextExports`, #1330):
+    /// an item that cannot run is dimmed and says why under its title.
+    @ViewBuilder
+    private func textItems(_ appState: AppState) -> some View {
+        ForEach(RoomTextExport.listed(in: appState.navigation.workspaceArea)) { kind in
+            let blocker = RoomTextExports.blocker(kind, appState: appState)
+            Button {
+                RoomTextExports.run(kind, appState: appState)
+            } label: {
+                Text("Export \(kind.title)")
+                if let blocker { Text(blocker) }
+            }
+            .disabled(blocker != nil)
+            .accessibilityIdentifier("menu.export.\(kind.rawValue)")
+        }
     }
 
     /// Export HyperSpy File… (#819) in the Image, Diffraction and EELS rooms, and the EELS room's core loss on an item of its own. A
@@ -203,6 +235,16 @@ struct RoomExportItems: View {
             Button("Export \(kind.title)") { RoomExports.eels(kind, appState: appState) }
                 .disabled(!eels.isEnabled(kind))
         }
+        // What the exported maps carry, chosen where they are exported (#1330; the inspector's Export section had the two switches).
+        Divider()
+        let hasPixelSize = appState.eels.scanPixel != nil
+        Toggle("Scale Bar on Exported Maps", isOn: Binding(get: { appState.eelsRoom.exportScaleBar && hasPixelSize },
+                                                            set: { appState.eelsRoom.exportScaleBar = $0 }))
+            .disabled(!hasPixelSize)
+            .accessibilityIdentifier("eels.export.scaleBar")
+        Toggle("Regions on Exported Maps", isOn: Binding(get: { appState.eelsRoom.exportRegions },
+                                                          set: { appState.eelsRoom.exportRegions = $0 }))
+            .accessibilityIdentifier("eels.export.regions")
     }
 
     /// The Patterns room's exports, each named "Export" and its inspector button's title, in the inspector's order: the map and the

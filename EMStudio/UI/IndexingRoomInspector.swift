@@ -42,7 +42,7 @@ struct IndexingRoomSettings: View {
                 IndexingRefineSection(session: session)
             }
             IndexingSimulationSection(session: session)
-            IndexingExportSection(session: session, state: appState.indexingRoom)
+            IndexingOpenInMapsSection(session: session)
         } else {
             ContentUnavailableView("No EBSD dataset open", systemImage: "scope",
                                    description: Text("Open an h5ebsd pattern file to index its scan. Its controls appear here."))
@@ -597,49 +597,15 @@ private struct IndexingRefineSection: View {
     }
 }
 
-// MARK: - Export
+// MARK: - Maps
 
-/// Export (closed until opened, as the image rooms'): the map on screen, the results, the method.
-private struct IndexingExportSection: View {
+/// The run's map goes on in the Maps room (the files it writes are in the toolbar's Export, #1330).
+private struct IndexingOpenInMapsSection: View {
     @Environment(AppState.self) private var appState
     let session: IndexingSession
-    let state: IndexingRoomState
-
-    private var reason: String? { (session.result?.reachedCount ?? 0) > 0 ? nil : "Index first" }
-    private var isDictionary: Bool { session.result?.method == .dictionary }
 
     var body: some View {
-        InspectorSection("Export", startsExpanded: false) {
-            InspectorActionRow {
-                Button(IndexingExportKind.mapPNG.title) { export(.mapPNG) }
-                    .disabled(reason != nil)
-                    .help(reason ?? "The map on screen (its layer) as a PNG, one pixel per scan point")
-                    .accessibilityIdentifier("indexing.export.map")
-                Button(IndexingExportKind.resultsCSV.title) { export(.resultsCSV) }
-                    .disabled(reason != nil)
-                    .help(reason ?? (isDictionary ? "One row per point reached: position, phase, Euler angles, the best score and its simulation index"
-                                     : "One row per point reached: position, phase, Euler angles, CI, fit, matched bands, pattern quality"))
-                    .accessibilityIdentifier("indexing.export.csv")
-            }
-            InspectorActionRow {
-                Button(IndexingExportKind.ang.title) { export(.ang) }
-                    .disabled(reason != nil)
-                    .help(reason ?? (isDictionary ? "The orientations as an EDAX .ang: Euler angles, CI from the best score (the rows reached)"
-                                     : "The orientations as an EDAX .ang: Euler angles, IQ from the pattern quality, CI, fit (the rows reached)"))
-                    .accessibilityIdentifier("indexing.export.ang")
-                Button(IndexingExportKind.ctf.title) { export(.ctf) }
-                    .disabled(reason != nil)
-                    .help(reason ?? (isDictionary ? "The orientations as an Oxford .ctf: Euler angles and phase (the rows reached)"
-                                     : "The orientations as an Oxford .ctf: Euler angles, matched bands, MAD from the fit (the rows reached)"))
-                    .accessibilityIdentifier("indexing.export.ctf")
-            }
-            InspectorActionRow {
-                Button(IndexingExportKind.methodJSON.title) { export(.methodJSON) }
-                    .disabled(reason != nil)
-                    .help(reason ?? (isDictionary ? "Every input of the run in kikuchipy's and orix's names, to redo it in Python"
-                                     : "Every input of the run in pyEBSDindex's and kikuchipy's names, to redo it in Python"))
-                    .accessibilityIdentifier("indexing.export.method")
-            }
+        InspectorSection("Maps") {
             InspectorActionRow {
                 Button("Open in Maps") { appState.openIndexingInMaps() }
                     .disabled(session.openInMapsRefusal != nil)
@@ -647,10 +613,6 @@ private struct IndexingExportSection: View {
                     .accessibilityIdentifier("indexing.openInMaps")
             }
         }
-    }
-
-    private func export(_ kind: IndexingExportKind) {
-        Task { await state.export(kind, from: session, directory: appState.exportDirectory, report: { appState.statusText = $0 }) }
     }
 }
 

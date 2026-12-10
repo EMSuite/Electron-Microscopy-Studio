@@ -34,8 +34,6 @@ nonisolated final class DiffractionPartTests: XCTestCase {
         XCTAssertTrue(DiffractionPart.sections(.calibrate, kind: .simulation).isEmpty)
         XCTAssertTrue(DiffractionPart.sections(.simulate, kind: .measured).isEmpty)
 
-        XCTAssertFalse(DiffractionPart.showsExport(.thickness))
-        for part in DiffractionPart.allCases where part != .thickness { XCTAssertTrue(DiffractionPart.showsExport(part), part.title) }
         XCTAssertFalse(DiffractionPart.startsClosed(.display, in: .calibrate))
         for part in [DiffractionPart.index, .simulate, .thickness] { XCTAssertTrue(DiffractionPart.startsClosed(.display, in: part)) }
 

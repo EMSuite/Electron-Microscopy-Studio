@@ -50,20 +50,10 @@ nonisolated final class SessionReportJourney: Journey {
             try runTheVerb("Index", timeout: 60)
             waitStatus(containing: ["Indexed"], timeout: 240)
             showInspector(waitingFor: "indexing.layer")
-            // The Export section starts closed: its header opens it.
-            if !element("indexing.export.map").waitForExistence(timeout: 3) {
-                let header = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Export'")).firstMatch
-                if header.exists { try requireFrontmost(); header.click() }
-            }
-            let button = element("indexing.export.map")
-            if button.waitForExistence(timeout: 10) {
-                try requireFrontmost()
-                button.click()
-                waitStatus(containing: ["Exported", "indexed IPF-Z.png"], timeout: 30)
-                exported = true
-            } else {
-                XCTContext.runActivity(named: "the Indexing room's Export section did not open; the report is checked without its figure") { _ in }
-            }
+            try requireFrontmost()
+            chooseExport("Export Map PNG…")
+            waitStatus(containing: ["Exported", "indexed IPF-Z.png"], timeout: 30)
+            exported = true
         }
         try step("⌘5: the Results room lists the SEM session") {
             try requireFrontmost()

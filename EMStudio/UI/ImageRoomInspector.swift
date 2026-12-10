@@ -69,9 +69,6 @@ struct ImageRoomSettings: View {
         case .lineage:
             // The record of those marks: collapsed, drawn only when there is something to show.
             if let item { ImageRoomLineageSection(item: item) }
-        case .export:
-            // What the room takes home, last and closed (control placement §4, #864).
-            if let item { ImageRoomExportSection(item: item) }
         }
     }
 }

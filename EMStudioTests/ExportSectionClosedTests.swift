@@ -1,10 +1,11 @@
 //
 //  ExportSectionClosedTests.swift
-//  Export starts closed in every room (control placement §2: "Fitting and Export start closed; the first two start open"; #637).
-//  The Results room is the rule's "break when": a single table whose Export is the room's job, so its Export stays open.
+//  Export lives in the toolbar only (#1330, the rules audit of 10 Dec 2026): no room's inspector has an Export section. The toolbar's
+//  Export and the File menu draw one list (`RoomExportItems`), so a file a room writes is offered there.
 //
 
 import XCTest
+@testable import EMStudio
 
 nonisolated final class ExportSectionClosedTests: XCTestCase {
 
@@ -13,18 +14,22 @@ nonisolated final class ExportSectionClosedTests: XCTestCase {
             .appendingPathComponent("EMStudio/UI")
     }
 
-    /// Every room's Export section passes `startsExpanded: false`. Red under: an Export section that opens by default (Diffraction,
-    /// EELS and FFT did before #637).
-    func testExportStartsClosedInEveryRoom() throws {
+    /// No file of EMStudio/UI draws an Export section. Red under: a room's Export section back in its inspector.
+    func testNoInspectorHasAnExportSection() throws {
         let files = try FileManager.default.contentsOfDirectory(at: uiFolder, includingPropertiesForKeys: nil).filter { $0.pathExtension == "swift" }
-        var sections = 0
-        for file in files where file.lastPathComponent != "ResultsRoomInspector.swift" {
+        XCTAssertGreaterThan(files.count, 20, "the folder is found")
+        for file in files {
             let text = try String(contentsOf: file, encoding: .utf8)
-            for line in text.split(separator: "\n") where line.contains("InspectorSection(\"Export\"") {
-                sections += 1
-                XCTAssertTrue(line.contains("startsExpanded: false"), "\(file.lastPathComponent): \(line.trimmingCharacters(in: .whitespaces))")
-            }
+            XCTAssertFalse(text.contains("InspectorSection(\"Export\""), file.lastPathComponent)
         }
-        XCTAssertGreaterThanOrEqual(sections, 6, "the rooms' Export sections are found (Patterns, Indexing, Maps, Diffraction, EELS, FFT)")
+    }
+
+    /// The files that had a button in an inspector only are in the one list: the Image room's particles and the Diffraction room's
+    /// five tables. Red under: a kind dropped from its room, or offered in another.
+    func testTheTextExportsAreListedInTheirRooms() {
+        XCTAssertEqual(RoomTextExport.listed(in: .image), [.particles])
+        XCTAssertEqual(Set(RoomTextExport.listed(in: .diffraction)), [.readout, .spots, .tiltList, .powderCSV, .powderXY])
+        XCTAssertTrue(RoomTextExport.listed(in: .results).isEmpty)
+        XCTAssertTrue(RoomTextExport.listed(in: nil).isEmpty)
     }
 }

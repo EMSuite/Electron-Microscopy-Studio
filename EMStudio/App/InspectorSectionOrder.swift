@@ -37,7 +37,7 @@ nonisolated enum ImageSections {
         case .hrtem: [.microscope, .hrtem, .thermalVibrations, .besideMeasured]
         case .stem: [.stem]
         }
-        return [.calibration, .stack, .display] + job + [.particles, .measure, .lineage, .export]
+        return [.calibration, .stack, .display] + job + [.particles, .measure, .lineage]
     }
 }
 

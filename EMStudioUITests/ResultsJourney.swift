@@ -19,9 +19,8 @@ nonisolated final class ResultsJourney: Journey {
             let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'results.row.'"))
             XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 30), "the table has no row for the distance")
         }
-        try step("export the results (a plain button now, no menu)") {
-            showInspector(waitingFor: "results.export")
-            waitFor("results.export").click()
+        try step("export the results (File > Export Results…)") {
+            chooseExport("Export Results…")
             let bar = waitFor("status.bar", timeout: 30)
             let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS[c] 'exported' OR value CONTAINS[c] 'exported'"), object: bar)
             XCTAssertEqual(XCTWaiter().wait(for: [done], timeout: 30), .completed, "status bar: \(bar.label)")

@@ -32,7 +32,6 @@ struct PatternsRoomSettings: View {
             PatternsVirtualImagesSection(session: session, dataset: dataset)
             PatternsProcessingSections(session: session, dataset: dataset)
             PatternsSimulationSection(session: session)
-            PatternsExportSection(session: session, state: appState.patternsRoom)
         } else {
             ContentUnavailableView("No EBSD dataset open", systemImage: "square.grid.3x3.square",
                                    description: Text("Open an h5ebsd pattern file to browse its patterns. Its controls appear here."))
@@ -94,46 +93,6 @@ struct PatternsVirtualImagesSection: View {
                     .accessibilityIdentifier("patterns.tiles")
             }
         }
-    }
-}
-
-/// Export (closed until opened, as the image rooms'): the pattern on screen, the Kikuchi overlay over it, and the header.
-struct PatternsExportSection: View {
-    @Environment(AppState.self) private var appState
-    let session: EBSDSession
-    let state: PatternsRoomState
-
-    var body: some View {
-        InspectorSection("Export", startsExpanded: false) {
-            InspectorActionRow {
-                Button(PatternsExportKind.mapPNG.title) { export(.mapPNG) }
-                    .disabled(session.mapPresentation.canvas == nil)
-                    .help("The scan map on screen (the mean, a tile or the colour mix) as a PNG, one pixel per scan point")
-                    .accessibilityIdentifier("patterns.export.map")
-                Button(PatternsExportKind.patternPNG.title) { export(.patternPNG) }
-                    .disabled(session.patternPresentation.canvas == nil)
-                    .help("The pattern on screen as a PNG, one pixel per detector pixel, with its colormap and contrast")
-                    .accessibilityIdentifier("patterns.export.pattern")
-                Button(PatternsExportKind.overlayPNG.title) { export(.overlayPNG) }
-                    .disabled(!session.overlayOn || session.overlayCSV == nil || session.patternPresentation.canvas == nil)
-                    .help("The pattern with the Kikuchi overlay as drawn (bands, edges, zone axes and labels), enlarged so the labels read")
-                    .accessibilityIdentifier("patterns.export.overlayPNG")
-                Button(PatternsExportKind.overlayCSV.title) { export(.overlayCSV) }
-                    .disabled(!session.overlayOn || session.overlayCSV == nil)
-                    .help("The overlay's band lines (hkl, ends in detector pixels, θ) and zone axes (uvw, position) as CSV, for a figure made elsewhere")
-                    .accessibilityIdentifier("patterns.export.overlayCSV")
-                Button(PatternsExportKind.metadataJSON.title) { export(.metadataJSON) }
-                    .help("The scan, pattern and detector header as the reader holds it, as JSON")
-                    .accessibilityIdentifier("patterns.export.metadata")
-                Button(PatternsExportKind.methodJSON.title) { export(.methodJSON) }
-                    .help("Every processing stage with its parameters in kikuchipy's names, to redo the run in Python")
-                    .accessibilityIdentifier("patterns.export.method")
-            }
-        }
-    }
-
-    private func export(_ kind: PatternsExportKind) {
-        Task { await state.export(kind, from: session, directory: appState.exportDirectory, report: { appState.statusText = $0 }) }
     }
 }
 

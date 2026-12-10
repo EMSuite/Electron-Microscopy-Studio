@@ -1,15 +1,8 @@
 //
 //  FFTRoomExport.swift
-//  Role: the FFT room's Export section, the last section of its inspector (control placement standard: plain bordered buttons,
-//        two per row at equal widths, a lone one full width, disabled with the reason as help; no pull-down). Its three buttons
-//        ("Transform PNG…", "Radial profile CSV…", "Spots CSV…") are the twins of the File menu's Export Transform… ⌥⌘E,
-//        Export Radial Profile… and Export Spots…, enabled by the same rule (`ExportSnapshot.fftAvailability`). The buttons repeat
-//        no key (the File menu owns ⌥⌘E; a second `.keyboardShortcut` would collide), the panes get no buttons, and nothing here
-//        depends on pane focus. The exports share no switch. Presentation only: the panels are `ExportPanels`', the values
-//        `FFTExportSnapshot`'s, the words `FFTExportMenu`'s.
-//
-//  SKILL NOTES (swiftui-macos): observation.md "State Capture at Body Level" — the availability is read once per body and the
-//  items get Bools; accessibility.md — a button keeps its text label; a disabled one says why in `.help`.
+//  Role: the words and states of the FFT room's three exports ("Transform PNG…", "Radial profile CSV…", "Spots CSV…"), as pure
+//        data: why each is off, or what it saves. The toolbar's Export and the File menu draw them (`RoomExportItems`); the
+//        inspector has no Export section (#1330). The panels are `ExportPanels`', the values `FFTExportSnapshot`'s.
 //
 
 import ShellInspector
@@ -97,25 +90,3 @@ nonisolated enum FFTExportMenu {
     static let help = "Save the transform as a PNG (one pixel per bin, with a reciprocal scale bar; the panel says when its shape differs from the room's), the radial profile as a CSV (|q|, the mean |F|² and the pixel count of each bin) or the measured spots as a CSV (d, |q|, qx, qy and whether each is in the mask)"
 }
 
-/// The room's last section: Transform PNG and Radial profile CSV side by side, Spots CSV full width under them.
-struct FFTExportSection: View {
-    @Environment(AppState.self) private var appState
-    let analysis: FFTAnalysis
-
-    var body: some View {
-        let entries = FFTExportMenu.entries(ExportSnapshot.fftAvailability(of: appState), hasSpectrum: analysis.isSpectrumCurrent)
-        InspectorSection("Export", startsExpanded: false) {
-            ForEach(Array(stride(from: 0, to: entries.count, by: 2)), id: \.self) { start in
-                InspectorActionRow {
-                    ForEach(entries[start..<min(start + 2, entries.count)], id: \.item) { entry in
-                        Button(entry.title) { entry.item.panel(appState) }
-                            .disabled(!entry.isEnabled)
-                            .help(entry.help)
-                            .accessibilityIdentifier(entry.item.identifier)
-                    }
-                }
-            }
-        }
-        .accessibilityHint(FFTExportMenu.help)
-    }
-}

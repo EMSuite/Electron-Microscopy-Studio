@@ -52,10 +52,11 @@ nonisolated final class FFTExportMenuTests: XCTestCase {
             XCTAssertTrue(source.contains("case .\(item): ExportPanels.\(call) "), "\(item) opens ExportPanels.\(call)")
         }
         XCTAssertEqual(source.components(separatedBy: "ExportPanels.export").count - 1, 3, "no other panel call in the file")
-        XCTAssertTrue(source.contains("Button(entry.title) { entry.item.panel(appState) }"), "the row runs the item's own panel")
-        XCTAssertTrue(source.contains("InspectorSection(\"Export\", startsExpanded: false)") && source.contains("InspectorActionRow {"), "an Export section of action rows")
-        XCTAssertTrue(source.contains(".help(entry.help)") && source.contains(".disabled(!entry.isEnabled)"), "disabled, with the reason as help")
-        XCTAssertFalse(source.contains("InspectorAdaptiveMenu") || source.contains(" Menu {"), "no pull-down")
+        XCTAssertFalse(source.contains("InspectorSection("), "no section in the inspector: Export lives in the toolbar only (#1330)")
+        let menu = try FFTRoomWiringTests.squeezedApp("ExportCommands.swift")
+        for item in ["transform", "profile", "spots"] {
+            XCTAssertTrue(menu.contains(".help(Self.help(.\(item), in: fftEntries))"), "\(item): the menu item says why it is off, or what it saves")
+        }
     }
 
     /// The pull-down's help says what each item saves and that the panel flags a PNG of another shape. Red under: the sentence dropped.

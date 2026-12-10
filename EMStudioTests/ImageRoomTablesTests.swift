@@ -68,18 +68,15 @@ nonisolated final class ImageRoomTablesTests: XCTestCase {
         XCTAssertTrue(particles.contains("if embedded { ImageObjectsSummary(report: report, scale: scale) }"))
     }
 
-    /// One Export section, last and closed, with the three plain buttons and their identifiers; none left in Measure or Particles.
-    /// Mutation: an export button back in a job section, the section open, or not last.
-    func testTheRoomHasOneExportSectionLast() throws {
-        let tables = try ui("ImageRoomTables.swift")
-        XCTAssertTrue(tables.contains("InspectorSection(\"Export\", startsExpanded: false) {"))
-        for (title, id) in [("Figure…", "image.export.figure"), ("Profile CSV…", "export.profileButton"), ("Particles CSV…", "particles.export")] {
-            XCTAssertTrue(tables.contains("Button(\"\(title)\")"), title)
-            XCTAssertTrue(tables.contains(".accessibilityIdentifier(\"\(id)\")"), id)
+    /// The room has no Export section (#1330): the figure, the profile and the particles are the toolbar's Export and the File menu's;
+    /// none left in Measure or Particles. Mutation: an export button back in the inspector.
+    func testTheRoomHasNoExportSection() throws {
+        for name in ["ImageRoomTables.swift", "ImageRoomInspector.swift", "ImageRoomMeasure.swift", "ImageRoomParticles.swift"] {
+            let source = try ui(name)
+            XCTAssertFalse(source.contains("InspectorSection(\"Export\""), name)
+            XCTAssertFalse(source.contains("Button(\"Export"), name)
         }
-        XCTAssertFalse(try ui("ImageRoomMeasure.swift").contains("Button(\"Export"), "no export in Measure")
-        XCTAssertFalse(try ui("ImageRoomParticles.swift").contains("Button(\"Export"), "no export in Particles")
-        XCTAssertTrue(try ui("ImageRoomInspector.swift").contains("case .export: // What the room takes home, last and closed (control placement §4, #864). if let item { ImageRoomExportSection(item: item) }"))
-        for kind in [ImageSections.Kind.measured, .hrtem, .stem] { XCTAssertEqual(ImageSections.order(kind).last, .export) }
+        XCTAssertEqual(RoomTextExport.listed(in: .image), [.particles])
+        for kind in [ImageSections.Kind.measured, .hrtem, .stem] { XCTAssertEqual(ImageSections.order(kind).last, .lineage) }
     }
 }
