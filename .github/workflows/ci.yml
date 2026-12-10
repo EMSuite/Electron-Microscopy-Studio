@@ -368,8 +368,10 @@ jobs:
         # Xcode's compilation cache answers an unchanged compile by content; its store rides in actions/cache, newest first.
         # The Mac keeps its store on disk (the path below is outside the workspace) and needs no restore. A pull request reads
         # the stores its own branch and main saved, so the run on main after each merge is what keeps them warm.
+        # Restored on every run, saved only by the run on main (the step after the gate): a store is about 2 GB and a repository's
+        # caches are capped at 10 GB, so a save per pull request run would push main's own store out.
         if: needs.changes.outputs.light != 'true' && runner.environment == 'github-hosted'
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
           path: ~/Library/Caches/macem-compilation-cache
           key: xccache-${{ runner.os }}-${{ github.run_id }}
@@ -383,6 +385,12 @@ jobs:
         env:
           TEST_RUNNER_SNAPSHOTS: ${{ runner.environment == 'self-hosted' && '1' || '' }}
           TEST_RUNNER_SNAPSHOT_ARTIFACTS: ${{ runner.temp }}/snapshots
+      - name: Save the compilation cache (main, GitHub's runners)
+        if: needs.changes.outputs.light != 'true' && runner.environment == 'github-hosted' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v5
+        with:
+          path: ~/Library/Caches/macem-compilation-cache
+          key: xccache-${{ runner.os }}-${{ github.run_id }}
       # New and changed snapshot pictures leave this read-only job as an artifact; the snapshots job attaches them (suite#137).
       - name: Keep new and changed snapshots for the snapshots job
         if: needs.changes.outputs.light != 'true' && (always() && github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork)

@@ -169,6 +169,11 @@ unit_tests() (
     # because the build's paths are part of what a compile is looked up by.
     derived="${MACTEM_COMPILATION_CACHE:h}/macem-unit-derived-data"
     rm -rf "$derived"
+    # The store only grows (each changed compile adds an entry, none leaves): past 6 GB it is emptied and this build fills it again.
+    if [[ -d "$MACTEM_COMPILATION_CACHE" ]] && (( $(du -sk "$MACTEM_COMPILATION_CACHE" | cut -f1) > 6 * 1024 * 1024 )); then
+      echo "unit: the compilation cache is over 6 GB; starting it again"
+      rm -rf "$MACTEM_COMPILATION_CACHE"
+    fi
     mkdir -p "$MACTEM_COMPILATION_CACHE" "$derived"
     ln -s "$MACTEM_COMPILATION_CACHE" "$derived/CompilationCache.noindex"
     trap 'rm -rf "$work" "$derived"' EXIT   # the store is a link in it: rm removes the link, never the store
