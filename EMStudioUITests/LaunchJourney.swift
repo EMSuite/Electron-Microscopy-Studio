@@ -18,8 +18,8 @@ nonisolated final class LaunchJourney: Journey {
             XCTAssertEqual(XCTWaiter().wait(for: [named], timeout: 30), .completed, "the toolbar never named Demo lattice")
         }
         try step("the status bar says it opened") {
-            // While the pointer rests on the image the status line is its hover readout (control placement §7): rest it on the sidebar first.
-            waitFor("workspace.imaging", timeout: 30).hover()
+            // While the pointer rests on the image the status line is its hover readout (control placement §7): rest it on the toolbar first.
+            waitFor("toolbar.export", timeout: 30).hover()
             let bar = waitFor("status.bar", timeout: 30)
             let predicate = NSPredicate(format: "label CONTAINS[c] 'Opened' OR value CONTAINS[c] 'Opened'")
             let done = XCTNSPredicateExpectation(predicate: predicate, object: bar)
@@ -52,12 +52,12 @@ nonisolated final class LaunchJourney: Journey {
             launch(["--demo-spectrum-fixture", "--demo-eels-fixture", "--appearance", "light"])
         }
         try step("the EDS room in light mode") {
-            waitFor("workspace.edx", timeout: 30).click()
+            showRoom("edx", timeout: 30)
             waitFor("workspace.primaryAction", timeout: 60)
             waitFor("maps.scaleBar.HAADF", timeout: 30)
         }
         try step("the EELS room in light mode") {
-            waitFor("workspace.eels", timeout: 30).click()
+            showRoom("eels", timeout: 30)
             waitFor("eels.maps", timeout: 60)
         }
     }

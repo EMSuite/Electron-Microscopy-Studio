@@ -348,7 +348,7 @@ nonisolated final class EELSRealFileJourney: Journey {
                 attach("pipeline after Fe", pipeline())
             }
             try step("Run, then Stop") {
-                waitFor("workspace.primaryAction", timeout: 60).click()
+                showRoom("primaryAction", timeout: 60)
                 let stop = element("workspace.cancelAction")
                 if stop.waitForExistence(timeout: 10), stop.isEnabled { stop.click() } else { app.typeKey(".", modifierFlags: .command) }
                 waitIdle(timeout: 120)

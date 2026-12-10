@@ -150,7 +150,7 @@ nonisolated final class DiffractionPartTests: XCTestCase {
     func testTheViewsDrawTheParts() throws {
         let root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
         func source(_ path: String) throws -> String { try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8) }
-        XCTAssertTrue(try source("EMStudio/UI/WorkspaceSidebar.swift").contains("ForEach(DiffractionPart.allCases) { part in"))
+        XCTAssertTrue(try source("EMStudio/UI/FileSteps.swift").contains("DiffractionPart.allCases.filter(canEnterPart)"))
         XCTAssertTrue(try source("EMStudio/UI/DiffractionRoomInspector.swift").contains("DiffractionPart.sections(part, kind: kind)"))
         XCTAssertTrue(try source("EMStudio/UI/ToolbarDisplay.swift").contains("DiffractionPart.toolbarRoom(appState.diffractionPart)"))
     }

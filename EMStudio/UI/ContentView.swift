@@ -9,10 +9,11 @@ import ShellSpectroscopy
 
 /// The app's window: a SwiftUI-only shell. The skeleton (the split view, the inspector, where the toolbar is declared, the
 /// width at which the sidebar steps aside, the scene-stored panel intent, the launch flags and the drop outline) is ShellLayout's
-/// `ShellWindow` (suite task 8, MacEMUI); this file adds what is the app's: the importer, the alert, the open and drop
+/// `ShellWindow` (suite task 8, MacEMUI), here without a sidebar column (#1329: the file's steps are a switch in the toolbar,
+/// `FileStepsSwitch`); this file adds what is the app's: the importer, the alert, the open and drop
 /// handlers, the toolbar's content and the selection-rests re-read.
 ///
-/// **The shape** is Xcode's: left, navigation (the rooms and the open files); centre, the science, the infobar and the
+/// **The shape**: the steps in the toolbar; centre, the science, the infobar and the
 /// process area; right, the inspector in two tabs, Settings and Info.
 struct ContentView: View {
     @Environment(AppState.self) private var appState
@@ -27,7 +28,6 @@ struct ContentView: View {
             navigation: appState.navigation.panels,
             title: appState.windowTitle,
             onDropURLs: { openDropped($0) },
-            sidebar: { WorkspaceSidebar() },
             canvas: { WorkspaceView() },
             inspector: { WorkspaceInspector() },
             toolbar: { windowToolbarContent })
@@ -87,6 +87,7 @@ struct ContentView: View {
     @ToolbarContentBuilder
     private var windowToolbarContent: some ToolbarContent {
         ShellToolbar(
+            steps: { FileStepsSwitch() },
             display: { ToolbarRunDisplay(ToolbarDisplay.state(appState)) },
             verb: { PrimaryActionButton(RoomPrimaryAction.current(appState)) },
             documentMenu: { ToolbarExportMenu() })

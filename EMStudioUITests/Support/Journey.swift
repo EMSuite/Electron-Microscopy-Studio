@@ -102,6 +102,33 @@ nonisolated class Journey: XCTestCase {
         return e
     }
 
+    /// Shows a room by the Workspace menu (#1329: the window has no sidebar, and the toolbar's switch lists only the technique in
+    /// front): Imaging, Spectroscopy and EBSD list their rooms in a submenu; Diffraction and Results are items of their own. Waits
+    /// until the file fills the room.
+    @MainActor
+    func showRoom(_ room: String, timeout: TimeInterval = 30, file: StaticString = #filePath, line: UInt = #line) {
+        let paths = ["image": ["Imaging", "Image"], "fft": ["Imaging", "FFT"], "edx": ["Spectroscopy", "EDS"], "eels": ["Spectroscopy", "EELS"],
+                     "patterns": ["EBSD", "Patterns"], "indexing": ["EBSD", "Indexing"], "maps": ["EBSD", "Maps"],
+                     "diffraction": ["Go to Diffraction"], "results": ["Go to Results"]]
+        guard let path = paths[room] else { return XCTFail("no room named \(room)", file: file, line: line) }
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            app.menuBars.menuBarItems["Workspace"].click()
+            var items: [XCUIElement] = []
+            for title in path {
+                let item = app.menuBars.menuItems[title].firstMatch
+                guard item.waitForExistence(timeout: 2), item.isEnabled else { break }
+                item.click()
+                items.append(item)
+            }
+            if items.count == path.count { return }
+            app.typeKey(.escape, modifierFlags: [])
+            if items.count == 1 { app.typeKey(.escape, modifierFlags: []) }
+            Thread.sleep(forTimeInterval: 0.5)
+        } while Date() < deadline
+        XCTFail("Workspace > \(path.joined(separator: " > ")) stayed disabled for \(Int(timeout)) s", file: file, line: line)
+    }
+
     /// Opens the inspector section titled `title` when `id`, a control inside it, is not shown: a section such as Export starts
     /// closed (control placement §2) and opens by its whole title row. Returns the control once it is there.
     @discardableResult

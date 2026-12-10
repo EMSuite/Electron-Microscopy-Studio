@@ -10,7 +10,7 @@ nonisolated final class EDXJourney: Journey {
     @MainActor func testAutoIDAndQuantifyFindMagnesiumAndSilicon() throws {
         try step("launch with the demo spectrum image") { launch(["--demo-spectrum-fixture"]) }
         try step("go to the EDS room") {
-            waitFor("workspace.edx", timeout: 30).click()
+            showRoom("edx", timeout: 30)
             waitFor("edx.room", timeout: 30)
         }
         try step("quantify") {
@@ -41,7 +41,7 @@ nonisolated final class EDXJourney: Journey {
     @MainActor func testADoubleClickResetsTheZoomAndKeepsTheGrid() throws {
         try step("launch with the demo spectrum image") { launch(["--demo-spectrum-fixture"]) }
         try step("go to the EDS room") {
-            waitFor("workspace.edx", timeout: 30).click()
+            showRoom("edx", timeout: 30)
             waitFor("edx.room", timeout: 30)
         }
         let haadf = app.groups["HAADF map"].firstMatch
@@ -82,7 +82,7 @@ nonisolated final class EDXJourney: Journey {
     @MainActor func testRegionsAreComparedInTheTableAndTheLineHasAProfile() throws {
         try step("launch with the demo spectrum image and two regions") { launch(["--demo-spectrum-fixture", "--demo-regions"]) }
         try step("go to the EDS room") {
-            waitFor("workspace.edx", timeout: 30).click()
+            showRoom("edx", timeout: 30)
             waitFor("edx.room", timeout: 30)
         }
         try step("the Regions table lists both regions with their pixels, and not the line") {
@@ -106,7 +106,7 @@ nonisolated final class EDXJourney: Journey {
     @MainActor func testClickingMapsMakesCustomMixesAndTheScaleBarOpensColours() throws {
         try step("launch with the demo spectrum image") { launch(["--demo-spectrum-fixture"]) }
         try step("go to the EDS room; the colour mix holds every map") {
-            waitFor("workspace.edx", timeout: 30).click()
+            showRoom("edx", timeout: 30)
             waitFor("edx.room", timeout: 30)
             waitFor("workspace.primaryAction", timeout: 60)
             XCTAssertTrue(app.groups["Colour mix map, Mg + Al + Si"].firstMatch.waitForExistence(timeout: 60), "the planted elements are all in the mix")

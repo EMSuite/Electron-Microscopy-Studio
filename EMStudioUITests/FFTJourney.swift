@@ -17,7 +17,7 @@ nonisolated final class FFTJourney: Journey {
             XCTAssertTrue(app.staticTexts["Demo lattice"].firstMatch.waitForExistence(timeout: 30))
         }
         try step("go to the FFT room") {
-            waitFor("workspace.fft").click()
+            showRoom("fft")
             waitFor("fft.room", timeout: 30)
         }
         try step("show the inspector") {
@@ -60,7 +60,7 @@ nonisolated final class FFTJourney: Journey {
         try step("launch with the demo image, FFT room, inspector") {
             launch(["--demo-fixture"])
             XCTAssertTrue(app.staticTexts["Demo lattice"].firstMatch.waitForExistence(timeout: 30))
-            waitFor("workspace.fft").click()
+            showRoom("fft")
             waitFor("fft.room", timeout: 30)
             if !element("fft.region.centredSquare").waitForExistence(timeout: 3) { app.typeKey("i", modifierFlags: [.command, .option]) }
             waitFor("fft.region.centredSquare", timeout: 20)

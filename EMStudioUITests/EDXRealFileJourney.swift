@@ -351,9 +351,7 @@ nonisolated final class EDXRealFileJourney: Journey {
             waitFor("edx.composition.Al", timeout: 120)
         }
         try step("the Results room has a row for Al, with at% and wt%") {
-            let results = waitFor("workspace.results", timeout: 60)
-            XCTAssertTrue(results.isEnabled, "the Results room is not available for the file")
-            results.click()
+            showRoom("results", timeout: 60)
             waitFor("results.table", timeout: 30)
             let row = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'results.row.eds:' AND identifier CONTAINS ':Al:'")).firstMatch
             XCTAssertTrue(row.waitForExistence(timeout: 30), "no EDS row for Al")

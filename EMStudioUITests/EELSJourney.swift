@@ -39,7 +39,7 @@ nonisolated final class EELSJourney: Journey {
     @MainActor func testTheDemoThicknessReadsThePlantedHalf() throws {
         try step("launch with the demo EELS image") { launch(["--demo-eels-fixture"]) }
         try step("go to the EELS room") {
-            waitFor("workspace.eels", timeout: 30).click()
+            showRoom("eels", timeout: 30)
             waitFor("eels.room", timeout: 30)
         }
         try step("point at the thickness map") {
@@ -77,9 +77,8 @@ nonisolated final class EELSJourney: Journey {
     @MainActor func testRunAlignsAndKeepsThePlantedHalf() throws {
         try step("launch with the demo EELS image") { launch(["--demo-eels-fixture"]) }
         try step("go to the EELS room") {
-            let eels = waitFor("workspace.eels", timeout: 30)
             try requireFrontmost()
-            eels.click()
+            showRoom("eels")
             waitFor("eels.room", timeout: 30)
         }
         try step("Run aligns, then maps the thickness") {
@@ -128,7 +127,7 @@ nonisolated final class EELSJourney: Journey {
     @MainActor func testRegionsEachReadThePlantedHalf() throws {
         try step("launch with the demo EELS image and two regions") { launch(["--demo-eels-fixture", "--demo-regions"]) }
         try step("go to the EELS room") {
-            waitFor("workspace.eels", timeout: 30).click()
+            showRoom("eels", timeout: 30)
             waitFor("eels.room", timeout: 30)
         }
         try step("the Regions table lists both regions with their pixels and thickness, and not the line") {

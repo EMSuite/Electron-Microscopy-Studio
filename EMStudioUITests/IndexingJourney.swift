@@ -45,7 +45,7 @@ nonisolated final class IndexingJourney: Journey {
             try openDemoData("Ni EBSD Patterns (kikuchipy)")
             waitFor("patterns.room", timeout: 60)
             try requireFrontmost()
-            waitFor("workspace.indexing", timeout: 30).click()
+            showRoom("indexing", timeout: 30)
             waitFor("indexing.room", timeout: 30)
             waitFor("indexing.map", timeout: 30)
             waitFor("indexing.map.empty", timeout: 30)
@@ -60,7 +60,7 @@ nonisolated final class IndexingJourney: Journey {
         }
         try step("Index fills the map row by row; the header counts the indexed points") {
             try requireFrontmost()
-            waitFor("workspace.primaryAction", timeout: 10).click()
+            showRoom("primaryAction", timeout: 10)
             // The run's end first, then the empty sentence's absence. On the 2026-11-11 drive a 30 s wait for the sentence to go failed
             // on a run that had started and showed no sentence on screen. The cause is not known: the app may answer accessibility
             // queries late while the run streams rows into the map, or the sentence may stay in the accessibility tree. The check
@@ -118,7 +118,7 @@ nonisolated final class IndexingJourney: Journey {
         }
         try step("Index with Dictionary fills the map; the status line carries the NCC and the best match shows (figure F9)") {
             try requireFrontmost()
-            waitFor("workspace.primaryAction", timeout: 10).click()
+            showRoom("primaryAction", timeout: 10)
             waitWords("indexing.results.title", timeout: 60) { $0.contains("Dictionary") }
             waitWords("indexing.map.count", timeout: 900) { $0.contains("indexed") && !$0.contains("reached") && !$0.contains("stopped") }
             waitFor("indexing.map", timeout: 10).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()

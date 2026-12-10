@@ -110,7 +110,7 @@ nonisolated final class AccessibilityAuditJourney: Journey {
         }
         try step("the Indexing room on the nickel scan, before a run") {
             try requireFrontmost()
-            waitFor("workspace.indexing", timeout: 30).click()
+            showRoom("indexing", timeout: 30)
             waitFor("indexing.room", timeout: 30)
             waitFor("indexing.map", timeout: 30)
             try audit("Indexing (nickel, no run)")
@@ -125,7 +125,7 @@ nonisolated final class AccessibilityAuditJourney: Journey {
         }
         try step("the Results room") {
             try requireFrontmost()
-            waitFor("workspace.results", timeout: 30).click()
+            showRoom("results", timeout: 30)
             waitFor("results.room", timeout: 30)
             try audit("Results")
         }

@@ -114,7 +114,7 @@ nonisolated final class DiffractionJourney: Journey {
             XCTAssertEqual(XCTWaiter().wait(for: [done], timeout: 30), .completed, "status bar: \(bar.label)")
         }
         try step("the Results room lists the calibration, the rings and the spot") {
-            waitFor("workspace.results").click()
+            showRoom("results")
             waitFor("results.table", timeout: 30)
             let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'results.row.'"))
             XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 30), "the table has no rows")

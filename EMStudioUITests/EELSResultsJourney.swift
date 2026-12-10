@@ -59,9 +59,7 @@ nonisolated final class EELSResultsJourney: Journey {
             XCTAssertTrue(element("toolbar.display.idle").waitForExistence(timeout: 900), "the room did not come back to idle")
         }
         try step("the Results room lists the thickness and the C, N and O edges") {
-            let results = waitFor("workspace.results", timeout: 60)
-            XCTAssertTrue(results.isEnabled, "the Results room is not available for the file")
-            results.click()
+            showRoom("results", timeout: 60)
             waitFor("results.table", timeout: 60)
             let thickness = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'results.row.eels:thickness:whole'")).firstMatch
             XCTAssertTrue(thickness.waitForExistence(timeout: 60), "no EELS thickness row")

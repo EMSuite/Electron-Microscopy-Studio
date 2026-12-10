@@ -63,7 +63,7 @@ nonisolated final class PerformanceJourney: Journey {
     @MainActor func testFFTSpotThenFindSpots() {
         measureAction(["--demo-fixture"], signposts: ["fft.spectrum", "fft.spot", "fft.find"], prepare: {
             _ = performanceApp.staticTexts["Demo lattice"].firstMatch.waitForExistence(timeout: 60)
-            waitFor("workspace.fft").click()
+            showRoom("fft")
             let pane = performanceApp.groups["Fourier transform"].firstMatch
             XCTAssertTrue(pane.waitForExistence(timeout: 60))
             showInspector(waitingFor: "fft.spots.find")
@@ -81,12 +81,12 @@ nonisolated final class PerformanceJourney: Journey {
 
     @MainActor func testEDXQuantify() {
         measureAction(["--demo-spectrum-fixture"], signposts: ["edx.refresh"], prepare: {
-            waitFor("workspace.edx", timeout: 30).click()
+            showRoom("edx", timeout: 30)
             let verb = waitFor("workspace.primaryAction", timeout: 60)
             let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: verb)
             XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 60), .completed)
         }, action: {
-            waitFor("workspace.primaryAction").click()
+            showRoom("primaryAction")
             waitFor("edx.composition.Mg", timeout: 120)
         })
     }
@@ -102,7 +102,7 @@ nonisolated final class PerformanceJourney: Journey {
             performanceApp.launchArguments = ["--ui-testing", "--demo-eels-fixture"]
             startMeasuring()
             performanceApp.launch()
-            waitFor("workspace.eels", timeout: 30).click()
+            showRoom("eels", timeout: 30)
             waitFor("eels.maps", timeout: 60)
             element("eels.maps").coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.2)).click()
             // The readout is the status line since the maps block became MacEMUI's (2026-10-23).

@@ -39,7 +39,7 @@ nonisolated final class PatternsJourney: Journey {
             XCTAssertEqual(app.windows.firstMatch.title, "Demo EBSD")
             // The pointer off the map (on the room's row), wherever the last journey left it: the pane shows the first point.
             try requireFrontmost()
-            waitFor("workspace.patterns", timeout: 10).hover()
+            waitFor("toolbar.export", timeout: 10).hover()
             let first = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.patternTitle().hasPrefix("Pattern · row 0 · col 0") }, object: nil)
             XCTAssertEqual(XCTWaiter().wait(for: [first], timeout: 20), .completed, patternTitle())
         }
@@ -70,7 +70,7 @@ nonisolated final class PatternsJourney: Journey {
             map.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4))
                 .press(forDuration: 0.1, thenDragTo: map.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.7)))
             // The status line names the position under the pointer where the drag ended: off the map and back, so it reads afresh.
-            waitFor("workspace.patterns", timeout: 10).hover()
+            waitFor("toolbar.export", timeout: 10).hover()
             map.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.7)).hover()
             let line = waitStatus(containing: ["row", "col", "mean"], timeout: 10)
             let end = try XCTUnwrap(Self.position(in: line), "no row and col in the status line: \(line)")

@@ -14,7 +14,7 @@ nonisolated final class ResultsJourney: Journey {
         }
         try step("draw a distance") { drawADistanceMark() }
         try step("the Results room lists it") {
-            waitFor("workspace.results").click()
+            showRoom("results")
             waitFor("results.table", timeout: 30)
             let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'results.row.'"))
             XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 30), "the table has no row for the distance")

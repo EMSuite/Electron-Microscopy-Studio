@@ -32,8 +32,9 @@ carry over either way.
 
 ## What it does
 
-Open a file and work through the sidebar. It lists five workspaces, Imaging, Spectroscopy, Diffraction, EBSD and Results,
-and under the one in front its rooms. What the file holds decides the room it opens in. Electron Microscopy Studio reads:
+Open a file and work through its steps, a switch in the toolbar: an image has Image and FFT, a diffraction pattern
+Calibrate, Index and the parts after them, an EBSD scan Patterns, Indexing and Maps. What the file holds decides the room it
+opens in and the steps it lists. Electron Microscopy Studio reads:
 
 - **TEM**: DigitalMicrograph (.dm3, .dm4), Velox (.emd), TIA (.ser with its .emi), TIFF and MRC images; EDS spectrum images from Velox and GMS,
   EELS spectrum images from GMS, TIA spectra and spectrum images in the EDS or EELS room, and single .msa spectra.

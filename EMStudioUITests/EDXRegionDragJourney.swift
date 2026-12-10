@@ -37,7 +37,7 @@ nonisolated final class EDXRegionDragJourney: Journey {
     @MainActor private func drags(_ way: DragWay) throws -> Bool {
         try step("launch with the demo spectrum image, Rectangle tool") {
             launch(["--demo-spectrum-fixture"])
-            waitFor("workspace.edx", timeout: 30).click()
+            showRoom("edx", timeout: 30)
             waitFor("edx.room", timeout: 30)
             waitFor("workspace.primaryAction", timeout: 60)
             XCTAssertTrue(mixTile().waitForExistence(timeout: 60), "no colour mix tile")

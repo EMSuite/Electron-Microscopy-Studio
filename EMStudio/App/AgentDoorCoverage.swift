@@ -621,8 +621,7 @@ nonisolated enum AgentDoorCoverage {
         "welcome.newSimulation": .tool("new_simulation"),
         "welcome.tutorials": .personOnly(browserReason),
         "welcome.unreadableStatus": .seen,
-        "workspace.\\(room.id)": .tool("select_room"),
-        "diffraction.part.\\(part.rawValue)": .tool("set_diffraction_part"),
+        "toolbar.technique": .tool("select_room"),
     ]
 
     /// The Diffraction workspace's six parts in the sidebar (#1044): each reached by set_diffraction_part, which goes through the
@@ -696,7 +695,6 @@ nonisolated enum AgentDoorCoverage {
         // Edit
         "Copy Figure": .tool("get_diffraction_figure"),
         // View
-        #"appState?.navigation.panels.sidebarIsVisible == true ? "Hide Sidebar" : "Show Sidebar""#: .personOnly(layoutReason),
         #"appState?.navigation.panels.inspectorIsVisible == true ? "Hide Inspector" : "Show Inspector""#: .personOnly(layoutReason),
         #"appState?.navigation.panels.showProcessArea == true ? "Hide Output" : "Show Output""#: .personOnly(layoutReason),
         #"diffractionView?.showsCrystal == true ? "Hide Crystal" : "Show Crystal""#: .personOnly(layoutReason),
@@ -704,6 +702,7 @@ nonisolated enum AgentDoorCoverage {
         "tool.title": .tool("set_image_room"),
         // Workspace
         "Go to \\(group.title)": .tool("select_room"),
+        "Go to \\(step.title)": .tool("select_room"),
         "Show Next Room": .tool("select_room"),
         "Show Previous Room": .tool("select_room"),
         "area.title": .tool("select_room"),

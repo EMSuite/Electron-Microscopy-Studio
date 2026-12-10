@@ -226,10 +226,7 @@ private struct ImageCommands: Commands {
                 .disabled(closeWindow == .unavailable)
         }
         CommandGroup(replacing: .sidebar) {
-            Button(appState?.navigation.panels.sidebarIsVisible == true ? "Hide Sidebar" : "Show Sidebar") {
-                appState?.navigation.panels.toggleSidebar()
-            }
-            .keyboardShortcut("s", modifiers: [.command, .control])
+            // No Show Sidebar: the window has no sidebar column (#1329, the file's steps are in the toolbar).
             Button(appState?.navigation.panels.inspectorIsVisible == true ? "Hide Inspector" : "Show Inspector") {
                 appState?.navigation.panels.showInspectorPane.toggle()
             }
@@ -265,11 +262,17 @@ private struct ImageCommands: Commands {
             }
         }
         CommandMenu("Workspace") {
-            // ⌘1…⌘5 go to the workspaces (`WorkspaceGroup`), as the sidebar lists them; a workspace's parts are its submenu, as they are
-            // the section under it in the sidebar. The file decides: a workspace or a part with no data for what is open is disabled.
+            // ⌘1…⌘6 go to the steps of the file in front, as the toolbar's switch lists them (#1329, `FileSteps`).
+            let steps = appState?.fileSteps ?? []
+            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                Button("Go to \(step.title)") { appState?.stepRoute.wrappedValue = step.id }
+                    .keyboardShortcut(FileSteps.shortcutDigit(at: index).map { KeyboardShortcut(KeyEquivalent($0), modifiers: .command) })
+            }
+            if !steps.isEmpty { Divider() }
+            // The techniques (`WorkspaceGroup`), as the toolbar's pop-up lists them; a technique's rooms are its submenu. The file
+            // decides: a technique or a room with no data for what is open is disabled. No keys: ⌘1…⌘6 are the steps'.
             ForEach(WorkspaceGroup.allCases) { group in
                 Button("Go to \(group.title)") { appState?.movingRoom { appState?.selectWorkspaceGroup(group) } }
-                    .keyboardShortcut(KeyEquivalent(group.shortcutDigit), modifiers: .command)
                     .disabled(appState.map { $0.workspaceUnavailableReason(group) != nil } ?? true)
             }
             // The rooms of the workspace in front, one after the other, on the system's next and previous tab keys (Safari, Finder,

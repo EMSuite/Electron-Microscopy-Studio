@@ -796,3 +796,16 @@ required check. A light run now runs `unit` on `ubuntu-latest` with every step s
 light decision itself is unchanged: it holds only when the base commit's `unit (XCTest)` on main passed.
 
 **What would reverse it.** A ruleset that accepts a skipped required check.
+
+## 2026-12-10 — A file's steps are a switch in the toolbar; the sidebar goes (#1329)
+
+**What.** Paul's pick in the UI rethink, round 2. The window has no sidebar column. The toolbar's steps slot (EMSuiteUI#298) lists the
+steps of the technique in front that the file fills, nothing dimmed; a technique of one step shows no switch. A file that fills more
+than one technique (an image that may be a diffraction pattern, a spectrum image with its survey image) gets one pop-up before the
+switch. ⌘1…⌘6 go to the steps; the Workspace menu lists the steps, the techniques and their rooms. It replaces the decision of
+2026-11-10 (five workspaces in the sidebar).
+
+**Open.** Results becomes a tab of the bottom area in a second PR; until then it is one of the pop-up's techniques.
+
+**What would reverse it.** A file type whose steps do not fit the toolbar at the narrowest window, even as the pop-up the slot falls
+back to.

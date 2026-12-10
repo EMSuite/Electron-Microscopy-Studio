@@ -45,7 +45,7 @@ private struct InspectorSettingsTab: View {
     var body: some View {
         if appState.navigation.workspaceArea == .edx {
             InspectorScrollColumn {
-                EDXRoomSettings(session: appState.edx, state: appState.edxRoom, actions: appState.edxActions)
+                EDXRoomSettings(session: appState.edx, state: appState.edxRoom, actions: appState.edxActions, showsExport: false)
                     .environment(\.inspectorScope, "settings.edx")
             }
             .environment(\.inspectorScope, "settings")

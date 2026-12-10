@@ -45,7 +45,7 @@ nonisolated final class SessionReportJourney: Journey {
         }
         try step("EBSD › Indexing and Index; the Map PNG is written to the folder") {
             try requireFrontmost()
-            waitFor("workspace.indexing", timeout: 30).click()
+            showRoom("indexing", timeout: 30)
             waitFor("indexing.room", timeout: 30)
             try runTheVerb("Index", timeout: 60)
             waitStatus(containing: ["Indexed"], timeout: 240)
