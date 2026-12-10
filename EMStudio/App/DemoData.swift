@@ -9,6 +9,8 @@
 
 import DiffractoCore
 import Foundation
+import SpectroCore
+import TEMCore
 import TEMSession
 import ShellEDXModel
 import ShellSpectroscopy
