@@ -76,10 +76,13 @@ struct PadImageRoom: View {
             GeometryReader { proxy in
                 let geometry = PadImageGeometry(image: CGSize(width: image.width, height: image.height), box: proxy.size,
                                                 zoom: model.zoom, pan: model.pan)
-                let frame = geometry.frame
-                let line = model.measure.map { (geometry.point(ofPixel: $0.start), geometry.point(ofPixel: $0.end)) }
-                Canvas { context, _ in
-                    context.draw(Image(decorative: image, scale: 1).interpolation(.none), in: frame)
+                let measure = model.measure
+                let zoom = model.zoom, pan = model.pan
+                Canvas { context, size in
+                    // Laid out in the size the canvas draws at, so the whole picture is in view at Fit whatever sits under the pane.
+                    let drawn = PadImageGeometry(image: CGSize(width: image.width, height: image.height), box: size, zoom: zoom, pan: pan)
+                    let line = measure.map { (drawn.point(ofPixel: $0.start), drawn.point(ofPixel: $0.end)) }
+                    context.draw(Image(decorative: image, scale: 1).interpolation(.none), in: drawn.frame)
                     if let line {
                         var path = Path()
                         path.move(to: line.0)
@@ -219,19 +222,27 @@ struct PadImageRoom: View {
                     .accessibilityIdentifier("pad.image.readout")
             }
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            .minimumScaleFactor(0.85)
+            .layoutPriority(1)
             Spacer(minLength: 12)
 
-            Menu {
-                Button("Set Scale…", systemImage: "ruler") { beginSettingScale() }
-                if model.scale != nil {
-                    Button("Use the File's Calibration", systemImage: "arrow.uturn.backward.circle") { model.useFileCalibration() }
+            // One choice is a button; the menu comes with the second (a scale set by hand can be taken back).
+            if model.scale == nil {
+                Button { beginSettingScale() } label: {
+                    Label("Set Scale…", systemImage: "ruler")
+                        .frame(minWidth: 44, minHeight: 44)
                 }
-            } label: {
-                Label("Calibration", systemImage: "ruler")
-                    .frame(minWidth: 44, minHeight: 44)
+                .accessibilityIdentifier("pad.image.calibration")
+            } else {
+                Menu {
+                    Button("Set Scale…", systemImage: "ruler") { beginSettingScale() }
+                    Button("Use the File's Calibration", systemImage: "arrow.uturn.backward.circle") { model.useFileCalibration() }
+                } label: {
+                    Label("Calibration", systemImage: "ruler")
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityIdentifier("pad.image.calibration")
             }
-            .accessibilityIdentifier("pad.image.calibration")
             if model.measure != nil {
                 Button("Clear") { model.clearMeasure() }
                     .frame(minWidth: 44, minHeight: 44)
@@ -240,7 +251,15 @@ struct PadImageRoom: View {
             barButton("Undo", systemImage: "arrow.uturn.backward") { model.undo() }
                 .disabled(!model.canUndo)
                 .accessibilityIdentifier("pad.image.undo")
+            barButton("Redo", systemImage: "arrow.uturn.forward") { model.redo() }
+                .disabled(!model.canRedo)
+                .accessibilityIdentifier("pad.image.redo")
             barButton("Zoom Out", systemImage: "minus.magnifyingglass") { model.setZoom(model.zoom / 1.5) }
+            Text(model.zoomWords)
+                .font(.callout.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 44)
+                .accessibilityIdentifier("pad.image.zoom")
             barButton("Fit", systemImage: "arrow.up.left.and.arrow.down.right") { model.fit() }
             barButton("Zoom In", systemImage: "plus.magnifyingglass") { model.setZoom(model.zoom * 1.5) }
         }

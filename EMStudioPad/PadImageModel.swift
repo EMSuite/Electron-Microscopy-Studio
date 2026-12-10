@@ -46,8 +46,9 @@ nonisolated struct PadScale: Equatable, Sendable {
     private static let nanometresPerUnit: [String: Double] = ["pm": 1e-3, "nm": 1, "µm": 1e3, "mm": 1e6]
 
     /// A length of `value` in `unit` as a readout shows it: at most `digits` significant figures, in the unit where the rounded
-    /// number is at least 0.1 and below 100 (the Mac's `UnitDisplay.pixelSize`, #1314): "0.164 µm", "44.6 pm".
-    static func words(_ value: Double, unit: String, digits: Int = 3) -> String {
+    /// number is below `below` (100 for a pixel size, the Mac's `UnitDisplay.pixelSize`, #1314: "0.164 µm", "44.6 pm"; 1000 for a
+    /// length, so a 100 µm scale bar reads "100 µm" as on the Mac, not "0.1 mm").
+    static func words(_ value: Double, unit: String, digits: Int = 3, below: Double = 100) -> String {
         guard value.isFinite, value != 0, let perUnit = nanometresPerUnit[unit] else { return "0 \(unit)" }
         let nanometres = value * perUnit
         for candidate in units {
@@ -55,7 +56,7 @@ nonisolated struct PadScale: Equatable, Sendable {
             let text = shown.formatted(.number.precision(.significantDigits(1...digits)).grouping(.never))
             let rounded = Double(shown.formatted(.number.precision(.significantDigits(1...digits)).grouping(.never)
                 .locale(Locale(identifier: "en_US_POSIX")))) ?? shown
-            if abs(rounded) < 100 || candidate == "mm" { return "\(text) \(candidate)" }
+            if abs(rounded) < below || candidate == "mm" { return "\(text) \(candidate)" }
         }
         return "\(value) \(unit)"
     }
@@ -64,7 +65,7 @@ nonisolated struct PadScale: Equatable, Sendable {
     var pixelSizeWords: String { Self.words(perPixel, unit: unit) + "/px" }
 
     /// A length of `pixels` image pixels: "100 µm".
-    func lengthWords(pixels: Double) -> String { Self.words(pixels * perPixel, unit: unit, digits: 4) }
+    func lengthWords(pixels: Double) -> String { Self.words(pixels * perPixel, unit: unit, digits: 4, below: 1000) }
 
     /// The typed length, or nil while the text is not a number: a comma is read in the reader's locale, a point as written.
     static func typedLength(_ text: String, locale: Locale = .autoupdatingCurrent) -> Double? {
@@ -90,10 +91,13 @@ nonisolated struct PadImageGeometry: Equatable, Sendable {
         return min(box.width / image.width, box.height / image.height) * zoom
     }
 
-    /// The picture's rectangle in the pane.
+    /// The picture's rectangle in the pane. The picture never leaves the pane: along an axis where it fits it stays centred, and
+    /// where it is larger it moves only until its edge meets the pane's (a drag at Fit used to push an edge out of view).
     var frame: CGRect {
         let width = image.width * scale, height = image.height * scale
-        return CGRect(x: (box.width - width) / 2 + pan.width, y: (box.height - height) / 2 + pan.height, width: width, height: height)
+        let reachX = max(0, (width - box.width) / 2), reachY = max(0, (height - box.height) / 2)
+        let x = min(max(pan.width, -reachX), reachX), y = min(max(pan.height, -reachY), reachY)
+        return CGRect(x: (box.width - width) / 2 + x, y: (box.height - height) / 2 + y, width: width, height: height)
     }
 
     func point(ofPixel pixel: CGPoint) -> CGPoint {
@@ -127,23 +131,36 @@ final class PadImageModel {
         var scale: PadScale?
     }
     private var history: [Step] = []
+    /// What Redo goes forward to: the steps Undo took back, emptied by the next new step.
+    private var undone: [Step] = []
     private var recorded = Step()
 
     var canUndo: Bool { !history.isEmpty }
+    var canRedo: Bool { !undone.isEmpty }
 
     /// A step ended (a drag was let go, Clear, a scale was set or taken back): Undo returns to the state before it.
     func record() {
         let now = Step(measure: measure, scale: scale)
         guard now != recorded else { return }
         history.append(recorded)
+        undone = []
         recorded = now
     }
 
     func undo() {
         guard let last = history.popLast() else { return }
+        undone.append(recorded)
         measure = last.measure
         scale = last.scale
         recorded = last
+    }
+
+    func redo() {
+        guard let next = undone.popLast() else { return }
+        history.append(recorded)
+        measure = next.measure
+        scale = next.scale
+        recorded = next
     }
 
     func clearMeasure() {
@@ -181,6 +198,7 @@ final class PadImageModel {
         measure = nil
         scale = nil
         history = []
+        undone = []
         recorded = Step()
         fit()
     }
@@ -207,20 +225,20 @@ final class PadImageModel {
         return "Length \(scale.lengthWords(pixels: measure.lengthInPixels)) · \(pixels)"
     }
 
-    /// "0.164 µm/px, set by hand", or "Not calibrated".
+    /// "0.164 µm/px by hand", or "Not calibrated".
     var calibrationWords: String {
-        scale.map { "\($0.pixelSizeWords), set by hand" } ?? "Not calibrated"
+        scale.map { "\($0.pixelSizeWords) by hand" } ?? "Not calibrated"
     }
 
-    /// "2560 × 1920 px · Not calibrated · Fit": the picture's size, its calibration and the zoom, always shown.
+    /// "2560 × 1920 px · Not calibrated": the picture's size and its calibration, always shown. The zoom stands beside its buttons.
     var pictureWords: String {
         guard let image else { return "" }
-        return "\(image.width) × \(image.height) px · \(calibrationWords) · \(zoomWords)"
+        return "\(image.width) × \(image.height) px · \(calibrationWords)"
     }
 
-    /// What VoiceOver reads for the picture: the length when there is one, then the picture's line.
+    /// What VoiceOver reads for the picture: the length when there is one, then the picture's line and the zoom.
     var readout: String {
-        [lengthWords, pictureWords].filter { !$0.isEmpty }.joined(separator: ", ")
+        [lengthWords, pictureWords, zoomWords].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     static func number(_ value: Double, digits: Int) -> String {
