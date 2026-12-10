@@ -222,7 +222,7 @@ final class PatternsRoomState {
 
     /// The record's Pattern field: "Raw", "Processed", or, for the one-pattern preview of a pipeline with scan stages on,
     /// "Processed, one-pattern preview (without neighbour averaging and NLPAR)".
-    nonisolated static func patternWord(shown: PatternPipeline?, set: PatternPipeline) -> String {
+    static func patternWord(shown: PatternPipeline?, set: PatternPipeline) -> String {
         guard let shown else { return EBSDSession.PatternDisplay.raw.title }
         let left = [set.averaging.isOn && !shown.averaging.isOn ? "neighbour averaging" : nil, set.nlpar.isOn && !shown.nlpar.isOn ? "NLPAR" : nil]
             .compactMap { $0 }
