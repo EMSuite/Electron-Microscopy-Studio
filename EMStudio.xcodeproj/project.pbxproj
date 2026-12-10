@@ -91,6 +91,7 @@
 		D00000000000000000000002 /* EMStudioUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = EMStudioUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		E00000000000000000000002 /* QuickLookThumbnail.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = QuickLookThumbnail.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		F00000000000000000000002 /* QuickLookPreview.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = QuickLookPreview.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		1A0000000000000000000002 /* EMStudioPad.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = EMStudioPad.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -131,6 +132,11 @@
 		F00000000000000000000003 /* QuickLook/Preview */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = QuickLook/Preview;
+			sourceTree = "<group>";
+		};
+		1A0000000000000000000003 /* EMStudioPad */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = EMStudioPad;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -182,6 +188,11 @@
 				F00000000000000000000014 /* FormatoPeek in Frameworks */,
 			);
 		};
+		1A0000000000000000000006 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -193,6 +204,7 @@
 				D00000000000000000000003 /* EMStudioUITests */,
 				E00000000000000000000003 /* QuickLook/Thumbnail */,
 				F00000000000000000000003 /* QuickLook/Preview */,
+				1A0000000000000000000003 /* EMStudioPad */,
 				A00000000000000000000003 /* Products */,
 				A00000000000000000000010 /* LICENSE */,
 				A00000000000000000000012 /* NOTICE */,
@@ -210,6 +222,7 @@
 				D00000000000000000000002 /* EMStudioUITests.xctest */,
 				E00000000000000000000002 /* QuickLookThumbnail.appex */,
 				F00000000000000000000002 /* QuickLookPreview.appex */,
+				1A0000000000000000000002 /* EMStudioPad.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -349,6 +362,24 @@
 			productReference = F00000000000000000000002 /* QuickLookPreview.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		1A0000000000000000000001 /* EMStudioPad */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1A0000000000000000000008 /* Build configuration list for PBXNativeTarget "EMStudioPad" */;
+			buildPhases = (
+				1A0000000000000000000005 /* Sources */,
+				1A0000000000000000000006 /* Frameworks */,
+				1A0000000000000000000007 /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				1A0000000000000000000003 /* EMStudioPad */,
+			);
+			name = EMStudioPad;
+			productName = EMStudioPad;
+			productReference = 1A0000000000000000000002 /* EMStudioPad.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -376,6 +407,9 @@
 					F00000000000000000000001 = {
 						CreatedOnToolsVersion = 27.0;
 					};
+					1A0000000000000000000001 = {
+						CreatedOnToolsVersion = 27.0;
+					};
 				};
 			};
 			buildConfigurationList = A00000000000000000000004 /* Build configuration list for PBXProject "EMStudio" */;
@@ -401,6 +435,7 @@
 				D00000000000000000000001 /* EMStudioUITests */,
 				E00000000000000000000001 /* QuickLookThumbnail */,
 				F00000000000000000000001 /* QuickLookPreview */,
+				1A0000000000000000000001 /* EMStudioPad */,
 			);
 		};
 /* End PBXProject section */
@@ -431,6 +466,11 @@
 			);
 		};
 		F00000000000000000000007 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		1A0000000000000000000007 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
 			);
@@ -501,6 +541,11 @@
 			);
 		};
 		F00000000000000000000005 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		1A0000000000000000000005 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			files = (
 			);
@@ -1129,6 +1174,99 @@
 			};
 			name = Release;
 		};
+		1A0000000000000000000009 /* Debug configuration for PBXNativeTarget "EMStudioPad" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Microscopy Studio";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Paul Lobpreis.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 2;
+			};
+			name = Debug;
+		};
+		1A000000000000000000000F /* Develop configuration for PBXNativeTarget "EMStudioPad" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Microscopy Studio";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Paul Lobpreis.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 2;
+			};
+			name = Develop;
+		};
+		1A000000000000000000000A /* Release configuration for PBXNativeTarget "EMStudioPad" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Microscopy Studio";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Paul Lobpreis.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 2;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1183,6 +1321,15 @@
 				F00000000000000000000009 /* Debug configuration for PBXNativeTarget "QuickLookPreview" */,
 				F000000000000000000000F1 /* Develop configuration for PBXNativeTarget "QuickLookPreview" */,
 				F0000000000000000000000A /* Release configuration for PBXNativeTarget "QuickLookPreview" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		1A0000000000000000000008 /* Build configuration list for PBXNativeTarget "EMStudioPad" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1A0000000000000000000009 /* Debug configuration for PBXNativeTarget "EMStudioPad" */,
+				1A000000000000000000000F /* Develop configuration for PBXNativeTarget "EMStudioPad" */,
+				1A000000000000000000000A /* Release configuration for PBXNativeTarget "EMStudioPad" */,
 			);
 			defaultConfigurationName = Release;
 		};
