@@ -88,11 +88,13 @@ nonisolated final class SlabDrawingTests: XCTestCase {
 
         // A pair just below the box's edge is one column: 0.012 and 0.007 Å below it, 0.005 Å apart. Red before: two columns, the
         // second atom moved to 0 before it was compared (one run in two of the 100,000 atoms above met it).
-        let edge = SlabDrawing.mergedColumns([(399.988, 5, 14), (399.993, 5, 8)], boxX: 400, boxY: 400)
+        let below: [(x: Double, y: Double, atomicNumber: Int)] = [(399.988, 5.0, 14), (399.993, 5.0, 8)]
+        let edge = SlabDrawing.mergedColumns(below, boxX: 400, boxY: 400)
         XCTAssertEqual(edge.count, 1)
         XCTAssertEqual(edge.first?.atomicNumbers, [8, 14])
         // And a pair across the edge is the column at 0.
-        let across = SlabDrawing.mergedColumns([(399.997, 5, 14), (0.002, 5, 8)], boxX: 400, boxY: 400)
+        let straddling: [(x: Double, y: Double, atomicNumber: Int)] = [(399.997, 5.0, 14), (0.002, 5.0, 8)]
+        let across = SlabDrawing.mergedColumns(straddling, boxX: 400, boxY: 400)
         XCTAssertEqual(across.count, 1)
         XCTAssertEqual(across.first?.x, 0)
     }
