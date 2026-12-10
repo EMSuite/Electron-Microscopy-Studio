@@ -1,7 +1,7 @@
 //
 //  PadImageModel.swift
 //  Role: the iPad Image workspace's state and geometry. A first slice: one picture opened from Files through ImageIO (TIFF, PNG,
-//        JPEG), shown fitted, zoomed and moved, with one measured line in pixels. The microscope formats, the calibration and
+//        JPEG), shown fitted, zoomed and moved, with one measured line and a pixel size set by hand (Set Scale). The microscope formats, the file's calibration and
 //        the display window come with FormatoKit and ImagoKit on iPadOS; this file is then replaced by the shared model.
 //  SPDX-License-Identifier: GPL-3.0-only
 //
@@ -19,6 +19,61 @@ nonisolated struct PadMeasure: Equatable, Sendable {
     var lengthInPixels: Double {
         let dx = Double(end.x - start.x), dy = Double(end.y - start.y)
         return (dx * dx + dy * dy).squareRoot()
+    }
+}
+
+/// A pixel size set by hand (#1323): a line of `pixels` spans `length` in `unit`, the same on both axes, as the Mac's Set Scale
+/// (`HandScale` in TEMCore). The app's own package does not build for iPadOS yet (FormatoKit); delete at FormatoKit on iOS.
+nonisolated struct PadScale: Equatable, Sendable {
+    static let units = ["pm", "nm", "µm", "mm"]
+
+    let pixels: Double
+    let length: Double
+    let unit: String
+
+    /// Nil unless both numbers are finite and above zero and the unit is one of `units`.
+    init?(pixels: Double, length: Double, unit: String) {
+        guard pixels.isFinite, length.isFinite, pixels > 0, length > 0, Self.units.contains(unit), (length / pixels).isFinite,
+              length / pixels > 0 else { return nil }
+        self.pixels = pixels
+        self.length = length
+        self.unit = unit
+    }
+
+    /// `unit` per pixel.
+    var perPixel: Double { length / pixels }
+
+    private static let nanometresPerUnit: [String: Double] = ["pm": 1e-3, "nm": 1, "µm": 1e3, "mm": 1e6]
+
+    /// A length of `value` in `unit` as a readout shows it: at most `digits` significant figures, in the unit where the rounded
+    /// number is at least 0.1 and below 100 (the Mac's `UnitDisplay.pixelSize`, #1314): "0.164 µm", "44.6 pm".
+    static func words(_ value: Double, unit: String, digits: Int = 3) -> String {
+        guard value.isFinite, value != 0, let perUnit = nanometresPerUnit[unit] else { return "0 \(unit)" }
+        let nanometres = value * perUnit
+        for candidate in units {
+            let shown = nanometres / (nanometresPerUnit[candidate] ?? 1)
+            let text = shown.formatted(.number.precision(.significantDigits(1...digits)).grouping(.never))
+            let rounded = Double(shown.formatted(.number.precision(.significantDigits(1...digits)).grouping(.never)
+                .locale(Locale(identifier: "en_US_POSIX")))) ?? shown
+            if abs(rounded) < 100 || candidate == "mm" { return "\(text) \(candidate)" }
+        }
+        return "\(value) \(unit)"
+    }
+
+    /// "0.164 µm/px".
+    var pixelSizeWords: String { Self.words(perPixel, unit: unit) + "/px" }
+
+    /// A length of `pixels` image pixels: "100 µm".
+    func lengthWords(pixels: Double) -> String { Self.words(pixels * perPixel, unit: unit, digits: 4) }
+
+    /// The typed length, or nil while the text is not a number: a comma is read in the reader's locale, a point as written.
+    static func typedLength(_ text: String, locale: Locale = .autoupdatingCurrent) -> Double? {
+        let typed = text.trimmingCharacters(in: .whitespaces)
+        guard !typed.isEmpty else { return nil }
+        if typed.contains(","), let value = try? FloatingPointFormatStyle<Double>.number.locale(locale).parseStrategy.parse(typed) {
+            return value
+        }
+        return Double(typed)
     }
 }
 
@@ -63,6 +118,53 @@ final class PadImageModel {
     private(set) var zoom: CGFloat = 1
     var pan: CGSize = .zero
     var measure: PadMeasure?
+    /// The pixel size set by hand; nil while every length is in pixels (a picture read through ImageIO states no calibration).
+    private(set) var scale: PadScale?
+
+    /// What Undo goes back to: the measured line and the scale, one entry per finished step (a drag, Clear, Set Scale).
+    private struct Step: Equatable {
+        var measure: PadMeasure?
+        var scale: PadScale?
+    }
+    private var history: [Step] = []
+    private var recorded = Step()
+
+    var canUndo: Bool { !history.isEmpty }
+
+    /// A step ended (a drag was let go, Clear, a scale was set or taken back): Undo returns to the state before it.
+    func record() {
+        let now = Step(measure: measure, scale: scale)
+        guard now != recorded else { return }
+        history.append(recorded)
+        recorded = now
+    }
+
+    func undo() {
+        guard let last = history.popLast() else { return }
+        measure = last.measure
+        scale = last.scale
+        recorded = last
+    }
+
+    func clearMeasure() {
+        measure = nil
+        record()
+    }
+
+    /// Set Scale: the measured line spans `length` in `unit`. False, changing nothing, without a line or for a length that is not one.
+    @discardableResult
+    func setScale(length: Double, unit: String) -> Bool {
+        guard let measure, let new = PadScale(pixels: measure.lengthInPixels, length: length, unit: unit) else { return false }
+        scale = new
+        record()
+        return true
+    }
+
+    /// Use the File's Calibration: the hand scale goes (a picture read through ImageIO has none of its own, so back to pixels).
+    func useFileCalibration() {
+        scale = nil
+        record()
+    }
 
     /// Opens the picture at `url` (a file picked in Files, read inside its security scope).
     func open(_ url: URL) {
@@ -77,6 +179,9 @@ final class PadImageModel {
         name = url.lastPathComponent
         failure = nil
         measure = nil
+        scale = nil
+        history = []
+        recorded = Step()
         fit()
     }
 
@@ -94,10 +199,28 @@ final class PadImageModel {
         zoom == 1 ? "Fit" : "\(Self.number(Double(zoom), digits: 1))×"
     }
 
-    var readout: String {
-        if let measure { return "Length \(Self.number(measure.lengthInPixels, digits: 1)) px" }
+    /// "Length 100 µm · 604.5 px", or "Length 604.5 px" without a scale; empty with no line.
+    var lengthWords: String {
+        guard let measure else { return "" }
+        let pixels = "\(Self.number(measure.lengthInPixels, digits: 1)) px"
+        guard let scale else { return "Length \(pixels)" }
+        return "Length \(scale.lengthWords(pixels: measure.lengthInPixels)) · \(pixels)"
+    }
+
+    /// "0.164 µm/px, set by hand", or "Not calibrated".
+    var calibrationWords: String {
+        scale.map { "\($0.pixelSizeWords), set by hand" } ?? "Not calibrated"
+    }
+
+    /// "2560 × 1920 px · Not calibrated · Fit": the picture's size, its calibration and the zoom, always shown.
+    var pictureWords: String {
         guard let image else { return "" }
-        return "\(image.width) × \(image.height) px · \(zoomWords)"
+        return "\(image.width) × \(image.height) px · \(calibrationWords) · \(zoomWords)"
+    }
+
+    /// What VoiceOver reads for the picture: the length when there is one, then the picture's line.
+    var readout: String {
+        [lengthWords, pictureWords].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     static func number(_ value: Double, digits: Int) -> String {
