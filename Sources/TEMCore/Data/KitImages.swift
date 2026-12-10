@@ -1,37 +1,15 @@
 //
 //  KitImages.swift
-//  Role: the one place a FormatoKit image becomes macTEM's `CalibratedImage` and a kit axis its `AxisCalibration`: the TIFF and MRC
-//        readings (`TIFFAppImage.StoredImage`, `MRCAppImage.StoredImage`) and the Velox axes (`VeloxImageSelection.Axis`). Each carries the
-//        same fields (width, height, pixels, origin/scale/units per axis, file name, source, notes); nothing is
-//        converted, rounded or guessed here. A Velox image has no kit image type, so `VeloxImageReader` builds its
-//        `CalibratedImage` from the kit's axes through `AxisCalibration(_:)` here.
+//  Role: a Velox axis (`VeloxImageSelection.Axis`) as the app's `AxisCalibration`; nothing is converted, rounded or guessed here.
+//        A Velox image has no kit image type, so `VeloxImageReader` builds its `CalibratedImage` from the kit's axes through
+//        `AxisCalibration(_:)` here. The TIFF and MRC readings are `TEMImages/KitImages.swift`'s, which builds for iPadOS (#1302).
 //
 
 import FormatoCore
 import FormatoEMD
 import ImagoCore
-import FormatoMRC
-import FormatoTIFF
 import TEMBase
 
 extension AxisCalibration {
-    package init(_ axis: TIFFAppImage.Axis) { self.init(scale: axis.scale, unit: axis.units, origin: axis.origin) }
-    package init(_ axis: MRCAppImage.Axis) { self.init(scale: axis.scale, unit: axis.units, origin: axis.origin) }
     package init(_ axis: VeloxImageSelection.Axis) { self.init(scale: axis.scale, unit: axis.units, origin: axis.origin) }
-}
-
-extension CalibratedImage {
-    /// A TIFF reading at the stored bit depth (#566), its pixels as the file keeps them (voltage: a TIFF image carries none).
-    package init(_ image: TIFFAppImage.StoredImage) {
-        self.init(width: image.width, height: image.height, stored: StoredPixels(image.pixels),
-                  x: image.x.map(AxisCalibration.init), y: image.y.map(AxisCalibration.init),
-                  fileName: image.fileName, source: image.source, voltage: nil, notes: image.notes)
-    }
-
-    /// An MRC reading at the stored bit depth (#566).
-    package init(_ image: MRCAppImage.StoredImage) {
-        self.init(width: image.width, height: image.height, stored: StoredPixels(image.pixels),
-                  x: image.x.map(AxisCalibration.init), y: image.y.map(AxisCalibration.init),
-                  fileName: image.fileName, source: image.source, voltage: nil, notes: image.notes)
-    }
 }

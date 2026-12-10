@@ -8,7 +8,7 @@
 #               each skipped test is named with its XCTSkip's reason, and one that tools/unit-skips.allow does not list
 #               fails (tools/lib/unit-skips.sh); a compiler warning in the app's own sources and tests is listed and
 #               fails (tools/lib/app-warnings.sh), as `core` fails one in the package
-#   core        `swift build` of the package from a fresh scratch path: TEMBase, TEMSEM, TEMCore and TEMSession — the layering gate
+#   core        `swift build` of the package from a fresh scratch path: TEMBase, TEMImages, TEMSEM, TEMCore and TEMSession — the layering gate
 #               (a package target cannot reach the app's App/ or UI/), the Swift 6 gate, and zero warnings
 #   scientific  the reference harnesses (the `scientific` array below): every one runs, a red one does not stop the rest,
 #               and the run fails at the end naming each red one (tools/lib/run-harnesses.sh)
@@ -337,7 +337,7 @@ core_build() (
   fi
   notes="$(skipped_caches "$work/core.log")"
   (( notes == 0 )) || echo "core: SwiftPM skipped its repository cache $notes times and cloned afresh; those notes are not warnings"
-  echo "core: TEMBase, TEMSEM, TEMCore + TEMSession built from scratch, 0 warnings"
+  echo "core: TEMBase, TEMImages, TEMSEM, TEMCore + TEMSession built from scratch, 0 warnings"
 )
 
 # The Release configuration, built the way tools/release.sh and tools/release-store.sh archive it, before a tag exists: whole-module
@@ -540,6 +540,13 @@ inventory() {
   fi
   if grep -rnE --include='*.swift' "${imports}TEMSEM([^[:alnum:]_]|$)" "$ROOT/Sources/TEMBase"; then
     echo "  ^ TEMBase imports no TEMSEM (docs/architecture.md)"; rc=1
+  fi
+  # TEMImages is what the iPad target links (#1302): kits and TEMBase only, so it builds where HDF5 does not.
+  if grep -rnE --include='*.swift' "${imports}(TEMCore|TEMSession|TEMSEM)([^[:alnum:]_]|$)" "$ROOT/Sources/TEMImages"; then
+    echo "  ^ TEMImages imports none of TEMSEM, TEMCore and TEMSession (docs/architecture.md)"; rc=1
+  fi
+  if grep -rnE --include='*.swift' "${imports}TEMImages([^[:alnum:]_]|$)" "$ROOT/Sources/TEMBase"; then
+    echo "  ^ TEMBase imports no TEMImages (docs/architecture.md)"; rc=1
   fi
 
   echo "== the UI contract"

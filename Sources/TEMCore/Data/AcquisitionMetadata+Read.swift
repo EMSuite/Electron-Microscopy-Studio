@@ -34,6 +34,7 @@ import FormatoDM
 import FormatoEMD
 import FormatoMRC
 import FormatoTIFF
+import TEMImages
 import TEMSEM
 
 nonisolated extension AcquisitionMetadata {

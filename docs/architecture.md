@@ -18,6 +18,10 @@ Sources/TEMCore                readers, the rooms' compute over the kits, writer
 Sources/TEMSEM                 the SEM program's own ports and their two Metal        package
                                paths (#849) — kits and TEMBase only, never
                                TEMCore or TEMSession
+Sources/TEMImages              the image readers that need no HDF5 (TIFF, MRC, TIA,    package
+                               pictures) and a SEM image's metadata — kits and
+                               TEMBase only; with TEMBase what the iPad target
+                               links (#1302)
 Sources/TEMBase                what TEMCore and TEMSEM share: the app name, the       package
                                calibrated image and its stored pixels, unit
                                display, text lines, checked conversions, a scan
@@ -38,9 +42,9 @@ MacEMUI                        the window shell, controls, the Metal image view 
 
 `Package.swift` takes each kit by version range (`from:`); `Package.resolved` holds the versions built.
 
-Each layer knows nothing above it, and that is a module boundary: `Package.swift` builds `Sources/TEMBase`,
+Each layer knows nothing above it, and that is a module boundary: `Package.swift` builds `Sources/TEMBase`, `Sources/TEMImages`,
 `Sources/TEMSEM`, `Sources/TEMCore` and `Sources/TEMSession` as SwiftPM targets, the app target links TEMCore and TEMSession as
-package products (TEMCore re-exports TEMBase and TEMSEM, `Sources/TEMCore/Exports.swift`, so one `import TEMCore` still reaches
+package products (TEMCore re-exports TEMBase, TEMImages and TEMSEM, `Sources/TEMCore/Exports.swift`, so one `import TEMCore` still reaches
 them), and `swift build` (`tools/run-tests.sh core`) fails the moment one reaches upward; `inventory` also fails an import of
 TEMCore or TEMSession in TEMSEM or TEMBase, or of TEMSEM in TEMBase. Their sources live outside the app's
 synchronized folder, so every file compiles exactly once with no exception list (mac4DSTEM keeps Core/ inside its

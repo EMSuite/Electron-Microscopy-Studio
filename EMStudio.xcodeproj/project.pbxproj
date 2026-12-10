@@ -13,6 +13,7 @@
 		A00000000000000000000029 /* DemoData in Resources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000028 /* DemoData */; };
 		B0000000000000000000000C /* TEMCore in Frameworks */ = {isa = PBXBuildFile; productRef = B0000000000000000000000B /* TEMCore */; };
 		1A0000000000000000000011 /* TEMBase in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000010 /* TEMBase */; };
+		1A0000000000000000000013 /* TEMImages in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000012 /* TEMImages */; };
 		B0000000000000000000000E /* TEMSession in Frameworks */ = {isa = PBXBuildFile; productRef = B0000000000000000000000D /* TEMSession */; };
 		B00000000000000000000112 /* ShellMetal in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000111 /* ShellMetal */; };
 		B00000000000000000000122 /* ShellControls in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000121 /* ShellControls */; };
@@ -193,6 +194,7 @@
 			isa = PBXFrameworksBuildPhase;
 			files = (
 				1A0000000000000000000011 /* TEMBase in Frameworks */,
+				1A0000000000000000000013 /* TEMImages in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -380,6 +382,7 @@
 			name = EMStudioPad;
 			packageProductDependencies = (
 				1A0000000000000000000010 /* TEMBase */,
+				1A0000000000000000000012 /* TEMImages */,
 			);
 			productName = EMStudioPad;
 			productReference = 1A0000000000000000000002 /* EMStudioPad.app */;
@@ -1198,6 +1201,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_PACKAGE_NAME = "$(SRCROOT:file:lower:c99extidentifier)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -1229,6 +1233,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_PACKAGE_NAME = "$(SRCROOT:file:lower:c99extidentifier)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -1260,6 +1265,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_PACKAGE_NAME = "$(SRCROOT:file:lower:c99extidentifier)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -1355,6 +1361,10 @@
 		1A0000000000000000000010 /* TEMBase */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = TEMBase;
+		};
+		1A0000000000000000000012 /* TEMImages */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TEMImages;
 		};
 		B0000000000000000000000B /* TEMCore */ = {
 			isa = XCSwiftPackageProductDependency;
