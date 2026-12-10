@@ -46,12 +46,18 @@ struct PadShell: View {
             .navigationTitle("Microscopy Studio")
             .accessibilityIdentifier("pad.workspaces")
         } detail: {
-            ContentUnavailableView {
-                Label(workspace?.rawValue ?? "Microscopy Studio", systemImage: workspace?.systemImage ?? "sparkles")
-            } description: {
-                Text("This workspace is not on iPad yet.")
+            NavigationStack {
+                if workspace == .image {
+                    PadImageRoom()
+                } else {
+                    ContentUnavailableView {
+                        Label(workspace?.rawValue ?? "Microscopy Studio", systemImage: workspace?.systemImage ?? "sparkles")
+                    } description: {
+                        Text("This workspace is not on iPad yet.")
+                    }
+                    .accessibilityIdentifier("pad.detail")
+                }
             }
-            .accessibilityIdentifier("pad.detail")
         }
     }
 }
