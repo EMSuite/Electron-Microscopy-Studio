@@ -92,18 +92,37 @@ extension MacTEMAgentDoor {
         },
         said(AgentTool(name: "set_image_room", title: "Image room settings",
                        summary: "The Measure section's tool (pan, distance, angle, profile: what a drag on the picture draws for the "
-                           + "person; an agent adds marks with set_marks), and a stack's Stack section: frame (from 1), step (next or "
-                           + "previous, as the arrows), hold_contrast (Same contrast for every frame). Only those given.",
+                           + "person; an agent adds marks with set_marks), a stack's Stack section: frame (from 1), step (next or "
+                           + "previous, as the arrows), hold_contrast (Same contrast for every frame), and the Calibration section's Set "
+                           + "Scale (scale_pixels, scale_length and scale_unit together: a line of that many pixels spans that length; "
+                           + "get_image_room's calibration_source then reads Set by hand) and use_file_calibration. Only those given.",
                        input: .window,
                        parameters: [
                            AgentParameter("tool", .choice(ImageRoomTools.Tool.allCases.map(\.rawValue)), summary: "The measuring tool."),
                            AgentParameter("frame", .integer(1...1_000_000), summary: "The stack's frame to show, from 1."),
                            AgentParameter("step", .choice(["next", "previous"]), summary: "One frame on or back."),
                            AgentParameter("hold_contrast", .boolean, summary: "Pin the contrast window at this frame's range."),
+                           AgentParameter("scale_pixels", .number(1e-6...1e9),
+                                          summary: "Set Scale: the length in image pixels of a line over a known length (with scale_length and scale_unit)."),
+                           AgentParameter("scale_length", .number(1e-12...1e12), summary: "Set Scale: the length that line is known to span."),
+                           AgentParameter("scale_unit", .choice(HandScale.units), summary: "Set Scale: the unit of scale_length."),
+                           AgentParameter("use_file_calibration", .boolean, summary: "true takes a scale set by hand back (Use the File's Calibration)."),
                        ], acts: true) { call in
             guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
             guard let item = appState.openItems.selected, item.session.image != nil else { return noImage }
             let a = call.arguments
+            // Set Scale, through `OpenItem.setScale`, the call Apply makes; all three or none.
+            if a["scale_pixels"] != nil || a["scale_length"] != nil || a["scale_unit"] != nil {
+                guard let pixels = a["scale_pixels"].flatMap(Double.init), let length = a["scale_length"].flatMap(Double.init),
+                      let unit = a["scale_unit"], let scale = HandScale(pixels: pixels, length: length, unit: unit) else {
+                    return .refusal(status: 400, message: "Set Scale takes scale_pixels, scale_length (both above zero) and scale_unit "
+                                    + "(\(HandScale.units.joined(separator: ", "))) together.")
+                }
+                if let refusal = item.setScale(scale) {
+                    return .refusal(status: 409, message: "The scale was not set: \(refusal.reason).")
+                }
+            }
+            if a["use_file_calibration"] == "true" { item.useFileCalibration() }
             if a["frame"] != nil || a["step"] != nil || a["hold_contrast"] != nil {
                 guard let stack = item.stack else { return .refusal(status: 409, message: "This file is one image, not a stack.") }
                 if let frame = a["frame"].flatMap(Int.init) {
@@ -187,6 +206,12 @@ extension MacTEMAgentDoor {
             "file_name": item.url.lastPathComponent,
             "width": image.width, "height": image.height,
             "x_calibration": calibration(image.x), "y_calibration": calibration(image.y),
+            "calibration_source": ImageInfoFormat.calibrationSource(image, hand: item.session.handScale,
+                                                                    semSource: item.session.sem?.pixelSizeSource),
+            "hand_scale": AgentJSON.orNull(item.session.handScale.map { scale in
+                ["pixels": AgentJSON.number(scale.pixels), "length": AgentJSON.number(scale.length), "unit": scale.unit,
+                 "per_pixel": AgentJSON.number(scale.perPixel), "sentence": scale.sentence] as [String: Any]
+            }),
             "tool": appState.imageRoomTools.tool.rawValue,
             "marks": marks(item.measurements, image: image),
             "selected_mark": AgentJSON.orNull(item.measurements.marks.firstIndex { $0.id == item.measurements.selection }.map { $0 + 1 }),

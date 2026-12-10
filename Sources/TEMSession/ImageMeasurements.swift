@@ -198,6 +198,9 @@ package final class ImageMeasurements {
         return nil
     }
 
+    /// The pixel size set by hand for this file (#1317), recorded as the lineage's `set_scale` node; nil with the file's calibration.
+    package private(set) var handScale: HandScale?
+    @ObservationIgnored private var scaleNode: String?
     @ObservationIgnored private var nodeIDs: [ImageMark.ID: String] = [:]
     /// The identity of the image the marks were drawn on: set by `noteOpened` while nothing is drawn, a restore or a save.
     @ObservationIgnored private var drawnOn: SessionSourceIdentity?
@@ -320,6 +323,49 @@ package final class ImageMeasurements {
         selection = nil
     }
 
+    // MARK: The scale set by hand
+
+    /// Records `scale` as this file's pixel size: its node replaces an earlier one. The refusal of a lineage that can take no node
+    /// is returned and nothing changes, except on a read-only lineage, where the scale holds and is not recorded (as a mark there).
+    /// The caller then measures the image with it (`OpenItem.setScale`) and calls `restate`.
+    @discardableResult
+    package func setScale(_ scale: HandScale, object: String) -> SessionLineage.Refusal? {
+        if !lineage.isReadOnly {
+            var candidate = lineage
+            let at = SessionLineage.milliseconds(now())
+            if let scaleNode { candidate.remove(id: scaleNode, at: at) }
+            do throws(SessionLineage.Refusal) {
+                let id = try candidate.add(kind: HandScale.nodeKind, parameters: scale.parameters(object: openedObject ?? object),
+                                           results: scale.results, recorded: at)
+                if let refusal = budgetRefusal(of: candidate) { return refusal }
+                lineage = candidate
+                scaleNode = id
+                revision += 1
+            } catch {
+                return error
+            }
+        }
+        handScale = scale
+        return nil
+    }
+
+    /// Back to the file's calibration: the scale's node is removed. The caller then calls `restate`.
+    package func clearScale() {
+        guard handScale != nil else { return }
+        if let scaleNode {
+            lineage.remove(id: scaleNode, at: SessionLineage.milliseconds(now()))
+            revision += 1
+        }
+        scaleNode = nil
+        handScale = nil
+    }
+
+    /// Every mark's node and profile again, against `image` with its new axes: the record then states each length in the unit the
+    /// room shows it in.
+    package func restate(on image: CalibratedImage) {
+        for mark in marks { _ = changed(mark, on: image) }
+    }
+
     /// Every profile again, against `image` (the file was read again). The nodes are not touched.
     package func refresh(on image: CalibratedImage) {
         for mark in marks where mark.kind == .profile { profiles[mark.id] = Self.profile(of: mark, on: image) }
@@ -401,6 +447,9 @@ package final class ImageMeasurements {
         }
         if restored.calibrationDiffers { newNotes.append(.calibrationDiffers) }
 
+        let scale = HandScale.latest(in: restored.lineage, object: identity.object)
+        handScale = scale?.scale
+        scaleNode = scale?.id
         lineage = restored.lineage
         marks = newMarks
         nodeIDs = newIDs

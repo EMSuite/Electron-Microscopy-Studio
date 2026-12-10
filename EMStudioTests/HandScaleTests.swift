@@ -1,0 +1,178 @@
+//
+//  HandScaleTests.swift
+//  Set Scale (#1317): a line of known length gives an image its pixel size. The arithmetic, the record's node and its way back, the
+//  session's image measured with the scale while the file's own axes are kept, the marks restated in the new unit, and a restored
+//  sidecar that brings the scale back. Red before: an uncalibrated image had no way to a calibration; every distance stayed in pixels.
+//
+
+import Foundation
+import FormatoCore
+import ImagoCore
+import TEMCore
+import TEMSession
+import XCTest
+@testable import EMStudio
+
+nonisolated final class HandScaleTests: XCTestCase {
+
+    private static let point = Locale(identifier: "en_US_POSIX")
+
+    /// 64 × 48 pixels with no calibration, as a TIFF without one opens.
+    private static func image(x: AxisCalibration? = nil, y: AxisCalibration? = nil) -> CalibratedImage {
+        CalibratedImage(width: 64, height: 48, pixels: (0..<(64 * 48)).map { Float($0 % 7) }, x: x, y: y,
+                        fileName: "ni.tif", source: "TIFF", voltage: nil)
+    }
+
+    private static func line(_ pixels: Double) -> ImageMark {
+        ImageMark(kind: .distance, points: [ImagePoint(x: 2, y: 10), ImagePoint(x: 2 + pixels, y: 10)])
+    }
+
+    /// Mutation: pixels over length, or a unit outside the four - red.
+    func testALineOfKnownLengthGivesThePixelSize() throws {
+        let scale = try XCTUnwrap(HandScale(pixels: 741, length: 100, unit: "µm"))
+        XCTAssertEqual(scale.perPixel, 100.0 / 741, accuracy: 1e-15)
+        XCTAssertEqual(scale.axis.unit, "µm")
+        XCTAssertEqual(scale.axis.scale, 100.0 / 741, accuracy: 1e-15)
+        XCTAssertTrue(scale.axis.isCalibrated)
+        XCTAssertEqual(scale.sentence, "Pixel size set by hand from a line of 741 px = 100 µm")
+        XCTAssertEqual(HandScale.pixels(from: ImagePoint(x: 1, y: 1), to: ImagePoint(x: 4, y: 5)), 5, accuracy: 1e-12)
+        XCTAssertNil(HandScale(pixels: 0, length: 100, unit: "nm"), "a line of no length")
+        XCTAssertNil(HandScale(pixels: 10, length: 0, unit: "nm"))
+        XCTAssertNil(HandScale(pixels: 10, length: -1, unit: "nm"))
+        XCTAssertNil(HandScale(pixels: .nan, length: 1, unit: "nm"))
+        XCTAssertNil(HandScale(pixels: 10, length: 1, unit: "furlong"))
+    }
+
+    /// The node holds the two numbers and the unit, and reads back the same scale; the last live node of the object is the scale.
+    func testTheNodeReadsBackTheScale() throws {
+        let first = try XCTUnwrap(HandScale(pixels: 50, length: 10, unit: "nm"))
+        let second = try XCTUnwrap(HandScale(pixels: 741.25, length: 100, unit: "µm"))
+        var lineage = SessionLineage()
+        try lineage.add(kind: HandScale.nodeKind, parameters: first.parameters(object: "other"), results: first.results, recorded: 1)
+        let id = try lineage.add(kind: HandScale.nodeKind, parameters: second.parameters(object: "TIFF"), results: second.results, recorded: 2)
+        try lineage.add(kind: "distance", parameters: ["object": "TIFF"], recorded: 3)
+        let found = try XCTUnwrap(HandScale.latest(in: lineage, object: "TIFF"))
+        XCTAssertEqual(found.id, id)
+        XCTAssertEqual(found.scale, second)
+        XCTAssertEqual(HandScale.latest(in: lineage, object: "other")?.scale, first)
+        XCTAssertNil(HandScale.latest(in: lineage, object: "none"))
+        let decoded = try SessionLineage.decode(try lineage.jsonString())
+        XCTAssertEqual(HandScale.latest(in: decoded, object: "TIFF")?.scale, second, "the scale survives the sidecar's JSON")
+    }
+
+    /// The session's image takes the scale on both axes and says so in its notes; the file's own axes stay beside it, and Use the
+    /// File's Calibration puts them back. Mutation: the file's axes overwritten, or the note left behind - red.
+    @MainActor func testTheSessionMeasuresWithTheScaleAndKeepsTheFilesAxes() throws {
+        let fileX = AxisCalibration(scale: 2, unit: "nm", origin: 3)
+        let session = ImageSession()
+        let token = session.beginOpen()
+        XCTAssertTrue(session.finishOpen(token, image: Self.image(x: fileX, y: fileX), url: URL(fileURLWithPath: "/tmp/ni.tif"),
+                                         metadata: AcquisitionMetadata(), sem: nil))
+        let before = session.generation
+        let scale = try XCTUnwrap(HandScale(pixels: 20, length: 5, unit: "µm"))
+        session.setHandScale(scale)
+        let scaled = try XCTUnwrap(session.image)
+        XCTAssertEqual(scaled.x, scale.axis)
+        XCTAssertEqual(scaled.y, scale.axis)
+        XCTAssertEqual(scaled.notes, [scale.sentence])
+        XCTAssertEqual(session.fileX, fileX)
+        XCTAssertEqual(session.fileY, fileX)
+        XCTAssertEqual(session.handScale, scale)
+        XCTAssertNotEqual(session.generation, before, "every length drawn from the image changed")
+        session.setHandScale(nil)
+        XCTAssertEqual(session.image, Self.image(x: fileX, y: fileX))
+        XCTAssertNil(session.handScale)
+    }
+
+    /// A distance drawn in pixels is restated in the new unit, on screen and in its record; the lineage holds one scale node however
+    /// often the scale is set, and none after Use the File's Calibration. Mutation: `restate` dropped (the node keeps no length), or a
+    /// second node left behind - red.
+    @MainActor func testMarksAreRestatedAndTheRecordHoldsOneScale() throws {
+        let image = Self.image()
+        let measurements = ImageMeasurements()
+        XCTAssertNil(measurements.add(Self.line(40), on: image))
+        let mark = try XCTUnwrap(measurements.marks.first)
+        XCTAssertEqual(MarkFormat.value(mark, x: image.x, y: image.y, locale: Self.point), "40 px")
+
+        let scale = try XCTUnwrap(HandScale(pixels: 40, length: 100, unit: "µm"))
+        XCTAssertNil(measurements.setScale(scale, object: image.source))
+        let scaled = image.withHandScale(scale)
+        measurements.restate(on: scaled)
+        XCTAssertEqual(measurements.handScale, scale)
+        XCTAssertTrue(measurements.isDirty)
+        XCTAssertTrue(MarkFormat.value(mark, x: scaled.x, y: scaled.y, locale: Self.point).hasPrefix("100 µm"), "the mark reads in µm")
+        let node = try XCTUnwrap(measurements.nodeID(of: mark.id).flatMap(measurements.lineage.node(id:)))
+        XCTAssertEqual(node.results["unit"], "µm")
+        XCTAssertEqual(node.results["length"].flatMap(SessionLineage.coordinate(from:)) ?? 0, 100, accuracy: 1e-9)
+
+        let again = try XCTUnwrap(HandScale(pixels: 40, length: 50, unit: "nm"))
+        XCTAssertNil(measurements.setScale(again, object: image.source))
+        XCTAssertEqual(measurements.lineage.liveNodes.filter { $0.kind == HandScale.nodeKind }.count, 1)
+        XCTAssertEqual(HandScale.latest(in: measurements.lineage, object: image.source)?.scale, again)
+
+        measurements.clearScale()
+        measurements.restate(on: image)
+        XCTAssertNil(measurements.handScale)
+        XCTAssertTrue(measurements.lineage.nodes.filter { $0.kind == HandScale.nodeKind }.isEmpty)
+        XCTAssertNil(measurements.nodeID(of: mark.id).flatMap(measurements.lineage.node(id:))?.results["unit"], "back in pixels")
+    }
+
+    /// Reopening the file restores the scale: the sidecar's lineage carries the node, the restore compares the marks with the hand
+    /// scale (no calibration note against a file that states none), and the owner that adopts it holds the scale.
+    @MainActor func testARestoredSidecarBringsTheScaleBack() throws {
+        let image = Self.image()
+        let saved = ImageMeasurements()
+        let scale = try XCTUnwrap(HandScale(pixels: 40, length: 100, unit: "µm"))
+        XCTAssertNil(saved.add(Self.line(40), on: image))
+        XCTAssertNil(saved.setScale(scale, object: image.source))
+        saved.restate(on: image.withHandScale(scale))
+
+        let identity = SessionSourceIdentity.of(image, fileByteSize: 1234)
+        let contents = SessionSidecarFile.Contents(schema: 1, minReader: 1, source: try identity.jsonString(),
+                                                   lineage: try saved.lineage.jsonString())
+        let restored = try SessionRestore.restore(contents, opened: identity, x: image.x, y: image.y)
+        XCTAssertFalse(restored.calibrationDiffers, "the marks were measured with the scale the restore brings back")
+        XCTAssertEqual(restored.marks.count, 1)
+
+        let opened = ImageMeasurements()
+        try opened.restore(restored, opened: identity, on: image)
+        XCTAssertEqual(opened.handScale, scale)
+        XCTAssertFalse(opened.isDirty)
+        opened.clearScale()
+        XCTAssertNil(HandScale.latest(in: opened.lineage, object: image.source), "Use the File's Calibration removes it from the record")
+        XCTAssertTrue(opened.isDirty)
+    }
+
+    /// The panel's line is the selected distance, else the last one drawn; its preview is the pixel size Apply would set.
+    @MainActor func testThePanelsLineAndPreview() throws {
+        let image = Self.image()
+        let measurements = ImageMeasurements()
+        XCTAssertNil(SetScaleFormat.linePixels(measurements))
+        XCTAssertNil(measurements.add(Self.line(40), on: image))
+        XCTAssertNil(measurements.add(Self.line(20), on: image))
+        XCTAssertEqual(try XCTUnwrap(SetScaleFormat.linePixels(measurements)), 20, accuracy: 1e-12, "the last drawn is selected")
+        measurements.selection = measurements.marks.first?.id
+        XCTAssertEqual(try XCTUnwrap(SetScaleFormat.linePixels(measurements)), 40, accuracy: 1e-12)
+
+        var entry = ImageRoomTools.ScaleEntry(length: nil, unit: "µm")
+        XCTAssertNil(SetScaleFormat.scale(pixels: 40, entry: entry))
+        XCTAssertEqual(SetScaleFormat.preview(nil), "Needs a line and a length")
+        entry.length = 100
+        let scale = try XCTUnwrap(SetScaleFormat.scale(pixels: 40, entry: entry))
+        XCTAssertEqual(SetScaleFormat.preview(scale, locale: Self.point), "2.5 µm/px")
+        XCTAssertEqual(ImageInfoFormat.calibrationSource(image.withHandScale(scale), hand: scale, semSource: nil), "Set by hand")
+        XCTAssertEqual(ImageInfoFormat.calibrationSource(image, hand: nil, semSource: nil), "None in the file")
+    }
+
+    /// Set Scale… turns the Distance tool on and starts in the image's unit when it is one of the four.
+    @MainActor func testOpeningSetScaleTurnsTheDistanceToolOn() {
+        let tools = ImageRoomTools()
+        tools.beginSettingScale(imageUnit: nil)
+        XCTAssertEqual(tools.tool, .distance)
+        XCTAssertEqual(tools.scaleEntry, ImageRoomTools.ScaleEntry(length: nil, unit: "nm"))
+        tools.beginSettingScale(imageUnit: "um")
+        XCTAssertEqual(tools.scaleEntry?.unit, "µm")
+        tools.beginSettingScale(imageUnit: "1/nm")
+        XCTAssertEqual(tools.scaleEntry?.unit, "nm")
+    }
+}
