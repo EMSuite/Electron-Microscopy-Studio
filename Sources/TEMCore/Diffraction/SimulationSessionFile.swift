@@ -4,7 +4,9 @@
 //        document simulates as its frozen copy (#780: the library id, the name and DiffractoKit's `CrystalStructure.Snapshot`, never a
 //        reference into the library, so a later edit there does not change a saved simulation) and the settings the pattern is drawn
 //        at: the voltage, the camera length, k_max, the zone axis and turn (or the orientation set by hand), and the Simulation
-//        section's switches and excitation error. No pixels and no results: the pattern and its spot list are simulated again on
+//        section's switches and excitation error. Since schema 2 (#1233) also the specimen and the three simulations' settings
+//        (`Models`): the thickness, Dynamical, the HRTEM optics, defocus and frozen phonons, the Convergent beam with the CBED
+//        settings, and the STEM probe and detector. An atom model and the Place Beside link are not kept yet. No pixels and no results: the pattern and its spot list are simulated again on
 //        open, from the same numbers, so they come back the same.
 //
 //  THE FILE: `<name>.emsim`, UTF-8 JSON with sorted keys. `kind` is "simulation"; `schema` is the version that wrote it and
@@ -23,7 +25,7 @@ package nonisolated struct SimulationSessionFile: Codable, Equatable, Sendable {
     /// The extension of a session file; an Open routes it to a Simulation document, never to a room's reader.
     package static let fileExtension = "emsim"
     /// The schema this build writes, and the newest minimum reader it can honour. The one place the number moves.
-    package static let currentSchema = 1
+    package static let currentSchema = 2
     package static let kindName = "simulation"
     /// A session file is a few kilobytes; a file over this is not one, and is not read whole.
     package static let maxBytes = 8 << 20
@@ -39,9 +41,48 @@ package nonisolated struct SimulationSessionFile: Codable, Equatable, Sendable {
         }
     }
 
+    /// The specimen and the HRTEM, CBED and STEM settings of the document (#1233, schema 2); nil in a schema 1 file, which reopens
+    /// with each at its default, as it always did. A file that holds them asks for a reader of schema 2: an older one would open
+    /// the document at the defaults without a word.
+    package struct Models: Codable, Equatable, Sendable {
+        package var thicknessNM: Double
+        package var isDynamical: Bool
+        package var optics: HRTEMOptics
+        /// The typed defocus, nm; nil is Scherzer defocus.
+        package var defocusNM: Double?
+        /// Frozen phonons; nil is the static lattice.
+        package var thermal: HRTEMThermal?
+        package var marksColumns: Bool
+        package var isConvergent: Bool
+        package var cbed: CBEDSettings
+        package var stem: STEMSettings
+        /// The STEM detector's preset, `STEMDetector`'s raw value; nil is the custom band.
+        package var stemDetector: String?
+        package var stemBand: STEMBand
+
+        package init(thicknessNM: Double, isDynamical: Bool, optics: HRTEMOptics, defocusNM: Double?, thermal: HRTEMThermal?,
+                     marksColumns: Bool, isConvergent: Bool, cbed: CBEDSettings, stem: STEMSettings, stemDetector: STEMDetector?,
+                     stemBand: STEMBand) {
+            self.thicknessNM = thicknessNM; self.isDynamical = isDynamical; self.optics = optics; self.defocusNM = defocusNM
+            self.thermal = thermal; self.marksColumns = marksColumns; self.isConvergent = isConvergent; self.cbed = cbed
+            self.stem = stem; self.stemDetector = stemDetector?.rawValue; self.stemBand = stemBand
+        }
+
+        /// Every number is finite (JSON holds no other, but a file can be edited by hand); the ranges are the models' own setters'.
+        var isUsable: Bool {
+            let numbers = [thicknessNM, optics.volts, optics.csMM, optics.focalSpreadNM, optics.angularSpreadMrad, optics.fieldOfViewNM,
+                           cbed.largestThicknessNM, cbed.thicknessStepNM, cbed.angularStepMrad, cbed.edgeMrad, stem.semiangleMrad,
+                           stem.collectMrad, stemBand.inner, stemBand.outer]
+                + [defocusNM, optics.apertureMrad, cbed.semiangleMrad, stem.defocusNM, stem.scanStepAngstrom].compactMap { $0 }
+                + (thermal.map { Array($0.sigmas.values) } ?? [])
+            return numbers.allSatisfy(\.isFinite) && thicknessNM > 0
+        }
+    }
+
     package var kind = SimulationSessionFile.kindName
     package var schema = SimulationSessionFile.currentSchema
-    package var minReaderSchema = SimulationSessionFile.currentSchema
+    /// 1 while the file holds only what schema 1 did; `withModels` raises it to 2.
+    package var minReaderSchema = 1
     package var writer = AppName.writer
     /// Nil while the document showed no phase (its empty state).
     package var phase: SavedPhase?
@@ -62,6 +103,16 @@ package nonisolated struct SimulationSessionFile: Codable, Equatable, Sendable {
     package var doubleDiffraction: Bool
     /// σ of the excitation envelope, Å⁻¹.
     package var excitationError: Double
+    /// Schema 2: the specimen and the simulations' settings; nil in an older file.
+    package var models: Models?
+
+    /// This session with the document's models, which only a reader of schema 2 can honour.
+    package func withModels(_ models: Models) -> SimulationSessionFile {
+        var file = self
+        file.models = models
+        file.minReaderSchema = 2
+        return file
+    }
 
     package init(phase: SavedPhase?, beamKV: Double?, cameraLengthMM: Double, kMax: Double, zoneAxis: SIMD3<Int>, turnDegrees: Double,
                  orientation: CrystalOrientation?, showsLabels: Bool, labelMode: HKLLabelMode? = nil, doubleDiffraction: Bool,
@@ -146,6 +197,9 @@ package nonisolated struct SimulationSessionFile: Codable, Equatable, Sendable {
         let numbers = [file.cameraLengthMM, file.kMax, file.turnDegrees, file.excitationError] + (file.beamKV.map { [$0] } ?? [])
         guard numbers.allSatisfy(\.isFinite), file.cameraLengthMM > 0, file.kMax > 0, file.excitationError > 0, (file.beamKV ?? 1) > 0 else {
             throw .unreadable(name: name, "a setting is not a usable number")
+        }
+        if let models = file.models, !models.isUsable {
+            throw .unreadable(name: name, "a simulation setting is not a usable number")
         }
         if let phase = file.phase, phase.structure.structure().fingerprint != phase.structure.fingerprint {
             throw .unreadable(name: name, "its phase \(phase.name) does not rebuild to the same structure in this version")

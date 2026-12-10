@@ -24,7 +24,7 @@ import SimulatoProbe
 import TEMBase
 
 /// An annular band of the detector, mrad.
-package nonisolated struct STEMBand: Sendable, Equatable, Hashable {
+package nonisolated struct STEMBand: Sendable, Equatable, Hashable, Codable {
     package var inner: Double
     package var outer: Double
     package init(inner: Double, outer: Double) { self.inner = inner; self.outer = outer }
@@ -61,7 +61,7 @@ package nonisolated enum STEMDetector: String, CaseIterable, Sendable, Equatable
 }
 
 /// What a STEM run is asked for. The defaults are the design's.
-package nonisolated struct STEMSettings: Sendable, Equatable, Hashable {
+package nonisolated struct STEMSettings: Sendable, Equatable, Hashable, Codable {
     /// The probe's convergence semiangle, mrad (the Uncorrected preset's 10; Cs Corrected 20).
     package var semiangleMrad = 10.0
     /// The probe's defocus, nm, abTEM's sign; nil is Scherzer defocus for the optics' Cs.

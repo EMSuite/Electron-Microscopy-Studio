@@ -10,6 +10,38 @@ import DiffractoCore
 import TEMCore
 
 extension SimulationSessionFile {
+    /// The session of a Simulation document now: its Diffraction owner's (`init(analysis:)`) and, since schema 2 (#1233), its
+    /// specimen and its HRTEM, CBED and STEM settings.
+    @MainActor package init(item: OpenItem) {
+        let model = item.multislice, cbed = item.cbed, stem = item.stem
+        self = SimulationSessionFile(analysis: item.diffraction).withModels(Models(
+            thicknessNM: model.thicknessNM, isDynamical: model.isDynamical, optics: model.optics, defocusNM: model.defocusNM,
+            thermal: model.thermal, marksColumns: model.marksColumns, isConvergent: cbed.isConvergent, cbed: cbed.settings,
+            stem: stem.settings, stemDetector: stem.detector, stemBand: stem.customBand))
+    }
+
+    /// Sets `item` to this session: the Diffraction owner first (`apply(to:)`), then the models through their own setters, which
+    /// keep only values in their ranges (one out of range leaves that model's default). A schema 1 file sets the owner alone.
+    @MainActor package func apply(toDocument item: OpenItem) {
+        apply(to: item.diffraction)
+        guard let models else { return }
+        let model = item.multislice
+        model.setThickness(nm: models.thicknessNM)
+        model.changeOptics { $0 = models.optics }
+        if let defocus = models.defocusNM { model.setDefocus(nm: defocus) } else { model.useScherzerDefocus() }
+        model.setThermal(models.thermal)
+        model.setMarksColumns(models.marksColumns)
+        model.setDynamical(models.isDynamical)
+        item.cbed.changeSettings { $0 = models.cbed }
+        item.cbed.setConvergent(models.isConvergent)
+        item.stem.changeSettings { $0 = models.stem }
+        if let preset = models.stemDetector.flatMap(STEMDetector.init(rawValue:)) {
+            item.stem.setDetector(preset)
+        } else {
+            item.stem.setBand(models.stemBand)
+        }
+    }
+
     /// The session of a Simulation document's owner now: its shown library phase as the frozen copy (none while it uses a
     /// calibration standard or a loose CIF), and its settings.
     @MainActor package init(analysis: DiffractionAnalysis) {
