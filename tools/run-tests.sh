@@ -162,9 +162,16 @@ unit_tests() (
   # keeps its store there: the build is still a cold one in a scratch DerivedData, and each compile whose inputs are unchanged
   # is answered from the store by content. Xcode keeps the store at <DerivedData>/CompilationCache.noindex, so that name links to it.
   local -a ccache=()
+  local derived="${MACTEM_DERIVED_DATA:-$work/DerivedData}"
   if [[ -n "${MACTEM_COMPILATION_CACHE:-}" && -z "${MACTEM_DERIVED_DATA:-}" ]]; then
-    mkdir -p "$MACTEM_COMPILATION_CACHE" "$work/DerivedData"
-    ln -s "$MACTEM_COMPILATION_CACHE" "$work/DerivedData/CompilationCache.noindex"
+    # The scratch DerivedData sits at one fixed path beside the store, emptied before each build: under mktemp's random name
+    # no compile matched the store (run 48536684564, second attempt: 1647 s against 1485 s cold, the store grew from 1.2 to 1.9 GB),
+    # because the build's paths are part of what a compile is looked up by.
+    derived="${MACTEM_COMPILATION_CACHE:h}/macem-unit-derived-data"
+    rm -rf "$derived"
+    mkdir -p "$MACTEM_COMPILATION_CACHE" "$derived"
+    ln -s "$MACTEM_COMPILATION_CACHE" "$derived/CompilationCache.noindex"
+    trap 'rm -rf "$work" "$derived"' EXIT   # the store is a link in it: rm removes the link, never the store
     ccache=(COMPILATION_CACHE_ENABLE_CACHING=YES)
     echo "unit: compilation cache at $MACTEM_COMPILATION_CACHE ($(du -sh "$MACTEM_COMPILATION_CACHE" | cut -f1) before the build)"
   fi
@@ -172,7 +179,7 @@ unit_tests() (
   LLVM_PROFILE_FILE="$work/default-%p.profraw" \
     xcodebuild test -project "$ROOT/EMStudio.xcodeproj" -scheme EMStudio \
       -configuration Debug -destination 'platform=macOS' \
-      -derivedDataPath "${MACTEM_DERIVED_DATA:-$work/DerivedData}" -resultBundlePath "$work/unit.xcresult" \
+      -derivedDataPath "$derived" -resultBundlePath "$work/unit.xcresult" \
       "${only[@]}" "${par[@]}" -testLanguage en -testRegion US \
       -IDEBuildingContinueBuildingAfterErrors=YES \
       SWIFT_OPTIMIZATION_LEVEL=-O "${ccache[@]}" \
