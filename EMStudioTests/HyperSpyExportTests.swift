@@ -185,7 +185,7 @@ nonisolated final class HyperSpyExportTests: XCTestCase {
     /// says what the file holds (#1276). Red before: no Alignment step, and nothing said the cube was unaligned.
     @MainActor func testAnAlignedRoomsRecordNamesTheAlignment() async throws {
         let state = AppState(launch: LaunchOptions(arguments: []))
-        await state.eels.bind(try EELSRegionSpectraTests.planted()).value
+        await state.eels.bind(try EELSAlignmentInRoomTests.planted()).value
         state.navigation.workspaceArea = .eels
         await state.eels.settled()
         await state.eels.align()?.value
