@@ -41,13 +41,14 @@ let package = Package(
                 .enableUpcomingFeature("MemberImportVisibility"),
             ]
         ),
-        // The image readers that need no HDF5, and a SEM image's metadata (#1302): TIFF, MRC, TIA and pictures as a `CalibratedImage`.
+        // The image readers that need no HDF5, and a SEM image's metadata (#1302): DM3/DM4, TIFF, MRC, TIA and pictures as a `CalibratedImage`.
         // Kits and TEMBase only; with TEMBase the part of the package that builds for iPadOS, which the iPad target links.
         .target(
             name: "TEMImages",
             dependencies: [
                 "TEMBase",
                 .product(name: "FormatoCore", package: "FormatoKit"),
+                .product(name: "FormatoDM", package: "FormatoKit"),
                 .product(name: "FormatoMRC", package: "FormatoKit"),
                 .product(name: "FormatoTIA", package: "FormatoKit"),
                 .product(name: "FormatoTIFF", package: "FormatoKit"),
