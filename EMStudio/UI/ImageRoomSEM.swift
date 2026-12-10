@@ -65,13 +65,14 @@ nonisolated enum SEMRows {
         return (UnitDisplay.number(metres * unit.perMetre, digits: significantDigits, locale: locale), unit.label)
     }
 
-    /// "2.614514 µm/px", or "25 × 30 nm/px" when the two differ.
+    /// "2.61 µm/px", or "25 × 30 nm/px" when the two differ (three figures, `UnitDisplay.pixelSize`).
     static func pixelSize(_ m: SEMImageMetadata, locale: Locale) -> String? {
         guard let x = m.pixelSizeX else { return nil }
-        let ax = length(x, locale: locale)
+        let ax = UnitDisplay.pixelSize(x, unit: "m", locale: locale)
         guard let y = m.pixelSizeY, y != x else { return "\(ax.number) \(ax.unit)/px" }
-        let ay = length(y, locale: locale)
-        return "\(ax.number) \u{00D7} \(ay.number) \(ay.unit)/px"
+        let ay = UnitDisplay.pixelSize(y, unit: "m", locale: locale)
+        return ax.unit == ay.unit ? "\(ax.number) \u{00D7} \(ay.number) \(ay.unit)/px"
+            : "\(ax.number) \(ax.unit) \u{00D7} \(ay.number) \(ay.unit) per px"
     }
 
     /// "2.677 × 1.8094 mm": the scan's width and height (the databar excluded) from the pixel size.

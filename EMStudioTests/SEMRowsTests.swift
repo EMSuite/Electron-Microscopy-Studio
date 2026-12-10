@@ -58,7 +58,7 @@ nonisolated final class SEMRowsTests: XCTestCase {
         XCTAssertEqual(r["workingDistance"]?.value, "14.808 mm")
         XCTAssertEqual(r["magnification"]?.value, "105×")
         XCTAssertEqual(r["dwell"]?.value, "0.05 µs")
-        XCTAssertEqual(r["pixelSize"]?.value, "2.614514 µm/px")
+        XCTAssertEqual(r["pixelSize"]?.value, "2.61 µm/px")
         XCTAssertEqual(r["scanSize"]?.value, "2.677262 × 2.007947 mm")
         XCTAssertEqual(r["stageTilt"]?.value, "0°")
         XCTAssertEqual(r["stageRotation"]?.value, "10.2°")
@@ -106,6 +106,6 @@ nonisolated final class SEMRowsTests: XCTestCase {
     func testTheGermanLocaleWritesTheComma() {
         let r = byID(zeiss(), Locale(identifier: "de_DE"))
         XCTAssertEqual(r["workingDistance"]?.value, "14,808 mm")
-        XCTAssertEqual(r["pixelSize"]?.value, "2,614514 µm/px")
+        XCTAssertEqual(r["pixelSize"]?.value, "2,61 µm/px")
     }
 }

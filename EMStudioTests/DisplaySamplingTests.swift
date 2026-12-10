@@ -23,6 +23,10 @@ nonisolated final class DisplaySamplingTests: XCTestCase {
                         x: x, y: x, fileName: "Camera Ceta.tif", source: "TIFF", voltage: nil)
     }
     private static func n(_ value: Double) -> String { UnitDisplay.number(value) }
+    private static func px(_ scale: Double, _ unit: String) -> String {
+        let size = UnitDisplay.pixelSize(scale, unit: unit)
+        return "\(size.number) \(size.unit)/px"
+    }
 
     func testAMetrePixelReadsInNanometresAndKeepsItsLength() throws {
         let shown = try XCTUnwrap(DisplaySampling.perPixel(Self.ceta))
@@ -34,14 +38,14 @@ nonisolated final class DisplaySamplingTests: XCTestCase {
     }
 
     @MainActor func testTheInfoAndSettingsRowsOfAMetreAxisReadInNanometres() {
-        XCTAssertEqual(ImageInfoFormat.sampling(Self.ceta), "\(Self.n(0.0446179)) nm/px")
-        XCTAssertEqual(ImageInfoFormat.axis(Self.ceta), "\(Self.n(0.0446179)) nm/px · origin \(Self.n(0)) px")
-        XCTAssertEqual(ImageInfoFormat.sampling(Self.sem), "\(Self.n(10)) nm/px", "an SEM pixel still reads in nm")
+        XCTAssertEqual(ImageInfoFormat.sampling(Self.ceta), "\(Self.px(44.6, "pm"))")
+        XCTAssertEqual(ImageInfoFormat.axis(Self.ceta), "\(Self.px(44.6, "pm")) · origin \(Self.n(0)) px")
+        XCTAssertEqual(ImageInfoFormat.sampling(Self.sem), "\(Self.px(10, "nm"))", "an SEM pixel still reads in nm")
     }
 
     func testTheStatusLineOfAMetreImageReadsInNanometres() {
         XCTAssertEqual(AppState.openedLine(Self.image(Self.ceta, width: 4, height: 2)),
-                       "Opened Camera Ceta.tif — 4 × 2 px, \(Self.n(0.0446179)) nm/px")
+                       "Opened Camera Ceta.tif — 4 × 2 px, \(Self.px(44.6, "pm"))")
     }
 
     /// The bar takes the unit the image's width reads in: 2048 × 4.46179e-11 m = 91 nm → nm, and the length it

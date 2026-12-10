@@ -43,6 +43,26 @@ package nonisolated enum UnitDisplay {
         return marked(significant(value, digits: max(digits, 1)), locale: locale)
     }
 
+    /// A length per pixel as a readout shows it (#1314): at most three significant figures, in the unit of pm, nm, µm and mm where the
+    /// rounded number is at least 0.1 and below 100 ("0.135 µm" for 134.896 nm, "44.6 pm" for 0.0446179 nm). Rounded first, the unit
+    /// chosen after: 99.96 nm reads "0.1 µm", not "100 nm". Below 0.1 pm it stays in pm and above 100 mm in mm. A unit that is not a
+    /// real-space length keeps its label and takes the three figures; a zero is "0" in the file's unit and a value that is not finite
+    /// is `noValue`. DISPLAY ONLY: the Info panel, exports, the sidecar, the methods record and the agent door keep the file's value.
+    package static func pixelSize(_ scale: Double, unit: String, locale: Locale = .autoupdatingCurrent) -> (number: String, unit: String) {
+        let own = label(unit)
+        guard scale.isFinite else { return (noValue, own) }
+        guard scale != 0, let perUnit = LengthUnit.nanometres(per: unit), perUnit.isFinite, perUnit > 0 else {
+            return (number(scale, digits: 3, locale: locale), own)
+        }
+        let nanometres = scale * perUnit
+        let units: [(perNanometre: Double, label: String)] = [(1e3, "pm"), (1, "nm"), (1e-3, "µm"), (1e-6, "mm")]
+        for candidate in units {
+            let text = significant(nanometres * candidate.perNanometre, digits: 3)
+            if let rounded = Double(text), abs(rounded) < 100 { return (marked(text, locale: locale), candidate.label) }
+        }
+        return (number(nanometres * 1e-6, digits: 3, locale: locale), "mm")
+    }
+
     /// `value` with exactly `places` decimals as `%.<places>f` rounds it, in the reader's decimal mark, no grouping; a value that
     /// rounds to zero has no sign ("0,00", never "-0,00"). A value that is not finite is `noValue` (`Num.fixed` keeps its own words for it).
     package static func fixed(_ value: Double, places: Int, locale: Locale = .autoupdatingCurrent) -> String {

@@ -141,12 +141,13 @@ struct ImageInfoSection: View {
 
 /// The wording of the rows above, pure so a test can pin it.
 enum ImageInfoFormat {
-    /// "0.0123 nm/px", or "Not calibrated" (no unit, or a scale that is not a positive length per pixel). A metre
-    /// axis reads in nm, µm or mm (`DisplaySampling`).
+    /// "12.3 pm/px", or "Not calibrated" (no unit, or a scale that is not a positive length per pixel). Three figures in the
+    /// unit that reads best (`UnitDisplay.pixelSize`, #1314).
     static func sampling(_ axis: AxisCalibration?) -> String {
         if let q = UnitDisplay.reciprocalAngstromsPerPixel(axis) { return "\(UnitDisplay.number(q)) Å⁻¹/px" }
-        guard let axis = DisplaySampling.perPixel(axis), axis.isCalibrated else { return "Not calibrated" }
-        return "\(UnitDisplay.number(axis.scale)) \(UnitDisplay.label(axis.unit))/px"
+        guard let axis, axis.isCalibrated else { return "Not calibrated" }
+        let size = UnitDisplay.pixelSize(axis.scale, unit: axis.unit)
+        return "\(size.number) \(size.unit)/px"
     }
 
     /// "0.0123 nm/px · origin 12 px": the scale and the DM origin (the pixel index of the physical zero).
@@ -154,9 +155,9 @@ enum ImageInfoFormat {
         if let q = UnitDisplay.reciprocalAngstromsPerPixel(axis), let axis {
             return "\(UnitDisplay.number(q)) Å⁻¹/px · origin \(UnitDisplay.number(axis.origin)) px"
         }
-        guard let axis = DisplaySampling.perPixel(axis) else { return "No calibration" }
-        let unit = axis.unit.isEmpty ? "(no unit)" : UnitDisplay.label(axis.unit)
-        return "\(UnitDisplay.number(axis.scale)) \(unit)/px · origin \(UnitDisplay.number(axis.origin)) px"
+        guard let axis else { return "No calibration" }
+        let size = UnitDisplay.pixelSize(axis.scale, unit: axis.unit)
+        return "\(size.number) \(axis.unit.isEmpty ? "(no unit)" : size.unit)/px · origin \(UnitDisplay.number(axis.origin)) px"
     }
 
     /// "−12000 … 11039": 9 significant digits, so every integer a Float32 holds exactly (up to 2^24) prints exactly.
