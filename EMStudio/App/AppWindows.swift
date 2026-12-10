@@ -34,7 +34,14 @@ final class AppWindows {
     @ObservationIgnored private var launchDocumentsTaken = false
     /// The batches waiting for a window, oldest first, each taken by one new window (`takeWaitingURLs`): a Finder open that arrived
     /// with no window on screen, and each file that gets a tab of its own (`openInTabs`).
-    @ObservationIgnored private var waiting: [[URL]] = []
+    @ObservationIgnored private var waiting: [WaitingOpen] = []
+
+    /// What a new window takes when it comes up: a batch of files, or a generated demo that has no file (the EDS and EELS spectrum
+    /// images, asked for in a window that holds another document, #1212).
+    enum WaitingOpen: Equatable {
+        case files([URL])
+        case demo(DemoDocument)
+    }
     /// Opens another window of the scene (SwiftUI's `openWindow`, handed over by a window on screen: only a view has it). Nil until
     /// a window has appeared; files then open in the window they were given to (`canOpenTabs`).
     @ObservationIgnored var openWindow: (() -> Void)?
@@ -94,7 +101,7 @@ final class AppWindows {
                 holder.open(urls: [url])
                 holder.showWindow?()
             } else if let openWindow {
-                waiting.append([url])
+                waiting.append(.files([url]))
                 tabRequests += 1
                 openWindow()
             }
@@ -110,7 +117,7 @@ final class AppWindows {
     /// A Finder open's batch (`OpenURLRelay`): into the window in front, else the newest; with no window on screen it waits for the
     /// one the open brings up (`takeWaitingURLs`).
     func deliver(urls: [URL]) {
-        if let target = front ?? onScreen.last { target.open(urls: urls) } else { waiting.append(urls) }
+        if let target = front ?? onScreen.last { target.open(urls: urls) } else { waiting.append(.files(urls)) }
     }
 
     /// Whether the window coming up was asked for as a tab (`openInTabs`), once per request.
@@ -122,7 +129,30 @@ final class AppWindows {
 
     /// The oldest batch waiting for a window, once: a new window takes one.
     func takeWaitingURLs() -> [URL]? {
-        waiting.isEmpty ? nil : waiting.removeFirst()
+        guard case .files(let urls)? = waiting.first else { return nil }
+        waiting.removeFirst()
+        return urls
+    }
+
+    /// A generated demo in a tab of its own: it waits for the window opened for it (`handWaiting`), which the system makes a tab of
+    /// the one in front. False, with nothing asked for, while no window can open another (a test's bare state).
+    func openDemoInTab(_ demo: DemoDocument) -> Bool {
+        guard let openWindow else { return false }
+        waiting.append(.demo(demo))
+        tabRequests += 1
+        openWindow()
+        return true
+    }
+
+    /// The oldest thing waiting for a window goes to `state`, the window that just came up: its files open there, its demo is
+    /// generated there. Nothing when nothing waits.
+    @discardableResult
+    func handWaiting(to state: AppState) -> Task<Void, Never>? {
+        guard !waiting.isEmpty else { return nil }
+        switch waiting.removeFirst() {
+        case .files(let urls): return state.open(urls: urls)
+        case .demo(let demo): return state.openDemo(demo)
+        }
     }
 
     /// The state a new window shows: the oldest parked one, so what a closed window held comes back with the next window, else a new one.

@@ -131,7 +131,7 @@ private struct ImageWindow: View {
             .task {
                 OpenURLRelay.shared.handler = { [windows] in windows.deliver(urls: $0) }
                 AppDelegate.windows = windows
-                if let waiting = windows.takeWaitingURLs() { appState.open(urls: waiting) }
+                windows.handWaiting(to: appState)
                 if let action = menuRelay.take() { MenuActionRelay.run(action, in: appState) }
             }
             // A window that was minimised, not closed, does not run its `.task` again; `take` runs an action once.

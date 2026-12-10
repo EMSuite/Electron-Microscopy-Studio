@@ -86,13 +86,17 @@ extension AppState {
         case .edx:
             // The demo the room already holds stays as it is, with its picks and fits (#1212).
             let loaded = DemoDocuments.edx()
-            if !(edx.hasImage && edx.fileName == loaded.metadata.fileName && (edx.source?.metadata.filePath ?? "").isEmpty) || regions {
+            let held = edx.hasImage && edx.fileName == loaded.metadata.fileName && (edx.source?.metadata.filePath ?? "").isEmpty
+            if !held || regions {
+                // A window that holds another document keeps it: the demo gets a tab of its own, as a file would (#1212).
+                if demoGoesToATab(demo, windowWasTaken: wasTaken, regions: regions) { return nil }
                 edx.bind(loaded)
                 if regions { DemoDocuments.drawRegions(on: edx) }
             }
         case .eels:
             guard let loaded = try? DemoDocuments.eels() else { return nil }
             if !(eels.hasImage && eels.fileName == loaded.fileName && eels.filePath.isEmpty) || regions {
+                if demoGoesToATab(demo, windowWasTaken: wasTaken, regions: regions) { return nil }
                 eels.bind(loaded)
                 if regions { DemoDocuments.drawRegions(on: eels) }
             }
@@ -140,6 +144,14 @@ extension AppState {
 }
 
 extension AppState {
+    /// A generated demo (EDS, EELS) asked for in a window that holds a document: handed to a tab of its own, so the spectrum image
+    /// this window holds keeps its picks, regions and fits (#1212). False, and the demo binds here, in an empty window, for the UI
+    /// tests' `regions` launch, and where no other window can be opened.
+    func demoGoesToATab(_ demo: DemoDocument, windowWasTaken: Bool, regions: Bool) -> Bool {
+        guard windowWasTaken, !regions, let windows else { return false }
+        return windows.openDemoInTab(demo)
+    }
+
     /// Whether the demo that opened `url` (nil: one generated into this window's room) is shown in this window: a file goes to a tab
     /// of its own when this window held another document (`OpenBatch.perWindow`), and that tab chooses its own room.
     func demoLandsHere(_ url: URL?, before wasTaken: Bool, held: Set<String>) -> Bool {
