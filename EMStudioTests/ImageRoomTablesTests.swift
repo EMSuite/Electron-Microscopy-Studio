@@ -53,7 +53,7 @@ nonisolated final class ImageRoomTablesTests: XCTestCase {
     /// objects' counts are drawn there, not in the inspector. Mutation: the chart back in Measure, the counts back in Particles.
     func testTheChartAndTheCountsSitUnderTheImage() throws {
         let workspace = try ui("WorkspaceView.swift")
-        XCTAssertTrue(workspace.contains("+ imageTabs + diffractionTabs + mapsTabs,"))
+        XCTAssertTrue(workspace.contains("+ imageTabs + diffractionTabs + mapsTabs + resultsTabs,"))
         XCTAssertTrue(workspace.contains("guard appState.navigation.workspaceArea == .image, appState.openItems.selected?.session.image != nil else { return [] }"))
         XCTAssertTrue(workspace.contains("ImagePane(item: item) .modifier(ImageTableOffers(item: item))"))
         let tables = try ui("ImageRoomTables.swift")

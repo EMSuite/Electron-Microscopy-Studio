@@ -72,4 +72,13 @@ nonisolated final class FileStepsTests: XCTestCase {
         XCTAssertFalse(app.contains("Show Sidebar"))
         XCTAssertFalse(app.contains("Picker(\"Open Images\""), "no file picker in the Image menu")
     }
+
+    /// Results is a tab of the bottom area in every room but its own. Red before: no such tab.
+    func testResultsIsATabOfTheBottomArea() throws {
+        let view = try squeezed("EMStudio/UI/WorkspaceView.swift")
+        XCTAssertTrue(view.contains("+ imageTabs + diffractionTabs + mapsTabs + resultsTabs,"))
+        XCTAssertTrue(view.contains("guard hasDocument, appState.navigation.workspaceArea != .results else { return [] }"))
+        XCTAssertEqual(ResultsTab.title, "Results")
+        XCTAssertEqual(ResultsTab.paneID, ProcessPaneID("results"))
+    }
 }

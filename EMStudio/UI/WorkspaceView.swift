@@ -23,7 +23,7 @@ struct WorkspaceView: View {
     var body: some View {
         WorkspaceColumn(
             navigation: appState.navigation.panels,
-            tabs: [ProcessTab.output { OutputPane(log: appState.activityLog) }] + imageTabs + diffractionTabs + mapsTabs,
+            tabs: [ProcessTab.output { OutputPane(log: appState.activityLog) }] + imageTabs + diffractionTabs + mapsTabs + resultsTabs,
             // One tab at a time at full width, chosen in the area's header, one toggle for the area (#1112): side by side, two tables
             // and Output were about 180 pt each and clipped, under up to four look-alike toggles.
             processAreaStyle: .tabs,
@@ -40,6 +40,13 @@ struct WorkspaceView: View {
                 await appState.semEDS.load(path: appState.edx.source?.metadata.filePath)
                 await appState.semEDS.pickFileElements(in: appState.edx)
             }
+    }
+
+    /// Results as a tab of the bottom area in every room (#1329, Paul's pick of 10 Dec 2026): every result of the file, where the
+    /// work is, beside Output and the room's own tables. Not in the Results room itself, whose centre is the same table.
+    private var resultsTabs: [ProcessTab] {
+        guard hasDocument, appState.navigation.workspaceArea != .results else { return [] }
+        return [ProcessTab(id: ResultsTab.paneID, title: ResultsTab.title, systemImage: WorkspaceArea.results.systemImage) { ResultsTabPane() }]
     }
 
     /// The Maps room's tables (#1095): Grains and Slip while the room shows a map, none elsewhere.
@@ -438,4 +445,24 @@ nonisolated enum InfobarRunPolicy {
     static func showsFit(area: WorkspaceArea, fitting: Bool) -> Bool { area == .diffraction && fitting }
 
     static func percent(_ f: Double) -> String { "\(Int((min(max(f, 0), 1) * 100).rounded())) %" }
+}
+
+/// The Results tab of the bottom area (#1329).
+nonisolated enum ResultsTab {
+    static let paneID = ProcessPaneID("results")
+    static let title = "Results"
+}
+
+/// The tab's content: the file's results, with the SEM session's under them where the window holds both; the SEM session alone
+/// with no image. With nothing measured yet each says what will appear there (`ResultsFormat.emptyDetail`).
+private struct ResultsTabPane: View {
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        if let item = appState.openItems.selected, item.session.image != nil {
+            ResultsRoom(item: item)
+        } else {
+            ResultsSessionRoom()
+        }
+    }
 }
