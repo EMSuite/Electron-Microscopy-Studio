@@ -223,7 +223,9 @@ package nonisolated enum FileRouting {
             return FileInventory(refusal: "\(name) is a HyperSpy file \(AppName.display) could not read again: open it once more.")
         case .empad, .merlinMIB, .hdf5:
             return FileInventory(refusal: "\(name) is a 4D dataset or an HDF5 file that is neither a Velox file nor an EBSD scan: \(AppName.display) opens images, spectra and EBSD patterns; open it in 4DSTEM Studio.")
-        case .unknown:
+        case .unknown, .brukerEDS, .edaxEDS, .jeolEDS:
+            // FormatoKit sniffs the SEM-EDS files since 0.24.0; the app takes those above, by extension, with its own readers until
+            // they move to the kit's (#853), so one that reaches here has an extension the app does not open: the same refusal.
             // A `.dat` whose `Setting.txt` is there but may not be read (the sandbox granted the file, not its folder) says so.
             if let why = NORDIFOpening.unreadableSettingsRefusal(url) { return FileInventory(refusal: why.inAppWords.text) }
             return FileInventory(refusal: "\(name) is not a format \(AppName.display) opens (or its extension and its first bytes disagree).")
