@@ -214,6 +214,12 @@ nonisolated final class MapsAnalysisTests: XCTestCase {
         XCTAssertEqual(texture.poleFigures[2].maximum, density.maximum)
         XCTAssertEqual(texture.odfSections.map(\.title), ["φ₂ = 0°", "φ₂ = 45°", "φ₂ = 65°"])
         XCTAssertLessThanOrEqual(texture.odfPoints, MapTexture.odfPointLimit)
+        // The Texture PNG says when its ODF is of a sample (#1263): one line for a texture of every point, a second naming the sample.
+        // Mutation: the sample named only in the methods record, which the figure does not show.
+        XCTAssertEqual(MapsRoomFormat.textureFigureLines(texture).count, texture.odfPoints == texture.points ? 1 : 2)
+        XCTAssertEqual(MapsRoomFormat.textureFigureLines(points: 4125, odfPoints: 4125).count, 1)
+        XCTAssertEqual(MapsRoomFormat.textureFigureLines(points: 1_000_000, odfPoints: 5000).last,
+                       "The pole figures are of every point; the ODF is of 5000 of the \(UnitDisplay.count(1_000_000, "point", "points")) (a seeded random sample).")
         XCTAssertNotNil(texture.inversePoleFigure)
         XCTAssertNotNil(MapsFigure.textureImage(texture.poleFigures[0].raster))
         let png = try MapsFigure.texturePNG(texture, fileName: "sdss.ang", side: 80)
@@ -338,10 +344,14 @@ nonisolated final class MapsAnalysisTests: XCTestCase {
         XCTAssertTrue(lines[0].hasPrefix("grain,phase,points,area_"))
         XCTAssertTrue(reports[1].hasPrefix("Exported ebsd-sdss-ferrite-austenite texture "))
 
-        // The map figure of a derived layer carries the boundaries and its range.
-        await session.setLayer(.derived(.grains)).value
+        // The map figure of a derived layer carries the boundaries and its range. The export is asked for while the layer is still
+        // being drawn, and waits for it (#1260: it wrote the layer before's picture under this layer's name).
+        let drawing = session.setLayer(.derived(.grains))
+        XCTAssertTrue(session.isDrawing)
         reports = []
         await state.exportMap(from: session, directory: dir) { reports.append($0) }
+        XCTAssertFalse(session.isDrawing, "the export waited for the layer's picture")
+        await drawing.value
         XCTAssertEqual(reports, ["Exported ebsd-sdss-ferrite-austenite map Grains.png"])
     }
 

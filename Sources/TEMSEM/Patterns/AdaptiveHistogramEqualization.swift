@@ -109,7 +109,9 @@ package nonisolated enum AdaptiveHistogramEqualization {
         // One histogram per contextual region of the hist grid, which starts k // 2 into the padded image.
         let hy = paddedRows / ky - 1, hx = paddedColumns / kx - 1
         let elements = ky * kx
-        let limit = clipLimit > 0 ? max(Int(clipLimit * Double(elements)), 1) : elements
+        // A limit at or above the region's pixel count clips nothing, so it is held there: every number stays scikit-image's, and a
+        // typed 1e17 does not overflow Int (#1252).
+        let limit = clipLimit > 0 ? max(Int(min(clipLimit * Double(elements), Double(elements))), 1) : elements
         let levelScale = Double(grayLevels - 1 - 0) / Double(elements)
         var maps = [[Int]](repeating: [], count: hy * hx)
         for by in 0..<hy {

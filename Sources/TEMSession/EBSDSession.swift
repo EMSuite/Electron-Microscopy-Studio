@@ -166,6 +166,10 @@ package final class EBSDSession {
     package private(set) var isComputingMean = false
     /// Whether the pattern on screen went through the pipeline (the pane's title says so).
     package private(set) var patternIsProcessed = false
+    /// What the pattern on screen went through (#1248): nil as read, the scan's run's pipeline for a pattern of the run, and the
+    /// pipeline without neighbour averaging and NLPAR for the one-pattern preview, which cannot show them. An export's record names
+    /// these stages, not the ones the rows are set to.
+    package private(set) var shownPatternPipeline: PatternPipeline?
     /// Why the shown pattern could not be processed (a stage's sentence), shown under the Processing rows; nil when it could.
     package private(set) var previewFailure: String?
     /// The λ NLPAR chose in the run that landed (`opt_lambda`'s median), nil when that run had no NLPAR; it lands with the run's result.
@@ -496,6 +500,9 @@ package final class EBSDSession {
         mixRGBA = nil
         if case .tile = mapChoice { mapChoice = .mean }
         if mapChoice == .mix { mapChoice = .mean }
+        // The mean has landed and does not depend on the grid: shown at once, so the pane and Map PNG never hold the old grid's tile
+        // or mix under the mean's name while the pass runs (#1245).
+        remakeMap()
         mapGeneration += 1
         mapTask?.cancel()
         startMap(document)
@@ -529,6 +536,8 @@ package final class EBSDSession {
         guard let r = mixTiles[0], let g = mixTiles[1], let b = mixTiles[2],
               let red = tileImage(r), let green = tileImage(g), let blue = tileImage(b) else {
             mixRGBA = nil
+            // No mix to show: the map goes back to the mean under the mean's name (#1249).
+            if mapChoice == .mix { mapChoice = .mean }
             remakeMap()
             return Task {}
         }
@@ -539,6 +548,8 @@ package final class EBSDSession {
             if rgba != nil {
                 self.mixVersion &+= 1
                 if showing { self.mapChoice = .mix }
+            } else if self.mapChoice == .mix {
+                self.mapChoice = .mean
             }
             self.remakeMap()
         }
@@ -607,6 +618,9 @@ package final class EBSDSession {
         cache = [:]; cacheOrder = []; cacheBytes = 0
         pinned = .origin
         patternPosition = nil; meanCanvas = nil; mapFailure = nil; mapProgress = 0
+        // The scan before's map leaves the pane and Map PNG now, not when this scan's pass lands (#1244). Its pattern stays: this
+        // scan's first lands after one read.
+        mapPresentation.releaseCanvas()
         virtualCanvases = nil; mixTiles = [nil, nil, nil]; mixRGBA = nil; mapChoice = .mean
         qualityTask?.cancel(); imageQualityCanvas = nil; dotProductCanvas = nil; isQualityMapping = false; qualityProgress = 0
         resetOverlay()
@@ -643,7 +657,7 @@ package final class EBSDSession {
     private func resetProcessing() {
         processTask?.cancel(); meanTask?.cancel()
         processed = nil; processedWith = nil; isProcessing = false; processProgress = 0; nlparLambda = nil
-        scanMeanBackground = nil; isComputingMean = false; meanRidesMap = false; patternIsProcessed = false; previewFailure = nil
+        scanMeanBackground = nil; isComputingMean = false; meanRidesMap = false; patternIsProcessed = false; shownPatternPipeline = nil; previewFailure = nil
         patternDisplay = .raw
         pipeline = .roomDefault
         if document?.dataset.staticBackground == nil { pipeline.staticStage.source = .mean }
@@ -669,7 +683,7 @@ package final class EBSDSession {
         qualityTask?.cancel(); imageQualityCanvas = nil; dotProductCanvas = nil; isQualityMapping = false; qualityProgress = 0; showsTiles = false
         processTask?.cancel(); meanTask?.cancel()
         processed = nil; processedWith = nil; isProcessing = false; processProgress = 0; nlparLambda = nil
-        scanMeanBackground = nil; isComputingMean = false; meanRidesMap = false; patternIsProcessed = false; previewFailure = nil
+        scanMeanBackground = nil; isComputingMean = false; meanRidesMap = false; patternIsProcessed = false; shownPatternPipeline = nil; previewFailure = nil
         patternDisplay = .raw; pipeline = .roomDefault
         resetOverlay()
         patternPresentation.releaseCanvas(); mapPresentation.releaseCanvas()
@@ -855,11 +869,11 @@ package final class EBSDSession {
         if patternDisplay == .processed, let processed, processedWith == self.pipeline,
            let one = try? processed.pattern(row: position.row, column: position.column) {
             previewFailure = nil
-            return landPattern(one, at: position, isProcessed: true)
+            return landPattern(one, at: position, through: processedWith)
         }
         let cached = cache[index]
         if cached != nil { touch(index) }
-        if let cached, pipeline == nil { return landPattern(cached, at: position, isProcessed: false) }
+        if let cached, pipeline == nil { return landPattern(cached, at: position, through: nil) }
         let gen = generation
         let access = document.access
         let task = Task { [weak self] in
@@ -870,6 +884,7 @@ package final class EBSDSession {
                 self.patternPresentation.show(canvas)
                 self.patternPosition = position
                 self.patternIsProcessed = pipeline != nil
+                self.shownPatternPipeline = pipeline.map(Self.onePatternPreview)
             } catch {
                 guard let self, !Task.isCancelled, gen == self.generation, !(error is CancellationError) else { return }
                 if pipeline != nil {
@@ -877,6 +892,7 @@ package final class EBSDSession {
                     self.previewFailure = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
                     if let cached = self.cache[index] ?? cached {
                         self.patternPresentation.show(Self.canvas(cached)); self.patternPosition = position; self.patternIsProcessed = false
+                        self.shownPatternPipeline = nil
                     }
                 } else {
                     self.onFailure?(error)
@@ -887,15 +903,24 @@ package final class EBSDSession {
         return task
     }
 
+    /// The stages one pattern alone can go through: `pipeline` without neighbour averaging and NLPAR, which need the scan.
+    package nonisolated static func onePatternPreview(_ pipeline: PatternPipeline) -> PatternPipeline {
+        var one = pipeline
+        one.averaging.isOn = false
+        one.nlpar.isOn = false
+        return one
+    }
+
     /// Shows `pattern`, already in hand, at `position` once its canvas is made off the main actor, unless a newer pattern was asked for.
-    private func landPattern(_ pattern: FormatoArray, at position: EBSDPosition, isProcessed: Bool) -> Task<Void, Never> {
+    private func landPattern(_ pattern: FormatoArray, at position: EBSDPosition, through shown: PatternPipeline?) -> Task<Void, Never> {
         let gen = generation
         let task = Task { [weak self] in
             let canvas = await Self.makeCanvas(pattern)
             guard let self, !Task.isCancelled, gen == self.generation else { return }
             self.patternPresentation.show(canvas)
             self.patternPosition = position
-            self.patternIsProcessed = isProcessed
+            self.patternIsProcessed = shown != nil
+            self.shownPatternPipeline = shown
         }
         patternTask = task
         return task

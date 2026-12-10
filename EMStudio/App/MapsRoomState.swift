@@ -79,6 +79,9 @@ final class MapsRoomState {
     /// export is asked for; the record is of that moment too.
     @MainActor func exportMap(from session: OrientationMapSession, format: FigureExport.Format = .png, directory: URL? = nil,
                               report: (String) -> Void) async {
+        // A layer just switched to is still being drawn: its picture is waited for, so the figure, its name and its record are of
+        // one layer (#1260).
+        await session.whenDrawn()
         guard let document = session.document, let raster = session.raster else {
             report("Nothing to export yet: the map has not landed."); return
         }
@@ -553,6 +556,19 @@ nonisolated enum MapsRoomFormat {
         return "\(texture.phaseName): \(points), upper hemisphere, 1° bins smoothed 5°, multiples of random. IPF-Z in the colour key's sector."
     }
 
+    /// The Texture PNG's lines under its title: how the figures were made, and, when the ODF was computed from a sample of the
+    /// points, a line saying how many (#1263; the pole figures use every point, and a figure in a paper must say that its ODF does not).
+    static func textureFigureLines(_ texture: MapTexture) -> [String] {
+        textureFigureLines(points: texture.points, odfPoints: texture.odfPoints)
+    }
+
+    static func textureFigureLines(points: Int, odfPoints: Int) -> [String] {
+        let made = "Pole figures: upper hemisphere, 1° bins smoothed 5°. ODF: φ₁ across, Φ down, de la Vallée Poussin 10°. Densities in multiples of random."
+        guard odfPoints != points else { return [made] }
+        return [made, "The pole figures are of every point; the ODF is of \(odfPoints) of the "
+            + "\(UnitDisplay.count(points, "point", "points")) (a seeded random sample)."]
+    }
+
     /// What the Pole figures and ODF panes say while no texture is shown or being made: no phase to make it for, refused for the phase
     /// picked (`failure`, the status line's reason), stopped by ⌘., or not yet asked for; the last two name the inspector's Compute
     /// Texture (macTEM#410), which a refusal leaves off.
@@ -927,7 +943,8 @@ nonisolated enum MapsFigure {
     static func texturePNG(_ texture: MapTexture, fileName: String, side: Int = 240) throws -> Data {
         let top = texture.poleFigures + (texture.inversePoleFigure.map { [$0] } ?? [])
         let bottom = texture.odfSections
-        let margin = 16, gap = 20, titleH = 18, barH = 10, captionH = 34
+        let lines = MapsRoomFormat.textureFigureLines(texture)
+        let margin = 16, gap = 20, titleH = 18, barH = 10, captionH = 20 + 14 * lines.count
         let cellH = titleH + side + 6 + barH + 18
         let columns = max(top.count, bottom.count, 1)
         let width = margin + columns * side + (columns - 1) * gap + margin
@@ -940,8 +957,7 @@ nonisolated enum MapsFigure {
         ctx.setFillColor(CGColor(gray: 1, alpha: 1))
         ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
         text("\(fileName) · \(texture.phaseName) · \(UnitDisplay.count(texture.points, "point", "points"))", at: CGPoint(x: margin, y: margin), size: 13, ctx: ctx)
-        text("Pole figures: upper hemisphere, 1° bins smoothed 5°. ODF: φ₁ across, Φ down, de la Vallée Poussin 10°. Densities in multiples of random.",
-             at: CGPoint(x: margin, y: margin + 17), size: 10, ctx: ctx)
+        for (k, line) in lines.enumerated() { text(line, at: CGPoint(x: margin, y: margin + 17 + 14 * k), size: 10, ctx: ctx) }
         let bar = colourBarImage()
         func row(_ figures: [MapTexture.Figure], y0: Int, odf: Bool) {
             for (k, figure) in figures.enumerated() {

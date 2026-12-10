@@ -90,9 +90,18 @@ package nonisolated enum EBSDBrowsing {
         return text
     }
 
-    /// The status line over the pattern: the detector pixel and its stored value, "x 10, y 20 · 143", the value in `locale`.
-    package static func patternReadout(x: Int, y: Int, value: Float, locale: Locale = .autoupdatingCurrent) -> String {
-        "x \(x), y \(y) · \(UnitDisplay.number(Double(value), digits: 5, locale: locale))"
+    /// The status line over the pattern: the detector pixel and its stored value, "x 10, y 20 · 143", the value in `locale`. On a
+    /// binned processed pattern the value is the binned pixel's that holds the detector pixel, and the line says so:
+    /// "x 40, y 30 · 143 · binned 2×" (#1247).
+    package static func patternReadout(x: Int, y: Int, value: Float, binning: Int = 1, locale: Locale = .autoupdatingCurrent) -> String {
+        "x \(x), y \(y) · \(UnitDisplay.number(Double(value), digits: 5, locale: locale))" + (binning > 1 ? " · binned \(binning)×" : "")
+    }
+
+    /// The pixel of the shown pattern (`width` × `height`, the detector's `columns` × `rows` or a binned copy of it) that holds
+    /// detector pixel (x, y): floor((x + 0.5) · width / columns), and the same down the rows. Nil off the detector.
+    package static func shownPixel(detectorX x: Int, detectorY y: Int, columns: Int, rows: Int, width: Int, height: Int) -> (x: Int, y: Int)? {
+        guard columns > 0, rows > 0, width > 0, height > 0, x >= 0, x < columns, y >= 0, y < rows else { return nil }
+        return (min((2 * x + 1) * width / (2 * columns), width - 1), min((2 * y + 1) * height / (2 * rows), height - 1))
     }
 
     /// The live pane's header sentence: "Pattern · row 12 · col 40", the picked position (the pane shows nothing else, D-SEM-110).

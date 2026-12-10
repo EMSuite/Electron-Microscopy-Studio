@@ -164,9 +164,18 @@ nonisolated final class PatternsRoomTests: XCTestCase {
         XCTAssertEqual(session.mapChoice, .mix)
         XCTAssertEqual(session.mixRGBA?.count, 30 * 40 * 4)
         XCTAssertNil(session.mapValue(at: .origin), "the mix has no one value")
-        // A new grid runs the pass again and drops the mix.
+        // A channel cleared while the mix is shown: no mix, so the map is the mean again, by name and by picture (#1249).
+        await session.setMixTile(nil, channel: 0).value
+        XCTAssertFalse(session.hasMix)
+        XCTAssertEqual(session.mapChoice, .mean, "not the mean's picture under the mix's name")
+        XCTAssertEqual(session.mapPresentation.canvas, session.meanCanvas)
+        // A new grid runs the pass again and drops the tile shown: the mean's picture is on the map at once, not the old grid's tile
+        // under the mean's name until the pass lands (#1245).
+        session.showMap(.tile(tile))
+        XCTAssertNotEqual(session.mapPresentation.canvas, session.meanCanvas)
         session.setVirtualGrid(VirtualBSEGrid(3))
         XCTAssertNil(session.virtualImages); XCTAssertFalse(session.hasMix); XCTAssertEqual(session.mapChoice, .mean)
+        XCTAssertEqual(session.mapPresentation.canvas, session.meanCanvas)
         try await waitUntil("!session.isMapping", seconds: 20) { !session.isMapping }
         XCTAssertEqual(session.virtualImages?.count, 10)
 

@@ -27,6 +27,18 @@ nonisolated final class KikuchiOverlayExportTests: XCTestCase {
         return session
     }
 
+    /// A Bin 2 pattern of a 160 × 120 detector is an 80 × 60 picture drawn 8× (640 × 480): detector point (100, 80) is at
+    /// (402, 322), its pixel's centre with the binning folded in, and an unbinned pattern keeps (x + 0.5) × the enlargement (#1246).
+    /// Mutation: the point scaled by the picture's enlargement alone ((804, 644), off the picture).
+    func testTheOverlaysPointsFoldInThePatternsBinning() {
+        let binned = KikuchiOverlayExport.picturePoint(x: 100, y: 80, width: 640, height: 480, detectorColumns: 160, detectorRows: 120)
+        XCTAssertEqual(binned.x, 402, accuracy: 1e-9)
+        XCTAssertEqual(binned.y, 322, accuracy: 1e-9)
+        let plain = KikuchiOverlayExport.picturePoint(x: 10, y: 20, width: 480, height: 480, detectorColumns: 60, detectorRows: 60)
+        XCTAssertEqual(plain.x, 84, accuracy: 1e-9)
+        XCTAssertEqual(plain.y, 164, accuracy: 1e-9)
+    }
+
     @MainActor func testTheOverlayExportsWriteTheirFiles() async throws {
         let session = try await openNickel()
         XCTAssertNotNil(session.patternPresentation.canvas, "the pattern never landed")

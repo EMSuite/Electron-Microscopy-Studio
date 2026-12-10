@@ -166,6 +166,30 @@ nonisolated final class PatternPipelineTests: XCTestCase {
         XCTAssertEqual((json["steps"] as? [[String: Any]])?.last?["method"] as? String, "pyebsdindex.nlpar.NLPAR")
     }
 
+    /// A float32 scan with one all-NaN pattern (a frame Normalise could not scale): NLPAR gives every other pattern finite values
+    /// and passes the NaN pattern through (#1251; it turned the patterns within the search radius to NaN and the run said it
+    /// succeeded). Mutation: the NaN pattern weighed as a neighbour (0 × NaN is NaN too), the tile's maximum taken over NaN.
+    func testNLPARKeepsARefusedPatternOutOfItsNeighbours() throws {
+        let rows = 5, columns = 5, side = 12, pixels = side * side
+        var generator = SystemRandomNumberGenerator()
+        var values = (0..<(rows * columns * pixels)).map { k in
+            Float(k % pixels % 7) * 0.1 + Float.random(in: -0.05...0.05, using: &generator)
+        }
+        let refused = [0, 2 * columns + 2]   // the tile's first pattern and the centre
+        for p in refused { for q in 0..<pixels { values[p * pixels + q] = .nan } }
+        let scan = try NLPAR.Scan(rows: rows, columns: columns, patternRows: side, patternColumns: side, values: values)
+        let result = try NLPAR.run(scan, searchRadius: 1)
+        XCTAssertTrue(result.lambda.isFinite)
+        for p in 0..<(rows * columns) {
+            let pattern = result.denoised.values[(p * pixels)..<((p + 1) * pixels)]
+            if refused.contains(p) {
+                XCTAssertTrue(pattern.allSatisfy(\.isNaN), "pattern \(p) passes through")
+            } else {
+                XCTAssertTrue(pattern.allSatisfy(\.isFinite), "pattern \(p) is finite")
+            }
+        }
+    }
+
     func testFloatDownsampleSpansMinusOneToOne() throws {
         let f: [Float] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
         // 2 x 2 blocks of a 4 x 4 ramp: sums 10, 18, 42, 50 -> (s - 10) / 40 * 2 - 1.
