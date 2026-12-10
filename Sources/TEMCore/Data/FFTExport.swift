@@ -73,7 +73,7 @@ package nonisolated enum FFTExport {
                 "file_y_scale": h.y.map { $0.isCalibrated ? "\($0.scale) \($0.unit) per px" : "none" } ?? "none",
                 "dq_x": "\(CSVText.number(h.spacingX)) \(h.unitsX) per bin",
                 "dq_y": "\(CSVText.number(h.spacingY)) \(h.unitsY) per bin",
-                "transform": FFTExportText.transformNote,
+                "transform": FFTExportText.transformSentence(preprocess: h.preprocess),
                 "display": displayNote,
                 "pane_aspect": CSVText.number(aspect),
                 "aspect_note": "the PNG is the bins, one square pixel each; the pane draws width*dq_x : height*dq_y (pane_aspect = "

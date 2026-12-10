@@ -141,9 +141,18 @@ package nonisolated enum ExportMethods {
         }
         region += [MethodsRecord.Quantity(name: "frequency step x", value: .number(header.spacingX), units: header.unitsX),
                    MethodsRecord.Quantity(name: "frequency step y", value: .number(header.spacingY), units: header.unitsY)]
-        var steps = [MethodsRecord.Step(name: header.crop == nil ? "FFT of the whole image" : "FFT of a region",
-                                        method: "unnormalised forward 2D FFT of the pixels as read, no window, the mean not removed; |F|² centred",
-                                        reference: numpy, settings: region)]
+        // A window, smoothing or band-pass is a step of its own, and the transform is then of those pixels, not of the pixels as read (#1204).
+        var steps: [MethodsRecord.Step] = []
+        let preprocess = header.preprocess.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+        if let preprocess {
+            steps.append(MethodsRecord.Step(name: "Preprocessing", method: "\(preprocess), applied to the region before the transform (scikit-image's filters)",
+                                            reference: MethodsRecord.Software(name: "scikit-image", version: "0.26.0")))
+        }
+        steps.append(MethodsRecord.Step(name: header.crop == nil ? "FFT of the whole image" : "FFT of a region",
+                                        method: preprocess == nil
+                                            ? "unnormalised forward 2D FFT of the pixels as read, no window, the mean not removed; |F|² centred"
+                                            : "unnormalised forward 2D FFT of the preprocessed pixels, the mean not removed; |F|² centred",
+                                        reference: numpy, settings: region))
         var results: [MethodsRecord.Quantity] = []
         switch product {
         case .transform:

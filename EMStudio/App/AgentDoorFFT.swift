@@ -287,7 +287,7 @@ extension MacTEMAgentDoor {
         }
         var notes: [String] = []
         if spots.contains(where: { $0.measured != nil }), let key = spots.last?.spectrumKey {
-            notes.append(FFTRoomFormat.measuredOn(key.crop, imageWidth: image.width, imageHeight: image.height))
+            notes.append(FFTRoomFormat.measuredOn(key.crop, imageWidth: image.width, imageHeight: image.height, preprocess: key.preprocess))
             if spots.contains(where: { $0.measured?.neighbour == true }) { notes.append(FFTRoomFormat.neighbourNote) }
             if let accuracy = FFTRoomFormat.accuracyNote(width: key.crop?.width ?? image.width, height: key.crop?.height ?? image.height,
                                                          locale: fftPoint) {

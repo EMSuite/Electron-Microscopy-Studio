@@ -238,8 +238,15 @@ nonisolated enum FFTRoomFormat {
     }
 
     /// "Measured on a Hann-windowed copy of region 256 × 256 px." — what the spots' spectrum is of, no position.
-    static func measuredOn(_ crop: PixelCrop?, imageWidth: Int, imageHeight: Int) -> String {
-        "Measured on a Hann-windowed copy of \(transformed(crop, imageWidth: imageWidth, imageHeight: imageHeight, withPosition: false))."
+    /// With a preprocess on (#1204) the copy is of the preprocessed region: "… of region 256 × 256 px after Gaussian σ 2 px."
+    static func measuredOn(_ crop: PixelCrop?, imageWidth: Int, imageHeight: Int, preprocess: FFTPreprocess = FFTPreprocess()) -> String {
+        "Measured on a Hann-windowed copy of \(transformed(crop, imageWidth: imageWidth, imageHeight: imageHeight, withPosition: false))"
+            + (preprocess.isNone ? "." : " after \(preprocess.summary).")
+    }
+
+    /// The Info tab's note on what the transform is of: unwindowed, or after the preprocess chosen (#1204).
+    static func infoTransformOf(_ preprocess: FFTPreprocess) -> String {
+        preprocess.isNone ? infoUnwindowed : "Transformed after \(preprocess.summary), not from the pixels as read."
     }
 
     /// The accuracy `SpotMeasurement` measured under 256 px (1–5 % at 64 px, 0.5–3 % at 128 px), the 0.5 in `locale` (the spots CSV

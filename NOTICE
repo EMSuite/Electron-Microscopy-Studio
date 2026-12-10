@@ -235,8 +235,8 @@ along a zone axis built into an orthogonal slab), the multislice, the HRTEM imag
 ImagoKit (a Swift package the app is built with)
 ================================================================================
 
-The app links ImagoKit (https://github.com/EMSuite/ImagoKit, tag 0.12.0, commit
-ef3a9ca67ff0f851c7a7eec44d68ec9d3f93368e), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only, for the exact-length 2D FFT, the
+The app links ImagoKit (https://github.com/EMSuite/ImagoKit, tag 0.13.1, commit
+f24f74de94350beca6dbf927f1a2bcd9f9d2ac45), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only, for the exact-length 2D FFT, the
 centred power spectrum, the radial profile, the spot spacing, the masked inverse FFT, the HRTEM filters, line profiles and the
 histogram. Its references are NumPy, SciPy and scikit-image; none of their code is copied. Its own notices are in its NOTICE.
 
