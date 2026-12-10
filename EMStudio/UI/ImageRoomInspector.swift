@@ -91,7 +91,8 @@ struct ImageRoomCalibrationSection: View {
             // An SEM file names the vendor field the pixel size came from (design §4: "The file (Thermo PixelWidth)").
             InspectorValueRow("Source", ImageInfoFormat.calibrationSource(image, hand: session.handScale, semSource: sem?.pixelSizeSource))
             if image.x?.isCalibrated != true {
-                InspectorWarning("Not calibrated: the scale bar counts pixels.")
+                // While Set Scale is open its own sentence says what to do next; two would be one too many (#1322).
+                if appState.imageRoomTools.scaleEntry == nil { InspectorWarning("Not calibrated: the scale bar counts pixels.") }
             } else if image.hasSquarePixels == false {
                 InspectorWarning("Pixels are not square: the scale bar uses x, and the image is drawn one pixel per pixel.")
             }
@@ -109,19 +110,24 @@ struct ImageRoomSetScale: View {
     let item: OpenItem
     @Bindable var tools: ImageRoomTools
     @Environment(AppState.self) private var appState
-
-    private static let lengthFormat = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...8))
+    /// The window's, for Edit > Undo of Apply and of Use the File's Calibration (#1322).
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         if let entry = tools.scaleEntry {
             let pixels = SetScaleFormat.linePixels(item.measurements)
+            let scale = SetScaleFormat.scale(pixels: pixels, entry: entry)
             if let pixels {
                 InspectorValueRow("Line", "\(UnitDisplay.number(pixels, digits: 5)) px")
-            } else {
-                InspectorNote("Drag a line on the image over a known length, such as the scale bar in the picture.")
             }
-            OptionalNumericField(title: "Known length", value: entry.length, format: Self.lengthFormat) { tools.scaleEntry?.length = $0 }
-                .accessibilityIdentifier("image.scale.length")
+            InspectorRow("Known length") {
+                TextField("Known length", text: Binding(get: { entry.text }, set: { tools.scaleEntry?.text = $0 }), prompt: Text("Length"))
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.trailing)
+                    .onSubmit { apply(scale) }
+                    .accessibilityIdentifier("image.scale.length")
+            }
             InspectorRow("Unit") {
                 Picker("Unit", selection: Binding(get: { entry.unit }, set: { tools.scaleEntry?.unit = $0 })) {
                     ForEach(HandScale.units, id: \.self) { Text($0).tag($0) }
@@ -129,8 +135,11 @@ struct ImageRoomSetScale: View {
                 .labelsHidden()
                 .accessibilityIdentifier("image.scale.unit")
             }
-            let scale = SetScaleFormat.scale(pixels: pixels, entry: entry)
-            InspectorValueRow("Pixel size", SetScaleFormat.preview(scale))
+            if let scale {
+                InspectorValueRow("Pixel size", SetScaleFormat.preview(scale))
+            }
+            // One sentence: what to do next, or which line counts.
+            InspectorNote(SetScaleFormat.hint(hasLine: pixels != nil, hasLength: entry.length() != nil))
             InspectorActionRow {
                 Button("Cancel") { tools.scaleEntry = nil }
                     .accessibilityIdentifier("image.scale.cancel")
@@ -140,10 +149,10 @@ struct ImageRoomSetScale: View {
             }
         } else {
             InspectorActionRow {
-                Button("Set Scale…") { tools.beginSettingScale(imageUnit: item.session.image?.x?.unit) }
+                Button("Set Scale…") { tools.beginSettingScale(imageUnit: item.session.image?.x?.unit, measurements: item.measurements) }
                     .accessibilityIdentifier("image.scale.set")
                 if item.measurements.handScale != nil {
-                    Button("Use the File's Calibration") { item.useFileCalibration() }
+                    Button("Use the File's Calibration") { _ = ScaleUndo.set(nil, on: item, appState: appState, undoManager: undoManager) }
                         .accessibilityIdentifier("image.scale.useFile")
                 }
             }
@@ -152,9 +161,10 @@ struct ImageRoomSetScale: View {
 
     private func apply(_ scale: HandScale?) {
         guard let scale else { return }
-        if let refusal = item.setScale(scale) {
+        if let refusal = ScaleUndo.set(scale, on: item, appState: appState, undoManager: undoManager) {
             appState.report(event: "The scale was not set: \(refusal.reason).", in: nil)
         } else {
+            UserDefaults.standard.set(scale.unit, forKey: ImageRoomTools.scaleUnitKey)
             tools.scaleEntry = nil
         }
     }
@@ -172,15 +182,21 @@ enum SetScaleFormat {
     }
 
     static func scale(pixels: Double?, entry: ImageRoomTools.ScaleEntry) -> HandScale? {
-        guard let pixels, let length = entry.length else { return nil }
+        guard let pixels, let length = entry.length() else { return nil }
         return HandScale(pixels: pixels, length: length, unit: entry.unit)
     }
 
-    /// "0.135 µm/px" for the scale Apply would set, or what is still missing.
-    static func preview(_ scale: HandScale?, locale: Locale = .autoupdatingCurrent) -> String {
-        guard let scale else { return "Needs a line and a length" }
-        let size = UnitDisplay.number(scale.perPixel, digits: 4, locale: locale)
-        return "\(size) \(scale.unit)/px"
+    /// "0.164 µm/px": the pixel size Apply would set, in the readout's three figures (#1314).
+    static func preview(_ scale: HandScale, locale: Locale = .autoupdatingCurrent) -> String {
+        let size = UnitDisplay.pixelSize(scale.perPixel, unit: scale.unit, locale: locale)
+        return "\(size.number) \(size.unit)/px"
+    }
+
+    /// The panel's one sentence: what is still missing, or which line counts.
+    static func hint(hasLine: Bool, hasLength: Bool) -> String {
+        if !hasLine { return "Drag a line on the image over a known length, such as the scale bar in the picture." }
+        if !hasLength { return "Type the length the selected line spans. Drag a new line to replace it." }
+        return "Uses the selected line; drag a new one to replace it."
     }
 }
 

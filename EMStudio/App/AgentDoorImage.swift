@@ -118,11 +118,11 @@ extension MacTEMAgentDoor {
                     return .refusal(status: 400, message: "Set Scale takes scale_pixels, scale_length (both above zero) and scale_unit "
                                     + "(\(HandScale.units.joined(separator: ", "))) together.")
                 }
-                if let refusal = item.setScale(scale) {
+                if let refusal = ScaleUndo.set(scale, on: item, appState: appState, undoManager: nil) {
                     return .refusal(status: 409, message: "The scale was not set: \(refusal.reason).")
                 }
             }
-            if a["use_file_calibration"] == "true" { item.useFileCalibration() }
+            if a["use_file_calibration"] == "true" { _ = ScaleUndo.set(nil, on: item, appState: appState, undoManager: nil) }
             if a["frame"] != nil || a["step"] != nil || a["hold_contrast"] != nil {
                 guard let stack = item.stack else { return .refusal(status: 409, message: "This file is one image, not a stack.") }
                 if let frame = a["frame"].flatMap(Int.init) {

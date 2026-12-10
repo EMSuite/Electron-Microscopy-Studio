@@ -154,25 +154,94 @@ nonisolated final class HandScaleTests: XCTestCase {
         measurements.selection = measurements.marks.first?.id
         XCTAssertEqual(try XCTUnwrap(SetScaleFormat.linePixels(measurements)), 40, accuracy: 1e-12)
 
-        var entry = ImageRoomTools.ScaleEntry(length: nil, unit: "µm")
+        var entry = ImageRoomTools.ScaleEntry(text: "", unit: "µm")
         XCTAssertNil(SetScaleFormat.scale(pixels: 40, entry: entry))
-        XCTAssertEqual(SetScaleFormat.preview(nil), "Needs a line and a length")
-        entry.length = 100
+        XCTAssertEqual(SetScaleFormat.hint(hasLine: false, hasLength: false),
+                       "Drag a line on the image over a known length, such as the scale bar in the picture.")
+        XCTAssertEqual(SetScaleFormat.hint(hasLine: true, hasLength: false), "Type the length the selected line spans. Drag a new line to replace it.")
+        // The text counts as typed, on every change, with no Return (#1322).
+        entry.text = "100"
         let scale = try XCTUnwrap(SetScaleFormat.scale(pixels: 40, entry: entry))
         XCTAssertEqual(SetScaleFormat.preview(scale, locale: Self.point), "2.5 µm/px")
+        XCTAssertEqual(SetScaleFormat.hint(hasLine: true, hasLength: true), "Uses the selected line; drag a new one to replace it.")
         XCTAssertEqual(ImageInfoFormat.calibrationSource(image.withHandScale(scale), hand: scale, semSource: nil), "Set by hand")
         XCTAssertEqual(ImageInfoFormat.calibrationSource(image, hand: nil, semSource: nil), "None in the file")
     }
 
-    /// Set Scale… turns the Distance tool on and starts in the image's unit when it is one of the four.
-    @MainActor func testOpeningSetScaleTurnsTheDistanceToolOn() {
+    /// The typed length: a point as written, a comma in the reader's locale, and no number while the text is not one.
+    @MainActor func testTheTypedLengthIsReadAsItIsTyped() {
+        func length(_ text: String, _ locale: Locale) -> Double? { ImageRoomTools.ScaleEntry(text: text, unit: "nm").length(locale: locale) }
+        XCTAssertEqual(length("50", Self.point), 50)
+        XCTAssertEqual(length(" 0.5 ", Locale(identifier: "de_DE")), 0.5)
+        XCTAssertEqual(length("0,5", Locale(identifier: "de_DE")), 0.5)
+        XCTAssertNil(length("", Self.point))
+        XCTAssertNil(length("abc", Self.point))
+    }
+
+    /// Apply and Use the File's Calibration are one undo step each (#1322): Undo returns the scale the file had before (the file's
+    /// own, or the earlier hand scale), Redo sets it again, and each step writes the status line. Mutation: no undo registered, or
+    /// an undo that goes to the file's calibration instead of the earlier hand scale - red.
+    @MainActor func testSetScaleIsOneUndoStepAndSaysWhatItSet() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.openDemo(.lattice)?.value
+        try await waitUntil("the demo image to open", seconds: 60) { state.openItems.selected?.session.image != nil }
+        let item = try XCTUnwrap(state.openItems.selected)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        func step(_ scale: HandScale?) {
+            undo.beginUndoGrouping()
+            XCTAssertNil(ScaleUndo.set(scale, on: item, appState: state, undoManager: undo))
+            undo.endUndoGrouping()
+        }
+        let first = try XCTUnwrap(HandScale(pixels: 100, length: 50, unit: "µm"))
+        let second = try XCTUnwrap(HandScale(pixels: 100, length: 20, unit: "nm"))
+        step(first)
+        XCTAssertEqual(state.statusText, ScaleUndo.line(first, fileX: item.session.fileX))
+        XCTAssertEqual(ScaleUndo.line(first, fileX: nil, locale: Self.point), "Scale set by hand: 0.5 µm/px")
+        XCTAssertEqual(undo.undoActionName, "Set Scale")
+        step(second)
+        XCTAssertEqual(item.session.handScale, second)
+
+        undo.undo()
+        XCTAssertEqual(item.session.handScale, first, "Undo returns the earlier hand scale, not the file's calibration")
+        XCTAssertEqual(item.measurements.handScale, first)
+        undo.undo()
+        XCTAssertNil(item.session.handScale)
+        XCTAssertEqual(item.session.image?.x?.unit, "nm", "the demo's own calibration")
+        XCTAssertTrue(state.statusText.hasPrefix("The file's calibration again: "), state.statusText)
+        undo.redo()
+        XCTAssertEqual(item.session.handScale, first)
+        XCTAssertEqual(ScaleUndo.line(nil, fileX: nil), "The file's calibration again: not calibrated")
+
+        step(nil)
+        XCTAssertNil(item.session.handScale)
+        XCTAssertEqual(undo.undoActionName, "Use the File's Calibration")
+        undo.undo()
+        XCTAssertEqual(item.session.handScale, first)
+    }
+
+    /// Set Scale… turns the Distance tool on, starts in the image's unit when it is one of the four, else in the last unit applied,
+    /// and selects a distance already drawn, so the line it uses is the one marked on the picture.
+    @MainActor func testOpeningSetScaleTurnsTheDistanceToolOn() throws {
+        let suite = "hand-scale-tests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
         let tools = ImageRoomTools()
-        tools.beginSettingScale(imageUnit: nil)
+        tools.beginSettingScale(imageUnit: nil, defaults: defaults)
         XCTAssertEqual(tools.tool, .distance)
-        XCTAssertEqual(tools.scaleEntry, ImageRoomTools.ScaleEntry(length: nil, unit: "nm"))
-        tools.beginSettingScale(imageUnit: "um")
+        XCTAssertEqual(tools.scaleEntry, ImageRoomTools.ScaleEntry(text: "", unit: "nm"))
+        tools.beginSettingScale(imageUnit: "um", defaults: defaults)
         XCTAssertEqual(tools.scaleEntry?.unit, "µm")
-        tools.beginSettingScale(imageUnit: "1/nm")
-        XCTAssertEqual(tools.scaleEntry?.unit, "nm")
+        defaults.set("mm", forKey: ImageRoomTools.scaleUnitKey)
+        tools.beginSettingScale(imageUnit: "1/nm", defaults: defaults)
+        XCTAssertEqual(tools.scaleEntry?.unit, "mm", "the last unit applied")
+
+        let image = Self.image()
+        let measurements = ImageMeasurements()
+        XCTAssertNil(measurements.add(Self.line(40), on: image))
+        XCTAssertNil(measurements.add(ImageMark(kind: .profile, points: [ImagePoint(x: 1, y: 1), ImagePoint(x: 9, y: 1)]), on: image))
+        XCTAssertEqual(measurements.mark(measurements.selection)?.kind, .profile)
+        tools.beginSettingScale(imageUnit: nil, measurements: measurements, defaults: defaults)
+        XCTAssertEqual(measurements.selection, measurements.marks.first?.id, "the distance the panel uses is selected")
     }
 }
