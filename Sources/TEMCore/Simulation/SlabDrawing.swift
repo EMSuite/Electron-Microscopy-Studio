@@ -114,10 +114,14 @@ package nonisolated enum SlabDrawing {
         -> [(x: Double, y: Double, atomicNumbers: [Int])] {
         let box = SIMD2(boxX, boxY)
         var columns: [(x: Double, y: Double, atomicNumbers: Set<Int>)] = []
+        // An atom is compared at its own place in the box. A column within the tolerance below the box's edge is the one at 0, said
+        // so only when the columns are handed back (`edged`): snapped before the comparison, an atom 0.012 Å below the edge and its
+        // partner 0.007 Å below it were two columns, the partner moved to 0 and so out of the first one's reach.
         func wrapped(_ v: Double, _ length: Double) -> Double {
             let w = v - (v / length).rounded(.down) * length
-            return length - w < columnTolerance ? 0 : w
+            return w < length ? w : 0
         }
+        func edged(_ w: Double, _ length: Double) -> Double { length - w < columnTolerance ? 0 : w }
         func distance(_ a: Double, _ b: Double, _ length: Double) -> Double {
             let d = abs(a - b)
             return min(d, length - d)
@@ -150,7 +154,7 @@ package nonisolated enum SlabDrawing {
                 columns.append((x, y, [atom.atomicNumber]))
             }
         }
-        return columns.map { ($0.x, $0.y, $0.atomicNumbers.sorted()) }
+        return columns.map { (edged($0.x, box.x), edged($0.y, box.y), $0.atomicNumbers.sorted()) }
             .sorted { ($0.x, $0.y) < ($1.x, $1.y) }
     }
 
