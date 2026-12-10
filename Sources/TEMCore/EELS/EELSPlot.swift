@@ -37,16 +37,19 @@ package nonisolated struct EELSPlotFit: Equatable, Sendable {
     package let deconvolved: Bool
     /// The reference spectra the last MLLS fit took, on the core loss's channels (empty for the exact fit).
     package let references: [[Double]]
+    /// Where the last MLLS fit's window ended (Fit to); nil for the axis end and for the exact fit. The plot's model is of the same
+    /// window as the table's (#1241).
+    package let fitToEV: Double?
 
     package init(edges: [CoreLossEdge], microscope: EELSMicroscope, convolve: Bool, windows: [EdgeWindows], model: EELSFitModel = .exactNNLS,
-                 deconvolved: Bool = false, references: [[Double]] = []) {
+                 deconvolved: Bool = false, references: [[Double]] = [], fitToEV: Double? = nil) {
         self.edges = edges; self.microscope = microscope; self.convolve = convolve; self.windows = windows; self.model = model; self.deconvolved = deconvolved
-        self.references = references
+        self.references = references; self.fitToEV = fitToEV
     }
 
     package static func == (a: EELSPlotFit, b: EELSPlotFit) -> Bool {
         a.edges == b.edges && a.convolve == b.convolve && a.windows == b.windows && a.model == b.model && a.deconvolved == b.deconvolved
-            && a.references == b.references
+            && a.references == b.references && a.fitToEV == b.fitToEV
             && a.microscope.beamEnergyKeV == b.microscope.beamEnergyKeV
             && a.microscope.convergenceMrad == b.microscope.convergenceMrad && a.microscope.collectionMrad == b.microscope.collectionMrad
     }
@@ -109,7 +112,7 @@ package nonisolated enum EELSPlotCompute {
         data.coreDeconvolved = answered != nil
         if let fit, !fit.edges.isEmpty,
            let result = try? EELSFitCompute.fit(coreLoss: coreSum, edges: fit.edges, microscope: fit.microscope, lowLoss: fit.convolve ? lowSum : nil,
-                                                model: fit.model, edgeWindows: fit.windows, references: fit.references) {
+                                                model: fit.model, edgeWindows: fit.windows, fitToEV: fit.fitToEV, references: fit.references) {
             let step = coreSum.energyScaleEV, origin = coreSum.energyOffsetEV
             let ranges = result.fitRangesEV
             data.model = result.modelCurve(pixel: 0).map { curve in

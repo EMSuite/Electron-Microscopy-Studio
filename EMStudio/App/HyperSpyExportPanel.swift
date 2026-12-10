@@ -58,6 +58,10 @@ enum HyperSpyExportPanel {
     /// The file type the panel writes.
     static let contentType = UTType(filenameExtension: "hspy", conformingTo: .data) ?? .data
 
+    /// What an EELS file holds, said in its record and in the save panel (#1276): the room's Align and Deconvolve change the cubes the
+    /// stages run on, never the counts written, so a file reopens with the counts it was read with.
+    nonisolated static let storedCountsNote = "the file's stored counts, before Align and Deconvolve"
+
     /// Whether the room on screen has something to write: an image in the Image room, a pattern in the Diffraction room, a spectrum
     /// image in the EELS room (its core loss with `coreLoss`); never while a cube is being written.
     static func isAvailable(in appState: AppState, coreLoss: Bool = false) -> Bool {
@@ -118,7 +122,8 @@ enum HyperSpyExportPanel {
         var record = snapshot.record
         if case .eels(let loaded, let coreLoss, let methodJSON) = snapshot.content {
             record = ExportMethods.eelsRecord(app: ExportSnapshot.methodsApp(), exportKind: coreLoss ? "eels-core-loss-hspy" : "eels-hspy",
-                                              source: await ExportSnapshot.eelsSource(loaded), methodJSON: methodJSON)
+                                              source: await ExportSnapshot.eelsSource(loaded), methodJSON: methodJSON,
+                                              drawn: [storedCountsNote])
         }
         if leaveOutFileNames { record = record?.withoutFileNames() }
         let title = leaveOutFileNames ? ExportMethods.anonymousName(0) : snapshot.name
@@ -170,7 +175,8 @@ enum HyperSpyExportPanel {
         }
         let fileNames = ExportPanels.rememberedFileNameChoice()
         let panel = ExportPanels.savePanel(type: contentType, name: snapshot.name, directory: snapshot.directory,
-                                           message: "A HyperSpy file (.hspy) that hs.load opens, with the methods record in its metadata.")
+                                           message: "A HyperSpy file (.hspy) that hs.load opens, with the methods record in its metadata."
+                                               + (snapshot.kind == .eels ? " It holds \(storedCountsNote)." : ""))
         panel.accessoryView = ExportPanels.fileNameAccessory(for: fileNames)
         return Task.immediate {
             guard await ExportPanels.present(panel, on: window) == .OK, let url = panel.url else { return }

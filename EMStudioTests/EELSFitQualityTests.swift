@@ -20,9 +20,9 @@ import TEMSession
 
 nonisolated final class EELSFitQualityTests: XCTestCase {
 
-    @MainActor private func room() async throws -> EELSSession {
+    @MainActor private func room(coreScale: Double = 1) async throws -> EELSSession {
         let loaded = LoadedEELS(fileName: "quality.dm4", image: try EELSRoomTests.image(), beamEnergyKeV: 200, convergenceMrad: 0, collectionMrad: 10,
-                                origin: "planted", coreLoss: try EELSControlsTests.core(), coreLossOrigin: "planted core")
+                                origin: "planted", coreLoss: try EELSControlsTests.core(scale: coreScale), coreLossOrigin: "planted core")
         let session = EELSSession()
         await session.bind(loaded).value
         session.setThreshold(.fixed(2.5))
@@ -98,7 +98,7 @@ nonisolated final class EELSFitQualityTests: XCTestCase {
     /// On a Fourier-ratio deconvolved core loss the counts are not Poisson: the exact fit's composition carries no σ and the quality no χ², only the RSS.
     /// Red under: a σ or a χ² shown on deconvolved data.
     @MainActor func testADeconvolvedCoreLossCarriesNoSigmaAndNoChiSquared() async throws {
-        let session = try await room()
+        let session = try await room(coreScale: EELSRoomTests.scale)
         session.setDeconvolution(.fourierRatio)
         await session.run().value
         await session.settled()
@@ -198,6 +198,20 @@ nonisolated final class EELSFitQualityTests: XCTestCase {
     /// MLLS: Fit to ends the window (the kit's `endEnergyEV`), stales the fit, the rows are the kit's MLLS on that window and the quality is its RSS and
     /// degrees of freedom. A Fit to under the last edge or past the axis is refused with its sentence. Red under: Fit to not handed to the kit; the
     /// fit not staled; a refused value kept.
+    /// Right after a fit the plot is drawn again with the model; until it lands the room says the plot is pending, and the agent door
+    /// reads busy and holds the spectrum back (#1196). Red before: nothing said so, and `get_eels_spectrum` gave a CSV with an empty
+    /// model column.
+    @MainActor func testThePlotIsPendingUntilTheModelIsDrawn() async throws {
+        let session = try await room()
+        XCTAssertFalse(session.isPlotPending)
+        await session.fit()?.value
+        XCTAssertEqual(session.fitState, .current, session.failure ?? session.fitRefusal ?? "")
+        XCTAssertTrue(session.isPlotPending, "the fit landed; its plot is on the way")
+        await session.settled()
+        XCTAssertFalse(session.isPlotPending)
+        XCTAssertNotNil(session.plot?.model)
+    }
+
     @MainActor func testFitToEndsTheMLLSWindow() async throws {
         let session = try await room()
         session.setFitModel(.mlls)
@@ -217,6 +231,14 @@ nonisolated final class EELSFitQualityTests: XCTestCase {
         XCTAssertEqual(kit.windowEV.upperBound, 800)
         guard case .mlls(let region) = try XCTUnwrap(session.regionModel) else { return XCTFail("not MLLS") }
         XCTAssertEqual(region.windowEV, kit.windowEV)
+        // The plot's model, which Spectrum CSV writes, is of the same window (#1241). Red before: the plot fitted again to the axis end
+        // and drew a model past 800 eV.
+        let model = try XCTUnwrap(session.plot?.model)
+        XCTAssertEqual(model.count, core.channels)
+        XCTAssertTrue(model.contains { $0.isFinite })
+        for (k, v) in model.enumerated() where core.energyOffsetEV + core.energyScaleEV * Double(k) > 800 {
+            XCTAssertTrue(v.isNaN, "channel \(k) is past Fit to")
+        }
         XCTAssertEqual(session.regionRows.map(\.intensity), kit.pixels[0].intensities.map(\.value))
         let q = try XCTUnwrap(session.regionQuality)
         XCTAssertEqual(q.rss, try XCTUnwrap(kit.pixels[0].residualSumOfSquares))

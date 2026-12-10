@@ -79,7 +79,7 @@ nonisolated final class EELSFitTextTests: XCTestCase {
     /// Mac the CSV read "FWHM 1,23 eV" beside "fwhm_eV=1.23…" and the POSIX thickness and quality lines.
     @MainActor func testTheResultsCSVWritesTheFWHMWithADecimalPoint() async throws {
         let loaded = LoadedEELS(fileName: "fwhm.dm4", image: try EELSRoomTests.image(), beamEnergyKeV: 200, convergenceMrad: 0, collectionMrad: 10,
-                                origin: "planted", coreLoss: try EELSControlsTests.core(), coreLossOrigin: "planted core")
+                                origin: "planted", coreLoss: try EELSControlsTests.core(scale: EELSRoomTests.scale), coreLossOrigin: "planted core")
         let session = EELSSession()
         await session.bind(loaded).value
         session.setThreshold(.fixed(2.5))

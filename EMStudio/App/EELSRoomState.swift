@@ -10,6 +10,7 @@ import Observation
 import UniformTypeIdentifiers
 import ShellExport
 import ShellSpectroscopy
+import SpectroEELS
 import TEMCore
 import TEMSession
 import ShellEDXModel
@@ -57,7 +58,7 @@ final class EELSRoomState {
     private(set) var isMakingExport = false
     /// The spectrum image's source as its records name it, kept for the file it was worked out for, so the next export does not
     /// hash the file again; a fingerprint of the counts held is never kept, since Align replaces the cube.
-    @ObservationIgnored private var keptSource: (filePath: String, source: MethodsRecord.Source)?
+    @ObservationIgnored private var keptSource: (key: MethodsRecordExport.Key, source: MethodsRecord.Source)?
     /// The bytes of the export in flight (made before the panel opens, as the EDS room's).
     private(set) var exportData = Data()
     /// What the maps export draws besides the pictures: the scale bar (when the file states a pixel size) and the selected region.
@@ -130,11 +131,15 @@ final class EELSRoomState {
         exporting = kind
     }
 
-    /// The source a record names, kept per file: the file is hashed once, and a fingerprint of the counts held never kept.
-    @MainActor private func recordSource(_ loaded: LoadedEELS) async -> MethodsRecord.Source {
-        if let kept = keptSource, kept.filePath == loaded.filePath, !kept.filePath.isEmpty { return kept.source }
+    /// The source a record names, kept per file: the file is hashed once, and a fingerprint of the counts held never kept. The file is
+    /// known by its path, size and modification date (the key Export Methods Record uses), so one replaced at the same path and
+    /// reopened is hashed again (#1240).
+    @MainActor func recordSource(_ loaded: LoadedEELS) async -> MethodsRecord.Source {
+        let image = loaded.image
+        let key = MethodsRecordExport.key(loaded.filePath, room: "eels", name: loaded.fileName, shape: [image.nx, image.ny, image.channels])
+        if let kept = keptSource, kept.key == key, !loaded.filePath.isEmpty { return kept.source }
         let source = await ExportSnapshot.eelsSource(loaded)
-        if !source.kind.contains("as held") { keptSource = (loaded.filePath, source) }
+        if !source.kind.contains("as held") { keptSource = (key, source) }
         return source
     }
 

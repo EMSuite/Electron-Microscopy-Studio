@@ -67,6 +67,40 @@ nonisolated final class EELSKeyboardCursorTests: XCTestCase {
         XCTAssertEqual(session.pins.count, 3, "a line is not a region")
     }
 
+    /// Delete acts on what the map highlights: with a region and a line drawn, the first Delete removes the line, leaves the lines'
+    /// focus and selects the whole map; a second Delete removes nothing (#1238). Red before: the lines kept the focus with no line
+    /// left, and the second Delete removed the region, which nothing can bring back.
+    @MainActor func testDeleteAfterTheLastLineLeavesTheRegion() async throws {
+        let session = try await room()
+        let state = EELSRoomState()
+        state.tool = .rectangle
+        XCTAssertTrue(EELSRegionBridge.drawByKeyboard(in: session, state: state))
+        state.tool = .line
+        XCTAssertTrue(EELSRegionBridge.drawByKeyboard(in: session, state: state))
+        XCTAssertTrue(state.linesFocused)
+
+        EELSRegionBridge.deleteSelected(in: session, state: state)
+        XCTAssertTrue(session.lines.isEmpty)
+        XCTAssertFalse(state.linesFocused, "no line is left to hold the focus")
+        XCTAssertNil(EELSRegionBridge.set(session, linesFocused: state.linesFocused).selected, "the whole map is selected")
+
+        EELSRegionBridge.deleteSelected(in: session, state: state)
+        XCTAssertEqual(session.pins.count, 1, "the region is still there")
+    }
+
+    /// With two lines, Delete removes the selected one and the other takes the selection and keeps the focus.
+    @MainActor func testDeleteWithALineLeftKeepsTheLinesFocus() async throws {
+        let session = try await room()
+        let state = EELSRoomState()
+        XCTAssertNotNil(session.drawLine(from: PixelPoint(x: 0, y: 0.5), to: PixelPoint(x: 3, y: 0.5)))
+        XCTAssertNotNil(session.drawLine(from: PixelPoint(x: 0, y: 1.5), to: PixelPoint(x: 3, y: 1.5)))
+        state.linesFocused = true
+        EELSRegionBridge.deleteSelected(in: session, state: state)
+        XCTAssertEqual(session.lines.count, 1)
+        XCTAssertEqual(session.selectedLineID, session.lines.first?.id)
+        XCTAssertTrue(state.linesFocused)
+    }
+
     /// The arrows move the selected region a pixel (shift: ten), kept on the scan; nothing selected, or at the scan's edge, leaves the key alone.
     /// Red under: the region does not move; it leaves the scan; a step of one with shift.
     @MainActor func testTheArrowsMoveTheSelectedRegion() async throws {

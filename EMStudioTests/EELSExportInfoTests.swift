@@ -314,4 +314,28 @@ nonisolated final class EELSExportInfoTests: XCTestCase {
         XCTAssertEqual(settings["window_eV"]?.units, "eV")
         XCTAssertEqual(settings["elements"]?.value, .texts(["C", "N"]))
     }
+
+    // MARK: The record's source
+
+    /// A file replaced at the same path and opened again is hashed again: the record names the bytes on disk now (#1240). Red before:
+    /// the room kept the first file's SHA-256 and byte count for as long as its window lived.
+    @MainActor func testAReplacedFileIsHashedAgain() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("eels-source-\(UUID().uuidString).dm4")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data(repeating: 1, count: 100).write(to: url)
+        func loaded() throws -> LoadedEELS {
+            LoadedEELS(fileName: url.lastPathComponent, image: try EELSRoomTests.image(), beamEnergyKeV: 200, convergenceMrad: 0, collectionMrad: 10,
+                       origin: "planted", filePath: url.path)
+        }
+        let state = EELSRoomState()
+        let first = await state.recordSource(try loaded())
+        XCTAssertEqual(first.byteCount, 100)
+        let again = await state.recordSource(try loaded())
+        XCTAssertEqual(again, first, "the same file is not hashed twice")
+
+        try Data(repeating: 2, count: 160).write(to: url)
+        let second = await state.recordSource(try loaded())
+        XCTAssertEqual(second.byteCount, 160)
+        XCTAssertNotEqual(second.fingerprint, first.fingerprint)
+    }
 }

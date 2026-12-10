@@ -25,25 +25,26 @@ nonisolated final class EELSControlsTests: XCTestCase {
     static let microscope = EELSMicroscope(beamEnergyKeV: 200, convergenceMrad: 0, collectionMrad: 10)
     static let amounts: [(edge: CoreLossEdge, amount: Double)] = [(.carbonK, 2), (.nitrogenK, 1), (.oxygenK, 1.5)]
 
-    static func core() throws -> CoreLossSpectrumImage {
-        let nx = EELSRoomTests.nx, ny = EELSRoomTests.ny, channels = 700
-        let energies = (0..<channels).map { 200 + Double($0) }
+    /// `scale`: the eV per channel, over the same 200 to 900 eV. The Fourier-ratio tests take 0.5, the planted low loss's dispersion (#1242).
+    static func core(scale: Double = 1) throws -> CoreLossSpectrumImage {
+        let nx = EELSRoomTests.nx, ny = EELSRoomTests.ny, channels = Int(700 / scale)
+        let energies = (0..<channels).map { 200 + scale * Double($0) }
         var shape = energies.map { 1e10 * pow($0, -3) }
         // One scale for every edge: the C K edge 30 % of the background 16 eV above its onset.
         let carbon = try EELSEdgeQuantification.differentialCrossSection(edge: .carbonK, microscope: microscope, energiesEV: [300]).barnPerEV[0]
-        let scale = 0.3 * 1e10 * pow(300, -3) / carbon / 2
+        let unit = 0.3 * 1e10 * pow(300, -3) / carbon / 2
         for (edge, amount) in amounts {
             let sigma = try EELSEdgeQuantification.differentialCrossSection(edge: edge, microscope: microscope, energiesEV: energies).barnPerEV
-            for c in 0..<channels { shape[c] += amount * scale * sigma[c] }
+            for c in 0..<channels { shape[c] += amount * unit * sigma[c] }
         }
         var counts = [Double](repeating: 0, count: nx * ny * channels)
         for p in 0..<(nx * ny) { for c in 0..<channels { counts[p * channels + c] = shape[c] * (1 + 0.1 * Double(p)) } }
-        return try CoreLossSpectrumImage(nx: nx, ny: ny, channels: channels, counts: counts, energyOffsetEV: 200, energyScaleEV: 1)
+        return try CoreLossSpectrumImage(nx: nx, ny: ny, channels: channels, counts: counts, energyOffsetEV: 200, energyScaleEV: scale)
     }
 
-    @MainActor private func room(core withCore: Bool = true) async throws -> EELSSession {
+    @MainActor private func room(core withCore: Bool = true, coreScale: Double = 1) async throws -> EELSSession {
         let loaded = LoadedEELS(fileName: "controls.dm4", image: try EELSRoomTests.image(), beamEnergyKeV: 200, convergenceMrad: 0, collectionMrad: 10,
-                                origin: "planted", coreLoss: withCore ? try Self.core() : nil, coreLossOrigin: withCore ? "planted core" : nil)
+                                origin: "planted", coreLoss: withCore ? try Self.core(scale: coreScale) : nil, coreLossOrigin: withCore ? "planted core" : nil)
         let session = EELSSession()
         await session.bind(loaded).value
         session.setThreshold(.fixed(2.5))
@@ -169,7 +170,7 @@ nonisolated final class EELSControlsTests: XCTestCase {
     /// threshold, and the fit then takes that core loss, not convolved with the low loss. The method and its parameters are in the method JSON and the
     /// results CSV. Red under: the control a constant Off; the fit taking the stored core loss; the export not naming it.
     @MainActor func testFourierRatioIsAStageAndTheFitTakesItsCoreLoss() async throws {
-        let session = try await room()
+        let session = try await room(coreScale: EELSRoomTests.scale)
         pickCNO(session)
         session.setConvolveLowLoss(true)
         session.setDeconvolution(.fourierRatio)
@@ -214,7 +215,7 @@ nonisolated final class EELSControlsTests: XCTestCase {
     /// refused with a sentence and the old one kept; clearing it goes back to the estimate. The estimate's refusal points to the field. Red before:
     /// no field, the kit always estimated.
     @MainActor func testATypedFWHMIsTheOneFourierRatioUses() async throws {
-        let session = try await room()
+        let session = try await room(coreScale: EELSRoomTests.scale)
         pickCNO(session)
         session.setDeconvolution(.fourierRatio)
         session.setZeroLossFWHM(1.7)
@@ -284,6 +285,22 @@ nonisolated final class EELSControlsTests: XCTestCase {
         XCTAssertEqual(EELSRegionCompute.mask(region, nx: 2, ny: 2, answered: nil), [true, true, false, false])
         XCTAssertEqual(EELSRegionCompute.mask(region, nx: 2, ny: 2, answered: [true, false, true, true]), [true, false, false, false])
         XCTAssertEqual(EELSRegionCompute.mask(.wholeMap, nx: 2, ny: 2, answered: [false, true, true, true]), [false, true, true, true])
+    }
+
+    /// Fourier-ratio divides the core loss by the low loss channel by channel: a pair on two dispersions (0.5 and 1 eV per channel here,
+    /// 0.25 and 1 in the demo) is refused in words, at the control and in the stage, as the convolution is (#1242). Red before: it ran,
+    /// and the fit quantified the smeared core loss.
+    @MainActor func testFourierRatioOnTwoDispersionsIsRefused() async throws {
+        let session = try await room()
+        let why = "Fourier-ratio needs the low loss and the core loss on one dispersion: the low loss has 0.5 eV per channel and the core loss 1 eV."
+        session.setDeconvolution(.fourierRatio)
+        XCTAssertEqual(session.deconvolutionChoice, .off)
+        XCTAssertEqual(session.deconvolutionNotice, why)
+        let low = try XCTUnwrap(session.workingLowLoss), core = try XCTUnwrap(session.workingCoreLoss)
+        XCTAssertThrowsError(try EELSDeconvolveCompute.run(.fourierRatio, low: low, core: core, map: session.map, threshold: .fixed(2.5))) { error in
+            XCTAssertEqual(error as? EELSDeconvolveRefusal, .needs(why))
+        }
+        XCTAssertNil(EELSDeconvolveCompute.fourierRatioDispersionBlocker(low: low, core: try Self.core(scale: EELSRoomTests.scale)))
     }
 
     /// A method the file cannot take is refused with its sentence and the control stays Off.

@@ -106,6 +106,14 @@ package nonisolated struct EELSDeconvolutionResult: Sendable {
 }
 
 package nonisolated enum EELSDeconvolveCompute {
+    /// Why Fourier-ratio cannot divide this core loss by this low loss: their dispersions differ (#1242). The kit takes the ratio channel
+    /// by channel and, as exSpy, does not check the two energy scales, so the room does, as it does for the convolution
+    /// (`EELSSession.convolveBlocker`). nil when they share one dispersion.
+    package static func fourierRatioDispersionBlocker(low: LowLossSpectrumImage, core: CoreLossSpectrumImage) -> String? {
+        guard abs(low.energyScaleEV - core.energyScaleEV) > 1e-9 * core.energyScaleEV else { return nil }
+        return "Fourier-ratio needs the low loss and the core loss on one dispersion: the low loss has "
+            + "\(EELSRoomFormat.sig(low.energyScaleEV, 4)) eV per channel and the core loss \(EELSRoomFormat.sig(core.energyScaleEV, 4)) eV."
+    }
 
     /// Each pixel's zero-loss peak: its low loss on channels `[0, thresholdChannel)` of the map, zero above, over `channels` channels (nil: the largest
     /// threshold channel). A pixel with no threshold is all zeros; `noThreshold` lists them.
@@ -138,6 +146,7 @@ package nonisolated enum EELSDeconvolveCompute {
             return nil
         case .fourierRatio:
             guard let low, let core else { throw EELSDeconvolveRefusal.needs(choice.kind.blocker(hasLowLoss: low != nil, hasCoreLoss: core != nil) ?? "") }
+            if let why = fourierRatioDispersionBlocker(low: low, core: core) { throw EELSDeconvolveRefusal.needs(why) }
             let d = try EELSDeconvolution.fourierRatio(coreLoss: core, lowLoss: low, options: FourierRatioOptions(fwhmEV: fwhmEV, threshold: threshold.rule),
                                                        cancelled: cancelled, progress: progress)
             return EELSDeconvolutionResult(choice: choice, lowLoss: nil, coreLoss: d.image, unavailable: d.unavailable, fftSize: d.fftSize, fwhmEV: d.fwhmEV,
