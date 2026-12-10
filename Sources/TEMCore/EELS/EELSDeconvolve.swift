@@ -115,7 +115,6 @@ package nonisolated enum EELSDeconvolveCompute {
             + "\(EELSRoomFormat.sig(low.energyScaleEV, 4)) eV per channel and the core loss \(EELSRoomFormat.sig(core.energyScaleEV, 4)) eV."
     }
 
-
     /// Each pixel's zero-loss peak: its low loss on channels `[0, thresholdChannel)` of the map, zero above, over `channels` channels (nil: the largest
     /// threshold channel). A pixel with no threshold is all zeros; `noThreshold` lists them.
     package static func zeroLoss(_ low: LowLossSpectrumImage, map: ThicknessMap, channels: Int? = nil) throws -> (image: LowLossSpectrumImage, noThreshold: [Bool]) {
