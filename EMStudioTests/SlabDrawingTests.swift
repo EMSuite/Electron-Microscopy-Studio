@@ -58,17 +58,17 @@ nonisolated final class SlabDrawingTests: XCTestCase {
         let tolerance = SlabDrawing.columnTolerance
         func plain(_ atoms: [(x: Double, y: Double, atomicNumber: Int)], box: Double) -> [(x: Double, y: Double, atomicNumbers: Set<Int>)] {
             var columns: [(x: Double, y: Double, atomicNumbers: Set<Int>)] = []
-            func wrapped(_ v: Double) -> Double { box - v < tolerance ? 0 : v }
+            func edged(_ v: Double) -> Double { box - v < tolerance ? 0 : v }
             func distance(_ a: Double, _ b: Double) -> Double { min(abs(a - b), box - abs(a - b)) }
             for atom in atoms {
-                let x = wrapped(atom.x), y = wrapped(atom.y)
+                let x = atom.x, y = atom.y
                 if let i = columns.firstIndex(where: { distance($0.x, x) < tolerance && distance($0.y, y) < tolerance }) {
                     columns[i].atomicNumbers.insert(atom.atomicNumber)
                 } else {
                     columns.append((x, y, [atom.atomicNumber]))
                 }
             }
-            return columns.sorted { ($0.x, $0.y) < ($1.x, $1.y) }
+            return columns.map { (edged($0.x), edged($0.y), $0.atomicNumbers) }.sorted { ($0.x, $0.y) < ($1.x, $1.y) }
         }
         let few = atoms(1000, box: 3)
         let merged = SlabDrawing.mergedColumns(few, boxX: 3, boxY: 3), reference = plain(few, box: 3)
@@ -85,6 +85,16 @@ nonisolated final class SlabDrawingTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(start), 20, "100,000 atoms are merged in seconds, not minutes")
         XCTAssertGreaterThan(columns.count, 49000)
         XCTAssertLessThanOrEqual(columns.count, 50000)
+
+        // A pair just below the box's edge is one column: 0.012 and 0.007 Å below it, 0.005 Å apart. Red before: two columns, the
+        // second atom moved to 0 before it was compared (one run in two of the 100,000 atoms above met it).
+        let edge = SlabDrawing.mergedColumns([(399.988, 5, 14), (399.993, 5, 8)], boxX: 400, boxY: 400)
+        XCTAssertEqual(edge.count, 1)
+        XCTAssertEqual(edge.first?.atomicNumbers, [8, 14])
+        // And a pair across the edge is the column at 0.
+        let across = SlabDrawing.mergedColumns([(399.997, 5, 14), (0.002, 5, 8)], boxX: 400, boxY: 400)
+        XCTAssertEqual(across.count, 1)
+        XCTAssertEqual(across.first?.x, 0)
     }
 
     /// The marks are the columns of every whole unit the image tiles, each on its position over the image's own sampling: Si [1 1 0]
