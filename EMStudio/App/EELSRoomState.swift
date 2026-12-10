@@ -10,6 +10,7 @@ import Observation
 import UniformTypeIdentifiers
 import ShellExport
 import ShellSpectroscopy
+import SpectroEELS
 import TEMCore
 import TEMSession
 import ShellEDXModel
