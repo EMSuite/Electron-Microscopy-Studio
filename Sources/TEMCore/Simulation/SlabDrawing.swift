@@ -130,15 +130,14 @@ package nonisolated enum SlabDrawing {
         let binsX = bins(box.x), binsY = bins(box.y)
         func bin(_ v: Double, _ count: Int) -> Int { min(max(Int(v / columnTolerance), 0), count - 1) }
         func neighbours(_ b: Int, _ count: Int) -> Set<Int> { [(b + count - 1) % count, b, (b + 1) % count] }
-        struct Bin: Hashable { let x: Int, y: Int }
-        var byBin: [Bin: [Int]] = [:]
+        var byBin: [SIMD2<Int>: [Int]] = [:]
         for atom in atoms {
             let x = wrapped(atom.x, box.x), y = wrapped(atom.y, box.y)
             let bx = bin(x, binsX), by = bin(y, binsY)
             var found: Int?
             for nx in neighbours(bx, binsX) {
                 for ny in neighbours(by, binsY) {
-                    for i in byBin[Bin(x: nx, y: ny)] ?? []
+                    for i in byBin[SIMD2(nx, ny)] ?? []
                     where distance(columns[i].x, x, box.x) < columnTolerance && distance(columns[i].y, y, box.y) < columnTolerance {
                         found = min(found ?? i, i)
                     }
@@ -147,7 +146,7 @@ package nonisolated enum SlabDrawing {
             if let found {
                 columns[found].atomicNumbers.insert(atom.atomicNumber)
             } else {
-                byBin[Bin(x: bx, y: by), default: []].append(columns.count)
+                byBin[SIMD2(bx, by), default: []].append(columns.count)
                 columns.append((x, y, [atom.atomicNumber]))
             }
         }
