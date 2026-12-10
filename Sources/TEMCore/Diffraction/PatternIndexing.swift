@@ -145,9 +145,13 @@ package nonisolated enum PatternIndexing {
         return spots
     }
 
-    /// (qx, qy) of a pixel: its direction from the centre, its length the readout's q of its radius. nil at the centre.
-    package static func q(row: Double, column: Double, centre: DiffractionCentre, calibration: DiffractionCalibration) -> SIMD2<Double>? {
-        let dr = row - centre.row, dc = column - centre.column
+    /// (qx, qy) of a pixel: its direction from the centre, its length the readout's q of its radius. nil at the centre. With the
+    /// calibrating ring's `ellipse` the offset is the readout's corrected one (`DiffractionCompute.offset`), so a spot has one q and
+    /// one d in the readout and in Index (#1231).
+    package static func q(row: Double, column: Double, centre: DiffractionCentre, calibration: DiffractionCalibration,
+                          ellipse: RingEllipse? = nil) -> SIMD2<Double>? {
+        let offset = DiffractionCompute.offset(row: row, column: column, centre: centre, ellipse: ellipse)
+        let dr = offset.row, dc = offset.column
         let r = (dr * dr + dc * dc).squareRoot()
         let length = calibration.q(radius: r)
         guard r > 0, length.isFinite, length > 0 else { return nil }
@@ -161,11 +165,13 @@ package nonisolated enum PatternIndexing {
     /// from the intensities); a clicked spot among them gives the zone axis and the turn only (`ZoneAxisSolver.solve`, clicked: a
     /// subset a person picked, so a predicted spot without a mark does not count against an orientation).
     package static func index(marks: [Mark], centre: DiffractionCentre, calibration: DiffractionCalibration,
-                              indexer: PatternOrientation, phase: String) -> Outcome {
+                              indexer: PatternOrientation, phase: String, ellipse: RingEllipse? = nil) -> Outcome {
         var spots = marks.compactMap { m -> Spot? in
-            guard let position = Self.q(row: m.row, column: m.column, centre: centre, calibration: calibration) else { return nil }
+            guard let position = Self.q(row: m.row, column: m.column, centre: centre, calibration: calibration, ellipse: ellipse)
+            else { return nil }
             return Spot(id: m.id, row: m.row, column: m.column, intensity: m.intensity,
-                        radiusPx: hypot(m.row - centre.row, m.column - centre.column), q: position, hkl: nil, dListed: nil)
+                        radiusPx: DiffractionCompute.radius(row: m.row, column: m.column, centre: centre, ellipse: ellipse),
+                        q: position, hkl: nil, dListed: nil)
         }
         let clicked = spots.contains { $0.intensity == nil }
         let inReach = spots.indices.filter { spots[$0].qLength <= reach }
