@@ -117,11 +117,12 @@ nonisolated final class DiffractionVariantsTests: XCTestCase {
         let centre = try XCTUnwrap(analysis.centre)
         let calibration = try XCTUnwrap(analysis.calibration(for: image))
         for p in pixels {
-            let r = ((p.row - centre.row) * (p.row - centre.row) + (p.column - centre.column) * (p.column - centre.column)).squareRoot()
+            // The readout's radius: with the calibrating ring's ellipse taken out (#1231). The kit's transform is float32, hence 1e-5.
+            let r = DiffractionCompute.radius(row: p.row, column: p.column, centre: centre, ellipse: analysis.calibratingEllipse)
             let measured = calibration.q(radius: r)
             XCTAssertTrue(set.spots.contains { s in
                 s.members.map(\.variant) == p.variants
-                    && abs((s.position.x * s.position.x + s.position.y * s.position.y).squareRoot() - measured) <= 1e-9 * measured
+                    && abs((s.position.x * s.position.x + s.position.y * s.position.y).squareRoot() - measured) <= 1e-5 * measured
             }, "a spot at q \(measured) of variants \(p.variants)")
             XCTAssertLessThanOrEqual(p.relative, 1)
         }
