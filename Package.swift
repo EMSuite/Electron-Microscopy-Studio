@@ -6,10 +6,11 @@ import PackageDescription
 
 let package = Package(
     name: "EMStudio",
-    // iPadOS for TEMBase alone so far (#1302): the iPad target links it with the base kits. The other targets build for macOS.
+    // iPadOS for TEMBase and TEMImages so far (#1302): the iPad target links it with the base kits. The other targets build for macOS.
     platforms: [.macOS(.v26), .iOS(.v26)],
     products: [
         .library(name: "TEMBase", targets: ["TEMBase"]),
+        .library(name: "TEMImages", targets: ["TEMImages"]),
         .library(name: "TEMCore", targets: ["TEMCore"]),
         .library(name: "TEMSession", targets: ["TEMSession"]),
     ],
@@ -31,6 +32,25 @@ let package = Package(
             name: "TEMBase",
             dependencies: [
                 .product(name: "FormatoCore", package: "FormatoKit"),
+                .product(name: "ImagoCore", package: "ImagoKit"),
+            ],
+            swiftSettings: [
+                .unsafeFlags(["-O"], .when(configuration: .debug)),
+                .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+                .enableUpcomingFeature("InferIsolatedConformances"),
+                .enableUpcomingFeature("MemberImportVisibility"),
+            ]
+        ),
+        // The image readers that need no HDF5, and a SEM image's metadata (#1302): TIFF, MRC, TIA and pictures as a `CalibratedImage`.
+        // Kits and TEMBase only; with TEMBase the part of the package that builds for iPadOS, which the iPad target links.
+        .target(
+            name: "TEMImages",
+            dependencies: [
+                "TEMBase",
+                .product(name: "FormatoCore", package: "FormatoKit"),
+                .product(name: "FormatoMRC", package: "FormatoKit"),
+                .product(name: "FormatoTIA", package: "FormatoKit"),
+                .product(name: "FormatoTIFF", package: "FormatoKit"),
                 .product(name: "ImagoCore", package: "ImagoKit"),
             ],
             swiftSettings: [
@@ -68,6 +88,7 @@ let package = Package(
             name: "TEMCore",
             dependencies: [
                 "TEMBase",
+                "TEMImages",
                 "TEMSEM",
                 .product(name: "Formato", package: "FormatoKit"),
                 .product(name: "FormatoCore", package: "FormatoKit"),

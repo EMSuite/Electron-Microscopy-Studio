@@ -365,7 +365,7 @@ tools/parity/sem/make_fixtures.py (the cut is named in docs/data-sources.md).
 NexusLIMS (the Tescan TIFF header is read as its extractor reads it; its test file is a fixture)
 ================================================================================
 
-The Tescan branch of the SEM TIFF metadata reader in Sources/TEMSEM/SEMImageMetadata.swift reads the embedded header
+The Tescan branch of the SEM TIFF metadata reader in Sources/TEMImages/SEMImageMetadata.swift reads the embedded header
 (TIFF tag 50431) in the five steps of NexusLIMS's `tescan_tif` extractor (https://github.com/datasophos/NexusLIMS,
 `nexusLIMS/extractors/plugins/tescan_tif.py`, main of 2026-11-07) and converts its fields with that extractor's unit
 factors, rewritten in Swift. Its reference, tools/parity/sem/sem-image/tescan_reference.py, transcribes the same pipeline in

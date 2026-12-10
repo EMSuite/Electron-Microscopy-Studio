@@ -18,6 +18,7 @@ import Foundation
 import FormatoCore
 import FormatoDM
 import TEMBase
+import TEMImages
 import TEMSEM
 
 package nonisolated enum ImageOpening {

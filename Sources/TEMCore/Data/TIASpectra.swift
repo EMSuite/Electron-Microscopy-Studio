@@ -27,6 +27,7 @@ import Foundation
 import FormatoCore
 import FormatoTIA
 import SpectroCore
+import TEMImages
 import TEMSEM
 
 package nonisolated enum TIASpectra {
