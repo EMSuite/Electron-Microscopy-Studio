@@ -12,11 +12,20 @@
 import Foundation
 import Observation
 import FormatoCore
+import ImagoCore
 import TEMCore
 
 @Observable
 package final class ImageSession {
     package private(set) var image: CalibratedImage?
+    /// The axes the file of `image` states, whatever scale was set by hand since (#1317): the Info panel's, and what Use the File's
+    /// Calibration goes back to.
+    package private(set) var fileX: AxisCalibration?
+    package private(set) var fileY: AxisCalibration?
+    /// The file's own notes, without the hand scale's sentence.
+    @ObservationIgnored private var fileNotes: [String] = []
+    /// The pixel size set by hand that `image` is measured with; nil while it has the file's calibration.
+    package private(set) var handScale: HandScale?
     /// What the file of `image` records about how it was acquired; empty ("not recorded" in every
     /// field) when there is no image or the file records nothing. Set with `image`, by the same open, never apart.
     package private(set) var metadata = AcquisitionMetadata()
@@ -45,15 +54,31 @@ package final class ImageSession {
     /// false, changing nothing, when a later open superseded it. `metadata` has no default: an open that forgets it
     /// would leave the previous file's values under the new image.
     @discardableResult
-    package func finishOpen(_ token: Int, image: CalibratedImage, url: URL, metadata: AcquisitionMetadata, sem: SEMImageMetadata?) -> Bool {
+    package func finishOpen(_ token: Int, image: CalibratedImage, url: URL, metadata: AcquisitionMetadata, sem: SEMImageMetadata?,
+                            handScale: HandScale? = nil) -> Bool {
         guard token == latestOpen else { return false }
-        self.image = image
+        fileX = image.x
+        fileY = image.y
+        fileNotes = image.notes
+        self.handScale = handScale
+        self.image = handScale.map(image.withHandScale) ?? image
         self.url = url
         self.metadata = metadata
         self.sem = sem
         generation &+= 1
         isLoading = false
         return true
+    }
+
+    /// Measures the held image with `scale` on both axes, or, given nil, with the file's own calibration again. The pixels are
+    /// the same; `generation` counts it, since every length drawn from the image changes.
+    package func setHandScale(_ scale: HandScale?) {
+        guard let image, scale != handScale else { return }
+        handScale = scale
+        let file = CalibratedImage(width: image.width, height: image.height, stored: image.stored, x: fileX, y: fileY,
+                                   fileName: image.fileName, source: image.source, voltage: image.voltage, notes: fileNotes)
+        self.image = scale.map(file.withHandScale) ?? file
+        generation &+= 1
     }
 
     /// Lets go of the image and its records, and drops any open still running: the file was closed or went cold. The object may outlive
@@ -63,6 +88,10 @@ package final class ImageSession {
         latestOpen &+= 1
         image = nil
         generation &+= 1
+        fileX = nil
+        fileY = nil
+        fileNotes = []
+        handScale = nil
         metadata = AcquisitionMetadata()
         sem = nil
         url = nil

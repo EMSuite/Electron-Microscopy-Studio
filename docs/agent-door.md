@@ -85,7 +85,7 @@ Behind "Let agents run analyses". Each goes through the entry point its control 
 | `set_eels` | the EELS room's Processing (alignment, threshold, deconvolution, mean free path; `align` runs Align alone), Fitting (model, fit end, background, convolution, E₀, α, β) and Maps (segment, display filter) settings |
 | `set_eels_edges` | the periodic table: adds an element's default edge, removes an element, picks single edges, fit only or quantify, resets the windows, MLLS references |
 | `set_eels_region` | the EELS region: whole map, a rectangle or ellipse, a kept region by name, or removes one |
-| `set_image_room` | the Measure section's tool, and a stack's frame, step and Same contrast for every frame |
+| `set_image_room` | the Measure section's tool, a stack's frame, step and Same contrast for every frame, and the Calibration section's Set Scale (a line's pixels and its known length) and Use the File's Calibration |
 | `set_marks` | adds a distance, angle or profile mark from points in image pixels as a drag does, selects a mark, removes marks, sets the selected profile's width |
 | `set_particles` | the Particles section's settings (bright or dark, manual level or Otsu, smoothing, connectivity, minimum area, region, mask tint), Show Objects, Hide, and the object selected |
 | `set_fft` | the FFT room's Region (a square, centred, whole), taper (the Window menu), smoothing and band-pass, the source pane's view, the mask's radius and edge, the spot finder's settings, the HRTEM filters' parameters, and Filter, the strain reference and Map Strain |

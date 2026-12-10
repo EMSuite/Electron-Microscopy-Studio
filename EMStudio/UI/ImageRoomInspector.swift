@@ -89,14 +89,98 @@ struct ImageRoomCalibrationSection: View {
             InspectorValueRow("Horizontal (x)", ImageInfoFormat.sampling(image.x))
             InspectorValueRow("Vertical (y)", ImageInfoFormat.sampling(image.y))
             // An SEM file names the vendor field the pixel size came from (design §4: "The file (Thermo PixelWidth)").
-            InspectorValueRow("Source", image.x?.isCalibrated == true || image.y?.isCalibrated == true
-                              ? (sem?.pixelSizeSource).map { "The file (\($0))" } ?? "The file" : "None in the file")
+            InspectorValueRow("Source", ImageInfoFormat.calibrationSource(image, hand: session.handScale, semSource: sem?.pixelSizeSource))
             if image.x?.isCalibrated != true {
                 InspectorWarning("Not calibrated: the scale bar counts pixels.")
             } else if image.hasSquarePixels == false {
                 InspectorWarning("Pixels are not square: the scale bar uses x, and the image is drawn one pixel per pixel.")
             }
+            if let item = appState.openItems.selected, item.session === session {
+                ImageRoomSetScale(item: item, tools: appState.imageRoomTools)
+            }
         }
+    }
+}
+
+/// Set Scale… (#1317): a line over a known length gives the image its pixel size, as ImageJ's Set Scale. The line is the Distance
+/// tool's own: the selected distance mark, else the last one drawn. The panel is in the Calibration section, under the rows it
+/// changes; Use the File's Calibration takes the scale back.
+struct ImageRoomSetScale: View {
+    let item: OpenItem
+    @Bindable var tools: ImageRoomTools
+    @Environment(AppState.self) private var appState
+
+    private static let lengthFormat = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...8))
+
+    var body: some View {
+        if let entry = tools.scaleEntry {
+            let pixels = SetScaleFormat.linePixels(item.measurements)
+            if let pixels {
+                InspectorValueRow("Line", "\(UnitDisplay.number(pixels, digits: 5)) px")
+            } else {
+                InspectorNote("Drag a line on the image over a known length, such as the scale bar in the picture.")
+            }
+            OptionalNumericField(title: "Known length", value: entry.length, format: Self.lengthFormat) { tools.scaleEntry?.length = $0 }
+                .accessibilityIdentifier("image.scale.length")
+            InspectorRow("Unit") {
+                Picker("Unit", selection: Binding(get: { entry.unit }, set: { tools.scaleEntry?.unit = $0 })) {
+                    ForEach(HandScale.units, id: \.self) { Text($0).tag($0) }
+                }
+                .labelsHidden()
+                .accessibilityIdentifier("image.scale.unit")
+            }
+            let scale = SetScaleFormat.scale(pixels: pixels, entry: entry)
+            InspectorValueRow("Pixel size", SetScaleFormat.preview(scale))
+            InspectorActionRow {
+                Button("Cancel") { tools.scaleEntry = nil }
+                    .accessibilityIdentifier("image.scale.cancel")
+                Button("Apply") { apply(scale) }
+                    .disabled(scale == nil)
+                    .accessibilityIdentifier("image.scale.apply")
+            }
+        } else {
+            InspectorActionRow {
+                Button("Set Scale…") { tools.beginSettingScale(imageUnit: item.session.image?.x?.unit) }
+                    .accessibilityIdentifier("image.scale.set")
+                if item.measurements.handScale != nil {
+                    Button("Use the File's Calibration") { item.useFileCalibration() }
+                        .accessibilityIdentifier("image.scale.useFile")
+                }
+            }
+        }
+    }
+
+    private func apply(_ scale: HandScale?) {
+        guard let scale else { return }
+        if let refusal = item.setScale(scale) {
+            appState.report(event: "The scale was not set: \(refusal.reason).", in: nil)
+        } else {
+            tools.scaleEntry = nil
+        }
+    }
+}
+
+/// Set Scale's line, arithmetic and words, pure so a test pins them.
+enum SetScaleFormat {
+    /// The length in pixels of the line Set Scale uses: the selected distance mark, else the last distance drawn; nil without one
+    /// or for a line of no length.
+    static func linePixels(_ measurements: ImageMeasurements) -> Double? {
+        let selected = measurements.mark(measurements.selection).flatMap { $0.kind == .distance ? $0 : nil }
+        guard let mark = selected ?? measurements.marks.last(where: { $0.kind == .distance }), mark.points.count == 2 else { return nil }
+        let pixels = HandScale.pixels(from: mark.points[0], to: mark.points[1])
+        return pixels > 0 ? pixels : nil
+    }
+
+    static func scale(pixels: Double?, entry: ImageRoomTools.ScaleEntry) -> HandScale? {
+        guard let pixels, let length = entry.length else { return nil }
+        return HandScale(pixels: pixels, length: length, unit: entry.unit)
+    }
+
+    /// "0.135 µm/px" for the scale Apply would set, or what is still missing.
+    static func preview(_ scale: HandScale?, locale: Locale = .autoupdatingCurrent) -> String {
+        guard let scale else { return "Needs a line and a length" }
+        let size = UnitDisplay.number(scale.perPixel, digits: 4, locale: locale)
+        return "\(size) \(scale.unit)/px"
     }
 }
 
@@ -126,8 +210,9 @@ struct ImageInfoSection: View {
             if let voltage = image.voltage {
                 InspectorValueRow("Voltage", "\(UnitDisplay.number(voltage / 1000)) kV")
             }
-            InspectorValueRow("x axis", ImageInfoFormat.axis(image.x))
-            InspectorValueRow("y axis", ImageInfoFormat.axis(image.y))
+            // What the file states, whatever scale was set by hand since (#1317); that scale's sentence is among the notes below.
+            InspectorValueRow("x axis", ImageInfoFormat.axis(session.handScale == nil ? image.x : session.fileX))
+            InspectorValueRow("y axis", ImageInfoFormat.axis(session.handScale == nil ? image.y : session.fileY))
             if let canvas {
                 InspectorValueRow("Values", canvas.rawRange.map { ImageInfoFormat.range($0.lowerBound, $0.upperBound) }
                                   ?? "No finite values")
@@ -148,6 +233,13 @@ enum ImageInfoFormat {
         guard let axis, axis.isCalibrated else { return "Not calibrated" }
         let size = UnitDisplay.pixelSize(axis.scale, unit: axis.unit)
         return "\(size.number) \(size.unit)/px"
+    }
+
+    /// Where the room's calibration comes from: "Set by hand", "The file (Thermo PixelWidth)", "The file", or "None in the file".
+    static func calibrationSource(_ image: CalibratedImage, hand: HandScale?, semSource: String?) -> String {
+        if hand != nil { return "Set by hand" }
+        guard image.x?.isCalibrated == true || image.y?.isCalibrated == true else { return "None in the file" }
+        return semSource.map { "The file (\($0))" } ?? "The file"
     }
 
     /// "0.0123 nm/px · origin 12 px": the scale and the DM origin (the pixel index of the physical zero).

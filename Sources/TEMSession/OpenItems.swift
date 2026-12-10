@@ -488,7 +488,10 @@ package final class OpenItem: Identifiable {
     /// than `url`; the item then follows it.
     fileprivate func publish(_ opened: OpenedImage, movedTo: FileIdentity?) {
         endOpening()
-        guard session.finishOpen(sessionToken, image: opened.image, url: opened.url, metadata: opened.metadata, sem: opened.sem) else { return }
+        guard session.finishOpen(sessionToken, image: opened.image, url: opened.url, metadata: opened.metadata, sem: opened.sem,
+                                 handScale: measurements.handScale) else { return }
+        // The image as the session holds it: the file's, or measured with the scale set by hand (#1317).
+        let image = session.image ?? opened.image
         diffractionHolder.bindStage(opened.metadata)
         // Whether this is the file's first read, asked before `summary` is set below; a re-read of a cold item is not.
         let first = !hasBeenRead
@@ -501,7 +504,7 @@ package final class OpenItem: Identifiable {
         if first { presentation.showsScaleBar = ImagePresentation.startsWithScaleBar(notes: opened.image.notes) }
         presentation.show(opened.canvas)
         databar = opened.databar
-        measurements.refresh(on: opened.image)
+        measurements.refresh(on: image)
         // The session record: only a file's first read restores — a re-read of a cold item never swaps the marks —
         // and only the read that is still the current one reaches here (`finishOpen`'s token above).
         if let identity = opened.identity {
@@ -509,7 +512,11 @@ package final class OpenItem: Identifiable {
             if !first, let old = openedIdentity, old.pixelSHA256 != identity.pixelSHA256 { particles.reset() }
             measurements.noteOpened(identity)
             openedIdentity = identity
-            if first { adopt(opened.sidecar, identity: identity, on: opened.image) }
+            // A restored sidecar may carry a scale set by hand: the image takes it before anything reads a length from it.
+            if first, adopt(opened.sidecar, identity: identity, on: image), measurements.handScale != nil {
+                session.setHandScale(measurements.handScale)
+                if let scaled = session.image { measurements.refresh(on: scaled) }
+            }
         }
         if let source = opened.stack {
             stack?.release()
@@ -520,7 +527,7 @@ package final class OpenItem: Identifiable {
             failedFrame = nil
         }
         // Wholesale, the thumbnail too: a file changed on disk since the last read must not keep the old picture.
-        summary = ImageSummary(opened.image, thumbnail: opened.thumbnail)
+        summary = ImageSummary(session.image ?? opened.image, thumbnail: opened.thumbnail)
         if let renewed = opened.bookmark { bookmark = renewed }
         if let granted = opened.hasGrant { hasGrant = granted }
         readFailure = nil
@@ -558,14 +565,44 @@ package final class OpenItem: Identifiable {
     @discardableResult
     private func replaceImage(with opened: OpenedImage) -> Bool {
         sessionToken = session.beginOpen()
-        guard session.finishOpen(sessionToken, image: opened.image, url: opened.url, metadata: opened.metadata, sem: opened.sem) else { return false }
+        guard session.finishOpen(sessionToken, image: opened.image, url: opened.url, metadata: opened.metadata, sem: opened.sem,
+                                 handScale: measurements.handScale) else { return false }
+        let image = session.image ?? opened.image
         presentation.show(opened.canvas)
-        measurements.refresh(on: opened.image)
+        measurements.refresh(on: image)
         // The particle report and the mask preview belong to the pixels they were measured on: another frame or a recomputed
         // image drops them, as a re-read with other pixels does (#1203).
         particles.reset()
-        summary = ImageSummary(opened.image, thumbnail: opened.thumbnail ?? summary?.thumbnail)
+        summary = ImageSummary(image, thumbnail: opened.thumbnail ?? summary?.thumbnail)
         return true
+    }
+
+    // MARK: The scale set by hand (#1317)
+
+    /// Gives the image the pixel size `scale` on both axes (Set Scale: a line of known length): recorded in the file's session,
+    /// the image measured with it at once, every mark restated and the particle report, measured with the old scale, dropped.
+    /// The lineage's refusal is returned and nothing changes. Nil, changing nothing, while the item holds no image.
+    @discardableResult
+    package func setScale(_ scale: HandScale) -> SessionLineage.Refusal? {
+        guard residency == .resident, let image = session.image else { return nil }
+        if let refusal = measurements.setScale(scale, object: image.source) { return refusal }
+        scaleChanged()
+        return nil
+    }
+
+    /// Use the File's Calibration: the hand scale goes, and the image is measured as its file states (in pixels when it states none).
+    package func useFileCalibration() {
+        guard measurements.handScale != nil else { return }
+        measurements.clearScale()
+        scaleChanged()
+    }
+
+    private func scaleChanged() {
+        session.setHandScale(measurements.handScale)
+        guard let image = session.image else { return }
+        measurements.restate(on: image)
+        particles.reset()
+        summary = ImageSummary(image, thumbnail: summary?.thumbnail)
     }
 
     /// A frame that could not be read (a page cut short, a file changed on disk): the slider goes back to the frame shown, so the

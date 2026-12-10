@@ -283,6 +283,9 @@ package nonisolated enum SessionRestore {
         let lineage: SessionLineage
         do throws(SessionLineage.Refusal) { lineage = try SessionLineage.decode(lineageText) } catch { throw .lineage(error) }
 
+        // A scale set by hand (#1317) is what the marks were measured with, and what the image takes when this is adopted.
+        let hand = HandScale.latest(in: lineage, object: opened.object)?.scale.axis
+        let measuredX = hand ?? x, measuredY = hand ?? y
         var marks: [Entry] = []
         var kept = 0
         var calibrationDiffers = false
@@ -293,7 +296,7 @@ package nonisolated enum SessionRestore {
             } catch { throw .mark(error) }
             guard let mark else { kept += 1; continue }
             marks.append(Entry(nodeID: node.id, mark: mark))
-            if SessionMarks.calibrationDiffers(node, x: x, y: y) { calibrationDiffers = true }
+            if SessionMarks.calibrationDiffers(node, x: measuredX, y: measuredY) { calibrationDiffers = true }
         }
         return Restored(verdict: verdict, lineage: lineage, marks: marks, kept: kept,
                         calibrationDiffers: calibrationDiffers, lineageText: lineageText, sourceText: sourceText)

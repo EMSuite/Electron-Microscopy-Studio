@@ -7,7 +7,9 @@
 
 import Foundation
 import Observation
+import ImagoCore
 import ShellLayout
+import TEMCore
 import TEMSession
 
 @Observable
@@ -57,6 +59,23 @@ final class ImageRoomTools {
     }
 
     var tool: Tool = .pan
+    /// Set Scale… while it is open (#1317): the known length typed so far and its unit. Nil when the panel is closed.
+    var scaleEntry: ScaleEntry?
+
+    /// What Set Scale's panel holds before Apply.
+    struct ScaleEntry: Equatable {
+        var length: Double?
+        var unit: String
+    }
+
+    /// Opens Set Scale: the panel shows and the Distance tool is on, so the next drag draws the line. The unit starts as the
+    /// image's own when it is one Set Scale offers, else nm.
+    func beginSettingScale(imageUnit: String?) {
+        let known: [Double: String] = [1e-3: "pm", 1: "nm", 1e3: "µm", 1e6: "mm"]
+        let unit = imageUnit.flatMap { LengthUnit.nanometres(per: $0) }.flatMap { known[$0] } ?? "nm"
+        scaleEntry = ScaleEntry(length: nil, unit: unit)
+        tool = .distance
+    }
     /// The status line's cursor readout over the picture (`ImageReadout`); nil when the pointer is elsewhere.
     var readout: String?
     /// The FFT room's readout over the power spectrum (`FFTSpectrumReadout`): the frequency under the pointer; nil when it is elsewhere.

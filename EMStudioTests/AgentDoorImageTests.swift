@@ -75,6 +75,40 @@ nonisolated final class AgentDoorImageTests: XCTestCase {
         return state
     }
 
+    /// Set Scale through the door (#1317): a line of 100 px known to span 50 µm gives 0.5 µm/px through the call Apply makes; the room
+    /// then reads Set by hand, a mark reads in µm and an export's source carries the sentence; use_file_calibration takes it back.
+    /// Mutation: the door setting the axes around `OpenItem.setScale` (no record, marks not restated) - red.
+    @MainActor func testSetScaleAndBackToTheFilesCalibration() async throws {
+        let state = try await imageWindow()
+        let item = try XCTUnwrap(state.openItems.selected)
+        _ = try await call("set_marks", ["add": "distance", "points": "100 100 200 100"])
+        let half = try await call("set_image_room", ["scale_pixels": 100, "scale_length": 50])
+        XCTAssertTrue(half.refused, "the three go together")
+        XCTAssertNil(item.session.handScale)
+
+        let set = try await call("set_image_room", ["scale_pixels": 100, "scale_length": 50, "scale_unit": "µm"])
+        XCTAssertFalse(set.refused, set.text)
+        let room = try json(set.text)
+        XCTAssertEqual(room["calibration_source"] as? String, "Set by hand")
+        let hand = try XCTUnwrap(room["hand_scale"] as? [String: Any])
+        XCTAssertEqual(hand["per_pixel"] as? Double ?? 0, 0.5, accuracy: 1e-12)
+        XCTAssertEqual(hand["sentence"] as? String, "Pixel size set by hand from a line of 100 px = 50 µm")
+        let value = try XCTUnwrap((room["marks"] as? [[String: Any]])?.first?["value"] as? String)
+        XCTAssertTrue(value.contains("µm"), value)
+        XCTAssertEqual(item.session.image?.x?.unit, "µm")
+        XCTAssertEqual(item.summary?.x?.unit, "µm", "the header line follows")
+        XCTAssertEqual(item.measurements.handScale?.unit, "µm")
+        XCTAssertTrue(item.session.image?.notes.contains("Pixel size set by hand from a line of 100 px = 50 µm") == true,
+                      "an export's source carries the image's notes")
+        XCTAssertEqual(item.session.fileX?.unit, "nm", "the Info panel keeps what the file said")
+
+        let back = try json(try await call("set_image_room", ["use_file_calibration": true]).text)
+        XCTAssertEqual(back["calibration_source"] as? String, "The file")
+        XCTAssertTrue(back["hand_scale"] is NSNull)
+        XCTAssertEqual(item.session.image?.x?.unit, "nm")
+        XCTAssertNil(item.measurements.handScale)
+    }
+
     /// Mutation: set_marks going around ImageMeasurements.add, numbering the marks off by one, or taking a wrong number of points;
     /// get_profile not giving ProfileCSV's text; width not reaching the profile - red.
     @MainActor func testMarksAndTheProfile() async throws {
