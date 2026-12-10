@@ -44,8 +44,9 @@ nonisolated final class RoomMemoryTests: XCTestCase {
     }
 
     /// Opens `url` in `state`, shows it in each image room with the window drawing, and closes it; waits until the item, its session
-    /// and its presentation are gone. Returns the footprint while the file was open (the largest seen).
-    @MainActor private func openVisitClose(_ url: URL, state: AppState, host: NSView) async throws -> Int {
+    /// and its presentation are gone. Returns the footprint while the file was open (the largest seen) and the pixels the open image
+    /// held while the rooms showed it.
+    @MainActor private func openVisitClose(_ url: URL, state: AppState, host: NSView) async throws -> (peak: Int, pixels: Int) {
         final class Weak<T: AnyObject> { weak var value: T?; init(_ value: T) { self.value = value } }
         await state.open(urls: [url])?.value
         // No strong reference to the item outlives this block: the test must not be what keeps it.
@@ -66,6 +67,7 @@ nonisolated final class RoomMemoryTests: XCTestCase {
             host.display()
             peak = max(peak, ImageStackTests.footprint())
         }
+        let pixels = state.openItems.selected?.session.image.map { $0.width * $0.height } ?? 0
         state.selectWorkspace(.image)
         state.openItems.close(id)
         await state.openItems.settled()
@@ -76,7 +78,7 @@ nonisolated final class RoomMemoryTests: XCTestCase {
         }
         XCTAssertTrue(released, "after the close, still held: item \(watched.item.value != nil), session \(watched.session.value != nil), "
                       + "presentation \(watched.presentation.value != nil)")
-        return peak
+        return (peak, pixels)
     }
 
     /// Red under: a room's view, closure or preference keeping the image or its canvas after the close (#574 kept a 375 MB TIFF's
@@ -107,7 +109,12 @@ nonisolated final class RoomMemoryTests: XCTestCase {
         let held = Self.parts().minus(partsBefore)
         print("RoomMemoryTests image rooms: \(regionsAfter - regionsBefore) bytes of regions over the baseline after the close (allowed "
               + "\(stored / 2)); footprint \(after - before); \(held.words)")
-        XCTAssertGreaterThan(open - before, stored, "the measure sees the open image (\(open - before) bytes over the baseline)")
+        // The check is not empty: the large image was held, whole, while the rooms showed it. Its footprint over the baseline is
+        // printed and no longer gated (#1328): on a busy Mac the image's pages came out of memory the process already counted
+        // (2.9 and 12.6 MB over the baseline for an 18.9 MB image, twice, each passing on the re-run), so the difference says how
+        // much memory was reused, not whether the image was open.
+        print("RoomMemoryTests image rooms: the open image's footprint over the baseline \(open.peak - before) bytes (stored \(stored))")
+        XCTAssertEqual(open.pixels, Self.side * Self.side, "the large image is held while the rooms show it")
         XCTAssertTrue(back, "after the close the regions hold \(regionsAfter - regionsBefore) bytes over the baseline (footprint \(after - before)); "
                       + "the image is \(stored) bytes as stored; of it over their baselines (bytes): \(held.words) (#713: names which one holds it)")
     }
