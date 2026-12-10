@@ -32,7 +32,7 @@ import TEMBase
 /// the box λ / step: Si [0 0 1] at 0.5 mrad is a 51 Å box on a 1200 × 1200 grid, 200 nm in about 15 s on an M-series Mac; at
 /// 0.25 mrad (the default before #1078) it is 2280 × 2280 and about 7 times slower. 0.5 mrad still puts 26 pixels across a 6.5
 /// mrad disc for the fringes of a two-beam thickness fit; a finer step is typed when a pattern needs it.
-package nonisolated struct CBEDSettings: Sendable, Equatable, Hashable {
+package nonisolated struct CBEDSettings: Sendable, Equatable, Hashable, Codable {
     /// The probe's convergence semiangle, mrad; nil is the largest that keeps the discs apart (`CBEDPattern.separatedSemiangle`).
     package var semiangleMrad: Double?
     /// The thickest pattern, nm.
