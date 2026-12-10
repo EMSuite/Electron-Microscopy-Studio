@@ -141,8 +141,12 @@ nonisolated final class STEMImageTests: XCTestCase {
         let bf = try scan.unitImage(band: STEMBand(inner: 0, outer: 20))
         let rest = try scan.unitImage(band: STEMBand(inner: 20, outer: 100))
         let all = try scan.unitImage(band: STEMBand(inner: 0, outer: 100))
-        XCTAssertEqual(bf.nx, Int((scan.unit.x / 1).rounded(.up)), "rows run along lab x")
-        XCTAssertEqual(bf.ny, Int((scan.unit.y / 1).rounded(.up)))
+        // The scan's own shape: the positions whose two steps agree (#1232), each count at least ⌈extent / step⌉.
+        let positions = STEMImage.squareScan(extent: SIMD2(scan.unit.x, scan.unit.y), step: 1)
+        XCTAssertEqual(bf.nx, positions.nx, "rows run along lab x")
+        XCTAssertEqual(bf.ny, positions.ny)
+        XCTAssertGreaterThanOrEqual(bf.nx, Int((scan.unit.x / 1).rounded(.up)))
+        XCTAssertGreaterThanOrEqual(bf.ny, Int((scan.unit.y / 1).rounded(.up)))
         for i in all.values.indices { XCTAssertEqual(bf.values[i] + rest.values[i], all.values[i], accuracy: 1e-12) }
         let profile = scan.radialProfile()
         XCTAssertEqual(profile.angles.count, 100)
