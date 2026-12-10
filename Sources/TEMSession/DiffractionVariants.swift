@@ -168,7 +168,9 @@ package final class DiffractionVariants {
         let q = (position.x * position.x + position.y * position.y).squareRoot()
         guard q > 0 else { return nil }
         let r = ZoneAxisOverlay.radius(q: q, calibration: calibration)
-        let row = centre.row + r * position.x / q, column = centre.column + r * position.y / q
+        // Drawn where the detector shows that q, as the simulated spots are (#1231).
+        let offset = DiffractionCompute.detectorOffset(row: r * position.x / q, column: r * position.y / q, ellipse: analysis.calibratingEllipse)
+        let row = centre.row + offset.row, column = centre.column + offset.column
         guard row.isFinite, column.isFinite, row >= -0.5, row <= Double(image.height) - 0.5,
               column >= -0.5, column <= Double(image.width) - 0.5 else { return nil }
         return VariantPixel(row: row, column: column, relative: relative, variants: variants)

@@ -178,10 +178,12 @@ package final class DiffractionAnalysis {
     private struct IndexScaleKey: Equatable {
         var ring: DiffractionCalibration?
         var typed: Double?
+        /// The calibrating ring's ellipse: Index's q of a spot follows it (#1231).
+        var ellipse: RingEllipse?
         // Written out: Periphery reads a synthesized == as never reading the fields.
-        static func == (a: IndexScaleKey, b: IndexScaleKey) -> Bool { a.ring == b.ring && a.typed == b.typed }
+        static func == (a: IndexScaleKey, b: IndexScaleKey) -> Bool { a.ring == b.ring && a.typed == b.typed && a.ellipse == b.ellipse }
     }
-    private var scaleKey: IndexScaleKey { IndexScaleKey(ring: ringCalibration, typed: typedDeltaQ) }
+    private var scaleKey: IndexScaleKey { IndexScaleKey(ring: ringCalibration, typed: typedDeltaQ, ellipse: calibratingEllipse) }
     @ObservationIgnored private var listCache: (key: String, list: KinematicReflectionList?, failure: String?)?
     @ObservationIgnored private var familiesCache: [String: [(name: String, d: Double, family: ReflectionFamily)]] = [:]
     @ObservationIgnored private var readoutCache: (key: ReadoutKey, rows: [DiffractionReadoutRow])?
@@ -493,6 +495,7 @@ package final class DiffractionAnalysis {
         let settings = PatternIndexing.solverSettings(fitScale: fit, tolerancePercent: tolerancePercent, deltaQ: calibration.deltaQ)
         let key = "\(crystal.identity)|\(volts)|tolerance \(settings.tolerance)|floor \(settings.floor)" + (fit ? "" : "|fixed scale")
         let shortest = list()?.families.first.map { 1 / $0.family.d } ?? 0.2
+        let ellipse = calibratingEllipse
         let task = Task.detached(priority: .userInitiated) { [weak self] in
             // Quality bar: Index answers for one 2048² pattern within 2 s on the reference Mac (#797, docs/performance.md).
             let interval = Signposts.begin("diffraction.index"); defer { Signposts.end(interval) }
@@ -513,7 +516,8 @@ package final class DiffractionAnalysis {
                                            solverSettings: settings)
                 }
                 if Task.isCancelled { return }
-                outcome = PatternIndexing.index(marks: marks, centre: centre, calibration: calibration, indexer: indexer, phase: phase)
+                outcome = PatternIndexing.index(marks: marks, centre: centre, calibration: calibration, indexer: indexer, phase: phase,
+                                                ellipse: ellipse)
             } catch {
                 let words = String(describing: error)
                 outcome = PatternIndexing.Outcome(phase: phase, verdict: .notFound(words), spots: [], explained: 0, indexed: 0,
@@ -813,11 +817,13 @@ package final class DiffractionAnalysis {
         var width: Int
         var height: Int
         var dynamical: DynamicalBeams?
+        var ellipse: RingEllipse?
 
         // Written out: Periphery reads a synthesized == as never reading the fields.
         static func == (a: SimulationKey, b: SimulationKey) -> Bool {
             a.settings == b.settings && a.crystal == b.crystal && a.centre == b.centre && a.calibration == b.calibration
                 && a.volts == b.volts && a.width == b.width && a.height == b.height && a.dynamical == b.dynamical
+                && a.ellipse == b.ellipse
         }
     }
 
@@ -834,7 +840,7 @@ package final class DiffractionAnalysis {
         var settings = simulation
         if indexIsStale { settings.scale = 1 }
         let key = SimulationKey(settings: settings, crystal: crystal, centre: centre, calibration: calibration, volts: volts,
-                                width: image.width, height: image.height, dynamical: dynamical)
+                                width: image.width, height: image.height, dynamical: dynamical, ellipse: calibratingEllipse)
         if let simulationCache, simulationCache.key == key { return simulationCache.result }
         // Quality bar: a crystal turn redraws 500 reflections and the crystal view within one frame (#797, docs/performance.md).
         let interval = Signposts.begin("diffraction.spots"); defer { Signposts.end(interval) }
@@ -865,7 +871,8 @@ package final class DiffractionAnalysis {
         }
         do {
             let spots = try ZoneAxisOverlay.spots(simulator: simulator, settings: settings, volts: volts, calibration: calibration,
-                                                  centre: centre, width: width, height: height, dynamical: dynamical)
+                                                  centre: centre, width: width, height: height, dynamical: dynamical,
+                                                  ellipse: calibratingEllipse)
             return spots.isEmpty ? .failure(SimulationAbsence(sentence: "No simulated spot lands on this pattern")) : .success(spots)
         } catch {
             return .failure(SimulationAbsence(sentence: String(describing: error)))
@@ -913,10 +920,13 @@ package final class DiffractionAnalysis {
         return DiffractionReadoutRow.takingIndex(rows, spots: indexSpotRows)
     }
 
+    /// The calibrating ring's ellipse: what the readout, Index, Find Phases and the simulated spots correct a spot's place by (#1231).
+    package var calibratingEllipse: RingEllipse? { rings.first(where: \.isCalibrating)?.ellipse }
+
     private func makeReadout(image: CalibratedImage) -> [DiffractionReadoutRow] {
         let calibration = calibration(for: image)
         let list = list()
-        let calibratingEllipse = rings.first(where: \.isCalibrating)?.ellipse
+        let calibratingEllipse = calibratingEllipse
         var out: [DiffractionReadoutRow] = []
         func row(id: UUID, kind: DiffractionReadoutRow.Kind, number: Int, radius: Double?, calibrating: Bool, refusal: String?) -> DiffractionReadoutRow {
             guard let radius else {

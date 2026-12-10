@@ -483,7 +483,8 @@ private struct DiffractionPatternPane: View {
                     if spotCursorShown { spotCursorShown = false }
                     let q = layout.pixel(at: p)
                     appState.diffractionRoom.readout = DiffractionReadoutText.text(column: q.column, row: q.row, centre: analysis.centre,
-                                                                                    calibration: analysis.calibration(for: image))
+                                                                                    calibration: analysis.calibration(for: image),
+                                                                                    ellipse: analysis.calibratingEllipse)
                 case .ended:
                     lastHover = nil
                     appState.diffractionRoom.readout = nil
@@ -624,7 +625,7 @@ struct SpotCursorActions {
     func spokenValue(_ cursor: MarkCursor.Pixel?) -> String {
         let p = pixel(cursor)
         return DiffractionReadoutText.text(column: Double(p.x), row: Double(p.y), centre: analysis.centre,
-                                           calibration: analysis.calibration(for: image))
+                                           calibration: analysis.calibration(for: image), ellipse: analysis.calibratingEllipse)
     }
 
     /// "Add spot here": the click's `addSpot` on the cursor's pixel, at its centre, where a click on that pixel's centre reads
@@ -769,10 +770,12 @@ private struct DiffractionZoomCommands: ViewModifier {
 /// The status line's readout over the pattern (control placement §7): "x 290, y 256 · R 54,8 px · q 0,6848 Å⁻¹ · d 1,460 Å", the pixel
 /// alone until there is a centre and a scale. nil off the image is the caller's (the hover ends).
 nonisolated enum DiffractionReadoutText {
-    static func text(column: Double, row: Double, centre: DiffractionCentre?, calibration: DiffractionCalibration?) -> String {
+    /// `ellipse` is the calibrating ring's: the R, q and d under the pointer are the readout table's (#1231).
+    static func text(column: Double, row: Double, centre: DiffractionCentre?, calibration: DiffractionCalibration?,
+                     ellipse: RingEllipse? = nil) -> String {
         let pixel = "x \(Int(column.rounded())), y \(Int(row.rounded()))"
         guard let centre, let calibration else { return pixel }
-        let r = ((row - centre.row) * (row - centre.row) + (column - centre.column) * (column - centre.column)).squareRoot()
+        let r = DiffractionCompute.radius(row: row, column: column, centre: centre, ellipse: ellipse)
         let q = calibration.q(radius: r)
         guard q.isFinite, q > 0 else { return "\(pixel) · R \(Num.fixed(r, 1)) px" }
         return "\(pixel) · R \(Num.fixed(r, 1)) px · q \(Num.fixed(q, 4)) Å⁻¹ · d \(Num.fixed(1 / q, 3)) Å"

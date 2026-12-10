@@ -36,8 +36,9 @@ package final class DiffractionPhaseFinder {
         if !rings.isEmpty { return .rings(rings) }
         guard let centre = analysis.centre, let calibration = analysis.calibration(for: image), let volts = analysis.volts(for: image)
         else { return nil }
+        let ellipse = analysis.calibratingEllipse
         let spots = analysis.spots.compactMap { s in
-            s.row.flatMap { r in s.column.flatMap { c in PatternIndexing.q(row: r, column: c, centre: centre, calibration: calibration) } }
+            s.row.flatMap { r in s.column.flatMap { c in PatternIndexing.q(row: r, column: c, centre: centre, calibration: calibration, ellipse: ellipse) } }
         }
         return spots.isEmpty ? nil : .spots(spots, volts: volts)
     }
