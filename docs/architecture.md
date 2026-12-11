@@ -18,7 +18,7 @@ Sources/TEMCore                readers, the rooms' compute over the kits, writer
 Sources/TEMSEM                 the SEM program's own ports and their two Metal        package
                                paths (#849) — kits and TEMBase only, never
                                TEMCore or TEMSession
-Sources/TEMImages              the image readers that need no HDF5 (TIFF, MRC, TIA,    package
+Sources/TEMImages              the image readers that need no HDF5 (DM, TIFF, MRC, TIA, package
                                pictures) and a SEM image's metadata — kits and
                                TEMBase only; with TEMBase what the iPad target
                                links (#1302)
