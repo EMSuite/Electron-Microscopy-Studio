@@ -3,6 +3,35 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). App versions are tagged with a `v`
 (`v1.0.0`); release-please writes each new entry above the older ones from the merged pull requests' titles.
 
+## [2.7.0](https://github.com/EMSuite/Electron-Microscopy-Studio/compare/v2.6.1...v2.7.0) (2026-12-11)
+
+
+### Features
+
+* Set Scale gives an uncalibrated image its pixel size from a line of known length ([#1320](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1320)) ([0bc078d](https://github.com/EMSuite/Electron-Microscopy-Studio/commit/0bc078d23838da9df5320714a36dd6775813da74))
+* the Image room's inspector has roomy rows, at least 44 pt with large controls (EMSuiteUI 0.23.0) ([#1327](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1327)) ([e7c2ff5](https://github.com/EMSuite/Electron-Microscopy-Studio/commit/e7c2ff5b4fadc55464aaa1a80d81304504133350))
+
+
+### Bug Fixes
+
+* a spot on a pattern with an elliptical calibrating ring has one radius, q and d in the readout and in Index ([#1332](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1332)) ([2820256](https://github.com/EMSuite/Electron-Microscopy-Studio/commit/282025646fa7c7a8c8c66265421e2565f9642810))
+* an EDS or EELS demo asked for in a window that holds a document opens in a tab of its own ([#1331](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1331)) ([66d17c8](https://github.com/EMSuite/Electron-Microscopy-Studio/commit/66d17c8d55d5dc67e7956ffb531b08a38965a230))
+* EDS files, reports, quit and the door's undo hold what the user set ([#1300](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1300)) ([c54fa9f](https://github.com/EMSuite/Electron-Microscopy-Studio/commit/c54fa9f62d2f2f3f23dc68266efdd8a89eee6cac))
+* EELS Delete, Fit to, Fourier-ratio and records say and do what the room shows ([#1299](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1299)) ([0f18d39](https://github.com/EMSuite/Electron-Microscopy-Studio/commit/0f18d39623d0d0bf5b2b1aa6944161f120f700b2))
+* FFT exports and notes name the window or filter the transform was made after ([#1298](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1298)) ([3acb9d3](https://github.com/EMSuite/Electron-Microscopy-Studio/commit/3acb9d38540c3cf90043175d78e86e64bb3d500b))
+* Image, FFT and Diffraction show and export what is set ([#1301](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1301)) ([0b54964](https://github.com/EMSuite/Electron-Microscopy-Studio/commit/0b549641116afa5a47fd4253a6b34688b5b5e3b9))
+* Kikuchi overlay leaves out bands the space group forbids, such as hcp (0001) and Si {200} ([#1343](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1343)) ([11a05f5](https://github.com/EMSuite/Electron-Microscopy-Studio/commit/11a05f5806bd967b0411fbeb7e92ab653d23c27a)), closes [#1254](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1254)
+* pixel-size readouts show three significant figures in the unit that reads best ([#1314](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1314)) ([92abd2d](https://github.com/EMSuite/Electron-Microscopy-Studio/commit/92abd2dfb8fe4028156a4fc8b21fc8c01b6a106e))
+* pixel-size readouts show three significant figures in the unit that reads best ([#1319](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1319)) ([92abd2d](https://github.com/EMSuite/Electron-Microscopy-Studio/commit/92abd2dfb8fe4028156a4fc8b21fc8c01b6a106e))
+* Save Simulation keeps the thickness, Dynamical and the HRTEM, CBED and STEM settings ([#1338](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1338)) ([3be42d6](https://github.com/EMSuite/Electron-Microscopy-Studio/commit/3be42d61ca44a874dfa88ee23fdb37c23ef276eb))
+* SEM Patterns and Maps show, export and record what is on screen ([#1307](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1307)) ([cd67134](https://github.com/EMSuite/Electron-Microscopy-Studio/commit/cd67134bfa4c0954fd2c5eebe7144aba9d9c9d22))
+* Set Scale can be undone, takes a typed length without Return and names its field ([#1322](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1322)) ([682b96d](https://github.com/EMSuite/Electron-Microscopy-Studio/commit/682b96d15ec289acdbbbf8e815c79c4fa34f030b))
+* Set Scale can be undone, takes a typed length without Return and names its field ([#1324](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1324)) ([682b96d](https://github.com/EMSuite/Electron-Microscopy-Studio/commit/682b96d15ec289acdbbbf8e815c79c4fa34f030b))
+* Simulation columns, Continue and the STEM scan grid ([#1306](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1306)) ([dcf955a](https://github.com/EMSuite/Electron-Microscopy-Studio/commit/dcf955a52b744fd17cbe79bedde0f1615e632182))
+* the 2.6.1 review's high defects (stale particle reports, Index after a centre move, HRTEM voltage label, EELS region fits, core-loss-only Run, agent door writes) ([#1296](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1296)) ([8789775](https://github.com/EMSuite/Electron-Microscopy-Studio/commit/878977568bb04a36ac049a11fe9d131ae50a5ebc))
+* two atoms just below the unit's edge are one column in the Simulation marks ([#1340](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1340)) ([ad49533](https://github.com/EMSuite/Electron-Microscopy-Studio/commit/ad4953397316690e64c481ae4208dbe84d4e0e95))
+* Undo brings back an FFT region with its spots after an arrow key, Delete or Find Spots ([#1326](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1326)) ([63c352a](https://github.com/EMSuite/Electron-Microscopy-Studio/commit/63c352a4d03e36c4c98a50f81e15aecd24429d4b))
+
 ## [2.6.1](https://github.com/EMSuite/Electron-Microscopy-Studio/compare/v2.6.0...v2.6.1) (2026-12-02)
 
 
