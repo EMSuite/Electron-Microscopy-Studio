@@ -814,6 +814,60 @@ package final class FFTAnalysis {
         return true
     }
 
+    /// What a committed region change or Find Spots takes away, kept for Edit > Undo (#1223): the committed region, its spots with
+    /// their answers, the selection, and whether a filter run and strain maps were on it. The results themselves are not held (an
+    /// undo stack must not keep images alive): `restore` asks for them again.
+    package nonisolated struct RegionStep: Sendable {
+        package let region: PixelCrop?
+        package let spots: [FFTSpot]
+        package let selection: FFTSpot.ID?
+        package let showedMaskedInverse: Bool
+        package let hadFilter: Bool
+        package let hadStrain: Bool
+        let contentVersion: Int?
+        let preprocess: FFTPreprocess
+
+        /// The same region with the same spots: nothing an undo could bring back.
+        package func isSame(as other: RegionStep) -> Bool {
+            region == other.region && spots.map(\.id) == other.spots.map(\.id)
+        }
+    }
+
+    /// The state an undo of the next committed region change, or of Find Spots, would bring back. During a drag it names the
+    /// region last committed, whose spots are still on the list.
+    package var regionStep: RegionStep {
+        RegionStep(region: committedRegion, spots: spots, selection: selection, showedMaskedInverse: sourceView == .maskedInverse,
+                   hadFilter: filtered != nil || wantedFilterKey != nil, hadStrain: strain != nil || wantedStrainKey != nil,
+                   contentVersion: contentVersion, preprocess: preprocess)
+    }
+
+    /// Edit > Undo of a committed region change or of Find Spots (#1223): the region is the step's again, with its spots (ids,
+    /// numbers, answers, In Mask) and its selection; the spectrum is asked for again, and so are the masked inverse, the filter
+    /// run and the strain maps the step had. Refused, changing nothing, when the file was read again or the preprocess changed
+    /// since: the spots' bins would belong to another transform.
+    @discardableResult
+    package func restore(_ step: RegionStep) -> Bool {
+        guard step.contentVersion == contentVersion, step.preprocess == preprocess else { return false }
+        if let image, let crop = step.region, !FFTRegion.isValid(crop, width: image.width, height: image.height) { return false }
+        region = step.region
+        committedRegion = step.region
+        dropSpots()
+        dropDerivedProducts()
+        if image != nil, let contentVersion {
+            wantedSpectrumKey = FFTSpectrumKey(contentVersion: contentVersion, crop: step.region, preprocess: preprocess)
+        }
+        spots = step.spots
+        lastSpotNumber = step.spots.map(\.number).max() ?? 0
+        selection = step.spots.contains { $0.id == step.selection } ? step.selection : nil
+        requestSpectrum()
+        measureSpotsWaiting()
+        if step.showedMaskedInverse { sourceView = .maskedInverse }
+        reconcileMask()
+        if step.hadFilter { runFilter() }
+        if step.hadStrain { runStrain() }
+        return true
+    }
+
     package func setInMask(_ id: FFTSpot.ID, _ inMask: Bool) {
         guard let index = spots.firstIndex(where: { $0.id == id }), spots[index].inMask != inMask else { return }
         spots[index].inMask = inMask

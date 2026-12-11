@@ -275,10 +275,10 @@ struct FFTRoomKeys {
         switch action {
         case .nudgeRegion(let direction, let step):
             guard let region = analysis.region else { return }
-            analysis.setRegion(FFTRegionGeometry.nudged(region, direction, step: step, width: sourceSize.width, height: sourceSize.height),
-                               committed: true)
+            FFTRegionUndo.commit(FFTRegionGeometry.nudged(region, direction, step: step, width: sourceSize.width, height: sourceSize.height),
+                                 in: analysis, undoManager: undoManager, actionName: "Move Region")
         case .clearRegion:
-            analysis.setRegion(nil, committed: true)
+            FFTRegionUndo.commit(nil, in: analysis, undoManager: undoManager, actionName: "Clear Region")
         case .deleteSpot:
             if let id = analysis.selection { FFTSpotUndo.remove([id], in: analysis, undoManager: undoManager) }
         case .copySpot:

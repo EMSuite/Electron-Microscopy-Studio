@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import SwiftUI
 import TEMCore
 import TEMSession
 import ImagoCore
@@ -113,5 +114,108 @@ nonisolated final class FFTSpotUndoTests: XCTestCase {
         XCTAssertTrue(undo.canUndo)
         undo.undo()
         XCTAssertEqual(analysis.spots.last?.id, removed.id)
+    }
+
+    // MARK: A committed region change and Find Spots (#1223, App/FFTRegionUndo.swift)
+
+    /// Red before: an arrow key in the image pane moved the region one pixel, dropped every spot and registered no undo.
+    @MainActor func testAnArrowNudgeIsOneUndoThatBringsTheRegionAndItsSpotsBack() async throws {
+        let analysis = try await threeSpots()
+        let spots = analysis.spots, selection = analysis.selection
+        let undo = manager()
+        let keys = FFTRoomKeys(analysis: analysis, active: .source, sourceSize: (96, 64), undoManager: undo)
+        undo.beginUndoGrouping()
+        XCTAssertTrue(keys.handle(.arrow(.left)))
+        undo.endUndoGrouping()
+        let nudged = analysis.region
+        XCTAssertNotEqual(nudged, FFTAnalysisTests.regionA)
+        XCTAssertTrue(analysis.spots.isEmpty)
+        XCTAssertEqual(undo.undoActionName, "Move Region")
+
+        undo.undo()
+        XCTAssertEqual(analysis.region, FFTAnalysisTests.regionA)
+        XCTAssertEqual(analysis.spots.map(\.id), spots.map(\.id))
+        XCTAssertEqual(analysis.spots.map(\.number), spots.map(\.number))
+        XCTAssertEqual(analysis.selection, selection)
+        XCTAssertEqual(analysis.spots.map { $0.measured != nil }, spots.map { $0.measured != nil },
+                       "the answers come back with the spots, not measured again")
+        try await waitUntil("the old region's spectrum", seconds: 5) { analysis.isSpectrumCurrent }
+        XCTAssertEqual(analysis.spectrum?.key.crop, FFTAnalysisTests.regionA)
+
+        XCTAssertTrue(undo.canRedo)
+        undo.redo()
+        XCTAssertEqual(analysis.region, nudged)
+        XCTAssertTrue(analysis.spots.isEmpty)
+        undo.undo()
+        XCTAssertEqual(analysis.spots.map(\.id), spots.map(\.id))
+    }
+
+    /// Red before: ⌫ in the image pane cleared the region and every spot for good.
+    @MainActor func testDeleteInTheImagePaneClearsTheRegionAsOneUndo() async throws {
+        let analysis = try await threeSpots()
+        let ids = analysis.spots.map(\.id)
+        let undo = manager()
+        let keys = FFTRoomKeys(analysis: analysis, active: .source, sourceSize: (96, 64), undoManager: undo)
+        undo.beginUndoGrouping()
+        XCTAssertTrue(keys.handle(.delete))
+        undo.endUndoGrouping()
+        XCTAssertNil(analysis.region)
+        XCTAssertTrue(analysis.spots.isEmpty)
+        XCTAssertEqual(undo.undoActionName, "Clear Region")
+        undo.undo()
+        XCTAssertEqual(analysis.region, FFTAnalysisTests.regionA)
+        XCTAssertEqual(analysis.spots.map(\.id), ids)
+    }
+
+    /// A spot removed before the region changed can still be put back once the region change is undone.
+    @MainActor func testASpotRemovedBeforeTheRegionChangeComesBackAfterBothUndos() async throws {
+        let analysis = try await threeSpots()
+        let ids = analysis.spots.map(\.id)
+        let undo = manager()
+        remove([ids[0]], analysis, undo)
+        undo.beginUndoGrouping()
+        FFTRegionUndo.commit(FFTAnalysisTests.regionB, in: analysis, undoManager: undo, actionName: "Change Region")
+        undo.endUndoGrouping()
+        XCTAssertTrue(analysis.spots.isEmpty)
+        undo.undo()
+        XCTAssertEqual(analysis.spots.map(\.id), [ids[1], ids[2]])
+        undo.undo()
+        XCTAssertEqual(analysis.spots.map(\.id), ids)
+    }
+
+    /// Find Spots replaces the spots: one undo brings the ones before it back.
+    @MainActor func testReplacingTheSpotsIsOneUndo() async throws {
+        let analysis = try await threeSpots()
+        let ids = analysis.spots.map(\.id)
+        let undo = manager()
+        let before = analysis.regionStep
+        analysis.removeAllSpots()
+        analysis.measureSpot(row: 30, col: 50)
+        undo.beginUndoGrouping()
+        FFTRegionUndo.registerChange(since: before, in: analysis, undoManager: undo, actionName: "Find Spots")
+        undo.endUndoGrouping()
+        XCTAssertEqual(undo.undoActionName, "Find Spots")
+        undo.undo()
+        XCTAssertEqual(analysis.spots.map(\.id), ids)
+        XCTAssertEqual(analysis.region, FFTAnalysisTests.regionA)
+    }
+
+    /// Nothing changed, nothing to undo; and a step from before the file was read again is refused.
+    @MainActor func testNoUndoWithoutAChangeAndNoneAcrossANewReadOfTheFile() async throws {
+        let analysis = try await threeSpots()
+        let undo = manager()
+        // No grouping on purpose: nothing may be registered for the region already committed.
+        FFTRegionUndo.commit(FFTAnalysisTests.regionA, in: analysis, undoManager: undo, actionName: "Change Region")
+        XCTAssertFalse(undo.canUndo)
+        XCTAssertEqual(analysis.spots.count, 3)
+
+        undo.beginUndoGrouping()
+        FFTRegionUndo.commit(FFTAnalysisTests.regionB, in: analysis, undoManager: undo, actionName: "Change Region")
+        undo.endUndoGrouping()
+        analysis.show(FFTAnalysisTests.plant(), contentVersion: 2)
+        undo.undo()
+        XCTAssertEqual(analysis.region, FFTAnalysisTests.regionB)
+        XCTAssertTrue(analysis.spots.isEmpty)
+        XCTAssertFalse(undo.canRedo)
     }
 }
