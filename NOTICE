@@ -215,8 +215,8 @@ Both texts ship in the application bundle at `Contents/Resources/Licenses/` with
 DiffractoKit (a Swift package the app is built with)
 ================================================================================
 
-The app links DiffractoKit (https://github.com/EMSuite/DiffractoKit, tag 0.27.0, commit
-607e8a5dce44e3c10d95b1897d94391f4514a030), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only, for crystal structures, the CIF
+The app links DiffractoKit (https://github.com/EMSuite/DiffractoKit, tag 0.28.0, commit
+4278eb3bc71394807b7282d0b915295b9517450d), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only, for crystal structures, the CIF
 import, kinematic reflection lists, ring and ellipse calibration, the indexing of a measured |q|, simulated spot patterns, double diffraction and
 the orientation of a spot pattern, the two-beam thickness fit, and the SEM rooms' orientation maths (rotations, point groups,
 fundamental sectors, orientation sampling and the IPF colour keys, ported from orix; the crystal map, its grains, texture and slip

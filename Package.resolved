@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/EMSuite/DiffractoKit",
       "state" : {
-        "revision" : "607e8a5dce44e3c10d95b1897d94391f4514a030",
-        "version" : "0.27.0"
+        "revision" : "4278eb3bc71394807b7282d0b915295b9517450d",
+        "version" : "0.28.0"
       }
     },
     {

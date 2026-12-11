@@ -6,7 +6,8 @@
 //        and draws the answer.
 //
 //  The families (decision in docs/decisions.md): every plane with a spacing of at least `minDSpacing` Å (`KikuchiReflectors.minDSpacing`)
-//  that the lattice centring allows, one plane per direction (the lowest order the centring allows: (222) is the same line as (111)),
+//  that the space group allows (its reflection conditions where its number fixes the axes, else the lattice centring:
+//  `KikuchiReflectionConditions`, #1254), one plane per direction (the lowest order allowed: (222) is the same line as (111)),
 //  grouped into the point group's families and ordered by spacing, largest first; then symmetrised as kikuchipy's tutorial does.
 //  For the demo nickel at 1.0 Å these are kikuchipy's tutorial families {111}, {200}, {220} and {311} (figure F14). A lattice stated with
 //  every edge under 2 is read as nm (orix and EMsoft files) and turned into Å for the bound; the geometry does not depend on the unit.
@@ -115,7 +116,13 @@ package nonisolated enum KikuchiOverlay {
         guard let lattice = lattice(of: phase), minDSpacing > 0 else { return nil }
         let group = pointGroup(of: phase)
         let all = KikuchiReflectors.minDSpacing(minDSpacing, lattice: lattice)
-        let allowed = phase.spaceGroup.flatMap(SpaceGroupCentering.letter).flatMap { all.allowed(centering: $0) }
+        // The space group's reflection conditions where its number fixes the axes (`KikuchiReflectionConditions`, #1254), else the
+        // centring's; a phase without a group keeps every plane.
+        let indices = all.hkl.map { SIMD3(Int($0.x.rounded()), Int($0.y.rounded()), Int($0.z.rounded())) }
+        let conditions = phase.spaceGroup.flatMap {
+            KikuchiReflectionConditions.allowed(indices, spaceGroup: $0, hexagonalAxes: KikuchiReflectors.isHexagonal(lattice))
+        }
+        let allowed = conditions ?? phase.spaceGroup.flatMap(SpaceGroupCentering.letter).flatMap { all.allowed(centering: $0) }
         let allowedHKL = all.hkl.indices.filter { allowed?[$0] ?? true }.map { all.hkl[$0] }
         // One plane per direction: the lowest order allowed.
         var lowest: [SIMD3<Int>: SIMD3<Int>] = [:]
