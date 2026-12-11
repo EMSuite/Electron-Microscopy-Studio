@@ -305,6 +305,11 @@ International Tables' X-ray parameters and the refraction-corrected wavelength w
 
 ### Known limits and decisions
 
+- The overlay's choice of bands (#1254, 2.7.0) departs from diffsims' `allowed`, which knows the lattice centring only and raises for a
+  primitive hexagonal lattice: for space groups 75 to 230 the planes are those the group's general reflection conditions allow
+  (International Tables A; DiffractoKit `SpaceGroupType.operations(number:)` and `ReflectionList.isAllowed`), so hcp phases show
+  (0002), not (0001), and diamond-cubic phases no {200}. `KikuchiReflectionConditionsTests` holds it, exact. The monoclinic and
+  orthorhombic groups keep the centring rule.
 - D-SEM-93 (2026-11-07): the overlay draws the geometrical simulation in the Patterns room from the file's crystal map; see
   docs/decisions.md. kikuchipy's lines and zone axes are drawn, the band edges with `Band width` (D-SEM-94), and the
   kinematical simulation with its master pattern with `Kinematical` (D-SEM-95).

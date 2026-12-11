@@ -16,7 +16,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/EMSuite/FormatoKit", from: "0.25.0"),
-        .package(url: "https://github.com/EMSuite/DiffractoKit", from: "0.27.0"),
+        .package(url: "https://github.com/EMSuite/DiffractoKit", from: "0.28.0"),
         .package(url: "https://github.com/EMSuite/ImagoKit", from: "0.13.1"),
         .package(url: "https://github.com/EMSuite/SpectroKit", from: "0.17.3"),
         // The window shell, controls and Metal image view both apps share. TEMSession takes ShellMetal (MetalEngine, ColormapKind); TEMCore and
