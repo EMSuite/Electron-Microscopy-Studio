@@ -51,7 +51,7 @@ jobs:
           cache: pip
           cache-dependency-path: tools/parity/sem/requirements.lock
       - name: Cache the fetched datasets
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: References/sem-data
           key: sem-data-${{ hashFiles('tools/parity/sem/data-manifest.txt') }}
