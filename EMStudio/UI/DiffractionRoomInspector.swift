@@ -19,6 +19,8 @@ import DiffractoGeometry
 struct DiffractionRoomSettings: View {
     let item: OpenItem
     @Environment(AppState.self) private var appState
+    /// Whether the sections behind More Settings are listed, for the window's whole Diffraction workspace.
+    @SceneStorage("diffraction.moreSettings") private var showsMore = false
     private var image: CalibratedImage { item.session.imageOrBlank }
 
     var body: some View {
@@ -30,9 +32,22 @@ struct DiffractionRoomSettings: View {
         let kind = DiffractionSections.kind(of: item.url)
         let isSimulation = kind == .simulation
         let part = appState.diffractionPart
+        let more = DiffractionPart.moreSections(part, kind: kind)
         Group {
-            ForEach(DiffractionPart.sections(part, kind: kind), id: \.self) { section in
+            if appState.diffractionStep.parts.count > 1 { DiffractionBesideSection() }
+            ForEach(DiffractionPart.mainSections(part, kind: kind), id: \.self) { section in
                 self.section(section, kind: kind, part: part, analysis: analysis, view: view)
+            }
+            if !more.isEmpty {
+                InspectorActionRow {
+                    Button(showsMore ? "Fewer Settings" : "More Settings") { showsMore.toggle() }
+                        .accessibilityIdentifier("diffraction.moreSettings")
+                }
+                if showsMore {
+                    ForEach(more, id: \.self) { section in
+                        self.section(section, kind: kind, part: part, analysis: analysis, view: view)
+                    }
+                }
             }
             if DiffractionPart.showsExport(part) {
                 DiffractionExportSection(item: item, isSimulation: isSimulation)
@@ -66,6 +81,28 @@ struct DiffractionRoomSettings: View {
         case .powder: DiffractionPowderSection(item: item)
         case .rings: DiffractionRingsSection(session: item.session, analysis: analysis, view: view, fitsRings: DiffractionSections.fitsRings(kind))
         case .thickness: DiffractionThicknessSection(item: item)
+        }
+    }
+}
+
+/// What stands beside the pattern in Index and Simulate (#1312, #1345): the crystal, the tilt plan or the powder pattern, each with its
+/// own few sections under this one. A view that cannot be shown yet is not offered; the note says what it needs.
+private struct DiffractionBesideSection: View {
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        let step = appState.diffractionStep
+        let available = step.parts.filter { appState.diffractionPartUnavailableReason($0) == nil }
+        InspectorSection("Beside the Pattern") {
+            if available.count > 1 {
+                SegmentedPicker(label: "Beside the pattern",
+                                items: available.map { part -> (DiffractionPart, SegmentedControl.Segment) in
+                                    (part, .title(DiffractionStep.besideTitle(part)))
+                                },
+                                selection: Binding(get: { appState.diffractionPart }, set: { appState.selectDiffractionPart($0) }))
+                    .accessibilityIdentifier("diffraction.beside")
+            }
+            if let missing = appState.diffractionPartFacts.flatMap({ step.missingViews($0) }) { InspectorNote(missing) }
         }
     }
 }

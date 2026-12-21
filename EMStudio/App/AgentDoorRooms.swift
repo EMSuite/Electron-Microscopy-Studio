@@ -42,11 +42,11 @@ extension MacTEMAgentDoor {
             return .json(window(appState))
         },
         AgentTool(name: "set_diffraction_part", title: "Diffraction part",
-                  summary: "Shows a part of the Diffraction workspace, as its row in the sidebar does (#1044): "
+                  summary: "Shows a part of the Diffraction workspace, as its step in the sidebar or, for tiltPlan and powder, the Beside the Pattern control inside Index and Simulate does: "
                       + DiffractionPart.allCases.map { "\($0.rawValue) (\($0.title))" }.joined(separator: ", ")
                       + ". Only the inspector's sections, the pane beside the pattern and the table under it follow the part; every "
-                      + "Diffraction tool works whatever part is shown. A part the document has nothing for is refused with the "
-                      + "sidebar's reason. Nothing runs.",
+                      + "Diffraction tool works whatever part is shown. A part the document has nothing for is refused with its "
+                      + "reason. Nothing runs.",
                   input: .window,
                   parameters: [AgentParameter("part", .choice(DiffractionPart.allCases.map(\.rawValue)), summary: "The part to show.",
                                               required: true)],

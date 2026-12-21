@@ -2,7 +2,7 @@
 //  DiffractionPartTests.swift
 //  The Diffraction workspace's parts in the sidebar (#1044): Calibrate, Index, Simulate, Tilt Plan, Powder, Thickness, each showing a
 //  few of the room's sections; a part the document has nothing for listed, dimmed, with its reason; the part a document opens on; the
-//  sidebar route round trip; Show Next Room through the parts; the toolbar naming the part; the door reaching each row. Read as data
+//  sidebar route round trip; the steps the sidebar lists and where each stands (#1345); Show Next Room through the steps; the toolbar naming the part; the door reaching each row. Read as data
 //  from `DiffractionPart` and on a window's state. Red before: no `DiffractionPart`; the inspector stacked up to fifteen sections and
 //  the sidebar listed Diffraction as one room.
 //
@@ -10,6 +10,7 @@
 import Foundation
 import ShellAgentDoor
 import SwiftUI
+import TEMCore
 import TEMSession
 import XCTest
 @testable import EMStudio
@@ -96,22 +97,83 @@ nonisolated final class DiffractionPartTests: XCTestCase {
         XCTAssertEqual(DiffractionPart.shown(chosen: nil, facts: Facts(kind: .cbed)), .thickness)
     }
 
-    /// Mutation: a mark with no spoken value, a mark before the fact - red.
-    func testTheStatusMarks() {
-        XCTAssertNil(DiffractionPart.status(.calibrate, facts: Facts(kind: .measured)))
-        XCTAssertEqual(DiffractionPart.status(.calibrate, facts: Facts(kind: .measured, hasScale: true))?.spoken, "Scale known")
-        XCTAssertNil(DiffractionPart.status(.index, facts: Facts(kind: .measured, hasScale: true)))
-        XCTAssertEqual(DiffractionPart.status(.index, facts: Facts(kind: .measured, isIndexed: true))?.spoken, "Indexed")
-        XCTAssertNil(DiffractionPart.status(.powder, facts: Facts(kind: .measured, hasScale: true, isIndexed: true)))
+    /// The steps a document lists (#1312, #1345): its own only, and every part of its kind inside one of them. Red before: six rows for
+    /// every document, two to four of them dimmed. Mutation: Simulate listed for a measured pattern, Powder in no step - red.
+    func testTheStepsPerDocument() {
+        XCTAssertEqual(DiffractionStep.steps(.measured), [.calibrate, .index, .thickness])
+        XCTAssertEqual(DiffractionStep.steps(.simulation), [.simulate, .thickness])
+        XCTAssertEqual(DiffractionStep.steps(.cbed), [.simulate, .thickness])
+        for facts in [Facts(kind: .measured, isIndexed: true), Facts(kind: .simulation), Facts(kind: .cbed)] {
+            for step in DiffractionStep.steps(facts.kind) {
+                XCTAssertNil(DiffractionPart.unavailableReason(step.part, facts: facts), "\(facts.kind): \(step) is not dimmed")
+            }
+            let enterable = DiffractionPart.allCases.filter { DiffractionPart.unavailableReason($0, facts: facts) == nil }
+            XCTAssertEqual(Set(DiffractionStep.steps(facts.kind).flatMap(\.parts)), Set(enterable), "\(facts.kind)")
+        }
+        XCTAssertNil(DiffractionPart.unavailableReason(.index, facts: Facts(kind: .measured)), "Index is never dimmed for a measured pattern")
+        XCTAssertEqual(DiffractionStep.containing(.powder, kind: .measured), .index)
+        XCTAssertEqual(DiffractionStep.containing(.tiltPlan, kind: .cbed), .simulate)
+        XCTAssertEqual(DiffractionStep.index.parts.map(DiffractionStep.besideTitle), ["Crystal", "Tilt Plan", "Powder"])
+        XCTAssertEqual(DiffractionStep.index.missingViews(Facts(kind: .measured)), "Tilt Plan needs an orientation: index the pattern first.")
+        XCTAssertNil(DiffractionStep.index.missingViews(Facts(kind: .measured, isIndexed: true)))
     }
 
-    /// Show Next Room and Show Previous Room step through the parts that can be entered, round from the last to the first.
-    func testNextAndPreviousStepThroughTheParts() {
+    /// The line and the tick of each step. Mutation: a tick on an answer that no longer fits the pattern, or on "not found" - red.
+    func testWhereEachStepStands() {
+        let en = Locale(identifier: "en_US")
+        XCTAssertEqual(DiffractionStep.calibrateStanding(deltaQ: nil), .init(isDone: false, line: "No scale yet"))
+        XCTAssertEqual(DiffractionStep.calibrateStanding(deltaQ: 0.0125, locale: en), .init(isDone: true, line: "0.01250 Å⁻¹/px"))
+
+        func outcome(_ verdict: PatternIndexing.Verdict, angle: Double?, found: Bool = true) -> PatternIndexing.Outcome {
+            PatternIndexing.Outcome(phase: "Al", verdict: verdict, spots: [], explained: found ? 22 : 0, indexed: 24,
+                                    orientation: found ? CrystalOrientation.identityForTests : nil, alternatives: [],
+                                    zoneAxis: found ? SIMD3(0, 0, 1) : nil, zoneAxisAngle: angle.map { $0 * .pi / 180 },
+                                    scale: found ? 1 : nil, misfitPercent: found ? 0.07 : nil)
+        }
+        func index(_ outcome: PatternIndexing.Outcome?, running: Bool = false, stale: Bool = false, scale: Bool = true) -> DiffractionStep.Standing {
+            DiffractionStep.indexStanding(outcome, isRunning: running, isStale: stale, hasScale: scale, locale: en)
+        }
+        XCTAssertEqual(index(nil, scale: false), .init(isDone: false, line: "Needs the scale first"))
+        XCTAssertEqual(index(nil), .init(isDone: false, line: "Not indexed yet"))
+        XCTAssertEqual(index(nil, running: true), .init(isDone: false, line: "Indexing…"))
+        XCTAssertEqual(index(outcome(.found, angle: 0.3)), .init(isDone: true, line: "Al [001]"))
+        XCTAssertEqual(index(outcome(.poor, angle: 2.1)), .init(isDone: true, line: "Al · 2.1° from [001], poor"))
+        XCTAssertEqual(index(outcome(.tied(count: 2), angle: 0.3)), .init(isDone: true, line: "Al [001], 2 tied"))
+        XCTAssertEqual(index(outcome(.oneRow, angle: nil, found: false)), .init(isDone: false, line: "Al, only one row of spots"))
+        XCTAssertEqual(index(outcome(.found, angle: 0.3), stale: true), .init(isDone: false, line: "Pattern changed: index again"))
+
+        XCTAssertEqual(DiffractionStep.thicknessStanding(nil, isRunning: false, isCurrent: false), .init(isDone: false, line: "Not measured yet"))
+        XCTAssertEqual(DiffractionStep.thicknessStanding(.failure(.noScale), isRunning: false, isCurrent: false),
+                       .init(isDone: false, line: "Could not be measured"))
+        XCTAssertEqual(DiffractionStep.thicknessStanding(nil, isRunning: true, isCurrent: false).line, "Measuring…")
+    }
+
+    /// More Settings holds what most patterns never need, and no section is in both lists or in none. Mutation: Phases or Index
+    /// behind it, a section dropped - red.
+    func testMoreSettingsHoldsTheRest() {
+        for kind in [DiffractionSections.Kind.measured, .simulation, .cbed] {
+            for part in DiffractionPart.allCases {
+                let main = DiffractionPart.mainSections(part, kind: kind), more = DiffractionPart.moreSections(part, kind: kind)
+                XCTAssertEqual(Set(main).union(more), Set(DiffractionPart.sections(part, kind: kind)), "\(kind) \(part)")
+                XCTAssertTrue(Set(main).isDisjoint(with: more), "\(kind) \(part)")
+            }
+        }
+        XCTAssertEqual(DiffractionPart.mainSections(.index, kind: .measured), [.phases, .index, .simulation, .tools])
+        XCTAssertEqual(DiffractionPart.moreSections(.index, kind: .measured), [.crystalView, .precipitate, .display])
+        XCTAssertEqual(DiffractionPart.mainSections(.calibrate, kind: .measured), [.centre, .calibration, .display, .tools, .rings])
+    }
+
+    /// Show Next Room and Show Previous Room step through the steps, round from the last to the first; from a view inside a step, on to
+    /// the next step.
+    func testNextAndPreviousStepThroughTheSteps() {
         let measured = Facts(kind: .measured)
         XCTAssertEqual(DiffractionPart.calibrate.neighbour(forward: true, facts: measured), .index)
-        XCTAssertEqual(DiffractionPart.index.neighbour(forward: true, facts: measured), .powder, "Simulate and Tilt Plan skipped")
+        XCTAssertEqual(DiffractionPart.index.neighbour(forward: true, facts: measured), .thickness)
+        XCTAssertEqual(DiffractionPart.powder.neighbour(forward: true, facts: measured), .thickness)
+        XCTAssertEqual(DiffractionPart.powder.neighbour(forward: false, facts: measured), .calibrate)
         XCTAssertEqual(DiffractionPart.thickness.neighbour(forward: true, facts: measured), .calibrate)
         XCTAssertEqual(DiffractionPart.calibrate.neighbour(forward: false, facts: measured), .thickness)
+        XCTAssertNil(DiffractionPart.simulate.neighbour(forward: true, facts: Facts(kind: .simulation, hasPhase: false)))
         XCTAssertEqual(DiffractionPart.toolbarRoom(.index), "Diffraction · Index")
     }
 
@@ -130,10 +192,12 @@ nonisolated final class DiffractionPartTests: XCTestCase {
         XCTAssertEqual(facts.kind, .measured)
         XCTAssertEqual(state.diffractionPart, DiffractionPart.opening(facts))
         XCTAssertEqual(state.sidebarRoute.wrappedValue, .diffractionPart(state.diffractionPart))
+        XCTAssertEqual(state.diffractionSteps, [.calibrate, .index, .thickness])
+        XCTAssertEqual(state.diffractionStanding(.index)?.isDone, false)
 
-        state.sidebarRoute.wrappedValue = .diffractionPart(.powder)
+        state.selectDiffractionPart(.powder)
         XCTAssertEqual(state.diffractionPart, .powder)
-        XCTAssertEqual(state.sidebarRoute.wrappedValue, .diffractionPart(.powder))
+        XCTAssertEqual(state.sidebarRoute.wrappedValue, .diffractionPart(.index), "Powder is a view inside Index: its row stays selected")
         state.sidebarRoute.wrappedValue = .diffractionPart(.simulate)
         XCTAssertEqual(state.diffractionPart, .powder, "a measured pattern has no Simulate")
 
@@ -150,14 +214,14 @@ nonisolated final class DiffractionPartTests: XCTestCase {
     func testTheViewsDrawTheParts() throws {
         let root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
         func source(_ path: String) throws -> String { try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8) }
-        XCTAssertTrue(try source("EMStudio/UI/WorkspaceSidebar.swift").contains("ForEach(DiffractionPart.allCases) { part in"))
-        XCTAssertTrue(try source("EMStudio/UI/DiffractionRoomInspector.swift").contains("DiffractionPart.sections(part, kind: kind)"))
+        XCTAssertTrue(try source("EMStudio/UI/WorkspaceSidebar.swift").contains("ForEach(appState.diffractionSteps) { step in"))
+        XCTAssertTrue(try source("EMStudio/UI/DiffractionRoomInspector.swift").contains("DiffractionPart.mainSections(part, kind: kind)"))
         XCTAssertTrue(try source("EMStudio/UI/ToolbarDisplay.swift").contains("DiffractionPart.toolbarRoom(appState.diffractionPart)"))
     }
 
     // MARK: The door
 
-    /// Each of the six sidebar rows names a registered tool; get_window says the part. Mutation: a row without a tool - red.
+    /// Each of the six parts names a registered tool; get_window says the part. Mutation: a row without a tool - red.
     @MainActor func testTheDoorReachesEachPart() {
         let names = Set(MacTEMAgentDoor.allTools.map(\.name))
         XCTAssertTrue(names.contains("set_diffraction_part"))
