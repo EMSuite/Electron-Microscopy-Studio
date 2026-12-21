@@ -5,6 +5,7 @@
 //
 
 import Foundation
+import ImagoCore
 import TEMCore
 
 nonisolated enum DatabarPicture {

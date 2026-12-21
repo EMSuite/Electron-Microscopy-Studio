@@ -9,6 +9,7 @@
 import Foundation
 import XCTest
 import ImagoCore
+import ShellExport
 import TEMCore
 import TEMSession
 @testable import EMStudio

@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import ImagoCore
 import XCTest
 import TEMCore
 import TEMSession

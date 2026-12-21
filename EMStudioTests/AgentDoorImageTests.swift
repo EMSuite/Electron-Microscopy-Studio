@@ -242,7 +242,8 @@ nonisolated final class AgentDoorImageTests: XCTestCase {
             state.openItems.selected?.url.lastPathComponent == "discs.tif" && state.openItems.selected?.session.image != nil
         }
         let item = try XCTUnwrap(state.openItems.selected)
-        let databar = try XCTUnwrap(try json(try await call("get_image_room").text)["databar"] as? [String: Any])
+        let room = try await call("get_image_room")
+        let databar = try XCTUnwrap(try json(room.text)["databar"] as? [String: Any])
         XCTAssertEqual(databar["rows"] as? Int, 30)
         XCTAssertEqual(databar["found_from"] as? String, "pixels")
         XCTAssertEqual(databar["left_out"] as? Bool, true)
@@ -251,7 +252,8 @@ nonisolated final class AgentDoorImageTests: XCTestCase {
             let shown = try await call("set_particles", ["split_touching": split, "centre_distance": 8, "leave_out_edge": true, "show": true])
             XCTAssertFalse(shown.refused, shown.text)
             await item.particles.settled()
-            let particles = try XCTUnwrap(try json(try await call("get_image_room").text)["particles"] as? [String: Any])
+            let counts = try await call("get_image_room")
+            let particles = try XCTUnwrap(try json(counts.text)["particles"] as? [String: Any])
             XCTAssertEqual(particles["split_touching"] as? Bool, split)
             XCTAssertEqual(particles["centre_distance"] as? Int, 8)
             XCTAssertEqual(particles["leave_out_edge"] as? Bool, true)
