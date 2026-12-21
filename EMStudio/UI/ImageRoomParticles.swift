@@ -2,7 +2,8 @@
 //  ImageRoomParticles.swift
 //  Role: the Particles view, a section of the Image room's inspector: precipitates on
 //        a 2D image, found by a threshold on the raw range (bright or dark objects), optional Gaussian smoothing, connected-component
-//        labelling and the objects' moments, then counted (not on the edge, not below the minimum area). The image keeps its marks;
+//        labelling, a watershed that parts touching particles (#1315) and the objects' moments, then counted (not on the edge, not
+//        below the minimum area). The image keeps its marks;
 //        the objects are outlined over it (`ParticleOverlay`), the mask can be tinted while the settings are edited, and an object
 //        table (the Objects tab under the image, #864, and its own window, `ParticleTableWindow`, so it stays beside the image)
 //        selects a row to outline it heavier (⌘C copies the selected row, `ParticleTableFormat`); the counts are the tab's and the
@@ -78,6 +79,7 @@ struct ImageRoomParticlesSection: View {
                 .accessibilityValue(UnitDisplay.count(settings.minimumArea, "square pixel", "square pixels"))
                 .accessibilityIdentifier("particles.minimumArea")
             }
+            ParticleSeparationRows(analysis: analysis)
             ParticleRegionRows(analysis: analysis, imageWidth: image.width, imageHeight: image.height)
             InspectorRow("Tint mask") {
                 Toggle("Tint mask", isOn: Binding(get: { analysis.previewsMask }, set: { analysis.setPreviewsMask($0) }))
@@ -85,8 +87,8 @@ struct ImageRoomParticlesSection: View {
                     .help("Tint the pixels on the object side of the threshold while you edit the settings")
             }
             InspectorActionRow {
-                Button(analysis.isComputing ? "Finding…" : "Show Objects") { analysis.analyse(image: image) }
-                    .disabled(analysis.isComputing || rawRange == nil)
+                Button(analysis.isComputing ? "Finding…" : "Show Objects") { analysis.analyse(image: image, databarRows: item.databarRowsLeftOut) }
+                    .disabled(analysis.isComputing || rawRange == nil || item.isChangingDatabar)
                     .accessibilityIdentifier("particles.show")
                 if analysis.showsObjects { Button("Hide") { analysis.hideObjects() } }
             }
@@ -102,6 +104,40 @@ struct ImageRoomParticlesSection: View {
             guard analysis.previewsMask else { return }
             try? await Task.sleep(for: .milliseconds(150))
             if !Task.isCancelled { analysis.updatePreview(image: image) }
+        }
+    }
+}
+
+/// What counts as one object (#1315): the split of touching particles with its one setting, and the edge particles.
+private struct ParticleSeparationRows: View {
+    let analysis: ParticleAnalysis
+
+    var body: some View {
+        let settings = analysis.settings
+        InspectorRow("Split touching particles") {
+            Toggle("Split touching particles", isOn: Binding(get: { settings.splitsTouching },
+                                                             set: { new in analysis.setSettings { $0.splitsTouching = new } }))
+                .labelsHidden().toggleStyle(.switch)
+                .accessibilityIdentifier("particles.split")
+        }
+        if settings.splitsTouching {
+            InspectorRow("Centre distance") {
+                Stepper(value: Binding(get: { settings.minimumCentreDistance }, set: { new in analysis.setSettings { $0.minimumCentreDistance = new } }),
+                        in: 1...ParticleAnalysis.largestCentreDistance) {
+                    Text(verbatim: "\(settings.minimumCentreDistance) px").monospacedDigit()
+                }
+                .accessibilityLabel("Centre distance")
+                .accessibilityValue(UnitDisplay.count(settings.minimumCentreDistance, "pixel", "pixels"))
+                .accessibilityIdentifier("particles.centreDistance")
+            }
+            InspectorNote("The smallest distance between the centres of two particles. A long thin particle can be split too: raise the "
+                + "distance, or switch the split off.")
+        }
+        InspectorRow("Leave out edge particles") {
+            Toggle("Leave out edge particles", isOn: Binding(get: { settings.leavesOutEdge },
+                                                             set: { new in analysis.setSettings { $0.leavesOutEdge = new } }))
+                .labelsHidden().toggleStyle(.switch)
+                .accessibilityIdentifier("particles.leaveOutEdge")
         }
     }
 }

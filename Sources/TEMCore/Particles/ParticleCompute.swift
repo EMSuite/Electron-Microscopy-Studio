@@ -1,7 +1,9 @@
 // The Particles view's compute, on ImagoKit: Gaussian smoothing (`SeparableFilters.gaussianFilter`), a threshold on the raw range,
 // connected-component labelling (`Segmentation.label`) and the objects' moments (`Segmentation.objectMoments`). Nothing here is a
 // number of macTEM's own: the threshold is `Thresholding.level` (a fraction of the raw range) or `Thresholding.otsu`, the compare is
-// `.mask`, objects below the minimum area are removed from the mask by `BinaryMorphology.removeSmallObjects`, the summary (counts, a median
+// `.mask`, objects below the minimum area are removed from the mask by `BinaryMorphology.removeSmallObjects`, touching objects are parted
+// by scikit-image's recipe on the kit's functions (`ParticleCompute.split`: `DistanceTransform.euclidean`, `PeakLocalMax.find`,
+// `Segmentation.watershed`, #1315), the summary (counts, a median
 // and a mean of the kit's lengths and widths, the Miles–Lantuéjoul areal density) is `ObjectStatistics.arealDensity`, and the labels and
 // every length, width, angle and centroid are ImagoKit's.
 import Foundation
@@ -33,6 +35,12 @@ package nonisolated struct ParticleSettings: Equatable, Sendable {
     package var connectivity: Segmentation.Connectivity = .eight
     /// An object of fewer pixels is removed from the mask before the objects are labelled.
     package var minimumArea = 4
+    /// Parts objects that touch (`ParticleCompute.split`): one object for each centre, the local maxima of the distance to the background.
+    package var splitsTouching = true
+    /// The smallest distance between the centres of two parts, in pixels: `peak_local_max`'s `min_distance`.
+    package var minimumCentreDistance = 10
+    /// Leaves an object cut by the image's edge, or by the region's border, out of the objects, the count and the statistics.
+    package var leavesOutEdge = false
     /// The region to analyse (#110, ImageJ's rectangle selection): only its pixels are labelled, an object cut by its border is an edge
     /// object, Otsu's level is of its pixels and the areal density is per its area. nil is the whole image. The manual level stays a
     /// fraction of the WHOLE image's raw range, the range the Level slider shows.
@@ -59,13 +67,15 @@ package nonisolated struct ParticleObject: Equatable, Sendable, Identifiable {
 }
 
 package nonisolated struct ParticleSummary: Equatable, Sendable {
-    /// The objects found, and the small ones removed: `counted + edge + small`.
+    /// The objects found, and the small ones removed: `counted + edge + small`; without the edge objects left out.
     package var total = 0
     package var counted = 0
     /// Touching the image edge, or the region's border (whatever their size).
     package var edge = 0
-    /// Below the minimum area, removed from the mask (not listed).
+    /// Below the minimum area, removed from the mask (not listed); with the parts a split left below it.
     package var small = 0
+    /// Cut by the edge and left out (`ParticleSettings.leavesOutEdge`): in no other count, and not listed.
+    package var edgeLeftOut = 0
     /// Over the counted objects, in pixels; nil with none.
     package var medianLengthPx: Double?
     package var meanWidthPx: Double?
@@ -84,6 +94,8 @@ package nonisolated struct ParticleReport: Equatable, Sendable {
     package let summary: ParticleSummary
     /// The image's size, zero outside the region analysed.
     package let labels: Segmentation.LabelImage
+    /// The rows of the databar that the image analysed was cut free of (`ImageDatabar`); 0 for none.
+    package let databarRows: Int
 }
 
 /// The region to analyse as pixels (pure): the rectangle a drag covers, and the region held to an image.
@@ -191,9 +203,66 @@ package nonisolated enum ParticleCompute {
         return (mask, t)
     }
 
-    /// The objects of `pixels` under `settings`. `pixelSize` (units per pixel, nil when not calibrated) gives the areal density.
+    /// `components`, the connected components of `mask`, with touching objects parted, as scikit-image's watershed example does it:
+    /// `distance = distance_transform_edt(mask)`, `peak_local_max(distance, min_distance=, labels=components, exclude_border=False)`
+    /// as the markers, `watershed(-distance, markers, mask=mask, connectivity=)`. An object with one centre stays whole, and every
+    /// object has at least one, so the parts cover the mask.
+    package static func split(_ components: Segmentation.LabelImage, mask: [Bool], minimumCentreDistance: Int,
+                              connectivity: Segmentation.Connectivity) throws -> Segmentation.LabelImage {
+        // A mask without background has no distance, and one object.
+        guard components.count > 0, mask.contains(false) else { return components }
+        let w = components.width, h = components.height
+        let distance = try DistanceTransform.euclidean(foreground: mask, rows: h, columns: w)
+        try Task.checkCancellation()
+        let peaks = try PeakLocalMax.find(distance, rows: h, columns: w, minDistance: minimumCentreDistance,
+                                          excludeBorder: .width(row: 0, column: 0), labels: components.labels.map { Int($0) })
+        try Task.checkCancellation()
+        // One centre an object: the watershed would give the components back.
+        if peaks.count == components.count { return components }
+        let markers = try Segmentation.markers(peakRows: peaks.map(\.row), peakColumns: peaks.map(\.column), rows: h, columns: w)
+        let labels = try Segmentation.watershed(image: distance.map { -$0 }, markers: markers, rows: h, columns: w, mask: mask,
+                                                connectivity: connectivity)
+        return Segmentation.LabelImage(width: w, height: h, labels: labels, count: peaks.count)
+    }
+
+    /// `labels` with only the objects `keeps` holds true for (index: the label less one), numbered again from 1 in the same order.
+    private static func keeping(_ labels: Segmentation.LabelImage, _ keeps: [Bool]) -> Segmentation.LabelImage {
+        guard keeps.contains(false) else { return labels }
+        var number = [Int32](repeating: 0, count: keeps.count + 1)
+        var count = 0
+        for (i, kept) in keeps.enumerated() where kept {
+            count += 1
+            number[i + 1] = Int32(count)
+        }
+        return Segmentation.LabelImage(width: labels.width, height: labels.height, labels: labels.labels.map { number[Int($0)] }, count: count)
+    }
+
+    /// The objects of at least `area` pixels.
+    private static func atLeast(_ area: Int, in labels: Segmentation.LabelImage) -> [Bool] {
+        var areas = [Int](repeating: 0, count: labels.count + 1)
+        for label in labels.labels { areas[Int(label)] += 1 }
+        return areas.dropFirst().map { $0 >= area }
+    }
+
+    /// The objects with no pixel on the frame's outermost rows and columns.
+    private static func clearOfEdge(in labels: Segmentation.LabelImage) -> [Bool] {
+        let w = labels.width, h = labels.height
+        var clear = [Bool](repeating: true, count: labels.count + 1)
+        for col in 0..<w {
+            clear[Int(labels.labels[col])] = false
+            clear[Int(labels.labels[(h - 1) * w + col])] = false
+        }
+        for row in 0..<h {
+            clear[Int(labels.labels[row * w])] = false
+            clear[Int(labels.labels[row * w + w - 1])] = false
+        }
+        return Array(clear.dropFirst())
+    }
+
+    /// The objects of `pixels` under `settings`. `pixelSize` (units per pixel, nil when not calibrated) gives the areal density;
+    /// `databarRows` are the rows of the databar already cut off `pixels`, for the report to name.
     package static func analyse(pixels: [Float], width: Int, height: Int, settings: ParticleSettings,
-                                pixelSize: Double? = nil) throws -> ParticleReport {
+                                pixelSize: Double? = nil, databarRows: Int = 0) throws -> ParticleReport {
         guard let range = range(pixels) else { throw ParticleError.noFiniteValues }
         let full = try mask(pixels: pixels, width: width, height: height, range: range, settings: settings)
         // With a region, the objects are found in its pixels alone: its border is the frame (edge objects, the density's area).
@@ -208,7 +277,19 @@ package nonisolated enum ParticleCompute {
         let kept = try BinaryMorphology.removeSmallObjects(cut.mask, width: w, height: h, maxSize: settings.minimumArea - 1,
                                                            connectivity: settings.connectivity)
         try Task.checkCancellation()
-        let labels = try Segmentation.label(kept, width: w, height: h, connectivity: settings.connectivity)
+        let components = try Segmentation.label(kept, width: w, height: h, connectivity: settings.connectivity)
+        try Task.checkCancellation()
+        var labels = components
+        if settings.splitsTouching {
+            labels = try split(components, mask: kept, minimumCentreDistance: settings.minimumCentreDistance, connectivity: settings.connectivity)
+        }
+        // A part below the minimum area is removed as any small object is.
+        let parts = labels.count
+        labels = keeping(labels, atLeast(settings.minimumArea, in: labels))
+        let small = found.count - components.count + parts - labels.count
+        let withEdge = labels.count
+        if settings.leavesOutEdge { labels = keeping(labels, clearOfEdge(in: labels)) }
+        let edgeLeftOut = withEdge - labels.count
         try Task.checkCancellation()
         let objects = try Segmentation.objectMoments(labels).map {
             ParticleObject(moments: $0, originCol: region?.col ?? 0, originRow: region?.row ?? 0)
@@ -217,7 +298,8 @@ package nonisolated enum ParticleCompute {
         var s = ParticleSummary()
         s.counted = density.counted
         s.edge = density.edgeExcluded
-        s.small = found.count - labels.count
+        s.small = small
+        s.edgeLeftOut = edgeLeftOut
         s.total = s.counted + s.edge + s.small
         s.medianLengthPx = density.medianLength
         s.meanWidthPx = density.meanWidth
@@ -233,7 +315,7 @@ package nonisolated enum ParticleCompute {
             placed = Segmentation.LabelImage(width: width, height: height, labels: grid, count: labels.count)
         }
         return ParticleReport(settings: settings, width: width, height: height, thresholdValue: cut.threshold, objects: objects,
-                              summary: s, labels: placed)
+                              summary: s, labels: placed, databarRows: databarRows)
     }
 
     /// The scale lengths are shown in: the x axis (ImagoKit's `ScaleBarMath.sampling`), or pixels when the image is not calibrated
@@ -253,9 +335,26 @@ package nonisolated enum ParticleFormat {
     /// The same number for the CSV a script reads: printf's `%.3g`, always a point.
     package static func csvNumber(_ v: Double) -> String { String(format: "%.3g", v) }
 
-    /// "128 objects · 97 counted · 19 edge · 12 small".
+    /// "128 objects · 97 counted · 19 edge · 12 small", or with the edge particles left out "109 objects · 97 counted · 19 edge left
+    /// out · 12 small".
     package static func counts(_ s: ParticleSummary) -> String {
-        "\(s.total) object\(s.total == 1 ? "" : "s") · \(s.counted) counted · \(s.edge) edge · \(s.small) small"
+        let edge = s.edgeLeftOut > 0 ? "\(s.edgeLeftOut) edge left out" : "\(s.edge) edge"
+        return "\(s.total) object\(s.total == 1 ? "" : "s") · \(s.counted) counted · \(edge) · \(s.small) small"
+    }
+
+    /// "Databar left out (128 px)"; nil when none was.
+    package static func databar(_ r: ParticleReport) -> String? {
+        r.databarRows > 0 ? "Databar left out (\(r.databarRows) px)" : nil
+    }
+
+    /// The three choices of what is counted (#1315), for the CSV's provenance.
+    package static func separation(_ r: ParticleReport) -> String {
+        let s = r.settings
+        let split = s.splitsTouching
+            ? "on, smallest distance between centres \(s.minimumCentreDistance) px (watershed of the distance to the background: ImagoKit Segmentation.watershed)"
+            : "off"
+        return "split touching particles: \(split); edge particles left out: \(s.leavesOutEdge ? "yes" : "no"); "
+            + "databar left out: \(r.databarRows > 0 ? "\(r.databarRows) px" : "none")"
     }
 
     /// "median length 18.2 nm · mean width 5.9 nm", or why there is none.
@@ -304,6 +403,7 @@ package nonisolated enum ParticleFormat {
         var out = ["# \(AppName.writer) particles, file: \(CSVText.headerValue(fileName))",
                    "# threshold: \(r.settings.polarity.rawValue) objects, \(threshold(r)),\(regionNote(r)) smoothing sigma \(csvNumber(r.settings.sigma)) px, connectivity \(r.settings.connectivity.rawValue), minimum area \(r.settings.minimumArea) px (smaller objects removed: ImagoKit BinaryMorphology.removeSmallObjects)",
                    "# \(ParticleFormat.counts(r.summary)); labels, centroids, lengths, widths and angles: ImagoKit Segmentation.objectMoments; counted = not touching the image edge",
+                   "# \(separation(r))",
                    densityLine,
                    "# length_ and width_ in \(u) (pixel size \(csvNumber(scale.perPixel)) \(scale.unit)/px); angle: long axis from +x toward +y, degrees",
                    // `small` stays so a script reading the columns by position keeps working: objects below the minimum area are now removed before

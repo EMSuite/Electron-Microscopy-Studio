@@ -796,3 +796,20 @@ required check. A light run now runs `unit` on `ubuntu-latest` with every step s
 light decision itself is unchanged: it holds only when the base commit's `unit (XCTest)` on main passed.
 
 **What would reverse it.** A ruleset that accepts a skipped required check.
+
+## 2026-12-21 — A databar is found from the pixels, and Particles splits touching particles (#1315)
+
+**What.** An image whose record names no databar is searched for one (`DatabarDetector`: a flat ground across the full width with
+sparse high-contrast strokes and a sharp border, at the bottom or the top edge). What is found is cut as a named one is, for every
+number of the room, and the Calibration section's Databar switch puts it back. This amends D-SEM-63 ("nothing is guessed", Zeiss
+never cropped). Particles splits touching particles by default (scikit-image's watershed recipe, 10 px between centres); leaving out
+the edge particles is off by default.
+
+**Why.** Paul set the defaults in #1315: on a TIFF without a vendor record the databar's letters were counted as objects, and touching
+particles were counted as one. 10 px keeps the planted ellipses of the tests whole and splits discs from about 6 px radius up; at
+scikit-image's own default (1 px) every particle with an uneven outline falls apart. Particle counts differ from earlier versions.
+
+**Marks saved earlier.** A session file is of one picture, its size included. Where marks were saved on the picture with its databar
+in it, the file opens on that picture with the switch off, so no saved mark is refused.
+
+**What would reverse it.** Pictures that lose rows that are no databar: the search then asks before it cuts.
