@@ -13,6 +13,9 @@ extension LayoutPolicy {
     /// 350 pt pictures in mostly empty panes. ShellLayout's size stays the other app's.
     static let windowDefaultSize = CGSize(width: 1440, height: 900)
 
+    /// The least height of a row a finger can hit, on the Mac and on the iPad (Paul, 2026-12-10).
+    static let touchRowHeight: CGFloat = 44
+
     /// The rooms' row height per system sidebar size, a little more than the system's own (23, 30, 38 pt) so the list breathes (Paul,
     /// 2026-10-22: the sidebar was cramped). The list itself fills the column: with the Open Files list gone (2026-11-10) it has no
     /// height of its own to keep.

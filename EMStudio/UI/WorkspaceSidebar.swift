@@ -96,7 +96,7 @@ struct WorkspaceSidebar: View {
                 Image(systemName: "checkmark.circle").foregroundStyle(.secondary).accessibilityHidden(true)
             }
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: LayoutPolicy.touchRowHeight)
         .help(available ? part.subtitle : (appState.diffractionPartUnavailableReason(part) ?? ""))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(part.title)
