@@ -197,7 +197,7 @@ struct DiffractionZoneAxisList: View {
                         }
                         .monospacedDigit()
                         .padding(.horizontal, 10)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(maxWidth: .infinity, minHeight: LayoutPolicy.touchRowHeight)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
