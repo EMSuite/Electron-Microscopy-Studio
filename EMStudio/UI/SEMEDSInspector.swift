@@ -7,6 +7,7 @@
 //
 
 import ShellInspector
+import SpectroEDX
 import SwiftUI
 import TEMCore
 
@@ -27,7 +28,7 @@ nonisolated enum SEMEDSFormat {
         return "\(parts[0]) \(greek)"
     }
 
-    static func windows(_ row: SEMEDSLines.LineRow, locale: Locale = .autoupdatingCurrent) -> String {
+    static func windows(_ row: SEMEDSLineTable.Row, locale: Locale = .autoupdatingCurrent) -> String {
         let k = { keV($0, locale: locale) }
         var text = "\(k(row.integrationWindow[0]))–\(k(row.integrationWindow[1]))"
         if let bw = row.backgroundWindows {
@@ -44,7 +45,7 @@ nonisolated enum SEMEDSFormat {
     /// The "SEM Conditions" rows in `locale`, never grouped: the angles, the beam and the resolution as `UnitDisplay.number` writes them,
     /// the take-off angle and the live time at one place (`fixed`): "Live time 1234,5 s" in de_DE, where FormatStyle grouped "1.234,5 s".
     /// A row the file does not state (the beam, the live time) is left out.
-    static func conditionRows(_ c: SEMEDSLines.Conditions, microscope: String?,
+    static func conditionRows(_ c: EDSWindowPath.Conditions, microscope: String?,
                               locale: Locale = .autoupdatingCurrent) -> [EBSDBrowsing.Row] {
         let n = { (v: Double) in UnitDisplay.number(v, locale: locale) }
         var rows = [EBSDBrowsing.Row("Microscope", "SEM" + (microscope.map { " · \($0)" } ?? ""))]

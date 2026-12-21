@@ -51,8 +51,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/EMSuite/SpectroKit",
       "state" : {
-        "revision" : "9ecfbcdc4eee7d69be2f70e0e5d708478b6aff1b",
-        "version" : "0.17.3"
+        "revision" : "9a8471f189b7a7e516ff81836cc2344f50638867",
+        "version" : "0.18.0"
       }
     }
   ],

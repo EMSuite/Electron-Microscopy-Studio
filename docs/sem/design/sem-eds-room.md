@@ -75,7 +75,7 @@ on.
 ## 7. Acceptance
 
 - NS-7: the line intensities of Al Kα, C Kα, Cu Lα, Mn Lα and Zr Lα with exspy's default windows equal the
-  `m7/eds-lines-tm002` bundle within its tolerance (at 10 kV the Cu and Mn K lines are not excited enough; exspy
+  `m7/eds-lines-tm002` bundle (in SpectroKit) within its tolerance (at 10 kV the Cu and Mn K lines are not excited enough; exspy
   uses the L lines); the Cliff-Lorimer composition with exspy's k-factors equals the exspy
   tutorial table within north-star.md's tolerance; the take-off angle equals exspy's `take_off_angle()` to 0,01°.
 - Readers exact: the `.hspy` metadata tree and the `.bcf` fixture's spectrum image, conditions and SE image equal

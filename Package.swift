@@ -18,7 +18,7 @@ let package = Package(
         .package(url: "https://github.com/EMSuite/FormatoKit", from: "0.25.0"),
         .package(url: "https://github.com/EMSuite/DiffractoKit", from: "0.28.0"),
         .package(url: "https://github.com/EMSuite/ImagoKit", from: "0.13.1"),
-        .package(url: "https://github.com/EMSuite/SpectroKit", from: "0.17.3"),
+        .package(url: "https://github.com/EMSuite/SpectroKit", from: "0.18.0"),
         // The window shell, controls and Metal image view both apps share. TEMSession takes ShellMetal (MetalEngine, ColormapKind); TEMCore and
         // TEMSession take ShellEDXModel (the shared EDS room; the EELS room reuses its regions and pins).
         .package(url: "https://github.com/EMSuite/EMSuiteUI", from: "0.23.0"),
@@ -77,6 +77,7 @@ let package = Package(
                 .product(name: "ImagoCore", package: "ImagoKit"),
                 .product(name: "ImagoFilters", package: "ImagoKit"),
                 .product(name: "SpectroCore", package: "SpectroKit"),
+                .product(name: "SpectroEDX", package: "SpectroKit"),
             ],
             swiftSettings: [
                 .unsafeFlags(["-O"], .when(configuration: .debug)),
