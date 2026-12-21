@@ -68,8 +68,9 @@ package nonisolated enum ImageOpening {
         }
     }
 
-    /// Reads the image at `path`, synchronously. The app calls it inside `AppState.read`, off the main actor.
-    package static func openNow(path: String) throws -> CalibratedImage {
+    /// Reads the image at `path`, synchronously; `veloxImage` names one image of a Velox file that holds several
+    /// (`VeloxImagePart.id`). The app calls it inside `AppState.read`, off the main actor.
+    package static func openNow(path: String, veloxImage: String? = nil) throws -> CalibratedImage {
         let ext = (path as NSString).pathExtension.lowercased()
         // A HyperSpy file's first image (#820): FormatoKit's reader, at the stored type.
         if HyperSpySpectrumFile.isHyperSpyFile(path: path) { return try HyperSpyOpening.image(path: path) }
@@ -102,7 +103,7 @@ package nonisolated enum ImageOpening {
             }
         }
         if ext == "emd" {
-            do { return try VeloxImageReader.read(path: path) } catch let refusal as VeloxImageReader.Refusal {
+            do { return try VeloxImageReader.read(path: path, image: veloxImage) } catch let refusal as VeloxImageReader.Refusal {
                 throw Refusal.velox(file: formatoDisplayFileName(path), refusal)
             }
         }

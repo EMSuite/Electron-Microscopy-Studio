@@ -112,6 +112,31 @@ nonisolated final class AgentDoorImageTests: XCTestCase {
         XCTAssertNil(item.measurements.handScale)
     }
 
+    /// A Velox file of several detectors (#1202): get_image_room names its images and what was not read, set_image_room image shows
+    /// one, with its frames, and an unknown name is refused with the names there are.
+    /// Mutation: image not selecting the item, or frame moving the image shown before - red.
+    @MainActor func testTheImagesOfAVeloxFile() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        keep.append(state)
+        door.enroll(state) { [weak state] in state.map { MacTEMAgentDoor.summary(of: $0) } ?? [:] }
+        let file = try XCTUnwrap(Bundle(for: AgentDoorImageTests.self).url(forResource: "velox-detectors", withExtension: "emd"))
+        await state.open(urls: [file])?.value
+        let room = try json(try await call("get_image_room").text)
+        let images = try XCTUnwrap(room["images"] as? [[String: Any]])
+        XCTAssertEqual(images.compactMap { $0["name"] as? String }, ["HAADF", "DF4", "BF", "DF4 2", "iDPC"])
+        XCTAssertEqual(images.compactMap { $0["shown"] as? Bool }, [true, false, false, false, false])
+        XCTAssertTrue((room["images_not_read"] as? String)?.contains("DPC (stored as complex numbers") == true, "\(room)")
+
+        let unknown = try await call("set_image_room", ["image": "DF9"])
+        XCTAssertTrue(unknown.refused && unknown.text.contains("HAADF, DF4, BF, DF4 2, iDPC"), unknown.text)
+        let set = try await call("set_image_room", ["image": "DF4", "frame": 2])
+        XCTAssertFalse(set.refused, set.text)
+        let item = try XCTUnwrap(state.openItems.selected)
+        XCTAssertEqual(item.part?.name, "DF4")
+        XCTAssertEqual(item.requestedFrame, 1)
+        try await waitUntil("frame 2 to land") { item.frame == 1 }
+    }
+
     /// Mutation: set_marks going around ImageMeasurements.add, numbering the marks off by one, or taking a wrong number of points;
     /// get_profile not giving ProfileCSV's text; width not reaching the profile - red.
     @MainActor func testMarksAndTheProfile() async throws {

@@ -271,6 +271,7 @@ nonisolated enum AgentDoorCoverage {
         "fft.view": .tool("set_fft"),
         "fft.window": .tool("set_fft"),
         "image.export.figure": .personOnly(exportReason),
+        "image.images.detector": .tool("set_image_room"),
         "image.mark": .tool("set_marks"),
         "image.markCursor": .personOnly(pointerReason),
         "image.profile.chart": .tool("get_profile"),

@@ -132,16 +132,19 @@ nonisolated enum OpenItemThumbnailPixels {
 }
 
 extension OpenItems {
-    /// Every open item's row title: its file name, with the parent folder first where two open files share a name.
+    /// Every open item's row title: its file name, with the parent folder first where two open files share a name, and the detector
+    /// where one file holds several images ("scan.emd · DF4").
     var displayTitles: [OpenItem.ID: String] {
-        let names = items.map { $0.url.lastPathComponent }
+        var files = Set<URL>()   // a file of several images is one name, not a repeated one
+        let names = items.filter { files.insert($0.url).inserted }.map { $0.url.lastPathComponent }
         let ambiguous = OpenItemRowFormat.ambiguousNames(names)
         var titles: [OpenItem.ID: String] = [:]
         for item in items {
             let name = item.url.lastPathComponent
-            titles[item.id] = OpenItemRowFormat.title(
+            let title = OpenItemRowFormat.title(
                 name: name, folder: item.url.deletingLastPathComponent().lastPathComponent,
                 isAmbiguous: ambiguous.contains(name))
+            titles[item.id] = item.part.map { "\(title) · \($0.name)" } ?? title
         }
         return titles
     }

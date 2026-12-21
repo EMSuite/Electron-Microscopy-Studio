@@ -80,7 +80,9 @@ enum ToolbarDisplay {
             guard !appState.imageSession.isLoading, let image = appState.imageSession.image else { return nil }
             // The Diffraction workspace names its part (#1044): "file · Diffraction · Index".
             let title = room == .diffraction ? DiffractionPart.toolbarRoom(appState.diffractionPart) : room.title
-            return .idle(file: image.fileName, room: title, detail: "\(image.width) × \(image.height) px", help: nil)
+            // A file of several images names the one shown: "DF4 · 512 × 512 px".
+            let detector = appState.openItems.selected?.part.map { "\($0.name) · " } ?? ""
+            return .idle(file: image.fileName, room: title, detail: "\(detector)\(image.width) × \(image.height) px", help: nil)
         }
     }
 }

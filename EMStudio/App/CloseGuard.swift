@@ -105,10 +105,11 @@ extension AppState {
         WorkspaceArea.allCases.filter { isWorking($0) }.map(\.title)
     }
 
-    /// ⌘W, File > Close Image and ⌫ in Open Files: the selected file, through `requestClose`.
+    /// ⌘W, File > Close Image and ⌫ in Open Files: the selected file, every image it holds (a Velox file's detectors), through
+    /// `requestClose`.
     func requestCloseSelected() {
-        guard let id = openItems.selectedID else { return }
-        requestClose([id])
+        guard let item = openItems.selected else { return }
+        requestClose(openItems.images(ofFileOf: item).map(\.id))
     }
 
     /// A row's Close Others: every file but `id`, which is selected first; nothing when `id` is not open.

@@ -39,8 +39,11 @@ struct ImageRoomSettings: View {
         switch section {
         case .calibration:
             ImageRoomCalibrationSection(session: session)
+        case .images:
+            // A Velox file's detectors (#1202): which one is shown, and the images of the file that did not open.
+            if let item, item.part != nil || item.notRead != nil { ImageRoomImagesSection(item: item, items: appState.openItems) }
         case .stack:
-            // An image stack read on demand (a multi-page TIFF): the frame shown and the slider that moves it.
+            // An image stack read on demand (a multi-page TIFF, a Velox frame series): the frame shown and the slider that moves it.
             if let item, item.stack != nil { ImageRoomStackSection(item: item, items: appState.openItems) }
         case .display:
             // A render's bar starts hidden (`ImagePresentation.startsWithScaleBar`), and its Display section says why.
@@ -271,6 +274,31 @@ enum ImageInfoFormat {
     /// "−12000 … 11039": 9 significant digits, so every integer a Float32 holds exactly (up to 2^24) prints exactly.
     static func range(_ low: Float, _ high: Float) -> String {
         "\(UnitDisplay.number(Double(low), digits: 9)) … \(UnitDisplay.number(Double(high), digits: 9))"
+    }
+}
+
+/// The images of a file that holds several (a Velox file's detectors, #1202): a pop-up picks the one shown, each an open item with its
+/// own marks, display and zoom. A pop-up for any count, not segments up to five: a detector's name does not always fit one. The note
+/// names the images of the file that did not open, and why.
+struct ImageRoomImagesSection: View {
+    let item: OpenItem
+    let items: OpenItems
+
+    var body: some View {
+        let images = items.images(ofFileOf: item)
+        InspectorSection("Images") {
+            if images.count > 1 {
+                InspectorRow("Detector") {
+                    Picker("Detector", selection: Binding(get: { item.id }, set: { items.select($0) })) {
+                        ForEach(images) { image in Text(image.part?.name ?? "").tag(image.id) }
+                    }
+                    .labelsHidden().fixedSize()
+                    .help("The image of this file to show: one a detector, each with its own marks and session file")
+                    .accessibilityIdentifier("image.images.detector")
+                }
+            }
+            if let notRead = item.notRead { InspectorNote(notRead) }
+        }
     }
 }
 

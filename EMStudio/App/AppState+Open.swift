@@ -112,6 +112,8 @@ extension AppState {
                     inventories[index].inventory = TIASpectraRooms.routed(inventories[index].inventory, url: url)
                 }
             }
+            // A Velox file of several detectors opens each as an item of its own (#1202).
+            let veloxImages = await Self.veloxImages(inventories.filter { $0.inventory.image }.map { $0.url })
             guard !windowClosed else { return }
             var images: [URL] = []
             var landing: FileInventory.Landing?
@@ -178,7 +180,7 @@ extension AppState {
                 return
             }
             // The rows this Open makes: one that is gone once the reads are in did not open (its first read failed, or it was closed).
-            let made = openItems.open(urls: images).opened.compactMap { openItems.item($0) }.map { (id: $0.id, url: $0.url) }
+            let made = openItems.open(urls: images, images: veloxImages).opened.compactMap { openItems.item($0) }.map { (id: $0.id, url: $0.url) }
             // From a spectrum or SEM room the image is not shown: land on it. From an image room, stay where the person was.
             if landing == .image, [.edx, .eels, .patterns, .indexing, .maps].contains(navigation.workspaceArea) { selectWorkspace(.image) }
             await openItems.settled()
@@ -189,12 +191,17 @@ extension AppState {
             // when the files are in. The pattern lands when its run does.
             landCBED(made)
             landSTEM(made)
-            let closed = made.filter { openItems.item($0.id) == nil }.map { $0.url }
+            // A file is closed when none of its images is left: one detector that could not be read does not drop the file from Open Recent.
+            let left = Set(made.filter { openItems.item($0.id) != nil }.map { $0.url })
+            let closed = made.map { $0.url }.filter { !left.contains($0) }
             var opened: String?
             if let image = imageSession.image {
                 let suffix = openItems.selected.map(Self.sessionSuffix(of:)) ?? ""
                 let stack = openItems.selected?.stack.map { " · stack of \($0.frameCount) frames, read one at a time" } ?? ""
-                let line = Self.openedLine(image) + stack + suffix
+                let several = openItems.selected.map { item in
+                    Self.imagesSuffix(names: openItems.images(ofFileOf: item).compactMap { $0.part?.name }, notRead: item.notRead)
+                } ?? ""
+                let line = Self.openedLine(image) + stack + suffix + several
                 statusText = line
                 opened = line
                 if openItems.selected?.sidecarNeedsAccess == true {
@@ -293,6 +300,20 @@ extension AppState {
                 return (url: file, inventory: inventory, bookmark: bookmark, asksForFolder: asks)
             }
         }.filter { seen.insert($0.url.standardizedFileURL.path).inserted }   // an .emi beside one of its own series
+    }
+
+    /// What each Velox file of `urls` holds beyond one image (`VeloxImageReader.images`), off the main actor and inside its security
+    /// scope: its metadata only, no pixel. A file of one image and nothing left out has no entry.
+    @concurrent
+    nonisolated static func veloxImages(_ urls: [URL]) async -> [URL: VeloxImages] {
+        var found: [URL: VeloxImages] = [:]
+        for url in urls where url.pathExtension.lowercased() == "emd" {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let held = VeloxImageReader.images(path: url.path)
+            if held != VeloxImages() { found[url] = held }
+        }
+        return found
     }
 
     /// File > Open Recent: the entry's bookmark resolved (without mounting a volume or asking anything) and the file opened as
@@ -460,6 +481,13 @@ extension AppState {
         }
     }
 
+    /// What the infobar's "Opened …" line adds for a file of several images: " · 3 images: HAADF, DF4, BF", then the images left out
+    /// and why (`VeloxImages.notRead`); nothing for a file of one image.
+    nonisolated static func imagesSuffix(names: [String], notRead: String?) -> String {
+        let opened = names.count > 1 ? " · \(names.count) images: \(names.joined(separator: ", "))" : ""
+        return opened + (notRead.map { " · " + $0 } ?? "")
+    }
+
     /// The infobar is events only (an open, an error): when the selection changes or a file closes, the line of the
     /// event before is no longer about what is shown, and is cleared (an empty line is not logged: `ActivityLog.record`).
     /// A selected file whose first read is still running keeps its "Opening…" line: the open that selected it is the event.
@@ -506,10 +534,11 @@ extension AppState {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         try Task.checkCancellation()
         request.stage(.reading)
-        // A multi-page TIFF opens as a stack read on demand: its first frame now, the others one at a time later, with the sandbox scope held
-        // for the source's life (it is read long after this open).
-        if request.bookmark == nil, ["tif", "tiff"].contains(url.pathExtension.lowercased()),
-           let stack = try ImageStackSource.open(path: url.path, hold: ScopeHold(url: url)) {
+        // The session file's name and grant: the file's, or this image's own in a file of several.
+        let sessionSource = request.part?.sessionSource(of: url) ?? url
+        // A multi-page TIFF or a Velox frame series opens as a stack read on demand: its first frame now, the others one at a time later,
+        // with the sandbox scope held for the source's life (it is read long after this open).
+        if request.bookmark == nil, let stack = try stack(at: url, part: request.part) {
             // An SEM vendor record calibrates a stack's frames (a Zeiss series); the databar is not cut from a stack.
             let sem = SEMImageMetadata.read(path: url.path)
             let frame0 = try stack.frame(0)
@@ -519,14 +548,15 @@ extension AppState {
             // The stack's identity (its first frame's pixels, the stack as the object, so a mark drawn on any frame is the stack's
             // and restores with it) and what the sidecar beside it makes of it, as for a single image. Inside the live scope.
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
-            let identity = SessionSourceIdentity.ofStack(firstFrame: first, frameCount: stack.frameCount, fileByteSize: size)
-            let sidecar = SessionGrants.outcome(source: url, opened: identity, image: first)
-            return OpenedImage(image: first, canvas: canvas, metadata: AcquisitionMetadata.read(path: url.path), url: url,
+            let identity = stack.identity(firstFrame: first, fileByteSize: size)
+            let sidecar = SessionGrants.outcome(source: sessionSource, opened: identity, image: first)
+            return OpenedImage(image: first, canvas: canvas,
+                               metadata: AcquisitionMetadata.read(path: url.path, veloxImage: request.part?.id), url: url,
                                thumbnail: canvas.thumbnail(maxSide: Thumbnail.defaultMaxSide),
                                bookmark: nil, identity: identity, sidecar: sidecar, stack: stack,
-                               hasGrant: SessionGrants.bookmark(forSource: url) != nil, sem: sem)
+                               hasGrant: SessionGrants.bookmark(forSource: sessionSource) != nil, sem: sem)
         }
-        let (image, metadata, sem, databar) = try decode(url)
+        let (image, metadata, sem, databar) = try decode(url, part: request.part)
         try Task.checkCancellation()
         request.stage(.preparing)
         // The display copy and its thumbnail, and the identity of the pixels just read (what saved marks describe), side by side:
@@ -541,13 +571,23 @@ extension AppState {
         // live scope.
         if request.bookmark == nil { request.stage(.checkingMarks) }
         let sidecar = request.bookmark == nil
-            ? SessionGrants.outcome(source: url, opened: identity, image: image) : SidecarOutcome.none
+            ? SessionGrants.outcome(source: sessionSource, opened: identity, image: image) : SidecarOutcome.none
         try Task.checkCancellation()
         // Nil when none can be made: the item then keeps its pixels for its life (`OpenItems`' memory rule).
         let bookmark = try? SecurityScopedBookmark.make(for: url)
         return OpenedImage(image: image, canvas: canvas, metadata: metadata, url: url,
                            thumbnail: thumbnail, bookmark: bookmark, identity: identity, sidecar: sidecar,
-                           hasGrant: SessionGrants.bookmark(forSource: url) != nil, sem: sem, databar: databar)
+                           hasGrant: SessionGrants.bookmark(forSource: sessionSource) != nil, sem: sem, databar: databar)
+    }
+
+    /// The frames of the file at `url` when it is a stack read on demand (a multi-page TIFF; the image `part` names of a Velox file, a
+    /// frame series), with its sandbox scope held; nil for a single image.
+    nonisolated private static func stack(at url: URL, part: VeloxImagePart?) throws -> ImageStackSource? {
+        switch url.pathExtension.lowercased() {
+        case "tif", "tiff": try ImageStackSource.open(path: url.path, hold: ScopeHold(url: url))
+        case "emd": ImageStackSource.openVelox(path: url.path, image: part?.id, hold: ScopeHold(url: url))
+        default: nil
+        }
     }
 
     /// One frame of an open stack: the page's pixels and the canvas, off the main actor. The stack holds its own scope.
@@ -562,7 +602,7 @@ extension AppState {
         let canvas = canvas(for: image)
         // The sidebar's thumbnail follows the frame shown (it was the first frame's before).
         let thumbnail = canvas.thumbnail(maxSide: Thumbnail.defaultMaxSide)
-        return OpenedImage(image: image, canvas: canvas, metadata: AcquisitionMetadata(), url: stack.url, thumbnail: thumbnail, bookmark: nil, sem: sem)
+        return OpenedImage(image: image, canvas: canvas, metadata: stack.acquisition, url: stack.url, thumbnail: thumbnail, bookmark: nil, sem: sem)
     }
 
     /// The whole read: the file (the sandbox scope is held only while it is read; a 2D image is read whole), what the
@@ -579,7 +619,7 @@ extension AppState {
 
     /// `read(_ url:)` up to the image: the file, its acquisition record, the SEM record applied and the databar's canvas; the
     /// image's own canvas is the caller's, so the open can make it beside the identity.
-    nonisolated static func decode(_ url: URL) throws
+    nonisolated static func decode(_ url: URL, part: VeloxImagePart? = nil) throws
         -> (CalibratedImage, AcquisitionMetadata, SEMImageMetadata?, CanvasPixels?) {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -587,8 +627,8 @@ extension AppState {
         let folder = FolderGrants.hold(forFolderOf: url)
         defer { folder?.release() }
         let interval = Signposts.begin("open.image"); defer { Signposts.end(interval) }
-        var opened = try ImageOpening.openNow(path: url.path)
-        let metadata = AcquisitionMetadata.read(path: url.path)
+        var opened = try ImageOpening.openNow(path: url.path, veloxImage: part?.id)
+        let metadata = AcquisitionMetadata.read(path: url.path, veloxImage: part?.id)
         let sem = SEMImageMetadata.read(path: url.path)
         var databar: CanvasPixels?
         if let sem {

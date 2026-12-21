@@ -38,12 +38,12 @@ nonisolated enum SessionGrants {
     /// Stores `bookmark` for `item`'s file (or drops the grant when nil) and says so on the item, whose `hasGrant` the
     /// Save titles observe (the defaults are not observed).
     @MainActor static func store(_ bookmark: Data?, for item: OpenItem, defaults: UserDefaults = .standard) {
-        store(bookmark, forSource: item.url, defaults: defaults)
+        store(bookmark, forSource: item.sessionSource, defaults: defaults)
         item.hasGrant = bookmark != nil
     }
 
     @MainActor static func drop(for item: OpenItem, defaults: UserDefaults = .standard) {
-        drop(forSource: item.url, defaults: defaults)
+        drop(forSource: item.sessionSource, defaults: defaults)
         item.hasGrant = false
     }
 

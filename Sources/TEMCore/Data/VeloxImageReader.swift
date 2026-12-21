@@ -16,16 +16,20 @@
 //  code: this separates all 27 public image stacks and the owner's three Ceta files (a name test would open the
 //  `UltraX` and `Zebra` EDX maps of `example_velox_EELS_EDS`, which carry no DetectorIndex).
 //
-//  THE FRAME: frame 0 of the stack (`read(path:frame:)` is the seam for the other frames), never a sum: an unaligned sum smears (the
-//  measured residual shift reaches (2, −5) px over 212 frames). A stack says "frame 1 of N" in `notes`.
+//  EVERY DETECTOR (#1202): a file with several candidates opens each as an image of its own, named by its detector (`images(path:)`, one
+//  `VeloxImagePart` each, the image above first, the others in the file's key order). What is not a candidate is named in words
+//  (`VeloxImages.notRead`): an FFT or DPC image is stored as a compound type the kit does not read, an EDS map is the EDS room's.
+//
+//  THE FRAME: frame 0 of the stack, never a sum: an unaligned sum smears (the measured residual shift reaches (2, −5) px over 212
+//  frames). A stack says "frame 1 of N" in `notes`; the app reads its other frames one at a time (`ImageStackSource.openVelox`).
 //
 //  CALIBRATION, as stored: x from `PixelSize.width` in `PixelUnitX`, y from `PixelSize.height` in `PixelUnitY`, the
 //  unit strings unnormalised ("m"; the display shows metres as nm); origin = −Offset/PixelSize per axis (no Offset: 0);
 //  an absent, non-finite or non-positive size leaves that axis uncalibrated (nil); the voltage is the stored
 //  acceleration voltage. DEVIATION: the y unit comes from `PixelUnitY` only; RosettaSciIO 049e7d70 uses `PixelUnitX` for
 //  both (inert on the 40 files compared, where the two agree). A y axis whose file names no y unit is uncalibrated.
-//  SpectroKit reads every stored integer and float type as Float32: int32, uint32, the 64-bit types and float64 are
-//  rounded, and `notes` says so.
+//  The kit reads every stored integer and float type as Float32: int32, uint32, the 64-bit types and float64 are
+//  rounded, and `notes` says so; uint8 and uint16 are kept at their stored depth (`stored(_:as:)`, #566).
 //
 
 import ImagoCore
@@ -33,6 +37,49 @@ import Foundation
 import FormatoCore
 import FormatoEMD
 import TEMBase
+
+/// One image of a Velox file that holds several: the entry it is read from and the name it is shown by.
+package nonisolated struct VeloxImagePart: Sendable, Equatable {
+    /// The entry's group under `Data/Image`.
+    package let id: String
+    /// The detector's name ("DF4"), each name once in a file: a second image of one detector takes the title RosettaSciIO gives it
+    /// ("iDPC"), or a number ("DF4 2").
+    package let name: String
+    /// The image the file opens on (`VeloxImageSelection.choose`), the only one shown before the others opened too.
+    package let isMain: Bool
+
+    package init(id: String, name: String, isMain: Bool) {
+        self.id = id; self.name = name; self.isMain = isMain
+    }
+
+    /// The name as part of a file name: "/" and ":" cannot stand in one.
+    var fileToken: String { String(name.map { character -> Character in "/:\0".contains(character) ? "-" : character }) }
+
+    /// The URL this image's session file is named and granted by: the file's own for the image it opens on, so a session file saved
+    /// before still belongs to it ("scan.emd.mactem.h5"), and the file's with the detector's name for any other
+    /// ("scan.emd.DF4.mactem.h5"). No file is read or written at the URL itself.
+    package func sessionSource(of url: URL) -> URL {
+        isMain ? url : url.deletingLastPathComponent().appendingPathComponent(url.lastPathComponent + "." + fileToken, isDirectory: false)
+    }
+}
+
+/// What a Velox file opens in the Image room beyond one image.
+package nonisolated struct VeloxImages: Sendable, Equatable {
+    /// The images, the one the file opens on first; empty when the file holds fewer than two.
+    package var parts: [VeloxImagePart]
+    /// The images left out, by name and why, as a sentence; nil when every image opens.
+    package var notRead: String?
+
+    package init(parts: [VeloxImagePart] = [], notRead: String? = nil) {
+        self.parts = parts; self.notRead = notRead
+    }
+
+    /// One entry an Open Files row: each part, or nil once for a file of one image.
+    package var rows: [VeloxImagePart?] {
+        if parts.isEmpty { return [nil] }
+        return parts
+    }
+}
 
 package nonisolated enum VeloxImageReader {
     package enum Refusal: Error, Equatable {
@@ -55,15 +102,19 @@ package nonisolated enum VeloxImageReader {
         }
     }
 
-    /// Reads frame `frame` of the entry the object rule picks, synchronously (one HDF5 hyperslab: a frame, never the
-    /// stack). The app calls it through `ImageOpening.openNow`, off the main actor.
-    package static func read(path: String, frame: Int = 0) throws -> CalibratedImage {
-        let reader = VeloxEMDReader(path: path)
-        let entries = try listing(reader)
-        guard let entry = VeloxImageSelection.choose(entries) else { throw Refusal.noImage(describe(entries)) }
+    /// Reads frame `frame` of the entry `image` names (`VeloxImagePart.id`), or of the one the object rule picks, synchronously (one
+    /// HDF5 hyperslab: a frame, never the stack). The app calls it through `ImageOpening.openNow`, off the main actor.
+    package static func read(path: String, image: String? = nil, frame: Int = 0) throws -> CalibratedImage {
+        let entries = try listing(VeloxEMDReader(path: path))
+        guard let entry = pick(image, in: entries) else { throw Refusal.noImage(describe(entries)) }
+        return try read(entry, frame: frame, path: path)
+    }
+
+    /// Reads frame `frame` of `entry`, an image the file at `path` lists.
+    static func read(_ entry: VeloxImageInfo, frame: Int, path: String) throws -> CalibratedImage {
         let pixels: [Float]
         do {
-            pixels = try reader.readImageFrame(id: entry.id, frame: frame)
+            pixels = try VeloxEMDReader(path: path).readImageFrame(id: entry.id, frame: frame)
         } catch let error as VeloxEMDError {
             throw refusal(error)
         } catch let cancelled as FormatoCancelled {
@@ -76,8 +127,97 @@ package nonisolated enum VeloxImageReader {
 
     /// The entry `read` opens, or nil (the open refuses the file). The metadata read calls it too, so the
     /// acquisition described is the image shown (`AcquisitionMetadata.read(path:)`).
-    package static func openedEntry(path: String) -> VeloxImageInfo? {
-        (try? listing(VeloxEMDReader(path: path))).flatMap(VeloxImageSelection.choose)
+    package static func openedEntry(path: String, image: String? = nil) -> VeloxImageInfo? {
+        guard let entries = try? listing(VeloxEMDReader(path: path)) else { return nil }
+        return pick(image, in: entries)
+    }
+
+    /// The candidate named `image`, or the object rule's choice without a name.
+    private static func pick(_ image: String?, in entries: [VeloxImageInfo]) -> VeloxImageInfo? {
+        guard let image else { return VeloxImageSelection.choose(entries) }
+        return entries.first { $0.id == image && VeloxImageSelection.isCandidate($0) }
+    }
+
+    /// The images the file at `path` opens and the ones it leaves out, from its metadata; no pixel is read. Empty for a file the
+    /// reader refuses (the open then words why).
+    package static func images(path: String) -> VeloxImages {
+        guard let entries = try? listing(VeloxEMDReader(path: path)), let main = VeloxImageSelection.choose(entries) else { return VeloxImages() }
+        let opened = [main] + entries.filter { VeloxImageSelection.isCandidate($0) && $0.id != main.id }
+        let left = entries.filter { !VeloxImageSelection.isCandidate($0) }
+        // RosettaSciIO's titles tell two images of one detector apart (an iDPC and a DPC image, two segments); a file its title rule
+        // refuses goes without.
+        var titles: VeloxImageSignals?
+        if !left.isEmpty || Set(opened.map(\.detectorName)).count < opened.count { titles = try? VeloxImageSignals(path: path) }
+        func title(_ entry: VeloxImageInfo) -> String? {
+            guard let text = titles?.title(of: entry), !text.isEmpty, text != unrecognisedTitle else { return nil }
+            return text
+        }
+        // Only a computed image (DPC, FFT) needs its title: a map without an operation takes the title of the image before it there.
+        func leftOutName(_ entry: VeloxImageInfo) -> String {
+            entry.elementType == nil ? title(entry) ?? entry.detectorName : entry.detectorName
+        }
+        var parts: [VeloxImagePart] = []
+        if opened.count > 1 {
+            var used = Set<String>()   // lower case, as the file system compares the session files' names
+            for entry in opened {
+                let detector = entry.detectorName
+                let shared = entry.id != main.id && opened.contains { $0.id != entry.id && $0.detectorName == detector }
+                var base = detector.isEmpty || shared ? title(entry) ?? detector : detector
+                if base.isEmpty { base = "Image" }
+                var part = VeloxImagePart(id: entry.id, name: base, isMain: entry.id == main.id)
+                var number = 2
+                while !used.insert(part.fileToken.lowercased()).inserted {
+                    part = VeloxImagePart(id: entry.id, name: "\(base) \(number)", isMain: false)
+                    number += 1
+                }
+                parts.append(part)
+            }
+        }
+        return VeloxImages(parts: parts, notRead: notRead(left.map { (name: leftOutName($0), why: whyLeftOut($0)) }))
+    }
+
+    /// RosettaSciIO's title for an image no operation of the file names: no name to show.
+    private static let unrecognisedTitle = "Unrecognized_image_signal"
+
+    /// Why an entry the object rule skips is not opened as an image.
+    private static func whyLeftOut(_ entry: VeloxImageInfo) -> String {
+        if entry.elementType == nil { return "stored as complex numbers, as an FFT or DPC image is, which is not read yet" }
+        let table = entry.metadata.detectors
+        let detector = entry.resolvedDetector ?? table.first { $0.name == entry.detectorName }
+        return detector?.type == VeloxImageSelection.analyticalDetectorType ? "EDS map" : "its detector is not in the file's table"
+    }
+
+    /// "Not opened as images: DPC (stored as complex numbers, …); SuperXG1, SuperXG2 (EDS map)." Names of one reason together, each
+    /// once, in the file's order; nil for none.
+    static func notRead(_ left: [(name: String, why: String)]) -> String? {
+        var reasons: [String] = []
+        var names: [String: [String]] = [:]
+        for entry in left {
+            if names[entry.why] == nil { reasons.append(entry.why) }
+            let name = entry.name.isEmpty ? "an unnamed image" : entry.name
+            if names[entry.why]?.contains(name) != true { names[entry.why, default: []].append(name) }
+        }
+        guard !reasons.isEmpty else { return nil }
+        return "Not opened as images: " + reasons.map { "\((names[$0] ?? []).joined(separator: ", ")) (\($0))" }.joined(separator: "; ") + "."
+    }
+
+    /// `pixels`, read as Float32, at the bit depth the file stores them where the app holds that depth (#566): every uint8 and uint16
+    /// value is exact in Float32, so nothing is rounded on the way. Float32 for every other type, and for a value outside the
+    /// type (the file changed since it was listed).
+    static func stored(_ pixels: [Float], as type: VeloxImageElementType?) -> StoredPixels {
+        func narrowed<T: FixedWidthInteger>(_: T.Type) -> [T]? {
+            var values = [T](repeating: 0, count: pixels.count)
+            for i in pixels.indices {
+                guard let value = T(exactly: pixels[i]) else { return nil }
+                values[i] = value
+            }
+            return values
+        }
+        switch type {
+        case .uint8?: return narrowed(UInt8.self).map { StoredPixels.uint8($0) } ?? .float32(pixels)
+        case .uint16?: return narrowed(UInt16.self).map { StoredPixels.uint16($0) } ?? .float32(pixels)
+        default: return .float32(pixels)
+        }
     }
 
     /// The image of frame `frame` of `entry`, with its calibration, as stored.
@@ -91,7 +231,7 @@ package nonisolated enum VeloxImageReader {
             notes.append("stored as \(type.rawValue), rounded to Float32")
         }
         let name = entry.detectorName.isEmpty ? "" : " · \(entry.detectorName)"
-        return CalibratedImage(width: entry.width, height: entry.height, pixels: pixels, x: x, y: y,
+        return CalibratedImage(width: entry.width, height: entry.height, stored: stored(pixels, as: entry.elementType), x: x, y: y,
                                fileName: fileName, source: "Data/Image/\(entry.id)\(name)",
                                voltage: m.accelerationVoltageVolts, notes: notes)
     }

@@ -19,7 +19,8 @@
 //  rule, the same function `openNow` calls, so the object described is the object shown and the two cannot drift —
 //  then the DM rules over that object's `imageTagNumbers` and `imageTagStrings` (keys relative to
 //  `ImageList.N.ImageTags.`). A file with no such object (one the open refuses) reads empty.
-//  Velox (.emd): `velox(_:)` on the entry `VeloxImageReader.openedEntry(path:)` names — the open's own rule.
+//  Velox (.emd): `velox(_:)` on the entry `VeloxImageReader.openedEntry(path:)` names — the open's own rule, or the image of a
+//  file of several that the open was asked for.
 //  TIFF (.tif, .tiff): the kit's `tiff(data:)` on the file mapped, as the image reader maps it (the Velox XML, the FEI SEM INI,
 //  or a DM-saved TIFF's tag 65027). MRC (.mrc): the kit's `mrc(data:)`, the FEI1/FEI2 extended header. TIA (.ser, .emi): the
 //  metadata FormatoTIA gives the series the open shows, from its .emi (`tia(_:)`); a .ser opened alone records nothing.
@@ -41,7 +42,7 @@ nonisolated extension AcquisitionMetadata {
     /// What the file at `path` records about how its image was acquired; every field nil ("not recorded") when it
     /// records nothing or cannot be read. Synchronous, reads only headers and tag trees (a TIFF and an MRC file are
     /// mapped, not read whole), so the app calls it beside the open, off the main actor.
-    package static func read(path: String) -> AcquisitionMetadata {
+    package static func read(path: String, veloxImage: String? = nil) -> AcquisitionMetadata {
         switch (path as NSString).pathExtension.lowercased() {
         case "dm3", "dm4":
             guard let objects = try? DM4Experiment.list(path: path),
@@ -53,7 +54,7 @@ nonisolated extension AcquisitionMetadata {
             return (try? mrc(data: mapped(path), convention: .app)) ?? AcquisitionMetadata()
         case "emd":
             // The open's own object rule, so the acquisition described is the image shown.
-            guard let entry = VeloxImageReader.openedEntry(path: path) else { return AcquisitionMetadata() }
+            guard let entry = VeloxImageReader.openedEntry(path: path, image: veloxImage) else { return AcquisitionMetadata() }
             return velox(entry)   // `.rosettaSciIO`: magnification, camera length, exposure and mode are read, not "not read from .emd files yet"
         case "img", "map":
             // A JEOL image or element map: the beam energy and magnification its own tag tree records (`JEOLEDSReader`).
