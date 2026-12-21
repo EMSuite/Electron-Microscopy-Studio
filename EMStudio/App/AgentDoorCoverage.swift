@@ -90,6 +90,7 @@ nonisolated enum AgentDoorCoverage {
         "diffraction.holder.map": .tool("plan_tilt"),
         "diffraction.holder.partner": .tool("plan_tilt"),
         "diffraction.holder.zoneAxis": .tool("plan_tilt"),
+        "diffraction.holder.zones": .tool("plan_tilt"),
         "diffraction.holder.export": .tool("plan_tilt"),
         "diffraction.precipitate.doubleDiffraction": .tool("set_relationship"),
         "diffraction.precipitate.pair\\(i)": .tool("set_relationship"),
