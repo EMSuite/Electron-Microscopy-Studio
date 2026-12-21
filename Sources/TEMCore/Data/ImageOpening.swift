@@ -17,6 +17,7 @@ import ImagoCore
 import Foundation
 import FormatoCore
 import FormatoDM
+import FormatoEDS
 import TEMBase
 import TEMImages
 import TEMSEM
@@ -87,7 +88,7 @@ package nonisolated enum ImageOpening {
             }
         }
         if SEMEDSOpening.imageExtensions.contains(ext) {
-            do { return try SEMEDSOpening.image(url: URL(fileURLWithPath: path)) } catch let refusal as SEMEDSReadError {
+            do { return try SEMEDSOpening.image(url: URL(fileURLWithPath: path)) } catch let refusal as EDSReadError {
                 throw Refusal.jeol(file: formatoDisplayFileName(path), reason: refusal.text)
             }
         }

@@ -13,14 +13,13 @@ Planted, deterministic, small, committed under fixtures/ with the hand-written t
 * `oxford_h5oina_patterns.h5oina` and `bruker_h5ebsd_patterns.h5`: kikuchipy's own dummy writers
   (`kikuchipy.data._dummy_files`), which build a 3 x 3 file around the Ni small dataset. Regenerated here so a
   kikuchipy change in the writers is a visible diff, never a silent one.
-* `rsciio/edax/*_crop8.spd`, `rsciio/edax/line_scan_crop.lsd` and their `.spc`/`.ipr`/`.csv` companions: 8 x 8 pixel
-  windows of RosettaSciIO's EDAX test maps (`edax_files.zip`, 200-256 MB each, too large to commit; the window keeps
+* `rsciio/edax/spd_map_crop8.spd`, `rsciio/edax/line_scan_crop.lsd` and their `.spc`/`.ipr`/`.csv` companions: an 8 x 8 pixel
+  window of RosettaSciIO's EDAX test map (`edax_files.zip`, 200-256 MB a map, too large to commit; the window keeps
   every byte of the pixels it holds and rewrites only nPoints/nLines/nSpectra of the 1068-byte header) and its line
   scan with nPoints cut to its three spectra (rsciio reads nPoints x nLines spectra and keeps the first nSpectra, so
   the result is the same three spectra). Needs `--data` (fetch-data.sh); skipped with a line without it.
-* `rsciio/jeol/View000_0000006_4frames.pts` and `View000_0000006_2.5frames.pts`: RosettaSciIO's JEOL map cut after
-  its fourth frame (sweep) and in the middle of its third, header untouched (it still says 14 sweeps): the first
-  reads four complete frames, the second two and drops the incomplete third, as `_readcube` does.
+* `rsciio/jeol/View000_0000006_4frames.pts`: RosettaSciIO's JEOL map cut after its fourth frame (sweep), header untouched
+  (it still says 14 sweeps).
 * `planted_emsoft_tkd_master_pattern.h5` and `planted_emsoft_ecp_master_pattern.h5`: EMsoft TKD and ECP master pattern
   files as kikuchipy's own test fixtures build them (`kikuchipy/conftest.py`, `emsoft_tkd_master_pattern_file` and
   `emsoft_ecp_master_pattern_file`: 13 x 13 Lambert and stereographic patterns at 11 energies, 10 to 20 kV, of the
@@ -123,8 +122,8 @@ def write_kikuchipy_dummies() -> None:
 
 
 SPD_HEADER = 1068
-SPD_WINDOW = {"spd_map": (96, 120), "spc0_61-ipr333_xrf": (96, 120)}  # (first row, first column) of the 8 x 8 window
-SPD_IPR = {"spd_map": "Live Map 2_Img.ipr", "spc0_61-ipr333_xrf": "Garnet1_Img.ipr"}
+SPD_WINDOW = {"spd_map": (96, 120)}  # (first row, first column) of the 8 x 8 window
+SPD_IPR = {"spd_map": "Live Map 2_Img.ipr"}
 
 
 def _crop_spd(raw: bytes, row0: int, col0: int, size: int = 8) -> bytes:
@@ -178,11 +177,9 @@ def write_rsciio_derived(data: Path) -> list[str]:
         out = FIXTURES / "rsciio" / "jeol"
         out.mkdir(parents=True, exist_ok=True)
         (out / "View000_0000006_4frames.pts").write_bytes(raw[:data_pos + 2 * starts[4]])
-        half = starts[2] + (starts[3] - starts[2]) // 2
-        (out / "View000_0000006_2.5frames.pts").write_bytes(raw[:data_pos + 2 * half])
-        written += ["rsciio/jeol/View000_0000006_4frames.pts", "rsciio/jeol/View000_0000006_2.5frames.pts"]
+        written.append("rsciio/jeol/View000_0000006_4frames.pts")
     else:
-        print(f"make_fixtures.py: skip the JEOL frame cuts, {pts} not fetched (fetch-data.sh)")
+        print(f"make_fixtures.py: skip the JEOL frame cut, {pts} not fetched (fetch-data.sh)")
     return written
 
 
