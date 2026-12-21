@@ -73,7 +73,15 @@ struct DiffractionRoom: View {
         // the pattern, the data, two thirds until the person drags it (#1046, `DiffractionCrystalSplit`), and a double click on the
         // divider puts it back there.
         Group {
-            if let pane = DiffractionSidePaneView.shown(part: part, view: view, analysis: analysis) {
+            if DiffractionSidePaneView.shown(part: part, view: view, analysis: analysis) == .zoneAxisMap {
+                // The Tilt Plan's map is the job there: more than half the centre, with a divider place of its own (#1351).
+                WorkspaceCentre(storageKey: DiffractionTiltPlanSplit.storageKey, defaultFraction: DiffractionTiltPlanSplit.defaultMapFraction,
+                                resizeLabel: "Resize the zone-axis map and the pattern", leadingName: DiffractionPaneWords.title(.zoneAxisMap)) {
+                    DiffractionSidePaneView(item: item, analysis: analysis, view: view, pane: .zoneAxisMap)
+                } trailing: {
+                    patternPanel(analysis: analysis, view: view, rows: rows)
+                }
+            } else if let pane = DiffractionSidePaneView.shown(part: part, view: view, analysis: analysis) {
                 WorkspaceCentre(storageKey: DiffractionCrystalSplit.storageKey, defaultFraction: DiffractionCrystalSplit.defaultCrystalFraction,
                                 resizeLabel: "Resize the side pane and the pattern", leadingName: DiffractionPaneWords.title(pane)) {
                     DiffractionSidePaneView(item: item, analysis: analysis, view: view, pane: pane)
