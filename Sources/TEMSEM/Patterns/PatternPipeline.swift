@@ -5,9 +5,9 @@
 //  size (bin) — as one Sendable value, applied to one pattern (the live preview) or to every pattern of a scan (the room's verb
 //  `Process`, into memory). Two stages work on the whole scan at once, so they run only in `process`, after the per-pattern
 //  stages: neighbour averaging (kikuchipy's `average_neighbour_patterns`) and, last, NLPAR (`NLPAR`, pyebsdindex 0.3.10.1), whose
-//  output is float32 as pyebsdindex's. Every number is `PatternProcessing`'s, `AdaptiveHistogramEqualization`'s,
-//  `PatternFilters`'s and `NeighbourAveraging`'s, ported function by function from kikuchipy 0.13.1 and held by their parity
-//  tests; this file only chains the stages and keeps their parameters in kikuchipy's names (`methodJSON`), so a user reproduces
+//  output is float32 as pyebsdindex's. Every number is `PatternProcessing`'s, `NeighbourAveraging`'s or ImagoKit's
+//  (`AdaptiveHistogramEqualization` and `FFTFilter`, #855), ported function by function from kikuchipy 0.13.1 and held by their
+//  parity tests; this file only chains the stages and keeps their parameters in kikuchipy's names (`methodJSON`), so a user reproduces
 //  the run in Python.
 //
 //  Pattern types: unsigned 8 and 16 bit (every EBSD reader's); normalisation makes float32, as kikuchipy's
@@ -18,6 +18,7 @@
 import FormatoEBSD
 import Foundation
 import FormatoCore
+import ImagoFilters
 import Synchronization
 import TEMBase
 
@@ -433,7 +434,7 @@ package nonisolated struct PatternPipeline: Sendable, Equatable, Codable {
                 throw Refusal(.fftFilter, "The cutoffs and widths must be positive.")
             }
             do {
-                x = try PatternFilters.fftFilter(x, rows: rows, columns: columns, domain: .frequency, filter: h, shift: true)
+                x = try FFTFilter.filter(x, rows: rows, columns: columns, domain: .frequency(transferFunction: h.values, shift: true))
             } catch {
                 throw Refusal(.fftFilter, "This pattern is flat after the FFT filter, so it cannot be rescaled.")
             }

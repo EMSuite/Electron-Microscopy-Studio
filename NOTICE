@@ -33,11 +33,12 @@ sdss_ferrite_austenite.ang (EBSD data by Jarle Hjelen, NTNU, CC BY 4.0, indexed 
 ebsd-tsl* fixtures are written by tools/parity/sem-readers/make_edax_fixtures.py. The h5ebsd fixtures in EMStudioTests/Fixtures/ebsd-* are kikuchipy's in-package test files and
 the files its dummy writers produce (the nickel patterns are CC BY 4.0, Aanes et al.), see docs/data-sources.md.
 
-The EBSD pattern filters in Sources/TEMSEM/Patterns/PatternWindow.swift, PatternFilters.swift and NeighbourAveraging.swift are
-ports of kikuchipy 0.13.1 (filters.window, filters.fft_barnes, EBSD.fft_filter, EBSD.average_neighbour_patterns),
-GPL-3.0-or-later, taken under GPL-3.0. Sources/TEMSEM/Patterns/AdaptiveHistogramEqualization.swift ports kikuchipy's
-EBSD.adaptive_histogram_equalization and scikit-image 0.26.0's exposure.equalize_adapthist (https://scikit-image.org;
-skimage/exposure/_adapthist.py Copyright (C) 1994 Karel Zuiderveld, the package Copyright (C) 2009-2022 the scikit-image team), BSD-3-Clause:
+The EBSD pattern windows and the averaging over a scan in Sources/TEMSEM/Patterns/PatternWindow.swift and NeighbourAveraging.swift are
+ports of kikuchipy 0.13.1 (filters.window, EBSD.average_neighbour_patterns), GPL-3.0-or-later, taken under GPL-3.0. The FFT filter
+(filters.fft_barnes, EBSD.fft_filter) and the adaptive histogram equalisation are ImagoKit's ImagoFilters since #855 and part of the
+app's binary: the second ports kikuchipy's EBSD.adaptive_histogram_equalization and scikit-image 0.26.0's exposure.equalize_adapthist
+(https://scikit-image.org; skimage/exposure/_adapthist.py Copyright (C) 1994 Karel Zuiderveld, the package Copyright (C) 2009-2022 the
+scikit-image team), BSD-3-Clause:
 
     Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
     following conditions are met: 1. Redistributions of source code must retain the above copyright notice, this list of
@@ -237,8 +238,9 @@ ImagoKit (a Swift package the app is built with)
 
 The app links ImagoKit (https://github.com/EMSuite/ImagoKit, tag 0.13.1, commit
 f24f74de94350beca6dbf927f1a2bcd9f9d2ac45), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only, for the exact-length 2D FFT, the
-centred power spectrum, the radial profile, the spot spacing, the masked inverse FFT, the HRTEM filters, line profiles and the
-histogram. Its references are NumPy, SciPy and scikit-image; none of their code is copied. Its own notices are in its NOTICE.
+centred power spectrum, the radial profile, the spot spacing, the masked inverse FFT, the HRTEM filters, the EBSD patterns' FFT filter
+and adaptive histogram equalisation (ported from kikuchipy and scikit-image, #855), line profiles and the histogram. Its references
+are NumPy, SciPy, scikit-image and kikuchipy. Its own notices are in its NOTICE.
 
 ================================================================================
 EMSuiteUI (a Swift package the app is built with)

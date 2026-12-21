@@ -1260,7 +1260,10 @@ def case_m3_ipf_nickel_ebsd_large(ctx):
         _ipf_map_bundle(ctx, "m3/ipf-nickel-ebsd-large", xm, "sem-data/nickel_ebsd_large/patterns_v2.h5", p)
 
 
-# ------------------------------------------------------------- pattern filters (m2: FFT filter, CLAHE, averaging)
+# ------------------------------------------------------------- pattern filters (m2: windows, averaging)
+
+# The FFT filter and CLAHE are ImagoKit's, with their bundles (#855). m2/fft-filter-kikuchipy-h5ebsd stays: its window arrays hold the
+# app's PatternWindow (and it is byte for byte the bundle the kit carries).
 
 # The FFT filters of kikuchipy's *Pattern processing* guide: the frequency-domain transfer function is the product of a
 # Gaussian lowpass (cutoff 22, width 10) and highpass (cutoff 3, width 2) of the pattern's shape, applied with
@@ -1333,52 +1336,6 @@ def _fft_filter_bundle(ctx, case: str, path: Path, label: str, first_only: bool)
 def case_m2_fft_filter_small(ctx):
     _fft_filter_bundle(ctx, "m2/fft-filter-kikuchipy-h5ebsd", FIXTURES / "kikuchipy_h5ebsd_patterns.h5",
                        "fixtures/kikuchipy_h5ebsd_patterns.h5", first_only=False)
-
-
-def case_m2_fft_filter_nickel_large(ctx):
-    p = ctx.data / "nickel_ebsd_large" / "patterns_v2.h5"
-    if ctx.have(p, "m2/fft-filter-nickel-ebsd-large"):
-        _fft_filter_bundle(ctx, "m2/fft-filter-nickel-ebsd-large", p, "sem-data/nickel_ebsd_large/patterns_v2.h5",
-                           first_only=True)
-
-
-# CLAHE: kikuchipy's default (kernel = pattern shape / 4, clip limit 0, 128 bins) and two others that exercise the
-# clip-limit redistribution, a non-square kernel and the bin count. scikit-image's float32 accumulation is reproduced
-# exactly, so the uint8 patterns are exact.
-CLAHE_RUNS = [("default", None, 0.0, 128), ("k10x12_clip0p01_nbins64", (10, 12), 0.01, 64),
-              ("k7_clip0p05_nbins256", (7, 7), 0.05, 256)]
-
-
-def _clahe_bundle(ctx, case: str, path: Path, label: str, first_only: bool) -> None:
-    """kikuchipy's EBSD.adaptive_histogram_equalization (scikit-image's equalize_adapthist, then rescaled to uint8)."""
-    import kikuchipy as kp
-
-    s = kp.load(str(path))
-    if first_only:
-        s = s.inav[:1, :1]
-    b = Bundle(case, 2, "kikuchipy", "kikuchipy.signals.EBSD.adaptive_histogram_equalization (skimage.exposure.equalize_adapthist)", ctx.out)
-    b.input(path, label)
-    b.array("patterns", np.asarray(s.data), **EXACT, note="the input patterns" + (" (pattern (0, 0) only)" if first_only else ""))
-    runs = {}
-    for name, kernel, clip, nbins in CLAHE_RUNS:
-        out = s.adaptive_histogram_equalization(kernel_size=kernel, clip_limit=clip, nbins=nbins, inplace=False,
-                                                show_progressbar=False)
-        runs[name] = {"kernel_size": list(kernel) if kernel else "pattern shape // 4", "clip_limit": clip, "nbins": nbins}
-        b.array(name, np.asarray(out.data), **EXACT)
-    b.value("runs", runs)
-    b.write()
-    ctx.done(case)
-
-
-def case_m2_clahe_small(ctx):
-    _clahe_bundle(ctx, "m2/clahe-kikuchipy-h5ebsd", FIXTURES / "kikuchipy_h5ebsd_patterns.h5",
-                  "fixtures/kikuchipy_h5ebsd_patterns.h5", first_only=False)
-
-
-def case_m2_clahe_nickel_large(ctx):
-    p = ctx.data / "nickel_ebsd_large" / "patterns_v2.h5"
-    if ctx.have(p, "m2/clahe-nickel-ebsd-large"):
-        _clahe_bundle(ctx, "m2/clahe-nickel-ebsd-large", p, "sem-data/nickel_ebsd_large/patterns_v2.h5", first_only=True)
 
 
 # Neighbour averaging: kikuchipy's default circular 3 x 3 window, the 3 x 3 Gaussian (std 1) of its guide, and a 1 x 3
