@@ -299,6 +299,7 @@ struct IndexingMapPane: View {
         .accessibilityValue(title + (count.map { ", " + $0 } ?? ""))
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
+        .pictureZoomControl(zoomModel)
     }
 
     /// The status line's readout of the point under the pointer (its solution): hovering reads, it never moves the pattern (D-SEM-110).
@@ -530,6 +531,7 @@ struct IndexedPatternPane: View {
         .accessibilityValue(title)
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
+        .pictureZoomControl(zoomModel)
     }
 }
 
@@ -875,6 +877,7 @@ struct IndexingBestMatchPane: View {
         .accessibilityValue(canvas == nil ? emptyWords : header)
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
+        .pictureZoomControl(zoomModel)
     }
 }
 

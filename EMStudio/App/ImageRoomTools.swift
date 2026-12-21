@@ -2,7 +2,7 @@
 //  ImageRoomTools.swift
 //  Role: the Image room's measuring tool — Pan, Distance, Angle or Profile — one per window, not per
 //        file: a mode of the room, as a drawing app's tool is. The marks themselves are the file's
-//        (`ImageMeasurements`, TEMSession). Composed by `AppState`; chosen in the Measure section and the Image menu.
+//        (`ImageMeasurements`, TEMSession). Composed by `AppState`; chosen in the strip beside the picture (#1346) and the Image menu.
 //
 
 import Foundation
@@ -14,7 +14,7 @@ import TEMSession
 
 @Observable
 final class ImageRoomTools {
-    enum Tool: String, CaseIterable, Identifiable {
+    nonisolated enum Tool: String, CaseIterable, Identifiable {
         case pan, distance, angle, profile
 
         var id: String { rawValue }

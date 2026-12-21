@@ -190,8 +190,8 @@ nonisolated class Journey: XCTestCase {
     @MainActor
     @discardableResult
     func drawADistanceMark() -> String {
-        showInspector(waitingFor: "image.tool")
-        element("image.tool").radioButtons["Distance"].firstMatch.click()
+        showInspector(waitingFor: "image.colormap")
+        waitFor("image.tool.distance").click()
         let pane = waitFor("image.view")
         pane.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).click(forDuration: 0.1, thenDragTo: pane.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)))
         return waitValue("image.mark", timeout: 20) { !$0.isEmpty }

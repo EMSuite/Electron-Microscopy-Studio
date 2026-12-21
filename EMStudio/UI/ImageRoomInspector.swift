@@ -65,7 +65,7 @@ struct ImageRoomSettings: View {
             // The Particles view: objects found on the image, outlined over it. Above Measure, so it is in view without scrolling past the tools.
             if let item { ImageRoomParticlesSection(item: item, rawRange: appState.presentation.canvas?.rawRange) }
         case .measure:
-            ImageRoomMeasureSection(session: session, measurements: appState.measurements, tools: appState.imageRoomTools, item: item)
+            ImageRoomMeasureSection(session: session, measurements: appState.measurements, item: item)
         case .lineage:
             // The record of those marks: collapsed, drawn only when there is something to show.
             if let item { ImageRoomLineageSection(item: item) }

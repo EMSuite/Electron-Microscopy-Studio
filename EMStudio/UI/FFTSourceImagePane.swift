@@ -566,6 +566,7 @@ struct FFTSourceImagePane: View {
                               identifier: "fft.sourcePane")
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
+        .pictureZoomControl(zoomModel)
     }
 
     @ViewBuilder

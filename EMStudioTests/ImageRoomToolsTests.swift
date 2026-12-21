@@ -1,10 +1,12 @@
 //
 //  ImageRoomToolsTests.swift
-//  The Image room's measuring tools (`ImageRoomTools.Tool`, #286): what each is called in the Measure section's picker and the
+//  The Image room's measuring tools (`ImageRoomTools.Tool`, #286): what each is called in the strip beside the picture and the
 //  Image menu, the kind of mark it draws, its symbol, and its ⌃⌘ digit. The tools share the digits 1 to 4 with the rooms on
 //  purpose (⌃⌘ against ⌘), so nothing here compares the two.
 //
 
+import SwiftUI
+import ShellControls
 import XCTest
 import TEMSession
 @testable import EMStudio
@@ -27,6 +29,22 @@ nonisolated final class ImageRoomToolsTests: XCTestCase {
         XCTAssertEqual(ImageRoomTools.Tool.distance.shortcutDigit, "2")
         XCTAssertEqual(ImageRoomTools.Tool.angle.shortcutDigit, "3")
         XCTAssertEqual(ImageRoomTools.Tool.profile.shortcutDigit, "4")
+    }
+
+    /// The strip beside the picture (#1346): every tool with its word, its symbol, one line that says what to do, the Image menu's
+    /// key, and an identifier of its own; all can be picked. Red under: a tool left out, a wrong key, a shared identifier.
+    @MainActor func testTheStripShowsEveryToolWithItsWordAndItsInstruction() {
+        let tools = ImageRoomTools.Tool.allCases.map { $0.pictureTool }
+        XCTAssertEqual(tools.map { $0.id }, ImageRoomTools.Tool.allCases)
+        XCTAssertEqual(tools.map { $0.title }, ["Pan", "Distance", "Angle", "Profile"])
+        XCTAssertEqual(tools.map { $0.name }, ["Pan tool", "Distance tool", "Angle tool", "Profile tool"])
+        XCTAssertEqual(tools.compactMap { $0.accessibilityIdentifier },
+                       ["image.tool.pan", "image.tool.distance", "image.tool.angle", "image.tool.profile"])
+        for (tool, picture) in zip(ImageRoomTools.Tool.allCases, tools) {
+            XCTAssertEqual(picture.shortcut, KeyboardShortcut(KeyEquivalent(tool.shortcutDigit), modifiers: [.command, .control]))
+            XCTAssertNil(picture.disabledReason)
+            XCTAssertTrue(picture.instruction.hasSuffix(".") && !picture.instruction.contains("\n"), picture.instruction)
+        }
     }
 
     /// Pan draws no mark; each other tool draws the mark of its own name, and every kind of mark has exactly one tool (the marks
