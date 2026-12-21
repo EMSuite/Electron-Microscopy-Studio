@@ -280,7 +280,7 @@ counts in total, every count exact.
 
 ### Figure 7 (milestone 7): line intensities with background windows
 
-Bundle `m7/eds-lines-tm002`, `exspy.signals.EDSSEMSpectrum.get_lines_intensity`, integration windows 2.0 x FWHM,
+Bundle `m7/eds-lines-tm002`, in SpectroKit with the port (#854), `exspy.signals.EDSSEMSpectrum.get_lines_intensity`, integration windows 2.0 x FWHM,
 background windows `estimate_background_windows(line_width=[5.0, 2.0])`:
 
 | Line | Energy keV | Integration window keV | Raw counts | Background-subtracted |
@@ -296,7 +296,7 @@ the `db_` arrays of `m7/eds-quant-tm002` (every element's atomic weight, every l
 
 ### Figure 7b (milestone 7, F17): quantification
 
-Bundle `m7/eds-quant-tm002`: exspy's Cliff-Lorimer (`quantification_cliff_lorimer`, as `quantification(method="CL")`
+Bundle `m7/eds-quant-tm002`, in SpectroKit too: exspy's Cliff-Lorimer (`quantification_cliff_lorimer`, as `quantification(method="CL")`
 calls it, no absorption correction, times 100) on the background-subtracted intensities above, then
 `exspy.material.weight_to_atomic`. exspy publishes no SEM k-factors and TM002 has no certified layer composition, so the
 k-factors are stated (D-SEM-59): unit factors and a planted set (Al Kα 1.0, C Kα 2.5, Cu Lα 1.5, Mn Lα 1.25, Zr Lα 2.0).

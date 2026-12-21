@@ -13,8 +13,8 @@ import Foundation
 import Formato
 import FormatoCore
 import FormatoHSPY
+import SpectroEDX
 import TEMBase
-import TEMSEM
 
 package nonisolated enum HyperSpySpectrumFile {
     /// One spectrum as the file states it: counts per channel, the energy axis E(i) = offset + i · scale in `units`, and what the
@@ -31,8 +31,8 @@ package nonisolated enum HyperSpySpectrumFile {
         /// `metadata.Sample.elements`, as written (symbols); empty when the file names none.
         package var elements: [String]
         /// The detector and stage as `Acquisition_instrument.SEM` (else `.TEM`) states them: energy resolution at Mn Kα, elevation and
-        /// azimuth, stage tilts, live and real time; what the file leaves out takes exspy's defaults (`SEMEDSLines.Conditions`).
-        package var conditions: SEMEDSLines.Conditions
+        /// azimuth, stage tilts, live and real time; what the file leaves out takes exspy's defaults (`EDSWindowPath.Conditions`).
+        package var conditions: EDSWindowPath.Conditions
         /// Whether the acquisition is an SEM's (`Acquisition_instrument.SEM`, or the signal type `EDS_SEM`).
         package var isSEM: Bool
     }
@@ -115,7 +115,7 @@ package nonisolated enum HyperSpySpectrumFile {
         let instrument = isSEM ? sem : tem
         let detector = instrument + "Detector.EDS.", stage = instrument + "Stage."
         let positiveBeam = beam.flatMap { $0 > 0 ? $0 : nil }
-        let conditions = SEMEDSLines.Conditions(
+        let conditions = EDSWindowPath.Conditions(
             beamEnergyKeV: positiveBeam, energyResolutionMnKaEV: number(detector + "energy_resolution_MnKa"),
             elevationAngleDeg: number(detector + "elevation_angle"), azimuthAngleDeg: number(detector + "azimuth_angle"),
             tiltAlphaDeg: number(stage + "tilt_alpha"), tiltBetaDeg: number(stage + "tilt_beta"),
