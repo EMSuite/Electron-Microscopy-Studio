@@ -6,6 +6,7 @@
 //  `Fixtures/particle-split.json` (`tools/parity/particle-split/particle_split.py`), 4- and 8-connected and at two centre distances.
 //
 
+import FormatoCore
 import Foundation
 import XCTest
 import ImagoCore
