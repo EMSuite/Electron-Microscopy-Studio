@@ -84,7 +84,9 @@ enum ToolbarDisplay {
             case .image: appState.imageRoomStep.toolbarRoom
             default: room.title
             }
-            return .idle(file: image.fileName, room: title, detail: "\(image.width) × \(image.height) px", help: nil)
+            // A file of several images names the one shown: "DF4 · 512 × 512 px".
+            let detector = appState.openItems.selected?.part.map { "\($0.name) · " } ?? ""
+            return .idle(file: image.fileName, room: title, detail: "\(detector)\(image.width) × \(image.height) px", help: nil)
         }
     }
 }

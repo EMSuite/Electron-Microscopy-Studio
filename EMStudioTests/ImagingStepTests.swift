@@ -37,7 +37,7 @@ nonisolated final class ImagingStepTests: XCTestCase {
             }
             XCTAssertEqual(reached, Set(ImageSections.order(kind)), "\(kind)")
         }
-        XCTAssertEqual(ImagingStep.particles.mainSections(.measured), [.stack, .particles], "what the count needs, first")
+        XCTAssertEqual(ImagingStep.particles.mainSections(.measured), [.images, .stack, .particles], "what the count needs, first")
         XCTAssertEqual(ImagingStep.simulate.mainSections(.stem), [.stem])
         XCTAssertTrue(ImagingStep.fft.mainSections(.measured).isEmpty, "the FFT room has its own sections")
     }

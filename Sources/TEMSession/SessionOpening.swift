@@ -173,7 +173,7 @@ package nonisolated enum SessionSaving {
         }
         let marks = item.measurements.marks.count
         do {
-            let saved = try await write(request, to: target, source: item.url, marks: marks)
+            let saved = try await write(request, to: target, source: item.sessionSource, marks: marks)
             item.measurements.didSave(request, opened: identity)
             item.lastSavedAt = Date()
             item.lastSaved = saved

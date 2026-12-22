@@ -135,6 +135,7 @@ enum MacTEMAgentDoor {
 
     static func file(_ item: OpenItem, shown: Bool) -> [String: Any] {
         var line: [String: Any] = ["name": item.url.lastPathComponent, "shown": shown]
+        if let part = item.part { line["image"] = part.name }   // which image of a file of several (a Velox file's detector)
         switch item.residency {
         case .reading: line["state"] = "reading"
         case .resident: line["state"] = "read"
