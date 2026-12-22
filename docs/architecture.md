@@ -176,7 +176,8 @@ it ends the Indexing room's work and drops the dataset's maps from the Maps room
 `SEMSessionRecord` keeps every file the rooms wrote and every line they logged; `SEMSessionLedger` sets the Results room's
 SEM rows from the rooms and that record, and the session report is set from those rows (D-SEM-103, D-SEM-104). An SEM
 image stays in the Image room, which reads the vendor's record (`SEMImageMetadata`) beside FormatoKit's and cuts the
-databar off (`SEMImageSettings` shows it as a strip when asked); an SEM `.hspy` spectrum gets exspy's rows in the EDS room
+databar off (`ImageDatabar`: the record's rows, or found from the pixels of any image, #1315; `SEMImageSettings` shows it as a
+strip when asked, and the Calibration section's switch puts it back into the image); an SEM `.hspy` spectrum gets exspy's rows in the EDS room
 from `SEMEDSState`.
 
 **How a file reaches an SEM room.** `FileRouting.inventory(path:)` (`Sources/TEMCore/Data/`) asks the SEM doors before

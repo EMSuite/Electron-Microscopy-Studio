@@ -526,12 +526,17 @@ extension AppState {
                                bookmark: nil, identity: identity, sidecar: sidecar, stack: stack,
                                hasGrant: SessionGrants.bookmark(forSource: url) != nil, sem: sem)
         }
-        let (image, metadata, sem, databar) = try decode(url)
+        let (picture, metadata, sem, cut) = try decode(url, keepsDatabar: request.keepsDatabar)
         try Task.checkCancellation()
         request.stage(.preparing)
         // The display copy and its thumbnail, and the identity of the pixels just read (what saved marks describe), side by side:
         // each passes over every pixel, and on a 19433 × 19320 SEM TIFF each is seconds (macEM#562).
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+        // Marks saved on the picture with its databar in it (by a version that did not find the databar, or with the switch off) belong
+        // to that picture: the file opens on it, its Databar switch off.
+        let marked = request.bookmark == nil && !request.keepsDatabar ? wholePicture(markedAt: url, scan: picture, cut: cut, size: size) : nil
+        let image = marked ?? picture
+        let keepsDatabar = request.keepsDatabar || marked != nil
         async let display = Self.display(of: image)
         async let identified = SessionSourceIdentity.of(image, fileByteSize: size)
         let (canvas, thumbnail) = await display
@@ -547,7 +552,19 @@ extension AppState {
         let bookmark = try? SecurityScopedBookmark.make(for: url)
         return OpenedImage(image: image, canvas: canvas, metadata: metadata, url: url,
                            thumbnail: thumbnail, bookmark: bookmark, identity: identity, sidecar: sidecar,
-                           hasGrant: SessionGrants.bookmark(forSource: url) != nil, sem: sem, databar: databar)
+                           hasGrant: SessionGrants.bookmark(forSource: url) != nil, sem: sem,
+                           databar: keepsDatabar ? nil : cut.map { Self.canvas(for: $0.strip) }, databarCut: cut, keepsDatabar: keepsDatabar)
+    }
+
+    /// `scan` with its databar back, when the session file beside `url` holds marks drawn on that picture; nil otherwise. The whole
+    /// picture is made only for a file with a databar and a session file.
+    nonisolated private static func wholePicture(markedAt url: URL, scan: CalibratedImage, cut: ImageDatabar?, size: Int64) -> CalibratedImage? {
+        guard let cut, let sidecar = try? SessionSidecarFile.sidecarURL(forSource: url),
+              FileManager.default.fileExists(atPath: sidecar.path) else { return nil }
+        let whole = cut.whole(with: scan)
+        guard case .restored = SessionGrants.outcome(source: url, opened: SessionSourceIdentity.of(whole, fileByteSize: size), image: whole)
+        else { return nil }
+        return whole
     }
 
     /// One frame of an open stack: the page's pixels and the canvas, off the main actor. The stack holds its own scope.
@@ -567,36 +584,32 @@ extension AppState {
 
     /// The whole read: the file (the sandbox scope is held only while it is read; a 2D image is read whole), what the
     /// same file records about the acquisition (inside the same scope; it never throws, an unreadable record is
-    /// empty), the SEM vendor record applied to the image (a Zeiss or Tescan pixel size the TIFF reader left out; the
-    /// databar always cut off, so every number of the room is of the scan), then the pixels the canvas uploads, and the
-    /// cut rows' own canvas, which the pane draws under the picture when the databar is shown (design §3).
+    /// empty), the SEM vendor record applied to the image (a Zeiss or Tescan pixel size the TIFF reader left out), the
+    /// databar cut off (`ImageDatabar`: the record's rows, or found from the pixels), so every number of the room is of the scan,
+    /// then the pixels the canvas uploads, and the cut rows' own canvas, which the pane draws under the picture when the databar is shown (design §3).
     @concurrent
     nonisolated static func read(_ url: URL) async throws
         -> (CalibratedImage, CanvasPixels, AcquisitionMetadata, SEMImageMetadata?, CanvasPixels?) {
-        let (opened, metadata, sem, databar) = try decode(url)
-        return (opened, canvas(for: opened), metadata, sem, databar)
+        let (opened, metadata, sem, cut) = try decode(url)
+        return (opened, canvas(for: opened), metadata, sem, cut.map { canvas(for: $0.strip) })
     }
 
-    /// `read(_ url:)` up to the image: the file, its acquisition record, the SEM record applied and the databar's canvas; the
-    /// image's own canvas is the caller's, so the open can make it beside the identity.
-    nonisolated static func decode(_ url: URL) throws
-        -> (CalibratedImage, AcquisitionMetadata, SEMImageMetadata?, CanvasPixels?) {
+    /// `read(_ url:)` up to the image: the file, its acquisition record, the SEM record applied and the databar, cut off the image
+    /// unless `keepsDatabar`; the canvases are the caller's, so the open can make the image's beside the identity.
+    nonisolated static func decode(_ url: URL, keepsDatabar: Bool = false) throws
+        -> (CalibratedImage, AcquisitionMetadata, SEMImageMetadata?, ImageDatabar?) {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         // A TIA file is read with the other files of its acquisition: the folder granted for it is held for the read (`FolderGrants`).
         let folder = FolderGrants.hold(forFolderOf: url)
         defer { folder?.release() }
         let interval = Signposts.begin("open.image"); defer { Signposts.end(interval) }
-        var opened = try ImageOpening.openNow(path: url.path)
+        let opened = try ImageOpening.openNow(path: url.path)
         let metadata = AcquisitionMetadata.read(path: url.path)
         let sem = SEMImageMetadata.read(path: url.path)
-        var databar: CanvasPixels?
-        if let sem {
-            let calibrated = sem.calibrated(opened)
-            databar = sem.databar(of: calibrated).map(canvas(for:))
-            opened = sem.cropped(calibrated)
-        }
-        return (opened, metadata, sem, databar)
+        let whole = sem?.calibrated(opened) ?? opened
+        guard let cut = ImageDatabar.cut(from: whole, sem: sem) else { return (whole, metadata, sem, nil) }
+        return (keepsDatabar ? whole : cut.scan, metadata, sem, cut.databar)
     }
 
     /// The canvas of `image` and the row's thumbnail made from it, off the caller's context.

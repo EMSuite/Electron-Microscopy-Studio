@@ -98,7 +98,7 @@ nonisolated final class ParticleTests: XCTestCase {
     /// polarity ignored; the fraction applied to the wrong range.
     func testPolarityThresholdAndMinimumAreaChangeTheObjects() throws {
         let px = Self.planted()
-        var dark = ParticleSettings(); dark.polarity = .dark
+        var dark = ParticleSettings(); dark.polarity = .dark; dark.splitsTouching = false
         let inverse = try ParticleCompute.analyse(pixels: px, width: Self.width, height: Self.height, settings: dark)
         XCTAssertEqual(inverse.objects.count, 1, "the background is one connected object")
         XCTAssertTrue(inverse.objects[0].touchesEdge)

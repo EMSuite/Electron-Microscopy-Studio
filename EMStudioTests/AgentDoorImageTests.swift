@@ -228,6 +228,48 @@ nonisolated final class AgentDoorImageTests: XCTestCase {
         XCTAssertTrue(frame.refused, "the lattice is not a stack")
     }
 
+    /// The databar and the particles' three choices through the door (#1315): the rows found from the pixels, the switch, and a count
+    /// that names what was left out. Mutation: applyParticles leaving out a setting or the databar's rows - red.
+    @MainActor func testTheDatabarAndTheParticlesChoices() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("door-databar-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("discs.tif")
+        try DatabarPicture.tiff(DatabarPicture.pixels()).write(to: url)
+        let state = try await imageWindow()
+        await state.open(urls: [url])?.value
+        try await waitUntil("the picture to open", seconds: 60) {
+            state.openItems.selected?.url.lastPathComponent == "discs.tif" && state.openItems.selected?.session.image != nil
+        }
+        let item = try XCTUnwrap(state.openItems.selected)
+        let room = try await call("get_image_room")
+        let databar = try XCTUnwrap(try json(room.text)["databar"] as? [String: Any])
+        XCTAssertEqual(databar["rows"] as? Int, 30)
+        XCTAssertEqual(databar["found_from"] as? String, "pixels")
+        XCTAssertEqual(databar["left_out"] as? Bool, true)
+
+        for (split, counted) in [(true, DatabarPicture.discs.count), (false, DatabarPicture.connectedObjects)] {
+            let shown = try await call("set_particles", ["split_touching": split, "centre_distance": 8, "leave_out_edge": true, "show": true])
+            XCTAssertFalse(shown.refused, shown.text)
+            await item.particles.settled()
+            let counts = try await call("get_image_room")
+            let particles = try XCTUnwrap(try json(counts.text)["particles"] as? [String: Any])
+            XCTAssertEqual(particles["split_touching"] as? Bool, split)
+            XCTAssertEqual(particles["centre_distance"] as? Int, 8)
+            XCTAssertEqual(particles["leave_out_edge"] as? Bool, true)
+            let result = try XCTUnwrap(particles["result"] as? [String: Any])
+            XCTAssertEqual(result["counted"] as? Int, counted)
+            XCTAssertEqual(result["databar_rows"] as? Int, 30)
+            XCTAssertEqual(result["databar_line"] as? String, "Databar left out (30 px)")
+        }
+
+        let kept = try await call("set_image_room", ["databar": false])
+        XCTAssertFalse(kept.refused, kept.text)
+        try await waitUntil("the whole picture") { !item.isChangingDatabar }
+        XCTAssertEqual(item.session.image?.height, 190)
+        XCTAssertEqual(item.databarRowsLeftOut, 0)
+    }
+
     /// Mutation: get_image_room leaving out an SEM file's rows or its databar - red.
     @MainActor func testTheSEMRows() async throws {
         _ = try await imageWindow(.semImage)

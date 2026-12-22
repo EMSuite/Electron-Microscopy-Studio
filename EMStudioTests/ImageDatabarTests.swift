@@ -1,0 +1,175 @@
+//
+//  ImageDatabarTests.swift
+//  The databar found from the pixels, and the Calibration section's Databar switch (#1315). `DatabarPicture` has no vendor record.
+//
+
+import Foundation
+import ImagoCore
+import XCTest
+import TEMCore
+import TEMSession
+@testable import EMStudio
+
+nonisolated final class ImageDatabarTests: XCTestCase {
+    private func found(_ pixels: [Float]) -> DatabarDetector.Found? { DatabarDetector.find(in: DatabarPicture.image(pixels)) }
+
+    // MARK: Finding it
+
+    /// Red before: a databar was cut only where a Thermo or Tescan record named its rows.
+    func testADrawnDatabarIsFoundAtItsRowCount() {
+        let scan = DatabarPicture.scan(), black = DatabarPicture.bar(), white = DatabarPicture.bar(ground: 255, ink: 0)
+        XCTAssertEqual(found(scan + black), DatabarDetector.Found(edge: .bottom, rows: 30))
+        XCTAssertEqual(found(black + scan), DatabarDetector.Found(edge: .top, rows: 30))
+        XCTAssertEqual(found(scan + white), DatabarDetector.Found(edge: .bottom, rows: 30), "a dark picture over a white databar: the picture is no line of it")
+        XCTAssertEqual(found(white + scan), DatabarDetector.Found(edge: .top, rows: 30))
+        XCTAssertEqual(found((scan + black).map { $0 * 257 }), DatabarDetector.Found(edge: .bottom, rows: 30), "16 bit")
+        let width = DatabarPicture.width
+        let line = [Float](repeating: 255, count: 2 * width)
+        XCTAssertEqual(found(scan + line + black.dropFirst(2 * width)), DatabarDetector.Found(edge: .bottom, rows: 30), "a separator line is the databar's")
+        XCTAssertEqual(found(scan + black + scan.suffix(width)), DatabarDetector.Found(edge: .bottom, rows: 31), "one row of the scan below it goes with it")
+    }
+
+    /// Mutations (each red): the glyphs not asked for (the flat strips are found); the ground not asked for (the noise is).
+    func testAPictureWithoutADatabarIsLeftWhole() {
+        let scan = DatabarPicture.scan(), width = DatabarPicture.width
+        func flat(_ level: Float) -> [Float] { [Float](repeating: level, count: 30 * width) }
+        XCTAssertNil(found(scan))
+        XCTAssertNil(found(scan + flat(0)), "a black strip without text")
+        XCTAssertNil(found(scan + flat(255)), "a white strip without text")
+        XCTAssertNil(found(scan + flat(8)), "a flat dark substrate")
+        XCTAssertNil(found((0..<(190 * width)).map { Float($0 / width) }), "a gradient")
+        XCTAssertNil(found([Float](repeating: 0, count: 190 * width)), "a constant image")
+        XCTAssertNil(found([Float](repeating: .nan, count: 190 * width)))
+        XCTAssertNil(ImageDatabar.cut(from: DatabarPicture.image(scan), sem: nil))
+        let small = CalibratedImage(width: 1, height: 1, pixels: [1], x: nil, y: nil, fileName: "", source: "", voltage: nil)
+        XCTAssertNil(DatabarDetector.find(in: small))
+    }
+
+    /// The scan and the strip are the whole picture again, at the file's bit depth and with its axes.
+    func testCutAndWholeAreInverse() throws {
+        for top in [false, true] {
+            let pixels = DatabarPicture.pixels(top: top)
+            let axis = AxisCalibration(scale: 2, unit: "nm")
+            let whole = CalibratedImage(width: DatabarPicture.width, height: 190, stored: .uint8(pixels.map { UInt8($0) }), x: axis, y: axis,
+                                        fileName: "a.tif", source: "page 1", voltage: nil)
+            let cut = try XCTUnwrap(ImageDatabar.cut(from: whole, sem: nil))
+            XCTAssertEqual(cut.databar.source, .pixels)
+            XCTAssertEqual(cut.scan.pixels, DatabarPicture.scan())
+            XCTAssertEqual(cut.databar.strip.pixels, DatabarPicture.bar())
+            XCTAssertEqual(cut.databar.whole(with: cut.scan), whole)
+            XCTAssertEqual(cut.databar.whole(with: cut.scan).stored.bytesPerPixel, 1)
+            XCTAssertEqual(cut.databar.scan(of: whole), cut.scan)
+        }
+    }
+
+    /// The rows a record names are taken before the pixels are looked at.
+    func testTheRecordsRowsComeFirst() throws {
+        var sem = SEMImageMetadata(vendor: .thermo, imageWidth: DatabarPicture.width, imageHeight: 190, stageUnit: "m")
+        sem.databarRows = 28
+        let cut = try XCTUnwrap(ImageDatabar.cut(from: DatabarPicture.image(DatabarPicture.pixels()), sem: sem))
+        XCTAssertEqual(cut.databar.source, .file)
+        XCTAssertEqual(cut.scan.height, 162)
+    }
+
+    // MARK: The switch
+
+    private func file(top: Bool = false) throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("databar-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("discs.tif")
+        try DatabarPicture.tiff(DatabarPicture.pixels(top: top)).write(to: url)
+        return url
+    }
+
+    @MainActor private func opened(_ url: URL) async throws -> OpenItem {
+        let items = OpenItems(identify: { FileIdentity(path: $0.path) }, reader: AppState.read(_:))
+        items.open(urls: [url])
+        await items.settled()
+        let item = try XCTUnwrap(items.items.first)
+        XCTAssertNil(item.readFailure)
+        kept.append(items)
+        return item
+    }
+    @MainActor private var kept: [OpenItems] = []
+
+    /// The file opens without its databar; the switch puts it back and takes it off again, and a report never outlives its picture.
+    @MainActor func testTheSwitchPutsTheDatabarBackAndLeavesItOut() async throws {
+        let item = try await opened(try file())
+        XCTAssertEqual(item.session.image?.height, 160)
+        XCTAssertEqual(item.databarRowsLeftOut, 30)
+        XCTAssertEqual(item.databar?.height, 30)
+        XCTAssertEqual(item.databarCut?.note(leftOut: true), "Found at the bottom. Left out of every measurement.")
+        let scanIdentity = item.openedIdentity
+        await item.particles.analyse(image: try XCTUnwrap(item.session.image), databarRows: item.databarRowsLeftOut).value
+        XCTAssertEqual(item.particles.report?.summary.counted, 8)
+
+        let on = try XCTUnwrap(item.setKeepsDatabar(true))
+        XCTAssertTrue(item.isChangingDatabar)
+        await on.value
+        XCTAssertFalse(item.isChangingDatabar)
+        XCTAssertEqual(item.session.image?.pixels, DatabarPicture.pixels())
+        XCTAssertEqual(item.presentation.canvas?.height, 190)
+        XCTAssertEqual(item.databarRowsLeftOut, 0)
+        XCTAssertNil(item.databar)
+        XCTAssertNil(item.particles.report, "the objects were the other picture's")
+        XCTAssertNotEqual(item.openedIdentity, scanIdentity)
+        XCTAssertNil(item.setKeepsDatabar(true), "nothing to change")
+
+        await item.setKeepsDatabar(false)?.value
+        XCTAssertEqual(item.session.image?.pixels, DatabarPicture.scan())
+        XCTAssertEqual(item.openedIdentity, scanIdentity)
+        XCTAssertEqual(item.databarRowsLeftOut, 30)
+    }
+
+    /// A mark on the databar has no place without it: the databar cannot be left out until the mark is gone.
+    @MainActor func testAMarkOnTheDatabarKeepsIt() async throws {
+        let item = try await opened(try file())
+        await item.setKeepsDatabar(true)?.value
+        let image = try XCTUnwrap(item.session.image)
+        XCTAssertNil(item.databarRefusal)
+        item.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 170), ImagePoint(x: 60, y: 170)]), on: image)
+        XCTAssertNotNil(item.databarRefusal)
+    }
+
+    /// A databar at the top moves the picture down when it is put back: the marks and the region stay on their pixels, and the marks
+    /// can be saved for the picture shown.
+    @MainActor func testMarksAndTheRegionStayOnTheirPixelsUnderATopDatabar() async throws {
+        let item = try await opened(try file(top: true))
+        let image = try XCTUnwrap(item.session.image)
+        item.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 20), ImagePoint(x: 60, y: 40)]), on: image)
+        item.particles.setRegion(PixelCrop(row: 5, col: 6, height: 70, width: 80))
+        await item.setKeepsDatabar(true)?.value
+        XCTAssertEqual(item.measurements.marks.first?.points, [ImagePoint(x: 10, y: 50), ImagePoint(x: 60, y: 70)])
+        XCTAssertEqual(item.particles.settings.region, PixelCrop(row: 35, col: 6, height: 70, width: 80))
+        XCTAssertNoThrow(try item.measurements.saveRequest(opened: try XCTUnwrap(item.openedIdentity)))
+        await item.setKeepsDatabar(false)?.value
+        XCTAssertEqual(item.measurements.marks.first?.points, [ImagePoint(x: 10, y: 20), ImagePoint(x: 60, y: 40)])
+        XCTAssertNoThrow(try item.measurements.saveRequest(opened: try XCTUnwrap(item.openedIdentity)))
+    }
+
+    /// Marks saved with the databar in the picture (as every version before did) open on that picture, the switch off; red under an
+    /// open that always cuts it: the session file is refused, its picture being of another size.
+    @MainActor func testMarksSavedOnTheWholePictureOpenOnIt() async throws {
+        let url = try file()
+        let item = try await opened(url)
+        await item.setKeepsDatabar(true)?.value
+        item.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 20), ImagePoint(x: 60, y: 40)]),
+                              on: try XCTUnwrap(item.session.image))
+        _ = try await SessionSaving.save(item, to: .url(try SessionSidecarFile.sidecarURL(forSource: url)))
+
+        let again = try await opened(url)
+        XCTAssertEqual(again.session.image?.height, 190)
+        XCTAssertTrue(again.keepsDatabar)
+        XCTAssertEqual(again.measurements.marks.count, 1)
+        XCTAssertEqual(again.databarCut?.rows, 30, "the switch is there to leave it out")
+    }
+
+    /// A re-read of an item that went cold with the switch off reads the whole picture.
+    func testAReReadKeepsTheSwitch() async throws {
+        let opened = try await AppState.read(ReadRequest(url: try file(), bookmark: nil, keepsDatabar: true))
+        XCTAssertEqual(opened.image.height, 190)
+        XCTAssertNil(opened.databar)
+        XCTAssertEqual(opened.databarCut?.rows, 30)
+    }
+}

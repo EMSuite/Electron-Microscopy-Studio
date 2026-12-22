@@ -70,13 +70,19 @@ package final class ImageSession {
         return true
     }
 
+    /// The held image as its file states it: without the scale set by hand and its sentence.
+    package var fileImage: CalibratedImage? {
+        image.map {
+            CalibratedImage(width: $0.width, height: $0.height, stored: $0.stored, x: fileX, y: fileY,
+                            fileName: $0.fileName, source: $0.source, voltage: $0.voltage, notes: fileNotes)
+        }
+    }
+
     /// Measures the held image with `scale` on both axes, or, given nil, with the file's own calibration again. The pixels are
     /// the same; `generation` counts it, since every length drawn from the image changes.
     package func setHandScale(_ scale: HandScale?) {
-        guard let image, scale != handScale else { return }
+        guard let file = fileImage, scale != handScale else { return }
         handScale = scale
-        let file = CalibratedImage(width: image.width, height: image.height, stored: image.stored, x: fileX, y: fileY,
-                                   fileName: image.fileName, source: image.source, voltage: image.voltage, notes: fileNotes)
         self.image = scale.map(file.withHandScale) ?? file
         generation &+= 1
     }
