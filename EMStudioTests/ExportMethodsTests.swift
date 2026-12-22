@@ -222,6 +222,10 @@ nonisolated final class ExportMethodsSEMTests: XCTestCase {
             MethodsRecord.Quantity(name: "absorption correction", value: .flag(true)),
             MethodsRecord.Quantity(name: "beam energy", value: .number(200), units: "keV"),
         ])
+        // SpectroKit 0.18.1's default: exSpy's polynomial, over the fit's range, not the whole axis.
+        let polynomial = json.replacingOccurrences(of: "empiricalWithAlEdge", with: "wholeRangePolynomial6")
+        XCTAssertEqual(ExportMethods.edsRecord(app: Self.app, exportKind: "x", source: source, methodJSON: polynomial).steps[0].settings[2],
+                       MethodsRecord.Quantity(name: "background", value: .text("a sixth-order polynomial, as exSpy fits it")))
         XCTAssertTrue(ExportMethods.edsRecord(app: Self.app, exportKind: "x", source: source, methodJSON: nil).steps.isEmpty)
     }
 }

@@ -141,7 +141,7 @@ nonisolated final class VeloxDetectorsTests: XCTestCase {
         await state.open(urls: [url])?.value
         XCTAssertEqual(state.openItems.items.count, 5, "the file is open already")
         state.requestCloseSelected()
-        XCTAssertTrue(state.openItems.items.isEmpty, "Close Image closes the file")
+        XCTAssertTrue(state.openItems.items.isEmpty, "Close File closes the file")
     }
 
     /// Marks belong to the detector they were drawn on: the HAADF's session file keeps the file's name, another's has the

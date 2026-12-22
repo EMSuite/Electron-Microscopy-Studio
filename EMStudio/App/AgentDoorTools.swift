@@ -115,6 +115,8 @@ enum MacTEMAgentDoor {
             "diffraction_part": AgentJSON.orNull(selected.map { _ in appState.diffractionPart.rawValue }),
             // The Imaging workspace's step (#1345), whichever room is in front.
             "imaging_step": AgentJSON.orNull(selected.map { _ in appState.imagingStep.rawValue }),
+            // The line above the picture (#1347): what to do next, or the result and the step after.
+            "next_step": AgentJSON.orNull(appState.nextStep?.text),
             "shown_file": AgentJSON.orNull(selected.map { $0.url.lastPathComponent }),
             "files": appState.openItems.items.map { file($0, shown: $0 === selected) },
             "results": selected.map { appState.resultRows(of: $0).count } ?? 0,

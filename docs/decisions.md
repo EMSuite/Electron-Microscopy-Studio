@@ -253,7 +253,7 @@ a question without an AppKit window delegate.
 room's own Open) opens in a window of its own, which the system shows as a tab of the window in front; of a batch, an empty
 window takes the first file and each other file gets its tab (`OpenBatch.perWindow`, `AppWindows.openInTabs`). A file that a
 window holds already comes forward there and is not read twice. Each tab carries its window's title, the file's name. The
-last-session record covers every window on screen. A single spectrum's Close reads "Close Spectrum". Windows prefer tabs
+last-session record covers every window on screen. Close reads "Close File" in every room (#1349). Windows prefer tabs
 through `NSWindow.tabbingMode` (`WindowTabbing`): AppKit, named, because SwiftUI has no modifier for it and without it a new
 window is a tab only for someone whose System Settings say so. The launch arguments' documents (`--open`, the demos) still
 open together in the first window, which is what the UI journeys drive. The Open Files list stays until the next step.
@@ -628,7 +628,7 @@ cost of a pass over a gigabyte scan).
 **What.** The slot beside the verb (`ShellToolbar(documentMenu:)`) holds Export, a menu with a primary action: a click runs the
 room's main export (⇧⌘E's Export Figure… in the Image and Diffraction rooms, else the first item the room's File menu lists), the
 chevron lists the room's exports through the File menu's own view (`RoomExportItems`), and it is off with its reason while the room
-holds no document. The Image menu that repeated File > Open Image… and Close Image is gone, and with it #629's departure.
+holds no document. The Image menu that repeated File > Open Image… and Close is gone, and with it #629's departure.
 
 **Why.** Paul's pick in the design review of 25 Nov 2026: exporting the figure follows every result, and HIG Toolbars puts the
 commands people use most there, each also in the menu bar. In full screen with the menu bar hidden, #629's reason for the old
@@ -853,16 +853,46 @@ no visible control at all. Departure from control-placement §1 (a picker belong
 
 **What would reverse it.** A drive on a real image where the strip takes width the picture needs.
 
+## 2026-12-22 — One line above the picture says what to do next (#1347)
+
+**What.** Every room with a verb has one line above its picture: the verb to press and what it does; why it cannot run yet; or, once its
+result is there for the settings now, the result and a button to the step after. The words are the toolbar button's own
+(`RoomPrimaryAction`), so the two cannot disagree. Imaging's steps are jobs of their own, so none is offered as the next. A room the
+file has nothing for says why under its name in the sidebar. A file keeps its own part of the Diffraction workspace, and one never seen
+opens on its first step, not on the last file's.
+
+**Why.** In the review of 13 Dec 2026 the next step was silent and the reason a verb was off showed only on hover, which a finger does
+not have. Departure from control-placement §1 (the centre holds data only): the line is one row and says what the data needs.
+
+**What would reverse it.** A drive on real data where the line only repeats what the person already knows.
+
 ## 2026-12-22 — Everything a room exports is one list (#1349)
 
 **What.** The toolbar's Export button opens a list of every file the room can write, by name, under Figure, Table and Data. The File menu
 repeats the same list (`RoomExportList`). All of a room's files are always listed; one that cannot be written yet is dimmed and says why.
-No inspector of this app has an Export section. The EELS maps figure's two switches (scale bar, selected region) are at the end of the
-list, and Open in Maps has its own section in the Indexing inspector. The keys are unchanged (⇧⌘E, ⌥⌘E, ⇧⌥⌘E). The EDS inspector is
-EMSuiteUI's and keeps its section until EMSuiteUI can leave it out.
+No inspector of this app has an Export section. The two switches of the EDS and EELS maps figures (scale bar, selected region) are at the
+end of the list, and Open in Maps has its own section in the Indexing inspector. The keys are unchanged (⇧⌘E, ⌥⌘E, ⇧⌥⌘E). The EDS room
+is EMSuiteUI's and leaves its section out for this app; its region tools stand beside the maps, as #1346 has them.
 
 **Why.** In the review of 13 Dec 2026 people found some exports in the toolbar, others in the File menu, and the particles' CSV only at
 the bottom of the inspector. The button's click wrote the EDS room's spectrum when the maps were wanted. This ends the click of #1048
 and the lists that changed with the state (#631 stays: the File menu lists the room on screen only).
 
 **What would reverse it.** People who export the same figure many times and miss the one click: ⇧⌘E is that click.
+
+## 2026-12-22 — The fast first steps run when a file opens (#1350)
+
+**What.** The FFT step finds its spots on the first transform of a file, and the Diffraction room moves a measured pattern's centre from
+the image's middle to the direct beam, each once, with the settings its control uses. EDS Auto ID and the EELS t/λ map already ran on
+open. The section says the answer was found when the file opened, and Remove All or Reset takes it back. Nothing chosen meanwhile is
+replaced: a region, a preprocess or a clicked spot, a typed centre, a ring. DiffractoKit's `PatternCentre.find` refuses a beam behind a
+stop, and the centre then stays at the image's middle. A pattern longer than 1024 px is searched on block means, which keep the centroid to a
+fraction of a block. A computed pattern's centre is known and is not looked for.
+
+**Not automatic.** Spots of a diffraction pattern: on a powder pattern the finder would list hundreds, and a click beside found spots
+would change what Index reads. Index finds them itself when none is marked. Indexing, quantification, segmentation and simulations
+never run unasked.
+
+**Why.** Paul, 13 Dec 2026: only cheap steps run automatically.
+
+**What would reverse it.** Files on which the found spots or centre are more often removed than kept.

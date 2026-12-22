@@ -19,7 +19,7 @@ door this one follows (4DSTEM Studio `docs/agent-door.md`). This app hands the d
 |---|---|
 | `get_workflow_guide` | how a person works through a file here and how to judge each step (topics `overview`, `eds`, `patterns`, `indexing`, `maps`, `eels`, `image`, `fft`, `diffraction`); read first |
 | `list_windows` | the open windows (`w1`, `w2`, ...), each with its shown file, room and number of open files (the door's own tool) |
-| `get_window` | the room, the open files (size, calibration, voltage once read), the shown file's number of results, the status line, any error; whether an open runs, the rooms with work in flight, the one-document rooms' files, the app's memory footprint now and at its peak (the size table, #904) |
+| `get_window` | the room, the line above its picture (`next_step`: what to do next, what it waits for, or the result), the open files (size, calibration, voltage once read), the shown file's number of results, the status line, any error; whether an open runs, the rooms with work in flight, the one-document rooms' files, the app's memory footprint now and at its peak (the size table, #904) |
 | `get_image` | the shown image as Export Figure… draws its PNG (display window, colormap, scale bar, marks), longest side up to 1024 px per `scale` step |
 | `get_results` | the shown file's finished measurements as Export Results… writes them (CSV) |
 | `get_log` | the window's Output lines |
@@ -72,7 +72,7 @@ Behind "Let agents run analyses". Each goes through the entry point its control 
 | `set_imaging_step` | shows a step of the Imaging workspace (simulate, measure, particles, fft), as its row in the sidebar does; simulate is a simulated image's alone; get_window's `imaging_step` says the step shown |
 | `open_demo` | opens a demo document in its room, as Help > Open Demo Data does |
 | `open_file` | opens a file of the Agent folder (Settings > Agents) as File > Open does, in the room that fits it; paths outside the folder are refused; `room` (eds or eels) answers the question File > Open asks for TIA spectra no `.emi` places, and such spectra are refused without it |
-| `set_eds` | picks and removes elements, sets an element's role (quantify or fit only), chooses the region (whole, rectangle, ellipse, polygon, a kept region), keeps the selected region as Pin Region does, and draws a line profile as the Line tool does |
+| `set_eds` | picks and removes elements, sets an element's role (quantify or fit only), chooses the region (whole, rectangle, ellipse, polygon, a kept region), keeps the selected region as Pin Region does, draws a line profile as the Line tool does, and sets the fit: `continuum` (polynomial, exSpy's and the default, or al_k_edge), beam energy, absorption, thickness, estimator, axis lock and the fit's upper end; `get_eds` states them under `method` |
 | `run_eds` | Auto ID, Quantify or Stop; answers at once, `get_eds` says busy until done |
 | `run_room` | presses the shown room's toolbar verb, as ⌘R does (Quantify, Run, Process, Index, Segment, Simulate; in Diffraction the part's own: Calibrate, Index, Simulate for a CBED pattern, Measure in Thickness, none in Tilt Plan and Powder or for a Simulation document); refused with the button's own words while it cannot run |
 | `stop_run` | Stop, as ⌘. does: the shown room's run or open, or a run left going in another room |

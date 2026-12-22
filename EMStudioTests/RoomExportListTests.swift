@@ -84,6 +84,16 @@ nonisolated final class RoomExportListTests: XCTestCase {
         XCTAssertEqual(RoomExportList.edsBlocker(.results, bare, isFitting: true), "Wait until the fit has finished")
         XCTAssertEqual(RoomExportList.edsBlocker(.pins, bare, isFitting: false), "Pin a region first")
         XCTAssertEqual(RoomExportList.edsBlocker(.mapsPNG, nil, isFitting: false), ToolbarExport.nothingSentence)
+        XCTAssertEqual(RoomExportList.edsBlocker(.spectrumMSA, bare, isFitting: false, isBusy: true), "Wait until the room has finished")
+        XCTAssertEqual(RoomExportList.edsBlocker(.pins, bare, isFitting: false, isBusy: true), "Pin a region first")
+    }
+
+    /// EMSuiteUI's EDS room as the app shows it: its files are in the one list, its region tools beside the maps.
+    /// Mutation: either switch left at EMSuiteUI's default, so the inspector has a second Export section or keeps the tools.
+    @MainActor func testTheEDSRoomLeavesItsExportsToTheList() {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        XCTAssertFalse(state.edxRoom.showsExportSection)
+        XCTAssertTrue(state.edxRoom.toolsBesideMaps)
     }
 
     /// The Diffraction room's tables wait for their step and are written into a journey's export folder under the pattern's name.

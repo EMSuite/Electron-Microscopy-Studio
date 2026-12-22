@@ -192,7 +192,7 @@ nonisolated final class IndexingMapsHandOffTests: XCTestCase {
         XCTAssertFalse(session.hasMap, "with no map file held the room goes back to its door")
     }
 
-    /// File > Close Map closes the map shown, not every map held: with a map file and the dataset's own map held, ⌘W on the dataset's map
+    /// Closing a map closes the map shown, not every map held: with a map file and the dataset's own map held, ⌘W on the dataset's map
     /// shows the file's at the same point and layer, and the next ⌘W leaves the room at its door. Red before: one ⌘W emptied `sources`,
     /// the dataset's map gone until the dataset was opened again (macTEM#404).
     @MainActor func testCloseMapClosesTheMapShownOnly() async throws {
@@ -220,6 +220,27 @@ nonisolated final class IndexingMapsHandOffTests: XCTestCase {
         XCTAssertNil(session.closeShown(), "the last map held")
         XCTAssertFalse(session.hasMap, "with none left the room goes back to its door")
         XCTAssertTrue(session.sources.isEmpty)
+    }
+
+    /// ⌘W in Maps closes the file (#1349): on an Indexing run's map that is the scan, every map of it included, a map file staying held.
+    /// Discard Indexing Map drops the run's map alone. Red before: "Close Map" dropped the run's map and the file stayed open.
+    @MainActor func testCloseFileInMapsClosesTheScanAndDiscardOnlyTheRunsMap() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.ebsd.bind(try DemoDocuments.ebsd()).value
+        let run = OrientationMapSession.Document(fileName: "Demo EBSD", url: nil, map: try Self.map(rows: 30, columns: 40),
+                                                 source: .indexing(run: 1, method: .hough), format: "Indexing room · Hough")
+        state.navigation.workspaceArea = .maps
+        await state.maps.bind(run).value
+        XCTAssertTrue(state.showsIndexingMap)
+        state.discardIndexingMap()
+        XCTAssertEqual(state.maps.document?.source, .patterns, "the scan's own map takes its place")
+        XCTAssertTrue(state.ebsd.hasDataset, "the file stays")
+        XCTAssertFalse(state.showsIndexingMap)
+
+        await state.maps.bind(run).value
+        state.closeDocument(.orientationMap)
+        XCTAssertFalse(state.ebsd.hasDataset, "the file is closed")
+        XCTAssertFalse(state.maps.hasMap, "with every map of it")
     }
 
     /// The words: the stale title, the Source row and Info for each source.

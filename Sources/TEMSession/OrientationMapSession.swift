@@ -360,7 +360,7 @@ package final class OrientationMapSession {
         return draw()
     }
 
-    /// File > Close Map (⌘W in the Maps room): the map shown goes, and the next map held is shown in its place at the same point and on
+    /// File > Close File (⌘W in the Maps room) on a map file, and Discard Indexing Map: the map shown goes, and the next map held is shown in its place at the same point and on
     /// the same layer where it has them (`Source`'s order); with none left the room goes back to its door. The other maps stay held.
     @discardableResult
     package func closeShown() -> Task<Void, Never>? {

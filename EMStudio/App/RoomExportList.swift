@@ -230,7 +230,8 @@ enum RoomExportList {
         case .sessionReport:
             return SEMSessionLedger.hasRows(appState) ? nil : "No EDS or EBSD result yet"
         case .eds(let kind):
-            return edsBlocker(kind, ExportSnapshot.edsAvailability(of: appState), isFitting: appState.edx.isFitting || appState.edx.isChecking)
+            return edsBlocker(kind, ExportSnapshot.edsAvailability(of: appState), isFitting: appState.edx.isFitting || appState.edx.isChecking,
+                              isBusy: appState.edx.isBusy)
         case .eels(let kind):
             return eelsBlocker(kind, ExportSnapshot.eelsAvailability(of: appState))
         case .patterns(let kind):
@@ -273,16 +274,20 @@ enum RoomExportList {
     }
 
     /// Why an EDS file is off, from the room's rule.
-    static func edsBlocker(_ kind: EDXExportKind, _ available: EDSExportAvailability?, isFitting: Bool) -> String? {
+    static func edsBlocker(_ kind: EDXExportKind, _ available: EDSExportAvailability?, isFitting: Bool, isBusy: Bool = false) -> String? {
         guard let available else { return ToolbarExport.nothingSentence }
         switch kind {
-        case .spectrum, .spectrumMSA, .spectrumPDF, .spectrumSVG: return available.spectrum ? nil : "No spectrum is shown"
-        case .mapsPNG, .mapsPDF, .mapsSVG: return available.maps ? nil : "No maps are shown"
+        case .spectrum, .spectrumMSA, .spectrumPDF, .spectrumSVG:
+            if !available.spectrum { return "No spectrum is shown" }
+        case .mapsPNG, .mapsPDF, .mapsSVG:
+            if !available.maps { return "No maps are shown" }
         case .results, .method, .compositionByClass:
-            if available.results { return nil }
-            return isFitting ? "Wait until the fit has finished" : "Quantify first"
-        case .pins: return available.regions ? nil : "Pin a region first"
+            if !available.results { return isFitting ? "Wait until the fit has finished" : "Quantify first" }
+        case .pins:
+            if !available.regions { return "Pin a region first" }
         }
+        // Not while a run is in flight: the file would hold numbers about to change (EMSuiteUI#125).
+        return isBusy ? "Wait until the room has finished" : nil
     }
 
     /// Why an EELS file is off, from the room's rule.

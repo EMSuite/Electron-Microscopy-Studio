@@ -156,7 +156,7 @@ nonisolated final class DocumentMemoryBudgetTests: XCTestCase {
     @MainActor func testAnEDSSpectrumImageStaysInItsBudget() async throws {
         let dir = try scratchFolder()
         let kind = Kind(name: "EDS spectrum image", rooms: [.edx], factor: 4, ready: { $0.edx.hasImage && !$0.edx.isBusy },
-                        close: { $0.closeDocument(.eds(single: false)) }, closed: { !$0.edx.hasImage && !$0.edx.isBusy })
+                        close: { $0.closeDocument(.eds) }, closed: { !$0.edx.hasImage && !$0.edx.isBusy })
         try await assertBudget(kind, small: try GeneratedFiles.spectrumImage(eels: false, nx: 8, ny: 8, channels: 2048, in: dir),
                                large: try GeneratedFiles.spectrumImage(eels: false, nx: 128, ny: 128, channels: 2048, in: dir),
                                stored: 128 * 128 * 2048 * 2)
@@ -166,7 +166,7 @@ nonisolated final class DocumentMemoryBudgetTests: XCTestCase {
     @MainActor func testAnEELSSpectrumImageStaysInItsBudget() async throws {
         let dir = try scratchFolder()
         let kind = Kind(name: "EELS spectrum image", rooms: [.eels], factor: 4, ready: { $0.eels.hasImage && !$0.eels.isBusy },
-                        close: { $0.closeDocument(.eels(single: false)) }, closed: { !$0.eels.hasImage && !$0.eels.isBusy })
+                        close: { $0.closeDocument(.eels) }, closed: { !$0.eels.hasImage && !$0.eels.isBusy })
         try await assertBudget(kind, small: try GeneratedFiles.spectrumImage(eels: true, nx: 8, ny: 8, channels: 1024, in: dir),
                                large: try GeneratedFiles.spectrumImage(eels: true, nx: 128, ny: 128, channels: 1024, in: dir),
                                stored: 128 * 128 * 1024 * 2)

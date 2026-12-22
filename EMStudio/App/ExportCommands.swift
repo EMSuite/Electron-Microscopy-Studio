@@ -7,7 +7,7 @@
 //        Export Transform… ⌥⌘E and Export Results… ⇧⌥⌘E. The menu lists only the room on screen's exports (#631, Paul's pick). Copy
 //        Figure and Copy Methods Paragraph go in the Edit menu after the pasteboard's items (#818, #823).
 //
-//        PLACEMENT: after the Save group, which this app's File menu fills with Close (`ImageCommands` replaces it) — the anchor already
+//        PLACEMENT: after the Save group, which this app's File menu fills with Close File and Close Window (`ImageCommands` replaces it) — the anchor already
 //        known to render here. `.importExport`, the HIG's home of Export, would put the items in a group of their own, but it is not
 //        checked on screen in this window, and an item that silently does not appear costs more than one without its own section.
 //
@@ -61,7 +61,14 @@ struct RoomExportItems: View {
                 }
             }
             if appState.navigation.workspaceArea == .eels, appState.eels.hasImage {
-                EELSExportOptions(session: appState.eels, state: appState.eelsRoom)
+                @Bindable var state = appState.eelsRoom
+                MapsFigureOptions(room: "eels", hasPixelSize: appState.eels.scanPixel != nil, scaleBar: $state.exportScaleBar,
+                                  regions: $state.exportRegions)
+            }
+            if appState.navigation.workspaceArea == .edx, appState.edx.hasImage {
+                @Bindable var state = appState.edxRoom
+                MapsFigureOptions(room: "edx", hasPixelSize: appState.edx.scanPixel != nil, scaleBar: $state.exportScaleBar,
+                                  regions: $state.exportRegions)
             }
         }
     }
@@ -79,19 +86,21 @@ struct RoomExportItems: View {
     }
 }
 
-/// What the EELS maps figure draws besides the maps, at the end of the room's list.
-private struct EELSExportOptions: View {
-    let session: EELSSession
-    @Bindable var state: EELSRoomState
+/// What a spectrum room's maps figure draws besides the maps, at the end of the room's list.
+private struct MapsFigureOptions: View {
+    let room: String
+    let hasPixelSize: Bool
+    @Binding var scaleBar: Bool
+    @Binding var regions: Bool
 
     var body: some View {
-        let hasPixelSize = session.scanPixel != nil
         Section("On the Maps Figure") {
-            Toggle("Scale Bar", isOn: Binding(get: { state.exportScaleBar && hasPixelSize }, set: { state.exportScaleBar = $0 }))
+            // Off where the file has no pixel size: there is no length to draw.
+            Toggle("Scale Bar", isOn: Binding(get: { scaleBar && hasPixelSize }, set: { scaleBar = $0 }))
                 .disabled(!hasPixelSize)
-                .accessibilityIdentifier("eels.export.scaleBar")
-            Toggle("Selected Region", isOn: $state.exportRegions)
-                .accessibilityIdentifier("eels.export.regions")
+                .accessibilityIdentifier("\(room).export.scaleBar")
+            Toggle("Selected Region", isOn: $regions)
+                .accessibilityIdentifier("\(room).export.regions")
         }
     }
 }
