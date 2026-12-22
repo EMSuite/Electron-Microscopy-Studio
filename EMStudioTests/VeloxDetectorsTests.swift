@@ -10,7 +10,10 @@
 //    BF        uint8, 200 + v, 0.3 nm
 //    DF4       a second image of that detector, uint16, 700 + v, 0.5 nm
 //    DF4       a reconstruction the file's Operations call iDPC, float32, -2.5 + 0.25 v, 0.6 nm
-//    DF4       the DPC image, stored as complex numbers
+//    DF4       half an FFT, stored as complex numbers and called DPC by the file's Operations
+//
+//  Fixtures/velox-dpc.emd is FormatoKit 0.26.1's velox-complex/planted.emd, unchanged: a DPC stack of 3 frames of 5 × 3 px, two half
+//  FFTs, a DPC image of 3 × 2 px with special values and a plain uint16 image; the kit pins it to RosettaSciIO 0.16.0's reading.
 //
 
 import Foundation
@@ -59,7 +62,7 @@ nonisolated final class VeloxDetectorsTests: XCTestCase {
         XCTAssertEqual(images.parts.map(\.name), ["HAADF", "DF4", "BF", "DF4 2", "iDPC"], "the image it opens on first, then key order")
         XCTAssertEqual(images.parts.map(\.isMain), [true, false, false, false, false])
         XCTAssertEqual(images.notRead, "Not opened as images: SuperXG1 (EDS map); "
-                       + "DPC (stored as complex numbers, as an FFT or DPC image is, which is not read yet).")
+                       + "DPC (stored as complex numbers, half an FFT; the FFT room computes it from the image).")
     }
 
     /// A file of one image lists no parts, and one that is not Velox lists nothing. Red under: a file of one image shown as several.
@@ -109,6 +112,38 @@ nonisolated final class VeloxDetectorsTests: XCTestCase {
         XCTAssertEqual(stack.framesRead, 1)
         XCTAssertThrowsError(try stack.frame(3), "there is no frame 4")
         XCTAssertNil(ImageStackSource.openVelox(path: url.path, image: try part("BF", of: url).id), "one frame is no stack")
+    }
+
+    /// A DPC image opens as its two stored parts, each with the image's calibration and its own frames, beside the plain image the file
+    /// opens on; a half FFT stays named. Red before: both left out as "not read yet". Red under: one part's values given to the other,
+    /// frame 1 for every frame, or a DPC image opened before the plain one.
+    func testADPCImageOpensAsItsTwoParts() throws {
+        let path = try XCTUnwrap(Bundle(for: VeloxDetectorsTests.self).url(forResource: "velox-dpc", withExtension: "emd")).path
+        let images = VeloxImageReader.images(path: path)
+        XCTAssertEqual(images.parts.map(\.name), ["det-e-counts", "det-a-dpc-stack real part", "det-a-dpc-stack imaginary part",
+                                                  "det-d-special real part", "det-d-special imaginary part"])
+        XCTAssertEqual(images.parts.map(\.isMain), [true, false, false, false, false])
+        XCTAssertEqual(images.notRead, "Not opened as images: det-b-fft-even, det-c-fft-odd (stored as complex numbers, half an FFT; "
+                       + "the FFT room computes it from the image).")
+        // Element k of the file's (y, x, frame) array, as FormatoKit's fixture plants it.
+        func real(_ k: Int) -> Float { Float((Double(k + 1) * 0.3 - 1.7) * 1e3) }
+        func imaginary(_ k: Int) -> Float { Float(0.01 - Double(k + 1) * 0.7) }
+        for (id, planted) in [("a-dpc-stack/real", real), ("a-dpc-stack/imaginary", imaginary)] {
+            let first = try ImageOpening.openNow(path: path, veloxImage: id)
+            XCTAssertEqual([first.width, first.height], [5, 3], id)
+            XCTAssertEqual(first.pixels, (0..<15).map { planted(3 * $0) }, id)
+            XCTAssertEqual(first.x?.scale, 2.5e-10, id)
+            XCTAssertEqual(first.y?.scale, 4e-10, id)
+            XCTAssertEqual(first.source, "Data/Image/\(id) · det-a-dpc-stack")
+            let stack = try XCTUnwrap(ImageStackSource.openVelox(path: path, image: id), id)
+            XCTAssertEqual(stack.frameCount, 3, id)
+            XCTAssertEqual(try stack.frame(1).pixels, (0..<15).map { planted(3 * $0 + 1) }, id)
+        }
+        let special = try ImageOpening.openNow(path: path, veloxImage: "d-special/real").pixels
+        XCTAssertEqual(special[1], 1.5)
+        XCTAssertTrue(special[3].isNaN, "a value that is no number stays none")
+        XCTAssertThrowsError(try ImageOpening.openNow(path: path, veloxImage: "b-fft-even"), "half an FFT is not opened")
+        XCTAssertThrowsError(try ImageOpening.openNow(path: path, veloxImage: "a-dpc-stack"), "a DPC image has no pixels of its own")
     }
 
     // MARK: Through the app

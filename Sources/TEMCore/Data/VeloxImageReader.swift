@@ -18,7 +18,10 @@
 //
 //  EVERY DETECTOR (#1202): a file with several candidates opens each as an image of its own, named by its detector (`images(path:)`, one
 //  `VeloxImagePart` each, the image above first, the others in the file's key order). What is not a candidate is named in words
-//  (`VeloxImages.notRead`): an FFT or DPC image is stored as a compound type the kit does not read, an EDS map is the EDS room's.
+//  (`VeloxImages.notRead`): an FFT is half a transform, which the FFT room computes whole; an EDS map is the EDS room's.
+//
+//  A DPC IMAGE is stored as complex numbers, its two components the real and the imaginary part (RosettaSciIO reads complex64). It
+//  opens as two images, one a part, each the stored float32 values (`Entry`); whatever its detector, and never before a plain image.
 //
 //  THE FRAME: frame 0 of the stack, never a sum: an unaligned sum smears (the measured residual shift reaches (2, −5) px over 212
 //  frames). A stack says "frame 1 of N" in `notes`; the app reads its other frames one at a time (`ImageStackSource.openVelox`).
@@ -40,7 +43,7 @@ import TEMBase
 
 /// One image of a Velox file that holds several: the entry it is read from and the name it is shown by.
 package nonisolated struct VeloxImagePart: Sendable, Equatable {
-    /// The entry's group under `Data/Image`.
+    /// The entry's group under `Data/Image`; "/real" or "/imaginary" after it for one part of a DPC image.
     package let id: String
     /// The detector's name ("DF4"), each name once in a file: a second image of one detector takes the title RosettaSciIO gives it
     /// ("iDPC"), or a number ("DF4 2").
@@ -102,6 +105,23 @@ package nonisolated enum VeloxImageReader {
         }
     }
 
+    /// One image to open: an entry of the file, or one part of an entry that is a DPC image.
+    struct Entry {
+        let info: VeloxImageInfo
+        let part: VeloxComplexPart?
+
+        /// `VeloxImagePart.id`. A group's name holds no "/", so the two parts cannot be another entry's name.
+        var id: String { partName.map { "\(info.id)/\($0)" } ?? info.id }
+
+        var partName: String? {
+            switch part {
+            case .real?: "real"
+            case .imaginary?: "imaginary"
+            case nil: nil
+            }
+        }
+    }
+
     /// Reads frame `frame` of the entry `image` names (`VeloxImagePart.id`), or of the one the object rule picks, synchronously (one
     /// HDF5 hyperslab: a frame, never the stack). The app calls it through `ImageOpening.openNow`, off the main actor.
     package static func read(path: String, image: String? = nil, frame: Int = 0) throws -> CalibratedImage {
@@ -111,10 +131,20 @@ package nonisolated enum VeloxImageReader {
     }
 
     /// Reads frame `frame` of `entry`, an image the file at `path` lists.
-    static func read(_ entry: VeloxImageInfo, frame: Int, path: String) throws -> CalibratedImage {
+    static func read(_ entry: Entry, frame: Int, path: String) throws -> CalibratedImage {
         let pixels: [Float]
         do {
-            pixels = try VeloxEMDReader(path: path).readImageFrame(id: entry.id, frame: frame)
+            let reader = VeloxEMDReader(path: path)
+            if let part = entry.part {
+                guard let values = try reader.readStoredImageFrame(id: entry.info.id, frame: frame).part(part) else {
+                    throw Refusal.unreadable("the image is no longer stored as complex numbers")
+                }
+                pixels = values.floats()
+            } else {
+                pixels = try reader.readImageFrame(id: entry.info.id, frame: frame)
+            }
+        } catch let refusal as Refusal {
+            throw refusal
         } catch let error as VeloxEMDError {
             throw refusal(error)
         } catch let cancelled as FormatoCancelled {
@@ -127,27 +157,43 @@ package nonisolated enum VeloxImageReader {
 
     /// The entry `read` opens, or nil (the open refuses the file). The metadata read calls it too, so the
     /// acquisition described is the image shown (`AcquisitionMetadata.read(path:)`).
-    package static func openedEntry(path: String, image: String? = nil) -> VeloxImageInfo? {
+    package static func openedEntry(path: String, image: String? = nil) -> VeloxImageInfo? { opened(path: path, image: image)?.info }
+
+    /// As `openedEntry`, with the part of a DPC image that `image` names.
+    static func opened(path: String, image: String?) -> Entry? {
         guard let entries = try? listing(VeloxEMDReader(path: path)) else { return nil }
         return pick(image, in: entries)
     }
 
     /// The candidate named `image`, or the object rule's choice without a name.
-    private static func pick(_ image: String?, in entries: [VeloxImageInfo]) -> VeloxImageInfo? {
-        guard let image else { return VeloxImageSelection.choose(entries) }
-        return entries.first { $0.id == image && VeloxImageSelection.isCandidate($0) }
+    private static func pick(_ image: String?, in entries: [VeloxImageInfo]) -> Entry? {
+        let opening = candidates(in: entries)
+        if let image { return opening.first { $0.id == image } }
+        // A file of nothing but a DPC image opens on its first part.
+        return VeloxImageSelection.choose(entries).map { Entry(info: $0, part: nil) } ?? opening.first
+    }
+
+    /// Every image of the file the Image room opens, in the file's key order: the kit's candidates, and a DPC image as its two parts.
+    private static func candidates(in entries: [VeloxImageInfo]) -> [Entry] {
+        entries.flatMap { info -> [Entry] in
+            if info.complexKind == .dpc { return [Entry(info: info, part: .real), Entry(info: info, part: .imaginary)] }
+            return VeloxImageSelection.isCandidate(info) ? [Entry(info: info, part: nil)] : []
+        }
     }
 
     /// The images the file at `path` opens and the ones it leaves out, from its metadata; no pixel is read. Empty for a file the
     /// reader refuses (the open then words why).
     package static func images(path: String) -> VeloxImages {
-        guard let entries = try? listing(VeloxEMDReader(path: path)), let main = VeloxImageSelection.choose(entries) else { return VeloxImages() }
-        let opened = [main] + entries.filter { VeloxImageSelection.isCandidate($0) && $0.id != main.id }
-        let left = entries.filter { !VeloxImageSelection.isCandidate($0) }
+        guard let entries = try? listing(VeloxEMDReader(path: path)), let main = pick(nil, in: entries) else { return VeloxImages() }
+        let opened = [main] + candidates(in: entries).filter { $0.id != main.id }
+        let left = entries.filter { info in !opened.contains { $0.info.id == info.id } }
+        let plain = opened.filter { $0.part == nil }.map(\.info)
         // RosettaSciIO's titles tell two images of one detector apart (an iDPC and a DPC image, two segments); a file its title rule
         // refuses goes without.
         var titles: VeloxImageSignals?
-        if !left.isEmpty || Set(opened.map(\.detectorName)).count < opened.count { titles = try? VeloxImageSignals(path: path) }
+        if !left.isEmpty || plain.count < opened.count || Set(plain.map(\.detectorName)).count < plain.count {
+            titles = try? VeloxImageSignals(path: path)
+        }
         func title(_ entry: VeloxImageInfo) -> String? {
             guard let text = titles?.title(of: entry), !text.isEmpty, text != unrecognisedTitle else { return nil }
             return text
@@ -160,10 +206,11 @@ package nonisolated enum VeloxImageReader {
         if opened.count > 1 {
             var used = Set<String>()   // lower case, as the file system compares the session files' names
             for entry in opened {
-                let detector = entry.detectorName
-                let shared = entry.id != main.id && opened.contains { $0.id != entry.id && $0.detectorName == detector }
-                var base = detector.isEmpty || shared ? title(entry) ?? detector : detector
+                let detector = entry.info.detectorName
+                let shared = entry.id != main.id && plain.contains { $0.id != entry.info.id && $0.detectorName == detector }
+                var base = detector.isEmpty || shared || entry.part != nil ? title(entry.info) ?? detector : detector
                 if base.isEmpty { base = "Image" }
+                if let part = entry.partName { base += " \(part) part" }
                 var part = VeloxImagePart(id: entry.id, name: base, isMain: entry.id == main.id)
                 var number = 2
                 while !used.insert(part.fileToken.lowercased()).inserted {
@@ -181,7 +228,8 @@ package nonisolated enum VeloxImageReader {
 
     /// Why an entry the object rule skips is not opened as an image.
     private static func whyLeftOut(_ entry: VeloxImageInfo) -> String {
-        if entry.elementType == nil { return "stored as complex numbers, as an FFT or DPC image is, which is not read yet" }
+        if entry.complexKind != nil { return "stored as complex numbers, half an FFT; the FFT room computes it from the image" }
+        if entry.elementType == nil { return "stored as a compound of numbers no reader names" }
         let table = entry.metadata.detectors
         let detector = entry.resolvedDetector ?? table.first { $0.name == entry.detectorName }
         return detector?.type == VeloxImageSelection.analyticalDetectorType ? "EDS map" : "its detector is not in the file's table"
@@ -221,7 +269,8 @@ package nonisolated enum VeloxImageReader {
     }
 
     /// The image of frame `frame` of `entry`, with its calibration, as stored.
-    static func image(_ entry: VeloxImageInfo, pixels: [Float], frame: Int, fileName: String) -> CalibratedImage {
+    static func image(_ opened: Entry, pixels: [Float], frame: Int, fileName: String) -> CalibratedImage {
+        let entry = opened.info
         let m = entry.metadata
         let axes = VeloxImageSelection.axes(of: entry)
         let x = axes.x.map(AxisCalibration.init), y = axes.y.map(AxisCalibration.init)
@@ -230,9 +279,10 @@ package nonisolated enum VeloxImageReader {
         if let type = entry.elementType, roundedToFloat32.contains(type) {
             notes.append("stored as \(type.rawValue), rounded to Float32")
         }
+        if let part = opened.partName { notes.append("the \(part) part of the complex DPC image: one of its two components") }
         let name = entry.detectorName.isEmpty ? "" : " · \(entry.detectorName)"
         return CalibratedImage(width: entry.width, height: entry.height, stored: stored(pixels, as: entry.elementType), x: x, y: y,
-                               fileName: fileName, source: "Data/Image/\(entry.id)\(name)",
+                               fileName: fileName, source: "Data/Image/\(opened.id)\(name)",
                                voltage: m.accelerationVoltageVolts, notes: notes)
     }
 
