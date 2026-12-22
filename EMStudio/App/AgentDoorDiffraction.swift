@@ -9,7 +9,7 @@
 //        `get_diffraction_figure` draws the figure Edit > Copy Figure copies (#823): the pattern at 90 mm with its bar, labels,
 //        legend and spot table, as PNG at 300 dpi.
 //
-//        ONE SOURCE PER FACT: the readout is `DiffractionAnalysis.readout`, the rows the room and the Results room show; the CSV is
+//        ONE SOURCE PER FACT: the readout is `DiffractionAnalysis.readout`, the rows the room and the Results tray show; the CSV is
 //        `exportText`, what the export writes. Every change goes through the analysis' intents as the controls' do, removals through
 //        `DiffractionUndo`. The room binds the pattern when its inspector appears (`DiffractionRoomSettings`); a tool does the same.
 //

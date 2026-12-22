@@ -173,7 +173,7 @@ extension AppState {
         case .indexing: indexing.isBusy
         case .maps: maps.isBusy
         case .image: simulatingDocument != nil || openItems.items.contains(where: { $0.stem.isRunning })
-        case .fft, .results: false
+        case .fft: false
         }
     }
 }

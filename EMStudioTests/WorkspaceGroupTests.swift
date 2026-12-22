@@ -21,7 +21,6 @@ nonisolated final class WorkspaceGroupTests: XCTestCase {
         XCTAssertEqual(WorkspaceGroup.spectroscopy.parts, [.edx, .eels])
         XCTAssertEqual(WorkspaceGroup.diffraction.parts, [.diffraction])
         XCTAssertEqual(WorkspaceGroup.ebsd.parts, [.patterns, .indexing, .maps])
-        XCTAssertEqual(WorkspaceGroup.results.parts, [.results])
         XCTAssertEqual(WorkspaceGroup.allCases.filter(\.hasParts), [.imaging, .ebsd, .spectroscopy])
     }
 
@@ -36,7 +35,6 @@ nonisolated final class WorkspaceGroupTests: XCTestCase {
         XCTAssertEqual(SidebarRoute.current(.diffraction), .diffractionPart(.calibrate))
         XCTAssertEqual(SidebarRoute.current(.diffraction, diffractionPart: .index), .diffractionPart(.index))
         XCTAssertEqual(SidebarRoute.current(.fft, diffractionPart: .index, imageRoomStep: .particles), .imagingStep(.fft))
-        XCTAssertEqual(SidebarRoute.current(.results), .workspace(.results))
     }
 
     /// Go to a workspace lands on its first part that can be entered, then on the part it was left in; a workspace with nothing for
@@ -60,8 +58,8 @@ nonisolated final class WorkspaceGroupTests: XCTestCase {
     /// The sidebar binding writes through the navigation seam. Red under: a workspace row that does nothing.
     @MainActor func testTheSidebarSelectionGoesThroughTheSeam() {
         let state = AppState()
-        state.sidebarRoute.wrappedValue = .workspace(.results)
-        XCTAssertEqual(state.navigation.workspaceArea, .results)
+        state.sidebarRoute.wrappedValue = .workspace(.diffraction)
+        XCTAssertEqual(state.navigation.workspaceArea, .diffraction)
         state.sidebarRoute.wrappedValue = .room(.fft)
         XCTAssertEqual(state.navigation.workspaceArea, .fft)
         XCTAssertEqual(state.sidebarRoute.wrappedValue, .imagingStep(.fft))
@@ -80,7 +78,6 @@ nonisolated final class WorkspaceGroupTests: XCTestCase {
         XCTAssertEqual(WorkspaceArea.fft.neighbour(forward: true, canEnter: all), .image)
         XCTAssertEqual(WorkspaceArea.eels.neighbour(forward: false, canEnter: all), .edx)
         XCTAssertNil(WorkspaceArea.diffraction.neighbour(forward: true, canEnter: all))
-        XCTAssertNil(WorkspaceArea.results.neighbour(forward: false, canEnter: all))
         let noIndexing: (WorkspaceArea) -> Bool = { $0 != .indexing }
         XCTAssertEqual(WorkspaceArea.patterns.neighbour(forward: true, canEnter: noIndexing), .maps)
         XCTAssertEqual(WorkspaceArea.maps.neighbour(forward: false, canEnter: noIndexing), .patterns)

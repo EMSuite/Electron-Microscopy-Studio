@@ -1,17 +1,12 @@
 //
 //  ResultsWiringTests.swift
-//  The Results room's call sites: the room is built and can be entered, the shell's slots mount it (the room switch in
-//  `WorkspaceView`, the Settings and Info switches in `WorkspaceInspector`), File > Export Results… is on ⇧⌥⌘E (a key no other
-//  item has) and enabled by `ExportSnapshot.availability`, its entry point writes only in the Results room with a row (into a journey's
-//  export folder, read back) and takes the EELS room's rows of the file on screen, the snapshot of the selected file is what the
-//  panel's OK writes (a real file read back) and a saved file's snapshot takes the ISO 8601 session header, the room's state resets
-//  its selection with a file switch and a window keeps its one state across room switches, and the table is a native `Table` with a
-//  `Section` per group and ⌘C through `onCopyCommand`. Each fix is right in its pure function while reverting the one line that uses
-//  it leaves every pure test green; these go red when that line reverts. Tier 2.
-//
-//  Mutations sampled (each alone, the named test went red): the Export Results… item without its `.disabled`; the room's switch
-//  branch removed; the availability enabled outside the Results room; the snapshot taking all open files; the selection kept across
-//  files.
+//  The Results tray's call sites (#1313): no workspace and no room is called Results, ⌘5 opens and shuts the tray in the room shown, the
+//  tray is a tab of the bottom area in every room, a result added in a room is the newest in the collapsed line and opens nothing, File >
+//  Export Results… is on ⇧⌥⌘E (a key no other item has) and enabled by `ExportSnapshot.availability`, its entry point writes only with a
+//  row (into a journey's export folder, read back) and takes the EELS room's rows of the file on screen, the snapshot of the selected
+//  file is what the panel's OK writes (a real file read back) and a saved file's snapshot takes the ISO 8601 session header, the tray's
+//  state resets its selection with a file switch, and the table is a native `Table` with a `Section` per kind and ⌘C through
+//  `onCopyCommand`.
 //
 
 import ImagoCore
@@ -52,48 +47,77 @@ nonisolated final class ResultsWiringTests: XCTestCase {
         return (items, try XCTUnwrap(items.items.first { $0.url == a }), try XCTUnwrap(items.items.first { $0.url == b }))
     }
 
-    // MARK: The room is built
+    // MARK: The tray is in every room
 
-    /// The rooms 1.0 ships, in the order of the work, Results enterable with nothing open; Prepare is not among them (the owner, 2026-10-23:
-    /// "It shouldn't ship in macTEM"). Red under: Prepare back in the list, Results not enterable, Results not the last workspace (⌘5 since
-    /// the workspaces, 2026-11-10).
-    @MainActor func testTheResultsRoomIsBuiltAndCanBeEntered() {
-        XCTAssertEqual(WorkspaceArea.allCases, [.image, .fft, .edx, .eels, .diffraction, .patterns, .indexing, .maps, .results])
+    /// Results is no room: eight rooms in four workspaces, and a window saved in the old room opens in the default one. Red under: the
+    /// room back in the list.
+    @MainActor func testResultsIsNoWorkspace() {
+        XCTAssertEqual(WorkspaceArea.allCases, [.image, .fft, .edx, .eels, .diffraction, .patterns, .indexing, .maps])
+        XCTAssertEqual(WorkspaceGroup.allCases, [.imaging, .diffraction, .ebsd, .spectroscopy])
         XCTAssertNil(WorkspaceArea(rawValue: "prepare"), "a window that saved Prepare opens in the default room")
-        let state = AppState()
-        XCTAssertNil(state.roomUnavailableReason(.results), "with nothing open every room can be entered")
-        state.selectWorkspace(.results)
-        XCTAssertEqual(state.navigation.workspaceArea, .results)
-        state.selectWorkspace(.diffraction)
-        XCTAssertEqual(state.navigation.workspaceArea, .diffraction)
+        XCTAssertNil(WorkspaceArea(rawValue: "results"), "a window that saved Results opens in the default room")
         XCTAssertEqual(WorkspaceGroup.imaging.shortcutDigit, "1")
-        XCTAssertEqual(WorkspaceGroup.results.shortcutDigit, "5", "Results is the last workspace")
-        XCTAssertEqual(WorkspaceArea.results.group, .results)
-        XCTAssertFalse(WorkspaceGroup.results.hasParts, "Results is one room, selected in its own right")
-        XCTAssertTrue(state.resultsRoom.selection.isEmpty)
+    }
+
+    /// ⌘5 opens the bottom area on Results and shuts it; on another tab it brings Results forward. Show Output does the same for its tab.
+    /// Red under: a toggle that shuts the area while another tab is in front; a fresh window opening on another tab.
+    @MainActor func testTheShortcutOpensAndShutsTheTray() throws {
+        let state = AppState()
+        let panels = state.navigation.panels
+        XCTAssertFalse(panels.showProcessArea, "shut in a fresh window")
+        XCTAssertEqual(panels.selectedProcessPane, ResultsTrayState.paneID)
+        state.toggleProcessPane(ResultsTrayState.paneID)
+        XCTAssertTrue(state.showsProcessPane(ResultsTrayState.paneID))
+        state.toggleProcessPane(.output)
+        XCTAssertTrue(state.showsProcessPane(.output) && panels.showProcessArea, "Output comes to the front, the area stays open")
+        state.toggleProcessPane(ResultsTrayState.paneID)
+        XCTAssertTrue(state.showsProcessPane(ResultsTrayState.paneID))
+        state.toggleProcessPane(ResultsTrayState.paneID)
+        XCTAssertFalse(panels.showProcessArea)
+        let app = squeezed(try source("EMStudio/App/EMStudioApp.swift"))
+        XCTAssertTrue(app.contains("appState?.toggleProcessPane(ResultsTrayState.paneID) } .keyboardShortcut(\"5\", modifiers: .command) .disabled(appState?.processAreaHasDocument != true)"))
+    }
+
+    /// A distance measured in the Image room is the collapsed line's newest result, in the room, with nothing opened. Red under: the line
+    /// naming the last row of the table instead of the last to arrive; a result opening the tray.
+    @MainActor func testANewResultIsNamedAndOpensNothing() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.open(urls: [DemoDocuments.latticeURL])?.value
+        let item = try XCTUnwrap(state.openItems.selected)
+        let image = try XCTUnwrap(item.session.image)
+        func follow() { state.resultsTray.follow(state.resultsTrayRows.map(\.id), of: item.id) }
+        func line() -> String {
+            let rows = state.resultsTrayRows
+            return ResultsTrayRow.line(count: rows.count, newest: state.resultsTray.newest(in: rows))
+        }
+        follow()
+        XCTAssertEqual(line(), "Results")
+        item.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 10), ImagePoint(x: 40, y: 30)]), on: image)
+        follow()
+        let row = try XCTUnwrap(state.resultsTrayRows.first)
+        XCTAssertEqual(line(), "Results 1 · \(row.label) \(row.value)")
+        XCTAssertTrue(row.label.hasPrefix("Distance"), row.label)
+        XCTAssertEqual(row.from, "Image · mark")
+        XCTAssertFalse(state.navigation.panels.showProcessArea, "a new result opens nothing")
     }
 
     // MARK: Export Results… is enabled by the one rule
 
-    /// Export Results… needs the Results room, an image, no read running and at least one row; the other two commands stay where
-    /// they were and are off in this room. Red under: enabled outside the room; enabled with no row; enabled while a read runs; the
-    /// Image room's commands on in the Results room.
+    /// Export Results… needs an image, no read running and at least one row, in whichever room the tray is open. Red under: enabled with no
+    /// row; enabled while a read runs; off in a room.
     @MainActor func testExportResultsIsEnabledByTheOneRule() {
-        func available(hasImage: Bool = true, area: WorkspaceArea = .results, isLoading: Bool = false, rows: Int = 3) -> ExportAvailability {
+        func available(hasImage: Bool = true, area: WorkspaceArea = .fft, isLoading: Bool = false, rows: Int = 3) -> ExportAvailability {
             ExportSnapshot.availability(hasImage: hasImage, area: area, isLoading: isLoading, profileHasSamples: true, resultRows: rows)
         }
         XCTAssertEqual(available(), ExportAvailability(image: false, profile: false, results: true))
         XCTAssertFalse(available(rows: 0).results, "nothing to export")
         XCTAssertFalse(available(hasImage: false).results)
         XCTAssertFalse(available(isLoading: true).results)
-        for area in [WorkspaceArea.image, .fft, .diffraction] {
-            XCTAssertFalse(available(area: area).results, "\(area): the Results room's command")
-        }
-        XCTAssertEqual(available(area: .image), ExportAvailability(image: true, profile: true, results: false))
-        XCTAssertEqual(available(area: .image, rows: 0).profile, true, "the row count is the Results room's alone")
+        for area in WorkspaceArea.allCases { XCTAssertTrue(available(area: area).results, "\(area)") }
+        XCTAssertEqual(available(area: .image), ExportAvailability(image: true, profile: true, results: true))
     }
 
-    /// From the app's own state: the rule reads the selected file's ledger in the Results room and nothing elsewhere. Red under: the
+    /// From the app's own state: the rule reads the selected file's ledger. Red under: the
     /// count taken from another item.
     @MainActor func testTheAvailabilityReadsTheSelectedFilesLedger() async throws {
         let (items, a, b) = try await twoItems()
@@ -105,20 +129,18 @@ nonisolated final class ResultsWiringTests: XCTestCase {
         XCTAssertEqual(count(a), 1)
         XCTAssertEqual(count(b), 0)
         items.select(a.id)
-        XCTAssertTrue(ExportSnapshot.availability(hasImage: true, area: .results, isLoading: false, profileHasSamples: false,
+        XCTAssertTrue(ExportSnapshot.availability(hasImage: true, area: .image, isLoading: false, profileHasSamples: false,
                                                   resultRows: count(items.selected!)).results)
         items.select(b.id)
-        XCTAssertFalse(ExportSnapshot.availability(hasImage: true, area: .results, isLoading: false, profileHasSamples: false,
+        XCTAssertFalse(ExportSnapshot.availability(hasImage: true, area: .image, isLoading: false, profileHasSamples: false,
                                                    resultRows: count(items.selected!)).results)
         XCTAssertFalse(ExportSnapshot.availability(of: state).results, "no file open")
     }
 
-    /// The entry point, with a journey's export folder (no panel): in the Results room with nothing to export, and in the Image room
-    /// with a row, it writes nothing and leaves the status line as it was; in the Results room with a row it says "Exporting…" at once,
-    /// then writes the file on screen into the folder and says so. Red under: the entry point's `availability(of:).results` dropped
-    /// (the Image room's call writes the CSV). The nothing-to-export case is held by that and by the snapshot's own nil, so it goes
-    /// red only when both go.
-    @MainActor func testExportResultsWritesOnlyInTheRoomAndOnlyWithARow() async throws {
+    /// The entry point, with a journey's export folder (no panel): with nothing to export it writes nothing and leaves the status line as
+    /// it was; with a row it says "Exporting…" at once, then writes the file on screen into the folder and says so. Red under: the entry
+    /// point needing a room of its own.
+    @MainActor func testExportResultsWritesOnlyWithARow() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ResultsWiringTests-\(UUID().uuidString)", isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         let state = AppState(launch: LaunchOptions(arguments: ["--export-dir", folder.path]))
@@ -126,24 +148,13 @@ nonisolated final class ResultsWiringTests: XCTestCase {
         let item = try XCTUnwrap(state.openItems.selected)
         let image = try XCTUnwrap(item.session.image, "the demo lattice is read")
 
-        state.selectWorkspace(.results)
-        XCTAssertEqual(state.navigation.workspaceArea, .results)
-        var before = state.statusText
+        let before = state.statusText
         ExportPanels.exportResults(appState: state)
         XCTAssertEqual(state.statusText, before, "nothing to export: the status line is as it was")
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path), "nothing to export: nothing written")
 
-        state.selectWorkspace(.image)
-        XCTAssertEqual(state.navigation.workspaceArea, .image)
         item.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 10), ImagePoint(x: 40, y: 30)]), on: image)
         XCTAssertEqual(state.resultRows(of: item).count, 1, "a row to export")
-        before = state.statusText
-        ExportPanels.exportResults(appState: state)
-        XCTAssertEqual(state.statusText, before, "the Image room: the status line is as it was")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path), "the Image room: nothing written")
-
-        state.selectWorkspace(.results)
-        XCTAssertEqual(state.navigation.workspaceArea, .results)
         let snapshot = try XCTUnwrap(ExportSnapshot.resultsSnapshot(in: state))
         let exporting = ExportSnapshot.exportingLine(name: snapshot.defaultName)
         ExportPanels.exportResults(appState: state)
@@ -182,8 +193,6 @@ nonisolated final class ResultsWiringTests: XCTestCase {
         XCTAssertFalse(rows.isEmpty, "the EELS room's thickness is the file's")
         XCTAssertTrue(rows.allSatisfy { $0.group == .eelsThickness }, "\(rows.map(\.label))")
 
-        state.selectWorkspace(.results)
-        XCTAssertEqual(state.navigation.workspaceArea, .results)
         let snapshot = try XCTUnwrap(ExportSnapshot.resultsSnapshot(in: state))
         let exporting = ExportSnapshot.exportingLine(name: snapshot.defaultName)
         ExportPanels.exportResults(appState: state)
@@ -232,20 +241,19 @@ nonisolated final class ResultsWiringTests: XCTestCase {
         XCTAssertNil(ExportSnapshot.resultsSnapshot(in: items, software: Self.software), "an export is of the file on screen")
     }
 
-    /// The session sentence is the Image room's own state line, else the room's words. Red under: a sentence of the room's own for a
-    /// file with marks.
+    /// The CSV's session line is the Image room's own state line, else its own words. Red under: a sentence of its own for a file with marks.
     @MainActor func testTheSessionSentence() async throws {
         let (_, a, b) = try await twoItems()
-        XCTAssertEqual(ExportSnapshot.sessionSentence(of: b), "No marks in this file's session record.")
+        XCTAssertEqual(ExportSnapshot.sessionHeader(SessionTailInput(item: b)), "No marks in this file's session record.")
         let imageA = try XCTUnwrap(a.session.image)
         a.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 0, y: 0), ImagePoint(x: 6, y: 8)]), on: imageA)
-        let sentence = ExportSnapshot.sessionSentence(of: a)
+        let sentence = ExportSnapshot.sessionHeader(SessionTailInput(item: a))
         XCTAssertEqual(sentence, SessionFormat.tail(SessionTailInput(item: a)).lines.first?.text)
         XCTAssertTrue(sentence.hasPrefix("Not saved. Save to Session (⌘S) keeps the marks in "), sentence)
     }
 
     /// The results CSV's `session:` header writes a saved time in ISO 8601 with its zone's offset, the same in every locale and with the day; the
-    /// Image room's tail (and the Results room's header) keep the reader's clock. That Export Results… takes the header is the next test's. Red
+    /// Image room's tail keeps the reader's clock. That Export Results… takes the header is the next test's. Red
     /// before: the header was the tail's line, "Saved at 1:03 PM to …" in en_US and "Saved at 13:03 to …" in de_DE.
     @MainActor func testTheSessionHeaderWritesTheSavedTimeInISO8601() throws {
         let saved = Date(timeIntervalSince1970: 1_794_315_780) // 2026-11-10 13:03:00 UTC
@@ -266,7 +274,7 @@ nonisolated final class ResultsWiringTests: XCTestCase {
     }
 
     /// A saved file's export takes the header: the snapshot's session line is `sessionHeader`, the saved time in ISO 8601, and not the
-    /// sentence the Image room's tail shows on the reader's clock. Red under: the snapshot taking `sessionSentence(of:)`.
+    /// sentence the Image room's tail shows on the reader's clock. Red under: the snapshot taking the tail's line.
     @MainActor func testASavedFilesExportTakesTheHeaderNotTheScreensSentence() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ResultsWiringTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -291,88 +299,64 @@ nonisolated final class ResultsWiringTests: XCTestCase {
         XCTAssertTrue(header.hasPrefix("Saved at ") && header.hasSuffix(" to \(target.lastPathComponent)."), header)
         let snapshot = try XCTUnwrap(ExportSnapshot.resultsSnapshot(of: item, software: Self.software))
         XCTAssertEqual(snapshot.session, header, "Export Results… writes the header")
-        XCTAssertNotEqual(snapshot.session, ExportSnapshot.sessionSentence(of: item), "not the screen's sentence, on the reader's clock")
+        XCTAssertNotEqual(snapshot.session, SessionFormat.tail(SessionTailInput(item: item)).lines.first?.text, "not the screen's sentence, on the reader's clock")
     }
 
-    // MARK: The room's state
+    // MARK: The tray's state
 
-    /// A file switch resets the selection and a repeat of the same file keeps it; the shown groups filter the rows and the sections,
-    /// in the group order, empty groups left out; one selected row is the Info tab's, several are not. Red under: the selection kept
-    /// across files; a hidden group still listed; the sections in insertion order.
-    @MainActor func testTheRoomStateResetsWithTheFileAndFiltersByGroup() {
-        let marks = ResultRow(id: "mark:1", product: .distance, label: "Distance 1", entries: [])
-        let more = ResultRow(id: "mark:2", product: .angle, label: "Angle 1", entries: [])
-        let spot = ResultRow(id: "spot:1", product: .spot, label: "Spot 1", entries: [])
-        let rows = [marks, more, spot]
-        let state = ResultsRoomState()
+    /// A file switch resets the selection and the same file keeps it; a result not listed before is the newest, wherever the table puts it,
+    /// and when it goes the last row is; Copy takes the selected rows still there, else every row. Red under: the selection kept across
+    /// files; the newest taken from the table's order.
+    @MainActor func testTheStateFollowsTheFileAndTheNewestResult() {
+        func row(_ id: String) -> ResultsTrayRow {
+            ResultsTrayRow(id: id, section: "Marks", label: id, value: "1", uncertainty: "", from: "Image", spoken: id)
+        }
+        let first = [row("mark:1"), row("spot:1")]
+        let state = ResultsTrayState()
         let fileA = UUID(), fileB = UUID()
-        state.attach(to: fileA)
+        state.follow(first.map(\.id), of: fileA)
+        XCTAssertEqual(state.newest(in: first)?.id, "spot:1", "a file just opened: its last row")
         state.selection = ["mark:1"]
-        state.attach(to: fileA)
+        let second = [row("mark:1"), row("mark:2"), row("spot:1")]
+        state.follow(second.map(\.id), of: fileA)
+        XCTAssertEqual(state.newest(in: second)?.id, "mark:2", "the one that arrived, though a spot stands under it")
         XCTAssertEqual(state.selection, ["mark:1"], "the same file keeps its selection")
-        state.attach(to: fileB)
+        XCTAssertEqual(state.selectedID, "mark:1")
+        XCTAssertEqual(state.copied(second).map(\.id), ["mark:1"])
+        state.selection = ["mark:1", "mark:9"]
+        XCTAssertNil(state.selectedID, "several are selected")
+        XCTAssertEqual(state.copied(second).map(\.id), ["mark:1"], "a row that has gone matches nothing")
+        state.follow(first.map(\.id), of: fileA)
+        XCTAssertEqual(state.newest(in: first)?.id, "spot:1", "the newest was removed: the last row")
+        state.follow(["mark:7"], of: fileB)
         XCTAssertTrue(state.selection.isEmpty, "a file switch resets the selection")
-
-        XCTAssertEqual(state.visible(rows), rows)
-        XCTAssertEqual(state.sections(rows).map(\.group), [.marks, .spots])
-        XCTAssertEqual(state.sections(rows).map { $0.rows.map(\.id) }, [["mark:1", "mark:2"], ["spot:1"]])
-        state.setShown(.marks, false)
-        XCTAssertEqual(state.visible(rows), [spot])
-        XCTAssertEqual(state.sections(rows).map(\.group), [.spots])
-        XCTAssertFalse(state.isShown(.marks))
-        state.setShown(.spots, false)
-        XCTAssertTrue(state.sections(rows).isEmpty)
-        state.setShown(.marks, true)
-        state.setShown(.spots, true)
-
-        state.selection = ["mark:2"]
-        XCTAssertEqual(state.selected(in: rows)?.id, "mark:2")
-        state.selection = ["mark:1", "spot:1"]
-        XCTAssertNil(state.selected(in: rows), "several are selected")
-        XCTAssertEqual(state.selectedRows(in: rows).map(\.id), ["mark:1", "spot:1"], "in table order")
-        // A row the table does not list (its group is switched off) is not described, nor copied.
-        state.setShown(.spots, false)
-        XCTAssertEqual(state.selectedRows(in: rows).map(\.id), ["mark:1"])
-        state.selection = ["spot:1"]
-        XCTAssertNil(state.selected(in: rows), "a hidden row is not the Info tab's")
-        state.setShown(.spots, true)
-        state.selection = ["mark:9"]
-        XCTAssertNil(state.selected(in: rows), "a row that has gone matches nothing")
-        XCTAssertTrue(state.selectedRows(in: rows).isEmpty)
+        XCTAssertEqual(state.copied(first).count, 2, "nothing selected: every row")
+        XCTAssertNil(state.newest(in: []))
     }
 
-    /// A window holds one Results room state, its own, and keeps it with its selection while the room is left and entered again. Red
-    /// under: the state made anew on every read (the selection lost with a room switch); one state shared by every window.
+    /// Each window holds one tray state, its own. Red under: one state shared by every window.
     @MainActor func testTheWindowKeepsOneResultsState() {
         let state = AppState()
-        let room = state.resultsRoom
-        XCTAssertTrue(state.resultsRoom === room, "the same state on every read")
-        state.selectWorkspace(.results)
-        XCTAssertEqual(state.navigation.workspaceArea, .results)
-        room.selection = ["mark:1"]
-        state.selectWorkspace(.image)
-        XCTAssertEqual(state.navigation.workspaceArea, .image)
-        state.selectWorkspace(.results)
-        XCTAssertEqual(state.navigation.workspaceArea, .results)
-        XCTAssertTrue(state.resultsRoom === room, "the room switch keeps the state")
-        XCTAssertEqual(state.resultsRoom.selection, ["mark:1"], "and its selection")
-        let other = AppState()
-        XCTAssertFalse(other.resultsRoom === room, "another window has its own")
+        let tray = state.resultsTray
+        XCTAssertTrue(state.resultsTray === tray, "the same state on every read")
+        XCTAssertFalse(AppState().resultsTray === tray, "another window has its own")
     }
 
     // MARK: The slots in the shell, and the keys
 
-    /// The shell's three slots mount the room; nothing else of the frozen shell files is named here. Red under: a slot removed.
-    func testTheShellMountsTheRoomInItsSlots() throws {
+    /// The tray is the first tab of the bottom area in every room, its collapsed line stands in the status strip, its host (the newest
+    /// result, the report's sheet) is always there, and every room's Info tab opens with the selected result. Red under: a slot removed.
+    func testTheShellMountsTheTrayInEveryRoom() throws {
         let view = squeezed(try source("EMStudio/UI/WorkspaceView.swift"))
-        XCTAssertTrue(view.contains("else if appState.navigation.workspaceArea == .results { ResultsRoom(item: item) }"))
+        XCTAssertTrue(view.contains("[ProcessTab(id: ResultsTrayState.paneID, title: \"Results\", systemImage: \"tablecells\") { ResultsTrayPane() }] + imageTabs"))
+        XCTAssertTrue(view.contains("tabs: processTabs,"))
+        XCTAssertTrue(view.contains("ResultsTrayLine(tabs: processTabs"))
+        XCTAssertTrue(view.contains(".modifier(ResultsTrayHost())"))
         let inspector = squeezed(try source("EMStudio/UI/WorkspaceInspector.swift"))
-        XCTAssertTrue(inspector.contains("case .results: if let item = appState.openItems.selected { ResultsRoomSettings(item: item)"))
-        XCTAssertTrue(inspector.contains("if appState.navigation.workspaceArea == .results, let item = appState.openItems.selected { ResultsRoomInfo(item: item) }"))
-        XCTAssertFalse(inspector.contains("case .prepare, .diffraction, .results:"), "the room is no longer a placeholder")
+        XCTAssertEqual(inspector.components(separatedBy: "InspectorScrollColumn { ResultsTrayInfo()").count - 1, 6, "the image rooms and the five others")
     }
 
-    /// File > Export Results… is ⇧⌥⌘E, is disabled by the rule, calls the one entry point; no other menu item takes the key. What the entry point does is testExportResultsWritesOnlyInTheRoomAndOnlyWithARow's
+    /// File > Export Results… is ⇧⌥⌘E, is disabled by the rule, calls the one entry point; no other menu item takes the key. What the entry point does is testExportResultsWritesOnlyWithARow's
     /// and testExportResultsTakesTheEELSRoomsRowsOfTheFileOnScreen's. Red under: the key changed to a taken one;
     /// the item calling the Image room's export.
     func testExportResultsIsOnItsKeyAndNoOtherItemHasIt() throws {
@@ -397,28 +381,26 @@ nonisolated final class ResultsWiringTests: XCTestCase {
         XCTAssertEqual(holders, ["ExportCommands.swift"], "exactly one item takes ⇧⌥⌘E")
     }
 
-    /// The table is a native `Table` with a `Section` per group, selection through the state, and ⌘C through `onCopyCommand`; no
-    /// delete key is handled (a result is removed in the room that made it). Red under: the Section dropped; the copy command removed;
-    /// a delete handler added.
+    /// The table is a native `Table` with a `Section` per kind, selection through the state, and ⌘C through `onCopyCommand`; no delete key
+    /// is handled (a result is removed in the room that made it). Red under: the Section dropped; the copy command removed; a delete
+    /// handler added.
     func testTheTableIsNativeWithSectionsAndCopy() throws {
-        let room = squeezed(try source("EMStudio/UI/ResultsRoom.swift"))
-        XCTAssertTrue(room.contains("Table(of: ResultRow.self, selection: $state.selection)"))
-        XCTAssertTrue(room.contains("Section(ResultsFormat.title(section.group))"))
-        XCTAssertTrue(room.contains(".onCopyCommand { copied() }"))
-        XCTAssertTrue(room.contains(".onChange(of: item.id, initial: true) { state.attach(to: item.id) }"),
-                      "the selection resets with the file, whenever the item changes")
-        XCTAssertTrue(room.contains("ResultsFormat.copyText(rows, image: image)"))
-        XCTAssertFalse(room.contains("onDeleteCommand"))
-        XCTAssertFalse(room.contains("deleteKey"))
-        for id in ["results.room", "results.table", "results.header", "results.row."] {
-            XCTAssertTrue(room.contains("\"\(id)"), id)
+        let tray = squeezed(try source("EMStudio/UI/ResultsTray.swift"))
+        XCTAssertTrue(tray.contains("Table(of: ResultsTrayRow.self, selection: $state.selection)"))
+        XCTAssertTrue(tray.contains("Section(section.title)"))
+        XCTAssertTrue(tray.contains(".onCopyCommand { copied() }"))
+        for column in ["Measurement", "Value", "±", "From"] { XCTAssertTrue(tray.contains("TableColumn(\"\(column)\")"), column) }
+        XCTAssertFalse(tray.contains("onDeleteCommand"))
+        XCTAssertFalse(tray.contains("deleteKey"))
+        for id in ["results.tray", "results.table", "results.header", "results.row.", "results.copy", "results.csv", "results.report", "results.line"] {
+            XCTAssertTrue(tray.contains("\"\(id)"), id)
         }
     }
 
-    /// Nothing in the room authors a trust claim: the room's files hold no validation sentence of their own — the words come from
+    /// Nothing in the tray authors a trust claim: its files hold no validation sentence of their own — the words come from
     /// `ResultRow.Product` (the producers' constants), and no "Unvalidated" label is added. Red under: a sentence written into the room.
-    func testTheRoomAuthorsNoClaimOfTrust() throws {
-        for path in ["EMStudio/UI/ResultsRoom.swift", "EMStudio/UI/ResultsRoomInspector.swift", "EMStudio/App/ResultsFormat.swift"] {
+    func testTheTrayAuthorsNoClaimOfTrust() throws {
+        for path in ["EMStudio/UI/ResultsTray.swift", "EMStudio/UI/ResultsTrayInfo.swift", "EMStudio/App/ResultsTrayRow.swift", "EMStudio/App/ResultsFormat.swift"] {
             let text = try source(path)
             XCTAssertFalse(text.contains("compared with"), "\(path): a validation sentence")
             XCTAssertFalse(text.contains("closed form"), "\(path): a validation sentence")

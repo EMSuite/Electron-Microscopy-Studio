@@ -1,7 +1,7 @@
 //
 //  EDSDoorTests.swift
 //  The shared EDS room's own Open goes through the app's Open (`AppState.open(urls:)`, handed to MacEMUI as `EDXRoomActions.open`), as File > Open
-//  and the EELS, Patterns, Indexing and Maps rooms' buttons do (#318): the file is among the window's EDS files (so the Results room lists the
+//  and the EELS, Patterns, Indexing and Maps rooms' buttons do (#318): the file is among the window's EDS files (so the Results tray lists the
 //  room's numbers under it), the EDS room is in front, and the session gets the file from the app's Open.
 //
 //  THE FILE: an EMSA/MSA spectrum of signal type EDS_TEM (256 channels of 0.01 keV, one peak), written by FormatoKit's MSA writer into a

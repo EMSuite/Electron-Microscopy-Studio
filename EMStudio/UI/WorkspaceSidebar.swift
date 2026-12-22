@@ -5,7 +5,7 @@
 import ShellLayout
 import SwiftUI
 
-/// Navigation and nothing else: the five workspaces and the parts of the one in front, filling the column. A workspace or a part
+/// Navigation and nothing else: the four workspaces and the parts of the one in front, filling the column. A workspace or a part
 /// the window's file has nothing for is listed, dimmed, and cannot be selected; a part's reason stands under its name.
 struct WorkspaceSidebar: View {
     @Environment(AppState.self) private var appState

@@ -3,7 +3,7 @@
 //  Role: what the window's Open found out about each file that spans rooms, and the pure rules that read it. One file can open into
 //        several rooms (a Velox spectrum image into Image, EDS and Results), so no room owns these facts; the window's `AppState`
 //        holds one `SpectrumFiles` (#276). The Open writes it (`AppState.open(urls:)`); the spectrum rooms follow the selection by
-//        `roomsToFollow`, and the Results room lists a room's numbers under a file by `edsFitBelongs` and `eelsResultsBelong`.
+//        `roomsToFollow`, and the Results tray lists a room's numbers under a file by `edsFitBelongs` and `eelsResultsBelong`.
 //
 
 import Foundation

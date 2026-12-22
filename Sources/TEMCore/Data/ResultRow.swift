@@ -1,6 +1,6 @@
 //
 //  ResultRow.swift
-//  Role: one finished measurement of one file, as the Results room lists it and `ResultsCSV` writes it. A value:
+//  Role: one finished measurement of one file, as the Results tray lists it and `ResultsCSV` writes it. A value:
 //        derived by `ResultsLedger` (TEMSession) from the owners of the marks and the FFT spots, never stored, and holding
 //        every number as the owner's own Double.
 //
@@ -72,7 +72,7 @@ package nonisolated struct ResultRow: Sendable, Equatable, Identifiable {
         package static let ringMethod = "DiffractoKit's ring indexing (RingIndexing): q matched to the crystal's listed families; compared with "
             + "a NumPy reading of the rule"
 
-        /// The method that made the numbers, in a few words (the Results room's Method column); `validation` is its full sentence.
+        /// The method that made the numbers, in a few words (the Results tray's Method column); `validation` is its full sentence.
         /// No trust label is written: a method is named, as scientific software names it.
         package var badge: String {
             switch self {

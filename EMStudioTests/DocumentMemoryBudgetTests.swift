@@ -195,7 +195,7 @@ nonisolated final class DocumentMemoryBudgetTests: XCTestCase {
         let state = AppState(launch: LaunchOptions(arguments: []))
         let (host, window) = drawingWindow(state)
         defer { window.contentView = nil; window.close() }
-        for room in [WorkspaceArea.image, .fft, .edx, .eels, .diffraction, .patterns, .indexing, .maps, .results] {
+        for room in [WorkspaceArea.image, .fft, .edx, .eels, .diffraction, .patterns, .indexing, .maps] {
             state.selectWorkspace(room)
             host.layoutSubtreeIfNeeded()
             host.display()

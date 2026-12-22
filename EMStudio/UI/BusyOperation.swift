@@ -127,7 +127,7 @@ enum BusyOperation {
         case .image: appState.simulatingDocument != nil || appState.scanningSTEMDocument != nil
         // The CBED run only: Index and the ring fit show on the room's own button, as before (#1021).
         case .diffraction: appState.runningCBEDDocument != nil
-        case .fft, .results: false
+        case .fft: false
         }
         guard busy else { return nil }
         return name(room: room, appState: appState) ?? room.title
@@ -186,7 +186,7 @@ enum BusyOperation {
         case .diffraction: appState.openItems.selected.map { $0.diffraction.isFitting || $0.diffraction.isIndexing } ?? false
             || appState.runningCBEDDocument != nil
         case .image: appState.simulatingDocument != nil || appState.scanningSTEMDocument != nil
-        case .fft, .results: false
+        case .fft: false
         }
     }
 

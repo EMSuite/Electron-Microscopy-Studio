@@ -103,7 +103,7 @@ nonisolated final class ImagingStepTests: XCTestCase {
         XCTAssertEqual(state.navigation.workspaceArea, .fft)
         XCTAssertEqual(state.imagingStep, .fft)
         XCTAssertEqual(RoomPrimaryAction.current(state)?.title, "Find Spots")
-        state.selectWorkspaceGroup(.results)
+        state.selectWorkspaceGroup(.diffraction)
         state.selectWorkspace(.image)
         XCTAssertEqual(state.imagingStep, .particles, "the Image room keeps this file's step")
     }

@@ -27,7 +27,7 @@ nonisolated final class DocumentTargetTests: XCTestCase {
         XCTAssertEqual(Self.target(.patterns, dataset: true), .ebsdDataset, "Patterns closes its dataset, not the window")
         XCTAssertEqual(Self.target(.indexing, image: true, dataset: true), .ebsdDataset, "Indexing runs on the Patterns room's dataset")
         XCTAssertEqual(Self.target(.image, image: true, dataset: true, map: true), .image)
-        for area in [WorkspaceArea.fft, .diffraction, .results] {
+        for area in [WorkspaceArea.fft, .diffraction] {
             XCTAssertEqual(Self.target(area, image: true, eds: true), .image, "\(area.title) shows the selected image")
         }
         XCTAssertEqual(Self.target(.edx, image: true, eds: true, eels: true), .eds)
@@ -37,7 +37,6 @@ nonisolated final class DocumentTargetTests: XCTestCase {
         XCTAssertNil(Self.target(.image, dataset: true, map: true))
         XCTAssertNil(Self.target(.patterns, image: true))
         XCTAssertNil(Self.target(.maps, image: true, dataset: true))
-        XCTAssertNil(Self.target(.results))
 
         // One name in every room (#1349).
         for target in [DocumentTarget.image, .ebsdDataset, .orientationMap, .eds, .eels] {
