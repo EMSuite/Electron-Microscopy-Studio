@@ -1,9 +1,9 @@
 //
 //  ImageRoomMeasure.swift
-//  Role: the Image room's Measure section (Settings tab, under Display): the tool, the list of marks on the open file, and, for a
+//  Role: the Image room's Measure section (Settings tab, under Display): the list of marks on the open file and, for a
 //        selected profile, its width (its chart is the Profile tab under the image, #864). Presentation only: the marks and their profiles are the file's
-//        `ImageMeasurements` (TEMSession), the numbers TEMCore's (`ImageMeasurement`, `LineProfile`), the tool the
-//        window's `ImageRoomTools`. What a mark's value READS as is `MarkFormat`, pure so a test pins it.
+//        `ImageMeasurements` (TEMSession), the numbers TEMCore's (`ImageMeasurement`, `LineProfile`). The tool is the
+//        window's `ImageRoomTools`, chosen in the strip beside the picture (#1346); its words are here. What a mark's value READS as is `MarkFormat`, pure so a test pins it.
 //
 //        The units are the FILE's (Velox writes metres): `MarkFormat` brings a metre axis to nm, µm or mm
 //        (`DisplaySampling`) before it measures, so every length comes out in the unit it is shown in.
@@ -20,18 +20,20 @@ import TEMSession
 
 // MARK: - The section
 
-/// Tool, marks, and the selected profile — for the selected file. The owners come in as parameters, as the Display
+/// The marks and the selected profile, for the selected file. The owners come in as parameters, as the Display
 /// section's does, so `ImageRoomSettings` is the one place that follows the selected file.
 struct ImageRoomMeasureSection: View {
     let session: ImageSession
     let measurements: ImageMeasurements
-    let tools: ImageRoomTools
     /// The selected item, whose session state the tail shows; nil with no file open.
     let item: OpenItem?
 
     var body: some View {
         InspectorSection("Measure") {
-            MeasureToolPicker(tools: tools)
+            if measurements.marks.isEmpty {
+                InspectorNote("Pick Distance, Angle or Profile beside the picture and draw on it. Each measurement is listed here.")
+                    .accessibilityIdentifier("image.measure.empty")
+            }
             MeasureMarksList(session: session, measurements: measurements)
             MeasureProfileDetail(session: session, measurements: measurements)
             if let item { ImageRoomSessionTail(item: item) }
@@ -39,35 +41,24 @@ struct ImageRoomMeasureSection: View {
     }
 }
 
-/// The four tools as one segmented control, and a line saying what the chosen one does with the pointer.
-///
-/// Words, not symbols: a segmented `Picker` on macOS draws only a `Label`'s title and gives VoiceOver the title, but
-/// an icon-only segment is spoken as its SF Symbol's description ("block" for the hand), so a symbol picker would
-/// need its own accessibility work. Measured (scratch app, 2026-10-13): at the regular control size the four titles need
-/// 246 pt at least and 308 ideally — 2 pt under the inspector's 248-pt content at its minimum and over its 233 pt
-/// beside an always-visible scroll bar, where it would raise the inspector's minimum width; at the small size 209.5 pt
-/// at least and 264 ideally, which fits both and the ideal column (288) with room.
-private struct MeasureToolPicker: View {
-    @Bindable var tools: ImageRoomTools
+// MARK: - The tools
 
-    var body: some View {
-        // Full inspector width, no label (control placement standard); `SegmentedPicker` is MacEMUI's.
-        SegmentedPicker(label: "Tool", items: ImageRoomTools.Tool.allCases.map { ($0, .title($0.title)) }, selection: $tools.tool)
-            .accessibilityIdentifier("image.tool")
-        // One line at the ideal column, two for Angle's at the minimum (measured, scratch app 2026-10-13: 13 pt and
-        // 26 pt); no space is reserved for the second, which would leave 12 pt of blank beneath every hint at the
-        // widths where none wraps.
-        InspectorNote(tools.tool.hint)
+extension ImageRoomTools.Tool {
+    /// The tool as the strip beside the picture draws it (`pictureTools`, EMSuiteUI) and as the line above the picture names it.
+    /// The key is the Image menu's, which answers it; the strip shows it in the tooltip.
+    var pictureTool: PictureTool<Self> {
+        PictureTool(id: self, title: title, systemImage: systemImage, instruction: instruction,
+                    shortcut: KeyboardShortcut(KeyEquivalent(shortcutDigit), modifiers: [.command, .control]),
+                    accessibilityIdentifier: "image.tool.\(rawValue)")
     }
-}
 
-private extension ImageRoomTools.Tool {
-    /// What the pointer does in this tool (the gestures of the design note's Measure section).
-    var hint: String {
+    /// What the pointer does with the tool in hand, one line.
+    var instruction: String {
         switch self {
         case .pan: "Drag to pan; drag a mark's end to move it."
-        case .distance, .profile: "Drag on the image."
+        case .distance: "Drag from one point to the other."
         case .angle: "Drag the first arm to the vertex, then click the third point."
+        case .profile: "Drag a line to plot the intensity along it."
         }
     }
 }

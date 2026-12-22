@@ -65,6 +65,8 @@ private struct IndexingCompareMaps: View {
                                         box: box, zoomModel: zoomModel, isLeading: false)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // One zoom for both maps, so one set of buttons.
+                .pictureZoomControl(zoomModel)
             }
         }
         .padding(8)

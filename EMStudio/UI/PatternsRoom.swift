@@ -245,6 +245,7 @@ struct ScanMapPane: View {
                                                            map: session.mapValue(at: session.pinned)))
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
+        .pictureZoomControl(zoomModel)
     }
 
     /// The status line's readout of the position under the pointer: hovering reads, it never moves the pattern (D-SEM-110).
@@ -376,6 +377,7 @@ struct LivePatternPane: View {
         .modifier(ReadoutAccessibilityValue(readout: { state.patternReadout }, fallback: title))
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
+        .pictureZoomControl(zoomModel)
     }
 
     /// The detector pixel under the pointer and its stored value (the raw range maps the normalised copy back to counts), marked as the

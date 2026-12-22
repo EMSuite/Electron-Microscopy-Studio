@@ -25,12 +25,23 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
         XCTAssertFalse(ResultsExportButton.help(enabled: true, hasRows: true).isEmpty)
     }
 
+    /// The Image room's tools stand beside its picture and nowhere else, the tool in hand is named above it, and every zoomable picture
+    /// has zoom buttons (#1346). Red under: the picker back in the inspector, the strip answering the Image menu's keys, a picture
+    /// that only a gesture or the menu zooms.
+    func testThePicturesCarryTheirToolsAndZoomButtons() throws {
+        let pane = try ui("ImagePane.swift")
+        XCTAssertTrue(pane.contains(".pictureTools(ImageRoomTools.Tool.allCases.map { $0.pictureTool }, selection: toolInHand, answersShortcuts: false)"))
+        XCTAssertTrue(pane.contains("PictureToolLine(appState.imageRoomTools.tool.pictureTool)"))
+        XCTAssertFalse(try ui("ImageRoomMeasure.swift").contains("SegmentedPicker("), "no second place for the tools")
+        for (name, count) in [("ImagePane.swift", 2), ("FFTSourceImagePane.swift", 1), ("FFTSpectrumImagePane.swift", 1), ("MapsRoom.swift", 1),
+                              ("PatternsRoom.swift", 2), ("IndexingRoom.swift", 3), ("IndexingCompare.swift", 1)] {
+            XCTAssertEqual(try ui(name).components(separatedBy: ".pictureZoomControl(zoomModel)").count - 1, count, name)
+        }
+    }
+
     /// Every segmented control of the Image room is the full-width `SegmentedPicker`, none a `Picker` in a row; ids kept.
     /// Red under: a `.pickerStyle(.segmented)` back, a leading `InspectorRow` label, an identifier dropped.
     func testImageRoomSegmentedControlsAreSegmentedPickers() throws {
-        let measure = try ui("ImageRoomMeasure.swift")
-        XCTAssertTrue(measure.contains("SegmentedPicker(label: \"Tool\""))
-        XCTAssertTrue(measure.contains(".accessibilityIdentifier(\"image.tool\")"))
         let particles = try ui("ImageRoomParticles.swift")
         XCTAssertTrue(particles.contains("SegmentedPicker(label: \"Objects\""))
         XCTAssertTrue(particles.contains(".accessibilityIdentifier(\"particles.polarity\")"))

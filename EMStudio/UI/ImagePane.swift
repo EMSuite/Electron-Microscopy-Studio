@@ -90,6 +90,7 @@ struct ImagePane: View {
                                                     stripWidth: strip.width, stripRows: strip.height)
                     VStack(spacing: 0) {
                         content(in: split.picture)
+                            .pictureZoomControl(zoomModel)
                             .frame(width: split.picture.width, height: split.picture.height)
                         DatabarStrip(strip: strip)
                             .frame(width: split.strip.width, height: split.strip.height)
@@ -98,8 +99,11 @@ struct ImagePane: View {
                 } else {
                     content(in: geometry.size)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .pictureZoomControl(zoomModel)
                 }
             }
+            // The tools stand beside the picture, never on it (#1346). Their keys are the Image menu's, so the strip answers none.
+            .pictureTools(ImageRoomTools.Tool.allCases.map { $0.pictureTool }, selection: toolInHand, answersShortcuts: false)
             // A Simulation document's HRTEM image: its transfer function in a strip under the picture (#921); nothing for another image.
             HRTEMTransferStrip(item: item)
         }
@@ -192,27 +196,53 @@ struct ImagePane: View {
         if reduceMotion { zoomModel.fit() } else { withAnimation(.snappy) { zoomModel.fit() } }
     }
 
+    /// The window's tool, as the strip beside the picture sets it.
+    private var toolInHand: Binding<ImageRoomTools.Tool> {
+        let tools = appState.imageRoomTools
+        return Binding(get: { tools.tool }, set: { tools.tool = $0 })
+    }
+
+    /// The file's name, the tool in hand with its instruction, and the picture's size.
     /// Single-line on purpose: a wrapping title changes the header's height, which moves the image below it.
-    /// Two layouts, the first that fits wins (mac4DSTEM's pane headers): the title with the size, or the title
-    /// alone — so the size, which differs per image, never announces a minimum width upward (the constraint-loop
-    /// rule: nothing inside a split may change its own minimum).
+    /// The first layout that fits wins (mac4DSTEM's pane headers): with the reader's notes, without them, then the same
+    /// with the name and the instruction shortened, and last without the size, so the size, which differs per image, never
+    /// announces a minimum width upward (the constraint-loop rule: nothing inside a split may change its own minimum).
     private var header: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) {
                 title
+                toolLine
                 Spacer(minLength: 8)
                 notes
                 size
             }
             HStack(spacing: 8) {
                 title
+                toolLine
                 Spacer(minLength: 8)
                 size
             }
-            title
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 8) {
+                title
+                toolLine
+                Spacer(minLength: 8)
+                size
+            }
+            .frame(minWidth: 0, idealWidth: Self.shortenedHeaderWidth, maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 8) {
+                title
+                toolLine
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(height: LayoutPolicy.paneHeaderHeight)
+    }
+
+    /// The least pane width at which the shortened name and instruction still leave room for the size.
+    private static let shortenedHeaderWidth: CGFloat = 360
+
+    private var toolLine: some View {
+        PictureToolLine(appState.imageRoomTools.tool.pictureTool)
     }
 
     private var size: some View {
