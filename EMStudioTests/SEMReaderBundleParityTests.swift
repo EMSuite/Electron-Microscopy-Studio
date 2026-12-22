@@ -365,12 +365,12 @@ nonisolated final class SEMReaderBundleParityTests: XCTestCase {
 
     /// Every bundle folder under m1/ and m2/ is compared with a Swift port by a test, or allowlisted here with the reason. A folder
     /// counts as compared when this file's tables name it, or when another test source spells it in a string literal; an
-    /// interpolated literal such as "m2/fft-filter-\(bundle)" counts for every folder its fixed text matches. SEMParityHarnessTests
+    /// interpolated literal such as "m2/average-neighbours-\(bundle)" counts for every folder its fixed text matches. SEMParityHarnessTests
     /// is not a comparing test (it reads one bundle's values to check the harness). Red under: a bundle folder nothing compares, an
     /// allowlisted one a test now compares, an allowlist entry without a folder or a reason.
     func testEveryM1AndM2BundleIsComparedOrAllowlisted() throws {
         let folders = try Self.bundleFolders(in: "m1") + Self.bundleFolders(in: "m2")
-        XCTAssertGreaterThanOrEqual(folders.count, 40, "the m1 and m2 bundles are on disk")
+        XCTAssertGreaterThanOrEqual(folders.count, 39, "the m1 and m2 bundles are on disk")
         let spelled = try Self.casePiecesInOtherTests()
         var uncompared: [String] = []
         for name in folders {
@@ -422,7 +422,7 @@ nonisolated final class SEMReaderBundleParityTests: XCTestCase {
     }
 
     /// Every one-line string literal in `source` that starts with "m1/" or "m2/", as its fixed pieces: the text before, between and
-    /// after its interpolations ("m2/fft-filter-\(bundle)" is ["m2/fft-filter-", ""]).
+    /// after its interpolations ("m2/average-neighbours-\(bundle)" is ["m2/average-neighbours-", ""]).
     static func casePieces(in source: String) -> [[String]] {
         let bytes = Array(source.utf8)
         let quote = UInt8(ascii: "\""), backslash = UInt8(ascii: "\\"), newline = UInt8(ascii: "\n")

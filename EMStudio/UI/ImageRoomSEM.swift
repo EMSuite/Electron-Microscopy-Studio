@@ -124,18 +124,20 @@ struct SEMAcquisitionRows: View {
 
 /// The Display section's word on the databar of a file with one: hidden or shown, and where that is chosen. The choice is Settings >
 /// Images (control-placement §10: it holds for every image and changes no number in it), so the room holds no switch for it (#626).
+/// The Calibration section's Databar switch is another choice: whether the strip is part of the image (#1315).
 struct SEMDatabarNote: View {
-    let sem: SEMImageMetadata
+    let rows: Int
+    let edge: ImageDatabar.Edge
     @AppStorage(SEMImageSettings.cropDatabarKey) private var cropsDatabar = SEMImageSettings.cropDatabarDefault
 
     var body: some View {
-        InspectorNote(SEMDatabarNote.note(rows: sem.databarRows ?? 0, hidden: cropsDatabar))
+        InspectorNote(SEMDatabarNote.note(rows: rows, edge: edge, hidden: cropsDatabar))
             .accessibilityIdentifier("image.sem.databarNote")
     }
 
-    nonisolated static func note(rows: Int, hidden: Bool) -> String {
+    nonisolated static func note(rows: Int, edge: ImageDatabar.Edge = .bottom, hidden: Bool) -> String {
         hidden
-            ? "Databar hidden: the \(rows) rows under the scan are cut; lengths and exports are of the scan. Settings > Images shows it."
+            ? "Databar hidden: the \(rows) rows \(edge == .bottom ? "under" : "above") the scan are cut; lengths and exports are of the scan. Settings > Images shows it."
             : "Databar shown under the picture: its \(rows) rows are not part of the image; lengths and exports are of the scan. "
                 + "Settings > Images hides it."
     }

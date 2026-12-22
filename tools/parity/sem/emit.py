@@ -13,8 +13,8 @@ stack, a fixture or this script that moves a number is red until the bundle is r
 Milestones (docs/sem/north-star.md): m1 data in and seen (readers, pattern browser values, virtual BSE), m2 pattern
 processing (static and dynamic background, emitted now so phase-2 ports can start from a committed reference), m3
 orientation maths (orix's rotations, point groups, fundamental zones, orientations and misorientations), m5 maps and
-grains (DefDAP's slip systems, Schmid factors, slip traces and GND density), m7 SEM-EDS line
-intensities, background windows and Cliff-Lorimer on the TM002 spectrum (figures F16, F17), m6 master patterns (EMsoft EBSD, TKD and ECP
+grains (DefDAP's slip systems, Schmid factors, slip traces and GND density), m7 SEM-EDS (the map readers are
+FormatoKit's, the line intensities and Cliff-Lorimer of figures F16 and F17 SpectroKit's, each with its bundles), m6 master patterns (EMsoft EBSD, TKD and ECP
 master pattern files read, the Ni 20 kV pattern projected onto a detector: figure F15), m4 dictionary indexing against
 that pattern (figure F9, dictionary_cases.py).
 
@@ -1260,7 +1260,10 @@ def case_m3_ipf_nickel_ebsd_large(ctx):
         _ipf_map_bundle(ctx, "m3/ipf-nickel-ebsd-large", xm, "sem-data/nickel_ebsd_large/patterns_v2.h5", p)
 
 
-# ------------------------------------------------------------- pattern filters (m2: FFT filter, CLAHE, averaging)
+# ------------------------------------------------------------- pattern filters (m2: windows, averaging)
+
+# The FFT filter and CLAHE are ImagoKit's, with their bundles (#855). m2/fft-filter-kikuchipy-h5ebsd stays: its window arrays hold the
+# app's PatternWindow (and it is byte for byte the bundle the kit carries).
 
 # The FFT filters of kikuchipy's *Pattern processing* guide: the frequency-domain transfer function is the product of a
 # Gaussian lowpass (cutoff 22, width 10) and highpass (cutoff 3, width 2) of the pattern's shape, applied with
@@ -1335,52 +1338,6 @@ def case_m2_fft_filter_small(ctx):
                        "fixtures/kikuchipy_h5ebsd_patterns.h5", first_only=False)
 
 
-def case_m2_fft_filter_nickel_large(ctx):
-    p = ctx.data / "nickel_ebsd_large" / "patterns_v2.h5"
-    if ctx.have(p, "m2/fft-filter-nickel-ebsd-large"):
-        _fft_filter_bundle(ctx, "m2/fft-filter-nickel-ebsd-large", p, "sem-data/nickel_ebsd_large/patterns_v2.h5",
-                           first_only=True)
-
-
-# CLAHE: kikuchipy's default (kernel = pattern shape / 4, clip limit 0, 128 bins) and two others that exercise the
-# clip-limit redistribution, a non-square kernel and the bin count. scikit-image's float32 accumulation is reproduced
-# exactly, so the uint8 patterns are exact.
-CLAHE_RUNS = [("default", None, 0.0, 128), ("k10x12_clip0p01_nbins64", (10, 12), 0.01, 64),
-              ("k7_clip0p05_nbins256", (7, 7), 0.05, 256)]
-
-
-def _clahe_bundle(ctx, case: str, path: Path, label: str, first_only: bool) -> None:
-    """kikuchipy's EBSD.adaptive_histogram_equalization (scikit-image's equalize_adapthist, then rescaled to uint8)."""
-    import kikuchipy as kp
-
-    s = kp.load(str(path))
-    if first_only:
-        s = s.inav[:1, :1]
-    b = Bundle(case, 2, "kikuchipy", "kikuchipy.signals.EBSD.adaptive_histogram_equalization (skimage.exposure.equalize_adapthist)", ctx.out)
-    b.input(path, label)
-    b.array("patterns", np.asarray(s.data), **EXACT, note="the input patterns" + (" (pattern (0, 0) only)" if first_only else ""))
-    runs = {}
-    for name, kernel, clip, nbins in CLAHE_RUNS:
-        out = s.adaptive_histogram_equalization(kernel_size=kernel, clip_limit=clip, nbins=nbins, inplace=False,
-                                                show_progressbar=False)
-        runs[name] = {"kernel_size": list(kernel) if kernel else "pattern shape // 4", "clip_limit": clip, "nbins": nbins}
-        b.array(name, np.asarray(out.data), **EXACT)
-    b.value("runs", runs)
-    b.write()
-    ctx.done(case)
-
-
-def case_m2_clahe_small(ctx):
-    _clahe_bundle(ctx, "m2/clahe-kikuchipy-h5ebsd", FIXTURES / "kikuchipy_h5ebsd_patterns.h5",
-                  "fixtures/kikuchipy_h5ebsd_patterns.h5", first_only=False)
-
-
-def case_m2_clahe_nickel_large(ctx):
-    p = ctx.data / "nickel_ebsd_large" / "patterns_v2.h5"
-    if ctx.have(p, "m2/clahe-nickel-ebsd-large"):
-        _clahe_bundle(ctx, "m2/clahe-nickel-ebsd-large", p, "sem-data/nickel_ebsd_large/patterns_v2.h5", first_only=True)
-
-
 # Neighbour averaging: kikuchipy's default circular 3 x 3 window, the 3 x 3 Gaussian (std 1) of its guide, and a 1 x 3
 # rectangular window (along the scan rows only; upstream's 1D window shape fails on a chunked 2D map, so the 2D form). Map borders read zeros; each pattern divided by the sum
 # of the window weights inside the map (an integer: SciPy's correlate of ones into an int array truncates).
@@ -1431,7 +1388,7 @@ def case_m2_average_nickel_large(ctx):
         _average_bundle(ctx, "m2/average-neighbours-nickel-ebsd-large", p, "sem-data/nickel_ebsd_large/patterns_v2.h5", corner=3)
 
 
-# --------------------------------------------------------------------------------------------- SEM-EDS (m1 read, m7)
+# --------------------------------------------------------------------------------------------- SEM-EDS (m1 read)
 
 
 def case_m1_read_eds_msa(ctx):
@@ -1456,227 +1413,6 @@ def case_m1_read_eds_msa(ctx):
     b.scalar("total_counts", data.astype(np.float64).sum(), **EXACT)
     b.write()
     ctx.done("m1/read-eds-msa-tm002")
-
-
-def case_m7_eds_lines_tm002(ctx):
-    """exspy on the TM002 spectrum: the X-ray lines its Sample.elements select, the default line windows, the
-    estimated background windows (line_width [5, 2]) and the line intensities with and without background
-    subtraction, as the EDS tutorial draws them."""
-    import exspy
-
-    p = FIXTURES / "exspy_EDS_SEM_TM002.hspy"
-    s = exspy.data.EDS_SEM_TM002() if not p.exists() else __import__("hyperspy.api").api.load(str(p), reader="hspy")
-    s.set_signal_type("EDS_SEM")
-    b = Bundle("m7/eds-lines-tm002", 7, "exspy", "exspy.signals.EDSSEMSpectrum.get_lines_intensity", ctx.out)
-    b.input(p, "fixtures/exspy_EDS_SEM_TM002.hspy")
-    elements = list(s.metadata.Sample.elements)
-    s.add_lines()
-    lines = list(s.metadata.Sample.xray_lines)
-    b.value("elements", elements)
-    b.value("xray_lines", lines)
-    b.value("beam_energy_keV", float(s.metadata.Acquisition_instrument.SEM.beam_energy))
-    from exspy._misc.elements import elements as elements_db
-
-    b.value("line_energies_keV", {ln: float(elements_db[ln.split("_")[0]]["Atomic_properties"]["Xray_lines"][ln.split("_")[1]]["energy (keV)"]) for ln in lines})
-    bw = s.estimate_background_windows(line_width=[5.0, 2.0])
-    iw = s.estimate_integration_windows(windows_width=2.0)
-    b.value("background_line_width", [5.0, 2.0])
-    b.value("integration_windows_width", 2.0)
-    b.array("background_windows_keV", np.asarray(bw, dtype=np.float64), **F64)
-    b.array("integration_windows_keV", np.asarray(iw, dtype=np.float64), **F64)
-    raw = s.get_lines_intensity(xray_lines=lines, integration_windows=iw)
-    sub = s.get_lines_intensity(xray_lines=lines, integration_windows=iw, background_windows=bw)
-    b.array("intensity_raw", np.asarray([float(np.asarray(i.data).ravel()[0]) for i in raw], dtype=np.float64), **F64)
-    b.array("intensity_background_subtracted", np.asarray([float(np.asarray(i.data).ravel()[0]) for i in sub], dtype=np.float64), **F64)
-    b.write()
-    ctx.done("m7/eds-lines-tm002")
-
-
-# ------------------------------------------------------------------------------------- SEM-EDS map readers (m7)
-
-RSCIIO = FIXTURES / "rsciio"
-# The keyword arguments the app reads JEOL files with (decision in docs/decisions.md): every count kept (uint32 instead
-# of rsciio's uint8 default, which raises on the 255th X-ray in a channel) and the S(T)EM image of a .pts returned too.
-JEOL_APP_KWARGS = {"SI_dtype": np.uint32, "read_em_image": True}
-
-
-def _eds_metadata(md: dict) -> dict:
-    """The metadata fields the app maps, flattened, present only where rsciio states them."""
-    out = {}
-    g = md.get("General", {})
-    for k in ("original_filename", "title", "date", "time"):
-        if k in g:
-            out[k] = str(g[k])
-    sig = md.get("Signal", {})
-    if "signal_type" in sig:
-        out["signal_type"] = str(sig["signal_type"])
-    ai = md.get("Acquisition_instrument", {})
-    if ai:
-        mode = next(iter(ai))
-        out["mode"] = mode
-        inst = ai[mode]
-        for k in ("beam_energy", "magnification"):
-            if k in inst:
-                out[k] = float(inst[k])
-        eds = inst.get("Detector", {}).get("EDS", {})
-        for k in ("azimuth_angle", "elevation_angle", "energy_resolution_MnKa", "live_time", "real_time"):
-            if k in eds:
-                out[k] = float(eds[k])
-        if "detector_type" in eds:
-            out["detector_type"] = str(eds["detector_type"])
-        if "tilt_alpha" in inst.get("Stage", {}):
-            out["tilt_alpha"] = float(inst["Stage"]["tilt_alpha"])
-    sample = md.get("Sample", {})
-    if "name" in sample:
-        out["sample_name"] = str(sample["name"])
-    for k in ("elements", "xray_lines"):
-        if k in sample:
-            out[k] = [str(x) for x in sample[k]]
-    return out
-
-
-def _eds_kind(d: dict) -> str:
-    data = np.asarray(d["data"])
-    eds = str(d["metadata"].get("Signal", {}).get("signal_type", "")).startswith("EDS")
-    if data.ndim == 1:
-        return "spectrum"
-    if eds:
-        return "spectrum_image"
-    return "image"
-
-
-def _eds_bundle(ctx, case: str, path: Path, label: str, function: str, read, extra_inputs=()) -> None:
-    """What RosettaSciIO hands an app for one SEM-EDS file, signal by signal in its own order: kind, shape, dtype, axes,
-    the mapped metadata, and the data exact (spectra as arrays; a spectrum image as its nonzero entries' flat C-order
-    indices and counts, fingerprinted, with the summed spectrum as an array and the per-pixel total fingerprinted;
-    images fingerprinted in their own dtype). A file rsciio refuses records the exception's class."""
-    b = Bundle(case, 7, "rsciio", function, ctx.out)
-    b.input(path, label)
-    for p, l in extra_inputs:
-        b.input(p, l)
-    try:
-        signals = read(str(path))
-    except Exception as e:  # noqa: BLE001 - the refusal is the reference
-        b.value("refusal", type(e).__name__)
-        b.value("signals", [])
-        b.write()
-        ctx.done(case)
-        return
-    b.value("refusal", None)
-    entries = []
-    for i, d in enumerate(signals):
-        data = np.asarray(d["data"])
-        kind = _eds_kind(d)
-        entries.append({
-            "kind": kind, "shape": list(data.shape), "dtype": data.dtype.name,
-            "axes": [{"name": str(a.get("name")), "size": int(a["size"]) if "size" in a else int(data.shape[j]),
-                      "scale": float(a["scale"]), "offset": float(a["offset"]),
-                      "units": None if a.get("units") is None else str(a["units"])} for j, a in enumerate(d["axes"])],
-            "metadata": _eds_metadata(d["metadata"]),
-        })
-        if kind == "spectrum":
-            b.array(f"signal{i}_counts", data.astype(np.int64), **EXACT)
-        elif kind == "spectrum_image":
-            flat = data.reshape(-1)
-            nz = np.flatnonzero(flat).astype(np.int64)
-            b.value(f"signal{i}_nonzero", {"count": int(nz.size), "index_sha256": _sha(nz),
-                                           "value_sha256": _sha(flat[nz].astype(np.int64))})
-            b.array(f"signal{i}_sum_spectrum", data.reshape(-1, data.shape[-1]).sum(axis=0, dtype=np.int64), **EXACT)
-            b.fingerprint(f"signal{i}_pixel_totals", data.reshape(-1, data.shape[-1]).sum(axis=1, dtype=np.int64))
-        else:
-            b.fingerprint(f"signal{i}_pixels", data)
-            b.scalar(f"signal{i}_pixel_sum", float(data.astype(np.float64).sum()), **EXACT)
-    b.value("signals", entries)
-    b.write()
-    ctx.done(case)
-
-
-# k-factors for F17. exspy ships no SEM k-factors and the TM002 layer has no certified composition, so the
-# quantification parity runs on two stated sets (D-SEM-59): unit factors (composition = intensity fractions) and a
-# planted set with distinct values, so every ratio of the Cliff-Lorimer chain is exercised. Neither is a measurement.
-TM002_KFACTORS_PLANTED = {"Al_Ka": 1.0, "C_Ka": 2.5, "Cu_La": 1.5, "Mn_La": 1.25, "Zr_La": 2.0}
-
-
-def _tm002(beam_energy=None):
-    import hyperspy.api as hs
-
-    s = hs.load(str(FIXTURES / "exspy_EDS_SEM_TM002.hspy"), file_format="hspy")
-    s.set_signal_type("EDS_SEM")
-    if beam_energy is not None:
-        s.set_microscope_parameters(beam_energy=beam_energy)
-    return s
-
-
-def case_m7_eds_quant_tm002(ctx):
-    """F17: exspy's Cliff-Lorimer (`quantification_cliff_lorimer`, as `EDSTEMSpectrum.quantification(method="CL")`
-    calls it, times 100, no absorption correction) on F16's background-subtracted intensities, weight and atomic
-    percent (`exspy.material.weight_to_atomic`), with the unit and the planted k-factors; the take-off angle; each
-    line's FWHM; the default background windows (line_width [2, 2]) and their intensities; the lines exspy picks at
-    5, 20 and 30 kV."""
-    from exspy._misc.eds import utils as utils_eds
-    from exspy.material import weight_to_atomic
-
-    p = FIXTURES / "exspy_EDS_SEM_TM002.hspy"
-    s = _tm002()
-    b = Bundle("m7/eds-quant-tm002", 7, "exspy", "exspy._misc.eds.utils.quantification_cliff_lorimer", ctx.out)
-    b.input(p, "fixtures/exspy_EDS_SEM_TM002.hspy")
-    s.add_lines()
-    lines = list(s.metadata.Sample.xray_lines)
-    elements = [ln.split("_")[0] for ln in lines]
-    b.value("xray_lines", lines)
-    b.value("kfactors_planted", [TM002_KFACTORS_PLANTED[ln] for ln in lines])
-    b.scalar("take_off_angle_deg", s.get_take_off_angle(), **F64)
-    fwhm = [s._get_line_energy(ln, FWHM_MnKa="auto")[1] for ln in lines]
-    b.array("line_fwhm_keV", np.asarray(fwhm, dtype=np.float64), **F64)
-    iw = s.estimate_integration_windows(windows_width=2.0)
-    bw = s.estimate_background_windows(line_width=[5.0, 2.0])
-    sub = s.get_lines_intensity(xray_lines=lines, integration_windows=iw, background_windows=bw)
-    for name, k in (("unit", [1.0] * len(lines)), ("planted", [TM002_KFACTORS_PLANTED[ln] for ln in lines])):
-        stack = np.asarray([np.asarray(i.data, dtype=np.float64).reshape(1) for i in sub])
-        wt = utils_eds.quantification_cliff_lorimer(stack, k) * 100.0
-        at = weight_to_atomic(wt, elements)
-        b.array(f"weight_percent_{name}", wt.reshape(-1).astype(np.float64), **F64)
-        b.array(f"atomic_percent_{name}", np.asarray(at, dtype=np.float64).reshape(-1), **F64)
-    bw22 = s.estimate_background_windows()
-    b.array("background_windows_default_keV", np.asarray(bw22, dtype=np.float64), **F64)
-    sub22 = s.get_lines_intensity(xray_lines=lines, integration_windows=iw, background_windows=bw22)
-    b.array("intensity_background_default", np.asarray([float(np.asarray(i.data).ravel()[0]) for i in sub22]), **F64)
-    iw21 = s.estimate_integration_windows(windows_width=2.1)
-    raw21 = s.get_lines_intensity(xray_lines=lines, integration_windows=iw21)
-    b.array("intensity_raw_width_2_1", np.asarray([float(np.asarray(i.data).ravel()[0]) for i in raw21]), **F64)
-    b.value("xray_lines_by_beam_energy", {str(kv): list(_lines_at(kv)) for kv in (5.0, 20.0, 30.0)})
-    _xray_database(b)
-    b.write()
-    ctx.done("m7/eds-quant-tm002")
-
-
-def _xray_database(b):
-    """exspy's element database as the quantification above reads it: every element's Z and atomic weight and every X-ray
-    line's energy and weight, in the database's own order, exact (Sources/TEMSEM/EDS/XrayLineDatabase.swift is generated
-    from the same dict by make_xray_database.py and must equal these arrays)."""
-    from exspy._misc.elements import elements as db
-
-    symbols, names, energies, weights, z, aw = [], [], [], [], [], []
-    for el in db:
-        symbols.append(el)
-        z.append(int(db[el]["General_properties"]["Z"]))
-        aw.append(float(db[el]["General_properties"]["atomic_weight"]))
-        for ln, d in db[el]["Atomic_properties"].get("Xray_lines", {}).items():
-            names.append(f"{el}_{ln}")
-            energies.append(float(d["energy (keV)"]))
-            weights.append(float(d["weight"]))
-    b.value("db_elements", symbols)
-    b.value("db_xray_lines", names)
-    b.array("db_z", np.asarray(z, dtype=np.int64), **EXACT)
-    b.array("db_atomic_weight", np.asarray(aw, dtype=np.float64), **EXACT)
-    b.array("db_line_energy_keV", np.asarray(energies, dtype=np.float64), **EXACT)
-    b.array("db_line_weight", np.asarray(weights, dtype=np.float64), **EXACT)
-
-
-def _lines_at(kv):
-    t = _tm002(beam_energy=kv)
-    t.add_lines()
-    return t.metadata.Sample.xray_lines
 
 
 # ------------------------------------------------------------------------------- master patterns and projection (m6)
@@ -1737,101 +1473,6 @@ def case_m6_read_master_pattern_ni(ctx):
     b.value("point_groups", {str(n): _point_group(n) for n in range(1, 231)})
     b.write()
     ctx.done(case)
-
-
-def _sha(a: np.ndarray) -> str:
-    from refbundle import sha256_of_array
-
-    return sha256_of_array(a)
-
-
-def _bruker(name):
-    def read(p):
-        from rsciio.bruker import file_reader
-
-        return file_reader(p)
-    return read
-
-
-def _edax(p):
-    from rsciio.edax import file_reader
-
-    return file_reader(p)
-
-
-def _jeol(p):
-    from rsciio.jeol import file_reader
-
-    return file_reader(p, **JEOL_APP_KWARGS)
-
-
-BRUKER_FIXTURES = {
-    "m7/read-bcf-16x16-12bit": "16x16_12bit_packed_8bit.bcf",
-    "m7/read-bcf-30x30-zlib": "30x30_instructively_packed_16bit_compressed.bcf",
-    "m7/read-bcf-p45-bse-se": "P45_the_default_job.bcf",
-    "m7/read-bcf-tem": "test_TEM.bcf",
-    "m7/read-bcf-over16bit": "over16bit.bcf",
-    "m7/read-bcf-not-sfs": "Nope.bcf",
-    "m7/read-bcf-v2-edx-ebsd": "bcf-edx-ebsd.bcf",
-    "m7/read-spx-m6-jetstream": "bruker_m6_jetstream_file_example.spx",
-    "m7/read-spx-nano": "bruker_nano.spx",
-    "m7/read-spx-extracted": "extracted_from_bcf.spx",
-}
-BRUKER_DATA = {"m7/read-bcf-hitachi": "Hitachi_TM3030Plus.bcf", "m7/read-bcf-v2-50x50-zlib": "bcf_v2_50x50px.bcf"}
-EDAX_FIXTURES = {
-    "m7/read-spd-map-crop8": "spd_map_crop8.spd",
-    "m7/read-spd-xrf-crop8": "spc0_61-ipr333_xrf_crop8.spd",
-    "m7/read-lsd-line-scan-crop": "line_scan_crop.lsd",
-    "m7/read-spc-single": "single_spect.spc",
-}
-EDAX_COMPANIONS = {
-    "spd_map_crop8.spd": ["spd_map_crop8.spc", "Live Map 2_Img.ipr"],
-    "spc0_61-ipr333_xrf_crop8.spd": ["spc0_61-ipr333_xrf_crop8.spc", "Garnet1_Img.ipr"],
-    "line_scan_crop.lsd": ["line_scan_crop.spc", "line_scan_crop.csv"],
-}
-JEOL_FIXTURES = {
-    "m7/read-pts-4frames": "View000_0000006_4frames.pts",
-    "m7/read-pts-incomplete-frame": "View000_0000006_2.5frames.pts",
-    "m7/read-pts-interrupted-first-sweep": "InvalidFrame/Dummy-Data_0000007.pts",
-    "m7/read-pts-interrupted-second-sweep": "InvalidFrame/Dummy-Data_0000015.pts",
-    "m7/read-pts-stopped-after-sweep": "InvalidFrame/Dummy-Data_0000023.pts",
-    "m7/read-jeol-img": "InvalidFrame/Dummy-Data_0000000.img",
-    "m7/read-jeol-eds-met03": "met03.EDS",
-    "m7/read-asw-seq-eds": "seq/1.ASW",
-    "m7/read-asw-shift-jis-missing-views": "181019-BN.ASW",
-}
-JEOL_DATA = {"m7/read-asw-rawdata": "rawdata.ASW", "m7/read-pts-full": "Sample/00_View000/View000_0000006.pts"}
-
-
-def case_m7_read_bruker(ctx):
-    for case, name in BRUKER_FIXTURES.items():
-        p = RSCIIO / "bruker" / name
-        _eds_bundle(ctx, case, p, f"fixtures/rsciio/bruker/{name}", "rsciio.bruker.file_reader", _bruker(name))
-    for case, name in BRUKER_DATA.items():
-        p = ctx.data / "rsciio" / "bruker" / name
-        if ctx.have(p, case):
-            _eds_bundle(ctx, case, p, f"sem-data/rsciio/bruker/{name}", "rsciio.bruker.file_reader", _bruker(name))
-
-
-def case_m7_read_edax(ctx):
-    for case, name in EDAX_FIXTURES.items():
-        p = RSCIIO / "edax" / name
-        extra = [(RSCIIO / "edax" / c, f"fixtures/rsciio/edax/{c}") for c in EDAX_COMPANIONS.get(name, [])]
-        _eds_bundle(ctx, case, p, f"fixtures/rsciio/edax/{name}", "rsciio.edax.file_reader", _edax, extra)
-
-
-def case_m7_read_jeol(ctx):
-    for case, name in JEOL_FIXTURES.items():
-        p = RSCIIO / "jeol" / name
-        extra = []
-        if name == "seq/1.ASW":
-            extra = [(q, "fixtures/rsciio/jeol/seq/Sample/00_View002/" + q.name)
-                     for q in sorted((RSCIIO / "jeol" / "seq" / "Sample" / "00_View002").iterdir())]
-        _eds_bundle(ctx, case, p, f"fixtures/rsciio/jeol/{name}", "rsciio.jeol.file_reader", _jeol, extra)
-    for case, name in JEOL_DATA.items():
-        p = ctx.data / "rsciio" / "jeol" / name
-        if ctx.have(p, case):
-            _eds_bundle(ctx, case, p, f"sem-data/rsciio/jeol/{name}", "rsciio.jeol.file_reader", _jeol)
 
 
 def _point_group(number: int) -> dict:

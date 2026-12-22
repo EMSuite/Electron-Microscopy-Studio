@@ -79,6 +79,15 @@ package nonisolated enum StoredPixels: Sendable, Equatable {
         }
     }
 
+    /// These pixels with `other`'s after them: at the shared bit depth, or as Float32 when the two differ.
+    package func appending(_ other: StoredPixels) -> StoredPixels {
+        switch (self, other) {
+        case (.uint8(let a), .uint8(let b)): .uint8(a + b)
+        case (.uint16(let a), .uint16(let b)): .uint16(a + b)
+        default: .float32(floats() + other.floats())
+        }
+    }
+
     /// Pixels `range`, at the same bit depth.
     package func slice(_ range: Range<Int>) -> StoredPixels {
         switch self {

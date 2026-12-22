@@ -120,7 +120,7 @@ package nonisolated struct SEMImageMetadata: Sendable, Equatable {
     /// The notes this reader attaches, worded once.
     package static let unvalidatedNote = "no published reader maps this field; read as stored in the vendor's tag"
     package static let tescanNote = "RosettaSciIO has no Tescan reader; read as NexusLIMS's tescan_tif reads the header"
-    package static let zeissDatabarNote = "SmartSEM draws its data zone into the scan and records no height for it; the image is not cropped"
+    package static let zeissDatabarNote = "SmartSEM draws its data zone into the scan and records no height for it"
 
     // MARK: Reading
 

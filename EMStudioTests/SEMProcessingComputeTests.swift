@@ -1,9 +1,9 @@
 //
 //  SEMProcessingComputeTests.swift
-//  The #624 processing speed-ups keep their numbers and their contracts: the FFT filter's plans are built once per shape and
-//  shared, the cached transfer function is the one the stage builds (and a changed stage or shape builds a new one), and NLPAR's
-//  noise estimate, now run in parallel rows, is the same on every run and still stops on a flag. The values against the Python
-//  references stay with SEMNLPARParityTests and SEMPatternFilterParityTests.
+//  The #624 processing speed-ups keep their numbers and their contracts: the cached transfer function is the one the
+//  stage builds (and a changed stage or shape builds a new one), and NLPAR's noise estimate, now run in parallel rows, is the same on
+//  every run and still stops on a flag. The values against the Python references stay with SEMNLPARParityTests and
+//  SEMPatternFilterParityTests; the FFT filter's shared plans are ImagoKit's (#855).
 //
 
 import Foundation
@@ -13,25 +13,7 @@ import XCTest
 
 nonisolated final class SEMProcessingComputeTests: XCTestCase {
 
-    // MARK: - FFT filter plans
-
-    /// One plan per shape, shared by every caller; a filtered pattern is the same through the shared plan, run after run.
-    func testFilterPlansAreBuiltOncePerShapeAndShared() throws {
-        let a = try XCTUnwrap(PatternFilters.plan(nx: 60, ny: 60))
-        let b = try XCTUnwrap(PatternFilters.plan(nx: 60, ny: 60))
-        XCTAssertTrue(a === b, "the same shape builds its plan once")
-        let c = try XCTUnwrap(PatternFilters.plan(nx: 64, ny: 59))
-        XCTAssertFalse(a === c, "another shape gets its own plan")
-
-        let pattern: [Double] = (0 ..< 3600).map { k in Double((k * 37) % 251) }
-        let h = try PatternWindow.lowpass(rows: 60, columns: 60, cutoff: 22, cutoffWidth: 10)
-        let first = try PatternFilters.frequencyFiltered(pattern, rows: 60, columns: 60, transferFunction: h, shift: true)
-        let again = try PatternFilters.frequencyFiltered(pattern, rows: 60, columns: 60, transferFunction: h, shift: true)
-        XCTAssertEqual(first, again)
-        let kernel = try PatternWindow.gaussian(rows: 3, columns: 3, std: 1)
-        XCTAssertEqual(try PatternFilters.spatialFiltered(pattern, rows: 60, columns: 60, kernel: kernel),
-                       try PatternFilters.spatialFiltered(pattern, rows: 60, columns: 60, kernel: kernel))
-    }
+    // MARK: - FFT filter
 
     /// The cached transfer function is the stage's own, and a changed cutoff, pass or shape gets its own function, never the
     /// one cached before. Red if the cache keyed on the shape alone.

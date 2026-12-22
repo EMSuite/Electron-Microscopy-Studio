@@ -255,7 +255,7 @@ package nonisolated enum SEMReferenceVersions {
         SEMSessionField("FormatoKit", "0.25.0"),
         SEMSessionField("ImagoKit", "0.13.1"),
         SEMSessionField("DiffractoKit", "0.28.0"),
-        SEMSessionField("SpectroKit", "0.17.3"),
+        SEMSessionField("SpectroKit", "0.18.0"),
         SEMSessionField("SimulatoKit", "0.8.1"),
         SEMSessionField("EMSuiteUI", "0.23.0"),
     ]

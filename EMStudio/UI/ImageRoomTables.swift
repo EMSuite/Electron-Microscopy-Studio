@@ -84,6 +84,10 @@ struct ImageObjectsSummary: View {
             Text(ParticleFormat.sizes(report.summary, scale: scale)).foregroundStyle(.secondary)
             Text(ParticleFormat.density(report.summary, scale: scale)).foregroundStyle(.secondary)
                 .accessibilityIdentifier("particles.density")
+            if let databar = ParticleFormat.databar(report) {
+                Text(databar).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("particles.databar")
+            }
             if !scale.isCalibrated {
                 Text("The image is not calibrated (or its pixels are not square): sizes are in pixels.").foregroundStyle(.secondary)
             }

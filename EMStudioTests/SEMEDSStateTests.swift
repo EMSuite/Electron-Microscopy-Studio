@@ -6,6 +6,7 @@
 //
 
 import XCTest
+import SpectroEDX
 import TEMCore
 import TEMSession
 @testable import EMStudio
@@ -68,8 +69,8 @@ nonisolated final class SEMEDSStateTests: XCTestCase {
     /// `UnitDisplay.number` writes them; a row the file does not state is left out. Red before: no `conditionRows`; the view wrote the
     /// rows with FormatStyle in the system's locale, "1.234,5 s" in German.
     func testTheConditionRowsAreNeverGrouped() throws {
-        let c = SEMEDSLines.Conditions(beamEnergyKeV: 20, energyResolutionMnKaEV: 128.5, elevationAngleDeg: 35, tiltAlphaDeg: 0,
-                                       liveTimeS: 1234.5)
+        let c = EDSWindowPath.Conditions(beamEnergyKeV: 20, energyResolutionMnKaEV: 128.5, elevationAngleDeg: 35, tiltAlphaDeg: 0,
+                                         liveTimeS: 1234.5)
         let de = SEMEDSFormat.conditionRows(c, microscope: "Zeiss", locale: Self.de)
         XCTAssertEqual(de.map(\.label), ["Microscope", "Beam", SEMEDSFormat.takeOff, "Elevation", "Stage tilt", "Resolution", "Live time"])
         let values = Dictionary(uniqueKeysWithValues: de.map { ($0.label, $0.value) })
@@ -84,7 +85,7 @@ nonisolated final class SEMEDSStateTests: XCTestCase {
         XCTAssertEqual(posix.first?.value, "SEM")
         XCTAssertEqual(posix.last?.value, "1234.5 s")
 
-        let bare = SEMEDSFormat.conditionRows(SEMEDSLines.Conditions(beamEnergyKeV: nil), microscope: nil, locale: Self.us)
+        let bare = SEMEDSFormat.conditionRows(EDSWindowPath.Conditions(beamEnergyKeV: nil), microscope: nil, locale: Self.us)
         XCTAssertEqual(bare.map(\.label), ["Microscope", SEMEDSFormat.takeOff, "Elevation", "Stage tilt", "Resolution"],
                        "no beam and no live time in the file: no rows for them")
     }

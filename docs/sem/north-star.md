@@ -94,13 +94,15 @@ patterns (static then dynamic subtract) so a stage is checked alone:
 
 The fixture's nine patterns carry the same arrays in `m2/intensity-kikuchipy-h5ebsd`.
 
-The filters of the guide (plan figure F4 is the first row), each bundle also on the committed 3 x 3 cut
-(`m2/fft-filter-kikuchipy-h5ebsd`, `m2/clahe-kikuchipy-h5ebsd`, `m2/average-neighbours-kikuchipy-h5ebsd`):
+The filters of the guide (plan figure F4 is the first row). The FFT filter and CLAHE are ImagoKit's since #855, and the two nickel
+bundles of theirs named here are in ImagoKit (`Tests/ImagoFiltersTests/Fixtures/kikuchipy/`), as is CLAHE's on the committed 3 x 3 cut.
+Here stay the cut's `m2/fft-filter-kikuchipy-h5ebsd`, whose window arrays (lowpass, highpass, their product, 5 x 5 Gaussian, modified
+Hann, circular; rtol 1e-12) hold `PatternWindow`, and `m2/average-neighbours-kikuchipy-h5ebsd`:
 
 | Part | Reference | Bundle | Arrays and tolerance |
 | --- | --- | --- | --- |
-| Pattern (0, 0) through the Gaussian lowpass (cutoff 22, width 10) x highpass (cutoff 3, width 2) transfer function, `shift=True` | `EBSD.fft_filter(function_domain="frequency")` | `m2/fft-filter-nickel-ebsd-large` | `frequency_shift` uint8 [1, 1, 60, 60], atol 1; `frequency_shift_values` rtol 1e-5, atol 1e-3; the windows rtol 1e-12; the same with `shift=False`, a 5 x 5 Gaussian (std 1) and a 3 x 4 asymmetric kernel in the spatial domain |
-| Pattern (0, 0) after CLAHE: kikuchipy's default (kernel 15 x 15, clip 0, 128 bins), (10, 12) / 0.01 / 64, (7, 7) / 0.05 / 256 | `EBSD.adaptive_histogram_equalization` | `m2/clahe-nickel-ebsd-large` | uint8 [1, 1, 60, 60], exact |
+| Pattern (0, 0) through the Gaussian lowpass (cutoff 22, width 10) x highpass (cutoff 3, width 2) transfer function, `shift=True` | `EBSD.fft_filter(function_domain="frequency")` | ImagoKit: `fft-filter-nickel-ebsd-large` | `frequency_shift` uint8 [1, 1, 60, 60], atol 1; `frequency_shift_values` rtol 1e-5, atol 1e-3; the windows rtol 1e-12; the same with `shift=False`, a 5 x 5 Gaussian (std 1) and a 3 x 4 asymmetric kernel in the spatial domain |
+| Pattern (0, 0) after CLAHE: kikuchipy's default (kernel 15 x 15, clip 0, 128 bins), (10, 12) / 0.01 / 64, (7, 7) / 0.05 / 256 | `EBSD.adaptive_histogram_equalization` | ImagoKit: `clahe-nickel-ebsd-large` | uint8 [1, 1, 60, 60], exact |
 | The scan's 3 x 3 corner averaged with its neighbours: circular 3 x 3 (default), Gaussian 3 x 3 (std 1), rectangular 1 x 3 | `EBSD.average_neighbour_patterns` | `m2/average-neighbours-nickel-ebsd-large` | uint8 [3, 3, 60, 60], atol 1; values rtol 1e-5, atol 1e-4; window sums exact |
 
 Plan figure F3, the image quality and average neighbour dot product maps of the corrected scan (kikuchipy *Feature maps*):
@@ -278,7 +280,7 @@ counts in total, every count exact.
 
 ### Figure 7 (milestone 7): line intensities with background windows
 
-Bundle `m7/eds-lines-tm002`, `exspy.signals.EDSSEMSpectrum.get_lines_intensity`, integration windows 2.0 x FWHM,
+Bundle `m7/eds-lines-tm002`, in SpectroKit with the port (#854), `exspy.signals.EDSSEMSpectrum.get_lines_intensity`, integration windows 2.0 x FWHM,
 background windows `estimate_background_windows(line_width=[5.0, 2.0])`:
 
 | Line | Energy keV | Integration window keV | Raw counts | Background-subtracted |
@@ -294,7 +296,7 @@ the `db_` arrays of `m7/eds-quant-tm002` (every element's atomic weight, every l
 
 ### Figure 7b (milestone 7, F17): quantification
 
-Bundle `m7/eds-quant-tm002`: exspy's Cliff-Lorimer (`quantification_cliff_lorimer`, as `quantification(method="CL")`
+Bundle `m7/eds-quant-tm002`, in SpectroKit too: exspy's Cliff-Lorimer (`quantification_cliff_lorimer`, as `quantification(method="CL")`
 calls it, no absorption correction, times 100) on the background-subtracted intensities above, then
 `exspy.material.weight_to_atomic`. exspy publishes no SEM k-factors and TM002 has no certified layer composition, so the
 k-factors are stated (D-SEM-59): unit factors and a planted set (Al Kα 1.0, C Kα 2.5, Cu Lα 1.5, Mn Lα 1.25, Zr Lα 2.0).
@@ -313,18 +315,9 @@ exspy picks at 5, 20 and 30 kV. Tolerance rtol 1e-7 throughout.
 
 ### Milestone 7 readers: SEM-EDS maps from Bruker, EDAX and JEOL
 
-Every RosettaSciIO 0.15.0 test file of `rsciio.bruker`, `rsciio.edax` and `rsciio.jeol` reads as rsciio reads it
-(`hs.load(..., signal_type="EDS_SEM")` defaults; JEOL with `SI_dtype=uint32, read_em_image=True`, the app's reading).
-Per signal: kind, shape, dtype, axes and the mapped metadata exact; a spectrum's counts exact; a spectrum image's
-nonzero flat indices and counts by sha256, its summed spectrum exact, its per-pixel totals by sha256; an image's
-pixels by sha256 and their sum. A file rsciio refuses is refused here in a sentence.
-
-| Format | Bundles | What it covers |
-| --- | --- | --- |
-| Bruker `.bcf` (SFS container, hypermap) | `m7/read-bcf-16x16-12bit`, `m7/read-bcf-30x30-zlib`, `m7/read-bcf-p45-bse-se`, `m7/read-bcf-tem`, `m7/read-bcf-over16bit`, `m7/read-bcf-v2-edx-ebsd`, `m7/read-bcf-not-sfs`, `m7/read-bcf-hitachi`, `m7/read-bcf-v2-50x50-zlib` | 12-bit, 16-bit and instructed packing, zlib blocks, version 1 and 2, BSE and SE images, a TEM file, counts over 16 bits, a file that is not SFS (refused); P45: 75 x 100 x 2048, 165 941 counts, 20 kV, XFlash 6\|10 |
-| Bruker `.spx` | `m7/read-spx-m6-jetstream`, `m7/read-spx-nano`, `m7/read-spx-extracted` | one spectrum, its energy axis, elements, times, angles |
-| EDAX `.spd` + `.spc` + `.ipr`, `.lsd`, `.spc` | `m7/read-spd-map-crop8`, `m7/read-spd-xrf-crop8`, `m7/read-lsd-line-scan-crop`, `m7/read-spc-single` | 8 x 8 crops of rsciio's maps (planted by `make_fixtures.py`), a line scan with its `.csv` distances, a single spectrum; 22 kV, 5 eV per channel |
-| JEOL `.pts`, `.eds`, `.img`, `.asw` | `m7/read-pts-4frames`, `m7/read-pts-incomplete-frame`, `m7/read-pts-interrupted-first-sweep`, `m7/read-pts-interrupted-second-sweep`, `m7/read-pts-stopped-after-sweep`, `m7/read-pts-full`, `m7/read-jeol-img`, `m7/read-jeol-eds-met03`, `m7/read-asw-seq-eds`, `m7/read-asw-shift-jis-missing-views`, `m7/read-asw-rawdata` | 512 x 512 x 4096 event streams cut to 4 and 2.5 frames, the dropped incomplete frame, the S(T)EM image of a stream, a single spectrum, projects naming their views (one with missing views, refused) |
+Bruker `.bcf` and `.spx`, EDAX `.spd`, `.lsd` and `.spc`, and JEOL `.pts`, `.eds`, `.img` and `.asw` are read by FormatoKit's
+`FormatoEDS` since #853, exact to RosettaSciIO 0.15.0 on that package's own test files; the `m7/read-*` bundles are in FormatoKit with
+its tests. This app's tests open one file of each kind in its room (`SEMEDSMapReaderTests`).
 
 ### Figure 8 (milestone 8): export
 
