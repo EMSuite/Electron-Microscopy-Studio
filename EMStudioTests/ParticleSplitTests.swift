@@ -111,6 +111,24 @@ nonisolated final class ParticleSplitTests: XCTestCase {
         XCTAssertEqual(try ParticleCompute.analyse(pixels: pixels, width: side, height: side, settings: settings).objects.count, 19)
     }
 
+    /// Small packed particles, counted with the distance lowered for them: gaps of up to 3 px between discs of radius 4 stay open. Mutation:
+    /// pinholes closed at every distance leave 10 of the 19 (scikit-image 0.26.0 on the same mask).
+    func testSmallPackedParticlesKeepTheirGapsAtASmallDistance() throws {
+        let side = 160, radius = 4.0
+        var centres: [(x: Double, y: Double)] = []
+        for q in -2...2 { for p in -2...2 where abs(p + q) <= 2 {
+            centres.append((80 + 2 * radius * (Double(p) + Double(q) / 2), 80 + 2 * radius * Double(q) * 0.75.squareRoot()))
+        } }
+        let pixels = (0..<side * side).map { i -> Float in
+            let y = Double(i / side), x = Double(i % side)
+            return centres.contains { ($0.x - x) * ($0.x - x) + ($0.y - y) * ($0.y - y) <= radius * radius } ? 100 : 0
+        }
+        var settings = ParticleSettings()
+        settings.minimumArea = 4
+        settings.minimumCentreDistance = 5
+        XCTAssertEqual(try ParticleCompute.analyse(pixels: pixels, width: side, height: side, settings: settings).objects.count, 19)
+    }
+
     /// The whole path of a file whose databar no record names: the strip is cut, eight discs are counted and nothing in the strip is.
     /// Left in, its strokes are objects.
     func testNothingInTheDatabarIsCounted() throws {

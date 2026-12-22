@@ -122,8 +122,7 @@ package nonisolated enum DiffractionCompute {
 
     /// The unscattered beam's centre, found (`PatternCentre.find` at its defaults: the brightest region's centroid, taken only where it
     /// is the pattern's symmetry centre too); nil where the kit refuses: no beam, or one behind a stop. The centre found must itself be lit
-    /// (`isLit`). A pattern longer than
-    /// `beamSearchSide` is searched on its mean over whole blocks; the centroid keeps the centre to a fraction of a block.
+    /// (`isLit`). A pattern longer than `beamSearchSide` is searched on its mean over whole blocks; the centroid keeps the centre to a fraction of a block.
     package static func beamCentre(in image: CalibratedImage) -> DiffractionCentre? {
         let pattern = pattern(of: image)
         let block = (max(image.width, image.height) + beamSearchSide - 1) / beamSearchSide
@@ -141,8 +140,8 @@ package nonisolated enum DiffractionCompute {
     }
 
     /// Whether the pattern is lit at the centre found: a tenth of the way or more from its median to its brightest 3 x 3 mean. A stop's shadow
-    /// lies at the median or below; the middle of a CBED disc dark with fringes lies above. With a beam stop and its arm over a ring pattern the brightest region is the cut ring, and its centroid, 2 to
-    /// 4 px from the centre, lies in the stop's shadow (#1375).
+    /// lies at the median or below; the middle of a CBED disc dark with fringes lies above. With a beam stop and its arm over a ring
+    /// pattern the brightest region is the cut ring, and its centroid, 2 to 4 px from the centre, lies in the stop's shadow (#1375).
     /// A round stop without an arm is refused too, though the kit's centre is right there: nothing in the pattern tells the two apart.
     /// INTERIM, delete at the DiffractoKit release whose `PatternCentre.find` refuses a dark centre.
     private static func isLit(_ fit: PatternCentreFit, in pattern: DiffractoGeometry.DiffractionPattern) -> Bool {

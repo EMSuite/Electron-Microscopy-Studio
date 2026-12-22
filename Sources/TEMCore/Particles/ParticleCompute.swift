@@ -231,9 +231,11 @@ package nonisolated enum ParticleCompute {
     private static let pinhole = 3
 
     /// `mask` with its holes of up to `pinhole` pixels closed, none larger than what is dropped as too small an object. The background's
-    /// connectivity is the other one, as a hole must be cut off from it.
+    /// connectivity is the other one, as a hole must be cut off from it. With centres allowed closer than the default the person is after
+    /// small particles, whose gaps when packed are no larger than a pinhole (0.16 r² px between three discs of radius r): nothing is closed.
     private static func closingPinholes(_ mask: [Bool], width: Int, height: Int, settings: ParticleSettings) throws -> [Bool] {
-        try BinaryMorphology.removeSmallObjects(mask.map { !$0 }, width: width, height: height, maxSize: min(settings.minimumArea - 1, pinhole),
+        guard settings.minimumCentreDistance >= ParticleSettings().minimumCentreDistance else { return mask }
+        return try BinaryMorphology.removeSmallObjects(mask.map { !$0 }, width: width, height: height, maxSize: min(settings.minimumArea - 1, pinhole),
                                                 connectivity: settings.connectivity == .eight ? .four : .eight).map { !$0 }
     }
 

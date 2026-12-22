@@ -195,6 +195,8 @@ package final class DiffractionAnalysis {
     @ObservationIgnored private var boundSize: (Int, Int)?
     /// The beam was looked for once on this pattern (`findCentreOnOpen`).
     @ObservationIgnored private var centreSearched = false
+    /// The newest search's number: an older one, for an image of another size, ends without a word.
+    @ObservationIgnored private var centreSearch = 0
     /// The search is running: the centre is still the image's middle and may move.
     package private(set) var isFindingCentre = false
 
@@ -208,6 +210,8 @@ package final class DiffractionAnalysis {
         boundSize = (image.width, image.height)
         centre = .imageCentre(width: image.width, height: image.height)
         centreSearched = false
+        centreSearch += 1
+        isFindingCentre = false
         dropFitInFlight()
         let dq = fileDeltaQ(image) ?? 0.0125
         setKMax(min(4, max(0.5, (Double(min(image.width, image.height)) / 2 * dq * 10).rounded() / 10)))
@@ -253,10 +257,10 @@ package final class DiffractionAnalysis {
         guard !centreSearched, canTakeFoundCentre else { return nil }
         centreSearched = true
         isFindingCentre = true
-        let start = centre
+        let start = centre, search = centreSearch
         return Task { [weak self] in
             let found = await offMainActor { DiffractionCompute.beamCentre(in: image) }
-            guard let self else { return }
+            guard let self, search == centreSearch else { return }
             isFindingCentre = false
             guard let found, centre == start, canTakeFoundCentre else { return }
             centre = found
