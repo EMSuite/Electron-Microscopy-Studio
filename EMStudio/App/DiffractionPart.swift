@@ -1,6 +1,6 @@
 //
 //  DiffractionPart.swift
-//  Role: the Diffraction workspace's parts (#1044, Paul's design review of 25 Nov 2026): Calibrate, Index, Simulate,
+//  Role: the Diffraction workspace's parts (#1044, Paul's design review of 25 Nov 2026): Calibrate, Index, Crystal, Simulate,
 //        Tilt Plan, Powder, Thickness, as 4DSTEM Studio lists the parts of the workspace in front, each with a status mark, and the
 //        inspector shows that part's few sections. HIG Layout: "Use progressive disclosure… An interface with too much content and
 //        too many choices makes it harder to find information quickly" — the room stacked up to fifteen sections in one inspector.
@@ -12,7 +12,7 @@
 //        `WorkspaceNavigation.diffractionPart`, its sidebar row `SidebarRoute.diffractionPart`. What each part lists, when it can be
 //        entered and which one a document opens on are this file's, pure, so a test reads them as data.
 //
-//        The sidebar lists the document's steps (`DiffractionStep`, #1345), not all six parts: Tilt Plan and Powder are chosen inside
+//        The sidebar lists the document's steps (`DiffractionStep`, #1345), not all the parts: Tilt Plan and Powder are chosen inside
 //        Index and Simulate, and what a step needs rarely sits behind More Settings (`moreSections`).
 //
 
@@ -20,7 +20,7 @@ import Foundation
 import TEMSession
 
 nonisolated enum DiffractionPart: String, CaseIterable, Identifiable, Sendable {
-    case calibrate, index, simulate, tiltPlan, powder, thickness
+    case calibrate, index, crystal, simulate, tiltPlan, powder, thickness
 
     var id: String { rawValue }
 
@@ -28,6 +28,7 @@ nonisolated enum DiffractionPart: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .calibrate: "Calibrate"
         case .index: "Index"
+        case .crystal: "Crystal"
         case .simulate: "Simulate"
         case .tiltPlan: "Tilt Plan"
         case .powder: "Powder"
@@ -39,7 +40,8 @@ nonisolated enum DiffractionPart: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .calibrate: "The centre, the scale from a standard's ring, and the rings and spots measured"
         case .index: "The phases, Index's orientation and the simulated spots over the pattern"
-        case .simulate: "The simulation's microscope, specimen and orientation, and its spots over the pattern"
+        case .crystal: "The simulation's phase, orientation and specimen"
+        case .simulate: "The simulation's microscope and its spots over the pattern"
         case .tiltPlan: "The holder's tilts to the zone axes near the orientation"
         case .powder: "The powder pattern of the phases"
         case .thickness: "The specimen's thickness from the two-beam intensity across a disc"
@@ -50,6 +52,7 @@ nonisolated enum DiffractionPart: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .calibrate: "scope"
         case .index: "number"
+        case .crystal: "cube.transparent"
         case .simulate: "wand.and.rays"
         case .tiltPlan: "rotate.3d"
         case .powder: "chart.bar.xaxis"
@@ -76,16 +79,16 @@ nonisolated enum DiffractionPart: String, CaseIterable, Identifiable, Sendable {
         let list: [DiffractionSections.Section] = switch (part, kind) {
         case (.calibrate, .measured): [.centre, .calibration, .display, .rings]
         case (.index, .measured): [.phases, .index, .simulation, .crystalView, .precipitate, .display]
-        case (.simulate, .simulation):
-            [.simulatedCalibration, .microscope, .phases, .orientation, .simulation, .specimen, .crystalView, .precipitate, .rings,
-             .display]
+        // What every simulation of the document is made from, apart from how its spots are drawn (#1311).
+        case (.crystal, .simulation): [.phases, .orientation, .specimen, .crystalView, .precipitate]
+        case (.simulate, .simulation): [.simulatedCalibration, .microscope, .simulation, .rings, .display]
         case (.simulate, .cbed):
             [.simulatedCalibration, .phases, .index, .simulation, .crystalView, .precipitate, .rings, .display]
         case (.tiltPlan, _): [.holder]
         case (.powder, _): [.phases, .powder]
         // Phases above Thickness (#1083): the phase shown sets the rings the discs are looked for on, so it is picked where it is needed.
         case (.thickness, _): [.phases, .thickness, .display]
-        case (.calibrate, _), (.index, _), (.simulate, _): []
+        case (.calibrate, _), (.index, _), (.crystal, _), (.simulate, _): []
         }
         return list.filter(has.contains)
     }
@@ -94,6 +97,7 @@ nonisolated enum DiffractionPart: String, CaseIterable, Identifiable, Sendable {
     static func moreSections(_ part: DiffractionPart, kind: DiffractionSections.Kind) -> [DiffractionSections.Section] {
         let more: Set<DiffractionSections.Section> = switch part {
         case .index: [.crystalView, .precipitate, .display]
+        case .crystal: [.crystalView, .precipitate]
         case .simulate: [.simulatedCalibration, .crystalView, .precipitate, .rings, .display]
         case .thickness: [.display]
         case .calibrate, .tiltPlan, .powder: []
@@ -116,13 +120,13 @@ nonisolated enum DiffractionPart: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// The pane beside the pattern: the crystal in Index and Simulate (View > Show Crystal shows and hides it there), none elsewhere.
-    static func showsCrystalPane(_ part: DiffractionPart) -> Bool { part == .index || part == .simulate }
+    static func showsCrystalPane(_ part: DiffractionPart) -> Bool { part == .index || part == .crystal || part == .simulate }
 
     /// What the pane beside the pattern shows in `part` (#921): the crystal in Index and Simulate, the zone-axis map in Tilt Plan, the
     /// powder pattern in Powder; none in Calibrate and Thickness, where the pattern has the room.
     static func sidePane(_ part: DiffractionPart) -> DiffractionViewState.SidePane? {
         switch part {
-        case .index, .simulate: .crystal
+        case .index, .crystal, .simulate: .crystal
         case .tiltPlan: .zoneAxisMap
         case .powder: .powder
         case .calibrate, .thickness: nil
@@ -135,7 +139,7 @@ nonisolated enum DiffractionPart: String, CaseIterable, Identifiable, Sendable {
     static func tables(_ part: DiffractionPart) -> [DiffractionTable] {
         switch part {
         case .calibrate: [.readout]
-        case .index, .simulate: [.readout, .spots]
+        case .index, .crystal, .simulate: [.readout, .spots]
         case .powder: [.peaks]
         case .tiltPlan, .thickness: []
         }
@@ -147,7 +151,7 @@ nonisolated enum DiffractionPart: String, CaseIterable, Identifiable, Sendable {
     static func openingTable(_ part: DiffractionPart, hasSpots: Bool) -> DiffractionTable? {
         switch part {
         case .calibrate: .readout
-        case .index, .simulate: hasSpots ? .spots : .readout
+        case .index, .crystal, .simulate: hasSpots ? .spots : .readout
         case .powder: .peaks
         case .tiltPlan, .thickness: nil
         }
@@ -176,6 +180,7 @@ nonisolated enum DiffractionPart: String, CaseIterable, Identifiable, Sendable {
     static func unavailableReason(_ part: DiffractionPart, facts: Facts) -> String? {
         switch part {
         case .calibrate, .index: facts.kind == .measured ? nil : measuredOnlySentence
+        case .crystal: facts.kind == .simulation ? nil : simulationOnlySentence
         case .simulate: facts.kind == .measured ? simulationOnlySentence : nil
         case .tiltPlan: facts.isIndexed || facts.kind != .measured ? nil : noOrientationSentence
         case .powder, .thickness: facts.hasPhase ? nil : noPhaseSentence
@@ -183,12 +188,12 @@ nonisolated enum DiffractionPart: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// The part a document opens on: a measured pattern on Calibrate until it has a scale, then on Index; a Simulation document on
-    /// Simulate; the CBED pattern derived from one on Thickness.
+    /// Crystal, its first step; the CBED pattern derived from one on Simulate, whose verb computes it (#1311).
     static func opening(_ facts: Facts) -> DiffractionPart {
         switch facts.kind {
         case .measured: facts.hasScale ? .index : .calibrate
-        case .simulation: .simulate
-        case .cbed: .thickness
+        case .simulation: .crystal
+        case .cbed: .simulate
         }
     }
 

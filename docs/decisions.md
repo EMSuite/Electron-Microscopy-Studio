@@ -869,3 +869,18 @@ opens on its first step, not on the last file's.
 not have. Departure from control-placement §1 (the centre holds data only): the line is one row and says what the data needs.
 
 **What would reverse it.** A drive on real data where the line only repeats what the person already knows.
+
+## 2026-12-22 — A simulation is one document with steps: Crystal, Diffraction, HRTEM, CBED, STEM (#1311)
+
+**What.** Every window that shows a part of a simulation lists the five steps in a Simulation section of the sidebar, above the shown
+workspace's other steps. Crystal (phase, orientation, specimen) and Diffraction are the Simulation document; HRTEM, CBED and STEM stay
+pictures in tabs of their own, which a row brings forward or opens on their Simulate step. Show HRTEM Image, Show CBED Pattern and Show
+STEM Image are gone from the inspector; the door's `run_simulation`, `run_cbed` and `run_stem` stay. A row starts no long run: the
+toolbar's Simulate does, and a static lattice's HRTEM image stays live. A new simulation opens on Crystal, a CBED pattern on Simulate
+(Thickness before). Amends the entry of 2026-12-21 on Diffraction's steps.
+
+**Why.** In the review of 13 Dec 2026 the pictures of one simulation were scattered over tabs and rooms, reached by three buttons in two
+sections, and nothing said they belonged together. The pictures keep their own tabs, so two can stand side by side and each keeps its
+marks and exports.
+
+**What would reverse it.** A drive in which switching tabs from the sidebar is confusing: the pictures then become panes of one window.

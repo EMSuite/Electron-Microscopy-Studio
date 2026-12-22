@@ -151,7 +151,6 @@ nonisolated enum AgentDoorCoverage {
         "diffraction.simulation.cbed.method": .tool("read_cbed"),
         "diffraction.simulation.cbed.plan": .tool("read_cbed"),
         "diffraction.simulation.cbed.semiangle": .tool("set_cbed"),
-        "diffraction.simulation.cbed.show": .tool("run_cbed"),
         "diffraction.simulation.cbed.thickness": .tool("set_cbed"),
         "diffraction.simulation.cbed.thicknessValue": .tool("read_cbed"),
         "diffraction.simulation.cbed.tilt": .tool("read_cbed"),
@@ -589,12 +588,10 @@ nonisolated enum AgentDoorCoverage {
         "simulation.record.copyParagraph": .tool("get_methods_record"),
         "simulation.specimen.beamAxis": .tool("set_atom_model"),
         "simulation.specimen.box": .tool("read_simulation"),
-        "simulation.specimen.hrtem": .tool("run_simulation"),
         "simulation.specimen.modelThickness": .tool("read_atom_model"),
         "simulation.specimen.openModel": .tool("set_atom_model"),
         "simulation.specimen.source": .tool("set_atom_model"),
         "simulation.specimen.thickness": .tool("set_simulation"),
-        "simulation.specimen.stem": .tool("run_stem"),
         "simulation.specimen.useAnyway": .tool("set_simulation"),
         "simulation.stem.bandRefusal": .tool("read_stem"),
         "simulation.stem.collect": .tool("set_stem"),
@@ -639,9 +636,10 @@ nonisolated enum AgentDoorCoverage {
         "workspace.\\(room.id)": .tool("select_room"),
         "diffraction.part.\\(part.rawValue)": .tool("set_diffraction_part"),
         "imaging.step.\\(step.rawValue)": .tool("set_imaging_step"),
+        "simulation.step.\\(step.rawValue)": .tool("set_simulation_step"),
     ]
 
-    /// The Diffraction workspace's six parts (#1044), the sidebar's steps and the views beside the pattern (#1345): each reached by
+    /// The Diffraction workspace's seven parts (#1044), the sidebar's steps and the views beside the pattern (#1345): each reached by
     /// set_diffraction_part, which goes through the rows' own `selectDiffractionPart`; get_window says the part shown.
     static let diffractionParts: [String: Reach] = Dictionary(uniqueKeysWithValues: DiffractionPart.allCases.map {
         ($0.identifier, Reach.tool("set_diffraction_part"))

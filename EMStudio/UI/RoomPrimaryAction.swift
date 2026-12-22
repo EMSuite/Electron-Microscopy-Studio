@@ -150,7 +150,7 @@ enum RoomPrimaryAction {
                   DiffractionSections.notAPattern(item.url) == nil else { return nil }
             // The verb is the main action of the part shown (#1044's parts), never another part's greyed: Calibrate on Ring in
             // Calibrate, Index in Index, a CBED pattern's Simulate in Simulate, Measure Thickness in Thickness. A Simulation document's
-            // Simulate is live (#1047; its Show buttons open three outputs), Tilt Plan's plan follows the orientation and Powder's
+            // Crystal and Diffraction are live (#1047, #1311), Tilt Plan's plan follows the orientation and Powder's
             // pattern the phases: no single run, so no verb, and the Cancel of a run still going.
             switch (appState.diffractionPart, DiffractionSections.kind(of: item.url)) {
             case (.calibrate, .measured):
