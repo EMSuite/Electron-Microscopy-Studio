@@ -61,26 +61,30 @@ nonisolated final class EBSDH5ContentTests: XCTestCase {
             XCTAssertEqual(FileRouting.inventory(path: Self.fixture(name).path), FileInventory(orientationMap: true), name)
         }
         let refused = [
-            "ebsd-oxford-eds.h5oina": "ebsd-oxford-eds.h5oina holds EDS data from AZtec but no EBSD data. Electron Microscopy Studio does not read EDS from an "
-                + ".h5oina file yet; a spectrum AZtec exports as .msa opens in the EDS room.",
+            "ebsd-oxford-eds.h5oina": "ebsd-oxford-eds.h5oina holds EDS data from AZtec but no EBSD data. Electron Microscopy Studio opens its spectra in "
+                + "the EDS room; a file that holds element maps alone has none.",
+            "h5oina-eds-maps.h5oina": "h5oina-eds-maps.h5oina holds EDS data from AZtec but no EBSD data. Electron Microscopy Studio opens its spectra in "
+                + "the EDS room; a file that holds element maps alone has none.",
         ]
         for (name, sentence) in refused {
             // FormatoKit's typed refusal; the app adds where the spectrum opens instead (`EBSDReadError.inAppWords`).
             guard case .refused(let refusal)? = EBSDH5Reader.content(url: Self.fixture(name)) else { return XCTFail(name) }
             XCTAssertEqual(refusal.reason, .edsOnly, name)
             XCTAssertEqual(refusal.inAppWords.text, sentence, name)
-            XCTAssertEqual(FileRouting.inventory(path: Self.fixture(name).path), FileInventory(refusal: sentence), name)
+            // With spectra the EDS room takes the file (#521); with element maps alone no room does.
+            XCTAssertEqual(FileRouting.inventory(path: Self.fixture(name).path),
+                           name.contains("maps") ? FileInventory(refusal: sentence) : FileInventory(edsSpectrumImage: true), name)
             Self.assertPlain(sentence, names: name)
         }
         XCTAssertNil(EBSDH5Reader.content(url: Self.fixture("velox-haadf-last.emd")), "not an EBSD file: the Velox route decides")
     }
 
-    /// The app's Open: the EDS-only file is refused in its sentence and nothing opens; orix's map lands in the Maps room.
+    /// The app's Open: an EDS file whose spectra have no energy calibration is refused in a sentence and nothing opens; orix's map lands in the Maps room.
     @MainActor func testOpeningRefusesTheEDSOnlyFileAndLandsOrixsMapInTheMapsRoom() async throws {
         let eds = AppState(launch: LaunchOptions(arguments: []))
         await eds.open(urls: [Self.fixture("ebsd-oxford-eds.h5oina")])?.value
         let message = try XCTUnwrap(eds.errorMessage)
-        XCTAssertTrue(message.hasPrefix("ebsd-oxford-eds.h5oina holds EDS data from AZtec but no EBSD data."), message)
+        XCTAssertTrue(message.contains("ebsd-oxford-eds.h5oina holds EDS spectra but does not give their energy calibration"), message)
         XCTAssertNil(eds.ebsd.dataset)
         XCTAssertNil(eds.maps.document)
 

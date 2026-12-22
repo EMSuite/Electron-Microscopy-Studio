@@ -142,7 +142,7 @@ extension EBSDReadError {
         case .unsupportedType:
             say("stores its data in a type that is not read.", as: "stores its data in a type \(app) does not read.")
         case .edsOnly:
-            words += " \(app) does not read EDS from an .h5oina file yet; a spectrum AZtec exports as .msa opens in the EDS room."
+            words += " \(app) opens its spectra in the EDS room; a file that holds element maps alone has none."
         case .holdsPatterns:
             say(" holds EBSD patterns; its map comes with them.", as: " holds EBSD patterns: it opens in the Patterns room, which shows its map.")
         case .holdsMapOnly:
