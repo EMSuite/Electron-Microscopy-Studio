@@ -47,6 +47,9 @@ package final class ParticleAnalysis {
 
     package init() {}
 
+    /// The largest "Smallest distance between centres" the section's stepper and the door take, in pixels.
+    package nonisolated static let largestCentreDistance = 1000
+
     /// The report is for these settings (an edit since makes it stale; it stays on screen, dimmed, until Show Objects runs again).
     package var isCurrent: Bool { report?.settings == settings }
 
@@ -56,6 +59,7 @@ package final class ParticleAnalysis {
         s.thresholdFraction = min(max(s.thresholdFraction, 0), 1)
         s.sigma = max(s.sigma, 0)
         s.minimumArea = max(s.minimumArea, 1)
+        s.minimumCentreDistance = min(max(s.minimumCentreDistance, 1), Self.largestCentreDistance)
         guard s != settings else { return }
         settings = s
     }
@@ -97,9 +101,10 @@ package final class ParticleAnalysis {
         maskPreview = ParticleMask(width: width, height: height, mask: mask, version: version)
     }
 
-    /// Show Objects: smooth, threshold, label, measure; the report lands if no newer run was asked.
+    /// Show Objects: smooth, threshold, label, split, measure; the report lands if no newer run was asked. `databarRows` are the
+    /// rows of the databar left out of `image` (`OpenItem.databarRowsLeftOut`), which the report names.
     @discardableResult
-    package func analyse(image: CalibratedImage) -> Task<Void, Never> {
+    package func analyse(image: CalibratedImage, databarRows: Int = 0) -> Task<Void, Never> {
         task?.cancel()
         runGeneration += 1
         let gen = runGeneration
@@ -112,7 +117,8 @@ package final class ParticleAnalysis {
         let t = Task.detached(priority: .userInitiated) { [weak self] in
             do {
                 let interval = Signposts.begin("particles.analyse"); defer { Signposts.end(interval) }
-                let report = try ParticleCompute.analyse(pixels: image.pixels, width: w, height: h, settings: settings, pixelSize: pixelSize)
+                let report = try ParticleCompute.analyse(pixels: image.pixels, width: w, height: h, settings: settings, pixelSize: pixelSize,
+                                                         databarRows: databarRows)
                 if Task.isCancelled { return }
                 await self?.land(report, failure: nil, generation: gen)
             } catch {

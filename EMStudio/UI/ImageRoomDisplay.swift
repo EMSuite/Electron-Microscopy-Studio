@@ -25,8 +25,10 @@ struct ImageRoomDisplaySection: View {
     var logID = "diffraction.log"
     /// The pattern's log display, a switch row where the scale bar's would be; nil in a room that draws a scale bar.
     var log: Binding<Bool>?
-    /// The SEM record of the file shown; a file with a databar gets the `Databar · Hide · Show` row (ImageRoomSEM.swift, design §4).
-    var sem: SEMImageMetadata? = nil
+    /// The rows of the databar left out of the image shown, and its edge: with any, the note that says whether the strip is drawn
+    /// (`SEMDatabarNote`); 0 without one.
+    var databarRows = 0
+    var databarEdge = ImageDatabar.Edge.bottom
     /// Whether the file shown is a render (`ImagePresentation.startsWithScaleBar(notes:)` false): a note under Show Scale Bar says
     /// why its bar starts hidden.
     var isRender = false
@@ -35,7 +37,8 @@ struct ImageRoomDisplaySection: View {
 
     var body: some View {
         InspectorSection(title, startsExpanded: startsExpanded) {
-            ImageRoomDisplayRows(presentation: presentation, colormapID: colormapID, logID: logID, log: log, sem: sem, isRender: isRender)
+            ImageRoomDisplayRows(presentation: presentation, colormapID: colormapID, logID: logID, log: log,
+                                 databarRows: databarRows, databarEdge: databarEdge, isRender: isRender)
         }
     }
 }
@@ -48,7 +51,8 @@ struct ImageRoomDisplayRows: View {
     var colormapID = "image.colormap"
     var logID = "diffraction.log"
     var log: Binding<Bool>?
-    var sem: SEMImageMetadata? = nil
+    var databarRows = 0
+    var databarEdge = ImageDatabar.Edge.bottom
     /// A render: the note under Show Scale Bar (`ImagePresentation.renderScaleBarNote`).
     var isRender = false
 
@@ -97,7 +101,7 @@ struct ImageRoomDisplayRows: View {
                 // A render may carry its own bar in its pixels, where macTEM draws its own: why the bar started hidden.
                 if isRender { InspectorNote(ImagePresentation.renderScaleBarNote) }
             }
-            if let sem, sem.databarRows != nil { SEMDatabarNote(sem: sem) }
+            if databarRows > 0 { SEMDatabarNote(rows: databarRows, edge: databarEdge) }
         }
     }
 

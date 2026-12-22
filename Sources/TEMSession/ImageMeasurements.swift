@@ -371,6 +371,23 @@ package final class ImageMeasurements {
         for mark in marks where mark.kind == .profile { profiles[mark.id] = Self.profile(of: mark, on: image) }
     }
 
+    /// The picture the marks are drawn on was given its databar back, or left without it (#1315): the marks move `rows` down with
+    /// their pixels (a databar at the top moves the picture; one at the bottom moves nothing, 0), and `identity` is now the image
+    /// they are drawn on, so nothing says that the image differs and a save describes the picture shown. Marks drawn on other pixels
+    /// than `old`'s (a file changed on disk) stay marked as such.
+    package func pictureChanged(from old: SessionSourceIdentity?, to identity: SessionSourceIdentity?, shiftedBy rows: Int, on image: CalibratedImage) {
+        if rows != 0 {
+            for i in marks.indices {
+                let before = marks[i]
+                for k in before.points.indices {
+                    marks[i].points[k] = Self.clamped(ImagePoint(x: before.points[k].x, y: before.points[k].y + Double(rows)), to: image)
+                }
+                if !changed(marks[i], on: image) { marks[i] = before }
+            }
+        }
+        if let identity, drawnOn == nil || drawnOn == old { drawnOn = identity }
+    }
+
     /// The identity of the image a read has just opened (computed off the main actor by the caller). While nothing is
     /// drawn it is the image the marks will be drawn on; a later one with other pixels, while there are marks, notes that
     /// they differ. Its object is the one a mark recorded from now on names (`openedObject`).
