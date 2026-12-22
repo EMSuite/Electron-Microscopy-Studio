@@ -121,6 +121,19 @@ nonisolated final class ImagingStepTests: XCTestCase {
         XCTAssertEqual(state.imagingStep, .particles)
     }
 
+    /// Draw Region ends with its step, where its Cancel is (#1375). Red before: the next drag in Measure drew the region, not a mark.
+    @MainActor func testDrawRegionEndsWithItsStep() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.openDemo(.lattice)?.value
+        try await waitUntil("the image to open", seconds: 30) { state.openItems.selected != nil }
+        state.navigation.workspaceArea = .image
+        state.selectImagingStep(.particles)
+        let particles = try XCTUnwrap(state.openItems.selected).particles
+        particles.setDrawingRegion(true)
+        state.selectImagingStep(.measure)
+        XCTAssertFalse(particles.isDrawingRegion)
+    }
+
     // MARK: The door
 
     /// Mutation: the step tool not registered, or a verb without a tool.

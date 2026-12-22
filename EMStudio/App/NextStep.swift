@@ -41,6 +41,14 @@ nonisolated struct NextStep: Equatable, Sendable {
         return NextStep(kind: .todo, text: help.isEmpty ? "Next: \(verb)" : "Next: \(verb). \(help)")
     }
 
+    /// Whether Index's own verdict says to look again before going on.
+    static func isDoubtful(_ verdict: PatternIndexing.Verdict) -> Bool {
+        switch verdict {
+        case .found, .tied: false
+        default: true
+        }
+    }
+
     /// The line of a step that has its result.
     static func done(_ result: String, next: Destination? = nil) -> NextStep { NextStep(kind: .done, text: result, next: next) }
 }
@@ -49,7 +57,26 @@ extension AppState {
     /// The line above the picture for the room shown; nil when there is none.
     var nextStep: NextStep? {
         guard let action = RoomPrimaryAction.current(self), let verb = action.title, !action.isRunning else { return nil }
-        return finishedStep ?? NextStep.line(verb: verb, isEnabled: action.isEnabled, help: action.help)
+        return failedStep ?? finishedStep ?? NextStep.line(verb: verb, isEnabled: action.isEnabled, help: action.help)
+    }
+
+    /// The last run of the room shown failed: its own words, until the next run. The verb stays in the toolbar.
+    private var failedStep: NextStep? {
+        let failure: String? = switch navigation.workspaceArea {
+        case .image: imageRoomStep == .particles ? openItems.selected?.particles.failure : nil
+        // Stopped by the person is no failure: the verb is what comes next.
+        case .edx: edx.fitFailure == "Stopped." ? nil : edx.fitFailure
+        case .diffraction: diffractionPart == .thickness ? thicknessFailure : nil
+        default: nil
+        }
+        return failure.map { NextStep(kind: .blocked, text: $0) }
+    }
+
+    /// Why the thickness could not be measured on the inputs now.
+    private var thicknessFailure: String? {
+        guard let item = openItems.selected, case .failure(let why)? = item.thickness.outcome,
+              item.thickness.isCurrent(try? item.thicknessInputs.get()) else { return nil }
+        return why.sentence
     }
 
     /// The line of the room shown when its result is there and belongs to the settings now; nil otherwise.
@@ -58,22 +85,32 @@ extension AppState {
         case .diffraction:
             let step = diffractionStep
             guard let standing = diffractionStanding(step), standing.isDone else { return nil }
+            // An answer Index itself doubts is no reason to go on.
+            if step == .index, let verdict = openItems.selected?.diffraction.indexOutcome?.verdict, NextStep.isDoubtful(verdict) {
+                return NextStep(kind: .blocked, text: "\(step.part.title): \(standing.line)")
+            }
             return .done("\(step.part.title): \(standing.line)", next: nextDiffractionStep(after: step).map { .diffraction($0.part) })
         case .patterns:
             guard ebsd.processed != nil, ebsd.firstStaleStage == nil else { return nil }
             return .done("The patterns are processed.", next: .room(.indexing))
         case .indexing:
             guard let result = indexing.result, result.method == indexing.method, result.isComplete, !indexing.isStale else { return nil }
+            // Refine is on and has not run: the verb refines next.
+            if indexing.method == .dictionary, indexing.refinesAfterIndexing, indexing.shownRun?.refinement == nil { return nil }
             return .done("\(result.indexedCount) of \(result.pointCount) patterns indexed.",
                          next: indexing.openInMapsRefusal == nil ? .indexingInMaps : nil)
         case .maps:
             guard maps.analysis != nil, !maps.analysisIsStale else { return nil }
             return .done("The grains are found: their table and maps are for these settings.")
         case .edx:
-            return edx.fit == nil ? nil : .done("The composition is computed and follows every change.")
+            guard edx.fit != nil else { return nil }
+            return .done(edx.intensitiesOnly == nil ? "The composition is computed and follows every change."
+                : "The line intensities are computed and follow every change. An SEM spectrum gives no composition here.")
         case .eels:
             // Run has nothing left to do; a fit that waits for something is said, the other stages being current.
             guard !eels.canRun else { return nil }
+            // Nothing the person can do about a file without a core loss.
+            if eels.hasLowLoss, eels.workingCoreLoss == nil { return .done("The low loss is processed. This file holds no core loss to fit.") }
             return eels.fitBlocker.map { NextStep(kind: .blocked, text: $0) } ?? .done("Every stage is current.")
         case .image, .fft:
             // The steps are jobs of their own, not a sequence, so none is offered as the next.

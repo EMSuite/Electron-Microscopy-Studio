@@ -359,7 +359,7 @@ private struct ImageCommands: Commands {
     /// File > Close and Close Window (`CloseCommand`): the shown document or the image window.
     private func runClose(_ command: CloseCommand) {
         switch command {
-        case .document(let target): appState?.closeDocument(target)
+        case .document(let target): appState?.requestCloseDocument(target)
         case .imageWindow: closeImageWindow?.close()
         case .unavailable: break
         }

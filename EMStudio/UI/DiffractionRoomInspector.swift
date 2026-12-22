@@ -55,8 +55,6 @@ struct DiffractionRoomSettings: View {
         }
         .onAppear {
             analysis.bind(image)
-            // A computed pattern's centre is known; only a measured one is looked for (#1350).
-            if kind == .measured, DiffractionSections.notAPattern(item.url) == nil { analysis.findCentreOnOpen(image) }
         }
     }
 

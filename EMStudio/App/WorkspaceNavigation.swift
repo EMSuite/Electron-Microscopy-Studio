@@ -260,11 +260,20 @@ extension AppState {
         case .image: requestCloseSelected()
         case .ebsdDataset: ebsd.close()
         case .orientationMap:
-            if maps.document?.source.followsPatterns == true, ebsd.hasDataset { ebsd.close() } else { maps.closeShown() }
+            if closesTheScan(target) { ebsd.close() } else { maps.closeShown() }
         case .eds:
             edx.close()
             Task { await semEDS.load(path: nil) }
         case .eels: eels.close()
+        }
+    }
+
+    /// Whether closing `target` closes the EBSD scan, every run of the Indexing room with it.
+    func closesTheScan(_ target: DocumentTarget) -> Bool {
+        switch target {
+        case .ebsdDataset: ebsd.hasDataset
+        case .orientationMap: maps.document?.source.followsPatterns == true && ebsd.hasDataset
+        case .image, .eds, .eels: false
         }
     }
 

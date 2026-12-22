@@ -318,11 +318,13 @@ struct ParticleRegionRows: View {
 /// pane's pan and zoom get every press otherwise). The region is the owner's setting; this view maps and writes.
 struct ParticleRegionOverlay: View {
     let analysis: ParticleAnalysis
+    /// Whether the step shown is the region's: in another one the drag is that step's tool's.
+    let takesDrag: Bool
     let geometry: MarkGeometry
 
     var body: some View {
         let region = ParticleRegion.clamped(analysis.settings.region, width: geometry.imageWidth, height: geometry.imageHeight)
-        let drawing = analysis.isDrawingRegion
+        let drawing = takesDrag && analysis.isDrawingRegion
         ZStack {
             Canvas { context, _ in
                 guard let region else { return }

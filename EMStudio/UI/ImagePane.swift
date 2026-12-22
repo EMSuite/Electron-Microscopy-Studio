@@ -352,7 +352,7 @@ struct ImagePane: View {
             }
             .overlay {
                 // The Particles region to analyse (#110): its outline, and above the marks the drag that draws it while Draw Region is on.
-                ParticleRegionOverlay(analysis: item.particles,
+                ParticleRegionOverlay(analysis: item.particles, takesDrag: appState.imageRoomStep == .particles,
                                       geometry: MarkGeometry(transform: MetalDisplayTransform(paneSize: box, imageBox: box,
                                                                                               zoom: zp.drawZoom, offset: zp.effectiveOffset),
                                                              imageWidth: canvas.width, imageHeight: canvas.height))

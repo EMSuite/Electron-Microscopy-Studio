@@ -222,10 +222,19 @@ nonisolated final class ExportMethodsSEMTests: XCTestCase {
             MethodsRecord.Quantity(name: "absorption correction", value: .flag(true)),
             MethodsRecord.Quantity(name: "beam energy", value: .number(200), units: "keV"),
         ])
-        // SpectroKit 0.18.1's default: exSpy's polynomial, over the fit's range, not the whole axis.
+        // SpectroKit 0.18.1's default: exSpy's polynomial, over the fit's range, not the whole axis. The order and the range are said as
+        // fitted, once: a typed order read "a sixth-order polynomial" beside "polynomial order 4" (#1375).
         let polynomial = json.replacingOccurrences(of: "empiricalWithAlEdge", with: "wholeRangePolynomial6")
-        XCTAssertEqual(ExportMethods.edsRecord(app: Self.app, exportKind: "x", source: source, methodJSON: polynomial).steps[0].settings[2],
-                       MethodsRecord.Quantity(name: "background", value: .text("a sixth-order polynomial, as exSpy fits it")))
+        let settings = ExportMethods.edsRecord(app: Self.app, exportKind: "x", source: source, methodJSON: polynomial).steps[0].settings
+        XCTAssertEqual(settings[2], MethodsRecord.Quantity(name: "background", value: .text("a polynomial")))
+        XCTAssertTrue(settings.contains(MethodsRecord.Quantity(name: "polynomial order", value: .number(6))))
+        XCTAssertTrue(settings.contains { $0.name == "fit range" })
+        XCTAssertFalse(settings.contains { $0.name == "fit up to" }, "a 15 kV spectrum is not fitted to 20 keV")
+        let typed = polynomial.replacingOccurrences(of: #""sigmaK":0.05"#, with: #""sigmaK":0.05,"polynomialOrder":4,"fitToKeV":12"#)
+        let said = ExportMethods.edsRecord(app: Self.app, exportKind: "x", source: source, methodJSON: typed).steps[0].settings
+        XCTAssertEqual(said.filter { $0.name == "polynomial order" }, [MethodsRecord.Quantity(name: "polynomial order", value: .number(4))])
+        XCTAssertFalse(said.contains { $0.name == "fit range" })
+        XCTAssertEqual(said.filter { $0.name == "fit up to" }, [MethodsRecord.Quantity(name: "fit up to", value: .number(12), units: "keV")])
         XCTAssertTrue(ExportMethods.edsRecord(app: Self.app, exportKind: "x", source: source, methodJSON: nil).steps.isEmpty)
     }
 }

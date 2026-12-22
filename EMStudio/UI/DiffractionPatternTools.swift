@@ -71,7 +71,7 @@ extension DiffractionViewState.Tool {
         switch self {
         case .ring: "Drag from the inner to the outer edge of a ring."
         case .spot: "Click a spot to measure it."
-        case .tilt: "Drag to tilt the simulated spots; \u{2325} drag turns them about the beam."
+        case .tilt: "Drag to tilt the simulated spots; \u{2325} drag turns them about the beam. \u{2325} arrow keys tilt 0.1°, with \u{21E7} 1°."
         }
     }
 }

@@ -24,6 +24,14 @@ nonisolated final class NextStepTests: XCTestCase {
         XCTAssertEqual(NextStep.Destination.room(.indexing).title, "Indexing")
     }
 
+    /// An answer Index doubts does not send the person on (#1375). Red before: "poor" had the tick's symbol and a button to Thickness.
+    func testADoubtfulIndexIsNotAGoAhead() {
+        XCTAssertFalse(NextStep.isDoubtful(.found))
+        XCTAssertFalse(NextStep.isDoubtful(.tied(count: 2)))
+        XCTAssertTrue(NextStep.isDoubtful(.poor))
+        XCTAssertTrue(NextStep.isDoubtful(.oneRow))
+    }
+
     /// Indexing with no phase: the line says why, as the button's help does; nothing open: no line. Mutation: a line of its own words.
     @MainActor func testABlockedVerbSaysWhyOnScreen() throws {
         let state = AppState(launch: LaunchOptions(arguments: []))
