@@ -164,6 +164,35 @@ nonisolated final class CloseGuardTests: XCTestCase {
         XCTAssertFalse(state.busyRooms.contains("Indexing"), "stopped: the room is no longer named")
     }
 
+    /// Close File asks before it drops an indexing run (#1375). Red before: the scan and its run were gone at ⌘W in Maps, Patterns and
+    /// Indexing.
+    @MainActor func testClosingAScanWithAnIndexingRunAsksFirst() async throws {
+        let url = try XCTUnwrap(DemoDocuments.Shipped.nickelEBSD.url, "DemoData/ is not in the bundle")
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.open(urls: [url])?.value
+        try await waitUntil("the scan", seconds: 20) { state.ebsd.hasDataset }
+        for _ in 0..<12_000 where state.ebsd.isBusy || state.maps.isBusy { try await Task.sleep(for: .milliseconds(5)) }
+        let run = state.indexing.index()
+        state.requestCloseDocument(.ebsdDataset)
+        let request = try XCTUnwrap(state.scanCloseRequest, "a run is going")
+        XCTAssertEqual(request.question, ScanCloseRequest.running)
+        XCTAssertTrue(state.ebsd.hasDataset, "nothing closes before the answer")
+        state.scanCloseRequest = nil
+        await run.value
+        XCTAssertGreaterThan(state.indexing.result?.reachedCount ?? 0, 0)
+        state.requestCloseDocument(.ebsdDataset)
+        let held = try XCTUnwrap(state.scanCloseRequest)
+        XCTAssertEqual(held.question, ScanCloseRequest.held)
+        state.closeScan(held)
+        XCTAssertNil(state.scanCloseRequest)
+        XCTAssertFalse(state.ebsd.hasDataset)
+
+        await state.ebsd.bind(try DemoDocuments.ebsd()).value
+        state.requestCloseDocument(.ebsdDataset)
+        XCTAssertNil(state.scanCloseRequest, "nothing indexed: nothing to ask")
+        XCTAssertFalse(state.ebsd.hasDataset)
+    }
+
     /// A STEM scan in flight is the Imaging room's running work: quitting asks, and the app holds its activity while it runs (#1211).
     /// Red before: `busyRooms` was empty during a scan, so a quit or a close ended minutes of work without a question.
     @MainActor func testARunningSTEMScanIsNamedAtQuit() async throws {

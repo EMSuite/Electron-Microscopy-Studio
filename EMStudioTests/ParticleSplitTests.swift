@@ -76,6 +76,41 @@ nonisolated final class ParticleSplitTests: XCTestCase {
         XCTAssertEqual(whole.summary.counted, DatabarPicture.connectedObjects)
     }
 
+    /// One noisy disc is one object (#1375): the noise leaves pinholes in it, and each moved the maxima the split takes as centres.
+    /// Red before: 6 pinholes gave several objects. The disc's area is its own pixels', the pinholes left out.
+    func testPinholesInADiscAreNotCentres() throws {
+        let side = 100, radius = 30
+        var pixels = (0..<side * side).map { i -> Float in
+            let y = i / side - 50, x = i % side - 50
+            return x * x + y * y <= radius * radius ? 100 : 0
+        }
+        let area = pixels.count { $0 > 0 }
+        let holes = [(38, 40), (60, 42), (45, 62), (52, 50), (66, 60), (34, 55)]
+        for (row, column) in holes { pixels[row * side + column] = 0 }
+        let report = try ParticleCompute.analyse(pixels: pixels, width: side, height: side, settings: ParticleSettings())
+        XCTAssertEqual(report.objects.count, 1)
+        XCTAssertEqual(report.objects.first?.moments.area, area - holes.count)
+        XCTAssertEqual(report.summary.total, 1)
+    }
+
+    /// The gaps of a packed cluster are not pinholes, whatever the minimum area: nineteen touching discs stay nineteen. Mutation: holes
+    /// closed up to the minimum area join some of them.
+    func testAPackedClusterKeepsItsGapsAtALargeMinimumArea() throws {
+        let side = 160, radius = 15.0
+        var centres: [(x: Double, y: Double)] = []
+        for q in -2...2 { for p in -2...2 where abs(p + q) <= 2 {
+            centres.append((80 + 2 * radius * (Double(p) + Double(q) / 2), 80 + 2 * radius * Double(q) * 0.75.squareRoot()))
+        } }
+        let pixels = (0..<side * side).map { i -> Float in
+            let y = Double(i / side), x = Double(i % side)
+            return centres.contains { ($0.x - x) * ($0.x - x) + ($0.y - y) * ($0.y - y) <= radius * radius } ? 100 : 0
+        }
+        var settings = ParticleSettings()
+        settings.minimumArea = 50
+        XCTAssertEqual(centres.count, 19)
+        XCTAssertEqual(try ParticleCompute.analyse(pixels: pixels, width: side, height: side, settings: settings).objects.count, 19)
+    }
+
     /// The whole path of a file whose databar no record names: the strip is cut, eight discs are counted and nothing in the strip is.
     /// Left in, its strokes are objects.
     func testNothingInTheDatabarIsCounted() throws {

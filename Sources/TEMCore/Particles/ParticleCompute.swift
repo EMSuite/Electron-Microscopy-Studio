@@ -226,6 +226,17 @@ package nonisolated enum ParticleCompute {
         return Segmentation.LabelImage(width: w, height: h, labels: labels, count: peaks.count)
     }
 
+    /// The largest hole taken for noise, in pixels. Fixed, not the minimum area: raised past the gaps of a packed cluster, that closed them
+    /// and the cluster was one object.
+    private static let pinhole = 3
+
+    /// `mask` with its holes of up to `pinhole` pixels closed, none larger than what is dropped as too small an object. The background's
+    /// connectivity is the other one, as a hole must be cut off from it.
+    private static func closingPinholes(_ mask: [Bool], width: Int, height: Int, settings: ParticleSettings) throws -> [Bool] {
+        try BinaryMorphology.removeSmallObjects(mask.map { !$0 }, width: width, height: height, maxSize: min(settings.minimumArea - 1, pinhole),
+                                                connectivity: settings.connectivity == .eight ? .four : .eight).map { !$0 }
+    }
+
     /// `labels` with only the objects `keeps` holds true for (index: the label less one), numbered again from 1 in the same order.
     private static func keeping(_ labels: Segmentation.LabelImage, _ keeps: [Bool]) -> Segmentation.LabelImage {
         guard keeps.contains(false) else { return labels }
@@ -282,7 +293,12 @@ package nonisolated enum ParticleCompute {
         try Task.checkCancellation()
         var labels = components
         if settings.splitsTouching {
-            labels = try split(components, mask: kept, minimumCentreDistance: settings.minimumCentreDistance, connectivity: settings.connectivity)
+            // The centres are looked for with the pinholes noise leaves in an object closed: each moved the distance's maxima, and one noisy
+            // disc came back as many (#1375). The objects keep their own pixels.
+            let whole = try closingPinholes(kept, width: w, height: h, settings: settings)
+            let parted = try split(Segmentation.label(whole, width: w, height: h, connectivity: settings.connectivity), mask: whole,
+                                   minimumCentreDistance: settings.minimumCentreDistance, connectivity: settings.connectivity)
+            labels = Segmentation.LabelImage(width: w, height: h, labels: zip(parted.labels, kept).map { $1 ? $0 : 0 }, count: parted.count)
         }
         // A part below the minimum area is removed as any small object is.
         let parts = labels.count
@@ -370,9 +386,10 @@ package nonisolated enum ParticleFormat {
 
     /// Why no size is given: nothing found, or every object cut by the edge, whose size is not the object's.
     private static func noSizes(_ s: ParticleSummary) -> String {
-        if s.total == 0 { return "No objects above the threshold." }
-        return s.edge > 0 ? "No object is counted: the edge cuts \(s.edge == 1 ? "the one found" : "all \(s.edge)"), so no size is given."
-            : "No object is counted."
+        // Edge objects left out are not in the total: they are why nothing is counted all the same.
+        let cut = s.edge + s.edgeLeftOut
+        if cut > 0 { return "No object is counted: the edge cuts \(cut == 1 ? "the one found" : "all \(cut)"), so no size is given." }
+        return s.total == 0 ? "No objects above the threshold." : "No object is counted: all are below the minimum area."
     }
 
     /// The note for an image that is a render (a TIFF of the screen, #110): its burnt-in labels and scale bar are pixels and are found as

@@ -139,9 +139,13 @@ extension AppState {
                                                  isStale: analysis.indexIsStale || analysis.indexCentreMoved || analysis.indexSpotsChanged,
                                                  hasScale: deltaQ != nil)
         case .simulate:
-            // Live: nothing to finish, so no tick; what is simulated.
+            // A diffraction pattern is live: nothing to finish, so no tick; what is simulated. A CBED pattern is computed by its verb.
             guard let phase = analysis.simulatedPhase else { return DiffractionStep.Standing(isDone: false, line: "No phase yet") }
-            return DiffractionStep.Standing(isDone: false, line: "\(phase.name) \(PatternIndexing.zoneText(analysis.simulation.zoneAxis))")
+            var isDone = false
+            if let simulation = simulationDocument(ofCBED: item), !simulation.cbed.isComputing, case .success(let run) = cbedRun(of: simulation) {
+                isDone = simulation.cbed.isCurrent(run.key)
+            }
+            return DiffractionStep.Standing(isDone: isDone, line: "\(phase.name) \(PatternIndexing.zoneText(analysis.simulation.zoneAxis))")
         case .thickness:
             let model = item.thickness
             // The inputs are read only with an answer to hold them against.

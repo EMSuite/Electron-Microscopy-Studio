@@ -188,6 +188,7 @@ extension MacTEMAgentDoor {
         let camera: Any = AgentJSON.orNull(pitch.flatMap { p in CameraPitches.all.first { $0.pitchMM == p }?.name })
         var out: [String: Any] = [
             "file_name": item.url.lastPathComponent, "width": image.width, "height": image.height, "centre": centre, "scale": scale,
+            "finding_centre": analysis.isFindingCentre,
             "file_delta_q_per_px": AgentJSON.number(analysis.fileDeltaQ(image)),
             "typed_delta_q_per_px": AgentJSON.number(analysis.typedDeltaQ),
             "beam_kv": AgentJSON.number(analysis.volts(for: image).map { $0 / 1000 }),

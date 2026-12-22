@@ -151,7 +151,8 @@ extension AppState {
     /// The step the Image room shows: the one chosen for this file, else its first.
     var imageRoomStep: ImagingStep {
         let steps = imagingSteps
-        if let choice = navigation.imagingChoice, choice.item == openItems.selected?.id, choice.step != .fft, steps.contains(choice.step) {
+        if let choice = navigation.imagingChoice, choice.step != .fft, let selected = openItems.selected,
+           openItems.images(ofFileOf: selected).contains(where: { $0.id == choice.item }), steps.contains(choice.step) {
             return choice.step
         }
         return steps[0]
@@ -169,6 +170,8 @@ extension AppState {
     /// Shows `step`, and its room with it; a step that cannot be shown is not.
     func selectImagingStep(_ step: ImagingStep) {
         guard imagingStepUnavailableReason(step) == nil else { return }
+        // Draw Region's Cancel is in Particles alone, so it ends with the step (`ImagePane` takes the drag in Particles only, #1375).
+        if step != .particles { openItems.selected?.particles.setDrawingRegion(false) }
         if step != .fft { navigation.imagingChoice = ImagingChoice(item: openItems.selected?.id, step: step) }
         if navigation.workspaceArea != step.room { selectWorkspace(step.room) }
     }
@@ -194,6 +197,10 @@ extension AppState {
             }
             guard let model = simulationDocument(ofHRTEM: item)?.multislice else { return nil }
             if model.isSimulating { return ImagingStep.Standing(isDone: false, line: "Simulating…") }
+            let analysis = simulationDocument(ofHRTEM: item)?.diffraction
+            if let analysis, model.thermalRunIsComplete(crystal: analysis.simulatedPhase, zoneAxis: analysis.simulation.zoneAxis) {
+                return ImagingStep.Standing(isDone: true, line: "Simulated")
+            }
             // Live with a static lattice: nothing to finish, so no tick.
             return ImagingStep.Standing(isDone: false, line: model.thermal == nil ? "Follows the settings" : "Frozen phonons")
         case .measure:

@@ -195,6 +195,8 @@ package final class DiffractionAnalysis {
     @ObservationIgnored private var boundSize: (Int, Int)?
     /// The beam was looked for once on this pattern (`findCentreOnOpen`).
     @ObservationIgnored private var centreSearched = false
+    /// The search is running: the centre is still the image's middle and may move.
+    package private(set) var isFindingCentre = false
 
     package init() {}
 
@@ -250,10 +252,13 @@ package final class DiffractionAnalysis {
     package func findCentreOnOpen(_ image: CalibratedImage) -> Task<Void, Never>? {
         guard !centreSearched, canTakeFoundCentre else { return nil }
         centreSearched = true
+        isFindingCentre = true
         let start = centre
         return Task { [weak self] in
             let found = await offMainActor { DiffractionCompute.beamCentre(in: image) }
-            guard let self, let found, centre == start, canTakeFoundCentre else { return }
+            guard let self else { return }
+            isFindingCentre = false
+            guard let found, centre == start, canTakeFoundCentre else { return }
             centre = found
         }
     }

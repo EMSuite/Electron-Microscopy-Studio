@@ -94,7 +94,34 @@ nonisolated struct CloseRequest: Equatable, Sendable {
     let canSave: Bool
 }
 
+/// A close of the EBSD scan that waits for the user's answer, as it drops an indexing run.
+nonisolated struct ScanCloseRequest: Equatable, Sendable {
+    let target: DocumentTarget
+    let question: String
+
+    static let title = "Close the file and drop its indexing?"
+    static let running = "Indexing is still running on this scan. Closing the file stops it."
+    static let held = "The indexing of this scan is not saved with the file. To keep it, cancel and export it first."
+}
+
 extension AppState {
+    /// File > Close File: `closeDocument`, after a question when the scan closes with an indexing run, which only a new run brings back
+    /// (#1375).
+    func requestCloseDocument(_ target: DocumentTarget) {
+        guard scanCloseRequest == nil else { return }
+        guard closesTheScan(target), indexing.isBusy || (indexing.result?.reachedCount ?? 0) > 0 || indexing.otherRun != nil else {
+            closeDocument(target)
+            return
+        }
+        scanCloseRequest = ScanCloseRequest(target: target, question: indexing.isBusy ? ScanCloseRequest.running : ScanCloseRequest.held)
+    }
+
+    /// Close File in the question: the scan closes, if it is still what the question was about.
+    func closeScan(_ request: ScanCloseRequest) {
+        scanCloseRequest = nil
+        if closesTheScan(request.target) { closeDocument(request.target) }
+    }
+
     /// What quitting would lose (`AppDelegate`): every open file with unsaved marks and every room still working; nil when nothing.
     var quitQuestion: String? {
         CloseGuard.question(dirtyFiles: unsavedFiles(openItems.items), busyRooms: busyRooms)
