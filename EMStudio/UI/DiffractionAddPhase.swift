@@ -2,7 +2,8 @@
 //  DiffractionAddPhase.swift
 //  Role: the Diffraction room's Add Phase sheet, held by the room itself rather than by the Phases section (#788), so File > New
 //        Simulation can open its document with the sheet in front whether or not the inspector is shown; and a Simulation document's
-//        empty state (#907): until a library phase is shown, the pattern is black with one sentence and the one button Add Phase…,
+//        empty state (#907): until a library phase is shown, the pattern is black with one sentence, the phases of the person's
+//        library to choose from (#1352), and the button Add Phase…,
 //        which is where Cancel in the sheet leaves it. EMSuiteUI's sheet (search the Materials Project, or Open CIF…); `isAddingPhase`
 //        on the room's view state says whether it is up.
 //
@@ -14,6 +15,8 @@
 //  tools and their tests read them), and the Spots table lists none while the empty state is up.
 //
 
+import DiffractoCore
+import ShellLayout
 import ShellPhaseLibrary
 import ShellPhaseViews
 import SwiftUI
@@ -25,6 +28,13 @@ import TEMSession
 @MainActor
 enum SimulationEmptyState {
     static let sentence = "No phase yet. Add a phase to simulate its pattern."
+    /// With phases in the library: choosing one is the next step, adding one the other way.
+    static let chooseSentence = "Choose a phase to simulate its pattern."
+
+    /// Whether a new document opens with the Add Phase sheet in front: only for an empty library. The phases a person has are chosen in
+    /// the empty state itself; the sheet searches the Materials Project, which they did not ask for (#1352).
+    static func opensAddPhase(library: [Phase]) -> Bool { library.isEmpty }
+
     /// The Crystal and Powder Pattern panes while no phase is shown: they draw the phase, never the calibration standard the room
     /// falls back to (Au), which a Simulation document has no use for.
     static let paneSentence = "No phase shown. Show a phase in the Phases section, or add one, to see it here."
@@ -46,19 +56,22 @@ enum SimulationEmptyState {
     static func cancel(_ view: DiffractionViewState) { view.isAddingPhase = false }
 }
 
-/// The empty pattern of a Simulation document: one sentence and the one button. Drawn on the pattern's black in the dark scheme,
+/// The empty pattern of a Simulation document: one sentence, the library's phases to choose from, and Add Phase…. Drawn on the pattern's black in the dark scheme,
 /// so it reads the same in a light window.
 struct SimulationEmptyStateView: View {
-    let view: DiffractionViewState
+    let item: OpenItem
 
     var body: some View {
+        let view = item.diffractionView
+        let phases = DiffractionPhases.ordered(PhaseServices.library.phases)
         ZStack {
             Color.black
             VStack(spacing: 12) {
-                Text(SimulationEmptyState.sentence)
+                Text(phases.isEmpty ? SimulationEmptyState.sentence : SimulationEmptyState.chooseSentence)
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                if !phases.isEmpty { SimulationPhaseChoices(phases: phases, analysis: item.diffraction) }
                 Button("Add Phase…") { SimulationEmptyState.addPhase(view) }
                     .controlSize(.large)
                     .help("Find a phase on the Materials Project, or open a CIF: its pattern is simulated here")
@@ -70,6 +83,37 @@ struct SimulationEmptyStateView: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Simulation, no phase")
+    }
+}
+
+/// The library's phases in a Simulation document's empty state (#1352): a row each, its name over its lattice, at least a finger high.
+/// Choosing one shows it, as its checkbox in the Phases section does, and its pattern is simulated.
+struct SimulationPhaseChoices: View {
+    let phases: [Phase]
+    let analysis: DiffractionAnalysis
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 8) {
+                ForEach(phases) { phase in
+                    let lattice = DiffractionPhases.latticeText(phase.structure().cell, locale: .autoupdatingCurrent)
+                    Button { DiffractionPhases.set(phase, shown: true, in: analysis) } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(phase.name).lineLimit(1)
+                            Text(lattice).font(.caption).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: LayoutPolicy.touchRowHeight, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Simulate \(phase.name), \(lattice)")
+                    .accessibilityIdentifier("simulation.choosePhase.\(phase.id)")
+                }
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxWidth: LayoutPolicy.readableWidth)
+        .fixedSize(horizontal: false, vertical: phases.count <= 4)
     }
 }
 
