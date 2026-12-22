@@ -258,7 +258,8 @@ jobs:
     # labelled `github-runner` runs this job on macos-26 whatever the Mac holds. Label it and re-run when the Mac is off.
     # A same-repo pull request: the org's Mac runner while MACEM_MAC_RUNNER is set and `changes` found it free (MAC OR GITHUB
     # in the header; an empty answer counts as free); anything else: GitHub's macos-26.
-    runs-on: ${{ needs.changes.outputs.light == 'true' && 'ubuntu-latest' || github.event_name == 'pull_request' && vars.MACEM_MAC_RUNNER && !github.event.pull_request.head.repo.fork && needs.changes.outputs.mac != 'false' && !contains(github.event.pull_request.labels.*.name, 'github-runner') && fromJSON(vars.MACEM_MAC_RUNNER) || 'macos-26' }}
+    # Dependabot's pull requests stay off the Mac: they run an action nobody here has read yet (EMSuite#203).
+    runs-on: ${{ needs.changes.outputs.light == 'true' && 'ubuntu-latest' || github.event_name == 'pull_request' && vars.MACEM_MAC_RUNNER && !github.event.pull_request.head.repo.fork && github.event.pull_request.user.login != 'dependabot[bot]' && needs.changes.outputs.mac != 'false' && !contains(github.event.pull_request.labels.*.name, 'github-runner') && fromJSON(vars.MACEM_MAC_RUNNER) || 'macos-26' }}
     timeout-minutes: 90
     steps:
       - name: No build left over from an earlier job (self-hosted only)
