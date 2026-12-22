@@ -39,60 +39,55 @@ struct DiffractionHolderSection: View {
         let plan = holder.plan(analysis: analysis, image: image)
         let partners = partners(of: analysis)
         InspectorSection("Holder", startsExpanded: false) {
-            InspectorRow("α now") {
+            InspectorRow("α now", help: "The stage's α tilt when this pattern was recorded") {
                 OptionalNumericField(title: "Alpha tilt now", value: settings.alphaDeg, format: Self.degrees, unit: "°") {
                     holder.setTilts(alphaDeg: $0, betaDeg: settings.betaDeg)
                 }
-                .help("The stage's α tilt when this pattern was recorded")
                 .accessibilityIdentifier("diffraction.holder.alpha")
             }
-            InspectorRow("β now") {
+            InspectorRow("β now", help: "The stage's β tilt when this pattern was recorded") {
                 OptionalNumericField(title: "Beta tilt now", value: settings.betaDeg, format: Self.degrees, unit: "°") {
                     holder.setTilts(alphaDeg: settings.alphaDeg, betaDeg: $0)
                 }
-                .help("The stage's β tilt when this pattern was recorded")
                 .accessibilityIdentifier("diffraction.holder.beta")
             }
             InspectorNote(settings.source == .file ? "α and β from the file's stage readout." : "α and β typed.")
-            InspectorRow("α limit") {
+            InspectorRow("α limit", help: "How far the holder tilts in α either way (30° by default)") {
                 OptionalNumericField(title: "Alpha limit", value: settings.alphaLimitDeg, format: Self.degrees, unit: "°") {
                     holder.setLimits(alphaDeg: $0, betaDeg: settings.betaLimitDeg)
                 }
-                .help("How far the holder tilts in α either way (30° by default)")
                 .accessibilityIdentifier("diffraction.holder.alphaLimit")
             }
-            InspectorRow("β limit") {
+            InspectorRow("β limit", help: "How far the holder tilts in β either way (30° by default)") {
                 OptionalNumericField(title: "Beta limit", value: settings.betaLimitDeg, format: Self.degrees, unit: "°") {
                     holder.setLimits(alphaDeg: settings.alphaLimitDeg, betaDeg: $0)
                 }
-                .help("How far the holder tilts in β either way (30° by default)")
                 .accessibilityIdentifier("diffraction.holder.betaLimit")
             }
-            InspectorRow("Tilt axis") {
+            InspectorRow("Tilt axis",
+                         help: "The α axis in the pattern, degrees from down the rows toward along the columns; calibrate it from a second pattern") {
                 OptionalNumericField(title: "Tilt axis", value: settings.axisAngleDeg, format: Self.degrees, unit: "°",
                                      prompt: "Not calibrated") { holder.setAxis(degrees: $0) }
-                    .help("The α axis in the pattern, degrees from down the rows toward along the columns; calibrate it from a second pattern")
                     .accessibilityIdentifier("diffraction.holder.axis")
             }
-            InspectorRow("β sense") {
+            InspectorRow("β sense",
+                         help: "Which way the holder's β readout turns. Found from the calibration pair when it changes both α and β; "
+                             + "set it by hand for a pair that changes one tilt only. Changing it clears a calibrated axis.") {
                 Picker("β sense", selection: Binding(get: { settings.betaSenseSetting }, set: { holder.setBetaSense($0) })) {
                     Text(Self.foundLabel(settings)).tag(DoubleTiltHolder.BetaSense?.none)
                     Text("Positive").tag(Optional(DoubleTiltHolder.BetaSense.positive))
                     Text("Reversed").tag(Optional(DoubleTiltHolder.BetaSense.negative))
                 }
                 .labelsHidden().fixedSize()
-                .help("Which way the holder's β readout turns. Found from the calibration pair when it changes both α and β; "
-                      + "set it by hand for a pair that changes one tilt only. Changing it clears a calibrated axis.")
                 .accessibilityIdentifier("diffraction.holder.betaSense")
             }
-            InspectorRow("Calibrate from") {
+            InspectorRow("Calibrate from", help: "Another open pattern of this crystal, indexed, at other stage tilts (10° or more apart is best)") {
                 Picker("Calibrate from", selection: $partner) {
                     Text("None").tag(UUID?.none)
                     ForEach(partners, id: \.id) { other in Text(other.session.imageOrBlank.fileName).tag(Optional(other.id)) }
                 }
                 .labelsHidden().fixedSize()
                 .disabled(partners.isEmpty)
-                .help("Another open pattern of this crystal, indexed, at other stage tilts (10° or more apart is best)")
                 .accessibilityIdentifier("diffraction.holder.partner")
             }
             InspectorActionRow {
@@ -111,7 +106,8 @@ struct DiffractionHolderSection: View {
             }
             if let refusal = holder.calibrationRefusal { InspectorWarning(refusal) }
             if let plan {
-                InspectorRow("Zone axis") {
+                InspectorRow("Zone axis",
+                             help: "A zone axis near the beam, nearest first: its angle from the beam and, with a calibrated axis, the tilts that bring it on") {
                     Picker("Zone axis", selection: Binding(get: { holder.selected.map(TiltPlanning.zoneText) ?? "" },
                                                            set: { id in holder.selected = plan.rows.first { $0.id == id }?.uvw })) {
                         Text("None").tag("")
@@ -120,7 +116,6 @@ struct DiffractionHolderSection: View {
                         }
                     }
                     .labelsHidden().fixedSize()
-                    .help("A zone axis near the beam, nearest first: its angle from the beam and, with a calibrated axis, the tilts that bring it on")
                     .accessibilityIdentifier("diffraction.holder.zoneAxis")
                 }
                 // The tilts to the picked zone axis and the map to pick it on are results: the Zone-axis Map pane beside the pattern in

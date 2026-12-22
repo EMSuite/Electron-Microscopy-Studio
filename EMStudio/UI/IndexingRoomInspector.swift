@@ -76,8 +76,8 @@ private struct IndexingCalibrationSection: View {
             InspectorValueRow("Patterns", patternsRow)
                 .accessibilityIdentifier("indexing.calibration.patterns")
             if let pc = IndexingPlan.meanProjectionCenter(detector) {
-                InspectorValueRow("PC", IndexingInfoFormat.triple(pc))
-                    .help(IndexingInfoFormat.projectionCentreHelp(count: detector.projectionCenters.count))
+                InspectorValueRow("PC", IndexingInfoFormat.triple(pc),
+                                  help: IndexingInfoFormat.projectionCentreHelp(count: detector.projectionCenters.count))
                     .accessibilityIdentifier("indexing.calibration.pc")
             } else {
                 InspectorValueRow("PC", "None in the file")
@@ -105,41 +105,38 @@ private struct IndexingDisplayRows: View {
 
     var body: some View {
         Group {
-            InspectorRow("Map") {
+            InspectorRow("Map", help: session.layer.help) {
                 Picker("Map", selection: Binding(get: { session.layer }, set: { session.setLayer($0) })) {
                     ForEach(session.availableLayers) { layer in Text(layer.title).tag(layer) }
                 }
                 .labelsHidden()
-                .help(session.layer.help)
                 .accessibilityIdentifier("indexing.layer")
             }
-            InspectorRow("Detected bands") {
+            InspectorRow("Detected bands",
+                         help: "The bands the Hough transform found on the pattern: matched solid green with their family, unmatched dashed orange") {
                 Toggle("Show the detected bands", isOn: Binding(get: { session.showsDetectedBands }, set: { session.showsDetectedBands = $0 }))
                     .toggleStyle(.switch).labelsHidden()
-                    .help("The bands the Hough transform found on the pattern: matched solid green with their family, unmatched dashed orange")
                     .accessibilityIdentifier("indexing.showBands")
             }
-            InspectorRow("Compare") {
+            InspectorRow("Compare",
+                         help: "Two results side by side on one zoom, and the histogram of the disorientation between them, in place of the Results and Bands tables") {
                 Toggle("Compare two results", isOn: Binding(get: { session.showsCompare }, set: { session.setShowsCompare($0) }))
                     .toggleStyle(.switch).labelsHidden()
-                    .help("Two results side by side on one zoom, and the histogram of the disorientation between them, in place of the Results and Bands tables")
                     .accessibilityIdentifier("indexing.showCompare")
             }
             if session.showsCompare {
-                InspectorRow("A") {
+                InspectorRow("A", help: "The result on the left: the room's last Hough or Dictionary run, or the indexing the file holds") {
                     Picker("Compare A", selection: Binding(get: { session.compareA }, set: { session.setCompareA($0) })) {
                         ForEach(session.compareSources) { Text($0.title).tag($0) }
                     }
                     .labelsHidden()
-                    .help("The result on the left: the room's last Hough or Dictionary run, or the indexing the file holds")
                     .accessibilityIdentifier("indexing.compareA")
                 }
-                InspectorRow("B") {
+                InspectorRow("B", help: "The result on the right, compared with A point by point") {
                     Picker("Compare B", selection: Binding(get: { session.compareB }, set: { session.setCompareB($0) })) {
                         ForEach(session.compareSources) { Text($0.title).tag($0) }
                     }
                     .labelsHidden()
-                    .help("The result on the right, compared with A point by point")
                     .accessibilityIdentifier("indexing.compareB")
                 }
             }
@@ -170,12 +167,11 @@ private struct IndexingPhasesSection: View {
                 IndexingPhaseRow(phase: phase, isOn: Binding(get: { phase.isOn }, set: { session.setPhase(named: phase.name, isOn: $0) }))
             }
             if let phase = editedPhase {
-                InspectorRow("Edit") {
+                InspectorRow("Edit", help: "The phase whose reflector list and removal the controls below apply to") {
                     Picker("Phase to edit", selection: Binding(get: { phase.name }, set: { edited = $0 })) {
                         ForEach(session.phases) { Text($0.name).tag($0.name) }
                     }
                     .labelsHidden()
-                    .help("The phase whose reflector list and removal the controls below apply to")
                     .accessibilityIdentifier("indexing.phase.edited")
                 }
                 SegmentedPicker(label: "Reflectors", items: IndexingPhase.Reflectors.allCases.map { r in
@@ -192,12 +188,11 @@ private struct IndexingPhasesSection: View {
                     .accessibilityIdentifier("indexing.phase.remove")
                 }
             }
-            InspectorRow("Preset") {
+            InspectorRow("Preset", help: "Common phases with their room-temperature lattice constants") {
                 Picker("Preset", selection: $preset) {
                     ForEach(IndexingPhase.presets) { Text($0.name).tag($0.name) }
                 }
                 .labelsHidden()
-                .help("Common phases with their room-temperature lattice constants")
                 .accessibilityIdentifier("indexing.preset")
             }
             InspectorActionRow {
@@ -340,28 +335,27 @@ private struct IndexingDictionarySection: View {
                         + "picked for it, each phase on takes the latest opened of its space group, one of its name first")
                     .accessibilityIdentifier("indexing.dictionary.open")
             }
-            InspectorRow("Resolution") {
+            InspectorRow("Resolution",
+                         help: "orix's cubochoric sampling of the phase's fundamental zone: the mean angle between neighbouring orientations, 1° to 15°") {
                 OptionalNumericField(title: "Angular resolution", value: settings.resolution, format: Num.decimalField, unit: "°",
                                      prompt: "\(Int(defaults.resolution))") { v in
                     session.editDictionarySettings { $0.resolution = v }
                 }
-                .help("orix's cubochoric sampling of the phase's fundamental zone: the mean angle between neighbouring orientations, 1° to 15°")
                 .accessibilityIdentifier("indexing.dictionary.resolution")
             }
-            InspectorValueRow("Dictionary", sizeRow)
-                .help(session.phasesOn.count > 1 ? "The orientations sampled, one simulated pattern each; one dictionary per phase on"
-                    : "The orientations sampled, one simulated pattern each")
+            InspectorValueRow("Dictionary", sizeRow,
+                              help: session.phasesOn.count > 1 ? "The orientations sampled, one simulated pattern each; one dictionary per phase on"
+                                  : "The orientations sampled, one simulated pattern each")
                 .accessibilityIdentifier("indexing.dictionary.size")
                 .accessibilityValue(sizeRow)
             SegmentedPicker(label: "Metric", items: DictionaryIndexing.Metric.allCases.map { metric in
                 (metric, .title(metric.title, help: metric.help))
             }, selection: Binding(get: { settings.metric }, set: { metric in session.editDictionarySettings { $0.metric = metric } }))
                 .accessibilityIdentifier("indexing.dictionary.metric")
-            InspectorRow("Keep") {
+            InspectorRow("Keep", help: "The best matches kept per pattern, best first (keep_n); the map shows the best") {
                 OptionalNumericField(title: "Matches kept", value: Double(settings.keep), format: Num.wholeField, prompt: "\(defaults.keep)") { v in
                     session.editDictionarySettings { $0.keep = TypedWholeNumber.value(v) }
                 }
-                .help("The best matches kept per pattern, best first (keep_n); the map shows the best")
                 .accessibilityIdentifier("indexing.dictionary.keep")
             }
             SegmentedPicker(label: "Signal mask", items: DictionaryIndexingSettings.SignalMask.allCases.map { mask in
@@ -369,8 +363,8 @@ private struct IndexingDictionarySection: View {
                     : "Only the pixels inside the pattern's inscribed circle are compared (kikuchipy's circular window)"))
             }, selection: Binding(get: { settings.signalMask }, set: { mask in session.editDictionarySettings { $0.signalMask = mask } }))
                 .accessibilityIdentifier("indexing.dictionary.mask")
-            InspectorValueRow("Chunk", chunkRow)
-                .help("The dictionary patterns simulated and compared at once, as the memory budget holds them; the scan is read in blocks of rows")
+            InspectorValueRow("Chunk", chunkRow,
+                              help: "The dictionary patterns simulated and compared at once, as the memory budget holds them; the scan is read in blocks of rows")
                 .accessibilityIdentifier("indexing.dictionary.chunk")
                 .accessibilityValue(chunkRow)
             InspectorActionRow {
@@ -409,18 +403,17 @@ private struct IndexingMasterRows: View {
 
     var body: some View {
         let master = session.master(for: phase)
-        InspectorRow("\(phase.name) master") {
+        InspectorRow("\(phase.name) master",
+                     help: "The master pattern \(phase.name)'s dictionary is simulated from; its space group must be \(phase.spaceGroup)") {
             Picker("Master pattern for \(phase.name)", selection: Binding(get: { master?.id ?? "" },
                                                                            set: { session.selectMasterPattern($0, forPhase: phase.name) })) {
                 ForEach(session.masterPatterns) { Text($0.fileName).tag($0.id) }
             }
             .labelsHidden()
-            .help("The master pattern \(phase.name)'s dictionary is simulated from; its space group must be \(phase.spaceGroup)")
             .accessibilityIdentifier("indexing.dictionary.master.\(phase.name)")
         }
         if let master {
-            InspectorValueRow("Pattern", master.summary)
-                .help("The master pattern's phase, energies, projection and side, as EMsoft wrote it")
+            InspectorValueRow("Pattern", master.summary, help: "The master pattern's phase, energies, projection and side, as EMsoft wrote it")
                 .accessibilityIdentifier("indexing.dictionary.summary.\(phase.name)")
                 .accessibilityValue(master.summary)
         }
@@ -438,62 +431,54 @@ private struct IndexingHoughSection: View {
 
     var body: some View {
         InspectorSection("Hough", status: settings == defaults ? nil : "edited") {
-            InspectorRow("Bands") {
+            InspectorRow("Bands", help: "The number of bands detected in each pattern (nBands)") {
                 OptionalNumericField(title: "Bands", value: Double(settings.bands), format: Num.wholeField, prompt: "\(defaults.bands)") { v in
                     session.editSettings { $0.bands = TypedWholeNumber.value(v) }
                 }
-                .help("The number of bands detected in each pattern (nBands)")
                 .accessibilityIdentifier("indexing.hough.bands")
             }
-            InspectorRow("ρ mask") {
+            InspectorRow("ρ mask", help: "The fraction of the Radon transform's ρ range at each edge where no band is taken (rhoMaskFrac)") {
                 OptionalNumericField(title: "Rho mask", value: settings.rhoMaskFraction * 100, format: Num.decimalField, unit: "%",
                                      prompt: "\(Int(defaults.rhoMaskFraction * 100))") { v in
                     session.editSettings { $0.rhoMaskFraction = v / 100 }
                 }
-                .help("The fraction of the Radon transform's ρ range at each edge where no band is taken (rhoMaskFrac)")
                 .accessibilityIdentifier("indexing.hough.rhoMask")
             }
-            InspectorRow("ρ bins") {
+            InspectorRow("ρ bins", help: "The Radon transform's bins across the pattern's distance from its centre (nRho)") {
                 OptionalNumericField(title: "Rho bins", value: Double(settings.rhoBins), format: Num.wholeField, prompt: "\(defaults.rhoBins)") { v in
                     session.editSettings { $0.rhoBins = TypedWholeNumber.value(v) }
                 }
-                .help("The Radon transform's bins across the pattern's distance from its centre (nRho)")
                 .accessibilityIdentifier("indexing.hough.rhoBins")
             }
-            InspectorRow("θ bins") {
+            InspectorRow("θ bins", help: "The Radon transform's bins over 180° of band angle (nTheta)") {
                 OptionalNumericField(title: "Theta bins", value: Double(settings.thetaBins), format: Num.wholeField, prompt: "\(defaults.thetaBins)") { v in
                     session.editSettings { $0.thetaBins = TypedWholeNumber.value(v) }
                 }
-                .help("The Radon transform's bins over 180° of band angle (nTheta)")
                 .accessibilityIdentifier("indexing.hough.thetaBins")
             }
-            InspectorRow("ρ width") {
+            InspectorRow("ρ width", help: "The band-shaped kernel's width across ρ, in Radon bins (rSigma)") {
                 OptionalNumericField(title: "Rho sigma", value: settings.rhoSigma, format: Num.decimalField, unit: "bins", prompt: "\(Int(defaults.rhoSigma))") { v in
                     session.editSettings { $0.rhoSigma = v }
                 }
-                .help("The band-shaped kernel's width across ρ, in Radon bins (rSigma)")
                 .accessibilityIdentifier("indexing.hough.rhoSigma")
             }
-            InspectorRow("θ width") {
+            InspectorRow("θ width", help: "The band-shaped kernel's width along θ, in Radon bins (tSigma)") {
                 OptionalNumericField(title: "Theta sigma", value: settings.thetaSigma, format: Num.decimalField, unit: "bins", prompt: "\(Int(defaults.thetaSigma))") { v in
                     session.editSettings { $0.thetaSigma = v }
                 }
-                .help("The band-shaped kernel's width along θ, in Radon bins (tSigma)")
                 .accessibilityIdentifier("indexing.hough.thetaSigma")
             }
-            InspectorRow("Tolerance") {
+            InspectorRow("Tolerance", help: "How far an interband angle may be from a reflector pair's to vote for it (angTol)") {
                 OptionalNumericField(title: "Vote tolerance", value: settings.angleTolerance, format: Num.decimalField, unit: "°", prompt: "\(Int(defaults.angleTolerance))") { v in
                     session.editSettings { $0.angleTolerance = v }
                 }
-                .help("How far an interband angle may be from a reflector pair's to vote for it (angTol)")
                 .accessibilityIdentifier("indexing.hough.tolerance")
             }
-            InspectorRow("Early exit") {
+            InspectorRow("Early exit", help: "A pattern stops voting once this many bands agree on one orientation (nband_earlyexit)") {
                 OptionalNumericField(title: "Early exit", value: Double(settings.earlyExitBands), format: Num.wholeField, unit: "bands",
                                      prompt: "\(defaults.earlyExitBands)") { v in
                     session.editSettings { $0.earlyExitBands = TypedWholeNumber.value(v) }
                 }
-                .help("A pattern stops voting once this many bands agree on one orientation (nband_earlyexit)")
                 .accessibilityIdentifier("indexing.hough.earlyExit")
             }
             InspectorActionRow {
@@ -528,55 +513,52 @@ private struct IndexingRefineSection: View {
 
     var body: some View {
         InspectorSection("Refine", status: status, startsExpanded: false) {
-            InspectorRow("After indexing") {
+            InspectorRow("After indexing",
+                         help: "Index refines every indexed pattern against the master pattern after the dictionary run; on shows the refinement, off the run as indexed") {
                 Toggle("Refine after indexing", isOn: Binding(get: { session.refinesAfterIndexing }, set: { session.setRefinesAfterIndexing($0) }))
                     .toggleStyle(.switch).labelsHidden()
-                    .help("Index refines every indexed pattern against the master pattern after the dictionary run; on shows the refinement, off the run as indexed")
                     .accessibilityIdentifier("indexing.refine.isOn")
             }
             SegmentedPicker(label: "Refine", items: IndexingRefineSettings.Target.allCases.map { target in
                 (target, .title(target.title, help: target.help))
             }, selection: Binding(get: { settings.target }, set: { target in session.editRefineSettings { $0.target = target } }))
                 .accessibilityIdentifier("indexing.refine.target")
-            InspectorRow("Angle trust") {
+            InspectorRow("Angle trust",
+                         help: settings.target == .projectionCenter ? "PC holds each point's orientation"
+                             : "± around each indexed Euler angle (kikuchipy's trust_region)") {
                 OptionalNumericField(title: "Orientation trust region", value: settings.trustAngle, format: Num.decimalField, unit: "°",
                                      prompt: defaults.trustAngle.formatted(Num.decimalField)) { v in
                     session.editRefineSettings { $0.trustAngle = v }
                 }
                 .disabled(settings.target == .projectionCenter)
-                .help(settings.target == .projectionCenter ? "PC holds each point's orientation"
-                    : "± around each indexed Euler angle (kikuchipy's trust_region)")
                 .accessibilityIdentifier("indexing.refine.trustAngle")
             }
-            InspectorRow("PC trust") {
+            InspectorRow("PC trust",
+                         help: settings.target == .orientation ? "Orientation holds the detector's PC"
+                             : "± around each of PCx, PCy, PCz from the detector's mean (Bruker fractions)") {
                 OptionalNumericField(title: "Projection centre trust region", value: settings.trustPC, format: Num.decimalField,
                                      prompt: defaults.trustPC.formatted(Num.decimalField)) { v in
                     session.editRefineSettings { $0.trustPC = v }
                 }
                 .disabled(settings.target == .orientation)
-                .help(settings.target == .orientation ? "Orientation holds the detector's PC"
-                    : "± around each of PCx, PCy, PCz from the detector's mean (Bruker fractions)")
                 .accessibilityIdentifier("indexing.refine.trustPC")
             }
-            InspectorValueRow("Solver", "Nelder–Mead")
-                .help("SciPy's minimize(method=\"Nelder-Mead\"), kikuchipy's default, at its tolerances (1e-4); Powell and NLopt are not ported")
+            InspectorValueRow("Solver", "Nelder–Mead",
+                              help: "SciPy's minimize(method=\"Nelder-Mead\"), kikuchipy's default, at its tolerances (1e-4); Powell and NLopt are not ported")
                 .accessibilityIdentifier("indexing.refine.solver")
             if let scores = session.refinementScores {
                 let words = IndexingInfoFormat.refinementScores(scores)
-                InspectorValueRow("Mean score", words)
-                    .help("The mean over the refined points, as indexed and as refined")
+                InspectorValueRow("Mean score", words, help: "The mean over the refined points, as indexed and as refined")
                     .accessibilityIdentifier("indexing.refine.score")
                     .accessibilityValue(words)
             }
             if let pc = session.refinedProjectionCentre {
                 // Two rows: the mean and the deviation side by side do not fit the inspector's width on one line.
                 let mean = IndexingInfoFormat.triple(pc.mean), deviation = IndexingInfoFormat.triple(pc.deviation)
-                InspectorValueRow("PC mean", mean)
-                    .help("The refined PCs' mean (Bruker); Patterns keeps the file's")
+                InspectorValueRow("PC mean", mean, help: "The refined PCs' mean (Bruker); Patterns keeps the file's")
                     .accessibilityIdentifier("indexing.refine.pc")
                     .accessibilityValue(mean)
-                InspectorValueRow("PC std", deviation)
-                    .help("The refined PCs' standard deviation (Bruker, numpy's, ddof 0)")
+                InspectorValueRow("PC std", deviation, help: "The refined PCs' standard deviation (Bruker, numpy's, ddof 0)")
                     .accessibilityIdentifier("indexing.refine.pcStd")
                     .accessibilityValue(deviation)
             }
@@ -655,8 +637,8 @@ struct IndexingRoomInfo: View {
                     } else if !plans.isEmpty {
                         // A run against several phases (D-SEM-98): each phase's master pattern and energy, then the dictionaries.
                         ForEach(plans.indices, id: \.self) { i in
-                            InspectorValueRow("\(plans[i].phase.name) master", IndexingInfoFormat.phaseMaster(plans[i]))
-                                .help(plans[i].master.summary)
+                            InspectorValueRow("\(plans[i].phase.name) master", IndexingInfoFormat.phaseMaster(plans[i]),
+                                              help: plans[i].master.summary)
                                 .accessibilityIdentifier("indexing.info.master.\(plans[i].phase.name)")
                         }
                         InspectorValueRow("Dictionary", IndexingInfoFormat.dictionaries(plans))

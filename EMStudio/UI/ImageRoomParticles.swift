@@ -69,10 +69,9 @@ struct ImageRoomParticlesSection: View {
             }
             ParticleSeparationRows(analysis: analysis)
             ParticleRegionRows(analysis: analysis, imageWidth: image.width, imageHeight: image.height)
-            InspectorRow("Tint mask") {
+            InspectorRow("Tint mask", help: "Tint the pixels on the object side of the threshold while you edit the settings") {
                 Toggle("Tint mask", isOn: Binding(get: { analysis.previewsMask }, set: { analysis.setPreviewsMask($0) }))
                     .labelsHidden().toggleStyle(.switch)
-                    .help("Tint the pixels on the object side of the threshold while you edit the settings")
             }
             if let failure = analysis.failure { InspectorWarning(failure, systemImage: "xmark.octagon.fill") }
             if analysis.report != nil {

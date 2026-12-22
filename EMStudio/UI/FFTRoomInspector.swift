@@ -139,8 +139,7 @@ private struct FFTRegionSection: View {
         let steps = FFTRoomFormat.frequencySteps(spacingX: spectrum.spacingX, unitsX: spectrum.unitsX,
                                                  spacingY: spectrum.spacingY, unitsY: spectrum.unitsY)
         if steps.x == steps.y {
-            FFTValueRow("Δq", steps.x)
-                .help("The frequency step between neighbouring bins of the transform shown")
+            FFTValueRow("Δq", steps.x, help: "The frequency step between neighbouring bins of the transform shown")
         } else {
             FFTValueRow("Δq (x)", steps.x)
             FFTValueRow("Δq (y)", steps.y)
@@ -167,12 +166,11 @@ private struct FFTPreprocessRows: View {
 
     var body: some View {
         let p = analysis.preprocess
-        InspectorRow("Window") {
+        InspectorRow("Window", help: "Taper the region's edges before the transform: a hard edge streaks the spectrum along both axes") {
             Picker("Window", selection: Binding(get: { p.window }, set: { new in var n = p; n.window = new; analysis.setPreprocess(n) })) {
                 ForEach(FFTPreprocess.Window.allCases) { Text($0.title).tag($0) }
             }
             .labelsHidden().fixedSize()
-            .help("Taper the region's edges before the transform: a hard edge streaks the spectrum along both axes")
             .accessibilityIdentifier("fft.window")
         }
         InspectorRow("Smoothing") {
@@ -222,12 +220,11 @@ private struct FFTPreprocessRows: View {
                 }
             }
         case .butterworth(let c, let high):
-            InspectorRow("Cutoff") {
+            InspectorRow("Cutoff", help: FFTPreprocess.cutoffHelp) {
                 OptionalNumericField(title: "Cutoff frequency ratio", value: c, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...3)),
                                      unit: FFTPreprocess.cutoffUnit, prompt: "0.1") { v in
                     var n = p; n.bandpass = .butterworth(cutoff: min(max(v, 0.001), 0.5), highPass: high); analysis.setPreprocess(n)
                 }
-                .help(FFTPreprocess.cutoffHelp)
             }
         }
         if !p.isNone {
@@ -255,14 +252,14 @@ private struct FFTRegionFieldRow: View {
     let commit: (Int) -> Void
 
     var body: some View {
-        InspectorRow(field.title) {
+        InspectorRow(field.title,
+                     help: value == nil ? "No region: the whole image is transformed. Draw one, or use a centred square." : nil) {
             // The row shows "Left"; the field speaks "Left in pixels" (the unit spelled out is named once, not "px" by letter).
             OptionalNumericField(title: field.spokenTitle, value: value, format: IntegerFormatStyle<Int>.number.grouping(.never),
                                  unit: "px", prompt: UnitDisplay.noValue, onCommit: commit)
                 .accessibilityIdentifier(field.identifier)
                 .disabled(value == nil)
         }
-        .help(value == nil ? "No region: the whole image is transformed. Draw one, or use a centred square." : field.title)
     }
 }
 
@@ -271,18 +268,20 @@ private struct FFTRegionFieldRow: View {
 private struct FFTValueRow: View {
     private let label: String
     private let value: String
+    private let help: String?
 
-    init(_ label: String, _ value: String) {
+    init(_ label: String, _ value: String, help: String? = nil) {
         self.label = label
         self.value = value
+        self.help = help
     }
 
     var body: some View {
         let spoken = FFTRoomFormat.spoken(value)
         if spoken == value {
-            InspectorValueRow(label, value)
+            InspectorValueRow(label, value, help: help)
         } else {
-            InspectorValueRow(label, value)
+            InspectorValueRow(label, value, help: help)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(label)
                 .accessibilityValue(spoken)
@@ -643,13 +642,15 @@ private struct FFTMaskSection: View {
         let spots = analysis.spots
         if analysis.hasMeasuredSpot {
             InspectorSection("Masked Inverse") {
-                AdjustmentSlider("Radius", value: radius, in: FFTMask.radiusRange, step: Self.step,
+                AdjustmentSlider("Radius",
+                                 help: "The mask passes everything within this many bins of a spot's centre",
+                                 value: radius, in: FFTMask.radiusRange, step: Self.step,
                                  format: .number.precision(.fractionLength(0...1)), unit: "bins", defaultValue: FFTMask.defaultRadius)
-                    .help("The mask passes everything within this many bins of a spot's centre")
                     .accessibilityIdentifier("fft.mask.radius")
-                AdjustmentSlider("Edge", value: edge, in: FFTMask.edgeRange, step: Self.step,
+                AdjustmentSlider("Edge",
+                                 help: "The mask falls to nothing over this many bins beyond the radius",
+                                 value: edge, in: FFTMask.edgeRange, step: Self.step,
                                  format: .number.precision(.fractionLength(0...1)), unit: "bins", defaultValue: FFTMask.defaultEdge)
-                    .help("The mask falls to nothing over this many bins beyond the radius")
                     .accessibilityIdentifier("fft.mask.edge")
                 InspectorNote(FFTRoomFormat.maskSummary(spots))
             }
@@ -683,13 +684,12 @@ private struct FFTStrainSection: View {
             InspectorSection("Strain (GPA)") {
                 InspectorNote(strainValidationNote)
                 InspectorValueRow("g₁, g₂", reflections.map { "spots \($0.0.spot) and \($0.1.spot)" } ?? "measure a second spot at an angle")
-                InspectorRow("Reference") {
+                InspectorRow("Reference", help: "The part of the region taken as undistorted: its mean strain and rotation are zero") {
                     Picker("Reference", selection: Binding(get: { analysis.strainReference },
                                                            set: { analysis.setStrainReference($0) })) {
                         ForEach(FFTStrainReference.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .labelsHidden().fixedSize()
-                    .help("The part of the region taken as undistorted: its mean strain and rotation are zero")
                     .accessibilityIdentifier("fft.strain.reference")
                 }
                 InspectorActionRow {
@@ -787,13 +787,12 @@ private struct FFTFiltersSection: View {
             decimalRow(.delta, parameters.delta)
             decimalRow(.step, parameters.step)
             wholeRow(.cycles, parameters.cycles)
-            InspectorRow("Smoothing") {
+            InspectorRow("Smoothing", help: FFTRoomFormat.smoothingHelp) {
                 Toggle("Smoothing", isOn: smoothing)
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .accessibilityIdentifier("fft.filter.smoothing")
             }
-            .help(FFTRoomFormat.smoothingHelp)
             // Order and Ro shape the low-pass: with Smoothing off they act on nothing.
             wholeRow(.order, parameters.order).disabled(!parameters.smoothing)
             decimalRow(.ro, parameters.ro).disabled(!parameters.smoothing)
@@ -840,11 +839,10 @@ where Format.FormatInput == Value, Format.FormatOutput == String {
     let commit: (Value) -> Void
 
     var body: some View {
-        InspectorRow(parameter.title) {
+        InspectorRow(parameter.title, help: parameter.help()) {
             OptionalNumericField(title: parameter.title, value: value, format: format, unit: parameter.unit, onCommit: commit)
                 .accessibilityIdentifier(parameter.identifier)
         }
-        .help(parameter.help())
     }
 }
 

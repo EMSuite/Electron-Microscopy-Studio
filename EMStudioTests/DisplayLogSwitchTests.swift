@@ -18,8 +18,8 @@ nonisolated final class DisplayLogSwitchTests: XCTestCase {
     func testThePicturesLogSwitchIsNamedForWhatItChanges() throws {
         XCTAssertEqual(ImageRoomDisplayRows.logTitle, "Log intensity")
         let rows = try source("EMStudio/UI/ImageRoomDisplay.swift")
-        XCTAssertTrue(rows.contains("InspectorRow(Self.logTitle) {"))
+        XCTAssertTrue(rows.contains("InspectorRow(Self.logTitle, help:"))
         XCTAssertTrue(rows.contains("Toggle(Self.logTitle, isOn: log)"), "VoiceOver reads the row's name")
-        XCTAssertFalse(rows.contains("InspectorRow(\"Log\")"))
+        XCTAssertFalse(rows.contains("InspectorRow(\"Log\""))
     }
 }

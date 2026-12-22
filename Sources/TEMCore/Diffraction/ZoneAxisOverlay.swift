@@ -125,6 +125,9 @@ package nonisolated enum ZoneAxisOverlay {
         package var indexed: CrystalOrientation?
         /// Index's measured |q| over |g|: the simulated spots are drawn at |g| times this, onto the measured ones (1 when typed).
         package var scale = 1.0
+        /// Whether an orientation was typed or found. False at the start, when the zone axis and turn are only the defaults, so a measured
+        /// pattern's fields show them as placeholders: [0 0 1] before Index read as a result (#1347).
+        package var hasOrientation: Bool { indexed != nil || zoneAxis != SIMD3(0, 0, 1) || inPlaneDegrees != 0 }
         /// Draw the spots double diffraction adds (#786).
         package var doubleDiffraction = false
         /// σ of the excitation envelope exp(−s²/2σ²), Å⁻¹; spots with |s| up to three times this are kept (the kit's default,

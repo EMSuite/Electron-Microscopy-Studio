@@ -56,6 +56,21 @@ nonisolated final class DiffractionSimulationTests: XCTestCase {
         XCTAssertEqual(ZoneAxisText.text(SIMD3(-1, 1, 0)), "[-1 1 0]")
     }
 
+    /// #1347: [0 0 1] and 0° before Index are defaults, not a result, so a measured pattern's fields show them as placeholders. Typed or
+    /// found, they are values. Mutation: any one of the three not asked.
+    func testAnOrientationIsAValueOnlyOnceTypedOrFound() throws {
+        var settings = ZoneAxisOverlay.Settings()
+        XCTAssertFalse(settings.hasOrientation)
+        settings.zoneAxis = SIMD3(1, 1, 0)
+        XCTAssertTrue(settings.hasOrientation)
+        settings = ZoneAxisOverlay.Settings()
+        settings.inPlaneDegrees = 12
+        XCTAssertTrue(settings.hasOrientation)
+        settings = ZoneAxisOverlay.Settings()
+        settings.indexed = try CrystalOrientation(matrix: matrix_identity_double3x3)
+        XCTAssertTrue(settings.hasOrientation, "Index may well find [0 0 1]")
+    }
+
     func testAnHKLLabelBarsItsNegativeIndices() {
         XCTAssertEqual(ZoneAxisText.label(MillerIndex(2, 0, 0)), "200")
         XCTAssertEqual(ZoneAxisText.label(MillerIndex(1, -1, 1)), "11\u{0304}1")

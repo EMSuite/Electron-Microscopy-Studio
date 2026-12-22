@@ -42,12 +42,11 @@ struct SimulationHRTEMSection: View {
         let zoneAxis = analysis.simulation.zoneAxis
         let waves = model.exitWaves
         InspectorSection("HRTEM") {
-            InspectorRow("Defocus") {
+            InspectorRow("Defocus", help: "Positive is underfocus (abTEM's sign); Scherzer is \(scherzerText(model))") {
                 OptionalNumericField(title: "Defocus", value: model.effectiveDefocusNM, format: defocusFormat, unit: "nm") {
                     model.setDefocus(nm: $0)
                     appState.refreshHRTEMImage(of: simulation)
                 }
-                .help("Positive is underfocus (abTEM's sign); Scherzer is \(scherzerText(model))")
                 .accessibilityIdentifier("simulation.hrtem.defocusField")
                 Button("Scherzer") { model.useScherzerDefocus(); appState.refreshHRTEMImage(of: simulation) }
                     .help("Sets the defocus to Scherzer defocus, √(3/2 Cs λ): \(scherzerText(model))")
@@ -82,11 +81,11 @@ struct SimulationHRTEMSection: View {
                                     + "\(index + 1) of \(waves.waves.count) stored thicknesses")
                 .accessibilityIdentifier("simulation.hrtem.thickness")
             }
-            InspectorRow("Objective aperture") {
+            InspectorRow("Objective aperture",
+                         help: "An objective aperture cuts the transfer at its semiangle; a new aperture computes the exit waves again") {
                 Toggle("Objective aperture", isOn: Binding(get: { model.optics.apertureMrad != nil },
                                                            set: { on in change(simulation) { $0.apertureMrad = on ? Self.defaultApertureMrad : nil } }))
                     .toggleStyle(.switch).labelsHidden()
-                    .help("An objective aperture cuts the transfer at its semiangle; a new aperture computes the exit waves again")
                     .accessibilityIdentifier("simulation.hrtem.aperture")
             }
             if let aperture = model.optics.apertureMrad {
@@ -97,21 +96,21 @@ struct SimulationHRTEMSection: View {
                     .accessibilityIdentifier("simulation.hrtem.apertureSemiangle")
                 }
             }
-            InspectorRow("Field of view") {
+            InspectorRow("Field of view",
+                         help: "The image's width and height, up to \(UnitDisplay.number(SimulationModel.largestFieldOfViewNM, digits: 3)) nm: whole units of the specimen are tiled to cover it") {
                 OptionalNumericField(title: "Field of view", value: model.optics.fieldOfViewNM, format: defocusFormat, unit: "nm") { nm in
                     change(simulation) { $0.fieldOfViewNM = nm }
                 }
-                .help("The image's width and height, up to \(UnitDisplay.number(SimulationModel.largestFieldOfViewNM, digits: 3)) nm: whole units of the specimen are tiled to cover it")
                 .accessibilityIdentifier("simulation.hrtem.fieldOfView")
             }
             InspectorRow("Potential") {
                 Text(HRTEMImage.potentialName).foregroundStyle(.secondary)
                     .accessibilityIdentifier("simulation.hrtem.potential")
             }
-            InspectorRow("Atom columns") {
+            InspectorRow("Atom columns",
+                         help: "Rings on the specimen's projected atom columns, the slab the crystal pane shows, so each contrast has its column") {
                 Toggle("Atom columns", isOn: Binding(get: { model.marksColumns }, set: { model.setMarksColumns($0) }))
                     .toggleStyle(.switch).labelsHidden()
-                    .help("Rings on the specimen's projected atom columns, the slab the crystal pane shows, so each contrast has its column")
                     .accessibilityValue(columnsValue(simulation))
                     .accessibilityIdentifier("simulation.hrtem.columns")
             }

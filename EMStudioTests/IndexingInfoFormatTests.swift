@@ -144,7 +144,7 @@ nonisolated final class IndexingInfoFormatTests: XCTestCase {
         XCTAssertEqual(IndexingInfoFormat.triple(Self.pc, locale: Self.us), "(0.4215, 0.2163, 0.5323)")
         XCTAssertEqual(IndexingInfoFormat.triple(Self.pc, locale: Self.german), UnitDisplay.triple(Self.pc, digits: 4, locale: Self.german))
         let inspector = try ui("IndexingRoomInspector.swift")
-        XCTAssertTrue(inspector.contains("InspectorValueRow(\"PC\", IndexingInfoFormat.triple(pc))"), "the Calibration row")
+        XCTAssertTrue(inspector.contains("InspectorValueRow(\"PC\", IndexingInfoFormat.triple(pc),"), "the Calibration row")
         XCTAssertTrue(inspector.contains("let mean = IndexingInfoFormat.triple(pc.mean), deviation = IndexingInfoFormat.triple(pc.deviation)"))
     }
 
@@ -158,7 +158,7 @@ nonisolated final class IndexingInfoFormatTests: XCTestCase {
             XCTAssertEqual(IndexingInfoFormat.projectionCentreHelp(count: 1, locale: locale), "The file's projection centre, Bruker convention")
         }
         let inspector = try ui("IndexingRoomInspector.swift")
-        XCTAssertTrue(inspector.contains(".help(IndexingInfoFormat.projectionCentreHelp(count: detector.projectionCenters.count))"))
+        XCTAssertTrue(inspector.contains("help: IndexingInfoFormat.projectionCentreHelp(count: detector.projectionCenters.count))"))
     }
 
     /// The detected bands' spoken value counts never grouped, as the room's other counts. Red before: no `matchedBands`; the view passed

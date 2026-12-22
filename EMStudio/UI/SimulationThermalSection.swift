@@ -24,37 +24,36 @@ struct SimulationThermalSection: View {
         let crystal = analysis.simulatedPhase
         let zoneAxis = analysis.simulation.zoneAxis
         InspectorSection("Thermal Vibrations") {
-            InspectorRow("Frozen phonons") {
+            InspectorRow("Frozen phonons",
+                         help: "Averages images of the atoms displaced at random (Einstein model); off is the static lattice, whose image is live") {
                 Toggle("Frozen phonons", isOn: Binding(get: { model.thermal != nil },
                                                        set: { model.useThermalVibrations($0, crystal: crystal) }))
                     .toggleStyle(.switch).labelsHidden()
                     .disabled(model.isSimulating || model.sourceIdentity(crystal: crystal) == nil)
-                    .help("Averages images of the atoms displaced at random (Einstein model); off is the static lattice, whose image is live")
                     .accessibilityIdentifier("simulation.thermal.frozenPhonons")
             }
             if let thermal = model.thermal {
                 ForEach(thermal.sigmas.keys.sorted(), id: \.self) { z in
                     let symbol = Element.symbol(forAtomicNumber: z) ?? "Z \(z)"
-                    InspectorRow("σ \(symbol)") {
+                    InspectorRow("σ \(symbol)", help: "The root-mean-square displacement of \(symbol) along each axis (B = 8π²σ²)") {
                         OptionalNumericField(title: "σ \(symbol)", value: thermal.sigmas[z], format: sigmaFormat, unit: "Å") { sigma in
                             var new = thermal
                             new.sigmas[z] = sigma
                             model.setThermal(new)
                         }
                         .disabled(model.isSimulating)
-                        .help("The root-mean-square displacement of \(symbol) along each axis (B = 8π²σ²)")
                         .accessibilityIdentifier("simulation.thermal.sigma.\(z)")
                     }
                 }
-                InspectorRow("Configurations") {
+                InspectorRow("Configurations",
+                             help: "How many displaced lattices are averaged, \(HRTEMThermal.configurationRange.lowerBound) to "
+                                 + "\(HRTEMThermal.configurationRange.upperBound); asking for more after a run continues it") {
                     OptionalNumericField(title: "Configurations", value: thermal.configurations, format: .number) { count in
                         var new = thermal
                         new.configurations = count
                         model.setThermal(new)
                     }
                     .disabled(model.isSimulating)
-                    .help("How many displaced lattices are averaged, \(HRTEMThermal.configurationRange.lowerBound) to "
-                          + "\(HRTEMThermal.configurationRange.upperBound); asking for more after a run continues it")
                     .accessibilityIdentifier("simulation.thermal.configurations")
                 }
                 switch model.thermalPlanLine(crystal: crystal, zoneAxis: zoneAxis) {

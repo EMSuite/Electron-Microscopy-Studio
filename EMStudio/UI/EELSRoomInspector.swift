@@ -59,12 +59,12 @@ struct EELSMapsSection: View {
                             }))
                 .accessibilityIdentifier("eels.maps.control")
             // The display filter (control placement §11), the EDS room's row: the picture of the quantified maps only.
-            InspectorRow("Filter") {
+            InspectorRow("Filter",
+                         help: "A display kernel on the t/λ, t, at% and wt% maps, on by default. The readout, the histogram, the results and every export use the raw values; a filtered tile says so. Edge intensities and the ZLP shift are never filtered.") {
                 Picker("Filter", selection: $state.mapFilter) {
                     ForEach(EELSMapFilter.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.menu).labelsHidden().fixedSize()
-                .help("A display kernel on the t/λ, t, at% and wt% maps, on by default. The readout, the histogram, the results and every export use the raw values; a filtered tile says so. Edge intensities and the ZLP shift are never filtered.")
                 .accessibilityIdentifier("eels.mapFilter")
             }
             // While a stage makes maps, the one line says so with a spinner (the EDS room's status line); the caption returns when it lands.
@@ -195,23 +195,22 @@ struct EELSProcessingSection: View {
                 .accessibilityValue(session.stages.map { "\($0.stage.title) \($0.state.word)" }.joined(separator: " · "))
             // Signal range (two fields, one row each) and Crop: SpectroKit ZeroLossAlignmentOptions.signalRangeEV and .crop. A change stales Align; Run or Align uses it.
             let range = session.alignChoice.signalRangeEV
-            InspectorRow("Signal from") {
+            InspectorRow("Signal from",
+                         help: "Where Align searches for each pixel's zero-loss maximum, and the window of its cross-correlation (exSpy signal_range); cut to the axis") {
                 OptionalNumericField(title: "Signal range from", value: range.lowerBound, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...6)),
                                      unit: "eV", prompt: "-5") { v in session.setAlignSignalRange(fromEV: v, toEV: range.upperBound) }
-                    .help("Where Align searches for each pixel's zero-loss maximum, and the window of its cross-correlation (exSpy signal_range); cut to the axis")
                     .accessibilityIdentifier("eels.align.signalFrom")
             }
-            InspectorRow("Signal to") {
+            InspectorRow("Signal to", help: "The end of Align's search window (exSpy signal_range); cut to the axis") {
                 OptionalNumericField(title: "Signal range to", value: range.upperBound, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...6)),
                                      unit: "eV", prompt: "5") { v in session.setAlignSignalRange(fromEV: range.lowerBound, toEV: v) }
-                    .help("The end of Align's search window (exSpy signal_range); cut to the axis")
                     .accessibilityIdentifier("eels.align.signalTo")
             }
             if let notice = session.alignNotice { InspectorNote(notice).accessibilityIdentifier("eels.align.notice") }
-            InspectorRow("Crop") {
+            InspectorRow("Crop",
+                         help: "On: drop the channels a shift left undefined. Off: keep every channel, extrapolated linearly at the ends (exSpy crop)") {
                 Toggle("Crop", isOn: Binding(get: { session.alignChoice.crop }, set: { session.setAlignCrop($0) }))
                     .labelsHidden().toggleStyle(.switch).controlSize(.small)
-                    .help("On: drop the channels a shift left undefined. Off: keep every channel, extrapolated linearly at the ends (exSpy crop)")
                     .accessibilityIdentifier("eels.align.crop")
             }
             InspectorActionRow {
@@ -221,13 +220,13 @@ struct EELSProcessingSection: View {
                           : "Shift every pixel's zero-loss peak to a common energy and recalibrate the axis (exSpy align_zero_loss_peak)")
                     .accessibilityIdentifier("eels.align")
             }
-            InspectorRow("Threshold") {
+            InspectorRow("Threshold",
+                         help: "Estimated: exSpy's inflexion rule (estimate_elastic_scattering_threshold), one tolerance for the whole map. Noisy data want a fixed threshold.") {
                 Picker("Threshold", selection: Binding(get: { isFixed }, set: { session.setThreshold($0 ? .fixed(fixedValue) : .estimated) })) {
                     Text("Estimated").tag(false)
                     Text("Fixed").tag(true)
                 }
                 .labelsHidden().fixedSize()
-                .help("Estimated: exSpy's inflexion rule (estimate_elastic_scattering_threshold), one tolerance for the whole map. Noisy data want a fixed threshold.")
                 .accessibilityIdentifier("eels.threshold")
             }
             if case .fixed(let eV) = session.threshold {
@@ -238,7 +237,7 @@ struct EELSProcessingSection: View {
                 }
             }
             lambdaRows
-            InspectorRow("Deconvolution") {
+            InspectorRow("Deconvolution", help: session.deconvolutionChoice.kind.help) {
                 // The Deconvolve stage (SpectroKit EELSDeconvolution): Run does it after Thickness; a method the file cannot take is refused with its sentence.
                 Picker("Deconvolution", selection: Binding(get: { session.deconvolutionChoice.kind },
                                                            set: { session.setDeconvolution(.make($0, iterations: rlIterations)) })) {
@@ -246,23 +245,23 @@ struct EELSProcessingSection: View {
                 }
                 .labelsHidden().fixedSize()
                 .disabled(session.isBusy)
-                .help(session.deconvolutionChoice.kind.help)
                 .accessibilityIdentifier("eels.deconvolution")
                 .accessibilityValue("\(session.deconvolutionChoice.title), \(session.deconvolveState.word)")
             }
             if case .richardsonLucy(let n) = session.deconvolutionChoice {
-                InspectorRow("Iterations") {
+                InspectorRow("Iterations", help: "Richardson-Lucy iterations (exSpy's default 15); more iterations amplify the noise") {
                     OptionalNumericField(title: "Iterations", value: Double(n), format: FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0)),
                                          unit: "", prompt: "\(EELSDeconvolutionChoice.defaultIterations)") { v in
                         // At most 10,000: a spectrum's iterations all run between two cancellation checks, so a typed 1e9 could not be stopped.
                         session.setDeconvolution(.richardsonLucy(iterations: min(max(0, TypedWholeNumber.value(v)), 10_000)))
                     }
-                    .help("Richardson-Lucy iterations (exSpy's default 15); more iterations amplify the noise")
                     .accessibilityIdentifier("eels.deconvolution.iterations")
                 }
             }
             if session.deconvolutionChoice == .fourierRatio {
-                InspectorRow("FWHM") {
+                InspectorRow("FWHM",
+                             help: "The zero-loss peak's FWHM Fourier-ratio uses. Empty: estimated from the first pixel's low loss (exSpy's estimate_peak_width). "
+                                 + "Type it when the estimate is refused.") {
                     // Fourier-ratio's zero-loss width (#74): empty lets the kit estimate it from the first pixel; typed, it is used as given.
                     HStack(spacing: 4) {
                         OptionalNumericField(title: "Zero-loss FWHM", value: session.zeroLossFWHM,
@@ -276,8 +275,6 @@ struct EELSProcessingSection: View {
                                 .accessibilityIdentifier("eels.deconvolution.fwhmEstimate")
                         }
                     }
-                    .help("The zero-loss peak's FWHM Fourier-ratio uses. Empty: estimated from the first pixel's low loss (exSpy's estimate_peak_width). "
-                          + "Type it when the estimate is refused.")
                 }
             }
             if let notice = session.deconvolutionNotice {
@@ -287,11 +284,12 @@ struct EELSProcessingSection: View {
                               + (session.deconvolveState == .stale ? " · needs a new run" : ""))
                     .accessibilityIdentifier("eels.deconvolution.readout")
             }
-            // One line for the section; the pixels the kit refused are its tooltip.
+            // One line for the section.
             InspectorNote(EELSRoomFormat.processingNote(align: session.alignState, alignmentReadout: session.alignmentReadout,
                                                         coreAligned: session.source?.coreLoss != nil && session.alignment != nil))
-                .help(session.unavailableReasons.map { "\($0.count) px: \($0.reason)" }.joined(separator: "\n"))
                 .accessibilityIdentifier("eels.alignReadout")
+            // The pixels the kit refused, by reason, on screen: they were the line's hover text (#1347).
+            ForEach(session.unavailableReasons, id: \.reason) { InspectorNote("\($0.count) px: \($0.reason)") }
             if let failure = session.failure { InspectorWarning(failure, systemImage: "xmark.octagon.fill").accessibilityIdentifier("eels.processing.failure") }
         }
     }
@@ -378,18 +376,16 @@ struct EELSFittingSection: View {
                             selection: Binding(get: { session.fitModel }, set: { session.setFitModel($0) }))
                 .accessibilityIdentifier("eels.model")
                 .accessibilityValue(session.fitModel.title)
-            InspectorRow("Fit to") {
+            InspectorRow("Fit to", help: EELSFitToRow.help(session.fitModel)) {
                 switch EELSFitToRow.shown(session.fitModel) {
                 case let .field(unit, prompt):
                     OptionalNumericField(title: "Fit to", value: session.fitToEV,
                                          format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...6)), unit: unit,
                                          prompt: prompt) { v in session.setFitTo(v) }
-                        .help(EELSFitToRow.help(session.fitModel))
                         .accessibilityIdentifier("eels.fitTo")
                 case let .words(words):
                     // No number to type: the row's value in words, whole, as the inspector writes a value it shows.
                     Text(words).foregroundStyle(.secondary)
-                        .help(EELSFitToRow.help(session.fitModel))
                         .accessibilityLabel("Fit to").accessibilityValue(words)
                         .accessibilityIdentifier("eels.fitTo")
                 }
@@ -399,14 +395,14 @@ struct EELSFittingSection: View {
                             selection: Binding(get: { session.backgroundChoice }, set: { session.setBackground($0) }))
                 .accessibilityIdentifier("eels.background")
             if let notice = session.backgroundNotice { InspectorNote(notice).accessibilityIdentifier("eels.background.notice") }
-            InspectorRow("Convolve low loss") {
+            InspectorRow("Convolve low loss",
+                         help: !session.hasLowLoss ? "No low loss in this file."
+                             : session.convolveBlocker.map { "Off: \($0)" } ?? (session.deconvolutionChoice.feedsTheFit ? "Off with Fourier-ratio: the core loss is deconvolved by the low loss already"
+                             : "Convolve each edge with the low loss, as exSpy's model does: the fitted amounts are areal densities")) {
                 Toggle("Convolve low loss", isOn: Binding(get: { session.convolveLowLoss && session.hasLowLoss && !session.deconvolutionChoice.feedsTheFit && session.convolveBlocker == nil },
                                                           set: { session.setConvolveLowLoss($0) }))
                     .labelsHidden().toggleStyle(.switch).controlSize(.small)
                     .disabled(!session.hasLowLoss || session.deconvolutionChoice.feedsTheFit || session.convolveBlocker != nil)
-                    .help(!session.hasLowLoss ? "No low loss in this file."
-                          : session.convolveBlocker.map { "Off: \($0)" } ?? (session.deconvolutionChoice.feedsTheFit ? "Off with Fourier-ratio: the core loss is deconvolved by the low loss already"
-                          : "Convolve each edge with the low loss, as exSpy's model does: the fitted amounts are areal densities"))
                     .accessibilityIdentifier("eels.convolve")
             }
             if !session.hasLowLoss { InspectorNote("No low loss in this file: Convolve is off.") }
@@ -434,9 +430,9 @@ struct EELSFittingSection: View {
             if let why = session.fitBlocker { InspectorNote(why).accessibilityIdentifier("eels.fitBlocker") }
             if let why = session.fitRefusal { InspectorWarning(why, systemImage: "xmark.octagon.fill").accessibilityIdentifier("eels.fitRefusal") }
             if let quality = session.resultQuality {
-                InspectorValueRow("Fit quality", EELSRoomFormat.fitQualityText(quality))
-                    .help("The fit's residual sum of squares over the \(quality.channels) fitted channels, and Pearson's χ² over \(quality.degreesOfFreedom) degrees of freedom (counts taken as detected electrons, Poisson); of the region the results show"
-                          + (session.model?.model == .exactNNLS ? ". The exact fit's χ²/dof reads above 1 by construction (the extrapolated background's error is in every signal channel): do not compare it with MLLS's" : ""))
+                InspectorValueRow("Fit quality", EELSRoomFormat.fitQualityText(quality),
+                                  help: "The fit's residual sum of squares over the \(quality.channels) fitted channels, and Pearson's χ² over \(quality.degreesOfFreedom) degrees of freedom (counts taken as detected electrons, Poisson); of the region the results show"
+                                      + (session.model?.model == .exactNNLS ? ". The exact fit's χ²/dof reads above 1 by construction (the extrapolated background's error is in every signal channel): do not compare it with MLLS's" : ""))
                     .accessibilityIdentifier("eels.fitQuality")
             }
             if let model = session.model { InspectorNote("\(model.methodName) · \(EELSLiterature.edges)") }
@@ -486,12 +482,11 @@ private struct EELSReferencesBlock: View {
             // there is nothing to choose and the row is left out.
             let edgeIndex = EELSReferenceEdge.index(edgeChoice, count: picked.count)
             if picked.count > 1 {
-                InspectorRow("Edge") {
+                InspectorRow("Edge", help: "The edge whose signal window the From Region reference covers") {
                     Picker("Edge", selection: $edgeChoice) {
                         ForEach(Array(picked.enumerated()), id: \.offset) { i, edge in Text(EELSFitCompute.title(edge)).tag(i) }
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
-                    .help("The edge whose signal window the From Region reference covers")
                     .accessibilityIdentifier("eels.references.edge")
                 }
             }

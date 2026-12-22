@@ -570,8 +570,8 @@ nonisolated final class IndexingRefineTests: XCTestCase {
         for id in ["isOn", "target", "trustAngle", "trustPC", "solver", "score", "pc", "pcStd", "reset", "refusal"] {
             XCTAssertTrue(inspector.contains(".accessibilityIdentifier(\"indexing.refine.\(id)\")"), id)
         }
-        XCTAssertTrue(inspector.contains("InspectorValueRow(\"PC mean\", mean)"))
-        XCTAssertTrue(inspector.contains("InspectorValueRow(\"PC std\", deviation)"))
+        XCTAssertTrue(inspector.contains("InspectorValueRow(\"PC mean\", mean, help:"))
+        XCTAssertTrue(inspector.contains("InspectorValueRow(\"PC std\", deviation, help:"))
         let room = squeezed(try source("EMStudio/UI/IndexingRoom.swift"))
         XCTAssertTrue(room.contains("return Key(run: session.shownRun?.id, rowsDone: landed,"), "the Results table's key names the run")
         XCTAssertTrue(room.contains(".task(id: RowsRequest(key: key, order: sortOrder)) { await refresh() }"))

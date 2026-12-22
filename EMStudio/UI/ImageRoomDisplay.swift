@@ -85,13 +85,12 @@ struct ImageRoomDisplayRows: View {
             AdjustmentSlider("Gamma", value: $presentation.gamma, in: 0.2...5,
                              format: .number.precision(.fractionLength(2)), defaultValue: 1)
             if let log {
-                InspectorRow(Self.logTitle) {
+                InspectorRow(Self.logTitle, help: "Draw log₁₀(1 + I): a pattern spans decades. Display only.") {
                     Toggle(Self.logTitle, isOn: log)
                         .labelsHidden()
                         .toggleStyle(.switch)
                         .accessibilityIdentifier(logID)
                 }
-                .help("Draw log₁₀(1 + I): a pattern spans decades. Display only.")
             } else {
                 InspectorRow("Show Scale Bar") {
                     Toggle("Show Scale Bar", isOn: $presentation.showsScaleBar)

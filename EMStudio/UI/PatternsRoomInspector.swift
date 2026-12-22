@@ -53,7 +53,7 @@ struct PatternsVirtualImagesSection: View {
             SegmentedPicker(label: "Grid", items: grids.map { n in (n, .title(n == 1 ? "1" : "\(n) × \(n)", help: n == 1 ? "The whole detector: the virtual BSE" : "The detector cut into \(n) by \(n) tiles")) },
                             selection: Binding(get: { session.virtualGrid.rows }, set: { session.setVirtualGrid(VirtualBSEGrid($0)) }))
                 .accessibilityIdentifier("patterns.grid")
-            InspectorRow("Map") {
+            InspectorRow("Map", help: landed ? "The image the scan map draws" : "Waiting for the pass over the scan") {
                 Picker("Map", selection: Binding(get: { session.mapChoice }, set: { session.showMap($0) })) {
                     ForEach(PatternsRoomState.mapMenu(session.virtualGrid, hasMix: session.hasMix), id: \.self) { entry in
                         switch entry {
@@ -64,7 +64,6 @@ struct PatternsVirtualImagesSection: View {
                 }
                 .labelsHidden()
                 .disabled(!landed)
-                .help(landed ? "The image the scan map draws" : "Waiting for the pass over the scan")
                 .accessibilityIdentifier("patterns.map.choice")
             }
             if session.mapChoice == .imageQuality || session.mapChoice == .dotProduct {
@@ -72,24 +71,22 @@ struct PatternsVirtualImagesSection: View {
             }
             if session.virtualGrid.tileCount > 1 {
                 ForEach(Array(["Red", "Green", "Blue"].enumerated()), id: \.offset) { channel, name in
-                    InspectorRow(name) {
+                    InspectorRow(name, help: "The tile summed into the \(name.lowercased()) channel of the colour mix") {
                         Picker(name, selection: Binding(get: { session.mixTiles[channel] }, set: { session.setMixTile($0, channel: channel) })) {
                             Text("None").tag(VirtualBSETile?.none)
                             ForEach(session.virtualGrid.tiles) { tile in Text(tile.label).tag(VirtualBSETile?.some(tile)) }
                         }
                         .labelsHidden()
                         .disabled(!landed)
-                        .help("The tile summed into the \(name.lowercased()) channel of the colour mix")
                         .accessibilityIdentifier("patterns.mix.\(name.lowercased())")
                     }
                 }
                 InspectorNote(session.hasMix ? "The colour mix: each channel normalised to its median and spread, then the three rescaled together (kikuchipy)."
                               : "Pick a tile for each of red, green and blue to see the colour mix on the map.")
             }
-            InspectorRow("Tiles") {
+            InspectorRow("Tiles", help: "Every tile's image in a pane under the map; a click makes it the map") {
                 Toggle("Show the tiles", isOn: Binding(get: { session.showsTiles }, set: { session.showsTiles = $0 }))
                     .toggleStyle(.switch).labelsHidden()
-                    .help("Every tile's image in a pane under the map; a click makes it the map")
                     .accessibilityIdentifier("patterns.tiles")
             }
         }

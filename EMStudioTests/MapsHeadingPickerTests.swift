@@ -31,7 +31,7 @@ nonisolated final class MapsHeadingPickerTests: XCTestCase {
         XCTAssertTrue(room.contains("DEPARTURE from control-placement §1 (#1065"), "the picker in the centre is a named departure")
         let inspector = try ui("MapsRoomInspector.swift")
         XCTAssertFalse(inspector.contains("Picker(\"Map\""), "the inspector holds no Map row")
-        XCTAssertFalse(inspector.contains("InspectorRow(\"Map\")"))
+        XCTAssertFalse(inspector.contains("InspectorRow(\"Map\""))
         XCTAssertTrue(inspector.contains("InspectorNote(note(session.layer))"), "the line on what the map shows stays")
         XCTAssertTrue(inspector.contains("InspectorValueRow(\"Source\""), "Source stays")
     }

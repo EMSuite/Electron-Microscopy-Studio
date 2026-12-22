@@ -407,7 +407,7 @@ nonisolated final class FFTRoomWiringTests: XCTestCase {
         let row = squeezed(declared)
         XCTAssertTrue(row.contains("OptionalNumericField(title: field.spokenTitle,"), "the field speaks the spoken title")
         XCTAssertFalse(row.contains("OptionalNumericField(title: field.title"), "not the row's title")
-        XCTAssertTrue(row.contains("InspectorRow(field.title)"), "the row shows the plain title")
+        XCTAssertTrue(row.contains("InspectorRow(field.title,"), "the row shows the plain title")
         XCTAssertTrue(row.contains("unit: \"px\""), "the field shows its unit, px")
         XCTAssertEqual(row.components(separatedBy: ".accessibility").count - 1, 1, "only the identifier modifies the field: \(row)")
         XCTAssertTrue(row.contains(".accessibilityIdentifier(field.identifier)"))

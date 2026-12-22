@@ -26,14 +26,15 @@ struct SimulationMicroscopeSection: View {
     var body: some View {
         let optics = model.optics
         InspectorSection("Microscope") {
-            InspectorRow("Voltage") {
+            InspectorRow("Voltage",
+                         help: "The beam energy of the document, its pattern's and its image's; a new voltage computes the exit waves again") {
                 OptionalNumericField(title: "Voltage", value: optics.volts / 1000, format: wholeFormat, unit: "kV") { kV in
                     if set({ $0.volts = kV * 1000 }) { analysis.typedBeamKV = kV }
                 }
-                .help("The beam energy of the document, its pattern's and its image's; a new voltage computes the exit waves again")
                 .accessibilityIdentifier("simulation.microscope.voltage")
             }
-            InspectorRow("Optics") {
+            InspectorRow("Optics",
+                         help: "Uncorrected: Cs 1.0 mm, focal spread 5 nm. Cs Corrected: Cs −0.010 mm, focal spread 3 nm. Custom: the fields were changed") {
                 let current = HRTEMPreset.of(optics)
                 Picker("Optics", selection: Binding(get: { current },
                                                     set: { preset in set { $0 = preset.applied(to: $0) } })) {
@@ -43,26 +44,22 @@ struct SimulationMicroscopeSection: View {
                     }
                 }
                 .labelsHidden()
-                .help("Uncorrected: Cs 1.0 mm, focal spread 5 nm. Cs Corrected: Cs −0.010 mm, focal spread 3 nm. Custom: the fields were changed")
                 .accessibilityIdentifier("simulation.microscope.optics")
             }
-            InspectorRow("Cₛ") {
+            InspectorRow("Cₛ", help: "Spherical aberration, Cₛ") {
                 OptionalNumericField(title: "Spherical aberration", value: optics.csMM, format: fineFormat, unit: "mm") { cs in set { $0.csMM = cs } }
-                    .help("Spherical aberration, Cₛ")
                     .accessibilityIdentifier("simulation.microscope.cs")
             }
-            InspectorRow("Focal spread") {
+            InspectorRow("Focal spread", help: "The 1/e half-width of the focal spread (temporal coherence); 0 for none") {
                 OptionalNumericField(title: "Focal spread", value: optics.focalSpreadNM, format: fineFormat, unit: "nm") { spread in
                     set { $0.focalSpreadNM = spread }
                 }
-                .help("The 1/e half-width of the focal spread (temporal coherence); 0 for none")
                 .accessibilityIdentifier("simulation.microscope.focalSpread")
             }
-            InspectorRow("Angular spread") {
+            InspectorRow("Angular spread", help: "The beam's divergence (spatial coherence); 0 for none, abTEM's default") {
                 OptionalNumericField(title: "Angular spread", value: optics.angularSpreadMrad, format: fineFormat, unit: "mrad") { spread in
                     set { $0.angularSpreadMrad = spread }
                 }
-                .help("The beam's divergence (spatial coherence); 0 for none, abTEM's default")
                 .accessibilityIdentifier("simulation.microscope.angularSpread")
             }
         }

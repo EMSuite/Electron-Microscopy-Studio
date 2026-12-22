@@ -35,12 +35,12 @@ struct SimulationCBEDRows: View {
                         selection: Binding(get: { model.isConvergent }, set: { model.setConvergent($0) }))
             .accessibilityIdentifier("diffraction.simulation.beam")
         if model.isConvergent {
-            InspectorRow("Semiangle") {
+            InspectorRow("Semiangle",
+                         help: "The probe's convergence semiangle; Fit Discs sets the largest that keeps the discs apart"
+                             + (separated.map { " (\(UnitDisplay.number($0, digits: 3)) mrad here)" } ?? "")) {
                 OptionalNumericField(title: "Convergence semiangle", value: semiangle, format: mradFormat, unit: "mrad") { new in
                     model.changeSettings { $0.semiangleMrad = new }
                 }
-                .help("The probe's convergence semiangle; Fit Discs sets the largest that keeps the discs apart"
-                      + (separated.map { " (\(UnitDisplay.number($0, digits: 3)) mrad here)" } ?? ""))
                 .accessibilityIdentifier("diffraction.simulation.cbed.semiangle")
             }
             InspectorActionRow {
@@ -53,25 +53,25 @@ struct SimulationCBEDRows: View {
             if let semiangle, let separated, let sentence = CBEDRun.overlapSentence(semiangleMrad: semiangle, separatedMrad: separated) {
                 InspectorNote(sentence)
             }
-            InspectorRow("Largest thickness") {
+            InspectorRow("Largest thickness",
+                         help: "One run stores a pattern about every \(UnitDisplay.number(model.settings.thicknessStepNM, digits: 3)) nm to this thickness (fewer when they would pass the memory kept for them; the plan names how many)") {
                 OptionalNumericField(title: "Largest thickness", value: model.settings.largestThicknessNM, format: nmFormat, unit: "nm") { new in
                     model.changeSettings { $0.largestThicknessNM = new }
                 }
-                .help("One run stores a pattern about every \(UnitDisplay.number(model.settings.thicknessStepNM, digits: 3)) nm to this thickness (fewer when they would pass the memory kept for them; the plan names how many)")
                 .accessibilityIdentifier("diffraction.simulation.cbed.largestThickness")
             }
-            InspectorRow("Angular step") {
+            InspectorRow("Angular step",
+                         help: "The pattern's angle per pixel; it sets the box across (λ over the step: 50 Å for 0.5 mrad at 200 kV). Half the step is four times the grid and about seven times the time") {
                 OptionalNumericField(title: "Angular step", value: model.settings.angularStepMrad, format: mradFormat, unit: "mrad/px") { new in
                     model.changeSettings { $0.angularStepMrad = new }
                 }
-                .help("The pattern's angle per pixel; it sets the box across (λ over the step: 50 Å for 0.5 mrad at 200 kV). Half the step is four times the grid and about seven times the time")
                 .accessibilityIdentifier("diffraction.simulation.cbed.angularStep")
             }
-            InspectorRow("Pattern edge") {
+            InspectorRow("Pattern edge",
+                         help: "The largest angle the pattern shows; it sets the sampling, so it must hold the probe and the first ring (20 to 400 mrad)") {
                 OptionalNumericField(title: "Pattern edge", value: model.settings.edgeMrad, format: mradFormat, unit: "mrad") { new in
                     model.changeSettings { $0.edgeMrad = new }
                 }
-                .help("The largest angle the pattern shows; it sets the sampling, so it must hold the probe and the first ring (20 to 400 mrad)")
                 .accessibilityIdentifier("diffraction.simulation.cbed.edge")
             }
             let blocker = appState.cbedBlocker(of: item)

@@ -260,18 +260,17 @@ private struct DiffractionMicroscopeSection: View {
 
     var body: some View {
         InspectorSection("Microscope") {
-            InspectorRow("Voltage") {
+            InspectorRow("Voltage", help: "The accelerating voltage: it sets the wavelength of the simulated pattern") {
                 OptionalNumericField(title: "Voltage", value: analysis.typedBeamKV, format: pixelFormat, unit: "kV") { kV in
                     if kV.isFinite, kV > 0 { analysis.typedBeamKV = kV }
                 }
-                .help("The accelerating voltage: it sets the wavelength of the simulated pattern")
                 .accessibilityIdentifier("diffraction.microscope.voltage")
             }
-            InspectorRow("Camera length") {
+            InspectorRow("Camera length",
+                         help: "The distance a spot's R in mm is measured at: R = λ L |g| (\(UnitDisplay.number(DiffractionAnalysis.cameraLengthRangeMM.lowerBound, digits: 3)) to \(UnitDisplay.number(DiffractionAnalysis.cameraLengthRangeMM.upperBound, digits: 6)) mm)") {
                 OptionalNumericField(title: "Camera length", value: analysis.cameraLengthMM, format: pixelFormat, unit: "mm") {
                     analysis.setCameraLength(mm: $0)
                 }
-                .help("The distance a spot's R in mm is measured at: R = λ L |g| (\(UnitDisplay.number(DiffractionAnalysis.cameraLengthRangeMM.lowerBound, digits: 3)) to \(UnitDisplay.number(DiffractionAnalysis.cameraLengthRangeMM.upperBound, digits: 6)) mm)")
                 .accessibilityIdentifier("diffraction.microscope.cameraLength")
             }
         }
@@ -309,9 +308,8 @@ private struct DiffractionPhasesSection: View {
                     .accessibilityIdentifier("diffraction.findPhases")
             }
             if let why = analysis.crystalFailure { InspectorWarning(why) }
-            InspectorRow("q max") {
+            InspectorRow("q max", help: "The reflections listed for indexing, out to this q (no 2π)") {
                 OptionalNumericField(title: "q max", value: analysis.kMax, format: pixelFormat, unit: "Å⁻¹") { analysis.setKMax($0) }
-                    .help("The reflections listed for indexing, out to this q (no 2π)")
             }
             InspectorRow("Tolerance") {
                 OptionalNumericField(title: "Indexing tolerance", value: analysis.tolerancePercent, format: pixelFormat, unit: "% of q") { analysis.setTolerance(percent: $0) }
@@ -389,16 +387,15 @@ private struct DiffractionIndexSection: View {
     var body: some View {
         let settings = analysis.simulation
         InspectorSection("Index") {
-            DiffractionOrientationRows(analysis: analysis)
+            DiffractionOrientationRows(analysis: analysis, startsEmpty: true)
             // Index's solutions, Flip and Fit scale (#787).
             let solutions = analysis.solutions.count
-            InspectorRow("Solution") {
+            InspectorRow("Solution", help: "Steps through the orientations Index cannot tell apart (at most five), the best first") {
                 Stepper(solutions > 1 ? "\(analysis.solutionIndex + 1) of \(solutions)" : (solutions == 1 ? "1 of 1" : "None"),
                         onIncrement: { analysis.selectSolution(analysis.solutionIndex + 1) },
                         onDecrement: { analysis.selectSolution(analysis.solutionIndex - 1) })
                     .monospacedDigit()
                     .disabled(solutions < 2)
-                    .help("Steps through the orientations Index cannot tell apart (at most five), the best first")
                     .accessibilityLabel("Solution")
                     .accessibilityValue(solutions > 0 ? "\(analysis.solutionIndex + 1) of \(solutions)" : "none")
                     .accessibilityIdentifier("diffraction.index.solution")
@@ -414,10 +411,9 @@ private struct DiffractionIndexSection: View {
                     .help("Removes every spot, found or clicked, and keeps the rings and their scale: Index then finds the spots again")
                     .accessibilityIdentifier("diffraction.index.removeSpots")
             }
-            InspectorRow("Fit scale") {
+            InspectorRow("Fit scale", help: "Index fits the scale within ±3 % of the room's; off, it holds the room's scale. Read when Index runs.") {
                 Toggle("Fit scale", isOn: Binding(get: { analysis.fitScale }, set: { analysis.fitScale = $0 }))
                     .toggleStyle(.switch).labelsHidden()
-                    .help("Index fits the scale within ±3 % of the room's; off, it holds the room's scale. Read when Index runs.")
                     .accessibilityIdentifier("diffraction.index.fitScale")
             }
             InspectorNote(DiffractionIndexText.note(spots: analysis.spots, outcome: analysis.indexOutcome, indexed: settings.indexed != nil,
@@ -431,32 +427,36 @@ private struct DiffractionIndexSection: View {
 /// and the last one stays.
 private struct DiffractionOrientationRows: View {
     let analysis: DiffractionAnalysis
+    /// A measured pattern's orientation is a result: until one is found or typed the defaults show as placeholders (#1347). A
+    /// Simulation document's is what it draws, so its fields hold it from the start.
+    var startsEmpty = false
     @State private var draft: String?
     @State private var refused: String?
     @FocusState private var editing: Bool
 
     var body: some View {
         let settings = analysis.simulation
-        InspectorRow("Zone axis") {
-            TextField("Zone axis", text: Binding(get: { draft ?? ZoneAxisText.text(settings.zoneAxis) }, set: { draft = $0 }),
+        let isEmpty = startsEmpty && !settings.hasOrientation
+        InspectorRow("Zone axis", help: "The beam direction [u v w]: \"[1 1 0]\", \"1 1 0\", \"110\" or \"1̄10\"") {
+            TextField("Zone axis", text: Binding(get: { draft ?? (isEmpty ? "" : ZoneAxisText.text(settings.zoneAxis)) }, set: { draft = $0 }),
                       prompt: Text("[0 0 1]"))
                 .labelsHidden().textFieldStyle(.roundedBorder).monospacedDigit()
                 .focused($editing)
                 .onSubmit { commit() }
                 .onChange(of: editing) { if !editing { commit() } }
-                .help("The beam direction [u v w]: \"[1 1 0]\", \"1 1 0\", \"110\" or \"1̄10\"")
                 .accessibilityIdentifier("diffraction.simulation.zone")
         }
         if let refused { InspectorWarning(refused) }
-        InspectorRow("In-plane rotation") {
-            OptionalNumericField(title: "In-plane rotation", value: settings.inPlaneDegrees, format: pixelFormat, unit: "°") { analysis.setTurn(degrees: $0) }
-                .help("The pattern's turn about the beam, counter-clockwise from down the rows toward along the columns")
+        InspectorRow("In-plane rotation", help: "The pattern's turn about the beam, counter-clockwise from down the rows toward along the columns") {
+            OptionalNumericField(title: "In-plane rotation", value: isEmpty ? nil : settings.inPlaneDegrees, format: pixelFormat, unit: "°", prompt: "0") { analysis.setTurn(degrees: $0) }
                 .accessibilityIdentifier("diffraction.simulation.turn")
         }
     }
 
     private func commit() {
         guard let text = draft else { return }
+        // Emptied, or left empty: the field goes back to what it showed.
+        if text.allSatisfy(\.isWhitespace) { draft = nil; refused = nil; return }
         if let uvw = ZoneAxisText.parse(text) {
             analysis.setZoneAxis(uvw)
             refused = nil
@@ -474,11 +474,10 @@ private struct DiffractionCrystalViewSection: View {
 
     var body: some View {
         InspectorSection("Crystal View") {
-            InspectorRow("Unit cell") {
+            InspectorRow("Unit cell", help: "Draw the unit cell's edges in the crystal pane") {
                 Toggle("Unit cell", isOn: Binding(get: { view.showsUnitCell }, set: { view.showsUnitCell = $0 }))
                     .toggleStyle(.switch).labelsHidden()
                     .disabled(!view.showsCrystal)
-                    .help("Draw the unit cell's edges in the crystal pane")
                     .accessibilityIdentifier("diffraction.crystal.unitCell")
             }
         }
@@ -512,30 +511,29 @@ private struct DiffractionSimulationSection: View {
                 // An atom model's pattern: no reflections to draw or label (#953).
                 InspectorNote(SimulationModel.modelLabelsSentence).accessibilityIdentifier("diffraction.simulation.modelLabels")
             } else {
-                InspectorRow("Simulated spots") {
+                InspectorRow("Simulated spots",
+                             help: "The crystal's kinematical spot pattern at the Index section's orientation, drawn over the pattern with the scale and centre in use") {
                     Toggle("Simulated spots", isOn: Binding(get: { analysis.simulation.isShown }, set: { analysis.simulation.isShown = $0 }))
                         .toggleStyle(.switch).labelsHidden()
-                        .help("The crystal's kinematical spot pattern at the Index section's orientation, drawn over the pattern with the scale and centre in use")
                         .accessibilityIdentifier("diffraction.simulation.show")
                 }
-                InspectorRow("hkl labels") {
+                InspectorRow("hkl labels", help: DiffractionLabelWords.modeHelp) {
                     // Strongest · All · None (#1045): a label goes only where it meets no other and not the centre's mark.
                     Picker("hkl labels", selection: Binding(get: { analysis.simulation.labelMode }, set: { analysis.simulation.labelMode = $0 })) {
                         ForEach(HKLLabelMode.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
-                    .help(DiffractionLabelWords.modeHelp)
                     .accessibilityIdentifier("diffraction.simulation.labels")
                 }
-                InspectorRow("Double diffraction") {
+                InspectorRow("Double diffraction",
+                             help: "Also draws, as dashed rings, the spots a twice-diffracted beam adds (g₁ + g₂) where the crystal forbids a reflection, such as 002 in silicon down [1 1 0]") {
                     Toggle("Double diffraction", isOn: Binding(get: { analysis.simulation.doubleDiffraction }, set: { analysis.simulation.doubleDiffraction = $0 }))
                         .toggleStyle(.switch).labelsHidden()
-                        .help("Also draws, as dashed rings, the spots a twice-diffracted beam adds (g₁ + g₂) where the crystal forbids a reflection, such as 002 in silicon down [1 1 0]")
                         .accessibilityIdentifier("diffraction.simulation.doubleDiffraction")
                 }
-                InspectorRow("Excitation error") {
+                InspectorRow("Excitation error",
+                             help: "σ of the excitation envelope; spots whose excitation error is up to three times this are kept (0.02 Å⁻¹ by default, as py4DSTEM; 0.001 to 1)") {
                     OptionalNumericField(title: "Excitation error", value: settings.excitationError, format: excitationFormat, unit: "Å⁻¹") { analysis.setExcitationError($0) }
-                        .help("σ of the excitation envelope; spots whose excitation error is up to three times this are kept (0.02 Å⁻¹ by default, as py4DSTEM; 0.001 to 1)")
                         .accessibilityIdentifier("diffraction.simulation.excitationError")
                 }
                 if let line = DiffractionSimulationText.summary(simulated, crystal: analysis.crystal.name, zoneAxis: settings.zoneAxis) {

@@ -53,10 +53,10 @@ struct PatternsProcessingSections: View {
         let s = status(.fftFilter)
         let f = pipeline.fftFilter
         return InspectorSection("FFT filter", status: s.word, statusGlyph: s.glyph, startsExpanded: false) {
-            InspectorRow("Filter") {
+            InspectorRow("Filter",
+                         help: "Multiply each pattern's centred spectrum by a transfer function (kikuchipy fft_filter, frequency domain, shift)") {
                 Toggle("FFT filter", isOn: Binding(get: { f.isOn }, set: { v in session.editPipeline { $0.fftFilter.isOn = v } }))
                     .toggleStyle(.switch).labelsHidden()
-                    .help("Multiply each pattern's centred spectrum by a transfer function (kikuchipy fft_filter, frequency domain, shift)")
                     .accessibilityIdentifier("patterns.fft.on")
             }
             SegmentedPicker(label: "Pass", items: PatternPipeline.FFTPass.allCases.map { p in
@@ -67,38 +67,34 @@ struct PatternsProcessingSections: View {
                 .disabled(!f.isOn)
                 .accessibilityIdentifier("patterns.fft.pass")
             if f.usesLowpass {
-                InspectorRow("Low cutoff") {
+                InspectorRow("Low cutoff", help: "Frequencies within this distance of the spectrum's centre are kept") {
                     OptionalNumericField(title: "Lowpass cutoff", value: f.lowCutoff, format: Self.number, unit: "px", prompt: "22") { v in
                         session.editPipeline { $0.fftFilter.lowCutoff = v }
                     }
                         .disabled(!f.isOn)
-                        .help("Frequencies within this distance of the spectrum's centre are kept")
                         .accessibilityIdentifier("patterns.fft.lowCutoff")
                 }
-                InspectorRow("Low width") {
+                InspectorRow("Low width", help: "The Gaussian roll-off beyond the lowpass cutoff (kikuchipy cutoff_width)") {
                     OptionalNumericField(title: "Lowpass width", value: f.lowWidth, format: Self.number, unit: "px", prompt: "10") { v in
                         session.editPipeline { $0.fftFilter.lowWidth = v }
                     }
                         .disabled(!f.isOn)
-                        .help("The Gaussian roll-off beyond the lowpass cutoff (kikuchipy cutoff_width)")
                         .accessibilityIdentifier("patterns.fft.lowWidth")
                 }
             }
             if f.usesHighpass {
-                InspectorRow("High cutoff") {
+                InspectorRow("High cutoff", help: "Frequencies beyond this distance of the spectrum's centre are kept") {
                     OptionalNumericField(title: "Highpass cutoff", value: f.highCutoff, format: Self.number, unit: "px", prompt: "3") { v in
                         session.editPipeline { $0.fftFilter.highCutoff = v }
                     }
                         .disabled(!f.isOn)
-                        .help("Frequencies beyond this distance of the spectrum's centre are kept")
                         .accessibilityIdentifier("patterns.fft.highCutoff")
                 }
-                InspectorRow("High width") {
+                InspectorRow("High width", help: "The Gaussian roll-off inside the highpass cutoff (kikuchipy cutoff_width)") {
                     OptionalNumericField(title: "Highpass width", value: f.highWidth, format: Self.number, unit: "px", prompt: "2") { v in
                         session.editPipeline { $0.fftFilter.highWidth = v }
                     }
                         .disabled(!f.isOn)
-                        .help("The Gaussian roll-off inside the highpass cutoff (kikuchipy cutoff_width)")
                         .accessibilityIdentifier("patterns.fft.highWidth")
                 }
             }
@@ -110,10 +106,10 @@ struct PatternsProcessingSections: View {
         let s = status(.averaging)
         let a = pipeline.averaging
         return InspectorSection("Average neighbours", status: s.word, statusGlyph: s.glyph, startsExpanded: false) {
-            InspectorRow("Average") {
+            InspectorRow("Average",
+                         help: "Average each pattern with its neighbours in the scan, weighted by the window (kikuchipy average_neighbour_patterns)") {
                 Toggle("Average neighbour patterns", isOn: Binding(get: { a.isOn }, set: { v in session.editPipeline { $0.averaging.isOn = v } }))
                     .toggleStyle(.switch).labelsHidden()
-                    .help("Average each pattern with its neighbours in the scan, weighted by the window (kikuchipy average_neighbour_patterns)")
                     .accessibilityIdentifier("patterns.average.on")
             }
             SegmentedPicker(label: "Window", items: PatternPipeline.AveragingWindow.allCases.map { w in
@@ -129,18 +125,17 @@ struct PatternsProcessingSections: View {
     private var nlparSection: some View {
         let s = status(.nlpar)
         return InspectorSection("NLPAR", status: s.word, statusGlyph: s.glyph, startsExpanded: false) {
-            InspectorRow("Average") {
+            InspectorRow("Average",
+                         help: "Average each pattern with its similar neighbours, weighted by their noise-normalised distance (pyebsdindex NLPAR)") {
                 Toggle("Non-local pattern averaging", isOn: Binding(get: { pipeline.nlpar.isOn }, set: { v in session.editPipeline { $0.nlpar.isOn = v } }))
                     .toggleStyle(.switch).labelsHidden()
-                    .help("Average each pattern with its similar neighbours, weighted by their noise-normalised distance (pyebsdindex NLPAR)")
                     .accessibilityIdentifier("patterns.nlpar.on")
             }
-            InspectorRow("Radius") {
+            InspectorRow("Radius", help: "The neighbourhood searched around each scan point: (2 r + 1) × (2 r + 1) patterns") {
                 OptionalNumericField(title: "Search radius", value: Double(pipeline.nlpar.searchRadius),
                                      format: Num.wholeField, unit: "px",
                                      prompt: "\(NLPAR.defaultSearchRadius)") { v in session.editPipeline { $0.nlpar.searchRadius = max(1, TypedWholeNumber.value(v)) } }
                     .disabled(!pipeline.nlpar.isOn)
-                    .help("The neighbourhood searched around each scan point: (2 r + 1) × (2 r + 1) patterns")
                     .accessibilityIdentifier("patterns.nlpar.radius")
             }
             refusalNote(.nlpar)
@@ -159,13 +154,14 @@ struct PatternsProcessingSections: View {
                 (d, .title(d.title, help: d == .raw ? "The pattern as the file stores it" : "The pattern through the stages below, as they are set now"))
             }, selection: Binding(get: { session.patternDisplay }, set: { session.setPatternDisplay($0) }))
                 .accessibilityIdentifier("patterns.display")
-            InspectorRow("Remove") {
+            InspectorRow("Remove", help: "The detector's shading, the same in every pattern (kikuchipy remove_static_background)") {
                 Toggle("Remove the static background", isOn: Binding(get: { pipeline.staticStage.isOn }, set: { v in session.editPipeline { $0.staticStage.isOn = v } }))
                     .toggleStyle(.switch).labelsHidden()
-                    .help("The detector's shading, the same in every pattern (kikuchipy remove_static_background)")
                     .accessibilityIdentifier("patterns.static.on")
             }
-            InspectorRow("Source") {
+            InspectorRow("Source",
+                         help: dataset.staticBackground == nil ? "The file carries no static background: the scan's mean pattern stands in"
+                             : "The background the file carries, or the mean of every pattern in the scan") {
                 Picker("Source", selection: Binding(get: { pipeline.staticStage.source }, set: { v in session.editPipeline { $0.staticStage.source = v } })) {
                     ForEach(PatternPipeline.BackgroundSource.allCases) { source in
                         Text(source.title).tag(source).disabled(source == .file && dataset.staticBackground == nil)
@@ -173,19 +169,16 @@ struct PatternsProcessingSections: View {
                 }
                 .labelsHidden().fixedSize()
                 .disabled(!pipeline.staticStage.isOn)
-                .help(dataset.staticBackground == nil ? "The file carries no static background: the scan's mean pattern stands in"
-                      : "The background the file carries, or the mean of every pattern in the scan")
                 .accessibilityIdentifier("patterns.static.source")
             }
             SegmentedPicker(label: "Operation", items: PatternProcessing.Operation.allCases.map { ($0, .title($0.title)) },
                             selection: Binding(get: { pipeline.staticStage.operation }, set: { v in session.editPipeline { $0.staticStage.operation = v } }))
                 .disabled(!pipeline.staticStage.isOn)
                 .accessibilityIdentifier("patterns.static.operation")
-            InspectorRow("Scale") {
+            InspectorRow("Scale", help: "Stretch the background to each pattern's own range first (kikuchipy scale_bg)") {
                 Toggle("Scale the background", isOn: Binding(get: { pipeline.staticStage.scaleBackground }, set: { v in session.editPipeline { $0.staticStage.scaleBackground = v } }))
                     .toggleStyle(.switch).labelsHidden()
                     .disabled(!pipeline.staticStage.isOn)
-                    .help("Stretch the background to each pattern's own range first (kikuchipy scale_bg)")
                     .accessibilityIdentifier("patterns.static.scale")
             }
             if let failure = session.previewFailure {
@@ -201,10 +194,9 @@ struct PatternsProcessingSections: View {
         let s = status(.dynamicBackground)
         let defaultStd = Double(dataset.patternColumns) / 8
         return InspectorSection("Dynamic background", status: s.word, statusGlyph: s.glyph, startsExpanded: false) {
-            InspectorRow("Remove") {
+            InspectorRow("Remove", help: "Each pattern's own low-frequency intensity, a Gaussian blur of it (kikuchipy remove_dynamic_background)") {
                 Toggle("Remove the dynamic background", isOn: Binding(get: { pipeline.dynamicStage.isOn }, set: { v in session.editPipeline { $0.dynamicStage.isOn = v } }))
                     .toggleStyle(.switch).labelsHidden()
-                    .help("Each pattern's own low-frequency intensity, a Gaussian blur of it (kikuchipy remove_dynamic_background)")
                     .accessibilityIdentifier("patterns.dynamic.on")
             }
             SegmentedPicker(label: "Filter", items: PatternProcessing.FilterDomain.allCases.map { d in
@@ -216,18 +208,16 @@ struct PatternsProcessingSections: View {
                             selection: Binding(get: { pipeline.dynamicStage.operation }, set: { v in session.editPipeline { $0.dynamicStage.operation = v } }))
                 .disabled(!pipeline.dynamicStage.isOn)
                 .accessibilityIdentifier("patterns.dynamic.operation")
-            InspectorRow("Std") {
+            InspectorRow("Std", help: "The Gaussian's standard deviation; empty is kikuchipy's default, the pattern width / 8") {
                 OptionalNumericField(title: "Std", value: pipeline.dynamicStage.std, format: Self.number, unit: "px",
                                      prompt: UnitDisplay.number(defaultStd)) { v in session.editPipeline { $0.dynamicStage.std = v } }
                     .disabled(!pipeline.dynamicStage.isOn)
-                    .help("The Gaussian's standard deviation; empty is kikuchipy's default, the pattern width / 8")
                     .accessibilityIdentifier("patterns.dynamic.std")
             }
-            InspectorRow("Truncate") {
+            InspectorRow("Truncate", help: "The window's extent in standard deviations") {
                 OptionalNumericField(title: "Truncate", value: pipeline.dynamicStage.truncate, format: Self.number, unit: "std",
                                      prompt: "4") { v in session.editPipeline { $0.dynamicStage.truncate = v } }
                     .disabled(!pipeline.dynamicStage.isOn)
-                    .help("The window's extent in standard deviations")
                     .accessibilityIdentifier("patterns.dynamic.truncate")
             }
             refusalNote(.dynamicBackground)
@@ -244,10 +234,10 @@ struct PatternsProcessingSections: View {
             }, selection: Binding(get: { mode }, set: { v in session.editPipeline { $0.intensity.mode = v } }))
                 .accessibilityIdentifier("patterns.intensity.mode")
             if mode == .rescale {
-                InspectorRow("Percentiles") {
+                InspectorRow("Percentiles",
+                             help: "Stretch between two percentiles of each pattern instead of its minimum and maximum, clipping beyond them") {
                     Toggle("Clip to percentiles", isOn: Binding(get: { pipeline.intensity.usesPercentiles }, set: { v in session.editPipeline { $0.intensity.usesPercentiles = v } }))
                         .toggleStyle(.switch).labelsHidden()
-                        .help("Stretch between two percentiles of each pattern instead of its minimum and maximum, clipping beyond them")
                         .accessibilityIdentifier("patterns.intensity.percentiles")
                 }
                 if pipeline.intensity.usesPercentiles {
@@ -264,39 +254,35 @@ struct PatternsProcessingSections: View {
                 }
             }
             if mode == .normalize {
-                InspectorRow("Std") {
+                InspectorRow("Std", help: "The output's standard deviation in units of the pattern's own (kikuchipy num_std)") {
                     OptionalNumericField(title: "Standard deviations", value: pipeline.intensity.numStd, format: Self.number, unit: nil,
                                          prompt: "1") { v in session.editPipeline { $0.intensity.numStd = v } }
-                        .help("The output's standard deviation in units of the pattern's own (kikuchipy num_std)")
                         .accessibilityIdentifier("patterns.intensity.numStd")
                 }
-                InspectorRow("÷ √n") {
+                InspectorRow("÷ √n", help: "Also divide by the square root of the pattern's pixel count (kikuchipy divide_by_square_root)") {
                     Toggle("Divide by the square root of the pixel count", isOn: Binding(get: { pipeline.intensity.divideBySquareRoot },
                                                                                          set: { v in session.editPipeline { $0.intensity.divideBySquareRoot = v } }))
                         .toggleStyle(.switch).labelsHidden()
-                        .help("Also divide by the square root of the pattern's pixel count (kikuchipy divide_by_square_root)")
                         .accessibilityIdentifier("patterns.intensity.sqrt")
                 }
             }
-            InspectorRow("Equalise") {
+            InspectorRow("Equalise",
+                         help: "Contrast-limited adaptive histogram equalisation of each pattern (kikuchipy adaptive_histogram_equalization)") {
                 Toggle("Equalise", isOn: Binding(get: { pipeline.intensity.equalize }, set: { v in session.editPipeline { $0.intensity.equalize = v } }))
                     .toggleStyle(.switch).labelsHidden()
-                    .help("Contrast-limited adaptive histogram equalisation of each pattern (kikuchipy adaptive_histogram_equalization)")
                     .accessibilityIdentifier("patterns.intensity.equalize")
             }
             if pipeline.intensity.equalize {
-                InspectorRow("Kernel") {
+                InspectorRow("Kernel", help: "The side of each contextual region; empty is kikuchipy's default, a quarter of the pattern") {
                     OptionalNumericField(title: "Equalisation kernel", value: pipeline.intensity.equalizeKernel.map(Double.init), format: Num.wholeField,
                                          unit: "px", prompt: "\(dataset.patternColumns / 4)") { v in
                         session.editPipeline { $0.intensity.equalizeKernel = max(1, TypedWholeNumber.value(v)) }
                     }
-                        .help("The side of each contextual region; empty is kikuchipy's default, a quarter of the pattern")
                         .accessibilityIdentifier("patterns.intensity.kernel")
                 }
-                InspectorRow("Clip limit") {
+                InspectorRow("Clip limit", help: "Limits the contrast each region may gain, 0 to 1; 0 limits nothing (scikit-image clip_limit)") {
                     OptionalNumericField(title: "Clip limit", value: pipeline.intensity.clipLimit, format: Self.number, unit: nil,
                                          prompt: "0") { v in session.editPipeline { $0.intensity.clipLimit = min(max(v, 0), 1) } }
-                        .help("Limits the contrast each region may gain, 0 to 1; 0 limits nothing (scikit-image clip_limit)")
                         .accessibilityIdentifier("patterns.intensity.clipLimit")
                 }
             }

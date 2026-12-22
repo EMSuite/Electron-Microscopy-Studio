@@ -32,7 +32,7 @@ struct SimulationSpecimenSection: View {
         let zoneAxis = analysis.simulation.zoneAxis
         let specimen = model.specimen(crystal: crystal, zoneAxis: zoneAxis)
         InspectorSection("Specimen") {
-            InspectorRow("Source") {
+            InspectorRow("Source", help: "The shown phase along the zone axis, or an atom model built elsewhere (CIF, XYZ or POSCAR)") {
                 Picker("Source", selection: Binding(get: { model.atomModel == nil ? Source.phase : .model }, set: { source in
                     if source == .phase { model.useAtomModel(nil) } else { choosingModel = true }
                 })) {
@@ -40,20 +40,17 @@ struct SimulationSpecimenSection: View {
                     Text(model.atomModel?.name ?? "Atom Model…").tag(Source.model)
                 }
                 .labelsHidden()
-                .help("The shown phase along the zone axis, or an atom model built elsewhere (CIF, XYZ or POSCAR)")
                 .accessibilityIdentifier("simulation.specimen.source")
             }
             if let atomModel = model.atomModel {
-                InspectorRow("Beam along") {
+                InspectorRow("Beam along", help: "The model's cell axis the beam runs along") {
                     SegmentedPicker(label: "Beam along", items: AtomModelSpecimen.BeamAxis.allCases.map { ($0, .title($0.rawValue)) },
                                     selection: Binding(get: { model.beamAxis }, set: { model.setBeamAxis($0) }))
-                    .help("The model's cell axis the beam runs along")
                     .accessibilityIdentifier("simulation.specimen.beamAxis")
                 }
                 if case .success(let built) = specimen {
-                    InspectorRow("Thickness") {
+                    InspectorRow("Thickness", help: "The model's own thickness along the beam") {
                         Text("\(UnitDisplay.number(built.box.z / 10, digits: 4)) nm")
-                            .help("The model's own thickness along the beam")
                             .accessibilityIdentifier("simulation.specimen.modelThickness")
                     }
                 }
@@ -66,10 +63,10 @@ struct SimulationSpecimenSection: View {
                     ForEach(atomModel.notes(built), id: \.self) { InspectorNote($0) }
                 }
             } else {
-                InspectorRow("Thickness") {
+                InspectorRow("Thickness",
+                             help: "The specimen's thickness along the beam; it is built from whole periods of the crystal, the nearest number to this "
+                                 + "(0.5 to 200 nm)") {
                     OptionalNumericField(title: "Thickness", value: model.thicknessNM, format: thicknessFormat, unit: "nm") { model.setThickness(nm: $0) }
-                        .help("The specimen's thickness along the beam; it is built from whole periods of the crystal, the nearest number to this "
-                              + "(0.5 to 200 nm)")
                         .accessibilityIdentifier("simulation.specimen.thickness")
                 }
             }

@@ -96,6 +96,22 @@ nonisolated final class InspectorSectionOrderTests: XCTestCase {
         XCTAssertEqual(rings.components(separatedBy: "Button(\"Fit Ring\")").count, 2, "one Fit Ring, under the switch")
     }
 
+    /// #1347: what a setting means is the row's own `help`, which a press on its label opens too. A `.help(…)` hung on a row is hover only,
+    /// which a finger does not have. Red before: 18 rows of the inspectors.
+    func testNoInspectorRowSaysItsMeaningOnHoverOnly() throws {
+        let folder = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("EMStudio/UI")
+        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter { $0.pathExtension == "swift" }
+        XCTAssertGreaterThan(files.count, 50)
+        for file in files {
+            let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            for (line, next) in zip(lines, lines.dropFirst()) where next.hasPrefix(".help(") {
+                XCTAssertFalse(line.hasPrefix("InspectorValueRow(") || line.hasPrefix("AdjustmentSlider(") || line.hasPrefix("InspectorSwitchRow("),
+                               "\(file.lastPathComponent): \(line)")
+            }
+        }
+    }
+
     /// The method lines left the HRTEM and STEM sections for the Info tab's Simulation section, with Copy Methods Paragraph.
     func testTheMethodLineIsInTheInfoTab() throws {
         let hrtem = try source("EMStudio/UI/SimulationHRTEMSection.swift")

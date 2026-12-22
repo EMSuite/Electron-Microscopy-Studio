@@ -98,8 +98,8 @@ struct SEMEDSInfo: View {
             InspectorSection("SEM Conditions") {
                 ForEach(SEMEDSFormat.conditionRows(c, microscope: state.spectrum?.microscope)) { row in
                     if row.label == SEMEDSFormat.takeOff {
-                        InspectorValueRow(row.label, row.value)
-                            .help("90° − acos(sin α cos β cos φ cos θ − sin β sin φ cos θ − cos α cos β sin θ): α stage tilt, β = −tilt β, φ azimuth, θ = −elevation (exspy take_off_angle).")
+                        InspectorValueRow(row.label, row.value,
+                                          help: "90° − acos(sin α cos β cos φ cos θ − sin β sin φ cos θ − cos α cos β sin θ): α stage tilt, β = −tilt β, φ azimuth, θ = −elevation (exspy take_off_angle).")
                             .accessibilityIdentifier("edx.sem.takeOff")
                     } else {
                         InspectorValueRow(row.label, row.value)

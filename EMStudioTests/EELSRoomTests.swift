@@ -816,7 +816,7 @@ nonisolated final class EELSRoomTests: XCTestCase {
     }
 
     /// The inspector: Maps, the λ choice and the Fitting model and background are MacEMUI's full-width SegmentedPicker; Processing
-    /// has one note (its tooltip holds the refused pixels).
+    /// has one note, and a line per reason the kit refused pixels for (#1347).
     func testTheInspectorUsesTheSharedControlsAndOneNotePerSection() throws {
         let inspector = squeezed(try source("EMStudio/UI/EELSRoomInspector.swift"))
         for label in ["Maps", "Mean free path λ", "Model", "Background"] {
@@ -829,7 +829,7 @@ nonisolated final class EELSRoomTests: XCTestCase {
         for label in ["From Region", "Import…", "Remove"] { XCTAssertTrue(inspector.contains("\"\(label)\""), label) }
         // control-placement §3 (#629): no pull-down menu of actions; the edge is a row, the action a plain button.
         XCTAssertFalse(inspector.contains("Menu(\""), "no pull-down menu of actions")
-        XCTAssertTrue(inspector.contains("InspectorRow(\"Edge\")"))
+        XCTAssertTrue(inspector.contains("InspectorRow(\"Edge\","))
         XCTAssertEqual(EELSReferenceEdge.index(0, count: 0), nil, "no edge picked: From Region is off")
         XCTAssertEqual(EELSReferenceEdge.index(2, count: 3), 2)
         XCTAssertEqual(EELSReferenceEdge.index(2, count: 1), 0, "a choice past a removed edge falls back to the first")

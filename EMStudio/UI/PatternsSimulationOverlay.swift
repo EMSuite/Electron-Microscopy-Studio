@@ -190,10 +190,10 @@ struct SimulationOverlayControls: View {
                                  in: 0...1, format: .number.precision(.fractionLength(2)), defaultValue: 0.5)
                     .accessibilityIdentifier(ids.blend)
                 if let picture = masterPicture, let image = PatternsSimulationSection.greyImage(picture.values, width: picture.side, height: picture.side) {
-                    InspectorRow("Master") {
+                    InspectorRow("Master",
+                                 help: "The kinematical master pattern of \(picture.phase), upper hemisphere, stereographic: every band down to Min d at the file's beam energy, each of intensity 1") {
                         Image(decorative: image, scale: 1).resizable().interpolation(.medium).aspectRatio(1, contentMode: .fit)
                             .frame(maxWidth: LayoutPolicy.overlayMasterPictureWidth)
-                            .help("The kinematical master pattern of \(picture.phase), upper hemisphere, stereographic: every band down to Min d at the file's beam energy, each of intensity 1")
                             .accessibilityLabel("Kinematical master pattern of \(picture.phase)")
                             .accessibilityIdentifier(ids.master)
                     }
@@ -201,21 +201,21 @@ struct SimulationOverlayControls: View {
                     InspectorNote("The file states no beam energy, so the Bragg angles of the kinematical simulation are unknown.")
                 }
             }
-            InspectorRow("Min d") {
+            InspectorRow("Min d",
+                         help: "Bands of every family the lattice centring allows down to this spacing, one per direction. "
+                             + "Absences from glide planes and screw axes are not applied: hcp (0001) and diamond-cubic {200} are drawn.") {
                 NumericField("Smallest interplanar spacing", value: Binding(get: { settings.minDSpacing }, set: { v in
                     var s = settings; s.minDSpacing = min(max(v, 0.3), 10); setSettings(s)
                 }), format: Self.number, unit: "Å")
                     .disabled(!isOn)
-                    .help("Bands of every family the lattice centring allows down to this spacing, one per direction. "
-                          + "Absences from glide planes and screw axes are not applied: hcp (0001) and diamond-cubic {200} are drawn.")
                     .accessibilityIdentifier(ids.minD)
             }
-            InspectorRow("Band width") {
+            InspectorRow("Band width",
+                         help: canDrawBandWidth ? "The two edges of each band, at the Bragg angle for the file's beam energy"
+                             : "The file states no beam energy, so the Bragg angles are unknown") {
                 Toggle("Draw the band edges", isOn: Binding(get: { settings.bandWidth }, set: { v in var s = settings; s.bandWidth = v; setSettings(s) }))
                     .toggleStyle(.switch).labelsHidden()
                     .disabled(!isOn || !canDrawBandWidth)
-                    .help(canDrawBandWidth ? "The two edges of each band, at the Bragg angle for the file's beam energy"
-                                           : "The file states no beam energy, so the Bragg angles are unknown")
                     .accessibilityIdentifier(ids.bandWidth)
             }
             InspectorRow("Zone axes") {

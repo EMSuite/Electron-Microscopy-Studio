@@ -333,12 +333,11 @@ struct ImageRoomImagesSection: View {
         let images = items.images(ofFileOf: item)
         InspectorSection("Images") {
             if images.count > 1 {
-                InspectorRow("Detector") {
+                InspectorRow("Detector", help: "The image of this file to show: one a detector, each with its own marks and session file") {
                     Picker("Detector", selection: Binding(get: { item.id }, set: { items.select($0) })) {
                         ForEach(images) { image in Text(image.part?.name ?? "").tag(image.id) }
                     }
                     .labelsHidden().fixedSize()
-                    .help("The image of this file to show: one a detector, each with its own marks and session file")
                     .accessibilityIdentifier("image.images.detector")
                 }
             }

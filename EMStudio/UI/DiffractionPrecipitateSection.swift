@@ -30,26 +30,25 @@ struct DiffractionPrecipitateSection: View {
         let options = precipitates(besides: analysis.crystal.name)
         let result = variants.variants(analysis: analysis, image: item.session.imageOrBlank)
         InspectorSection("Precipitate", startsExpanded: false) {
-            InspectorRow("Variants") {
+            InspectorRow("Variants", help: "Draws the shown variants' spots over the pattern as pink diamonds") {
                 Toggle("Variants", isOn: Binding(get: { variants.isShown }, set: { variants.isShown = $0 }))
                     .toggleStyle(.switch).labelsHidden()
-                    .help("Draws the shown variants' spots over the pattern as pink diamonds")
                     .accessibilityIdentifier("diffraction.precipitate.show")
             }
-            InspectorRow("Precipitate") {
+            InspectorRow("Precipitate",
+                         help: "The precipitate placed in \(analysis.crystal.name): a phase of the library, a standard, or the crystal of another open pattern") {
                 Picker("Precipitate", selection: Binding(get: { variants.precipitate?.name ?? "" },
                                                          set: { name in variants.setPrecipitate(options.first { $0.name == name }) })) {
                     Text("None").tag("")
                     ForEach(options, id: \.name) { Text($0.name).tag($0.name) }
                 }
                 .labelsHidden().fixedSize()
-                .help("The precipitate placed in \(analysis.crystal.name): a phase of the library, a standard, or the crystal of another open pattern")
                 .accessibilityIdentifier("diffraction.precipitate.phase")
             }
-            InspectorRow("Double diffraction") {
+            InspectorRow("Double diffraction",
+                         help: "Also draws, as dashed pink diamonds, the spots a beam diffracted by one crystal and again by another adds (g₁ + g₂ between the matrix and a variant)") {
                 Toggle("Double diffraction", isOn: Binding(get: { variants.doubleDiffraction }, set: { variants.doubleDiffraction = $0 }))
                     .toggleStyle(.switch).labelsHidden()
-                    .help("Also draws, as dashed pink diamonds, the spots a beam diffracted by one crystal and again by another adds (g₁ + g₂ between the matrix and a variant)")
                     .accessibilityIdentifier("diffraction.precipitate.doubleDiffraction")
             }
             DiffractionRelationshipFields(relationship: variants.relationship, matrix: analysis.crystal.name) { variants.setRelationship($0) }
@@ -76,10 +75,9 @@ struct DiffractionPrecipitateSection: View {
                 case nil: EmptyView()
                 }
                 ForEach(set.rows) { row in
-                    InspectorRow("Variant \(row.number)") {
+                    InspectorRow("Variant \(row.number)", help: "Group \(row.group + 1): variants of one group predict the same spots in this view") {
                         Toggle(row.label, isOn: Binding(get: { !variants.hidden.contains(row.id) }, set: { variants.setHidden(row.id, !$0) }))
                             .toggleStyle(.checkbox)
-                            .help("Group \(row.group + 1): variants of one group predict the same spots in this view")
                             .accessibilityIdentifier("diffraction.precipitate.variant\(row.number)")
                     }
                 }
@@ -130,13 +128,12 @@ private struct DiffractionRelationshipFields: View {
     }
 
     private func pair(_ title: String, _ shown: [String], _ i: Int, help: String) -> some View {
-        InspectorRow(title) {
+        InspectorRow(title, help: help) {
             HStack(spacing: 4) {
                 field(shown, i, name: "\(title), precipitate")
                 Text("∥").foregroundStyle(.secondary)
                 field(shown, i + 1, name: "\(title), \(matrix)")
             }
-            .help(help)
         }
     }
 

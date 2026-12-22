@@ -41,38 +41,37 @@ struct SimulationSTEMSection: View {
         let run = appState.stemRun(of: simulation)
         let volts = simulation.diffraction.typedBeamKV.map { $0 * 1000 }
         InspectorSection("STEM") {
-            InspectorRow("Semiangle") {
+            InspectorRow("Semiangle", help: "The probe's convergence semiangle (1 to 60 mrad); 10 for an uncorrected probe, 20 for a corrected one") {
                 OptionalNumericField(title: "Convergence semiangle", value: model.settings.semiangleMrad, format: mradFormat, unit: "mrad") { new in
                     model.changeSettings { $0.semiangleMrad = new }
                 }
-                .help("The probe's convergence semiangle (1 to 60 mrad); 10 for an uncorrected probe, 20 for a corrected one")
                 .accessibilityIdentifier("simulation.stem.semiangle")
             }
-            InspectorRow("Defocus") {
+            InspectorRow("Defocus",
+                         help: "The probe's defocus, positive is underfocus (abTEM's sign); Scherzer for the optics' Cs until one is typed") {
                 OptionalNumericField(title: "Probe defocus", value: volts.flatMap { try? STEMImage.defocusNM(model.settings, csMM: simulation.multislice.optics.csMM, volts: $0) },
                                      format: lengthFormat, unit: "nm") { new in
                     model.changeSettings { $0.defocusNM = new }
                 }
-                .help("The probe's defocus, positive is underfocus (abTEM's sign); Scherzer for the optics' Cs until one is typed")
                 .accessibilityIdentifier("simulation.stem.defocus")
                 Button("Scherzer") { model.changeSettings { $0.defocusNM = nil } }
                     .help("Sets the probe's defocus to Scherzer defocus for the optics' Cs")
                     .accessibilityIdentifier("simulation.stem.scherzer")
             }
-            InspectorRow("Scan step") {
+            InspectorRow("Scan step",
+                         help: "The distance between probe positions; Nyquist for the probe, λ over 4α, until one is typed (0.05 to 2 Å)") {
                 OptionalNumericField(title: "Scan step", value: model.settings.scanStepAngstrom
                                         ?? volts.flatMap { try? STEMImage.nyquistStep(semiangleMrad: model.settings.semiangleMrad, volts: $0) },
                                      format: lengthFormat, unit: "Å") { new in
                     model.changeSettings { $0.scanStepAngstrom = new }
                 }
-                .help("The distance between probe positions; Nyquist for the probe, λ over 4α, until one is typed (0.05 to 2 Å)")
                 .accessibilityIdentifier("simulation.stem.scanStep")
             }
-            InspectorRow("Collect to") {
+            InspectorRow("Collect to",
+                         help: "The largest scattering angle the detector collects, in whole mrad; it sets the sampling (20 to 400 mrad)") {
                 OptionalNumericField(title: "Collect to", value: model.settings.collectMrad, format: mradFormat, unit: "mrad") { new in
                     model.changeSettings { $0.collectMrad = new }
                 }
-                .help("The largest scattering angle the detector collects, in whole mrad; it sets the sampling (20 to 400 mrad)")
                 .accessibilityIdentifier("simulation.stem.collect")
             }
             runRows(simulation, run: run)
@@ -114,20 +113,19 @@ struct SimulationSTEMSection: View {
         SegmentedPicker(label: "Detector", items: items,
                         selection: Binding(get: { model.detector }, set: { model.setDetector($0); appState.refreshSTEMImage(of: simulation) }))
             .accessibilityIdentifier("simulation.stem.detector")
-        InspectorRow("Inner") {
+        InspectorRow("Inner",
+                     help: "The band's inner angle, on a whole ring (1 mrad); moved after the run, the image is summed again with no new run") {
             OptionalNumericField(title: "Inner angle", value: model.band.inner, format: mradFormat, unit: "mrad") { new in
                 model.setBand(STEMBand(inner: new, outer: model.band.outer))
                 appState.refreshSTEMImage(of: simulation)
             }
-            .help("The band's inner angle, on a whole ring (1 mrad); moved after the run, the image is summed again with no new run")
             .accessibilityIdentifier("simulation.stem.inner")
         }
-        InspectorRow("Outer") {
+        InspectorRow("Outer", help: "The band's outer angle, on a whole ring, at most the collection angle") {
             OptionalNumericField(title: "Outer angle", value: model.band.outer, format: mradFormat, unit: "mrad") { new in
                 model.setBand(STEMBand(inner: model.band.inner, outer: new))
                 appState.refreshSTEMImage(of: simulation)
             }
-            .help("The band's outer angle, on a whole ring, at most the collection angle")
             .accessibilityIdentifier("simulation.stem.outer")
         }
         if let refusal = model.bandRefusal { InspectorWarning(refusal).accessibilityIdentifier("simulation.stem.bandRefusal") }

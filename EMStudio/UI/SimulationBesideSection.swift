@@ -26,7 +26,9 @@ struct SimulationBesideSection: View {
         let beside = model.beside
         let candidates = appState.measuredImages()
         InspectorSection("Beside Measured") {
-            InspectorRow("Place Beside") {
+            InspectorRow("Place Beside",
+                         help: candidates.isEmpty ? "Open a measured image to place the simulation beside it"
+                             : "Shows the simulation beside an open measured image, at the measured image's nanometres per pixel") {
                 Picker("Place Beside", selection: Binding(get: { beside?.measured },
                                                           set: { url in
                                                               set(url.flatMap { url in candidates.first { $0.url == url } }
@@ -39,12 +41,11 @@ struct SimulationBesideSection: View {
                 }
                 .labelsHidden()
                 .disabled(candidates.isEmpty && beside == nil)
-                .help(candidates.isEmpty ? "Open a measured image to place the simulation beside it"
-                      : "Shows the simulation beside an open measured image, at the measured image's nanometres per pixel")
                 .accessibilityIdentifier("simulation.beside.measured")
             }
             if let beside {
-                InspectorRow("Layout") {
+                InspectorRow("Layout",
+                             help: "Beside: the measured image left, the simulation right, as large. Inset: the simulation in its top right corner") {
                     Picker("Layout", selection: Binding(get: { beside.layout }, set: { layout in
                         var new = beside
                         new.layout = layout
@@ -54,20 +55,20 @@ struct SimulationBesideSection: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
-                    .help("Beside: the measured image left, the simulation right, as large. Inset: the simulation in its top right corner")
                     .accessibilityIdentifier("simulation.beside.layout")
                 }
-                InspectorRow("Rotation") {
+                InspectorRow("Rotation", help: "Turns the simulation counter-clockwise on screen, to line its lattice up with the measured one") {
                     OptionalNumericField(title: "Rotation", value: beside.rotationDegrees, format: rotationFormat, unit: "°") { degrees in
                         var new = beside
                         new.rotationDegrees = degrees
                         set(new)
                     }
-                    .help("Turns the simulation counter-clockwise on screen, to line its lattice up with the measured one")
                     .accessibilityIdentifier("simulation.beside.rotation")
                 }
                 if beside.layout == .inset {
-                    InspectorRow("Inset size") {
+                    InspectorRow("Inset size",
+                                 help: "The inset's size in unit cells of the simulated crystal, across and down, "
+                                     + "\(HRTEMBeside.insetCellRange.lowerBound) to \(HRTEMBeside.insetCellRange.upperBound)") {
                         OptionalNumericField(title: "Inset cells across", value: beside.insetCells.x, format: .number) { count in
                             var new = beside
                             new.insetCells.x = count
@@ -82,8 +83,6 @@ struct SimulationBesideSection: View {
                         }
                         .accessibilityIdentifier("simulation.beside.insetDown")
                     }
-                    .help("The inset's size in unit cells of the simulated crystal, across and down, "
-                          + "\(HRTEMBeside.insetCellRange.lowerBound) to \(HRTEMBeside.insetCellRange.upperBound)")
                 }
                 readout
             }

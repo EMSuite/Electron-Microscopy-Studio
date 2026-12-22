@@ -31,17 +31,16 @@ struct DiffractionPowderSection: View {
         let others = Self.comparable(for: item, openItems: appState.openItems)
         let table = Self.table(of: item, openItems: appState.openItems)
         InspectorSection("Powder", startsExpanded: false) {
-            InspectorRow("Pattern") {
+            InspectorRow("Pattern", help: "Rings against q at this pattern's beam energy, or an X-ray powder pattern against 2θ") {
                 Picker("Pattern", selection: Binding(get: { settings.kind }, set: { powder.setKind($0) })) {
                     Text("Electron rings").tag(PowderKind.rings)
                     Text("X-ray").tag(PowderKind.xray)
                 }
                 .labelsHidden().fixedSize()
-                .help("Rings against q at this pattern's beam energy, or an X-ray powder pattern against 2θ")
                 .accessibilityIdentifier("diffraction.powder.kind")
             }
             if settings.kind == .xray {
-                InspectorRow("Radiation") {
+                InspectorRow("Radiation", help: "The X-ray line, pymatgen's list (Cu Kα by default)") {
                     Picker("Radiation", selection: Binding(get: { settings.radiation.name ?? "" },
                                                            set: { name in if let line = XRayRadiation.named(name) { powder.setRadiation(line) } })) {
                         ForEach(XRayRadiation.pymatgenLines, id: \.self) { line in
@@ -49,7 +48,6 @@ struct DiffractionPowderSection: View {
                         }
                     }
                     .labelsHidden().fixedSize()
-                    .help("The X-ray line, pymatgen's list (Cu Kα by default)")
                     .accessibilityIdentifier("diffraction.powder.radiation")
                 }
                 InspectorRow("2θ from") {
@@ -65,29 +63,27 @@ struct DiffractionPowderSection: View {
                     .accessibilityIdentifier("diffraction.powder.to")
                 }
             } else {
-                InspectorRow("q max") {
+                InspectorRow("q max", help: "The rings out to this q (no 2π), 0.2 to 4 Å⁻¹") {
                     OptionalNumericField(title: "Rings to q max", value: settings.ringReach, format: Self.reach, unit: "Å⁻¹") {
                         powder.setReach($0)
                     }
-                    .help("The rings out to this q (no 2π), 0.2 to 4 Å⁻¹")
                     .accessibilityIdentifier("diffraction.powder.reach")
                 }
             }
-            InspectorRow("Compare with") {
+            InspectorRow("Compare with", help: "A second phase drawn beside this crystal: a standard, or the crystal of another open pattern") {
                 Picker("Compare with", selection: Binding(get: { powder.compareWith ?? "" },
                                                           set: { powder.setCompareWith($0.isEmpty ? nil : $0) })) {
                     Text("None").tag("")
                     ForEach(others, id: \.name) { Text($0.name).tag($0.name) }
                 }
                 .labelsHidden().fixedSize()
-                .help("A second phase drawn beside this crystal: a standard, or the crystal of another open pattern")
                 .accessibilityIdentifier("diffraction.powder.compare")
             }
             if table.phases.count > 1 {
-                InspectorRow("Mark overlaps") {
+                InspectorRow("Mark overlaps",
+                             help: "Marks the peaks one phase shares with the other, and each phase's strongest peak that no other phase has") {
                     Toggle("Mark overlaps", isOn: Binding(get: { settings.markOverlaps }, set: { powder.setMarkOverlaps($0) }))
                         .toggleStyle(.switch).labelsHidden()
-                        .help("Marks the peaks one phase shares with the other, and each phase's strongest peak that no other phase has")
                         .accessibilityIdentifier("diffraction.powder.markOverlaps")
                 }
             }

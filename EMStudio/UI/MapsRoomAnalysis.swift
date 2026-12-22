@@ -612,12 +612,12 @@ struct MapsMisorientationSection: View {
 
     var body: some View {
         InspectorSection("Misorientation") {
-            InspectorRow("KAM maximum") {
+            InspectorRow("KAM maximum",
+                         help: "Kernel average misorientation over the first neighbours of the same phase; a neighbour more misoriented than this is left out") {
                 OptionalNumericField(title: "KAM maximum", value: session.analysisSettings.kamMaxDegrees, format: MapsRoomFormat.decimal, unit: "°",
                                      prompt: "5") { v in
                     var s = session.analysisSettings; s.kamMaxDegrees = v; session.setAnalysisSettings(s)
                 }
-                .help("Kernel average misorientation over the first neighbours of the same phase; a neighbour more misoriented than this is left out")
                 .accessibilityIdentifier("maps.kamMax")
             }
             InspectorNote("KAM, GOS and GND appear in the map heading's menu after Segment. GND is DefDAP's Nye-tensor density from the primary phase's structure.")
@@ -631,28 +631,25 @@ struct MapsGrainsSection: View {
 
     var body: some View {
         InspectorSection("Grains") {
-            InspectorRow("Boundary") {
+            InspectorRow("Boundary", help: "Neighbours more misoriented than this are on different grains (DefDAP's find_grains)") {
                 OptionalNumericField(title: "Boundary angle", value: session.analysisSettings.boundaryDegrees, format: MapsRoomFormat.decimal,
                                      unit: "°", prompt: "5") { v in
                     var s = session.analysisSettings; s.boundaryDegrees = v; session.setAnalysisSettings(s)
                 }
-                .help("Neighbours more misoriented than this are on different grains (DefDAP's find_grains)")
                 .accessibilityIdentifier("maps.boundaryAngle")
             }
-            InspectorRow("Smallest") {
+            InspectorRow("Smallest", help: "Regions of fewer points are not grains: they show grey and leave the table") {
                 OptionalNumericField(title: "Smallest grain", value: Double(session.analysisSettings.minimumSize), format: MapsRoomFormat.whole,
                                      unit: "points", prompt: "10") { v in
                     var s = session.analysisSettings
                     s.minimumSize = v.isFinite ? Int(min(max(v.rounded(), 1), 1e9)) : 10
                     session.setAnalysisSettings(s)
                 }
-                .help("Regions of fewer points are not grains: they show grey and leave the table")
                 .accessibilityIdentifier("maps.minimumSize")
             }
-            InspectorRow("Boundaries") {
+            InspectorRow("Boundaries", help: "Grain boundaries white, phase boundaries black, over the map") {
                 Toggle("Show the boundaries", isOn: Binding(get: { session.showsBoundaries }, set: { session.showsBoundaries = $0 }))
                     .toggleStyle(.switch).labelsHidden()
-                    .help("Grain boundaries white, phase boundaries black, over the map")
                     .accessibilityIdentifier("maps.showBoundaries")
             }
             // The statistics of the last Segment are the Grains tab's heading (#1066); the inspector keeps the settings.
@@ -673,32 +670,29 @@ struct MapsSlipSection: View {
 
     var body: some View {
         InspectorSection("Slip") {
-            InspectorRow("Load") {
+            InspectorRow("Load", help: "The uniaxial load the Schmid factors are for, along a sample axis") {
                 Picker("Load axis", selection: Binding(get: { session.loadDirection }, set: { session.setLoadDirection($0) })) {
                     ForEach(SampleDirection.allCases, id: \.self) { Text("Sample \($0.rawValue.uppercased())").tag($0) }
                 }
                 .labelsHidden()
-                .help("The uniaxial load the Schmid factors are for, along a sample axis")
                 .accessibilityIdentifier("maps.slip.load")
             }
             if let map = session.map {
                 ForEach(MapsRoomFormat.indexedPhases(map), id: \.id) { entry in
-                    InspectorRow(MapsRoomFormat.phaseName(entry.phase, id: entry.id)) {
+                    InspectorRow(MapsRoomFormat.phaseName(entry.phase, id: entry.id), help: "DefDAP's slip-system file for this phase") {
                         Picker("Slip systems of \(entry.phase.name)",
                                selection: Binding(get: { session.slipFiles[entry.id] }, set: { session.setSlipFile($0, phaseID: entry.id) })) {
                             Text("None").tag(SlipSystemFile?.none)
                             ForEach(MapsRoomFormat.slipChoices(entry.phase), id: \.self) { Text(MapsRoomFormat.slipTitle($0)).tag(Optional($0)) }
                         }
                         .labelsHidden()
-                        .help("DefDAP's slip-system file for this phase")
                         .accessibilityIdentifier("maps.slip.phase.\(entry.id)")
                     }
                 }
             }
-            InspectorRow("Traces") {
+            InspectorRow("Traces", help: "The selected grain's slip-plane traces through its centroid, in DefDAP's colours") {
                 Toggle("Show the slip traces", isOn: Binding(get: { session.showsSlipTraces }, set: { session.showsSlipTraces = $0 }))
                     .toggleStyle(.switch).labelsHidden()
-                    .help("The selected grain's slip-plane traces through its centroid, in DefDAP's colours")
                     .accessibilityIdentifier("maps.slip.traces")
             }
             // The picked grain's planes are the Slip table's, in the bottom area (#1066, #1095); the inspector keeps the settings.

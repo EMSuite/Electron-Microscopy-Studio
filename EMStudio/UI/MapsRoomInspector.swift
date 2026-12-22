@@ -23,14 +23,14 @@ struct MapsRoomSettings: View {
         if let document = session.document {
             InspectorSection("Maps") {
                 if session.sources.count > 1 {
-                    InspectorRow("Source") {
+                    InspectorRow("Source",
+                                 help: "Which result the map shows: a map file, the pattern file's own indexing, or the Indexing room's run") {
                         Picker("Source", selection: Binding(get: { document.id }, set: { appState.showMapsSource($0) })) {
                             ForEach(session.sources, id: \.id) { held in
                                 Text(MapsRoomFormat.sourceTitle(held)).tag(held.id)
                             }
                         }
                         .labelsHidden()
-                        .help("Which result the map shows: a map file, the pattern file's own indexing, or the Indexing room's run")
                         .accessibilityIdentifier("maps.source")
                     }
                 } else {
