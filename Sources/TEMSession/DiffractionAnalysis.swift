@@ -193,6 +193,8 @@ package final class DiffractionAnalysis {
     /// The beam energy Index's answer was found at (V).
     private var indexVolts: Double?
     @ObservationIgnored private var boundSize: (Int, Int)?
+    /// The beam was looked for once on this pattern (`findCentreOnOpen`).
+    @ObservationIgnored private var centreSearched = false
 
     package init() {}
 
@@ -203,6 +205,7 @@ package final class DiffractionAnalysis {
         guard boundSize?.0 != image.width || boundSize?.1 != image.height else { return }
         boundSize = (image.width, image.height)
         centre = .imageCentre(width: image.width, height: image.height)
+        centreSearched = false
         dropFitInFlight()
         let dq = fileDeltaQ(image) ?? 0.0125
         setKMax(min(4, max(0.5, (Double(min(image.width, image.height)) / 2 * dq * 10).rounded() / 10)))
@@ -239,6 +242,32 @@ package final class DiffractionAnalysis {
     package func clearCalibration() { ringCalibration = nil; calibratedFamily = nil }
 
     // MARK: Centre
+
+    /// The pattern's first step, taken once when it opens (#1350): the centre moves from the image's middle to the beam the kit finds,
+    /// and stays where the kit refuses (a beam stop). A centre typed or taken from a ring since, and work already done about the image's
+    /// centre (a ring, a spot, a fit or Index running or answered), keep the centre they have.
+    @discardableResult
+    package func findCentreOnOpen(_ image: CalibratedImage) -> Task<Void, Never>? {
+        guard !centreSearched, canTakeFoundCentre else { return nil }
+        centreSearched = true
+        let start = centre
+        return Task { [weak self] in
+            let found = await offMainActor { DiffractionCompute.beamCentre(in: image) }
+            guard let self, let found, centre == start, canTakeFoundCentre else { return }
+            centre = found
+        }
+    }
+
+    private var canTakeFoundCentre: Bool {
+        centre?.source == .fileCentre && !isFitting && !isIndexing && rings.isEmpty && spots.isEmpty && indexOutcome == nil
+    }
+
+    /// Back to the image's middle, from a centre found, typed or taken from a ring.
+    package func useImageCentre() {
+        guard let boundSize else { return }
+        centre = .imageCentre(width: boundSize.0, height: boundSize.1)
+        dropFitInFlight()
+    }
 
     package func setCentre(row: Double, column: Double) {
         guard row.isFinite, column.isFinite else { return }
@@ -982,7 +1011,14 @@ package final class DiffractionAnalysis {
         let c = centre ?? .imageCentre(width: image.width, height: image.height)
         return DiffractionExportHeader(
             fileName: image.fileName, centreRow: c.row, centreColumn: c.column,
-            centreSource: { switch c.source { case .fileCentre: "the image centre"; case .typed: "typed"; case .ring: "a fitted ring" } }(),
+            centreSource: {
+                switch c.source {
+                case .fileCentre: "the image centre"
+                case .typed: "typed"
+                case .ring: "a fitted ring"
+                case .beam: "the direct beam, found"
+                }
+            }(),
             calibration: calibration?.sourceText ?? "none", deltaQ: calibration?.deltaQ, wavelengthAngstroms: calibration?.ring?.wavelengthAngstroms,
             lengthPixels: calibration?.ring?.lengthPixels, lengthMM: calibration?.ring?.lengthMillimetres,
             fitVersusFilePercent: fitVersusFilePercent(for: image), crystal: crystal.name, crystalSHA256: crystal.sha256, kMax: kMax,

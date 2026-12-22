@@ -217,6 +217,7 @@ extension MacTEMAgentDoor {
         case .fileCentre: "the image centre"
         case .typed: "typed"
         case .ring: "a fitted ring"
+        case .beam: "the direct beam, found"
         }
     }
 
