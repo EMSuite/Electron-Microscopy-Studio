@@ -57,10 +57,11 @@ nonisolated extension AcquisitionMetadata {
             return velox(entry)   // `.rosettaSciIO`: magnification, camera length, exposure and mode are read, not "not read from .emd files yet"
         case "img", "map":
             // A JEOL image or element map: the beam energy and magnification its own tag tree records (`JEOLEDSReader`).
-            guard case .image(let image)? = try? JEOLEDSReader.signals(url: URL(fileURLWithPath: path)).first else { return AcquisitionMetadata() }
+            guard let image = try? JEOLEDSReader.read(url: URL(fileURLWithPath: path)).images.first else { return AcquisitionMetadata() }
+            let recorded = EDSMetadata(image.metadata)
             var found = AcquisitionMetadata()
-            found.highTensionKV = image.metadata.beamEnergy.map { MetadataReading($0) }
-            found.magnification = image.metadata.magnification.map { MetadataReading($0) }
+            found.highTensionKV = recorded.beamEnergy.map { MetadataReading($0) }
+            found.magnification = recorded.magnification.map { MetadataReading($0) }
             return found
         case "ser", "emi":
             // The series the open shows (`TIAImageReader.series`), with what its .emi records (HyperSpy 2.5.0's mapping, the kit's);

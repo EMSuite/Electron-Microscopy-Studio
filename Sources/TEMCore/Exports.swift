@@ -16,3 +16,5 @@
 // The EBSD readers and writers TEMSEM held until #852 (FormatoKit 0.23.0): re-exported as TEMSEM's were, so a file that reads a dataset's,
 // a reader's or a refusal's members through TEMCore keeps compiling.
 @_exported import FormatoEBSD
+// The SEM-EDS readers TEMSEM held until #853 (FormatoKit 0.25.0): re-exported for the same reason.
+@_exported import FormatoEDS

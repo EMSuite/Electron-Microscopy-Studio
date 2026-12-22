@@ -343,15 +343,13 @@ gallium_arsenide_F-43m.cif (2,245 bytes, md5 ce0815bcba9f1043ad202bd2146e4618)
     as CIF, written for the app (GPL-3.0-only, the same author); the crystal the nanowire spot pattern lands with.
 
 ================================================================================
-RosettaSciIO (the SEM-EDS map readers are ported from it; its test files are fixtures)
+RosettaSciIO (its SEM-EDS test files are fixtures)
 ================================================================================
 
-The SEM-EDS map readers in Sources/TEMSEM/EDS (BrukerEDSReader, BrukerSFS, EDAXEDSReader, JEOLEDSReader) are ports
-of RosettaSciIO 0.15.0 (https://github.com/hyperspy/rosettasciio, tag v0.15.0: `rsciio/bruker` with its `unbcf_fast`
-unpacker, `rsciio/edax`, `rsciio/jeol`), Copyright 2007-2026 The HyperSpy developers, GPL-3.0-or-later, taken under
-GPL-3.0; each file names the module it ports in its first lines. tools/parity/sem/fixtures/rsciio holds RosettaSciIO's
-own test files of these formats unchanged (GPL-3.0-or-later), and EDAX and JEOL files cut from them by
-tools/parity/sem/make_fixtures.py (the cut is named in docs/data-sources.md).
+The app's SEM-EDS readers are FormatoKit's, ports of RosettaSciIO 0.15.0 named in that package's own NOTICE.
+tools/parity/sem/fixtures/rsciio holds some of RosettaSciIO's own test files of these formats
+(https://github.com/hyperspy/rosettasciio, tag v0.15.0), Copyright 2007-2026 The HyperSpy developers, GPL-3.0-or-later, taken
+under GPL-3.0: unchanged, or cut from them by tools/parity/sem/make_fixtures.py (the cut is named in docs/data-sources.md).
 
 ================================================================================
 NexusLIMS (the Tescan TIFF header is read as its extractor reads it; its test file is a fixture)

@@ -62,7 +62,7 @@ nonisolated final class ParityDocTests: XCTestCase {
         let edax = try row(startingWith: "| `EDAXEDSReader.read`")
         XCTAssertTrue(edax.contains("RelatedFileAccess"), "the EDAXEDSReader.read row does not say which .ipr the sandboxed app can read")
         XCTAssertTrue(edax.contains("pixel size"), "the EDAXEDSReader.read row does not say the map can open without its pixel size")
-        XCTAssertTrue(edax.contains("SEMEDSFile.notes"), "the EDAXEDSReader.read row does not say where the reader's note goes")
+        XCTAssertTrue(edax.contains("EDSFile.notes"), "the EDAXEDSReader.read row does not say where the reader's note goes")
     }
 
     /// The Thermo/FEI row names FormatoKit's own FEI INI parsers, and the `cliffLorimer` row SpectroKit's Cliff-Lorimer and its public

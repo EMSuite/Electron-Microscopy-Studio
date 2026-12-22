@@ -24,7 +24,7 @@ nonisolated final class ErrorDetailTests: XCTestCase {
 
     /// The reader's sentence for `body`'s refusal, or "" when it threw something else or nothing.
     private func refusal(_ body: () throws -> Void) -> String {
-        do { try body() } catch { return (error as? SEMEDSReadError)?.text ?? "" }
+        do { try body() } catch { return (error as? EDSReadError)?.text ?? "" }
         return ""
     }
 
@@ -38,7 +38,7 @@ nonisolated final class ErrorDetailTests: XCTestCase {
         let gone = ErrorDetail.text(NSError(domain: NSPOSIXErrorDomain, code: 2))
         XCTAssertTrue(gone.contains("(NSPOSIXErrorDomain 2)"), gone)
 
-        XCTAssertEqual(ErrorDetail.text(SEMEDSReadError("scan.spd ends before its data.")), "scan.spd ends before its data.")
+        XCTAssertEqual(ErrorDetail.text(EDSReadError(.truncated, "scan.spd ends before its data.")), "scan.spd ends before its data.")
         XCTAssertEqual(ErrorDetail.text(EBSDReadError(text: "scan.h5 holds no patterns.")), "scan.h5 holds no patterns.")
     }
 
@@ -56,7 +56,7 @@ nonisolated final class ErrorDetailTests: XCTestCase {
         XCTAssertTrue(spxText.contains("ErrorDomain"), spxText)
 
         let bcf = try missing("gone.bcf")
-        let bcfText = refusal { _ = try BrukerSFS(url: bcf) }
+        let bcfText = refusal { _ = try BrukerEDSReader.read(url: bcf) }
         XCTAssertTrue(bcfText.hasPrefix("gone.bcf could not be opened: "), bcfText)
         XCTAssertTrue(bcfText.contains("ErrorDomain"), bcfText)
     }
