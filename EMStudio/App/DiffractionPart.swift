@@ -1,6 +1,6 @@
 //
 //  DiffractionPart.swift
-//  Role: the Diffraction workspace's parts in the sidebar (#1044, Paul's design review of 25 Nov 2026): Calibrate, Index, Simulate,
+//  Role: the Diffraction workspace's parts (#1044, Paul's design review of 25 Nov 2026): Calibrate, Index, Simulate,
 //        Tilt Plan, Powder, Thickness, as 4DSTEM Studio lists the parts of the workspace in front, each with a status mark, and the
 //        inspector shows that part's few sections. HIG Layout: "Use progressive disclosure… An interface with too much content and
 //        too many choices makes it harder to find information quickly" — the room stacked up to fifteen sections in one inspector.
@@ -11,6 +11,9 @@
 //        One `WorkspaceArea.diffraction` stays, so no switch over the rooms changes; the part the window shows is
 //        `WorkspaceNavigation.diffractionPart`, its sidebar row `SidebarRoute.diffractionPart`. What each part lists, when it can be
 //        entered and which one a document opens on are this file's, pure, so a test reads them as data.
+//
+//        The sidebar lists the document's steps (`DiffractionStep`, #1345), not all six parts: Tilt Plan and Powder are chosen inside
+//        Index and Simulate, and what a step needs rarely sits behind More Settings (`moreSections`).
 //
 
 import Foundation
@@ -87,6 +90,23 @@ nonisolated enum DiffractionPart: String, CaseIterable, Identifiable, Sendable {
         return list.filter(has.contains)
     }
 
+    /// The sections of `part` that wait behind More Settings (#1345): what most patterns never need. The others are the step's main ones.
+    static func moreSections(_ part: DiffractionPart, kind: DiffractionSections.Kind) -> [DiffractionSections.Section] {
+        let more: Set<DiffractionSections.Section> = switch part {
+        case .index: [.crystalView, .precipitate, .display]
+        case .simulate: [.simulatedCalibration, .crystalView, .precipitate, .rings, .display]
+        case .thickness: [.display]
+        case .calibrate, .tiltPlan, .powder: []
+        }
+        return sections(part, kind: kind).filter(more.contains)
+    }
+
+    /// The sections of `part` always listed: `sections` without `moreSections`.
+    static func mainSections(_ part: DiffractionPart, kind: DiffractionSections.Kind) -> [DiffractionSections.Section] {
+        let more = Set(moreSections(part, kind: kind))
+        return sections(part, kind: kind).filter { !more.contains($0) }
+    }
+
     /// Whether the part ends with the Export section: every part but Thickness, which has nothing of its own to export.
     static func showsExport(_ part: DiffractionPart) -> Bool { part != .thickness }
 
@@ -151,8 +171,8 @@ nonisolated enum DiffractionPart: String, CaseIterable, Identifiable, Sendable {
     static let noOrientationSentence = "Needs an orientation: index the pattern first"
     static let noPhaseSentence = "Needs a phase: choose one in Phases"
 
-    /// Why `part` cannot be entered for the document `facts` describes, nil when it can. Listed, dimmed, with this as its help, as
-    /// an unavailable room is.
+    /// Why `part` cannot be entered for the document `facts` describes, nil when it can. A step that
+    /// cannot be entered is listed, dimmed, with this under its name; a view inside a step has it under the control that chooses the view.
     static func unavailableReason(_ part: DiffractionPart, facts: Facts) -> String? {
         switch part {
         case .calibrate, .index: facts.kind == .measured ? nil : measuredOnlySentence
@@ -178,31 +198,15 @@ nonisolated enum DiffractionPart: String, CaseIterable, Identifiable, Sendable {
         return opening(facts)
     }
 
-    // MARK: Status marks
-
-    /// A part's trailing mark where there is a fact to show: Calibrate once the scale is known, Index once Index has an answer. A
-    /// glyph with a spoken value, never colour alone.
-    struct Status: Sendable, Equatable {
-        let systemImage: String
-        let spoken: String
-    }
-
-    static func status(_ part: DiffractionPart, facts: Facts) -> Status? {
-        switch part {
-        case .calibrate where facts.kind == .measured && facts.hasScale: Status(systemImage: "checkmark.circle", spoken: "Scale known")
-        case .index where facts.kind == .measured && facts.isIndexed: Status(systemImage: "checkmark.circle", spoken: "Indexed")
-        default: nil
-        }
-    }
-
     // MARK: Show Next Room and Show Previous Room
 
-    /// The next part that can be entered, in sidebar order, round from the last to the first; nil when no other can.
+    /// The part the next step opens on, in sidebar order, round from the last to the first, a step that cannot be entered passed over;
+    /// nil when there is no other. From a view inside a step (Powder in Index) it is the next step, not the next view.
     func neighbour(forward: Bool, facts: Facts) -> DiffractionPart? {
-        let parts = Self.allCases
-        guard let index = parts.firstIndex(of: self) else { return nil }
-        for step in 1 ..< parts.count {
-            let part = parts[(index + (forward ? step : parts.count - step)) % parts.count]
+        let steps = DiffractionStep.steps(facts.kind)
+        guard let index = steps.firstIndex(of: DiffractionStep.containing(self, kind: facts.kind)) else { return nil }
+        for offset in 1 ..< steps.count {
+            let part = steps[(index + (forward ? offset : steps.count - offset)) % steps.count].part
             if Self.unavailableReason(part, facts: facts) == nil { return part }
         }
         return nil
@@ -258,7 +262,7 @@ extension AppState {
         navigation.diffractionPart = DiffractionPart.opening(facts)
     }
 
-    /// Show Next Room and Show Previous Room in the Diffraction workspace: its parts, as they step through Image and FFT.
+    /// Show Next Room and Show Previous Room in the Diffraction workspace: its steps, as they step through Image and FFT.
     func neighbourDiffractionPart(forward: Bool) -> DiffractionPart? {
         guard navigation.workspaceArea == .diffraction, let facts = diffractionPartFacts else { return nil }
         return diffractionPart.neighbour(forward: forward, facts: facts)

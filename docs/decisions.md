@@ -728,6 +728,19 @@ to four toggles that looked alike. Tables need their width; one at a time reads.
 **What would reverse it.** A drive that needs two tables in view at once (Readout beside Spots); then the second goes into the
 room's centre, not back beside Output.
 
+## 2026-12-21 — Diffraction is steps: Calibrate, Index, Thickness (#1345, #1312)
+
+**What.** The sidebar lists the steps of the document in front (`DiffractionStep`): Calibrate, Index and Thickness for a measured
+pattern, Simulate and Thickness for a computed one. Each row has a tick once the step is done and one line saying where it stands or
+what it needs. Tilt Plan and Powder are views beside the pattern, chosen inside Index and Simulate by the Beside the Pattern control;
+the parts, the door's `set_diffraction_part` and the scene's stored part keep their names. The inspector lists a step's main sections,
+the rest behind More Settings, in rows of at least 44 pt. Show Next Room goes from step to step. Amends the entry of 2026-11-25.
+
+**Why.** Paul's decision of 13 Dec 2026 after the whole-app review: steps as the backbone. Six rows were listed for every document,
+two to four of them dimmed, with the reason on hover only.
+
+**What would reverse it.** List `DiffractionPart.allCases` in `WorkspaceSidebar` and draw `DiffractionPart.sections` again.
+
 ## 2026-11-26 — The Diffraction toolbar's verb is the part's own
 
 **What.** The toolbar's verb (and Workspace > Run, ⌘R) is the main action of the Diffraction part shown, calling the inspector's
