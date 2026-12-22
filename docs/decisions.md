@@ -857,19 +857,6 @@ no visible control at all. Departure from control-placement §1 (a picker belong
 
 **What would reverse it.** A drive on a real image where the strip takes width the picture needs.
 
-## 2026-12-22 — One line above the picture says what to do next (#1347)
-
-**What.** Every room with a verb has one line above its picture: the verb to press and what it does; why it cannot run yet; or, once its
-result is there for the settings now, the result and a button to the step after. The words are the toolbar button's own
-(`RoomPrimaryAction`), so the two cannot disagree. Imaging's steps are jobs of their own, so none is offered as the next. A room the
-file has nothing for says why under its name in the sidebar. A file keeps its own part of the Diffraction workspace, and one never seen
-opens on its first step, not on the last file's.
-
-**Why.** In the review of 13 Dec 2026 the next step was silent and the reason a verb was off showed only on hover, which a finger does
-not have. Departure from control-placement §1 (the centre holds data only): the line is one row and says what the data needs.
-
-**What would reverse it.** A drive on real data where the line only repeats what the person already knows.
-
 ## 2026-12-22 — A simulation is one document with steps: Crystal, Diffraction, HRTEM, CBED, STEM (#1311)
 
 **What.** Every window that shows a part of a simulation lists the five steps in a Simulation section of the sidebar, above the shown
@@ -884,3 +871,16 @@ sections, and nothing said they belonged together. The pictures keep their own t
 marks and exports.
 
 **What would reverse it.** A drive in which switching tabs from the sidebar is confusing: the pictures then become panes of one window.
+
+## 2026-12-22 — One line above the picture says what to do next (#1347)
+
+**What.** Every room with a verb has one line above its picture: the verb to press and what it does; why it cannot run yet; or, once its
+result is there for the settings now, the result and a button to the step after. The words are the toolbar button's own
+(`RoomPrimaryAction`), so the two cannot disagree. Imaging's steps are jobs of their own, so none is offered as the next. A room the
+file has nothing for says why under its name in the sidebar. A file keeps its own part of the Diffraction workspace, and one never seen
+opens on its first step, not on the last file's.
+
+**Why.** In the review of 13 Dec 2026 the next step was silent and the reason a verb was off showed only on hover, which a finger does
+not have. Departure from control-placement §1 (the centre holds data only): the line is one row and says what the data needs.
+
+**What would reverse it.** A drive on real data where the line only repeats what the person already knows.
