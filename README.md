@@ -35,7 +35,7 @@ carry over either way.
 Open a file and work through the sidebar. It lists five workspaces, Imaging, Spectroscopy, Diffraction, EBSD and Results,
 and under the one in front its rooms. What the file holds decides the room it opens in. Electron Microscopy Studio reads:
 
-- **TEM**: DigitalMicrograph (.dm3, .dm4), Velox (.emd: every detector image, a frame series one frame at a time), TIA (.ser with its .emi), TIFF and MRC images; EDS spectrum images from Velox and GMS,
+- **TEM**: DigitalMicrograph (.dm3, .dm4), Velox (.emd: every detector image, a DPC image as its two parts, a frame series one frame at a time), TIA (.ser with its .emi), TIFF and MRC images; EDS spectrum images from Velox and GMS,
   EELS spectrum images from GMS, TIA spectra and spectrum images in the EDS or EELS room, and single .msa spectra.
 - **HyperSpy**: a .hspy file's images, EELS and EDS spectrum images and spectra, each in its room (several in one file
   open together, as a Velox file's do), read with FormatoKit's reader.

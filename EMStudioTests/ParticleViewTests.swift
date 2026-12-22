@@ -60,17 +60,16 @@ nonisolated final class ParticleViewTests: XCTestCase {
         XCTAssertTrue(pane.contains("ImageReadout.text(image, at: geometry.imagePoint(atPanePoint: p), particles: item.particles.showsObjects ? item.particles.report : nil, scale: ParticleCompute.scale(of: image))"))
     }
 
-    // MARK: The table is a window
+    // MARK: The table has one place
 
-    /// The object table opens in its own window, so it stays beside the image while rows are selected; the inspector no longer presents a
-    /// sheet. Red under: the sheet back.
-    @MainActor func testTheObjectTableIsAWindow() throws {
+    /// The object table is the Objects tab under the image and nothing else: no window of its own, no sheet, no button for one. Red before
+    /// (#1348): a floating Objects window showed the same table a second time.
+    func testTheObjectTableIsTheTabUnderTheImage() throws {
         let section = squeezed(try source("EMStudio/UI/ImageRoomParticles.swift"))
-        XCTAssertTrue(section.contains("Button(\"Object Table…\") { openWindow(id: ParticleTableWindow.id) }"))
-        XCTAssertFalse(section.contains(".sheet(isPresented: $showTable)"))
-        let app = squeezed(try source("EMStudio/App/EMStudioApp.swift"))
-        XCTAssertTrue(app.contains("Window(\"Objects\", id: ParticleTableWindow.id) { ObjectsWindow(windows: windows) }"))
-        XCTAssertEqual(ParticleTableWindow.id, "particles")
+        XCTAssertFalse(section.contains("openWindow") || section.contains(".sheet("))
+        XCTAssertTrue(section.contains("ImageObjectsSummary(report: report, scale: scale)"), "the summary leads the table")
+        XCTAssertTrue(squeezed(try source("EMStudio/UI/ImageRoomTables.swift")).contains("ParticleTableSheet(analysis: item.particles, report: report, scale: ParticleCompute.scale(of: image))"))
+        XCTAssertFalse(try source("EMStudio/App/EMStudioApp.swift").contains("Window(\"Objects\""))
     }
 
     // MARK: The section's place

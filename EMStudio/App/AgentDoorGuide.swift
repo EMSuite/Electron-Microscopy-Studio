@@ -255,8 +255,9 @@ extension MacTEMAgentDoor {
             raw_range) or method otsu, sigma to smooth noise, minimum_area to drop specks, region to leave out a scale bar or a \
             label. show true finds the objects; `get_image_room` then holds the counts, sizes and areal density, and `get_particles` \
             the object table or its CSV. tint_mask shows the object side of the threshold on `get_image` while settings change.
-            5. Several images. A Velox file opens every detector's image: get_image_room's images names them, `set_image_room` image \
-            shows one, and marks belong to the image they were drawn on. images_not_read says what the file holds beside them.
+            5. Several images. A Velox file opens every detector's image, a DPC image as its two parts: get_image_room's images names \
+            them, `set_image_room` image shows one, and marks belong to the image they were drawn on. images_not_read says what the file \
+            holds beside them.
             6. Stacks. `set_image_room` frame or step moves through a stack's frames; hold_contrast keeps one contrast window so a \
             change of brightness between frames shows.
 
@@ -306,8 +307,9 @@ extension MacTEMAgentDoor {
             1. `select_room` room diffraction, then `get_diffraction`: the centre and its source, the scale in use (a ring fit, \
             the file's axis or a typed Δq), the beam energy, the standard and its families (each with its index), the crystal, \
             and every ring and spot with its readout.
-            2. Centre. It starts at the image centre. `set_diffraction` centre_row and centre_column type one; after a ring fit, \
-            use_ring_centre takes that ring's fitted centre. A wrong centre biases every radius: fit a ring and take its centre first.
+            2. Centre. It starts at the direct beam where the room finds it (the centre's source says so), else at the image centre. \
+            `set_diffraction` centre_row and centre_column type one; after a ring fit, use_ring_centre takes that \
+            ring's fitted centre. A wrong centre biases every radius: fit a ring and take its centre first.
             3. Calibrate. `set_diffraction` inner and outer set an annulus that holds one ring of the standard; family picks that \
             ring (its index in families) and calibrate true fits it and sets Δq, the wavelength and the camera length from it. \
             The fit answers at once: ask `get_diffraction` until fitting is false. A file without a reciprocal axis needs this or \

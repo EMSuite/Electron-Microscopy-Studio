@@ -31,6 +31,8 @@ nonisolated final class IndexingInfoFormatTests: XCTestCase {
         var result = IndexingResult(scanRows: 55, scanColumns: 75, phases: [ni])
         var indexed = HoughIndexer.Solution()
         indexed.phase = 0
+        indexed.confidence = 0.62
+        indexed.fit = 0.84
         for row in 0..<55 { result.land(Array(repeating: indexed, count: 75), at: row) }
         return result
     }
@@ -98,6 +100,25 @@ nonisolated final class IndexingInfoFormatTests: XCTestCase {
         XCTAssertEqual(IndexingInfoFormat.points(1, locale: Self.german), "1 point")
     }
 
+    /// The run's means are over its indexed points: a point not indexed (CI 0, fit 180°) is in neither, and a row landed again replaces
+    /// its values. Red before (#1348): no whole-scan quality on screen, only one point's.
+    func testTheRunsMeansAreOverTheIndexedPoints() throws {
+        let ni = try XCTUnwrap(IndexingPhase.presets.first { $0.name == "Ni" })
+        var result = IndexingResult(scanRows: 1, scanColumns: 3, phases: [ni])
+        XCTAssertNil(result.meanScore)
+        XCTAssertEqual(IndexingInfoFormat.means(result, locale: Self.us), [])
+        func point(_ confidence: Double, _ fit: Double) -> HoughIndexer.Solution {
+            var s = HoughIndexer.Solution()
+            s.phase = 0; s.confidence = confidence; s.fit = fit
+            return s
+        }
+        result.land([point(0.9, 2), point(0.9, 2), point(0.9, 2)], at: 0)
+        result.land([point(0.4, 0.5), HoughIndexer.Solution(), point(0.8, 1.5)], at: 0)
+        XCTAssertEqual(try XCTUnwrap(result.meanScore), 0.6, accuracy: 1e-12)
+        XCTAssertEqual(try XCTUnwrap(result.meanFitDegrees), 1, accuracy: 1e-12)
+        XCTAssertEqual(IndexingInfoFormat.means(result, locale: Self.us), ["mean CI 0.60", "mean fit 1.00°"])
+    }
+
     /// The Results table's heading names the run; the line under it carries its phases and its PC as the Calibration row writes it, and
     /// the map's line its counts, never grouped (#1061 split the one heading in two). Red before (#1061): one heading "Results · Hough ·
     /// Ni · 4125 of 4125 indexed · PC (…)"; before that the view wrote "4.125 of 4.125 indexed · PC (0,4215, 0,2163, 0,5323)" in German.
@@ -108,8 +129,8 @@ nonisolated final class IndexingInfoFormatTests: XCTestCase {
         XCTAssertEqual(IndexingInfoFormat.resultsDetail(result, projectionCentre: Self.pc, locale: Self.german), "Ni · PC (0,4215; 0,2163; 0,5323)")
         XCTAssertEqual(IndexingInfoFormat.resultsDetail(result, projectionCentre: Self.pc, locale: Self.us), "Ni · PC (0.4215, 0.2163, 0.5323)")
         XCTAssertEqual(IndexingInfoFormat.resultsDetail(result, projectionCentre: nil, locale: Self.german), "Ni")
-        XCTAssertEqual(IndexingInfoFormat.mapCount(result, stopped: false, locale: Self.german), "4125 of 4125 indexed")
-        XCTAssertTrue(IndexingInfoFormat.mapCount(result, stopped: true, locale: Self.german).hasSuffix("· 4125 indexed"))
+        XCTAssertEqual(IndexingInfoFormat.mapCount(result, stopped: false, locale: Self.german), "4125 of 4125 indexed · mean CI 0,62 · mean fit 0,84°")
+        XCTAssertTrue(IndexingInfoFormat.mapCount(result, stopped: true, locale: Self.german).contains("· 4125 indexed · mean CI 0,62"))
         let room = try ui("IndexingRoom.swift")
         XCTAssertTrue(room.contains("return IndexingInfoFormat.resultsHeading(run: session.shownRun?.title ?? result.method.title)"))
         XCTAssertTrue(room.contains("IndexingInfoFormat.resultsDetail($0, projectionCentre: session.resultProjectionCenter)"))

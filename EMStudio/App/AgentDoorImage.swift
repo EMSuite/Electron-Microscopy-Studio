@@ -324,6 +324,7 @@ extension MacTEMAgentDoor {
                 "edge_left_out": summary.edgeLeftOut, "databar_rows": report.databarRows,
                 "databar_line": AgentJSON.orNull(ParticleFormat.databar(report)),
                 "median_length": AgentJSON.number(summary.medianLengthPx.map { $0 * scale.perPixel }),
+                "mean_length": AgentJSON.number(summary.meanLengthPx.map { $0 * scale.perPixel }),
                 "mean_width": AgentJSON.number(summary.meanWidthPx.map { $0 * scale.perPixel }),
                 "areal_density_per_unit_squared": AgentJSON.number(scale.isCalibrated ? summary.arealDensity : nil),
                 "counts_line": ParticleFormat.counts(summary),

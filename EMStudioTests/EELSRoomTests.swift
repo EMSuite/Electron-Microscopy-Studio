@@ -527,15 +527,15 @@ nonisolated final class EELSRoomTests: XCTestCase {
     /// the spectrum's readout ReadoutAccessibilityValueTests'.
     func testTheRoomIsTheChassisInTheDesignsOrder() throws {
         let inspector = squeezed(try source("EMStudio/UI/EELSRoomInspector.swift"))
-        let order = ["EELSMapsSection(session: session, state: appState.eelsRoom)", "EELSToolsSection(session: session, state: appState.eelsRoom)", "EELSEdgesSection(session: session)",
+        let order = ["EELSMapsSection(session: session, state: appState.eelsRoom)", "EELSEdgesSection(session: session)",
                      "EELSProcessingSection(session: session)", "EELSFittingSection(session: session)", "EELSExportSection(session: session, state: appState.eelsRoom)"]
         let at = try order.map { try XCTUnwrap(inspector.range(of: $0), $0).lowerBound }
-        XCTAssertEqual(at, at.sorted(), "Maps, Tools, Edges, Processing, Fitting, Export")
-        XCTAssertTrue(inspector.contains("InspectorSection(\"Maps\")")); XCTAssertTrue(inspector.contains("InspectorSection(\"Tools\")"))
+        XCTAssertEqual(at, at.sorted(), "Maps, Edges, Processing, Fitting, Export")
+        XCTAssertTrue(inspector.contains("InspectorSection(\"Maps\")")); XCTAssertFalse(inspector.contains("InspectorSection(\"Tools\")"), "the tools stand beside the maps (#1346)")
         XCTAssertTrue(inspector.contains("InspectorSection(\"Processing\", status: stage?.word, statusGlyph: EELSSectionStatus.glyph(stage))"), "the stage state on the title")
         XCTAssertTrue(inspector.contains("InspectorSection(\"Fitting\", status: stage?.word, statusGlyph: EELSSectionStatus.glyph(stage))"))
         XCTAssertTrue(inspector.contains("SegmentedPicker(label: \"Maps\""), "full-width segmented controls (MacEMUI's)")
-        XCTAssertTrue(inspector.contains("SegmentedPicker(label: \"Region tool\""))
+        XCTAssertTrue(squeezed(try source("EMStudio/UI/EELSRoom.swift")).contains(".pictureTools(RegionTool.allCases.map { $0.eelsPictureTool }, selection: $state.tool)"))
         XCTAssertTrue(inspector.contains("PeriodicTable(actions: EELSPeriodicActions.make(session))"))
 
         let room = squeezed(try source("EMStudio/UI/EELSRoom.swift"))
@@ -815,15 +815,13 @@ nonisolated final class EELSRoomTests: XCTestCase {
         XCTAssertTrue(room.contains("detail: tile.detailText"))
     }
 
-    /// The inspector: Maps, Tools, the λ choice and the Fitting model and background are MacEMUI's full-width SegmentedPicker; Tools has no paragraph; Processing
+    /// The inspector: Maps, the λ choice and the Fitting model and background are MacEMUI's full-width SegmentedPicker; Processing
     /// has one note (its tooltip holds the refused pixels).
     func testTheInspectorUsesTheSharedControlsAndOneNotePerSection() throws {
         let inspector = squeezed(try source("EMStudio/UI/EELSRoomInspector.swift"))
-        for label in ["Maps", "Region tool", "Mean free path λ", "Model", "Background"] {
+        for label in ["Maps", "Mean free path λ", "Model", "Background"] {
             XCTAssertTrue(inspector.contains("SegmentedPicker(label: \"\(label)\""), label)
         }
-        XCTAssertFalse(inspector.contains("InspectorNote(state.tool.hint)"), "the tool's hint is its tooltip")
-        XCTAssertTrue(inspector.contains("help: $0.hint"))
         XCTAssertFalse(inspector.contains("InspectorNote(\"The core loss is aligned with it.\")"))
         XCTAssertTrue(inspector.contains("EELSRoomFormat.processingNote("))
         XCTAssertFalse(inspector.contains(".pickerStyle(.segmented)"), "no centred pill")

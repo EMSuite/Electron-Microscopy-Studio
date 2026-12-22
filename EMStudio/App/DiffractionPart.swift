@@ -68,19 +68,19 @@ nonisolated enum DiffractionPart: String, CaseIterable, Identifiable, Sendable {
     /// The inspector's sections of `part` for a document of `kind`, in order (Export is drawn after them where `showsExport`).
     /// Empty for a part the document has nothing for. Calibrate and Index are a measured pattern's; Simulate stands where they do
     /// for a computed one, with its read-only Calibration first (#1043), and holds what a computed pattern had beside Index (the
-    /// Precipitate's variants, the rings and spots clicked), so no section of the document is lost. Tools (Ring · Spot · Tilt) stay
-    /// where a click on the pattern is the work: Calibrate's rings and spots, Index's spots and the Tilt drag of Index and Simulate.
+    /// Precipitate's variants, the rings and spots clicked), so no section of the document is lost. The tools (Ring, Spot, Tilt)
+    /// are beside the pattern in every part (#1346), not a section.
     static func sections(_ part: DiffractionPart, kind: DiffractionSections.Kind) -> [DiffractionSections.Section] {
         // Only sections the document has (#1043's list): a part regroups them and adds none.
         let has = Set(DiffractionSections.order(kind))
         let list: [DiffractionSections.Section] = switch (part, kind) {
-        case (.calibrate, .measured): [.centre, .calibration, .display, .tools, .rings]
-        case (.index, .measured): [.phases, .index, .simulation, .crystalView, .precipitate, .tools, .display]
+        case (.calibrate, .measured): [.centre, .calibration, .display, .rings]
+        case (.index, .measured): [.phases, .index, .simulation, .crystalView, .precipitate, .display]
         case (.simulate, .simulation):
-            [.simulatedCalibration, .microscope, .phases, .orientation, .simulation, .specimen, .crystalView, .precipitate, .tools, .rings,
+            [.simulatedCalibration, .microscope, .phases, .orientation, .simulation, .specimen, .crystalView, .precipitate, .rings,
              .display]
         case (.simulate, .cbed):
-            [.simulatedCalibration, .phases, .index, .simulation, .crystalView, .precipitate, .tools, .rings, .display]
+            [.simulatedCalibration, .phases, .index, .simulation, .crystalView, .precipitate, .rings, .display]
         case (.tiltPlan, _): [.holder]
         case (.powder, _): [.phases, .powder]
         // Phases above Thickness (#1083): the phase shown sets the rings the discs are looked for on, so it is picked where it is needed.
@@ -227,8 +227,8 @@ extension AppState {
 
     /// The part the window's Diffraction workspace shows.
     var diffractionPart: DiffractionPart {
-        guard let facts = diffractionPartFacts else { return navigation.diffractionPart ?? .calibrate }
-        return DiffractionPart.shown(chosen: navigation.diffractionPart, facts: facts)
+        guard let item = openItems.selected, let facts = diffractionPartFacts else { return .calibrate }
+        return DiffractionPart.shown(chosen: navigation.diffractionParts[item.id], facts: facts)
     }
 
     /// Why `part` cannot be entered now, nil when it can.
@@ -240,26 +240,21 @@ extension AppState {
     /// Shows `part`, and the Diffraction workspace with it; a part that cannot be entered is not.
     func selectDiffractionPart(_ part: DiffractionPart) {
         guard diffractionPartUnavailableReason(part) == nil else { return }
-        navigation.diffractionPart = part
+        if let item = openItems.selected { navigation.diffractionParts[item.id] = part }
         if navigation.workspaceArea != .diffraction { selectWorkspace(.diffraction) }
     }
 
     /// The part the window shows when the Diffraction workspace first draws: `restored` (the scene's) when it can be entered, else
     /// the one the document opens on (`DiffractionPart.opening`). Pinned, so a scale found while calibrating does not move the
-    /// inspector to Index under the person's hands. A part already chosen in this window is kept.
+    /// inspector to Index under the person's hands. A part already chosen for this file is kept.
     func settleDiffractionPart(restored: DiffractionPart?) {
-        guard navigation.diffractionPart == nil, let facts = diffractionPartFacts else { return }
-        if let restored, DiffractionPart.unavailableReason(restored, facts: facts) == nil {
-            navigation.diffractionPart = restored
+        guard let item = openItems.selected, navigation.diffractionParts[item.id] == nil, let facts = diffractionPartFacts else { return }
+        // The scene's part is the first file's: a file opened later starts on its own.
+        if let restored, navigation.diffractionParts.isEmpty, DiffractionPart.unavailableReason(restored, facts: facts) == nil {
+            navigation.diffractionParts[item.id] = restored
         } else {
-            navigation.diffractionPart = DiffractionPart.opening(facts)
+            navigation.diffractionParts[item.id] = DiffractionPart.opening(facts)
         }
-    }
-
-    /// Another document in front: it opens on its own part.
-    func diffractionDocumentChanged() {
-        guard let facts = diffractionPartFacts else { return }
-        navigation.diffractionPart = DiffractionPart.opening(facts)
     }
 
     /// Show Next Room and Show Previous Room in the Diffraction workspace: its steps, as they step through Image and FFT.

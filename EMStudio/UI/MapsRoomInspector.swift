@@ -57,9 +57,10 @@ struct MapsRoomSettings: View {
                 // The document's own counts, made once when it was read (#690): counting the map's points here ran on every pass
                 // of this body, per phase, while an Indexing run landed (#929).
                 let phases = MapsRoomFormat.indexedPhases(document.map)
+                let indexed = MapsRoomFormat.indexedPoints(document.phaseCounts)
                 ForEach(phases, id: \.id) { entry in
                     InspectorValueRow(MapsRoomFormat.phaseName(entry.phase, id: entry.id),
-                                      MapsRoomFormat.phasePoints(entry.phase, count: document.phaseCounts[entry.id] ?? 0))
+                                      MapsRoomFormat.phasePoints(entry.phase, count: document.phaseCounts[entry.id] ?? 0, of: indexed))
                         .accessibilityIdentifier("maps.phase.\(entry.id)")
                 }
                 if phases.contains(where: { $0.phase.pointGroup == nil }) {

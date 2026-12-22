@@ -164,10 +164,11 @@ final class WorkspaceNavigation {
         didSet { lastRoom[workspaceArea.group] = workspaceArea }
     }
 
-    /// The part of the Diffraction workspace the window shows (#1044), nil until the workspace first draws and pins the one its
-    /// document opens on (`AppState.settleDiffractionPart`). Read through `AppState.diffractionPart`, which falls back to that one
-    /// while the part chosen cannot be entered.
-    var diffractionPart: DiffractionPart?
+    /// The part of the Diffraction workspace each file shows (#1044), by the file's id: a file comes back to its own part and never opens
+    /// in the last file's (#1347). Empty for a file until the workspace first draws it and pins the one it opens on
+    /// (`AppState.settleDiffractionPart`). Read through `AppState.diffractionPart`, which falls back to that one while the part chosen
+    /// cannot be entered.
+    var diffractionParts: [UUID: DiffractionPart] = [:]
 
     /// The step chosen in the Image room, with the file it was chosen for (#1345). Read through `AppState.imageRoomStep`.
     var imagingChoice: ImagingChoice?
@@ -187,61 +188,45 @@ nonisolated enum DocumentTarget: Equatable, Sendable {
     case image
     case ebsdDataset
     case orientationMap
-    /// `single`: the file is one spectrum (an .msa, one pixel), not a spectrum image; only the menu's title differs.
-    case eds(single: Bool)
-    case eels(single: Bool)
+    case eds
+    case eels
 
     /// What `area` shows, given what the window holds; nil when it shows nothing (⌘W then closes the window, as the system's would).
-    static func of(area: WorkspaceArea, hasImage: Bool, hasDataset: Bool, hasMap: Bool, hasEDS: Bool, hasEELS: Bool,
-                   singleSpectrum: Bool = false) -> DocumentTarget? {
+    static func of(area: WorkspaceArea, hasImage: Bool, hasDataset: Bool, hasMap: Bool, hasEDS: Bool,
+                   hasEELS: Bool) -> DocumentTarget? {
         switch area {
         case .image, .fft, .diffraction, .results: return hasImage ? .image : nil
         case .patterns, .indexing: return hasDataset ? .ebsdDataset : nil
         case .maps: return hasMap ? .orientationMap : nil
-        case .edx: return hasEDS ? .eds(single: singleSpectrum) : nil
-        case .eels: return hasEELS ? .eels(single: singleSpectrum) : nil
-        }
-    }
-
-    /// The File menu's ⌘W item for it.
-    var closeTitle: String {
-        switch self {
-        case .image: "Close Image"
-        case .ebsdDataset: "Close Dataset"
-        case .orientationMap: "Close Map"
-        case .eds(let single), .eels(let single): single ? "Close Spectrum" : "Close Spectrum Image"
+        case .edx: return hasEDS ? .eds : nil
+        case .eels: return hasEELS ? .eels : nil
         }
     }
 }
 
-/// What File > Close (⌘W) and Close Window (⇧⌘W) act on, from the window that is key. The File menu's Close is replaced (it closes
-/// the document the room shows), so a window the replacement did not know of could not be closed from the keyboard: the Objects
-/// window (`ParticleTableWindow`), which holds no document, is now closed by both while it is key, as the system's Close would. In
-/// the image window ⌘W closes the document the room shows (`DocumentTarget`), or the window when it shows none, and ⇧⌘W the window.
+/// What File > Close (⌘W) and Close Window (⇧⌘W) act on, from the window that is key. The File menu's Close is replaced:
+/// in the image window ⌘W closes the document the room shows (`DocumentTarget`), or the window when it shows none, and ⇧⌘W the window.
 /// With no macTEM window key neither acts. Pure, so a test pins it.
 nonisolated enum CloseCommand: Equatable, Sendable {
     case document(DocumentTarget)
     case imageWindow
-    case objectsWindow
     case unavailable
 
     /// File > Close (⌘W).
-    static func close(objectsWindowKey: Bool, imageWindowFocused: Bool, shown: DocumentTarget?) -> CloseCommand {
-        if objectsWindowKey { return .objectsWindow }
+    static func close(imageWindowFocused: Bool, shown: DocumentTarget?) -> CloseCommand {
         guard imageWindowFocused else { return .unavailable }
         if let shown { return .document(shown) }
         return .imageWindow
     }
 
     /// File > Close Window (⇧⌘W).
-    static func closeWindow(objectsWindowKey: Bool, imageWindowFocused: Bool) -> CloseCommand {
-        if objectsWindowKey { return .objectsWindow }
-        return imageWindowFocused ? .imageWindow : .unavailable
+    static func closeWindow(imageWindowFocused: Bool) -> CloseCommand {
+        imageWindowFocused ? .imageWindow : .unavailable
     }
 
-    /// The ⌘W item's title: the document's ("Close Image", "Close Dataset", …), else "Close".
+    /// The ⌘W item's title: "Close File" in every room (#1349), "Close" where it closes a window.
     var closeTitle: String {
-        if case .document(let target) = self { return target.closeTitle }
+        if case .document = self { return "Close File" }
         return "Close"
     }
 }
@@ -250,8 +235,7 @@ extension AppState {
     /// The document the room shows (`DocumentTarget.of`), nil when it shows none.
     var documentTarget: DocumentTarget? {
         DocumentTarget.of(area: navigation.workspaceArea, hasImage: openItems.selected != nil, hasDataset: ebsd.hasDataset,
-                          hasMap: maps.hasMap, hasEDS: edx.hasImage, hasEELS: eels.hasImage,
-                          singleSpectrum: navigation.workspaceArea == .eels ? eels.isSingleSpectrum : edx.isSingleSpectrum)
+                          hasMap: maps.hasMap, hasEDS: edx.hasImage, hasEELS: eels.hasImage)
     }
 
     /// Show in Finder's file: the shown document's (an Indexing run handed to Maps is the dataset's), nil when it has none (a generated demo).
@@ -267,19 +251,33 @@ extension AppState {
     }
 
     /// ⌘W on `target`: the selected image through `requestClose` (unsaved marks ask first); the Patterns room's dataset, with the
-    /// Indexing room's run and the dataset's maps (`ebsd.onClose`); the map the Maps room shows, the next one held taking its place
-    /// (`maps.closeShown`); the spectrum image, with the SEM
+    /// Indexing room's run and the dataset's maps (`ebsd.onClose`); in Maps the file the map shown belongs to (#1349): the dataset for
+    /// its own map and for an Indexing run's, else the map file, the next map held taking its place (`maps.closeShown`). Dropping only
+    /// a run's map is Discard Indexing Map (`discardIndexingMap`); the spectrum image, with the SEM
     /// line table read from it. The room then gives way to one with data (`reconcileRoom`).
     func closeDocument(_ target: DocumentTarget) {
         switch target {
         case .image: requestCloseSelected()
         case .ebsdDataset: ebsd.close()
-        case .orientationMap: maps.closeShown()
+        case .orientationMap:
+            if maps.document?.source.followsPatterns == true, ebsd.hasDataset { ebsd.close() } else { maps.closeShown() }
         case .eds:
             edx.close()
             Task { await semEDS.load(path: nil) }
         case .eels: eels.close()
         }
+    }
+
+    /// Whether the Maps room shows an Indexing run's map: what Discard Indexing Map drops.
+    var showsIndexingMap: Bool {
+        guard navigation.workspaceArea == .maps, case .indexing? = maps.document?.source else { return false }
+        return true
+    }
+
+    /// File > Discard Indexing Map: the run's map leaves Maps, the file and the run stay (Open in Maps brings it back).
+    func discardIndexingMap() {
+        guard showsIndexingMap else { return }
+        maps.closeShown()
     }
 
     /// A reader's path as a file URL; nil for "" (a document made in memory).

@@ -52,20 +52,21 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
         }
     }
 
-    /// The Diffraction room's Tools are a section of their own holding the full-width Ring/Spot picker; Display keeps View and the
-    /// log switch. Red under: the tool back in Display, a labelled row, the section missing from the room's list, the id lost.
-    func testDiffractionToolsHaveTheirOwnSection() throws {
+    /// The Diffraction room's tools stand beside its pattern and nowhere else, named in the line above it, and the pattern has zoom
+    /// buttons (#1346). Red under: the picker back in the inspector, the strip off the pattern, a pattern only a gesture zooms.
+    func testDiffractionToolsStandBesideThePattern() throws {
+        let room = try ui("DiffractionRoom.swift")
+        XCTAssertTrue(room.contains(".pictureTools(tools, selection: Binding(get: { view.tool }, set: { view.tool = $0 }))"))
+        XCTAssertTrue(room.contains("toolLine: tools.first { $0.id == view.tool }.map { PictureToolLine($0) }"))
+        XCTAssertTrue(room.contains(".pictureZoomControl(model)"))
         let source = try ui("DiffractionRoomInspector.swift")
-        XCTAssertTrue(source.contains("InspectorSection(\"Tools\") { SegmentedPicker(label: \"Tool\", items: tools.map {"))
-        XCTAssertEqual(DiffractionSections.tools(.measured), [.ring, .spot, .tilt])
-        XCTAssertTrue(source.contains(".accessibilityIdentifier(\"diffraction.tool\")"))
-        XCTAssertFalse(source.contains("InspectorRow(\"Tool\")"))
+        XCTAssertFalse(source.contains("InspectorSection(\"Tools\")") || source.contains("diffraction.tool"), "no second place for the tools")
         let display = try XCTUnwrap(source.components(separatedBy: "private struct DiffractionDisplaySection").last?
             .components(separatedBy: "private struct DiffractionExportSection").first)
         XCTAssertFalse(display.contains("Tool"), "Display no longer holds the tool")
     }
 
-    /// The Diffraction room's sections read Calibration · Display · Tools · Phases · Index · Holder · Simulation · Crystal View · Precipitate · Powder · Rings · Export (Centre above Calibration, which it
+    /// The Diffraction room's sections read Calibration · Display · Phases · Index · Holder · Simulation · Crystal View · Precipitate · Powder · Rings · Export (Centre above Calibration, which it
     /// feeds; a Simulation document's Microscope in their place and its Orientation in Index's, #907), its Display is the image rooms' one section with the log switch, and the zoom buttons are gone (§2, §5, §6).
     /// Red under: Display back after Rings, a hand-made Display, the View row of small buttons back.
     @MainActor func testDiffractionDisplayIsTheImageRoomsSectionAndSecond() throws {
@@ -73,7 +74,7 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
         // The order is the part's (#1044, `DiffractionPart.mainSections`, then those behind More Settings, #1345, from `DiffractionSections`, #1043), drawn before Export.
         XCTAssertTrue(source.contains("ForEach(DiffractionPart.mainSections(part, kind: kind), id: \\.self) { section in self.section(section, kind: kind, part: part, analysis: analysis, view: view) } if !more.isEmpty {"))
         XCTAssertTrue(source.contains("if DiffractionPart.showsExport(part) { DiffractionExportSection("))
-        XCTAssertEqual(Array(DiffractionSections.order(.measured).prefix(4)), [.centre, .calibration, .display, .tools])
+        XCTAssertEqual(Array(DiffractionSections.order(.measured).prefix(4)), [.centre, .calibration, .display, .phases])
         XCTAssertTrue(source.contains("ImageRoomDisplaySection(presentation: view.presentation, colormapID: \"diffraction.colormap\", logID: \"diffraction.log\", log: Binding(get: { view.useLog }, set: { view.useLog = $0 }), startsExpanded: startsExpanded)"))
         XCTAssertFalse(source.contains("InspectorRow(\"View\")") || source.contains(".controlSize(.small)"))
         let display = try ui("ImageRoomDisplay.swift")

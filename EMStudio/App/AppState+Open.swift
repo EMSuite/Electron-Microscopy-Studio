@@ -500,9 +500,9 @@ extension AppState {
     /// too (#1026): the Diffraction room kept "Opened Demo EELS — 16 × 16 px, 1024 channels" from the EELS room. An open still
     /// running keeps its "Opening…" line; a step that stays in the room shown changes nothing.
     func movingRoom(_ step: () -> Void) {
-        let before = (navigation.workspaceArea, navigation.diffractionPart)
+        let before = (navigation.workspaceArea, diffractionPart)
         step()
-        guard (navigation.workspaceArea, navigation.diffractionPart) != before, opensInFlight == 0, !statusText.isEmpty else { return }
+        guard (navigation.workspaceArea, diffractionPart) != before, opensInFlight == 0, !statusText.isEmpty else { return }
         statusText = ""
     }
 

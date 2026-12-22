@@ -135,7 +135,7 @@ nonisolated final class BenchmarkTests: XCTestCase {
             await state.eels.run().value
             await state.eels.settled()
             if run > 0 { runs.append(clock.now - start) }
-            state.closeDocument(.eels(single: false))
+            state.closeDocument(.eels)
             try await waitUntil("the spectrum image to close", seconds: 30) { !state.eels.hasImage && !state.eels.isBusy }
         }
         Self.report("EELS run", dtype: "int16", size: "64x64x1024", runs)

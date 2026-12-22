@@ -25,7 +25,7 @@ final class EELSRoomState {
     var mapView = MapViewTransform()
     /// How the maps are coloured (the scale bar's popover); window-wide, reset with a new file.
     var appearance = MapAppearance()
-    /// The drawing tool (the inspector's Tools section) and whether the Regions list's selection belongs to a line (the last thing touched).
+    /// The drawing tool (the strip beside the maps) and whether the Regions list's selection belongs to a line (the last thing touched).
     var tool: RegionTool = .pointer
     var linesFocused = false
     /// The Maps control's pick, and the sentence for a segment the person tried while it was off (cleared by the next pick).

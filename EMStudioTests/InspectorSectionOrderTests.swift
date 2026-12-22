@@ -90,7 +90,7 @@ nonisolated final class InspectorSectionOrderTests: XCTestCase {
         let inspector = try source("EMStudio/UI/DiffractionRoomInspector.swift").split(whereSeparator: \.isWhitespace).joined(separator: " ")
         XCTAssertTrue(inspector.contains("case .rings: DiffractionRingsSection(session: item.session, analysis: analysis, view: view, fitsRings: DiffractionSections.fitsRings(kind))"))
         let rings = try XCTUnwrap(inspector.components(separatedBy: "private struct DiffractionRingsSection").last?
-            .components(separatedBy: "private struct DiffractionToolsSection").first)
+            .components(separatedBy: "private struct DiffractionDisplaySection").first)
         let measuredOnly = try XCTUnwrap(rings.components(separatedBy: "if fitsRings {").last?.components(separatedBy: "} else {").first)
         XCTAssertTrue(measuredOnly.contains("Button(\"Fit Ring\")"), "Fit Ring only where rings are fitted")
         XCTAssertTrue(measuredOnly.contains("InspectorRow(\"Inner\")") && measuredOnly.contains("InspectorRow(\"Outer\")"))

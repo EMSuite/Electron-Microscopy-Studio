@@ -6,7 +6,7 @@
 //
 //        A computed document has no camera and no measured centre: a Simulation document's pattern and the CBED pattern derived from
 //        it show one read-only Calibration section (the scale and where it comes from), never Centre, a standard, a ring fit, a camera
-//        or a pixel pitch, and their Tools offer Spot and Tilt, not the Ring fit. A simulated HRTEM or STEM image puts Display second,
+//        or a pixel pitch, and the tools beside the pattern (#1346) are Spot and Tilt, not Ring. A simulated HRTEM or STEM image puts Display second,
 //        as a measured image does, then its job in the order the numbers depend on each other: Microscope (voltage, optics) before
 //        HRTEM (defocus, thickness), then Thermal Vibrations, then Beside Measured.
 //
@@ -48,7 +48,7 @@ nonisolated enum DiffractionSections {
     enum Kind: Sendable { case measured, simulation, cbed }
 
     enum Section: String, CaseIterable, Sendable {
-        case centre, calibration, simulatedCalibration, display, tools, microscope, phases, index, orientation, holder, simulation,
+        case centre, calibration, simulatedCalibration, display, microscope, phases, index, orientation, holder, simulation,
              specimen, crystalView, precipitate, powder, rings, thickness
     }
 
@@ -77,13 +77,13 @@ nonisolated enum DiffractionSections {
     static func order(_ kind: Kind) -> [Section] {
         switch kind {
         case .measured:
-            [.centre, .calibration, .display, .tools, .phases, .index, .holder, .simulation, .crystalView, .precipitate, .powder, .rings,
+            [.centre, .calibration, .display, .phases, .index, .holder, .simulation, .crystalView, .precipitate, .powder, .rings,
              .thickness]
         case .simulation:
-            [.simulatedCalibration, .display, .tools, .microscope, .phases, .orientation, .holder, .simulation, .specimen, .crystalView,
+            [.simulatedCalibration, .display, .microscope, .phases, .orientation, .holder, .simulation, .specimen, .crystalView,
              .precipitate, .powder, .rings, .thickness]
         case .cbed:
-            [.simulatedCalibration, .display, .tools, .phases, .index, .holder, .simulation, .crystalView, .precipitate, .powder, .rings,
+            [.simulatedCalibration, .display, .phases, .index, .holder, .simulation, .crystalView, .precipitate, .powder, .rings,
              .thickness]
         }
     }
@@ -92,7 +92,7 @@ nonisolated enum DiffractionSections {
     /// exact, so it has no ring to fit.
     static func fitsRings(_ kind: Kind) -> Bool { !isComputed(kind) }
 
-    /// The tools a pointer has on the pattern: a computed pattern has no ring to fit.
+    /// The tools beside the pattern (#1346, `DiffractionPatternTools`): a computed pattern has no ring to fit.
     static func tools(_ kind: Kind) -> [DiffractionViewState.Tool] {
         fitsRings(kind) ? [.ring, .spot, .tilt] : [.spot, .tilt]
     }
