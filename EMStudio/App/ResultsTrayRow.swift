@@ -9,6 +9,7 @@
 import Foundation
 import ShellLayout
 import TEMCore
+import TEMSession
 
 nonisolated struct ResultsTrayRow: Identifiable, Equatable, Sendable {
     let id: String
@@ -23,23 +24,22 @@ nonisolated struct ResultsTrayRow: Identifiable, Equatable, Sendable {
     /// The row in words, for VoiceOver.
     let spoken: String
 
-    /// The rows of the file's measurements, by group, then the window's SEM results, by kind.
+    /// The rows of the file's measurements, by group, then the window's SEM results, by kind. `image` is nil for a spectrum image with no
+    /// picture, whose rows have no length on one.
     static func rows(_ results: [ResultRow], image: CalibratedImage?, session: [SEMSessionRow],
                      locale: Locale = .autoupdatingCurrent) -> [ResultsTrayRow] {
-        let measured = image.map { image in
-            ResultRow.Group.allCases.flatMap { group in
-                results.filter { $0.group == group }.map { ResultsTrayRow($0, image: image, locale: locale) }
-            }
-        } ?? []
+        let measured = ResultRow.Group.allCases.flatMap { group in
+            results.filter { $0.group == group }.map { ResultsTrayRow($0, image: image, locale: locale) }
+        }
         let made = SEMSessionRow.Kind.allCases.flatMap { kind in session.filter { $0.kind == kind }.map { ResultsTrayRow($0) } }
         return measured + made
     }
 
-    private init(_ row: ResultRow, image: CalibratedImage, locale: Locale) {
-        let text = ResultsFormat.value(row, x: image.x, y: image.y, locale: locale)
+    private init(_ row: ResultRow, image: CalibratedImage?, locale: Locale) {
+        let text = ResultsFormat.value(row, x: image?.x, y: image?.y, locale: locale)
         let parts = Self.parts(text)
         self.init(id: row.id, section: ResultsFormat.title(row.group), label: row.label, value: parts.value,
-                  uncertainty: parts.uncertainty, from: ResultsFormat.source(row, imageWidth: image.width, imageHeight: image.height),
+                  uncertainty: parts.uncertainty, from: ResultsFormat.source(row, imageWidth: image?.width ?? 0, imageHeight: image?.height ?? 0),
                   spoken: ResultsFormat.spoken(row, value: text, badge: ResultsFormat.badge(row)))
     }
 
@@ -107,13 +107,15 @@ nonisolated struct ResultsTraySection: Identifiable, Equatable, Sendable {
 extension AppState {
     /// Every result the tray lists: the selected file's measurements, the EDS and EELS rooms' numbers for it, and the SEM session's.
     var resultsTrayRows: [ResultsTrayRow] {
-        let item = openItems.selected
-        return ResultsTrayRow.rows(item.map { resultRows(of: $0) } ?? [], image: item?.session.image, session: SEMSessionLedger.rows(of: self))
+        let measured = trayMeasurements
+        return ResultsTrayRow.rows(measured.rows, image: measured.image, session: SEMSessionLedger.rows(of: self))
     }
 
-    /// Whether the bottom area is open on `pane`.
+    /// Whether the bottom area is open on `pane`: on the tab the shell shows, which is Output while the room has no tab of the selection's
+    /// (a Diffraction table selected, the Image room on screen).
     func showsProcessPane(_ pane: ProcessPaneID) -> Bool {
-        navigation.panels.showProcessArea && navigation.panels.selectedProcessPane == pane
+        navigation.panels.showProcessArea
+            && ProcessAreaLayout.shownTab(selected: navigation.panels.selectedProcessPane, in: resultsTray.tabs) == pane
     }
 
     /// View > Show Results (⌘5) and Show Output (⌃⌘L): open the bottom area on that tab, or shut it when that tab is in front.

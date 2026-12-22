@@ -10,6 +10,8 @@
 //
 
 import ImagoCore
+import ShellEDXModel
+import ShellLayout
 import XCTest
 import AppKit
 import FormatoCore
@@ -99,6 +101,36 @@ nonisolated final class ResultsWiringTests: XCTestCase {
         XCTAssertTrue(row.label.hasPrefix("Distance"), row.label)
         XCTAssertEqual(row.from, "Image · mark")
         XCTAssertFalse(state.navigation.panels.showProcessArea, "a new result opens nothing")
+    }
+
+    /// A spectrum image with no picture is no open item; what the room measured is listed all the same, and its Info has a row to describe.
+    /// Red before: the tray said "No results yet" beside a finished Quantify.
+    @MainActor func testASpectrumImageWithNoPictureListsItsRoomsResults() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        state.navigation.workspaceArea = .edx
+        await state.edx.bind(DemoDocuments.edx()).value
+        await state.edx.settled()
+        XCTAssertTrue(state.resultsTrayRows.isEmpty, "nothing is quantified yet")
+        await state.edx.quantify()?.value
+        await state.edx.settled()
+        XCTAssertNil(state.openItems.selected)
+        let fit = try XCTUnwrap(state.edx.fit, state.edx.fitFailure ?? "no fit")
+        XCTAssertEqual(state.resultsTrayRows.count, fit.rows.count)
+        XCTAssertTrue(state.resultsTrayRows.allSatisfy { $0.from.hasPrefix("EDS") }, "\(state.resultsTrayRows.map(\.from))")
+        XCTAssertEqual(state.trayMeasurements.rows.map(\.id), state.resultsTrayRows.map(\.id))
+    }
+
+    /// A Diffraction table stays selected when the room changes, and the shell shows Output in its place: the menu says so and one press
+    /// shuts the area. Red before: Show Output only moved the selection, and nothing happened on screen.
+    @MainActor func testATabTheRoomDoesNotHaveCountsAsOutput() {
+        let state = AppState()
+        state.navigation.panels.selectProcessPane(DiffractionTable.readout.paneID)
+        state.resultsTray.tabs = [ResultsTrayState.paneID, DiffractionTable.readout.paneID, .output]
+        XCTAssertFalse(state.showsProcessPane(.output))
+        state.resultsTray.tabs = [ResultsTrayState.paneID, .output]
+        XCTAssertTrue(state.showsProcessPane(.output))
+        state.toggleProcessPane(.output)
+        XCTAssertFalse(state.navigation.panels.showProcessArea)
     }
 
     // MARK: Export Results… is enabled by the one rule
@@ -352,6 +384,7 @@ nonisolated final class ResultsWiringTests: XCTestCase {
         XCTAssertTrue(view.contains("tabs: processTabs,"))
         XCTAssertTrue(view.contains("ResultsTrayLine(tabs: processTabs"))
         XCTAssertTrue(view.contains(".modifier(ResultsTrayHost())"))
+        XCTAssertTrue(view.contains(".onChange(of: processTabs.map(\\.id), initial: true) { _, tabs in appState.resultsTray.tabs = tabs }"))
         let inspector = squeezed(try source("EMStudio/UI/WorkspaceInspector.swift"))
         XCTAssertEqual(inspector.components(separatedBy: "InspectorScrollColumn { ResultsTrayInfo()").count - 1, 6, "the image rooms and the five others")
     }

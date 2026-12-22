@@ -16,8 +16,8 @@ struct ResultsTrayInfo: View {
 
     var body: some View {
         if appState.showsProcessPane(ResultsTrayState.paneID), let id = appState.resultsTray.selectedID {
-            if let item = appState.openItems.selected, let row = appState.resultRows(of: item).first(where: { $0.id == id }) {
-                InspectorSection("Result") { MeasurementInfo(row: row, item: item) }
+            if let row = appState.trayMeasurements.rows.first(where: { $0.id == id }) {
+                InspectorSection("Result") { MeasurementInfo(row: row, item: appState.openItems.selected) }
             } else if let row = SEMSessionLedger.rows(of: appState).first(where: { $0.id == id }) {
                 InspectorSection("Result") { SessionResultInfo(row: row) }
             }
@@ -27,14 +27,15 @@ struct ResultsTrayInfo: View {
 
 private struct MeasurementInfo: View {
     let row: ResultRow
-    let item: OpenItem
+    /// The selected file; nil for a spectrum image with no picture.
+    let item: OpenItem?
     /// Read from the item, never stored (macTEM#574, `ImagePane.image`).
-    private var image: CalibratedImage { item.session.imageOrBlank }
+    private var image: CalibratedImage? { item?.session.image }
 
     var body: some View {
         InspectorValueRow("Result", row.label)
-        InspectorValueRow("Value", ResultsFormat.value(row, x: image.x, y: image.y))
-        InspectorValueRow("From", ResultsFormat.source(row, imageWidth: image.width, imageHeight: image.height))
+        InspectorValueRow("Value", ResultsFormat.value(row, x: image?.x, y: image?.y))
+        InspectorValueRow("From", ResultsFormat.source(row, imageWidth: image?.width ?? 0, imageHeight: image?.height ?? 0))
         InspectorValueRow("Record", ResultsFormat.record(row))
         InspectorValueRow("Method", ResultsFormat.badge(row))
         InspectorNote(ResultsFormat.validation(row))

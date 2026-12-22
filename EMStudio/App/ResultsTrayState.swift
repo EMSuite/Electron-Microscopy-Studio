@@ -19,6 +19,8 @@ final class ResultsTrayState {
     /// The tray's tab in the bottom area, registered in every room.
     nonisolated static let paneID = ProcessPaneID("results")
 
+    /// The bottom area's tabs in the room shown, as the window registered them last.
+    var tabs: [ProcessPaneID] = [ResultsTrayState.paneID, .output]
     /// The selected rows' ids (a Table's own selection; ⌘C and Copy take them).
     var selection: Set<ResultsTrayRow.ID> = []
     /// The result that arrived last; nil until there is one.

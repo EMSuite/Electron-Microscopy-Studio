@@ -40,6 +40,7 @@ struct WorkspaceView: View {
             run: { runSlot },
             glance: { glanceSlot })
             .modifier(ResultsTrayHost())
+            .onChange(of: processTabs.map(\.id), initial: true) { _, tabs in appState.resultsTray.tabs = tabs }
             // The SEM rows of the EDS room (SEM conditions, exspy's line windows) follow the EDS room's file, and an SEM spectrum gets its
             // elements picked in the room so the room's own Quantify serves it (D-SEM-107). The load hangs here, on a view that is always
             // drawn: a `.task` on inspector rows that draw nothing until it has run never started (drive 2026-11-08).

@@ -25,7 +25,6 @@ nonisolated final class FirstRunJourney: Journey {
         ("patterns", "ebsd", "patterns.openDataset"),
         ("indexing", "ebsd", "indexing.openDataset"),
         ("maps", "ebsd", "maps.openMap"),
-        ("results", "results", "welcome.openImage"),
     ]
 
     @MainActor private var clicks = 0

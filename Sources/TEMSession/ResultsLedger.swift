@@ -75,6 +75,11 @@ package enum ResultsLedger {
         return rows(image: image, measurements: item.measurements, analysis: item.fft, diffraction: item.diffraction, eds: eds, eels: eels)
     }
 
+    /// A spectrum room's rows alone: of a spectrum image with no picture, which is no open item.
+    package static func rows(eds: EDSResults?, eels: EELSResults?) -> [ResultRow] {
+        (eds.map(edsRows) ?? []) + (eels.map(eelsThicknessRows) ?? []) + (eels.map(eelsEdgeRows) ?? [])
+    }
+
     /// All the rows of `image`'s owners, group by group.
     package static func rows(image: CalibratedImage, measurements: ImageMeasurements, analysis: FFTAnalysis,
                              diffraction: DiffractionAnalysis? = nil, eds: EDSResults? = nil, eels: EELSResults? = nil) -> [ResultRow] {
