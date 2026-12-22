@@ -112,7 +112,7 @@ struct EELSRoom: View {
 
     var body: some View {
         let session = appState.eels
-        let state = appState.eelsRoom
+        @Bindable var state = appState.eelsRoom
         Group {
             if session.isOpening {
                 // Opening: a bar in the centre and Stop (the toolbar's Stop and ⌘. do the same).

@@ -12,6 +12,8 @@
 //        checked on screen in this window, and an item that silently does not appear costs more than one without its own section.
 //
 
+import ShellEDXModel
+import ShellSpectroscopy
 import SwiftUI
 import TEMSession
 
