@@ -56,8 +56,8 @@ nonisolated final class SimulateVerbTests: XCTestCase {
 
     // MARK: On a window's state
 
-    /// A Simulation document has no verb (and so no Index); its CBED pattern's verb is Measure in Thickness, where it opens, and
-    /// Simulate in the Simulate part, off with the beam Parallel and the reason as help; its STEM image's verb is Simulate, off with the run's refusal as help; Workspace > Run follows.
+    /// A Simulation document has no verb (and so no Index); its CBED pattern's verb is Simulate in the Simulate part, where it opens, and
+    /// Measure in Thickness; Simulate is off with the beam Parallel and the reason as help; its STEM image's verb is Simulate, off with the run's refusal as help; Workspace > Run follows.
     /// Mutation: Index on the Simulation document or the CBED pattern; no verb on the STEM image.
     @MainActor func testEachComputedDocumentHasItsVerb() async throws {
         let state = AppState(launch: LaunchOptions(arguments: []))
@@ -78,8 +78,9 @@ nonisolated final class SimulateVerbTests: XCTestCase {
             state.openItems.selected.map { DemoDocuments.isCBED($0.url) } ?? false
         }
         XCTAssertEqual(state.navigation.workspaceArea, .diffraction)
-        // It opens on Thickness, whose verb is Measure; Simulate is the Simulate part's (the verb is the part's own main action).
-        XCTAssertEqual(state.diffractionPart, .thickness)
+        // It opens on Simulate; Measure is Thickness's (the verb is the part's own main action).
+        XCTAssertEqual(state.diffractionPart, .simulate)
+        state.selectDiffractionPart(.thickness)
         XCTAssertEqual(RoomPrimaryAction.current(state)?.title, "Measure")
         state.selectDiffractionPart(.simulate)
         XCTAssertEqual(state.diffractionPart, .simulate)
@@ -143,7 +144,7 @@ nonisolated final class SimulateVerbTests: XCTestCase {
     }
 
     /// The STEM section keeps its plan line and loses the button and its progress bar; the CBED rows lose Stop and the progress bar
-    /// (the toolbar's now), and Show CBED Pattern is never disabled. Mutation: a Simulate or Stop button back in the section.
+    /// (the toolbar's now), and Show CBED Pattern: the sidebar's CBED row opens it (#1311). Mutation: a Simulate or Stop button back in the section.
     func testTheSectionsLeaveTheRunToTheToolbar() throws {
         let root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
         let stem = try String(contentsOf: root.appendingPathComponent("EMStudio/UI/SimulationSTEMSection.swift"), encoding: .utf8)
@@ -155,7 +156,7 @@ nonisolated final class SimulateVerbTests: XCTestCase {
         for gone in ["diffraction.simulation.cbed.stop", "diffraction.simulation.cbed.progress", "ProgressView("] {
             XCTAssertFalse(cbed.contains(gone), gone)
         }
-        XCTAssertTrue(cbed.contains("diffraction.simulation.cbed.show"))
+        XCTAssertFalse(cbed.contains("diffraction.simulation.cbed.show"))
     }
 
     /// Every document with a toolbar verb names the door tool that runs the same code path. Mutation: a verb's row names a tool the

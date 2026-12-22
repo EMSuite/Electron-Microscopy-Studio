@@ -1,6 +1,6 @@
 //
 //  SEMExportedFile.swift
-//  Role: one file a SEM room wrote, as the session keeps it for the Results room and the session report (D-SEM-104): the room, what
+//  Role: one file a SEM room wrote, as the session keeps it for the Results tray and the session report (D-SEM-104): the room, what
 //        the file is ("Map PNG"), the dataset it was made from, the room's settings that made it in the room's words, the methods, the
 //        picture's bytes when it is a picture, where it was written and when. The rooms make it with the bytes, before the save panel
 //        opens (`pending`), and complete it with the place the panel or the journey folder gave (`written(to:at:)`).

@@ -858,6 +858,38 @@ no visible control at all. Departure from control-placement §1 (a picker belong
 
 **What would reverse it.** A drive on a real image where the strip takes width the picture needs.
 
+## 2026-12-22 — Results is a tray at the bottom of every room, not a workspace (#1313)
+
+**What.** The Results workspace and its sidebar row are gone. Results is the first tab of the bottom area in every room, beside the
+room's own tables and Output. Shut, the status strip names the count and the newest result ("Results 3 · Angle 1 58.3°"), and the
+room's table when that is the tab in front; open, one table lists the file's measurements and the window's SEM results as Measurement,
+Value, ± and From, with Copy, CSV… and Report…. ⌘5, the key the workspace had, opens and shuts it. The report's choices are a sheet,
+from the tray and from File > Export Session Report…. The method and the numbers behind a row are at the top of the inspector's Info tab
+while the row is selected. The Show switches are gone: the table's sections do that job. File > Export Results… (⇧⌥⌘E) is listed in the
+Image, FFT and Diffraction rooms; the EDS and EELS rooms keep their own results file. A window saved in the old workspace opens in the
+Image room.
+
+**Why.** Paul, 10 Dec 2026: to see a number just measured, the person had to leave the room that made it. A new result opens nothing; only
+the line changes. A room's own table (Readout, Profile, Objects, Grains) still comes forward once per window, the first time it has
+something to list, as before: it is part of the step, not a result list.
+
+**What would reverse it.** A drive in which the tray is too low for the tables people work in: Results then needs a window of its own.
+
+## 2026-12-22 — A simulation is one document with steps: Crystal, Diffraction, HRTEM, CBED, STEM (#1311)
+
+**What.** Every window that shows a part of a simulation lists the five steps in a Simulation section of the sidebar, above the shown
+workspace's other steps. Crystal (phase, orientation, specimen) and Diffraction are the Simulation document; HRTEM, CBED and STEM stay
+pictures in tabs of their own, which a row brings forward or opens on their Simulate step. Show HRTEM Image, Show CBED Pattern and Show
+STEM Image are gone from the inspector; the door's `run_simulation`, `run_cbed` and `run_stem` stay. A row starts no long run: the
+toolbar's Simulate does, and a static lattice's HRTEM image stays live. A new simulation opens on Crystal, a CBED pattern on Simulate
+(Thickness before). Amends the entry of 2026-12-21 on Diffraction's steps.
+
+**Why.** In the review of 13 Dec 2026 the pictures of one simulation were scattered over tabs and rooms, reached by three buttons in two
+sections, and nothing said they belonged together. The pictures keep their own tabs, so two can stand side by side and each keeps its
+marks and exports.
+
+**What would reverse it.** A drive in which switching tabs from the sidebar is confusing: the pictures then become panes of one window.
+
 ## 2026-12-22 — One line above the picture says what to do next (#1347)
 
 **What.** Every room with a verb has one line above its picture: the verb to press and what it does; why it cannot run yet; or, once its

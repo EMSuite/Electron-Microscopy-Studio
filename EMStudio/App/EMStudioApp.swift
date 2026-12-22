@@ -226,10 +226,17 @@ private struct ImageCommands: Commands {
             // The one key, also the toolbar button's (`InspectorToggleButton`): Opt-Cmd-I, as Mac apps with an inspector
             // have it (HIG, Keyboards). It was Ctrl-Cmd-I here and a hidden Opt-Cmd-0 on the button.
             .keyboardShortcut("i", modifiers: [.command, .option])
-            // On wherever the Output pane has a document to sit under, the pane's own rule: an image, or the EDS, EELS, Patterns,
+            // The bottom area's two standing tabs (#1313): Results (⌘5, the key its workspace had) and Output; each opens the area on its tab
+            // and shuts it when that tab is in front.
+            // On wherever the bottom area has a document to sit under, the pane's own rule: an image, or the EDS, EELS, Patterns,
             // Indexing or Maps room's document with no image open (`ProcessAreaDocuments`).
-            Button(appState?.navigation.panels.showProcessArea == true ? "Hide Output" : "Show Output") {
-                appState?.navigation.panels.showProcessArea.toggle()
+            Button(appState?.showsProcessPane(ResultsTrayState.paneID) == true ? "Hide Results" : "Show Results") {
+                appState?.toggleProcessPane(ResultsTrayState.paneID)
+            }
+            .keyboardShortcut("5", modifiers: .command)
+            .disabled(appState?.processAreaHasDocument != true)
+            Button(appState?.showsProcessPane(.output) == true ? "Hide Output" : "Show Output") {
+                appState?.toggleProcessPane(.output)
             }
             .keyboardShortcut("l", modifiers: [.command, .control])
             .disabled(appState?.processAreaHasDocument != true)
@@ -255,7 +262,7 @@ private struct ImageCommands: Commands {
             }
         }
         CommandMenu("Workspace") {
-            // ⌘1…⌘5 go to the workspaces (`WorkspaceGroup`), as the sidebar lists them; a workspace's parts are its submenu, as they are
+            // ⌘1…⌘4 go to the workspaces (`WorkspaceGroup`), as the sidebar lists them; a workspace's parts are its submenu, as they are
             // the section under it in the sidebar. The file decides: a workspace or a part with no data for what is open is disabled.
             ForEach(WorkspaceGroup.allCases) { group in
                 Button("Go to \(group.title)") { appState?.movingRoom { appState?.selectWorkspaceGroup(group) } }

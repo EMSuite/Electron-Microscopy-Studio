@@ -2,7 +2,7 @@
 //  SEMSessionRecord.swift
 //  Role: what the window's SEM session did that no room keeps (D-SEM-104): every file the Patterns, Indexing and Maps rooms wrote,
 //        with its bytes when it is a picture, and each room's Output lines with the moment each was logged. The rooms keep only their
-//        current state and the last export's bytes; the Results room's session rows and the session report read the rest here
+//        current state and the last export's bytes; the Results tray's session rows and the session report read the rest here
 //        (`SEMSessionLedger`). Window-wide and not saved, as the rooms' sessions are; composed by `AppState`, which tells it of every
 //        export (the room states' `onWritten`) and every line (the sessions' `onEvent`).
 //

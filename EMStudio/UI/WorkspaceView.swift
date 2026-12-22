@@ -23,7 +23,7 @@ struct WorkspaceView: View {
     var body: some View {
         WorkspaceColumn(
             navigation: appState.navigation.panels,
-            tabs: [ProcessTab.output { OutputPane(log: appState.activityLog) }] + imageTabs + diffractionTabs + mapsTabs,
+            tabs: processTabs,
             // One tab at a time at full width, chosen in the area's header, one toggle for the area (#1112): side by side, two tables
             // and Output were about 180 pt each and clipped, under up to four look-alike toggles.
             processAreaStyle: .tabs,
@@ -39,6 +39,7 @@ struct WorkspaceView: View {
             },
             run: { runSlot },
             glance: { glanceSlot })
+            .modifier(ResultsTrayHost())
             // The SEM rows of the EDS room (SEM conditions, exspy's line windows) follow the EDS room's file, and an SEM spectrum gets its
             // elements picked in the room so the room's own Quantify serves it (D-SEM-107). The load hangs here, on a view that is always
             // drawn: a `.task` on inspector rows that draw nothing until it has run never started (drive 2026-11-08).
@@ -46,6 +47,12 @@ struct WorkspaceView: View {
                 await appState.semEDS.load(path: appState.edx.source?.metadata.filePath)
                 await appState.semEDS.pickFileElements(in: appState.edx)
             }
+    }
+
+    /// The bottom area's tabs: Results in every room (#1313), the room's own tables beside it, Output last.
+    private var processTabs: [ProcessTab] {
+        [ProcessTab(id: ResultsTrayState.paneID, title: "Results", systemImage: "tablecells") { ResultsTrayPane() }]
+            + imageTabs + diffractionTabs + mapsTabs + [ProcessTab.output { OutputPane(log: appState.activityLog) }]
     }
 
     /// The Maps room's tables (#1095): Grains and Slip while the room shows a map, none elsewhere.
@@ -130,6 +137,8 @@ struct WorkspaceView: View {
         } else if showsRun {
             let eels = appState.eels
             InfobarRunReadout(operation: "EELS", progress: eels.progress, line: { _ in InfobarRunPolicy.percent(eels.progress) }, onCancel: { eels.stop() })
+        } else if hasDocument {
+            ResultsTrayLine(tabs: processTabs.map { ($0.id, $0.title) })
         }
     }
 
@@ -161,12 +170,9 @@ struct WorkspaceView: View {
                 // and pan (`ImagePane`), not the last pane's. (Not `canvas.contentVersion`: two files with equal
                 // pixels are two items.)
                 Group {
-                    // The room switch: the FFT room shows the image beside its transform, the Results room the file's
-                    // measurements; the Image room its pane.
+                    // The room switch: the FFT room shows the image beside its transform, the Image room its pane.
                     if appState.navigation.workspaceArea == .fft {
                         FFTRoom(item: item)
-                    } else if appState.navigation.workspaceArea == .results {
-                        ResultsRoom(item: item)
                     } else if appState.navigation.workspaceArea == .diffraction {
                         if let why = DiffractionSections.notAPattern(item.url) {
                             notAPatternState(why)
@@ -193,9 +199,6 @@ struct WorkspaceView: View {
                 // First read, or a cold item about to be read again once the selection rests.
                 loadingState(item)
             }
-        } else if appState.navigation.workspaceArea == .results, SEMSessionLedger.hasRows(appState) {
-            // The Results room with no image open: the SEM session's rows alone (D-SEM-103); with nothing open, the welcome door.
-            ResultsSessionRoom()
         } else {
             WelcomeWorkspace()
         }

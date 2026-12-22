@@ -24,7 +24,7 @@ door this one follows (4DSTEM Studio `docs/agent-door.md`). This app hands the d
 | `get_results` | the shown file's finished measurements as Export Results… writes them (CSV) |
 | `get_log` | the window's Output lines |
 | `list_agent_folder` | the files of the Agent folder the person chose in Settings > Agents, as `open_file` takes them |
-| `get_session` | the Results room's SEM session table: every SEM result with its group, value, source, time, Info fields, methods and logged lines, and an SEM spectrum's conditions (with the take-off angle) |
+| `get_session` | the SEM rows of the Results tray: every SEM result with its group, value, source, time, Info fields, methods and logged lines, and an SEM spectrum's conditions (with the take-off angle) |
 | `get_methods_record` | the room on screen's methods record as Export Methods Record… writes it (JSON) and the paragraph Copy Methods Paragraph copies; `leave_out_file_names` names each source "source 1", ... (every room; the first ask in an SEM room or the EDS room may be refused while its file is read for its fingerprint: ask again) |
 | `get_eds` | the EDS room: file, picked elements and roles, region, kept regions, line windows' net counts with σ, Auto ID's suggestions, the results table or why the fit failed |
 | `get_eds_maps` | the EDS maps as the room's Maps as PNG… draws them |
@@ -68,8 +68,9 @@ Behind "Let agents run analyses". Each goes through the entry point its control 
 | Tool | Does |
 |---|---|
 | `select_room` | moves the window to a room, as the room bar does; a room the files do not fill is refused with the room bar's reason |
-| `set_diffraction_part` | shows a part of the Diffraction workspace (calibrate, index, simulate, tiltPlan, powder, thickness), as its step in the sidebar does or, for tiltPlan and powder, the Beside the Pattern control inside Index and Simulate; a part the document has nothing for is refused with its reason; get_window's `diffraction_part` says the part shown |
+| `set_diffraction_part` | shows a part of the Diffraction workspace (calibrate, index, crystal, simulate, tiltPlan, powder, thickness), as its step in the sidebar does or, for tiltPlan and powder, the Beside the Pattern control inside Index and Simulate; a part the document has nothing for is refused with its reason; get_window's `diffraction_part` says the part shown |
 | `set_imaging_step` | shows a step of the Imaging workspace (simulate, measure, particles, fft), as its row in the sidebar does; simulate is a simulated image's alone; get_window's `imaging_step` says the step shown |
+| `set_simulation_step` | shows a step of the simulation the window's file belongs to (crystal, diffraction, hrtem, cbed, stem), as its row in the sidebar's Simulation section does; hrtem, cbed and stem are tabs of their own, brought forward or opened, and opening cbed or stem runs nothing; refused with the reason while there is no phase |
 | `open_demo` | opens a demo document in its room, as Help > Open Demo Data does |
 | `open_file` | opens a file of the Agent folder (Settings > Agents) as File > Open does, in the room that fits it; paths outside the folder are refused; `room` (eds or eels) answers the question File > Open asks for TIA spectra no `.emi` places, and such spectra are refused without it |
 | `set_eds` | picks and removes elements, sets an element's role (quantify or fit only), chooses the region (whole, rectangle, ellipse, polygon, a kept region), keeps the selected region as Pin Region does, draws a line profile as the Line tool does, and sets the fit: `continuum` (polynomial, exSpy's and the default, or al_k_edge), beam energy, absorption, thickness, estimator, axis lock and the fit's upper end; `get_eds` states them under `method` |

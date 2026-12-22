@@ -201,17 +201,17 @@ enum ExportPanels {
         Task.immediate { await presentTextPanel(file, on: window, appState: appState) }
     }
 
-    /// File > Export Session Report… and the Results inspector's Export Report…: the SEM session as one PDF or Markdown report
-    /// (D-SEM-103), with the Report section's choices. The rows and the context are taken when the panel opens; a Markdown report links
+    /// the Results tray's Report…: the SEM session as one PDF or Markdown report
+    /// (D-SEM-103), with the report sheet's choices. The rows and the context are taken when the panel opens; a Markdown report links
     /// the figures from the folder it is written to, so it is set after OK. The rows' numbers are in `ExportSnapshot.labelLocale`, as the
-    /// figures' labels are, so the report reads the same on every Mac; the Results room shows them in the reader's. The report is set
+    /// figures' labels are, so the report reads the same on every Mac; the Results tray shows them in the reader's. The report is set
     /// and written off the main actor (#251); the task ends when it is written or refused.
     @discardableResult
     static func exportSessionReport(appState: AppState) -> Task<Void, Never>? {
         let rows = SEMSessionLedger.rows(of: appState, locale: ExportSnapshot.labelLocale)
         guard !rows.isEmpty else { return nil }
-        let options = appState.resultsRoom.reportOptions(rows)
-        let context = SEMReportFile.context(namesAuthor: appState.resultsRoom.reportNamesAuthor)
+        let options = appState.resultsTray.reportOptions(rows)
+        let context = SEMReportFile.context(namesAuthor: appState.resultsTray.reportNamesAuthor)
         let stem = SEMReportFile.stem(options.title)
         // `--export-dir` (a UI journey): written without a panel, so no window is needed.
         if let directory = appState.exportDirectory {

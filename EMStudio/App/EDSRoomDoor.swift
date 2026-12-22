@@ -3,7 +3,7 @@
 //  Role: INTERIM, delete at MacEMUI <next>. The shared EDS room's own Open button reads the picked file itself (MacEMUI's `EDXRoom`
 //        importer calls the session's open), past the app's Open (`AppState.open(urls:)`). Such a file never reached
 //        `SpectrumFiles.edsFiles`, so the rules that read it (`roomsToFollow`, `edsFitBelongs`) did not know the room holds it: the
-//        file's image row got no EDS rows in the Results room, and the room did not come back to it with the selection.
+//        file's image row got no EDS rows in the Results tray, and the room did not come back to it with the selection.
 //        `ContentView` calls `noteEDSRoomFile` whenever the file the EDS room holds changes; for a file the app's Open routed
 //        it finds the file there already. It goes, with its call, when the room's door takes the app's Open (#318).
 //

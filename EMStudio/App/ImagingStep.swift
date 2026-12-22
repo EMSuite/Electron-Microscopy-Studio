@@ -185,17 +185,8 @@ extension AppState {
         if let reason = imagingStepUnavailableReason(step) { return ImagingStep.Standing(isDone: false, line: reason) }
         switch step {
         case .simulate:
-            if let simulation = simulationDocument(ofSTEM: item) {
-                var isComplete: Bool?
-                if case .success(let run) = stemRun(of: simulation), simulation.stem.holds(run.key) {
-                    isComplete = simulation.stem.scan?.isComplete == true
-                }
-                return ImagingStep.scanStanding(isRunning: simulation.stem.isRunning, isComplete: isComplete)
-            }
-            guard let model = simulationDocument(ofHRTEM: item)?.multislice else { return nil }
-            if model.isSimulating { return ImagingStep.Standing(isDone: false, line: "Simulating…") }
-            // Live with a static lattice: nothing to finish, so no tick.
-            return ImagingStep.Standing(isDone: false, line: model.thermal == nil ? "Follows the settings" : "Frozen phonons")
+            if let simulation = simulationDocument(ofSTEM: item) { return stemStanding(of: simulation) }
+            return simulationDocument(ofHRTEM: item).map { hrtemStanding(of: $0) }
         case .measure:
             return ImagingStep.measureStanding(marks: item.measurements.marks.count)
         case .particles:
@@ -205,5 +196,21 @@ extension AppState {
         case .fft:
             return ImagingStep.fftStanding(spots: item.fft.spots.count, isRunning: item.fft.isFindingSpots)
         }
+    }
+
+    /// Where the STEM image of `simulation` stands: its Simulate row in either section.
+    func stemStanding(of simulation: OpenItem) -> ImagingStep.Standing {
+        var isComplete: Bool?
+        if simulation.stem.scan != nil, case .success(let run) = stemRun(of: simulation), simulation.stem.holds(run.key) {
+            isComplete = simulation.stem.scan?.isComplete == true
+        }
+        return ImagingStep.scanStanding(isRunning: simulation.stem.isRunning, isComplete: isComplete)
+    }
+
+    /// Where the HRTEM image of `simulation` stands. Live with a static lattice: nothing to finish, so no tick.
+    func hrtemStanding(of simulation: OpenItem) -> ImagingStep.Standing {
+        let model = simulation.multislice
+        if model.isSimulating { return ImagingStep.Standing(isDone: false, line: "Simulating…") }
+        return ImagingStep.Standing(isDone: false, line: model.thermal == nil ? "Follows the settings" : "Frozen phonons")
     }
 }

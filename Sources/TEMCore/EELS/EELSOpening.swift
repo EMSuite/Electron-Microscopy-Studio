@@ -50,7 +50,7 @@ package struct LoadedEELS: Sendable {
     /// RosettaSciIO's x axis `scale` and `units`); nil where the file states none. The maps' scale bar and the "Maps…" export draw from it.
     package let scanPixelSize: Double?
     package let scanPixelUnit: String?
-    /// The file's path as it was opened ("" for a document made in memory): the Results room lists the room's numbers only under this file, so two
+    /// The file's path as it was opened ("" for a document made in memory): the Results tray lists the room's numbers only under this file, so two
     /// files of one name in two folders are told apart (`SpectrumFiles.eelsResultsBelong`).
     package let filePath: String
     /// The stage tilts in degrees and the instrument as the file states them (FormatoKit's DM reading, `EELSOpening.stated`); nil where it states none.

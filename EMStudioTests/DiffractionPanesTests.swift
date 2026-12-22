@@ -21,7 +21,7 @@ nonisolated final class DiffractionPanesTests: XCTestCase {
     /// Tilt Plan, the powder pattern in Powder, none in Calibrate and Thickness; the peaks are Powder's table, a tab of the bottom area
     /// (#1094, #1112).
     @MainActor func testThePartPicksThePaneAndTheTable() {
-        XCTAssertEqual(DiffractionPart.allCases.map(DiffractionPart.sidePane), [nil, .crystal, .crystal, .zoneAxisMap, .powder, nil])
+        XCTAssertEqual(DiffractionPart.allCases.map(DiffractionPart.sidePane), [nil, .crystal, .crystal, .crystal, .zoneAxisMap, .powder, nil])
         XCTAssertEqual(DiffractionPart.tables(.powder), [.peaks])
         XCTAssertEqual(DiffractionPart.openingTable(.powder, hasSpots: false), .peaks)
         XCTAssertEqual(DiffractionPart.tables(.tiltPlan), [])

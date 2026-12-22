@@ -80,7 +80,7 @@ nonisolated enum EELSFigureColourBar {
 }
 
 /// The EELS room's own Open, through the app's one Open (`AppState.open(urls:)`) as File > Open, a drop, Open Recent and the Patterns, Indexing and Maps
-/// rooms' buttons: the file is routed by what it holds, so its image gets its Open Files row, the Results room lists the room's numbers under it, Open
+/// rooms' buttons: the file is routed by what it holds, so its image gets its Open Files row, the Results tray lists the room's numbers under it, Open
 /// Recent and the last session remember it, and a refusal is the window's one alert. The app's Open hands the file to the EELS session, once; the
 /// door itself reads nothing.
 enum EELSDoor {

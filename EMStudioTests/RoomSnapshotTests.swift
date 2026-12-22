@@ -7,7 +7,7 @@
 //  is new or differs fails the test, and CI puts it on the pr-pictures branch and in one comment on the pull request: that is the PR's
 //  picture (CONTRIBUTING.md, Snapshot tests).
 //
-//  This first set is each room as a first run meets it: the welcome canvas, which the Image, FFT, Diffraction and Results rooms show
+//  This first set is each room as a first run meets it: the welcome canvas, which the Image, FFT, Diffraction rooms show
 //  with no file, and the EDS, EELS, Patterns, Indexing and Maps rooms' own empty states with their one verb.
 //
 

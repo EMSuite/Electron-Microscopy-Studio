@@ -25,29 +25,19 @@ nonisolated final class TSVCopyTests: XCTestCase {
         XCTAssertEqual(TSV.line(["", ""]), "\t", "an empty cell keeps its column")
     }
 
-    /// The SEM session table's ⌘C: a row whose source holds a tab pastes as its five columns, and a line break in a name does not
-    /// start a row. Red before: six fields, and three lines for two rows.
-    func testTheSEMSessionCopyKeepsFiveColumnsWhenASourceHoldsATab() {
-        let row = SEMSessionRow(id: "export:0", kind: .export, label: "scan indexed.ang", value: "EDAX ANG", source: "a\tb.ang")
-        let fields = ResultsSessionFormat.copyText([row]).components(separatedBy: "\t")
-        XCTAssertEqual(fields.count, 5, "\(fields)")
-        XCTAssertEqual(fields[2], "a b.ang")
+    /// The Results tray's Copy: a row whose From or name holds a tab pastes as its four columns, and a line break in a name does not
+    /// start a row. Red before: a field more, and three lines for two rows.
+    func testTheResultsCopyKeepsFourColumnsWhenANameHoldsATab() {
+        let export = SEMSessionRow(id: "export:0", kind: .export, label: "scan indexed.ang", value: "EDAX ANG", source: "a\tb.ang")
         let dataset = SEMSessionRow(id: "dataset", kind: .dataset, label: "a\nb.h5", value: "HDF5", source: "Patterns")
-        let lines = ResultsSessionFormat.copyText([row, dataset]).components(separatedBy: "\n")
-        XCTAssertEqual(lines.count, 2, "\(lines)")
-        XCTAssertEqual(lines.last?.components(separatedBy: "\t").first, "a b.h5")
+        let lines = ResultsTrayRow.copyText(ResultsTrayRow.rows([], image: nil, session: [export, dataset])).components(separatedBy: "\n")
+        XCTAssertEqual(lines, ["a b.h5\tHDF5\t\tPatterns", "scan indexed.ang\tEDAX ANG\t\ta b.ang"], "the dataset's section comes first")
     }
 
-    /// The image table's ⌘C line the same. Red before: six fields.
-    func testTheResultsCopyLineKeepsFiveColumnsWhenASourceHoldsATab() {
-        let line = ResultsFormat.copyLine(label: "Distance 1", value: "12.3 nm", source: "a\tb.dm4", record: "recorded", badge: "Current")
-        XCTAssertEqual(line.components(separatedBy: "\t"), ["Distance 1", "12.3 nm", "a b.dm4", "recorded", "Current"])
-    }
-
-    /// The three table copies write their lines through the one helper, and none joins its cells itself.
+    /// The table copies write their lines through the one helper, and none joins its cells itself.
     /// Red under: a formatter joining raw cells again.
-    func testTheThreeTableCopiesWriteThroughTheOneHelper() throws {
-        for path in ["EMStudio/App/IndexingTableFormat.swift", "EMStudio/App/ResultsFormat.swift", "EMStudio/UI/ResultsSession.swift"] {
+    func testTheTableCopiesWriteThroughTheOneHelper() throws {
+        for path in ["EMStudio/App/IndexingTableFormat.swift", "EMStudio/App/ResultsTrayRow.swift"] {
             let text = try source(path)
             XCTAssertTrue(text.contains("TSV.line("), path)
             XCTAssertFalse(text.contains("joined(separator: \"\\t\")"), "\(path) joins its cells itself")
