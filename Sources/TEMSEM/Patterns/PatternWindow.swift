@@ -3,8 +3,8 @@
 //  The windows and transfer functions of EBSD pattern filtering: kikuchipy 0.13.1's `filters.window.Window` (its
 //  `lowpass_fft_filter`, `highpass_fft_filter`, `modified_hann`, `distance_to_origin` and `make_circular`) and the SciPy
 //  windows it takes by name (`scipy.signal.windows.gaussian` and `boxcar` with `fftbins=False`, i.e. symmetric), ported
-//  formula by formula in float64. The parity references are `tools/parity/sem/emit.py`'s `m2/fft-filter-*` and
-//  `m2/average-neighbours-*` bundles; the rows are in docs/parity.md.
+//  formula by formula in float64. The parity references are `tools/parity/sem/emit.py`'s `m2/fft-filter-kikuchipy-h5ebsd`
+//  and `m2/average-neighbours-*` bundles; the filter they feed is ImagoKit's `FFTFilter` (#855); the rows are in docs/parity.md.
 //
 //  A window is a row-major grid of `rows` x `columns` weights. kikuchipy's 1D window of length n (shape `(n,)`) is the
 //  n x 1 grid here; a 2D window built from a 1D SciPy window is the outer product of the rows' and the columns' 1D windows,

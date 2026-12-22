@@ -165,7 +165,7 @@ test reads the bundle by name. The figures above map to the bundles so:
 | NS-1 | `m1/read-nickel-ebsd-large`, `m1/vbse-nickel-ebsd-large`, `m2/background-nickel-ebsd-large` | scan facts (55 × 75, 60 × 60 px, PC per pattern, static background, one-phase crystal map); the grid images, the RGB mix, the ROI, the mean-intensity map; pattern (0, 0) after static and dynamic background |
 | NS-2 | `m1/vbse-nickel-ebsd-large` | the mean-intensity map (image quality joins the m2 bundle) |
 | NS-3 to NS-6 | the m3 to m6 bundles north-star.md lists | indexing, refinement, grains, overlay |
-| NS-7 | `m7/eds-lines-tm002` | Al Kα, C Kα, Cu Lα, Mn Lα, Zr Lα intensities with background windows |
+| NS-7 | `m7/eds-lines-tm002` (in SpectroKit) | Al Kα, C Kα, Cu Lα, Mn Lα, Zr Lα intensities with background windows |
 | readers | one reader bundle per format (h5oina, Bruker h5, EDAX, Oxford, NORDIF, EMsoft, kikuchipy) | exact scan facts and the first pattern |
 
 ## Acceptance

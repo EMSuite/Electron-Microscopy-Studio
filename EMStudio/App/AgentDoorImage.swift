@@ -25,7 +25,7 @@ extension MacTEMAgentDoor {
                   summary: "What the Image room holds for the file shown: its size and calibration, the images of a "
                       + "file of several (a Velox file's detectors) and those not read, the stack's frame, the measuring "
                       + "tool, the marks (numbered from 1, each with its points in image pixels and its value as the Measure section "
-                      + "words it), an SEM file's rows and vendor fields, and the Particles section: every setting (in set_particles' "
+                      + "words it), the databar found and whether it is left out, an SEM file's rows and vendor fields, and the Particles section: every setting (in set_particles' "
                       + "names), the region, the image's raw range, and the last Show Objects' counts, sizes and areal density.",
                   input: .window) { call in
             guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
@@ -94,7 +94,7 @@ extension MacTEMAgentDoor {
         said(AgentTool(name: "set_image_room", title: "Image room settings",
                        summary: "The Measure section's tool (pan, distance, angle, profile: what a drag on the picture draws for the "
                            + "person; an agent adds marks with set_marks), image (which image of a file of several is shown), a stack's Stack section: frame (from 1), step (next or "
-                           + "previous, as the arrows), hold_contrast (Same contrast for every frame), and the Calibration section's Set "
+                           + "previous, as the arrows), hold_contrast (Same contrast for every frame), databar (the Calibration section's Databar switch: true leaves the databar out of every measurement, false measures the image with it; get_image_room's databar says changing until the picture is made), and the Calibration section's Set "
                            + "Scale (scale_pixels, scale_length and scale_unit together: a line of that many pixels spans that length; "
                            + "get_image_room's calibration_source then reads Set by hand) and use_file_calibration. Only those given.",
                        input: .window,
@@ -105,6 +105,7 @@ extension MacTEMAgentDoor {
                            AgentParameter("frame", .integer(1...1_000_000), summary: "The stack's frame to show, from 1."),
                            AgentParameter("step", .choice(["next", "previous"]), summary: "One frame on or back."),
                            AgentParameter("hold_contrast", .boolean, summary: "Pin the contrast window at this frame's range."),
+                           AgentParameter("databar", .boolean, summary: "true leaves the databar out, false keeps it in the image."),
                            AgentParameter("scale_pixels", .number(1e-6...1e9),
                                           summary: "Set Scale: the length in image pixels of a line over a known length (with scale_length and scale_unit)."),
                            AgentParameter("scale_length", .number(1e-12...1e12), summary: "Set Scale: the length that line is known to span."),
@@ -149,6 +150,11 @@ extension MacTEMAgentDoor {
                     }
                 }
             }
+            if let leaveOut = a["databar"].map({ $0 == "true" }) {
+                guard item.databarCut != nil else { return .refusal(status: 409, message: "No databar was found on this image.") }
+                if leaveOut, let refusal = item.databarRefusal { return .refusal(status: 409, message: refusal) }
+                item.setKeepsDatabar(!leaveOut)
+            }
             if let tool = a["tool"].flatMap(ImageRoomTools.Tool.init(rawValue:)) { appState.imageRoomTools.tool = tool }
             if let frame = a["frame"].flatMap(Int.init) { appState.openItems.slideFrame(item, to: frame - 1) }
             if let step = a["step"] { appState.openItems.stepFrame(item, by: step == "next" ? 1 : -1) }
@@ -178,7 +184,7 @@ extension MacTEMAgentDoor {
         said(AgentTool(name: "set_particles", title: "Particles settings",
                        summary: "The Image room's Particles section, only those given: polarity (bright or dark objects), method "
                            + "(manual or otsu), threshold (the Level slider's raw intensity, manual only), sigma (smoothing, px), "
-                           + "connectivity (4 or 8), minimum_area (px²), region (\"x y width height\" in image pixels, as Draw Region) "
+                           + "connectivity (4 or 8), minimum_area (px²), split_touching (Split touching particles) with centre_distance (px, the smallest distance between two centres), leave_out_edge (Leave out edge particles), region (\"x y width height\" in image pixels, as Draw Region) "
                            + "or whole_image, tint_mask; show true presses Show Objects (answers at once; get_image_room says "
                            + "computing), hide true hides the objects; select picks an object by number as the table does, 0 none.",
                        input: .window,
@@ -189,6 +195,10 @@ extension MacTEMAgentDoor {
                            AgentParameter("sigma", .number(0...1_000), summary: "Gaussian smoothing before the threshold, px; 0 none."),
                            AgentParameter("connectivity", .choice(["4", "8"]), summary: "4- or 8-connected objects."),
                            AgentParameter("minimum_area", .integer(1...100_000), summary: "Smaller objects are removed, px²."),
+                           AgentParameter("split_touching", .boolean, summary: "Part particles that touch (a watershed); on by default."),
+                           AgentParameter("centre_distance", .integer(1...ParticleAnalysis.largestCentreDistance),
+                                          summary: "With the split: the smallest distance between two centres, px."),
+                           AgentParameter("leave_out_edge", .boolean, summary: "Leave out the particles cut by the edge."),
                            AgentParameter("region", .text, summary: "The region to analyse: \"x y width height\" in image pixels."),
                            AgentParameter("whole_image", .boolean, summary: "Analyse the whole image again (clears the region)."),
                            AgentParameter("tint_mask", .boolean, summary: "Tint the object side of the threshold while editing."),
@@ -235,6 +245,11 @@ extension MacTEMAgentDoor {
             "selected_mark": AgentJSON.orNull(item.measurements.marks.firstIndex { $0.id == item.measurements.selection }.map { $0 + 1 }),
             "particles": particles(item, image: image),
             "loading": item.session.isLoading,
+            "databar": AgentJSON.orNull(item.databarCut.map { bar in
+                ["rows": bar.rows, "edge": bar.edge.rawValue, "found_from": bar.source.rawValue,
+                 "left_out": item.databarRowsLeftOut > 0, "changing": item.isChangingDatabar,
+                 "note": bar.note(leftOut: !item.keepsDatabar)] as [String: Any]
+            }),
         ]
         answer["images"] = appState.openItems.images(ofFileOf: item).compactMap { image in
             image.part.map { ["name": $0.name, "shown": image === item] as [String: Any] }
@@ -257,7 +272,7 @@ extension MacTEMAgentDoor {
                 },
                 "vendor_fields": sem.rawFields.map { ["key": $0.key, "value": $0.value] },
                 "databar_rows": AgentJSON.orNull(sem.databarRows),
-                "databar_note": AgentJSON.orNull(sem.databarRows.map { SEMDatabarNote.note(rows: $0, hidden: hidden) }),
+                "databar_note": AgentJSON.orNull((item.databarRowsLeftOut > 0 ? sem.databarRows : nil).map { SEMDatabarNote.note(rows: $0, hidden: hidden) }),
             ] as [String: Any]
         } else {
             answer["sem"] = NSNull()
@@ -288,10 +303,12 @@ extension MacTEMAgentDoor {
             "threshold": AgentJSON.number(range.map { Double($0.lowerBound) + s.thresholdFraction * Double($0.upperBound - $0.lowerBound) }),
             "threshold_fraction": AgentJSON.number(s.thresholdFraction),
             "sigma": AgentJSON.number(s.sigma), "connectivity": s.connectivity.rawValue, "minimum_area": s.minimumArea,
+            "split_touching": s.splitsTouching, "centre_distance": s.minimumCentreDistance, "leave_out_edge": s.leavesOutEdge,
+            "databar_rows": item.databarRowsLeftOut,
             "region": AgentJSON.orNull(region.map { ["x": $0.col, "y": $0.row, "width": $0.width, "height": $0.height] }),
             "region_text": ParticleRegion.text(region),
             "raw_range": AgentJSON.orNull(range.map { [AgentJSON.number($0.lowerBound), AgentJSON.number($0.upperBound)] }),
-            "can_show": range != nil && !analysis.isComputing,
+            "can_show": range != nil && !analysis.isComputing && !item.isChangingDatabar,
             "tint_mask": analysis.previewsMask, "computing": analysis.isComputing, "failure": AgentJSON.orNull(analysis.failure),
             "shows_objects": analysis.showsObjects,
             "selected_object": AgentJSON.orNull(analysis.selectedLabel.map { Int($0) }),
@@ -304,6 +321,8 @@ extension MacTEMAgentDoor {
                 "current": analysis.isCurrent,
                 "level": AgentJSON.number(report.thresholdValue),
                 "total": summary.total, "counted": summary.counted, "edge": summary.edge, "small": summary.small,
+                "edge_left_out": summary.edgeLeftOut, "databar_rows": report.databarRows,
+                "databar_line": AgentJSON.orNull(ParticleFormat.databar(report)),
                 "median_length": AgentJSON.number(summary.medianLengthPx.map { $0 * scale.perPixel }),
                 "mean_width": AgentJSON.number(summary.meanWidthPx.map { $0 * scale.perPixel }),
                 "areal_density_per_unit_squared": AgentJSON.number(scale.isCalibrated ? summary.arealDensity : nil),
@@ -397,6 +416,9 @@ extension MacTEMAgentDoor {
             region = .some(clamped)
         }
         if a["whole_image"] == "true" { region = .some(nil) }
+        if a["show"] == "true", item.isChangingDatabar {
+            return .refusal(status: 409, message: "The picture is being made with its databar switched: show again when get_image_room's databar says changing false.")
+        }
         if a["show"] == "true", rawRange == nil {
             return .refusal(status: 409, message: "The image has no range to threshold (constant or no finite value).")
         }
@@ -414,6 +436,9 @@ extension MacTEMAgentDoor {
             if let v = number("sigma") { s.sigma = v }
             if let v = a["connectivity"].flatMap(Int.init).flatMap(Segmentation.Connectivity.init(rawValue:)) { s.connectivity = v }
             if let v = a["minimum_area"].flatMap(Int.init) { s.minimumArea = v }
+            if let v = a["split_touching"] { s.splitsTouching = v == "true" }
+            if let v = a["centre_distance"].flatMap(Int.init) { s.minimumCentreDistance = v }
+            if let v = a["leave_out_edge"] { s.leavesOutEdge = v == "true" }
             if let region { s.region = region }
         }
         if region != nil { analysis.setDrawingRegion(false) }
@@ -422,7 +447,7 @@ extension MacTEMAgentDoor {
             if tint == "true" { analysis.updatePreview(image: image) }
         }
         if a["hide"] == "true" { analysis.hideObjects() }
-        if a["show"] == "true" { analysis.analyse(image: image) }
+        if a["show"] == "true" { analysis.analyse(image: image, databarRows: item.databarRowsLeftOut) }
         if let select = a["select"].flatMap(Int.init) { analysis.selectedLabel = select == 0 ? nil : Int32(select) }
         return nil
     }

@@ -3,7 +3,8 @@
 //  Role: the EDS room's SEM additions for one SEM spectrum (an exspy/HyperSpy `.hspy` of signal type EDS_SEM, as the demo TM002): the
 //        conditions the file states and exspy's line table (integration windows, background windows, raw and background-subtracted
 //        counts) at the tutorial's widths, shown read-only in Info; the spectrum is quantified by the shared EDS room, with the file's
-//        elements picked on open (D-SEM-107). The numbers are TEMCore's `SEMEDSLines` (the exspy port, parity in SEMEDSParityTests).
+//        elements picked on open (D-SEM-107). The numbers are SpectroKit's (`EDSWindowPath`, the exspy port, #854), tabled by TEMCore's
+//        `SEMEDSLineTable`.
 //        Composed by `AppState`; window-wide, not saved.
 //        A file that is not an SEM `.hspy` clears it, and the inspector shows nothing of it. A Bruker, EDAX or JEOL file that rsciio reads
 //        as SEM (map or spectrum) is marked intensities-only in the room too, as eXSpy does for every `EDS_SEM` signal.
@@ -22,7 +23,7 @@ final class SEMEDSState {
     private(set) var path: String?
     private(set) var spectrum: HyperSpySpectrumFile.Spectrum?
     /// The line table, recomputed whenever a choice below changes.
-    private(set) var rows: [SEMEDSLines.LineRow] = []
+    private(set) var rows: [SEMEDSLineTable.Row] = []
     /// The sentence for a table that could not be made.
     private(set) var failure: String?
 
@@ -85,11 +86,11 @@ final class SEMEDSState {
     private func recompute() {
         guard let spectrum, spectrum.isSEM else { rows = []; return }
         let toKeV = spectrum.units.lowercased() == "kev" ? 1.0 : 0.001
-        let axis = SEMEDSLines.Axis(offsetKeV: spectrum.offset * toKeV, scaleKeV: spectrum.scale * toKeV, size: spectrum.counts.count)
         do {
-            rows = try SEMEDSLines.table(counts: spectrum.counts, axis: axis, elements: spectrum.elements, conditions: spectrum.conditions,
-                                         integrationWidth: integrationWidth,
-                                         backgroundLineWidth: (left: backgroundLeft, right: backgroundRight))
+            rows = try SEMEDSLineTable.rows(counts: spectrum.counts, offsetKeV: spectrum.offset * toKeV, scaleKeV: spectrum.scale * toKeV,
+                                            elements: spectrum.elements, conditions: spectrum.conditions,
+                                            integrationWidth: integrationWidth,
+                                            backgroundLineWidth: (left: backgroundLeft, right: backgroundRight))
             failure = nil
         } catch {
             rows = []

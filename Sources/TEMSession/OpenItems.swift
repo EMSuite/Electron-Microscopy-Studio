@@ -140,13 +140,17 @@ package nonisolated struct ReadRequest: Sendable {
     package let bookmark: Data?
     /// The image to read of a Velox file that holds several; nil for any other file.
     package let part: VeloxImagePart?
+    /// The Databar switch of the item is off (#1315): the picture is read with its databar in it.
+    package let keepsDatabar: Bool
     /// Told, from the reader's own context, each time the read moves to a later stage (`OpenItem.openStage`).
     package let stage: @Sendable (OpenStage) -> Void
 
-    package init(url: URL, bookmark: Data?, part: VeloxImagePart? = nil, stage: @escaping @Sendable (OpenStage) -> Void = { _ in }) {
+    package init(url: URL, bookmark: Data?, part: VeloxImagePart? = nil, keepsDatabar: Bool = false,
+                 stage: @escaping @Sendable (OpenStage) -> Void = { _ in }) {
         self.url = url
         self.bookmark = bookmark
         self.part = part
+        self.keepsDatabar = keepsDatabar
         self.stage = stage
     }
 }
@@ -158,11 +162,15 @@ package nonisolated struct OpenedImage: Sendable {
     /// The display-normalised pixels the canvas uploads.
     package let canvas: CanvasPixels
     package let metadata: AcquisitionMetadata
-    /// The SEM vendor record of a Thermo, Zeiss or Tescan TIFF, already applied to `image` (axes, databar crop); nil otherwise.
+    /// The SEM vendor record of a Thermo, Zeiss or Tescan TIFF, its axes already on `image`; nil otherwise.
     package let sem: SEMImageMetadata?
-    /// The canvas of the databar rows cut off `image` (`SEMImageMetadata.databar(of:)`), which the pane draws under the picture when
+    /// The canvas of the databar rows cut off `image` (`ImageDatabar.strip`), which the pane draws under the picture when
     /// the databar is shown; nil when nothing was cut.
     package let databar: CanvasPixels?
+    /// The databar found in the file, from its record or its pixels (#1315), cut off `image` or not; nil when there is none.
+    package let databarCut: ImageDatabar?
+    /// `image` holds the databar: the Databar switch is off, or the marks saved beside the file were drawn on the whole picture.
+    package let keepsDatabar: Bool
     /// The file that was read: the request's URL, or where its bookmark resolved to when the file has moved since
     /// (the item then follows it, so opening the file at its new path selects the item instead of making another).
     package let url: URL
@@ -186,9 +194,12 @@ package nonisolated struct OpenedImage: Sendable {
     package init(image: CalibratedImage, canvas: CanvasPixels, metadata: AcquisitionMetadata,
                  url: URL, thumbnail: Thumbnail?, bookmark: Data?,
                  identity: SessionSourceIdentity? = nil, sidecar: SidecarOutcome = .none, stack: ImageStackSource? = nil,
-                 hasGrant: Bool? = nil, sem: SEMImageMetadata? = nil, databar: CanvasPixels? = nil) {
+                 hasGrant: Bool? = nil, sem: SEMImageMetadata? = nil, databar: CanvasPixels? = nil,
+                 databarCut: ImageDatabar? = nil, keepsDatabar: Bool = false) {
         self.sem = sem
         self.databar = databar
+        self.databarCut = databarCut
+        self.keepsDatabar = keepsDatabar
         self.stack = stack
         self.hasGrant = hasGrant
         self.identity = identity
@@ -336,8 +347,16 @@ package final class OpenItem: Identifiable {
     package fileprivate(set) var residency = Residency.reading
     /// Nil until the first read has answered.
     package fileprivate(set) var summary: ImageSummary?
-    /// The databar rows the read cut off the picture (an SEM TIFF's vendor strip), drawn under it when shown; nil otherwise.
+    /// The databar rows cut off the picture, drawn under it when shown; nil otherwise.
     package fileprivate(set) var databar: CanvasPixels?
+    /// The databar found in the file, left out of the picture or not (#1315); nil without one, and while the item is cold.
+    package private(set) var databarCut: ImageDatabar?
+    /// The Databar switch is off: the databar is measured as part of the picture. Kept while the item is cold.
+    package private(set) var keepsDatabar = false
+    /// The picture shown holds the databar; it follows `keepsDatabar` once the other picture is made.
+    package private(set) var pictureHoldsDatabar = false
+    @ObservationIgnored private var databarGeneration = 0
+    @ObservationIgnored private var databarTask: Task<Void, Never>?
     /// The image stack this item reads on demand (a multi-page TIFF, a Velox frame series), and the frame shown now (from 0); nil for a single image.
     package fileprivate(set) var stack: ImageStackSource?
     package fileprivate(set) var frame = 0
@@ -523,6 +542,9 @@ package final class OpenItem: Identifiable {
         if first { presentation.showsScaleBar = ImagePresentation.startsWithScaleBar(notes: opened.image.notes) }
         presentation.show(opened.canvas)
         databar = opened.databar
+        databarCut = opened.databarCut
+        keepsDatabar = opened.keepsDatabar
+        pictureHoldsDatabar = opened.keepsDatabar
         measurements.refresh(on: image)
         // The session record: only a file's first read restores — a re-read of a cold item never swaps the marks —
         // and only the read that is still the current one reaches here (`finishOpen`'s token above).
@@ -594,6 +616,68 @@ package final class OpenItem: Identifiable {
         particles.reset()
         summary = ImageSummary(image, thumbnail: opened.thumbnail ?? summary?.thumbnail)
         return true
+    }
+
+    // MARK: The databar (#1315)
+
+    /// The rows of the databar left out of the picture shown; 0 without one, or with the switch off.
+    package var databarRowsLeftOut: Int { pictureHoldsDatabar ? 0 : databarCut?.rows ?? 0 }
+
+    /// The switch was turned and the picture for it is still being made.
+    package var isChangingDatabar: Bool { databarCut != nil && keepsDatabar != pictureHoldsDatabar }
+
+    /// Why the databar cannot be left out now, as a sentence; nil when it can. A mark drawn on it has no place without it.
+    package var databarRefusal: String? {
+        guard pictureHoldsDatabar, let cut = databarCut, let height = session.image?.height else { return nil }
+        let marked = measurements.marks.contains { mark in mark.points.contains { cut.holds(y: $0.y, height: height) } }
+        return marked ? "A mark is drawn on the databar: remove it first, then leave the databar out." : nil
+    }
+
+    /// The Databar switch: the picture with its databar (`keeps`), or without it. The other picture, its canvas and its identity are
+    /// made off the main actor from the pixels held, and shown when they are ready; a newer turn of the switch drops an older one.
+    /// Nil, making nothing, without a databar or when the picture shown is the one asked for.
+    @discardableResult
+    package func setKeepsDatabar(_ keeps: Bool) -> Task<Void, Never>? {
+        guard residency == .resident, let cut = databarCut, keeps != keepsDatabar, let shown = session.fileImage else { return nil }
+        keepsDatabar = keeps
+        databarTask?.cancel()
+        databarTask = nil
+        databarGeneration &+= 1
+        guard keeps != pictureHoldsDatabar else { return nil }
+        let generation = databarGeneration
+        let metadata = session.metadata, sem = session.sem, file = url, byteSize = openedIdentity?.byteSize
+        let task = Task.detached(priority: .userInitiated) { [weak self] in
+            let image = keeps ? cut.whole(with: shown) : cut.scan(of: shown)
+            let canvas = CanvasPixels.make(image: image)
+            if Task.isCancelled { return }
+            let identity = byteSize.map { SessionSourceIdentity.of(image, fileByteSize: $0) }
+            let opened = OpenedImage(image: image, canvas: canvas, metadata: metadata, url: file,
+                                     thumbnail: canvas.thumbnail(maxSide: Thumbnail.defaultMaxSide), bookmark: nil, identity: identity,
+                                     sem: sem, databar: keeps ? nil : CanvasPixels.make(image: cut.strip), databarCut: cut, keepsDatabar: keeps)
+            if Task.isCancelled { return }
+            await self?.publishDatabar(opened, generation: generation)
+        }
+        databarTask = task
+        return task
+    }
+
+    /// Shows the picture the Databar switch asked for. The marks and the regions stay on their pixels: a databar at the top moves them.
+    private func publishDatabar(_ opened: OpenedImage, generation: Int) {
+        guard generation == databarGeneration, residency == .resident, let cut = opened.databarCut, replaceImage(with: opened) else { return }
+        databarTask = nil
+        databar = opened.databar
+        pictureHoldsDatabar = opened.keepsDatabar
+        let before = openedIdentity
+        if let identity = opened.identity { openedIdentity = identity }
+        let shift = cut.edge == .bottom ? 0 : (opened.keepsDatabar ? cut.rows : -cut.rows)
+        if let image = session.image { measurements.pictureChanged(from: before, to: opened.identity, shiftedBy: shift, on: image) }
+        guard shift != 0 else { return }
+        func moved(_ region: PixelCrop) -> PixelCrop {
+            PixelCrop(row: region.row + shift, col: region.col, height: region.height, width: region.width)
+        }
+        if let region = particles.settings.region { particles.setRegion(moved(region)) }
+        // One that no longer fits is cleared when the FFT room shows the picture (`FFTAnalysis.show`).
+        if let region = fft.region { fft.setRegion(moved(region), committed: true) }
     }
 
     // MARK: The scale set by hand (#1317)
@@ -694,7 +778,13 @@ package final class OpenItem: Identifiable {
         fft.release()
         diffractionView.presentation.releaseCanvas()
         particles.releasePixels()
+        databarTask?.cancel()
+        databarTask = nil
+        databarGeneration &+= 1
+        // A switch still being answered is dropped: the item is read again as it was shown, the picture its marks are drawn on.
+        keepsDatabar = pictureHoldsDatabar
         databar = nil
+        databarCut = nil
     }
 }
 
@@ -960,7 +1050,8 @@ package final class OpenItems {
     private func drain() async {
         while let item = nextQueued() {
             let generation = item.readGeneration
-            let request = ReadRequest(url: item.url, bookmark: item.hasBeenRead ? item.bookmark : nil, part: item.part) { stage in
+            let request = ReadRequest(url: item.url, bookmark: item.hasBeenRead ? item.bookmark : nil, part: item.part,
+                                      keepsDatabar: item.keepsDatabar) { stage in
                 // Held only for the read's life; a stage that lands after the read ended is dropped (`reached`).
                 Task { @MainActor in item.reached(stage, generation: generation) }
             }

@@ -5,6 +5,8 @@
 //
 
 import XCTest
+import SpectroCore
+import SpectroEDX
 import TEMCore
 @testable import EMStudio
 
@@ -78,13 +80,12 @@ nonisolated final class NumberFormatTests: XCTestCase {
     func testOnScreenSentencesTakeTheLocaleDecimalMark() {
         XCTAssertEqual(PatternsProcessingSections.lambdaText(0.12345, locale: de), "0,123")
         XCTAssertEqual(PatternsProcessingSections.lambdaText(0.12345, locale: en), "0.123")
-        let axis = SEMEDSLines.Axis(offsetKeV: 0, scaleKeV: 0.01, size: 100)
-        XCTAssertThrowsError(try SEMEDSLines.channels(from: 1.5, to: 2, axis: axis, locale: de)) { error in
-            XCTAssertEqual(error as? SEMEDSLines.Refusal, SEMEDSLines.Refusal("A window starts at 1,5 keV, above the spectrum's end."))
-        }
-        XCTAssertThrowsError(try SEMEDSLines.channels(from: 1.5, to: 2, axis: axis, locale: en)) { error in
-            XCTAssertEqual(error as? SEMEDSLines.Refusal, SEMEDSLines.Refusal("A window starts at 1.5 keV, above the spectrum's end."))
-        }
+        let axis = EnergyAxis(offset: 0, scale: 0.01, size: 100)
+        let above = WindowIntensityError.axis(.sliceBeyondAxis(start: 1.5, stop: 2))
+        XCTAssertEqual(SEMEDSLineTable.inAppWords(above, axis: axis, locale: de) as? SEMEDSLineTable.Refusal,
+                       SEMEDSLineTable.Refusal("A window starts at 1,5 keV, above the spectrum's end."))
+        XCTAssertEqual(SEMEDSLineTable.inAppWords(above, axis: axis, locale: en) as? SEMEDSLineTable.Refusal,
+                       SEMEDSLineTable.Refusal("A window starts at 1.5 keV, above the spectrum's end."))
         XCTAssertEqual(FFTRoomFormat.accuracyNote(width: 64, height: 64, locale: de), "With noise, d is good to 1–5 % at 64 px and 0,5–3 % at 128 px.")
         XCTAssertEqual(FFTRoomFormat.accuracyNote(width: 64, height: 64, locale: en), "With noise, d is good to 1–5 % at 64 px and 0.5–3 % at 128 px.")
         // 3 x 2 bins drawn at 3·Δq : 2·1.5Δq, a square box: the file is 1.5 : 1.

@@ -65,9 +65,9 @@ No file at hand? Help > Open Demo Data opens generated TEM documents and three p
 
 The rooms:
 
-- **Image**: calibration (the file's, or Set Scale: a line over a known length gives the pixel size), colormap, contrast and gamma; distances, angles, line profiles and particles (in the whole image or a region); image stacks.
-  Your marks are saved in a session file next to the image. An SEM TIFF shows the microscope's settings, and a Thermo
-  Fisher or Tescan databar can be hidden or shown under the picture (Settings > Images).
+- **Image**: calibration (the file's, or Set Scale: a line over a known length gives the pixel size), colormap, contrast and gamma; distances, angles, line profiles and particles (in the whole image or a region; touching ones are split); image stacks.
+  Your marks are saved in a session file next to the image. An SEM TIFF shows the microscope's settings. A databar is
+  found on any image and left out of every measurement; a switch puts it back, and Settings > Images shows it under the picture.
 - **FFT**: the transform of the image or a region, spots and their d-spacings, the radial profile, a masked inverse,
   ABSF and Wiener filters, and strain maps by geometric phase analysis (checked on planted fields only). The transform
   exports as a PNG, or as a PDF or SVG figure with its rings and labels as vectors.

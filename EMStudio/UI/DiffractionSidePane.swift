@@ -73,6 +73,14 @@ struct DiffractionSidePaneView: View {
     }
 }
 
+/// The Tilt Plan's share of the centre (#1351): the map is the job there, so it opens on more than half, under a divider place of its
+/// own; the other side panes keep a third (`DiffractionCrystalSplit`).
+nonisolated enum DiffractionTiltPlanSplit {
+    static let storageKey = "diffraction.tiltPlanSplit"
+    static let defaultMapFraction = 0.55
+    static let listHeight: CGFloat = 180
+}
+
 /// A pane with nothing to draw yet: what to do, centred.
 struct DiffractionPaneEmpty: View {
     let text: String
@@ -85,20 +93,22 @@ struct DiffractionPaneEmpty: View {
     }
 }
 
-/// A result's sentences above its pane: secondary words, two lines at most, the whole sentence as help.
+/// A result's sentences above its pane: secondary words, two lines at most, the whole sentence as help; or, where `wraps`, all of it.
 private struct DiffractionPaneSentence: View {
     let text: String
+    var wraps = false
 
     var body: some View {
         Text(text)
-            .font(.callout).foregroundStyle(.secondary).lineLimit(2).truncationMode(.tail)
+            .font(.callout).foregroundStyle(.secondary).lineLimit(wraps ? nil : 2).truncationMode(.tail)
+            .fixedSize(horizontal: false, vertical: wraps)
             .frame(maxWidth: .infinity, alignment: .leading)
             .help(text)
     }
 }
 
-/// The zone-axis map (#814) as a pane: the calibration's sentence and the picked zone axis's tilts above the map, which a click picks
-/// from, as the Holder section's Zone axis pop-up does.
+/// The zone-axis map (#814) as a pane: the calibration's sentence and the picked zone axis's tilts above the map, the list of the zone
+/// axes under it (#1351). A click on either picks, as the Holder section's Zone axis pop-up does.
 struct DiffractionZoneAxisPane: View {
     let item: OpenItem
 
@@ -107,13 +117,18 @@ struct DiffractionZoneAxisPane: View {
         let holder = item.diffractionHolder
         if let plan = holder.plan(analysis: analysis, image: item.session.imageOrBlank) {
             VStack(alignment: .leading, spacing: 6) {
-                DiffractionPaneSentence(text: plan.calibrationSentence)
+                DiffractionPaneSentence(text: plan.calibrationSentence, wraps: true)
                 if let uvw = holder.selected, let row = plan.row(uvw) {
-                    DiffractionPaneSentence(text: plan.sentence(for: row))
+                    DiffractionPaneSentence(text: plan.sentence(for: row), wraps: true)
                         .accessibilityIdentifier("diffraction.holder.sentence")
                 }
-                DiffractionZoneAxisMap(plan: plan, selected: Binding(get: { holder.selected }, set: { holder.selected = $0 }))
+                let selected = Binding(get: { holder.selected }, set: { holder.selected = $0 })
+                DiffractionZoneAxisMap(plan: plan, selected: selected)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .layoutPriority(1)
+                // Four rows in view at least, the rest by scrolling; the map takes what is left.
+                DiffractionZoneAxisList(plan: plan, selected: selected)
+                    .frame(height: DiffractionTiltPlanSplit.listHeight)
             }
             .padding(8)
         } else {

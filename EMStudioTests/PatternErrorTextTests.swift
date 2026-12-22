@@ -73,7 +73,6 @@ nonisolated final class PatternErrorTextTests: XCTestCase {
     func testEveryCaseOfTheSEMErrorsHasASentence() {
         let errors: [any LocalizedError] = [
             PatternProcessing.Error.shape, PatternProcessing.Error.parameter("std"), PatternProcessing.Error.nonFinite,
-            PatternFilters.Error.shape, PatternFilters.Error.fft, PatternFilters.Error.nonFinite,
             PatternWindow.Error.shape, PatternWindow.Error.parameter("cutoff"),
             NLPAR.Error.shape, NLPAR.Error.parameter("search radius"),
             NeighbourAveraging.Error.shape, NeighbourAveraging.Error.nonFinite,

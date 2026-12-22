@@ -153,13 +153,13 @@ ported from where, and `NOTICE` the licences.
 | Under `Sources/TEMSEM/` | holds | `docs/parity.md` section |
 |---|---|---|
 | its own files | the doors to FormatoKit's EBSD and TKD readers (`EBSDOpening`, `EDAXOpening`, `OxfordOpening`; the readers, `EBSDDataset`, NORDIF and the `.ang` and `.ctf` writers are FormatoKit's `FormatoEBSD` since #852), where the kit's map columns become DiffractoKit's `CrystalMap`, the writers' grid is laid out and the kit's refusals are said in the app's words (`EBSDFileMaps`), `EBSDPatternAccess`, the Patterns room's pure part and its virtual BSE images (`EBSDBrowsing`, `VirtualBSEImaging`), the detector geometry (`EBSDDetectorProjection`, `PCCalibrationMovingScreen`) and the SEM TIFF record (`SEMImageMetadata`) | Readers; Crystal map writers; SEM images (TIFF); Detector geometry; Patterns room |
-| `Patterns/` | the pattern processing (`PatternPipeline`, `PatternProcessing`, `PatternFilters`, `PatternWindow`, `AdaptiveHistogramEqualization`, `NeighbourAveraging`, `NLPAR`) and `PatternQuality` | Pattern processing; Pattern filters; Pattern quality |
+| `Patterns/` | the pattern processing (`PatternPipeline`, `PatternProcessing`, `PatternWindow`, `NeighbourAveraging`, `NLPAR`) and `PatternQuality`; the FFT filter and CLAHE it calls are ImagoKit's `ImagoFilters` since #855 | Pattern processing; Pattern filters; Pattern quality |
 | `CrystalMap/` | the Maps room's side of DiffractoKit's crystal map (#851): the layers, rasters, hover, colour key and unit cell (`OrientationMaps`), the derived layers, outlines, histograms and texture of one phase (`MapAnalysis`, `MapTexture`); the map, its grains, slip and texture numbers are DiffractoKit's `DiffractoOrientation` | Crystal map |
 | `Texture/` | the rasters the Texture tab draws of DiffractoKit's pole densities and ODF sections (`TextureRaster`) | Pole figures, inverse pole figures and the ODF |
 | `Indexing/` | Hough indexing (PyEBSDIndex), dictionary indexing with its Metal path, refinement (kikuchipy, with SciPy's Nelder-Mead), the orientation similarity map, the merge of dictionary maps, the comparison of two runs, and the Indexing room's plans and results | Hough indexing; Dictionary indexing; Refinement; Crystal map (`IndexingComparison`) |
 | `MasterPattern/` | EMsoft's master pattern files (kikuchipy's reader) and their projection onto a detector, with its Metal path | Master patterns and their projection |
 | `Simulation/` | kikuchipy's geometrical Kikuchi simulation and kinematical master pattern on diffsims' reflectors: the pattern panes' overlay | Kikuchi simulation |
-| `EDS/` | the SEM-EDS map readers of Bruker, EDAX and JEOL (RosettaSciIO's) and their door (`SEMEDSOpening`); they hand the EDS room a `CSRSpectrumImage` of their own (D-SEM-76); exspy's SEM-EDS line intensities and window quantification (`SEMEDSLines`), on exspy's element database (`XrayLineDatabase`) | SEM-EDS map readers; SEM-EDS (exspy's window path) |
+| `EDS/` | the SEM-EDS map readers of Bruker, EDAX and JEOL (RosettaSciIO's) and their door (`SEMEDSOpening`); they hand the EDS room a `CSRSpectrumImage` of their own (D-SEM-76); the EDS room's table of an SEM spectrum's lines (`SEMEDSLineTable`), on SpectroKit's `EDSWindowPath` (#854) | SEM-EDS map readers; SEM-EDS (exspy's window path) |
 | `Report/` | the SEM session's rows (`SEMSessionRow`), the files the rooms wrote, the methods the report cites, and the session report set as Markdown or PDF from numbers the rooms computed | none: no numbers of its own |
 
 **The owners and the rooms.** TEMSession holds one owner per SEM room, the room's only state, which its views read:
@@ -176,7 +176,8 @@ it ends the Indexing room's work and drops the dataset's maps from the Maps room
 `SEMSessionRecord` keeps every file the rooms wrote and every line they logged; `SEMSessionLedger` sets the Results room's
 SEM rows from the rooms and that record, and the session report is set from those rows (D-SEM-103, D-SEM-104). An SEM
 image stays in the Image room, which reads the vendor's record (`SEMImageMetadata`) beside FormatoKit's and cuts the
-databar off (`SEMImageSettings` shows it as a strip when asked); an SEM `.hspy` spectrum gets exspy's rows in the EDS room
+databar off (`ImageDatabar`: the record's rows, or found from the pixels of any image, #1315; `SEMImageSettings` shows it as a
+strip when asked, and the Calibration section's switch puts it back into the image); an SEM `.hspy` spectrum gets exspy's rows in the EDS room
 from `SEMEDSState`.
 
 **How a file reaches an SEM room.** `FileRouting.inventory(path:)` (`Sources/TEMCore/Data/`) asks the SEM doors before

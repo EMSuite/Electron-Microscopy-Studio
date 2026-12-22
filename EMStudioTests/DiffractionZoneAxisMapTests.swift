@@ -48,4 +48,21 @@ nonisolated final class DiffractionZoneAxisMapTests: XCTestCase {
         XCTAssertEqual(DiffractionZoneAxisMapText.spoken(plan, selected: SIMD3(0, 1, 1)),
                        "\(plan.rows.count) zone axes and 3 plane families (\(named)); [0 1 1] picked, 45.0° from the beam")
     }
+
+    /// Red before (#1351): a pole was picked within 12 pt, labels were drawn over each other, and the map shared the crystal's third of
+    /// the centre.
+    func testTheMapIsLargeEnoughToHitAndToRead() {
+        XCTAssertGreaterThanOrEqual(2 * DiffractionZoneAxisMap.pickRadius, 44)
+        XCTAssertGreaterThanOrEqual(DiffractionTiltPlanSplit.defaultMapFraction, 0.5)
+        XCTAssertNotEqual(DiffractionTiltPlanSplit.storageKey, DiffractionCrystalSplit.storageKey)
+        let frames = [CGRect(x: 0, y: 0, width: 40, height: 14), CGRect(x: 30, y: 5, width: 40, height: 14), CGRect(x: 60, y: 5, width: 40, height: 14)]
+        XCTAssertEqual(DiffractionZoneAxisMap.clear(frames), [0, 2], "the second meets the first; the third meets only the one not drawn")
+    }
+
+    func testTheListNamesTheAngleAndTheTilts() throws {
+        let en = Locale(identifier: "en_US")
+        let row = try XCTUnwrap(try plan().row(SIMD3(0, 1, 1)))
+        XCTAssertEqual(DiffractionZoneAxisMapText.angle(row, locale: en), "45.0°")
+        XCTAssertNil(DiffractionZoneAxisMapText.tilts(row, locale: en), "no tilts before the axis is calibrated")
+    }
 }

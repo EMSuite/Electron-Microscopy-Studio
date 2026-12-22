@@ -177,7 +177,7 @@ package nonisolated enum ExportMethods {
     /// The Particles section's record of its CSV: the image, the segmentation's settings (each step scikit-image's, as ImagoKit's
     /// parity tests hold it) and what it found.
     package static func particleRecord(app: MethodsRecord.Software, source: MethodsRecord.Source, settings: ParticleSettings,
-                                       thresholdValue: Float, summary: ParticleSummary) -> MethodsRecord {
+                                       thresholdValue: Float, summary: ParticleSummary, databarRows: Int = 0) -> MethodsRecord {
         let skimage = MethodsRecord.Software(name: "scikit-image", version: "0.26.0")
         var threshold = [MethodsRecord.Quantity(name: "objects", value: .text(settings.polarity.rawValue)),
                          MethodsRecord.Quantity(name: "threshold method", value: .text(settings.method.rawValue))]
@@ -185,18 +185,28 @@ package nonisolated enum ExportMethods {
             threshold.append(MethodsRecord.Quantity(name: "threshold fraction of the range", value: .number(settings.thresholdFraction)))
         }
         threshold.append(MethodsRecord.Quantity(name: "threshold value", value: .number(Double(thresholdValue))))
+        var objects = [MethodsRecord.Quantity(name: "minimum area", value: .number(Double(settings.minimumArea)), units: "px"),
+                       MethodsRecord.Quantity(name: "connectivity", value: .number(Double(settings.connectivity.rawValue))),
+                       MethodsRecord.Quantity(name: "split touching particles", value: .flag(settings.splitsTouching))]
+        if settings.splitsTouching {
+            objects.append(MethodsRecord.Quantity(name: "smallest distance between centres",
+                                                  value: .number(Double(settings.minimumCentreDistance)), units: "px"))
+        }
+        objects.append(MethodsRecord.Quantity(name: "edge particles left out", value: .flag(settings.leavesOutEdge)))
+        objects.append(MethodsRecord.Quantity(name: "databar left out", value: .number(Double(databarRows)), units: "px"))
         let steps = [
             MethodsRecord.Step(name: "Smoothing", method: "Gaussian filter", reference: skimage,
                                settings: [MethodsRecord.Quantity(name: "sigma", value: .number(settings.sigma), units: "px")]),
             MethodsRecord.Step(name: "Threshold", method: settings.method == .otsu ? "Otsu's level" : "a level on the raw range",
                                reference: skimage, settings: threshold),
-            MethodsRecord.Step(name: "Objects", method: "small objects removed, connected components labelled, the objects' moments",
-                               reference: skimage,
-                               settings: [MethodsRecord.Quantity(name: "minimum area", value: .number(Double(settings.minimumArea)), units: "px"),
-                                          MethodsRecord.Quantity(name: "connectivity", value: .number(Double(settings.connectivity.rawValue)))]),
+            MethodsRecord.Step(name: "Objects", method: settings.splitsTouching
+                                   ? "small objects removed, connected components labelled, touching objects split by a watershed of the "
+                                       + "distance to the background, the objects' moments"
+                                   : "small objects removed, connected components labelled, the objects' moments",
+                               reference: skimage, settings: objects),
         ]
         let results = [("objects found", summary.total), ("counted", summary.counted), ("touching the edge", summary.edge),
-                       ("removed as small", summary.small)]
+                       ("edge objects left out", summary.edgeLeftOut), ("removed as small", summary.small)]
             .map { MethodsRecord.Quantity(name: $0.0, value: .number(Double($0.1))) }
         return MethodsRecord(app: app, room: "image", exportKind: "particles-csv", kits: kits, references: [skimage], sources: [source],
                              steps: steps, results: results, drawn: [])

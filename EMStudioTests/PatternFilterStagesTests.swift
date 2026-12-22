@@ -2,8 +2,8 @@
 //  PatternFilterStagesTests.swift
 //  The pattern filters in the Patterns room's pipeline (`PatternPipeline`, TEMCore; decision D-SEM-82): Equalise in the Intensity
 //  stage, the FFT filter stage after it, and neighbour averaging over the scan after Size. On the nine-pattern h5ebsd fixture each
-//  stage is its ported function (`AdaptiveHistogramEqualization.equalize`, `PatternFilters.fftFilter`, `NeighbourAveraging.average`,
-//  each held to kikuchipy by `SEMPatternFilterParityTests`) applied to the previous stage's output, bit for bit; the stages stale in
+//  stage is its ported function (ImagoKit's `AdaptiveHistogramEqualization.equalize` and `FFTFilter.filter`,
+//  held to kikuchipy in the kit, and `NeighbourAveraging.average`, held to it by `SEMPatternFilterParityTests`) applied to the previous stage's output, bit for bit; the stages stale in
 //  the design's order, refuse Normalise's float32, and the method JSON names them as kikuchipy does.
 //  Red before the change: no `fftFilter`, `averaging` or `intensity.equalize` on the pipeline. Red after a stage is skipped or
 //  reordered: the patterns move.
@@ -11,6 +11,7 @@
 
 import XCTest
 import FormatoCore
+import ImagoFilters
 import TEMCore
 
 nonisolated final class PatternFilterStagesTests: XCTestCase {
@@ -58,7 +59,7 @@ nonisolated final class PatternFilterStagesTests: XCTestCase {
         let h = try PatternWindow.lowpass(rows: rows, columns: columns, cutoff: 22, cutoffWidth: 10)
             * PatternWindow.highpass(rows: rows, columns: columns, cutoff: 3, cutoffWidth: 2)
         XCTAssertEqual(try both.fftFilter.transferFunction(rows: rows, columns: columns).values, h.values)
-        let filtered = try PatternFilters.fftFilter(equalised, rows: rows, columns: columns, domain: .frequency, filter: h, shift: true)
+        let filtered = try FFTFilter.filter(equalised, rows: rows, columns: columns, domain: .frequency(transferFunction: h.values, shift: true))
         let out = try both.apply(raw, rows: rows, columns: columns, background: background)
         XCTAssertEqual(out.dataType, .uint8)
         XCTAssertEqual(PatternPipeline.unsigned(out, as: UInt8.self), filtered)
@@ -76,13 +77,13 @@ nonisolated final class PatternFilterStagesTests: XCTestCase {
         low.fftFilter.isOn = true; low.fftFilter.pass = .low
         let rawValues = PatternPipeline.unsigned(raw, as: UInt8.self)
         XCTAssertEqual(PatternPipeline.unsigned(try low.apply(raw, rows: rows, columns: columns, background: nil), as: UInt8.self),
-                       try PatternFilters.fftFilter(rawValues, rows: rows, columns: columns, domain: .frequency,
-                                                    filter: PatternWindow.lowpass(rows: rows, columns: columns, cutoff: 22, cutoffWidth: 10), shift: true))
+                       try FFTFilter.filter(rawValues, rows: rows, columns: columns, domain: .frequency(
+                           transferFunction: PatternWindow.lowpass(rows: rows, columns: columns, cutoff: 22, cutoffWidth: 10).values, shift: true)))
         var high = low
         high.fftFilter.pass = .high
         XCTAssertEqual(PatternPipeline.unsigned(try high.apply(raw, rows: rows, columns: columns, background: nil), as: UInt8.self),
-                       try PatternFilters.fftFilter(rawValues, rows: rows, columns: columns, domain: .frequency,
-                                                    filter: PatternWindow.highpass(rows: rows, columns: columns, cutoff: 3, cutoffWidth: 2), shift: true))
+                       try FFTFilter.filter(rawValues, rows: rows, columns: columns, domain: .frequency(
+                           transferFunction: PatternWindow.highpass(rows: rows, columns: columns, cutoff: 3, cutoffWidth: 2).values, shift: true)))
     }
 
     func testAverageNeighboursRunsOverTheScanAfterThePerPatternStages() throws {

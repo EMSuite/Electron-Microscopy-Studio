@@ -20,9 +20,11 @@ struct DiffractionZoneAxisMap: View {
 
     /// The map's edge: 60° from the beam, tan(30°) in projected units.
     private static let edge = tan(30 * Double.pi / 180)
-    /// A click picks a pole within this many points.
-    private static let pickRadius: CGFloat = 12
-    /// Poles whose indices are all within this are labelled; the rest are dots.
+    /// A click or a tap picks the nearest pole within this many points: a target 44 pt across, the touch size (#1351).
+    nonisolated static let pickRadius: CGFloat = 22
+    /// A pole's dot, and the picked one's.
+    private static let dotRadius: (plain: CGFloat, picked: CGFloat) = (4.5, 7)
+    /// Poles whose indices are all within this are labelled where the label meets no other; the rest are dots.
     private static let labelledIndex = 1
     /// The plane families' colours, in the kit's order; the legend names them, and each family has its dash as well
     /// (`OverlaySignal.zoneAxisFamily`), so no two are told apart by colour alone.
@@ -104,14 +106,31 @@ struct DiffractionZoneAxisMap: View {
         for row in plan.rows {
             let p = map.point(row.position)
             let isSelected = row.uvw == selected
-            let r: CGFloat = isSelected ? 4.5 : 3
+            let r = isSelected ? Self.dotRadius.picked : Self.dotRadius.plain
             let dot = Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
             context.fill(dot, with: isSelected ? .style(.tint) : .style(.primary))
-            if isSelected || max(abs(row.uvw.x), abs(row.uvw.y), abs(row.uvw.z)) <= Self.labelledIndex {
-                context.draw(Text(row.id).font(.caption.monospacedDigit()).foregroundStyle(isSelected ? .primary : .secondary),
-                             at: CGPoint(x: p.x + 5, y: p.y - 5), anchor: .bottomLeading)
-            }
         }
+        // The labels, over every dot: the picked pole's first, then the nearest the beam (the rows' order), each only where it meets none
+        // drawn before it.
+        let labelled = plan.rows.filter { $0.uvw == selected }
+            + plan.rows.filter { $0.uvw != selected && max(abs($0.uvw.x), abs($0.uvw.y), abs($0.uvw.z)) <= Self.labelledIndex }
+        var texts: [GraphicsContext.ResolvedText] = []
+        var frames: [CGRect] = []
+        for row in labelled {
+            let p = map.point(row.position)
+            let text = context.resolve(Text(row.id).font(.callout.monospacedDigit()).foregroundStyle(row.uvw == selected ? .primary : .secondary))
+            let size = text.measure(in: CGSize(width: 200, height: 40))
+            texts.append(text)
+            frames.append(CGRect(x: p.x + 7, y: p.y - 7 - size.height, width: size.width, height: size.height))
+        }
+        for i in Self.clear(frames) { context.draw(texts[i], in: frames[i]) }
+    }
+
+    /// The frames that are drawn: each one that meets none kept before it, by index. Pure.
+    nonisolated static func clear(_ frames: [CGRect]) -> [Int] {
+        var kept: [Int] = []
+        for i in frames.indices where !kept.contains(where: { frames[$0].intersects(frames[i]) }) { kept.append(i) }
+        return kept
     }
 
     private func pick(at location: CGPoint) {
@@ -157,12 +176,60 @@ private struct DiffractionZoneAxisMapLegend: View {
     }
 }
 
+/// The zone axes near the beam as a list under the map (#1351), nearest first: each with its angle from the beam and, with a calibrated
+/// axis, the tilts that bring it on. A row is picked by a click or a tap anywhere on it, so no dot has to be hit.
+struct DiffractionZoneAxisList: View {
+    let plan: TiltPlan
+    @Binding var selected: SIMD3<Int>?
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(DiffractionHolderSection.offered(plan, selected: selected)) { row in
+                    let isPicked = row.uvw == selected
+                    Button { selected = row.uvw } label: {
+                        HStack(spacing: 12) {
+                            Text(row.id).fontWeight(isPicked ? .semibold : .regular)
+                            Text(DiffractionZoneAxisMapText.angle(row)).foregroundStyle(.secondary)
+                            Spacer(minLength: 8)
+                            if let tilts = DiffractionZoneAxisMapText.tilts(row) { Text(tilts).foregroundStyle(.secondary) }
+                            Image(systemName: "checkmark").opacity(isPicked ? 1 : 0).accessibilityHidden(true)
+                        }
+                        .monospacedDigit()
+                        .padding(.horizontal, 10)
+                        .frame(maxWidth: .infinity, minHeight: LayoutPolicy.touchRowHeight)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isPicked ? .isSelected : [])
+                    Divider()
+                }
+            }
+        }
+        .accessibilityLabel("Zone axes near the beam")
+        .accessibilityIdentifier("diffraction.holder.zones")
+    }
+}
+
 /// The map's words. Pure.
 nonisolated enum DiffractionZoneAxisMapText {
     /// The plane families of the traces, each once, in the kit's order.
     static func families(_ plan: TiltPlan) -> [String] {
         var seen: Set<String> = []
         return plan.traces.map(\.family).filter { seen.insert($0).inserted }
+    }
+
+    /// A row's angle from the beam: "45.0°".
+    static func angle(_ row: TiltListRow, locale: Locale = .autoupdatingCurrent) -> String {
+        "\(Num.fixed(row.angleFromBeamDeg, 1, locale: locale))°"
+    }
+
+    /// The tilts that bring a row's zone axis onto the beam: "α 24.1°, β -26.6°", with "out of range" where the holder does not reach
+    /// them; nil while the tilt axis is not calibrated.
+    static func tilts(_ row: TiltListRow, locale: Locale = .autoupdatingCurrent) -> String? {
+        guard let target = row.target, let reachable = row.reachable else { return nil }
+        let text = "α \(Num.fixed(target.alpha, 1, locale: locale))°, β \(Num.fixed(target.beta, 1, locale: locale))°"
+        return reachable ? text : text + ", out of range"
     }
 
     /// "24 zone axes and 3 plane families ({1 1 1}, {2 0 0}, {2 2 0}); [1 1 0] picked, 12.4° from the beam".

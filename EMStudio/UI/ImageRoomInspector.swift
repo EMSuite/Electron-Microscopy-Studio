@@ -47,7 +47,8 @@ struct ImageRoomSettings: View {
             if let item, item.stack != nil { ImageRoomStackSection(item: item, items: appState.openItems) }
         case .display:
             // A render's bar starts hidden (`ImagePresentation.startsWithScaleBar`), and its Display section says why.
-            ImageRoomDisplaySection(presentation: appState.presentation, sem: appState.imageSession.sem,
+            ImageRoomDisplaySection(presentation: appState.presentation, databarRows: item?.databarRowsLeftOut ?? 0,
+                                    databarEdge: item?.databarCut?.edge ?? .bottom,
                                     isRender: !ImagePresentation.startsWithScaleBar(notes: image.notes))
         case .microscope:
             // A Simulation document's HRTEM image (#894): the voltage and the optics its Defocus and Thickness image through.
@@ -100,8 +101,37 @@ struct ImageRoomCalibrationSection: View {
                 InspectorWarning("Pixels are not square: the scale bar uses x, and the image is drawn one pixel per pixel.")
             }
             if let item = appState.openItems.selected, item.session === session {
+                ImageRoomDatabarRow(item: item)
                 ImageRoomSetScale(item: item, tools: appState.imageRoomTools)
             }
+        }
+    }
+}
+
+/// The Databar switch (#1315), for an image with a databar, named by its file or found from its pixels: on leaves the strip out of the
+/// picture and so out of every number of the room; off measures the image with it. Whether the strip that is left out is drawn under
+/// the picture is Settings > Images' choice.
+struct ImageRoomDatabarRow: View {
+    let item: OpenItem
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        if let databar = item.databarCut {
+            InspectorRow("Databar") {
+                Toggle("Databar", isOn: Binding(get: { !item.keepsDatabar }, set: { leaveOut($0) }))
+                    .labelsHidden().toggleStyle(.switch)
+                    .accessibilityIdentifier("image.databar")
+            }
+            InspectorNote(databar.note(leftOut: !item.keepsDatabar))
+                .accessibilityIdentifier("image.databar.note")
+        }
+    }
+
+    private func leaveOut(_ on: Bool) {
+        if on, let refusal = item.databarRefusal {
+            appState.report(event: refusal, in: nil)
+        } else {
+            item.setKeepsDatabar(!on)
         }
     }
 }
