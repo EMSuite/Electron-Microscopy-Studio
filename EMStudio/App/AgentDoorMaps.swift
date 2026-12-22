@@ -3,11 +3,11 @@
 //  Role: the agent door's tools for the Maps room (#558). `get_maps` reads the room: the map and its source, the phases, the layer, the
 //        picked point's orientation and grain, the Misorientation and Grains settings with the segmentation's summary, Slip and Texture.
 //        `get_grains` gives the grain table and a histogram as the room's tables and Histogram tab hold them; `get_maps_picture` draws
-//        the map figure (with its key or legend) and the texture figure as the Export section does. `set_maps` sets the inspector's
+//        the map figure (with its key or legend) and the texture figure as the exports do. `set_maps` sets the inspector's
 //        sections and the Detail panel's tab (#1095), `select_grains` selects as the grain table does. Segment itself is `run_room`, the toolbar
 //        verb, and a point is picked with `select_scan_position`, which follows the room shown.
 //
-//        ONE SOURCE PER FACT: the pictures are `MapsFigure.png` and `MapsFigure.texturePNG`, the Export section's own figures, from the
+//        ONE SOURCE PER FACT: the pictures are `MapsFigure.png` and `MapsFigure.texturePNG`, the exports' own figures, from the
 //        session's raster, keys, display and boundaries; the histograms are the session's (`OrientationMapSession.histogram`), the bins
 //        the Histogram tab draws.
 //

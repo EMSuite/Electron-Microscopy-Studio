@@ -30,8 +30,8 @@ nonisolated final class ParticlesJourney: Journey {
             waitStatus(containing: ["object"])
         }
         try step("the Objects tab lists them under the image") { waitFor("particles.tableView", timeout: 20) }
-        try step("Particles CSV in the Export section writes into --export-dir") {
-            openSection("Export", showing: "particles.export").click()
+        try step("Particles CSV in the export list writes into --export-dir") {
+            export("Export Particles CSV…")
             waitStatus(containing: ["Exported", "particles.csv"])
         }
     }

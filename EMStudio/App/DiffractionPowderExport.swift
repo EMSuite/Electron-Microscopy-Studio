@@ -2,7 +2,7 @@
 //  DiffractionPowderExport.swift
 //  Role: the Powder section's two files (#811): the peak table as CSV with its methods record inside (#817's rule), and one phase's
 //        drawn profile as .xy, two columns of numbers and nothing else. Written into the launch's `--export-dir` when there is one
-//        (a UI journey cannot drive the panel), else handed to the section's exporter.
+//        (a UI journey cannot drive the panel), else through the save panel (`ExportPanels.exportText`).
 //
 
 import Foundation
@@ -19,10 +19,6 @@ nonisolated enum DiffractionPowderExport {
     static func baseName(of imageFileName: String, phase: String? = nil) -> String {
         let base = (imageFileName as NSString).deletingPathExtension + " powder"
         return phase.map { base + " " + $0.replacingOccurrences(of: "/", with: "-") } ?? base
-    }
-
-    static func write(_ text: String, named name: String, into directory: URL) throws -> URL {
-        try ExportDirectoryFile.write(text, named: name, into: directory)
     }
 }
 

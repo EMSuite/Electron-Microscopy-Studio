@@ -2,8 +2,7 @@
 //  FFTRoomInspector.swift
 //  Role: the FFT room's inspector content: Settings, in the order of
 //        `FFTRoomSections.order`: Calibration (the Image room's section, reused), Display,
-//        Region, Spots, Radial Profile, Masked Inverse (once a spot is measured), HRTEM Filters (collapsed until opened),
-//        then Export (plain buttons, last). Info: the Fourier Transform section. Presentation only: the
+//        Region, Spots, Radial Profile, Masked Inverse (once a spot is measured), HRTEM Filters (collapsed until opened). Info: the Fourier Transform section. Presentation only: the
 //        state is `FFTAnalysis` (TEMSession; `OpenItem.fft`), every number TEMCore's, every string a pure function of
 //        `FFTRoomFormat` (pinned by FFTRoomFormatTests). `FFTRoom.swift` forwards `FFTRoomSettings` and
 //        `FFTRoomInfoSection` here.
@@ -53,7 +52,7 @@ struct FFTRoomInspectorSettings: View {
         // One identity per open file: a typed bin, a hovered chart bin or an open disclosure belongs to the file it was made
         // for, and the inspector is not keyed by the item.
         Group {
-            ForEach(sections.filter { !FFTRoomSections.more.contains($0) && $0 != .export }, id: \.self) { section in
+            ForEach(sections.filter { !FFTRoomSections.more.contains($0) }, id: \.self) { section in
                 self.section(section)
             }
             InspectorActionRow {
@@ -65,7 +64,6 @@ struct FFTRoomInspectorSettings: View {
                     self.section(section)
                 }
             }
-            self.section(.export)
         }
         .id(ObjectIdentifier(analysis))
     }
@@ -75,7 +73,6 @@ struct FFTRoomInspectorSettings: View {
     private func section(_ section: FFTRoomSections.Section) -> some View {
         switch section {
         case .calibration: ImageRoomCalibrationSection(session: session)
-        case .export: FFTExportSection(analysis: analysis)
         case .region: FFTRegionSection(session: session, analysis: analysis)
         case .spots: FFTSpotsSection(session: session, analysis: analysis)
         case .radialProfile: FFTRadialProfileSection(session: session, analysis: analysis)
