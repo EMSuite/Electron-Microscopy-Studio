@@ -29,6 +29,8 @@ package nonisolated enum SEMEDSOpening {
     static func ext(_ path: String) -> String { (path as NSString).pathExtension.lowercased() }
 
     package static func opensInEDS(path: String) -> Bool { readableExtensions.contains(ext(path)) }
+    /// A file of an EDS vendor's own software: these readers', or Oxford's `.h5oina` (`OxfordEDSOpening`).
+    package static func isVendorFile(path: String) -> Bool { opensInEDS(path: path) || OxfordEDSOpening.isH5OINA(path: path) }
     package static func isSingleSpectrumFile(path: String) -> Bool { spectrumExtensions.contains(ext(path)) }
     package static func isImageFile(path: String) -> Bool { imageExtensions.contains(ext(path)) }
 
@@ -87,7 +89,7 @@ package nonisolated enum SEMEDSOpening {
     /// The opened file is an SEM acquisition as rsciio reads it (eXSpy then makes it an `EDSSEMSpectrum`, which gives line intensities
     /// and no composition). False for a TEM file and for any file these readers did not open.
     package static func isSEM(_ meta: SpectrumImageMetadata) -> Bool {
-        opensInEDS(path: meta.filePath) && meta.instrument?.hasSuffix(modeSuffix("SEM")) == true
+        isVendorFile(path: meta.filePath) && meta.instrument?.hasSuffix(modeSuffix("SEM")) == true
     }
 
     static func fill(_ meta: inout SpectrumImageMetadata, _ md: EDSMetadata, vendor: String) {

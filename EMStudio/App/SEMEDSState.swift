@@ -65,12 +65,12 @@ final class SEMEDSState {
     /// line's area with σ (D-SEM-107). Every file element is fitted and shown, Zr on Zr_La at 10 kV too. Auto ID's picks stay; an
     /// element already picked is left as it is. Runs once per file (the caller's task is keyed by the path), so an element the person
     /// takes out is not put back.
-    /// A Bruker `.bcf`/`.spx`, EDAX `.spd`/`.lsd`/`.spc` or JEOL `.pts`/`.asw`/`.eds` whose mode rsciio reads as SEM is marked
+    /// A Bruker `.bcf`/`.spx`, EDAX `.spd`/`.lsd`/`.spc` or JEOL `.pts`/`.asw`/`.eds` or an Oxford `.h5oina` whose mode rsciio reads as SEM is marked
     /// intensities-only too (review 2026-11-26: such files went through thin-film Cliff-Lorimer on a bulk sample, which eXSpy never does);
     /// its elements are left to Auto ID, as the vendor files name none the room reads.
     func pickFileElements(in session: EDXSession) async {
         guard let path else { return }
-        let vendorFile = !isSEMSpectrum && SEMEDSOpening.opensInEDS(path: path)
+        let vendorFile = !isSEMSpectrum && SEMEDSOpening.isVendorFile(path: path)
         guard isSEMSpectrum || vendorFile else { return }
         await session.settled()
         guard let source = session.source, source.metadata.filePath == path else { return }
