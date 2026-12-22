@@ -8,6 +8,9 @@
 
 import XCTest
 import DiffractoCore
+import FormatoCore
+import FormatoDM
+import ImagoCore
 import TEMCore
 import TEMSession
 @testable import EMStudio
@@ -48,6 +51,65 @@ nonisolated final class DemoPatternLandingTests: XCTestCase {
         try await waitUntil("the spot pattern to open", seconds: 60) { state.openItems.selected?.session.image != nil }
         XCTAssertEqual(state.openItems.selected?.url, url)
         XCTAssertEqual(state.navigation.workspaceArea, .diffraction)
+    }
+
+    /// #1312: any file that says it is a pattern lands in Diffraction, on the step it opens on, not in the Image room in linear grey.
+    /// The demo's frame under another name is a file like any other. Red before: it stayed in the Image room.
+    @MainActor func testAPatternFileLandsInTheDiffractionRoom() async throws {
+        let shipped = try XCTUnwrap(DemoDocuments.Shipped.nanowirePattern.url)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("pattern-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("my pattern").appendingPathExtension(shipped.pathExtension)
+        try FileManager.default.copyItem(at: shipped, to: url)
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.open(urls: [url])?.value
+        try await waitUntil("the pattern to open", seconds: 60) { state.openItems.selected?.session.image != nil }
+        XCTAssertEqual(state.navigation.workspaceArea, .diffraction)
+        XCTAssertEqual(state.diffractionPart, .index, "the file has its scale")
+    }
+
+    /// What makes a file a pattern: a reciprocal axis, or a camera's TEM image taken in diffraction mode with no length scale. A STEM
+    /// image has a camera length too, and so has every Velox file. Mutation: the mode, the scale or the format not asked.
+    func testWhatMakesAFileAPattern() {
+        func image(_ unit: String?, _ name: String = "a.dm4") -> CalibratedImage {
+            CalibratedImage(width: 4, height: 4, pixels: [Float](repeating: 0, count: 16),
+                            x: unit.map { AxisCalibration(scale: 0.01, unit: $0, origin: 0) }, y: nil, fileName: name, source: "s", voltage: nil)
+        }
+        func metadata(_ mode: String?, camera: Double?) -> AcquisitionMetadata {
+            var found = AcquisitionMetadata()
+            found.mode = mode.map { MetadataReading($0) }
+            found.cameraLengthMM = camera.map { MetadataReading($0) }
+            return found
+        }
+        let none = AcquisitionMetadata()
+        XCTAssertTrue(DiffractionPatternFile.isPattern(image("1/nm"), metadata: none))
+        XCTAssertTrue(DiffractionPatternFile.isPattern(image("1/Å", "a.tif"), metadata: none))
+        XCTAssertTrue(DiffractionPatternFile.isPattern(image(nil), metadata: metadata("TEM", camera: 300)))
+        // As the DM reader gives them, not written by hand: it joins the two modes ("TEM · DIFFRACTION").
+        func dm(_ illumination: String, _ imaging: String) -> AcquisitionMetadata {
+            AcquisitionMetadata.dm(numbers: ["Microscope Info.Indicated Magnification": 320, "Microscope Info.STEM Camera Length": 135],
+                                   strings: ["Microscope Info.Illumination Mode": illumination, "Microscope Info.Imaging Mode": imaging],
+                                   convention: .app)
+        }
+        XCTAssertTrue(DiffractionPatternFile.isPattern(image(nil), metadata: dm("TEM", "DIFFRACTION")))
+        XCTAssertFalse(DiffractionPatternFile.isPattern(image(nil), metadata: dm("TEM", "IMAGING")))
+        XCTAssertFalse(DiffractionPatternFile.isPattern(image(nil), metadata: dm("STEM NANOPROBE", "DIFFRACTION")), "a STEM image")
+        XCTAssertFalse(DiffractionPatternFile.isPattern(image(nil), metadata: none), "a file that says nothing is an image")
+        XCTAssertFalse(DiffractionPatternFile.isPattern(image("nm"), metadata: metadata("TEM", camera: 300)), "a length scale")
+        XCTAssertFalse(DiffractionPatternFile.isPattern(image(nil), metadata: metadata("STEM", camera: 91)))
+        XCTAssertFalse(DiffractionPatternFile.isPattern(image(nil, "a.emd"), metadata: metadata("TEM", camera: 300)))
+    }
+
+    /// The view opens on the whole pattern when only the central beam stands out of the background: it opened 48 px to a side of the
+    /// centre, which hid the rings (#1312). Red before: 48.
+    func testAPatternOfWhichOnlyTheBeamStandsOutOpensWhole() {
+        let side = 512
+        let pixels = (0..<side * side).map { i -> Float in
+            let y = Double(i / side - side / 2), x = Double(i % side - side / 2), r = (x * x + y * y).squareRoot()
+            return r < 12 ? 255 : abs(r - 150) < 2 ? 16 : 10
+        }
+        XCTAssertNil(DiffractionCompute.contentRadius(pixels: pixels, width: side, height: side, centre: .imageCentre(width: side, height: side)))
     }
 
     /// 2026-11-26: the nanowire demo carries its scale in the file (`DemoDocuments.Shipped.nanowirePatternDeltaQ`, 0.0283 Å⁻¹ per pixel,

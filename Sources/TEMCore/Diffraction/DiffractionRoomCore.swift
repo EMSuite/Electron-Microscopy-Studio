@@ -185,8 +185,8 @@ package nonisolated enum DiffractionCompute {
     }
 
     /// The room's own display choice (no Python reference computes it, so it stays in the app): a median/MAD estimate. DISPLAY ONLY (no measurement): how far from the centre the pattern has signal, so the view can open on it instead of on a sixth of the
-    /// pane. The farthest pixel above the median by eight median absolute deviations (a floor of one grey level), scaled by 1.15, at least
-    /// 48 px; nil when nothing rises above that or it reaches the image's own edge (noise or a full-frame pattern: show everything). Subsampled for large images.
+    /// pane. The farthest pixel above the median by eight median absolute deviations (a floor of one grey level), scaled by 1.15; nil
+    /// when that is under 48 px (nothing, or the central beam alone) or reaches the image's own edge (noise or a full-frame pattern): show everything. Subsampled for large images.
     package static func contentRadius(pixels: [Float], width: Int, height: Int, centre: DiffractionCentre) -> Double? {
         guard width > 8, height > 8, pixels.count == width * height else { return nil }
         let step = max(1, Int((Double(width * height) / 1_000_000).squareRoot().rounded(.up)))
@@ -206,8 +206,9 @@ package nonisolated enum DiffractionCompute {
                 farthest = max(farthest, (dx * dx + dy * dy).squareRoot())
             }
         }
-        guard farthest > 0 else { return nil }
-        let extent = max(farthest * 1.15, 48)
+        // Only the central beam stands out: that says nothing of where the rings are, and a view cut to it hid them (#1312).
+        let extent = farthest * 1.15
+        guard extent >= 48 else { return nil }
         return extent < 0.9 * Double(min(width, height)) / 2 ? extent : nil
     }
 

@@ -17,6 +17,7 @@
 //
 
 import Foundation
+import TEMCore
 import TEMSession
 
 nonisolated enum DiffractionPart: String, CaseIterable, Identifiable, Sendable {
@@ -255,6 +256,15 @@ extension AppState {
         } else {
             navigation.diffractionParts[item.id] = DiffractionPart.opening(facts)
         }
+    }
+
+    /// A file that says it is a diffraction pattern (`DiffractionPatternFile`) lands in the Diffraction workspace, on the step it opens
+    /// on: Calibrate without a scale, else Index (#1312). It opened in the Image room, in linear grey. Only the file shown decides: of
+    /// several files opened together that is the one selected. A file that says nothing stays an image, and the sidebar has Diffraction.
+    func landPattern(_ made: [(id: OpenItem.ID, url: URL)]) {
+        guard let item = openItems.selected, made.contains(where: { $0.id == item.id }), !DemoDocuments.isSimulated(item.url),
+              let image = item.session.image, DiffractionPatternFile.isPattern(image, metadata: item.session.metadata) else { return }
+        selectWorkspace(.diffraction)
     }
 
     /// Show Next Room and Show Previous Room in the Diffraction workspace: its steps, as they step through Image and FFT.
