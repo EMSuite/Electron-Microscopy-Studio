@@ -2,8 +2,8 @@
 //  CloseGuard.swift
 //  Role: what closing a file or quitting would lose, asked before it is lost: the files whose marks are not saved to their
 //        session file (`ImageMeasurements.isDirty`) and, at quit, the rooms still working (an indexing run, a fit, a map being
-//        drawn). The sentences are pure (`CloseGuard`); the window's close requests are `AppState`'s, below. Close Image (⌘W and
-//        File > Close Image), ⌫ in Open Files and a row's Close and Close Others go through `requestClose`: a file with
+//        drawn). The sentences are pure (`CloseGuard`); the window's close requests are `AppState`'s, below. Close File (⌘W and
+//        File > Close File), ⌫ in Open Files and a row's Close and Close Others go through `requestClose`: a file with
 //        nothing unsaved closes at once, as before; otherwise the files stay open until the answer (`closeRequest`, asked as a
 //        sheet by `SessionPanels.askToClose`). Quitting asks in `AppDelegate`.
 //
@@ -105,7 +105,7 @@ extension AppState {
         WorkspaceArea.allCases.filter { isWorking($0) }.map(\.title)
     }
 
-    /// ⌘W, File > Close Image and ⌫ in Open Files: the selected file, every image it holds (a Velox file's detectors), through
+    /// ⌘W, File > Close File and ⌫ in Open Files: the selected file, every image it holds (a Velox file's detectors), through
     /// `requestClose`.
     func requestCloseSelected() {
         guard let item = openItems.selected else { return }
