@@ -92,8 +92,17 @@ nonisolated final class ParticleSplitTests: XCTestCase {
     func testAMaskWithNothingToSplitIsReturnedAsItIs() throws {
         for mask in [[Bool](repeating: true, count: 20), [Bool](repeating: false, count: 20), (0..<20).map { $0 == 7 || $0 == 8 }] {
             let components = try Segmentation.label(mask, width: 5, height: 4, connectivity: .eight)
-            XCTAssertEqual(try ParticleCompute.split(components, mask: mask, minimumCentreDistance: 1, connectivity: .eight).labels, components.labels)
+            XCTAssertEqual(try ParticleCompute.split(components, mask: mask, minimumCentreDistance: 2, connectivity: .eight).labels, components.labels)
         }
+    }
+
+    /// Two pixels equally far from the background are two centres at a distance of 1, as in scikit-image 0.26.0 (`peak_local_max` and
+    /// `watershed` on this mask give labels 1 and 2), and one at 2.
+    func testTwoEqualPixelsAreTwoCentresOnlyAtADistanceOfOne() throws {
+        let mask = (0..<20).map { $0 == 7 || $0 == 8 }
+        let components = try Segmentation.label(mask, width: 5, height: 4, connectivity: .eight)
+        let parted = try ParticleCompute.split(components, mask: mask, minimumCentreDistance: 1, connectivity: .eight).labels
+        XCTAssertEqual(parted, (0..<20).map { $0 == 7 ? 1 : $0 == 8 ? 2 : 0 })
     }
 
     /// An object cut by the edge is listed and not counted; left out, it is neither, and the labels run from 1 again.
