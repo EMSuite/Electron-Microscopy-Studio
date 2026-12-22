@@ -11,6 +11,7 @@ import ShellAgentDoor
 import ShellLayout
 import TEMCore
 import TEMSession
+import SwiftUI
 import XCTest
 @testable import EMStudio
 
