@@ -4,7 +4,7 @@
 //  630 kx and 1.05 Mx). Opt-in like the other real-file journeys: skipped unless MACTEM_REAL_DATA=1 reaches the runner and the file
 //  exists. xcodebuild hands the runner only variables named TEST_RUNNER_*, so run it as
 //      TEST_RUNNER_MACTEM_REAL_DATA=1 TEST_RUNNER_MACEM_DATA=<data folder> tools/run-tests.sh ui ParticlesRealFileJourney
-//  Each method opens one file, shows objects with the defaults, reads the counts, opens the object table and exports the CSV into
+//  Each method opens one file, shows objects with the defaults, reads the counts, reads the object table and exports the CSV into
 //  --export-dir. A finding (the section is wrong) fails the step with its words; the counts are attached, never asserted (no truth yet).
 //
 
@@ -55,8 +55,6 @@ nonisolated final class ParticlesRealFileJourney: Journey {
             if sizes.exists { attach("size line", text(sizes)) }
             XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'not calibrated'")).firstMatch.exists,
                            "a calibrated Ceta image reads as not calibrated")
-            let table = waitFor("particles.table")
-            XCTAssertTrue(app.windows.firstMatch.frame.contains(table.frame), "Object Table is below the fold: \(table.frame)")
         }
         // XCUITest's snapshot of a window builds every row of its table: on the HRTEM images (10 000 objects and more under the default
         // threshold) one query keeps the app's main thread busy past XCUITest's 30 s (2026-11-05, spindump in NSTableView
@@ -64,20 +62,13 @@ nonisolated final class ParticlesRealFileJourney: Journey {
         let counted = Int(((element("particles.counts").value as? String) ?? "").filter(\.isNumber)) ?? 0   // a whole number, never grouped
         if counted > 2000 { attach("object table", "not opened: \(counted) counted objects, more than XCUITest's snapshot of the table can take") }
         else { try step("object table") {
-            waitFor("particles.table").click()
             let view = waitFor("particles.tableView", timeout: 30)
             let rows = view.tableRows.firstMatch.exists || view.outlineRows.firstMatch.exists ? 1 : 0   // SwiftUI's Table is an outline
             attach("table rows", "\(rows)")
             XCTAssertTrue(rows > 0 || counted == 0, "the table lists no row")
-            let tableWindow = app.windows.matching(NSPredicate(format: "title == 'Objects'")).firstMatch
-            if tableWindow.exists {
-                let shot = XCTAttachment(screenshot: tableWindow.screenshot()); shot.name = "the Objects window"; shot.lifetime = .keepAlways; add(shot)
-                tableWindow.typeKey("w", modifierFlags: .command)
-            }
         } }
         try step("export CSV") {
-            let export = openSection("Export", showing: "particles.export", timeout: 20)
-            export.click()
+            export("Export Particles CSV…")
             let bar = waitFor("status.bar", timeout: 20)
             let exported = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.text(bar).hasPrefix("Exported ") }, object: nil)
             let saved = XCTWaiter().wait(for: [exported], timeout: 30)

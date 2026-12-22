@@ -205,6 +205,10 @@ final class AppState {
         let ebsd = EBSDSession()
         self.ebsd = ebsd
         indexing = IndexingSession(patterns: ebsd)
+        // EMSuiteUI's EDS room as this app shows it: the region tools beside the maps (#1346), and no Export section, the room's files
+        // being in the one Export list (#1349).
+        edxRoom.toolsBesideMaps = true
+        edxRoom.showsExportSection = false
         // The spectrum rooms follow the selected file through the list's own callback (a view's observation did not fire on screen, drive 6),
         // and the last-session record takes the new selection.
         openItems.onSelect = { [weak self] _ in

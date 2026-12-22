@@ -162,12 +162,15 @@ package nonisolated enum FileRouting {
         // `.h5oina` not at all, so the EBSD reader's `content` decides for both. A `.h5` that is neither an EBSD file nor a Velox file
         // keeps its refusal. A map without patterns (AZtec's H5OINA map export, #513; orix's file; a Bruker or EDAX file saved without
         // patterns; EMsoft's dictionary indexing file, #514) opens in the Maps room, as a
-        // `.ctf` alone does; a file of a known maker that holds neither (an EDS-only H5OINA) is refused in its own sentence.
+        // `.ctf` alone does; a file of a known maker that holds neither (an H5OINA of EDS element maps alone) is refused in its own sentence.
         if kind == .hdf5 || (kind == .unknown && EBSDOpening.h5Extensions.contains(url.pathExtension.lowercased())),
            let found = EBSDH5Reader.content(url: url) {
+            // AZtec writes EDS beside EBSD in one `.h5oina`, or alone (#521): its spectra go to the EDS room, the rest to its own.
+            let eds = OxfordEDSOpening.holdsSpectra(url: url)
             switch found {
-            case .patterns: return FileInventory(ebsdPatterns: true)
-            case .map: return FileInventory(orientationMap: true)
+            case .patterns: return FileInventory(edsSpectrumImage: eds, ebsdPatterns: true)
+            case .map: return FileInventory(edsSpectrumImage: eds, orientationMap: true)
+            case .refused where eds: return FileInventory(edsSpectrumImage: true)
             case .refused(let refusal): return FileInventory(refusal: refusal.inAppWords.text)
             }
         }

@@ -74,7 +74,7 @@ build `-Onone` in Debug (see "Known limitations").
    `ImageOpening.openNow` (`TEMCore/Data/ImageOpening.swift`): the reader by extension, then the object rule (the
    first object that is not the thumbnail, has exactly two dimensions larger than one, and whose axes do not carry
    two different units). DM3/DM4, TIFF, MRC, TIA `.ser`/`.emi` and Velox `.emd` are all FormatoKit's readings behind TEMCore's thin seams (`TIFFImageReader`, `MRCImageReader`, `TIAImageReader`,
-   `VeloxImageReader` over one frame and one hyperslab, each detector of a file an open item of its own (`VeloxImagePart`), `KitImages`); the libhdf5 the `.emd` reader loads is FormatoKit's FormatoLibHDF5 framework in `Contents/Frameworks`; the result is a `CalibratedImage`
+   `VeloxImageReader` over one frame and one hyperslab, each detector of a file, and each part of a DPC image, an open item of its own (`VeloxImagePart`), `KitImages`); the libhdf5 the `.emd` reader loads is FormatoKit's FormatoLibHDF5 framework in `Contents/Frameworks`; the result is a `CalibratedImage`
    (`TEMBase/CalibratedImage.swift`): Float32 pixels, row-major, and each axis's origin, scale and unit exactly
    as the file states them.
 3. **Normalise for display.** `FloatImage.normalized()` maps the finite range to [0, 1] and non-finite pixels to the
@@ -192,7 +192,7 @@ FormatoKit's sniff decides, since the sniff knows none of these formats (an h5eb
   NORDIF `Setting.txt` beside it): a pattern file, or a map with the pattern file of its name beside it, is a pattern
   dataset for the Patterns room; an `.ang` or `.ctf` alone (`EBSDOpening.isLoneMap`) is an orientation map for the Maps room.
 - An HDF5 file, or a `.h5oina` or `.h5ebsd` the sniff does not know, that FormatoKit's `EBSDH5Reader.sniff` recognises is an h5ebsd
-  pattern dataset, except an Oxford H5OINA whose scan holds no patterns (AZtec's map export, `EBSDH5Reader.probe`): that is
+  pattern dataset (an H5OINA's EDS spectra go to the EDS room beside it, `OxfordEDSOpening`, #521), except an Oxford H5OINA whose scan holds no patterns (AZtec's map export, `EBSDH5Reader.probe`): that is
   an orientation map for the Maps room (`EBSDH5Reader.readOxfordMap`, #513).
 
 `AppState.open(urls:)` then opens the batch's first pattern dataset in `EBSDSession` and its first lone map in
@@ -313,7 +313,7 @@ the settings a room recorded with an exported file.
 - Reads 2D images from DM3/DM4, TIFF (with the Thermo/FEI, Zeiss and Tescan SEM records), one-image MRC, TIA `.ser`/`.emi` (images and patterns; the first frame of a series; an `.emi` opens each of its series), Velox `.emd` and
   JEOL `.img`/`.map`; a stack opens at "frame 1 of N" and steps through its frames with ← and →. Reads spectrum images and
   single spectra from Velox `.emd`, GMS `.dm4`, `.msa`, HyperSpy `.hspy`, TIA `.ser` (EDS or EELS by its `.emi`, asked once without one), Bruker `.bcf`/`.spx`, EDAX `.spd`/`.lsd`/`.spc`
-  and JEOL `.pts`/`.eds`/`.asw`; EBSD and TKD patterns from h5ebsd (kikuchipy, Bruker, EDAX, Oxford H5OINA), EDAX
+  JEOL `.pts`/`.eds`/`.asw` and Oxford `.h5oina`; EBSD and TKD patterns from h5ebsd (kikuchipy, Bruker, EDAX, Oxford H5OINA), EDAX
   `.up1`/`.up2`, Oxford `.ebsp` and NORDIF `Pattern.dat`; orientation maps from `.ang`, `.ctf` and map-only `.h5oina`. A hexagonal EBSD grid is
   refused (D-SEM-9).
 - The kits compile at `-Onone` in a Debug build (a versioned dependency carries no `-O`): one DiffractoKit ring fit takes 2.0 s there and 0.04 s at `-O`, so the

@@ -1,9 +1,8 @@
 //
 //  IndexingExportMenuTests.swift
-//  The Indexing room's exports in the File menu (#259): `ExportSnapshot.indexingAvailability` lists them only while the Indexing
-//  room shows a dataset and enables them once the run on screen has reached a point, the rule of the room's Export buttons; the
-//  menu lists every kind the room writes, each named as its button; and an item writes through the room's own export
-//  (`RoomExports.indexing`), the call the button makes. Run on the generated demo scan (30 × 40), so the run is short.
+//  The Indexing room's exports (#259): `ExportSnapshot.indexingAvailability` answers only in the Indexing room with a dataset and
+//  enables them once the run on screen has reached a point, and an export writes through the room's own (`RoomExports.indexing`).
+//  The list is RoomExportListTests'. Run on the generated demo scan (30 × 40), so the run is short.
 //
 
 import TEMSession
@@ -11,13 +10,6 @@ import XCTest
 @testable import EMStudio
 
 nonisolated final class IndexingExportMenuTests: XCTestCase {
-
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
-    private func squeezed(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
 
     /// The items are listed only in the Indexing room with a dataset, and are enabled once a point is reached. Red under: the
     /// items listed in another room or with nothing open; the items on before a run.
@@ -59,19 +51,5 @@ nonisolated final class IndexingExportMenuTests: XCTestCase {
         await RoomExports.indexing(.resultsCSV, appState: state).value
         XCTAssertEqual(state.statusText, "Exported Demo EBSD indexing results.csv")
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("Demo EBSD indexing results.csv").path))
-    }
-
-    /// The File menu draws the room's kinds behind the rule, each named as its inspector button and calling the room's export.
-    /// Red under: the condition dropped (the items listed in every room); the items not following the rule.
-    func testTheFileMenuDrawsTheKindsBehindTheRule() throws {
-        let commands = squeezed(try source("EMStudio/App/ExportCommands.swift"))
-        XCTAssertTrue(commands.contains("let indexing = appState.flatMap(ExportSnapshot.indexingAvailability(of:))"))
-        XCTAssertTrue(commands.contains("if let appState, let indexing { indexingItems(indexing, appState: appState) }"),
-                      "listed only while the rule has them")
-        XCTAssertTrue(commands.contains("Divider() ForEach(IndexingExportKind.allCases) { kind in"))
-        XCTAssertTrue(commands.contains("{ RoomExports.indexing(kind, appState: appState) } .disabled(!indexing.indexed)"))
-        XCTAssertEqual(IndexingExportKind.allCases.map { "Export \($0.title)" },
-                       ["Export Map PNG…", "Export Results CSV…", "Export EDAX ANG…", "Export Oxford CTF…", "Export Method JSON…"],
-                       "the inspector buttons' own titles, in their order")
     }
 }

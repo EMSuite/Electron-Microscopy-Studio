@@ -20,7 +20,9 @@ The writers are ported from orix (`io.plugins.ang`, `ctf`) and kikuchipy (`h5ebs
 tests: write, read back with the Python package in `tools/parity`, compare exact for indices and metadata, within
 float32 for angles.
 
-## 2. The Export section of each SEM room
+## 2. The exports of each SEM room
+
+Since #1349 (2026-12-22) these are in the toolbar's Export list and the File menu, not in an inspector section.
 
 | Room | Buttons (width sets, plain, disabled with the reason) | Switches under them |
 |---|---|---|

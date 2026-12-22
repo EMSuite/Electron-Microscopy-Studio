@@ -459,17 +459,7 @@ nonisolated final class FFTRoomWiringTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(checked, 2, "the pin found no Charts files: it checks nothing")
     }
 
-    // MARK: The Settings tab's order (the Export placement fix, 2026-10-15)
-
-    /// Export is the last section of the Settings tab (control placement standard): plain buttons at the end of the column.
-    /// Red under: Export back after Calibration or anywhere but last.
-    func testExportSitsLast() {
-        for measured in [false, true] {
-            let order = FFTRoomSections.order(hasMeasuredSpot: measured)
-            XCTAssertEqual(order.first, .calibration, "Calibration stays first (measured: \(measured))")
-            XCTAssertEqual(order.last, .export, "Export is the last section (measured: \(measured)): \(order)")
-        }
-    }
+    // MARK: The Settings tab's order
 
     /// Every section once, and Masked Inverse only with a measured spot. Red under: a section dropped, listed twice, or Masked
     /// Inverse shown without a spot.
@@ -480,7 +470,7 @@ nonisolated final class FFTRoomWiringTests: XCTestCase {
         let without = FFTRoomSections.order(hasMeasuredSpot: false)
         XCTAssertEqual(Set(without), Set(FFTRoomSections.Section.allCases).subtracting([.maskedInverse, .strain]))
         XCTAssertEqual(without.count, withSpot.count - 2)
-        XCTAssertEqual(withSpot.last, .export)
+        XCTAssertEqual(withSpot.first, .calibration)
         XCTAssertEqual(withSpot[1], .display, "Display is second (control placement §2)")
         XCTAssertLessThan(try XCTUnwrap(withSpot.firstIndex(of: .spots)), try XCTUnwrap(withSpot.firstIndex(of: .maskedInverse)))
     }
@@ -491,14 +481,13 @@ nonisolated final class FFTRoomWiringTests: XCTestCase {
     func testTheSettingsTabDrawsTheOrderAndHasNoExportSection() throws {
         let squeezed = try Self.squeezedUI("FFTRoomInspector.swift")
         XCTAssertTrue(squeezed.contains("FFTRoomSections.order(hasMeasuredSpot: analysis.hasMeasuredSpot)"), "the tab asks for the order with the real predicate")
-        XCTAssertTrue(squeezed.contains("ForEach(sections.filter { !FFTRoomSections.more.contains($0) && $0 != .export }, id: \\.self)"), "and iterates its main ones")
+        XCTAssertTrue(squeezed.contains("ForEach(sections.filter { !FFTRoomSections.more.contains($0) }, id: \\.self)"), "and iterates its main ones")
         XCTAssertTrue(squeezed.contains("ForEach(sections.filter(FFTRoomSections.more.contains), id: \\.self)"), "and the rest behind More Settings")
-        XCTAssertTrue(FFTRoomSections.more.isDisjoint(with: [.region, .spots, .display, .export]), "the step's own sections are always listed")
+        XCTAssertTrue(FFTRoomSections.more.isDisjoint(with: [.region, .spots, .display]), "the step's own sections are always listed")
         XCTAssertFalse(squeezed.contains("FFTExportRow"), "the pull-down row is gone")
         XCTAssertFalse(squeezed.contains("InspectorAdaptiveMenu"), "no pull-down of actions in the inspector")
         let views: [FFTRoomSections.Section: String] = [
             .calibration: "ImageRoomCalibrationSection(session: session)",
-            .export: "FFTExportSection(analysis: analysis)",
             .region: "FFTRegionSection(session: session, analysis: analysis)",
             .spots: "FFTSpotsSection(session: session, analysis: analysis)",
             .radialProfile: "FFTRadialProfileSection(session: session, analysis: analysis)",

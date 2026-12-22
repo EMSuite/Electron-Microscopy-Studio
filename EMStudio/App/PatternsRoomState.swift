@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 import TEMCore
 import TEMSession
 
-/// What the Patterns room's Export section writes (design §4): the pattern on screen as a PNG (alone or with the Kikuchi overlay), the
+/// What the Patterns room exports (design §4): the pattern on screen as a PNG (alone or with the Kikuchi overlay), the
 /// overlay as CSV, the header as JSON.
 nonisolated enum PatternsExportKind: String, CaseIterable, Identifiable {
     case mapPNG, patternPNG, overlayPNG, overlayCSV, metadataJSON, methodJSON

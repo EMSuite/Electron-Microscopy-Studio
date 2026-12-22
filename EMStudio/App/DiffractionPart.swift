@@ -68,7 +68,7 @@ nonisolated enum DiffractionPart: String, CaseIterable, Identifiable, Sendable {
 
     // MARK: What a part shows
 
-    /// The inspector's sections of `part` for a document of `kind`, in order (Export is drawn after them where `showsExport`).
+    /// The inspector's sections of `part` for a document of `kind`, in order.
     /// Empty for a part the document has nothing for. Calibrate and Index are a measured pattern's; Simulate stands where they do
     /// for a computed one, with its read-only Calibration first (#1043), and holds what a computed pattern had beside Index (the
     /// Precipitate's variants, the rings and spots clicked), so no section of the document is lost. The tools (Ring, Spot, Tilt)
@@ -110,9 +110,6 @@ nonisolated enum DiffractionPart: String, CaseIterable, Identifiable, Sendable {
         let more = Set(moreSections(part, kind: kind))
         return sections(part, kind: kind).filter { !more.contains($0) }
     }
-
-    /// Whether the part ends with the Export section: every part but Thickness, which has nothing of its own to export.
-    static func showsExport(_ part: DiffractionPart) -> Bool { part != .thickness }
 
     /// The sections that start closed in `part`: Display, where the part's job is not the picture.
     static func startsClosed(_ section: DiffractionSections.Section, in part: DiffractionPart) -> Bool {

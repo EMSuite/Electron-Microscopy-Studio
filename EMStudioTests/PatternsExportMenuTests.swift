@@ -1,8 +1,8 @@
 //
 //  PatternsExportMenuTests.swift
-//  The Patterns room's exports in the File menu (#259): `ExportSnapshot.patternsAvailability` lists them only while the Patterns
-//  room shows a dataset and follows the map and the overlay; the menu lists every kind the room writes, each named as its
-//  inspector button; and an item writes through the room's own export (`RoomExports.patterns`), the call the button makes.
+//  The Patterns room's exports (#259): `ExportSnapshot.patternsAvailability` answers only in the Patterns room with a dataset and
+//  follows the map and the overlay, and an export writes through the room's own (`RoomExports.patterns`). The list is
+//  RoomExportListTests'.
 //
 
 import TEMSession
@@ -10,13 +10,6 @@ import XCTest
 @testable import EMStudio
 
 nonisolated final class PatternsExportMenuTests: XCTestCase {
-
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
-    private func squeezed(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
 
     /// The items are listed only in the Patterns room with a dataset; the map item follows the map, and the overlay items need the
     /// overlay on and orientations to draw it from. Red under: the items listed in another room or with nothing open; the overlay
@@ -79,19 +72,5 @@ nonisolated final class PatternsExportMenuTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("Demo EBSD metadata.json").path))
         await RoomExports.patterns(.overlayCSV, appState: state).value
         XCTAssertEqual(state.statusText, "Nothing to export yet: no Kikuchi overlay is on the pattern.")
-    }
-
-    /// The File menu draws the room's kinds behind the rule, each named as its inspector button and calling the room's export.
-    /// Red under: the condition dropped (the items listed in every room); the items not following the rule.
-    func testTheFileMenuDrawsTheKindsBehindTheRule() throws {
-        let commands = squeezed(try source("EMStudio/App/ExportCommands.swift"))
-        XCTAssertTrue(commands.contains("let patterns = appState.flatMap(ExportSnapshot.patternsAvailability(of:))"))
-        XCTAssertTrue(commands.contains("if let appState, let patterns { patternsItems(patterns, appState: appState) }"),
-                      "listed only while the rule has them")
-        XCTAssertTrue(commands.contains("Divider() ForEach(PatternsExportKind.allCases) { kind in"))
-        XCTAssertTrue(commands.contains("{ RoomExports.patterns(kind, appState: appState) } .disabled(!patterns.isEnabled(kind))"))
-        XCTAssertEqual(PatternsExportKind.allCases.map { "Export \($0.title)" },
-                       ["Export Map PNG…", "Export Pattern PNG…", "Export Pattern with Overlay…", "Export Overlay CSV…",
-                        "Export Metadata JSON…", "Export Method JSON…"], "the inspector buttons' own titles, in their order")
     }
 }

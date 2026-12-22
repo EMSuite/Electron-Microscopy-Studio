@@ -8,7 +8,7 @@
 //        opened through the app's Open (the room's own button too: `EELSDoor`) and held by `EELSSession` (TEMSession). Presentation only: every number is SpectroKit's through the session, its method and reference named (`EELSLiterature`);
 //        the pure parts (which tile goes where, the axis, the thickness line) are `TEMCore/EELS/EELSRoomChassis.swift`.
 //        The maps block, the spectrum and the results panel are drawn here. Their pure parts (a tile's colours, where the spectrum's names sit, what
-//        a drag on it does, the results table's columns and the words for its symbol headers) are `EELSRoomLayout.swift`; what the Export section
+//        a drag on it does, the results table's columns and the words for its symbol headers) are `EELSRoomLayout.swift`; what the room's exports
 //        writes and the colour mix, which the room's state exports with, are `App/EELSRoomWords.swift`.
 //
 
@@ -112,7 +112,7 @@ struct EELSRoom: View {
 
     var body: some View {
         let session = appState.eels
-        let state = appState.eelsRoom
+        @Bindable var state = appState.eelsRoom
         Group {
             if session.isOpening {
                 // Opening: a bar in the centre and Stop (the toolbar's Stop and ⌘. do the same).
@@ -134,7 +134,9 @@ struct EELSRoom: View {
                 // No strip above the maps: the file and the stage are the toolbar's display; the Maps control is the inspector's.
                 VerticalPaneSplit(storageKey: "eels.lowerSplit", defaultFraction: 0.6, resizeLabel: "Resize the maps and the spectrum", topName: "Maps",
                                   minimumTop: EDXLayout.lowerPaneMinimumHeight, minimumBottom: EDXLayout.lowerPaneMinimumHeight) {
-                    EELSMapsPane(session: session, state: state)
+                    // The region tools beside the maps, as in the EDS room (#1346, EMSuiteUI's strip). No menu lists them for this room, so
+                    // the strip answers their keys, ⌃⌘0 to ⌃⌘4.
+                    EELSMapsBlock(session: session, state: state).regionTools($state.tool, room: "eels", zoom: $state.mapView)
                 } bottom: {
                     EELSLowerPane(session: session, state: state)
                 }
@@ -163,38 +165,6 @@ struct EELSRoom: View {
 }
 
 // MARK: - The maps
-
-/// The maps with their region tools beside them and the tool in hand named above (#1346), as the Image and Diffraction rooms' pictures.
-/// No menu lists these tools for this room, so the strip answers their keys, ⌃⌘0 to ⌃⌘4 as the EDS room's.
-private struct EELSMapsPane: View {
-    let session: EELSSession
-    @Bindable var state: EELSRoomState
-
-    var body: some View {
-        VStack(spacing: 0) {
-            PictureToolLine(state.tool.eelsPictureTool)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: LayoutPolicy.paneHeaderHeight)
-            EELSMapsBlock(session: session, state: state)
-                .pictureTools(RegionTool.allCases.map { $0.eelsPictureTool }, selection: $state.tool)
-        }
-    }
-}
-
-extension RegionTool {
-    /// The tool as the EELS room's strip draws it: the shared word, symbol and hint.
-    var eelsPictureTool: PictureTool<RegionTool> {
-        let key: KeyEquivalent = switch self {
-        case .pointer: "0"
-        case .rectangle: "1"
-        case .ellipse: "2"
-        case .polygon: "3"
-        case .line: "4"
-        }
-        return PictureTool(id: self, title: title, systemImage: symbolName, instruction: hint,
-                           shortcut: KeyboardShortcut(key, modifiers: [.command, .control]), accessibilityIdentifier: "eels.tool.\(rawValue)")
-    }
-}
 
 /// One tile of the maps block: a map, or the colour mix (the anchor, as in the EDS room).
 struct EELSGridItem: Identifiable {

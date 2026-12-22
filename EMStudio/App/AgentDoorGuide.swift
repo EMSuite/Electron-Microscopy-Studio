@@ -256,8 +256,9 @@ extension MacTEMAgentDoor {
             raw_range) or method otsu, sigma to smooth noise, minimum_area to drop specks, region to leave out a scale bar or a \
             label. show true finds the objects; `get_image_room` then holds the counts, sizes and areal density, and `get_particles` \
             the object table or its CSV. tint_mask shows the object side of the threshold on `get_image` while settings change.
-            5. Several images. A Velox file opens every detector's image: get_image_room's images names them, `set_image_room` image \
-            shows one, and marks belong to the image they were drawn on. images_not_read says what the file holds beside them.
+            5. Several images. A Velox file opens every detector's image, a DPC image as its two parts: get_image_room's images names \
+            them, `set_image_room` image shows one, and marks belong to the image they were drawn on. images_not_read says what the file \
+            holds beside them.
             6. Stacks. `set_image_room` frame or step moves through a stack's frames; hold_contrast keeps one contrast window so a \
             change of brightness between frames shows.
 

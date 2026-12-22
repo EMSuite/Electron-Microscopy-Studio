@@ -388,9 +388,24 @@ nonisolated enum MapsRoomFormat {
     }
 
     /// A phase's point group and its points, as the Phases rows, the phase legend and the Info tab write them: "m-3m · 1 point";
-    /// `missing` stands for a phase without a point group.
-    static func phasePoints(_ phase: CrystalPhase, count: Int, missing: String = "no point group") -> String {
-        "\(phase.pointGroupName ?? missing) · \(UnitDisplay.count(count, "point", "points"))"
+    /// `missing` stands for a phase without a point group. With `indexed`, the map's indexed points, the phase's share of them follows:
+    /// "m-3m · 3812 points · 92.4 %" (#1348).
+    static func phasePoints(_ phase: CrystalPhase, count: Int, of indexed: Int? = nil, missing: String = "no point group",
+                            locale: Locale = .autoupdatingCurrent) -> String {
+        let points = "\(phase.pointGroupName ?? missing) · \(UnitDisplay.count(count, "point", "points"))"
+        guard let percent = phasePercent(count, of: indexed) else { return points }
+        return points + " · \(UnitDisplay.fixed(percent, places: 1, locale: locale)) %"
+    }
+
+    /// A phase's share of the indexed points, percent (the area fraction of a map on a regular grid); nil without any.
+    static func phasePercent(_ count: Int, of indexed: Int?) -> Double? {
+        guard let indexed, indexed > 0 else { return nil }
+        return 100 * Double(count) / Double(indexed)
+    }
+
+    /// The points indexed as any phase, from the counts by phase id: the points not indexed are no phase's.
+    static func indexedPoints(_ counts: [Int: Int]) -> Int {
+        counts.reduce(0) { $0 + ($1.key == PhaseList.notIndexedID ? 0 : $1.value) }
     }
 
     /// The histogram's spoken label: "Histogram of KAM, 1 value in 40 bins".

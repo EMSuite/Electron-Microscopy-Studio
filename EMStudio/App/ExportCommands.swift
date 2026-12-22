@@ -2,30 +2,20 @@
 //  ExportCommands.swift
 //  Role: the File menu's export items, in their own `Commands`, so `ImageCommands` and `AppState` stay as they are; the scene adds
 //        `ExportCommands()` to its `.commands`. They act on the focused window's `AppState`; the items are one view, `RoomExportItems`,
-//        which the toolbar's Export menu lists too (#1048), so the two cannot drift. The menu lists only the room on
-//        screen's exports, as mac4DSTEM's File menu does (#631, Paul's pick): Export Image… (⇧⌘E) and Export Profile… in the Image
-//        room, Export Transform… (⌥⌘E), Export Radial Profile… and Export Spots… in the FFT room, Export Results… (⇧⌥⌘E) in the
-//        Results room, and Export Session Report… in the Results room and the rooms that feed it (`FixedExports.listed(in:)`);
-//        each still enabled only where it can act (`ExportSnapshot.availability`, `ExportSnapshot.fftAvailability`,
-//        `SEMSessionLedger.hasRows`). The EDS room's nine (`ExportSnapshot.edsAvailability`), the EELS room's eleven
-//        (`eelsAvailability`), the Patterns room's six (`patternsAvailability`), the Indexing room's five
-//        (`indexingAvailability`) and the Maps room's six (`mapsAvailability`) are listed while their room shows its document,
-//        each through the room's own export (`RoomExports`), the call its inspector button makes. Every room ends the group with
-//        Export Methods Record… and puts Copy Methods Paragraph (⌥⌘C, the design's F3) in the Edit menu after the pasteboard's items (#818,
-//        `MethodsRecordExport`), both enabled while the room holds a result. The Image, Diffraction and EELS rooms list Export
-//        HyperSpy File… before it (#819, `HyperSpyExportPanel`) and the EELS room's core loss on its own item; a cube's write is
-//        the room's running work, which ⌘. stops.
+//        which the toolbar's Export button opens too (#1048), so the two cannot drift. What a room lists, under Figure, Table and Data,
+//        why an item is off and what it runs are `RoomExportList`'s (#1349); this file draws it and holds the keys: Export Figure… ⇧⌘E,
+//        Export Transform… ⌥⌘E and Export Results… ⇧⌥⌘E. The menu lists only the room on screen's exports (#631, Paul's pick). Copy
+//        Figure and Copy Methods Paragraph go in the Edit menu after the pasteboard's items (#818, #823).
 //
-//        PLACEMENT: after the Save group, which this app's File menu fills with Close File and Close Window (`ImageCommands`
-//        replaces it) — the anchor already known to render here. `.importExport`, the HIG's home of Export, would put the items
-//        in a group of their own, but it is not checked on screen in this window, and an item that silently does not appear
-//        costs more than one without its own section; a Divider keeps them apart from Close. The drive confirms the menu,
-//        and moving them is this one placement. ⇧⌘E collides with nothing in macTEM (⌘E is the system's Use Selection
-//        for Find).
+//        PLACEMENT: after the Save group, which this app's File menu fills with Close File and Close Window (`ImageCommands` replaces it) — the anchor already
+//        known to render here. `.importExport`, the HIG's home of Export, would put the items in a group of their own, but it is not
+//        checked on screen in this window, and an item that silently does not appear costs more than one without its own section.
 //
 
+import ShellEDXModel
 import ShellSpectroscopy
 import SwiftUI
+import TEMSession
 
 struct ExportCommands: Commands {
     @FocusedValue(\.appState) private var appState
@@ -54,204 +44,79 @@ struct ExportCommands: Commands {
     }
 }
 
-/// The room on screen's exports (#631), as the File menu lists them after its Save group and as the toolbar's Export menu lists them
-/// (#1048): one view in both places, so the two lists, their order and their enabled state cannot drift. `dividesFromAbove` is the
-/// File menu's: there a divider keeps the first group apart from Close; at the top of the toolbar's menu it would be a stray line.
+/// The room on screen's exports (#631), as the File menu lists them after its Save group and as the toolbar's Export button lists them
+/// (#1048): one view in both places, so the two lists, their order and their enabled state cannot drift.
 struct RoomExportItems: View {
     let appState: AppState?
-    var dividesFromAbove = true
+    /// Whether an item that is off says why under its name: in the toolbar's list, which is read; the File menu stays one line an item.
+    var showsReasons = false
 
     var body: some View {
-        let availability = appState.map(ExportSnapshot.availability(of:))
-        let fft = appState.map(ExportSnapshot.fftAvailability(of:))
-        let session = appState.map(SEMSessionLedger.hasRows(_:))
-        let eds = appState.flatMap(ExportSnapshot.edsAvailability(of:))
-        let eels = appState.flatMap(ExportSnapshot.eelsAvailability(of:))
-        let patterns = appState.flatMap(ExportSnapshot.patternsAvailability(of:))
-        let indexing = appState.flatMap(ExportSnapshot.indexingAvailability(of:))
-        let maps = appState.flatMap(ExportSnapshot.mapsAvailability(of:))
-        let fixed = FixedExports.listed(in: appState?.navigation.workspaceArea)
-        let methods = appState.map(MethodsRecordExport.isAvailable(in:))
-        let hyperSpy = appState.map { HyperSpyExportPanel.isAvailable(in: $0) }
-        let diffractionFigure = appState.map { ExportSnapshot.diffractionFigureAvailable(in: $0) }
-        // Export Figure…: the Image room's picture, or the Diffraction room's figure of the pattern on screen (#822). One item on
-        // one key, as one room is on screen at a time.
-        let inDiffraction = appState?.navigation.workspaceArea == .diffraction
-        if fixed.contains(.image) || inDiffraction {
-            if dividesFromAbove { Divider() }
-            Button("Export Figure…") {
-                guard let appState else { return }
-                if inDiffraction { ExportPanels.exportDiffractionFigure(appState: appState) } else { ExportPanels.exportImage(appState: appState) }
+        if let appState {
+            let entries = RoomExportList.entries(in: appState)
+            ForEach(RoomExport.Group.allCases) { group in
+                let items = entries.filter { $0.export.group == group }
+                if !items.isEmpty {
+                    Section(group.title) {
+                        ForEach(items) { entry in item(entry, appState: appState) }
+                    }
+                }
             }
-            .keyboardShortcut("e", modifiers: [.command, .shift])
-            .disabled(inDiffraction ? diffractionFigure != true : availability?.image != true)
-        }
-        // The phase the Diffraction room shows, as CIF (#821); a phase row's context menu saves any phase of the library.
-        if inDiffraction {
-            Button("Save Phase as CIF…") {
-                if let appState, let phase = PhaseCIF.shownPhase(in: appState) { PhaseCIF.save(phase, appState: appState) }
+            if appState.navigation.workspaceArea == .eels, appState.eels.hasImage {
+                @Bindable var state = appState.eelsRoom
+                MapsFigureOptions(room: "eels", hasPixelSize: appState.eels.scanPixel != nil, scaleBar: $state.exportScaleBar,
+                                  regions: $state.exportRegions)
             }
-            .disabled(appState.flatMap(PhaseCIF.shownPhase(in:)) == nil)
-        }
-        // The Image room's profile.
-        if fixed.contains(.image) {
-            Button("Export Profile…") {
-                if let appState { ExportPanels.exportProfile(appState: appState) }
+            if appState.navigation.workspaceArea == .edx, appState.edx.hasImage {
+                @Bindable var state = appState.edxRoom
+                MapsFigureOptions(room: "edx", hasPixelSize: appState.edx.scanPixel != nil, scaleBar: $state.exportScaleBar,
+                                  regions: $state.exportRegions)
             }
-            .disabled(availability?.profile != true)
-        }
-        // The FFT room's three, enabled with the spectrum on screen current.
-        if fixed.contains(.fft) {
-            if dividesFromAbove { Divider() }
-            Button("Export Transform…") {
-                if let appState { ExportPanels.exportTransform(appState: appState) }
-            }
-            .keyboardShortcut("e", modifiers: [.command, .option])
-            .disabled(fft?.transform != true)
-            Button("Export Radial Profile…") {
-                if let appState { ExportPanels.exportRadialProfile(appState: appState) }
-            }
-            .disabled(fft?.profile != true)
-            Button("Export Spots…") {
-                if let appState { ExportPanels.exportSpots(appState: appState) }
-            }
-            .disabled(fft?.spots != true)
-        }
-        if dividesFromAbove && (fixed.contains(.results) || fixed.contains(.sessionReport)) { Divider() }
-        // The Results room's one: every finished measurement of the file as one CSV. ⇧⌥⌘E is free (⌘E is the
-        // system's Use Selection for Find; ⇧⌘E and ⌥⌘E are the Image and FFT rooms').
-        if fixed.contains(.results) {
-            Button("Export Results…") { if let appState { ExportPanels.exportResults(appState: appState) } }
-            .keyboardShortcut("e", modifiers: [.command, .option, .shift])
-            .disabled(availability?.results != true)
-        }
-        // The SEM session as one report (D-SEM-103): enabled wherever the SEM rooms hold a result; no key.
-        if fixed.contains(.sessionReport) {
-            Button("Export Session Report…") {
-                if let appState { ExportPanels.exportSessionReport(appState: appState) }
-            }
-            .disabled(session != true)
-        }
-        // The EDS room's nine, in the menu only while that room shows a spectrum image.
-        if let appState, let eds { edsItems(eds, appState: appState) }
-        // The EELS room's eleven, on the same terms.
-        if let appState, let eels { eelsItems(eels, appState: appState) }
-        // The Patterns room's six, while that room shows a dataset.
-        if let appState, let patterns { patternsItems(patterns, appState: appState) }
-        // The Indexing room's five, on the same terms.
-        if let appState, let indexing { indexingItems(indexing, appState: appState) }
-        // The Maps room's six, while that room shows a map.
-        if let appState, let maps { mapsItems(maps, appState: appState) }
-        // Every room's methods record of its result (#818), last: it describes what the exports above hold. Before it, in the
-        // Image and Diffraction rooms, the image or pattern as a HyperSpy file (#819).
-        Divider()
-        if let appState, [.image, .diffraction, .eels].contains(appState.navigation.workspaceArea) {
-            hyperSpyItems(appState, available: hyperSpy == true)
-        }
-        Button("Export Methods Record…") { if let appState { MethodsRecordExport.exportRecord(appState: appState) } }
-            .disabled(methods != true)
-            .accessibilityIdentifier("menu.exportMethodsRecord")
-    }
-
-    /// Export HyperSpy File… (#819) in the Image, Diffraction and EELS rooms, and the EELS room's core loss on an item of its own. A
-    /// cube's write is the EELS room's running work, which ⌘. stops.
-    @ViewBuilder
-    private func hyperSpyItems(_ appState: AppState, available: Bool) -> some View {
-        Button("Export HyperSpy File…") { HyperSpyExportPanel.export(appState: appState) }
-            .disabled(!available)
-            .accessibilityIdentifier("menu.exportHyperSpy")
-        if HyperSpyExportPanel.hasCoreLoss(appState) {
-            Button("Export Core Loss HyperSpy File…") { HyperSpyExportPanel.export(appState: appState, coreLoss: true) }
-                .disabled(!HyperSpyExportPanel.isAvailable(in: appState, coreLoss: true))
-                .accessibilityIdentifier("menu.exportHyperSpyCoreLoss")
         }
     }
 
-    /// The EDS room's exports, named and ordered as mac4DSTEM's Spectroscopy exports are: each enabled by the rule of its button in
-    /// the room's inspector (`ExportSnapshot.edsAvailability`) and written by the room's own export (`RoomExports.eds`). No keys.
-    @ViewBuilder
-    private func edsItems(_ eds: EDSExportAvailability, appState: AppState) -> some View {
-        Divider()
-        Button("Export Spectrum CSV…") { RoomExports.eds(.spectrum, appState: appState) }
-            .disabled(!eds.spectrum)
-        Button("Export Maps…") { RoomExports.eds(.mapsPNG, appState: appState) }
-            .disabled(!eds.maps)
-        Button("Export Results CSV…") { RoomExports.eds(.results, appState: appState) }
-            .disabled(!eds.results)
-        Button("Export Method JSON…") { RoomExports.eds(.method, appState: appState) }
-            .disabled(!eds.results)
-        Button("Export Regions CSV…") { RoomExports.eds(.pins, appState: appState) }
-            .disabled(!eds.regions)
-        // The figures for a paper (#902), named as the inspector's buttons.
-        Button("Export Spectrum PDF…") { RoomExports.eds(.spectrumPDF, appState: appState) }
-            .disabled(!eds.spectrum)
-        Button("Export Spectrum SVG…") { RoomExports.eds(.spectrumSVG, appState: appState) }
-            .disabled(!eds.spectrum)
-        Button("Export Maps PDF…") { RoomExports.eds(.mapsPDF, appState: appState) }
-            .disabled(!eds.maps)
-        Button("Export Maps SVG…") { RoomExports.eds(.mapsSVG, appState: appState) }
-            .disabled(!eds.maps)
-    }
-
-    /// The EELS room's exports, each named "Export" and its inspector button's title, in the EDS items' order with the two the EELS
-    /// room adds (`EELSExportAvailability.menuKinds`): enabled by the button's rule and written by the room's own export. No keys.
-    @ViewBuilder
-    private func eelsItems(_ eels: EELSExportAvailability, appState: AppState) -> some View {
-        // First in its room (`FixedExports` lists none there).
-        if dividesFromAbove { Divider() }
-        ForEach(EELSExportAvailability.menuKinds) { kind in
-            Button("Export \(kind.title)") { RoomExports.eels(kind, appState: appState) }
-                .disabled(!eels.isEnabled(kind))
+    private func item(_ entry: RoomExportList.Entry, appState: AppState) -> some View {
+        Button {
+            RoomExportList.run(entry.export, appState: appState)
+        } label: {
+            Text(entry.export.title)
+            if showsReasons, let blocker = entry.blocker { Text(blocker) }
         }
+        .exportKey(entry.export)
+        .disabled(entry.blocker != nil)
+        .accessibilityIdentifier("export.\(entry.id)")
     }
+}
 
-    /// The Patterns room's exports, each named "Export" and its inspector button's title, in the inspector's order: the map and the
-    /// overlay items enabled by `ExportSnapshot.patternsAvailability`, each written by the room's own export. No keys.
-    @ViewBuilder
-    private func patternsItems(_ patterns: PatternsExportAvailability, appState: AppState) -> some View {
-        Divider()
-        ForEach(PatternsExportKind.allCases) { kind in
-            Button("Export \(kind.title)") { RoomExports.patterns(kind, appState: appState) }
-                .disabled(!patterns.isEnabled(kind))
-        }
-    }
+/// What a spectrum room's maps figure draws besides the maps, at the end of the room's list.
+private struct MapsFigureOptions: View {
+    let room: String
+    let hasPixelSize: Bool
+    @Binding var scaleBar: Bool
+    @Binding var regions: Bool
 
-    /// The Indexing room's exports, each named "Export" and its inspector button's title, in the inspector's order: all enabled once
-    /// the run on screen has reached a point (`ExportSnapshot.indexingAvailability`), each written by the room's own export. No keys.
-    @ViewBuilder
-    private func indexingItems(_ indexing: IndexingExportAvailability, appState: AppState) -> some View {
-        Divider()
-        ForEach(IndexingExportKind.allCases) { kind in
-            Button("Export \(kind.title)") { RoomExports.indexing(kind, appState: appState) }
-                .disabled(!indexing.indexed)
-        }
-    }
-
-    /// The Maps room's exports, each named "Export" and its inspector button's title, in the inspector's order: enabled by the
-    /// button's rule (`ExportSnapshot.mapsAvailability`) and written by the room's own export. No keys.
-    @ViewBuilder
-    private func mapsItems(_ maps: MapsExportAvailability, appState: AppState) -> some View {
-        Divider()
-        ForEach(MapsExportKind.allCases) { kind in
-            Button("Export \(kind.title)") { RoomExports.maps(kind, appState: appState) }
-                .disabled(!maps.isEnabled(kind))
+    var body: some View {
+        Section("On the Maps Figure") {
+            // Off where the file has no pixel size: there is no length to draw.
+            Toggle("Scale Bar", isOn: Binding(get: { scaleBar && hasPixelSize }, set: { scaleBar = $0 }))
+                .disabled(!hasPixelSize)
+                .accessibilityIdentifier("\(room).export.scaleBar")
+            Toggle("Selected Region", isOn: $regions)
+                .accessibilityIdentifier("\(room).export.regions")
         }
     }
 }
 
-/// Which of the File menu's fixed export groups a room lists (#631): each room only its own, as mac4DSTEM's File menu does. No window
-/// in focus lists none. The rooms with their own items (EDS, EELS, Patterns, Indexing, Maps) list them through their availability.
-nonisolated enum FixedExports: Hashable, Sendable {
-    case image, fft, results, sessionReport
-
-    static func listed(in area: WorkspaceArea?) -> Set<FixedExports> {
-        guard let area else { return [] }
-        switch area {
-        case .image: return [.image]
-        case .fft: return [.fft]
-        case .results: return [.results, .sessionReport]
-        case .edx, .patterns, .indexing, .maps: return [.sessionReport]
-        case .diffraction, .eels: return []
+private extension View {
+    /// The keys of the three exports that have one: ⇧⌘E is the figure of the Image and the Diffraction room, one room being on screen at
+    /// a time. ⌘E is the system's Use Selection for Find.
+    @ViewBuilder
+    func exportKey(_ export: RoomExport) -> some View {
+        switch export {
+        case .imageFigure, .diffractionFigure: self.keyboardShortcut("e", modifiers: [.command, .shift])
+        case .transform: self.keyboardShortcut("e", modifiers: [.command, .option])
+        case .results: self.keyboardShortcut("e", modifiers: [.command, .option, .shift])
+        default: self
         }
     }
 }

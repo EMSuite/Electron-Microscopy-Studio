@@ -4,10 +4,10 @@
 //        the run on screen with its counts and means, the picked point's solution and detected bands, Refine and Compare.
 //        `get_indexing_picture` draws the map, the pattern and the best match as the panes show them; `set_indexing` and
 //        `set_indexing_phase` set the Display, Method, Hough, Dictionary and Refine sections and the Phases list through the session calls
-//        their controls make (`IndexingSession`); `open_in_maps` is the Export section's Open in Maps. Index itself is `run_room`, the
+//        their controls make (`IndexingSession`); `open_in_maps` is the inspector's Open in Maps. Index itself is `run_room`, the
 //        toolbar verb, and a position is picked with `select_scan_position`, which follows the room shown.
 //
-//        ONE SOURCE PER FACT: the map picture is the Export section's Map PNG (`IndexingRoomState.input`'s two cases: a scalar layer
+//        ONE SOURCE PER FACT: the map picture is the export's Map PNG (`IndexingRoomState.input`'s two cases: a scalar layer
 //        through `PatternsRoomState.mapPNG`, a pointwise one through `.mixPNG`); the pattern and best match go through
 //        `PatternsRoomState.patternPNG` from the panes' own canvases. The run's state is Info's sentence (`IndexingInfoFormat.state`).
 //
@@ -197,11 +197,6 @@ extension MacTEMAgentDoor {
 
     /// The run on screen: Info's state, the counts, the means over the indexed points, and the picked point's solution.
     private static func runAnswer(_ result: IndexingResult, session: IndexingSession, at position: EBSDPosition) -> [String: Any] {
-        var confidence = 0.0, fit = 0.0, fits = 0
-        for case let s? in result.solutions where result.phase(of: s) != nil {
-            confidence += s.confidence
-            if s.fit.isFinite { fit += s.fit; fits += 1 }
-        }
         let indexed = result.indexedCount
         var run: [String: Any] = [
             "method": result.method.rawValue,
@@ -218,11 +213,11 @@ extension MacTEMAgentDoor {
                 ["phase": result.phases[i].name, "points": result.countsByPhase.indices.contains(i) ? result.countsByPhase[i] : 0]
             },
             "score_name": result.scoreTitle,
-            "mean_score": AgentJSON.number(indexed > 0 ? confidence / Double(indexed) : nil),
+            "mean_score": AgentJSON.number(result.meanScore),
             "seconds": AgentJSON.number(session.lastRunSeconds),
             "readout": AgentJSON.orNull(result.readout(at: position, locale: indexingPoint)),
         ]
-        if result.method == .hough { run["mean_fit_degrees"] = AgentJSON.number(fits > 0 ? fit / Double(fits) : nil) }
+        if result.method == .hough { run["mean_fit_degrees"] = AgentJSON.number(result.meanFitDegrees) }
         if let s = result.solution(at: position) {
             let phase = result.phase(of: s)
             let euler = phase == nil ? nil : IndexingResult.eulerDegrees(s)

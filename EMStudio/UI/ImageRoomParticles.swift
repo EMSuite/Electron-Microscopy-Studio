@@ -5,9 +5,9 @@
 //        labelling, a watershed that parts touching particles (#1315) and the objects' moments, then counted (not on the edge, not
 //        below the minimum area). The image keeps its marks;
 //        the objects are outlined over it (`ParticleOverlay`), the mask can be tinted while the settings are edited, and an object
-//        table (the Objects tab under the image, #864, and its own window, `ParticleTableWindow`, so it stays beside the image)
+//        table (the Objects tab under the image, #864)
 //        selects a row to outline it heavier (⌘C copies the selected row, `ParticleTableFormat`); the counts are the tab's and the
-//        CSV the room's Export section's (ImageRoomTables.swift); the pointer
+//        CSV in the toolbar's Export; the pointer
 //        readout names the object under the pointer (`ImageReadout`). Presentation only: the numbers are ImagoKit's through
 //        `ParticleCompute`, held per file by `ParticleAnalysis` (TEMSession).
 //
@@ -25,7 +25,6 @@ struct ImageRoomParticlesSection: View {
     let item: OpenItem
     private var image: CalibratedImage { item.session.imageOrBlank }
     let rawRange: ClosedRange<Float>?
-    @Environment(\.openWindow) private var openWindow
 
     /// The image's generation is in the key, so the tint is made again for another frame or a recomputed image (#1203).
     private struct PreviewKey: Equatable { var settings: ParticleSettings; var on: Bool; var generation: Int }
@@ -34,14 +33,10 @@ struct ImageRoomParticlesSection: View {
         let analysis = item.particles
         let settings = analysis.settings
         InspectorSection("Particles") {
-            // First, under the header, so the table's own window is in view without scrolling past the settings. The table and the
-            // counts are also the Objects tab under the image (#864); the CSV is the Export section's. Show Objects is the toolbar's
-            // verb in this step (`RoomPrimaryAction`, #1345).
-            if analysis.report != nil {
-                InspectorActionRow {
-                    Button("Object Table…") { openWindow(id: ParticleTableWindow.id) }.accessibilityIdentifier("particles.table")
-                    if analysis.showsObjects { Button("Hide Objects") { analysis.hideObjects() } }
-                }
+            // The counts and the table are the Objects tab under the image (#864); the CSV is in the toolbar's Export. Show Objects is the
+            // toolbar's verb in this step (`RoomPrimaryAction`, #1345).
+            if analysis.report != nil, analysis.showsObjects {
+                InspectorActionRow { Button("Hide Objects") { analysis.hideObjects() } }
             }
             SegmentedPicker(label: "Objects", items: ParticleSettings.Polarity.allCases.map { ($0, .title($0.title)) },
                             selection: Binding(get: { settings.polarity }, set: { new in analysis.setSettings { $0.polarity = new } }))
@@ -181,13 +176,11 @@ nonisolated struct ParticleRow: Identifiable, Hashable, Sendable {
     }
 }
 
-/// The object table: in the Objects window, and under the image as the Objects tab of the bottom area (`ImageTablePane`, #864),
-/// where `embedded` drops the window's padding and minimum size and the counts line the tab states above it.
+/// The summary and the object table under the image: the Objects tab of the bottom area (`ImageTablePane`, #864), their one place (#1348).
 struct ParticleTableSheet: View {
     let analysis: ParticleAnalysis
     let report: ParticleReport
     let scale: ParticleScale
-    var embedded = false
     @State private var countedOnly = false
     @State private var sortOrder = [KeyPathComparator(\ParticleRow.id)]
     @State private var rowsMemo = ParticleRowsMemo()
@@ -198,9 +191,8 @@ struct ParticleTableSheet: View {
         // Read here, so Edit > Copy is offered and dimmed as the selection comes and goes.
         let selected = analysis.selectedLabel
         VStack(alignment: .leading, spacing: 10) {
-            // A window: its title bar names it and closes it (⌘W), so no headline and no Done. Under the image the counts lead the row.
             HStack(alignment: .top) {
-                if embedded { ImageObjectsSummary(report: report, scale: scale) }
+                ImageObjectsSummary(report: report, scale: scale)
                 Spacer()
                 Toggle("Counted only", isOn: $countedOnly)
             }
@@ -215,12 +207,7 @@ struct ParticleTableSheet: View {
             // ⌘C and Edit > Copy: the selected object's row under the column titles, tab-separated; dimmed with no row selected.
             .onCopyCommand(perform: rows.contains(where: { $0.id == selected }) ? { copied(rows, selected: selected) } : nil)
             .accessibilityIdentifier("particles.tableView")
-            if !embedded {
-                Text(ParticleFormat.counts(report.summary) + " · select a row to outline it on the image").font(.caption).foregroundStyle(.secondary)
-            }
         }
-        .padding(embedded ? 0 : 16)
-        .frame(minWidth: embedded ? nil : EDXLayout.tableSheetMinimum.width, minHeight: embedded ? nil : EDXLayout.tableSheetMinimum.height)
     }
 
     /// What ⌘C hands the system: the selected row as the table shows it (`ParticleTableFormat.copyText`), nothing when none is.
@@ -418,29 +405,5 @@ final class ParticleRowsMemo {
         key = (objects, scale, countedOnly, sortOrder)
         builds += 1
         return made
-    }
-}
-
-// MARK: - The table's window
-
-/// The object table of the selected file, in a window of its own (Window > Objects, or the section's Object Table… button): it stays
-/// open beside the image while rows are selected, and follows the file selected in the main window. With no file or no objects it says so.
-struct ParticleTableWindow: View {
-    static let id = "particles"
-    let appState: AppState
-
-    var body: some View {
-        Group {
-            if let item = appState.openItems.selected, let image = item.session.image, let report = item.particles.report {
-                ParticleTableSheet(analysis: item.particles, report: report, scale: ParticleCompute.scale(of: image))
-            } else {
-                ContentUnavailableView("No objects", systemImage: "circle.dashed",
-                                       description: Text("Choose the Particles step in Imaging, then Show Objects."))
-                    .frame(minWidth: EDXLayout.tableSheetMinimum.width, minHeight: EDXLayout.tableSheetMinimum.height)
-            }
-        }
-        .environment(appState)
-        // While it is key, File > Close (⌘W) and Close Window (⇧⌘W) close it (`CloseCommand`).
-        .focusedSceneValue(\.isObjectsWindow, true)
     }
 }

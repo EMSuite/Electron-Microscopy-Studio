@@ -86,8 +86,13 @@ nonisolated final class ParticleTests: XCTestCase {
         XCTAssertEqual(counted.count, 3)
         XCTAssertEqual(try XCTUnwrap(report.summary.medianLengthPx), counted.map(\.lengthPx).sorted()[1], accuracy: 1e-12, "the middle of three")
         XCTAssertEqual(try XCTUnwrap(report.summary.meanWidthPx), counted.map(\.widthPx).reduce(0, +) / 3, accuracy: 1e-12)
+        XCTAssertEqual(try XCTUnwrap(report.summary.meanLengthPx), counted.map(\.lengthPx).reduce(0, +) / 3, accuracy: 1e-12)
         let text = ParticleFormat.sizes(report.summary, scale: ParticleScale(perPixel: 0.5, unit: "nm"))
-        XCTAssertTrue(text.hasPrefix("median length ") && text.contains(" nm · mean width "), text)
+        XCTAssertTrue(text.hasPrefix("median length ") && text.contains(" nm · mean length ") && text.contains(" nm · mean width "), text)
+        var cut = ParticleSummary()
+        cut.total = 15; cut.edge = 15
+        XCTAssertEqual(ParticleFormat.sizes(cut, scale: ParticleScale(perPixel: 1, unit: "px")),
+                       "No object is counted: the edge cuts all 15, so no size is given.")
         XCTAssertEqual(ParticleFormat.counts(report.summary), "5 objects · 3 counted · 1 edge · 1 small")
         XCTAssertEqual(ParticleFormat.sizes(ParticleSummary(), scale: ParticleScale(perPixel: 1, unit: "px")), "No objects above the threshold.")
     }
@@ -329,17 +334,5 @@ nonisolated final class ParticleTests: XCTestCase {
         await analysis.analyse(image: image).value
         XCTAssertEqual(analysis.failure, "The image holds no finite value to threshold.")
         XCTAssertNil(analysis.report); XCTAssertFalse(analysis.isComputing)
-    }
-
-    // MARK: Export into --export-dir
-
-    /// With `--export-dir` Export CSV writes "<image> particles.csv" into that folder without a save panel (a UI journey cannot drive the
-    /// panel; seen 2026-11-05 on the real Ceta TIFFs: the journey waited on a panel). Red under: no writer, the panel was the only way.
-    func testExportCSVWritesIntoTheExportDirectory() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("particles-export-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let url = try ParticleExport.write("label,counted\n1,1\n", imageFileName: "Camera Ceta 1305.tif", into: dir)
-        XCTAssertEqual(url.lastPathComponent, "Camera Ceta 1305 particles.csv")
-        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "label,counted\n1,1\n")
     }
 }

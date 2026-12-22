@@ -850,7 +850,8 @@ EDS follows with the shared room in EMSuiteUI.
 
 The Diffraction room's Ring, Spot and Tilt (22 Dec) stand the same way beside the pattern in every part, with ⌃⌘1 to ⌃⌘3; Tilt is off,
 with its reason, while no simulated spots are drawn. The header keeps the scale's short summary, so the tool line has room. The EELS
-room's Select, Rectangle, Ellipse, Polygon and Line stand beside its maps, with ⌃⌘0 to ⌃⌘4 as in EDS.
+room's Select, Rectangle, Ellipse, Polygon and Line stand beside its maps, with ⌃⌘0 to ⌃⌘4 as in EDS. In both, Zoom In, Fit and Zoom Out
+stand under the tools and move all maps at once; they cover no map (EMSuiteUI 0.28.0).
 
 **Why.** Paul, 13 Dec 2026: visible picture tools on the picture's edge. People did not find the tools among the settings, and zoom had
 no visible control at all. Departure from control-placement §1 (a picker belongs in the inspector): a tool acts on the picture.
@@ -884,3 +885,34 @@ opens on its first step, not on the last file's.
 not have. Departure from control-placement §1 (the centre holds data only): the line is one row and says what the data needs.
 
 **What would reverse it.** A drive on real data where the line only repeats what the person already knows.
+
+## 2026-12-22 — Everything a room exports is one list (#1349)
+
+**What.** The toolbar's Export button opens a list of every file the room can write, by name, under Figure, Table and Data. The File menu
+repeats the same list (`RoomExportList`). All of a room's files are always listed; one that cannot be written yet is dimmed and says why.
+No inspector of this app has an Export section. The two switches of the EDS and EELS maps figures (scale bar, selected region) are at the
+end of the list, and Open in Maps has its own section in the Indexing inspector. The keys are unchanged (⇧⌘E, ⌥⌘E, ⇧⌥⌘E). The EDS room
+is EMSuiteUI's and leaves its section out for this app; its region tools stand beside the maps, as #1346 has them.
+
+**Why.** In the review of 13 Dec 2026 people found some exports in the toolbar, others in the File menu, and the particles' CSV only at
+the bottom of the inspector. The button's click wrote the EDS room's spectrum when the maps were wanted. This ends the click of #1048
+and the lists that changed with the state (#631 stays: the File menu lists the room on screen only).
+
+**What would reverse it.** People who export the same figure many times and miss the one click: ⇧⌘E is that click.
+
+## 2026-12-22 — The fast first steps run when a file opens (#1350)
+
+**What.** The FFT step finds its spots on the first transform of a file, and the Diffraction room moves a measured pattern's centre from
+the image's middle to the direct beam, each once, with the settings its control uses. EDS Auto ID and the EELS t/λ map already ran on
+open. The section says the answer was found when the file opened, and Remove All or Reset takes it back. Nothing chosen meanwhile is
+replaced: a region, a preprocess or a clicked spot, a typed centre, a ring. DiffractoKit's `PatternCentre.find` refuses a beam behind a
+stop, and the centre then stays at the image's middle. A pattern longer than 1024 px is searched on block means, which keep the centroid to a
+fraction of a block. A computed pattern's centre is known and is not looked for.
+
+**Not automatic.** Spots of a diffraction pattern: on a powder pattern the finder would list hundreds, and a click beside found spots
+would change what Index reads. Index finds them itself when none is marked. Indexing, quantification, segmentation and simulations
+never run unasked.
+
+**Why.** Paul, 13 Dec 2026: only cheap steps run automatically.
+
+**What would reverse it.** Files on which the found spots or centre are more often removed than kept.
