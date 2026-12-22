@@ -554,6 +554,7 @@ nonisolated enum AgentDoorCoverage {
         "simulation.beside.refusal": .tool("read_simulation"),
         "simulation.beside.rotation": .tool("set_simulation"),
         "simulation.beside.scale": .tool("read_simulation"),
+        "simulation.choosePhase.\\(phase.id)": .tool("add_phase"),
         "simulation.hrtem.aperture": .tool("set_simulation"),
         "simulation.hrtem.apertureSemiangle": .tool("set_simulation"),
         "simulation.hrtem.columns": .tool("set_simulation"),
