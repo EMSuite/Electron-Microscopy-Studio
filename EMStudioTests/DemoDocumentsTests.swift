@@ -109,6 +109,28 @@ nonisolated final class DemoDocumentsTests: XCTestCase {
         XCTAssertGreaterThan(window(al, corner), 2 * window(al, middle), "Al is the matrix's")
     }
 
+    /// The demo SEM image's planted particles are all counted at the Particles defaults, and with Otsu's level, with their planted sizes
+    /// (#1352). Red before: 15 objects of a grating, every one cut by the edge, none counted and no size shown.
+    func testTheDemoSEMImageHasItsPlantedParticles() throws {
+        let width = DemoDocuments.semWidth, height = DemoDocuments.semScanRows
+        var pixels: [Float] = []
+        pixels.reserveCapacity(width * height)
+        for y in 0..<height { for x in 0..<width { pixels.append(Float(DemoDocuments.semPixel(x: x, y: y))) } }
+        let planted = DemoDocuments.semParticles.map(\.radius).sorted()
+        XCTAssertEqual(planted.count, 24)
+        for method in ParticleSettings.Method.allCases {
+            var settings = ParticleSettings()
+            settings.method = method
+            let report = try ParticleCompute.analyse(pixels: pixels, width: width, height: height, settings: settings)
+            XCTAssertEqual(report.summary.counted, planted.count, method.title)
+            XCTAssertEqual(report.summary.edge, 0, method.title)
+            for (area, r) in zip(report.objects.map(\.moments.area).sorted(), planted) {
+                let disc = Double.pi * Double(r * r)
+                XCTAssertEqual(Double(area), disc, accuracy: 0.06 * disc, "\(method.title): a particle of radius \(r) px")
+            }
+        }
+    }
+
     /// The five planted discs are found and counted by the Particles defaults (a threshold at half the range, no smoothing, minimum 4 px): five
     /// objects, none on the edge, whose areas match the planted diameters within the rasterisation. Red under: a disc moved to the edge; a
     /// lattice peak counted as an object.
