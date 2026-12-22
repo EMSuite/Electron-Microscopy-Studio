@@ -15,6 +15,8 @@
 //  tools and their tests read them), and the Spots table lists none while the empty state is up.
 //
 
+import DiffractoCore
+import ShellLayout
 import ShellPhaseLibrary
 import ShellPhaseViews
 import SwiftUI

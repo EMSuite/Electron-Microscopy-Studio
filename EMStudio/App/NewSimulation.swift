@@ -10,6 +10,7 @@
 //
 
 import Foundation
+import ShellPhaseLibrary
 import TEMCore
 import TEMSession
 
