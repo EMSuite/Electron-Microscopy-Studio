@@ -127,6 +127,8 @@ nonisolated final class SEMNumberFormatTests: XCTestCase {
         let ni = CrystalPhase(name: "Ni", spaceGroup: 225, pointGroup: "m-3m")
         XCTAssertEqual(MapsRoomFormat.phasePoints(ni, count: 1), "m-3m · 1 point")
         XCTAssertEqual(MapsRoomFormat.phasePoints(ni, count: 3812), "m-3m · 3812 points", "never grouped")
+        XCTAssertEqual(MapsRoomFormat.phasePoints(ni, count: 3812, of: 4125, locale: Locale(identifier: "en_US")), "m-3m · 3812 points · 92.4 %")
+        XCTAssertEqual(MapsRoomFormat.indexedPoints([PhaseList.notIndexedID: 5, 1: 3, 2: 4]), 7, "a point not indexed is no phase's")
         XCTAssertEqual(MapsRoomFormat.phasePoints(CrystalPhase(name: "x"), count: 2), "no point group · 2 points")
         XCTAssertEqual(MapsRoomFormat.phasePoints(CrystalPhase(name: "x"), count: 2, missing: UnitDisplay.noValue), "— · 2 points")
         XCTAssertEqual(MapsRoomFormat.histogramSpoken(.kam, histogram: AngleHistogram(values: [0.5], edges: [0, 1])),

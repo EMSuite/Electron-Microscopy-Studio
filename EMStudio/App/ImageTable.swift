@@ -21,7 +21,7 @@ nonisolated enum ImageTable: String, CaseIterable, Sendable {
         }
     }
 
-    /// The tab's symbol: the Profile tool's and the Objects window's.
+    /// The tab's symbol: the Profile tool's, and a dashed ring as the objects' outlines.
     var systemImage: String {
         switch self {
         case .profile: "chart.xyaxis.line"

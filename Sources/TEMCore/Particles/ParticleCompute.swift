@@ -78,6 +78,7 @@ package nonisolated struct ParticleSummary: Equatable, Sendable {
     package var edgeLeftOut = 0
     /// Over the counted objects, in pixels; nil with none.
     package var medianLengthPx: Double?
+    package var meanLengthPx: Double?
     package var meanWidthPx: Double?
     /// Counted objects per unit area of the scale's unit, edge-corrected (Miles–Lantuéjoul); nil when the image is not calibrated.
     package var arealDensity: Double?
@@ -302,6 +303,8 @@ package nonisolated enum ParticleCompute {
         s.edgeLeftOut = edgeLeftOut
         s.total = s.counted + s.edge + s.small
         s.medianLengthPx = density.medianLength
+        let lengths = objects.filter(\.isCounted).map(\.moments.lengthPx)
+        s.meanLengthPx = lengths.isEmpty ? nil : lengths.reduce(0, +) / Double(lengths.count)
         s.meanWidthPx = density.meanWidth
         s.arealDensity = density.arealDensity
         // The labels on the image's own grid (zero outside the region), so the pointer readout and the overlay need no offset.
@@ -357,10 +360,19 @@ package nonisolated enum ParticleFormat {
             + "databar left out: \(r.databarRows > 0 ? "\(r.databarRows) px" : "none")"
     }
 
-    /// "median length 18.2 nm · mean width 5.9 nm", or why there is none.
+    /// "median length 18.2 nm · mean length 19.6 nm · mean width 5.9 nm", or why there is none.
     package static func sizes(_ s: ParticleSummary, scale: ParticleScale, locale: Locale = .autoupdatingCurrent) -> String {
-        guard let l = s.medianLengthPx, let w = s.meanWidthPx else { return s.total == 0 ? "No objects above the threshold." : "No object is counted." }
-        return "median length \(number(l * scale.perPixel, locale: locale)) \(scale.unit) · mean width \(number(w * scale.perPixel, locale: locale)) \(scale.unit)"
+        guard let median = s.medianLengthPx, let width = s.meanWidthPx else { return noSizes(s) }
+        func length(_ px: Double) -> String { "\(number(px * scale.perPixel, locale: locale)) \(scale.unit)" }
+        return ["median length \(length(median))", s.meanLengthPx.map { "mean length \(length($0))" }, "mean width \(length(width))"]
+            .compactMap(\.self).joined(separator: " · ")
+    }
+
+    /// Why no size is given: nothing found, or every object cut by the edge, whose size is not the object's.
+    private static func noSizes(_ s: ParticleSummary) -> String {
+        if s.total == 0 { return "No objects above the threshold." }
+        return s.edge > 0 ? "No object is counted: the edge cuts \(s.edge == 1 ? "the one found" : "all \(s.edge)"), so no size is given."
+            : "No object is counted."
     }
 
     /// The note for an image that is a render (a TIFF of the screen, #110): its burnt-in labels and scale bar are pixels and are found as

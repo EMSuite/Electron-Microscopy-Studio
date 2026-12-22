@@ -63,7 +63,7 @@ private struct ImageObjectsPane: View {
 
     var body: some View {
         if let image = item.session.image, let report = item.particles.report {
-            ParticleTableSheet(analysis: item.particles, report: report, scale: ParticleCompute.scale(of: image), embedded: true)
+            ParticleTableSheet(analysis: item.particles, report: report, scale: ParticleCompute.scale(of: image))
                 .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
         } else {
             ImageTableEmpty(text: ImageTableWords.noObjects)
