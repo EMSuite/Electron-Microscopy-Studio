@@ -4,12 +4,13 @@
 # WHAT RUNS: `tools/run-tests.sh ui` — the XCUITest journeys (EMStudioUITests, scheme EMStudioUI): the real app, built for
 # this run, walked as a user would, one screenshot per step. The screenshots and the result bundle are uploaded as
 # artifacts of the run; this is the on-screen record a review reads, and the source of a room PR's release-assets shots.
+# `pictures` puts smaller copies on the pr-pictures branch under ui-journeys/<branch>/, for a reviewer who cannot download artifacts.
 #
 # WHEN: by hand only (docs/decisions.md, 2026-11-10). A run takes an optional list of journeys.
 #
 # WHERE (docs/decisions.md, 2026-11-13, macEM#592): GitHub's `macos-26`, as every other workflow in the org, since the
-# org's own Mac runner was removed on 2026-11-13. The org variable MACEM_MAC_RUNNER, when set, names a self-hosted Mac
-# instead. On a GitHub runner the job turns on macOS automation mode first (XCUITest needs it, and the image allows it
+# org's own Mac runner was removed on 2026-11-13. A dispatch with `where: mac` takes the self-hosted Mac the org variable
+# MACEM_MAC_RUNNER names instead. On a GitHub runner the job turns on macOS automation mode first (XCUITest needs it, and the image allows it
 # without a password) and builds with ci.yml's Xcode 26.6; on a self-hosted Mac it uses that Mac's selected Xcode, whose
 # UI runner app at ~/Library/Caches/macEM-ui-tests/macTEM holds its Screen Recording and Accessibility grants by path.
 name: UI journeys
@@ -22,6 +23,11 @@ on:
         description: "Journey classes to run, space-separated (empty: all but PerformanceJourney)"
         required: false
         default: ""
+      where:
+        description: "github: GitHub's macos-26. mac: the org's own Mac (MACEM_MAC_RUNNER), when its owner has it free"
+        type: choice
+        options: [github, mac]
+        default: github
 
 permissions:
   contents: read
@@ -34,8 +40,8 @@ concurrency:
 jobs:
   journeys:
     name: UI journeys (screenshots)
-    # The org variable MACEM_MAC_RUNNER names a self-hosted Mac's labels; without it, GitHub's macos-26.
-    runs-on: ${{ vars.MACEM_MAC_RUNNER && fromJSON(vars.MACEM_MAC_RUNNER) || 'macos-26' }}
+    # GitHub's macos-26 unless the dispatch asks for the Mac: the journeys take over its screen, so they never go there on their own.
+    runs-on: ${{ inputs.where == 'mac' && vars.MACEM_MAC_RUNNER && fromJSON(vars.MACEM_MAC_RUNNER) || 'macos-26' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
@@ -106,3 +112,24 @@ jobs:
             ${{ runner.temp }}/gate/ui.log
           if-no-files-found: warn
           retention-days: 14
+
+  pictures:
+    name: Put the screenshots on pr-pictures
+    needs: journeys
+    if: always() && needs.journeys.result != 'skipped' && needs.journeys.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write   # the pr-pictures branch, never merged
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: tools/lib/ui-pictures-publish.sh
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: ui-screenshots-${{ github.run_number }}
+          path: ${{ runner.temp }}/ui
+      - run: tools/lib/ui-pictures-publish.sh "$RUNNER_TEMP/ui"
+        env:
+          GH_TOKEN: ${{ github.token }}

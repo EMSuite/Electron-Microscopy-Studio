@@ -178,6 +178,17 @@ mac4DSTEM does it". The flat list was drift, not a decision: the first rooms had
 
 **Reverse it.** Paul names other workspaces or another grouping after his drive; the names live in `WorkspaceGroup.title`.
 
+## 2026-12-22 — CI: the UI journeys stay on GitHub's Mac unless asked, and their pictures go to pr-pictures
+
+**What.** A dispatch of `ui.yml` runs on GitHub's `macos-26` even when `MACEM_MAC_RUNNER` names a Mac; `where: mac` asks for
+that Mac. A second job puts smaller copies of the step screenshots on the `pr-pictures` branch under
+`ui-journeys/<branch>/`, replacing that branch's last run.
+
+**Why.** The journeys take over the screen of the Mac they run on. The screenshots were artifacts only, which a cloud session
+cannot download, so new screens were merged without anyone having seen them.
+
+**Reversal.** Drop the `where` input and the `pictures` job.
+
 ## 2026-11-13 — CI: the UI journeys run on GitHub's macos-26 (macEM#592)
 
 **What.** `ui.yml` falls back to GitHub's `macos-26` when the org variable `MACEM_MAC_RUNNER` is empty, as every other
