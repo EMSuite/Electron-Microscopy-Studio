@@ -1,7 +1,7 @@
 //
 //  DiffractionTiltListExport.swift
-//  Role: the Holder section's Tilt List CSV (#815): the plan's CSV with its methods record inside (#817's rule), written into the
-//        launch's `--export-dir` when there is one (a UI journey cannot drive the panel), else handed to the section's exporter.
+//  Role: the holder's Tilt List CSV (#815): the plan's CSV with its methods record inside (#817's rule), written into the
+//        launch's `--export-dir` when there is one (a UI journey cannot drive the panel), else through the save panel (`ExportPanels.exportText`).
 //
 
 import Foundation
@@ -11,10 +11,6 @@ import TEMSession
 
 nonisolated enum DiffractionTiltListExport {
     static func baseName(of imageFileName: String) -> String { (imageFileName as NSString).deletingPathExtension + " tilt list" }
-
-    static func write(_ text: String, imageFileName: String, into directory: URL) throws -> URL {
-        try ExportDirectoryFile.write(text, named: baseName(of: imageFileName) + ".csv", into: directory)
-    }
 }
 
 extension ExportSnapshot {

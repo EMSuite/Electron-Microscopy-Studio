@@ -77,8 +77,7 @@ nonisolated final class PhaseCIFTests: XCTestCase {
         let row = try source("EMStudio/UI/DiffractionRoomInspector.swift")
         XCTAssertTrue(row.contains("Button(\"Save as CIF…\") { PhaseCIF.save(phase, appState: appState) }"))
         XCTAssertTrue(row.contains("accessibilityIdentifier(\"diffraction.phases.saveCIF.\\(phase.id)\")"))
-        let menu = try source("EMStudio/App/ExportCommands.swift")
-        XCTAssertTrue(menu.contains("Button(\"Save Phase as CIF…\")"))
-        XCTAssertTrue(menu.contains("PhaseCIF.save(phase, appState: appState)"))
+        XCTAssertEqual(RoomExport.phaseCIF.title, "Save Phase as CIF…")
+        XCTAssertTrue(try source("EMStudio/App/RoomExportList.swift").contains("PhaseCIF.save(phase, appState: appState)"))
     }
 }

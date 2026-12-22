@@ -852,3 +852,17 @@ Diffraction, EELS and EDS follow.
 no visible control at all. Departure from control-placement §1 (a picker belongs in the inspector): a tool acts on the picture.
 
 **What would reverse it.** A drive on a real image where the strip takes width the picture needs.
+
+## 2026-12-22 — Everything a room exports is one list (#1349)
+
+**What.** The toolbar's Export button opens a list of every file the room can write, by name, under Figure, Table and Data. The File menu
+repeats the same list (`RoomExportList`). All of a room's files are always listed; one that cannot be written yet is dimmed and says why.
+No inspector of this app has an Export section. The EELS maps figure's two switches (scale bar, selected region) are at the end of the
+list, and Open in Maps has its own section in the Indexing inspector. The keys are unchanged (⇧⌘E, ⌥⌘E, ⇧⌥⌘E). The EDS inspector is
+EMSuiteUI's and keeps its section until EMSuiteUI can leave it out.
+
+**Why.** In the review of 13 Dec 2026 people found some exports in the toolbar, others in the File menu, and the particles' CSV only at
+the bottom of the inspector. The button's click wrote the EDS room's spectrum when the maps were wanted. This ends the click of #1048
+and the lists that changed with the state (#631 stays: the File menu lists the room on screen only).
+
+**What would reverse it.** People who export the same figure many times and miss the one click: ⇧⌘E is that click.

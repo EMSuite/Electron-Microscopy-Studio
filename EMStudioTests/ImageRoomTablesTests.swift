@@ -1,9 +1,8 @@
 //
 //  ImageRoomTablesTests.swift
-//  The Image room has one Export section and its results sit under the image (#864): the selected line's profile chart and the found
-//  objects (counts and table) are tabs of the shell's bottom area beside Output, as the Diffraction and Maps rooms' tables are, and
-//  Figure…, Profile CSV… and Particles CSV… are one closed Export section, last (control placement §2, §4). Red before: Export
-//  Profile… under the chart in Measure, Export CSV… and the counts in Particles, no Image tab in the bottom area, no Export section.
+//  The Image room's results sit under the image (#864): the selected line's profile chart and the found objects (counts and table) are
+//  tabs of the shell's bottom area beside Output, as the Diffraction and Maps rooms' tables are. What the room exports is in its
+//  list (RoomExportListTests, #1349).
 //
 
 import ShellLayout
@@ -66,20 +65,5 @@ nonisolated final class ImageRoomTablesTests: XCTestCase {
         let section = try XCTUnwrap(particles.components(separatedBy: "// MARK: - The table").first)
         XCTAssertFalse(section.contains("ParticleFormat.counts("), "no counts in the Particles section")
         XCTAssertTrue(particles.contains("if embedded { ImageObjectsSummary(report: report, scale: scale) }"))
-    }
-
-    /// One Export section, last and closed, with the three plain buttons and their identifiers; none left in Measure or Particles.
-    /// Mutation: an export button back in a job section, the section open, or not last.
-    func testTheRoomHasOneExportSectionLast() throws {
-        let tables = try ui("ImageRoomTables.swift")
-        XCTAssertTrue(tables.contains("InspectorSection(\"Export\", startsExpanded: false) {"))
-        for (title, id) in [("Figure…", "image.export.figure"), ("Profile CSV…", "export.profileButton"), ("Particles CSV…", "particles.export")] {
-            XCTAssertTrue(tables.contains("Button(\"\(title)\")"), title)
-            XCTAssertTrue(tables.contains(".accessibilityIdentifier(\"\(id)\")"), id)
-        }
-        XCTAssertFalse(try ui("ImageRoomMeasure.swift").contains("Button(\"Export"), "no export in Measure")
-        XCTAssertFalse(try ui("ImageRoomParticles.swift").contains("Button(\"Export"), "no export in Particles")
-        XCTAssertTrue(try ui("ImageRoomInspector.swift").contains("case .export: // What the room takes home, last and closed (control placement §4, #864). if let item { ImageRoomExportSection(item: item) }"))
-        for kind in [ImageSections.Kind.measured, .hrtem, .stem] { XCTAssertEqual(ImageSections.order(kind).last, .export) }
     }
 }

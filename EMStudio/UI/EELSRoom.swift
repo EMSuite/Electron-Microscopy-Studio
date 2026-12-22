@@ -8,7 +8,7 @@
 //        opened through the app's Open (the room's own button too: `EELSDoor`) and held by `EELSSession` (TEMSession). Presentation only: every number is SpectroKit's through the session, its method and reference named (`EELSLiterature`);
 //        the pure parts (which tile goes where, the axis, the thickness line) are `TEMCore/EELS/EELSRoomChassis.swift`.
 //        The maps block, the spectrum and the results panel are drawn here. Their pure parts (a tile's colours, where the spectrum's names sit, what
-//        a drag on it does, the results table's columns and the words for its symbol headers) are `EELSRoomLayout.swift`; what the Export section
+//        a drag on it does, the results table's columns and the words for its symbol headers) are `EELSRoomLayout.swift`; what the room's exports
 //        writes and the colour mix, which the room's state exports with, are `App/EELSRoomWords.swift`.
 //
 

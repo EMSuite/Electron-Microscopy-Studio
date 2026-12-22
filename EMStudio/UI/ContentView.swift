@@ -128,21 +128,17 @@ private struct SelectionRestorer: View {
 
 /// The toolbar's Export (#1048), in the slot `ShellToolbar(documentMenu:)` gives the app (mac4DSTEM's Dataset menu in the same place).
 /// DEPARTURE from control-placement §1 (#1048, Paul's pick of 25 Nov 2026): a second button beside the verb, because exporting the
-/// figure follows every result (HIG Toolbars: the commands people use most, each also in the menu bar). A click runs the room's main
-/// export (`ToolbarExport.primary`, ⇧⌘E's where the room has it); the chevron lists the room's exports, the File menu's own view
-/// (`RoomExportItems`). It ends #629's departure, the Image menu that repeated File > Open and Close: ⌘O and ⌘W work in full screen.
+/// figure follows every result (HIG Toolbars: the commands people use most, each also in the menu bar). A click opens the room's one
+/// list of files (#1349), the File menu's own view (`RoomExportItems`), each item that is off with its reason under its name.
 struct ToolbarExportMenu: View {
     @Environment(AppState.self) private var appState
 
     var body: some View {
-        let primary = ToolbarExport.primary(in: appState.navigation.workspaceArea)
         let blocker = ToolbarExport.blocker(appState)
         Menu {
-            RoomExportItems(appState: appState, dividesFromAbove: false)
+            RoomExportItems(appState: appState, showsReasons: true)
         } label: {
             Label(ToolbarExport.title, systemImage: ToolbarExport.systemImage)
-        } primaryAction: {
-            ToolbarExport.run(primary, appState: appState)
         }
         .disabled(blocker != nil)
         .help(blocker ?? ToolbarExport.help)

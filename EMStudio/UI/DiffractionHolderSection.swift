@@ -2,7 +2,7 @@
 //  DiffractionHolderSection.swift
 //  Role: the Diffraction room's Holder section (plan row R16, #815; mockup brief 6 of the 2.4 design), after Index: α and β now
 //        (from the file's stage tilts when it has both, else typed), the limits, the tilt axis (typed, or calibrated from another
-//        open indexed pattern of the same crystal), the β sense (found by the calibration or set by hand, #932), a zone axis near the beam and the sentence for it. The Tilt List CSV is the Export section's (#922).
+//        open indexed pattern of the same crystal), the β sense (found by the calibration or set by hand, #932), a zone axis near the beam and the sentence for it. The Tilt List CSV is in the toolbar's Export (#1349).
 //        Presentation only: the numbers are `TiltPlanning`'s over DiffractoKit's holder and zone-axis map. Uncalibrated it says so
 //        and shows no α or β for a zone axis. The zone-axis map (#814), the calibration's sentence and the tilts to the picked zone
 //        axis are the Zone-axis Map pane beside the pattern (#921, `DiffractionZoneAxisPane`); its click picks the same `selected`.

@@ -1,5 +1,4 @@
-// Control placement standard in the Results, Image, Diffraction and FFT rooms (2026-10-22): an Export section of plain buttons
-// with the reason as help, segmented controls that are MacEMUI's full-width `SegmentedPicker` with no leading label, the
+// Control placement standard in the Results, Image, Diffraction and FFT rooms (2026-10-22): segmented controls that are MacEMUI's full-width `SegmentedPicker` with no leading label, the
 // wheel zooming the pictures. Pinned at the source, in the rooms' existing style (`FFTRoomWiringTests.squeezedUI`); ⌘. on the
 // Diffraction room's ring fit is held by a behaviour test that runs a fit and stops it, not by a pin.
 import XCTest
@@ -11,19 +10,6 @@ import ShellMetal
 nonisolated final class ControlPlacementRoomsTests: XCTestCase {
 
     private func ui(_ name: String) throws -> String { try FFTRoomWiringTests.squeezedUI(name) }
-
-    /// The Results room's export is one plain full-width button in an Export section, disabled with its reason as help, no pull-down.
-    /// Red under: the adaptive menu back, the reason in a menu title, the identifier lost.
-    func testResultsExportIsOnePlainButton() throws {
-        let source = try ui("ResultsRoomInspector.swift")
-        XCTAssertTrue(source.contains("InspectorSection(\"Export\") { InspectorActionRow { Button(ResultsExportButton.title) { ExportPanels.exportResults(appState: appState) } .disabled(!availability.results)"))
-        XCTAssertTrue(source.contains(".help(ResultsExportButton.help(enabled: availability.results, hasRows: !rows.isEmpty)) .accessibilityIdentifier(\"results.export\")"))
-        XCTAssertFalse(source.contains("InspectorAdaptiveMenu("), "no pull-down")
-        XCTAssertEqual(ResultsExportButton.title, "All results as CSV…")
-        XCTAssertEqual(ResultsExportButton.help(enabled: false, hasRows: false), "nothing measured yet")
-        XCTAssertEqual(ResultsExportButton.help(enabled: false, hasRows: true), "a read is running")
-        XCTAssertFalse(ResultsExportButton.help(enabled: true, hasRows: true).isEmpty)
-    }
 
     /// The Image room's tools stand beside its picture and nowhere else, the tool in hand is named above it, and every zoomable picture
     /// has zoom buttons (#1346). Red under: the picker back in the inspector, the strip answering the Image menu's keys, a picture
@@ -60,19 +46,17 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
         XCTAssertEqual(DiffractionSections.tools(.measured), [.ring, .spot, .tilt])
         XCTAssertTrue(source.contains(".accessibilityIdentifier(\"diffraction.tool\")"))
         XCTAssertFalse(source.contains("InspectorRow(\"Tool\")"))
-        let display = try XCTUnwrap(source.components(separatedBy: "private struct DiffractionDisplaySection").last?
-            .components(separatedBy: "private struct DiffractionExportSection").first)
+        let display = try XCTUnwrap(source.components(separatedBy: "private struct DiffractionDisplaySection").last)
         XCTAssertFalse(display.contains("Tool"), "Display no longer holds the tool")
     }
 
-    /// The Diffraction room's sections read Calibration · Display · Tools · Phases · Index · Holder · Simulation · Crystal View · Precipitate · Powder · Rings · Export (Centre above Calibration, which it
+    /// The Diffraction room's sections read Calibration · Display · Tools · Phases · Index · Holder · Simulation · Crystal View · Precipitate · Powder · Rings (Centre above Calibration, which it
     /// feeds; a Simulation document's Microscope in their place and its Orientation in Index's, #907), its Display is the image rooms' one section with the log switch, and the zoom buttons are gone (§2, §5, §6).
     /// Red under: Display back after Rings, a hand-made Display, the View row of small buttons back.
     @MainActor func testDiffractionDisplayIsTheImageRoomsSectionAndSecond() throws {
         let source = try ui("DiffractionRoomInspector.swift")
-        // The order is the part's (#1044, `DiffractionPart.mainSections`, then those behind More Settings, #1345, from `DiffractionSections`, #1043), drawn before Export.
+        // The order is the part's (#1044, `DiffractionPart.mainSections`, then those behind More Settings, #1345, from `DiffractionSections`, #1043).
         XCTAssertTrue(source.contains("ForEach(DiffractionPart.mainSections(part, kind: kind), id: \\.self) { section in self.section(section, kind: kind, part: part, analysis: analysis, view: view) } if !more.isEmpty {"))
-        XCTAssertTrue(source.contains("if DiffractionPart.showsExport(part) { DiffractionExportSection("))
         XCTAssertEqual(Array(DiffractionSections.order(.measured).prefix(4)), [.centre, .calibration, .display, .tools])
         XCTAssertTrue(source.contains("ImageRoomDisplaySection(presentation: view.presentation, colormapID: \"diffraction.colormap\", logID: \"diffraction.log\", log: Binding(get: { view.useLog }, set: { view.useLog = $0 }), startsExpanded: startsExpanded)"))
         XCTAssertFalse(source.contains("InspectorRow(\"View\")") || source.contains(".controlSize(.small)"))

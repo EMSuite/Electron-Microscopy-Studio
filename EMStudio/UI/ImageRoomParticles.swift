@@ -7,7 +7,7 @@
 //        the objects are outlined over it (`ParticleOverlay`), the mask can be tinted while the settings are edited, and an object
 //        table (the Objects tab under the image, #864, and its own window, `ParticleTableWindow`, so it stays beside the image)
 //        selects a row to outline it heavier (⌘C copies the selected row, `ParticleTableFormat`); the counts are the tab's and the
-//        CSV the room's Export section's (ImageRoomTables.swift); the pointer
+//        CSV in the toolbar's Export; the pointer
 //        readout names the object under the pointer (`ImageReadout`). Presentation only: the numbers are ImagoKit's through
 //        `ParticleCompute`, held per file by `ParticleAnalysis` (TEMSession).
 //
@@ -35,7 +35,7 @@ struct ImageRoomParticlesSection: View {
         let settings = analysis.settings
         InspectorSection("Particles") {
             // First, under the header, so the table's own window is in view without scrolling past the settings. The table and the
-            // counts are also the Objects tab under the image (#864); the CSV is the Export section's. Show Objects is the toolbar's
+            // counts are also the Objects tab under the image (#864); the CSV is in the toolbar's Export. Show Objects is the toolbar's
             // verb in this step (`RoomPrimaryAction`, #1345).
             if analysis.report != nil {
                 InspectorActionRow {
