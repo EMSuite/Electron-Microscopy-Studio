@@ -130,6 +130,9 @@ jobs:
         with:
           name: ui-screenshots-${{ github.run_number }}
           path: ${{ runner.temp }}/ui
-      - run: tools/lib/ui-pictures-publish.sh "$RUNNER_TEMP/ui"
+      - name: Publish
+        run: |
+          command -v magick >/dev/null || command -v convert >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick; }
+          tools/lib/ui-pictures-publish.sh "$RUNNER_TEMP/ui"
         env:
           GH_TOKEN: ${{ github.token }}

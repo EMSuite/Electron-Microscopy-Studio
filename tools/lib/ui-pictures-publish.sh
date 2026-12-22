@@ -7,7 +7,7 @@
 set -euo pipefail
 source=$1
 branch=${GITHUB_REF_NAME//[^A-Za-z0-9._-]/-}
-magick=$(command -v magick || command -v convert)
+magick=$(command -v magick || command -v convert) || { echo "ui pictures: ImageMagick is missing"; exit 1; }
 work=$(mktemp -d) small=$(mktemp -d)
 
 python3 -I - "$source" > "$small/list" <<'PY'
@@ -33,9 +33,11 @@ while IFS=$'\t' read -r file name; do
   mkdir -p "$to/$(dirname "$name")"
   "$magick" "$file" -resize '1600x>' -quality 82 "$to/$name"
 done < "$small/list"
+# On the clone, so that the rebase of a retried push has a committer too.
+git -C "$work" config user.name "github-actions[bot]"
+git -C "$work" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 git -C "$work" add -A
-git -C "$work" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-  commit -q -m "UI journeys of $branch at ${GITHUB_SHA:0:8}"
+git -C "$work" commit -q -m "UI journeys of $branch at ${GITHUB_SHA:0:8}"
 for attempt in 1 2 3 4; do
   git -C "$work" push -q origin HEAD:pr-pictures && break
   [ $attempt = 4 ] && { echo "ui pictures: could not push pr-pictures"; exit 1; }
