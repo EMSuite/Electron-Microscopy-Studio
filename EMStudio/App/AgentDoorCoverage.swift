@@ -276,6 +276,7 @@ nonisolated enum AgentDoorCoverage {
         "image.databar": .tool("set_image_room"),
         "image.databar.note": .tool("get_image_room"),
         "image.export.figure": .personOnly(exportReason),
+        "image.images.detector": .tool("set_image_room"),
         "image.mark": .tool("set_marks"),
         "image.markCursor": .personOnly(pointerReason),
         "image.profile.chart": .tool("get_profile"),
