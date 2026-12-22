@@ -173,6 +173,10 @@ final class WorkspaceNavigation {
     /// The step chosen in the Image room, with the file it was chosen for (#1345). Read through `AppState.imageRoomStep`.
     var imagingChoice: ImagingChoice?
 
+    /// How often a row of the sidebar's Simulation section showed another tab (#1311). The selection here did not move, so the list is
+    /// rebuilt on this and drops the highlight the press left on that row.
+    var simulationTabsShown = 0
+
     /// The room each workspace was last in, so Go to EBSD comes back to Maps when Maps was where the person left it.
     @ObservationIgnored private(set) var lastRoom: [WorkspaceGroup: WorkspaceArea] = [:]
 

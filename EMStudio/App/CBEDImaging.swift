@@ -164,18 +164,19 @@ extension AppState {
     }
 
     /// After an Open's items have landed: a CBED item among them is selected in the Diffraction room with its document's phase,
-    /// axis and beam, runs its Simulate (which draws the stored patterns when they are current) or, while that is refused, is drawn
-    /// from the stored patterns when they exist. Nothing for an Open with no CBED item.
+    /// axis and beam and drawn from the stored patterns when they exist. Opening runs nothing (#1311): the toolbar's Simulate and Show
+    /// CBED Pattern do. Nothing for an Open with no CBED item.
     @discardableResult
     func landCBED(_ made: [(id: OpenItem.ID, url: URL)]) -> Task<Void, Never>? {
         guard let made = made.first(where: { DemoDocuments.isCBED($0.url) }), let item = openItems.item(made.id) else { return nil }
         if openItems.selected?.id != item.id { openItems.select(item.id) }
         selectWorkspace(.diffraction)
         guard let simulation = simulationDocument(ofCBED: item) else { return nil }
-        // The pattern runs its verb (#1047); while the verb is refused (a Parallel beam, an edge that cuts the discs off) it shows
-        // the stored patterns, if any, and its toolbar Simulate says why.
+        // Current patterns, and those of a run already going (Show CBED Pattern's), go through the verb: it computes nothing again and
+        // draws them with the slab's turn and the run's tilt. Older ones are shown as they are.
         return Task {
-            if cbedVerbRefusal(of: simulation) == nil {
+            if cbedVerbRefusal(of: simulation) == nil, case .success(let run) = cbedRun(of: simulation),
+               simulation.cbed.isComputing || simulation.cbed.isCurrent(run.key) {
                 await simulateCBED(of: simulation)
             } else {
                 refreshCBEDPattern(of: simulation)

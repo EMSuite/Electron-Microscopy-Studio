@@ -109,6 +109,15 @@ struct DiffractionRoom: View {
         .task(id: DisplayKey(id: item.id, log: view.useLog, generation: item.session.generation)) {
             await view.show(image: image, generation: item.session.generation, analysis: analysis)
         }
+        // A Simulation document's Dynamical spots follow the crystal and the beam in every step (#1311): the run is the room's, not
+        // that of a section only one step lists.
+        .task(id: DemoDocuments.isSimulation(item.url) ? item.dynamicalRunKey : nil) {
+            let model = item.multislice
+            guard DemoDocuments.isSimulation(item.url), model.isDynamical, model.atomModel == nil else { return }
+            model.adoptVoltage(kV: item.diffraction.typedBeamKV)
+            await model.updateExitWaves(crystal: item.diffraction.simulatedPhase, zoneAxis: item.diffraction.simulation.zoneAxis)
+            appState.refreshHRTEMImage(of: item)
+        }
         // The ring or spot just added is the selected row.
         .onChange(of: analysis.lastAdded) { if let id = analysis.lastAdded { view.selection = id } }
         // The room's display canvas (the pattern, log or linear, 4 B/px) goes when the room does; the task above builds it again on

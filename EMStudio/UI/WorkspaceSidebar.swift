@@ -27,10 +27,25 @@ struct WorkspaceSidebar: View {
                 unavailableHelp: { appState.workspaceUnavailableReason($0) ?? "" },
                 // Each available row is a button to accessibility and its press chooses the room (EMSuiteUI#131).
                 selection: appState.sidebarRoute)
+            if appState.simulationFamily != nil && (group == .diffraction || group == .imaging) {
+                // The simulation's steps (#1311), in every window that shows a part of it.
+                Section(SimulationStep.sectionTitle) {
+                    ForEach(SimulationStep.allCases) { step in
+                        let reason = appState.simulationStepUnavailableReason(step)
+                        let standing = appState.simulationStanding(step)
+                        SidebarStepRow(title: step.title, subtitle: step.subtitle, systemImage: step.systemImage, line: standing?.line,
+                                       isDone: standing?.isDone == true, unavailableReason: reason)
+                            .accessibilityIdentifier("simulation.step.\(step.rawValue)")
+                            .tag(SidebarRoute.simulationStep(step))
+                            .disabled(reason != nil)
+                            .selectionDisabled(reason != nil)
+                    }
+                }
+            }
             if group == .diffraction {
                 // The document's steps (#1345): one that cannot be entered dimmed, its reason under its name.
                 Section(group.title) {
-                    ForEach(appState.diffractionSteps) { step in
+                    ForEach(appState.listedDiffractionSteps) { step in
                         let part = step.part
                         let reason = appState.diffractionPartUnavailableReason(part)
                         let standing = appState.diffractionStanding(step)
@@ -44,7 +59,7 @@ struct WorkspaceSidebar: View {
                 }
             } else if group == .imaging {
                 Section(group.title) {
-                    ForEach(appState.imagingSteps) { step in
+                    ForEach(appState.listedImagingSteps) { step in
                         let reason = appState.imagingStepUnavailableReason(step)
                         let standing = appState.imagingStanding(step)
                         SidebarStepRow(title: step.title, subtitle: step.subtitle, systemImage: step.systemImage, line: standing?.line,
@@ -127,6 +142,8 @@ nonisolated enum SidebarRoute: Hashable, Sendable {
     case diffractionPart(DiffractionPart)
     /// A step of the Imaging workspace (#1345).
     case imagingStep(ImagingStep)
+    /// A step of the simulation the shown file belongs to (#1311).
+    case simulationStep(SimulationStep)
 
     /// The row that reads as selected while `area` is in front, the Diffraction workspace showing `diffractionPart` and the Image room
     /// `imageRoomStep`.
@@ -143,8 +160,11 @@ extension AppState {
     /// (mac4DSTEM UI/WorkspaceRoute.swift). It lives in UI/ because `Binding` is SwiftUI's.
     var sidebarRoute: Binding<SidebarRoute?> {
         Binding(
-            get: { SidebarRoute.current(self.navigation.workspaceArea, diffractionPart: self.diffractionStep.part,
-                                      imageRoomStep: self.imageRoomStep) },
+            get: {
+                if let step = self.simulationStep { return .simulationStep(step) }
+                return SidebarRoute.current(self.navigation.workspaceArea, diffractionPart: self.diffractionStep.part,
+                                            imageRoomStep: self.imageRoomStep)
+            },
             set: { route in
                 self.movingRoom {
                     switch route {
@@ -152,6 +172,7 @@ extension AppState {
                     case .room(let room): self.selectWorkspace(room)
                     case .diffractionPart(let part): self.selectDiffractionPart(part)
                     case .imagingStep(let step): self.selectImagingStep(step)
+                    case .simulationStep(let step): self.selectSimulationStep(step)
                     case nil: break
                     }
                 }
@@ -166,5 +187,7 @@ extension AppState {
             + (navigation.workspaceArea == .diffraction
                 ? ":" + diffractionSteps.map { $0.rawValue + (diffractionPartUnavailableReason($0.part) == nil ? "1" : "0") }.joined() : "")
             + (navigation.workspaceArea.group == .imaging ? ":" + imagingSteps.map(\.rawValue).joined() : "")
+            + (simulationFamily == nil ? "" : ":" + SimulationStep.allCases.map { simulationStepUnavailableReason($0) == nil ? "1" : "0" }.joined()
+                + "\(navigation.simulationTabsShown)")
     }
 }

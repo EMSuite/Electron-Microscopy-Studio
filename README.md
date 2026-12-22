@@ -89,21 +89,22 @@ The rooms:
   The crystal pane beside the pattern appears with the simulated spots and shows the phase in 3D down the same beam; turning it
   turns the spots, and View > Hide Crystal hides it.
   File > New Simulation (⇧⌘N) opens the simulated spots with no measured pattern under them, on a list of your phases to
-  choose from (with none yet, the Add Phase sheet is in front): its Microscope section sets the
+  choose from (with none yet, the Add Phase sheet is in front). A simulation has five steps in the sidebar, whichever of its tabs is
+  in front: Crystal (phase, orientation and specimen), Diffraction, HRTEM, CBED and STEM. Its Microscope section sets the
   voltage and camera length, its Orientation section the zone axis and turn, and its Spots table lists each spot's hkl, R in px and
   in mm (R = λ L |g|), q and d, and exports as a Spots CSV. ⌘S (File > Save Simulation) saves the document as a small `.emsim`
   session file holding its phase, microscope, zone axis, thickness and its spot, HRTEM, CBED and STEM settings; opening that file
   brings back the same pattern and spot list, Dynamical or kinematic. An atom model and a Place Beside image are not saved yet.
   Its Specimen section builds the phase along that axis into the slab a simulation computes, with its box, atoms and strain,
-  and Show HRTEM Image opens the slab's HRTEM image in the Image room, with Defocus and Thickness that redraw it live, the Uncorrected and Cs Corrected optics, an objective aperture, the transfer function strip, a defocus by thickness table that exports as a PNG, and frozen phonons (σ per element, Simulate, Stop and Continue, with the run's plan, progress and convergence); the crystal pane shows the slab with its box and size, and Atom columns rings the slab's projected columns on the image, and Place Beside, which shows it beside an open measured image or inset in it at the measured image's nanometres per pixel, one picture that exports with one scale bar; the measured image is kept as a link to its file (name, size and fingerprint, never a path), found again where it moved, or named as not connected with Locate…. Export abTEM Script… writes the image's run as a Python script for abTEM 1.0.10, to rerun or change it there. The Specimen section's Source also takes an atom model built elsewhere (CIF, XYZ or POSCAR, up to a million atoms, from atomsk, ASE or VASP), with the beam along its c, a or b.
+  and the HRTEM step opens the slab's HRTEM image in the Image room, with Defocus and Thickness that redraw it live, the Uncorrected and Cs Corrected optics, an objective aperture, the transfer function strip, a defocus by thickness table that exports as a PNG, and frozen phonons (σ per element, Simulate, Stop and Continue, with the run's plan, progress and convergence); the crystal pane shows the slab with its box and size, and Atom columns rings the slab's projected columns on the image, and Place Beside, which shows it beside an open measured image or inset in it at the measured image's nanometres per pixel, one picture that exports with one scale bar; the measured image is kept as a link to its file (name, size and fingerprint, never a path), found again where it moved, or named as not connected with Locate…. Export abTEM Script… writes the image's run as a Python script for abTEM 1.0.10, to rerun or change it there. The Specimen section's Source also takes an atom model built elsewhere (CIF, XYZ or POSCAR, up to a million atoms, from atomsk, ASE or VASP), with the beam along its c, a or b.
   Kinematic or Dynamical switches the spots to the multislice's beams at a thickness slider's thickness, with the reflections
-  the crystal forbids as open rings and each spot's dynamical intensity in the Spots table. Convergent turns the beam into a
-  probe: Show CBED Pattern opens its convergent-beam pattern in the Diffraction room, the semiangle set by Fit Discs to keep the
+  the crystal forbids as open rings and each spot's dynamical intensity in the Spots table. The CBED step turns the beam into a
+  probe and opens its convergent-beam pattern in the Diffraction room, where Simulate computes it, the semiangle set by Fit Discs to keep the
   discs apart, a pattern stored about every 2 nm to the largest thickness for the thickness slider, and the box the angular step
   needs named before the run; a tilt set by hand with the Tilt tool is the run's beam tilt, so a pattern tilted to one strong
   reflection is two-beam. Measure Thickness reads a two-beam CBED pattern's diffracted disc, measured or simulated, and fits its
   fringes for the specimen thickness (Kelly et al. 1975), with the profile, the fitted curve and Use in Simulation.
-  Show STEM Image opens the slab's STEM image in the Image room: Simulate scans the probe over one projected unit, the image
+  The STEM step opens the slab's STEM image in the Image room: Simulate scans the probe over one projected unit, the image
   filling as it is computed, with or without frozen phonons, and Stop and Continue keep what is done; BF, ABF, ADF and HAADF are
   bands on the scattered intensity against angle, moved after the run with no new run, and the scan step starts at Nyquist.
 - **Patterns**: the EBSD or TKD scan beside the live pattern, with mean intensity, virtual BSE, image quality and

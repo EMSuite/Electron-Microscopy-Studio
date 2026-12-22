@@ -1,7 +1,8 @@
 //
 //  DiffractionStep.swift
 //  Role: the Diffraction workspace's steps, the rows under it in the sidebar (#1345, #1312): Calibrate, Index, Thickness for a measured
-//        pattern; Simulate, Thickness for a computed one. A document lists its own steps only, so no row is dimmed for being another
+//        pattern; Crystal, Simulate, Thickness for a Simulation document; Simulate, Thickness for its CBED pattern. Crystal and Simulate
+//        are listed in the sidebar's Simulation section (`SimulationStep`, #1311) while the Simulation document is open. A document lists its own steps only, so no row is dimmed for being another
 //        kind of document's. Each row carries a tick once the step is done and one short line saying where it stands ("Al [001],
 //        poor"), on screen, not on hover.
 //
@@ -15,7 +16,7 @@ import TEMCore
 import TEMSession
 
 nonisolated enum DiffractionStep: String, CaseIterable, Identifiable, Sendable {
-    case calibrate, index, simulate, thickness
+    case calibrate, index, crystal, simulate, thickness
 
     var id: String { rawValue }
 
@@ -24,6 +25,7 @@ nonisolated enum DiffractionStep: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .calibrate: .calibrate
         case .index: .index
+        case .crystal: .crystal
         case .simulate: .simulate
         case .thickness: .thickness
         }
@@ -32,7 +34,7 @@ nonisolated enum DiffractionStep: String, CaseIterable, Identifiable, Sendable {
     /// The parts of the step: what the pane beside the pattern can show in it, the step's own first.
     var parts: [DiffractionPart] {
         switch self {
-        case .calibrate, .thickness: [part]
+        case .calibrate, .crystal, .thickness: [part]
         case .index, .simulate: [part, .tiltPlan, .powder]
         }
     }
@@ -41,7 +43,8 @@ nonisolated enum DiffractionStep: String, CaseIterable, Identifiable, Sendable {
     static func steps(_ kind: DiffractionSections.Kind) -> [DiffractionStep] {
         switch kind {
         case .measured: [.calibrate, .index, .thickness]
-        case .simulation, .cbed: [.simulate, .thickness]
+        case .simulation: [.crystal, .simulate, .thickness]
+        case .cbed: [.simulate, .thickness]
         }
     }
 
@@ -55,7 +58,7 @@ nonisolated enum DiffractionStep: String, CaseIterable, Identifiable, Sendable {
     static func besideTitle(_ part: DiffractionPart) -> String {
         switch part {
         case .tiltPlan, .powder: part.title
-        case .calibrate, .index, .simulate, .thickness: "Crystal"
+        case .calibrate, .index, .crystal, .simulate, .thickness: "Crystal"
         }
     }
 
@@ -138,7 +141,7 @@ extension AppState {
             return DiffractionStep.indexStanding(analysis.indexOutcome, isRunning: analysis.isIndexing,
                                                  isStale: analysis.indexIsStale || analysis.indexCentreMoved || analysis.indexSpotsChanged,
                                                  hasScale: deltaQ != nil)
-        case .simulate:
+        case .crystal, .simulate:
             // Live: nothing to finish, so no tick; what is simulated.
             guard let phase = analysis.simulatedPhase else { return DiffractionStep.Standing(isDone: false, line: "No phase yet") }
             return DiffractionStep.Standing(isDone: false, line: "\(phase.name) \(PatternIndexing.zoneText(analysis.simulation.zoneAxis))")
