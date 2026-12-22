@@ -826,3 +826,16 @@ scikit-image's own default (1 px) every particle with an uneven outline falls ap
 in it, the file opens on that picture with the switch off, so no saved mark is refused.
 
 **What would reverse it.** Pictures that lose rows that are no databar: the search then asks before it cuts.
+
+## 2026-12-21 — The picture's tools stand beside the picture (#1346)
+
+**What.** The Image room's Pan, Distance, Angle and Profile are a strip of icons and words on the picture's leading edge (EMSuiteUI's
+`pictureTools`), in a column of its own, so it never covers the image. The line above the picture names the tool in hand and says what
+to do with it. The Measure section keeps the list of marks and the selected profile's width; its picker is gone. Zoom out, Fit and
+zoom in are buttons on the picture in the Image, FFT, Patterns, Indexing and Maps rooms. The keys stay the Image menu's (⌃⌘1 to ⌃⌘4).
+Diffraction, EELS and EDS follow.
+
+**Why.** Paul, 13 Dec 2026: visible picture tools on the picture's edge. People did not find the tools among the settings, and zoom had
+no visible control at all. Departure from control-placement §1 (a picker belongs in the inspector): a tool acts on the picture.
+
+**What would reverse it.** A drive on a real image where the strip takes width the picture needs.

@@ -659,6 +659,7 @@ struct FFTSpectrumImagePane: View {
             identifier: "fft.spectrumPane")
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
+        .pictureZoomControl(zoomModel)
     }
 
     // MARK: Hover, click and keys

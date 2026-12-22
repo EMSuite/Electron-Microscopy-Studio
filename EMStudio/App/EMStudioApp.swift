@@ -252,7 +252,7 @@ private struct ImageCommands: Commands {
         }
         CommandMenu("Image") {
             // The Image room's measuring tools (V1-5), ⌃⌘1…4: a Toggle each, so the chosen tool carries the menu's
-            // checkmark and a chosen one cannot be switched off (the Measure section's picker is the same state).
+            // checkmark and a chosen one cannot be switched off (the strip beside the picture is the same state).
             // Always listed, so the menu is never empty (HIG, Menus: disable an item that does not apply, never hide it).
             // Outside the Image room they are disabled and carry no key: the EDS room's region tools take ⌃⌘0…4 there
             // (Workspace menu), and two items in the menu bar never share a key. With no image open, disabled.

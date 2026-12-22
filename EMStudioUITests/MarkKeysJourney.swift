@@ -19,8 +19,8 @@ nonisolated final class MarkKeysJourney: Journey {
     /// A Distance made with the keys alone: the pane is clicked once for the keyboard (a click is no mark), then ⌥-arrows and Return.
     /// `ends`: the status line's readout at each end, where the picture's size is known (the cursor starts on its centre).
     @MainActor private func makeADistanceWithTheKeys(ends: (String, String)? = nil) {
-        showInspector(waitingFor: "image.tool")
-        element("image.tool").radioButtons["Distance"].firstMatch.click()
+        showInspector(waitingFor: "image.colormap")
+        waitFor("image.tool.distance").click()
         waitFor("image.view").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         walk(.leftArrow, coarse: 10, fine: 2)
         if let ends { waitStatus(containing: [ends.0], timeout: 10) }
