@@ -77,7 +77,7 @@ nonisolated final class RoomExportListTests: XCTestCase {
         }
     }
 
-    func testAnEDSFileSaysWhatItWaitsFor() {
+    @MainActor func testAnEDSFileSaysWhatItWaitsFor() {
         let bare = EDSExportAvailability(spectrum: true, maps: true, results: false, regions: false)
         XCTAssertNil(RoomExportList.edsBlocker(.spectrumMSA, bare, isFitting: false))
         XCTAssertEqual(RoomExportList.edsBlocker(.results, bare, isFitting: false), "Quantify first")

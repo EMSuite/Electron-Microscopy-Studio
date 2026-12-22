@@ -535,7 +535,7 @@ nonisolated final class EELSRoomTests: XCTestCase {
         XCTAssertTrue(inspector.contains("InspectorSection(\"Processing\", status: stage?.word, statusGlyph: EELSSectionStatus.glyph(stage))"), "the stage state on the title")
         XCTAssertTrue(inspector.contains("InspectorSection(\"Fitting\", status: stage?.word, statusGlyph: EELSSectionStatus.glyph(stage))"))
         XCTAssertTrue(inspector.contains("SegmentedPicker(label: \"Maps\""), "full-width segmented controls (MacEMUI's)")
-        XCTAssertTrue(squeezed(try source("EMStudio/UI/EELSRoom.swift")).contains("EELSMapsBlock(session: session, state: state).regionTools($state.tool, room: \"eels\")"))
+        XCTAssertTrue(squeezed(try source("EMStudio/UI/EELSRoom.swift")).contains("EELSMapsBlock(session: session, state: state).regionTools($state.tool, room: \"eels\", zoom: $state.mapView)"))
         XCTAssertTrue(inspector.contains("PeriodicTable(actions: EELSPeriodicActions.make(session))"))
 
         let room = squeezed(try source("EMStudio/UI/EELSRoom.swift"))

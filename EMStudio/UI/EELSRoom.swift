@@ -136,7 +136,7 @@ struct EELSRoom: View {
                                   minimumTop: EDXLayout.lowerPaneMinimumHeight, minimumBottom: EDXLayout.lowerPaneMinimumHeight) {
                     // The region tools beside the maps, as in the EDS room (#1346, EMSuiteUI's strip). No menu lists them for this room, so
                     // the strip answers their keys, ⌃⌘0 to ⌃⌘4.
-                    EELSMapsBlock(session: session, state: state).regionTools($state.tool, room: "eels")
+                    EELSMapsBlock(session: session, state: state).regionTools($state.tool, room: "eels", zoom: $state.mapView)
                 } bottom: {
                     EELSLowerPane(session: session, state: state)
                 }

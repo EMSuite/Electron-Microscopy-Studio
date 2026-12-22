@@ -850,7 +850,8 @@ EDS follows with the shared room in EMSuiteUI.
 
 The Diffraction room's Ring, Spot and Tilt (22 Dec) stand the same way beside the pattern in every part, with ⌃⌘1 to ⌃⌘3; Tilt is off,
 with its reason, while no simulated spots are drawn. The header keeps the scale's short summary, so the tool line has room. The EELS
-room's Select, Rectangle, Ellipse, Polygon and Line stand beside its maps, with ⌃⌘0 to ⌃⌘4 as in EDS.
+room's Select, Rectangle, Ellipse, Polygon and Line stand beside its maps, with ⌃⌘0 to ⌃⌘4 as in EDS. In both, Zoom In, Fit and Zoom Out
+stand under the tools and move all maps at once; they cover no map (EMSuiteUI 0.28.0).
 
 **Why.** Paul, 13 Dec 2026: visible picture tools on the picture's edge. People did not find the tools among the settings, and zoom had
 no visible control at all. Departure from control-placement §1 (a picker belongs in the inspector): a tool acts on the picture.
