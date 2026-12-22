@@ -6,6 +6,7 @@
 //  powder files and the EDS `.msa`, and seven inspectors listed their own.
 //
 
+import ShellAgentDoor
 import ShellSpectroscopy
 import XCTest
 @testable import EMStudio
