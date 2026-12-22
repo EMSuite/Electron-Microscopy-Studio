@@ -833,7 +833,10 @@ in it, the file opens on that picture with the switch off, so no saved mark is r
 `pictureTools`), in a column of its own, so it never covers the image. The line above the picture names the tool in hand and says what
 to do with it. The Measure section keeps the list of marks and the selected profile's width; its picker is gone. Zoom out, Fit and
 zoom in are buttons on the picture in the Image, FFT, Patterns, Indexing and Maps rooms. The keys stay the Image menu's (⌃⌘1 to ⌃⌘4).
-Diffraction, EELS and EDS follow.
+EELS and EDS follow.
+
+The Diffraction room's Ring, Spot and Tilt (22 Dec) stand the same way beside the pattern in every part, with ⌃⌘1 to ⌃⌘3; Tilt is off,
+with its reason, while no simulated spots are drawn. The header keeps the scale's short summary, so the tool line has room.
 
 **Why.** Paul, 13 Dec 2026: visible picture tools on the picture's edge. People did not find the tools among the settings, and zoom had
 no visible control at all. Departure from control-placement §1 (a picker belongs in the inspector): a tool acts on the picture.

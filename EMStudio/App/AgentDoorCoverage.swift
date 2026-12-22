@@ -167,7 +167,7 @@ nonisolated enum AgentDoorCoverage {
         "diffraction.thickness.unreliable": .tool("read_thickness"),
         "diffraction.thickness.useInSimulation": .tool("use_measured_thickness"),
         "diffraction.thickness.useInSimulationRefusal": .tool("use_measured_thickness"),
-        "diffraction.tool": .tool("set_diffraction"),
+        "diffraction.tool.\\(rawValue)": .tool("set_diffraction"),
         "diffraction.beside": .tool("set_diffraction_part"),
         "diffraction.moreSettings": .personOnly("a disclosure: every setting behind it has a tool of its own"),
         "diffraction.view": .tool("get_image"),

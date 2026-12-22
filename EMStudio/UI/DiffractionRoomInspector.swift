@@ -68,7 +68,6 @@ struct DiffractionRoomSettings: View {
             // Closed where the part's job is not the picture; remembered per part, so closing it in Index leaves Calibrate's open.
             DiffractionDisplaySection(view: view, startsExpanded: !DiffractionPart.startsClosed(.display, in: part))
                 .environment(\.inspectorScope, "settings.diffraction.\(part.rawValue)")
-        case .tools: DiffractionToolsSection(view: view, tools: DiffractionSections.tools(kind))
         case .microscope: DiffractionMicroscopeSection(analysis: analysis)
         case .phases: DiffractionPhasesSection(item: item, analysis: analysis)
         case .index: DiffractionIndexSection(analysis: analysis)
@@ -653,7 +652,7 @@ private struct DiffractionRingsSection: View {
     let analysis: DiffractionAnalysis
     let view: DiffractionViewState
     /// The pattern's rings are fitted here (`DiffractionSections.fitsRings`): a computed pattern (a Simulation document, its CBED
-    /// pattern) has no ring to fit, so no annulus and no Fit Ring, as its Tools have no Ring.
+    /// pattern) has no ring to fit, so no annulus and no Fit Ring, as it has no Ring tool.
     let fitsRings: Bool
     @Environment(\.undoManager) private var undoManager
 
@@ -687,38 +686,8 @@ private struct DiffractionRingsSection: View {
     }
 }
 
-/// Ring, Spot or Tilt: what a click or a drag on the pattern does. A full-width segmented control in its own section, no leading label.
-private struct DiffractionToolsSection: View {
-    let view: DiffractionViewState
-    /// The tools this pattern offers (`DiffractionSections.tools`): a computed one has no Ring.
-    let tools: [DiffractionViewState.Tool]
-
-    private static func title(_ tool: DiffractionViewState.Tool) -> String {
-        switch tool {
-        case .ring: "Ring"
-        case .spot: "Spot"
-        case .tilt: "Tilt"
-        }
-    }
-
-    var body: some View {
-        InspectorSection("Tools") {
-            SegmentedPicker(label: "Tool",
-                            items: tools.map { tool -> (DiffractionViewState.Tool, SegmentedControl.Segment) in (tool, .title(Self.title(tool))) },
-                            selection: Binding(get: { tools.contains(view.tool) ? view.tool : (tools.first ?? view.tool) },
-                                               set: { view.tool = $0 }))
-                .accessibilityIdentifier("diffraction.tool")
-                // A tool the pattern does not offer (the Ring on a computed one) gives way to its first.
-                .onAppear { if !tools.contains(view.tool), let first = tools.first { view.tool = first } }
-            if view.tool == .tilt {
-                InspectorNote("Drag the pattern to tilt the simulated spots, 0.05° per point; ⌥ drag turns them about the beam. ⌥ and an arrow tilt 0.1°, ⌥⇧ 1°.")
-            }
-        }
-    }
-}
-
 /// The image rooms' one Display section (control placement §5) for the pattern: colormap, the histogram of the drawn values with its
-/// window, gamma, and the log switch. The zoom is the pane's own (the wheel, a pinch, a double-click), not buttons here (§6).
+/// window, gamma, and the log switch. The zoom is the pane's own (its buttons, the wheel, a pinch, a double-click), not here (§6).
 private struct DiffractionDisplaySection: View {
     let view: DiffractionViewState
     var startsExpanded = true

@@ -75,10 +75,9 @@ nonisolated final class MarkKeysJourney: Journey {
         try step("launch with the demo pattern, Spot tool") {
             launch(["--demo-diffraction-fixture"])
             waitFor("diffraction.pane", timeout: 60)
-            showInspector(waitingFor: "diffraction.tool")
             // A click in the Ring tool gives the pattern the keyboard and adds nothing (a ring is a drag).
             waitFor("diffraction.pane").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
-            element("diffraction.tool").radioButtons["Spot"].firstMatch.click()
+            waitFor("diffraction.tool.spot").click()
         }
         try step("⌥⇧ and the arrows walk to the {220} spot at 105°, Return adds it") {
             // The cursor starts on the centre (256, 256); a coarse step is 5 px (1 % of 512). The planted {220} spot is at (241.6, 309.6).
