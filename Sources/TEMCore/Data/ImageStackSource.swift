@@ -95,13 +95,14 @@ package nonisolated final class ImageStackSource: Sendable {
     /// The frames of a Velox file's image `image` (`VeloxImagePart.id`; nil for the one the file opens on): nil when it is one frame, or
     /// for a file or an image the single-image reader answers for or refuses in words.
     package static func openVelox(path: String, image: String? = nil, hold: ScopeHold? = nil) -> ImageStackSource? {
-        guard let entry = VeloxImageReader.openedEntry(path: path, image: image), entry.frameCount > 1 else { return nil }
+        guard let opened = VeloxImageReader.opened(path: path, image: image), opened.info.frameCount > 1 else { return nil }
+        let entry = opened.info
         let axes = VeloxImageSelection.axes(of: entry)
         let fileName = formatoDisplayFileName(path)
         return ImageStackSource(path: path, frameCount: entry.frameCount, width: entry.width, height: entry.height,
                                 x: axes.x.map { AxisCalibration($0) }, y: axes.y.map { AxisCalibration($0) },
                                 acquisition: AcquisitionMetadata.velox(entry), namesObject: true, hold: hold) { index in
-            do { return try VeloxImageReader.read(entry, frame: index, path: path) } catch let refusal as VeloxImageReader.Refusal {
+            do { return try VeloxImageReader.read(opened, frame: index, path: path) } catch let refusal as VeloxImageReader.Refusal {
                 throw ImageOpening.Refusal.velox(file: fileName, refusal)
             }
         }
