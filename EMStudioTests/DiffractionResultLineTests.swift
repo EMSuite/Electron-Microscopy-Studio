@@ -40,7 +40,7 @@ nonisolated final class DiffractionResultLineTests: XCTestCase {
         let levels = DiffractionHeaderText.levels(width: 144, height: 144, volts: 300_000, voltsFromFile: true, calibration: calibration)
         let readout = DiffractionHeaderText.readoutLevels(width: 144, height: 144, volts: 300_000, voltsFromFile: true, calibration: calibration)
         XCTAssertEqual(readout.last, "", "the last level is nothing")
-        XCTAssertEqual(Array(readout.dropLast()), levels, "every summary before it, longest first")
+        XCTAssertEqual(Array(readout.dropLast()), Array(levels.suffix(2)), "the two shortest before it: the longer ones would take the tool line's room (#1346)")
         XCTAssertEqual(levels.last, "300 kV · scale: typed")
     }
 

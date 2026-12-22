@@ -16,7 +16,7 @@ import ShellEDXModel
 @Observable
 package final class DiffractionViewState {
     /// Ring: drag an annulus; Spot: click a spot; Tilt (#787): drag the simulated spots to tilt them, ⌥ drag to turn them in the plane.
-    package enum Tool: String, CaseIterable, Sendable { case ring, spot, tilt }
+    package nonisolated enum Tool: String, CaseIterable, Sendable { case ring, spot, tilt }
 
     package var tool: Tool = .ring
     /// What the pane beside the pattern shows (#921), by the part in front (#1044): the crystal (#790) in Index and Simulate, the
