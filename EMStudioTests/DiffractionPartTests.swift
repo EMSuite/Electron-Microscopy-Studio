@@ -7,6 +7,9 @@
 //  the sidebar listed Diffraction as one room.
 //
 
+import DiffractoCore
+import DiffractoGeometry
+import DiffractoOrientation
 import Foundation
 import ShellAgentDoor
 import SwiftUI
