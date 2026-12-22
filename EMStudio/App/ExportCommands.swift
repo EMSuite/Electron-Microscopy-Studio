@@ -16,7 +16,7 @@
 //        HyperSpy File… before it (#819, `HyperSpyExportPanel`) and the EELS room's core loss on its own item; a cube's write is
 //        the room's running work, which ⌘. stops.
 //
-//        PLACEMENT: after the Save group, which this app's File menu fills with Close Image and Close Window (`ImageCommands`
+//        PLACEMENT: after the Save group, which this app's File menu fills with Close File and Close Window (`ImageCommands`
 //        replaces it) — the anchor already known to render here. `.importExport`, the HIG's home of Export, would put the items
 //        in a group of their own, but it is not checked on screen in this window, and an item that silently does not appear
 //        costs more than one without its own section; a Divider keeps them apart from Close. The drive confirms the menu,

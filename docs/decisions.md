@@ -253,7 +253,7 @@ a question without an AppKit window delegate.
 room's own Open) opens in a window of its own, which the system shows as a tab of the window in front; of a batch, an empty
 window takes the first file and each other file gets its tab (`OpenBatch.perWindow`, `AppWindows.openInTabs`). A file that a
 window holds already comes forward there and is not read twice. Each tab carries its window's title, the file's name. The
-last-session record covers every window on screen. A single spectrum's Close reads "Close Spectrum". Windows prefer tabs
+last-session record covers every window on screen. Close reads "Close File" in every room (#1349). Windows prefer tabs
 through `NSWindow.tabbingMode` (`WindowTabbing`): AppKit, named, because SwiftUI has no modifier for it and without it a new
 window is a tab only for someone whose System Settings say so. The launch arguments' documents (`--open`, the demos) still
 open together in the first window, which is what the UI journeys drive. The Open Files list stays until the next step.
@@ -628,7 +628,7 @@ cost of a pass over a gigabyte scan).
 **What.** The slot beside the verb (`ShellToolbar(documentMenu:)`) holds Export, a menu with a primary action: a click runs the
 room's main export (⇧⌘E's Export Figure… in the Image and Diffraction rooms, else the first item the room's File menu lists), the
 chevron lists the room's exports through the File menu's own view (`RoomExportItems`), and it is off with its reason while the room
-holds no document. The Image menu that repeated File > Open Image… and Close Image is gone, and with it #629's departure.
+holds no document. The Image menu that repeated File > Open Image… and Close is gone, and with it #629's departure.
 
 **Why.** Paul's pick in the design review of 25 Nov 2026: exporting the figure follows every result, and HIG Toolbars puts the
 commands people use most there, each also in the menu bar. In full screen with the menu bar hidden, #629's reason for the old

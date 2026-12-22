@@ -210,8 +210,8 @@ private struct ImageCommands: Commands {
             }
             .disabled(appState?.documentURL == nil)
         }
-        // Replaces the system's Close (⌘W), which would close the window: ⌘W closes the document the room shows (`DocumentTarget`:
-        // Close Image, Close Dataset, Close Map, Close Spectrum Image, Close Spectrum for one spectrum) and ⇧⌘W the window (the owner, ADR 007); with nothing shown
+        // Replaces the system's Close (⌘W), which would close the window: ⌘W closes the document the room shows (`DocumentTarget`),
+        // "Close File" in every room (#1349), and ⇧⌘W the window (the owner, ADR 007); with nothing shown
         // ⌘W closes the window, as the system's would. Close is the part of the Save group that SwiftUI exposes. An image with
         // unsaved marks asks first (`requestClose`). While the Objects window is key, both close it (`CloseCommand`).
         CommandGroup(replacing: .saveItem) {
@@ -224,6 +224,9 @@ private struct ImageCommands: Commands {
             Button("Close Window") { runClose(closeWindow) }
                 .keyboardShortcut("w", modifiers: [.command, .shift])
                 .disabled(closeWindow == .unavailable)
+            // A step's result, not the file: the map an Indexing run handed to Maps (#1349).
+            Button("Discard Indexing Map") { appState?.discardIndexingMap() }
+                .disabled(appState?.showsIndexingMap != true)
         }
         CommandGroup(replacing: .sidebar) {
             Button(appState?.navigation.panels.sidebarIsVisible == true ? "Hide Sidebar" : "Show Sidebar") {

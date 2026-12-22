@@ -687,6 +687,7 @@ nonisolated enum AgentDoorCoverage {
         "Show in Finder": .personOnly(finderReason),
         "close.closeTitle": .personOnly(openCloseReason),
         "Close Window": .personOnly(windowReason),
+        "Discard Indexing Map": .personOnly(openCloseReason),
         "title": .personOnly(saveReason),
         "Export Figure…": .personOnly(exportReason),
         "Save Phase as CIF…": .gap(821),
