@@ -32,7 +32,7 @@ carry over either way.
 
 ## What it does
 
-Open a file and work through the sidebar. It lists five workspaces, Imaging, Spectroscopy, Diffraction, EBSD and Results,
+Open a file and work through the sidebar. It lists four workspaces, Imaging, Diffraction, EBSD and Spectroscopy,
 and under the one in front its rooms. What the file holds decides the room it opens in. Electron Microscopy Studio reads:
 
 - **TEM**: DigitalMicrograph (.dm3, .dm4), Velox (.emd: every detector image, a DPC image as its two parts, a frame series one frame at a time), TIA (.ser with its .emi), TIFF and MRC images; EDS spectrum images from Velox and GMS,
@@ -119,8 +119,9 @@ The rooms:
   figures, ODF sections and histograms. A map comes from an .ang, .ctf or map-only .h5oina file, from a pattern file that
   carries one, or from the Indexing room. The map exports as a PNG, or as a PDF or SVG figure for a paper: the boundaries
   as lines, a vector scale bar and the key as live text.
-- **Results**: every measurement of a file in one table, exported as CSV. The SEM results have a table of their own and
-  a session report, as PDF or Markdown.
+- **Results**: a tray at the bottom of every room (⌘5) lists every measurement of the file and every SEM result with its value,
+  uncertainty and where it came from; shut, one line names the newest. Copy it, save it as CSV, or set the SEM results as a report,
+  PDF or Markdown.
 - **Methods**: every export carries a record of how its numbers were made (the source by fingerprint, each step and setting,
   the app and kit versions). File > Export Methods Record… saves the room's record as JSON, and Edit > Copy Methods
   Paragraph copies it as a paragraph for a paper's methods section.

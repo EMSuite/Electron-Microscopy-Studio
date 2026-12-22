@@ -64,7 +64,7 @@ final class IndexingRoomState {
     private(set) var exportData = Data()
     /// The export the save panel is writing, as the session record keeps it once the panel says where (`didWrite`).
     @ObservationIgnored private(set) var pendingRecord: SEMExportedFile?
-    /// Told of every file the room writes (`AppState` keeps it in the session record for the Results room and the report).
+    /// Told of every file the room writes (`AppState` keeps it in the session record for the Results tray and the report).
     @ObservationIgnored var onWritten: ((SEMExportedFile) -> Void)?
 
     /// The save panel wrote the export to `url`: the record goes to the session, and the bytes go (#619).
@@ -211,7 +211,7 @@ final class IndexingRoomState {
 
 // MARK: - Words
 
-/// The Indexing room's Info words, one wording for the inspector's Info tab, the Results room's session rows and the session report, and
+/// The Indexing room's Info words, one wording for the inspector's Info tab, the Results tray's session rows and the session report, and
 /// the words of the inspector's Calibration and Dictionary rows and the Results table's header. The numbers are in the reader's decimal
 /// mark and a count is never grouped, as `Num` writes every number on screen: "4125 of 4125" on every Mac, where the screen grouped
 /// ("4.125 of 4.125" in German) beside a report that does not; the session report passes `ExportSnapshot.labelLocale`.

@@ -21,7 +21,7 @@ With the shipped SEM datasets:
 - Maps, in the sidebar, shows the orientation map the nickel file carries. Duplex Steel Orientation Map (orix) opens a two-phase steel map in the Maps room: click Segment in the toolbar for the grains, then use the tabs under the map (Key, Grains, Pole figures, ODF, Histogram).
 - SEM-EDS Spectrum (BAM TM002) opens the EDS room with one SEM spectrum.
 
-Results, in the sidebar, lists every measurement and the SEM results in tables. The Export Report… button in its inspector writes a session report as PDF or Markdown through a save panel.
+View > Show Results (Command-5) opens a tray at the bottom of the window that lists every measurement and the SEM results. Its Report… button writes a session report as PDF or Markdown through a save panel.
 
 No account, sign-in or purchase is needed anywhere in the app.
 

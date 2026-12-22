@@ -1,7 +1,7 @@
 //
 //  RoomPaneSplitTests.swift
 //  Role: every room's pane boundary is the shared split the person drags (#1094): the FFT room's two panes, the Diffraction
-//        room's side pane and pattern, the Results room's image table over the SEM session's. Read from the source, as the
+//        room's side pane and pattern. Read from the source, as the
 //        layout is the code's shape; the drag itself is for the release walk (unverified on screen).
 //
 
@@ -38,14 +38,4 @@ nonisolated final class RoomPaneSplitTests: XCTestCase {
         XCTAssertFalse(room.contains("Divider()"), "the Diffraction room draws a fixed divider")
     }
 
-    /// The Results room's image table and the SEM session's meet at the shared vertical split, remembered under its own key;
-    /// the one fixed divider left is the header's rule. Red under: the session pane stacked under a `Divider()` again.
-    func testTheResultsRoomsSectionsMeetAtTheSharedSplit() throws {
-        let room = try body(of: "ResultsRoom", in: "ResultsRoom.swift")
-        XCTAssertTrue(room.contains("VerticalPaneSplit(storageKey: ResultsRoomLayout.sessionSplitKey"), "the Results sections do not split")
-        let split = try XCTUnwrap(room.range(of: "VerticalPaneSplit("))
-        XCTAssertTrue(room[split.upperBound...].contains("} bottom: { ResultsSessionPane("), "the session's table is not the split's lower pane")
-        XCTAssertEqual(room.components(separatedBy: "Divider()").count - 1, 1, "the Results room draws a fixed divider between its sections")
-        XCTAssertEqual(ResultsRoomLayout.sessionSplitKey, "results.sessionSplit")
-    }
 }

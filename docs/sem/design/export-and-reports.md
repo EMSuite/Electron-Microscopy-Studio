@@ -44,6 +44,8 @@ for a vendor map without it) writes the writer's documented placeholder value an
 
 ## 3. The Results room
 
+Since 2026-12-22 the Results tray at the bottom of every room (#1313, docs/decisions.md); the rows below are its SEM rows.
+
 The Results room lists the window's products as today (measurements, particles, FFT, diffraction, EDS, EELS). The EBSD
 session adds its rows: the virtual images, the processing run, each indexing result, the grain segmentation, the pole
 figures, each exported figure, with the time, the parameters' one-line summary and the file written. Selecting a row

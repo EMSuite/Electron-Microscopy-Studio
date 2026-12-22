@@ -27,12 +27,11 @@ nonisolated final class RoomExportListTests: XCTestCase {
     /// Mutation: a file left out of its room or put in another group.
     func testWhatEachRoomLists() {
         XCTAssertEqual(titles(.image, .figure), ["Export Figure…"])
-        XCTAssertEqual(titles(.image, .table), ["Export Profile…", "Export Particles CSV…"])
+        XCTAssertEqual(titles(.image, .table), ["Export Profile…", "Export Particles CSV…", "Export Results…"])
         XCTAssertEqual(titles(.image, .data), ["Export HyperSpy File…", "Export Methods Record…"])
-        XCTAssertEqual(titles(.diffraction, .table), ["Export Readout CSV…", "Export Spots CSV…", "Export Tilt List CSV…", "Export Powder CSV…"])
+        XCTAssertEqual(titles(.diffraction, .table), ["Export Readout CSV…", "Export Spots CSV…", "Export Tilt List CSV…", "Export Powder CSV…", "Export Results…"])
         XCTAssertEqual(titles(.diffraction, .data), ["Export Powder XY…", "Save Phase as CIF…", "Export HyperSpy File…", "Export Methods Record…"])
-        XCTAssertEqual(titles(.fft, .figure) + titles(.fft, .table), ["Export Transform…", "Export Radial Profile…", "Export Spots…"])
-        XCTAssertEqual(titles(.results, .table), ["Export Results…"])
+        XCTAssertEqual(titles(.fft, .figure) + titles(.fft, .table), ["Export Transform…", "Export Radial Profile…", "Export Spots…", "Export Results…"])
         XCTAssertEqual(titles(.edx, .figure), ["Export Maps…", "Export Maps PDF…", "Export Maps SVG…", "Export Spectrum PDF…", "Export Spectrum SVG…"])
         XCTAssertEqual(titles(.edx, .table), ["Export Results CSV…", "Export Spectrum CSV…", "Export Regions CSV…"])
         XCTAssertEqual(titles(.edx, .data), ["Export Spectrum MSA…", "Export Method JSON…", "Export Session Report…", "Export Methods Record…"])
@@ -47,7 +46,7 @@ nonisolated final class RoomExportListTests: XCTestCase {
             XCTAssertEqual(Set(listed.map(\.id)).count, listed.count, "\(area.title): an id twice")
             XCTAssertEqual(Set(listed.map(\.title)).count, listed.count, "\(area.title): a name twice")
             XCTAssertEqual(listed.last, .methodsRecord, area.title)
-            let feeds: Set<WorkspaceArea> = [.results, .edx, .patterns, .indexing, .maps]
+            let feeds: Set<WorkspaceArea> = [.edx, .patterns, .indexing, .maps]
             XCTAssertEqual(listed.contains(.sessionReport), feeds.contains(area), area.title)
         }
         XCTAssertTrue(EELSExportKind.allCases.allSatisfy { RoomExport.listed(in: .eels).contains(.eels($0)) })

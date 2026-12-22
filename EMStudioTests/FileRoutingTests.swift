@@ -299,11 +299,10 @@ nonisolated final class FileRoutingTests: XCTestCase {
         let cube = RoomHoldings(eds: true)
         XCTAssertNil(RoomAvailability.reason(.edx, holdings: cube))
         XCTAssertNotNil(RoomAvailability.reason(.image, holdings: cube))
-        XCTAssertNotNil(RoomAvailability.reason(.results, holdings: cube))
         XCTAssertEqual(RoomAvailability.fallback(holdings: cube), .edx)
         XCTAssertEqual(RoomAvailability.fallback(holdings: image), .image)
         XCTAssertEqual(RoomAvailability.fallback(holdings: RoomHoldings(images: true, eds: true)), .image)
-        // The HAADF of a spectrum-image file is a scan image: Image, FFT and Results take it, Diffraction does not. Red under: Diffraction enabled for it.
+        // The HAADF of a spectrum-image file is a scan image: Image and FFT take it, Diffraction does not. Red under: Diffraction enabled for it.
         let companion = RoomHoldings(images: true, eds: true, imagesAreSpectrumCompanions: true)
         XCTAssertNil(RoomAvailability.reason(.image, holdings: companion)); XCTAssertNil(RoomAvailability.reason(.fft, holdings: companion))
         XCTAssertNotNil(RoomAvailability.reason(.diffraction, holdings: companion))

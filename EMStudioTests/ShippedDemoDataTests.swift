@@ -291,7 +291,7 @@ nonisolated final class ShippedDemoDataTests: XCTestCase {
         XCTAssertNil(state.edx.intensitiesOnly)
     }
 
-    /// The Results room reports the SEM spectrum's lines as the EDS room shows them: once Quantify has run, the room's fitted areas with σ
+    /// The Results tray reports the SEM spectrum's lines as the EDS room shows them: once Quantify has run, the room's fitted areas with σ
     /// on the room's lines, under "SEM-EDS line intensities". Red before (walk 2026-11-26): Results kept exspy's window sums of open time
     /// (Cu Lα 83,885, Zr Lα 82,216 counts) under "SEM-EDS composition" beside the room's fit (Cu Kα 1,256), two answers for one spectrum.
     @MainActor func testResultsReportTheEDSRoomsFitOfTheSEMSpectrum() async throws {

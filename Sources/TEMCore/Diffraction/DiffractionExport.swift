@@ -65,7 +65,7 @@ package nonisolated struct DiffractionReadoutRow: Sendable, Equatable, Identifia
         }
     }
 
-    /// The verdict as the table, the announcement and the Results room show it: the kit's refusal names (`RingIndexing.Error.name`,
+    /// The verdict as the table, the announcement and the Results tray show it: the kit's refusal names (`RingIndexing.Error.name`,
     /// stable keys for the door and the CSV) in plain words (#1018); any other verdict is words already and passes through.
     package var verdictWords: String { Self.words(forVerdict: verdict) }
 

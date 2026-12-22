@@ -157,15 +157,15 @@ nonisolated enum RoomExport: Hashable, Identifiable {
     }
 
     /// Every file `area` can write, in the list's order: Figure, then Table, then Data. The EELS room lists the core loss as a file of
-    /// its own when the document has one.
+    /// its own when the document has one. Results (every measurement of the file, the tray's CSV…) is listed in the image rooms; the EDS and
+    /// EELS rooms list their own results file.
     static func listed(in area: WorkspaceArea, hasCoreLoss: Bool = false) -> [RoomExport] {
         let all: [RoomExport]
         switch area {
-        case .image: all = [.imageFigure, .profile, .particles, .hyperSpy, .methodsRecord]
+        case .image: all = [.imageFigure, .profile, .particles, .results, .hyperSpy, .methodsRecord]
         case .diffraction:
-            all = [.diffractionFigure, .readout, .spots, .tiltList, .powderCSV, .powderXY, .phaseCIF, .hyperSpy, .methodsRecord]
-        case .fft: all = [.transform, .radialProfile, .measuredSpots, .methodsRecord]
-        case .results: all = [.results, .sessionReport, .methodsRecord]
+            all = [.diffractionFigure, .readout, .spots, .tiltList, .powderCSV, .results, .powderXY, .phaseCIF, .hyperSpy, .methodsRecord]
+        case .fft: all = [.transform, .radialProfile, .measuredSpots, .results, .methodsRecord]
         case .edx:
             let kinds: [EDXExportKind] = [.mapsPNG, .mapsPDF, .mapsSVG, .spectrumPDF, .spectrumSVG, .results, .spectrum, .pins, .spectrumMSA, .method]
             all = kinds.map { .eds($0) } + [.sessionReport, .methodsRecord]
@@ -314,7 +314,7 @@ enum RoomExportList {
         case .radialProfile: ExportPanels.exportRadialProfile(appState: appState)
         case .measuredSpots: ExportPanels.exportSpots(appState: appState)
         case .results: ExportPanels.exportResults(appState: appState)
-        case .sessionReport: ExportPanels.exportSessionReport(appState: appState)
+        case .sessionReport: appState.resultsTray.showsReport = true
         case .eds(let kind): RoomExports.eds(kind, appState: appState)
         case .eels(let kind): RoomExports.eels(kind, appState: appState)
         case .patterns(let kind): RoomExports.patterns(kind, appState: appState)
