@@ -6,7 +6,7 @@ import ShellLayout
 import SwiftUI
 
 /// Navigation and nothing else: the five workspaces and the parts of the one in front, filling the column. A workspace or a part
-/// the window's file has nothing for is listed, dimmed, with its reason on hover, and cannot be selected.
+/// the window's file has nothing for is listed, dimmed, and cannot be selected; a part's reason stands under its name.
 struct WorkspaceSidebar: View {
     @Environment(AppState.self) private var appState
     /// The system's sidebar size (System Settings > Appearance), which sets the rows' pitch.
@@ -58,11 +58,15 @@ struct WorkspaceSidebar: View {
             } else if group.hasParts {
                 Section(group.title) {
                     ForEach(group.parts) { room in
-                        let available = appState.roomUnavailableReason(room) == nil
-                        partRow(room, available: available)
+                        // The reason stands under the name of a room the file has nothing for (#1347). The identifier stays the
+                        // room's, `workspace.<room>`, so the UI journeys find a room as before.
+                        let reason = appState.roomUnavailableReason(room)
+                        SidebarStepRow(title: room.title, subtitle: room.subtitle, systemImage: room.symbolName, line: reason,
+                                       isDone: false, unavailableReason: reason)
+                            .accessibilityIdentifier("workspace.\(room.id)")
                             .tag(SidebarRoute.room(room))
-                            .disabled(!available)
-                            .selectionDisabled(!available)
+                            .disabled(reason != nil)
+                            .selectionDisabled(reason != nil)
                     }
                 }
             }
@@ -73,28 +77,10 @@ struct WorkspaceSidebar: View {
         // selection from the binding alone. Interim: delete at the MacEMUI release that deselects such a row itself.
         .id(appState.sidebarListIdentity)
     }
-
-    /// A part's row, drawn as the shell draws a workspace row (`WorkspaceRoomsSection`): an unavailable one in the tertiary style, its
-    /// reason on hover. The identifier stays the room's, `workspace.<room>`, so the UI journeys find a room as before.
-    @ViewBuilder
-    private func partRow(_ room: WorkspaceArea, available: Bool) -> some View {
-        let label = Label(room.title, systemImage: room.symbolName)
-        Group {
-            if available {
-                label
-            } else {
-                label.foregroundStyle(.tertiary)
-            }
-        }
-        .help(available ? room.subtitle : (appState.roomUnavailableReason(room) ?? ""))
-        .accessibilityLabel(room.title)
-        .accessibilityIdentifier("workspace.\(room.id)")
-        .accessibilityHint(available ? room.subtitle : "Not available")
-    }
 }
 
-/// A step's row (#1345): its name, under it the line saying where it stands, and a tick at the trailing edge once it is done; at least
-/// 44 pt high, the touch size. The line is spoken as the row's value.
+/// A step's or a room's row (#1345, #1347): its name, under it the line saying where it stands or why it cannot be
+/// entered, and a tick at the trailing edge once it is done; at least 44 pt high, the touch size. The line is spoken as the row's value.
 private struct SidebarStepRow: View {
     let title: String
     let subtitle: String

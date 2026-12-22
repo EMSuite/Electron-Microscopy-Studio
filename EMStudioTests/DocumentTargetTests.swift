@@ -30,8 +30,8 @@ nonisolated final class DocumentTargetTests: XCTestCase {
         for area in [WorkspaceArea.fft, .diffraction, .results] {
             XCTAssertEqual(Self.target(area, image: true, eds: true), .image, "\(area.title) shows the selected image")
         }
-        XCTAssertEqual(Self.target(.edx, image: true, eds: true, eels: true), .eds(single: false))
-        XCTAssertEqual(Self.target(.eels, image: true, eds: true, eels: true), .eels(single: false))
+        XCTAssertEqual(Self.target(.edx, image: true, eds: true, eels: true), .eds)
+        XCTAssertEqual(Self.target(.eels, image: true, eds: true, eels: true), .eels)
 
         // A room that shows nothing: ⌘W closes the window, as the system's would.
         XCTAssertNil(Self.target(.image, dataset: true, map: true))
@@ -39,20 +39,14 @@ nonisolated final class DocumentTargetTests: XCTestCase {
         XCTAssertNil(Self.target(.maps, image: true, dataset: true))
         XCTAssertNil(Self.target(.results))
 
-        XCTAssertEqual(DocumentTarget.image.closeTitle, "Close Image")
-        XCTAssertEqual(DocumentTarget.ebsdDataset.closeTitle, "Close Dataset")
-        XCTAssertEqual(DocumentTarget.orientationMap.closeTitle, "Close Map")
-        XCTAssertEqual(DocumentTarget.eds(single: false).closeTitle, "Close Spectrum Image")
-        XCTAssertEqual(DocumentTarget.eels(single: false).closeTitle, "Close Spectrum Image")
-        // One spectrum (an .msa) is not a spectrum image: the menu says what closes.
-        XCTAssertEqual(DocumentTarget.eds(single: true).closeTitle, "Close Spectrum")
-        XCTAssertEqual(DocumentTarget.eels(single: true).closeTitle, "Close Spectrum")
-        XCTAssertEqual(DocumentTarget.of(area: .edx, hasImage: false, hasDataset: false, hasMap: false, hasEDS: true, hasEELS: false,
-                                         singleSpectrum: true), .eds(single: true))
+        // One name in every room (#1349).
+        for target in [DocumentTarget.image, .ebsdDataset, .orientationMap, .eds, .eels] {
+            XCTAssertEqual(CloseCommand.document(target).closeTitle, "Close File")
+        }
     }
 
-    /// The demo image open and the demo EBSD scan bound, as the window holds them: ⌘W in Maps closes the maps and keeps the dataset
-    /// and the image; ⌘W in Patterns closes the dataset, the Indexing room starting over, and keeps the image; in the Image room it is
+    /// The demo image open and the demo EBSD scan bound, as the window holds them: ⌘W in Maps is the scan's file (#1349),
+    /// ⌘W in Patterns closes the dataset, the Indexing room starting over, and keeps the image; in the Image room it is
     /// the image's again. The generated scan has no file, so Show in Finder has nothing to show for it. Red under: `closeDocument`
     /// closing the selected image whatever the target, or the dataset's close not reaching the Indexing room.
     @MainActor func testCloseActsOnTheShownDocumentAndKeepsTheImages() async throws {
@@ -68,10 +62,7 @@ nonisolated final class DocumentTargetTests: XCTestCase {
         state.selectWorkspace(.maps)
         XCTAssertEqual(state.navigation.workspaceArea, .maps)
         XCTAssertEqual(state.documentTarget, .orientationMap)
-        state.closeDocument(.orientationMap)
-        XCTAssertFalse(state.maps.hasMap, "the map is closed")
-        XCTAssertTrue(state.ebsd.hasDataset, "the dataset stays")
-        XCTAssertEqual(state.openItems.items.map(\.id), images, "the image list is unchanged")
+        XCTAssertFalse(state.showsIndexingMap, "the scan's own map is no run's")
 
         state.selectWorkspace(.patterns)
         XCTAssertEqual(state.navigation.workspaceArea, .patterns)
@@ -80,6 +71,7 @@ nonisolated final class DocumentTargetTests: XCTestCase {
         XCTAssertNil(state.documentURL, "the generated scan has no file")
         state.closeDocument(target)
         XCTAssertFalse(state.ebsd.hasDataset, "the dataset is closed")
+        XCTAssertFalse(state.maps.hasMap, "and its map with it")
         XCTAssertNil(state.indexing.fileIndexing, "the Indexing room starts over")
         XCTAssertEqual(state.openItems.items.map(\.id), images, "the image list is unchanged")
         XCTAssertNil(state.documentTarget, "Patterns shows nothing now: ⌘W closes the window")

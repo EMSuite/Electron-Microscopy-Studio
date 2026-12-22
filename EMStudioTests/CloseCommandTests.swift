@@ -32,7 +32,7 @@ nonisolated final class CloseCommandTests: XCTestCase {
     /// window. Nothing key: both off. Red under: the image window's rules changed by the Objects case.
     func testTheImageWindowClosesItsDocumentOrItselfAndNothingKeyIsOff() {
         XCTAssertEqual(CloseCommand.close(objectsWindowKey: false, imageWindowFocused: true, shown: .ebsdDataset), .document(.ebsdDataset))
-        XCTAssertEqual(CloseCommand.close(objectsWindowKey: false, imageWindowFocused: true, shown: .image).closeTitle, "Close Image")
+        XCTAssertEqual(CloseCommand.close(objectsWindowKey: false, imageWindowFocused: true, shown: .image).closeTitle, "Close File")
         XCTAssertEqual(CloseCommand.close(objectsWindowKey: false, imageWindowFocused: true, shown: nil), .imageWindow)
         XCTAssertEqual(CloseCommand.close(objectsWindowKey: false, imageWindowFocused: true, shown: nil).closeTitle, "Close")
         XCTAssertEqual(CloseCommand.closeWindow(objectsWindowKey: false, imageWindowFocused: true), .imageWindow)

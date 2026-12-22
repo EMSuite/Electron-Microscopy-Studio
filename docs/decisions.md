@@ -253,7 +253,7 @@ a question without an AppKit window delegate.
 room's own Open) opens in a window of its own, which the system shows as a tab of the window in front; of a batch, an empty
 window takes the first file and each other file gets its tab (`OpenBatch.perWindow`, `AppWindows.openInTabs`). A file that a
 window holds already comes forward there and is not read twice. Each tab carries its window's title, the file's name. The
-last-session record covers every window on screen. A single spectrum's Close reads "Close Spectrum". Windows prefer tabs
+last-session record covers every window on screen. Close reads "Close File" in every room (#1349). Windows prefer tabs
 through `NSWindow.tabbingMode` (`WindowTabbing`): AppKit, named, because SwiftUI has no modifier for it and without it a new
 window is a tab only for someone whose System Settings say so. The launch arguments' documents (`--open`, the demos) still
 open together in the first window, which is what the UI journeys drive. The Open Files list stays until the next step.
@@ -628,7 +628,7 @@ cost of a pass over a gigabyte scan).
 **What.** The slot beside the verb (`ShellToolbar(documentMenu:)`) holds Export, a menu with a primary action: a click runs the
 room's main export (⇧⌘E's Export Figure… in the Image and Diffraction rooms, else the first item the room's File menu lists), the
 chevron lists the room's exports through the File menu's own view (`RoomExportItems`), and it is off with its reason while the room
-holds no document. The Image menu that repeated File > Open Image… and Close Image is gone, and with it #629's departure.
+holds no document. The Image menu that repeated File > Open Image… and Close is gone, and with it #629's departure.
 
 **Why.** Paul's pick in the design review of 25 Nov 2026: exporting the figure follows every result, and HIG Toolbars puts the
 commands people use most there, each also in the menu bar. In full screen with the menu bar hidden, #629's reason for the old
@@ -852,3 +852,16 @@ Diffraction, EELS and EDS follow.
 no visible control at all. Departure from control-placement §1 (a picker belongs in the inspector): a tool acts on the picture.
 
 **What would reverse it.** A drive on a real image where the strip takes width the picture needs.
+
+## 2026-12-22 — One line above the picture says what to do next (#1347)
+
+**What.** Every room with a verb has one line above its picture: the verb to press and what it does; why it cannot run yet; or, once its
+result is there for the settings now, the result and a button to the step after. The words are the toolbar button's own
+(`RoomPrimaryAction`), so the two cannot disagree. Imaging's steps are jobs of their own, so none is offered as the next. A room the
+file has nothing for says why under its name in the sidebar. A file keeps its own part of the Diffraction workspace, and one never seen
+opens on its first step, not on the last file's.
+
+**Why.** In the review of 13 Dec 2026 the next step was silent and the reason a verb was off showed only on hover, which a finger does
+not have. Departure from control-placement §1 (the centre holds data only): the line is one row and says what the data needs.
+
+**What would reverse it.** A drive on real data where the line only repeats what the person already knows.

@@ -227,8 +227,8 @@ extension AppState {
 
     /// The part the window's Diffraction workspace shows.
     var diffractionPart: DiffractionPart {
-        guard let facts = diffractionPartFacts else { return navigation.diffractionPart ?? .calibrate }
-        return DiffractionPart.shown(chosen: navigation.diffractionPart, facts: facts)
+        guard let item = openItems.selected, let facts = diffractionPartFacts else { return .calibrate }
+        return DiffractionPart.shown(chosen: navigation.diffractionParts[item.id], facts: facts)
     }
 
     /// Why `part` cannot be entered now, nil when it can.
@@ -240,26 +240,21 @@ extension AppState {
     /// Shows `part`, and the Diffraction workspace with it; a part that cannot be entered is not.
     func selectDiffractionPart(_ part: DiffractionPart) {
         guard diffractionPartUnavailableReason(part) == nil else { return }
-        navigation.diffractionPart = part
+        if let item = openItems.selected { navigation.diffractionParts[item.id] = part }
         if navigation.workspaceArea != .diffraction { selectWorkspace(.diffraction) }
     }
 
     /// The part the window shows when the Diffraction workspace first draws: `restored` (the scene's) when it can be entered, else
     /// the one the document opens on (`DiffractionPart.opening`). Pinned, so a scale found while calibrating does not move the
-    /// inspector to Index under the person's hands. A part already chosen in this window is kept.
+    /// inspector to Index under the person's hands. A part already chosen for this file is kept.
     func settleDiffractionPart(restored: DiffractionPart?) {
-        guard navigation.diffractionPart == nil, let facts = diffractionPartFacts else { return }
-        if let restored, DiffractionPart.unavailableReason(restored, facts: facts) == nil {
-            navigation.diffractionPart = restored
+        guard let item = openItems.selected, navigation.diffractionParts[item.id] == nil, let facts = diffractionPartFacts else { return }
+        // The scene's part is the first file's: a file opened later starts on its own.
+        if let restored, navigation.diffractionParts.isEmpty, DiffractionPart.unavailableReason(restored, facts: facts) == nil {
+            navigation.diffractionParts[item.id] = restored
         } else {
-            navigation.diffractionPart = DiffractionPart.opening(facts)
+            navigation.diffractionParts[item.id] = DiffractionPart.opening(facts)
         }
-    }
-
-    /// Another document in front: it opens on its own part.
-    func diffractionDocumentChanged() {
-        guard let facts = diffractionPartFacts else { return }
-        navigation.diffractionPart = DiffractionPart.opening(facts)
     }
 
     /// Show Next Room and Show Previous Room in the Diffraction workspace: its steps, as they step through Image and FFT.
