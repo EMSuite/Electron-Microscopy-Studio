@@ -26,9 +26,9 @@ nonisolated final class DiffractionPartTests: XCTestCase {
     /// Mutation: a section in the wrong part, Display not closed in Index, Export in Thickness - red.
     func testEachPartListsItsSections() {
         XCTAssertEqual(DiffractionPart.allCases.map(\.title), ["Calibrate", "Index", "Simulate", "Tilt Plan", "Powder", "Thickness"])
-        XCTAssertEqual(DiffractionPart.sections(.calibrate, kind: .measured), [.centre, .calibration, .display, .tools, .rings])
+        XCTAssertEqual(DiffractionPart.sections(.calibrate, kind: .measured), [.centre, .calibration, .display, .rings])
         XCTAssertEqual(DiffractionPart.sections(.index, kind: .measured),
-                       [.phases, .index, .simulation, .crystalView, .precipitate, .tools, .display])
+                       [.phases, .index, .simulation, .crystalView, .precipitate, .display])
         XCTAssertEqual(DiffractionPart.sections(.simulate, kind: .simulation).prefix(6),
                        [.simulatedCalibration, .microscope, .phases, .orientation, .simulation, .specimen])
         XCTAssertEqual(DiffractionPart.sections(.tiltPlan, kind: .measured), [.holder])
@@ -159,9 +159,9 @@ nonisolated final class DiffractionPartTests: XCTestCase {
                 XCTAssertTrue(Set(main).isDisjoint(with: more), "\(kind) \(part)")
             }
         }
-        XCTAssertEqual(DiffractionPart.mainSections(.index, kind: .measured), [.phases, .index, .simulation, .tools])
+        XCTAssertEqual(DiffractionPart.mainSections(.index, kind: .measured), [.phases, .index, .simulation])
         XCTAssertEqual(DiffractionPart.moreSections(.index, kind: .measured), [.crystalView, .precipitate, .display])
-        XCTAssertEqual(DiffractionPart.mainSections(.calibrate, kind: .measured), [.centre, .calibration, .display, .tools, .rings])
+        XCTAssertEqual(DiffractionPart.mainSections(.calibrate, kind: .measured), [.centre, .calibration, .display, .rings])
     }
 
     /// Show Next Room and Show Previous Room step through the steps, round from the last to the first; from a view inside a step, on to

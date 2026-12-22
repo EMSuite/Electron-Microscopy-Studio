@@ -281,7 +281,6 @@ nonisolated final class EELSSingleSpectrumOpeningTests: XCTestCase {
             ScrollView {
                 VStack(spacing: 0) {
                     EELSMapsSection(session: session, state: state)
-                    EELSToolsSection(session: session, state: state)
                     EELSProcessingSection(session: session)
                     EELSFittingSection(session: session)
                 }

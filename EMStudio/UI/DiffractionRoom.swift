@@ -7,10 +7,10 @@
 //
 //        The centre is the shell's (`WorkspaceCentre`, EMSuiteUI): the side pane of the part (the crystal, the zone-axis map, the
 //        powder pattern) beside the pattern with one divider the person drags, or the pattern alone, and each is a `CentrePanel`, the
-//        frame's one panel header. The pattern's header names the file, sets the scale's summary in the readout slot and holds Index's
-//        verdict, the hand-set orientation, the view's half-side and the figure handle at its right.
+//        frame's one panel header. Ring, Spot and Tilt are a strip beside the pattern (#1346, `DiffractionPatternTools`). The pattern's header
+//        names the file and the tool in hand, sets the scale's summary in the readout slot and holds Index's verdict, the hand-set orientation, the view's half-side and the figure handle at its right.
 //        Pure SwiftUI. Zoom (control placement §6): the wheel and a pinch zoom about the pattern's centre, a double-click (Ring tool) fits again,
-//        and View > Zoom In, Zoom Out and Zoom to Fit (⌘+, ⌘−, ⌘0) do the same from the menu (`DiffractionZoomCommands`);
+//        and the zoom buttons on the pattern and View > Zoom In, Zoom Out and Zoom to Fit (⌘+, ⌘−, ⌘0) do the same (`DiffractionZoomCommands`);
 //        the view stays centred on the pattern, so there is no pan, and the drag belongs to the Ring tool. The R · q · d under the pointer is the
 //        status line's (§7); a fit in flight is the infobar's, with Stop (WorkspaceView). Not here yet (open-items): Find Spots, the predicted
 //        rings, the centre handle drag.
@@ -134,9 +134,15 @@ extension DiffractionRoom {
     /// The pattern in the frame's panel: its header names the file, the scale's summary is the readout slot's (it gives way first),
     /// and Index's verdict, the hand-set orientation, the view's half-side and the figure handle sit at its right.
     private func patternPanel(analysis: DiffractionAnalysis, view: DiffractionViewState, rows: [DiffractionReadoutRow]) -> some View {
-        CentrePanel(title: image.fileName) {
+        let tools = DiffractionPatternTools.shown(for: item)
+        return CentrePanel(title: image.fileName, toolLine: tools.first { $0.id == view.tool }.map { PictureToolLine($0) }) {
             DiffractionPatternPane(item: item, analysis: analysis, view: view, rows: rows)
                 .modifier(DiffractionZoomCommands(item: item, view: view))
+                // The tools stand beside the pattern, never on it (#1346), in every part: a drag or a click on it always does what the
+                // tool in hand does. No menu lists them, so the strip answers their keys.
+                .pictureTools(tools, selection: Binding(get: { view.tool }, set: { view.tool = $0 }))
+                // A tool the pattern does not offer (the Ring on a computed one) gives way to its first.
+                .onChange(of: item.id, initial: true) { DiffractionPatternTools.settle(view, url: item.url) }
         } controls: {
             DiffractionHeaderFacts(item: item, analysis: analysis, view: view)
         } readout: {
@@ -162,14 +168,17 @@ private struct DiffractionHeaderScale: View {
         let volts = analysis.volts(for: image)
         let levels = DiffractionHeaderText.readoutLevels(width: image.width, height: image.height, volts: volts, voltsFromFile: image.voltage != nil,
                                                          calibration: calibration)
+        // The whole line is the tooltip's and VoiceOver's; the header shows its short end, beside the tool in hand (#1346).
+        let whole = DiffractionHeaderText.levels(width: image.width, height: image.height, volts: volts, voltsFromFile: image.voltage != nil,
+                                                 calibration: calibration).first ?? ""
         ViewThatFits(in: .horizontal) {
             ForEach(levels.indices, id: \.self) { i in
                 Text(levels[i]).lineLimit(1).truncationMode(.tail)
             }
         }
-        .help(levels.first ?? "")
+        .help(whole)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(levels.first ?? "")
+        .accessibilityLabel(whole)
         .accessibilityIdentifier("diffraction.scale")
         .accessibilityValue(DiffractionValueFormat.scale(calibration?.deltaQ))
     }
@@ -264,10 +273,11 @@ nonisolated enum DiffractionHeaderText {
         return all.reduce(into: [String]()) { out, l in if out.last != l { out.append(l) } }
     }
 
-    /// The readout slot's lines (#1113): `levels`, then none. The slot keeps what the header's right end leaves (Index's verdict comes
+    /// The readout slot's lines (#1113): the two shortest of `levels`, then none; the longer ones would take the tool line's room (#1346)
+    /// and are in the tooltip and the inspector. The slot keeps what the header's right end leaves (Index's verdict comes
     /// first), so when even the shortest summary does not fit it is left out whole, never cut.
     static func readoutLevels(width: Int, height: Int, volts: Double?, voltsFromFile: Bool, calibration: DiffractionCalibration?) -> [String] {
-        levels(width: width, height: height, volts: volts, voltsFromFile: voltsFromFile, calibration: calibration) + [""]
+        Array(levels(width: width, height: height, volts: volts, voltsFromFile: voltsFromFile, calibration: calibration).suffix(2)) + [""]
     }
 }
 
@@ -532,8 +542,8 @@ private struct DiffractionPatternPane: View {
                                               place: { spotCursor = spotActions.centre(); showSpotCursor() },
                                               move: { step, fine in moveSpotCursor(step, fine: fine) },
                                               add: { addSpotAtCursor() }))
-            .overlay(alignment: .bottomTrailing) {
-                // The zoom against the pattern's own extent, once it is not 1× (§6).
+            .overlay(alignment: .topTrailing) {
+                // The zoom against the pattern's own extent, once it is not 1× (§6); the zoom buttons have the bottom corner.
                 let fit = view.fitHalfSide(for: image)
                 if let text = ZoomPan.badgeText(zoom: CGFloat(fit / half)), let spoken = ZoomPan.badgeSpoken(zoom: CGFloat(fit / half)) {
                     Text(text)
@@ -541,7 +551,7 @@ private struct DiffractionPatternPane: View {
                         .foregroundStyle(Color.accentColor)
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(.regularMaterial, in: Capsule()).padding(6)
-                        .help("\(spoken). Double-click with the Ring tool to see the whole pattern again.")
+                        .help("\(spoken). Fit, or a double-click with the Ring tool, shows the whole pattern again.")
                         .accessibilityLabel(spoken)
                         .accessibilityIdentifier("diffraction.zoomBadge")
                 }
@@ -761,6 +771,7 @@ private struct DiffractionZoomCommands: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .pictureZoomControl(model)
             .zoomCommandTarget(model, isTarget: true)
             .onChange(of: DiffractionZoomCommand.mirrored(view, image: image), initial: true) {
                 DiffractionZoomCommand.follow(view, image: image, with: model)

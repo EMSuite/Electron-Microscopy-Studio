@@ -310,7 +310,7 @@ private struct ImageCommands: Commands {
                 .keyboardShortcut(".", modifiers: .command)
                 .disabled(appState.map { !RoomPrimaryAction.canStop($0) } ?? true)
             // The EDS room's region tools and Pin Region from the keyboard, as mac4DSTEM's Analysis menu lists them: in the menu
-            // only while that room shows a spectrum image (the inspector's Tools control is the pointer's way).
+            // only while that room shows a spectrum image (the strip beside the maps is the pointer's way).
             if let appState, appState.navigation.workspaceArea == .edx, appState.edx.hasImage {
                 Divider()
                 Button("Select Tool") { appState.edxRoom.tool = .pointer }

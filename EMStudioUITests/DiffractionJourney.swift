@@ -100,7 +100,7 @@ nonisolated final class DiffractionJourney: Journey {
             XCTAssertEqual(d(of: "ring2"), 2.0391, accuracy: 4e-3)
         }
         try step("click a spot on the {220} ring") {
-            element("diffraction.tool").radioButtons["Spot"].firstMatch.click()
+            waitFor("diffraction.tool.spot").click()
             let r = 55.48 * 0.5.squareRoot()
             at(r, r).click()
             let family = waitValue("diffraction.row.spot1.family", timeout: 60) { !$0.isEmpty }

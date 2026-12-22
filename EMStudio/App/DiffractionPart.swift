@@ -68,19 +68,19 @@ nonisolated enum DiffractionPart: String, CaseIterable, Identifiable, Sendable {
     /// The inspector's sections of `part` for a document of `kind`, in order.
     /// Empty for a part the document has nothing for. Calibrate and Index are a measured pattern's; Simulate stands where they do
     /// for a computed one, with its read-only Calibration first (#1043), and holds what a computed pattern had beside Index (the
-    /// Precipitate's variants, the rings and spots clicked), so no section of the document is lost. Tools (Ring · Spot · Tilt) stay
-    /// where a click on the pattern is the work: Calibrate's rings and spots, Index's spots and the Tilt drag of Index and Simulate.
+    /// Precipitate's variants, the rings and spots clicked), so no section of the document is lost. The tools (Ring, Spot, Tilt)
+    /// are beside the pattern in every part (#1346), not a section.
     static func sections(_ part: DiffractionPart, kind: DiffractionSections.Kind) -> [DiffractionSections.Section] {
         // Only sections the document has (#1043's list): a part regroups them and adds none.
         let has = Set(DiffractionSections.order(kind))
         let list: [DiffractionSections.Section] = switch (part, kind) {
-        case (.calibrate, .measured): [.centre, .calibration, .display, .tools, .rings]
-        case (.index, .measured): [.phases, .index, .simulation, .crystalView, .precipitate, .tools, .display]
+        case (.calibrate, .measured): [.centre, .calibration, .display, .rings]
+        case (.index, .measured): [.phases, .index, .simulation, .crystalView, .precipitate, .display]
         case (.simulate, .simulation):
-            [.simulatedCalibration, .microscope, .phases, .orientation, .simulation, .specimen, .crystalView, .precipitate, .tools, .rings,
+            [.simulatedCalibration, .microscope, .phases, .orientation, .simulation, .specimen, .crystalView, .precipitate, .rings,
              .display]
         case (.simulate, .cbed):
-            [.simulatedCalibration, .phases, .index, .simulation, .crystalView, .precipitate, .tools, .rings, .display]
+            [.simulatedCalibration, .phases, .index, .simulation, .crystalView, .precipitate, .rings, .display]
         case (.tiltPlan, _): [.holder]
         case (.powder, _): [.phases, .powder]
         // Phases above Thickness (#1083): the phase shown sets the rings the discs are looked for on, so it is picked where it is needed.

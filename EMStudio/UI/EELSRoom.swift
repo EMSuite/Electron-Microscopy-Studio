@@ -3,7 +3,7 @@
 //  Role: the EELS room on the EDS room's chassis. Centre: the maps block on top (the t/λ map is the anchor tile where regions are
 //        drawn and edited, the ZLP shift after Align and one tile per fitted edge on the right, one shared zoom, one cursor into the status line), the spectrum
 //        below (the region's low loss and core loss on one energy axis with a marked gap) with the results beside it; a single spectrum (a 1 x 1 file) is the
-//        spectrum and its results alone, as the EDS room's. The tools, the Maps control, the edges,
+//        spectrum and its results alone, as the EDS room's. The region tools are a strip beside the maps (#1346); the Maps control, the edges,
 //        the processing and fitting choices and the exports are the inspector's (`EELSRoomInspector.swift`). The room has its own document, the spectrum image,
 //        opened through the app's Open (the room's own button too: `EELSDoor`) and held by `EELSSession` (TEMSession). Presentation only: every number is SpectroKit's through the session, its method and reference named (`EELSLiterature`);
 //        the pure parts (which tile goes where, the axis, the thickness line) are `TEMCore/EELS/EELSRoomChassis.swift`.
@@ -131,11 +131,12 @@ struct EELSRoom: View {
                 EELSLowerPane(session: session, state: state)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if session.hasImage {
-                // No strip above the maps: the file and the stage are the toolbar's display; the tools and the Maps control are the inspector's.
+                // No strip above the maps: the file and the stage are the toolbar's display; the Maps control is the inspector's.
                 VerticalPaneSplit(storageKey: "eels.lowerSplit", defaultFraction: 0.6, resizeLabel: "Resize the maps and the spectrum", topName: "Maps",
                                   minimumTop: EDXLayout.lowerPaneMinimumHeight, minimumBottom: EDXLayout.lowerPaneMinimumHeight) {
-                    EELSMapsBlock(session: session, state: state)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // The region tools beside the maps, as in the EDS room (#1346, EMSuiteUI's strip). No menu lists them for this room, so
+                    // the strip answers their keys, ⌃⌘0 to ⌃⌘4.
+                    EELSMapsBlock(session: session, state: state).regionTools($state.tool, room: "eels")
                 } bottom: {
                     EELSLowerPane(session: session, state: state)
                 }
