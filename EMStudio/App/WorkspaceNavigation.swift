@@ -164,10 +164,11 @@ final class WorkspaceNavigation {
         didSet { lastRoom[workspaceArea.group] = workspaceArea }
     }
 
-    /// The part of the Diffraction workspace the window shows (#1044), nil until the workspace first draws and pins the one its
-    /// document opens on (`AppState.settleDiffractionPart`). Read through `AppState.diffractionPart`, which falls back to that one
-    /// while the part chosen cannot be entered.
-    var diffractionPart: DiffractionPart?
+    /// The part of the Diffraction workspace each file shows (#1044), by the file's id: a file comes back to its own part and never opens
+    /// in the last file's (#1347). Empty for a file until the workspace first draws it and pins the one it opens on
+    /// (`AppState.settleDiffractionPart`). Read through `AppState.diffractionPart`, which falls back to that one while the part chosen
+    /// cannot be entered.
+    var diffractionParts: [UUID: DiffractionPart] = [:]
 
     /// The room each workspace was last in, so Go to EBSD comes back to Maps when Maps was where the person left it.
     @ObservationIgnored private(set) var lastRoom: [WorkspaceGroup: WorkspaceArea] = [:]

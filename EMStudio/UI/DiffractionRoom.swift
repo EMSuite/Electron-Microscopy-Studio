@@ -102,7 +102,7 @@ struct DiffractionRoom: View {
             offerTable()
         }
         .onChange(of: DiffractionPart.openingTable(part, hasSpots: Self.hasSpots(item))) { offerTable() }
-        .onChange(of: item.id) { appState.diffractionDocumentChanged() }
+        .onChange(of: item.id) { appState.settleDiffractionPart(restored: nil) }
         .onChange(of: part) { storedPart = part.rawValue }
         // The pattern is shown by its owner (the bind, the extent and the canvas, off the main actor); a quick Log toggle or another
         // file cancels the pass in flight.

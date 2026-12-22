@@ -1,0 +1,83 @@
+//
+//  NextStepTests.swift
+//  The line above the picture (#1347): the verb to press and what it does, or why it cannot run, in the button's own words; then the
+//  result and the step after. Each file keeps its own Diffraction part.
+//  Red before: no line; what a verb does and why it is off were the button's hover help.
+//
+
+import Foundation
+import ShellLayout
+import TEMCore
+import TEMSession
+import XCTest
+@testable import EMStudio
+
+nonisolated final class NextStepTests: XCTestCase {
+    /// Mutation: a blocked verb announced as the next thing to press.
+    func testTheLineOfAVerb() {
+        XCTAssertEqual(NextStep.line(verb: "Index", isEnabled: true, help: "Find the spots"),
+                       NextStep(kind: .todo, text: "Next: Index. Find the spots"))
+        XCTAssertEqual(NextStep.line(verb: "Index", isEnabled: true, help: ""), NextStep(kind: .todo, text: "Next: Index"))
+        XCTAssertEqual(NextStep.line(verb: "Index", isEnabled: false, help: "Add a phase first."),
+                       NextStep(kind: .blocked, text: "Add a phase first."))
+        XCTAssertEqual(NextStep.Destination.diffraction(.thickness).title, "Thickness")
+        XCTAssertEqual(NextStep.Destination.room(.indexing).title, "Indexing")
+    }
+
+    /// Indexing with no phase: the line says why, as the button's help does; nothing open: no line. Mutation: a line of its own words.
+    @MainActor func testABlockedVerbSaysWhyOnScreen() throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        state.selectWorkspace(.indexing)
+        XCTAssertNil(state.nextStep, "nothing open")
+        var demo = try DemoDocuments.ebsd()
+        demo.dataset.map = nil
+        state.ebsd.bind(demo)
+        let verb = try XCTUnwrap(RoomPrimaryAction.current(state))
+        XCTAssertFalse(verb.isEnabled)
+        XCTAssertEqual(state.nextStep, NextStep(kind: .blocked, text: verb.help))
+    }
+
+    /// The demo pattern: Calibrate is the next thing until the ring gave the scale, then the scale is said and Index is one press away.
+    /// Mutation: the line staying on Calibrate; the button going nowhere.
+    @MainActor func testAPatternFromCalibrateToIndex() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.openDemo(.diffraction)?.value
+        state.navigation.workspaceArea = .diffraction
+        let item = try XCTUnwrap(state.openItems.selected)
+        item.diffraction.bind(try XCTUnwrap(item.session.image))   // the room's view binds it on screen
+        state.selectDiffractionPart(.calibrate)
+        if state.diffractionStanding(.calibrate)?.isDone == false {
+            XCTAssertEqual(state.nextStep?.kind, .todo)
+            XCTAssertEqual(state.nextStep?.text.hasPrefix("Next: Calibrate. "), true)
+        }
+        RoomPrimaryAction.runActive(state)
+        try await waitUntil("Calibrate to set the scale", seconds: 60) {
+            item.diffraction.ringCalibrationExists && !item.diffraction.isFitting
+        }
+        let done = try XCTUnwrap(state.nextStep)
+        XCTAssertEqual(done.kind, .done)
+        XCTAssertTrue(done.text.hasPrefix("Calibrate: "), done.text)
+        XCTAssertEqual(done.next, .diffraction(.index))
+        state.go(to: .diffraction(.index))
+        XCTAssertEqual(state.diffractionPart, .index)
+        XCTAssertEqual(state.nextStep?.kind == .done, false, "nothing is indexed yet")
+    }
+
+    /// A file keeps its own part, and a file never seen opens on its own first one. Mutation: one part for the whole window.
+    @MainActor func testEachFileKeepsItsPart() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.openDemo(.diffraction)?.value
+        state.navigation.workspaceArea = .diffraction
+        let first = try XCTUnwrap(state.openItems.selected)
+        state.selectDiffractionPart(.powder)
+        XCTAssertEqual(state.navigation.diffractionParts[first.id], .powder)
+        await state.openDemo(.lattice)?.value
+        try await waitUntil("the second file to open", seconds: 30) {
+            state.openItems.selected?.id != first.id && state.openItems.selected?.session.image != nil
+        }
+        state.navigation.workspaceArea = .diffraction
+        state.settleDiffractionPart(restored: .powder)
+        let facts = try XCTUnwrap(state.diffractionPartFacts)
+        XCTAssertEqual(state.diffractionPart, DiffractionPart.opening(facts), "the last file's part is not this one's")
+    }
+}

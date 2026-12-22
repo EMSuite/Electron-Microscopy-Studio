@@ -631,6 +631,8 @@ nonisolated enum AgentDoorCoverage {
         "welcome.newSimulation": .tool("new_simulation"),
         "welcome.tutorials": .personOnly(browserReason),
         "welcome.unreadableStatus": .seen,
+        "nextStep.text": .seen,
+        "nextStep.go": .tool("select_room"),
         "workspace.\\(room.id)": .tool("select_room"),
         "diffraction.part.\\(part.rawValue)": .tool("set_diffraction_part"),
     ]

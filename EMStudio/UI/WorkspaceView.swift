@@ -30,7 +30,13 @@ struct WorkspaceView: View {
             hasDocument: hasDocument,
             statusText: cursorReadout ?? appState.statusText,
             isRunning: showsRun,
-            canvas: { content },
+            canvas: {
+                VStack(spacing: 0) {
+                    // What to do next in this room, on screen (#1347).
+                    NextStepLine()
+                    content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            },
             run: { runSlot },
             glance: { glanceSlot })
             // The SEM rows of the EDS room (SEM conditions, exspy's line windows) follow the EDS room's file, and an SEM spectrum gets its
