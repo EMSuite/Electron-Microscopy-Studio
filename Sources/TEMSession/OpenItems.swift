@@ -138,14 +138,18 @@ package nonisolated struct ReadRequest: Sendable {
     /// The item's security-scoped bookmark, for the re-read of an evicted item (the reader resolves it, re-making a
     /// stale one, and scopes the read); nil for a file's first read, whose URL the sandbox granted just now.
     package let bookmark: Data?
+    /// The image to read of a Velox file that holds several; nil for any other file.
+    package let part: VeloxImagePart?
     /// The Databar switch of the item is off (#1315): the picture is read with its databar in it.
     package let keepsDatabar: Bool
     /// Told, from the reader's own context, each time the read moves to a later stage (`OpenItem.openStage`).
     package let stage: @Sendable (OpenStage) -> Void
 
-    package init(url: URL, bookmark: Data?, keepsDatabar: Bool = false, stage: @escaping @Sendable (OpenStage) -> Void = { _ in }) {
+    package init(url: URL, bookmark: Data?, part: VeloxImagePart? = nil, keepsDatabar: Bool = false,
+                 stage: @escaping @Sendable (OpenStage) -> Void = { _ in }) {
         self.url = url
         self.bookmark = bookmark
+        self.part = part
         self.keepsDatabar = keepsDatabar
         self.stage = stage
     }
@@ -295,6 +299,10 @@ package final class OpenItem: Identifiable {
     package fileprivate(set) var url: URL
     /// Which file this is; follows `url` when a read finds the file moved.
     @ObservationIgnored package fileprivate(set) var fileIdentity: FileIdentity
+    /// Which image of the file this item is, when the file holds several (a Velox file's detectors, one item each); nil otherwise.
+    package nonisolated let part: VeloxImagePart?
+    /// The images of the file that did not open and why, as a sentence (`VeloxImages.notRead`); nil when there are none.
+    package nonisolated let notRead: String?
 
     /// This item's own session and presentation, touched only through the item and the list. Swapped for fresh ones when
     /// the item goes cold (neither owner can release its pixels), carrying the display settings over; whoever shows an item
@@ -349,7 +357,7 @@ package final class OpenItem: Identifiable {
     package private(set) var pictureHoldsDatabar = false
     @ObservationIgnored private var databarGeneration = 0
     @ObservationIgnored private var databarTask: Task<Void, Never>?
-    /// The image stack this item reads on demand (a multi-page TIFF), and the frame shown now (from 0); nil for a single image.
+    /// The image stack this item reads on demand (a multi-page TIFF, a Velox frame series), and the frame shown now (from 0); nil for a single image.
     package fileprivate(set) var stack: ImageStackSource?
     package fileprivate(set) var frame = 0
     /// The newest frame asked for, which may still be reading: the slider shows this one.
@@ -404,16 +412,28 @@ package final class OpenItem: Identifiable {
     /// When the running read started; nil while none runs. The opening pane counts the time from it.
     package private(set) var openingSince: Date?
 
-    fileprivate init(url: URL, fileIdentity: FileIdentity, lastSelected: Int) {
+    fileprivate init(url: URL, fileIdentity: FileIdentity, part: VeloxImagePart?, notRead: String?, lastSelected: Int) {
         self.url = url
         self.fileIdentity = fileIdentity
+        self.part = part
+        self.notRead = notRead
         self.lastSelected = lastSelected
         diffraction.isSimulationDocument = DemoDocuments.isSimulation(url)
     }
 
+    /// The URL the session file is named and granted by: the file's, or for another image of a file of several one of its own
+    /// (`VeloxImagePart.sessionSource`), so two detectors' marks never share a session file.
+    package var sessionSource: URL { part?.sessionSource(of: url) ?? url }
+
+    /// Whether this item is the image `part` names of its file; the image a file opens on is the same with and without a name.
+    fileprivate func shows(_ part: VeloxImagePart?) -> Bool {
+        if self.part?.isMain ?? true { return part?.isMain ?? true }
+        return self.part?.id == part?.id
+    }
+
     /// The sidecar's file name for this image, or nil when none can be named (a name over the limit, a sidecar itself).
     package var sessionFileName: String? {
-        (try? SessionSidecarFile.sidecarURL(forSource: url))?.lastPathComponent
+        (try? SessionSidecarFile.sidecarURL(forSource: sessionSource))?.lastPathComponent
     }
 
     /// Whether a save could be taken: the pixels are held and no read runs, the sidecar is not hidden, refused or newer.
@@ -870,6 +890,12 @@ package final class OpenItems {
 
     package func item(_ id: OpenItem.ID) -> OpenItem? { items.first { $0.id == id } }
 
+    /// The open images of `item`'s file, in the list's order: every detector of a Velox file, or `item` alone.
+    package func images(ofFileOf item: OpenItem) -> [OpenItem] {
+        guard item.part != nil else { return [item] }
+        return items.filter { $0.part != nil && $0.fileIdentity.isSameFile(as: item.fileIdentity) }
+    }
+
     /// What the items hold in memory now, the selected one at its 12·W·H.
     package var residentBytes: Int {
         items.reduce(0) { $0 + $1.residentBytes(isSelected: $1 === selected) }
@@ -888,30 +914,34 @@ package final class OpenItems {
     /// order given; the first URL's item — new, or open already — is selected at once. A file open already is not
     /// read again, except that when it is the selected one and cold, its re-read is asked for (the gesture is the
     /// user's, there is nothing to wait for). The selected item's read goes ahead of any still waiting, whichever
-    /// batch they came from (`restoreSelected`).
+    /// batch they came from (`restoreSelected`). A file that holds several images (`images`, by its URL) gets an item each, in
+    /// their order, the one the file opens on first.
     @discardableResult
-    package func open(urls: [URL]) -> OpenOutcome {
+    package func open(urls: [URL], images: [URL: VeloxImages] = [:]) -> OpenOutcome {
         let before = selectedID
         var opened: [OpenItem] = []
         var alreadyOpen: [OpenItem.ID] = []
         var first: OpenItem?
         for url in urls {
             let identity = identify(url)
-            if let existing = items.first(where: { identity.isSameFile(as: $0.fileIdentity) }) {
-                if !alreadyOpen.contains(existing.id), !opened.contains(where: { $0 === existing }) {
-                    alreadyOpen.append(existing.id)
+            let held = images[url]
+            for part in held?.rows ?? [nil] {
+                if let existing = items.first(where: { identity.isSameFile(as: $0.fileIdentity) && $0.shows(part) }) {
+                    if !alreadyOpen.contains(existing.id), !opened.contains(where: { $0 === existing }) {
+                        alreadyOpen.append(existing.id)
+                    }
+                    first = first ?? existing
+                    continue
                 }
-                first = first ?? existing
-                continue
+                let item = OpenItem(url: url, fileIdentity: identity, part: part, notRead: held?.notRead, lastSelected: tick())
+                item.diffraction.onEvent = { [weak self, weak item] event in
+                    guard let item else { return }
+                    self?.onDiffractionEvent?(item, event)
+                }
+                items.append(item)
+                opened.append(item)
+                first = first ?? item
             }
-            let item = OpenItem(url: url, fileIdentity: identity, lastSelected: tick())
-            item.diffraction.onEvent = { [weak self, weak item] event in
-                guard let item else { return }
-                self?.onDiffractionEvent?(item, event)
-            }
-            items.append(item)
-            opened.append(item)
-            first = first ?? item
         }
         guard let first else { return OpenOutcome(opened: [], alreadyOpen: []) }
         if opened.contains(where: { $0 === first }) { first.selectionBeforeOpen = before }
@@ -1020,7 +1050,7 @@ package final class OpenItems {
     private func drain() async {
         while let item = nextQueued() {
             let generation = item.readGeneration
-            let request = ReadRequest(url: item.url, bookmark: item.hasBeenRead ? item.bookmark : nil,
+            let request = ReadRequest(url: item.url, bookmark: item.hasBeenRead ? item.bookmark : nil, part: item.part,
                                       keepsDatabar: item.keepsDatabar) { stage in
                 // Held only for the read's life; a stage that lands after the read ended is dropped (`reached`).
                 Task { @MainActor in item.reached(stage, generation: generation) }

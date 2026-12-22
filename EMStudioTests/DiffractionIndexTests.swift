@@ -556,7 +556,7 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
     }
 }
 
-private extension CrystalOrientation {
+extension CrystalOrientation {
     nonisolated static var identityForTests: CrystalOrientation {
         // swiftlint:disable:next force_try
         try! CrystalOrientation(zoneAxis: SIMD3(0, 0, 1), cell: StandardCrystals.named("Al")!.structure.cell)

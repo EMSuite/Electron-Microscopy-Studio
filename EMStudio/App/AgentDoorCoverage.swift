@@ -168,6 +168,8 @@ nonisolated enum AgentDoorCoverage {
         "diffraction.thickness.useInSimulation": .tool("use_measured_thickness"),
         "diffraction.thickness.useInSimulationRefusal": .tool("use_measured_thickness"),
         "diffraction.tool": .tool("set_diffraction"),
+        "diffraction.beside": .tool("set_diffraction_part"),
+        "diffraction.moreSettings": .personOnly("a disclosure: every setting behind it has a tool of its own"),
         "diffraction.view": .tool("get_image"),
         "diffraction.zoomBadge": .personOnly(zoomReason),
         "edx.sem.line.\\(row.line)": .tool("get_session"),
@@ -274,6 +276,7 @@ nonisolated enum AgentDoorCoverage {
         "image.databar": .tool("set_image_room"),
         "image.databar.note": .tool("get_image_room"),
         "image.export.figure": .personOnly(exportReason),
+        "image.images.detector": .tool("set_image_room"),
         "image.mark": .tool("set_marks"),
         "image.markCursor": .personOnly(pointerReason),
         "image.measure.empty": .seen,
@@ -633,8 +636,8 @@ nonisolated enum AgentDoorCoverage {
         "diffraction.part.\\(part.rawValue)": .tool("set_diffraction_part"),
     ]
 
-    /// The Diffraction workspace's six parts in the sidebar (#1044): each reached by set_diffraction_part, which goes through the
-    /// row's own `selectDiffractionPart`; get_window says the part shown.
+    /// The Diffraction workspace's six parts (#1044), the sidebar's steps and the views beside the pattern (#1345): each reached by
+    /// set_diffraction_part, which goes through the rows' own `selectDiffractionPart`; get_window says the part shown.
     static let diffractionParts: [String: Reach] = Dictionary(uniqueKeysWithValues: DiffractionPart.allCases.map {
         ($0.identifier, Reach.tool("set_diffraction_part"))
     })

@@ -4,8 +4,8 @@
 //        the measuring tool, the marks with their values as the Measure section words them, the SEM rows and vendor fields, and the
 //        Particles section (settings, region, the last Show Objects' counts, sizes and density). `get_particles` gives the object
 //        table (a page of it) or Particles CSV…'s text; `get_profile` a profile mark's samples as Export Profile… writes them.
-//        `set_image_room` sets the tool, the stack's frame and its held contrast; `set_marks` adds, selects and removes marks and
-//        sets a profile's width; `set_particles` sets the Particles section and presses Show Objects or Hide.
+//        `set_image_room` sets the tool, the image shown of a file of several, the stack's frame and its held contrast;
+//        `set_marks` adds, selects and removes marks and sets a profile's width; `set_particles` sets the Particles section and presses Show Objects or Hide.
 //
 //        ONE SOURCE PER FACT: a mark's value is `MarkFormat.value`, the row's own text; the SEM rows are `SEMRows.rows`; the counts,
 //        sizes and density lines are `ParticleFormat`'s; the CSVs are `ParticleFormat.csv` and `ProfileCSV.text`, what the exports
@@ -22,7 +22,8 @@ import TEMSession
 extension MacTEMAgentDoor {
     static let imageTools: [AgentTool] = [
         AgentTool(name: "get_image_room", title: "Image room",
-                  summary: "What the Image room holds for the file shown: its size and calibration, the stack's frame, the measuring "
+                  summary: "What the Image room holds for the file shown: its size and calibration, the images of a "
+                      + "file of several (a Velox file's detectors) and those not read, the stack's frame, the measuring "
                       + "tool, the marks (numbered from 1, each with its points in image pixels and its value as the Measure section "
                       + "words it), the databar found and whether it is left out, an SEM file's rows and vendor fields, and the Particles section: every setting (in set_particles' "
                       + "names), the region, the image's raw range, and the last Show Objects' counts, sizes and areal density.",
@@ -92,13 +93,15 @@ extension MacTEMAgentDoor {
         },
         said(AgentTool(name: "set_image_room", title: "Image room settings",
                        summary: "The Measure section's tool (pan, distance, angle, profile: what a drag on the picture draws for the "
-                           + "person; an agent adds marks with set_marks), a stack's Stack section: frame (from 1), step (next or "
+                           + "person; an agent adds marks with set_marks), image (which image of a file of several is shown), a stack's Stack section: frame (from 1), step (next or "
                            + "previous, as the arrows), hold_contrast (Same contrast for every frame), databar (the Calibration section's Databar switch: true leaves the databar out of every measurement, false measures the image with it; get_image_room's databar says changing until the picture is made), and the Calibration section's Set "
                            + "Scale (scale_pixels, scale_length and scale_unit together: a line of that many pixels spans that length; "
                            + "get_image_room's calibration_source then reads Set by hand) and use_file_calibration. Only those given.",
                        input: .window,
                        parameters: [
                            AgentParameter("tool", .choice(ImageRoomTools.Tool.allCases.map(\.rawValue)), summary: "The measuring tool."),
+                           AgentParameter("image", .text, summary: "The image to show of a file of several, by name as get_image_room lists "
+                                              + "them (a Velox file's detectors). Asked before the other settings."),
                            AgentParameter("frame", .integer(1...1_000_000), summary: "The stack's frame to show, from 1."),
                            AgentParameter("step", .choice(["next", "previous"]), summary: "One frame on or back."),
                            AgentParameter("hold_contrast", .boolean, summary: "Pin the contrast window at this frame's range."),
@@ -110,8 +113,23 @@ extension MacTEMAgentDoor {
                            AgentParameter("use_file_calibration", .boolean, summary: "true takes a scale set by hand back (Use the File's Calibration)."),
                        ], acts: true) { call in
             guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
-            guard let item = appState.openItems.selected, item.session.image != nil else { return noImage }
+            guard var item = appState.openItems.selected, item.session.image != nil else { return noImage }
             let a = call.arguments
+            // The Images section's Detector menu. An image not in memory is read first: the answer says loading, the other settings wait.
+            if let name = a["image"] {
+                let images = appState.openItems.images(ofFileOf: item)
+                guard let other = images.first(where: { $0.part?.name == name }) else {
+                    let names = images.compactMap { $0.part?.name }
+                    return .refusal(status: 404, message: names.isEmpty ? "This file holds one image."
+                        : "The file holds no image named \(name); it holds \(names.joined(separator: ", ")).")
+                }
+                appState.openItems.select(other.id)
+                item = other
+                if item.session.image == nil {
+                    appState.openItems.restoreSelected()
+                    return .json(imageRoom(appState, item))
+                }
+            }
             // Set Scale, through `OpenItem.setScale`, the call Apply makes; all three or none.
             if a["scale_pixels"] != nil || a["scale_length"] != nil || a["scale_unit"] != nil {
                 guard let pixels = a["scale_pixels"].flatMap(Double.init), let length = a["scale_length"].flatMap(Double.init),
@@ -233,6 +251,10 @@ extension MacTEMAgentDoor {
                  "note": bar.note(leftOut: !item.keepsDatabar)] as [String: Any]
             }),
         ]
+        answer["images"] = appState.openItems.images(ofFileOf: item).compactMap { image in
+            image.part.map { ["name": $0.name, "shown": image === item] as [String: Any] }
+        }
+        answer["images_not_read"] = AgentJSON.orNull(item.notRead)
         if let stack = item.stack {
             answer["stack"] = [
                 "frames": stack.frameCount, "frame": item.frame + 1, "asked_for": item.requestedFrame + 1,

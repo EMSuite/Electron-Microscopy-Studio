@@ -222,12 +222,12 @@ extension AppState {
     }
 
     /// The images Place Beside can pick: every open image in the windows on screen that is not a simulation's and not a pattern
-    /// (an image calibrated in a reciprocal length).
+    /// (an image calibrated in a reciprocal length). Of a file of several images the one it opens on: Place Beside keeps the file's URL.
     func measuredImages() -> [OpenItem] {
         let states = [self] + (windows?.onScreen.filter { $0 !== self } ?? [])
         return states.flatMap(\.openItems.items).filter { item in
             guard !DemoDocuments.isSimulation(item.url), !DemoDocuments.isHRTEM(item.url), !DemoDocuments.isSTEM(item.url),
-                  !DemoDocuments.isCBED(item.url), let image = item.session.image else { return false }
+                  !DemoDocuments.isCBED(item.url), item.part?.isMain ?? true, let image = item.session.image else { return false }
             return UnitDisplay.reciprocalAngstromsPerPixel(image.x) == nil
         }
     }

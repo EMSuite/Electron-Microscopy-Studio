@@ -46,7 +46,7 @@ enum SessionPanels {
     private static var panelItems = Set<OpenItem.ID>()
 
     private static func run(_ item: OpenItem, appState: AppState) async {
-        if let grant = SessionGrants.bookmark(forSource: item.url) {
+        if let grant = SessionGrants.bookmark(forSource: item.sessionSource) {
             do {
                 let saved = try await SessionSaving.save(item, to: .bookmark(grant))
                 finish(saved, item: item, appState: appState)
@@ -66,7 +66,7 @@ enum SessionPanels {
             NSSound.beep()
             return
         }
-        guard let expected = try? SessionSidecarFile.sidecarURL(forSource: item.url) else { return }
+        guard let expected = try? SessionSidecarFile.sidecarURL(forSource: item.sessionSource) else { return }
         let delegate = PanelRule(expected: expected)
         let panel = NSSavePanel()
         panel.nameFieldStringValue = expected.lastPathComponent
@@ -246,13 +246,13 @@ enum SessionPanels {
 
     /// Show in Finder for the session file (the system selects it; Finder needs no grant).
     static func showInFinder(_ item: OpenItem) {
-        guard let url = try? SessionSidecarFile.sidecarURL(forSource: item.url) else { return }
+        guard let url = try? SessionSidecarFile.sidecarURL(forSource: item.sessionSource) else { return }
         DatasetLocationActions.reveal(url: url)
     }
 
     /// The name Choose Session File… accepts, in the image's folder.
     static func expectedSidecar(of item: OpenItem) -> URL? {
-        try? SessionSidecarFile.sidecarURL(forSource: item.url)
+        try? SessionSidecarFile.sidecarURL(forSource: item.sessionSource)
     }
 
     /// The user chose `url` in the file importer to restore the marks of `item`: bookmarked, then read and decided as at
@@ -268,7 +268,7 @@ enum SessionPanels {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let image = item.session.image, let identity = item.openedIdentity else { return }
         let bookmark = try? SecurityScopedBookmark.make(for: url)
-        let outcome = await read(url, source: item.url, identity: identity, image: image)
+        let outcome = await read(url, source: item.sessionSource, identity: identity, image: image)
         if case .needsAccess = outcome { return }
         if case .none = outcome {} else { SessionGrants.store(bookmark, for: item) }
         let adopted = item.adopt(outcome, identity: identity, on: image)
