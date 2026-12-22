@@ -17,7 +17,7 @@ nonisolated final class FFTJourney: Journey {
             XCTAssertTrue(app.staticTexts["Demo lattice"].firstMatch.waitForExistence(timeout: 30))
         }
         try step("go to the FFT room") {
-            waitFor("workspace.fft").click()
+            waitFor("imaging.step.fft").click()
             waitFor("fft.room", timeout: 30)
         }
         try step("show the inspector") {
@@ -39,10 +39,10 @@ nonisolated final class FFTJourney: Journey {
             waitFor("fft.window").click()
             app.menuItems["Hann"].firstMatch.click()
             XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'Hann window'")).firstMatch.waitForExistence(timeout: 30)
-                          || element("fft.spots.find").waitForExistence(timeout: 30))
+                          || element("workspace.primaryAction").waitForExistence(timeout: 30))
         }
         try step("find spots") {
-            let find = waitFor("fft.spots.find", timeout: 60)
+            let find = waitFor("workspace.primaryAction", timeout: 60)
             let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: find)
             XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 60), .completed)
             find.click()
@@ -60,14 +60,14 @@ nonisolated final class FFTJourney: Journey {
         try step("launch with the demo image, FFT room, inspector") {
             launch(["--demo-fixture"])
             XCTAssertTrue(app.staticTexts["Demo lattice"].firstMatch.waitForExistence(timeout: 30))
-            waitFor("workspace.fft").click()
+            waitFor("imaging.step.fft").click()
             waitFor("fft.room", timeout: 30)
             if !element("fft.region.centredSquare").waitForExistence(timeout: 3) { app.typeKey("i", modifierFlags: [.command, .option]) }
             waitFor("fft.region.centredSquare", timeout: 20)
         }
         let removes = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Remove spot '"))
         try step("find spots") {
-            let find = waitFor("fft.spots.find", timeout: 60)
+            let find = waitFor("workspace.primaryAction", timeout: 60)
             let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: find)
             XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 60), .completed)
             find.click()

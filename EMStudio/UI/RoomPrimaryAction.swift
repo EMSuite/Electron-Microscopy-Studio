@@ -1,11 +1,11 @@
 //
 //  RoomPrimaryAction.swift
 //  Role: the toolbar's one verb for the room that has one (design 2026-10-22, §2.2): EDS has Quantify, EELS has Run (the stages that are not current,
-//        in order), Patterns has Process, Indexing has Index, Maps has Segment, the Image room has Simulate for a frozen-phonon HRTEM
-//        image (#896) and a STEM image (#1047). The Diffraction room's verb is the main action of the part shown (#1044), never another
+//        in order), Patterns has Process, Indexing has Index, Maps has Segment, the Imaging workspace's is its step's (#1345): Simulate for a
+//        frozen-phonon HRTEM image (#896) and a STEM image (#1047), Show Objects in Particles, Find Spots in FFT, none in Measure. The Diffraction room's verb is the main action of the part shown (#1044), never another
 //        part's: Calibrate (Calibrate on Ring) in Calibrate, Index (#783) in Index, Simulate in Simulate for a CBED pattern of a
 //        Simulation document (#1047), Measure (Measure Thickness) in Thickness; a Simulation document's Simulate (live), Tilt Plan and
-//        Powder have none. The FFT and Results rooms have none yet. The
+//        Powder have none. The Results room has none yet. The
 //        button and its glass styles are ShellLayout's `PrimaryActionButton`; what the verb is, when it is enabled and what it says while blocked is this file's. Workspace > Run (⌘R)
 //        runs the same verb from the menu, on exactly when the button can run it (`canRun`). A room without a verb shows Cancel in the
 //        verb's place while a run left going in another room is the toolbar's busy line (`BusyOperation.backgroundRoom`).
@@ -137,9 +137,14 @@ enum RoomPrimaryAction {
                 run: { session.segment() })
         case .image:
             // Simulate (#896): the frozen-phonon configurations of the selected HRTEM image's document; Stop keeps those done. A STEM
-            // image's Simulate scans the probe (#1047).
-            if let action = simulateAction(appState) ?? stemAction(appState) { return action }
+            // image's Simulate scans the probe (#1047). In the other steps a run still going keeps its Stop.
+            if let action = simulateAction(appState) ?? stemAction(appState), action.isRunning || appState.imageRoomStep == .simulate {
+                return action
+            }
+            if appState.imageRoomStep == .particles, let action = particlesAction(appState) { return action }
             return backgroundCancel(appState)
+        case .fft:
+            return findSpotsAction(appState) ?? backgroundCancel(appState)
         case .diffraction:
             guard let item = appState.openItems.selected, let image = item.session.image,
                   DiffractionSections.notAPattern(item.url) == nil else { return nil }
@@ -164,6 +169,42 @@ enum RoomPrimaryAction {
         default:
             return backgroundCancel(appState)
         }
+    }
+
+    /// The Particles step's verb (#1345): Show Objects finds, counts and outlines them; off with the reason as help.
+    @MainActor
+    private static func particlesAction(_ appState: AppState) -> PrimaryAction? {
+        guard let item = appState.openItems.selected, let image = item.session.image else { return nil }
+        let analysis = item.particles
+        let range = item.presentation.canvas?.rawRange
+        let blocker: String? = item.isChangingDatabar ? "The picture is being made with its databar switched."
+            : range == nil ? "The image has no range to threshold (constant or no finite value)." : nil
+        return PrimaryAction(
+            title: "Show Objects",
+            isEnabled: blocker == nil,
+            help: blocker ?? "Find the objects with these settings, count them and outline them on the image",
+            hint: "Finds, counts and outlines the objects on the image",
+            isRunning: analysis.isComputing,
+            operationName: analysis.isComputing ? "Finding the objects…" : nil,
+            stop: nil,
+            run: { PendingEdits.run { analysis.analyse(image: image, databarRows: item.databarRowsLeftOut) } })
+    }
+
+    /// The FFT step's verb (#1345): Find Spots, undone in one step; off while the transform is not there yet.
+    @MainActor
+    private static func findSpotsAction(_ appState: AppState) -> PrimaryAction? {
+        guard let item = appState.openItems.selected, item.session.image != nil else { return nil }
+        let analysis = item.fft
+        let blocker = analysis.isSpectrumCurrent ? nil : analysis.spectrumFailure ?? "The transform is still being computed."
+        return PrimaryAction(
+            title: "Find Spots",
+            isEnabled: blocker == nil,
+            help: blocker ?? "Put the strongest reflections of the transform on it, each measured as a click would be. Replaces the spots already there; Edit > Undo brings them back",
+            hint: "Finds the strongest reflections of the transform and measures each",
+            isRunning: analysis.isFindingSpots,
+            operationName: analysis.isFindingSpots ? "Finding the spots…" : nil,
+            stop: nil,
+            run: { PendingEdits.run { FFTRegionUndo.findSpots(in: analysis, undoManager: appState.undoManager) } })
     }
 
     /// The Calibrate part's verb: Calibrate on Ring, the Calibration section's own call (`DiffractionRingCalibration`); off with what it

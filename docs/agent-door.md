@@ -69,6 +69,7 @@ Behind "Let agents run analyses". Each goes through the entry point its control 
 |---|---|
 | `select_room` | moves the window to a room, as the room bar does; a room the files do not fill is refused with the room bar's reason |
 | `set_diffraction_part` | shows a part of the Diffraction workspace (calibrate, index, simulate, tiltPlan, powder, thickness), as its step in the sidebar does or, for tiltPlan and powder, the Beside the Pattern control inside Index and Simulate; a part the document has nothing for is refused with its reason; get_window's `diffraction_part` says the part shown |
+| `set_imaging_step` | shows a step of the Imaging workspace (simulate, measure, particles, fft), as its row in the sidebar does; simulate is a simulated image's alone; get_window's `imaging_step` says the step shown |
 | `open_demo` | opens a demo document in its room, as Help > Open Demo Data does |
 | `open_file` | opens a file of the Agent folder (Settings > Agents) as File > Open does, in the room that fits it; paths outside the folder are refused; `room` (eds or eels) answers the question File > Open asks for TIA spectra no `.emi` places, and such spectra are refused without it |
 | `set_eds` | picks and removes elements, sets an element's role (quantify or fit only), chooses the region (whole, rectangle, ellipse, polygon, a kept region), keeps the selected region as Pin Region does, and draws a line profile as the Line tool does |

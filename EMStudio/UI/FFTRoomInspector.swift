@@ -45,27 +45,45 @@ import ImagoFilters
 struct FFTRoomInspectorSettings: View {
     let session: ImageSession
     let analysis: FFTAnalysis
+    /// Whether the sections behind More Settings are listed (#1345), for the window's FFT room.
+    @SceneStorage("fft.moreSettings") private var showsMore = false
 
     var body: some View {
         let sections = FFTRoomSections.order(hasMeasuredSpot: analysis.hasMeasuredSpot)
         // One identity per open file: a typed bin, a hovered chart bin or an open disclosure belongs to the file it was made
         // for, and the inspector is not keyed by the item.
         Group {
-            ForEach(sections, id: \.self) { section in
-                switch section {
-                case .calibration: ImageRoomCalibrationSection(session: session)
-                case .export: FFTExportSection(analysis: analysis)
-                case .region: FFTRegionSection(session: session, analysis: analysis)
-                case .spots: FFTSpotsSection(session: session, analysis: analysis)
-                case .radialProfile: FFTRadialProfileSection(session: session, analysis: analysis)
-                case .maskedInverse: FFTMaskSection(analysis: analysis)
-                case .strain: FFTStrainSection(analysis: analysis)
-                case .filters: FFTFiltersSection(session: session, analysis: analysis)
-                case .display: FFTDisplaySection(analysis: analysis)
+            ForEach(sections.filter { !FFTRoomSections.more.contains($0) && $0 != .export }, id: \.self) { section in
+                self.section(section)
+            }
+            InspectorActionRow {
+                Button(showsMore ? "Fewer Settings" : "More Settings") { showsMore.toggle() }
+                    .accessibilityIdentifier("fft.moreSettings")
+            }
+            if showsMore {
+                ForEach(sections.filter(FFTRoomSections.more.contains), id: \.self) { section in
+                    self.section(section)
                 }
             }
+            self.section(.export)
         }
         .id(ObjectIdentifier(analysis))
+    }
+
+    /// One section of `FFTRoomSections.order`.
+    @ViewBuilder
+    private func section(_ section: FFTRoomSections.Section) -> some View {
+        switch section {
+        case .calibration: ImageRoomCalibrationSection(session: session)
+        case .export: FFTExportSection(analysis: analysis)
+        case .region: FFTRegionSection(session: session, analysis: analysis)
+        case .spots: FFTSpotsSection(session: session, analysis: analysis)
+        case .radialProfile: FFTRadialProfileSection(session: session, analysis: analysis)
+        case .maskedInverse: FFTMaskSection(analysis: analysis)
+        case .strain: FFTStrainSection(analysis: analysis)
+        case .filters: FFTFiltersSection(session: session, analysis: analysis)
+        case .display: FFTDisplaySection(analysis: analysis)
+        }
     }
 }
 
@@ -303,12 +321,7 @@ private struct FFTSpotsSection: View {
             }
             if let spectrum {
                 FFTSpotFinderRows(analysis: analysis)
-                InspectorActionRow {
-                    Button("Find Spots") { FFTRegionUndo.findSpots(in: analysis, undoManager: undoManager) }
-                        .disabled(analysis.isFindingSpots)
-                        .help("Put the strongest reflections of the transform on it, each measured as a click would be. Replaces the spots already there; Edit > Undo brings them back")
-                        .accessibilityIdentifier("fft.spots.find")
-                }
+                // Find Spots, which uses these, is the toolbar's verb (`RoomPrimaryAction`, #1345).
                 if let why = analysis.findSpotsFailure { InspectorNote(why) }
                 FFTMeasureAt(analysis: analysis, width: spectrum.width, height: spectrum.height)
             }

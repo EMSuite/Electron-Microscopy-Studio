@@ -35,10 +35,12 @@ struct ImageRoomParticlesSection: View {
         let settings = analysis.settings
         InspectorSection("Particles") {
             // First, under the header, so the table's own window is in view without scrolling past the settings. The table and the
-            // counts are also the Objects tab under the image (#864); the CSV is the Export section's.
+            // counts are also the Objects tab under the image (#864); the CSV is the Export section's. Show Objects is the toolbar's
+            // verb in this step (`RoomPrimaryAction`, #1345).
             if analysis.report != nil {
                 InspectorActionRow {
                     Button("Object Table…") { openWindow(id: ParticleTableWindow.id) }.accessibilityIdentifier("particles.table")
+                    if analysis.showsObjects { Button("Hide Objects") { analysis.hideObjects() } }
                 }
             }
             SegmentedPicker(label: "Objects", items: ParticleSettings.Polarity.allCases.map { ($0, .title($0.title)) },
@@ -61,15 +63,6 @@ struct ImageRoomParticlesSection: View {
             } else {
                 InspectorWarning("The image has no range to threshold (constant or no finite value).")
             }
-            InspectorRow("Smoothing σ") {
-                OptionalNumericField(title: "Smoothing sigma", value: settings.sigma, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...4)),
-                                     unit: "px", prompt: "0") { v in analysis.setSettings { $0.sigma = v } }
-                    .accessibilityIdentifier("particles.sigma")
-            }
-            SegmentedPicker(label: "Connectivity",
-                            items: [(Segmentation.Connectivity.four, .title("4-connected")), (.eight, .title("8-connected"))],
-                            selection: Binding(get: { settings.connectivity }, set: { new in analysis.setSettings { $0.connectivity = new } }))
-                .accessibilityIdentifier("particles.connectivity")
             InspectorRow("Minimum area") {
                 Stepper(value: Binding(get: { settings.minimumArea }, set: { new in analysis.setSettings { $0.minimumArea = new } }), in: 1...100_000) {
                     Text(verbatim: "\(settings.minimumArea) px²").monospacedDigit()
@@ -86,17 +79,11 @@ struct ImageRoomParticlesSection: View {
                     .labelsHidden().toggleStyle(.switch)
                     .help("Tint the pixels on the object side of the threshold while you edit the settings")
             }
-            InspectorActionRow {
-                Button(analysis.isComputing ? "Finding…" : "Show Objects") { analysis.analyse(image: image, databarRows: item.databarRowsLeftOut) }
-                    .disabled(analysis.isComputing || rawRange == nil || item.isChangingDatabar)
-                    .accessibilityIdentifier("particles.show")
-                if analysis.showsObjects { Button("Hide") { analysis.hideObjects() } }
-            }
             if let failure = analysis.failure { InspectorWarning(failure, systemImage: "xmark.octagon.fill") }
             if analysis.report != nil {
                 if !analysis.isCurrent { InspectorWarning("The settings changed since these objects were found: Show Objects again.", systemImage: "arrow.triangle.2.circlepath") }
             } else if !analysis.isComputing {
-                InspectorNote("Choose bright or dark objects and a threshold, then Show Objects.")
+                InspectorNote("Choose bright or dark objects and a threshold, then Show Objects in the toolbar.")
             }
             if let note = ParticleFormat.renderNote(notes: image.notes) { InspectorNote(note).accessibilityIdentifier("particles.renderNote") }
         }
@@ -104,6 +91,26 @@ struct ImageRoomParticlesSection: View {
             guard analysis.previewsMask else { return }
             try? await Task.sleep(for: .milliseconds(150))
             if !Task.isCancelled { analysis.updatePreview(image: image) }
+        }
+    }
+}
+
+/// How the threshold's mask becomes objects, behind the step's More Settings (#1345): the smoothing before it and which pixels touch.
+struct ImageRoomParticleDetailsSection: View {
+    let analysis: ParticleAnalysis
+
+    var body: some View {
+        let settings = analysis.settings
+        InspectorSection("Smoothing and Connectivity") {
+            InspectorRow("Smoothing σ") {
+                OptionalNumericField(title: "Smoothing sigma", value: settings.sigma, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...4)),
+                                     unit: "px", prompt: "0") { v in analysis.setSettings { $0.sigma = v } }
+                    .accessibilityIdentifier("particles.sigma")
+            }
+            SegmentedPicker(label: "Connectivity",
+                            items: [(Segmentation.Connectivity.four, .title("4-connected")), (.eight, .title("8-connected"))],
+                            selection: Binding(get: { settings.connectivity }, set: { new in analysis.setSettings { $0.connectivity = new } }))
+                .accessibilityIdentifier("particles.connectivity")
         }
     }
 }
@@ -428,7 +435,7 @@ struct ParticleTableWindow: View {
                 ParticleTableSheet(analysis: item.particles, report: report, scale: ParticleCompute.scale(of: image))
             } else {
                 ContentUnavailableView("No objects", systemImage: "circle.dashed",
-                                       description: Text("Show Objects in the Image room's Particles section first."))
+                                       description: Text("Choose the Particles step in Imaging, then Show Objects."))
                     .frame(minWidth: EDXLayout.tableSheetMinimum.width, minHeight: EDXLayout.tableSheetMinimum.height)
             }
         }

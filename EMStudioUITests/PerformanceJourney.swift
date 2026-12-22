@@ -63,15 +63,15 @@ nonisolated final class PerformanceJourney: Journey {
     @MainActor func testFFTSpotThenFindSpots() {
         measureAction(["--demo-fixture"], signposts: ["fft.spectrum", "fft.spot", "fft.find"], prepare: {
             _ = performanceApp.staticTexts["Demo lattice"].firstMatch.waitForExistence(timeout: 60)
-            waitFor("workspace.fft").click()
+            waitFor("imaging.step.fft").click()
             let pane = performanceApp.groups["Fourier transform"].firstMatch
             XCTAssertTrue(pane.waitForExistence(timeout: 60))
-            showInspector(waitingFor: "fft.spots.find")
+            showInspector(waitingFor: "fft.region.centredSquare")
         }, action: {
             let pane = performanceApp.groups["Fourier transform"].firstMatch
             pane.coordinate(withNormalizedOffset: CGVector(dx: 0.5 + 27.0 / 512.0, dy: 0.5)).click()
             waitValue("fft.spotSpacing", timeout: 60) { !$0.isEmpty }
-            waitFor("fft.spots.find").click()
+            waitFor("workspace.primaryAction").click()
             let more = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 self.performanceApp.descendants(matching: .any).matching(identifier: "fft.spotSpacing").count > 2
             }, object: nil)
@@ -115,9 +115,10 @@ nonisolated final class PerformanceJourney: Journey {
     @MainActor func testParticlesCount() {
         measureAction(["--demo-fixture"], signposts: ["particles.analyse"], prepare: {
             _ = performanceApp.staticTexts["Demo lattice"].firstMatch.waitForExistence(timeout: 60)
-            showInspector(waitingFor: "particles.show")
+            waitFor("imaging.step.particles", timeout: 30).click()
+            showInspector(waitingFor: "particles.polarity")
         }, action: {
-            waitFor("particles.show").click()
+            waitFor("workspace.primaryAction").click()
             waitValue("particles.counts", timeout: 60) { $0 == "5" }
         })
     }

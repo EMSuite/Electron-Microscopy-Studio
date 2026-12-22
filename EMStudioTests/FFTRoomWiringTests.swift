@@ -491,7 +491,9 @@ nonisolated final class FFTRoomWiringTests: XCTestCase {
     func testTheSettingsTabDrawsTheOrderAndHasNoExportSection() throws {
         let squeezed = try Self.squeezedUI("FFTRoomInspector.swift")
         XCTAssertTrue(squeezed.contains("FFTRoomSections.order(hasMeasuredSpot: analysis.hasMeasuredSpot)"), "the tab asks for the order with the real predicate")
-        XCTAssertTrue(squeezed.contains("ForEach(sections, id: \\.self)"), "and iterates it")
+        XCTAssertTrue(squeezed.contains("ForEach(sections.filter { !FFTRoomSections.more.contains($0) && $0 != .export }, id: \\.self)"), "and iterates its main ones")
+        XCTAssertTrue(squeezed.contains("ForEach(sections.filter(FFTRoomSections.more.contains), id: \\.self)"), "and the rest behind More Settings")
+        XCTAssertTrue(FFTRoomSections.more.isDisjoint(with: [.region, .spots, .display, .export]), "the step's own sections are always listed")
         XCTAssertFalse(squeezed.contains("FFTExportRow"), "the pull-down row is gone")
         XCTAssertFalse(squeezed.contains("InspectorAdaptiveMenu"), "no pull-down of actions in the inspector")
         let views: [FFTRoomSections.Section: String] = [
