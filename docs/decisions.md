@@ -852,20 +852,3 @@ Diffraction, EELS and EDS follow.
 no visible control at all. Departure from control-placement §1 (a picker belongs in the inspector): a tool acts on the picture.
 
 **What would reverse it.** A drive on a real image where the strip takes width the picture needs.
-
-## 2026-12-22 — The fast first steps run when a file opens (#1350)
-
-**What.** The FFT step finds its spots on the first transform of a file, and the Diffraction room moves a measured pattern's centre from
-the image's middle to the direct beam, each once, with the settings its control uses. EDS Auto ID and the EELS t/λ map already ran on
-open. The section says the answer was found when the file opened, and Remove All or Reset takes it back. Nothing chosen meanwhile is
-replaced: a region, a preprocess or a clicked spot, a typed centre, a ring. DiffractoKit's `PatternCentre.find` refuses a beam behind a
-stop, and the centre then stays at the image's middle. A pattern longer than 1024 px is searched on block means, which keep the centroid to a
-fraction of a block. A computed pattern's centre is known and is not looked for.
-
-**Not automatic.** Spots of a diffraction pattern: on a powder pattern the finder would list hundreds, and a click beside found spots
-would change what Index reads. Index finds them itself when none is marked. Indexing, quantification, segmentation and simulations
-never run unasked.
-
-**Why.** Paul, 13 Dec 2026: only cheap steps run automatically.
-
-**What would reverse it.** Files on which the found spots or centre are more often removed than kept.
