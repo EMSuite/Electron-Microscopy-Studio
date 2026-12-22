@@ -120,6 +120,15 @@ package nonisolated struct IndexingResult: Sendable {
     package private(set) var reachedCount = 0
     package private(set) var indexedCount = 0
     package private(set) var countsByPhase: [Int]
+    /// The indexed points' scores and, for Hough, their fits (degrees), summed as the points are counted: the run's means read them.
+    private var scoreSum = 0.0
+    private var scoreCount = 0
+    private var fitSum = 0.0
+    private var fitCount = 0
+    /// The mean confidence index or score over the indexed points; nil with none.
+    package var meanScore: Double? { scoreCount > 0 ? scoreSum / Double(scoreCount) : nil }
+    /// The mean angular fit over the indexed points, degrees; nil with none and for a dictionary run, which has no fit.
+    package var meanFitDegrees: Double? { method == .hough && fitCount > 0 ? fitSum / Double(fitCount) : nil }
     /// The rows landed (they land in order: a stopped run keeps rows 0..<rowsDone).
     package private(set) var rowsDone = 0
     /// A dictionary run's matches of the rows landed, kikuchipy's result (keep_n per point, best first); with several phases the merged
@@ -166,6 +175,14 @@ package nonisolated struct IndexingResult: Sendable {
         guard solution.phase >= 0 else { return }
         indexedCount += step
         if countsByPhase.indices.contains(solution.phase) { countsByPhase[solution.phase] += step }
+        if solution.confidence.isFinite {
+            scoreSum += Double(step) * solution.confidence
+            scoreCount += step
+        }
+        if solution.fit.isFinite {
+            fitSum += Double(step) * solution.fit
+            fitCount += step
+        }
     }
 
     /// Lands scan row `row`'s solutions; a row of the wrong length or outside the scan, or on a dictionary run, is dropped.

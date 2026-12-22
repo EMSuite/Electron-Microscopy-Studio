@@ -577,7 +577,7 @@ struct MapsColourKey: View {
 
     private var phaseLegend: some View {
         let map = session.map
-        let counts = session.phasePointCounts
+        let counts = session.phasePointCounts, indexed = MapsRoomFormat.indexedPoints(counts)
         return VStack(alignment: .leading, spacing: 3) {
             ForEach(map?.phasesInData.entries ?? [], id: \.id) { entry in
                 let rgb = entry.phase.colorRGB ?? .zero
@@ -586,7 +586,8 @@ struct MapsColourKey: View {
                         .frame(width: LayoutPolicy.mapsPhaseSwatchSize, height: LayoutPolicy.mapsPhaseSwatchSize)
                         .overlay(Rectangle().stroke(Color.secondary.opacity(0.5), lineWidth: 0.5))
                     Text(verbatim: "\(MapsRoomFormat.phaseName(entry.phase, id: entry.id)) · "
-                         + MapsRoomFormat.phasePoints(entry.phase, count: counts[entry.id] ?? 0, missing: UnitDisplay.noValue))
+                         + MapsRoomFormat.phasePoints(entry.phase, count: counts[entry.id] ?? 0,
+                                                      of: entry.id == PhaseList.notIndexedID ? nil : indexed, missing: UnitDisplay.noValue))
                         .font(.caption2.monospacedDigit())
                 }
                 .accessibilityElement(children: .combine)

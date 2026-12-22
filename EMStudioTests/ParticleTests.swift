@@ -86,8 +86,13 @@ nonisolated final class ParticleTests: XCTestCase {
         XCTAssertEqual(counted.count, 3)
         XCTAssertEqual(try XCTUnwrap(report.summary.medianLengthPx), counted.map(\.lengthPx).sorted()[1], accuracy: 1e-12, "the middle of three")
         XCTAssertEqual(try XCTUnwrap(report.summary.meanWidthPx), counted.map(\.widthPx).reduce(0, +) / 3, accuracy: 1e-12)
+        XCTAssertEqual(try XCTUnwrap(report.summary.meanLengthPx), counted.map(\.lengthPx).reduce(0, +) / 3, accuracy: 1e-12)
         let text = ParticleFormat.sizes(report.summary, scale: ParticleScale(perPixel: 0.5, unit: "nm"))
-        XCTAssertTrue(text.hasPrefix("median length ") && text.contains(" nm · mean width "), text)
+        XCTAssertTrue(text.hasPrefix("median length ") && text.contains(" nm · mean length ") && text.contains(" nm · mean width "), text)
+        var cut = ParticleSummary()
+        cut.total = 15; cut.edge = 15
+        XCTAssertEqual(ParticleFormat.sizes(cut, scale: ParticleScale(perPixel: 1, unit: "px")),
+                       "No object is counted: the edge cuts all 15, so no size is given.")
         XCTAssertEqual(ParticleFormat.counts(report.summary), "5 objects · 3 counted · 1 edge · 1 small")
         XCTAssertEqual(ParticleFormat.sizes(ParticleSummary(), scale: ParticleScale(perPixel: 1, unit: "px")), "No objects above the threshold.")
     }
