@@ -313,6 +313,7 @@ private struct FFTSpotsSection: View {
             } else {
                 FFTSpotsList(spots: spots, selection: selection, analysis: analysis)
                 // What the rings on the transform mean, once (the colour is never alone: a dashed ring is not measured).
+                if analysis.spotsWereFoundOnOpen { InspectorNote(FFTRoomFormat.foundOnOpen) }
                 InspectorNote("Yellow ring: a measured spot; blue: the selected one; dashed: not measured. ⚠ marks a spot with another peak close by.")
                 notes(for: spots)
                 InspectorActionRow {

@@ -53,7 +53,11 @@ struct DiffractionRoomSettings: View {
                 DiffractionExportSection(item: item, isSimulation: isSimulation)
             }
         }
-        .onAppear { analysis.bind(image) }
+        .onAppear {
+            analysis.bind(image)
+            // A computed pattern's centre is known; only a measured one is looked for (#1350).
+            if kind == .measured, DiffractionSections.notAPattern(item.url) == nil { analysis.findCentreOnOpen(image) }
+        }
     }
 
     /// One section of `DiffractionPart.sections`.
@@ -137,6 +141,7 @@ private struct DiffractionCentreSection: View {
         case .fileCentre: "The image centre; a ring fit can refine it."
         case .typed: "Typed."
         case .ring: "Taken from a fitted ring."
+        case .beam: "The direct beam, found when the pattern opened."
         }
     }
 
@@ -155,6 +160,10 @@ private struct DiffractionCentreSection: View {
                         .disabled(!(analysis.rings.first { $0.id == view.selection }?.fit?.fit != nil))
                         .help("Take the selected ring's fitted centre as the pattern's")
                         .accessibilityIdentifier("diffraction.centre.useRing")
+                    Button("Reset") { analysis.useImageCentre() }
+                        .disabled(centre.source == .fileCentre)
+                        .help("Take the image's middle as the pattern's centre")
+                        .accessibilityIdentifier("diffraction.centre.reset")
                 }
             }
         }

@@ -15,7 +15,7 @@ import TEMBase
 
 /// The pattern centre in pixels (row, column; a pixel's centre is at its integer), and where it came from.
 package nonisolated struct DiffractionCentre: Sendable, Equatable {
-    package enum Source: Sendable, Equatable { case fileCentre, typed, ring }
+    package enum Source: Sendable, Equatable { case fileCentre, typed, ring, beam }
     package var row: Double
     package var column: Double
     package var source: Source
@@ -114,6 +114,38 @@ package nonisolated enum DiffractionCompute {
     /// The kit's input pattern from the image's pixels.
     package static func pattern(of image: CalibratedImage) -> DiffractoGeometry.DiffractionPattern {
         DiffractoGeometry.DiffractionPattern(width: image.width, height: image.height, pixels: image.pixels)
+    }
+
+    /// The longest side the beam finder reads, px: the kit's symmetry check transforms the pattern at twice its size, which on a 4k camera
+    /// takes gigabytes.
+    package static let beamSearchSide = 1024
+
+    /// The unscattered beam's centre, found (`PatternCentre.find` at its defaults: the brightest region's centroid, taken only where it
+    /// is the pattern's symmetry centre too); nil where the kit refuses: no beam, or one behind a stop. A pattern longer than
+    /// `beamSearchSide` is searched on its mean over whole blocks; the centroid keeps the centre to a fraction of a block.
+    package static func beamCentre(in image: CalibratedImage) -> DiffractionCentre? {
+        let pattern = pattern(of: image)
+        let block = (max(image.width, image.height) + beamSearchSide - 1) / beamSearchSide
+        guard block > 1 else {
+            return PatternCentre.find(pattern: pattern).map { DiffractionCentre(row: $0.row, column: $0.column, source: .beam) }
+        }
+        guard let coarse = PatternCentre.find(pattern: blockMean(pattern, block: block)) else { return nil }
+        // Block k covers the pixels k * block to (k + 1) * block - 1: its middle is half a block less half a pixel in.
+        let middle = Double(block - 1) / 2
+        return DiffractionCentre(row: coarse.row * Double(block) + middle, column: coarse.column * Double(block) + middle, source: .beam)
+    }
+
+    /// The mean of each whole `block` x `block` square of the pattern; rows and columns past the last whole one are left out.
+    private static func blockMean(_ pattern: DiffractoGeometry.DiffractionPattern, block: Int) -> DiffractoGeometry.DiffractionPattern {
+        let width = pattern.width / block, height = pattern.height / block
+        var mean = [Float](repeating: 0, count: width * height)
+        for y in 0..<height * block {
+            let from = y * pattern.width, to = y / block * width
+            for x in 0..<width * block { mean[to + x / block] += pattern.pixels[from + x] }
+        }
+        let area = Float(block * block)
+        for k in mean.indices { mean[k] /= area }
+        return DiffractoGeometry.DiffractionPattern(width: width, height: height, pixels: mean)
     }
 
     /// A clicked spot's subpixel centre (`PatternSpot.refine`, window half `half`), read from a crop about the click rather than the whole
