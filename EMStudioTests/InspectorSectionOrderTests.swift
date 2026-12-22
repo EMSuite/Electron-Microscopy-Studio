@@ -52,10 +52,10 @@ nonisolated final class InspectorSectionOrderTests: XCTestCase {
     }
 
     func testEveryImagePutsDisplaySecondAndTheJobInDependencyOrder() {
-        XCTAssertEqual(ImageSections.order(.measured), [.calibration, .stack, .display, .particles, .measure, .lineage, .export])
+        XCTAssertEqual(ImageSections.order(.measured), [.calibration, .stack, .display, .particles, .particleDetails, .measure, .lineage, .export])
         XCTAssertEqual(ImageSections.order(.hrtem),
-                       [.calibration, .stack, .display, .microscope, .hrtem, .thermalVibrations, .besideMeasured, .particles, .measure, .lineage, .export])
-        XCTAssertEqual(ImageSections.order(.stem), [.calibration, .stack, .display, .stem, .particles, .measure, .lineage, .export])
+                       [.calibration, .stack, .display, .microscope, .hrtem, .thermalVibrations, .besideMeasured, .particles, .particleDetails, .measure, .lineage, .export])
+        XCTAssertEqual(ImageSections.order(.stem), [.calibration, .stack, .display, .stem, .particles, .particleDetails, .measure, .lineage, .export])
         for kind in [ImageSections.Kind.measured, .hrtem, .stem] {
             XCTAssertEqual(ImageSections.order(kind).first, .calibration)
             XCTAssertEqual(ImageSections.order(kind).last, .export, "Export last in \(kind) (#864)")

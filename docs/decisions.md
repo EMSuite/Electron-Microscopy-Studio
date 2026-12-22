@@ -826,3 +826,16 @@ scikit-image's own default (1 px) every particle with an uneven outline falls ap
 in it, the file opens on that picture with the switch off, so no saved mark is refused.
 
 **What would reverse it.** Pictures that lose rows that are no databar: the search then asks before it cuts.
+
+## 2026-12-22 — Imaging is steps: Measure, Particles, FFT (#1345)
+
+**What.** The sidebar lists Measure, Particles and FFT under Imaging (`ImagingStep`), with Simulate first for a simulated HRTEM or STEM
+image, each with a tick once it has a result and a line saying where it stands. Show Objects is the toolbar's verb in Particles and
+Find Spots in FFT; neither is a button in the inspector any more. The inspector lists the step's sections, what most images never need
+behind More Settings. A file opens on its first step. The Image and FFT rooms stay as they are (`WorkspaceArea`); the FFT room's
+inspector has the roomy rows too.
+
+**Why.** Paul's decision of 13 Dec 2026 after the whole-app review: Show Objects sat at the bottom of a long section and Find Spots was
+found only after scrolling.
+
+**What would reverse it.** List `WorkspaceGroup.imaging.parts` in `WorkspaceSidebar` and draw `ImageSections.order` again.

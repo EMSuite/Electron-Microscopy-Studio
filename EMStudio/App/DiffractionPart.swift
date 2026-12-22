@@ -271,12 +271,15 @@ extension AppState {
     /// Whether Show Next Room (`forward`) or Show Previous Room has somewhere to go: another room of the workspace, or another part.
     func canShowNeighbour(forward: Bool) -> Bool {
         neighbourRoom(forward: forward) != nil || neighbourDiffractionPart(forward: forward) != nil
+            || neighbourImagingStep(forward: forward) != nil
     }
 
     /// Show Next Room (`forward`) or Show Previous Room.
     func showNeighbour(forward: Bool) {
         if let part = neighbourDiffractionPart(forward: forward) {
             selectDiffractionPart(part)
+        } else if let step = neighbourImagingStep(forward: forward) {
+            selectImagingStep(step)
         } else if let room = neighbourRoom(forward: forward) {
             selectWorkspace(room)
         }

@@ -29,11 +29,13 @@ nonisolated final class WorkspaceGroupTests: XCTestCase {
     /// workspace row lit while one of its parts is in front.
     func testTheSelectedRowIsThePartOrTheOneRoomWorkspace() {
         XCTAssertEqual(SidebarRoute.current(.maps), .room(.maps))
-        XCTAssertEqual(SidebarRoute.current(.fft), .room(.fft))
-        // The Diffraction workspace's row is its part since #1044, as Imaging's is Image or FFT.
+        // Imaging's row is its step (#1345), Diffraction's the step of its part (#1044).
+        XCTAssertEqual(SidebarRoute.current(.fft), .imagingStep(.fft))
+        XCTAssertEqual(SidebarRoute.current(.image), .imagingStep(.measure))
+        XCTAssertEqual(SidebarRoute.current(.image, imageRoomStep: .particles), .imagingStep(.particles))
         XCTAssertEqual(SidebarRoute.current(.diffraction), .diffractionPart(.calibrate))
         XCTAssertEqual(SidebarRoute.current(.diffraction, diffractionPart: .index), .diffractionPart(.index))
-        XCTAssertEqual(SidebarRoute.current(.fft, diffractionPart: .index), .room(.fft))
+        XCTAssertEqual(SidebarRoute.current(.fft, diffractionPart: .index, imageRoomStep: .particles), .imagingStep(.fft))
         XCTAssertEqual(SidebarRoute.current(.results), .workspace(.results))
     }
 
@@ -62,7 +64,7 @@ nonisolated final class WorkspaceGroupTests: XCTestCase {
         XCTAssertEqual(state.navigation.workspaceArea, .results)
         state.sidebarRoute.wrappedValue = .room(.fft)
         XCTAssertEqual(state.navigation.workspaceArea, .fft)
-        XCTAssertEqual(state.sidebarRoute.wrappedValue, .room(.fft))
+        XCTAssertEqual(state.sidebarRoute.wrappedValue, .imagingStep(.fft))
     }
 
     /// Show Next Room and Show Previous Room (⇧⌘] and ⇧⌘[) step through the workspace in front, round from the last room to the

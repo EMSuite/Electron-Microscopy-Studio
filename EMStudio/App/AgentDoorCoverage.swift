@@ -170,6 +170,8 @@ nonisolated enum AgentDoorCoverage {
         "diffraction.tool": .tool("set_diffraction"),
         "diffraction.beside": .tool("set_diffraction_part"),
         "diffraction.moreSettings": .personOnly("a disclosure: every setting behind it has a tool of its own"),
+        "image.moreSettings": .personOnly("a disclosure: every setting behind it has a tool of its own"),
+        "fft.moreSettings": .personOnly("a disclosure: every setting behind it has a tool of its own"),
         "diffraction.view": .tool("get_image"),
         "diffraction.zoomBadge": .personOnly(zoomReason),
         "edx.sem.line.\\(row.line)": .tool("get_session"),
@@ -266,7 +268,6 @@ nonisolated enum AgentDoorCoverage {
         "fft.region.clear": .tool("set_fft"),
         "fft.room": .tool("get_fft_picture"),
         "fft.smoothing": .tool("set_fft"),
-        "fft.spots.find": .tool("set_fft_spots"),
         "fft.spots.measureAt": .tool("set_fft_spots"),
         "fft.spots.measureAt.measure": .tool("set_fft_spots"),
         "fft.strain.reference": .tool("set_fft"),
@@ -458,7 +459,6 @@ nonisolated enum AgentDoorCoverage {
         "particles.polarity": .tool("set_particles"),
         "particles.region": .tool("get_image_room"),
         "particles.renderNote": .tool("get_image_room"),
-        "particles.show": .tool("set_particles"),
         "particles.sigma": .tool("set_particles"),
         "particles.split": .tool("set_particles"),
         "particles.table": .tool("get_particles"),
@@ -632,6 +632,7 @@ nonisolated enum AgentDoorCoverage {
         "welcome.unreadableStatus": .seen,
         "workspace.\\(room.id)": .tool("select_room"),
         "diffraction.part.\\(part.rawValue)": .tool("set_diffraction_part"),
+        "imaging.step.\\(step.rawValue)": .tool("set_imaging_step"),
     ]
 
     /// The Diffraction workspace's six parts (#1044), the sidebar's steps and the views beside the pattern (#1345): each reached by
@@ -647,6 +648,8 @@ nonisolated enum AgentDoorCoverage {
     static let toolbarVerbs: [String: Reach] = [
         "Image · HRTEM image with frozen phonons · Simulate": .tool("run_simulation"),
         "Image · STEM image · Simulate": .tool("run_stem"),
+        "Image · Particles step · Show Objects": .tool("set_particles"),
+        "FFT · Find Spots": .tool("set_fft_spots"),
         "Diffraction · measured pattern, Calibrate part · Calibrate": .tool("set_diffraction"),
         "Diffraction · measured pattern · Index": .tool("index_pattern"),
         "Diffraction · any pattern, Thickness part · Measure": .tool("measure_thickness"),
@@ -716,6 +719,7 @@ nonisolated enum AgentDoorCoverage {
         "Show Next Room": .tool("select_room"),
         "Show Previous Room": .tool("select_room"),
         "area.title": .tool("select_room"),
+        "step.title": .tool("set_imaging_step"),
         "RoomPrimaryAction.runTitle(appState)": .tool("run_room"),
         #"appState.map { RoomPrimaryAction.stopTitle($0) } ?? "Stop""#: .tool("stop_run"),
         "Select Tool": .personOnly(pointerToolReason),

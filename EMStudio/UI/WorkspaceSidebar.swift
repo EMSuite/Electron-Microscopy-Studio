@@ -28,14 +28,31 @@ struct WorkspaceSidebar: View {
                 // Each available row is a button to accessibility and its press chooses the room (EMSuiteUI#131).
                 selection: appState.sidebarRoute)
             if group == .diffraction {
-                // The document's steps (#1345), as Imaging lists Image and FFT: one that cannot be entered dimmed, its reason under its name.
+                // The document's steps (#1345): one that cannot be entered dimmed, its reason under its name.
                 Section(group.title) {
                     ForEach(appState.diffractionSteps) { step in
-                        let available = appState.diffractionPartUnavailableReason(step.part) == nil
-                        diffractionStepRow(step.part, standing: appState.diffractionStanding(step), available: available)
-                            .tag(SidebarRoute.diffractionPart(step.part))
-                            .disabled(!available)
-                            .selectionDisabled(!available)
+                        let part = step.part
+                        let reason = appState.diffractionPartUnavailableReason(part)
+                        let standing = appState.diffractionStanding(step)
+                        SidebarStepRow(title: part.title, subtitle: part.subtitle, systemImage: part.systemImage, line: standing?.line,
+                                       isDone: standing?.isDone == true, unavailableReason: reason)
+                            .accessibilityIdentifier("diffraction.part.\(part.rawValue)")
+                            .tag(SidebarRoute.diffractionPart(part))
+                            .disabled(reason != nil)
+                            .selectionDisabled(reason != nil)
+                    }
+                }
+            } else if group == .imaging {
+                Section(group.title) {
+                    ForEach(appState.imagingSteps) { step in
+                        let reason = appState.imagingStepUnavailableReason(step)
+                        let standing = appState.imagingStanding(step)
+                        SidebarStepRow(title: step.title, subtitle: step.subtitle, systemImage: step.systemImage, line: standing?.line,
+                                       isDone: standing?.isDone == true, unavailableReason: reason)
+                            .accessibilityIdentifier("imaging.step.\(step.rawValue)")
+                            .tag(SidebarRoute.imagingStep(step))
+                            .disabled(reason != nil)
+                            .selectionDisabled(reason != nil)
                     }
                 }
             } else if group.hasParts {
@@ -74,35 +91,43 @@ struct WorkspaceSidebar: View {
         .accessibilityIdentifier("workspace.\(room.id)")
         .accessibilityHint(available ? room.subtitle : "Not available")
     }
+}
 
-    /// A Diffraction step's row (#1345), named by the part it opens on: its name, under it the line saying where it stands, and a tick at
-    /// the trailing edge once it is done; at least 44 pt high, the touch size. The line is spoken as the row's value.
-    @ViewBuilder
-    private func diffractionStepRow(_ part: DiffractionPart, standing: DiffractionStep.Standing?, available: Bool) -> some View {
+/// A step's row (#1345): its name, under it the line saying where it stands, and a tick at the trailing edge once it is done; at least
+/// 44 pt high, the touch size. The line is spoken as the row's value.
+private struct SidebarStepRow: View {
+    let title: String
+    let subtitle: String
+    let systemImage: String
+    let line: String?
+    let isDone: Bool
+    /// Why the step cannot be entered; nil when it can.
+    let unavailableReason: String?
+
+    var body: some View {
         HStack {
             Label {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(part.title)
-                    if let standing {
-                        Text(standing.line).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    Text(title)
+                    if let line {
+                        Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     }
                 }
             } icon: {
-                Image(systemName: part.systemImage)
+                Image(systemName: systemImage)
             }
-            .foregroundStyle(available ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+            .foregroundStyle(unavailableReason == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
             Spacer(minLength: 4)
-            if standing?.isDone == true {
+            if isDone {
                 Image(systemName: "checkmark.circle").foregroundStyle(.secondary).accessibilityHidden(true)
             }
         }
         .frame(minHeight: LayoutPolicy.touchRowHeight)
-        .help(available ? part.subtitle : (appState.diffractionPartUnavailableReason(part) ?? ""))
+        .help(unavailableReason ?? subtitle)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(part.title)
-        .accessibilityValue(standing.map { $0.isDone ? "Done, \($0.line)" : $0.line } ?? "")
-        .accessibilityIdentifier("diffraction.part.\(part.rawValue)")
-        .accessibilityHint(available ? part.subtitle : "Not available")
+        .accessibilityLabel(title)
+        .accessibilityValue(line.map { isDone ? "Done, \($0)" : $0 } ?? "")
+        .accessibilityHint(unavailableReason == nil ? subtitle : "Not available")
     }
 }
 
@@ -114,10 +139,15 @@ nonisolated enum SidebarRoute: Hashable, Sendable {
     case room(WorkspaceArea)
     /// A step of the Diffraction workspace, by the part it opens on (#1044, #1345).
     case diffractionPart(DiffractionPart)
+    /// A step of the Imaging workspace (#1345).
+    case imagingStep(ImagingStep)
 
-    /// The row that reads as selected while `area` is in front, the Diffraction workspace showing `diffractionPart`.
-    static func current(_ area: WorkspaceArea, diffractionPart: DiffractionPart = .calibrate) -> SidebarRoute {
+    /// The row that reads as selected while `area` is in front, the Diffraction workspace showing `diffractionPart` and the Image room
+    /// `imageRoomStep`.
+    static func current(_ area: WorkspaceArea, diffractionPart: DiffractionPart = .calibrate,
+                        imageRoomStep: ImagingStep = .measure) -> SidebarRoute {
         if area == .diffraction { return .diffractionPart(diffractionPart) }
+        if area.group == .imaging { return .imagingStep(area == .fft ? .fft : imageRoomStep) }
         return area.group.hasParts ? .room(area) : .workspace(area.group)
     }
 }
@@ -127,13 +157,15 @@ extension AppState {
     /// (mac4DSTEM UI/WorkspaceRoute.swift). It lives in UI/ because `Binding` is SwiftUI's.
     var sidebarRoute: Binding<SidebarRoute?> {
         Binding(
-            get: { SidebarRoute.current(self.navigation.workspaceArea, diffractionPart: self.diffractionStep.part) },
+            get: { SidebarRoute.current(self.navigation.workspaceArea, diffractionPart: self.diffractionStep.part,
+                                      imageRoomStep: self.imageRoomStep) },
             set: { route in
                 self.movingRoom {
                     switch route {
                     case .workspace(let group): self.selectWorkspaceGroup(group)
                     case .room(let room): self.selectWorkspace(room)
                     case .diffractionPart(let part): self.selectDiffractionPart(part)
+                    case .imagingStep(let step): self.selectImagingStep(step)
                     case nil: break
                     }
                 }
@@ -147,5 +179,6 @@ extension AppState {
             + WorkspaceArea.allCases.map { roomUnavailableReason($0) == nil ? "1" : "0" }.joined()
             + (navigation.workspaceArea == .diffraction
                 ? ":" + diffractionSteps.map { $0.rawValue + (diffractionPartUnavailableReason($0.part) == nil ? "1" : "0") }.joined() : "")
+            + (navigation.workspaceArea.group == .imaging ? ":" + imagingSteps.map(\.rawValue).joined() : "")
     }
 }

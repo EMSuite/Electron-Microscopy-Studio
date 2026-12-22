@@ -78,8 +78,12 @@ enum ToolbarDisplay {
                              metrics: { now in RunClock.reading(since: appState.busySince[room], progress: RoomProgress.fraction(room: room, appState: appState), now: now) })
             }
             guard !appState.imageSession.isLoading, let image = appState.imageSession.image else { return nil }
-            // The Diffraction workspace names its part (#1044): "file · Diffraction · Index".
-            let title = room == .diffraction ? DiffractionPart.toolbarRoom(appState.diffractionPart) : room.title
+            // The Diffraction workspace names its part (#1044), "file · Diffraction · Index", and Imaging its step (#1345).
+            let title = switch room {
+            case .diffraction: DiffractionPart.toolbarRoom(appState.diffractionPart)
+            case .image: appState.imageRoomStep.toolbarRoom
+            default: room.title
+            }
             return .idle(file: image.fileName, room: title, detail: "\(image.width) × \(image.height) px", help: nil)
         }
     }

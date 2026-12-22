@@ -506,4 +506,7 @@ nonisolated enum FFTRoomSections {
         [.calibration, .display, .region, .spots, .radialProfile] + (hasMeasuredSpot ? [.maskedInverse, .strain] : [])
             + [.filters, .export]
     }
+
+    /// The sections that wait behind More Settings (#1345): what most transforms never need. Export is drawn after them.
+    static let more: Set<Section> = [.calibration, .radialProfile, .filters]
 }

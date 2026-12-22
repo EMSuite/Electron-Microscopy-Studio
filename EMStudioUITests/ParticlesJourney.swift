@@ -13,8 +13,9 @@ nonisolated final class ParticlesJourney: Journey {
             XCTAssertTrue(app.staticTexts["Demo lattice"].firstMatch.waitForExistence(timeout: 30))
         }
         try step("show objects") {
-            showInspector(waitingFor: "particles.show")
-            waitFor("particles.show").click()
+            waitFor("imaging.step.particles", timeout: 30).click()
+            showInspector(waitingFor: "particles.polarity")
+            waitFor("workspace.primaryAction").click()
         }
         try step("five objects are counted") {
             let counted = waitValue("particles.counts", timeout: 60) { !$0.isEmpty }
@@ -49,8 +50,9 @@ nonisolated final class ParticlesJourney: Journey {
             XCTAssertTrue(app.staticTexts["Demo lattice"].firstMatch.waitForExistence(timeout: 30))
         }
         try step("show objects") {
-            showInspector(waitingFor: "particles.show")
-            waitFor("particles.show").click()
+            waitFor("imaging.step.particles", timeout: 30).click()
+            showInspector(waitingFor: "particles.polarity")
+            waitFor("workspace.primaryAction").click()
             _ = waitValue("particles.counts", timeout: 60) { !$0.isEmpty }
         }
         try step("the size line has a comma") {
