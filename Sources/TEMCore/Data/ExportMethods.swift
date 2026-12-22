@@ -410,7 +410,7 @@ package nonisolated enum ExportMethods {
     static let methodWords = [
         "leastSquares": "least squares", "poissonMaximumLikelihood": "Poisson maximum likelihood",
         "empiricalWithAlEdge": "an empirical continuum with the Al K-edge step",
-        "wholeRangePolynomial6": "a sixth-order polynomial over the whole range",
+        "wholeRangePolynomial6": "a sixth-order polynomial, as exSpy fits it",
     ]
 
     /// A method value in words: its own ("leastSquares" as "least squares"), else a camel-case value split ("fitOnly" as "fit only").
