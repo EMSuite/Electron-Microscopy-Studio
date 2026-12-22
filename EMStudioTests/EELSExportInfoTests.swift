@@ -262,9 +262,9 @@ nonisolated final class EELSExportInfoTests: XCTestCase {
 
     // MARK: The picture
 
-    /// The Export section (Spectrum MSA beside Spectrum CSV) beside the Info section with its new rows, rendered offscreen. Writes
-    /// `macTEM-98-export-info.png` when MACEM_SHOT_DIR is set (TEST_RUNNER_MACEM_SHOT_DIR); otherwise only checks that it renders.
-    @MainActor func testTheExportAndInfoSectionsRenderOffscreen() async throws {
+    /// The Info section with its rows, rendered offscreen. Writes
+    /// `macTEM-98-info.png` when MACEM_SHOT_DIR is set (TEST_RUNNER_MACEM_SHOT_DIR); otherwise only checks that it renders.
+    @MainActor func testTheInfoSectionRendersOffscreen() async throws {
         let appState = AppState()
         let loaded = LoadedEELS(fileName: "info.dm4", image: try EELSRoomTests.image(), beamEnergyKeV: 200, convergenceMrad: 17.5, collectionMrad: 33.25,
                                 origin: "GMS DM4 object 2 (EELS)", coreLoss: try EELSControlsTests.core(), coreLossOrigin: "GMS DM4 object 3 (EELS)",
@@ -272,14 +272,12 @@ nonisolated final class EELSExportInfoTests: XCTestCase {
         await appState.eels.bind(loaded).value
         appState.eels.setThreshold(.fixed(2.5))
         await appState.eels.settled()
-        let state = EELSRoomState()
         let view = HStack(alignment: .top, spacing: 12) {
-            ScrollView { EELSExportSection(session: appState.eels, state: state).padding(.horizontal, 12) }.frame(width: 340)
             ScrollView { EELSRoomInfo().padding(.horizontal, 12) }.frame(width: 340)
         }
         .padding(12)
         .environment(appState)
-        let canvas = NSSize(width: 720, height: 460)
+        let canvas = NSSize(width: 364, height: 460)
         let host = NSHostingView(rootView: view.frame(width: canvas.width, height: canvas.height).background(Color(nsColor: .windowBackgroundColor))
             .environment(\.colorScheme, .light))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: canvas), styleMask: [.borderless], backing: .buffered, defer: true)
@@ -292,7 +290,7 @@ nonisolated final class EELSExportInfoTests: XCTestCase {
         XCTAssertGreaterThan(rep.pixelsWide, 0)
         guard let dir = ProcessInfo.processInfo.environment["MACEM_SHOT_DIR"] else { return }
         let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
-        try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("macTEM-98-export-info.png"))
+        try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("macTEM-98-info.png"))
     }
 
     /// The record's settings keep their types and units (#817 review): counts per eV is not eV, a switch is a flag, a list of

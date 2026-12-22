@@ -6,7 +6,7 @@
 //        switch over a scalar layer's colormap, window, gamma and scale bar, D-SEM-96, or the pattern pane's own contrast), Phases (the list indexed
 //        against, each with its colour and its switch; a preset or a CIF added), Method (Hough or Dictionary, D-SEM-91), then the
 //        method's own section: Hough (pyEBSDindex's `EBSDIndexer` parameters) or Dictionary (the master pattern, kikuchipy's
-//        `dictionary_indexing` settings and orix's sampling) with Refine under it (kikuchipy's `refine_*`, D-SEM-109), and Export (the map, the results, the method; `Open in Maps` hands the
+//        `dictionary_indexing` settings and orix's sampling) with Refine under it (kikuchipy's `refine_*`, D-SEM-109), and Maps (`Open in Maps` hands the
 //        run to the Maps room, D-SEM-99). Info: the dataset's rows
 //        (Patterns › Info) and the run's, with the other method's run held. Presentation only: the state is `IndexingSession`'s (TEMSession), the phases
 //        `IndexingPhase`'s and the dictionary's `DictionaryIndexingPlan`'s (TEMCore).
@@ -42,7 +42,7 @@ struct IndexingRoomSettings: View {
                 IndexingRefineSection(session: session)
             }
             IndexingSimulationSection(session: session)
-            IndexingExportSection(session: session, state: appState.indexingRoom)
+            IndexingMapsSection(session: session)
         } else {
             ContentUnavailableView("No EBSD dataset open", systemImage: "scope",
                                    description: Text("Open an h5ebsd pattern file to index its scan. Its controls appear here."))
@@ -597,60 +597,23 @@ private struct IndexingRefineSection: View {
     }
 }
 
-// MARK: - Export
+// MARK: - Maps
 
-/// Export (closed until opened, as the image rooms'): the map on screen, the results, the method.
-private struct IndexingExportSection: View {
+/// The run's way on: its map in the Maps room.
+private struct IndexingMapsSection: View {
     @Environment(AppState.self) private var appState
     let session: IndexingSession
-    let state: IndexingRoomState
-
-    private var reason: String? { (session.result?.reachedCount ?? 0) > 0 ? nil : "Index first" }
-    private var isDictionary: Bool { session.result?.method == .dictionary }
 
     var body: some View {
-        InspectorSection("Export", startsExpanded: false) {
-            InspectorActionRow {
-                Button(IndexingExportKind.mapPNG.title) { export(.mapPNG) }
-                    .disabled(reason != nil)
-                    .help(reason ?? "The map on screen (its layer) as a PNG, one pixel per scan point")
-                    .accessibilityIdentifier("indexing.export.map")
-                Button(IndexingExportKind.resultsCSV.title) { export(.resultsCSV) }
-                    .disabled(reason != nil)
-                    .help(reason ?? (isDictionary ? "One row per point reached: position, phase, Euler angles, the best score and its simulation index"
-                                     : "One row per point reached: position, phase, Euler angles, CI, fit, matched bands, pattern quality"))
-                    .accessibilityIdentifier("indexing.export.csv")
-            }
-            InspectorActionRow {
-                Button(IndexingExportKind.ang.title) { export(.ang) }
-                    .disabled(reason != nil)
-                    .help(reason ?? (isDictionary ? "The orientations as an EDAX .ang: Euler angles, CI from the best score (the rows reached)"
-                                     : "The orientations as an EDAX .ang: Euler angles, IQ from the pattern quality, CI, fit (the rows reached)"))
-                    .accessibilityIdentifier("indexing.export.ang")
-                Button(IndexingExportKind.ctf.title) { export(.ctf) }
-                    .disabled(reason != nil)
-                    .help(reason ?? (isDictionary ? "The orientations as an Oxford .ctf: Euler angles and phase (the rows reached)"
-                                     : "The orientations as an Oxford .ctf: Euler angles, matched bands, MAD from the fit (the rows reached)"))
-                    .accessibilityIdentifier("indexing.export.ctf")
-            }
-            InspectorActionRow {
-                Button(IndexingExportKind.methodJSON.title) { export(.methodJSON) }
-                    .disabled(reason != nil)
-                    .help(reason ?? (isDictionary ? "Every input of the run in kikuchipy's and orix's names, to redo it in Python"
-                                     : "Every input of the run in pyEBSDindex's and kikuchipy's names, to redo it in Python"))
-                    .accessibilityIdentifier("indexing.export.method")
-            }
+        InspectorSection("Maps") {
             InspectorActionRow {
                 Button("Open in Maps") { appState.openIndexingInMaps() }
                     .disabled(session.openInMapsRefusal != nil)
-                    .help(session.openInMapsRefusal ?? "The run's map in the Maps room without a file, at the pinned pattern, with its phase colours and the scan's steps")
+                    .help("The run's map in the Maps room without a file, at the pinned pattern, with its phase colours and the scan's steps")
                     .accessibilityIdentifier("indexing.openInMaps")
             }
+            if let refusal = session.openInMapsRefusal { InspectorNote("\(refusal).") }
         }
-    }
-
-    private func export(_ kind: IndexingExportKind) {
-        Task { await state.export(kind, from: session, directory: appState.exportDirectory, report: { appState.statusText = $0 }) }
     }
 }
 

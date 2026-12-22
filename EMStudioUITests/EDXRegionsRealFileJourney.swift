@@ -49,8 +49,7 @@ nonisolated final class EDXRegionsRealFileJourney: Journey {
     }
 
     @MainActor func chooseTool(_ index: Int) {
-        showSettings(waitingFor: "edx.tool")
-        element("edx.tool").radioButtons.element(boundBy: index).click()
+        waitFor("edx.tool.\(["pointer", "rectangle", "ellipse", "polygon", "line"][index])", timeout: 20).click()
     }
 
     @MainActor func quantify() {
@@ -126,10 +125,7 @@ nonisolated final class EDXRegionsRealFileJourney: Journey {
             }
         }
         try step("export Results CSV") {
-            showSettings(waitingFor: "edx.export.results")
-            let button = element("edx.export.results")
-            XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: button)], timeout: 120), .completed, "Results CSV stayed disabled")
-            button.click()
+            export("Export Results CSV…", timeout: 120)
             let bar = waitFor("status.bar")
             let exported = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.text(bar).hasPrefix("Exported ") }, object: nil)
             XCTAssertEqual(XCTWaiter().wait(for: [exported], timeout: 60), .completed, "Results CSV: status line \"\(text(bar))\"")

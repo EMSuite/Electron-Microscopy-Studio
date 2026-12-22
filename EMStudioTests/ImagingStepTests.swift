@@ -25,15 +25,14 @@ nonisolated final class ImagingStepTests: XCTestCase {
         XCTAssertEqual(ImagingStep.steps(.stem), [.simulate, .measure, .particles, .fft])
     }
 
-    /// Every section an image has is reached from one of its steps, and no step shows a section twice. Export is drawn after each.
+    /// Every section an image has is reached from one of its steps, and no step shows a section twice.
     /// Mutation: a section left out of every step.
     func testEverySectionIsInAStep() {
         for kind in [ImageSections.Kind.measured, .hrtem, .stem] {
-            var reached: Set<ImageSections.Section> = [.export]
+            var reached: Set<ImageSections.Section> = []
             for step in ImagingStep.steps(kind) {
                 let shown = step.mainSections(kind) + step.moreSections(kind)
                 XCTAssertEqual(Set(shown).count, shown.count, "\(step) \(kind)")
-                XCTAssertFalse(shown.contains(.export), "\(step) \(kind)")
                 reached.formUnion(shown)
             }
             XCTAssertEqual(reached, Set(ImageSections.order(kind)), "\(kind)")

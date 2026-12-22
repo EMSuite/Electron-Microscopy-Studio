@@ -27,18 +27,30 @@ final class SEMSessionRecord {
 
     /// The longest side of a picture the record keeps: more than the report draws at a column's width (about 1950 px at 300 dpi for an A4
     /// column is printed sharp at 1600), and a 19433 × 19320 export kept at its own size would cost GBs for the session's life (#619).
-    static let figureSide = 1600
+    nonisolated static let figureSide = 1600
 
-    /// A room wrote a file. A picture is kept at most `figureSide` on its longest side, with its own size noted.
-    func wrote(_ file: SEMExportedFile) {
-        var kept = file
-        if let png = file.png, let figure = SEMReportFigure(png: png, caption: "", file: nil),
-           let smaller = MacTEMAgentDoor.smaller(png, side: Self.figureSide) {
-            kept.png = smaller
-            kept.pixelWidth = figure.pixelWidth
-            kept.pixelHeight = figure.pixelHeight
+    /// A room wrote a file: it is in the record at once. A picture is kept at most `figureSide` on its longest side, with its own size
+    /// noted; the smaller copy is made off the main actor, a map's PNG having to be decoded whole for it (#1289), and takes the
+    /// picture's place when it is ready. The task ends then; nil for a file with no picture.
+    @discardableResult
+    func wrote(_ file: SEMExportedFile) -> Task<Void, Never>? {
+        exports.append(file)
+        guard let png = file.png else { return nil }
+        // Files are only ever appended, so the place is this file's for good.
+        let place = exports.count - 1
+        return Task { [weak self] in
+            guard let copy = await Self.smallerCopy(of: png), let self else { return }
+            exports[place].png = copy.png
+            exports[place].pixelWidth = copy.pixelWidth
+            exports[place].pixelHeight = copy.pixelHeight
         }
-        exports.append(kept)
+    }
+
+    /// `png` at most `figureSide` on its longest side, with the size it was written at; nil when it already fits.
+    @concurrent private nonisolated static func smallerCopy(of png: Data) async -> SEMReportFigure? {
+        guard let written = SEMReportFigure(png: png, caption: "", file: nil),
+              let smaller = MacTEMAgentDoor.smaller(png, side: figureSide) else { return nil }
+        return SEMReportFigure(png: smaller, pixelWidth: written.pixelWidth, pixelHeight: written.pixelHeight, caption: "", file: nil)
     }
 
     /// A room logged `text` (an empty line and the "…ing" lines of a run in flight are not kept: the line that ends the run says it).

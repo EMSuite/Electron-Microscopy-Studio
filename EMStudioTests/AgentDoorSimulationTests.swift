@@ -127,8 +127,8 @@ nonisolated final class AgentDoorSimulationTests: XCTestCase {
             XCTAssertEqual(AgentDoorCoverage.controls[control], .tool("set_simulation"), control)
         }
         XCTAssertEqual(AgentDoorCoverage.controls["diffraction.crystal.unitCell"], .tool("set_diffraction"))
-        for control in ["diffraction.export", "diffraction.export.spots"] {
-            XCTAssertEqual(AgentDoorCoverage.controls[control], .tool("save_diffraction"), control)
+        for export in [RoomExport.readout, .spots] {
+            XCTAssertEqual(AgentDoorCoverage.reach(of: export), .tool("save_diffraction"), export.id)
         }
 
         let state = AppState(launch: LaunchOptions(arguments: []))

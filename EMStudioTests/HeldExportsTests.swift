@@ -31,11 +31,17 @@ nonisolated final class HeldExportsTests: XCTestCase {
         return out as Data
     }
 
-    /// Red before: the record kept every exported PNG at its own size for the session's life.
-    @MainActor func testTheRecordKeepsALargePictureSmallerWithItsOwnSize() throws {
+    /// Red before: the record kept every exported PNG at its own size for the session's life; and made the smaller copy on the main
+    /// actor (#1289): the file is in the record at once, as written, and the copy takes its place.
+    @MainActor func testTheRecordKeepsALargePictureSmallerWithItsOwnSize() async throws {
         let record = SEMSessionRecord()
-        record.wrote(SEMExportedFile(room: "Maps", what: "Map PNG", source: "big.ang", png: try Self.png(width: 4000, height: 500)))
-        record.wrote(SEMExportedFile(room: "Maps", what: "Map PNG", source: "small.ang", png: try Self.png(width: 75, height: 55)))
+        let written = try Self.png(width: 4000, height: 500)
+        let shrinking = record.wrote(SEMExportedFile(room: "Maps", what: "Map PNG", source: "big.ang", png: written))
+        XCTAssertEqual(record.exports.first?.png, written, "in the record before its smaller copy is made")
+        let fits = record.wrote(SEMExportedFile(room: "Maps", what: "Map PNG", source: "small.ang", png: try Self.png(width: 75, height: 55)))
+        await shrinking?.value
+        await fits?.value
+        XCTAssertNil(record.wrote(SEMExportedFile(room: "Maps", what: "Grains CSV", source: "small.ang")), "a table has no picture")
         let big = try XCTUnwrap(SEMReportFigure(png: try XCTUnwrap(record.exports[0].png), caption: "", file: nil))
         XCTAssertEqual(big.pixelWidth, SEMSessionRecord.figureSide, "kept at most the figure side")
         XCTAssertEqual(record.exports[0].pixelWidth, 4000)

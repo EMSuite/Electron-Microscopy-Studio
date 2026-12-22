@@ -4,7 +4,7 @@
 //        to compare with, as rings against q at the pattern's beam energy or as an X-ray pattern against 2θ at a chosen line. The
 //        section holds the settings; the stick chart (one colour a phase, the strongest peak of a phase at 100) with the headline of
 //        each phase and the overlap and diagnostic marks is the Powder Pattern pane, the peaks the Peaks table under the pattern
-//        (#921, `DiffractionSidePane`); its two files are the Export section's (#922). Presentation only: every number is `PowderTable`'s over
+//        (#921, `DiffractionSidePane`); its two files are in the toolbar's Export (#1349). Presentation only: every number is `PowderTable`'s over
 //        DiffractoKit's `PowderPattern`. The Simulation document (R6, #788) takes the same table when it lands.
 //
 
@@ -100,7 +100,7 @@ struct DiffractionPowderSection: View {
         }
     }
 
-    /// The powder pattern the section draws and the Export section writes: the room's crystal and the phase it is compared with; none
+    /// The powder pattern the section draws and Export writes: the room's crystal and the phase it is compared with; none
     /// in a Simulation document that shows no phase (`SimulationEmptyState`), whose crystal is only the calibration standard.
     static func table(of item: OpenItem, openItems: OpenItems) -> PowderTable {
         let analysis = item.diffraction

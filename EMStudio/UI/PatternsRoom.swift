@@ -5,7 +5,7 @@
 //        (the pattern at the picked position, with the simulation overlay when it is on), split by MacEMUI's `PaneSplit`. Each picture is
 //        a `MetalImageView` under the shell's `zoomPan` modifiers, drawn as the Image room draws its canvas (`ImagePane`): the Metal view stays pane-sized
 //        and the shader applies the zoom. The room has its own document, the dataset, held by `EBSDSession` (TEMSession); the
-//        Calibration, Display and Export sections are the inspector's (`PatternsRoomInspector.swift`). Presentation only: every number on
+//        Calibration and Display sections are the inspector's (`PatternsRoomInspector.swift`). Presentation only: every number on
 //        screen is the file's or `EBSDBrowsing`'s (TEMCore).
 //
 //  PICK AND KEYS (`SEMMapPick.swift`, D-SEM-110, as mac4DSTEM's real-space pane): a click or a drag on the map at 1× and below picks the

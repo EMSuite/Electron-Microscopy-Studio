@@ -1,8 +1,7 @@
 //
 //  EDSExportMenuTests.swift
-//  The EDS room's exports in the File menu (#259): `ExportSnapshot.edsAvailability` lists them only while the EDS room shows a
-//  spectrum image and enables each by the rule of its button in the room's inspector; `ExportCommands` draws the five behind
-//  that rule; and an item writes through the room's own export (`RoomExports.eds`), the call the inspector's button makes.
+//  The EDS room's exports (#259): `ExportSnapshot.edsAvailability` answers only in the EDS room with a spectrum image and enables
+//  each file by its own fact, and an export writes through the room's own (`RoomExports.eds`). The list is RoomExportListTests'.
 //
 
 import ShellEDXModel
@@ -12,13 +11,6 @@ import XCTest
 @testable import EMStudio
 
 nonisolated final class EDSExportMenuTests: XCTestCase {
-
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
-    private func squeezed(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
 
     /// The items are listed only in the EDS room with a spectrum image, and each follows its own fact. Red under: the items listed
     /// in another room or with nothing open; an item enabled by another's fact; the results on while a fit or its check runs.
@@ -78,28 +70,5 @@ nonisolated final class EDSExportMenuTests: XCTestCase {
         XCTAssertEqual(written.count, 1, "\(written)")
         XCTAssertEqual(written.first.map { ($0 as NSString).pathExtension }, "csv")
         XCTAssertTrue(state.statusText.hasPrefix("Exported "), state.statusText)
-    }
-
-    /// The File menu draws the nine behind the rule, each calling the room's export with its own kind, and none takes a key.
-    /// Red under: the condition dropped (the items listed in every room); two items writing the same kind; a `.disabled` swapped.
-    func testTheFileMenuDrawsTheNineBehindTheRule() throws {
-        let commands = squeezed(try source("EMStudio/App/ExportCommands.swift"))
-        XCTAssertTrue(commands.contains("let eds = appState.flatMap(ExportSnapshot.edsAvailability(of:))"))
-        XCTAssertTrue(commands.contains("if let appState, let eds { edsItems(eds, appState: appState) }"), "listed only while the rule has them")
-        let items: [(title: String, kind: String, flag: String)] = [
-            ("Export Spectrum CSV…", "spectrum", "spectrum"), ("Export Maps…", "mapsPNG", "maps"), ("Export Results CSV…", "results", "results"),
-            ("Export Method JSON…", "method", "results"), ("Export Regions CSV…", "pins", "regions"),
-        ]
-        let drawn = items.map { "Button(\"\($0.title)\") { RoomExports.eds(.\($0.kind), appState: appState) } .disabled(!eds.\($0.flag))" }
-        XCTAssertTrue(commands.contains("Divider() " + drawn.joined(separator: " ")), "the five, in mac4DSTEM's order, after a divider")
-        // Then the four figures (#902), on the spectrum's and the maps' flags.
-        let figures: [(title: String, kind: String, flag: String)] = [
-            ("Export Spectrum PDF…", "spectrumPDF", "spectrum"), ("Export Spectrum SVG…", "spectrumSVG", "spectrum"),
-            ("Export Maps PDF…", "mapsPDF", "maps"), ("Export Maps SVG…", "mapsSVG", "maps"),
-        ]
-        let figureItems = figures.map { "Button(\"\($0.title)\") { RoomExports.eds(.\($0.kind), appState: appState) } .disabled(!eds.\($0.flag))" }
-        XCTAssertTrue(commands.contains((drawn.last ?? "") + " // The figures for a paper (#902), named as the inspector's buttons. "
-                                        + figureItems.joined(separator: " ")), "the four figures after the five")
-        XCTAssertEqual(commands.components(separatedBy: "RoomExports.eds(").count - 1, 9, "no other EDS item")
     }
 }
