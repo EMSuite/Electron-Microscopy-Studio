@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/EMSuite/EMSuiteUI",
       "state" : {
-        "revision" : "3957a074cedfa9be1e8cadacaf4e4a399f57aa00",
-        "version" : "0.23.0"
+        "revision" : "eb91d06e932c6947d54996f5d463ca8f79cc0243",
+        "version" : "0.26.0"
       }
     },
     {
@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/EMSuite/FormatoKit",
       "state" : {
-        "revision" : "8e9d69e9436694e372319cb74593b00ae74f65dc",
-        "version" : "0.25.0"
+        "revision" : "aa1f9ace157ab2e16b06c3957e28d0a8a4e56ba5",
+        "version" : "0.26.1"
       }
     },
     {
@@ -51,8 +51,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/EMSuite/SpectroKit",
       "state" : {
-        "revision" : "9a8471f189b7a7e516ff81836cc2344f50638867",
-        "version" : "0.18.0"
+        "revision" : "cff0a231b45d5501daa42dea74db16f54145247d",
+        "version" : "0.18.1"
       }
     }
   ],
