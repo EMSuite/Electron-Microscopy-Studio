@@ -760,7 +760,7 @@ inventory() {
   fi
   local -a where=("$ROOT/EMStudio" "$ROOT/Sources"); [[ -n "$shared" ]] && where+=("$shared")
   # A dynamic identifier is declared with an interpolation, and resolves by the literal text around it, inside the
-  # accessibilityIdentifier call: "edx.composition.Mg" by `"edx.composition.\(…)"`, where the interpolation ends the string, and
+  # accessibilityIdentifier call or the argument of that name a picture tool takes (EMSuiteUI's `PictureTool`): "edx.composition.Mg" by `"edx.composition.\(…)"`, where the interpolation ends the string, and
   # "edx.composition.Mg.wt" by `"edx.composition.\(…).wt"`, where the identifier's own last part follows it. A bare prefix anywhere
   # in the sources is not enough: "indexing.\(…)", a session ledger row's id, passed every indexing.x.y, and
   # "maps.\(…).\(…)" every maps.x. `interpolation` is `.\(…)` as an ERE: a dot, then an interpolation with no string inside it.
@@ -772,8 +772,8 @@ inventory() {
     if grep -rqF "\"$id\"" "${where[@]}"; then continue; fi
     # The identifier's dots, escaped for the two patterns; its letters and digits need no escape.
     parent="${${id%.*}//./\\.}"; grand="${${id%.*.*}//./\\.}"
-    if grep -rqE 'accessibilityIdentifier\("'"$parent$interpolation"'"\)' "${where[@]}"; then continue; fi
-    if grep -rqE 'accessibilityIdentifier\("'"$grand$interpolation"'\.'"${id##*.}"'"\)' "${where[@]}"; then continue; fi
+    if grep -rqE 'accessibilityIdentifier(\(|: )"'"$parent$interpolation"'"\)' "${where[@]}"; then continue; fi
+    if grep -rqE 'accessibilityIdentifier(\(|: )"'"$grand$interpolation"'\.'"${id##*.}"'"\)' "${where[@]}"; then continue; fi
     echo "  MISSING   identifier $id is used by a UI journey and no source declares it"; rc=1
   done
   # No identifier read is a check that did not run (the journeys moved, or the pattern no longer fits them), not a pass.

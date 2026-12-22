@@ -113,6 +113,8 @@ enum MacTEMAgentDoor {
             "room": appState.navigation.workspaceArea.title,
             // The Diffraction workspace's part (#1044), whichever room is in front: the one it shows when entered.
             "diffraction_part": AgentJSON.orNull(selected.map { _ in appState.diffractionPart.rawValue }),
+            // The Imaging workspace's step (#1345), whichever room is in front.
+            "imaging_step": AgentJSON.orNull(selected.map { _ in appState.imagingStep.rawValue }),
             // The line above the picture (#1347): what to do next, or the result and the step after.
             "next_step": AgentJSON.orNull(appState.nextStep?.text),
             "shown_file": AgentJSON.orNull(selected.map { $0.url.lastPathComponent }),

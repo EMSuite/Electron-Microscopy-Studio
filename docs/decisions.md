@@ -741,6 +741,19 @@ two to four of them dimmed, with the reason on hover only.
 
 **What would reverse it.** List `DiffractionPart.allCases` in `WorkspaceSidebar` and draw `DiffractionPart.sections` again.
 
+## 2026-12-22 — Imaging is steps: Measure, Particles, FFT (#1345)
+
+**What.** The sidebar lists Measure, Particles and FFT under Imaging (`ImagingStep`), with Simulate first for a simulated HRTEM or STEM
+image, each with a tick once it has a result and a line saying where it stands. Show Objects is the toolbar's verb in Particles and
+Find Spots in FFT; neither is a button in the inspector any more. The inspector lists the step's sections, what most images never need
+behind More Settings. A file opens on its first step. The Image and FFT rooms stay as they are (`WorkspaceArea`); the FFT room's
+inspector has the roomy rows too.
+
+**Why.** Paul's decision of 13 Dec 2026 after the whole-app review: Show Objects sat at the bottom of a long section and Find Spots was
+found only after scrolling.
+
+**What would reverse it.** List `WorkspaceGroup.imaging.parts` in `WorkspaceSidebar` and draw `ImageSections.order` again.
+
 ## 2026-11-26 — The Diffraction toolbar's verb is the part's own
 
 **What.** The toolbar's verb (and Workspace > Run, ⌘R) is the main action of the Diffraction part shown, calling the inspector's
@@ -826,3 +839,29 @@ scikit-image's own default (1 px) every particle with an uneven outline falls ap
 in it, the file opens on that picture with the switch off, so no saved mark is refused.
 
 **What would reverse it.** Pictures that lose rows that are no databar: the search then asks before it cuts.
+
+## 2026-12-21 — The picture's tools stand beside the picture (#1346)
+
+**What.** The Image room's Pan, Distance, Angle and Profile are a strip of icons and words on the picture's leading edge (EMSuiteUI's
+`pictureTools`), in a column of its own, so it never covers the image. The line above the picture names the tool in hand and says what
+to do with it. The Measure section keeps the list of marks and the selected profile's width; its picker is gone. Zoom out, Fit and
+zoom in are buttons on the picture in the Image, FFT, Patterns, Indexing and Maps rooms. The keys stay the Image menu's (⌃⌘1 to ⌃⌘4).
+Diffraction, EELS and EDS follow.
+
+**Why.** Paul, 13 Dec 2026: visible picture tools on the picture's edge. People did not find the tools among the settings, and zoom had
+no visible control at all. Departure from control-placement §1 (a picker belongs in the inspector): a tool acts on the picture.
+
+**What would reverse it.** A drive on a real image where the strip takes width the picture needs.
+
+## 2026-12-22 — One line above the picture says what to do next (#1347)
+
+**What.** Every room with a verb has one line above its picture: the verb to press and what it does; why it cannot run yet; or, once its
+result is there for the settings now, the result and a button to the step after. The words are the toolbar button's own
+(`RoomPrimaryAction`), so the two cannot disagree. Imaging's steps are jobs of their own, so none is offered as the next. A room the
+file has nothing for says why under its name in the sidebar. A file keeps its own part of the Diffraction workspace, and one never seen
+opens on its first step, not on the last file's.
+
+**Why.** In the review of 13 Dec 2026 the next step was silent and the reason a verb was off showed only on hover, which a finger does
+not have. Departure from control-placement §1 (the centre holds data only): the line is one row and says what the data needs.
+
+**What would reverse it.** A drive on real data where the line only repeats what the person already knows.

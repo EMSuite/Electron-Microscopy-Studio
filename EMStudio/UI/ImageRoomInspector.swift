@@ -1,6 +1,6 @@
 //
 //  ImageRoomInspector.swift
-//  Role: the Image room's inspector content. Settings, in `ImageSections.order` (#1043): the calibration a distance in this room is
+//  Role: the Image room's inspector content. Settings, the sections of the step in front (`ImagingStep`, #1345) of `ImageSections.order`: the calibration a distance in this room is
 //        measured in (readiness, the first section), Display (ImageRoomDisplay.swift), a simulated image's job (Microscope, HRTEM,
 //        Thermal Vibrations, Beside Measured; or STEM), then Particles (ImageRoomParticles.swift), Measure (ImageRoomMeasure.swift), the marks' record and Export
 //        (ImageRoomTables.swift).
@@ -19,18 +19,35 @@ import SwiftUI
 import TEMCore
 import TEMSession
 
-/// The room's Settings in `ImageSections.order` (#1043): the calibration a distance in this room is measured in (readiness, first),
-/// the display of the selected file, a simulated image's job in the order its numbers depend on each other, then its marks.
+/// The room's Settings: the sections of the step the sidebar shows (`ImagingStep.mainSections`, #1345), what it needs rarely behind More
+/// Settings, and Export last.
 struct ImageRoomSettings: View {
     let session: ImageSession
     private var image: CalibratedImage { session.imageOrBlank }
     @Environment(AppState.self) private var appState
+    /// Whether the sections behind More Settings are listed, for the window's Image room.
+    @SceneStorage("image.moreSettings") private var showsMore = false
 
     var body: some View {
         let item = appState.openItems.selected
-        ForEach(ImageSections.order(ImageSections.kind(of: item?.url)), id: \.self) { section in
+        let kind = ImageSections.kind(of: item?.url)
+        let step = appState.imageRoomStep
+        let more = step.moreSections(kind)
+        ForEach(step.mainSections(kind), id: \.self) { section in
             self.section(section, item: item)
         }
+        if !more.isEmpty {
+            InspectorActionRow {
+                Button(showsMore ? "Fewer Settings" : "More Settings") { showsMore.toggle() }
+                    .accessibilityIdentifier("image.moreSettings")
+            }
+            if showsMore {
+                ForEach(more, id: \.self) { section in
+                    self.section(section, item: item)
+                }
+            }
+        }
+        self.section(.export, item: item)
     }
 
     /// One section of `ImageSections.order`.
@@ -66,10 +83,12 @@ struct ImageRoomSettings: View {
         case .stem:
             if let item { SimulationSTEMSection(item: item) }
         case .particles:
-            // The Particles view: objects found on the image, outlined over it. Above Measure, so it is in view without scrolling past the tools.
+            // The Particles view: objects found on the image, outlined over it.
             if let item { ImageRoomParticlesSection(item: item, rawRange: appState.presentation.canvas?.rawRange) }
+        case .particleDetails:
+            if let item { ImageRoomParticleDetailsSection(analysis: item.particles) }
         case .measure:
-            ImageRoomMeasureSection(session: session, measurements: appState.measurements, tools: appState.imageRoomTools, item: item)
+            ImageRoomMeasureSection(session: session, measurements: appState.measurements, item: item)
         case .lineage:
             // The record of those marks: collapsed, drawn only when there is something to show.
             if let item { ImageRoomLineageSection(item: item) }

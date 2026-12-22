@@ -37,10 +37,11 @@ nonisolated final class ParticlesRealFileJourney: Journey {
         try step("open \(name)") {
             launch(["--open", file, "--export-dir", Self.exportName])
             waitFor("image.view", timeout: 120)
-            showInspector(waitingFor: "particles.show")
+            waitFor("imaging.step.particles", timeout: 30).click()
+            showInspector(waitingFor: "particles.polarity")
         }
         try step("show objects") {
-            let show = waitFor("particles.show", timeout: 30)
+            let show = waitFor("workspace.primaryAction", timeout: 30)
             let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: show)
             XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 60), .completed, "Show Objects stayed disabled")
             show.click()

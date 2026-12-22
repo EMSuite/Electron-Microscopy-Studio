@@ -73,15 +73,16 @@ package nonisolated enum DemoDocuments {
         package static func eelsTOverLambda(y: Int) -> Double { y < eelsSide / 2 ? eelsTOverLambdaAbove : eelsTOverLambdaBelow }
         /// Its core loss (#1088): 700 channels of 1 eV from 200 eV, a power-law background A E^-3 under the C, N and O K edges
         /// (exSpy's model, `EELSEdgeQuantification`'s cross sections at 200 kV and 10 mrad), each edge's amount per pixel planted:
-        /// carbon everywhere (a support film), oxygen in a disc at the centre (a particle), nitrogen in the top half (the thinner side).
+        /// carbon everywhere (a support film, twice as thick over its first five columns, #1352), oxygen in a disc at the centre (a particle), nitrogen in the top half (the thinner side).
         package static let eelsCoreChannels = 700
         package static let eelsCoreOffsetEV = 200.0
-        package static let eelsCoreBackground = 1e10
+        package static let eelsCoreBackground = 1e12   // 125 000 counts per eV at 200 eV: an edge stands out per pixel, its noise is seen
+        package static let eelsThickFilmColumns = 5
         package static let eelsOxideCentre = (x: 8.0, y: 8.0)
         package static let eelsOxideRadius = 5.0
         package static func eelsAmounts(x: Int, y: Int) -> [(edge: CoreLossEdge, amount: Double)] {
             let inDisc = pow(Double(x) + 0.5 - eelsOxideCentre.x, 2) + pow(Double(y) + 0.5 - eelsOxideCentre.y, 2) <= eelsOxideRadius * eelsOxideRadius
-            return [(.carbonK, 2), (.nitrogenK, y < eelsSide / 2 ? 1 : 0), (.oxygenK, inDisc ? 1.5 : 0)]
+            return [(.carbonK, x < eelsThickFilmColumns ? 4 : 2), (.nitrogenK, y < eelsSide / 2 ? 1 : 0), (.oxygenK, inDisc ? 1.5 : 0)]
         }
         /// The Au diffraction pattern: 512 x 512, the centre at (256, 256), Δq 0.0125 Å⁻¹/px, 200 kV, Au at 4.0782 Å: ring N = h²+k²+l² sits at
         /// R = sqrt(N) / (a Δq) px ({111} 33.98, {200} 39.24, {220} 55.48 as six spots, {311} 65.06, {222} 67.96).
@@ -334,6 +335,11 @@ package nonisolated enum DemoDocuments {
             z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
             return Double((z ^ (z >> 31)) >> 11) / Double(1 << 53)
         }
+        /// Box and Muller: one value of the standard normal distribution.
+        mutating func gaussian() -> Double {
+            let radius = (-2 * log(1 - uniform())).squareRoot()
+            return radius * cos(2 * .pi * uniform())
+        }
     }
 
     // MARK: The lattice image
@@ -456,8 +462,8 @@ package nonisolated enum DemoDocuments {
 
     // MARK: The SEM image
 
-    /// The demo SEM image: a Thermo-style (xT) TIFF of `semWidth` x (`semScanRows` + `semDatabarRows`) 8-bit pixels: a tilted grating
-    /// with a bright disc in the scan, and a dark databar of light blocks under it, as the microscope would draw. Its FEI header
+    /// The demo SEM image: a Thermo-style (xT) TIFF of `semWidth` x (`semScanRows` + `semDatabarRows`) 8-bit pixels: separate
+    /// bright particles on a darker ground in the scan (`semParticles`), with noise, and a dark databar of light blocks under it, as the microscope would draw. Its FEI header
     /// (tag 34682) states the pixel size, HV, WD, detector, dwell, spot, pressure, stage, date, user and the databar height, so the
     /// Image room's SEM section and the databar crop are driven on it (SEMImageJourney).
     package static let semWidth = 512
@@ -471,16 +477,31 @@ package nonisolated enum DemoDocuments {
     package static let semSpot = 3.0
     package static let semChamberPressurePa = 1.2e-4
     package static let semInstrument = "Demo xT SEM"
+    /// The planted particles (#1352): centre x, centre y and radius, in scan pixels. 24 round particles of 9 to 26 px radius (0.36 to 1.04 µm
+    /// across), none touching another or the edge, so Particles counts all of them and its sizes can be checked.
+    package static let semParticles: [(x: Int, y: Int, radius: Int)] = [
+        (48, 65, 13), (138, 56, 18), (217, 56, 11), (289, 68, 16), (371, 67, 21), (457, 59, 14),
+        (49, 171, 12), (137, 179, 17), (208, 169, 26), (300, 158, 9), (373, 165, 14), (456, 178, 18),
+        (57, 281, 12), (137, 272, 20), (218, 282, 15), (299, 278, 10), (372, 277, 16), (455, 269, 23),
+        (53, 375, 14), (131, 388, 11), (213, 392, 19), (304, 385, 15), (380, 369, 13), (461, 368, 17),
+    ]
+    /// The noise's standard deviation, in grey levels.
+    package static let semNoise = 8.0
     package static func semPixel(x: Int, y: Int) -> UInt8 {
         if y >= semScanRows {
             // The databar: dark, with four light blocks where the text and the micron bar would be.
             let inBlock = (y - semScanRows) >= 8 && (y - semScanRows) < 20 && [40, 160, 280, 400].contains { x >= $0 && x < $0 + 72 }
             return inBlock ? 230 : 20
         }
-        let dx = Double(x) - 256, dy = Double(y) - 221
-        if dx * dx + dy * dy < 60 * 60 { return 240 }
-        let grating = sin((Double(x) * 0.8 + Double(y) * 0.6) / 6.0)
-        return UInt8(clamping: Int(120 + 60 * grating))
+        var level = 70.0
+        for particle in semParticles {
+            let dx = x - particle.x, dy = y - particle.y, r = particle.radius
+            // A round particle is brighter towards its rim, as secondary electrons draw a sphere.
+            if dx * dx + dy * dy < r * r { level = 165 + 50 * Double(dx * dx + dy * dy) / Double(r * r); break }
+        }
+        // Each pixel's noise comes from its own seed, so a pixel is the same whatever order they are asked for.
+        var g = Generator(seed: UInt64(y * semWidth + x) &* 1_000_003)
+        return UInt8(clamping: Int((level + semNoise * g.gaussian()).rounded()))
     }
 
     /// The header as an xT microscope writes it (CRLF lines, `[Section]` and `Key=Value`), the values above in metres, volts and seconds.
@@ -625,6 +646,7 @@ package nonisolated enum DemoDocuments {
 
     /// The demo's core loss (#1088): `Truth.eelsAmounts` of each edge on the power-law background, so the room's edge fit and its maps
     /// have something to show. The scale is one for every edge: carbon K at amount 1 is 15 % of the background 16 eV above its onset.
+    /// The counts carry the noise of counted electrons (#1352): a normal deviate of the expected count's own square root, whole counts.
     package static func eelsCoreLoss() throws -> CoreLossSpectrumImage {
         let n = Truth.eelsSide, channels = Truth.eelsCoreChannels
         let energies = (0..<channels).map { Truth.eelsCoreOffsetEV + Double($0) }
@@ -636,6 +658,7 @@ package nonisolated enum DemoDocuments {
         for edge in [CoreLossEdge.carbonK, .nitrogenK, .oxygenK] {
             sigma[edge.description] = try EELSEdgeQuantification.differentialCrossSection(edge: edge, microscope: microscope, energiesEV: energies).barnPerEV
         }
+        var g = Generator(seed: 1_352)
         var counts = [Double]()
         counts.reserveCapacity(n * n * channels)
         for y in 0..<n {
@@ -645,7 +668,8 @@ package nonisolated enum DemoDocuments {
                     let s = sigma[edge.description] ?? []
                     for c in 0..<channels { spectrum[c] += amount * scale * s[c] }
                 }
-                counts.append(contentsOf: spectrum)
+                // Every channel expects over 1000 counts, where a normal deviate and a Poisson count agree.
+                for expected in spectrum { counts.append(max((expected + expected.squareRoot() * g.gaussian()).rounded(), 0)) }
             }
         }
         return try CoreLossSpectrumImage(nx: n, ny: n, channels: channels, counts: counts, energyOffsetEV: Truth.eelsCoreOffsetEV, energyScaleEV: 1)

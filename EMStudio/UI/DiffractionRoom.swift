@@ -548,7 +548,7 @@ private struct DiffractionPatternPane: View {
             }
             // A Simulation document with no phase shown (#907): the empty state covers the pattern, where Cancel in Add Phase leaves it.
             .overlay {
-                if SimulationEmptyState.isShown(for: item) { SimulationEmptyStateView(view: view) }
+                if SimulationEmptyState.isShown(for: item) { SimulationEmptyStateView(item: item) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

@@ -329,6 +329,7 @@ struct MapPane: View {
         .accessibilityValue(SEMMapPointer.spokenMap(rows: shape.rows, columns: shape.columns, at: session.pinned))
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
+        .pictureZoomControl(zoomModel)
     }
 
     /// A click, a drag or the handle picks `point`; the live pattern pane follows when the map has patterns.

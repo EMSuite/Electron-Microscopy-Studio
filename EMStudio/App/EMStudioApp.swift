@@ -252,7 +252,7 @@ private struct ImageCommands: Commands {
         }
         CommandMenu("Image") {
             // The Image room's measuring tools (V1-5), ⌃⌘1…4: a Toggle each, so the chosen tool carries the menu's
-            // checkmark and a chosen one cannot be switched off (the Measure section's picker is the same state).
+            // checkmark and a chosen one cannot be switched off (the strip beside the picture is the same state).
             // Always listed, so the menu is never empty (HIG, Menus: disable an item that does not apply, never hide it).
             // Outside the Image room they are disabled and carry no key: the EDS room's region tools take ⌃⌘0…4 there
             // (Workspace menu), and two items in the menu bar never share a key. With no image open, disabled.
@@ -274,7 +274,7 @@ private struct ImageCommands: Commands {
             }
             // The rooms of the workspace in front, one after the other, on the system's next and previous tab keys (Safari, Finder,
             // Xcode): disabled where the workspace has no other room with data, so the key is never dead.
-            // In the Diffraction workspace they step through its parts (#1044), Calibrate to Thickness.
+            // In Diffraction and Imaging they go through the steps (#1044, #1345), Calibrate to Thickness, Measure to FFT.
             Button("Show Next Room") { appState?.movingRoom { appState?.showNeighbour(forward: true) } }
                 .keyboardShortcut("]", modifiers: [.command, .shift])
                 .disabled(appState?.canShowNeighbour(forward: true) != true)
@@ -284,7 +284,12 @@ private struct ImageCommands: Commands {
             Divider()
             ForEach(WorkspaceGroup.allCases.filter(\.hasParts)) { group in
                 Menu(group.title) {
-                    ForEach(group.parts) { area in
+                    // Imaging lists its steps (#1345), as the sidebar does.
+                    ForEach(group == .imaging ? appState?.imagingSteps ?? ImagingStep.steps(.measured) : []) { step in
+                        Button(step.title) { appState?.movingRoom { appState?.selectImagingStep(step) } }
+                            .disabled(appState.map { $0.imagingStepUnavailableReason(step) != nil } ?? true)
+                    }
+                    ForEach(group == .imaging ? [] : group.parts) { area in
                         Button(area.title) { appState?.movingRoom { appState?.selectWorkspace(area) } }
                             .disabled(appState.map { $0.roomUnavailableReason(area) != nil } ?? true)
                     }
@@ -464,7 +469,7 @@ private struct ObjectsWindow: View {
             ParticleTableWindow(appState: appState)
         } else {
             ContentUnavailableView("No objects", systemImage: "circle.dashed",
-                                   description: Text("Show Objects in the Image room's Particles section first."))
+                                   description: Text("Choose the Particles step in Imaging, then Show Objects."))
                 .focusedSceneValue(\.isObjectsWindow, true)
         }
     }

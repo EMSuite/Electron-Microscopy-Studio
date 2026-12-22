@@ -55,8 +55,13 @@ nonisolated final class ToolbarDisplayTests: XCTestCase {
                 return XCTFail("\(room.title): the image's line")
             }
             XCTAssertEqual(file, "Demo lattice", room.title)
-            // The Diffraction workspace names its part (#1044).
-            XCTAssertEqual(title, room == .diffraction ? "Diffraction · \(state.diffractionPart.title)" : room.title)
+            // The Diffraction workspace names its part (#1044), the Image room its step (#1345).
+            let expected = switch room {
+            case .diffraction: "Diffraction · \(state.diffractionPart.title)"
+            case .image: "Image · Measure"
+            default: room.title
+            }
+            XCTAssertEqual(title, expected)
             XCTAssertEqual(detail, "512 × 512 px", room.title)
             XCTAssertNil(help, room.title)
         }

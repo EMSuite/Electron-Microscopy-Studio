@@ -63,6 +63,25 @@ nonisolated final class NextStepTests: XCTestCase {
         XCTAssertEqual(state.nextStep?.kind == .done, false, "nothing is indexed yet")
     }
 
+    /// Imaging: Measure has no verb and no line; Particles names its verb, and once counted says the count with no next step.
+    /// Mutation: a line in Measure; FFT offered after Particles as if it followed.
+    @MainActor func testImagingSaysTheVerbThenTheCount() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.openDemo(.lattice)?.value
+        try await waitUntil("the image to open", seconds: 30) { state.openItems.selected?.presentation.canvas != nil }
+        state.selectWorkspace(.image)
+        let item = try XCTUnwrap(state.openItems.selected)
+        state.selectImagingStep(.measure)
+        XCTAssertNil(state.nextStep)
+        state.selectImagingStep(.particles)
+        let verb = try XCTUnwrap(RoomPrimaryAction.current(state))
+        XCTAssertEqual(state.nextStep, NextStep.line(verb: try XCTUnwrap(verb.title), isEnabled: verb.isEnabled, help: verb.help))
+        RoomPrimaryAction.runActive(state)
+        try await waitUntil("the objects to be counted", seconds: 60) { item.particles.report != nil && !item.particles.isComputing }
+        let counted = try XCTUnwrap(item.particles.report).summary.counted
+        XCTAssertEqual(state.nextStep, NextStep(kind: .done, text: "Particles: \(counted) counted"))
+    }
+
     /// A file keeps its own part, and a file never seen opens on its own first one. Mutation: one part for the whole window.
     @MainActor func testEachFileKeepsItsPart() async throws {
         let state = AppState(launch: LaunchOptions(arguments: []))

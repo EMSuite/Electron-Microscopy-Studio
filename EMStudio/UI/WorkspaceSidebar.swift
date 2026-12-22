@@ -6,7 +6,7 @@ import ShellLayout
 import SwiftUI
 
 /// Navigation and nothing else: the five workspaces and the parts of the one in front, filling the column. A workspace or a part
-/// the window's file has nothing for is listed, dimmed, with its reason on hover, and cannot be selected.
+/// the window's file has nothing for is listed, dimmed, and cannot be selected; a part's reason stands under its name.
 struct WorkspaceSidebar: View {
     @Environment(AppState.self) private var appState
     /// The system's sidebar size (System Settings > Appearance), which sets the rows' pitch.
@@ -28,24 +28,45 @@ struct WorkspaceSidebar: View {
                 // Each available row is a button to accessibility and its press chooses the room (EMSuiteUI#131).
                 selection: appState.sidebarRoute)
             if group == .diffraction {
-                // The document's steps (#1345), as Imaging lists Image and FFT: one that cannot be entered dimmed, its reason under its name.
+                // The document's steps (#1345): one that cannot be entered dimmed, its reason under its name.
                 Section(group.title) {
                     ForEach(appState.diffractionSteps) { step in
-                        let available = appState.diffractionPartUnavailableReason(step.part) == nil
-                        diffractionStepRow(step.part, standing: appState.diffractionStanding(step), available: available)
-                            .tag(SidebarRoute.diffractionPart(step.part))
-                            .disabled(!available)
-                            .selectionDisabled(!available)
+                        let part = step.part
+                        let reason = appState.diffractionPartUnavailableReason(part)
+                        let standing = appState.diffractionStanding(step)
+                        SidebarStepRow(title: part.title, subtitle: part.subtitle, systemImage: part.systemImage, line: standing?.line,
+                                       isDone: standing?.isDone == true, unavailableReason: reason)
+                            .accessibilityIdentifier("diffraction.part.\(part.rawValue)")
+                            .tag(SidebarRoute.diffractionPart(part))
+                            .disabled(reason != nil)
+                            .selectionDisabled(reason != nil)
+                    }
+                }
+            } else if group == .imaging {
+                Section(group.title) {
+                    ForEach(appState.imagingSteps) { step in
+                        let reason = appState.imagingStepUnavailableReason(step)
+                        let standing = appState.imagingStanding(step)
+                        SidebarStepRow(title: step.title, subtitle: step.subtitle, systemImage: step.systemImage, line: standing?.line,
+                                       isDone: standing?.isDone == true, unavailableReason: reason)
+                            .accessibilityIdentifier("imaging.step.\(step.rawValue)")
+                            .tag(SidebarRoute.imagingStep(step))
+                            .disabled(reason != nil)
+                            .selectionDisabled(reason != nil)
                     }
                 }
             } else if group.hasParts {
                 Section(group.title) {
                     ForEach(group.parts) { room in
-                        let available = appState.roomUnavailableReason(room) == nil
-                        partRow(room, available: available)
+                        // The reason stands under the name of a room the file has nothing for (#1347). The identifier stays the
+                        // room's, `workspace.<room>`, so the UI journeys find a room as before.
+                        let reason = appState.roomUnavailableReason(room)
+                        SidebarStepRow(title: room.title, subtitle: room.subtitle, systemImage: room.symbolName, line: reason,
+                                       isDone: false, unavailableReason: reason)
+                            .accessibilityIdentifier("workspace.\(room.id)")
                             .tag(SidebarRoute.room(room))
-                            .disabled(!available)
-                            .selectionDisabled(!available)
+                            .disabled(reason != nil)
+                            .selectionDisabled(reason != nil)
                     }
                 }
             }
@@ -56,53 +77,43 @@ struct WorkspaceSidebar: View {
         // selection from the binding alone. Interim: delete at the MacEMUI release that deselects such a row itself.
         .id(appState.sidebarListIdentity)
     }
+}
 
-    /// A part's row, drawn as the shell draws a workspace row (`WorkspaceRoomsSection`): an unavailable one in the tertiary style, its
-    /// reason on hover. The identifier stays the room's, `workspace.<room>`, so the UI journeys find a room as before.
-    @ViewBuilder
-    private func partRow(_ room: WorkspaceArea, available: Bool) -> some View {
-        let label = Label(room.title, systemImage: room.symbolName)
-        Group {
-            if available {
-                label
-            } else {
-                label.foregroundStyle(.tertiary)
-            }
-        }
-        .help(available ? room.subtitle : (appState.roomUnavailableReason(room) ?? ""))
-        .accessibilityLabel(room.title)
-        .accessibilityIdentifier("workspace.\(room.id)")
-        .accessibilityHint(available ? room.subtitle : "Not available")
-    }
+/// A step's or a room's row (#1345, #1347): its name, under it the line saying where it stands or why it cannot be
+/// entered, and a tick at the trailing edge once it is done; at least 44 pt high, the touch size. The line is spoken as the row's value.
+private struct SidebarStepRow: View {
+    let title: String
+    let subtitle: String
+    let systemImage: String
+    let line: String?
+    let isDone: Bool
+    /// Why the step cannot be entered; nil when it can.
+    let unavailableReason: String?
 
-    /// A Diffraction step's row (#1345), named by the part it opens on: its name, under it the line saying where it stands, and a tick at
-    /// the trailing edge once it is done; at least 44 pt high, the touch size. The line is spoken as the row's value.
-    @ViewBuilder
-    private func diffractionStepRow(_ part: DiffractionPart, standing: DiffractionStep.Standing?, available: Bool) -> some View {
+    var body: some View {
         HStack {
             Label {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(part.title)
-                    if let standing {
-                        Text(standing.line).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    Text(title)
+                    if let line {
+                        Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     }
                 }
             } icon: {
-                Image(systemName: part.systemImage)
+                Image(systemName: systemImage)
             }
-            .foregroundStyle(available ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+            .foregroundStyle(unavailableReason == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
             Spacer(minLength: 4)
-            if standing?.isDone == true {
+            if isDone {
                 Image(systemName: "checkmark.circle").foregroundStyle(.secondary).accessibilityHidden(true)
             }
         }
         .frame(minHeight: LayoutPolicy.touchRowHeight)
-        .help(available ? part.subtitle : (appState.diffractionPartUnavailableReason(part) ?? ""))
+        .help(unavailableReason ?? subtitle)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(part.title)
-        .accessibilityValue(standing.map { $0.isDone ? "Done, \($0.line)" : $0.line } ?? "")
-        .accessibilityIdentifier("diffraction.part.\(part.rawValue)")
-        .accessibilityHint(available ? part.subtitle : "Not available")
+        .accessibilityLabel(title)
+        .accessibilityValue(line.map { isDone ? "Done, \($0)" : $0 } ?? "")
+        .accessibilityHint(unavailableReason == nil ? subtitle : "Not available")
     }
 }
 
@@ -114,10 +125,15 @@ nonisolated enum SidebarRoute: Hashable, Sendable {
     case room(WorkspaceArea)
     /// A step of the Diffraction workspace, by the part it opens on (#1044, #1345).
     case diffractionPart(DiffractionPart)
+    /// A step of the Imaging workspace (#1345).
+    case imagingStep(ImagingStep)
 
-    /// The row that reads as selected while `area` is in front, the Diffraction workspace showing `diffractionPart`.
-    static func current(_ area: WorkspaceArea, diffractionPart: DiffractionPart = .calibrate) -> SidebarRoute {
+    /// The row that reads as selected while `area` is in front, the Diffraction workspace showing `diffractionPart` and the Image room
+    /// `imageRoomStep`.
+    static func current(_ area: WorkspaceArea, diffractionPart: DiffractionPart = .calibrate,
+                        imageRoomStep: ImagingStep = .measure) -> SidebarRoute {
         if area == .diffraction { return .diffractionPart(diffractionPart) }
+        if area.group == .imaging { return .imagingStep(area == .fft ? .fft : imageRoomStep) }
         return area.group.hasParts ? .room(area) : .workspace(area.group)
     }
 }
@@ -127,13 +143,15 @@ extension AppState {
     /// (mac4DSTEM UI/WorkspaceRoute.swift). It lives in UI/ because `Binding` is SwiftUI's.
     var sidebarRoute: Binding<SidebarRoute?> {
         Binding(
-            get: { SidebarRoute.current(self.navigation.workspaceArea, diffractionPart: self.diffractionStep.part) },
+            get: { SidebarRoute.current(self.navigation.workspaceArea, diffractionPart: self.diffractionStep.part,
+                                      imageRoomStep: self.imageRoomStep) },
             set: { route in
                 self.movingRoom {
                     switch route {
                     case .workspace(let group): self.selectWorkspaceGroup(group)
                     case .room(let room): self.selectWorkspace(room)
                     case .diffractionPart(let part): self.selectDiffractionPart(part)
+                    case .imagingStep(let step): self.selectImagingStep(step)
                     case nil: break
                     }
                 }
@@ -147,5 +165,6 @@ extension AppState {
             + WorkspaceArea.allCases.map { roomUnavailableReason($0) == nil ? "1" : "0" }.joined()
             + (navigation.workspaceArea == .diffraction
                 ? ":" + diffractionSteps.map { $0.rawValue + (diffractionPartUnavailableReason($0.part) == nil ? "1" : "0") }.joined() : "")
+            + (navigation.workspaceArea.group == .imaging ? ":" + imagingSteps.map(\.rawValue).joined() : "")
     }
 }

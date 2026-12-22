@@ -60,6 +60,24 @@ extension MacTEMAgentDoor {
             appState.statusText = "An agent showed the Diffraction room's \(part.title) part."
             return .json(window(appState))
         },
+        AgentTool(name: "set_imaging_step", title: "Imaging step",
+                  summary: "Shows a step of the Imaging workspace, as its row in the sidebar does: "
+                      + ImagingStep.allCases.map { "\($0.rawValue) (\($0.title))" }.joined(separator: ", ")
+                      + ". simulate is a simulated HRTEM or STEM image's alone. The inspector's sections and the toolbar's verb follow the "
+                      + "step (particles: Show Objects; fft: Find Spots); every Image and FFT tool works whatever step is shown. Nothing runs.",
+                  input: .window,
+                  parameters: [AgentParameter("step", .choice(ImagingStep.allCases.map(\.rawValue)), summary: "The step to show.",
+                                              required: true)],
+                  acts: true) { call in
+            guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
+            guard let step = call.arguments["step"].flatMap(ImagingStep.init(rawValue:)) else {
+                return .refusal(status: 400, message: "Name a step: " + ImagingStep.allCases.map(\.rawValue).joined(separator: ", ") + ".")
+            }
+            if let reason = appState.imagingStepUnavailableReason(step) { return .refusal(status: 409, message: reason) }
+            appState.selectImagingStep(step)
+            appState.statusText = "An agent showed Imaging's \(step.title) step."
+            return .json(window(appState))
+        },
         AgentTool(name: "open_demo", title: "Open demo data",
                   summary: "Opens one of the demo documents in its room, as Help > Open Demo Data does: "
                       + DemoDocument.allCases.map { "\($0.rawValue) (\($0.title), \($0.room.title) room)" }.joined(separator: ", ")

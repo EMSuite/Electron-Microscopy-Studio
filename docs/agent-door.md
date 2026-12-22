@@ -19,7 +19,7 @@ door this one follows (4DSTEM Studio `docs/agent-door.md`). This app hands the d
 |---|---|
 | `get_workflow_guide` | how a person works through a file here and how to judge each step (topics `overview`, `eds`, `patterns`, `indexing`, `maps`, `eels`, `image`, `fft`, `diffraction`); read first |
 | `list_windows` | the open windows (`w1`, `w2`, ...), each with its shown file, room and number of open files (the door's own tool) |
-| `get_window` | the room, the open files (size, calibration, voltage once read), the shown file's number of results, the status line, any error; whether an open runs, the rooms with work in flight, the one-document rooms' files, the app's memory footprint now and at its peak (the size table, #904) |
+| `get_window` | the room, the line above its picture (`next_step`: what to do next, what it waits for, or the result), the open files (size, calibration, voltage once read), the shown file's number of results, the status line, any error; whether an open runs, the rooms with work in flight, the one-document rooms' files, the app's memory footprint now and at its peak (the size table, #904) |
 | `get_image` | the shown image as Export Figure… draws its PNG (display window, colormap, scale bar, marks), longest side up to 1024 px per `scale` step |
 | `get_results` | the shown file's finished measurements as Export Results… writes them (CSV) |
 | `get_log` | the window's Output lines |
@@ -69,6 +69,7 @@ Behind "Let agents run analyses". Each goes through the entry point its control 
 |---|---|
 | `select_room` | moves the window to a room, as the room bar does; a room the files do not fill is refused with the room bar's reason |
 | `set_diffraction_part` | shows a part of the Diffraction workspace (calibrate, index, simulate, tiltPlan, powder, thickness), as its step in the sidebar does or, for tiltPlan and powder, the Beside the Pattern control inside Index and Simulate; a part the document has nothing for is refused with its reason; get_window's `diffraction_part` says the part shown |
+| `set_imaging_step` | shows a step of the Imaging workspace (simulate, measure, particles, fft), as its row in the sidebar does; simulate is a simulated image's alone; get_window's `imaging_step` says the step shown |
 | `open_demo` | opens a demo document in its room, as Help > Open Demo Data does |
 | `open_file` | opens a file of the Agent folder (Settings > Agents) as File > Open does, in the room that fits it; paths outside the folder are refused; `room` (eds or eels) answers the question File > Open asks for TIA spectra no `.emi` places, and such spectra are refused without it |
 | `set_eds` | picks and removes elements, sets an element's role (quantify or fit only), chooses the region (whole, rectangle, ellipse, polygon, a kept region), keeps the selected region as Pin Region does, and draws a line profile as the Line tool does |
@@ -85,7 +86,7 @@ Behind "Let agents run analyses". Each goes through the entry point its control 
 | `set_eels` | the EELS room's Processing (alignment, threshold, deconvolution, mean free path; `align` runs Align alone), Fitting (model, fit end, background, convolution, E₀, α, β) and Maps (segment, display filter) settings |
 | `set_eels_edges` | the periodic table: adds an element's default edge, removes an element, picks single edges, fit only or quantify, resets the windows, MLLS references |
 | `set_eels_region` | the EELS region: whole map, a rectangle or ellipse, a kept region by name, or removes one |
-| `set_image_room` | the Measure section's tool, the image shown of a file of several, a stack's frame, step and Same contrast for every frame, and the Calibration section's Set Scale (a line's pixels and its known length) and Use the File's Calibration and its Databar switch |
+| `set_image_room` | the measuring tool beside the picture, the image shown of a file of several, a stack's frame, step and Same contrast for every frame, and the Calibration section's Set Scale (a line's pixels and its known length) and Use the File's Calibration and its Databar switch |
 | `set_marks` | adds a distance, angle or profile mark from points in image pixels as a drag does, selects a mark, removes marks, sets the selected profile's width |
 | `set_particles` | the Particles section's settings (bright or dark, manual level or Otsu, smoothing, connectivity, minimum area, Split touching particles with its centre distance, Leave out edge particles, region, mask tint), Show Objects, Hide, and the object selected |
 | `set_fft` | the FFT room's Region (a square, centred, whole), taper (the Window menu), smoothing and band-pass, the source pane's view, the mask's radius and edge, the spot finder's settings, the HRTEM filters' parameters, and Filter, the strain reference and Map Strain |

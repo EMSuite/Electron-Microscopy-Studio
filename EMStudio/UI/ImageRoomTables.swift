@@ -37,7 +37,7 @@ struct ImageTablePane: View {
 /// The words of the tabs before they have something to show. Pure, so a test pins them.
 nonisolated enum ImageTableWords {
     static let noProfile = "Draw a line with the Profile tool, or select a profile in Measure, to see the intensity along it."
-    static let noObjects = "Show Objects in the Particles section to count and list them here."
+    static let noObjects = "Choose the Particles step, then Show Objects in the toolbar, to count and list them here."
 }
 
 /// The selected profile's chart across the bottom area: the raw values along the line (never the display window).
@@ -163,7 +163,7 @@ struct ImageRoomExportSection: View {
             InspectorActionRow {
                 Button("Particles CSV…") { exportParticles() }
                     .disabled(report == nil)
-                    .help(report == nil ? "The objects need Show Objects first" : "Each found object with its size, shape and note, as a CSV file")
+                    .help(report == nil ? "Show Objects in the Particles step first" : "Each found object with its size, shape and note, as a CSV file")
                     .accessibilityIdentifier("particles.export")
             }
         }

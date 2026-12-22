@@ -15,14 +15,15 @@ import XCTest
 @testable import EMStudio
 
 nonisolated final class AgentDoorCoverageTests: XCTestCase {
-    /// The `accessibilityIdentifier("…")` literals in EMStudio/ (UI and App), as written.
+    /// The `accessibilityIdentifier("…")` literals in EMStudio/ (UI and App), as written, and those handed to a picture tool as
+    /// its last argument (`accessibilityIdentifier: "…")`).
     private func appIdentifiers() throws -> Set<String> {
         let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("EMStudio")
         let walk = try XCTUnwrap(FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil))
         let files = walk.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
         XCTAssertFalse(files.isEmpty, "no app sources at \(app.path)")
-        let pattern = try NSRegularExpression(pattern: #"accessibilityIdentifier\("((?:[^"\\]|\\.|\\\([^)]*\))*)"\)"#)
+        let pattern = try NSRegularExpression(pattern: #"accessibilityIdentifier(?:\(|: )"((?:[^"\\]|\\.|\\\([^)]*\))*)"\)"#)
         var found = Set<String>()
         for file in files {
             let text = try String(contentsOf: file, encoding: .utf8)

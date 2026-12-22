@@ -75,7 +75,11 @@ extension AppState {
             // Run has nothing left to do; a fit that waits for something is said, the other stages being current.
             guard !eels.canRun else { return nil }
             return eels.fitBlocker.map { NextStep(kind: .blocked, text: $0) } ?? .done("Every stage is current.")
-        case .image, .fft, .results:
+        case .image, .fft:
+            // The steps are jobs of their own, not a sequence, so none is offered as the next.
+            guard let standing = imagingStanding(imagingStep), standing.isDone else { return nil }
+            return .done("\(imagingStep.title): \(standing.line)")
+        case .results:
             return nil
         }
     }
