@@ -8,13 +8,13 @@ import TEMSEM
 
 package enum EDXOpening {
     /// File extensions the Open panel offers (a Velox EMD or a GMS DM4; a single spectrum as `.msa` or HyperSpy's `.hspy`; the SEM-EDS
-    /// maps and spectra of Bruker, EDAX and JEOL, `SEMEDSOpening`; a TIA series of EDS spectra, `TIASpectra`).
-    package static let readableExtensions = ["emd", "dm4", "msa", "hspy", "ser"] + SEMEDSOpening.readableExtensions
+    /// maps and spectra of Bruker, EDAX and JEOL, `SEMEDSOpening`; Oxford's `.h5oina`, `OxfordEDSOpening`; a TIA series of EDS spectra, `TIASpectra`).
+    package static let readableExtensions = ["emd", "dm4", "msa", "hspy", "ser", "h5oina"] + SEMEDSOpening.readableExtensions
 
     /// Header-only for a DM4, one HDF5 open for an EMD. Run off the main actor.
     package static func isSpectrumImage(at url: URL) -> Bool {
         if HyperSpySpectrumFile.isHyperSpyFile(path: url.path) { return HyperSpyOpening.inventory(path: url.path).opensInEDS }
-        return SEMEDSOpening.opensInEDS(path: url.path) || SpectrumImageOpener.kind(ofFileAt: url.path) != .other
+        return SEMEDSOpening.opensInEDS(path: url.path) || OxfordEDSOpening.holdsSpectra(url: url) || SpectrumImageOpener.kind(ofFileAt: url.path) != .other
             || FileRouting.isSingleSpectrum(path: url.path) || TIASpectra.isSpectra(url)
     }
 
@@ -24,6 +24,11 @@ package enum EDXOpening {
     package static func open(url: URL, progress: (@Sendable (Double) -> Void)? = nil) throws -> LoadedSpectrumImage {
         if SEMEDSOpening.opensInEDS(path: url.path) {
             let loaded = try SEMEDSOpening.open(url: url, progress: progress)
+            progress?(1)
+            return loaded
+        }
+        if OxfordEDSOpening.isH5OINA(path: url.path) {
+            let loaded = try OxfordEDSOpening.open(url: url)
             progress?(1)
             return loaded
         }
