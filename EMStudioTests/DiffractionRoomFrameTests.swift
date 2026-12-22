@@ -27,8 +27,10 @@ nonisolated final class DiffractionRoomFrameTests: XCTestCase {
         XCTAssertTrue(room.contains("} else { WorkspaceCentre { patternPanel(analysis: analysis, view: view, rows: rows) } }"), "the single-panel form")
         XCTAssertFalse(room.contains("HorizontalPaneSplit("), "no split of the room's own")
         XCTAssertFalse(room.contains("DiffractionHeader(item: item, analysis: analysis, view: view)"), "no header row across the room")
-        XCTAssertTrue(room.contains("CentrePanel(title: image.fileName) { DiffractionPatternPane(item: item, analysis: analysis, view: view, rows: rows) .modifier(DiffractionZoomCommands(item: item, view: view)) } controls: { DiffractionHeaderFacts(item: item, analysis: analysis, view: view) } readout: { DiffractionHeaderScale(item: item, analysis: analysis) }"),
-                      "the pattern's panel: the file, its facts at the right, the scale's summary in the readout slot")
+        XCTAssertTrue(room.contains("CentrePanel(title: image.fileName, toolLine: tools.first { $0.id == view.tool }.map { PictureToolLine($0) }) { DiffractionPatternPane(item: item, analysis: analysis, view: view, rows: rows) .modifier(DiffractionZoomCommands(item: item, view: view))"),
+                      "the pattern's panel: the file, the line of the tool in hand (#1346), the pattern")
+        XCTAssertTrue(room.contains("} controls: { DiffractionHeaderFacts(item: item, analysis: analysis, view: view) } readout: { DiffractionHeaderScale(item: item, analysis: analysis) }"),
+                      "its facts at the right, the scale's summary in the readout slot")
         for id in ["diffraction.scale", "diffraction.index.verdict", "diffraction.simulation.place", "diffraction.view", "diffraction.figureDrag"] {
             XCTAssertTrue(room.contains(".accessibilityIdentifier(\"\(id)\")"), "\(id) kept in the header")
         }
