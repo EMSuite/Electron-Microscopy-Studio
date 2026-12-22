@@ -463,7 +463,6 @@ nonisolated enum AgentDoorCoverage {
         "particles.renderNote": .tool("get_image_room"),
         "particles.sigma": .tool("set_particles"),
         "particles.split": .tool("set_particles"),
-        "particles.table": .tool("get_particles"),
         "particles.tableView": .tool("get_particles"),
         "particles.threshold": .tool("set_particles"),
         "particles.wholeImage": .tool("set_particles"),
