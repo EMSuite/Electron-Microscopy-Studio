@@ -48,7 +48,10 @@ struct FFTRoom: View {
         }
         // The one keyed container of the room: arrows, ⌫, ⌘C and Edit > Copy / Delete (`PaneKeys.swift`).
         .modifier(FFTKeyedRoom(analysis: item.fft, imageWidth: image.width, imageHeight: image.height, active: $keyPane))
-        .task(id: canvas.contentVersion) { item.fft.show(image, contentVersion: canvas.contentVersion) }
+        .task(id: canvas.contentVersion) {
+            item.fft.findsSpotsOnOpen = true
+            item.fft.show(image, contentVersion: canvas.contentVersion)
+        }
         .onDisappear { item.fft.release() }
         .accessibilityIdentifier("fft.room")
     }

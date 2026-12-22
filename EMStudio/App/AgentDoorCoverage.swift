@@ -56,6 +56,7 @@ nonisolated enum AgentDoorCoverage {
         "diffraction.calibration.clear": .tool("set_diffraction"),
         "diffraction.camera": .tool("set_diffraction"),
         "diffraction.centre.useRing": .tool("set_diffraction"),
+        "diffraction.centre.reset": .tool("set_diffraction"),
         "diffraction.crystalPane": .tool("get_crystal_view"),
         "diffraction.sidePane": .personOnly(layoutReason),
         "diffraction.sidePane.empty": .tool("powder_pattern"),

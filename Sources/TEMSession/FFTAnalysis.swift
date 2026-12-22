@@ -464,6 +464,12 @@ package final class FFTAnalysis {
     /// True while Find Spots runs (off the main actor, #623).
     package private(set) var isFindingSpots = false
     @ObservationIgnored private var findRun: Task<Void, Never>?
+    /// The room finds the spots itself, once, on the first transform of a file it opens (#1350); off for an analysis with no room.
+    @ObservationIgnored package var findsSpotsOnOpen = false
+    /// That search is due: the file is shown, its transform has not landed, and nobody chose a region, a preprocess or a spot since.
+    @ObservationIgnored private var isOpenFindDue = false
+    /// The spots listed are the ones found when the file opened.
+    package private(set) var spotsWereFoundOnOpen = false
     /// The spectrum's display window in its displayed values; nil is the default window's edge.
     package var spectrumWindowLow: Float?
     package var spectrumWindowHigh: Float?
@@ -563,6 +569,7 @@ package final class FFTAnalysis {
             case .success(let product):
                 spectrum = product
                 spectrumFailure = nil
+                if isOpenFindDue { findSpots(onOpen: true) }
             case .failure(let error):
                 spectrum = nil
                 spectrumFailure = Self.words(error)
@@ -647,6 +654,7 @@ package final class FFTAnalysis {
         let changed = contentVersion != self.contentVersion
         self.contentVersion = contentVersion
         if changed {
+            isOpenFindDue = findsSpotsOnOpen
             dropSpots()
             spectrum = nil
             spectrumFailure = nil
@@ -670,6 +678,7 @@ package final class FFTAnalysis {
     /// typed field, Clear Region, Use Centred Square): the spots, the masked inverse and the filters' result go when it
     /// differs from the last committed region.
     package func setRegion(_ crop: PixelCrop?, committed: Bool) {
+        isOpenFindDue = false
         region = crop
         // The filters' result, and a run asked for, belong to the crop they were made for: any change of region — a drag's
         // sample as much as a committed one — takes them away, so none is published for a region no longer transformed.
@@ -697,6 +706,7 @@ package final class FFTAnalysis {
     /// the old transform, go with it.
     package func setPreprocess(_ new: FFTPreprocess) {
         guard new != preprocess else { return }
+        isOpenFindDue = false
         preprocess = new
         dropSpots()
         dropDerivedProducts()
@@ -718,8 +728,10 @@ package final class FFTAnalysis {
     /// Find spots: the finder's strongest reflections on the spectrum shown, each measured as a click would be (the existing spot
     /// lane). Replaces the spots already there; a spectrum not yet current finds none. The finder scans the whole spectrum, so it runs
     /// off the main actor (#623); its peaks land only on the spectrum they were found on, and a newer Find Spots supersedes it.
+    /// `onOpen`: the search the room runs by itself when a file opens; it leaves spots put on the transform meanwhile alone, and selects none.
     @discardableResult
-    package func findSpots() -> Task<Void, Never> {
+    package func findSpots(onOpen: Bool = false) -> Task<Void, Never> {
+        isOpenFindDue = false
         findSpotsFailure = nil
         findRun?.cancel()
         guard isSpectrumCurrent, let product = spectrum else { findRun = nil; isFindingSpots = false; return Task {} }
@@ -736,6 +748,7 @@ package final class FFTAnalysis {
             isFindingSpots = false
             // The transform changed while the finder ran: its peaks belong to the old one.
             guard isSpectrumCurrent, spectrum?.key == key else { return }
+            if onOpen, !spots.isEmpty { return }
             switch found {
             case .success(let peaks):
                 dropSpots()
@@ -743,6 +756,10 @@ package final class FFTAnalysis {
                 reconcileStrain()
                 if peaks.isEmpty { findSpotsFailure = "No spot stands out of the transform: lower the threshold or the minimum distance." }
                 for p in peaks { measureSpot(row: p.row, col: p.column, contrast: p.contrast) }
+                if onOpen {
+                    selection = nil
+                    spotsWereFoundOnOpen = !peaks.isEmpty
+                }
             case .failure(let error):
                 findSpotsFailure = (error as? LocalizedError)?.errorDescription ?? "The finder could not run: \(error)"
             }
@@ -1058,6 +1075,7 @@ package final class FFTAnalysis {
 
     private func dropSpots() {
         findSpotsFailure = nil
+        spotsWereFoundOnOpen = false
         spots = []
         selection = nil
         spotQueue = []

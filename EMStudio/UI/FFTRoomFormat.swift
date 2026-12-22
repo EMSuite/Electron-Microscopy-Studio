@@ -131,6 +131,8 @@ nonisolated enum FFTRoomFormat {
 
     // MARK: Spots (R3; R4)
 
+    /// Under the spots the room found by itself (#1350).
+    static let foundOnOpen = "Found when the file opened. Find Spots looks again with the settings below."
     static let noSpots = "Click a spot on the transform to measure its spacing."
     static let neighbourNote = "Another peak within 3 bins: d may be off by up to 0.3 %."
 
