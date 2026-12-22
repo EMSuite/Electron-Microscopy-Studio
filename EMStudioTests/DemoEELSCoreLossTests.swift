@@ -29,10 +29,42 @@ nonisolated final class DemoEELSCoreLossTests: XCTestCase {
         func value(_ id: String, x: Int, y: Int) throws -> Double {
             try XCTUnwrap(session.modelTiles.first { $0.id == id }, "\(id) in \(session.modelTiles.map(\.id))").values[y * side + x]
         }
-        XCTAssertGreaterThan(try value("edge-O-K1", x: 8, y: 8), 10 * max(try value("edge-O-K1", x: 0, y: 0), 1e-12), "oxygen in the central disc")
-        XCTAssertGreaterThan(try value("edge-N-K1", x: 8, y: 2), 10 * max(try value("edge-N-K1", x: 8, y: 13), 1e-12), "nitrogen in the top half")
-        let carbonCorner = try value("edge-C-K1", x: 0, y: 15), carbonCentre = try value("edge-C-K1", x: 8, y: 8)
-        XCTAssertEqual(carbonCorner, carbonCentre, accuracy: 0.05 * carbonCentre, "carbon everywhere alike")
+        /// The mean over a 3 x 3 block, so the counts' noise does not decide the test.
+        func mean(_ id: String, x: Int, y: Int) throws -> Double {
+            var sum = 0.0
+            for j in 0..<3 { for i in 0..<3 { sum += try value(id, x: x + i, y: y + j) } }
+            return sum / 9
+        }
+        XCTAssertGreaterThan(try mean("edge-O-K1", x: 7, y: 7), 4 * abs(try mean("edge-O-K1", x: 13, y: 0)), "oxygen in the central disc")
+        XCTAssertGreaterThan(try mean("edge-N-K1", x: 7, y: 0), 4 * abs(try mean("edge-N-K1", x: 7, y: 13)), "nitrogen in the top half")
+        // The carbon map has structure (#1352): the film is twice as thick over its first columns. Red before: carbon alike everywhere.
+        let thick = try mean("edge-C-K1", x: 1, y: 12), thin = try mean("edge-C-K1", x: 12, y: 12)
+        XCTAssertEqual(thick / thin, 2, accuracy: 0.2, "the thick film's carbon over the thin one's")
+    }
+
+    /// The demo's core loss is counted, not computed (#1352): whole counts that scatter about their neighbours, and a fit whose reduced χ² is
+    /// one a microscopist believes. Red before: noise-free counts, χ²/dof 2e-24.
+    @MainActor func testTheCoreLossCarriesCountingNoise() async throws {
+        let demo = try DemoDocuments.eels()
+        let core = try XCTUnwrap(demo.coreLoss)
+        XCTAssertEqual(try XCTUnwrap(DemoDocuments.eels().coreLoss).counts, core.counts, "the same counts on every open")
+        XCTAssertTrue(core.counts.allSatisfy { $0 >= 0 && $0 == $0.rounded() }, "whole counts")
+        // Two pixels of the same planted amounts differ by the noise of two counts: Σ(a − b)² / (a + b) is about one per channel.
+        func spectrum(x: Int, y: Int) -> ArraySlice<Double> {
+            let start = (y * core.nx + x) * core.channels
+            return core.counts[start..<(start + core.channels)]
+        }
+        let scatter = zip(spectrum(x: 13, y: 14), spectrum(x: 14, y: 14)).map { ($0 - $1) * ($0 - $1) / ($0 + $1) }.reduce(0, +) / Double(core.channels)
+        XCTAssertEqual(scatter, 1, accuracy: 0.25, "counting noise")
+
+        let session = EELSSession()
+        await session.bind(demo).value
+        await session.settled()
+        session.toggleEdge(.carbonK)
+        await session.run().value
+        await session.settled()
+        let chi = try XCTUnwrap(session.resultQuality?.reducedChiSquared, session.failure ?? session.fitRefusal ?? "no fit quality")
+        XCTAssertGreaterThan(chi, 0.3)
     }
 
     /// The shipped demo fits at the room's defaults with one Run (walk 2026-11-26). Its low loss is 0.25 eV per channel and its core loss 1 eV, and
