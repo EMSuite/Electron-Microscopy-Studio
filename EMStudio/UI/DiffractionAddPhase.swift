@@ -110,7 +110,7 @@ struct SimulationPhaseChoices: View {
             }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(maxWidth: 360)
+        .frame(maxWidth: LayoutPolicy.readableWidth)
         .fixedSize(horizontal: false, vertical: phases.count <= 4)
     }
 }
