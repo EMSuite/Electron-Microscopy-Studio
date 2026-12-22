@@ -17,6 +17,7 @@ package nonisolated enum DiffractionPatternFile {
         if UnitDisplay.reciprocalAngstromsPerPixel(image.x) != nil { return true }
         guard image.x?.isCalibrated != true,
               ["dm3", "dm4", "tif", "tiff"].contains((image.fileName as NSString).pathExtension.lowercased()) else { return false }
-        return metadata.mode?.value == "TEM" && metadata.cameraLengthMM != nil
+        // A TIFF states the operating mode alone; DM joins its illumination and imaging modes.
+        return ["TEM", "TEM · DIFFRACTION"].contains(metadata.mode?.value) && metadata.cameraLengthMM != nil
     }
 }

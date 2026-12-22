@@ -9,6 +9,7 @@
 import XCTest
 import DiffractoCore
 import FormatoCore
+import FormatoDM
 import ImagoCore
 import TEMCore
 import TEMSession
@@ -85,6 +86,15 @@ nonisolated final class DemoPatternLandingTests: XCTestCase {
         XCTAssertTrue(DiffractionPatternFile.isPattern(image("1/nm"), metadata: none))
         XCTAssertTrue(DiffractionPatternFile.isPattern(image("1/Å", "a.tif"), metadata: none))
         XCTAssertTrue(DiffractionPatternFile.isPattern(image(nil), metadata: metadata("TEM", camera: 300)))
+        // As the DM reader gives them, not written by hand: it joins the two modes ("TEM · DIFFRACTION").
+        func dm(_ illumination: String, _ imaging: String) -> AcquisitionMetadata {
+            AcquisitionMetadata.dm(numbers: ["Microscope Info.Indicated Magnification": 320, "Microscope Info.STEM Camera Length": 135],
+                                   strings: ["Microscope Info.Illumination Mode": illumination, "Microscope Info.Imaging Mode": imaging],
+                                   convention: .app)
+        }
+        XCTAssertTrue(DiffractionPatternFile.isPattern(image(nil), metadata: dm("TEM", "DIFFRACTION")))
+        XCTAssertFalse(DiffractionPatternFile.isPattern(image(nil), metadata: dm("TEM", "IMAGING")))
+        XCTAssertFalse(DiffractionPatternFile.isPattern(image(nil), metadata: dm("STEM NANOPROBE", "DIFFRACTION")), "a STEM image")
         XCTAssertFalse(DiffractionPatternFile.isPattern(image(nil), metadata: none), "a file that says nothing is an image")
         XCTAssertFalse(DiffractionPatternFile.isPattern(image("nm"), metadata: metadata("TEM", camera: 300)), "a length scale")
         XCTAssertFalse(DiffractionPatternFile.isPattern(image(nil), metadata: metadata("STEM", camera: 91)))
