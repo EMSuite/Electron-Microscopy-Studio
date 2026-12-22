@@ -275,10 +275,18 @@ enum IndexingInfoFormat {
     }
 
     /// The line under the indexed map's heading once a run has ended: "4120 of 4125 indexed", or after Stop "stopped at row 12 of 55 ·
-    /// 4100 indexed"; the counts never grouped.
+    /// 4100 indexed"; the counts never grouped. The run's quality follows (`means`, #1348).
     nonisolated static func mapCount(_ result: IndexingResult, stopped: Bool, locale: Locale = .autoupdatingCurrent) -> String {
-        if stopped { return "stopped at row \(result.rowsDone) of \(result.scanRows) · \(count(result.indexedCount, locale: locale)) indexed" }
-        return "\(indexed(result, locale: locale)) indexed"
+        let counted = stopped
+            ? "stopped at row \(result.rowsDone) of \(result.scanRows) · \(count(result.indexedCount, locale: locale)) indexed"
+            : "\(indexed(result, locale: locale)) indexed"
+        return ([counted] + means(result, locale: locale)).joined(separator: " · ")
+    }
+
+    /// The whole run's quality over its indexed points: "mean CI 0.62", and for Hough "mean fit 0.84°"; the score by its metric's name.
+    nonisolated static func means(_ result: IndexingResult, locale: Locale = .autoupdatingCurrent) -> [String] {
+        [result.meanScore.map { "mean \(result.scoreTitle) \(UnitDisplay.fixed($0, places: 2, locale: locale))" },
+         result.meanFitDegrees.map { "mean fit \(UnitDisplay.fixed($0, places: 2, locale: locale))°" }].compactMap(\.self)
     }
 
     /// The Dictionary section's size row: "11935 patterns at 4°"; with several phases one count each, "11935 + 11935 patterns at 4°".

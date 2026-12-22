@@ -57,13 +57,13 @@ nonisolated final class ImageRoomTablesTests: XCTestCase {
         XCTAssertTrue(workspace.contains("ImagePane(item: item) .modifier(ImageTableOffers(item: item))"))
         let tables = try ui("ImageRoomTables.swift")
         XCTAssertTrue(tables.contains("MeasureProfileChart(profile: profile, x: image.x, y: image.y)"))
-        XCTAssertTrue(tables.contains("ParticleTableSheet(analysis: item.particles, report: report, scale: ParticleCompute.scale(of: image), embedded: true)"))
+        XCTAssertTrue(tables.contains("ParticleTableSheet(analysis: item.particles, report: report, scale: ParticleCompute.scale(of: image))"))
         XCTAssertTrue(tables.contains(".accessibilityIdentifier(\"particles.counts\") .accessibilityValue(String(report.summary.counted))"))
         XCTAssertTrue(tables.contains("guard appState.navigation.workspaceArea == .image else { return }"), "offers only in the Image room")
         XCTAssertFalse(try ui("ImageRoomMeasure.swift").contains("MeasureProfileChart(profile:"), "no chart in Measure")
         let particles = try ui("ImageRoomParticles.swift")
         let section = try XCTUnwrap(particles.components(separatedBy: "// MARK: - The table").first)
         XCTAssertFalse(section.contains("ParticleFormat.counts("), "no counts in the Particles section")
-        XCTAssertTrue(particles.contains("if embedded { ImageObjectsSummary(report: report, scale: scale) }"))
+        XCTAssertTrue(particles.contains("ImageObjectsSummary(report: report, scale: scale)"))
     }
 }

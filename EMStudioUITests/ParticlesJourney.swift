@@ -1,7 +1,7 @@
 //
 //  ParticlesJourney.swift
 //  The Particles section on the demo lattice: Show Objects with the defaults counts the five planted discs; the pointer over a disc names
-//  the object in the status line, and Object Table opens a window of its own.
+//  the object in the status line, and the Objects tab under the image lists the discs.
 //
 
 import XCTest
@@ -20,9 +20,6 @@ nonisolated final class ParticlesJourney: Journey {
         try step("five objects are counted") {
             let counted = waitValue("particles.counts", timeout: 60) { !$0.isEmpty }
             XCTAssertEqual(counted, "5", "counted objects")
-            // The table and export buttons are in the window without scrolling the inspector.
-            let table = waitFor("particles.table")
-            XCTAssertTrue(app.windows.firstMatch.frame.contains(table.frame), "Object Table is below the fold: \(table.frame)")
         }
         try step("the pointer over a disc names the object") {
             // The 70-px disc at (330, 380) of the 512-px square image, which is fitted to the pane and centred in it.
@@ -32,11 +29,7 @@ nonisolated final class ParticlesJourney: Journey {
             pane.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).hover()
             waitStatus(containing: ["object"])
         }
-        try step("Object Table opens its own window") {
-            waitFor("particles.table").click()
-            waitFor("particles.tableView", timeout: 20)
-            XCTAssertGreaterThanOrEqual(app.windows.count, 2, "the table is a window beside the image")
-        }
+        try step("the Objects tab lists them under the image") { waitFor("particles.tableView", timeout: 20) }
         try step("Particles CSV in the export list writes into --export-dir") {
             export("Export Particles CSV…")
             waitStatus(containing: ["Exported", "particles.csv"])

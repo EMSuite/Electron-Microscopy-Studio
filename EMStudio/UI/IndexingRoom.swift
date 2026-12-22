@@ -216,7 +216,7 @@ struct IndexingMapPane: View {
             .frame(height: LayoutPolicy.paneHeaderHeight)
             if let count {
                 Text(count)
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(2)
                     .accessibilityIdentifier("indexing.map.count")
             }
         }

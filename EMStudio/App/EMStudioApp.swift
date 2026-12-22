@@ -25,16 +25,6 @@ extension FocusedValues {
         get { self[FocusedAppStateKey.self] }
         set { self[FocusedAppStateKey.self] = newValue }
     }
-
-    /// True while the Objects window (`ParticleTableWindow`) is key: File > Close and Close Window close it (`CloseCommand`).
-    var isObjectsWindow: Bool? {
-        get { self[FocusedObjectsWindowKey.self] }
-        set { self[FocusedObjectsWindowKey.self] = newValue }
-    }
-}
-
-private struct FocusedObjectsWindowKey: FocusedValueKey {
-    typealias Value = Bool
 }
 
 /// The focused image window's own close (`DismissWindowAction` called in that window): with several windows, File > Close Window
@@ -150,10 +140,8 @@ private struct ImageWindow: View {
 
 private struct ImageCommands: Commands {
     @FocusedValue(\.appState) private var appState
-    @FocusedValue(\.isObjectsWindow) private var objectsWindowIsKey
     @FocusedValue(\.closeImageWindow) private var closeImageWindow
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openURL) private var openURL
     let menuRelay: MenuActionRelay
     /// The app's windows: a menu action with no window focused goes to a minimised one before a new one opens (#762).
@@ -213,14 +201,13 @@ private struct ImageCommands: Commands {
         // Replaces the system's Close (⌘W), which would close the window: ⌘W closes the document the room shows (`DocumentTarget`),
         // "Close File" in every room (#1349), and ⇧⌘W the window (the owner, ADR 007); with nothing shown
         // ⌘W closes the window, as the system's would. Close is the part of the Save group that SwiftUI exposes. An image with
-        // unsaved marks asks first (`requestClose`). While the Objects window is key, both close it (`CloseCommand`).
+        // unsaved marks asks first (`requestClose`).
         CommandGroup(replacing: .saveItem) {
-            let close = CloseCommand.close(objectsWindowKey: objectsWindowIsKey == true, imageWindowFocused: appState != nil,
-                                           shown: appState?.documentTarget)
+            let close = CloseCommand.close(imageWindowFocused: appState != nil, shown: appState?.documentTarget)
             Button(close.closeTitle) { runClose(close) }
                 .keyboardShortcut("w", modifiers: .command)
                 .disabled(close == .unavailable)
-            let closeWindow = CloseCommand.closeWindow(objectsWindowKey: objectsWindowIsKey == true, imageWindowFocused: appState != nil)
+            let closeWindow = CloseCommand.closeWindow(imageWindowFocused: appState != nil)
             Button("Close Window") { runClose(closeWindow) }
                 .keyboardShortcut("w", modifiers: [.command, .shift])
                 .disabled(closeWindow == .unavailable)
@@ -369,12 +356,11 @@ private struct ImageCommands: Commands {
         }
     }
 
-    /// File > Close and Close Window (`CloseCommand`): the shown document, the image window or the Objects window.
+    /// File > Close and Close Window (`CloseCommand`): the shown document or the image window.
     private func runClose(_ command: CloseCommand) {
         switch command {
         case .document(let target): appState?.closeDocument(target)
         case .imageWindow: closeImageWindow?.close()
-        case .objectsWindow: dismissWindow(id: ParticleTableWindow.id)
         case .unavailable: break
         }
     }
@@ -450,30 +436,9 @@ struct EMStudioApp: App {
         // Report a Problem (EMSuiteUI's ShellHelp): the report and its diagnostics summary, sent from the person's own mail app or
         // browser; the welcome canvas opens it after a crash (#801). Never opened at launch.
         FeedbackWindow(Self.helpLinks)
-            // Not a Window-menu item: it sat there between Move & Resize and Objects (#1032). Help > Report a Problem… opens it (#753).
+            // Not a Window-menu item: it sat there after Move & Resize (#1032). Help > Report a Problem… opens it (#753).
             .commandsRemoved()
         // Help > How to Cite (#828); never opened at launch.
         HowToCiteWindow(windows: windows)
-        // The Particles view's object table, beside the image (ImageRoomParticles.swift); never opened at launch.
-        Window("Objects", id: ParticleTableWindow.id) { ObjectsWindow(windows: windows) }
-            .defaultLaunchBehavior(.suppressed)
-            .restorationBehavior(.disabled)
-            .defaultSize(width: 640, height: 420)
-    }
-}
-
-/// The Objects window's content: the object table of the window in front (`AppWindows.front`), which the Objects window itself never
-/// becomes; with no image window open it says so.
-private struct ObjectsWindow: View {
-    let windows: AppWindows
-
-    var body: some View {
-        if let appState = windows.front ?? windows.onScreen.last {
-            ParticleTableWindow(appState: appState)
-        } else {
-            ContentUnavailableView("No objects", systemImage: "circle.dashed",
-                                   description: Text("Choose the Particles step in Imaging, then Show Objects."))
-                .focusedSceneValue(\.isObjectsWindow, true)
-        }
     }
 }
