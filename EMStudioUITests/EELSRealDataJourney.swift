@@ -341,8 +341,7 @@ nonisolated final class EELSRealDataJourney: Journey {
         var regionDrawn = false
         check("Return draws a region, the arrows move it") {
             guard !single else { note("SKIP (1 x 1: no map to draw on)"); return }
-            showSettings(waitingFor: "eels.tool")
-            segment("eels.tool", "Rectangle")
+            waitFor("eels.tool.rectangle").click()
             let mix = mixTile()
             XCTAssertTrue(mix.waitForExistence(timeout: 30), "no colour mix")
             mix.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.1)).click()
@@ -376,8 +375,7 @@ nonisolated final class EELSRealDataJourney: Journey {
 
         check("profile axis shows the file unit") {
             guard !single else { note("SKIP (1 x 1: no line)"); return }
-            showSettings(waitingFor: "eels.tool")
-            segment("eels.tool", "Line")
+            waitFor("eels.tool.line").click()
             let mix = mixTile()
             mix.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.9)).click()
             app.typeKey(.return, modifierFlags: [])

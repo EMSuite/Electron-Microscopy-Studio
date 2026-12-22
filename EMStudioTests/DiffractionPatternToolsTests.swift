@@ -7,6 +7,7 @@
 
 import Foundation
 import ShellControls
+import ShellSpectroscopy
 import SwiftUI
 import TEMSession
 import XCTest
@@ -29,6 +30,15 @@ nonisolated final class DiffractionPatternToolsTests: XCTestCase {
             XCTAssertEqual(computed.map { $0.title }, ["Spot", "Tilt"], "\(kind): no ring to fit")
             XCTAssertEqual(computed.map { $0.shortcut }, measured.dropFirst().map { $0.shortcut }, "\(kind): each keeps its key")
         }
+    }
+
+    /// The EELS room's strip: the shared region tools in their order, each with the EDS room's key. Red under: a tool or a key swapped.
+    @MainActor func testTheEELSMapsShowTheRegionTools() {
+        let tools = RegionTool.allCases.map { $0.eelsPictureTool }
+        XCTAssertEqual(tools.map { $0.title }, ["Select", "Rectangle", "Ellipse", "Polygon", "Line"])
+        let keys: [KeyEquivalent] = ["0", "1", "2", "3", "4"]
+        XCTAssertEqual(tools.map { $0.shortcut }, keys.map { KeyboardShortcut($0, modifiers: [.command, .control]) })
+        XCTAssertEqual(Set(tools.compactMap { $0.accessibilityIdentifier }).count, tools.count)
     }
 
     /// Red under: Tilt offered with nothing to tilt, or off without a reason; Ring or Spot off with it.

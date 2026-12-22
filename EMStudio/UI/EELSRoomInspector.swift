@@ -2,8 +2,7 @@
 //  EELSRoomInspector.swift
 //  Role: the EELS room's inspector content, mounted by `WorkspaceInspector`'s Settings and Info switches, in the standard order:
 //        Maps (one full-width control: ZLP · t/λ · t · at% · wt%, a segment off with its reason until its stage ran, the display Filter row, one caption or,
-//        while maps are computed, the status line with a spinner), Tools (the region tool and the
-//        Regions list), Edges (the periodic table answered from the session), Processing (Align, Threshold, λ, Deconvolution; the stage's state on the title),
+//        while maps are computed, the status line with a spinner), Edges (the periodic table answered from the session), Processing (Align, Threshold, λ, Deconvolution; the stage's state on the title),
 //        Fitting (model, background, convolution, E0 α β with their source) and Export. Info: the file, its grid and energy axis, the microscope, the
 //        stage tilts and the instrument the file states (`TEMCore/EELS/EELSInfo.swift`).
 //        Presentation only: the state is `EELSSession` (TEMSession), the numbers SpectroKit's through it, the pure answers `TEMCore/EELS/EELSRoomChassis.swift`.
@@ -27,7 +26,6 @@ struct EELSRoomSettings: View {
         let session = appState.eels
         if session.hasImage {
             EELSMapsSection(session: session, state: appState.eelsRoom)
-            EELSToolsSection(session: session, state: appState.eelsRoom)
             EELSEdgesSection(session: session)
             EELSProcessingSection(session: session)
             EELSFittingSection(session: session)
@@ -79,24 +77,6 @@ struct EELSMapsSection: View {
             } else {
                 InspectorNote(state.mapsNotice ?? availability.caption(selection))
                     .accessibilityIdentifier("eels.maps.caption")
-            }
-        }
-    }
-}
-
-/// Tools: the region tool, one full-width control of icons, as in the EDS room. The regions live on the anchor tile and in the results' Regions table (the owner,
-/// 2026-10-23: no region rows in the inspector). A single spectrum has no map to draw a region on, and no section.
-struct EELSToolsSection: View {
-    let session: EELSSession
-    @Bindable var state: EELSRoomState
-
-    var body: some View {
-        // The tool's hint is its tooltip: no paragraph under the control.
-        if !session.isSingleSpectrum {
-            InspectorSection("Tools") {
-                SegmentedPicker(label: "Region tool", items: RegionTool.allCases.map { ($0, .symbol(name: $0.symbolName, label: $0.title, help: $0.hint)) }, selection: $state.tool)
-                    .controlSize(.large)
-                    .accessibilityIdentifier("eels.tool")
             }
         }
     }

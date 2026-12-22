@@ -51,7 +51,7 @@ nonisolated final class EELSRoomStatesTests: XCTestCase {
     // MARK: Single spectrum
 
     /// A 1 x 1 file is a single spectrum: its spectrum is named "Spectrum", its thickness and results are made as for any file, and the inspector has no Maps
-    /// and no Tools section. A 4 x 3 file keeps both. Red under: a 1 x 1 file drawn as a one-pixel map with the Maps and Tools controls.
+    /// section. A 4 x 3 file keeps it. Red under: a 1 x 1 file drawn as a one-pixel map with the Maps control.
     @MainActor func testAOneByOneFileShowsOnlyTheSpectrumAndItsResults() async throws {
         let single = try await room(single: true)
         XCTAssertTrue(single.isSingleSpectrum)
@@ -59,14 +59,12 @@ nonisolated final class EELSRoomStatesTests: XCTestCase {
         XCTAssertEqual(single.plot?.regionName, "Spectrum")
         let singleState = EELSRoomState()
         XCTAssertEqual(height(EELSMapsSection(session: single, state: singleState)), 0, "no Maps section")
-        XCTAssertEqual(height(EELSToolsSection(session: single, state: singleState)), 0, "no Tools section")
 
         let grid = try await room(single: false)
         XCTAssertFalse(grid.isSingleSpectrum)
         XCTAssertEqual(grid.plot?.regionName, "Whole map")
         let gridState = EELSRoomState()
         XCTAssertGreaterThan(height(EELSMapsSection(session: grid, state: gridState)), 20, "the Maps section")
-        XCTAssertGreaterThan(height(EELSToolsSection(session: grid, state: gridState)), 20, "the Tools section")
 
         XCTAssertFalse(EELSSession().isSingleSpectrum, "no file is no single spectrum")
     }
@@ -112,7 +110,7 @@ nonisolated final class EELSRoomStatesTests: XCTestCase {
 
     // MARK: The picture
 
-    /// The single-spectrum room (the spectrum and its results) beside its inspector (Processing and Fitting with their state on the title, no Maps or Tools),
+    /// The single-spectrum room (the spectrum and its results) beside its inspector (Processing and Fitting with their state on the title, no Maps),
     /// rendered offscreen. Writes `macTEM-98a.png` when MACEM_SHOT_DIR is set (TEST_RUNNER_MACEM_SHOT_DIR); otherwise only checks that it renders.
     @MainActor func testTheSingleSpectrumRoomRendersOffscreen() async throws {
         let session = try await room(single: true)
@@ -128,7 +126,6 @@ nonisolated final class EELSRoomStatesTests: XCTestCase {
             ScrollView {
                 VStack(spacing: 0) {
                     EELSMapsSection(session: session, state: state)
-                    EELSToolsSection(session: session, state: state)
                     EELSProcessingSection(session: session)
                     EELSFittingSection(session: session)
                 }

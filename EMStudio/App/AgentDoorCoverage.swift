@@ -245,7 +245,7 @@ nonisolated enum AgentDoorCoverage {
         "eels.thicknessLine": .tool("get_eels"),
         "eels.threshold": .tool("set_eels"),
         "eels.thresholdEnergy": .tool("set_eels"),
-        "eels.tool": .tool("set_eels_region"),
+        "eels.tool.\\(rawValue)": .tool("set_eels_region"),
         "eels.windows.reset": .tool("set_eels_edges"),
         "export.asShownToggle": .personOnly(exportReason),
         "export.formatPicker": .personOnly(exportReason),
