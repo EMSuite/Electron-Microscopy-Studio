@@ -7,6 +7,7 @@
 
 import ShellControls
 import SwiftUI
+import TEMCore
 import TEMSession
 
 enum DiffractionPatternTools {
