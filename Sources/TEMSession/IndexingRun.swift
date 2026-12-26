@@ -41,6 +41,10 @@ package nonisolated struct IndexingRun: Sendable {
     package internal(set) var seconds: Double?
     /// The run was stopped: its indexed rows stay, the rest of the map shows the navigator.
     package internal(set) var wasStopped = false
+    /// Why the run ended by itself before its last row (#1255), a sentence: its rows stay, as after a stop. nil when it did not fail.
+    package internal(set) var failure: String?
+    /// The patterns no processing stage could take, not indexed, in scan order (#1258) so far; set when the run ends.
+    package internal(set) var unusable: [EBSDPosition] = []
     /// A Hough run's libraries once built (the Bands table's families, the .ang's phases, the method record); without the patterns
     /// once the run has ended (`releasePatterns()`).
     package internal(set) var houghPlan: IndexingPlan?
@@ -60,6 +64,11 @@ package nonisolated struct IndexingRun: Sendable {
     }
 
     package var method: IndexingMethod { result.method }
+
+    /// Stopped or failed: the run holds the rows it reached and is not to be read as a finished one.
+    package var endedEarly: Bool { wasStopped || failure != nil }
+    /// "failed" or "stopped" for a run that ended early, after its title in Compare and Maps; nil for a complete or running one.
+    package var endWord: String? { failure != nil ? "failed" : wasStopped ? "stopped" : nil }
 
     /// The plans let go of the patterns they read (#427): once the run has ended nothing reads them, and the Patterns room's
     /// processed scan they held would stay in memory beside a newer one.

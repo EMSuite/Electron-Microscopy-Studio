@@ -245,7 +245,7 @@ enum SEMSessionLedger {
         let log = record.lines(of: .indexing).filter { line in
             (since.map { line.time >= $0 } ?? true) && IndexingInfoFormat.isLine(line.text, of: result.method, refined: refined != nil)
         }
-        let ended = log.last { $0.text.hasPrefix(refined == nil ? "Indexed " : "Refined ") || $0.text.hasPrefix("Stopped ") }
+        let ended = log.last { $0.text.hasPrefix(refined == nil ? "Indexed " : "Refined ") || $0.text.hasPrefix("Stopped ") || $0.text.hasPrefix("Error: ") }
         return SEMSessionRow(id: id, kind: .indexing, label: refined == nil ? "\(result.method.title) indexing" : "Refined dictionary indexing",
                              value: "\(IndexingInfoFormat.indexed(result, locale: locale)) indexed · \(result.phases.map(\.name).joined(separator: ", "))",
                              source: "Indexing · \(document.fileName)", time: ended?.time, fields: fields, methods: methods, log: log)

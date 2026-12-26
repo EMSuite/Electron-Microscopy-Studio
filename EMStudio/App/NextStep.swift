@@ -67,6 +67,8 @@ extension AppState {
         // Stopped by the person is no failure: the verb is what comes next.
         case .edx: edx.fitFailure == "Stopped." ? nil : edx.fitFailure
         case .diffraction: diffractionPart == .thickness ? thicknessFailure : nil
+        // The verb indexes again once a setting changed or by itself: a stale failure is no longer the line.
+        case .indexing: indexing.isStale || indexing.result?.method != indexing.method ? nil : indexing.failure
         default: nil
         }
         return failure.map { NextStep(kind: .blocked, text: $0) }

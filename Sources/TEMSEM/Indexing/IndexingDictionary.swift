@@ -420,8 +420,9 @@ package nonisolated struct DictionaryIndexingPlan: Sendable {
     }
 
     /// The experimental patterns of scan rows `rows`, read through the room's source, row after row, at the type they are indexed in
-    /// (the file's without a processing stage, float32 through one; #620). Off the caller's actor.
-    @concurrent package func readBlock(_ rows: Range<Int>) async throws -> StoredPatterns {
+    /// (the file's without a processing stage, float32 through one; #620); `unusable` hears of the patterns no stage
+    /// could take. Off the caller's actor.
+    @concurrent package func readBlock(_ rows: Range<Int>, unusable: UnusablePatterns? = nil) async throws -> StoredPatterns {
         // Each row appended as it is read, so the block is never held twice.
         let pixels = source.patternRows * source.patternColumns
         var type = source.pipeline?.outputType(source.storedType) ?? source.storedType
@@ -429,7 +430,7 @@ package nonisolated struct DictionaryIndexingPlan: Sendable {
         var count = 0
         for row in rows {
             try Task.checkCancellation()
-            let part = try source.storedPatterns(row: row)
+            let part = try source.storedPatterns(row: row, unusable: unusable)
             if count == 0 {
                 type = part.dataType
                 bytes.reserveCapacity(rows.count * part.byteCount)
