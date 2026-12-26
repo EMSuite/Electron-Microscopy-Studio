@@ -15,7 +15,8 @@ import TEMBase
 
 /// The pattern centre in pixels (row, column; a pixel's centre is at its integer), and where it came from.
 package nonisolated struct DiffractionCentre: Sendable, Equatable {
-    package enum Source: Sendable, Equatable { case fileCentre, typed, ring, beam }
+    /// `spots`: refined by Index on opposite spots (`PatternIndexing.symmetryCentre`, #1377).
+    package enum Source: Sendable, Equatable { case fileCentre, typed, ring, beam, spots }
     package var row: Double
     package var column: Double
     package var source: Source

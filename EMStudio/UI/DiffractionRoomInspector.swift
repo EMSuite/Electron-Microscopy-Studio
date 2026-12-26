@@ -136,6 +136,7 @@ private struct DiffractionCentreSection: View {
         case .typed: "Typed."
         case .ring: "Taken from a fitted ring."
         case .beam: "The direct beam, found when the pattern opened."
+        case .spots: "Refined by Index on opposite spots."
         }
     }
 

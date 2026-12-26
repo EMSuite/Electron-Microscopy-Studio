@@ -208,7 +208,8 @@ private struct DiffractionHeaderFacts: View {
                     }
                 }
                 .font(.callout.monospacedDigit()).layoutPriority(2)
-                .foregroundStyle(outcome.verdict == .found && !outcome.zoneAxisOnly && !analysis.indexIsStale && !analysis.indexSpotsChanged && !analysis.indexCentreMoved
+                .foregroundStyle(outcome.verdict == .found && outcome.wideTilt == nil && !outcome.zoneAxisOnly && !analysis.indexIsStale
+                                 && !analysis.indexSpotsChanged && !analysis.indexCentreMoved
                                  ? Color.primary : Color.orange)
                 .help(line)
                 .accessibilityElement(children: .ignore)
