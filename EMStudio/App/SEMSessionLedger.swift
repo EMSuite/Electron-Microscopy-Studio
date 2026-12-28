@@ -70,7 +70,7 @@ enum SEMSessionLedger {
         return SEMSessionRow(id: "dataset", kind: .dataset, label: document.fileName,
                              value: "\(format) · \(EBSDBrowsing.capsuleDetail(dataset))", source: "Patterns",
                              time: record.lastLine(of: .patterns, startingWith: "Opened \(document.fileName)")?.time,
-                             fields: EBSDBrowsing.calibrationRows(dataset, locale: locale).map { SEMSessionField($0.label, $0.value) },
+                             fields: EBSDBrowsing.calibrationRows(dataset, phases: document.crystalMap?.phases, locale: locale).map { SEMSessionField($0.label, $0.value) },
                              methods: [.patternReading], file: document.url)
     }
 

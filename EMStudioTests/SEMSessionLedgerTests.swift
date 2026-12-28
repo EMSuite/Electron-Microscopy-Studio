@@ -65,6 +65,35 @@ nonisolated final class SEMSessionLedgerTests: XCTestCase {
         XCTAssertLessThanOrEqual(list.builds, Int(elapsed) + 20, "\(state.indexing.landings) landings")
     }
 
+    /// The dataset's row on a scan of 200,000 points whose file has a map: the file's phases are read from the map the document holds, in
+    /// the words made from the points. Red before #1395: every pass of the results list went over the phase ids of all points.
+    @MainActor func testALargeDatasetsRowIsMadeWithoutGoingOverItsPoints() throws {
+        let rows = 400, columns = 500, n = rows * columns
+        let map = EBSDMapColumns(euler: Array(repeating: SIMD3<Double>(0, 0, 0), count: n), phaseIDs: (0..<n).map { $0 % 7 == 0 ? -1 : $0 % 2 },
+                                 x: (0..<n).map { Double($0 % columns) }, y: (0..<n).map { Double($0 / columns) }, scanUnit: "um")
+        var dataset = EBSDDataset(format: .generated, manufacturer: "test", version: "", scanGroup: "s", scanGroups: ["s"], scanRows: rows,
+                                  scanColumns: columns, patternRows: 1, patternColumns: 1, dataType: .uint8, stepY: 1, stepX: 1,
+                                  detector: EBSDDetectorGeometry(rows: 1, columns: 1, projectionCenters: [SIMD3(0.5, 0.5, 0.5)]),
+                                  patterns: EBSDPatternSource(url: URL(fileURLWithPath: "/planted"), datasetPath: "",
+                                                              fileShape: [rows, columns, 1, 1], dataType: .uint8))
+        dataset.map = map
+        let document = EBSDSession.Document(fileName: "large.h5", url: nil, dataset: dataset,
+                                            access: try EBSDMemoryPatterns(dataset: dataset, bytes: Data(count: n)))
+        XCTAssertNotNil(document.crystalMap)
+        let en = Locale(identifier: "en_US"), record = SEMSessionRecord()
+        let fromThePoints = EBSDBrowsing.calibrationRows(dataset, locale: en)
+        XCTAssertEqual(fromThePoints.filter { $0.label == "Phase" }.count, 2, "\(fromThePoints)")
+        XCTAssertEqual(SEMSessionLedger.datasetRow(document, record: record, locale: en).fields.map(\.value), fromThePoints.map(\.value))
+        XCTAssertEqual(EBSDBrowsing.infoRows(dataset, fileName: "large.h5", phases: document.crystalMap?.phases, locale: en).map(\.value),
+                       EBSDBrowsing.infoRows(dataset, fileName: "large.h5", locale: en).map(\.value))
+        var fields = 0
+        let took = ContinuousClock().measure {
+            for _ in 0..<500 { fields += SEMSessionLedger.datasetRow(document, record: record, locale: en).fields.count }
+        }
+        XCTAssertEqual(fields, 500 * fromThePoints.count)
+        XCTAssertLessThan(took, .seconds(5))
+    }
+
     /// The results list as a view keeps it: built again after anything it read has changed.
     @MainActor private final class WatchedList {
         private let state: AppState
