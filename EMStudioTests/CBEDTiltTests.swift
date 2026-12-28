@@ -108,7 +108,6 @@ nonisolated final class CBEDTiltTests: XCTestCase {
     /// orientation the CBED item draws) puts its strongest spot, the reflection its Laue circle excites, on that disc. Mutation:
     /// the tilt's sign flipped (the opposite 2̄ 2 0 lights up); the tilt along x and y swapped; the tilt left off the probe.
     func testTheTiltedRunIsAbTEMsAndLightsTheDiscTheOverlayExcites() throws {
-        try skipWithoutSimulationGPU()
         let doc = try reference
         let (built, box) = try slab()
         let si = CrystalPresets.silicon
@@ -179,7 +178,6 @@ nonisolated final class CBEDTiltTests: XCTestCase {
     /// zone axis puts every Bragg condition outside its disc); the tilt's sign flipped (2̄ 2 0 lights up, and the disc is found
     /// on the other side).
     func testMeasureThicknessClosesOnATiltedSimulatedPattern() throws {
-        try skipWithoutSimulationGPU()
         let (built, box) = try slab()
         let si = CrystalPresets.silicon
         var settings = CBEDSettings()
@@ -217,7 +215,9 @@ nonisolated final class CBEDTiltTests: XCTestCase {
         XCTAssertNil(CBEDTilt.refusal(SIMD2(CBEDTilt.largestMrad, 0), zoneAxis: SIMD3(1, 1, 0)))
         let past = SIMD2(40.0, 40.0) // 56.5 mrad off the axis, each component inside
         let sentence = try XCTUnwrap(CBEDTilt.refusal(past, zoneAxis: SIMD3(1, 1, 0)))
-        XCTAssertTrue(sentence.hasPrefix("The beam is tilted 3.24° (56.5 mrad) off [110]; CBED simulates a beam tilt of at most 2.86° (50 mrad)"), sentence)
+        let n = { (value: Double) in UnitDisplay.number(value) }   // the numbers as this Mac's locale writes them
+        XCTAssertTrue(sentence.hasPrefix("The beam is tilted \(n(3.24))° (\(n(56.5)) mrad) off [110]; CBED simulates a beam tilt of at most "
+                                         + "\(n(2.86))° (50 mrad)"), sentence)
         XCTAssertThrowsError(try CBEDRun.run(built, settings: CBEDSettings(), semiangleMrad: 3.9, volts: Self.volts, specimen: "Si [1 1 0]",
                                              tiltMrad: past, zoneAxis: SIMD3(1, 1, 0), reference: true)) {
             XCTAssertEqual(($0 as? CBEDTiltRefusal)?.sentence, sentence)

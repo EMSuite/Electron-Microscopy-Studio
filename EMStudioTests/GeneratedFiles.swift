@@ -6,7 +6,6 @@
 //
 
 import Foundation
-import XCTest
 import TEMSession
 
 nonisolated enum GeneratedFiles {
@@ -148,11 +147,4 @@ nonisolated extension DemoDocuments.ShippedFile {
         let beside = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("DemoData/" + relativePath)
         return FileManager.default.fileExists(atPath: beside.path) ? beside : nil
     }
-}
-
-/// Skips a simulated run in the iPad Simulator: SimulatoKit has no Metal engine there, and its CPU path takes minutes for each.
-nonisolated func skipWithoutSimulationGPU() throws {
-    #if targetEnvironment(simulator)
-    throw XCTSkip("no GPU engine for simulations in the iPad Simulator; the CPU path takes minutes")
-    #endif
 }

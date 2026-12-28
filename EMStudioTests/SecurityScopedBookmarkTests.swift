@@ -38,16 +38,6 @@ nonisolated final class SecurityScopedBookmarkTests: XCTestCase {
         XCTAssertEqual(data, Data([1]))
         XCTAssertEqual(asked, [[.withSecurityScope]])
     }
-    #else
-    /// The iPad has one kind of bookmark, so it is asked for once and a refusal reaches the caller at once. Red under: a second try.
-    func testTheIPadAsksForOnePlainBookmark() throws {
-        var asked: [URL.BookmarkCreationOptions] = []
-        XCTAssertThrowsError(try SecurityScopedBookmark.make(for: URL(fileURLWithPath: "/tmp/a.dm4")) { _, options in
-            asked.append(options)
-            throw NSError(domain: NSCocoaErrorDomain, code: NSFileReadUnknownError)
-        })
-        XCTAssertEqual(asked, [[]])
-    }
     #endif
 
     /// Made and resolved by the system: the bookmark follows its file when it is renamed. Red under: resolving by the stored path.
@@ -57,9 +47,13 @@ nonisolated final class SecurityScopedBookmarkTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("scan.dm4")
         try Data([1, 2, 3]).write(to: file)
+        #if os(macOS)
         guard let bookmark = try? SecurityScopedBookmark.make(for: file) else {
             throw XCTSkip("this host cannot make a security-scoped bookmark")
         }
+        #else
+        let bookmark = try SecurityScopedBookmark.make(for: file)
+        #endif
         let renamed = folder.appendingPathComponent("renamed.dm4")
         try FileManager.default.moveItem(at: file, to: renamed)
         let found = try SecurityScopedBookmark.resolve(bookmark).url
@@ -68,10 +62,18 @@ nonisolated final class SecurityScopedBookmarkTests: XCTestCase {
     }
 
     /// Both refused (no access at all): the error still reaches the caller, whose `try?` keeps the item without a
-    /// bookmark. Red under: swallowing the second error and returning empty data.
+    /// bookmark. The iPad has one kind of bookmark, so it is asked for once. Red under: swallowing the second error and
+    /// returning empty data; a second try on iPad.
     func testBookmarkThrowsWhenNeitherScopeIsGranted() {
-        XCTAssertThrowsError(try SecurityScopedBookmark.make(for: URL(fileURLWithPath: "/x.dm4")) { _, _ in
+        var asked: [URL.BookmarkCreationOptions] = []
+        XCTAssertThrowsError(try SecurityScopedBookmark.make(for: URL(fileURLWithPath: "/x.dm4")) { _, options in
+            asked.append(options)
             throw NSError(domain: NSCocoaErrorDomain, code: NSFileReadUnknownError)
         })
+        #if os(macOS)
+        XCTAssertEqual(asked, [[.withSecurityScope], [.withSecurityScope, .securityScopeAllowOnlyReadAccess]])
+        #else
+        XCTAssertEqual(asked, [[]])
+        #endif
     }
 }

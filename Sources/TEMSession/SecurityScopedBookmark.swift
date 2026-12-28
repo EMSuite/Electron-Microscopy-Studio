@@ -1,6 +1,6 @@
 //
 //  SecurityScopedBookmark.swift
-//  The one place the app makes and resolves a security-scoped bookmark. Mac: read-write when the sandbox grants it, read-only
+//  Makes and resolves the security-scoped bookmarks of linked files and session files. Mac: read-write when the sandbox grants it, read-only
 //  otherwise. iPad: a plain bookmark, which carries the grant when it is made while the file's scope is held.
 //
 
