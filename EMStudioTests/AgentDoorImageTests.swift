@@ -253,6 +253,33 @@ nonisolated final class AgentDoorImageTests: XCTestCase {
         XCTAssertTrue(frame.refused, "the lattice is not a stack")
     }
 
+    /// The Display section's Contrast through the door: the lattice opens on Auto, full_range shows every value the file holds, auto goes
+    /// back, and a window set by hand is named as such. Mutation: the tool leaving the window alone - red.
+    @MainActor func testTheContrast() async throws {
+        let state = try await imageWindow()
+        let item = try XCTUnwrap(state.openItems.selected)
+        let range = try XCTUnwrap(item.presentation.canvas?.rawRange)
+        func contrast(_ answer: (refused: Bool, text: String, image: Bool)) throws -> [String: Any] {
+            XCTAssertFalse(answer.refused, answer.text)
+            return try XCTUnwrap(try json(answer.text)["contrast"] as? [String: Any])
+        }
+        let opened = try contrast(try await call("get_image_room"))
+        XCTAssertEqual(opened["mode"] as? String, "auto")
+
+        let whole = try contrast(try await call("set_image_room", ["contrast": "full_range"]))
+        XCTAssertEqual(whole["mode"] as? String, "full_range")
+        XCTAssertEqual(try XCTUnwrap(whole["low"] as? Double), Double(range.lowerBound), accuracy: 1e-6)
+        XCTAssertEqual(try XCTUnwrap(whole["high"] as? Double), Double(range.upperBound), accuracy: 1e-6)
+        XCTAssertEqual(item.presentation.contrast, .fullRange)
+
+        item.presentation.windowLow = (range.lowerBound + range.upperBound) / 2
+        let byHand = try contrast(try await call("get_image_room"))
+        XCTAssertEqual(byHand["mode"] as? String, "by_hand")
+        let back = try contrast(try await call("set_image_room", ["contrast": "auto"]))
+        XCTAssertEqual(back["mode"] as? String, "auto")
+        XCTAssertEqual(back["low"] as? Double, opened["low"] as? Double)
+    }
+
     /// The databar and the particles' three choices through the door (#1315): the rows found from the pixels, the switch, and a count
     /// that names what was left out. Mutation: applyParticles leaving out a setting or the databar's rows - red.
     @MainActor func testTheDatabarAndTheParticlesChoices() async throws {

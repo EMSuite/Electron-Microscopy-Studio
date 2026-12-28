@@ -272,12 +272,13 @@ package nonisolated enum DisplayWindow {
     }
 
     /// The `quantiles` (fractions, linear between ranks as numpy's `percentile` does) of the canvas's finite pixels, in raw values: the
-    /// default window of a map that opens on its 1st to 99th percentile (control placement §11). Read from the normalised pixels on at
-    /// most `sampleCap` of them, evenly strided (a display default, never a number). Nil with fewer than two finite pixels or no span.
+    /// default window of a map that opens on its 1st to 99th percentile (control placement §11) and of an image that opens on its 0.5th
+    /// to 99.5th. Read from the normalised pixels on about `sampleCap` of them, strided through every column (`sampleStride`; a display
+    /// default, never a number). Nil with fewer than two finite pixels or no span: a mask whose ones are rarer than the quantile.
     package static func quantileWindow(of canvas: CanvasPixels, _ quantiles: ClosedRange<Double>, sampleCap: Int = 1 << 16) -> ClosedRange<Float>? {
         let count = canvas.count
         guard let raw = canvas.rawRange, raw.upperBound > raw.lowerBound, count > 0 else { return nil }
-        let stride = max(1, count / max(sampleCap, 2))
+        let stride = sampleStride(count: count, width: canvas.width, sampleCap: sampleCap)
         var sample: [Float] = []
         sample.reserveCapacity(count / stride + 1)
         var i = 0
@@ -298,6 +299,20 @@ package nonisolated enum DisplayWindow {
         let low = raw.lowerBound + at(quantiles.lowerBound) * span, high = raw.lowerBound + at(quantiles.upperBound) * span
         return low < high ? low...high : nil
     }
+
+    /// Every how many pixels the sample takes one: `count / sampleCap`, or the next number that shares no factor with the row's width, so
+    /// the sample walks through every column. A stride of 256 on rows of 4096 read the same sixteen columns of every row, and a camera's
+    /// dark or bright tile border on one of them would have set the contrast of the whole image.
+    package static func sampleStride(count: Int, width: Int, sampleCap: Int) -> Int {
+        func shareFactor(_ a: Int, _ b: Int) -> Bool {
+            var (a, b) = (a, b)
+            while b != 0 { (a, b) = (b, a % b) }
+            return a > 1
+        }
+        var stride = max(1, count / max(sampleCap, 2))
+        while stride > 1, width > 1, shareFactor(stride, width) { stride += 1 }
+        return stride
+    }
 }
 
 @Observable
@@ -305,8 +320,8 @@ package final class ImagePresentation {
     package private(set) var canvas: CanvasPixels?
     /// Gray is the TEM convention; mac4DSTEM's diffraction panes default to viridis.
     package var colormap: ColormapKind = .gray
-    /// The contrast window's edges in the image's raw values; nil is the edge of the finite range (the default: every
-    /// value the file holds is shown).
+    /// The contrast window's edges in the image's raw values; nil is the edge of the finite range (every value the file holds is shown).
+    /// Where a picture starts is `defaultQuantiles`.
     package var windowLow: Float?
     package var windowHigh: Float?
     /// The display gamma, 0.2–5; 1 is linear.
@@ -335,35 +350,84 @@ package final class ImagePresentation {
         DisplayWindow.fractions(low: windowLow, high: windowHigh, rawRange: canvas?.rawRange)
     }
 
-    /// Takes `other`'s settings — colormap, window, gamma, scale bar — and none of its pixels: an item that goes cold
-    /// is drawn as it was when it is read again.
+    /// Takes `other`'s settings — colormap, contrast window, gamma, scale bar — and none of its pixels: an item that goes cold is drawn as
+    /// it was when it is read again. A window that was still the default is not carried over: the next read makes it from the pixels.
     package func keepSettings(of other: ImagePresentation) {
         colormap = other.colormap
-        windowLow = other.windowLow
-        windowHigh = other.windowHigh
+        let isAutomatic = other.contrast == .automatic
+        windowLow = isAutomatic ? nil : other.windowLow
+        windowHigh = isAutomatic ? nil : other.windowHigh
+        isPinned = other.isPinned
+        asksFullRange = other.contrast == .fullRange
+        defaultQuantiles = other.defaultQuantiles
         gamma = other.gamma
         showsScaleBar = other.showsScaleBar
     }
 
-    /// Pins the window at the range of the canvas shown (edges already set stay): the window is in raw values, so the next frame of a
-    /// stack is drawn on the same scale instead of on its own range. Nothing without a finite range.
+    /// Pins the window at the one the canvas is drawn on (an edge without a value is the range's own): the window is in raw values, so
+    /// the next frame of a stack is drawn on the same scale instead of on its own. Nothing without a finite range.
     package func holdCurrentRange() {
         guard let range = canvas?.rawRange else { return }
         if windowLow == nil { windowLow = range.lowerBound }
         if windowHigh == nil { windowHigh = range.upperBound }
+        isPinned = true
     }
 
-    /// The quantiles a picture opens on, as fractions; nil (the image rooms) opens on the full range. The SEM scan and property maps
-    /// pass 0.01…0.99: a few outliers (a dark speck, a dust spot, one high KAM) otherwise drew the rest of a mean, IQ, ADP or KAM map
-    /// white or black (drive 2026-11-08). Display only: no number, export or readout reads the window.
+    /// The quantiles a picture opens on, as fractions; nil opens on the full range. An image of a detector passes `imageQuantiles`
+    /// (`openingQuantiles(url:notes:)`), the SEM scan and property maps 0.01…0.99: a few outliers (a dark speck, a dust spot, one high
+    /// KAM) otherwise drew the rest of a mean, IQ, ADP or KAM map white or black (drive 2026-11-08). Display only: no number and no
+    /// readout reads the window; a picture exported "as shown" is drawn on it and states it in its metadata.
     package var defaultQuantiles: ClosedRange<Double>?
-    /// The default window of the canvas shown, and whether the window on screen is still it (a person's edit keeps theirs).
-    @ObservationIgnored private var defaultWindow: ClosedRange<Float>?
+    /// The default window of the canvas shown; nil without `defaultQuantiles`, or when the quantiles are one value.
+    private var defaultWindow: ClosedRange<Float>?
+    /// The window was held for every frame (`holdCurrentRange`), so it is the person's also where it equals the default one.
+    private var isPinned = false
+    /// The person asked for the full range, which stays through a new canvas.
+    private var asksFullRange = false
 
-    /// Back to the default: the full range, or the quantile window of a picture that opens on one (the histogram's "Reset range").
+    /// What an image opens on: half a percent of its pixels left out at each end. One hot pixel or one dead one took the whole contrast
+    /// before, and the image looked black or flat until its window was set by hand.
+    package nonisolated static let imageQuantiles = 0.005...0.995
+
+    /// The quantiles the file at `url`, whose reader wrote `notes`, opens on. nil, the full range, for a picture whose contrast was
+    /// chosen when it was exported (a render or a photo: clipping it again loses what its author showed) and for an image the app
+    /// computed (it has no outliers, and its range is a result).
+    package nonisolated static func openingQuantiles(url: URL, notes: [String]) -> ClosedRange<Double>? {
+        let isRendered = notes.contains {
+            $0.hasPrefix(TIFFImageReader.Note.render) || $0.hasPrefix(TIFFImageReader.Note.colourRender) || $0 == PictureImageReader.Note.picture
+        }
+        return isRendered || DemoDocuments.isSimulated(url) ? nil : imageQuantiles
+    }
+
+    /// Where the contrast window comes from: the picture's own default, the whole range because the person asked for it, or the person.
+    package nonisolated enum Contrast: String, Sendable { case automatic, fullRange, own }
+
+    package var contrast: Contrast {
+        if isPinned { return .own }
+        if windowLow == nil, windowHigh == nil, asksFullRange || defaultWindow != nil { return .fullRange }
+        return windowLow == defaultWindow?.lowerBound && windowHigh == defaultWindow?.upperBound ? .automatic : .own
+    }
+
+    /// Back to the default: the quantile window of a picture that opens on one, else the full range.
     package func resetWindow() {
+        isPinned = false
+        asksFullRange = false
         windowLow = defaultWindow?.lowerBound
         windowHigh = defaultWindow?.upperBound
+    }
+
+    /// Every value the picture holds, from its lowest to its highest, on this canvas and the next.
+    package func showFullRange() {
+        isPinned = false
+        asksFullRange = true
+        windowLow = nil
+        windowHigh = nil
+    }
+
+    /// The histogram's Reset Range: a window set by hand goes back to the default, and the default opens to the full range, so the link
+    /// always does something and the whole range is one click away from an image as it opened.
+    package func resetRange() {
+        if contrast == .automatic, defaultWindow != nil { showFullRange() } else { resetWindow() }
     }
 
     package init() {}
@@ -375,12 +439,11 @@ package final class ImagePresentation {
     }
 
     /// Shows `canvas`. A picture with `defaultQuantiles` gets the new canvas's quantile window while its window is still the default one
-    /// (a new map, a new tile); a window the person set stays.
+    /// (a new map, a new tile, the next frame of a stack); a window the person set, and the full range they asked for, stay.
     package func show(_ canvas: CanvasPixels) {
-        let untouched = windowLow == defaultWindow?.lowerBound && windowHigh == defaultWindow?.upperBound
+        let isAutomatic = contrast == .automatic
         self.canvas = canvas
-        guard let defaultQuantiles else { return }
-        defaultWindow = DisplayWindow.quantileWindow(of: canvas, defaultQuantiles)
-        if untouched { resetWindow() }
+        defaultWindow = defaultQuantiles.flatMap { DisplayWindow.quantileWindow(of: canvas, $0) }
+        if isAutomatic { resetWindow() }
     }
 }

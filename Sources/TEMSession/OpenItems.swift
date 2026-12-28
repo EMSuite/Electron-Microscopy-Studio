@@ -558,6 +558,8 @@ package final class OpenItem: Identifiable {
         // The scale bar starts as the file's kind says (`ImagePresentation.startsWithScaleBar`: hidden on a render, whose own bar
         // may be in its pixels), on the first read only: a re-read keeps the person's choice, which `goCold` carried over.
         if first { presentation.showsScaleBar = ImagePresentation.startsWithScaleBar(notes: opened.image.notes) }
+        // An image opens without its half percent of outliers, a render or a simulated image on its full range.
+        presentation.defaultQuantiles = ImagePresentation.openingQuantiles(url: url, notes: opened.image.notes)
         presentation.show(opened.canvas)
         databar = opened.databar
         databarCut = opened.databarCut

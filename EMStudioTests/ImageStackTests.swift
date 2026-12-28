@@ -163,10 +163,13 @@ nonisolated final class ImageStackTests: XCTestCase {
         let item = try XCTUnwrap(state.openItems.selected)
         state.openItems.stepFrame(item, by: -1)
         XCTAssertEqual(item.requestedFrame, 0, "before the first frame there is nothing")
-        XCTAssertNil(item.presentation.windowLow)
+        XCTAssertEqual(item.presentation.contrast, .automatic)
+        let shown = item.presentation.windowLow
+        XCTAssertNotNil(shown, "an image opens without its outliers")
         item.presentation.holdCurrentRange()
+        XCTAssertEqual(item.presentation.contrast, .own)
         let held = try XCTUnwrap(item.presentation.windowLow)
-        XCTAssertEqual(held, item.presentation.canvas?.rawRange?.lowerBound)
+        XCTAssertEqual(held, shown, "the window held is the one shown")
         state.openItems.stepFrame(item, by: 1)
         try await waitUntil("frame 1 to land", seconds: 10) { item.frame == 1 }
         XCTAssertEqual(item.presentation.windowLow, held, "the window is in raw values and stays")
