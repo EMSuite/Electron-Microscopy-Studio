@@ -43,7 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// app, and a modal question would hold it.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         Self.windows?.flushWork()
-        let named = Self.windows?.unkeptFileNames ?? []   // by the question: rows may still come in while it is up
+        let named = Self.windows?.toldAtQuit ?? []   // by the question: rows may still come in while it is up
         guard let windows = Self.windows, !LaunchOptions().isUITesting, let question = windows.quitQuestion else {
             Self.windows?.isTerminating = true
             return .terminateNow
