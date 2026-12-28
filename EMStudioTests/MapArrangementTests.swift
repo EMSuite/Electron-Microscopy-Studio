@@ -7,6 +7,7 @@
 
 import CoreGraphics
 import ShellLayout
+import ShellControls
 import XCTest
 @testable import EMStudio
 
@@ -120,5 +121,50 @@ nonisolated final class MapArrangementTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(MapsBandLayout.keyWidth(imageWidth: 240, imageHeight: 212, count: 1, lines: 0, in: .zero), 0, "no size yet")
+    }
+
+    // MARK: - The place looked at
+
+    /// The point in the middle of the pane stays there when the map's box changes, as when the Detail goes from the band to the map's
+    /// side: at 4× the box goes from 538 × 460 to 419 × 358, and the pan is within its limit again. Red before: the offset kept its points.
+    func testThePlaceLookedAtStaysInTheMiddle() {
+        let old = CGSize(width: 538, height: 460), box = CGSize(width: 419, height: 358)
+        /// The point in the middle, as a share of the box: `middle + zoom · (p − middle) + offset` is the middle.
+        func middle(_ zoom: ZoomPan, in box: CGSize) -> CGPoint {
+            CGPoint(x: 0.5 - zoom.offset.width / zoom.zoom / box.width, y: 0.5 - zoom.offset.height / zoom.zoom / box.height)
+        }
+        for offset in [CGSize(width: 807, height: -690), CGSize(width: -200, height: 35)] {
+            var zoom = ZoomPan()
+            zoom.zoom = 4
+            zoom.offset = offset
+            let before = middle(zoom, in: old)
+            zoom.follow(box: old, to: box)
+            XCTAssertEqual(middle(zoom, in: box).x, before.x, accuracy: 1e-9)
+            XCTAssertEqual(middle(zoom, in: box).y, before.y, accuracy: 1e-9)
+            XCTAssertEqual(zoom.offset, ZoomPan.clampedOffset(zoom.offset, zoom: 4, in: box), "inside the pan's limit")
+        }
+    }
+
+    /// The first box, a box without points and the same box leave the pan alone.
+    func testAnUnknownBoxLeavesThePan() {
+        var zoom = ZoomPan()
+        zoom.zoom = 4
+        zoom.offset = CGSize(width: 100, height: 50)
+        let box = CGSize(width: 419, height: 358)
+        for (old, new) in [(CGSize.zero, box), (box, .zero), (box, box)] { zoom.follow(box: old, to: new) }
+        XCTAssertEqual(zoom.offset, CGSize(width: 100, height: 50))
+    }
+
+    // MARK: - The keys of two point groups
+
+    /// A narrow window's strip (331 pt under a high map) holds two point groups' keys in one row with the points not indexed on a line of
+    /// their own: 6/mmm's sector is the widest key, 1 : 0.5. Red before: two rows of 88 pt and the line in 88 pt.
+    @MainActor func testTwoKeysAndTheirLineFitANarrowStrip() {
+        let strip = MapKeyPlacement.Slot.orientation.strip, height = IndexingKeyLayout.narrowHeight
+        XCTAssertLessThanOrEqual(height + 2 * MapsKeyLayout.band + IndexingKeyLayout.lineSpacing + IndexingKeyLayout.line, strip)
+        XCTAssertGreaterThanOrEqual(height, 32, "a key is read")
+        let name: CGFloat = 40   // "6/mmm" in caption2 and its gap
+        let keys = [1.2, 2.0].map { name + height * $0 + 2 * LayoutPolicy.mapsKeyLabelInset }
+        XCTAssertLessThanOrEqual(keys.reduce(IndexingKeyLayout.gap, +), 331)
     }
 }
