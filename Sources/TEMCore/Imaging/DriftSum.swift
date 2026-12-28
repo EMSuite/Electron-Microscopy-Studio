@@ -119,7 +119,8 @@ package nonisolated enum DriftSum {
 
     /// Why a frame's shift is doubted.
     package enum Doubt: String, Sendable, Codable {
-        /// It matches the other frames no better than noise would. Its place is not measured: it is that of the frame before it.
+        /// It matches the other frames no better than noise would. Its place is not measured: it is put with the last
+        /// frame before it that has one, or the first that has one, and left as found when none has.
         case noMatch
         /// It matches the other frames less than half as well as the frames usually do.
         case weakMatch
@@ -240,7 +241,7 @@ package nonisolated enum DriftSum {
         let window = try measured.window()
 
         typealias Match = (shifted: Double, unmoved: Double, noise: Double)
-        // Both passes over the frames that are not `lost`; the lost ones are only matched, once the others are placed.
+        // Both passes over the frames that are not `lost`; the lost ones are registered once the others are placed, with one pass too.
         func passes(without lost: [Bool]) throws -> (shifts: [PixelShift], matches: [Match]) {
             // First pass: each frame against the first or the one before, added up where it lands. A flat frame (the beam was blanked) has no
             // place: it stays with the frame before it, and is no reference for the others.
@@ -272,7 +273,7 @@ package nonisolated enum DriftSum {
                 let others = total.mean()
                 if !lost[k] { total.add(frame, by: placed, sign: 1) }
                 var match = measured.match(frame, by: placed, with: others)
-                if settings.refines {
+                if settings.refines || lost[k] {
                     let near = try measured.remainder(others.image, frame, after: placed, within: largestCorrection) ?? placed
                     (shifts[k], match) = (near, measured.match(frame, by: near, with: others))
                     // Another place only when the frame matches clearly better there: on a lattice every period matches alike.

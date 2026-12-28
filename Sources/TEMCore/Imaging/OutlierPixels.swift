@@ -116,6 +116,8 @@ package nonisolated struct BadPixels {
     /// The frames the two maps hold: all given but the flat ones, which a camera or a program wrote for a frame it lost and which hide every hot
     /// pixel.
     package private(set) var used: [Int] = []
+    /// The sum of each frame in `used`.
+    private var counts: [Double] = []
 
     package init(width: Int, height: Int) {
         self.width = width
@@ -126,6 +128,7 @@ package nonisolated struct BadPixels {
     package mutating func add(_ pixels: [Float], index: Int) {
         if pixels.allSatisfy({ $0 == pixels[0] }) { return }
         used.append(index)
+        counts.append(pixels.reduce(0.0) { $0 + Double($1) })
         guard used.count > 1 else { return (lowest, highest) = (pixels, pixels) }
         for i in pixels.indices {
             lowest[i] = min(lowest[i], pixels[i])
@@ -137,6 +140,14 @@ package nonisolated struct BadPixels {
     /// must also be a spike in the frames themselves, which `frame` reads again.
     package func found(frame: (Int) throws -> [Float]) rethrows -> [Int] {
         guard !used.isEmpty else { return [] }
+        // A frame of under half the usual counts (the beam was blanked) hides the pixels that are hot in the beam only: found again without it. The
+        // usual is the median, which one bright frame or one spike does not move.
+        let usual = counts.sorted()[counts.count / 2], lit = used.indices.filter { counts[$0] >= usual / 2 }
+        if usual > 0, lit.count < used.count {
+            var without = BadPixels(width: width, height: height)
+            for n in lit { without.add(try frame(used[n]), index: used[n]) }
+            return try without.found(frame: frame)
+        }
         let hot = OutlierPixels.medians(lowest, width: width, height: height), dead = OutlierPixels.medians(highest, width: width, height: height)
         var out = [Float](repeating: 0, count: lowest.count)
         for (sign, map, medians) in [(Float(1), lowest, hot), (-1, highest, dead)] {

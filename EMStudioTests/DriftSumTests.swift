@@ -469,16 +469,46 @@ nonisolated final class DriftSumTests: XCTestCase {
         XCTAssertLessThan(refined, 0.2)
     }
 
-    /// Against one noisy first frame some frames land in the wrong place; the mean of the others puts them right.
+    /// Against one noisy first frame some frames of a film land in the wrong place; matched with the mean of the others they are put right.
     func testTheSecondPassFindsLostFrames() throws {
         let planted = (0..<16).map { (x: 0.9 * Double($0), y: 0.4 * Double($0)) }
-        let s = film(planted, dose: 0.4)
-        func lost(_ refines: Bool) throws -> Int {
-            let m = try DriftSum.measure(s, settings: .init(refines: refines))
-            return zip(m.frames, planted).filter { hypot($0.drift.x - $1.x, $0.drift.y - $1.y) > 4 }.count
+        let m = try DriftSum.measure(film(planted, dose: 0.4))
+        assertDrift(m, planted, within: 3)
+        XCTAssertTrue(m.doubted.isEmpty, "\(m.doubted)")
+    }
+
+    /// One pass, the beam blanked in the first frame: a good frame that the blank one led astray is placed in the end, or doubted.
+    func testOnePassAfterABlankStart() throws {
+        let planted = (0..<9).map { (x: 2.5 * Double($0), y: 1.5 * Double($0)) }
+        for seed in UInt64(0)..<6 {
+            let good = series(planted, dose: 4, noise: true)
+            var random = Seeded(state: 500 + seed)
+            let dark = Self.frame((0..<(160 * 128)).map { _ in UInt16(random.poisson(4)) }, width: 160, height: 128, index: 0, of: 9)
+            let m = try DriftSum.measure(FrameSeries(count: 9, width: 160, height: 128) { $0 == 0 ? dark : try good.frame($0) }, settings: .init(refines: false))
+            XCTAssertNotNil(m.frames[0].doubt)
+            for k in 1..<9 where m.frames[k].doubt == nil {
+                XCTAssertEqual(m.frames[k].drift.x, planted[k].x - planted[1].x, accuracy: 1.5, "seed \(seed), frame \(k + 1)")
+                XCTAssertEqual(m.frames[k].drift.y, planted[k].y - planted[1].y, accuracy: 1.5, "seed \(seed), frame \(k + 1)")
+            }
         }
-        XCTAssertGreaterThan(try lost(false), 2)
-        XCTAssertEqual(try lost(true), 0)
+    }
+
+    /// A column that reads three times too high, only where the beam is, on a film of little contrast, with one frame blanked.
+    func testABlankFrameDoesNotHideAGainColumn() throws {
+        let planted = (0..<10).map { (x: 1.6 * Double($0), y: -0.9 * Double($0)) }, good = film(planted, dose: 100)
+        for blank in [0, 5] {
+            var random = Seeded(state: 60)
+            let dark = Self.frame((0..<(160 * 128)).map { _ in UInt16(random.poisson(1)) }, width: 160, height: 128, index: blank, of: 10)
+            let m = try DriftSum.measure(FrameSeries(count: 10, width: 160, height: 128) { k in
+                k == blank ? dark : Self.changed(try good.frame(k)) { p in for r in 0..<128 { p[r * 160 + 75] *= 3 } }
+            })
+            XCTAssertEqual(m.doubted.map(\.index), [blank])
+            let origin = planted[blank == 0 ? 1 : 0]
+            for k in 0..<10 where k != blank {
+                XCTAssertEqual(m.frames[k].drift.x, planted[k].x - origin.x, accuracy: 1, "blank \(blank + 1), frame \(k + 1)")
+                XCTAssertEqual(m.frames[k].drift.y, planted[k].y - origin.y, accuracy: 1, "blank \(blank + 1), frame \(k + 1)")
+            }
+        }
     }
 
     /// Few independent values, by a small frame or a wide smoothing: a close match is still one, noise is still none.
