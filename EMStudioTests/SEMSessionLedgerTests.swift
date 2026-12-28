@@ -39,11 +39,12 @@ nonisolated final class SEMSessionLedgerTests: XCTestCase {
         let opened = try XCTUnwrap(state.ebsd.document)
         var bytes = Data()
         for row in 0..<opened.dataset.scanRows { bytes.append(contentsOf: try opened.access.row(row).bytes) }
+        let count = opened.dataset.patternCount
         var narrow = opened.dataset
         narrow.scanColumns = 3
-        narrow.scanRows = opened.dataset.patternCount / 3
-        narrow.map?.x = (0..<narrow.patternCount).map { Double($0 % 3) }
-        narrow.map?.y = (0..<narrow.patternCount).map { Double($0 / 3) }
+        narrow.scanRows = count / 3
+        narrow.map?.x = (0..<count).map { Double($0 % 3) }
+        narrow.map?.y = (0..<count).map { Double($0 / 3) }
         state.ebsd.bind(EBSDSession.Document(fileName: opened.fileName, url: opened.url, dataset: narrow,
                                              access: try EBSDMemoryPatterns(dataset: narrow, bytes: bytes)))
         try await waitIdle(state)
@@ -53,14 +54,14 @@ nonisolated final class SEMSessionLedgerTests: XCTestCase {
         list.build()
         let started = ContinuousClock.now
         await state.indexing.index().value
-        let elapsed = started.duration(to: .now) / .milliseconds(100)
+        let elapsed = started.duration(to: .now) / .milliseconds(250)
         list.isWatching = false
         let result = try XCTUnwrap(state.indexing.result)
         XCTAssertEqual(result.rowsDone, 1375)
         XCTAssertTrue(result.isComplete, "every row has landed")
         XCTAssertEqual(state.indexing.progress, 1)
         XCTAssertGreaterThan(list.builds, 1, "the list follows the run")
-        // The first landing, one per tenth of a second, the last, and the changes at the run's start and end.
+        // The first landing, one per quarter of a second, the last, and the changes at the run's start and end.
         XCTAssertLessThanOrEqual(state.indexing.landings, Int(elapsed) + 2)
         XCTAssertLessThanOrEqual(list.builds, Int(elapsed) + 20, "\(state.indexing.landings) landings")
     }
@@ -86,12 +87,11 @@ nonisolated final class SEMSessionLedgerTests: XCTestCase {
         XCTAssertEqual(SEMSessionLedger.datasetRow(document, record: record, locale: en).fields.map(\.value), fromThePoints.map(\.value))
         XCTAssertEqual(EBSDBrowsing.infoRows(dataset, fileName: "large.h5", phases: document.crystalMap?.phases, locale: en).map(\.value),
                        EBSDBrowsing.infoRows(dataset, fileName: "large.h5", locale: en).map(\.value))
-        var fields = 0
-        let took = ContinuousClock().measure {
-            for _ in 0..<500 { fields += SEMSessionLedger.datasetRow(document, record: record, locale: en).fields.count }
-        }
-        XCTAssertEqual(fields, 500 * fromThePoints.count)
-        XCTAssertLessThan(took, .seconds(5))
+        // Against the time of going over the points once, on the Mac the test runs on: 500 rows take less than 50 passes over them.
+        let clock = ContinuousClock()
+        let once = clock.measure { for _ in 0..<10 { _ = EBSDBrowsing.calibrationRows(dataset, locale: en) } } / 10
+        let took = clock.measure { for _ in 0..<500 { _ = SEMSessionLedger.datasetRow(document, record: record, locale: en) } }
+        XCTAssertLessThan(took, once * 50)
     }
 
     /// The results list as a view keeps it: built again after anything it read has changed.

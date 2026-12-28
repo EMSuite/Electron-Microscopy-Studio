@@ -28,11 +28,11 @@ import TEMSession
 
 nonisolated final class DiffractionIndexTests: XCTestCase {
 
-    private static let deltaQ = 0.008
+    static let deltaQ = 0.008
     private static let side = 512
 
     /// The planted pattern of `truth` and its image (no axis; the scale is typed), its beam `off` px from the image's middle.
-    @MainActor private func planted(_ truth: CrystalOrientation, crystal: StandardCrystal, off: SIMD2<Double> = .zero) throws -> CalibratedImage {
+    static func planted(_ truth: CrystalOrientation, crystal: StandardCrystal, off: SIMD2<Double> = .zero) throws -> CalibratedImage {
         let pattern = try SpotPatternSimulator(structure: crystal.structure, kMax: 2.5).pattern(orientation: truth, volts: 200_000)
         let n = Self.side, c = SIMD2(repeating: Double(n / 2)) + off
         var px = [Float](repeating: 5, count: n * n)
@@ -69,7 +69,7 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
         let al = try XCTUnwrap(StandardCrystals.named("Al"))
         let truth = try CrystalOrientation(zoneAxis: SIMD3(0, 1, 1), inPlaneAngle: 0.4, cell: al.structure.cell)
             .tilted(by: SIMD2(0.8, -0.5) * .pi / 180)
-        let image = try planted(truth, crystal: al)
+        let image = try Self.planted(truth, crystal: al)
         let a = analysis(for: image, crystal: al)
         XCTAssertNil(a.indexBlocker(image: image))
 
@@ -145,7 +145,7 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
     @MainActor func testFitScaleOffHoldsTheRoomsScale() async throws {
         let al = try XCTUnwrap(StandardCrystals.named("Al"))
         let truth = try CrystalOrientation(zoneAxis: SIMD3(0, 1, 1), inPlaneAngle: 0.4, cell: al.structure.cell)
-        let image = try planted(truth, crystal: al)
+        let image = try Self.planted(truth, crystal: al)
         let a = analysis(for: image, crystal: al)
         a.fitScale = false
         await a.index(image: image)?.value
@@ -161,7 +161,7 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
     @MainActor func testStopAndANewCrystalDropTheAnswer() async throws {
         let al = try XCTUnwrap(StandardCrystals.named("Al"))
         let truth = try CrystalOrientation(zoneAxis: SIMD3(0, 0, 1), inPlaneAngle: 0.2, cell: al.structure.cell)
-        let image = try planted(truth, crystal: al)
+        let image = try Self.planted(truth, crystal: al)
         let a = analysis(for: image, crystal: al)
         let stopped = try XCTUnwrap(a.index(image: image))
         a.stop()
@@ -182,7 +182,7 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
     @MainActor func testTheOrientationReadAfterIndexIsTheOneDrawn() async throws {
         let al = try XCTUnwrap(StandardCrystals.named("Al"))
         let truth = try CrystalOrientation(zoneAxis: SIMD3(0, 0, 1), inPlaneAngle: 0.2, cell: al.structure.cell)
-        let image = try planted(truth, crystal: al)
+        let image = try Self.planted(truth, crystal: al)
         let a = analysis(for: image, crystal: al)
         XCTAssertNil(a.indexedOrientation, "nothing before Index")
         await a.index(image: image)?.value
@@ -202,7 +202,7 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
     @MainActor func testAnAutomaticCentreIsRefinedAndATypedOneIsOnlyDoubted() async throws {
         let al = try XCTUnwrap(StandardCrystals.named("Al"))
         let truth = try CrystalOrientation(zoneAxis: SIMD3(0, 0, 1), inPlaneAngle: 0.2, cell: al.structure.cell)
-        let image = try planted(truth, crystal: al, off: SIMD2(1.4, -0.8))
+        let image = try Self.planted(truth, crystal: al, off: SIMD2(1.4, -0.8))
         let a = analysis(for: image, crystal: al)
         XCTAssertEqual(a.centre?.source, .fileCentre)
         await a.index(image: image)?.value
@@ -231,7 +231,7 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
     @MainActor func testARefinedCentreNeverMovesUnderARingFit() async throws {
         let al = try XCTUnwrap(StandardCrystals.named("Al"))
         let truth = try CrystalOrientation(zoneAxis: SIMD3(0, 0, 1), inPlaneAngle: 0.2, cell: al.structure.cell)
-        let image = try planted(truth, crystal: al, off: SIMD2(1.4, -0.8))
+        let image = try Self.planted(truth, crystal: al, off: SIMD2(1.4, -0.8))
         let a = analysis(for: image, crystal: al)
         let index = try XCTUnwrap(a.index(image: image))
         let ring = a.fitRing(image: image, inner: 55, outer: 70)
@@ -280,7 +280,7 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
     @MainActor func testAScaleOffByTwoIsNamedAndNotApplied() async throws {
         let al = try XCTUnwrap(StandardCrystals.named("Al"))
         let truth = try CrystalOrientation(zoneAxis: SIMD3(0, 0, 1), inPlaneAngle: 0.2, cell: al.structure.cell)
-        let image = try planted(truth, crystal: al)
+        let image = try Self.planted(truth, crystal: al)
         let a = analysis(for: image, crystal: al)
         a.typedDeltaQ = Self.deltaQ / 2
         await a.index(image: image)?.value
@@ -332,7 +332,7 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
     @MainActor func testFoundSpotsAreMarksIndexReadsAgain() async throws {
         let al = try XCTUnwrap(StandardCrystals.named("Al"))
         let truth = try CrystalOrientation(zoneAxis: SIMD3(0, 0, 1), inPlaneAngle: 0.2, cell: al.structure.cell)
-        let image = try planted(truth, crystal: al)
+        let image = try Self.planted(truth, crystal: al)
         let a = analysis(for: image, crystal: al)
         let told = ToldEvents()
         a.onEvent = { told.all.append($0) }
@@ -372,7 +372,7 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
     @MainActor func testClickedSpotsGiveTheZoneAxisOnly() async throws {
         let al = try XCTUnwrap(StandardCrystals.named("Al"))
         let truth = try CrystalOrientation(zoneAxis: SIMD3(0, 0, 1), inPlaneAngle: 0.2, cell: al.structure.cell)
-        let image = try planted(truth, crystal: al)
+        let image = try Self.planted(truth, crystal: al)
         let a = analysis(for: image, crystal: al)
         let pattern = try SpotPatternSimulator(structure: al.structure, kMax: 2.5).pattern(orientation: truth, volts: 200_000)
         let picked = [MillerIndex(2, 0, 0), MillerIndex(0, 2, 0), MillerIndex(2, 2, 0), MillerIndex(2, -2, 0), MillerIndex(-2, 0, 0)]
@@ -435,7 +435,7 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
     @MainActor func testTheSpotsTableListsIndexsSpotsAndItsCSVHasItsColumns() async throws {
         let al = try XCTUnwrap(StandardCrystals.named("Al"))
         let truth = try CrystalOrientation(zoneAxis: SIMD3(0, 0, 1), inPlaneAngle: 0.2, cell: al.structure.cell)
-        let image = try planted(truth, crystal: al)
+        let image = try Self.planted(truth, crystal: al)
         let a = analysis(for: image, crystal: al)
         XCTAssertEqual(a.indexSpotRows, [], "no rows before an answer")
         await a.index(image: image)?.value
@@ -515,7 +515,7 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
 
     @MainActor func testIndexNamesWhatItNeeds() throws {
         let al = try XCTUnwrap(StandardCrystals.named("Al"))
-        let image = try planted(try CrystalOrientation(zoneAxis: SIMD3(0, 0, 1), cell: al.structure.cell), crystal: al)
+        let image = try Self.planted(try CrystalOrientation(zoneAxis: SIMD3(0, 0, 1), cell: al.structure.cell), crystal: al)
         let a = DiffractionAnalysis()
         a.bind(image)
         XCTAssertEqual(a.indexBlocker(image: image), "Index needs a scale: calibrate on a standard's ring, or type Δq")

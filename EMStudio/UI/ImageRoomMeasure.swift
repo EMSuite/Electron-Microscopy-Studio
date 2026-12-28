@@ -314,10 +314,7 @@ nonisolated enum MarkFormat {
         let p = mark.points
         switch mark.kind {
         case .distance:
-            let length = ImageMeasurement.distance(p[0], p[1], x: axes.x, y: axes.y)
-            let pixels = "\(UnitDisplay.number(length.pixels, digits: 4, locale: locale)) px"
-            guard let physical = length.physical, let unit = length.unit else { return pixels }
-            return "\(UnitDisplay.number(physical, digits: 4, locale: locale)) \(UnitDisplay.label(unit)) · \(pixels)"
+            return LengthReading.words(from: p[0].pixelPoint, to: p[1].pixelPoint, x: x, y: y, locale: locale)
         case .angle:
             guard let angle = ImageMeasurement.angle(p[0], vertex: p[1], p[2], x: axes.x, y: axes.y) else { return "—" }
             let degrees = UnitDisplay.fixed(angle.degrees, places: 1, locale: locale)
