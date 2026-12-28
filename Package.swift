@@ -134,7 +134,10 @@ let package = Package(
         .target(
             name: "TEMSession",
             dependencies: [
+                "TEMBase",
                 "TEMCore",
+                "TEMImages",
+                "TEMSEM",
                 .product(name: "FormatoCore", package: "FormatoKit"),
                 .product(name: "DiffractoCore", package: "DiffractoKit"),
                 .product(name: "DiffractoScattering", package: "DiffractoKit"),
@@ -148,6 +151,7 @@ let package = Package(
                 .product(name: "SpectroEELS", package: "SpectroKit"),
                 .product(name: "ShellMetal", package: "EMSuiteUI"),
                 .product(name: "ShellEDXModel", package: "EMSuiteUI"),
+                .product(name: "ShellExport", package: "EMSuiteUI"),
             ],
             swiftSettings: [
                 .unsafeFlags(["-O"], .when(configuration: .debug)),

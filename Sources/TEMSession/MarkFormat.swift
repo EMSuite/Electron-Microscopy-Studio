@@ -67,6 +67,12 @@ package nonisolated enum MarkFormat {
         }
     }
 
+    /// The one value beside a mark on the picture: the length in the shown unit, or in pixels without one; the angle.
+    package static func short(_ mark: ImageMark, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = .autoupdatingCurrent) -> String {
+        let parts = value(mark, x: x, y: y, locale: locale).components(separatedBy: " \u{00B7} ")
+        return (mark.kind == .profile ? parts.last : parts.first) ?? ""
+    }
+
     /// The word for a kind.
     package static func kindName(_ kind: ImageMark.Kind) -> String {
         switch kind {

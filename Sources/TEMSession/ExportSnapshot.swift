@@ -34,6 +34,12 @@ package nonisolated struct ExportImageDefaults: Sendable, Equatable {
     package var marks: Bool
     /// Marks are offered only when the file has some: an option with nothing behind it is omitted, never dimmed.
     package var offersMarks: Bool
+
+    package init(scaleBar: Bool, marks: Bool, offersMarks: Bool) {
+        self.scaleBar = scaleBar
+        self.marks = marks
+        self.offersMarks = offersMarks
+    }
 }
 
 /// Everything Export Image… needs, taken when the panel opens.
@@ -49,6 +55,18 @@ package nonisolated struct ExportImageSnapshot: Sendable {
     package let defaults: ExportImageDefaults
     /// The methods record the PNG carries (#817), its `drawn` set at the write from the options; nil for an image read from no file.
     package var methods: MethodsRecord?
+
+    package init(source: ExportSource, display: ImageExport.Display, marks: [ImageExport.Mark], defaultName: String, directory: URL?, message: String,
+                 defaults: ExportImageDefaults, methods: MethodsRecord? = nil) {
+        self.source = source
+        self.display = display
+        self.marks = marks
+        self.defaultName = defaultName
+        self.directory = directory
+        self.message = message
+        self.defaults = defaults
+        self.methods = methods
+    }
 }
 
 extension ExportImageSnapshot {

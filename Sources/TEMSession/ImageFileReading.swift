@@ -4,6 +4,7 @@
 //        copy, the row's thumbnail, the pixels' identity, what the session file beside it holds and a bookmark, all off the main actor.
 //
 
+import FormatoCore
 import Foundation
 import ImagoCore
 import TEMBase

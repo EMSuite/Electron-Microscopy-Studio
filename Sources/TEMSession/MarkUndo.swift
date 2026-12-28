@@ -32,6 +32,56 @@ package enum MarkUndo {
                  redo: { removeAgain(removed, in: measurements) })
     }
 
+    /// Draws `mark` on the picture, with Edit > Undo. The record's refusal is returned, and then nothing changed and nothing is registered.
+    @discardableResult
+    package static func add(_ mark: ImageMark, in measurements: ImageMeasurements, session: ImageSession, undoManager: UndoManager?) -> SessionLineage.Refusal? {
+        guard let image = session.image else { return nil }
+        if let refusal = measurements.add(mark, on: image) { return refusal }
+        guard let index = measurements.marks.firstIndex(where: { $0.id == mark.id }) else { return nil }
+        let added = [(index: index, mark: measurements.marks[index])]
+        register(in: undoManager, measurements: measurements, actionName: "Add " + mark.kind.rawValue.capitalized,
+                 undo: { removeAgain(added, in: measurements) },
+                 redo: { [weak session] in
+                     guard let image = session?.image else { return false }
+                     return restore(added, in: measurements, on: image)
+                 })
+        return nil
+    }
+
+    /// Moves the ends of a mark to those of `mark`, and gives a profile its width, with Edit > Undo. False when the record refused: the
+    /// mark is then as it was.
+    @discardableResult
+    package static func change(to mark: ImageMark, in measurements: ImageMeasurements, session: ImageSession, undoManager: UndoManager?) -> Bool {
+        guard let image = session.image, let before = measurements.mark(mark.id), before != mark else { return true }
+        guard put(mark, in: measurements, on: image) else { return false }
+        guard let after = measurements.mark(mark.id), after != before else { return true }
+        func step(from: ImageMark, to: ImageMark) -> @MainActor () -> Bool {
+            { [weak session] in
+                // Not over a later change this undo does not know.
+                guard let image = session?.image, measurements.mark(from.id) == from else { return false }
+                return put(to, in: measurements, on: image)
+            }
+        }
+        register(in: undoManager, measurements: measurements, actionName: "Change " + mark.kind.rawValue.capitalized,
+                 undo: step(from: after, to: before), redo: step(from: before, to: after))
+        return true
+    }
+
+    /// Every end and the width of `mark`, or none of them.
+    private static func put(_ mark: ImageMark, in measurements: ImageMeasurements, on image: CalibratedImage) -> Bool {
+        guard let before = measurements.mark(mark.id) else { return false }
+        func write(_ wanted: ImageMark) -> Bool {
+            var refused = false
+            for (index, point) in wanted.points.enumerated() {
+                refused = MarkEdits.move(wanted.id, point: index, to: point, on: image, in: measurements) || refused
+            }
+            return !(MarkEdits.setWidth(wanted.id, wanted.width, on: image, in: measurements) || refused)
+        }
+        if write(mark) { return true }
+        _ = write(before)
+        return false
+    }
+
     package nonisolated static func actionName(_ marks: [ImageMark]) -> String {
         guard marks.count == 1, let kind = marks.first?.kind else { return "Remove All Marks" }
         return "Remove " + kind.rawValue.capitalized

@@ -519,7 +519,8 @@ package final class ImageMeasurements {
         return true
     }
 
-    private static func profile(of mark: ImageMark, on image: CalibratedImage) -> LineProfile? {
+    /// The samples along a profile mark; nil for another kind.
+    package static func profile(of mark: ImageMark, on image: CalibratedImage) -> LineProfile? {
         guard mark.kind == .profile else { return nil }
         return LineProfile.sample(image, from: mark.points[0], to: mark.points[1], width: mark.width)
     }
