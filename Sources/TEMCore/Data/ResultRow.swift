@@ -297,8 +297,8 @@ package nonisolated struct ResultRow: Sendable, Equatable, Identifiable {
 
     /// The whole map's thickness as the EELS room's results line reads it: the median and quartiles of the t/λ of each pixel
     /// (`EELSThicknessStats`), the median t where λ is set, and λ. A map with no t/λ anywhere is a refusal with the kit's reasons; pixels
-    /// without one are counted with their reasons.
-    package static func eelsWholeMapThickness(id: String, map: ThicknessMap, lambdaSource: String?) -> ResultRow {
+    /// without one are counted with their reasons. `caveat`: why the numbers are not to be trusted.
+    package static func eelsWholeMapThickness(id: String, map: ThicknessMap, lambdaSource: String?, caveat: String? = nil) -> ResultRow {
         let region = "Whole map"
         let reasons = EELSCompute.unavailableReasons(map).map { "\($0.count) px: \($0.reason)" }.joined(separator: "; ")
         let tail = [Entry("method", nil, text: map.method), Entry("region", nil, text: region)]
@@ -313,16 +313,18 @@ package nonisolated struct ResultRow: Sendable, Equatable, Identifiable {
                              : (map.meanFreePathNM == nil ? eelsNeedsLambda : eelsNoThickness)),
                        Entry("mean_free_path", finite(map.meanFreePathNM), unit: "nm", text: map.meanFreePathNM == nil ? "λ not set" : (lambdaSource ?? ""))]
         if !reasons.isEmpty { entries.append(Entry("unavailable", nil, text: reasons)) }
+        if let caveat { entries.append(Entry("caveat", nil, text: caveat)) }
         return ResultRow(id: id, product: .eelsThickness, label: "t/λ · \(region)", entries: entries + tail)
     }
 
     /// A drawn region's thickness as the EELS room's Regions table reads it: the kit's t/λ of the region's summed low loss, its pixels and
     /// I total. No t/λ is a refusal with the kit's reason.
-    package static func eelsRegionThickness(id: String, row: EELSRegionRow, method: String) -> ResultRow {
+    package static func eelsRegionThickness(id: String, row: EELSRegionRow, method: String, caveat: String? = nil) -> ResultRow {
         let t = finite(row.tOverLambda)
-        let entries = [Entry("t_over_lambda", t, text: "of the summed spectrum"), Entry("pixels", Double(row.pixels), unit: "px"),
-                       Entry("i_total", finite(row.totalCounts), unit: "counts"),
-                       Entry("method", nil, text: method), Entry("region", nil, text: row.pin.name)]
+        var entries = [Entry("t_over_lambda", t, text: "of the summed spectrum"), Entry("pixels", Double(row.pixels), unit: "px"),
+                       Entry("i_total", finite(row.totalCounts), unit: "counts")]
+        if let caveat, t != nil { entries.append(Entry("caveat", nil, text: caveat)) }
+        entries += [Entry("method", nil, text: method), Entry("region", nil, text: row.pin.name)]
         return ResultRow(id: id, product: .eelsThickness, label: "t/λ · \(row.pin.name)", entries: entries,
                          refusal: t == nil ? (row.tUnavailable ?? eelsNoRatio) : nil)
     }

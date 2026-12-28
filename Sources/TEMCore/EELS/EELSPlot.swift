@@ -82,6 +82,8 @@ package nonisolated struct EELSPlotData: Equatable, Sendable {
     package var backgrounds: [EELSPlotBackground] = []
     package var edges: [EELSPlotEdge]
     package var thickness: EELSThicknessStats?
+    /// Why `thickness` is not to be trusted: the warning of the map it was read from.
+    package var thicknessWarning: String?
 
     package init(regionName: String, pixels: Int, low: EELSPlotCurve, core: EELSPlotCurve?, zlpMaskEV: ClosedRange<Double>?, model: [Double]?,
                  backgrounds: [EELSPlotBackground] = [], edges: [EELSPlotEdge], thickness: EELSThicknessStats?) {
@@ -95,7 +97,7 @@ package nonisolated enum EELSPlotCompute {
     /// deconvolved one when that is the stage's method); `deconvolvedLow` is the Deconvolve stage's low loss (Fourier-log, Richardson-Lucy).
     /// `hasLowLoss` false (`low` is a file's only cube, a core loss): no zero-loss mask and no thickness (#1385).
     package static func make(name: String, region: EDXRegion, low: LowLossSpectrumImage, core: CoreLossSpectrumImage?, map: ThicknessMap?,
-                             threshold: EELSThresholdChoice, meanFreePath: MeanFreePathSource?, fit: EELSPlotFit?,
+                             mapWarning: String? = nil, threshold: EELSThresholdChoice, meanFreePath: MeanFreePathSource?, fit: EELSPlotFit?,
                              deconvolvedLow: LowLossSpectrumImage? = nil, answered: PixelMask? = nil, hasLowLoss: Bool = true) -> EELSPlotData? {
         guard let lowSum = EELSRegionCompute.summedLowLoss(low, region: region) else { return nil }
         let pixels = region.pixelCount(nx: low.nx, ny: low.ny)
@@ -103,6 +105,7 @@ package nonisolated enum EELSPlotCompute {
         var data = EELSPlotData(regionName: name, pixels: pixels, low: lowCurve, core: nil, zlpMaskEV: nil, model: nil, edges: [],
                                 thickness: hasLowLoss ? map.flatMap { EELSThicknessStats.of($0, region: region) } : nil)
         data.hasLowLoss = hasLowLoss
+        data.thicknessWarning = data.thickness == nil ? nil : mapWarning
         if hasLowLoss, let cut = (try? EELSCompute.map(image: lowSum, threshold: threshold, meanFreePath: meanFreePath))?.pixels.first?.thresholdEV, cut > lowCurve.origin {
             data.zlpMaskEV = lowCurve.origin...cut
         }
