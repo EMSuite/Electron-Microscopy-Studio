@@ -95,6 +95,26 @@ nonisolated final class AgentDoorHRTEMTests: XCTestCase {
 
         // The phase as the library's Show gives it (the library is the person's, so the test does not write into it).
         simulation.diffraction.setCrystal(.phase(PhaseCrystal(id: "mp-149", name: "Si", structure: CrystalPresets.silicon)))
+        // The zone axis, voltage and camera length of one call are one step of Edit > Undo (#1408).
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        let room = state.navigation.workspaceArea
+        let unset = simulation.diffraction.setup
+        undo.beginUndoGrouping()
+        let turned = try await call("set_simulation", ["zone_axis": "1 1 1", "voltage_kv": 120, "camera_length_mm": 500])
+        undo.endUndoGrouping()
+        XCTAssertFalse(turned.refused, turned.text)
+        XCTAssertEqual(simulation.diffraction.typedBeamKV, 120)
+        XCTAssertEqual(undo.undoActionName, "Change Simulation")
+        undo.undo()
+        XCTAssertNil(DiffractionStep(from: simulation.diffraction.setup, to: unset))
+        XCTAssertFalse(undo.canUndo)
+        state.undoManager = nil
+        state.selectWorkspace(room)
+        let voltage = try XCTUnwrap(unset.typedBeamKV)
+        _ = try await call("set_simulation", ["voltage_kv": voltage])
+
         let set = try await call("set_simulation", ["zone_axis": "1 1 0", "thickness_nm": 0.5, "defocus_nm": 30])
         XCTAssertFalse(set.refused, set.text)
         // One bad value refuses the whole call: the good ones before it are not applied.

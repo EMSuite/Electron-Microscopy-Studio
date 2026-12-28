@@ -38,10 +38,16 @@ struct DiffractionCrystalPane: View {
                             onOrientationChange: { change in
                                 // The crystal turned by hand: the simulated spots turn with it.
                                 if let turned = CrystalPaneModel.orientation(view: change.orientation) {
-                                    analysis.steps.drag(.turnCrystal, in: undoManager) { $0.turnByHand(to: turned) }
+                                    // An arrow key says "final" for every repeat, with no drag before it: a held key is one step.
+                                    if change.isFinal, !analysis.steps.isDragging {
+                                        analysis.steps.nudge(.turnCrystal, in: undoManager) { $0.turnByHand(to: turned) }
+                                    } else {
+                                        analysis.steps.drag(.turnCrystal, in: undoManager) { $0.turnByHand(to: turned) }
+                                    }
                                 }
                                 if change.isFinal { analysis.steps.endDrag() }
                             })
+                .onDisappear { analysis.steps.endDrag() }
                 .overlay(alignment: .bottom) {
                     if let slab {
                         Text(slab.caption)

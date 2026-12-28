@@ -29,10 +29,10 @@ nonisolated final class DiffractionStepsTests: XCTestCase {
 
     @MainActor private func isSame(_ a: DiffractionAnalysis.Setup, _ b: DiffractionAnalysis.Setup) -> Bool { DiffractionStep(from: a, to: b) == nil }
 
-    /// Aluminium near [0 1 1], its scale typed, and nothing done yet.
-    @MainActor private func aluminium() throws -> (DiffractionAnalysis, CalibratedImage) {
+    /// Aluminium near a zone axis, its scale typed, and nothing done yet.
+    @MainActor private func aluminium(near zoneAxis: SIMD3<Int> = SIMD3(0, 1, 1)) throws -> (DiffractionAnalysis, CalibratedImage) {
         let al = try XCTUnwrap(StandardCrystals.named("Al"))
-        let truth = try CrystalOrientation(zoneAxis: SIMD3(0, 1, 1), inPlaneAngle: 0.4, cell: al.structure.cell).tilted(by: SIMD2(0.8, -0.5) * .pi / 180)
+        let truth = try CrystalOrientation(zoneAxis: zoneAxis, inPlaneAngle: 0.4, cell: al.structure.cell).tilted(by: SIMD2(0.8, -0.5) * .pi / 180)
         let image = try DiffractionIndexTests.planted(truth, crystal: al, off: SIMD2(1.5, -1))
         let analysis = DiffractionAnalysis()
         analysis.bind(image)
@@ -126,12 +126,16 @@ nonisolated final class DiffractionStepsTests: XCTestCase {
             (.changeDeltaQ, "Change Δq", { $0.typedDeltaQ = 0.0081 }),
             (.changeVoltage, "Change Voltage", { $0.typedBeamKV = 300 }),
             (.changeCamera, "Change Camera", { $0.pitchMM = 0.015 }),
+            (.changePixelPitch, "Change Pixel Pitch", { $0.pitchMM = 0.02 }),
             (.changeCameraLength, "Change Camera Length", { $0.setCameraLength(mm: 800) }),
             (.changeQMax, "Change q Max", { $0.setKMax(1.7) }),
             (.changeTolerance, "Change Tolerance", { $0.setTolerance(percent: 2.5) }),
             (.changeFitScale, "Change Fit Scale", { $0.fitScale = false }),
             (.flip, "Flip 180°", { $0.flip() }),
             (.tiltSpots, "Tilt Simulated Spots", { $0.turnByHand(to: tilted) }),
+            (.turnCrystal, "Turn Crystal", { $0.turnByHand(to: tilted.rotatedInPlane(by: 0.2)) }),
+            (.changePatternSettings, "Change Pattern Settings", { $0.setKMax(1.4); $0.typedBeamKV = 120 }),
+            (.changeSimulation, "Change Simulation", { $0.setZoneAxis(SIMD3(0, 0, 1)); $0.setCameraLength(mm: 500) }),
             (.changeZoneAxis, "Change Zone Axis", { $0.setZoneAxis(SIMD3(1, 1, 1)) }),
             (.changeRotation, "Change In-Plane Rotation", { $0.setTurn(degrees: 12) }),
             (.changeDoubleDiffraction, "Change Double Diffraction", { $0.simulation.doubleDiffraction = true }),
@@ -194,6 +198,70 @@ nonisolated final class DiffractionStepsTests: XCTestCase {
         XCTAssertFalse(undo.canUndo)
     }
 
+    /// One event of the app: a manager that groups by event closes its group when the run loop turns.
+    @MainActor private func event(_ undo: UndoManager, _ body: () -> Void) {
+        body()
+        for _ in 0..<100 where undo.groupingLevel > 0 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+    }
+
+    /// A held arrow key is one step, the drag before it another; the crystal pane and the pattern's ⌥ arrows both count on it.
+    @MainActor func testARunOfArrowKeysIsOneStep() throws {
+        let (analysis, _) = try aluminium()
+        analysis.setZoneAxis(SIMD3(0, 1, 1))
+        let start = try XCTUnwrap(analysis.drawnOrientation), undo = UndoManager()
+        func turn(_ analysis: DiffractionAnalysis, by angle: Double) { analysis.turnByHand(to: start.rotatedInPlane(by: angle)) }
+        event(undo) {
+            analysis.steps.drag(.turnCrystal, in: undo) { turn($0, by: 0.3) }
+            analysis.steps.endDrag()
+        }
+        let dragged = analysis.drawnOrientation
+        for i in 1...10 { event(undo) { analysis.steps.nudge(.turnCrystal, in: undo) { turn($0, by: 0.3 + Double(i) * 0.01) } } }
+        undo.undo()
+        XCTAssertEqual(analysis.drawnOrientation, dragged, "one undo for all ten")
+        undo.undo()
+        XCTAssertEqual(analysis.drawnOrientation, start)
+        XCTAssertFalse(undo.canUndo)
+    }
+
+    /// The centre a fitted ring found.
+    @MainActor func testARingsCentreIsAStep() async throws {
+        let image = DemoDocuments.diffractionPattern(), analysis = DiffractionAnalysis(), undo = manager()
+        analysis.bind(image)
+        await analysis.fitRing(image: image, inner: 29, outer: 37)?.value
+        let ring = try XCTUnwrap(analysis.rings.first), before = analysis.centre
+        await step(undo) { analysis.steps.perform(.useRingsCentre, in: undo) { $0.useCentre(ofRing: ring.id) } }
+        XCTAssertEqual(undo.undoActionName, "Use Ring's Centre")
+        XCTAssertNotEqual(analysis.centre, before)
+        undo.undo()
+        XCTAssertEqual(analysis.centre, before)
+    }
+
+    /// Another of Index's solutions: near [1 1 1] the pattern cannot tell two orientations half a turn apart.
+    @MainActor func testAnotherSolutionIsAStep() async throws {
+        let (analysis, image) = try aluminium(near: SIMD3(1, 1, 1))
+        let undo = manager()
+        await analysis.index(image: image)?.value
+        XCTAssertGreaterThan(analysis.solutions.count, 1)
+        guard analysis.solutions.count > 1 else { return }
+        let drawn = analysis.drawnOrientation
+        await step(undo) { analysis.steps.perform(.changeSolution, in: undo) { $0.selectSolution(1) } }
+        XCTAssertEqual(undo.undoActionName, "Change Solution")
+        XCTAssertNotEqual(analysis.drawnOrientation, drawn)
+        undo.undo()
+        XCTAssertEqual(analysis.solutionIndex, 0)
+        XCTAssertEqual(analysis.drawnOrientation, drawn)
+    }
+
+    /// The same phase with another structure, from the library's editor, is an update of it.
+    @MainActor func testAnEditedPhaseIsAnUpdate() throws {
+        let analysis = DiffractionAnalysis(), undo = UndoManager()
+        analysis.setCrystal(.phase(PhaseCrystal(id: "mine", name: "Si", structure: try XCTUnwrap(StandardCrystals.named("Si")).structure)))
+        analysis.show(.phase(PhaseCrystal(id: "mine", name: "Si", structure: try XCTUnwrap(StandardCrystals.named("Al")).structure)), undoManager: undo)
+        XCTAssertEqual(undo.undoActionName, "Update Phase")
+        undo.undo()
+        XCTAssertEqual(analysis.crystal.structure, StandardCrystals.named("Si")?.structure)
+    }
+
     // MARK: What an undo leaves alone
 
     /// The labels, the simulated spots switched by hand and another setting changed since stay.
@@ -237,6 +305,38 @@ nonisolated final class DiffractionStepsTests: XCTestCase {
         await again.value
         XCTAssertNotNil(analysis.indexOutcome, "the finished answer stays")
         XCTAssertTrue(analysis.indexCentreMoved)
+    }
+
+    /// The tolerance and Fit scale are Index's too: an answer worked out with the setting taken back would not say so.
+    @MainActor func testAnUndoOfIndexsOwnSettingsStopsIt() async throws {
+        let changes: [(DiffractionAnalysis) -> Void] = [{ $0.setTolerance(percent: 4) }, { $0.fitScale = false }]
+        for change in changes {
+            let (analysis, image) = try aluminium()
+            let undo = manager()
+            await step(undo) { analysis.steps.perform(.changeTolerance, in: undo, change) }
+            let running = try XCTUnwrap(analysis.index(image: image))
+            undo.undo()
+            XCTAssertFalse(analysis.isIndexing)
+            await running.value
+            XCTAssertNil(analysis.indexOutcome)
+        }
+    }
+
+    /// A fit that calibrates reads the standard: undoing the standard stops it. A fit that only measures a ring goes on.
+    @MainActor func testAnUndoOfTheStandardStopsOnlyACalibratingFit() async throws {
+        let silicon = try XCTUnwrap(StandardCrystals.named("Si"))
+        for calibrates in [true, false] {
+            let image = DemoDocuments.diffractionPattern(), analysis = DiffractionAnalysis(), undo = manager()
+            analysis.bind(image)
+            await step(undo) { analysis.steps.perform(.changeStandard, in: undo) { $0.setStandard(silicon) } }
+            let family = try XCTUnwrap(analysis.standardFamilies().first).family
+            let running = try XCTUnwrap(analysis.fitRing(image: image, inner: 29, outer: 37, calibrateOn: calibrates ? family : nil, undoManager: nil))
+            undo.undo()
+            XCTAssertEqual(analysis.isFitting, !calibrates)
+            await running.value
+            XCTAssertEqual(analysis.rings.count, calibrates ? 0 : 1)
+            XCTAssertNil(analysis.ringCalibration)
+        }
     }
 
     /// Start Over, another image and the work of an earlier opening leave no step of the pattern before.

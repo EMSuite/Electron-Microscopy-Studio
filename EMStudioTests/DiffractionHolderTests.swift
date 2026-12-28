@@ -7,9 +7,11 @@
 //  and there is no tilt plan before Index found an orientation. Red before: the holder did not exist.
 //
 
+import Foundation
 import XCTest
 import DiffractoGeometry
 import FormatoCore
+import ShellUndo
 import TEMCore
 import TEMSession
 
@@ -42,6 +44,19 @@ nonisolated final class DiffractionHolderTests: XCTestCase {
         fresh.bindStage(both)
         XCTAssertEqual(fresh.settings.alphaDeg, 5, "a second appearance does not overwrite the typed tilt")
         XCTAssertEqual(fresh.settings.source, .typed)
+    }
+
+    /// The file's stage tilts land after a change by hand: its undo would put back a holder without them, so it goes (#1408).
+    @MainActor func testTheFilesTiltsLeaveNoStepBeforeThem() {
+        let holder = DiffractionHolder(), undo = UndoManager()
+        holder.steps.perform(.changeTiltLimit, in: undo) { $0.setLimits(alphaDeg: 40, betaDeg: 20) }
+        XCTAssertTrue(undo.canUndo)
+        var both = AcquisitionMetadata()
+        both.stageTiltAlphaDeg = MetadataReading(12)
+        both.stageTiltBetaDeg = MetadataReading(-4)
+        holder.bindStage(both)
+        XCTAssertFalse(undo.canUndo)
+        XCTAssertEqual(holder.settings.alphaLimitDeg, 40)
     }
 
     @MainActor func testLimitsAndTheAxisAreChecked() {

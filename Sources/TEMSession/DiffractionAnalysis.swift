@@ -211,6 +211,8 @@ package final class DiffractionAnalysis {
         UndoRecorder<DiffractionAnalysis, DiffractionStep>(self, read: { $0.setup }, write: { analysis, setup, _ in analysis.take(setup) })
     /// The window's undo manager for the ring fit and the Index in flight, whose answers land later; nil for one nobody asked for (`restore`).
     @ObservationIgnored private weak var fitUndo: UndoManager?
+    /// The ring fit in flight sets the scale from the standard's ring.
+    @ObservationIgnored private var isCalibrating = false
     @ObservationIgnored private weak var indexUndo: UndoManager?
 
     package init() {}
@@ -566,6 +568,7 @@ package final class DiffractionAnalysis {
         fitTask?.cancel()
         failure = nil
         isFitting = true
+        isCalibrating = family != nil
         fitUndo = undoManager
         let task = Task.detached(priority: .userInitiated) { [weak self] in
             // A uint8 or uint16 image's Float32 copy is made here, off the main actor (#928).
@@ -1067,9 +1070,13 @@ package final class DiffractionAnalysis {
     private func take(_ setup: Setup) {
         let now = self.setup
         let isRescaled = setup.centre != now.centre || setup.scale != now.scale
-        if isRescaled || setup.rings != now.rings { stopFit() }
+        // Only a fit that calibrates reads the standard and what its scale is worked out with.
+        let isAnotherStandard = setup.standard != now.standard || setup.familyIndex != now.familyIndex || setup.typedBeamKV != now.typedBeamKV
+            || setup.pitchMM != now.pitchMM
+        if isRescaled || setup.rings != now.rings || (isCalibrating && isAnotherStandard) { stopFit() }
         if isRescaled || setup.spots != now.spots || setup.crystal != now.crystal || setup.isCrystalChosen != now.isCrystalChosen
-            || setup.typedDeltaQ != now.typedDeltaQ || setup.typedBeamKV != now.typedBeamKV || setup.answer != now.answer { stopIndex() }
+            || setup.typedDeltaQ != now.typedDeltaQ || setup.typedBeamKV != now.typedBeamKV || setup.answer != now.answer
+            || setup.tolerancePercent != now.tolerancePercent || setup.fitScale != now.fitScale { stopIndex() }
         if setup.crystal != now.crystal { cifRefusal = nil }
         lastAdded = nil
         failure = nil

@@ -611,7 +611,7 @@ private struct DiffractionPatternPane: View {
             let centre = layout.point(column: c.column, row: c.row)
             func offset(_ p: CGPoint) -> SIMD2<Double> { SIMD2(Double(p.y - centre.y), Double(p.x - centre.x)) }
             if let o = ZoneAxisOverlay.turned(handDrag.base, start: offset(value.startLocation), now: offset(value.location)) {
-                analysis.steps.drag(.tiltSpots, in: undoManager) { $0.turnByHand(to: o) }
+                analysis.steps.drag(.changeRotation, in: undoManager) { $0.turnByHand(to: o) }
             }
         } else {
             let tilted = ZoneAxisOverlay.tilted(handDrag.base, drag: SIMD2(Double(value.translation.height), Double(value.translation.width)))

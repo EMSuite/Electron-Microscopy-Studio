@@ -128,7 +128,9 @@ extension MacTEMAgentDoor {
                     return .refusal(status: 409, message: "No orientation is drawn to tilt or flip: type a zone axis or Index first.")
                 }
                 // One call is one undo.
-                analysis.steps.perform(solution == nil ? .changeZoneAxis : .changeSolution, in: appState.undoManager) { analysis in
+                let name: UndoName = if solution != nil { .changeSolution } else if uvw != nil { .changeZoneAxis }
+                    else if call.arguments["turn"] != nil || by != 0 { .changeRotation } else if down != 0 || across != 0 { .tiltSpots } else { .flip }
+                analysis.steps.perform(name, in: appState.undoManager) { analysis in
                     if let uvw { analysis.setZoneAxis(uvw) }
                     if let turn = call.arguments["turn"].flatMap(Double.init) { analysis.setTurn(degrees: turn) }
                     if let n = solution { analysis.selectSolution(n - 1) }

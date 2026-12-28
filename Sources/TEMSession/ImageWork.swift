@@ -251,6 +251,7 @@ extension DiffractionPowder {
     }
 
     package func restore(_ work: ImageWork.Powder) {
+        steps.forget()
         setKind(work.kind)
         setRadiation(work.radiation)
         setTwoTheta(from: work.from, to: work.to)
@@ -275,6 +276,7 @@ extension DiffractionVariants {
     /// The hidden variants last: a new precipitate or relationship shows every variant again. A precipitate whose structure does not rebuild
     /// to the same in this version is left out, with everything about it.
     package func restore(_ work: ImageWork.Precipitate) {
+        steps.forget()
         let structure = work.structure?.structure()
         let isWhole = structure?.fingerprint == work.structure?.fingerprint
         setPrecipitate(isWhole ? structure.map { Precipitate(name: work.name ?? "", structure: $0) } : nil)

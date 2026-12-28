@@ -6,6 +6,9 @@
 //  A step looks only at the parts of the room it changed. It runs while those are as it left them, so the beam found meanwhile or another
 //  setting changed since neither stops it nor is lost.
 //
+//  The tilt plan, the precipitate and the powder pattern are models of their own beside the analysis, each with its own recorder on the same
+//  undo manager (`holder.steps`, `variants.steps`, `powder.steps`). They are small, so a step is the whole of one.
+//
 
 import Foundation
 import ShellUndo
@@ -91,6 +94,27 @@ package nonisolated extension UndoName {
     static let turnCrystal = UndoName("Turn Crystal")
     static let changeDoubleDiffraction = UndoName("Change Double Diffraction")
     static let changeExcitationError = UndoName("Change Excitation Error")
+    /// The agent door's `set_simulation`: phase, zone axis, voltage and camera length in one call.
+    static let changeSimulation = UndoName("Change Simulation")
+
+    static let changeStageTilt = UndoName("Change Stage Tilt")
+    static let changeTiltLimit = UndoName("Change Tilt Limit")
+    static let changeTiltAxis = UndoName("Change Tilt Axis")
+    static let changeBetaSense = UndoName("Change β Sense")
+    static let calibrateTiltAxis = UndoName("Calibrate Tilt Axis")
+    static let clearTiltAxis = UndoName("Clear Tilt Axis")
+    /// The agent door's `plan_tilt`.
+    static let changeHolder = UndoName("Change Holder")
+
+    static let changePrecipitate = UndoName("Change Precipitate")
+    static let changeRelationship = UndoName("Change Relationship")
+    static let showVariant = UndoName("Show Variant")
+    static let hideVariant = UndoName("Hide Variant")
+    /// The agent door's `set_relationship`.
+    static let changeVariants = UndoName("Change Variants")
+
+    static let changePowderPattern = UndoName("Change Powder Pattern")
+    static let changeComparedPhase = UndoName("Change Compared Phase")
 }
 
 package extension DiffractionAnalysis {

@@ -17,6 +17,7 @@ import DiffractoScattering
 import Foundation
 import ShellAgentDoor
 import ShellPhaseLibrary
+import ShellUndo
 import TEMCore
 import TEMSession
 
@@ -38,7 +39,8 @@ extension MacTEMAgentDoor {
                            AgentParameter("double_diffraction", .boolean, summary: "Also the spots double diffraction adds between the crystals."),
                        ], acts: true) { call in
             withDiffraction(call) { item, image in
-                if let refusal = applyRelationship(call.arguments, to: item, image: image, others: openCrystals(call, besides: item)) {
+                if let refusal = applyRelationship(call.arguments, to: item, image: image, others: openCrystals(call, besides: item),
+                                                    undoManager: undoManager(call)) {
                     return refusal
                 }
                 return .json(relationship(item, image: image))
@@ -65,7 +67,7 @@ extension MacTEMAgentDoor {
             withDiffraction(call) { item, image in
                 if SimulationEmptyState.isShown(for: item) { return .refusal(status: 409, message: SimulationEmptyState.paneSentence) }
                 let others = openCrystals(call, besides: item)
-                if let refusal = applyPowder(call.arguments, to: item, others: others) { return refusal }
+                if let refusal = applyPowder(call.arguments, to: item, others: others, undoManager: undoManager(call)) { return refusal }
                 let table = powderTable(item, image: image, others: others)
                 var out = powder(table)
                 if let kind = call.arguments["write"] {
@@ -157,7 +159,7 @@ extension MacTEMAgentDoor {
                        ], acts: true) { call in
             withDiffraction(call) { item, image in
                 guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
-                if let refusal = applyHolder(call.arguments, to: item, image: image, openItems: appState.openItems) { return refusal }
+                if let refusal = applyHolder(call.arguments, to: item, image: image, openItems: appState.openItems, undoManager: appState.undoManager) { return refusal }
                 var out = holder(item, image: image)
                 if call.arguments["write"] == "true" {
                     guard let plan = item.diffractionHolder.plan(analysis: item.diffraction, image: image) else {
@@ -261,8 +263,11 @@ extension MacTEMAgentDoor {
         return (p, m)
     }
 
-    static func applyRelationship(_ a: [String: String], to item: OpenItem, image: CalibratedImage, others: [PowderPhase])
-        -> AgentToolOutput? {
+    /// The window's Edit > Undo, for the changes of `call`.
+    private static func undoManager(_ call: AgentToolCall) -> UndoManager? { (call.window?.state as? AppState)?.undoManager }
+
+    static func applyRelationship(_ a: [String: String], to item: OpenItem, image: CalibratedImage, others: [PowderPhase],
+                                  undoManager: UndoManager? = nil) -> AgentToolOutput? {
         // No built-in precipitate (#1152): an `example` from an older guide is refused, not silently ignored.
         if a["example"] != nil {
             return .refusal(status: 400, message: "set_relationship takes no example: give precipitate, then first and second as a paper states them.")
@@ -329,12 +334,15 @@ extension MacTEMAgentDoor {
                 unhide = n
             }
         }
-        if let precipitate { variants.setPrecipitate(precipitate) }
-        variants.setRelationship(relationship)
-        for v in hide { variants.setHidden(v, true) }
-        for v in unhide { variants.setHidden(v, false) }
+        // One call is one undo.
+        variants.steps.perform(.changeVariants, in: undoManager) { variants in
+            if let precipitate { variants.setPrecipitate(precipitate) }
+            variants.setRelationship(relationship)
+            for v in hide { variants.setHidden(v, true) }
+            for v in unhide { variants.setHidden(v, false) }
+            if let dd = a["double_diffraction"] { variants.doubleDiffraction = dd == "true" }
+        }
         if let show = a["show"] { variants.isShown = show == "true" }
-        if let dd = a["double_diffraction"] { variants.doubleDiffraction = dd == "true" }
         return nil
     }
 
@@ -378,7 +386,7 @@ extension MacTEMAgentDoor {
 
     // MARK: powder_pattern
 
-    static func applyPowder(_ a: [String: String], to item: OpenItem, others: [PowderPhase]) -> AgentToolOutput? {
+    static func applyPowder(_ a: [String: String], to item: OpenItem, others: [PowderPhase], undoManager: UndoManager? = nil) -> AgentToolOutput? {
         let powder = item.diffractionPowder
         let from = a["two_theta_from"].flatMap(Double.init) ?? powder.settings.twoThetaFrom
         let to = a["two_theta_to"].flatMap(Double.init) ?? powder.settings.twoThetaTo
@@ -397,12 +405,15 @@ extension MacTEMAgentDoor {
                 compare = .some(name)
             }
         }
-        if let kind = a["kind"].flatMap(PowderKind.init(rawValue:)) { powder.setKind(kind) }
-        if let line = a["radiation"].flatMap(XRayRadiation.named) { powder.setRadiation(line) }
-        if a["two_theta_from"] != nil || a["two_theta_to"] != nil { powder.setTwoTheta(from: from, to: to) }
-        if let reach = a["reach"].flatMap(Double.init) { powder.setReach(reach) }
-        if let compare { powder.setCompareWith(compare) }
-        if let marks = a["mark_overlaps"] { powder.setMarkOverlaps(marks == "true") }
+        // One call is one undo.
+        powder.steps.perform(.changePowderPattern, in: undoManager) { powder in
+            if let kind = a["kind"].flatMap(PowderKind.init(rawValue:)) { powder.setKind(kind) }
+            if let line = a["radiation"].flatMap(XRayRadiation.named) { powder.setRadiation(line) }
+            if a["two_theta_from"] != nil || a["two_theta_to"] != nil { powder.setTwoTheta(from: from, to: to) }
+            if let reach = a["reach"].flatMap(Double.init) { powder.setReach(reach) }
+            if let compare { powder.setCompareWith(compare) }
+            if let marks = a["mark_overlaps"] { powder.setMarkOverlaps(marks == "true") }
+        }
         return nil
     }
 
@@ -538,7 +549,8 @@ extension MacTEMAgentDoor {
 
     // MARK: plan_tilt
 
-    static func applyHolder(_ a: [String: String], to item: OpenItem, image: CalibratedImage, openItems: OpenItems) -> AgentToolOutput? {
+    static func applyHolder(_ a: [String: String], to item: OpenItem, image: CalibratedImage, openItems: OpenItems,
+                            undoManager: UndoManager? = nil) -> AgentToolOutput? {
         let holder = item.diffractionHolder, analysis = item.diffraction
         var partner: OpenItem?
         if let name = a["calibrate_from"] {
@@ -573,19 +585,22 @@ extension MacTEMAgentDoor {
             pick = uvw
         }
         let s = holder.settings
-        if a["alpha"] != nil || a["beta"] != nil {
-            holder.setTilts(alphaDeg: a["alpha"].flatMap(Double.init) ?? s.alphaDeg, betaDeg: a["beta"].flatMap(Double.init) ?? s.betaDeg)
-        }
-        if a["alpha_limit"] != nil || a["beta_limit"] != nil {
-            holder.setLimits(alphaDeg: a["alpha_limit"].flatMap(Double.init) ?? s.alphaLimitDeg,
-                             betaDeg: a["beta_limit"].flatMap(Double.init) ?? s.betaLimitDeg)
-        }
-        if let sense { holder.setBetaSense(sense) }
-        if a["clear"] == "true" { holder.forgetAxis() }
-        if let axis = a["axis"].flatMap(Double.init) { holder.setAxis(degrees: axis) }
-        if let partner {
-            holder.calibrate(analysis: analysis, other: partner.diffraction, otherHolder: partner.diffractionHolder,
-                             otherName: partner.session.image?.fileName ?? "")
+        // One call is one undo.
+        holder.steps.perform(.changeHolder, in: undoManager) { holder in
+            if a["alpha"] != nil || a["beta"] != nil {
+                holder.setTilts(alphaDeg: a["alpha"].flatMap(Double.init) ?? s.alphaDeg, betaDeg: a["beta"].flatMap(Double.init) ?? s.betaDeg)
+            }
+            if a["alpha_limit"] != nil || a["beta_limit"] != nil {
+                holder.setLimits(alphaDeg: a["alpha_limit"].flatMap(Double.init) ?? s.alphaLimitDeg,
+                                 betaDeg: a["beta_limit"].flatMap(Double.init) ?? s.betaLimitDeg)
+            }
+            if let sense { holder.setBetaSense(sense) }
+            if a["clear"] == "true" { holder.forgetAxis() }
+            if let axis = a["axis"].flatMap(Double.init) { holder.setAxis(degrees: axis) }
+            if let partner {
+                holder.calibrate(analysis: analysis, other: partner.diffraction, otherHolder: partner.diffractionHolder,
+                                 otherName: partner.session.image?.fileName ?? "")
+            }
         }
         if let pick { holder.selected = pick }
         return nil
