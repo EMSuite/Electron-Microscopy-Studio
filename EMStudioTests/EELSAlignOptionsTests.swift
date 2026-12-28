@@ -180,12 +180,15 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
                 XCTAssertEqual(try XCTUnwrap(map.pixels[k].tOverLambda), EELSRoomTests.planted(k), accuracy: 1e-9, "pixel \(k), empty \(empty)")
             }
             XCTAssertNil(map.pixels[empty].tOverLambda)
-            XCTAssertEqual(session.alignmentNotes, EELSAlignNotes(emptyPixels: 1, subpixel: empty != 0))
-            XCTAssertTrue(session.alignmentReadout?.hasSuffix(" · 1 px without counts in the Signal range not aligned") ?? false,
+            XCTAssertEqual(session.alignmentNotes, EELSAlignNotes(emptyPixels: 1, subpixelLeftOut: empty == 0))
+            let words = " · 1 px without counts in the Signal range not aligned"
+                + (empty == 0 ? " · to a channel only, the first pixel has no clear peak" : "")
+            XCTAssertTrue(session.alignmentReadout?.hasSuffix(words) ?? false,
                           session.alignmentReadout ?? "no readout")
             XCTAssertNil(session.alignmentWarning)
             let record = try XCTUnwrap(session.methodJSON)
             XCTAssertTrue(record.contains("\"masked_pixels_without_counts\" : 1"), record)
+            XCTAssertTrue(record.contains("\"subpixel\" : \(empty != 0)"), record)
         }
     }
 
@@ -209,10 +212,10 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
             await session.settled()
             await session.run().value
             await session.settled()
-            let warning = "Crop cut into the zero-loss peak, so t/λ comes out too high: turn Crop off and run again."
+            let warning = "Crop cut into the zero-loss peak, so t/λ can come out too high: turn Crop off and run again."
             XCTAssertEqual(session.alignmentWarning, warning, "stray counts in pixel \(stray)")
             XCTAssertEqual(session.settledThickness?.warnings.first, warning)
-            XCTAssertTrue(session.diagnosticsCSV?.contains("\n# \(warning)\nx,y,") ?? false)
+            XCTAssertTrue(session.diagnosticsCSV?.contains("; \(warning)\nx,y,") ?? false)
             let results = try XCTUnwrap(ResultsLedger.EELSResults.settled(session), session.failure ?? "no results")
             XCTAssertEqual(results.thicknessCaveat, warning)
             let row = ResultRow.eelsWholeMapThickness(id: "t", map: try XCTUnwrap(results.map), lambdaSource: nil, caveat: results.thicknessCaveat)
@@ -225,12 +228,38 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
             await session.settled()
             XCTAssertNil(session.alignmentWarning)
             XCTAssertNil(session.settledThickness?.warnings.first { $0.contains("Crop") })
-            XCTAssertEqual(session.alignmentNotes.subpixel, stray != 0)
+            XCTAssertEqual(session.alignmentNotes.subpixelLeftOut, stray == 0)
             let map = try XCTUnwrap(session.map)
             for k in 0..<map.pixels.count where k != stray {
                 XCTAssertEqual(try XCTUnwrap(map.pixels[k].tOverLambda), EELSRoomTests.planted(k), accuracy: 0.02, "pixel \(k), stray counts in \(stray)")
             }
         }
+    }
+
+    /// One dark pixel whose noise lies at the start of the axis takes the crop up to the others' peak, two channels before it: said. With its noise
+    /// a little further on the crop ends clear of the peak: not said, nor with a detector's dark level under every channel.
+    func testACropUpToThePeakIsSaidAndOneClearOfItIsNot() throws {
+        func cut(noise at: [Int: Double], darkLevel: Double = 0) throws -> (first: Int, said: Bool) {
+            let nx = 4, ny = 2, n = 200
+            var counts = [Double](repeating: darkLevel, count: nx * ny * n)
+            for p in 0..<(nx * ny - 1) {
+                for (k, v) in [(19, 300.0), (20, 1400), (21, 300)] { counts[p * n + k] += v }
+                for k in 80..<120 { counts[p * n + k] += 200 }
+            }
+            for (k, v) in at { counts[(nx * ny - 1) * n + k] += v }
+            let image = try LowLossSpectrumImage(nx: nx, ny: ny, channels: n, counts: counts, energyOffsetEV: -5, energyScaleEV: 0.25)
+            let options = EELSAlignChoice().kitOptions(for: image)
+            let result = try EELSAlignment.alignZeroLossPeak(image, options: options)
+            let peaks = EELSAlignNotes.peaks(image, signalRangeEV: options.signalRangeEV)
+            return (result.keptChannels.lowerBound, EELSAlignNotes.cropCutsThePeak(result, options: options, peaks: peaks, offsetEV: -5))
+        }
+        let near = try cut(noise: [0: 2.9, 1: 2.9, 2: 2.9, 3: 3])
+        XCTAssertEqual(near.first, 17)
+        XCTAssertTrue(near.said)
+        let clear = try cut(noise: [4: 3, 5: 2.9, 6: 2.9, 7: 2.9])
+        XCTAssertEqual(clear.first, 14)
+        XCTAssertFalse(clear.said)
+        XCTAssertFalse(try cut(noise: [4: 3, 5: 2.9, 6: 2.9, 7: 2.9], darkLevel: 90).said)
     }
 
     /// The Signal range is typed for the file's axis: with the peak at -6 eV and a range around it, a good alignment has no warning. Red under: the
@@ -246,7 +275,8 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
         let options = EELSAlignChoice(signalRangeEV: -10 ... -2).kitOptions(for: image)
         let result = try EELSAlignment.alignZeroLossPeak(image, options: options)
         XCTAssertGreaterThan(result.keptChannels.lowerBound, 0, "Crop cut channels")
-        XCTAssertFalse(EELSAlignNotes.cropCutsThePeak(result, options: options))
+        let peaks = EELSAlignNotes.peaks(image, signalRangeEV: options.signalRangeEV)
+        XCTAssertFalse(EELSAlignNotes.cropCutsThePeak(result, options: options, peaks: peaks, offsetEV: -11))
     }
 
     /// A map with counts in every pixel has no mask, so the kit's call is the one before; the window is the Signal range's, not the whole axis.
@@ -265,5 +295,8 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
         XCTAssertFalse(EELSAlignNotes.firstPixelHasAPeak([Double](repeating: 0, count: 4)))
         XCTAssertFalse(EELSAlignNotes.firstPixelHasAPeak([2, 1400, 1400, 0]))
         XCTAssertTrue(EELSAlignNotes.firstPixelHasAPeak([900, 1400, 1400, 0]))
+        // A dark corner's noise is no peak: a hundredth of the others', and also when most of the map is dark.
+        XCTAssertFalse(EELSAlignNotes.firstPixelHasAPeak([20, 1400, 1400, 1400]))
+        XCTAssertFalse(EELSAlignNotes.firstPixelHasAPeak([Double](repeating: 20, count: 6) + [1400, 1400, 1400, 1400]))
     }
 }

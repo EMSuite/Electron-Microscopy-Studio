@@ -481,7 +481,7 @@ package final class EELSSession {
         return EELSRoomFormat.alignmentReadout(offsetBefore: before.offsetEV, offsetAfter: alignment.aligned.energyOffsetEV,
                                                kept: alignment.aligned.channels, of: before.channels)
             + " · " + EELSRoomFormat.shiftSummary(alignment.shiftEV, channelEV: before.scaleEV)
-            + (alignmentNotes.emptyWords.map { " · " + $0 } ?? "")
+            + alignmentNotes.words.map { " · " + $0 }.joined()
     }
 
     /// Why the thickness made on the aligned low loss is not to be trusted; nil when nothing speaks against it.
@@ -1136,7 +1136,8 @@ package final class EELSSession {
                 let peaks = EELSAlignNotes.peaks(input, signalRangeEV: options.signalRangeEV), mask = EELSAlignNotes.mask(peaks)
                 // delete at SpectroKit 0.19.0: its subpixel pass correlates every pixel with the first one. Where that has no peak, the coarse
                 // pass alone aligns the map, to a channel.
-                if !EELSAlignNotes.firstPixelHasAPeak(peaks) { options.subpixel = false }
+                if peaks.count > 1, !EELSAlignNotes.firstPixelHasAPeak(peaks) { options.subpixel = false }
+                let offset = input.energyOffsetEV
                 // Handed over (`consume`): the kit shifts the cube in place. The room still holds its own copy until the result lands, so the pass
                 // holds two cubes at its peak, and one after (`landAlignment`).
                 let result = try EELSAlignment.alignZeroLossPeak(consume input, alsoAlign: consume alsoInput, mask: mask, options: options, progress: { f in
@@ -1144,7 +1145,8 @@ package final class EELSSession {
                     Task { @MainActor in self?.landProgress(f, generation: gen) }
                 })
                 let notes = EELSAlignNotes(emptyPixels: mask?.count(where: \.self) ?? 0,
-                                           cropCutsThePeak: EELSAlignNotes.cropCutsThePeak(result, options: options), subpixel: options.subpixel)
+                                           cropCutsThePeak: EELSAlignNotes.cropCutsThePeak(result, options: options, peaks: peaks, offsetEV: offset),
+                                           subpixelLeftOut: !options.subpixel)
                 if Task.isCancelled { return }
                 await self?.landAlignment(result, notes: notes, choice: choice, generation: gen)
             } catch is SpectroCancelled {

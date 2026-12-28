@@ -36,18 +36,23 @@ package nonisolated struct EELSAlignNotes: Equatable, Sendable {
     package var emptyPixels = 0
     /// Crop cut channels inside the zero-loss peak, which takes counts from I₀ at every pixel.
     package var cropCutsThePeak = false
-    /// The subpixel pass ran after the coarse one.
-    package var subpixel = true
+    /// The subpixel pass, which would follow the coarse one, was left out: the first pixel has no clear peak to compare the others with.
+    package var subpixelLeftOut = false
 
-    package init(emptyPixels: Int = 0, cropCutsThePeak: Bool = false, subpixel: Bool = true) {
-        self.emptyPixels = emptyPixels; self.cropCutsThePeak = cropCutsThePeak; self.subpixel = subpixel
+    package init(emptyPixels: Int = 0, cropCutsThePeak: Bool = false, subpixelLeftOut: Bool = false) {
+        self.emptyPixels = emptyPixels; self.cropCutsThePeak = cropCutsThePeak; self.subpixelLeftOut = subpixelLeftOut
     }
 
     /// "2 px without counts in the Signal range not aligned"; nil with none.
     package var emptyWords: String? { emptyPixels > 0 ? "\(emptyPixels) px without counts in the Signal range not aligned" : nil }
 
+    /// What the readout says after the shifts: the pixels left alone and the pass left out.
+    package var words: [String] {
+        (emptyWords.map { [$0] } ?? []) + (subpixelLeftOut ? ["to a channel only, the first pixel has no clear peak"] : [])
+    }
+
     package var warning: String? {
-        cropCutsThePeak ? "Crop cut into the zero-loss peak, so t/λ comes out too high: turn Crop off and run again." : nil
+        cropCutsThePeak ? "Crop cut into the zero-loss peak, so t/λ can come out too high: turn Crop off and run again." : nil
     }
 
     /// Each pixel's highest count in the window: what the kit takes for its zero-loss peak.
@@ -64,28 +69,42 @@ package nonisolated struct EELSAlignNotes: Equatable, Sendable {
         return empty.contains(true) ? empty : nil
     }
 
-    /// Whether the first pixel can be what the subpixel pass compares every other pixel with: one of noise, or of nothing, moves them all
-    /// by a chance amount. A peak of less than a hundredth of the median pixel's is noise beside it.
-    package static func firstPixelHasAPeak(_ peaks: [Double]) -> Bool {
+    /// The least count of a clear zero-loss peak: a tenth of the 90th percentile of the pixels with counts. Below it a peak may be the noise of
+    /// a dark pixel; the 90th percentile stays a real peak's when most of the map is dark. nil without a count.
+    private static func clearPeak(_ peaks: [Double]) -> Double? {
         let counted = peaks.filter { $0 > 0 }.sorted()
-        guard let first = peaks.first, !counted.isEmpty else { return false }
-        return first >= counted[counted.count / 2] / 100
+        return counted.isEmpty ? nil : counted[(counted.count - 1) * 9 / 10] / 10
     }
 
-    /// Whether the aligned axis starts inside the zero-loss peak because Crop cut the channels before: at or past the peak's place, 0 eV, or
-    /// where the map's summed counts are more than a twentieth of the highest up to 5 eV. The aligned axis has its zero at the peak, so the
-    /// Signal range, typed for the file's own axis, says nothing here.
-    package static func cropCutsThePeak(_ result: ZeroLossAlignment, options: ZeroLossAlignmentOptions) -> Bool {
-        guard options.crop, options.calibrate, result.keptChannels.lowerBound > 0 else { return false }
+    /// Whether the first pixel can be what the subpixel pass compares every other pixel with: one of noise, or of nothing, moves them all
+    /// by a chance amount.
+    package static func firstPixelHasAPeak(_ peaks: [Double]) -> Bool {
+        guard let first = peaks.first, let clear = clearPeak(peaks) else { return false }
+        return first >= clear
+    }
+
+    /// Whether Crop cut the channels up to or into the zero-loss peak: the aligned peak of the pixels that have a clear one lies before the first
+    /// channel kept, or the map's summed counts there are more than a twentieth of the highest's, both above the lowest up to 5 eV past the peak. The peak's place
+    /// is taken from those pixels, not from the aligned axis' zero, which is the mean over noise too. `offsetEV` is the unaligned axis'.
+    package static func cropCutsThePeak(_ result: ZeroLossAlignment, options: ZeroLossAlignmentOptions, peaks: [Double], offsetEV: Double) -> Bool {
+        guard options.crop, result.keptChannels.lowerBound > 0, let clear = clearPeak(peaks) else { return false }
+        let places = peaks.indices.compactMap { p -> Double? in
+            guard peaks[p] >= clear, let centre = result.initialCentreEV[p], let shift = result.shiftEV[p] else { return nil }
+            return centre + shift
+        }.sorted()
+        guard !places.isEmpty else { return false }
         let low = result.aligned, n = low.channels
-        if low.energyOffsetEV >= 0 { return true }
-        let end = channels(of: low, in: low.energyOffsetEV...5).upperBound
+        // From the first channel kept to the peak, in channels.
+        let peak = (places[places.count / 2] - offsetEV) / low.energyScaleEV - Double(result.keptChannels.lowerBound)
+        if peak < 0.5 { return true }
+        let end = min(n, Int((peak + 5 / low.energyScaleEV).rounded(.up)) + 1)
         var sums = [Double](repeating: 0, count: end)
         for p in 0..<low.pixelCount {
             low.storedCounts.withRow(start: p * n, count: end) { row in for k in 0..<end { sums[k] += row[k] } }
         }
-        guard let first = sums.first, let highest = sums.max(), highest > 0 else { return false }
-        return first > highest / 20
+        // Above the lowest there: a detector's dark level under the whole spectrum is no peak.
+        guard let first = sums.first, let highest = sums.max(), let lowest = sums.min(), highest > lowest else { return false }
+        return first - lowest > (highest - lowest) / 20
     }
 
     /// The channels of HyperSpy's `isig[a:b]` (each bound to its nearest channel, halfway to the lower one from 0 eV on and to the upper one

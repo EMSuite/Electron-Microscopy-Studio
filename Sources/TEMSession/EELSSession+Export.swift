@@ -41,7 +41,7 @@ extension EELSSession {
     /// The shown spectrum (the selected region's, else the whole map's), with the model where the fit holds one.
     package var spectrumCSV: String? { plot.map { EELSExports.spectrumCSV($0, fileName: fileName) } }
     /// The kept regions' rows; nil without a region.
-    package var regionsCSV: String? { pinRows.isEmpty ? nil : EELSExports.regionsCSV(pinRows, fileName: fileName) }
+    package var regionsCSV: String? { pinRows.isEmpty ? nil : EELSExports.regionsCSV(pinRows, fileName: fileName, caveat: alignmentWarning) }
     /// Whether there is a method to record: an alignment, a thickness map, an edge fit, or a file with only a core loss (whose record says it has
     /// no thickness).
     package var hasMethodRecord: Bool { hasImage && (onlyCoreLoss || alignment != nil || map != nil || model != nil) }
@@ -60,7 +60,7 @@ extension EELSSession {
         guard let alignment, let with = alignedWith else { return nil }
         return ["method": "zero-loss peak alignment (exSpy align_zero_loss_peak)",
                 "signal_range_low_eV": with.signalRangeEV.lowerBound, "signal_range_high_eV": with.signalRangeEV.upperBound,
-                "crop": with.crop, "subpixel": alignmentNotes.subpixel, "masked_pixels_without_counts": alignmentNotes.emptyPixels,
+                "crop": with.crop, "subpixel": alignment.shiftEV.count > 1 && !alignmentNotes.subpixelLeftOut, "masked_pixels_without_counts": alignmentNotes.emptyPixels,
                 "crop_cuts_the_zero_loss_peak": alignmentNotes.cropCutsThePeak, "channels_kept": alignment.aligned.channels,
                 "offset_after_eV": alignment.aligned.energyOffsetEV, "state": alignState.word]
     }
