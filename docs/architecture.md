@@ -40,7 +40,8 @@ MacEMUI                        the window shell, controls, the Metal image view 
                                the shared EDS room
 ```
 
-`Package.swift` takes each kit by version range (`from:`); `Package.resolved` holds the versions built.
+`Package.swift` takes each kit by version range (`from:`), and `Package.resolved` holds the versions built. On the branch `integration`
+it takes the kits' own `integration` branches, and `Package.resolved` holds the commits built.
 
 Each layer knows nothing above it, and that is a module boundary: `Package.swift` builds `Sources/TEMBase`, `Sources/TEMImages`,
 `Sources/TEMSEM`, `Sources/TEMCore` and `Sources/TEMSession` as SwiftPM targets, the app target links TEMCore and TEMSession as
@@ -123,7 +124,8 @@ two fixtures may not share a name.
 
 ## The kits, and what came from mac4DSTEM
 
-**The kits are imported by version range, never copied** (`Package.swift` states the ranges, `Package.resolved` the versions built):
+**The kits are imported as packages, never copied** (`Package.swift` states the version ranges, `Package.resolved` the versions built; on the
+branch `integration` they are the kits' `integration` branches and the commits built):
 
 | Kit | What the app takes |
 |---|---|
