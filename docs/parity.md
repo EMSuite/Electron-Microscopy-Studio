@@ -65,9 +65,9 @@ ImagoKit's `docs/parity.md` holds `PhaseCorrelation.register` to scikit-image's 
 
 | Function | Reference | Test | Tolerance | Notes |
 |---|---|---|---|---|
-| `DriftSum.measure` | planted drift; the method is HyperSpy 2.5.0's `estimate_shift2D` (cross-correlation of Hann-windowed frames; M. Guizar-Sicairos et al., Opt. Lett. 33, 156 (2008) for the part of a pixel) with outlier pixels replaced by their 3 × 3 median and a Gaussian of 2 px for its median and Sobel filters, a second registration of what is left where the two frames overlap, and a second pass against the mean of the other frames | `DriftSumTests` | 0.15 px at 200 counts a pixel, 0.5 px at 2, 0.6 px beside hot pixels, 2.2 px at 0.05 on 384² | the defaults differ from HyperSpy's on purpose: the table below. Known limits: on a lattice a shift can be off by a whole period, which the match does not show; against the first frame a drift of about half the image or more can be lost, without a doubt when most frames are; two hot lines side by side and blocks of 2 × 3 hot pixels or more still hold the drift; on frames under about 24² px, or with a smoothing wide for the frame, only a very close match is told from noise; at 0.2 counts a pixel an amorphous film cannot be followed, and its frames are then doubted |
+| `DriftSum.measure` | planted drift; the method is HyperSpy 2.5.0's `estimate_shift2D` (cross-correlation of Hann-windowed frames; M. Guizar-Sicairos et al., Opt. Lett. 33, 156 (2008) for the part of a pixel) with the camera's bad pixels and spikes replaced by their 3 × 3 median and a Gaussian of 2 px for its median and Sobel filters, a second registration of what is left where the two frames overlap, and a second pass against the mean of the other frames | `DriftSumTests` | 0.15 px at 200 counts a pixel, 0.5 px at 2, 0.6 px beside hot pixels, 2.2 px at 0.05 on 384² | the defaults differ from HyperSpy's on purpose: the table below. Known limits: on a lattice a shift can be off by a whole period, which the match does not show; against the first frame a drift of about half the image or more can be lost, without a doubt when most frames are; two hot lines side by side and blocks of 2 × 3 hot pixels or more still hold the drift; on frames under about 24² px, or with a smoothing wide for the frame, only a very close match is told from noise; at 0.2 counts a pixel an amorphous film cannot be followed, and its frames are then doubted |
 | `DriftSum.sum` | HyperSpy's `align2D(crop=True)` and a sum: whole pixels, or `scipy.ndimage.shift(order=1)` | `testWholePixelSumAddsCounts`, `testWholeAreaStaysFlat`, `testTheSumIsSharp` | exact for whole pixels | over the whole area a pixel some frames miss is their mean times the number of frames (HyperSpy fills it with a constant) |
-| `OutlierPixels.medians` | `scipy.ndimage.median_filter(size=3, mode="mirror")` | `testMediansAreThoseOfNinePixels`, against a sort of the nine | exact | only for measuring the drift; a pixel is replaced beyond 8 standard deviations of the frame's own pixel noise, taken from the median distance of the pixels that differ from their median; frames of 0.05 to 0.2 counts a pixel keep every count (`testSparseFramesKeepTheirElectrons`) |
+| `BadPixels`, `OutlierPixels.replaced` | planted hot, dead and spiked pixels; the medians are `scipy.ndimage.median_filter(size=3)` inside the frame, and on its edge the value of the neighbour inside | `testHotPixelsDoNotHoldTheDrift`, `testAHotEdgeDoesNotHoldTheDrift`, `testSparseFramesWithReadoutNoise`, `testAWeakHotColumnDoesNotHoldTheDrift`, `testTwoSparseFrames`, `testMediansAreThoseOfNinePixels` against a sort of the nine | medians exact | only for measuring the drift. A pixel is the camera's when it stands 8 standard deviations out of the smallest or the largest value over nine frames of the series; a spike is found in its own frame. Not found: a dead line that differs from the ground by less than an electron or two in a sparse frame |
 | `ImageEdit` crop, turns, flips | NumPy 2.5.4 slices, `rot90`, `fliplr`, `flipud`; HyperSpy's `isig` offset | `ImageEditTests` | exact | |
 | `ImageEdit.bin` | HyperSpy 2.5.0 `rebin(scale=)`, its data and offsets | `testBinIsHyperSpysRebin` | exact; offsets 1e-12 | rows and columns left over are cut; the mean is the sum over the block's area |
 | `ImageEdit.rotate`, `smooth` | SciPy 1.18.1 `ndimage.rotate(order=1)`, `gaussian_filter(mode="nearest")` | `testTurnByAnAngleIsSciPysRotate`, `testSmoothIsSciPysGaussian` | 1e-4 on values up to 100 | the cut corners: the largest upright rectangle of measured pixels |
@@ -80,16 +80,16 @@ error in px, then how many of the 15 moved frames are more than 2 px off. The pl
 | Series | HyperSpy's defaults, 1/10 px | First frame, one pass | First frame, two passes (default) | Frame before, two passes |
 |---|---|---|---|---|
 | particles, 20 | 0.14, 0 | 0.12, 0 | 0.12, 0 | 0.10, 0 |
-| particles, 1 | 12.56, 14 | 0.64, 0 | 0.52, 0 | 0.55, 0 |
+| particles, 1 | 12.56, 14 | 0.73, 0 | 0.63, 0 | 0.65, 0 |
 | particles, 0.2 | 2.61, 8 | 1.35, 3 | 1.08, 1 | 1.04, 0 |
 | lattice, 20 | 11.81, 13 | 0.05, 0 | 0.06, 0 | 0.06, 0 |
-| lattice, 1 | 17.33, 15 | 8.00, 10 | 0.15, 1 | 0.54, 7 |
-| lattice, 0.2 | 18.94, 15 | 25.30, 13 | 8.66, 13 | 59.00, 15 |
+| lattice, 1 | 17.33, 15 | 8.03, 9 | 0.23, 0 | 7.96, 14 |
+| lattice, 0.2 | 18.94, 15 | 25.30, 13 | 8.66, 13 | 74.50, 15 |
 | amorphous, 20 | 0.11, 0 | 0.04, 0 | 0.06, 0 | 0.07, 0 |
-| amorphous, 1 | 10.91, 15 | 0.54, 0 | 0.36, 0 | 0.41, 0 |
+| amorphous, 1 | 10.91, 15 | 0.45, 0 | 0.26, 0 | 0.37, 0 |
 | amorphous, 0.2 | 15.92, 14 | 20.39, 15 | 18.84, 15 | 59.86, 15 |
 
-Every misplaced frame of the amorphous film at 0.2 counts was doubted; at 1 count the lattice's one was too, at 0.2 counts none of its was.
+Every misplaced frame of the amorphous film at 0.2 counts was doubted; at 0.2 counts none of the lattice's was.
 
 ## Pattern processing
 

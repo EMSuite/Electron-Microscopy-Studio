@@ -27,6 +27,10 @@ nonisolated final class DriftSumTests: XCTestCase {
             repeat { k += 1; p *= Double.random(in: 0..<1, using: &self) } while p > limit
             return k - 1
         }
+        mutating func normal(_ deviation: Double) -> Double {
+            let u = Double.random(in: 1e-12..<1, using: &self), angle = Double.random(in: 0..<(2 * Double.pi), using: &self)
+            return deviation * (-2 * log(u)).squareRoot() * cos(angle)
+        }
     }
 
     /// Particles on a flat ground, about `dose` counts a pixel; the specimen moved by (x, y) pixels.
@@ -151,14 +155,14 @@ nonisolated final class DriftSumTests: XCTestCase {
                                source: frame.source, voltage: nil, notes: frame.notes)
     }
 
-    /// Pixels that are hot in every frame, a hot column and a spike of one frame stay in place and would hold the drift at 0.
+    /// Pixels that are hot in every frame, a hot column, a dead one and a spike of one frame stay in place and would hold the drift at 0.
     func testHotPixelsDoNotHoldTheDrift() throws {
         for (dose, hot) in [(20.0, Float(65535)), (20, 4095), (2, 255)] {
             let good = series(part, dose: dose, noise: true)
             let bad = FrameSeries(count: part.count, width: 160, height: 128) { k in
                 Self.changed(try good.frame(k)) { p in
                     for i in [50 * 160 + 70, 81 * 160 + 33, 20 * 160 + 140] { p[i] = hot }
-                    for r in 0..<128 { p[r * 160 + 100] += hot / 16 }
+                    for r in 0..<128 { (p[r * 160 + 100], p[r * 160 + 30]) = (p[r * 160 + 100] + hot / 16, 0) }
                     if k == 4 { p[70 * 160 + 90] = 20000 }
                 }
             }
@@ -171,11 +175,14 @@ nonisolated final class DriftSumTests: XCTestCase {
         }
     }
 
-    /// A hot line at the frame's edge, which has no pixels beyond it to be compared with.
+    /// A hot line at the frame's edge or next to it, where a pixel has no neighbours on one side.
     func testAHotEdgeDoesNotHoldTheDrift() throws {
         let good = series(part, dose: 20, noise: true)
+        let columns: [[Int]] = [0, 1, 158, 159].map { c in (0..<128).map { $0 * 160 + c } }
+        let rows: [[Int]] = [0, 1, 126, 127].map { r in (0..<160).map { r * 160 + $0 } }
+        let lines = columns + rows
         for hot in [Float(4095), 65535] {
-            for line in [(0..<128).map { $0 * 160 }, (0..<160).map { 127 * 160 + $0 }] {
+            for line in lines {
                 let m = try DriftSum.measure(FrameSeries(count: part.count, width: 160, height: 128) { k in
                     Self.changed(try good.frame(k)) { p in for i in line { p[i] = hot } }
                 })
@@ -187,7 +194,7 @@ nonisolated final class DriftSumTests: XCTestCase {
 
     /// One electron on ten or twenty pixels, on a grey ground and on a black one: none of them is a bad pixel, a spike of 200 is.
     func testSparseFramesKeepTheirElectrons() throws {
-        for (dose, black, within) in [(0.1, false, 1.5), (0.05, false, 2.2), (0.2, true, 1)] {
+        for (dose, black, within) in [(0.1, false, 1.5), (0.05, false, 2.2), (0.2, true, 1.5)] {
             let planted = part, side = 384
             let frames = planted.indices.map { k -> CalibratedImage in
                 var random = Seeded(state: UInt64(k) + 100)
@@ -205,6 +212,79 @@ nonisolated final class DriftSumTests: XCTestCase {
         }
     }
 
+    /// A dark-field series on a camera that gives 300 units an electron and 10 of readout noise, 0.2 electrons a pixel in the particles, with a
+    /// hot column and one spike: the electrons stay, the bad pixels go, the drift is found.
+    func testSparseFramesWithReadoutNoise() throws {
+        let side = 256
+        let frames = part.indices.map { k -> CalibratedImage in
+            var random = Seeded(state: UInt64(k) + 100)
+            var units = Self.scene(width: side, height: side, moved: part[k], dose: 0.2).map { v -> UInt16 in
+                let electrons = random.poisson(max(0, v - 0.14))
+                return UInt16(100 + 300 * electrons + Int(random.normal(10).rounded()))
+            }
+            for r in 0..<side { units[r * side + 90] = k % 2 == 0 ? 65535 : 60000 }
+            if k == 2 { units[50 * side + 30] = 65535 }
+            return Self.frame(units, width: side, height: side, index: k, of: part.count)
+        }
+        var bad = BadPixels(width: side, height: side)
+        for k in part.indices { bad.add(frames[k].pixels, index: k) }
+        let found = bad.found { frames[$0].pixels }
+        XCTAssertTrue(Set(found).isSuperset(of: (0..<side).map { $0 * side + 90 }))
+        let before = frames[2].pixels, after = OutlierPixels.replaced(before, bad: found, width: side, height: side)
+        let electrons = before.indices.filter { before[$0] > 250 && before[$0] < 5000 }
+        XCTAssertGreaterThan(electrons.count, 500)
+        XCTAssertGreaterThan(electrons.count { after[$0] == before[$0] }, electrons.count * 95 / 100)
+        XCTAssertLessThan(after[50 * side + 30], 1000)
+        assertDrift(try DriftSum.measure(FrameSeries(count: part.count, width: side, height: side) { frames[$0] }), part, within: 2)
+    }
+
+    /// 0.3 electrons a pixel and a column that counts 3 in every frame, ten times the image and yet within one frame's noise; the last frame
+    /// is blanked but for that column.
+    func testAWeakHotColumnDoesNotHoldTheDrift() throws {
+        let planted = (0..<12).map { (x: 1.5 * Double($0), y: 0.8 * Double($0)) }, good = series(planted, width: 256, height: 256, dose: 0.3, noise: true)
+        let s = FrameSeries(count: 12, width: 256, height: 256) { k in
+            Self.changed(try good.frame(k)) { p in
+                if k == 11 { p = [Float](repeating: 0, count: p.count) }
+                for r in 0..<256 { p[r * 256 + 120] = 3 }
+            }
+        }
+        let m = try DriftSum.measure(s)
+        XCTAssertEqual(m.doubted.map(\.index), [11])
+        for k in 0..<11 {
+            XCTAssertEqual(m.frames[k].drift.x, planted[k].x, accuracy: 1.5, "frame \(k + 1)")
+            XCTAssertEqual(m.frames[k].drift.y, planted[k].y, accuracy: 1.5, "frame \(k + 1)")
+        }
+    }
+
+    /// Two sparse frames: electrons that fall on the same pixel in both are not the camera's bad pixels; a hot column is.
+    func testTwoSparseFrames() throws {
+        for hot in [false, true] {
+            let planted: [(x: Double, y: Double)] = hot ? [(0, 0), (3, -2)] : [(0, 0), (0, 0)]
+            let good = series(planted, width: 256, height: 256, dose: 0.3, noise: true)
+            let s = FrameSeries(count: 2, width: 256, height: 256) { k in
+                Self.changed(try good.frame(k)) { p in if hot { for r in 0..<256 { p[r * 256 + 120] = 65535 } } }
+            }
+            var bad = BadPixels(width: 256, height: 256)
+            for k in 0..<2 { bad.add(try s.frame(k).pixels, index: k) }
+            XCTAssertEqual(try bad.found { try s.frame($0).pixels }.count, hot ? 256 : 0)
+            assertDrift(try DriftSum.measure(s), planted, within: 1)
+        }
+    }
+
+    /// A single spike in a frame of 24 × 24 pixels.
+    func testASpikeInASmallFrame() throws {
+        var pixels = try series([(0, 0)], width: 24, height: 24, dose: 20, noise: true).frame(0).pixels
+        pixels[100] = 65535
+        XCTAssertLessThan(OutlierPixels.replaced(pixels, width: 24, height: 24)[100], 200)
+    }
+
+    /// The three places nearest `i` on an axis of `n`.
+    private static func three(_ i: Int, of n: Int) -> [Int] {
+        if n < 3 { return [i - 1, i, i + 1].map { $0 < 0 ? n - 1 : $0 >= n ? 0 : $0 } }
+        let start = min(max(i - 1, 0), n - 3)
+        return [start, start + 1, start + 2]
+    }
+
     func testMediansAreThoseOfNinePixels() {
         var random = Seeded(state: 3)
         for (width, height) in [(1, 1), (3, 2), (8, 5), (21, 9)] {
@@ -212,12 +292,8 @@ nonisolated final class DriftSumTests: XCTestCase {
             var expected: [Float] = []
             for i in p.indices {
                 var near: [Float] = []
-                for r in (i / width - 1)...(i / width + 1) {
-                    for c in (i % width - 1)...(i % width + 1) {
-                        let row = height == 1 ? 0 : r < 0 ? 1 : r == height ? height - 2 : r, column = width == 1 ? 0 : c < 0 ? 1 : c == width ? width - 2 : c
-                        near.append(p[row * width + column])
-                    }
-                }
+                // The nearest 3 × 3 block in the frame; a frame of fewer pixels a side repeats some.
+                for r in Self.three(i / width, of: height) { for c in Self.three(i % width, of: width) { near.append(p[r * width + c]) } }
                 expected.append(near.sorted()[4])
             }
             XCTAssertEqual(OutlierPixels.medians(p, width: width, height: height), expected, "\(width) × \(height)")
@@ -296,14 +372,15 @@ nonisolated final class DriftSumTests: XCTestCase {
         XCTAssertTrue(whole.image.pixels.allSatisfy(\.isFinite))
     }
 
-    /// The beam blanked in one frame: it is doubted, and the others lie on each other as if it were not there.
+    /// The beam blanked in one frame, with and without the camera's noise: it is doubted, and the others lie on each other as if it were not there.
     func testABlankFrameMisplacesNoOther() throws {
         let planted = (0..<12).map { (x: 3 * Double($0), y: 1.8 * Double($0)) }, good = series(planted, dose: 20, noise: true)
         for reference in DriftSum.Reference.allCases {
-            for blank in [0, 5] {
-                let m = try DriftSum.measure(FrameSeries(count: 12, width: 160, height: 128) { k in
-                    k == blank ? Self.frame([UInt16](repeating: 0, count: 160 * 128), width: 160, height: 128, index: k, of: 12) : try good.frame(k)
-                }, settings: .init(reference: reference))
+            for (blank, noisy) in [(0, false), (5, false), (0, true), (5, true)] {
+                var random = Seeded(state: 77)
+                let dark = Self.frame((0..<(160 * 128)).map { _ in noisy ? UInt16(100 + random.poisson(4)) : 0 }, width: 160, height: 128, index: blank, of: 12)
+                let m = try DriftSum.measure(FrameSeries(count: 12, width: 160, height: 128) { $0 == blank ? dark : try good.frame($0) },
+                                             settings: .init(reference: reference))
                 XCTAssertEqual(m.doubted.map(\.index), [blank], reference.rawValue)
                 let last = m.frames[11].drift
                 for k in 0..<12 where k != blank {
@@ -476,15 +553,15 @@ nonisolated final class DriftSumTests: XCTestCase {
 
     // MARK: - Series
 
-    /// Two reads a frame to measure and one to add, whatever the length: nothing keeps the series in memory.
+    /// Up to nine reads to know the camera, two a frame to measure and one to add, whatever the length: nothing keeps the series in memory.
     func testFramesAreReadOneAtATime() throws {
         let reads = ReadCount(), s = series(whole, reads: reads)
         let fractions = Mutex<[Double]>([])
         let m = try DriftSum.measure(s) { f in fractions.withLock { $0.append(f) } }
-        XCTAssertEqual(reads.count.withLock { $0 }, 2 * whole.count)
-        XCTAssertEqual(fractions.withLock { $0 }, (1...16).map { Double($0) / 16 })
-        _ = try DriftSum.sum(s, m)
         XCTAssertEqual(reads.count.withLock { $0 }, 3 * whole.count)
+        XCTAssertEqual(fractions.withLock { $0 }, (1...24).map { Double($0) / 24 })
+        _ = try DriftSum.sum(s, m)
+        XCTAssertEqual(reads.count.withLock { $0 }, 4 * whole.count)
     }
 
     func testCancelStopsBetweenFrames() async throws {

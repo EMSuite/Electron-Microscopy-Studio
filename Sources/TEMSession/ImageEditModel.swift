@@ -117,7 +117,7 @@ package final class ImageEditModel {
             self.image = outcome.image
             self.shownEdits = wanted.prefix(first) + outcome.made.map { wanted[$0] }
             self.edits = self.shownEdits
-            if let new = self.firstNew, !outcome.made.contains(where: { $0 >= new }) { self.giveRedoBack() }
+            if outcome.error != nil, let new = self.firstNew, !outcome.made.contains(where: { $0 >= new }) { self.giveRedoBack() }
             (self.firstNew, self.heldRedo) = (nil, [])
             self.failure = outcome.error.map { ErrorDetail.text($0) }
             self.running = nil

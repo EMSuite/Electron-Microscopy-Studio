@@ -42,7 +42,7 @@ final class DriftSumModelTests: XCTestCase {
         XCTAssertNil(model.failure)
         XCTAssertTrue(model.isCurrent)
         XCTAssertFalse(model.isRunning)
-        XCTAssertEqual(reads.count.withLock { $0 }, 18, "two reads a frame to measure, one to add")
+        XCTAssertEqual(reads.count.withLock { $0 }, 24, "a read a frame to know the camera, two to measure, one to add")
         let last = try XCTUnwrap(model.measurement?.frames.last)
         XCTAssertEqual(last.drift.x, 10, accuracy: 0.2)
         XCTAssertEqual(last.drift.y, 5, accuracy: 0.2)
@@ -51,13 +51,13 @@ final class DriftSumModelTests: XCTestCase {
         XCTAssertFalse(model.isCurrent)
         XCTAssertNotNil(model.result, "the last sum stays on screen")
         await model.run()
-        XCTAssertEqual(reads.count.withLock { $0 }, 23, "only the five frames added are read")
+        XCTAssertEqual(reads.count.withLock { $0 }, 29, "only the five frames added are read")
         XCTAssertEqual(model.result?.framesAdded, [0, 1, 2, 4, 5])
 
         XCTAssertTrue(model.changeMeasure { $0.reference = .previous })
         XCTAssertFalse(model.isCurrent)
         await model.run()
-        XCTAssertEqual(reads.count.withLock { $0 }, 40)
+        XCTAssertEqual(reads.count.withLock { $0 }, 52)
         XCTAssertTrue(model.isCurrent)
     }
 
@@ -65,7 +65,7 @@ final class DriftSumModelTests: XCTestCase {
     func testAnOldSumIsNotCurrent() async throws {
         let reads = Reads(), base = series(reads), stopAt = Mutex<(@Sendable () -> Void)?>(nil)
         let model = DriftSumModel(series: FrameSeries(count: 6, width: 96, height: 80) { k in
-            if reads.count.withLock({ $0 }) == 32 { stopAt.withLock { $0?() } }   // in the second run's sum
+            if reads.count.withLock({ $0 }) == 44 { stopAt.withLock { $0?() } }   // in the second run's sum
             return try base.frame(k)
         })
         await model.run()

@@ -14,7 +14,7 @@ import TEMBase
 package nonisolated extension DriftSum {
     /// What the shifts are compared with, for the CSV's header.
     static let validation = "each registration as scikit-image 0.26.0 phase_cross_correlation(normalization=None) to a tenth of a pixel, on frames "
-        + "without outlier pixels, smoothed and Hann-windowed; the drift of planted series found again (docs/parity.md)"
+        + "without the camera's bad pixels and spikes, smoothed and Hann-windowed; the drift of planted series found again (docs/parity.md)"
 
     /// The drift of every frame: frame from 1, the way the specimen went since the first frame (right and down are positive) in pixels and in
     /// the file's unit, the match with the other frames, why the frame is doubted, and whether it is in the sum.
@@ -51,7 +51,7 @@ package nonisolated extension DriftSum {
         return [
             MethodsRecord.Step(
                 name: "Drift measurement",
-                method: "outlier pixels replaced by their 3 × 3 median, cross-correlation of the smoothed, Hann-windowed frames against \(settings.reference.words)"
+                method: "the camera's bad pixels and spikes replaced by their 3 × 3 median, cross-correlation of the smoothed, Hann-windowed frames against \(settings.reference.words)"
                     + (settings.refines ? ", then against the mean of the other aligned frames" : ""),
                 reference: MethodsRecord.Software(name: "scikit-image", version: "0.26.0"),
                 settings: [.init(name: "smoothing", value: .number(settings.smoothing), units: "px"),

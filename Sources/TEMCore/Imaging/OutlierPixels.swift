@@ -1,46 +1,71 @@
 //
 //  OutlierPixels.swift
-//  Role: a camera's hot and dead pixels and single spikes taken out of a frame before it is compared with another. They stay in place while the
-//        specimen moves, so a registration that sees them finds no drift. A pixel is one when it lies more than `sigmas` standard
-//        deviations of the frame's own pixel noise from the median of the 3 × 3 pixels around it, and it becomes that median; every other pixel stays.
-//        A single bad column or row goes too (3 of 9 pixels); two side by side, or a block of 2 × 3 bad pixels, do not.
+//  Role: a camera's bad pixels and single spikes taken out of a frame before it is compared with another. Bad pixels stay in place while the
+//        specimen moves, so a registration that sees them finds no drift. Each becomes the median of the 3 × 3 pixels around it; every other
+//        pixel stays.
 //
-//  THE NOISE comes from the median distance, so bad pixels do not raise it while they are the fewer. Pixels that equal their median do not
-//  count: in a frame of 0.05 electrons a pixel nearly all are 0 and equal theirs, and with them every electron would lie outside the noise. Without
-//  them the unit is one electron, and a pixel goes when it holds more than about 12 with nothing around it.
+//  BAD PIXELS come from the series (`BadPixels`): a hot one is hot in every frame, so it stands out in the smallest value each pixel has in a
+//  few frames, where an electron or a spike of one frame is gone; a dead one stands out in the largest. One frame cannot tell: in a sparse frame
+//  every electron looks like a hot pixel.
+//  SPIKES (cosmic rays, X-rays) come from the frame itself. A few pixels far outside its noise are spikes; many are the electrons of a sparse
+//  frame, and then only one far above the usual electron is a spike.
+//  WHAT STAYS: two bad lines side by side or a block of 2 × 3 bad pixels, which are their own median, and bad pixels beyond 2 % of the frame.
 //
 
 package nonisolated enum OutlierPixels {
-    package static let sigmas: Float = 8
+    /// How many standard deviations of the noise a pixel must lie outside it.
+    static let sigmas: Float = 8
 
-    /// `pixels` (all finite) with the outliers replaced.
-    package static func replaced(_ pixels: [Float], width: Int, height: Int) -> [Float] {
-        let medians = medians(pixels, width: width, height: height)
-        var distances: [Float] = []
-        for i in pixels.indices where pixels[i] != medians[i] { distances.append(abs(pixels[i] - medians[i])) }
-        guard !distances.isEmpty else { return pixels }
-        // 65,536 or more of them, evenly taken, give the median to about 1 %.
-        let every = max(1, distances.count >> 16)
-        let taken = stride(from: 0, to: distances.count, by: every).map { distances[$0] }.sorted()
-        // A normal distribution's median distance is 0.6745 standard deviations.
-        let limit = sigmas * taken[taken.count / 2] / 0.6745
-        var out = pixels
-        for i in pixels.indices where abs(pixels[i] - medians[i]) > limit { out[i] = medians[i] }
+    /// `pixels` (all finite) without the `bad` ones and without spikes.
+    package static func replaced(_ pixels: [Float], bad: [Int] = [], width: Int, height: Int) -> [Float] {
+        var out = pixels, around = medians(pixels, width: width, height: height)
+        if !bad.isEmpty {
+            for i in bad { out[i] = around[i] }
+            around = medians(out, width: width, height: height)
+        }
+        let limit = spikeLimit(out, around, width: width)
+        for i in out.indices where abs(out[i] - around[i]) > limit { out[i] = around[i] }
         return out
     }
 
-    /// `scipy.ndimage.median_filter(size=3, mode="mirror")`, eight pixels at a time. Mirrored about the edge pixel, a bad line at the edge is
-    /// 3 of the 9 there as anywhere; with the edge repeated it would be 6 of them and its own median.
+    /// The distance from its median beyond which a pixel of the frame is a spike.
+    static func spikeLimit(_ pixels: [Float], _ medians: [Float], width: Int) -> Float {
+        func middle(beyond limit: Float) -> (value: Float, count: Int) {
+            var distances: [Float] = []
+            for i in pixels.indices {
+                let d = abs(pixels[i] - medians[i])
+                if d > limit { distances.append(d) }
+            }
+            let taken = sample(distances, width: width)
+            return (taken.isEmpty ? 0 : taken[taken.count / 2], distances.count)
+        }
+        // Pixels that equal their median do not count: nearly all do in a counted frame of 0.05 electrons a pixel. A normal distribution's median
+        // distance is 0.6745 standard deviations.
+        let noise = sigmas * middle(beyond: 0).value / 0.6745, far = middle(beyond: noise)
+        return far.count <= max(8, pixels.count / 1000) ? noise : max(noise, sigmas * far.value)
+    }
+
+    /// `values` in order, or some 65,536 of them, evenly taken; never the same few columns of the frame.
+    static func sample(_ values: [Float], width: Int) -> [Float] {
+        var every = max(1, values.count >> 16)
+        while every > 1, gcd(every, width) != 1 { every += 1 }
+        return stride(from: 0, to: values.count, by: every).map { values[$0] }.sorted()
+    }
+
+    private static func gcd(_ a: Int, _ b: Int) -> Int { b == 0 ? a : gcd(b, a % b) }
+
+    /// `scipy.ndimage.median_filter(size=3)` inside the frame, eight pixels at a time. A pixel on the edge takes the median of the nearest 3 × 3
+    /// block in the frame, its neighbour's: whatever SciPy's edge modes repeat, a bad line on or next to the edge would be 6 of the 9.
     package static func medians(_ pixels: [Float], width: Int, height: Int) -> [Float] {
         typealias Eight = SIMD8<Float>
-        // Three rows, each with one mirrored pixel at either end, and room for a last read of eight.
+        // Three rows, each with one more pixel at either end, and room for a last read of eight.
         let stride = width + 2 + 8
         var rows = [[Float]](repeating: [Float](repeating: 0, count: stride), count: 3)
         func fill(_ row: inout [Float], from r: Int) {
-            let inside = height == 1 ? 0 : r < 0 ? 1 : r >= height ? height - 2 : r, start = inside * width
+            let inside = r < 0 ? min(2, height - 1) : r >= height ? max(height - 3, 0) : r, start = inside * width
             for c in 0..<width { row[c + 1] = pixels[start + c] }
-            row[0] = row[min(2, width)]
-            row[width + 1] = row[max(width - 1, 1)]
+            row[0] = row[min(3, width)]
+            row[width + 1] = row[max(width - 2, 1)]
         }
         fill(&rows[0], from: -1)
         fill(&rows[1], from: 0)
@@ -75,5 +100,71 @@ package nonisolated enum OutlierPixels {
         order(&p4, &p7); order(&p4, &p2); order(&p6, &p4)
         order(&p4, &p2)
         return p4
+    }
+}
+
+/// The bad pixels of a series, found in some of its frames given one at a time.
+package nonisolated struct BadPixels {
+    /// How many frames are looked at. Where a sparse frame has one electron a pixel, 1 pixel in 10 has one in each of five frames, and 1 in
+    /// 60 in each of nine.
+    package static let frames = 9
+    private let width: Int
+    private let height: Int
+    private var lowest: [Float] = []
+    private var highest: [Float] = []
+    private var brightest = 0.0
+    /// The frames the two maps hold. One with under half the counts of another (the beam was blanked) says nothing about dead pixels and hides
+    /// the ones that are hot in the beam, so it is not among them.
+    package private(set) var used: [Int] = []
+
+    package init(width: Int, height: Int) {
+        self.width = width
+        self.height = height
+    }
+
+    /// Takes in frame `index`, all of whose pixels are finite.
+    package mutating func add(_ pixels: [Float], index: Int) {
+        let counts = pixels.reduce(0.0) { $0 + Double($1) }
+        if used.isEmpty || (counts > 0 && counts > 2 * brightest) {
+            (lowest, highest, brightest, used) = (pixels, pixels, counts, [index])
+        } else if brightest <= 0 || counts >= brightest / 2 {
+            for i in pixels.indices {
+                lowest[i] = min(lowest[i], pixels[i])
+                highest[i] = max(highest[i], pixels[i])
+            }
+            brightest = max(brightest, counts)
+            used.append(index)
+        }
+    }
+
+    /// Their places in the frame. Of three frames or more, electrons fall on the same pixel in all too rarely to matter. Of fewer they do not, so a pixel
+    /// must also be a spike in the frames themselves, which `frame` reads again.
+    package func found(frame: (Int) throws -> [Float]) rethrows -> [Int] {
+        guard !used.isEmpty else { return [] }
+        let hot = OutlierPixels.medians(lowest, width: width, height: height), dead = OutlierPixels.medians(highest, width: width, height: height)
+        var out = [Float](repeating: 0, count: lowest.count)
+        for (sign, map, medians) in [(Float(1), lowest, hot), (-1, highest, dead)] {
+            let distances = map.indices.map { sign * (map[$0] - medians[$0]) }
+            let limit = limit(distances)
+            for i in distances.indices where distances[i] > limit { out[i] = max(out[i], distances[i]) }
+        }
+        let bad = out.indices.filter { out[$0] > 0 }
+        guard used.count < 3, !bad.isEmpty else { return bad }
+        var limits: [Float] = []
+        for index in used {
+            var pixels = try frame(index)
+            let around = OutlierPixels.medians(pixels, width: width, height: height)
+            for i in bad { pixels[i] = around[i] }
+            limits.append(OutlierPixels.spikeLimit(pixels, OutlierPixels.medians(pixels, width: width, height: height), width: width))
+        }
+        let limit = limits.reduce(0, +) / Float(limits.count)
+        return bad.filter { out[$0] > limit }
+    }
+
+    /// The noise from the distance that 2 % of the pixels exceed, 2.054 standard deviations, or a line and a half of them where that is more.
+    private func limit(_ distances: [Float]) -> Float {
+        let taken = OutlierPixels.sample(distances, width: width)
+        let beyond = Double(taken.count) * max(0.02, 1.5 / Double(min(width, height)))
+        return max(0, OutlierPixels.sigmas * taken[max(0, taken.count - 1 - Int(beyond))] / 2.054)
     }
 }

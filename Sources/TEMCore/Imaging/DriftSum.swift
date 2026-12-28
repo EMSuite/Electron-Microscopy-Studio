@@ -9,16 +9,16 @@
 //  In place of HyperSpy's 3 × 3 median and Sobel filters the frames lose their bad pixels, are smoothed with a Gaussian of 2 px and
 //  lose their mean.
 //  WHY: on planted series (256² frames of particles, a lattice and an amorphous film, 16 frames, known drift) at one count a pixel,
-//  HyperSpy's own filters misplace 14 or 15 of the 15 moved frames; this misplaces none of the particles' and the film's and 1 of the
+//  HyperSpy's own filters misplace 14 or 15 of the 15 moved frames; this misplaces none of the particles' and the film's and at most 1 of the
 //  lattice's. At 20 counts a pixel it misplaces none. `docs/parity.md` has the table.
 //
-//  BAD PIXELS stay where they are while the specimen moves, and one hot pixel can outweigh the image: a pixel far from the median of its 3 × 3
-//  neighbourhood (`OutlierPixels`) is compared as that median. The sum adds it as it is.
+//  BAD PIXELS stay where they are while the specimen moves, and one hot pixel can outweigh the image: the camera's, found in nine frames of the
+//  series, and single spikes are compared as the median around them (`OutlierPixels`). The sum adds them as they are.
 //
 //  TWO PASSES. The first registers each frame against the first frame, or against the one before it. The second (`refines`) registers
 //  each frame against the mean of all the OTHER frames as the first pass placed them: less noise than one frame has, and the
 //  frame's own noise is not in it, so it cannot hold the frame where it is. It corrects the first pass's shift by up to 2 px, and moves
-//  the frame elsewhere only where it matches clearly better.
+//  the frame elsewhere only where it matches clearly better. When a frame matches nothing (the beam was blanked), it runs again without it.
 //
 //  THE WINDOW PULLS: it stays while the specimen moves under it, so a long drift comes out too short, HyperSpy's too (3 % on small
 //  frames). Each registration is therefore done twice, the second time on the frame already moved (`Measured.follow`).
@@ -216,8 +216,8 @@ package nonisolated enum DriftSum {
 
     // MARK: - Measuring
 
-    /// Every frame's shift onto the first frame. `progress` is told the fraction done after each frame read; a cancelled task stops
-    /// between two frames.
+    /// Every frame's shift onto the first frame. `progress` is told the fraction done after each frame read, and goes back to about a half
+    /// once when a frame is lost and the second pass runs again; a cancelled task stops between two frames.
     package static func measure(_ series: FrameSeries, settings: MeasureSettings = MeasureSettings(),
                                 progress: @Sendable (Double) -> Void = { _ in }) throws -> Measurement {
         guard series.count >= 2 else { throw Refusal.tooFewFrames }
@@ -225,8 +225,17 @@ package nonisolated enum DriftSum {
         guard settings.smoothing.isFinite, (0...largestSmoothing).contains(settings.smoothing) else { throw Refusal.smoothing }
         var block = 1
         while max(series.width, series.height) / block > measuringSide, min(series.width, series.height) / (2 * block) >= smallestSide { block *= 2 }
+        // The camera's bad pixels, from the first frame and up to eight more over the length of the series.
+        let looked = min(series.count, BadPixels.frames), reads = Double(looked + 2 * series.count)
+        var badPixels = BadPixels(width: series.width, height: series.height)
+        for n in 0..<looked {
+            let k = n * (series.count - 1) / (looked - 1)
+            badPixels.add(Measured.finite(try series.read(k)), index: k)
+            progress(Double(n + 1) / reads)
+        }
+        let bad = try badPixels.found { Measured.finite(try series.read($0)) }
         let measured = Measured(width: series.width / block, height: series.height / block, block: block,
-                                sigma: settings.smoothing / Double(block))
+                                sigma: settings.smoothing / Double(block), bad: bad)
         let window = try measured.window()
 
         // First pass: each frame against the first or the one before, added up where it lands. A flat frame (the beam was blanked) has no place:
@@ -236,8 +245,7 @@ package nonisolated enum DriftSum {
         let first = try measured.filtered(series.read(0))
         var total = ShiftedTotal(width: measured.width, height: measured.height)
         total.add(first, by: .zero, sign: 1)
-        let reads = Double(2 * series.count)
-        progress(1 / reads)
+        progress(Double(looked + 1) / reads)
         var reference = Measured.isFlat(first) ? nil : first
         for k in 1..<series.count {
             let frame = try measured.filtered(series.read(k))
@@ -251,48 +259,68 @@ package nonisolated enum DriftSum {
             }
             shifts.append(shift)
             total.add(frame, by: shift, sign: 1)
-            progress(Double(k + 1) / reads)
+            progress(Double(looked + k + 1) / reads)
         }
 
         // Second pass: each frame against the mean of the others.
         var final = shifts
         var matches: [(shifted: Double, unmoved: Double, noise: Double)] = []
-        for k in 0..<series.count {
-            let frame = try measured.filtered(series.read(k))
-            total.add(frame, by: shifts[k], sign: -1)
-            let others = total.mean()
-            total.add(frame, by: shifts[k], sign: 1)
-            var match = measured.match(frame, by: shifts[k], with: others)
-            if settings.refines {
-                let near = try measured.remainder(others.image, frame, after: shifts[k], within: largestCorrection) ?? shifts[k]
-                (final[k], match) = (near, measured.match(frame, by: near, with: others))
-                // Another place only when the frame matches clearly better there: on a lattice every period matches alike.
-                let other = try measured.follow(others.image, frame, window), there = measured.match(frame, by: other, with: others)
-                if there.shifted > match.shifted + betterSigmas * match.noise || !match.shifted.isFinite && there.shifted.isFinite {
-                    (final[k], match) = (other, there)
+        func isLost(_ match: (shifted: Double, unmoved: Double, noise: Double)) -> Bool { !(match.shifted > tanh(noiseSigmas * match.noise)) }
+        // `within`: the frames whose sum `total` is.
+        func pass(within added: [Bool]) throws -> (next: ShiftedTotal, added: [Bool]) {
+            var next = ShiftedTotal(width: measured.width, height: measured.height)
+            matches = []
+            for k in 0..<series.count {
+                let frame = try measured.filtered(series.read(k))
+                if added[k] { total.add(frame, by: shifts[k], sign: -1) }
+                let others = total.mean()
+                if added[k] { total.add(frame, by: shifts[k], sign: 1) }
+                var match = measured.match(frame, by: shifts[k], with: others)
+                if settings.refines {
+                    let near = try measured.remainder(others.image, frame, after: shifts[k], within: largestCorrection) ?? shifts[k]
+                    (final[k], match) = (near, measured.match(frame, by: near, with: others))
+                    // Another place only when the frame matches clearly better there: on a lattice every period matches alike.
+                    let other = try measured.follow(others.image, frame, window), there = measured.match(frame, by: other, with: others)
+                    if there.shifted > match.shifted + betterSigmas * match.noise || !match.shifted.isFinite && there.shifted.isFinite {
+                        (final[k], match) = (other, there)
+                    }
                 }
+                matches.append(match)
+                if !isLost(match) { next.add(frame, by: final[k], sign: 1) }
+                progress(Double(looked + series.count + k + 1) / reads)
             }
-            matches.append(match)
-            progress(Double(series.count + k + 1) / reads)
+            return (next, matches.map { !isLost($0) })
         }
+        let second = try pass(within: [Bool](repeating: true, count: series.count))
+        // A lost frame (blanked, or nothing but noise) led the first pass astray and was in the mean. Once more without it.
+        let kept = second.added.count { $0 }
+        if settings.refines, kept >= 2, kept < series.count {
+            (total, shifts) = (second.next, final)
+            _ = try pass(within: second.added)
+        }
+        // A frame that stayed where the others were added cannot match better there.
+        let moved = final.map { max(abs($0.row), abs($0.column)) >= 1 }
         // The first frame is where the shifts count from.
         let origin = final[0]
         final = final.map { PixelShift(row: ($0.row - origin.row) * Double(block), column: ($0.column - origin.column) * Double(block)) }
         let found = matches.map(\.shifted).filter(\.isFinite).sorted(), usual = found.isEmpty ? 0 : found[found.count / 2]
+        let lost = matches.map(isLost)
         return Measurement(settings: settings, block: block, frames: final.indices.map { k in
             let match = matches[k]
-            let moved = max(abs(final[k].row), abs(final[k].column)) >= Double(block)
-            let doubt: Doubt? = !(match.shifted > tanh(noiseSigmas * match.noise)) ? .noMatch
-                : moved && match.shifted <= match.unmoved ? .betterUnmoved
+            let doubt: Doubt? = lost[k] ? .noMatch
+                : moved[k] && match.shifted <= match.unmoved ? .betterUnmoved
                 : match.shifted < usual / 2 ? .weakMatch
-                : jumpsOut(k, final) ? .jumpsOut : nil
+                : jumpsOut(k, final, lost: lost) ? .jumpsOut : nil
             return Frame(index: k, shift: final[k], match: match.shifted.isFinite ? match.shifted : nil, doubt: doubt)
         })
     }
 
     /// Frame `k` alone is away: the steps to it and from it are both long (3 px, and 4 times the median of the other steps) and undo each
-    /// other. A stage that jumps and stays is not doubted. Two such frames in a series of about five hide each other.
-    static func jumpsOut(_ k: Int, _ shifts: [PixelShift]) -> Bool {
+    /// other. A stage that jumps and stays is not doubted. Two such frames in a series of about five hide each other. `lost` frames have no
+    /// place and are passed over.
+    static func jumpsOut(_ k: Int, _ all: [PixelShift], lost: [Bool]) -> Bool {
+        guard !lost[k] else { return false }
+        let shifts = all.indices.filter { !lost[$0] }.map { all[$0] }, k = lost[..<k].count { !$0 }
         guard k > 0, k < shifts.count - 1 else { return false }
         func distance(_ a: Int, _ b: Int) -> Double {
             let r = shifts[a].row - shifts[b].row, c = shifts[a].column - shifts[b].column
@@ -417,6 +445,8 @@ private nonisolated struct Measured {
     let block: Int
     /// In these pixels.
     let sigma: Double
+    /// The camera's bad pixels, places in the frame.
+    let bad: [Int]
 
     func window() throws -> [Double] {
         let down = try WindowFunction.window1D(.hann, count: height), across = try WindowFunction.window1D(.hann, count: width)
@@ -428,26 +458,33 @@ private nonisolated struct Measured {
     /// A frame that `filtered` found the same everywhere.
     static func isFlat(_ filtered: [Float]) -> Bool { filtered.allSatisfy { $0 == 0 } }
 
-    /// The frame without its bad pixels, on block means, smoothed, its mean taken off; all 0 when nothing is in it. A pixel that is not a number counts as the frame's mean.
+    /// The frame without its bad pixels, on block means, smoothed, its mean taken off; all 0 when nothing is in it.
     func filtered(_ image: CalibratedImage) throws -> [Float] {
-        var pixels = image.pixels
-        func mean() -> Float {
-            var sum = 0.0, count = 0
-            for v in pixels where v.isFinite { sum += Double(v); count += 1 }
-            return Float(count > 0 ? sum / Double(count) : 0)
-        }
-        let whole = mean()
-        for i in pixels.indices where !pixels[i].isFinite { pixels[i] = whole }
-        pixels = OutlierPixels.replaced(pixels, width: image.width, height: image.height)
+        var pixels = OutlierPixels.replaced(Self.finite(image), bad: bad, width: image.width, height: image.height)
         if block > 1 {
             pixels = try ImageEdit.binned(image.edited(width: image.width, height: image.height, stored: .float32(pixels), x: nil, y: nil),
                                           factor: block, method: .mean).pixels
         }
         if pixels.allSatisfy({ $0 == pixels[0] }) { return [Float](repeating: 0, count: pixels.count) }
-        let level = mean()
+        let level = Self.mean(pixels)
         for i in pixels.indices { pixels[i] -= level }
         guard sigma > 0 else { return pixels }
         return try SeparableFilters.gaussianFilter(pixels, rows: height, columns: width, sigma: (row: sigma, column: sigma), mode: .nearest)
+    }
+
+    /// The frame's pixels, one that is not a number as the frame's mean.
+    static func finite(_ image: CalibratedImage) -> [Float] {
+        var pixels = image.pixels
+        guard !pixels.allSatisfy(\.isFinite) else { return pixels }
+        let mean = mean(pixels)
+        for i in pixels.indices where !pixels[i].isFinite { pixels[i] = mean }
+        return pixels
+    }
+
+    private static func mean(_ pixels: [Float]) -> Float {
+        var sum = 0.0, count = 0
+        for v in pixels where v.isFinite { sum += Double(v); count += 1 }
+        return Float(count > 0 ? sum / Double(count) : 0)
     }
 
     func windowed(_ pixels: [Float], _ window: [Double]) throws -> Micrograph {

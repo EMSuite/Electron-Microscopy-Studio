@@ -99,6 +99,16 @@ final class ImageEditModelTests: XCTestCase {
         await model.redo()
         XCTAssertEqual(model.edits, [.flipVertical], "the crop fails again and the flip is still there")
 
+        // A new edit that repeats the one just undone ends the list too, though the image is the one shown.
+        model = ImageEditModel(image)
+        await model.add(.turnLeft)
+        await model.add(.turnLeft)
+        await quickly(model, [{ [model] in await model.undo() }, { [model] in await model.add(.turnLeft) }])
+        XCTAssertEqual(model.edits, [.turnLeft, .turnLeft])
+        XCTAssertFalse(model.canRedo)
+
+        model = ImageEditModel(image)
+        await model.add(.flipVertical)
         // Two quick edits of which one can be made end it.
         await model.undo()
         await quickly(model, [{ [model] in await model.add(bad) }, { [model] in await model.add(.turnLeft) }])
