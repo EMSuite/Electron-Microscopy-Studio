@@ -249,10 +249,10 @@ nonisolated enum ResultsFormat {
     /// EELS rooms do, but never fewer for a small σ; an FFT spot's four, as in the FFT room (its d is good to some 0.3 %); else `fieldDigits`.
     static func digits(_ entry: ResultRow.Entry, in row: ResultRow?) -> Digits {
         let quantity = entry.name.hasSuffix("_sigma") ? String(entry.name.dropLast(6)) : entry.name
-        if let value = entry.value, value != 0, value.isFinite, let sigma = row?.entry(quantity + "_sigma")?.value, sigma.isFinite, sigma > 0 {
-            let last = Int(floor(log10(sigma))) - 1
-            guard case .scientific? = fieldDigits[quantity] else { return .places(max(0, min(-last, 9))) }
-            return .scientific(max(1, Int(floor(log10(abs(value)))) - last + 1))
+        if let value = entry.value, value.isFinite, let sigma = row?.entry(quantity + "_sigma")?.value, sigma.isFinite, sigma > 0 {
+            let places = EELSRoomFormat.sigmaPlaces(sigma)
+            guard value != 0, case .scientific? = fieldDigits[quantity] else { return .places(max(0, min(places, 9))) }
+            return .scientific(max(1, Int(floor(log10(abs(value)))) + places + 1))
         }
         if row?.product == .spot, ["d", "q", "qx", "qy"].contains(entry.name) { return .significant(4) }
         return fieldDigits[entry.name] ?? (entry.value.map { $0 == $0.rounded() } == true ? .places(0) : .significant(4))

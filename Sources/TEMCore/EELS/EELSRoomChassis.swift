@@ -574,12 +574,18 @@ extension EELSRoomFormat {
         return row.weightPercent.map { percent($0, row.weightSigma, locale: locale) } ?? UnitDisplay.noValue
     }
 
+    /// The decimal places that show a positive σ with two significant digits once it is rounded: 2 for 0.31 and for 0.0996 (0.10), -1 for 121.7.
+    package static func sigmaPlaces(_ sigma: Double) -> Int {
+        let first = Int(floor(log10(sigma)))
+        return 1 - ((sigma / pow(10, Double(first - 1))).rounded() >= 100 ? first + 1 : first)
+    }
+
     /// "44.4 ± 0.31": the σ to two significant digits and the value to the same decimal place (the EDS room's rule), one decimal when there is no σ,
     /// at most three; `UnitDisplay.noValue` for a value that is not finite.
     package static func percent(_ value: Double, _ sigma: Double?, locale: Locale = UnitDisplay.reader) -> String {
         guard value.isFinite else { return UnitDisplay.noValue }
         guard let sigma, sigma.isFinite, sigma > 0 else { return fixed(value, 1, locale: locale) }
-        let places = max(0, min(3, 1 - Int(floor(log10(sigma)))))
+        let places = max(0, min(3, sigmaPlaces(sigma)))
         return fixed(value, places, locale: locale) + " ± " + fixed(sigma, places, locale: locale)
     }
 

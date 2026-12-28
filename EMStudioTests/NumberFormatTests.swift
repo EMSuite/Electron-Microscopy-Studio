@@ -124,7 +124,8 @@ nonisolated final class NumberFormatTests: XCTestCase {
     }
 
     /// A text on screen takes `UnitDisplay.reader`, never the Mac's region itself, as the default of its `locale`: with the region an agent
-    /// would read a comma (#1432). The Image room's five files keep theirs until the iPad's Image room has landed.
+    /// would read a comma (#1432). The Image room's five files keep theirs until the iPad's Image room
+    /// has landed, which moves some of them to `MarkFormat.swift` and `SetScale.swift`.
     func testNoLocaleDefaultsToTheMacsRegionItself() throws {
         let later: Set = ["ImageRoomTools.swift", "ScaleUndo.swift", "ImageRoomInspector.swift", "ImageRoomMeasure.swift", "LengthReading.swift",
                           "MarkFormat.swift", "SetScale.swift"]

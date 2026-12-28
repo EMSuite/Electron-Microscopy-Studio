@@ -257,7 +257,8 @@ how a number and a time are written, and that depends on where they go (#302).
   A count in a sentence ("4,125 of 4,125 indexed") and a clock time are the reader's too.
 - **To an agent: a decimal point.** A tool of the agent door runs inside `MacTEMAgentDoor.answering`, which sets
   `UnitDisplay.asked` to `en_US_POSIX`, so `reader` is that for every text the tool calls, and the Mac's region again when it
-  has answered. A new `locale` parameter therefore defaults to `UnitDisplay.reader`, never to `.autoupdatingCurrent`.
+  has answered. A text the window stores and the door only hands on (Output, a notice, a run's refusal) keeps the mark it was
+  written with. A new `locale` parameter therefore defaults to `UnitDisplay.reader`, never to `.autoupdatingCurrent`.
 - **In every file the app writes: `en_US_POSIX`.** A decimal point, no grouping, and dates that do not depend on the
   Mac's region, so a figure, a table and a report made on a German Mac read as those made on an American one, and a
   script reads either. A writer never calls a display helper at its default. It passes `ExportSnapshot.labelLocale`
@@ -306,7 +307,7 @@ with `NumberFormatTests` for the spots CSV's note). `ProfileCSVTests` holds `Str
 new writer comes with its own.
 
 The session report quotes two things as the room wrote them at the time, in the reader's locale: the Output lines, and
-the settings a room recorded with an exported file.
+the settings a room recorded with an exported file. A line written while an agent's call ran has a point instead.
 
 ## Requirements, build, test
 
