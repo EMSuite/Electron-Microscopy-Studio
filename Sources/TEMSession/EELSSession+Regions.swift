@@ -170,7 +170,7 @@ extension EELSSession {
         let edges = fitState == .current ? fittableEdges : []
         let microscope = microscope, convolve = effectiveConvolve, edgeWindows = fitWindows
         let kind = fitModel, fitOnly = fitOnlyElements, answered = shownAnswered, fitTo = fitModel == .mlls ? fitToEV : nil, refs = fitReferences
-        let rawCounts = !deconvolutionChoice.feedsTheFit
+        let rawCounts = !deconvolutionChoice.feedsTheFit, hasLowLoss = !onlyCoreLoss
         let threshold = threshold, lambda = try? EELSCompute.source(meanFreePath, beamEnergyKeV: beamEnergyKeV)
         // What `EELSRegionCompute.row` needs to fit a region's edges, as this refresh takes them (the results say "Fitting" only then).
         isFittingRegions = !edges.isEmpty && microscope != nil && fitCore.map { $0.nx == low.nx && $0.ny == low.ny } == true
@@ -195,7 +195,8 @@ extension EELSSession {
                 if let row = EELSRegionCompute.row(pin: pin, low: low, core: fitCore, edges: edges, microscope: microscope, convolve: convolve,
                                                    threshold: threshold, meanFreePath: lambda ?? nil, edgeWindows: edgeWindows, model: kind, fitOnly: fitOnly,
                                                    answered: fitCore == nil ? nil : answered, fitToEV: fitTo, references: refs,
-                                                   rawCounts: rawCounts, lowSum: lowSum, coreSum: fitCore == nil ? nil : coreSum) { rows.append(row) }
+                                                   rawCounts: rawCounts, lowSum: lowSum, coreSum: fitCore == nil ? nil : coreSum,
+                                                   hasLowLoss: hasLowLoss) { rows.append(row) }
             }
             if Task.isCancelled { return }
             await self?.landPinData(spectra: spectra, coreSpectra: coreSpectra, rows: rows, run: run, thickness: thicknessMade, fit: fitMade)
@@ -215,7 +216,7 @@ extension EELSSession {
         guard let low = workingLowLoss else { plot = nil; wholeMapPlot = nil; isPreviewing = false; plottedRegion = nil; return }
         let run = plotRun, core = shownCoreLoss, map = map, threshold = threshold, deconvolvedLow = shownDeconvolvedLow, answered = shownAnswered
         let lambda = (try? EELSCompute.source(meanFreePath, beamEnergyKeV: beamEnergyKeV)) ?? nil
-        let pin = selectedPin
+        let pin = selectedPin, hasLowLoss = !onlyCoreLoss
         let region = pin?.region ?? .wholeMap, name = selectedRegionName
         // A drag's live spectrum is on screen until a plot of the selected shape lands (`isPreviewing` is cleared there, not here), so a second
         // request before that also starts its own quick spectrum.
@@ -231,7 +232,7 @@ extension EELSSession {
                 guard let given = quickCubes.take() else { return }
                 let low = given.low, core = given.core, deconvolvedLow = given.deconvolvedLow
                 let quick = EELSPlotCompute.make(name: name, region: region, low: low, core: core, map: map, threshold: threshold, meanFreePath: lambda, fit: nil,
-                                                 deconvolvedLow: deconvolvedLow, answered: answered)
+                                                 deconvolvedLow: deconvolvedLow, answered: answered, hasLowLoss: hasLowLoss)
                 if Task.isCancelled { return }
                 await self?.landInterimPlot(quick, region: region, run: run)
             }
@@ -243,13 +244,43 @@ extension EELSSession {
             guard let given = cubes.take() else { return }
             let low = given.low, core = given.core, deconvolvedLow = given.deconvolvedLow
             let data = EELSPlotCompute.make(name: name, region: region, low: low, core: core, map: map, threshold: threshold, meanFreePath: lambda, fit: fit,
-                                            deconvolvedLow: deconvolvedLow, answered: answered)
+                                            deconvolvedLow: deconvolvedLow, answered: answered, hasLowLoss: hasLowLoss)
             let whole = pin == nil ? data : EELSPlotCompute.make(name: "Whole map", region: .wholeMap, low: low, core: core, map: map, threshold: threshold,
-                                                                  meanFreePath: lambda, fit: nil, deconvolvedLow: deconvolvedLow, answered: answered)
+                                                                  meanFreePath: lambda, fit: nil, deconvolvedLow: deconvolvedLow, answered: answered, hasLowLoss: hasLowLoss)
             // The quick spectrum, when there is one, goes up first: it never covers the fitted plot.
             await interim?.value
             if Task.isCancelled { return }
             await self?.landPlot(data, whole: whole, region: region, run: run)
+        }
+    }
+
+    /// The thickness of the selected region (the whole map without one) once its spectrum has landed: the room's thickness line, and the pixels
+    /// without a t/λ. Nil while the plot is made again or is a drag's or another region's, and for a file without a low loss.
+    package var settledThickness: SettledThickness? {
+        guard hasLowLoss, !isPlotPending else { return nil }
+        let pin = selectedPin
+        guard let shown = pin == nil ? wholeMapPlot : (plot?.regionName == pin?.name && plottedRegion == pin?.region ? plot : nil) else { return nil }
+        let stats = shown.thickness
+        // The whole map's gaps with the kit's reasons; a region's counted alone.
+        let gaps: [String] = if pin == nil {
+            unavailableReasons.map { "\($0.count) of \(shown.pixels) px have no t/λ: \($0.reason)" }
+        } else if (stats?.pixels ?? 0) < shown.pixels {
+            ["\(shown.pixels - (stats?.pixels ?? 0)) of \(shown.pixels) px have no t/λ"]
+        } else {
+            []
+        }
+        return SettledThickness(stats: stats, meanFreePathNM: map?.meanFreePathNM, source: EELSRoomFormat.lambdaSource(meanFreePath), gaps: gaps)
+    }
+
+    /// A region's thickness, for the line above the picture.
+    package nonisolated struct SettledThickness: Equatable, Sendable {
+        package let stats: EELSThicknessStats?
+        package let meanFreePathNM: Double?
+        package let source: String?
+        /// The pixels without a t/λ, a sentence each.
+        package let gaps: [String]
+        package func line(locale: Locale = .autoupdatingCurrent) -> String {
+            EELSRoomFormat.thicknessLine(stats, lambdaNM: meanFreePathNM, lambdaSource: source, locale: locale)
         }
     }
 
@@ -298,7 +329,7 @@ extension EELSSession {
         }
         previewDone = false
         let name = editing.flatMap { id in pins.first { $0.id == id }?.name } ?? "Region \(regionsIssued + 1)"
-        let core = shownCoreLoss, map = map, threshold = threshold, answered = shownAnswered
+        let core = shownCoreLoss, map = map, threshold = threshold, answered = shownAnswered, hasLowLoss = !onlyCoreLoss
         let lambda = (try? EELSCompute.source(meanFreePath, beamEnergyKeV: beamEnergyKeV)) ?? nil
         let cubes = CubeHandoff((low: low, core: core))
         let task = Task.detached(priority: .userInitiated) { [weak self] in
@@ -307,7 +338,7 @@ extension EELSSession {
             var next: EDXRegion? = shape
             while let region = next {
                 let data = EELSPlotCompute.make(name: name, region: region, low: low, core: core, map: map, threshold: threshold, meanFreePath: lambda, fit: nil,
-                                                answered: answered)
+                                                answered: answered, hasLowLoss: hasLowLoss)
                 next = await self?.landPreview(data, run: committed)
             }
         }

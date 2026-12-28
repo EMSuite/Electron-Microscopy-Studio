@@ -59,6 +59,7 @@ nonisolated final class IndexingMapsHandOffTests: XCTestCase {
         await state.indexing.index().value
         let result = try XCTUnwrap(state.indexing.result)
         XCTAssertTrue(result.isComplete)
+        XCTAssertTrue(state.indexing.showsFinishedRun, "its count is the line above the map, not the map's header too (#1348)")
         XCTAssertNil(state.indexing.openInMapsRefusal)
         XCTAssertEqual(state.mapsIndexingOffer, "The Indexing room has indexed this scan; this map is the pattern file's own.",
                        "the file's map shown while a run waits: Maps says so (#1068)")
@@ -89,10 +90,17 @@ nonisolated final class IndexingMapsHandOffTests: XCTestCase {
         XCTAssertNil(state.mapsIndexingOffer, "the run shown: no offer")
         XCTAssertEqual(MapsRoomFormat.sourceWords(.indexing(run: run, method: .hough)), "The Indexing room's Hough run")
 
+        await state.maps.segment().value
+        XCTAssertEqual(state.nextStep?.kind, .done, state.nextStep?.text ?? "no line")
+        XCTAssertEqual(state.nextStep?.warnings, [])
+
         // A setting or the Patterns room's processing changed since the run stales it, each named; a later run too, and Open in Maps
         // is offered again only once that run has rows to hand over (this one is stopped at once).
         state.indexing.editSettings { $0.bands = 9 }
         XCTAssertEqual(state.mapsStaleness, "Stale: the Indexing room's phases or settings changed since this run.")
+        XCTAssertEqual(state.nextStep?.warnings, ["Stale: the Indexing room's phases or settings changed since this run."],
+                       "the grains' line says the map they are of is stale (#1348)")
+        XCTAssertFalse(state.indexing.showsFinishedRun)
         state.indexing.editSettings { $0.bands = 10 }
         XCTAssertNil(state.mapsStaleness)
         let truncate = ebsd.pipeline.dynamicStage.truncate
