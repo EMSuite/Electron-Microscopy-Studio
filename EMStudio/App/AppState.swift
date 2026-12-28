@@ -9,7 +9,8 @@
 //  - the window: `navigation` (rooms and panes, App/), `openItems` (the files open in the window, each with its own
 //    session, presentation, marks and viewport, TEMSession), `activityLog` (the Output pane, MacEMUI), `recents` (File >
 //    Open Recent's last eight files, TEMSession), `lastSession` (File > Reopen Last Session's record, TEMSession),
-//    `runActivity` (the activity held while a room works, App/), `launch` (the launch arguments, a value, App/).
+//    `runActivity` (the activity held while a room works, App/), `work` (the work kept for each open file, TEMSession),
+//    `launch` (the launch arguments, a value, App/).
 //  - Image and Results: `imageRoomTools` (the Image room's measuring tool and readout, App/), `resultsTray` (the Results
 //    tray's selection and shown groups, App/).
 //  - Diffraction: `diffractionRoom` (the readout over the pattern, App/); the pattern's analysis and view state are each
@@ -77,6 +78,9 @@ final class AppState {
     /// (`recordLastSession`), and the previous launch's, which the menu offers. The app passes the record kept in UserDefaults
     /// (`LastSession.stored()`); a bare `AppState()`, a test's, keeps one in memory and writes nothing.
     let lastSession: LastSession
+    /// Keeps the work done on each open file and gives it back when the file opens again (#1378; TEMSession, wired in AppState+Work). The app
+    /// passes its store in Application Support; a bare `AppState()`, a test's, keeps nothing.
+    let work: WorkKeeping
     /// The `ProcessInfo` activity held while any room works (`RunActivity`), so App Nap and idle sleep never slow a long run; a test
     /// passes one that counts.
     let runActivity: RunActivity
@@ -138,8 +142,10 @@ final class AppState {
     /// The question up before files with unsaved marks close (`requestClose`, CloseGuard.swift); nil when none is asked.
     var closeRequest: CloseRequest?
 
-    /// The question up before a scan with an indexing run closes (`requestCloseDocument`, CloseGuard.swift); nil when none is asked.
-    var scanCloseRequest: ScanCloseRequest?
+    /// The question up before a room's file closes (`requestCloseDocument`, CloseGuard.swift); nil when none is asked.
+    var roomCloseRequest: RoomCloseRequest?
+    /// The question up before Start Over clears the work on the file shown (AppState+Work.swift); nil when none is asked.
+    var startOverRequest: StartOverRequest?
 
     /// Bumped by every "Open…" gesture; `ContentView` presents the open panel when it changes.
     private(set) var openImageRequest = 0
@@ -165,6 +171,8 @@ final class AppState {
     /// The window was closed and its files let go (`AppWindows.windowWillClose`): an Open still on its way loads nothing more into
     /// this state and leaves the last-session record to the windows on screen (#925).
     @ObservationIgnored var windowClosed = false
+    /// The files opened as new, one list for every window (`AppWindows.enroll`); still this window's to clear after it closed.
+    @ObservationIgnored var freshOpens = FreshOpens()
     /// Brings this state's window forward (`WindowTabbing`, the one place the `NSWindow` is known); nil while no window shows it.
     @ObservationIgnored var showWindow: (() -> Void)?
     /// This state's own window (an `NSWindow`, from `WindowTabbing`; typed `AnyObject` so this file needs no AppKit): the window a
@@ -200,11 +208,12 @@ final class AppState {
     }
 
     init(launch: LaunchOptions = LaunchOptions(), recents: RecentFiles? = nil, lastSession: LastSession? = nil,
-         runActivity: RunActivity? = nil) {
+         runActivity: RunActivity? = nil, workStore: WorkStore? = nil) {
         self.launch = launch
         self.recents = recents ?? RecentFiles()
         self.lastSession = lastSession ?? LastSession()
         self.runActivity = runActivity ?? RunActivity()
+        work = WorkKeeping(store: workStore)
         let ebsd = EBSDSession()
         self.ebsd = ebsd
         indexing = IndexingSession(patterns: ebsd)
@@ -255,6 +264,7 @@ final class AppState {
         indexingRoom.onWritten = { [weak self] in self?.semRecord.wrote($0) }
         mapsRoom.onWritten = { [weak self] in self?.semRecord.wrote($0) }
         indexing.onFailure = { [weak self] in self?.present($0) }
+        keepWork()
         applyLaunchOptions(launch)
         holdActivityWhileRoomsWork()
     }

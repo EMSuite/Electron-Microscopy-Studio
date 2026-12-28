@@ -64,7 +64,8 @@ extension MacTEMAgentDoor {
             session table lists them; `get_methods_record` gives the room's methods record and paragraph as Export Methods Record… and \
             Copy Methods Paragraph give them; `get_log` gives the Output lines.
             2. Open. `list_agent_folder` lists the Agent folder the person chose in Settings > Agents; `open_file` opens one of its \
-            files as File > Open does, in the room that fits it. Files elsewhere stay the person's to open. `open_demo` opens one of \
+            files as File > Open does, in the room that fits it, with the work done on it earlier (wait while get_window says \
+            restoring_work; fresh opens it as new). Files elsewhere stay the person's to open. `open_demo` opens one of \
             the shipped demo documents in its room, as Help > Open Demo Data does, for trying a room.
             3. Move. `select_room` moves the window to a room, as the room bar does; a room the window's files do not fill is refused \
             with the reason the room bar gives. `set_imaging_step` and `set_diffraction_part` show a step of those two workspaces; \

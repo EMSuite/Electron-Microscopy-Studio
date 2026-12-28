@@ -8,7 +8,7 @@ import SpectroEELS
 import TEMBase
 
 /// The Processing section's Deconvolution choice.
-package enum EELSDeconvolutionChoice: Equatable, Hashable, Sendable {
+package nonisolated enum EELSDeconvolutionChoice: Codable, Equatable, Hashable, Sendable {
     case off
     case fourierLog
     case fourierRatio

@@ -24,6 +24,8 @@ package final class DiffractionHolder {
     package private(set) var calibrationRefusal: String?
 
     @ObservationIgnored private var stageRead = false
+    /// The settings as the file opened: the defaults with its stage tilts.
+    private var opening = HolderSettings()
     @ObservationIgnored private var planCache: (key: PlanKey, plan: TiltPlan)?
     private struct PlanKey: Equatable {
         var phase: String
@@ -47,6 +49,18 @@ package final class DiffractionHolder {
         guard !stageRead, let alpha = metadata.stageTiltAlphaDeg?.value, let beta = metadata.stageTiltBetaDeg?.value else { return }
         stageRead = true
         settings.readStage(alphaDeg: alpha, betaDeg: beta)
+        opening = HolderSettings()
+        opening.readStage(alphaDeg: alpha, betaDeg: beta)
+    }
+
+    /// The settings when the person changed them, nil otherwise: what is kept with the file (#1378).
+    package var work: HolderSettings? { settings == opening ? nil : settings }
+
+    /// Sets the settings kept with the file; nil goes back to them as it opened.
+    package func restore(_ work: HolderSettings?) {
+        settings = work ?? opening
+        if work != nil { stageRead = true }
+        calibrationRefusal = nil
     }
 
     package func setTilts(alphaDeg: Double, betaDeg: Double) {
