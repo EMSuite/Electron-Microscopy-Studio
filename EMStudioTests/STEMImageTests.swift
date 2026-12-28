@@ -137,7 +137,8 @@ nonisolated final class STEMImageTests: XCTestCase {
             }
         }
         XCTAssertEqual(scan.extentLine, "\(drawn) of \(count) positions")
-        XCTAssertTrue(image.notes.contains("Not finished: \(drawn) of \(count) positions. The others show the value of the nearest one."), "\(image.notes)")
+        XCTAssertTrue(image.notes.contains("Not finished: \(drawn) of \(count) positions. The others show the value of the nearest one, so "
+                + "equal atom columns can still differ in brightness."), "\(image.notes)")
         XCTAssertTrue(STEMImage.isUnfinished(image))
         XCTAssertFalse(STEMImage.isUnfinished(try whole.image(band: band, fieldOfViewNM: 2, name: "STEM of Simulation 1")))
     }

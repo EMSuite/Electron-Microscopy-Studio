@@ -972,3 +972,24 @@ asks before the app may write beside a file. The marks' session file stays what 
 
 **What would reverse it.** People who need the work to travel with the data to another Mac: the records can then be exported into the
 session file, whose format has room for them.
+
+## 2026-12-28 — A STEM image fills coarse first, and Stop keeps the potential (#1413)
+
+**What.** A STEM run computes every fourth position in both directions first, then every second, then the rest. A position not yet reached
+shows the value of the nearest one computed, as a block, never blended, and the image's notes say how far the run came and that equal
+columns can still differ; the smooth drawing starts with the last position. Stop ends the run after the round under way and keeps the
+potential, so Continue goes on at once; a round longer than a second is dropped. The potential is let go when another simulation starts, a
+setting changes or the document closes.
+
+**Why not row by row.** One unit of the crystal is computed and repeated over the image, so row by row leaves an empty stripe in every
+repeat until the end.
+
+**What would reverse it.** People who read numbers off an unfinished image in spite of its note.
+
+## 2026-12-28 — Outer Laue zone spots are always named, their circle is a setting (#1413)
+
+**What.** A dynamical spot takes the name of the reflection nearest the Ewald sphere, as abTEM names it, with no switch; the Spots table adds
+"first-order Laue zone". The circle where a zone starts is off at first and switched on in Settings > Images, since a switch for every
+document is not a room's (control-placement).
+
+**What would reverse it.** Patterns on which the outer names hide the zero-order ones people look for.

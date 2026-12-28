@@ -166,14 +166,16 @@ package nonisolated struct STEMScan: Sendable {
 
     /// The image of `band` tiled to `fieldOfViewNM`, as an image of the app: rows down lab x, calibrated in nm, the method line in
     /// its notes. A position not yet reached takes the value of the nearest one computed, never a blend, so the whole image is there in
-    /// blocks early in the run and sharpens; one with none near is NaN, which the canvas masks. The notes say so until the last lands.
+    /// blocks early in the run and sharpens; one with none near is NaN, which the canvas masks. The first passes are coarser than the
+    /// probe needs, so equal columns are sampled at different places and read differently; the notes say so until the last lands.
     package func image(band: STEMBand, fieldOfViewNM: Double, name: String) throws -> CalibratedImage {
         var unitField = try unitImage(band: band)
         var notes = ["simulated image, no measured data", methodLine(band: band)]
         if drawnPositions < positionCount {
             unitField = try RealField(nx: unitField.nx, ny: unitField.ny, values: scan.filled(unitField.values, drawn: drawnPositions),
                                       samplingX: step.x, samplingY: step.y)
-            notes.append("\(STEMImage.unfinished) \(extentLine). The others show the value of the nearest one.")
+            notes.append("\(STEMImage.unfinished) \(extentLine). The others show the value of the nearest one, so "
+                + "equal atom columns can still differ in brightness.")
         }
         let field = try unitField.tiled(repetitionsX: HRTEMImage.tiles(unit.x, fieldOfViewNM), repetitionsY: HRTEMImage.tiles(unit.y, fieldOfViewNM))
         let x = AxisCalibration(scale: field.samplingY / 10, unit: "nm")
