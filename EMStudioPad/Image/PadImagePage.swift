@@ -62,6 +62,8 @@ final class PadImagePage: Identifiable {
         for entry in widths where measurements.mark(entry.id)?.width != entry.width {
             MarkEdits.setWidth(entry.id, entry.width, on: image, in: measurements)
         }
+        // A width the record refused is not the one to go back to.
+        _ = widthsNow()
     }
 
     nonisolated var id: UUID { item.id }
@@ -90,7 +92,10 @@ final class PadImagePage: Identifiable {
     }
 
     func hold(_ tool: PadImageTool) {
-        if self.tool != tool { refusal = nil }
+        if self.tool != tool {
+            refusal = nil
+            measurements.noteNotBroughtBack(0)
+        }
         self.tool = tool
         canvas.tool = tool.shape
         if tool != .value, read != nil { read = nil; show(on: canvas) }

@@ -180,6 +180,9 @@ nonisolated final class ImageDatabarTests: XCTestCase {
         XCTAssertEqual(item.measurements.marks, [])
         XCTAssertEqual(item.measurements.notes, [.notBroughtBack(1)])
         XCTAssertFalse(undo.canRedo)
+        XCTAssertFalse(ExportSnapshot.sessionHeader(SessionTailInput(item: item)).contains("brought back"), "an export's header names where the marks are kept")
+        await item.setKeepsDatabar(true)?.value
+        XCTAssertEqual(item.measurements.notes, [], "the picture is another: the note is answered")
     }
 
     /// Red under: Remove All (what the app asks for before it leaves the databar out) with an undo that brings back all marks or none.

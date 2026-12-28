@@ -130,6 +130,7 @@ struct PadImageRoom: View {
             return PadSentence(.working(nil), item.openStage?.sentence ?? "Opening\u{2026}")
         }
         if let refusal = page.refusal { return Self.check(refusal) }
+        if let note = page.measurements.notes.first(where: \.isAboutAnUndo) { return Self.check(note.sentence) }
         if let entry = room.scaleEntry {
             let hasLine = SetScaleFormat.linePixels(page.measurements) != nil
             return PadSentence(.empty, "Set Scale", detail: SetScaleFormat.hint(hasLine: hasLine, hasLength: entry.length() != nil))

@@ -96,7 +96,8 @@ package enum MarkUndo {
     private static func restore(_ removed: [(index: Int, mark: ImageMark)], since rows: Int, in measurements: ImageMeasurements, on image: CalibratedImage) -> Bool {
         let placed = removed.compactMap { entry in measurements.placed(entry.mark, since: rows, on: image).map { (index: entry.index, mark: $0) } }
             .filter { entry in !measurements.marks.contains { $0.id == entry.mark.id } }
-        measurements.noteNotBroughtBack(removed.count { entry in measurements.placed(entry.mark, since: rows, on: image) == nil })
+        // Said last: a mark that comes back takes the note away.
+        defer { measurements.noteNotBroughtBack(removed.count { entry in measurements.placed(entry.mark, since: rows, on: image) == nil }) }
         guard !placed.isEmpty else { return false }
         for entry in placed.sorted(by: { $0.index < $1.index }) {
             guard measurements.restore(entry.mark, at: entry.index, on: image) == nil else { return false }

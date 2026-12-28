@@ -107,6 +107,8 @@ package final class ImageMeasurements {
         /// An undo left this many marks out: a part of each lies on rows that are not shown (the databar's).
         case notBroughtBack(Int)
 
+        package var isAboutAnUndo: Bool { if case .notBroughtBack = self { true } else { false } }
+
         package var sentence: String {
             switch self {
             case .pixelsDiffer: "The image differs from when the marks were drawn."
@@ -266,6 +268,7 @@ package final class ImageMeasurements {
         marks.append(mark)
         selection = mark.id
         if let profile { profiles[mark.id] = profile }
+        noteNotBroughtBack(0)
         return nil
     }
 
@@ -311,6 +314,7 @@ package final class ImageMeasurements {
         marks.removeAll { $0.id == id }
         profiles[id] = nil
         if selection == id { selection = nil }
+        noteNotBroughtBack(0)
     }
 
     /// Removes every mark and its node; nodes of other kinds stay (a cited mark node stays dated, as `remove` keeps it).
@@ -326,6 +330,7 @@ package final class ImageMeasurements {
         marks = []
         profiles = [:]
         selection = nil
+        noteNotBroughtBack(0)
     }
 
     // MARK: The scale set by hand
@@ -411,9 +416,9 @@ package final class ImageMeasurements {
         waiting = []
     }
 
-    /// Says how many marks an undo could not bring back; 0 takes an earlier such note away.
+    /// Says how many marks an undo could not bring back; 0 takes the note away, as the next change of a mark or of the picture does.
     package func noteNotBroughtBack(_ count: Int) {
-        notes.removeAll { if case .notBroughtBack = $0 { true } else { false } }
+        if let index = notes.firstIndex(where: \.isAboutAnUndo) { notes.remove(at: index) }
         if count > 0 { notes.append(.notBroughtBack(count)) }
     }
 
@@ -432,6 +437,7 @@ package final class ImageMeasurements {
     /// they are drawn on, so nothing says that the image differs and a save describes the picture shown. Marks drawn on other pixels
     /// than `old`'s (a file changed on disk) stay marked as such.
     package func pictureChanged(from old: SessionSourceIdentity?, to identity: SessionSourceIdentity?, shiftedBy rows: Int, on image: CalibratedImage) {
+        noteNotBroughtBack(0)
         if rows != 0 {
             rowsMoved += rows
             for i in marks.indices {
@@ -549,6 +555,7 @@ package final class ImageMeasurements {
     /// Records the change of `mark` in its node (R3). False, changing nothing, when the replaced node would take the saved
     /// text past the budget: the caller puts the mark back.
     private func changed(_ mark: ImageMark, on image: CalibratedImage) -> Bool {
+        noteNotBroughtBack(0)
         let profile = Self.profile(of: mark, on: image)
         guard let node = nodeIDs[mark.id] else { profiles[mark.id] = profile; return true }
         let session = mark.sessionMark
