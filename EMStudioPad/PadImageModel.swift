@@ -120,7 +120,7 @@ final class PadImageModel {
     private(set) var databar: ImageDatabar?
     private(set) var showsDatabar = false
     private(set) var isOpening = false
-    /// The finite range of the pixels: the window an image opens on, as on the Mac.
+    /// The finite range of the pixels: what the contrast sliders run over and Full Range shows.
     private(set) var range: ClosedRange<Float>?
     private(set) var window: ClosedRange<Float>?
     @ObservationIgnored private var opening: Task<Void, Never>?
@@ -242,7 +242,7 @@ final class PadImageModel {
                 showsDatabar = false
                 picture = read.picture
                 range = read.range
-                window = read.range
+                window = read.window
                 name = url.lastPathComponent
                 measure = nil
                 scale = nil
@@ -262,6 +262,7 @@ final class PadImageModel {
         let image: CalibratedImage
         let databar: ImageDatabar?
         let range: ClosedRange<Float>?
+        let window: ClosedRange<Float>?
         let picture: CGImage?
     }
 
@@ -269,8 +270,9 @@ final class PadImageModel {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let (image, databar) = try ImageFile.open(path: url.path(percentEncoded: false))
-        let range = GreyPicture.range(of: image)
-        return Read(image: image, databar: databar, range: range, picture: GreyPicture.make(image, window: range))
+        let window = GreyPicture.openingWindow(of: image)
+        return Read(image: image, databar: databar, range: GreyPicture.range(of: image), window: window,
+                    picture: GreyPicture.make(image, window: window))
     }
 
     /// Draws the image over `new`; the last window asked for wins. Display only: no length or pixel value reads it.
@@ -299,7 +301,7 @@ final class PadImageModel {
         GreyPicture.make(image, window: window)
     }
 
-    /// Auto: black and white at the 1st and 99th percentile, so that one hot pixel does not darken the rest.
+    /// Auto: half a percent of the pixels left out at each end, so that one hot pixel does not darken the rest.
     func setAutoWindow() {
         guard let image else { return }
         setWindow(GreyPicture.autoWindow(of: image) ?? range)

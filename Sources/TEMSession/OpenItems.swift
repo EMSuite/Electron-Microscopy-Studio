@@ -190,12 +190,15 @@ package nonisolated struct OpenedImage: Sendable {
     /// Whether a grant for the session file is stored after this read (its first read may drop one that no longer
     /// resolves); nil leaves the item's `hasGrant` as it was.
     package let hasGrant: Bool?
+    /// The notes of the measured image that stands beside a computed one in `image` (Place Beside); nil for any other image.
+    package let besideNotes: [String]?
 
     package init(image: CalibratedImage, canvas: CanvasPixels, metadata: AcquisitionMetadata,
                  url: URL, thumbnail: Thumbnail?, bookmark: Data?,
                  identity: SessionSourceIdentity? = nil, sidecar: SidecarOutcome = .none, stack: ImageStackSource? = nil,
                  hasGrant: Bool? = nil, sem: SEMImageMetadata? = nil, databar: CanvasPixels? = nil,
-                 databarCut: ImageDatabar? = nil, keepsDatabar: Bool = false) {
+                 databarCut: ImageDatabar? = nil, keepsDatabar: Bool = false, besideNotes: [String]? = nil) {
+        self.besideNotes = besideNotes
         self.sem = sem
         self.databar = databar
         self.databarCut = databarCut
@@ -622,6 +625,13 @@ package final class OpenItem: Identifiable {
     /// marks stay and are refreshed on the new pixels, as a frame of a stack. Only while the item holds its pixels.
     fileprivate func publishComputed(_ opened: OpenedImage) {
         guard residency == .resident else { return }
+        // A simulated image that gets a measured one beside it, or loses it, starts over on the other rule: a window set by hand on the
+        // one is in the other's units.
+        let quantiles = ImagePresentation.openingQuantiles(url: url, notes: opened.image.notes, beside: opened.besideNotes)
+        if quantiles != presentation.defaultQuantiles {
+            presentation.resetWindow()
+            presentation.defaultQuantiles = quantiles
+        }
         replaceImage(with: opened)
     }
 

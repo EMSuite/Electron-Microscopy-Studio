@@ -408,6 +408,43 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
         XCTAssertNil(layer(.wiener))
     }
 
+    /// One hot pixel of the file is in the region and in all that is filtered from it. Each picture is drawn over the quantiles of its own
+    /// values, as the file opens, and over its whole range without quantiles (a render, a simulated image, Full Range). A strain map keeps
+    /// its whole range, whose ends its colour bar names. Red under: the products over their whole range (the region black beside a bright
+    /// Original), the file's own window on them, the quantiles on a strain map.
+    @MainActor func testAHotPixelDoesNotDarkenWhatIsMadeFromTheImage() throws {
+        func hot(_ offset: Float) -> CanvasPixels {
+            CanvasPixels.make(width: 40, height: 25, pixels: (0 ..< 999).map { Float($0 % 100) + offset } + [60000])
+        }
+        let key = FFTSpectrumKey(contentVersion: 9, crop: crop)
+        let spectrum = FFTSpectrumProduct(key: key, width: 64, height: 64, spacingX: 0.1, spacingY: 0.1, unitsX: "1/nm", unitsY: "1/nm",
+                                          canvas: canvas(2), defaultWindow: nil, profile: nil, region: hot(1))
+        let inverse = FFTMaskedInverseProduct(key: FFTMaskKey(spectrum: key, spots: []), canvas: hot(2), imaginaryMax: 0)
+        let filtered = FFTFilterProduct(key: FFTFilterKey(spectrum: key, parameters: .defaults), absf: hot(3), wiener: hot(4), n: 40, passes: 1,
+                                        finalDelta: 0)
+        let g = FFTStrainReflection(row: 0, column: 0.2, spot: 1), h = FFTStrainReflection(row: 0.2, column: 0, spot: 2)
+        let strain = FFTStrainProduct(key: FFTStrainKey(spectrum: key, g1: g, g2: h, reference: .whole), exx: hot(5), eyy: hot(6), exy: hot(7),
+                                      rotation: hot(8), unmeasured: 0)
+        func window(_ view: FFTAnalysis.SourceView, _ quantiles: ClosedRange<Double>?) throws -> (low: Float, high: Float) {
+            try XCTUnwrap(FFTSourceLayer.make(view, original: hot(0), colormap: .gray, window: (0.2, 0.8), gamma: 1, quantiles: quantiles,
+                                              spectrum: spectrum, inverse: inverse, filtered: filtered, strain: strain)).window
+        }
+        for view in [FFTAnalysis.SourceView.region, .maskedInverse, .absf, .wiener] {
+            let opened = try window(view, ImagePresentation.imageQuantiles)
+            XCTAssertLessThan(opened.high, 0.01, "\(view.rawValue): the hot pixel is outside its window")
+            XCTAssertLessThan(opened.low, opened.high, view.rawValue)
+            let whole = try window(view, nil)
+            XCTAssertEqual(whole.low, 0, view.rawValue)
+            XCTAssertEqual(whole.high, 1, view.rawValue)
+        }
+        for view in [FFTAnalysis.SourceView.strainXX, .rotation] {
+            let map = try window(view, ImagePresentation.imageQuantiles)
+            XCTAssertEqual(map.low, 0, view.rawValue)
+            XCTAssertEqual(map.high, 1, view.rawValue)
+        }
+        XCTAssertEqual(try window(.original, ImagePresentation.imageQuantiles).high, 0.8, "Original takes the window it is given")
+    }
+
     /// A strain map is a quantity, so its layer carries a colour bar: symmetric about zero, in the number and the unit its plate says (strain
     /// in %, the rotation in degrees), in the diverging map whatever the file's is. A picture has none, and neither has a map without a
     /// range. Red under: the fraction or the radians given unscaled, a one-sided bar, a bar on the file or on a filtered image, "0 to 0".

@@ -312,8 +312,8 @@ extension MacTEMAgentDoor {
                 guard let canvas = item.presentation.canvas,
                       let layer = FFTSourceLayer.make(analysis.sourceView, original: canvas, colormap: item.presentation.colormap,
                                                       window: item.presentation.displayFractions, gamma: Float(item.presentation.gamma),
-                                                      spectrum: analysis.spectrum, inverse: analysis.maskedInverse, filtered: analysis.filtered,
-                                                      strain: analysis.strain) else {
+                                                      quantiles: item.presentation.derivedQuantiles, spectrum: analysis.spectrum,
+                                                      inverse: analysis.maskedInverse, filtered: analysis.filtered, strain: analysis.strain) else {
                     return .refusal(status: 404, message: "The \(analysis.sourceView.rawValue) view has nothing to show yet; get_fft says what is computing.")
                 }
                 let shown = layer.canvas, values = shown.normalized   // one Float copy for the picture and its display (#928)

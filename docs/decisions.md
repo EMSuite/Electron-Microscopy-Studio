@@ -994,3 +994,35 @@ red and green are one colour to many readers.
 **Grain and phase boundaries keep no dark edge**: at one map pixel a grain it would cover the grain.
 
 **What would reverse it.** A drive in which the band's pictures are too small to read a pattern; then the pattern gets a larger share.
+
+## 2026-12-28 — Images and patterns open without their outliers
+
+**What.** A picture opens on a contrast window made from its own values, and the Contrast row above its histogram says Auto, Full Range or
+Set by Hand. Auto is the 0.5th to 99.5th percentile of an image of a detector and of an EBSD pattern, everything up to the 99.8th of a
+diffraction pattern (its dark end is the background, and nothing is cut there), and the 1st to 99th of a map of a quantity, as before. The
+iPad's Image room opens the same way (`OpeningContrast`). Images and patterns open in gray. The window is read from about 65 536 pixels
+spread over every column.
+
+On its full range, without the row, opens what holds no outliers to leave out: a picture that was exported with its contrast (a TIFF of the
+screen, a colour TIFF, a PNG, a JPEG), whose author has chosen it already, and an image the app computed. A simulated image with a measured
+one beside it (Place Beside) opens as the measured image does, since its hot pixels are in the picture; when the measured image goes, the
+simulation has its full range again, and a window set by hand on the pair goes with it, being in the measured image's counts.
+
+In the FFT room the Region, Masked Inverse, ABSF and Wiener views follow the file's rule over their own values: a filtered image is made of
+the detector's pixels, a hot one included, and drawn over its whole range it stood dark beside an Original that leaves the pixel out. They
+follow Full Range too, but not a window set by hand, which is in the file's values. The strain maps keep their whole range, symmetric about
+zero, whose ends the colour bar names.
+
+Reset Range under the histogram has two steps: a window set by hand goes back to Auto, and Auto opens to the full range. Same contrast for
+every frame holds the window shown; switched off, it goes back to what was chosen before it, Auto or Full Range.
+
+**Why.** One hot pixel took the whole contrast: a file of 35 to 60000 whose picture lies between 146 and 352 opened black, and its window had
+to be set by hand first. Percentiles, not a multiple of the standard deviation: they are the same for a narrow and a long-tailed
+distribution, a hot pixel does not move them, and they can be said in one sentence. Half a percent of an image is lost to the eye at each
+end; a pattern's brightest 0.2 % are its spots, so more would flatten them.
+
+**No number changes.** Measurements, profiles and exports of data read the pixels. An exported figure is drawn on the window on screen and
+states it.
+
+**What would reverse it.** Images whose few extreme pixels are the finding, such as single bright atoms on a dark support: then their kind
+opens on its full range, as a render does.

@@ -104,7 +104,8 @@ extension MacTEMAgentDoor {
                                               + "them (a Velox file's detectors). Asked before the other settings."),
                            AgentParameter("frame", .integer(1...1_000_000), summary: "The stack's frame to show, from 1."),
                            AgentParameter("step", .choice(["next", "previous"]), summary: "One frame on or back."),
-                           AgentParameter("hold_contrast", .boolean, summary: "Keep this frame's contrast window for every frame."),
+                           AgentParameter("hold_contrast", .boolean, summary: "true keeps this frame's contrast window for every frame; "
+                                              + "false lets go of a window held or set by hand, back to auto or to the full range asked for before it."),
                            AgentParameter("contrast", .choice(["auto", "full_range"]),
                                           summary: "auto leaves out the darkest and brightest half percent of the pixels (a render and a simulated image have no "
                                               + "outliers to leave out: auto is their full range); full_range shows every value. It changes the picture, no number."),
@@ -161,11 +162,13 @@ extension MacTEMAgentDoor {
             if let tool = a["tool"].flatMap(ImageRoomTools.Tool.init(rawValue:)) { appState.imageRoomTools.tool = tool }
             if let frame = a["frame"].flatMap(Int.init) { appState.openItems.slideFrame(item, to: frame - 1) }
             if let step = a["step"] { appState.openItems.stepFrame(item, by: step == "next" ? 1 : -1) }
+            // The contrast asked for first, then the hold: `hold_contrast: true` holds that window, and `false` lets go only of a window
+            // that is held or set by hand, so it never undoes the `contrast` beside it.
             if let contrast = a["contrast"] {
                 if contrast == "auto" { item.presentation.resetWindow() } else { item.presentation.showFullRange() }
             }
             if let hold = a["hold_contrast"] {
-                if hold == "true" { item.presentation.holdCurrentRange() } else { item.presentation.resetWindow() }
+                if hold == "true" { item.presentation.holdCurrentRange() } else { item.presentation.releaseRange() }
             }
             return .json(imageRoom(appState, item))
         }),

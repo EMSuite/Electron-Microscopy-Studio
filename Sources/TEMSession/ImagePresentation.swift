@@ -44,12 +44,16 @@ package nonisolated struct CanvasPixels: Sendable, Equatable {
     /// The histogram of the image's finite RAW pixels (`IntensityHistogram`: 96 bins over `rawRange`, widened for a
     /// constant image, no bins where numpy refuses the range); nil when none is finite.
     package let histogram: IntensityHistogram?
+    /// Display values of about 65 536 pixels, sorted (`DisplayWindow.sortedSample`): what a quantile window is read from. Made with the
+    /// canvas, so off the main actor, where a window then costs two look-ups while a stack is scrubbed or a pane is drawn again.
+    package private(set) var sample: [Float] = []
 
     /// A canvas of display values already normalised.
     package init(width: Int, height: Int, normalized: [Float], contentVersion: Int, rawRange: ClosedRange<Float>?,
                  histogram: IntensityHistogram? = nil) {
         self.init(width: width, height: height, values: normalized, scale: .normalized, contentVersion: contentVersion,
                   rawRange: rawRange, histogram: histogram)
+        sample = sortedSample()
     }
 
     private init(width: Int, height: Int, values: [Float], native: StoredPixels? = nil, scale: MetalImageView.PixelScale,
@@ -66,6 +70,17 @@ package nonisolated struct CanvasPixels: Sendable, Equatable {
         self.histogram = histogram
     }
 
+    private func sortedSample() -> [Float] {
+        DisplayWindow.sortedSample(count: count, width: width, value: normalizedValue(at:))
+    }
+
+    /// This canvas with its sample made.
+    private func sampled() -> CanvasPixels {
+        var canvas = self
+        canvas.sample = sortedSample()
+        return canvas
+    }
+
     /// The canvas of raw `pixels`: the pixels themselves (shared, not copied), their finite range, the version and the
     /// histogram. Built off the main actor at open (`AppState.canvas(for:)`, the Patterns room's map and pattern).
     package static func make(width: Int, height: Int, pixels: [Float]) -> CanvasPixels {
@@ -75,7 +90,7 @@ package nonisolated struct CanvasPixels: Sendable, Equatable {
         // The range is a function of the pixels, so the raw pixels' hash versions what is drawn.
         return CanvasPixels(width: width, height: height, values: pixels, scale: .raw(range: range),
                             contentVersion: MetalImageView.contentVersion(of: pixels, width: width, height: height),
-                            rawRange: range, histogram: IntensityHistogram.compute(pixels))
+                            rawRange: range, histogram: IntensityHistogram.compute(pixels)).sampled()
     }
 
     /// The canvas of an image: its raw pixels at their own bit depth for an 8- or 16-bit image (`native`; their range, the
@@ -88,12 +103,12 @@ package nonisolated struct CanvasPixels: Sendable, Equatable {
             let range = Float(v.min() ?? 0)...Float(v.max() ?? 0)
             return CanvasPixels(width: w, height: h, values: [], native: image.stored, scale: .raw(range: range),
                                 contentVersion: nativeVersion(v, width: w, height: h), rawRange: range,
-                                histogram: IntensityHistogram.compute(stored: v))
+                                histogram: IntensityHistogram.compute(stored: v)).sampled()
         case .uint16(let v):
             let range = Float(v.min() ?? 0)...Float(v.max() ?? 0)
             return CanvasPixels(width: w, height: h, values: [], native: image.stored, scale: .raw(range: range),
                                 contentVersion: nativeVersion(v, width: w, height: h), rawRange: range,
-                                histogram: IntensityHistogram.compute(stored: v))
+                                histogram: IntensityHistogram.compute(stored: v)).sampled()
         case .float32(let v):
             return make(width: w, height: h, pixels: v)
         }
@@ -124,7 +139,7 @@ package nonisolated struct CanvasPixels: Sendable, Equatable {
             count = values.count
         }
         return CanvasPixels(width: width, height: height, values: [], native: .uint16(levels), scale: .raw(range: displayLevels),
-                            contentVersion: contentVersion, rawRange: range, histogram: histogram)
+                            contentVersion: contentVersion, rawRange: range, histogram: histogram).sampled()
     }
 
     /// FNV-1a over the stored bytes and the size: changes when the pixels do, as `MetalImageView.contentVersion` does for Float32.
@@ -231,7 +246,7 @@ package nonisolated struct CanvasPixels: Sendable, Equatable {
                          transfer: .log, contentVersion: raw.contentVersion ^ logVersionSalt,
                          rawRange: raw.rawRange.map { _ in 0...1 }, histogram: histogram)
         }
-        return logCanvas(histogram: logCanvas(histogram: nil).logHistogram())
+        return logCanvas(histogram: logCanvas(histogram: nil).logHistogram()).sampled()
     }
 
     /// The pixels a log pattern's histogram reads at most (4 MB of Float32 for the moment it is built).
@@ -273,22 +288,11 @@ package nonisolated enum DisplayWindow {
 
     /// The `quantiles` (fractions, linear between ranks as numpy's `percentile` does) of the canvas's finite pixels, in raw values: the
     /// default window of a map that opens on its 1st to 99th percentile (control placement §11) and of an image that opens on its 0.5th
-    /// to 99.5th. Read from the normalised pixels on about `sampleCap` of them, strided through every column (`sampleStride`; a display
-    /// default, never a number). Nil with fewer than two finite pixels or no span: a mask whose ones are rarer than the quantile.
-    package static func quantileWindow(of canvas: CanvasPixels, _ quantiles: ClosedRange<Double>, sampleCap: Int = 1 << 16) -> ClosedRange<Float>? {
-        let count = canvas.count
-        guard let raw = canvas.rawRange, raw.upperBound > raw.lowerBound, count > 0 else { return nil }
-        let stride = sampleStride(count: count, width: canvas.width, sampleCap: sampleCap)
-        var sample: [Float] = []
-        sample.reserveCapacity(count / stride + 1)
-        var i = 0
-        while i < count {
-            let v = canvas.normalizedValue(at: i)
-            if v.isFinite, v >= 0, v <= 1 { sample.append(v) }
-            i += stride
-        }
-        guard sample.count >= 2 else { return nil }
-        sample.sort()
+    /// to 99.5th. Read from the canvas's `sample` (a display default, never a number). Nil with fewer than two finite pixels or no span: a
+    /// mask whose ones are rarer than the quantile.
+    package static func quantileWindow(of canvas: CanvasPixels, _ quantiles: ClosedRange<Double>) -> ClosedRange<Float>? {
+        let sample = canvas.sample
+        guard let raw = canvas.rawRange, raw.upperBound > raw.lowerBound, sample.count >= 2 else { return nil }
         func at(_ q: Double) -> Float {
             let position = min(max(q, 0), 1) * Double(sample.count - 1)
             let below = Int(position.rounded(.down)), above = min(below + 1, sample.count - 1)
@@ -298,6 +302,22 @@ package nonisolated enum DisplayWindow {
         let span = raw.upperBound - raw.lowerBound
         let low = raw.lowerBound + at(quantiles.lowerBound) * span, high = raw.lowerBound + at(quantiles.upperBound) * span
         return low < high ? low...high : nil
+    }
+
+    /// The finite display values of about `sampleCap` of `count` pixels, strided through every column (`sampleStride`) and sorted. `value`
+    /// answers for one pixel, below 0 for a masked one, which is left out.
+    package static func sortedSample(count: Int, width: Int, sampleCap: Int = 1 << 16, value: (Int) -> Float) -> [Float] {
+        let stride = sampleStride(count: count, width: width, sampleCap: sampleCap)
+        var sample: [Float] = []
+        sample.reserveCapacity(count / stride + 1)
+        var i = 0
+        while i < count {
+            let v = value(i)
+            if v.isFinite, v >= 0, v <= 1 { sample.append(v) }
+            i += stride
+        }
+        sample.sort()
+        return sample
     }
 
     /// Every how many pixels the sample takes one: `count / sampleCap`, or the next number that shares no factor with the row's width, so
@@ -358,7 +378,7 @@ package final class ImagePresentation {
         windowLow = isAutomatic ? nil : other.windowLow
         windowHigh = isAutomatic ? nil : other.windowHigh
         isPinned = other.isPinned
-        asksFullRange = other.contrast == .fullRange
+        asksFullRange = !isAutomatic && (other.asksFullRange || other.contrast == .fullRange)
         defaultQuantiles = other.defaultQuantiles
         gamma = other.gamma
         showsScaleBar = other.showsScaleBar
@@ -382,22 +402,24 @@ package final class ImagePresentation {
     private var defaultWindow: ClosedRange<Float>?
     /// The window was held for every frame (`holdCurrentRange`), so it is the person's also where it equals the default one.
     private var isPinned = false
-    /// The person asked for the full range, which stays through a new canvas.
+    /// The person asked for the full range, which stays through a new canvas and under a window held or set by hand after it.
     private var asksFullRange = false
 
-    /// What an image opens on: half a percent of its pixels left out at each end. One hot pixel or one dead one took the whole contrast
-    /// before, and the image looked black or flat until its window was set by hand.
-    package nonisolated static let imageQuantiles = 0.005...0.995
+    /// What an image opens on, on the iPad as well (`OpeningContrast`).
+    package nonisolated static let imageQuantiles = OpeningContrast.quantiles
 
     /// The quantiles the file at `url`, whose reader wrote `notes`, opens on. nil, the full range, for a picture whose contrast was
-    /// chosen when it was exported (a render or a photo: clipping it again loses what its author showed) and for an image the app
-    /// computed (it has no outliers, and its range is a result).
-    package nonisolated static func openingQuantiles(url: URL, notes: [String]) -> ClosedRange<Double>? {
-        let isRendered = notes.contains {
-            $0.hasPrefix(TIFFImageReader.Note.render) || $0.hasPrefix(TIFFImageReader.Note.colourRender) || $0 == PictureImageReader.Note.picture
-        }
-        return isRendered || DemoDocuments.isSimulated(url) ? nil : imageQuantiles
+    /// chosen when it was exported (`OpeningContrast.isRendered`) and for an image the app computed (it has no outliers, and its range is a
+    /// result). `beside` holds the notes of the measured image that stands in one picture with a computed one (Place Beside): the pair
+    /// opens as that image does, since its hot pixels are in the picture and would draw both halves dark.
+    package nonisolated static func openingQuantiles(url: URL, notes: [String], beside: [String]? = nil) -> ClosedRange<Double>? {
+        if let beside { return OpeningContrast.isRendered(notes: beside) ? nil : imageQuantiles }
+        return OpeningContrast.isRendered(notes: notes) || DemoDocuments.isSimulated(url) ? nil : imageQuantiles
     }
+
+    /// The quantiles a picture computed from this one is drawn on (the FFT room's Region, Masked Inverse, ABSF and Wiener): this one's
+    /// own, or none once the full range was asked for. A window set by hand is in this picture's values and says nothing about theirs.
+    package var derivedQuantiles: ClosedRange<Double>? { asksFullRange || contrast == .fullRange ? nil : defaultQuantiles }
 
     /// Where the contrast window comes from: the picture's own default, the whole range because the person asked for it, or the person.
     package nonisolated enum Contrast: String, Sendable { case automatic, fullRange, own }
@@ -414,6 +436,13 @@ package final class ImagePresentation {
         asksFullRange = false
         windowLow = defaultWindow?.lowerBound
         windowHigh = defaultWindow?.upperBound
+    }
+
+    /// Lets go of a window held or set by hand: back to the full range if that was asked for before it, else to the default. The default
+    /// and the full range are nobody's hold and stay.
+    package func releaseRange() {
+        guard contrast == .own else { return }
+        if asksFullRange { showFullRange() } else { resetWindow() }
     }
 
     /// Every value the picture holds, from its lowest to its highest, on this canvas and the next.

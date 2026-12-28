@@ -227,16 +227,19 @@ nonisolated struct FFTSourceLayer {
     let scale: ColourScale?
 
     /// The layer for `view`; nil when its product does not exist yet. `original`, `colormap`, `window` and `gamma` are the
-    /// file's own presentation, used by Original alone; the products are drawn linear over their own range at gamma 1.
+    /// file's own presentation, used by Original alone; the products are drawn linear at gamma 1, a picture (the region, the masked
+    /// inverse, a filtered image) over the `quantiles` of its own values, as the file opens (`ImagePresentation.derivedQuantiles`): one hot
+    /// pixel is in all of them, and it drew them dark beside an Original that leaves it out. nil is their whole range.
     @MainActor
     static func make(_ view: FFTAnalysis.SourceView, original: CanvasPixels, colormap: ColormapKind,
-                     window: (low: Float, high: Float), gamma: Float, spectrum: FFTSpectrumProduct?,
+                     window: (low: Float, high: Float), gamma: Float, quantiles: ClosedRange<Double>? = nil, spectrum: FFTSpectrumProduct?,
                      inverse: FFTMaskedInverseProduct?, filtered: FFTFilterProduct?,
                      strain: FFTStrainProduct? = nil) -> FFTSourceLayer? {
-        func product(_ canvas: CanvasPixels, border: Border, plate: String, colormap: ColormapKind = colormap,
-                     scale: ColourScale? = nil) -> FFTSourceLayer {
-            FFTSourceLayer(canvas: canvas, colormap: colormap, window: (0, 1), gamma: 1, plate: plate, border: border,
-                           drawsRegion: false, scale: scale)
+        func product(_ canvas: CanvasPixels, border: Border, plate: String) -> FFTSourceLayer {
+            let window = quantiles.flatMap { DisplayWindow.quantileWindow(of: canvas, $0) }
+            return FFTSourceLayer(canvas: canvas, colormap: colormap,
+                                  window: DisplayWindow.fractions(low: window?.lowerBound, high: window?.upperBound, rawRange: canvas.rawRange),
+                                  gamma: 1, plate: plate, border: border, drawsRegion: false, scale: nil)
         }
         switch view {
         case .original:
@@ -244,7 +247,7 @@ nonisolated struct FFTSourceLayer {
                                   border: .plain, drawsRegion: true, scale: nil)
         case .region:
             guard let spectrum else { return nil }
-            // The whole image unprocessed is the file's own pixels: its canvas, drawn linear over its range as a product is.
+            // The whole image unprocessed is the file's own pixels: its canvas, drawn linear as a product is.
             let region = spectrum.region ?? original
             return product(region, border: .plain,
                            plate: FFTPaneFormat.regionPlate(crop: spectrum.key.crop, width: region.width, height: region.height))
@@ -262,11 +265,12 @@ nonisolated struct FFTSourceLayer {
             guard let filtered else { return nil }
             return product(filtered.wiener, border: .orange, plate: FFTPaneFormat.filterPlate("Wiener", size: filtered.n))
         case .strainXX, .strainYY, .strainXY, .rotation:
-            // A signed map, symmetric about zero: always the diverging map, so white is no strain whatever the file's colormap.
+            // A signed map, symmetric about zero: always the diverging map over its whole range, so white is no strain whatever the
+            // file's colormap, and the ends of its colour bar are the map's.
             guard let strain, let component = view.strainComponent else { return nil }
-            return product(strain.canvas(component), border: .orange,
-                           plate: FFTPaneFormat.strainPlate(component, product: strain), colormap: .rdbu,
-                           scale: FFTPaneFormat.strainScale(component, product: strain))
+            return FFTSourceLayer(canvas: strain.canvas(component), colormap: .rdbu, window: (0, 1), gamma: 1,
+                                  plate: FFTPaneFormat.strainPlate(component, product: strain), border: .orange, drawsRegion: false,
+                                  scale: FFTPaneFormat.strainScale(component, product: strain))
         }
     }
 }
@@ -418,6 +422,7 @@ struct FFTSourceImagePane: View {
         // A product is read only while its view is shown: a spectrum landing does not re-evaluate this pane over the file.
         let layer = FFTSourceLayer.make(view, original: canvas, colormap: item.presentation.colormap,
                                         window: item.presentation.displayFractions, gamma: Float(item.presentation.gamma),
+                                        quantiles: item.presentation.derivedQuantiles,
                                         spectrum: view == .region ? analysis.spectrum : nil,
                                         inverse: view == .maskedInverse ? analysis.maskedInverse : nil,
                                         filtered: view == .absf || view == .wiener ? analysis.filtered : nil,

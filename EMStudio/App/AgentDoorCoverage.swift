@@ -169,6 +169,8 @@ nonisolated enum AgentDoorCoverage {
         "diffraction.view": .tool("get_image"),
         "diffraction.markKey": .tool("get_diffraction_picture"),
         "diffraction.zoomBadge": .personOnly(zoomReason),
+        // One identifier in five rooms. The tool sets the Image room's picture, whose rule the FFT room's pictures follow. In Diffraction,
+        // Patterns, Indexing and Maps the row stays the person's, for `displayTargetReason`.
         "display.contrast": .tool("set_image_room"),
         "edx.sem.line.\\(row.line)": .tool("get_session"),
         "edx.sem.takeOff": .tool("get_session"),

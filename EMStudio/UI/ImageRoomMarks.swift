@@ -281,7 +281,7 @@ struct ImageMarksOverlay: View {
     }
 
     /// The value beside the mark. The selected profile has it at its end and a 0 at its start, as the curve under the picture runs, while
-    /// the two have room.
+    /// both ends are in the pane and the two have room (`labelsEnds`); else its length stands at the middle, as an unselected one's.
     private func drawLabels(of shown: Shown, at screen: [CGPoint], in context: inout GraphicsContext, size: CGSize) {
         guard let words = shown.text, !words.isEmpty, let middle = MarkDrawing.labelAnchor(screen) else { return }
         let gap = shown.isSelected ? Self.knobRadius + 4 : MarkDrawing.labelGap
@@ -296,13 +296,19 @@ struct ImageMarksOverlay: View {
         }
         var labels = [label(words, at: middle.at)]
         if shown.kind == .profile, shown.isSelected, screen.count == 2 {
-            let ends = [label("0", at: screen[0]), label(shown.length ?? words, at: screen[1])]
-            if !ends[0].box.insetBy(dx: -4, dy: -4).intersects(ends[1].box) { labels = ends }
+            let start = label("0", at: screen[0]), end = label(shown.length ?? words, at: screen[1])
+            if Self.labelsEnds(start: start.box, end: end.box, bothInPane: start.isInPane && end.isInPane) { labels = [start, end] }
         }
         for label in labels where label.isInPane {
             context.fillLabelPlate(label.box)
             context.draw(label.text, at: CGPoint(x: label.box.midX, y: label.box.midY))
         }
+    }
+
+    /// Whether a selected profile's two labels stand at its ends. Zoomed in on one end, a 0 alone names no length, and with both ends out
+    /// of view the profile had no label at all.
+    static func labelsEnds(start: CGRect, end: CGRect, bothInPane: Bool) -> Bool {
+        bothInPane && !start.insetBy(dx: -4, dy: -4).intersects(end)
     }
 
     /// The strip a profile averages over, `width` points across, as a translucent band.
