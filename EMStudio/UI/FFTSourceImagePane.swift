@@ -7,15 +7,16 @@
 //        tab's and the title's),
 //        a `GeometryReader` letterboxing with `LayoutPolicy.fitted`, one zoom (`ZoomPan`) applied by the shader
 //        (`MetalDisplayTransform`, a pane-sized untransformed drawable) and, to the overlays, through `MarkGeometry`, and
-//        a `PaneFooter` OUTSIDE the zoomed container so the scale bar, the zoom badge and a strain map's colour bar keep their size
-//        and corner at any zoom.
+//        a `PaneFooter` OUTSIDE the zoomed container so the scale bar and the zoom badge keep their size and corner at any zoom.
 //
 //  WHICH PIXELS (`FFTSourceLayer`, pure, pinned by FFTRoomPaneTests): Original is the file's canvas with ITS colormap,
-//  window and gamma. Every other view is its own pixels LINEAR over their own finite range (gamma 1) in the file's
+//  window and gamma. Every other view is its own pixels LINEAR over their own values (gamma 1) in the file's
 //  colormap — the one mapping all four share, so flipping between the region and a product is a blink comparison of like
-//  with like. A product carries the pictures' plate in its top corner (`picturePlate`) naming it and its inputs and a
-//  2-pt border (accent for the inverse, orange for the filters; the plate's words carry the difference, never the colour
-//  alone); the filters' plate begins "HRTEM filter".
+//  with like. The header names the product; what it was made from stands under the picture.
+//
+//  WHERE THE WORDS STAND (`FFTSourceGround`, pure): nothing lies on the picture but its scale bar. A product's words and a strain map's
+//  colour bar stand on the ground under it, in what the fitted picture leaves free, so the picture never moves for them. Without room
+//  there the bar goes on the picture's corner and the words into the header.
 //
 //  THE REGION'S GESTURES (Original only; `FFTRegionGeometry` is the pure part): with no region the overlay takes every
 //  press and a drag draws a square from the press (a drag that has not yet left 2 pt of the press makes nothing; once it
@@ -199,17 +200,9 @@ nonisolated struct FFTRegionHitShape: Shape {
 
 // MARK: - Which pixels, and how (pure)
 
-/// What the source pane draws for one View: the pixels, the colormap, window and gamma the shader takes, the plate and
-/// border of a product, and whether the region's outline is drawn on it.
+/// What the source pane draws for one View: the pixels, the colormap, window and gamma the shader takes, a product's words and colour bar,
+/// and whether the region's outline is drawn on it.
 nonisolated struct FFTSourceLayer {
-    enum Border: Equatable {
-        case plain
-        /// The masked inverse's.
-        case accent
-        /// The HRTEM filters' and the strain maps' (a product of the region, not the file).
-        case orange
-    }
-
     /// The ends of the colour bar of a map of a quantity, in `unit`. A picture has none: its pixels are no quantity a reader looks up.
     struct ColourScale: Equatable {
         let low: Double
@@ -221,57 +214,98 @@ nonisolated struct FFTSourceLayer {
     let colormap: ColormapKind
     let window: (low: Float, high: Float)
     let gamma: Float
-    let plate: String?
-    let border: Border
+    /// What the product was made from, a line each; nil for the file itself.
+    let words: [String]?
     let drawsRegion: Bool
     let scale: ColourScale?
+
+    /// The window in the canvas's own values; nil without a finite one.
+    var rawWindow: (low: Float, high: Float)? {
+        canvas.rawRange.map { raw in
+            let span = raw.upperBound - raw.lowerBound
+            return (raw.lowerBound + window.low * span, raw.lowerBound + window.high * span)
+        }
+    }
 
     /// The layer for `view`; nil when its product does not exist yet. `original`, `colormap`, `window` and `gamma` are the
     /// file's own presentation, used by Original alone; the products are drawn linear at gamma 1, a picture (the region, the masked
     /// inverse, a filtered image) over the `quantiles` of its own values, as the file opens (`ImagePresentation.derivedQuantiles`): one hot
-    /// pixel is in all of them, and it drew them dark beside an Original that leaves it out. nil is their whole range.
+    /// pixel is in all of them, and it drew them dark beside an Original that leaves it out. nil is their whole range. A strain map opens
+    /// on its own range, and shows every value with `everyValue` (`ImagePresentation.drawsEveryValue`).
     @MainActor
     static func make(_ view: FFTAnalysis.SourceView, original: CanvasPixels, colormap: ColormapKind,
-                     window: (low: Float, high: Float), gamma: Float, quantiles: ClosedRange<Double>? = nil, spectrum: FFTSpectrumProduct?,
-                     inverse: FFTMaskedInverseProduct?, filtered: FFTFilterProduct?,
+                     window: (low: Float, high: Float), gamma: Float, quantiles: ClosedRange<Double>? = nil, everyValue: Bool = false,
+                     spectrum: FFTSpectrumProduct?, inverse: FFTMaskedInverseProduct?, filtered: FFTFilterProduct?,
                      strain: FFTStrainProduct? = nil) -> FFTSourceLayer? {
-        func product(_ canvas: CanvasPixels, border: Border, plate: String) -> FFTSourceLayer {
+        func product(_ canvas: CanvasPixels, _ words: String) -> FFTSourceLayer {
             let window = quantiles.flatMap { DisplayWindow.quantileWindow(of: canvas, $0) }
             return FFTSourceLayer(canvas: canvas, colormap: colormap,
                                   window: DisplayWindow.fractions(low: window?.lowerBound, high: window?.upperBound, rawRange: canvas.rawRange),
-                                  gamma: 1, plate: plate, border: border, drawsRegion: false, scale: nil)
+                                  gamma: 1, words: [words], drawsRegion: false, scale: nil)
         }
         switch view {
         case .original:
-            return FFTSourceLayer(canvas: original, colormap: colormap, window: window, gamma: gamma, plate: nil,
-                                  border: .plain, drawsRegion: true, scale: nil)
+            return FFTSourceLayer(canvas: original, colormap: colormap, window: window, gamma: gamma, words: nil, drawsRegion: true, scale: nil)
         case .region:
-            guard let spectrum else { return nil }
             // The whole image unprocessed is the file's own pixels: its canvas, drawn linear as a product is.
-            let region = spectrum.region ?? original
-            return product(region, border: .plain,
-                           plate: FFTPaneFormat.regionPlate(crop: spectrum.key.crop, width: region.width, height: region.height))
+            return spectrum.map { product($0.region ?? original, FFTPaneFormat.regionWords(crop: $0.key.crop)) }
         case .maskedInverse:
             guard let inverse else { return nil }
             let first = inverse.key.spots.first
-            return product(inverse.canvas, border: .accent,
-                           plate: FFTPaneFormat.maskedInversePlate(spots: inverse.key.spots.count, radius: first?.radius ?? 0,
-                                                                   edge: first?.edge ?? 0, width: inverse.canvas.width,
-                                                                   height: inverse.canvas.height))
+            return product(inverse.canvas, FFTPaneFormat.maskedInverseWords(spots: inverse.key.spots.count, radius: first?.radius ?? 0,
+                                                                            edge: first?.edge ?? 0))
         case .absf:
-            guard let filtered else { return nil }
-            return product(filtered.absf, border: .orange, plate: FFTPaneFormat.filterPlate("ABSF", size: filtered.n))
+            return filtered.map { product($0.absf, FFTPaneFormat.filterWords) }
         case .wiener:
-            guard let filtered else { return nil }
-            return product(filtered.wiener, border: .orange, plate: FFTPaneFormat.filterPlate("Wiener", size: filtered.n))
+            return filtered.map { product($0.wiener, FFTPaneFormat.filterWords) }
         case .strainXX, .strainYY, .strainXY, .rotation:
-            // A signed map, symmetric about zero: always the diverging map over its whole range, so white is no strain whatever the
-            // file's colormap, and the ends of its colour bar are the map's.
+            // A signed map, symmetric about zero: always the diverging map, so white is no strain whatever the file's colormap.
             guard let strain, let component = view.strainComponent else { return nil }
-            return FFTSourceLayer(canvas: strain.canvas(component), colormap: .rdbu, window: (0, 1), gamma: 1,
-                                  plate: FFTPaneFormat.strainPlate(component, product: strain), border: .orange, drawsRegion: false,
-                                  scale: FFTPaneFormat.strainScale(component, product: strain))
+            let canvas = strain.canvas(component), range = strain.range(component, whole: everyValue)
+            return FFTSourceLayer(canvas: canvas, colormap: .rdbu,
+                                  window: DisplayWindow.fractions(low: range.map { -$0.extent }, high: range?.extent, rawRange: canvas.rawRange),
+                                  gamma: 1, words: FFTPaneFormat.strainWords(component, key: strain.key, range: range), drawsRegion: false,
+                                  scale: range.flatMap { FFTPaneFormat.strainScale(component, range: $0) })
         }
+    }
+
+    /// Whether `view` is drawn with a scale bar when Show Scale Bar is at `isShown`. The bar starts hidden on a render because the render's
+    /// own bar is in its pixels; a strain map and the masked inverse hold no such bar and are never without one there.
+    static func showsScaleBar(on view: FFTAnalysis.SourceView, isShown: Bool, isRender: Bool) -> Bool {
+        isShown || (isRender && (view.strainComponent != nil || view == .maskedInverse))
+    }
+}
+
+// MARK: - The ground under the picture (pure)
+
+/// Where a product's words and a strain map's colour bar stand: on the ground the fitted picture leaves free under it.
+nonisolated enum FFTSourceGround {
+    /// The two side by side, or the words under the bar in a narrow pane.
+    struct Place: Equatable {
+        let frame: CGRect
+        let isStacked: Bool
+    }
+
+    static let gap: CGFloat = 8
+    /// The colour bar with its unit on a line of its own (`Colorbar`), and its space to the words beside it.
+    static let bar = CGSize(width: 160, height: 52), barGap: CGFloat = 12
+    /// The least width in which a strain map's words take the bar's height and no more, and the height of the other products' words.
+    static let words = CGSize(width: 200, height: 40)
+    /// What the zoom buttons take of the pane's lower right corner, with the space around them (`pictureZoomControl`).
+    static let zoomButtons = CGSize(width: 152, height: 64)
+
+    /// The place under a picture of `picture` points in the middle of a pane of `pane` points, clear of the zoom buttons; nil when there is
+    /// none, and then nothing is drawn on the ground.
+    static func place(picture: CGSize, in pane: CGSize, hasBar: Bool) -> Place? {
+        let left = max((pane.width - picture.width) / 2, 0), top = (pane.height + picture.height) / 2 + gap
+        func frame(height: CGFloat, minimumWidth: CGFloat) -> CGRect? {
+            guard top + height <= pane.height else { return nil }
+            let right = top + height > pane.height - zoomButtons.height ? pane.width - zoomButtons.width : pane.width
+            return right - left >= minimumWidth ? CGRect(x: left, y: top, width: right - left, height: height) : nil
+        }
+        guard hasBar else { return frame(height: words.height, minimumWidth: words.width).map { Place(frame: $0, isStacked: false) } }
+        if let beside = frame(height: bar.height, minimumWidth: bar.width + barGap + words.width) { return Place(frame: beside, isStacked: false) }
+        return frame(height: 2 * bar.height + gap, minimumWidth: words.width).map { Place(frame: $0, isStacked: true) }
     }
 }
 
@@ -412,6 +446,8 @@ struct FFTSourceImagePane: View {
     @Binding var keyPane: FFTKeyPane?
     @State private var zoomModel = PaneZoomModel()
     private var zp: ZoomPan { zoomModel.state }
+    /// The space under the header, for the header to know whether the words stand under the picture.
+    @State private var paneSize = CGSize.zero
     @Environment(\.undoManager) private var undoManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -422,7 +458,7 @@ struct FFTSourceImagePane: View {
         // A product is read only while its view is shown: a spectrum landing does not re-evaluate this pane over the file.
         let layer = FFTSourceLayer.make(view, original: canvas, colormap: item.presentation.colormap,
                                         window: item.presentation.displayFractions, gamma: Float(item.presentation.gamma),
-                                        quantiles: item.presentation.derivedQuantiles,
+                                        quantiles: item.presentation.derivedQuantiles, everyValue: item.presentation.drawsEveryValue,
                                         spectrum: view == .region ? analysis.spectrum : nil,
                                         inverse: view == .maskedInverse ? analysis.maskedInverse : nil,
                                         filtered: view == .absf || view == .wiener ? analysis.filtered : nil,
@@ -440,6 +476,7 @@ struct FFTSourceImagePane: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { paneSize = $0 }
         } controls: {
             FFTFilteringIndicator(analysis: analysis)
         } readout: {
@@ -461,13 +498,30 @@ struct FFTSourceImagePane: View {
 
     // MARK: Header
 
-    /// The header's readout: the columns × rows of what is shown. `CentrePanel` sets it in the caption, secondary, on one
-    /// line, and it gives way (shortens, then goes) before the spinner moves, as the narrow header dropped it before.
+    /// The header's readout: the columns × rows of what is shown, and a product's words when they have no room under the picture.
+    /// `CentrePanel` sets it in the caption, secondary, on one line, and it gives way (shortens, then goes) before the spinner moves, as
+    /// the narrow header dropped it before.
     private func size(_ layer: FFTSourceLayer?) -> some View {
         let shown = layer?.canvas
-        let width = shown?.width ?? image.width, height = shown?.height ?? image.height
-        return Text(verbatim: "\(width) × \(height)")
-            .accessibilityLabel("\(width) columns × \(height) rows, in pixels")
+        let width = shown?.width ?? image.width, height = shown?.height ?? image.height, words = headerWords(layer)
+        return Text(verbatim: (["\(width) × \(height)"] + words).joined(separator: " · "))
+            .accessibilityLabel((["\(width) columns × \(height) rows, in pixels"] + words).joined(separator: ", "))
+    }
+
+    /// The words that have no room under the picture; none before the pane has a size.
+    private func headerWords(_ layer: FFTSourceLayer?) -> [String] {
+        guard let layer, let words = layer.words, paneSize != .zero, ground(under: layer, in: paneSize) == nil else { return [] }
+        return words
+    }
+
+    /// The picture's box in a pane of `size` points.
+    private func box(of layer: FFTSourceLayer, in size: CGSize) -> CGSize {
+        LayoutPolicy.fitted(in: size, aspect: CGFloat(layer.canvas.width) / CGFloat(layer.canvas.height))
+    }
+
+    /// Where `layer`'s words and bar stand under its picture; nil without words or without room.
+    private func ground(under layer: FFTSourceLayer, in size: CGSize) -> FFTSourceGround.Place? {
+        layer.words == nil ? nil : FFTSourceGround.place(picture: box(of: layer, in: size), in: size, hasBar: layer.scale != nil)
     }
 
     // MARK: Body
@@ -505,8 +559,10 @@ struct FFTSourceImagePane: View {
 
     private func content(_ layer: FFTSourceLayer, view: FFTAnalysis.SourceView, in size: CGSize) -> some View {
         let shown = layer.canvas
-        let box = LayoutPolicy.fitted(in: size, aspect: CGFloat(shown.width) / CGFloat(shown.height))
+        let box = box(of: layer, in: size), ground = ground(under: layer, in: size)
         let sampling = ImageScaleBar.sampling(image)
+        let showsBar = FFTSourceLayer.showsScaleBar(on: view, isShown: item.presentation.showsScaleBar,
+                                                    isRender: !ImagePresentation.startsWithScaleBar(notes: image.notes))
         let geometry = FFTPaneGeometry.make(box: box, width: shown.width, height: shown.height, zoom: zp.drawZoom,
                                             offset: zp.effectiveOffset)
         return ZStack {
@@ -534,22 +590,6 @@ struct FFTSourceImagePane: View {
                             .simultaneousGesture(TapGesture(count: 2).onEnded { resetZoom() })
                     }
                 }
-                .overlay(alignment: .topLeading) {
-                    if let plate = layer.plate {
-                        Text(plate)
-                            .lineLimit(3)
-                            .picturePlate()
-                            .padding(8)
-                            .allowsHitTesting(false)
-                    }
-                }
-                .overlay {
-                    if layer.border != .plain {
-                        Rectangle()
-                            .strokeBorder(layer.border == .accent ? Color.accentColor : Color.orange, lineWidth: 2)
-                            .allowsHitTesting(false)
-                    }
-                }
                 .clipped()
                 .contentShape(Rectangle())
                 .border(.separator)
@@ -562,28 +602,60 @@ struct FFTSourceImagePane: View {
                 ScaleBar(unitsPerPoint: ImageScaleBar.unitsPerPoint(perPixel: sampling.perPixel, imageWidth: shown.width,
                                                                     boxWidth: box.width, zoom: zp.drawZoom),
                          unitLabel: sampling.label)
-                    .opacity(item.presentation.showsScaleBar ? 1 : 0)
-                    .accessibilityHidden(!item.presentation.showsScaleBar)
+                    .opacity(showsBar ? 1 : 0)
+                    .accessibilityHidden(!showsBar)
             } trailing: {
                 HStack(alignment: .bottom, spacing: 8) {
                     PictureZoomBadge(zoom: zp.drawZoom,
                                      hint: "Double-click, or View \u{203A} Zoom to Fit, to see the whole picture.", identifier: "fft.source.zoomBadge")
-                    if let scale = layer.scale {
-                        Colorbar(colormap: layer.colormap, low: scale.low, high: scale.high, unitLabel: scale.unit, marksZero: true)
-                            .allowsHitTesting(false)
-                    }
+                    if ground == nil { colourBar(layer) }
                 }
             }
         }
         .frame(width: box.width, height: box.height)
         // Centred, as Preview centres a photo.
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topLeading) {
+            if let ground { groundWords(layer, in: ground) }
+        }
         .fftPaneAccessibility(label: FFTPaneFormat.paneName(of: view),
                               value: FFTPaneFormat.spokenSubject(crop: analysis.region, width: image.width, height: image.height),
                               identifier: "fft.sourcePane")
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
         .pictureZoomControl(zoomModel)
+    }
+
+    /// A strain map's colour bar; nothing for a picture.
+    @ViewBuilder
+    private func colourBar(_ layer: FFTSourceLayer) -> some View {
+        if let scale = layer.scale {
+            Colorbar(colormap: layer.colormap, low: scale.low, high: scale.high, unitLabel: scale.unit, marksZero: true)
+                .allowsHitTesting(false)
+        }
+    }
+
+    /// The bar and the words on the ground under the picture.
+    private func groundWords(_ layer: FFTSourceLayer, in ground: FFTSourceGround.Place) -> some View {
+        let words = Text(verbatim: (layer.words ?? []).joined(separator: "\n"))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        return Group {
+            if ground.isStacked {
+                VStack(alignment: .leading, spacing: FFTSourceGround.gap) {
+                    colourBar(layer)
+                    words
+                }
+            } else {
+                HStack(alignment: .top, spacing: FFTSourceGround.barGap) {
+                    colourBar(layer)
+                    words
+                }
+            }
+        }
+        .frame(width: ground.frame.width, height: ground.frame.height, alignment: .topLeading)
+        .help(layer.scale == nil ? "" : FFTPaneFormat.strainRangeHelp)
+        .offset(x: ground.frame.minX, y: ground.frame.minY)
     }
 
     @ViewBuilder

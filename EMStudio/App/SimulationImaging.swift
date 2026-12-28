@@ -250,7 +250,7 @@ extension AppState {
             let canvas = AppState.canvas(for: image)
             return OpenedImage(image: image, canvas: canvas, metadata: AcquisitionMetadata(), url: url,
                                thumbnail: canvas.thumbnail(maxSide: Thumbnail.defaultMaxSide), bookmark: nil,
-                               besideNotes: pair == nil ? nil : beside?.measured.notes)
+                               beside: pair == nil ? nil : beside.map { OpenedImage.Beside(notes: $0.measured.notes, key: $0.key) })
         }, deliver: { [weak self] opened in
             guard let self, let held = self.pairedItem(at: url) else { return }
             held.state.openItems.showComputed(held.item, opened)

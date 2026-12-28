@@ -419,7 +419,11 @@ package final class ImagePresentation {
 
     /// The quantiles a picture computed from this one is drawn on (the FFT room's Region, Masked Inverse, ABSF and Wiener): this one's
     /// own, or none once the full range was asked for. A window set by hand is in this picture's values and says nothing about theirs.
-    package var derivedQuantiles: ClosedRange<Double>? { asksFullRange || contrast == .fullRange ? nil : defaultQuantiles }
+    package var derivedQuantiles: ClosedRange<Double>? { drawsEveryValue ? nil : defaultQuantiles }
+
+    /// Whether the person asked for the full range, under a window set by hand after it too. A picture that opens on its full range (a
+    /// render, a simulated image) has not been asked for anything: a strain map made of it opens on its own range.
+    package var drawsEveryValue: Bool { asksFullRange || contrast == .fullRange }
 
     /// Where the contrast window comes from: the picture's own default, the whole range because the person asked for it, or the person.
     package nonisolated enum Contrast: String, Sendable { case automatic, fullRange, own }

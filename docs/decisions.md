@@ -1019,12 +1019,16 @@ spread over every column.
 On its full range, without the row, opens what holds no outliers to leave out: a picture that was exported with its contrast (a TIFF of the
 screen, a colour TIFF, a PNG, a JPEG), whose author has chosen it already, and an image the app computed. A simulated image with a measured
 one beside it (Place Beside) opens as the measured image does, since its hot pixels are in the picture; when the measured image goes, the
-simulation has its full range again, and a window set by hand on the pair goes with it, being in the measured image's counts.
+simulation has its full range again. A window set by hand on the pair is in the measured image's counts and goes with it, also when another
+image takes its place.
 
 In the FFT room the Region, Masked Inverse, ABSF and Wiener views follow the file's rule over their own values: a filtered image is made of
 the detector's pixels, a hot one included, and drawn over its whole range it stood dark beside an Original that leaves the pixel out. They
-follow Full Range too, but not a window set by hand, which is in the file's values. The strain maps keep their whole range, symmetric about
-zero, whose ends the colour bar names.
+follow Full Range too, but not a window set by hand, which is in the file's values. A strain map opens on the 1st to 99th percentile as
+every map of a quantity, made symmetric about zero by its larger end, of the points where the lattice is seen: both reflections' fringe
+amplitudes reach half their own 99th percentile. Beside a crystal the phase is noise and its slope takes any value; over all points that noise
+set the range (±63 % on a real image) and the crystal stood nearly white. Every point is drawn, the words under the map say how many lie
+beyond the bar, and with the image's Contrast on Full Range the map shows every value.
 
 Reset Range under the histogram has two steps: a window set by hand goes back to Auto, and Auto opens to the full range. Same contrast for
 every frame holds the window shown; switched off, it goes back to what was chosen before it, Auto or Full Range.

@@ -135,57 +135,45 @@ nonisolated enum FFTPaneFormat {
     /// this type is not; FFTRoomPaneTests holds the two together.)
     static let maximumFaceWidth: Double = 148
 
-    // MARK: The plates (a product names itself and its inputs)
+    // MARK: What a product was made from (the header names it and its size)
 
-    static func regionPlate(crop: PixelCrop?, width: Int, height: Int) -> String {
-        guard let crop else { return "Whole image · transformed pixels · \(width) × \(height) px" }
-        return "Region · transformed pixels · \(width) × \(height) px at (\(crop.col), \(crop.row))"
+    static func regionWords(crop: PixelCrop?) -> String {
+        crop.map { "The transformed pixels, from column \($0.col), row \($0.row)" } ?? "The transformed pixels of the whole image"
     }
 
-    static func maskedInversePlate(spots: Int, radius: Double, edge: Double, width: Int, height: Int,
-                                   locale: Locale = .autoupdatingCurrent) -> String {
+    static func maskedInverseWords(spots: Int, radius: Double, edge: Double, locale: Locale = .autoupdatingCurrent) -> String {
         let who = spots == 1 ? "1 spot and its Friedel partner" : "\(spots) spots and their Friedel partners"
         let r = UnitDisplay.number(radius, digits: 4, locale: locale)
         let e = UnitDisplay.number(edge, digits: 4, locale: locale)
-        return "Masked inverse · \(who) · radius \(r), edge \(e) bins · \(width) × \(height) px"
+        return "\(who) · radius \(r), edge \(e) bins"
     }
 
-    /// The filters' plate names the method, the filter and the size.
-    static func filterPlate(_ name: String, size: Int) -> String {
-        "HRTEM filter · \(name) · \(size) × \(size) px"
-    }
+    static let filterWords = "HRTEM filter"
 
-    /// A strain map's plate: the component, its range drawn (symmetric about zero, ± the 99th percentile of its magnitudes), the spots
-    /// taken as g₁ and g₂, the reference window and the size. Strain is unitless and shown in %, the rotation in degrees, clockwise
-    /// positive on screen.
-    static func strainPlate(_ component: FFTStrainProduct.Component, product: FFTStrainProduct,
-                            locale: Locale = .autoupdatingCurrent) -> String {
-        let name: String, extent: String
-        let largest = Double(product.canvas(component).rawRange?.upperBound ?? 0)
-        switch component {
-        case .exx: name = "εxx"
-        case .eyy: name = "εyy"
-        case .exy: name = "εxy"
-        case .rotation: name = "rotation (clockwise +)"
+    /// A strain map's lines: how much lies beyond the bar's ends (said only when something does), the spots taken as g₁ and g₂ with the
+    /// reference window, and for the rotation its sign.
+    static func strainWords(_ component: FFTStrainProduct.Component, key: FFTStrainKey, range: FFTStrainRange?,
+                            locale: Locale = .autoupdatingCurrent) -> [String] {
+        var lines: [String] = []
+        if let range, range.beyond > 0 {
+            let share = range.beyond < 0.001 ? "Less than \(UnitDisplay.number(0.1, digits: 1, locale: locale))"
+                : UnitDisplay.number(range.beyond * 100, digits: 2, locale: locale)
+            lines.append("\(share) % of the points lie beyond the bar")
         }
-        if component == .rotation {
-            extent = "±\(UnitDisplay.number(largest * 180 / .pi, digits: 3, locale: locale))°"
-        } else {
-            extent = "±\(UnitDisplay.number(largest * 100, digits: 3, locale: locale)) %"
-        }
-        let key = product.key
-        let reference = "reference \(key.reference.title.lowercased())"
-        let canvas = product.canvas(component)
-        return "Strain (GPA) · \(name) \(extent) · g₁ spot \(key.g1.spot), g₂ spot \(key.g2.spot) · \(reference) · \(canvas.width) × \(canvas.height) px"
+        let sign = component == .rotation ? " · clockwise is positive" : ""
+        return lines + ["GPA: g₁ spot \(key.g1.spot), g₂ spot \(key.g2.spot) · reference \(key.reference.title.lowercased())\(sign)"]
     }
 
-    /// The ends of a strain map's colour bar, the same number as its plate says and in the same units: strain in %, the rotation in
-    /// degrees. nil for a map without a range (no finite pixel, or every one zero).
-    static func strainScale(_ component: FFTStrainProduct.Component, product: FFTStrainProduct) -> FFTSourceLayer.ColourScale? {
-        guard let range = product.canvas(component).rawRange, range.upperBound > range.lowerBound else { return nil }
+    static let strainRangeHelp = "The colours reach the 1st to 99th percentile of the points where both lattices are seen: a fringe amplitude of at "
+        + "least half its 99th percentile. With the image's Contrast on Full Range the map shows every value."
+
+    /// The ends of a strain map's colour bar for the range it is drawn over: strain is unitless and shown in %, the rotation in degrees.
+    /// nil where every value is zero.
+    static func strainScale(_ component: FFTStrainProduct.Component, range: FFTStrainRange) -> FFTSourceLayer.ColourScale? {
+        guard range.extent > 0 else { return nil }
         let isRotation = component == .rotation
-        let factor = isRotation ? 180 / Double.pi : 100
-        return FFTSourceLayer.ColourScale(low: Double(range.lowerBound) * factor, high: Double(range.upperBound) * factor, unit: isRotation ? "°" : "%")
+        let end = Double(range.extent) * (isRotation ? 180 / Double.pi : 100)
+        return FFTSourceLayer.ColourScale(low: -end, high: end, unit: isRotation ? "°" : "%")
     }
 
     // MARK: What is not there
@@ -348,44 +336,26 @@ nonisolated enum FFTSpotMarkers {
         return .measure(row: bin.row, col: bin.col)
     }
 
-    /// The ring's radius, in points.
-    static let ringRadius: CGFloat = 7
+    /// A marker's ring and number as drawn: the ring's radius, the number's plate, and the line from the ring to a plate that stands off.
+    struct Drawn {
+        let radius: CGFloat
+        /// nil for a ring wholly off the pane.
+        let plate: CGRect?
+        let line: (from: CGPoint, to: CGPoint)?
+    }
 
-    /// Where a marker's number is drawn: a plate `textSize` plus 6 × 2 pt of padding, above and to the right of the ring,
-    /// flipped below and/or to the left of it where that would leave a pane of `size`, then held inside the pane — the number
-    /// of a ring that is on the pane is never dropped. nil when the ring is wholly off the pane (nothing to number).
-    ///
-    /// With `awayFrom` (the transform's centre, where the bright core and most of the spots crowd), the plate goes OUTWARD along the ray from
-    /// it through the ring instead, so neighbouring numbers fan out and do not print over each other; and `avoiding` lists the plates already
-    /// placed: a plate that would overlap one is moved further out, a row at a time, until it clears (six tries).
-    static func labelBox(at point: CGPoint, textSize: CGSize, in size: CGSize, awayFrom centre: CGPoint? = nil, avoiding placed: [CGRect] = []) -> CGRect? {
-        guard point.x.isFinite, point.y.isFinite,
-              point.x > -ringRadius, point.y > -ringRadius,
-              point.x < size.width + ringRadius, point.y < size.height + ringRadius else { return nil }
-        let box = CGSize(width: textSize.width + 6, height: textSize.height + 2)
-        if let centre {
-            let dx = point.x - centre.x, dy = point.y - centre.y
-            let length = max(hypot(dx, dy), 0.001)
-            let ux = dx / length, uy = dy / length
-            for step in 0..<6 {
-                let reach = 10 + CGFloat(step) * (box.height + 1)
-                let ox = point.x + ux * reach, oy = point.y + uy * reach
-                // The plate's near corner sits on the ray; its centre is a half plate further out.
-                var rect = CGRect(x: ox - (ux < 0 ? box.width : 0) - (abs(ux) < 0.3 ? box.width / 2 : 0),
-                                  y: oy - (uy < 0 ? box.height : 0) - (abs(uy) < 0.3 ? box.height / 2 : 0), width: box.width, height: box.height)
-                rect.origin.x = max(0, min(rect.origin.x, size.width - box.width))
-                rect.origin.y = max(0, min(rect.origin.y, size.height - box.height))
-                if !placed.contains(where: { $0.intersects(rect) }) || step == 5 { return rect }
-            }
+    /// How the markers' rings and numbers stand in a pane of `size` (`SpotNumberPlacement`): spots close together get smaller rings, and
+    /// every number belongs to one ring. `textSizes` are the numbers' own sizes, in the markers' order; the plate adds 3 and 1 point.
+    static func drawn(_ markers: [Marker], textSizes: [CGSize], centre: CGPoint, in size: CGSize) -> [Drawn] {
+        let points = markers.map { SIMD2(Double($0.point.x), Double($0.point.y)) }
+        let radii = SpotNumberPlacement.radii(points)
+        let plates = SpotNumberPlacement.place(points, radii: radii, sizes: textSizes.map { SIMD2($0.width + 6, $0.height + 2) },
+                                               centre: SIMD2(centre.x, centre.y), in: SIMD2(size.width, size.height))
+        return zip(radii, plates).map { radius, placed in
+            Drawn(radius: radius,
+                  plate: placed.map { CGRect(x: $0.low.x, y: $0.low.y, width: $0.high.x - $0.low.x, height: $0.high.y - $0.low.y) },
+                  line: placed?.line.map { (from: CGPoint(x: $0.from.x, y: $0.from.y), to: CGPoint(x: $0.to.x, y: $0.to.y)) })
         }
-        var x = point.x + 8
-        if x + box.width > size.width { x = point.x - 8 - box.width }
-        var y = point.y - 8 - textSize.height
-        if y < 0 { y = point.y + 8 }
-        // Whatever still sticks out (a pane smaller than the plate and the ring side by side) is pulled in.
-        x = max(0, min(x, size.width - box.width))
-        y = max(0, min(y, size.height - box.height))
-        return CGRect(origin: CGPoint(x: x, y: y), size: box)
     }
 
     /// The mask drawn: for each measured spot IN the mask on this spectrum, a circle at its centroid and one at its
@@ -418,11 +388,19 @@ struct FFTSpectrumMarks: View {
             ? FFTSpotMarkers.maskCircles(analysis.spots, spectrum: spectrum, radius: analysis.maskRadius,
                                          edge: analysis.maskEdge, in: geometry)
             : []
+        // The numbers go outward from the zero frequency, wherever it stands in a zoomed or panned pane.
+        let centre = geometry.panePoint(of: ImagePoint(x: Double(spectrum.width / 2), y: Double(spectrum.height / 2)))
         Canvas { context, size in
             for circle in circles { draw(circle, in: &context) }
-            // The rings themselves are taken space: a number never lands on another spot's ring.
-            var placed: [CGRect] = markers.map { CGRect(x: $0.point.x - FFTSpotMarkers.ringRadius, y: $0.point.y - FFTSpotMarkers.ringRadius, width: 2 * FFTSpotMarkers.ringRadius, height: 2 * FFTSpotMarkers.ringRadius) }
-            for marker in markers.sorted(by: { $0.number < $1.number }) { draw(marker, in: &context, size: size, placed: &placed) }
+            let numbers = markers.map { context.resolve(Text(verbatim: "\($0.number)").font(PictureLook.labelFont).foregroundStyle(.white)) }
+            let drawn = FFTSpotMarkers.drawn(markers, textSizes: numbers.map { $0.measure(in: CGSize(width: 60, height: 30)) }, centre: centre, in: size)
+            for (marker, mark) in zip(markers, drawn) { draw(marker, mark, in: &context) }
+            // The numbers over every ring and line.
+            for (number, mark) in zip(numbers, drawn) {
+                guard let plate = mark.plate else { continue }
+                context.fillLabelPlate(plate)
+                context.draw(number, at: CGPoint(x: plate.midX, y: plate.midY))
+            }
         }
         .allowsHitTesting(false)
     }
@@ -434,22 +412,17 @@ struct FFTSpectrumMarks: View {
         context.strokeOnPicture(path, with: MarkInk.region.color, dash: circle.isPartner ? [4, 3] : [])
     }
 
-    private func draw(_ marker: FFTSpotMarkers.Marker, in context: inout GraphicsContext, size: CGSize, placed: inout [CGRect]) {
+    private func draw(_ marker: FFTSpotMarkers.Marker, _ mark: FFTSpotMarkers.Drawn, in context: inout GraphicsContext) {
         // The Image room's inks and widths: a reading is yellow, the selected one light blue and heavier.
         let ink = marker.isSelected ? MarkInk.region : .measure
-        let r = FFTSpotMarkers.ringRadius
+        let r = mark.radius
         let ring = Path(ellipseIn: CGRect(x: marker.point.x - r, y: marker.point.y - r, width: 2 * r, height: 2 * r))
         // A refused or pending spot is a dashed ring at the bin clicked; a measured one is solid at its centroid.
         context.strokeOnPicture(ring, with: ink.color, width: marker.isSelected ? PictureLook.selectedMarkWidth : PictureLook.markWidth,
                                 dash: marker.isMeasured ? [] : [3, 2])
-        let label = context.resolve(Text(verbatim: "\(marker.number)").font(PictureLook.labelFont).foregroundStyle(.white))
-        let textSize = label.measure(in: CGSize(width: 60, height: 30))
-        // The number is placed inside the pane whenever the ring is on it (`labelBox`).
-        guard let box = FFTSpotMarkers.labelBox(at: marker.point, textSize: textSize, in: size,
-                                                awayFrom: CGPoint(x: size.width / 2, y: size.height / 2), avoiding: placed) else { return }
-        placed.append(box)
-        context.fillLabelPlate(box)
-        context.draw(label, at: CGPoint(x: box.midX, y: box.midY))
+        if let line = mark.line {
+            context.strokeOnPicture(Path { $0.move(to: line.from); $0.addLine(to: line.to) }, with: ink.color, width: 1)
+        }
     }
 }
 

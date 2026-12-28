@@ -364,8 +364,7 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
         XCTAssertEqual(o?.window.low, 0.2)
         XCTAssertEqual(o?.window.high, 0.8)
         XCTAssertEqual(o?.gamma, 1.7)
-        XCTAssertNil(o?.plate)
-        XCTAssertEqual(o?.border, FFTSourceLayer.Border.plain)
+        XCTAssertNil(o?.words)
         XCTAssertEqual(o?.drawsRegion, true)
 
         let r = layer(.region, spectrum: spectrum)
@@ -374,7 +373,6 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
         XCTAssertEqual(r?.window.low, 0)
         XCTAssertEqual(r?.window.high, 1)
         XCTAssertEqual(r?.gamma, 1)
-        XCTAssertEqual(r?.border, FFTSourceLayer.Border.plain)
         XCTAssertEqual(r?.drawsRegion, false)
         // The whole image unprocessed holds no copy of its own: the Region view draws the file's canvas, linear (12 Nov alite).
         let whole = FFTSpectrumProduct(key: FFTSpectrumKey(contentVersion: 9, crop: nil), width: 64, height: 64, spacingX: 0.1, spacingY: 0.1,
@@ -390,14 +388,11 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
         XCTAssertEqual(m?.window.low, 0)
         XCTAssertEqual(m?.window.high, 1)
         XCTAssertEqual(m?.gamma, 1)
-        XCTAssertEqual(m?.border, FFTSourceLayer.Border.accent)
         XCTAssertEqual(m?.drawsRegion, false)
 
         let a = layer(.absf, filtered: filtered), w = layer(.wiener, filtered: filtered)
         XCTAssertEqual(a?.canvas, filtered.absf)
         XCTAssertEqual(w?.canvas, filtered.wiener)
-        XCTAssertEqual(a?.border, FFTSourceLayer.Border.orange)
-        XCTAssertEqual(w?.border, FFTSourceLayer.Border.orange)
         XCTAssertEqual(a?.window.low, 0)
         XCTAssertEqual(w?.gamma, 1)
         XCTAssertEqual(a?.colormap, .viridis)
@@ -409,9 +404,9 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
     }
 
     /// One hot pixel of the file is in the region and in all that is filtered from it. Each picture is drawn over the quantiles of its own
-    /// values, as the file opens, and over its whole range without quantiles (a render, a simulated image, Full Range). A strain map keeps
-    /// its whole range, whose ends its colour bar names. Red under: the products over their whole range (the region black beside a bright
-    /// Original), the file's own window on them, the quantiles on a strain map.
+    /// values, as the file opens, and over its whole range without quantiles (a render, a simulated image, Full Range). A strain map takes
+    /// its own range, not the image's quantiles. Red under: the products over their whole range (the region black beside a bright Original),
+    /// the file's own window on them, the quantiles on a strain map.
     @MainActor func testAHotPixelDoesNotDarkenWhatIsMadeFromTheImage() throws {
         func hot(_ offset: Float) -> CanvasPixels {
             CanvasPixels.make(width: 40, height: 25, pixels: (0 ..< 999).map { Float($0 % 100) + offset } + [60000])
@@ -423,8 +418,9 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
         let filtered = FFTFilterProduct(key: FFTFilterKey(spectrum: key, parameters: .defaults), absf: hot(3), wiener: hot(4), n: 40, passes: 1,
                                         finalDelta: 0)
         let g = FFTStrainReflection(row: 0, column: 0.2, spot: 1), h = FFTStrainReflection(row: 0.2, column: 0, spot: 2)
-        let strain = FFTStrainProduct(key: FFTStrainKey(spectrum: key, g1: g, g2: h, reference: .whole), exx: hot(5), eyy: hot(6), exy: hot(7),
-                                      rotation: hot(8), unmeasured: 0)
+        let strain = FFTStrainProduct(key: FFTStrainKey(spectrum: key, g1: g, g2: h, reference: .whole), exx: canvas(5, range: -0.08...0.08),
+                                      eyy: hot(6), exy: hot(7), rotation: canvas(8, range: -0.08...0.08), unmeasured: 0,
+                                      ranges: [.exx: FFTStrainRange(extent: 0.02, beyond: 0.1), .rotation: FFTStrainRange(extent: 0.04, beyond: 0)])
         func window(_ view: FFTAnalysis.SourceView, _ quantiles: ClosedRange<Double>?) throws -> (low: Float, high: Float) {
             try XCTUnwrap(FFTSourceLayer.make(view, original: hot(0), colormap: .gray, window: (0.2, 0.8), gamma: 1, quantiles: quantiles,
                                               spectrum: spectrum, inverse: inverse, filtered: filtered, strain: strain)).window
@@ -437,23 +433,20 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
             XCTAssertEqual(whole.low, 0, view.rawValue)
             XCTAssertEqual(whole.high, 1, view.rawValue)
         }
-        for view in [FFTAnalysis.SourceView.strainXX, .rotation] {
+        for (view, half) in [(FFTAnalysis.SourceView.strainXX, Float(0.125)), (.rotation, 0.25)] {
             let map = try window(view, ImagePresentation.imageQuantiles)
-            XCTAssertEqual(map.low, 0, view.rawValue)
-            XCTAssertEqual(map.high, 1, view.rawValue)
+            XCTAssertEqual(map.low, 0.5 - half, accuracy: 1e-6, view.rawValue)
+            XCTAssertEqual(map.high, 0.5 + half, accuracy: 1e-6, view.rawValue)
         }
         XCTAssertEqual(try window(.original, ImagePresentation.imageQuantiles).high, 0.8, "Original takes the window it is given")
     }
 
-    /// A strain map is a quantity, so its layer carries a colour bar: symmetric about zero, in the number and the unit its plate says (strain
-    /// in %, the rotation in degrees), in the diverging map whatever the file's is. A picture has none, and neither has a map without a
-    /// range. Red under: the fraction or the radians given unscaled, a one-sided bar, a bar on the file or on a filtered image, "0 to 0".
-    @MainActor func testAStrainMapHasAColourBarInItsPlatesNumberAndUnit() throws {
-        let g = FFTStrainReflection(row: 0, column: 0.2, spot: 1), h = FFTStrainReflection(row: 0.2, column: 0, spot: 2)
-        let spectrum = FFTSpectrumKey(contentVersion: 9, crop: crop), twoDegrees = Float.pi / 90
-        let strain = FFTStrainProduct(key: FFTStrainKey(spectrum: spectrum, g1: g, g2: h, reference: .whole), exx: canvas(1, range: -0.0125...0.0125),
-                                      eyy: canvas(2, range: nil), exy: canvas(3, range: 0...0), rotation: canvas(4, range: -twoDegrees...twoDegrees),
-                                      unmeasured: 0)
+    /// A strain map is a quantity, so its layer carries a colour bar: symmetric about zero, over the range that is drawn, strain in % and the
+    /// rotation in degrees, in the diverging map whatever the file's is. A picture has none, and neither has a map without a range. Red
+    /// under: the fraction or the radians given unscaled, a one-sided bar, a bar on the file or on a filtered image, "0 to 0".
+    @MainActor func testAStrainMapHasAColourBarOverTheRangeThatIsDrawn() throws {
+        let strain = Self.strain(exx: canvas(1, range: -0.05...0.05), eyy: canvas(2, range: nil), exy: canvas(3, range: 0...0),
+                                 rotation: canvas(4, range: -Float.pi / 90 ... Float.pi / 90), ranges: [.exx: FFTStrainRange(extent: 0.0125, beyond: 0.25)])
         func layer(_ v: FFTAnalysis.SourceView) -> FFTSourceLayer? {
             FFTSourceLayer.make(v, original: canvas(0), colormap: .viridis, window: (0.2, 0.8), gamma: 1.7, spectrum: nil, inverse: nil, filtered: nil,
                                 strain: strain)
@@ -463,17 +456,107 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
         XCTAssertEqual(scale.low, -scale.high, "zero in the middle")
         XCTAssertEqual(scale.unit, "%")
         XCTAssertEqual(exx.colormap, .rdbu, "white is no strain")
-        XCTAssertTrue(FFTPaneFormat.strainPlate(.exx, product: strain, locale: en).contains("±1.25 %"), "the plate says the bar's number")
+        XCTAssertEqual(exx.window.low, 0.375, accuracy: 1e-6)
+        XCTAssertEqual(exx.window.high, 0.625, accuracy: 1e-6)
+        XCTAssertEqual(try XCTUnwrap(exx.rawWindow).high, 0.0125, accuracy: 1e-7, "the exported picture's description names the bar's end")
         let rotation = try XCTUnwrap(layer(.rotation)?.scale)
         XCTAssertEqual(rotation.high, 2, accuracy: 1e-5)
         XCTAssertEqual(rotation.unit, "°")
         XCTAssertNil(layer(.strainYY)?.scale, "no finite pixel, no range")
         XCTAssertNil(layer(.strainXY)?.scale, "every pixel zero: a bar from 0 to 0 says nothing")
         XCTAssertNil(layer(.original)?.scale)
-        let filtered = FFTFilterProduct(key: FFTFilterKey(spectrum: spectrum, parameters: .defaults), absf: canvas(5), wiener: canvas(6), n: 4,
-                                        passes: 1, finalDelta: 0)
+        let filtered = FFTFilterProduct(key: FFTFilterKey(spectrum: strain.key.spectrum, parameters: .defaults), absf: canvas(5), wiener: canvas(6),
+                                        n: 4, passes: 1, finalDelta: 0)
         XCTAssertNil(FFTSourceLayer.make(.wiener, original: canvas(0), colormap: .gray, window: (0, 1), gamma: 1, spectrum: nil, inverse: nil,
                                          filtered: filtered)?.scale, "a filtered image is a picture")
+    }
+
+    /// With the image's Contrast on Full Range a strain map is drawn over every value it holds, and its words say nothing of points beyond.
+    /// A render opens on its full range without anyone asking for it, and its strain map on the map's own range. Red under: Full Range not
+    /// reaching the maps; the render's rule taken for a wish.
+    @MainActor func testFullRangeDrawsEveryValueOfAStrainMap() throws {
+        let strain = Self.strain(exx: canvas(1, range: -0.05...0.05), eyy: canvas(2), exy: canvas(3), rotation: canvas(4),
+                                 ranges: [.exx: FFTStrainRange(extent: 0.0125, beyond: 0.25)])
+        let whole = try XCTUnwrap(FFTSourceLayer.make(.strainXX, original: canvas(0), colormap: .gray, window: (0, 1), gamma: 1, everyValue: true,
+                                                      spectrum: nil, inverse: nil, filtered: nil, strain: strain))
+        XCTAssertEqual(whole.window.low, 0)
+        XCTAssertEqual(whole.window.high, 1)
+        XCTAssertEqual(try XCTUnwrap(whole.scale).high, 5, accuracy: 1e-5)
+        XCTAssertEqual(whole.words?.contains { $0.contains("beyond") }, false)
+
+        let image = CanvasPixels.make(width: 40, height: 25, pixels: (0 ..< 1000).map(Float.init))
+        let photo = ImagePresentation(), render = ImagePresentation()
+        photo.defaultQuantiles = ImagePresentation.imageQuantiles
+        photo.show(image)
+        render.show(image)
+        XCTAssertFalse(photo.drawsEveryValue)
+        XCTAssertFalse(render.drawsEveryValue, "nobody asked")
+        photo.showFullRange()
+        XCTAssertTrue(photo.drawsEveryValue)
+        photo.windowHigh = 500
+        XCTAssertTrue(photo.drawsEveryValue, "a window by hand is the file's; the maps keep what was asked for before it")
+        photo.resetWindow()
+        XCTAssertFalse(photo.drawsEveryValue)
+    }
+
+    @MainActor private static func strain(exx: CanvasPixels, eyy: CanvasPixels, exy: CanvasPixels, rotation: CanvasPixels,
+                                          ranges: [FFTStrainProduct.Component: FFTStrainRange]) -> FFTStrainProduct {
+        let g = FFTStrainReflection(row: 0, column: 0.2, spot: 1), h = FFTStrainReflection(row: 0.2, column: 0, spot: 2)
+        let key = FFTStrainKey(spectrum: FFTSpectrumKey(contentVersion: 9, crop: nil), g1: g, g2: h, reference: .whole)
+        return FFTStrainProduct(key: key, exx: exx, eyy: eyy, exy: exy, rotation: rotation, unmeasured: 0, ranges: ranges)
+    }
+
+    /// The scale bar follows Show Scale Bar. On a render, where it starts hidden because the render's own bar is in the pixels, the maps and
+    /// the masked inverse hold no such bar and have one all the same. Red under: a map of a render without a scale; a second bar beside the
+    /// render's own.
+    func testAMapOfARenderHasAScaleBar() {
+        for view in FFTAnalysis.SourceView.allCases {
+            XCTAssertTrue(FFTSourceLayer.showsScaleBar(on: view, isShown: true, isRender: false), view.rawValue)
+            XCTAssertFalse(FFTSourceLayer.showsScaleBar(on: view, isShown: false, isRender: false), "\(view.rawValue): switched off")
+        }
+        for view in [FFTAnalysis.SourceView.strainXX, .strainYY, .strainXY, .rotation, .maskedInverse] {
+            XCTAssertTrue(FFTSourceLayer.showsScaleBar(on: view, isShown: false, isRender: true), view.rawValue)
+        }
+        for view in [FFTAnalysis.SourceView.original, .region, .absf, .wiener] {
+            XCTAssertFalse(FFTSourceLayer.showsScaleBar(on: view, isShown: false, isRender: true), view.rawValue)
+        }
+    }
+
+    // MARK: The ground under the picture
+
+    /// The words and the bar stand under the picture, from its left edge, beside each other; under each other in a narrow pane; not at all
+    /// where they would be cut or lie under the zoom buttons. Red under: the picture moved up for them; the bar under the buttons.
+    func testTheWordsStandOnTheGroundUnderThePicture() throws {
+        func place(_ picture: CGFloat, in width: CGFloat, _ height: CGFloat, hasBar: Bool = true) -> FFTSourceGround.Place? {
+            FFTSourceGround.place(picture: CGSize(width: picture, height: picture), in: CGSize(width: width, height: height), hasBar: hasBar)
+        }
+        XCTAssertEqual(place(460, in: 460, 860), FFTSourceGround.Place(frame: CGRect(x: 0, y: 668, width: 460, height: 52), isStacked: false))
+        XCTAssertEqual(place(300, in: 300, 800), FFTSourceGround.Place(frame: CGRect(x: 0, y: 558, width: 300, height: 112), isStacked: true))
+        XCTAssertEqual(place(460, in: 460, 860, hasBar: false)?.frame.height, 40, "words alone take less")
+        XCTAssertNil(place(460, in: 460, 540), "20 pt too low")
+        XCTAssertNil(place(460, in: 460, 590), "only under the zoom buttons")
+        XCTAssertEqual(place(620, in: 620, 750)?.frame.width, 468, "beside the zoom buttons")
+        XCTAssertNil(place(600, in: 900, 600), "a wide pane: its ground is beside the picture")
+        XCTAssertNil(place(0, in: 0, 0))
+    }
+
+    /// Whatever the pane, the words are inside it, under the picture and clear of the zoom buttons.
+    func testTheGroundsWordsNeverCoverAnything() {
+        for width in stride(from: CGFloat(200), through: 1200, by: 50) {
+            for height in stride(from: CGFloat(200), through: 1200, by: 50) {
+                for aspect in [CGFloat(0.5), 1, 1.5, 3] {
+                    for hasBar in [true, false] {
+                        let pane = CGSize(width: width, height: height)
+                        let picture = CGSize(width: min(width, height * aspect), height: min(height, width / aspect))
+                        guard let frame = FFTSourceGround.place(picture: picture, in: pane, hasBar: hasBar)?.frame else { continue }
+                        let isLeftOfTheButtons = frame.maxX <= width - 152 + 0.001, isAboveThem = frame.maxY <= height - 64 + 0.001
+                        XCTAssertGreaterThanOrEqual(frame.minY, (height + picture.height) / 2, "\(pane) \(aspect)")
+                        XCTAssertTrue(CGRect(origin: .zero, size: pane).contains(frame), "\(pane) \(aspect)")
+                        XCTAssertTrue(isLeftOfTheButtons || isAboveThem, "\(pane) \(aspect)")
+                    }
+                }
+            }
+        }
     }
 
     // MARK: What the panes say
@@ -512,38 +595,46 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
         XCTAssertEqual(FFTPaneFormat.dimDelay, .milliseconds(200))
     }
 
-    /// Each product's plate names the product and what it was computed from, in the design note's words. The filters'
-    /// name the method and carry no unvalidated label. Red under: the method dropped from either filter's plate; a spot count not
-    /// matching the product's key; the singular not used for one spot; the size of the filter taken from the region.
-    @MainActor func testEachProductsPlateNamesItAndItsInputs() {
+    /// The words under a product say what it was made from; the header names it and its size, so they repeat neither. Red under: a spot count
+    /// not matching the product's key; the singular not used for one spot; the crop's row and column swapped.
+    @MainActor func testEachProductsWordsSayWhatItWasMadeFrom() {
         let key = FFTSpectrumKey(contentVersion: 1, crop: crop)
         func spot(_ r: Double, _ e: Double) -> MaskedInverseFFT.Spot { MaskedInverseFFT.Spot(kx: 4, ky: 2, radius: r, edge: e) }
-        XCTAssertEqual(FFTPaneFormat.maskedInversePlate(spots: 4, radius: 3, edge: 2, width: 256, height: 256, locale: en),
-                       "Masked inverse · 4 spots and their Friedel partners · radius 3, edge 2 bins · 256 × 256 px")
-        XCTAssertEqual(FFTPaneFormat.maskedInversePlate(spots: 1, radius: 3.5, edge: 0, width: 64, height: 64, locale: en),
-                       "Masked inverse · 1 spot and its Friedel partner · radius 3.5, edge 0 bins · 64 × 64 px")
-        XCTAssertEqual(FFTPaneFormat.filterPlate("ABSF", size: 512),
-                       "HRTEM filter · ABSF · 512 × 512 px")
-        XCTAssertEqual(FFTPaneFormat.filterPlate("Wiener", size: 512),
-                       "HRTEM filter · Wiener · 512 × 512 px")
-        XCTAssertEqual(FFTPaneFormat.regionPlate(crop: PixelCrop(row: 404, col: 812, height: 256, width: 256), width: 256, height: 256),
-                       "Region · transformed pixels · 256 × 256 px at (812, 404)")
-        XCTAssertEqual(FFTPaneFormat.regionPlate(crop: nil, width: 2048, height: 1024),
-                       "Whole image · transformed pixels · 2048 × 1024 px")
-        // The layer composes them from the products' own keys and canvases.
+        XCTAssertEqual(FFTPaneFormat.maskedInverseWords(spots: 4, radius: 3, edge: 2, locale: en),
+                       "4 spots and their Friedel partners · radius 3, edge 2 bins")
+        XCTAssertEqual(FFTPaneFormat.maskedInverseWords(spots: 1, radius: 3.5, edge: 0, locale: en),
+                       "1 spot and its Friedel partner · radius 3.5, edge 0 bins")
+        XCTAssertEqual(FFTPaneFormat.regionWords(crop: PixelCrop(row: 404, col: 812, height: 256, width: 256)),
+                       "The transformed pixels, from column 812, row 404")
+        XCTAssertEqual(FFTPaneFormat.regionWords(crop: nil), "The transformed pixels of the whole image")
+        // The layer composes them from the products' own keys.
         let inverse = FFTMaskedInverseProduct(key: FFTMaskKey(spectrum: key, spots: [spot(2, 1), spot(2, 1), spot(2, 1)]),
                                               canvas: canvas(1, 64), imaginaryMax: 0)
         let filtered = FFTFilterProduct(key: FFTFilterKey(spectrum: key, parameters: .defaults), absf: canvas(2, 48),
                                         wiener: canvas(3, 48), n: 48, passes: 2, finalDelta: 5)
-        let layerInverse = FFTSourceLayer.make(.maskedInverse, original: canvas(0), colormap: .gray, window: (0, 1), gamma: 1,
-                                               spectrum: nil, inverse: inverse, filtered: nil)
-        XCTAssertEqual(layerInverse?.plate?.hasPrefix("Masked inverse · 3 spots and their Friedel partners · radius 2, edge 1 bins"), true)
-        let layerFilter = FFTSourceLayer.make(.wiener, original: canvas(0), colormap: .gray, window: (0, 1), gamma: 1,
-                                              spectrum: nil, inverse: nil, filtered: filtered)
-        XCTAssertEqual(layerFilter?.plate, "HRTEM filter · Wiener · 48 × 48 px")
-        let layerAbsf = FFTSourceLayer.make(.absf, original: canvas(0), colormap: .gray, window: (0, 1), gamma: 1,
-                                            spectrum: nil, inverse: nil, filtered: filtered)
-        XCTAssertEqual(layerAbsf?.plate, "HRTEM filter · ABSF · 48 × 48 px")
+        func words(_ view: FFTAnalysis.SourceView) -> [String]? {
+            FFTSourceLayer.make(view, original: canvas(0), colormap: .gray, window: (0, 1), gamma: 1, spectrum: nil, inverse: inverse,
+                                filtered: filtered)?.words
+        }
+        XCTAssertEqual(words(.maskedInverse), ["3 spots and their Friedel partners · radius 2, edge 1 bins"])
+        XCTAssertEqual(words(.wiener), ["HRTEM filter"])
+        XCTAssertEqual(words(.absf), ["HRTEM filter"])
+    }
+
+    /// A strain map's words: how much lies beyond the bar when something does, the spots and the reference, and the rotation's sign. Red
+    /// under: a share in the other locale's point; "0 % beyond"; the sign left to guess.
+    func testAStrainMapsWords() {
+        let g = FFTStrainReflection(row: 0, column: 0.2, spot: 1), h = FFTStrainReflection(row: 0.2, column: 0, spot: 3)
+        let key = FFTStrainKey(spectrum: FFTSpectrumKey(contentVersion: 1, crop: nil), g1: g, g2: h, reference: .centredQuarter)
+        func words(_ c: FFTStrainProduct.Component, _ beyond: Double, _ locale: Locale) -> [String] {
+            FFTPaneFormat.strainWords(c, key: key, range: FFTStrainRange(extent: 0.01, beyond: beyond), locale: locale)
+        }
+        let of = "GPA: g₁ spot 1, g₂ spot 3 · reference centred quarter"
+        XCTAssertEqual(words(.exx, 0.4762, en), ["48 % of the points lie beyond the bar", of])
+        XCTAssertEqual(words(.exx, 0.0312, Locale(identifier: "de_DE")), ["3,1 % of the points lie beyond the bar", of])
+        XCTAssertEqual(words(.eyy, 0.0002, en), ["Less than 0.1 % of the points lie beyond the bar", of])
+        XCTAssertEqual(words(.eyy, 0, en), [of])
+        XCTAssertEqual(words(.rotation, 0, en), [of + " · clockwise is positive"])
     }
 
     /// The View menu names every view; one that cannot be chosen yet says why, BY CAUSE, in its own item: the Masked Inverse
@@ -861,53 +952,28 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
 
     // MARK: A marker's number
 
-    /// A marker's number is drawn inside the pane for every ring that is on it: above and to the right of the ring where
-    /// there is room (where it always was), flipped below it near the top edge, to its left near the right edge, both at
-    /// the corner, and held inside the pane when the pane is too small for either side; a ring wholly off the pane has no
-    /// number to place. The plate is the text plus 6 × 2 pt; the text here is the 7 × 13 pt of a bold caption digit. At the
-    /// top, the old rule dropped the number of a ring within 21 pt of the edge (the finding's bare ring 6.5 pt below it).
-    /// Red under: the flip dropped (the number off the pane, or not drawn); the flip without the pull-in; the ring's reach
-    /// (7 pt) taken as 0; the box origin as before.
-    func testAMarkersNumberIsPlacedInsideThePaneWheneverItsRingIsOnIt() {
-        let pane = CGSize(width: 453, height: 453)
-        let text = CGSize(width: 7, height: 13)
-        func box(_ x: CGFloat, _ y: CGFloat, in size: CGSize? = nil, text t: CGSize? = nil) -> CGRect? {
-            FFTSpotMarkers.labelBox(at: CGPoint(x: x, y: y), textSize: t ?? text, in: size ?? pane)
+    /// The markers as drawn: a spot with room has a ring of 7 points and its number beside it, four spots about 5 points apart have rings of
+    /// 4 points and lines to the numbers that stand off; a plate is its text and 6 × 2 points; a ring off the pane has no number. The rule
+    /// itself is `SpotNumberPlacementTests`'. Red under: one radius for every ring, the plates in another order than the markers, the text's
+    /// size taken for the plate's.
+    func testMarkersInARowGetSmallerRingsAndLinesToTheirNumbers() throws {
+        let pane = CGSize(width: 416, height: 416), text = CGSize(width: 7, height: 13)
+        let points = [CGPoint(x: 250, y: 219), CGPoint(x: 253, y: 222.5), CGPoint(x: 255.5, y: 226.6), CGPoint(x: 258, y: 231), CGPoint(x: 163, y: 240),
+                      CGPoint(x: -20, y: 50)]
+        let markers = points.enumerated().map {
+            FFTSpotMarkers.Marker(id: UUID(), number: $0.offset + 1, point: $0.element, isMeasured: true, isSelected: false)
         }
-        XCTAssertEqual(box(200, 200), CGRect(x: 208, y: 179, width: 13, height: 15), "room: above and to the right, as before")
-        XCTAssertEqual(box(5.5, 6.5), CGRect(x: 13.5, y: 14.5, width: 13, height: 15), "the finding's ring, 6.5 pt below the top")
-        XCTAssertEqual(box(100, 21)?.minY, 0, "21 pt: just room above")
-        XCTAssertEqual(box(100, 20.9)?.minY ?? 0, 28.9, accuracy: 1e-9, "20.9 pt: below")
-        XCTAssertEqual(box(447, 200), CGRect(x: 426, y: 179, width: 13, height: 15), "the right edge: to the left of the ring")
-        XCTAssertEqual(box(431, 300)?.minX, 439, "452 ≤ 453: still on the right")
-        XCTAssertEqual(box(440, 300)?.minX, 419, "461 > 453: on the left")
-        XCTAssertEqual(box(450, 3), CGRect(x: 429, y: 11, width: 13, height: 15), "the top-right corner: below and to the left")
-        XCTAssertEqual(box(2, 450), CGRect(x: 10, y: 429, width: 13, height: 15), "bottom and left edges have room")
-        XCTAssertEqual(box(-5, -5), CGRect(x: 3, y: 3, width: 13, height: 15), "a ring half off the corner is on the pane")
-        // A ring wholly off the pane has no number; one touching it by its reach does.
-        XCTAssertNil(box(-7.5, 200))
-        XCTAssertNil(box(460.5, 200))
-        XCTAssertNil(box(200, -7.5))
-        XCTAssertNil(box(200, 460.5))
-        XCTAssertNotNil(box(-6.5, 200))
-        XCTAssertNotNil(box(459.5, 200))
-        XCTAssertNil(box(.nan, 200))
-        // A pane smaller than the plate beside the ring: pulled in.
-        let tiny = CGSize(width: 20, height: 16)
-        XCTAssertEqual(box(10, 8, in: tiny), CGRect(x: 0, y: 1, width: 13, height: 15), "held inside the pane")
-        // Everywhere the ring is on the pane, the plate is inside it.
-        var placed = 0
-        for x in stride(from: CGFloat(-7), through: 460, by: 3.7) {
-            for y in stride(from: CGFloat(-7), through: 460, by: 3.7) {
-                guard let b = box(x, y) else { continue }
-                placed += 1
-                XCTAssertGreaterThanOrEqual(b.minX, 0, "(\(x), \(y))")
-                XCTAssertGreaterThanOrEqual(b.minY, 0, "(\(x), \(y))")
-                XCTAssertLessThanOrEqual(b.maxX, pane.width, "(\(x), \(y))")
-                XCTAssertLessThanOrEqual(b.maxY, pane.height, "(\(x), \(y))")
-            }
+        let drawn = FFTSpotMarkers.drawn(markers, textSizes: markers.map { _ in text }, centre: CGPoint(x: 208, y: 208), in: pane)
+        XCTAssertEqual(drawn.map(\.radius), [4, 4, 4, 4, 7, 7])
+        XCTAssertEqual(drawn.filter { $0.line != nil }.count, 2, "the two in the middle of the row")
+        for mark in drawn.prefix(5) {
+            let plate = try XCTUnwrap(mark.plate)
+            XCTAssertEqual(plate.width, 13, accuracy: 1e-6)
+            XCTAssertEqual(plate.height, 15, accuracy: 1e-6)
+            XCTAssertTrue(CGRect(origin: .zero, size: pane).contains(plate))
         }
-        XCTAssertGreaterThan(placed, 10_000)
+        XCTAssertLessThan(try XCTUnwrap(drawn[4].plate).maxX, 163 - 7, "outward: left of a ring left of the centre")
+        XCTAssertNil(drawn[5].plate, "its ring is off the pane")
     }
 
     // MARK: A double-click on the transform
@@ -1022,19 +1088,5 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
         XCTAssertEqual(FFTSpectrumLayout.place(uncomparable, in: CGSize(width: 600, height: 400), zoom: 1, offset: .zero).box,
                        CGSize(width: 400, height: 400), "units that do not compare: drawn square")
         XCTAssertEqual(place().box.width / place().box.height, 2, accuracy: 1e-9, "one unit: the old aspect")
-    }
-
-    /// With the transform's centre given, a number goes outward along the ray through its ring, and two rings side by side get plates that do
-    /// not overlap. Red under: the plate above-right whatever the ray (it printed over its neighbour); a plate dropped or overlapping.
-    func testNumbersFanOutwardFromTheCentreAndDoNotOverlap() throws {
-        let pane = CGSize(width: 400, height: 400), centre = CGPoint(x: 200, y: 200), text = CGSize(width: 8, height: 12)
-        let left = try XCTUnwrap(FFTSpotMarkers.labelBox(at: CGPoint(x: 150, y: 200), textSize: text, in: pane, awayFrom: centre))
-        XCTAssertLessThan(left.maxX, 150, "a ring left of the centre is numbered to its left")
-        let below = try XCTUnwrap(FFTSpotMarkers.labelBox(at: CGPoint(x: 200, y: 260), textSize: text, in: pane, awayFrom: centre))
-        XCTAssertGreaterThan(below.minY, 260, "a ring below the centre is numbered below it")
-        let first = try XCTUnwrap(FFTSpotMarkers.labelBox(at: CGPoint(x: 230, y: 160), textSize: text, in: pane, awayFrom: centre))
-        let second = try XCTUnwrap(FFTSpotMarkers.labelBox(at: CGPoint(x: 232, y: 161), textSize: text, in: pane, awayFrom: centre, avoiding: [first]))
-        XCTAssertFalse(first.intersects(second), "the second plate moved out of the first's way")
-        XCTAssertTrue(CGRect(origin: .zero, size: pane).contains(second))
     }
 }
