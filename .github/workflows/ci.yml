@@ -82,8 +82,8 @@
 # XCODE: every macOS job uses Xcode 26.6 (DEVELOPER_DIR below), never the image's default, so an image update cannot
 # change the toolchain on an unchanged tree.
 #
-# KITS: Package.swift takes the kits and MacEMUI by version range from github.com/EMSuite (public repos, no token);
-# Package.resolved pins the exact versions. The SwiftPM repository cache is restored per Package.resolved so the clones
+# KITS: Package.swift takes the kits and EMSuiteUI from github.com/EMSuite (public repos, no token): from their `integration`
+# branches on `integration`, by version range on a release. Package.resolved pins the exact commits or versions. The SwiftPM repository cache is restored per Package.resolved so the clones
 # are not fetched again on an unchanged pin set; the builds themselves start from scratch (the warnings gate needs that).
 #
 # EXCLUDED: on-screen verification by a person. The UI journeys run on the Mac (ui.yml); Paul's own drive of a build
@@ -405,6 +405,10 @@ jobs:
         with:
           path: ~/Library/Caches/macem-compilation-cache
           key: xccache-${{ runner.os }}-${{ github.run_id }}
+      - name: The iPad app is not built on the org's Mac
+        if: ${{ !cancelled() && needs.changes.outputs.light != 'true' && runner.environment != 'github-hosted' }}
+        # Its Xcode 26.6 has no iOS platform. This job runs there only while the variable MACEM_MAC_RUNNER is set.
+        run: echo "::warning title=iPad app not built::This run used the org's Mac, which cannot build it. Start the workflow iPad (ipad.yml) on this branch."
       - name: Build the iPad app and launch it on a Simulator
         if: ${{ !cancelled() && needs.changes.outputs.light != 'true' && runner.environment == 'github-hosted' }}
         run: tools/lib/ipad-app.sh "$RUNNER_TEMP/pad-derived" "$RUNNER_TEMP/ipad-launch.png"

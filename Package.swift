@@ -1,7 +1,7 @@
 // swift-tools-version: 6.2
 // SPDX-License-Identifier: GPL-3.0-only
 // TEMCore and TEMSession, the app's two library products, over TEMSEM (the SEM program, #849) and TEMBase below both
-// (`tools/run-tests.sh core` builds them standalone: the layering gate). Kits and MacEMUI by version range (Package.resolved holds the versions built). No UI below the app: TEMCore takes only ShellEDXModel (the shared EDS room's model) and ShellExport (figures and the methods record) from MacEMUI, neither with SwiftUI.
+// (`tools/run-tests.sh core` builds them standalone: the layering gate). Kits and EMSuiteUI from their `integration` branches here, by version range on a release (Package.resolved holds what is built). No UI below the app: TEMCore takes only ShellEDXModel (the shared EDS room's model) and ShellExport (figures and the methods record) from MacEMUI, neither with SwiftUI.
 import PackageDescription
 
 let package = Package(

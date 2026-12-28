@@ -543,8 +543,9 @@ inventory() {
     echo "  every SWIFT_PACKAGE_NAME must be \"\$(SRCROOT:file:lower:c99extidentifier)\", never a literal name"; rc=1
   fi
 
-  echo "== packages: each lower bound is the version both Package.resolved files pin (tools/lib/kit-bounds.sh, #806)"
-  # The kits and MacEMUI by `from:` range in Package.swift, Sparkle by up to next major in the project; the harnesses build the kits
+  echo "== packages: each lower bound or branch commit is what both Package.resolved files pin (tools/lib/kit-bounds.sh, #806)"
+  # The kits and EMSuiteUI by `from:` range or from their `integration` branches in Package.swift, Sparkle by up to next major in the
+  # project; the harnesses build the kits
   # through SwiftPM from Package.resolved. A package update moves the bound with the pin.
   kit_bounds "$ROOT/Package.swift" "$ROOT/Package.resolved" "$ROOT/EMStudio.xcodeproj/project.pbxproj" \
     "$ROOT/EMStudio.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" || rc=1
