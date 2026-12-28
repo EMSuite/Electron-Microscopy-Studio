@@ -109,6 +109,7 @@ let package = Package(
                 .product(name: "DiffractoScattering", package: "DiffractoKit"),
                 .product(name: "DiffractoGeometry", package: "DiffractoKit"),
                 .product(name: "DiffractoOrientation", package: "DiffractoKit"),
+                .product(name: "ImagoAlignment", package: "ImagoKit"),
                 .product(name: "ImagoCore", package: "ImagoKit"),
                 .product(name: "ImagoFFT", package: "ImagoKit"),
                 .product(name: "ImagoFilters", package: "ImagoKit"),
