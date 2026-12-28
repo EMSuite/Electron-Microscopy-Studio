@@ -37,14 +37,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         OpenURLRelay.shared.add(urls)
     }
 
-    /// Quits at once when nothing would be lost; otherwise asks, naming the files with unsaved marks and the rooms still
-    /// working, over every window (`AppWindows.quitQuestion`): Quit (destructive) or Cancel (Esc). A UI-testing launch quits without asking: a journey's teardown ends the
+    /// Quits at once when nothing would be lost; otherwise asks, naming the files with unsaved marks, those whose work could not be kept
+    /// and the rooms still working, over every window (`AppWindows.quitQuestion`): Quit (destructive) or Cancel (Esc). Quit ends an
+    /// indexing run as Stop does, so its rows are kept. A UI-testing launch quits without asking: a journey's teardown ends the
     /// app, and a modal question would hold it.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        Self.windows?.flushWork()
+        let named = Self.windows?.unkeptFileNames ?? []   // by the question: rows may still come in while it is up
         guard let windows = Self.windows, !LaunchOptions().isUITesting, let question = windows.quitQuestion else {
             Self.windows?.isTerminating = true
             return .terminateNow
         }
+        // A quit asked from the Dock or a script while another app is in front: the question sits behind that app, unseen, and the
+        // quit waits on it (driven 2026-11-11, macTEM#487). Since macOS 14 an app in the background may not take the front itself
+        // (`activate()` is a request the system declines from the Dock's Quit, driven the same day), so it asks for attention as a
+        // document app does with unsaved work: the Dock icon bounces until the person comes, and the question is in front then.
+        NSApp.activate()
+        let attention = NSApp.isActive ? nil : NSApp.requestUserAttention(.criticalRequest)
+        defer { if let attention { NSApp.cancelUserAttentionRequest(attention) } }
+        guard Self.confirmsQuit(question) else { return .terminateCancel }
+        // The rows of a run ended now may not all be kept, which the first question could not know.
+        windows.endRunsAndKeepWork()
+        let lost = windows.unkeptFileNames.subtracting(named).sorted()
+        if let question = CloseGuard.question(dirtyFiles: [], unkept: lost, busyRooms: []), !Self.confirmsQuit(question) {
+            return .terminateCancel
+        }
+        windows.isTerminating = true
+        return .terminateNow
+    }
+
+    /// Asks over everything: Quit (destructive) or Cancel (Esc).
+    private static func confirmsQuit(_ question: String) -> Bool {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = CloseGuard.quitTitle
@@ -53,16 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quit.hasDestructiveAction = true
         let cancel = alert.addButton(withTitle: "Cancel")
         cancel.keyEquivalent = "\u{1b}"
-        // A quit asked from the Dock or a script while another app is in front: the question sits behind that app, unseen, and the
-        // quit waits on it (driven 2026-11-11, macTEM#487). Since macOS 14 an app in the background may not take the front itself
-        // (`activate()` is a request the system declines from the Dock's Quit, driven the same day), so it asks for attention as a
-        // document app does with unsaved work: the Dock icon bounces until the person comes, and the question is in front then.
-        NSApp.activate()
-        let attention = NSApp.isActive ? nil : NSApp.requestUserAttention(.criticalRequest)
-        defer { if let attention { NSApp.cancelUserAttentionRequest(attention) } }
-        guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
-        windows.isTerminating = true
-        return .terminateNow
+        return alert.runModal() == .alertFirstButtonReturn
     }
 }
 

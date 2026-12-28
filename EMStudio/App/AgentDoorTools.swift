@@ -123,6 +123,8 @@ enum MacTEMAgentDoor {
             "status": appState.statusText,
             "error": AgentJSON.orNull(appState.errorMessage),
             "opening": appState.opensInFlight > 0,
+            // The work done on a file earlier is on its way back (#1378): wait for it before reading or setting a room.
+            "restoring_work": !appState.work.restoring.isEmpty,
             "busy_rooms": BusyOperation.runningRooms.filter { BusyOperation.isBusy($0, appState: appState) }.map(\.title),
             "room_files": appState.roomDocuments.map(\.lastPathComponent),
             "memory": memory(),

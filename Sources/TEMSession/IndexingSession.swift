@@ -33,24 +33,40 @@ package final class IndexingSession {
     // MARK: The settings
 
     /// The phases to index against, in the indexer's order once on: the file's crystal map's, then those added here.
-    package private(set) var phases: [IndexingPhase] = []
+    package internal(set) var phases: [IndexingPhase] = []
     /// The file's phases left out for want of a space group or a lattice (Info names them).
     package private(set) var skippedPhases: [String] = []
-    package private(set) var settings = HoughIndexingSettings.roomDefault
+    package internal(set) var settings = HoughIndexingSettings.roomDefault
     /// How Index indexes (D-SEM-91).
-    package private(set) var method = IndexingMethod.hough
-    package private(set) var dictionarySettings = DictionaryIndexingSettings.roomDefault
+    package internal(set) var method = IndexingMethod.hough
+    package internal(set) var dictionarySettings = DictionaryIndexingSettings.roomDefault
     /// The master patterns opened, in the order opened (the shipped Ni 20 kV one first); kept across datasets.
-    package private(set) var masterPatterns: [IndexingMasterPattern] = []
+    package internal(set) var masterPatterns: [IndexingMasterPattern] = []
     /// The master pattern picked for a phase in the Dictionary section, phase name (`IndexingPhase.id`) to `IndexingMasterPattern.id`
     /// (D-SEM-98); a phase without a pick takes `IndexingMasterPattern.preferred(for:among:)`. The dataset's, as its phases are.
-    package private(set) var masterPicks: [String: String] = [:]
+    package internal(set) var masterPicks: [String: String] = [:]
     package private(set) var isLoadingMaster = false
+    /// The way back to each master pattern opened, by its id, and to those a scan's kept work names that were not found (#1378).
+    var masterLinks: [String: IndexingSavedWork.Master] = [:]
+    /// The phases as the scan was bound: the file's.
+    private(set) var phasesAtOpen: [IndexingPhase] = []
+    /// The record being restored, until its runs are on screen (`restore(_:from:)`, IndexingSavedWork.swift).
+    var returning: IndexingSavedWork?
+    /// The last ended run of a method that runs again, and of the Dictionary run its refinement: the kept work holds them until the newer one
+    /// has ended with a row, or for good when that one ended before the end of the scan and these had reached it, so a quit or a crash on the way loses only the newer one (`setAside(_:)`).
+    var replacedRuns: [IndexingMethod: IndexingRun] = [:]
+    var replacedRefinement: IndexingRun?
+    /// The numbers taken by restored runs, counted down from 0: before every run of this session.
+    @ObservationIgnored var restoredRuns = 0
+    /// The scan's detector as a fingerprint, made when a run is first kept.
+    @ObservationIgnored var detectorFingerprint: String?
+    /// The largest run kept with a scan, in bytes.
+    @ObservationIgnored package var largestKeptRun = WorkStore.largestBlob
     /// The dictionary's orientations counted at the current resolution, by point group (orix's name); a group is missing while it is
     /// counted, and all are while Dictionary is not picked.
     package private(set) var dictionarySizes: [String: Int] = [:]
     /// What the map shows.
-    package private(set) var layer = IndexingLayer.ipfZ
+    package internal(set) var layer = IndexingLayer.ipfZ
     /// Whether the pattern pane draws the detected bands.
     package var showsDetectedBands = true
     /// Whether the pattern pane draws the Kikuchi simulation of the point's solution (`simulationOverlay`, #201).
@@ -59,7 +75,7 @@ package final class IndexingSession {
     // MARK: The runs
 
     /// The last run of each method (D-SEM-97): a run replaces only its own method's, so a Dictionary run leaves the Hough one as it was.
-    package private(set) var runs: [IndexingMethod: IndexingRun] = [:]
+    package internal(set) var runs: [IndexingMethod: IndexingRun] = [:]
     package internal(set) var isIndexing = false
     /// The method of the run in flight; nil when none runs.
     package internal(set) var runningMethod: IndexingMethod?
@@ -217,9 +233,8 @@ package final class IndexingSession {
     /// The runs working at once (#622): a run waits for the one it replaced to end before it starts, so this stays at one.
     @ObservationIgnored package let runOverlap = RunOverlap()
     @ObservationIgnored private var patternTask: Task<Void, Never>?
-    /// Bumped by every dataset bound or closed (a pattern or a key that lands for another dataset is dropped) and by every run (a row
-    /// that lands for an earlier run is dropped).
-    @ObservationIgnored private var generation = 0
+    /// Bumped by every dataset bound or closed: a pattern, a key or a kept run that lands for another dataset is dropped.
+    @ObservationIgnored private(set) var generation = 0
     /// The number of the last run started: bumped by every run and every dataset (a row that lands for an earlier run is dropped). A
     /// run keeps it as its id (`IndexingRun.id`): the Maps room names a run it shows by it (D-SEM-99), Compare the runs it compares.
     package internal(set) var runGeneration = 0
@@ -264,7 +279,7 @@ package final class IndexingSession {
     /// settings change stales it; picking the other method does not, each run is its method's); false without one.
     package func isStale(of method: IndexingMethod) -> Bool {
         guard let run = runs[method] else { return false }
-        return run.inputs != inputs(for: method)
+        return run.otherDetector != nil || run.inputs != inputs(for: method)
     }
     /// The run on screen is stale (`isStale(of:)` of its method; a refinement's `isRefinementStale`).
     package var isStale: Bool { shownRun.map { $0.refinement != nil ? isRefinementStale : isStale(of: $0.method) } ?? false }
@@ -295,6 +310,7 @@ package final class IndexingSession {
         reset()
         let fromFile = document.crystalMap.map { IndexingPhase.fromCrystalMap($0.phases) } ?? (phases: [], skipped: [])
         phases = fromFile.phases
+        phasesAtOpen = phases
         skippedPhases = fromFile.skipped
         fileIndexing = mapsDocument?.map
         compareA = .hough
@@ -341,6 +357,7 @@ package final class IndexingSession {
         phases = []; skippedPhases = []; settings = .roomDefault; layer = .ipfZ
         method = .hough; dictionarySettings = .roomDefault; dictionarySizes = [:]; masterPicks = [:]
         refinedRun = nil; isRefining = false; refinesAfterIndexing = false; refineSettings = .roomDefault
+        phasesAtOpen = []; returning = nil; replacedRuns = [:]; replacedRefinement = nil; detectorFingerprint = nil
     }
 
     // MARK: - Phases and settings
@@ -374,7 +391,7 @@ package final class IndexingSession {
         phasesChanged()
     }
 
-    private func phasesChanged() {
+    func phasesChanged() {
         loadKeys()
         refreshBandRows()
         refreshDictionarySizes()
@@ -449,7 +466,7 @@ package final class IndexingSession {
     }
 
     @discardableResult
-    private func openMasterPattern(url: URL, quietly: Bool) -> Task<Void, Never> {
+    func openMasterPattern(url: URL, quietly: Bool) -> Task<Void, Never> {
         let id = url.standardizedFileURL.path
         if let open = masterPatterns.first(where: { $0.id == id }) {
             if !quietly { onEvent?("\(open.fileName) is already open; " + users(of: open)) }
@@ -459,12 +476,15 @@ package final class IndexingSession {
         isLoadingMaster = true
         let task = Task { [weak self] in
             do {
-                let opened = try await Self.loadMaster(url)
+                let (opened, link) = try await Self.loadMaster(url)
                 guard let self else { return }
                 self.masterTasks[id] = nil
                 self.isLoadingMaster = !self.masterTasks.isEmpty
                 if !self.masterPatterns.contains(where: { $0.id == opened.id }) { self.masterPatterns.append(opened) }
+                if let link { self.masterLinks[opened.id] = link }
                 if !quietly { self.onEvent?("Opened the master pattern \(opened.fileName): \(opened.summary); " + self.users(of: opened)) }
+                // A run kept from an earlier session may have waited for it.
+                await self.rebuildDictionaryPlans()
             } catch {
                 guard let self else { return }
                 self.masterTasks[id] = nil
@@ -481,8 +501,13 @@ package final class IndexingSession {
     }
 
     @concurrent
-    nonisolated private static func loadMaster(_ url: URL) async throws -> IndexingMasterPattern {
-        try IndexingMasterPattern.load(url)
+    nonisolated private static func loadMaster(_ url: URL) async throws -> (IndexingMasterPattern, IndexingSavedWork.Master?) {
+        let master = try IndexingMasterPattern.load(url)
+        let files = LinkedFileSystem.securityScoped
+        // Without a bookmark it serves this session, and is not named in the work kept.
+        guard let bookmark = try? files.makeBookmark(url), let print = try? files.fingerprint(url) else { return (master, nil) }
+        let link = LinkedFile(name: url.lastPathComponent, byteCount: print.byteCount, fingerprint: print.fingerprint)
+        return (master, IndexingSavedWork.Master(path: master.id, link: link, bookmark: bookmark))
     }
 
     /// Which phases on take master pattern `master`, for the open event: "ni, Al take it", or how to give it one.
@@ -560,6 +585,15 @@ package final class IndexingSession {
             }
         }
         dictionarySizes = sizes
+    }
+
+    /// The orientations of `phase`'s dictionary at `resolution`: those kept, those being sampled, else sampled now; nil when they cannot be.
+    func orientations(for phase: IndexingPhase, resolution: Double) async -> [SIMD4<Double>]? {
+        guard let name = phase.pointGroupName, let group = phase.pointGroup else { return nil }
+        let key = SamplingKey(resolution: resolution, pointGroup: name)
+        await samplingTasks[key]?.value
+        if let kept = sampled[key] { return kept }
+        return try? await DictionaryIndexingPlan.sample(resolution: resolution, pointGroup: group)
     }
 
     /// Keeps freshly sampled orientations and drops the samples no setting wants any more (the wanted keys and those just landed
@@ -751,6 +785,7 @@ package final class IndexingSession {
         let overlap = runOverlap
         let unusable = UnusablePatterns()
         runUnusable = unusable
+        setAside(.hough)
         runs[.hough] = IndexingRun(id: run, result: IndexingResult(scanRows: rows, scanColumns: columns, phases: inputs.phases), inputs: inputs,
                                    source: source.kind, projectionCenter: IndexingPlan.meanProjectionCenter(detector))
         isIndexing = true; runningMethod = .hough; progress = 0; chunksDone = 0; chunksTotal = 0
@@ -819,6 +854,7 @@ package final class IndexingSession {
         let overlap = runOverlap
         let unusable = UnusablePatterns()
         runUnusable = unusable
+        setAside(.dictionary)
         runs[.dictionary] = IndexingRun(id: run, result: IndexingResult(scanRows: rows, scanColumns: columns, phases: inputs.phases,
                                                                         metric: settings.metric),
                                         inputs: inputs, source: source.kind, projectionCenter: IndexingPlan.meanProjectionCenter(detector))
@@ -913,6 +949,7 @@ package final class IndexingSession {
             }
         }
         releasePatterns(ofRefinement: refining, method: stopped)
+        keepEndedRun(ofRefinement: refining, method: stopped)
         if shownRun?.id != before {
             shownResultChanged()
         } else {
@@ -995,6 +1032,7 @@ package final class IndexingSession {
             runs[finished]?.failure = failure
             runs[finished]?.unusable = unusable
         }
+        keepEndedRun(ofRefinement: refined, method: finished)
         let shownChanged = shownRun?.id != before
         if let failure {
             let ended = refined ? refinedRun : finished.flatMap { runs[$0] }
@@ -1375,6 +1413,7 @@ package final class IndexingSession {
             return "Stale: the Indexing room has run \(method.title) again since." + (handable ? " Open in Maps again to show the new run." : "")
         }
         guard isStale(of: method) else { return nil }
+        if held.otherDetector != nil { return "Stale: the scan's projection centre or detector geometry changed since this run." }
         if held.inputs.pipeline != patterns.pipeline { return "Stale: the Patterns room's processing changed since this run." }
         return "Stale: the Indexing room's phases or settings changed since this run."
     }

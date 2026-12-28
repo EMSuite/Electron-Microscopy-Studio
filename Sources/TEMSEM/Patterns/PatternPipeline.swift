@@ -209,6 +209,13 @@ package nonisolated struct PatternPipeline: Sendable, Equatable, Codable {
     /// defaults (std = width / 8, truncate 4); `Process` on the demo scan reproduces the north-star figure F2.
     package static let roomDefault = PatternPipeline()
 
+    /// The room's default on `dataset` as it opens: without a static background in the file, the scan's mean takes its place.
+    package static func asOpened(_ dataset: EBSDDataset) -> PatternPipeline {
+        var pipeline = roomDefault
+        if dataset.staticBackground == nil { pipeline.staticStage.source = .mean }
+        return pipeline
+    }
+
     /// The pipeline's stages in dependency order, for the stage glyphs.
     package enum Stage: Int, Sendable, CaseIterable, Identifiable, Comparable {
         case staticBackground, dynamicBackground, intensity, fftFilter, size, averaging, nlpar

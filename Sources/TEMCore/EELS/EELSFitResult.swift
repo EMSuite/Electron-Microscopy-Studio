@@ -6,7 +6,7 @@ import SpectroCore
 import SpectroEELS
 
 /// The Fitting section's model.
-package enum EELSFitModel: String, CaseIterable, Sendable {
+package nonisolated enum EELSFitModel: String, Codable, CaseIterable, Sendable {
     case exactNNLS, mlls
 
     package var title: String {
