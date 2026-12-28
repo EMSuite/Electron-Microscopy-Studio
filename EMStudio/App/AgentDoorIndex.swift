@@ -306,7 +306,7 @@ extension MacTEMAgentDoor {
         ["spot": r.number, "hkl": AgentJSON.orNull(r.hkl.map { [$0.h, $0.k, $0.l] }), "r_px": AgentJSON.number(r.radiusPx),
          "r_mm": AgentJSON.number(r.radiusMM), "q_per_angstrom": AgentJSON.number(r.q), "d_angstroms": AgentJSON.number(r.d),
          "d_expected_angstroms": AgentJSON.number(r.dExpected), "delta_percent": AgentJSON.number(r.deltaPercent),
-         "phase": r.phase, "laue_zone": r.laueZone, "dynamical_percent": AgentJSON.number(r.dynamicalPercent)]
+         "phase": r.phase, "laue_zone": AgentJSON.orNull(r.laueZone), "dynamical_percent": AgentJSON.number(r.dynamicalPercent)]
     }
 
     /// The rings of a Simulation document's outer Laue zones, on the pattern or, the first-order one, outside it.
@@ -336,7 +336,7 @@ extension MacTEMAgentDoor {
         case .success(let spots)?:
             out["spots"] = spots.map { s -> [String: Any] in
                 ["hkl": [s.hkl.h, s.hkl.k, s.hkl.l], "row": AgentJSON.number(s.row), "column": AgentJSON.number(s.column),
-                 "relative": AgentJSON.number(s.relative), "double_diffraction": s.isDoubleDiffraction, "laue_zone": s.laueZone]
+                 "relative": AgentJSON.number(s.relative), "double_diffraction": s.isDoubleDiffraction, "laue_zone": AgentJSON.orNull(s.laueZone)]
             }
         case .failure(let why)?:
             out["spots"] = NSNull()

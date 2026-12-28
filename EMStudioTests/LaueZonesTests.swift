@@ -215,7 +215,7 @@ nonisolated final class LaueZonesTests: XCTestCase {
             let kit = try SpotPatternSimulator(structure: silicon, kMax: 4)
                 .pattern(orientation: tilted, volts: 200_000, settings: analysis.simulation.patternSettings)
             let errors = Dictionary(uniqueKeysWithValues: kit.spots.map { ($0.hkl, $0.excitationError) })
-            let outer = try XCTUnwrap(analysis.simulatedSpots(image: image)).get().filter { $0.laueZone != 0 }
+            let outer = try XCTUnwrap(analysis.simulatedSpots(image: image)).get().filter { try XCTUnwrap($0.laueZone) != 0 }
             var checked = 0
             for spot in outer {
                 guard let error = errors[spot.hkl] else { continue }
@@ -225,6 +225,27 @@ nonisolated final class LaueZonesTests: XCTestCase {
             XCTAssertEqual(checked, outer.count, "every drawn spot is the kit's")
             let inside = outer.filter { !$0.isOffSphere && hypot($0.row - 256, $0.column - 256) * 0.0125 < 0.8 * ring }
             XCTAssertFalse(inside.isEmpty, "spots on the sphere well inside the untilted ring, tilted \(degrees)°")
+        }
+    }
+
+    /// More than 5° off the zone axis set no zone is known, and none is given: no zero-order zone in its place, and every spot has the d of
+    /// its hkl beside the d of its place. Red before: 0, the zero-order zone. Mutation: a zone at any tilt.
+    @MainActor func testFarOffTheAxisNoZoneIsGiven() throws {
+        let analysis = DiffractionAnalysis()
+        let image = CalibratedImage(width: 512, height: 512, pixels: [Float](repeating: 1, count: 512 * 512), x: nil, y: nil,
+                                    fileName: "blank", source: "test", voltage: 200_000)
+        analysis.bind(image)
+        analysis.typedDeltaQ = 0.0125
+        analysis.simulation.isShown = true
+        analysis.simulation.zoneAxis = SIMD3(1, 1, 1)
+        analysis.setCrystal(.preset(try XCTUnwrap(StandardCrystals.named("Si"))))
+        analysis.simulation.indexed = try XCTUnwrap(analysis.drawnOrientation).tilted(by: SIMD2(6 * .pi / 180, 0))
+        let rows = analysis.simulatedSpotRows(image: image)
+        XCTAssertFalse(rows.isEmpty)
+        for row in rows {
+            XCTAssertNil(row.laueZone)
+            XCTAssertEqual(row.phase, analysis.crystal.name)
+            XCTAssertEqual(try XCTUnwrap(row.dExpected), silicon.cell.d(try XCTUnwrap(row.hkl)), accuracy: 1e-9)
         }
     }
 

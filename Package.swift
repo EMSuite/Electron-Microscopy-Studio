@@ -299,6 +299,7 @@ if Context.environment["MACTEM_PACKAGE_TESTS"] != nil {
             "KikuchiReflectionConditionsTests.swift",
             "LatticeUnitTests.swift",
             "LauePairingAndODFSampleTests.swift",
+            "LaueZonesTests.swift",
             "LineProfileTests.swift",
             "MasterPatternMemoryTests.swift",
             "MasterPatternParityTests.swift",

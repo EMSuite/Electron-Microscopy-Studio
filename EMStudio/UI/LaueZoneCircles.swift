@@ -34,9 +34,10 @@ struct LaueZoneCircles: View {
             let names = shown.map { ctx.resolve(Text($0.label).font(PictureLook.labelFont).foregroundStyle(.white)) }
             let circles = zip(shown, names).map { ring, name in
                 let words = name.measure(in: size)
-                return (radius: ring.radiusPixels * scale, label: SIMD2(words.width + 2 * Self.labelInset, words.height))
+                return (radius: ring.radiusPixels * Double(scale), label: SIMD2<Double>(Double(words.width + 2 * Self.labelInset), Double(words.height)))
             }
-            let points = LaueZoneRing.labelPoints(centre: SIMD2(centre.x, centre.y), circles: circles, size: SIMD2(size.width, size.height))
+            let points = LaueZoneRing.labelPoints(centre: SIMD2<Double>(Double(centre.x), Double(centre.y)), circles: circles,
+                                                  size: SIMD2<Double>(Double(size.width), Double(size.height)))
             ctx.labelsOnPicture { layer in
                 for (name, point) in zip(names, points) {
                     guard let point else { continue }

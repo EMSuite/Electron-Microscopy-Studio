@@ -1196,7 +1196,10 @@ private struct DiffractionSpotTable: View {
                 Text(DiffractionSpotFormat.cell(.delta, row)).monospacedDigit()
                     .accessibilityIdentifier("diffraction.spots.\(row.number).delta")
             }.width(min: 48, ideal: 54)
-            TableColumn(header(.phase), value: \.phase) { row in Text(DiffractionSpotFormat.cell(.phase, row)) }.width(min: 44, ideal: 60)
+            TableColumn(header(.phase), value: \.phase) { row in
+                // An outer Laue zone's words are longer than the column.
+                Text(DiffractionSpotFormat.cell(.phase, row)).help(DiffractionSpotFormat.cell(.phase, row))
+            }.width(min: 44, ideal: 60)
             if showsDynamical {
                 TableColumn(header(.dynamical), value: \.dynamicalKey) { row in
                     Text(DiffractionSpotFormat.cell(.dynamical, row)).monospacedDigit()

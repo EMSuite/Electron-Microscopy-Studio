@@ -389,11 +389,11 @@ package nonisolated enum PatternIndexing {
         /// A Simulation document's dynamical intensity of the spot's hkl at the shown thickness, percent of the incident beam
         /// (#911); nil with Dynamical off, for an unexplained spot or an hkl that is not a zone-axis beam.
         package private(set) var dynamicalPercent: Double?
-        /// The Laue zone of a simulated spot (`ZoneAxisOverlay.Spot.laueZone`); 0 on a measured pattern.
-        package let laueZone: Int
+        /// The Laue zone of a simulated spot (`ZoneAxisOverlay.Spot.laueZone`); nil on a measured pattern, whose zones nobody works out.
+        package let laueZone: Int?
 
         package init(id: UUID, number: Int, hkl: MillerIndex?, radiusPx: Double, radiusMM: Double? = nil, q: Double, d: Double,
-                     dExpected: Double?, deltaPercent: Double?, phase: String, laueZone: Int = 0) {
+                     dExpected: Double?, deltaPercent: Double?, phase: String, laueZone: Int? = nil) {
             self.laueZone = laueZone
             self.id = id; self.number = number; self.hkl = hkl; self.radiusPx = radiusPx; self.radiusMM = radiusMM; self.q = q; self.d = d
             self.dExpected = dExpected; self.deltaPercent = deltaPercent; self.phase = phase
@@ -466,7 +466,8 @@ package nonisolated enum PatternIndexing {
     /// a dynamical pattern (#1157; kinematical double diffraction's added spots have no intensity and are left out), R from the
     /// pattern's centre, q = R Δq, d = 1 / q, and R in mm = λ L |g| on a detector at camera length L. A simulated spot is its own
     /// reflection, so it has no misfit, and in the zero-order zone no expected d either. A reflection of an outer zone has a part of its g
-    /// along the beam, which its place does not show: its row gives the d of its hkl in `cell` as the expected one.
+    /// along the beam, which its place does not show: its row, and every row where the zone is not known, gives the d of its hkl in `cell` as
+    /// the expected one.
     package static func simulatedRows(_ spots: [ZoneAxisOverlay.Spot], centreRow: Double, centreColumn: Double, deltaQ: Double,
                                       volts: Double, cameraLengthMM: Double, phase: String, cell: UnitCell) -> [SpotRow] {
         let lambda = RingCalibration.wavelengthAngstroms(volts: volts)
@@ -485,7 +486,7 @@ package nonisolated enum PatternIndexing {
             return SpotRow(id: simulatedID(spot.hkl), number: i + 1, hkl: spot.hkl, radiusPx: r,
                            radiusMM: lambda.isFinite && cameraLengthMM > 0 ? lambda * cameraLengthMM * q : nil,
                            q: q, d: q > 0 ? 1 / q : .infinity, dExpected: spot.laueZone == 0 ? nil : cell.d(spot.hkl), deltaPercent: nil,
-                           phase: phase + (LaueZones.name(ofOrder: spot.laueZone).map { " · \($0)" } ?? "")
+                           phase: phase + (spot.laueZone.flatMap(LaueZones.name(ofOrder:)).map { " · \($0)" } ?? "")
                                + (spot.isOffSphere ? ", off the Ewald sphere" : "")
                                + (spot.isDoubleDiffraction ? doubleDiffractionPhase : ""), laueZone: spot.laueZone)
         }

@@ -156,15 +156,19 @@ nonisolated final class SimulateVerbTests: XCTestCase {
         // Many positions of a thin specimen: a round is short, the whole run is not.
         simulation.stem.changeSettings {
             $0.semiangleMrad = 20
-            $0.scanStepAngstrom = 0.1
+            $0.scanStepAngstrom = 0.05
             $0.collectMrad = 60
         }
         let changes: [@MainActor () -> Void] = [{ simulation.multislice.setThickness(nm: 1.5) }, { simulation.diffraction.typedBeamKV = 300 }]
-        for change in changes {
-            simulation.multislice.setThickness(nm: 0.5)
+        for (pass, change) in changes.enumerated() {
+            // A new run each time, known by its defocus: the run held has positions before this pass has a round of its own.
+            simulation.stem.changeSettings { $0.defocusNM = Double(pass) }
+            simulation.multislice.setThickness(nm: 1)
             simulation.diffraction.typedBeamKV = 200
             let run = Task { await state.simulateSTEM(of: simulation) }
-            try await waitUntil("the first positions", seconds: 60) { simulation.stem.scan?.isEmpty == false && simulation.stem.isRunning }
+            try await waitUntil("the first positions", seconds: 60) {
+                simulation.stem.isRunning && simulation.stem.scan?.isEmpty == false && simulation.stem.scan?.defocusNM == Double(pass)
+            }
             simulation.stem.stop()
             await run.value
             XCTAssertEqual(simulation.stem.scan?.isComplete, false, "setup: stopped on the way")

@@ -102,13 +102,13 @@ package nonisolated enum ZoneAxisOverlay {
         /// multislice gives where the kinematical pattern has none, with its intensity, drawn the same way.
         package let isDoubleDiffraction: Bool
         /// The order of the Laue zone the spot's reflection lies in (`LaueZones`): 0 for the zero-order zone, 1 for the first ring out;
-        /// 0 too where the zone axis does not name the beam's direction.
-        package let laueZone: Int
+        /// nil where the beam runs more than 5° off the zone axis set, so that no zone is known.
+        package let laueZone: Int?
         /// A reflection of an outer Laue zone well off the Ewald sphere (`LaueZones.isOffSphere`).
         package let isOffSphere: Bool
         package var label: String { ZoneAxisText.label(hkl) }
         package init(hkl: MillerIndex, row: Double, column: Double, intensity: Double, relative: Double, isDoubleDiffraction: Bool = false,
-                     laueZone: Int = 0, isOffSphere: Bool = false) {
+                     laueZone: Int? = nil, isOffSphere: Bool = false) {
             self.laueZone = laueZone; self.isOffSphere = isOffSphere
             self.hkl = hkl; self.row = row; self.column = column; self.intensity = intensity; self.relative = relative
             self.isDoubleDiffraction = isDoubleDiffraction
@@ -209,9 +209,10 @@ package nonisolated enum ZoneAxisOverlay {
         let scale = settings.scale.isFinite && settings.scale > 0 ? settings.scale : 1
         let pattern = try simulator.pattern(orientation: orientation, volts: volts, settings: settings.patternSettings)
         let zones = LaueZones(simulator.structure, zoneAxis: settings.zoneAxis, beam: orientation)
-        func zone(_ hkl: MillerIndex) -> Int { zones?.order(of: hkl) ?? 0 }
+        func zone(_ hkl: MillerIndex) -> Int? { zones?.order(of: hkl) }
         func isOffSphere(_ hkl: MillerIndex) -> Bool {
-            zones?.isOffSphere(order: zone(hkl), lab: orientation.labCoordinates(of: simulator.structure.cell.gVector(hkl)), volts: volts) ?? false
+            guard let zones else { return false }
+            return zones.isOffSphere(order: zones.order(of: hkl), lab: orientation.labCoordinates(of: simulator.structure.cell.gVector(hkl)), volts: volts)
         }
         /// The pixel of (qx, qy) Å⁻¹ at the scale, nil off the image.
         func pixel(_ position: SIMD2<Double>) -> (row: Double, column: Double)? {
