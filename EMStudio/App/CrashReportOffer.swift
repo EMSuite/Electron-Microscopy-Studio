@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  CrashReportOffer.swift
 //  Role: After a crash or a hang, offer to send the report (#801, plan row Q15 of 2.3). EMSuiteUI keeps the system's crash and hang
@@ -61,4 +60,3 @@ final class CrashReportOffer {
         report = nil
     }
 }
-#endif // os(macOS) whole file

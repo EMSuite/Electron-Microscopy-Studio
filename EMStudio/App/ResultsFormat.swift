@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  ResultsFormat.swift
 //  Role: every sentence and number the Results room shows: the
@@ -243,4 +242,3 @@ nonisolated enum ResultsFormat {
 
     static func exportingDoneLine(name: String, rows: Int) -> String { "Exported \(name) — \(count(rows))" }
 }
-#endif // os(macOS) whole file

@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  RoomAvailability.swift
 //  Role: which rooms the window's documents fill. The FILE decides, not the room the person is in (`FileInventory`): once anything is
@@ -116,4 +115,3 @@ extension AppState {
         navigation.workspaceArea = next
     }
 }
-#endif // os(macOS) whole file

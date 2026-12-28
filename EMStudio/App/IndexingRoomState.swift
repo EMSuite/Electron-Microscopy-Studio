@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  IndexingRoomState.swift
 //  Role: the Indexing room's own view state (the status line's readout, the export in flight). The room's facts
@@ -386,4 +385,3 @@ enum IndexingInfoFormat {
         }
     }
 }
-#endif // os(macOS) whole file

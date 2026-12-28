@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  LinkedFileGrants.swift
 //  Role: the app's permission for a document's links to other files (#824; the suite's files-exports design, rule 3): a
@@ -37,4 +36,3 @@ nonisolated enum LinkedFileGrants {
         return link
     }
 }
-#endif // os(macOS) whole file

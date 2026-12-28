@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  CloseGuard.swift
 //  Role: what closing a file or quitting would lose, asked before it is lost: the files whose marks are not saved to their
@@ -178,4 +177,3 @@ extension AppState {
         }
     }
 }
-#endif // os(macOS) whole file

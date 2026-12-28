@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  MarkUndo.swift
 //  Role: Edit > Undo for removing Image room marks (#325, first part: marks): ⌫ on a selected mark, a row's Remove and Remove All. The
@@ -68,4 +67,3 @@ enum MarkUndo {
         manager.setActionName(actionName)
     }
 }
-#endif // os(macOS) whole file

@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  DiffractionEventLine.swift
 //  Role: the Output line of a Diffraction room result (#1113), as the EBSD rooms write one for every run ("Indexed 4124 of 4125
@@ -29,4 +28,3 @@ nonisolated enum DiffractionEventLine {
         }
     }
 }
-#endif // os(macOS) whole file

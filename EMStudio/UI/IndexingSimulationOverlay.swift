@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  IndexingSimulationOverlay.swift
 //  Role: the Indexing room's Simulation section (docs/sem/design/simulation-overlay.md §3, after the method's section and before
@@ -34,4 +33,3 @@ struct IndexingSimulationSection: View {
                                   summary: summary)
     }
 }
-#endif // os(macOS) whole file

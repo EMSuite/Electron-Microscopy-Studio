@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  LinkedFilePanels.swift
 //  Role: Locate… (#824; the suite's files-exports design, rule 5): the open panel where the person picks the file a document's link
@@ -9,7 +8,9 @@
 //  `hostWindow` (`ExportPanels`).
 //
 
+#if canImport(AppKit)
 import AppKit
+#endif
 import TEMCore
 
 @MainActor
@@ -37,4 +38,3 @@ enum LinkedFilePanels {
         return url
     }
 }
-#endif // os(macOS) whole file

@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  ImageRoomDisplay.swift
 //  Role: the Image room's Display section (Settings tab, under Calibration): the colormap, the histogram with the contrast window, the gamma,
@@ -141,4 +140,3 @@ struct IntensityHistogramView: View {
             .padding(.vertical, 2)
     }
 }
-#endif // os(macOS) whole file

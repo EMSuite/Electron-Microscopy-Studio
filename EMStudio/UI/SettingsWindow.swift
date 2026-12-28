@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  SettingsWindow.swift
 //  Role: the Settings scene (⌘,), built as mac4DSTEM's `SettingsWindow` is (control-placement §10): a `NavigationSplitView` with a
@@ -105,4 +104,3 @@ struct ImageSettingsSection: View {
         }
     }
 }
-#endif // os(macOS) whole file

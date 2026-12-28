@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  AgentDoorImage.swift
 //  Role: the agent door's tools for the Image room (#558). `get_image_room` reads the room for the file shown: its stack and frame,
@@ -454,4 +453,3 @@ extension MacTEMAgentDoor {
         return nil
     }
 }
-#endif // os(macOS) whole file

@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  ErrorAlertActions.swift
 //  Role: the error alert's two buttons as data (#1038), so a test pins which one Return presses. HIG, Buttons, Role: "Assign the
@@ -24,4 +23,3 @@ nonisolated enum ErrorAlertAction: CaseIterable {
     /// The button Esc presses (`role: .cancel`).
     var isCancel: Bool { self == .ok }
 }
-#endif // os(macOS) whole file

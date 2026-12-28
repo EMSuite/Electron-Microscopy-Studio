@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  EELSRoomLayout.swift
 //  Role: the pure parts of the EELS room's views, kept out of the view file (`EELSRoom.swift`): a tile's colours until the person changes
@@ -162,4 +161,3 @@ nonisolated enum EELSColumnSpeech {
     /// The header as the table draws it, said in words.
     @MainActor static func header(_ drawn: String) -> Text { Text(drawn).accessibilityLabel(spoken(drawn)) }
 }
-#endif // os(macOS) whole file

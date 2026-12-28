@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  FFTRegionUndo.swift
 //  Role: Edit > Undo for what takes all FFT room spots away at once (#1223, beside `FFTSpotUndo`): a committed region change (an
@@ -55,4 +54,3 @@ enum FFTRegionUndo {
         manager.setActionName(actionName)
     }
 }
-#endif // os(macOS) whole file

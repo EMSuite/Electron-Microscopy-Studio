@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  HowToCite.swift
 //  Role: Help > How to Cite (#828, plan row RL19 of 2.3): how to cite the app, as text or as BibTeX, each copied with one button, and
@@ -8,7 +7,9 @@
 //        says that each export's methods record names them. AppKit: NSPasteboard for the two Copy buttons.
 //
 
+#if canImport(AppKit)
 import AppKit
+#endif
 import SwiftUI
 
 nonisolated enum HowToCite {
@@ -137,4 +138,3 @@ private struct HowToCiteView: View {
         .accessibilityLabel("Copy the citation \(title.lowercased())")
     }
 }
-#endif // os(macOS) whole file

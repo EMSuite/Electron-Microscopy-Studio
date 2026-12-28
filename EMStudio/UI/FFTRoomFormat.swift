@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  FFTRoomFormat.swift
 //  Role: what the FFT room's inspector READS as: what is transformed, a typed region, Δq and the Nyquist frequency, a spot's d and |q| in the shown units
@@ -511,4 +510,3 @@ nonisolated enum FFTRoomSections {
     /// The sections that wait behind More Settings (#1345): what most transforms never need.
     static let more: Set<Section> = [.calibration, .radialProfile, .filters]
 }
-#endif // os(macOS) whole file

@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  DiffractionAddPhase.swift
 //  Role: the Diffraction room's Add Phase sheet, held by the room itself rather than by the Phases section (#788), so File > New
@@ -157,4 +156,3 @@ struct DiffractionAddPhaseSheet: ViewModifier {
             }
     }
 }
-#endif // os(macOS) whole file

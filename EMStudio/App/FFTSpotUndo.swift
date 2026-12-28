@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  FFTSpotUndo.swift
 //  Role: Edit > Undo for removing FFT room spots (#325, second part, after `MarkUndo`): ⌫ on a selected spot, a row's Remove and
@@ -51,4 +50,3 @@ enum FFTSpotUndo {
         manager.setActionName(actionName)
     }
 }
-#endif // os(macOS) whole file

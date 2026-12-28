@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  MaterialsProjectPhaseSearch.swift
 //  Role: Find Phases' Materials Project candidates for one window (plan row R14, #813). The elements are typed or taken from the
@@ -172,4 +171,3 @@ final class MaterialsProjectPhaseSearch {
         MaterialsProjectSearch.sourcesSentence(myPhases: myPhases, materialsProject: candidates.count)
     }
 }
-#endif // os(macOS) whole file

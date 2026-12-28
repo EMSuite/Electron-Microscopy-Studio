@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  IndexingTableFormat.swift
 //  Role: the words of the Indexing room's Results and Bands tables (design §3): each cell as the table shows it, and ⌘C's text, the
@@ -91,4 +90,3 @@ nonisolated enum IndexingTableFormat {
         return added.isEmpty && new.count == 1 ? new.first : nil
     }
 }
-#endif // os(macOS) whole file

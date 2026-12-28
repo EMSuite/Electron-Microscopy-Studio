@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  AgentDoorRooms.swift
 //  Role: the agent door's first tools that act in macEM (#558): move a window to a room, as the room bar does; open a demo document, as
@@ -133,4 +132,3 @@ extension MacTEMAgentDoor {
 
     static let notAWindowRefusal = AgentToolOutput.refusal(status: 500, message: "That window is not a \(AppName.display) window.")
 }
-#endif // os(macOS) whole file

@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  PhaseCIF.swift
 //  Role: a phase of the library saved as CIF (#821, plan row X5 of 2.4): Save as CIF… in a phase row's context menu and File > Save
@@ -14,7 +13,9 @@
 //  menu reach one save panel on the asking window, as File > Export Spots… does (`ExportPanels`), and `UI/` imports no AppKit.
 //
 
+#if canImport(AppKit)
 import AppKit
+#endif
 import DiffractoCore
 import Foundation
 import ShellPhaseLibrary
@@ -105,4 +106,3 @@ extension PhaseCIF {
         }
     }
 }
-#endif // os(macOS) whole file

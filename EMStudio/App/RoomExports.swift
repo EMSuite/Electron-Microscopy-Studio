@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  RoomExports.swift
 //  Role: the exports of the rooms that hold a document of their own: which of a room's files can be written now, and the call each
@@ -302,4 +301,3 @@ enum RoomExports {
         }
     }
 }
-#endif // os(macOS) whole file

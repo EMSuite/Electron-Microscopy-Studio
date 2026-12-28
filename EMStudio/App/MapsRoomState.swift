@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  MapsRoomState.swift
 //  Role: the Maps room's own view state (the import request, the status line's readout, the export in flight) and its words
@@ -1085,4 +1084,3 @@ enum MapsDetailTab: String, CaseIterable, Identifiable {
     case histogram = "Histogram"
     var id: String { rawValue }
 }
-#endif // os(macOS) whole file

@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  EELSRoom.swift
 //  Role: the EELS room on the EDS room's chassis. Centre: the maps block on top (the t/λ map is the anchor tile where regions are
@@ -1207,4 +1206,3 @@ struct EELSFitNotesList: View {
         .accessibilityIdentifier("eels.notes")
     }
 }
-#endif // os(macOS) whole file

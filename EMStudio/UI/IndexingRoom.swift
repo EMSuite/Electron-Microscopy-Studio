@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  IndexingRoom.swift
 //  Role: the Indexing room (docs/sem/design/indexing-room.md §3): the indexed map on the left (the result on the layer `Display › Map`
@@ -938,4 +937,3 @@ struct IndexingBandsTable: View {
         return [NSItemProvider(object: IndexingTableFormat.bandsCopyText(picked) as NSString)]
     }
 }
-#endif // os(macOS) whole file

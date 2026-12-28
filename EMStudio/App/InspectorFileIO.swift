@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  InspectorFileIO.swift
 //  Role: the file reads and writes the inspectors and the EELS room ask for, kept out of `UI/`, which draws and touches no file
@@ -61,4 +60,3 @@ enum DiffractionCIF {
         return (try CrystalLoading.load(bytes: data, fileName: url.lastPathComponent), data)
     }
 }
-#endif // os(macOS) whole file

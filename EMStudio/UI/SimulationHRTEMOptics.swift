@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  SimulationHRTEMOptics.swift
 //  Role: the HRTEM image's Microscope section and its transfer function strip (#895, plan row MA3; the mockup brief's "Shared:
@@ -180,4 +179,3 @@ nonisolated enum TransferSpacingLabels {
 
 private let wholeFormat = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...1))
 private let fineFormat = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...3))
-#endif // os(macOS) whole file

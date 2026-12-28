@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  KikuchiOverlayExport.swift
 //  Role: `Pattern with overlay…` (docs/sem/design/simulation-overlay.md §4): the pattern as the pane shows it (its colormap, window and
@@ -8,7 +7,9 @@
 //        `NSGraphicsContext` on the bitmap), as SwiftUI has no off-screen text renderer that writes into a CGContext.
 //
 
+#if canImport(AppKit)
 import AppKit
+#endif
 import Foundation
 import ImageIO
 import TEMCore
@@ -158,4 +159,3 @@ nonisolated enum KikuchiOverlayExport {
         return (CGPoint(x: a.x + t0 * dx, y: a.y + t0 * dy), CGPoint(x: a.x + t1 * dx, y: a.y + t1 * dy))
     }
 }
-#endif // os(macOS) whole file

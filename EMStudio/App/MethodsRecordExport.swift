@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  MethodsRecordExport.swift
 //  Role: File > Export Methods Record… and Copy Methods Paragraph (#818, plan row X2): the methods record of what the room on screen
@@ -17,7 +16,9 @@
 //        the paragraph keeps the names, as the person copies it into their own text.
 //
 
+#if canImport(AppKit)
 import AppKit
+#endif
 import ShellEDXModel
 import ShellExport
 import SpectroCore
@@ -308,4 +309,3 @@ enum MethodsRecordExport {
         }
     }
 }
-#endif // os(macOS) whole file

@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  AgentDoorTools.swift
 //  Role: macTEM's half of the agent door (MacEMUI's `ShellAgentDoor`, docs/agent-door.md there): the door this app opens and the
@@ -208,4 +207,3 @@ enum MacTEMAgentDoor {
         return .json(["file_name": snapshot.source.fileName, "rows": snapshot.rows.count, "csv": csv])
     }
 }
-#endif // os(macOS) whole file

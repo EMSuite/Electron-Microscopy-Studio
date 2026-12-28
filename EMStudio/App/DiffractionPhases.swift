@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  DiffractionPhases.swift
 //  Role: the Diffraction room's phases from the library (#779): each phase's marker shape and colour, by its place in the
@@ -110,4 +109,3 @@ enum DiffractionPhases {
         return out
     }
 }
-#endif // os(macOS) whole file

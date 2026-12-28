@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  DisplaySampling.swift
 //  Role: a calibration as it is SHOWN. A file that states its pixel size in metres (the Velox and FEI SEM TIFF
@@ -30,4 +29,3 @@ nonisolated enum DisplaySampling {
         axis.map { ScaleBarMath.shown($0, reference: $0.scale) }
     }
 }
-#endif // os(macOS) whole file

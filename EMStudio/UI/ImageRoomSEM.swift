@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  ImageRoomSEM.swift
 //  Role: the Image room's SEM rows (design: docs/sem/design/sem-image-room.md §4 to §6): the rows an SEM TIFF adds to the Info tab's
@@ -143,4 +142,3 @@ struct SEMDatabarNote: View {
                 + "Settings > Images hides it."
     }
 }
-#endif // os(macOS) whole file

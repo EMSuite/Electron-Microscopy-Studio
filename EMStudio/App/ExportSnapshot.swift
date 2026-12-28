@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  ExportSnapshot.swift
 //  Role: what an export takes from the selected file when its panel opens. Pure functions from the file's own owners (its
@@ -502,4 +501,3 @@ enum ExportSnapshot {
         openItems.selected.flatMap { profileSnapshot(of: $0, software: software) }
     }
 }
-#endif // os(macOS) whole file

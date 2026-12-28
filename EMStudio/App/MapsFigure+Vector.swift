@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  MapsFigure+Vector.swift
 //  Role: the Maps room's map as a vector figure (#902, plan row X10): the map's picture at one pixel per point, the boundaries the
@@ -132,4 +131,3 @@ nonisolated extension MapsFigure {
         return FigureRaster(width: width, height: height, format: .rgb8, pixels: rgb)
     }
 }
-#endif // os(macOS) whole file

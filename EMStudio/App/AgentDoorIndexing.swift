@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  AgentDoorIndexing.swift
 //  Role: the agent door's tools for the Indexing room (#558). `get_indexing` reads the room: the phases, the method and its settings,
@@ -432,4 +431,3 @@ extension MacTEMAgentDoor {
         }
     }
 }
-#endif // os(macOS) whole file

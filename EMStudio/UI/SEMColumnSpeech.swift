@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  SEMColumnSpeech.swift
 //  Role: the words VoiceOver says for a symbol the SEM rooms draw in a column header or a line of values (#320): "φ₁ (°)" was read sign
@@ -50,4 +49,3 @@ nonisolated enum SEMColumnSpeech {
     /// The header as the table draws it, said in words.
     @MainActor static func header(_ drawn: String) -> Text { Text(drawn).accessibilityLabel(spoken(drawn)) }
 }
-#endif // os(macOS) whole file

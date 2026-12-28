@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  STEMImaging.swift
 //  Role: a Simulation document's STEM image in the Image room (#913, plan row MA10). The image is an item of its own, "STEM of
@@ -144,4 +143,3 @@ extension AppState {
 struct STEMRefusal: Error, Equatable {
     let sentence: String
 }
-#endif // os(macOS) whole file

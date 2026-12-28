@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  DiffractionTiltListExport.swift
 //  Role: the holder's Tilt List CSV (#815): the plan's CSV with its methods record inside (#817's rule), written into the
@@ -22,4 +21,3 @@ extension ExportSnapshot {
         }
     }
 }
-#endif // os(macOS) whole file

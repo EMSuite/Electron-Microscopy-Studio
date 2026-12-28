@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  MarkEdits.swift
 //  Role: the Image room's mark edits that the record can refuse: a move or a width
@@ -40,4 +39,3 @@ enum MarkEdits {
 private extension Array {
     subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
-#endif // os(macOS) whole file

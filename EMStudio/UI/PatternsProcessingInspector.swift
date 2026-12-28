@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  PatternsProcessingInspector.swift
 //  Role: the Patterns room's processing sections (docs/sem/design/pattern-processing.md §3), between Virtual images and Simulation:
@@ -321,4 +320,3 @@ struct PatternsProcessingSections: View {
         }
     }
 }
-#endif // os(macOS) whole file

@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  EELSRoomInspector.swift
 //  Role: the EELS room's inspector content, mounted by `WorkspaceInspector`'s Settings and Info switches, in the standard order:
@@ -558,4 +557,3 @@ nonisolated enum EELSReferenceEdge {
         return (0..<count).contains(choice) ? choice : 0
     }
 }
-#endif // os(macOS) whole file

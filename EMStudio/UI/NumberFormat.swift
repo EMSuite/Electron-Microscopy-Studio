@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  NumberFormat.swift
 //  Role: the one way macTEM writes a number a person reads: locale-aware (the user's decimal separator, never a grouping separator), by
@@ -47,4 +46,3 @@ nonisolated enum Num {
         FloatingPointFormatStyle<Double>.number.grouping(.never).precision(.significantDigits(1...max(digits, 1)))
     }
 }
-#endif // os(macOS) whole file

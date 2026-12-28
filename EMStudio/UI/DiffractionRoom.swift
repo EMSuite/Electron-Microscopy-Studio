@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  DiffractionRoom.swift
 //  Role: the Diffraction room's centre: the pattern (log display), the centre, the
@@ -1242,4 +1241,3 @@ nonisolated enum DiffractionCrystalSplit {
         return max(min(across, down), 0)
     }
 }
-#endif // os(macOS) whole file

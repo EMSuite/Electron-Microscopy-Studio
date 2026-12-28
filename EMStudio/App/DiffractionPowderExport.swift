@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  DiffractionPowderExport.swift
 //  Role: the Powder section's two files (#811): the peak table as CSV with its methods record inside (#817's rule), and one phase's
@@ -31,4 +30,3 @@ extension ExportSnapshot {
         }
     }
 }
-#endif // os(macOS) whole file

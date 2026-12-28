@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  FFTRoom.swift
 //  Role: the FFT room: the image
@@ -129,4 +128,3 @@ extension MarkGeometry {
     /// drawn at its physical aspect (a ring is a circle), and on any image whose box is not its pixel aspect.
     nonisolated var pointsPerPixelY: CGFloat { transform.imageBox.height / CGFloat(imageHeight) * transform.zoom }
 }
-#endif // os(macOS) whole file

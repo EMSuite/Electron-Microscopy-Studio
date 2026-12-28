@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  ImagingStep.swift
 //  Role: the Imaging workspace's steps, the rows under it in the sidebar (#1345): Measure, Particles, FFT; a simulated HRTEM or STEM
@@ -208,4 +207,3 @@ extension AppState {
         }
     }
 }
-#endif // os(macOS) whole file

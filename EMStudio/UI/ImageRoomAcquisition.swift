@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  ImageRoomAcquisition.swift
 //  Role: the Image room's Info tab, "Acquisition" section (the panel): how the open image was
@@ -216,4 +215,3 @@ private struct AcquisitionRowView: View {
         .accessibilityValue(row.spokenValue)
     }
 }
-#endif // os(macOS) whole file

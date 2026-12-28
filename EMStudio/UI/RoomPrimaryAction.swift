@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  RoomPrimaryAction.swift
 //  Role: the toolbar's one verb for the room that has one (design 2026-10-22, §2.2): EDS has Quantify, EELS has Run (the stages that are not current,
@@ -490,4 +489,3 @@ nonisolated enum SimulateVerb {
         return Words(title: "Simulate", isEnabled: refusal == nil && !isCurrent, help: help)
     }
 }
-#endif // os(macOS) whole file

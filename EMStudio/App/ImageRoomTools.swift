@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  ImageRoomTools.swift
 //  Role: the Image room's measuring tool — Pan, Distance, Angle or Profile — one per window, not per
@@ -113,4 +112,3 @@ final class ImageRoomTools {
         panels.selectProcessPane(table.paneID)
     }
 }
-#endif // os(macOS) whole file

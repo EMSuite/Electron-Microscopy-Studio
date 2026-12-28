@@ -1,4 +1,3 @@
-#if os(macOS)
 //  Navigation and nothing else: the workspaces, then the parts of the one in front. The workspaces list is ShellLayout's
 //  `WorkspaceSidebarFrame` and `WorkspaceRoomsSection` (suite task 8, MacEMUI), in mac4DSTEM's shape: the workspaces, then a section
 //  titled by the workspace in front with its parts (mac4DSTEM: Crystal Maps over Strain, Orientation, Phase mapping). The open files
@@ -169,4 +168,3 @@ extension AppState {
             + (navigation.workspaceArea.group == .imaging ? ":" + imagingSteps.map(\.rawValue).joined() : "")
     }
 }
-#endif // os(macOS) whole file

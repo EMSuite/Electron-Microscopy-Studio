@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  WindowTabbing.swift
 //  Role: a file opened while another is open comes up as a tab of the window in front, as Finder and Safari do (Paul,
@@ -9,7 +8,9 @@
 //        window holds. An empty view that draws nothing; the window stays SwiftUI's.
 //
 
+#if canImport(AppKit)
 import AppKit
+#endif
 import SwiftUI
 
 struct WindowTabbing: NSViewRepresentable {
@@ -71,4 +72,3 @@ struct WindowTabbing: NSViewRepresentable {
         }
     }
 }
-#endif // os(macOS) whole file

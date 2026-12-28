@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  SimulationRecordSection.swift
 //  Role: the Info tab's Simulation section for a Simulation document's HRTEM or STEM image (#1043): the method line that names every
@@ -51,4 +50,3 @@ struct SimulationRecordSection: View {
         return nil
     }
 }
-#endif // os(macOS) whole file

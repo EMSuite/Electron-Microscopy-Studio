@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  SimulationImaging.swift
 //  Role: a Simulation document's HRTEM image in the Image room (#894, plan row MA2). The image is an item of its own,
@@ -256,4 +255,3 @@ extension AppState {
         })
     }
 }
-#endif // os(macOS) whole file

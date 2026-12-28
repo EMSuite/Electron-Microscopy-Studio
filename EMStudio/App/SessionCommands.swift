@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  SessionCommands.swift
 //  Role: File > Save to Session, and in the Diffraction room File > Save Simulation for a Simulation document (#908), their
@@ -36,4 +35,3 @@ struct SessionCommands: Commands {
         }
     }
 }
-#endif // os(macOS) whole file

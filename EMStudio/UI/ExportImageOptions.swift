@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  ExportImageOptions.swift
 //  Role: the accessory of the Export Image save panel: two
@@ -159,4 +158,3 @@ struct ExportImageOptions: View {
         .accessibilityLabel(choices.kind == .spots ? "Drawn on the transform" : choices.kind == .labels ? "Drawn on the pattern" : "Drawn on the image")
     }
 }
-#endif // os(macOS) whole file

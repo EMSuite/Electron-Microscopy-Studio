@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  EELSRoomWords.swift
 //  Role: the EELS room's words and rules that its view state shares with its views, in App beside that state (`EELSRoomState`), which exports
@@ -105,4 +104,3 @@ nonisolated enum EELSMixComposition {
         }
     }
 }
-#endif // os(macOS) whole file

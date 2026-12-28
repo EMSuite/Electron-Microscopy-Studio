@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  ModifierKeys.swift
 //  Role: which modifier keys are down at this moment, for a gesture whose value carries none (a SwiftUI drag). AppKit, named here
@@ -6,7 +5,9 @@
 //        app is front, which would leave a plain click on an SEM map picking nothing. The UI layer reads this, never AppKit itself.
 //
 
+#if canImport(AppKit)
 import AppKit
+#endif
 
 nonisolated enum ModifierKeys {
     /// Whether ⌘ is down now (`NSEvent.modifierFlags`).
@@ -14,4 +15,3 @@ nonisolated enum ModifierKeys {
     /// Whether ⌥ is down now: the Diffraction room's Tilt tool turns the overlay in the plane on an ⌥ drag (#787).
     static var optionIsDown: Bool { NSEvent.modifierFlags.contains(.option) }
 }
-#endif // os(macOS) whole file

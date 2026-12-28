@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  AgentDoorDiffraction.swift
 //  Role: the agent door's tools for the Diffraction room (#558). `get_diffraction` reads the room for the pattern shown: the
@@ -351,4 +350,3 @@ extension MacTEMAgentDoor {
         return nil
     }
 }
-#endif // os(macOS) whole file

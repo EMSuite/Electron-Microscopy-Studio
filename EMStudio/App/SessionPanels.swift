@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  SessionPanels.swift
 //  Role: File > Save to Session and the actions of the Measure tail:
@@ -24,7 +23,9 @@
 //
 
 import SwiftUI
+#if canImport(AppKit)
 import AppKit
+#endif
 import TEMCore
 import TEMSession
 
@@ -283,4 +284,3 @@ enum SessionPanels {
         SessionOpening.outcome(source: source, sidecar: url, opened: identity, image: image)
     }
 }
-#endif // os(macOS) whole file

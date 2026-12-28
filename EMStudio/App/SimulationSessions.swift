@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  SimulationSessions.swift
 //  Role: a Simulation document's session file in the app (#908): File > Save Simulation (⌘S in the Diffraction room) writes the
@@ -17,7 +16,9 @@
 //  Not kept: Open Recent and Reopen Last Session do not list a session file yet, and closing a changed Simulation document asks nothing.
 //
 
+#if canImport(AppKit)
 import AppKit
+#endif
 import SwiftUI
 import UniformTypeIdentifiers
 import TEMCore
@@ -161,4 +162,3 @@ extension AppState {
         return (task, refusals)
     }
 }
-#endif // os(macOS) whole file

@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  PatternsSimulationOverlay.swift
 //  Role: the geometrical Kikuchi simulation over the Patterns room's pattern (docs/sem/design/simulation-overlay.md §2, §4) and its
@@ -290,4 +289,3 @@ final class SimulatedPictureMemo {
         return picture
     }
 }
-#endif // os(macOS) whole file

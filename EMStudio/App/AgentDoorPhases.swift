@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  AgentDoorPhases.swift
 //  Role: the agent door's tools for the phase library (#781). `list_phases` reads the library: each phase's id, name, source and
@@ -168,4 +167,3 @@ extension MacTEMAgentDoor {
         ]
     }
 }
-#endif // os(macOS) whole file

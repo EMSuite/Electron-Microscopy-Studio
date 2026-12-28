@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  ResultsRoomState.swift
 //  Role: the Results room's own state: which rows are
@@ -96,4 +95,3 @@ final class ResultsRoomState {
     /// The selected rows that are still there and shown, in the ledger's order.
     func selectedRows(in rows: [ResultRow]) -> [ResultRow] { visible(rows).filter { selection.contains($0.id) } }
 }
-#endif // os(macOS) whole file

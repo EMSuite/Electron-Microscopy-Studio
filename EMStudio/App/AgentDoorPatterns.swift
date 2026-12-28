@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  AgentDoorPatterns.swift
 //  Role: the agent door's tools for the toolbar verb and the Patterns room (#558). `run_room` and `stop_run` press what ⌘R and ⌘. press
@@ -511,4 +510,3 @@ extension MacTEMAgentDoor {
         return AgentJSON.png(big)
     }
 }
-#endif // os(macOS) whole file

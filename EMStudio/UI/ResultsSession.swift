@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  ResultsSession.swift
 //  Role: the Results room's SEM session (design export-and-reports §3 and §4, D-SEM-103): a second native `Table` with a `Section` per
@@ -306,4 +305,3 @@ nonisolated enum ResultsSessionFormat {
         rows.map { TSV.line([$0.label, $0.value, $0.source, time($0.time), $0.methodTitle]) }.joined(separator: "\n")
     }
 }
-#endif // os(macOS) whole file

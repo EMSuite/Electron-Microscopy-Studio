@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  DiffractionFigureSnapshot.swift
 //  Role: File > Export Figure… in the Diffraction room (#822, plan row X6): the pattern on screen as a figure, PDF or SVG with live
@@ -147,4 +146,3 @@ extension ExportSnapshot {
         return String(format: "d %.3f Å", locale: posix, d) + (row.family.map { " · \($0)" } ?? "")
     }
 }
-#endif // os(macOS) whole file

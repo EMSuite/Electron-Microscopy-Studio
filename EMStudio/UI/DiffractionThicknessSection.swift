@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  DiffractionThicknessSection.swift
 //  Role: the Diffraction room's Thickness section (#916, plan row MA15): Measure Thickness on a two-beam CBED pattern, the design's
@@ -116,4 +115,3 @@ private struct ThicknessProfileChart: View {
         .accessibilityValue("\(samples.count) samples, \(minima.count) fitted minima; \(measurement.verdict)")
     }
 }
-#endif // os(macOS) whole file

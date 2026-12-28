@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  AgentSettingsView.swift
 //  Role: Settings > Agents (`SettingsWindow`): the agent door's switches (`MacTEMAgentDoor`). The section itself is MacEMUI's
@@ -53,4 +52,3 @@ struct AgentSettingsView: View {
         .task(id: folderBookmark) { folderPath = await AgentFolder.shownPath(bookmark: folderBookmark) }
     }
 }
-#endif // os(macOS) whole file

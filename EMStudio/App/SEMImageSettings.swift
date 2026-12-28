@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  SEMImageSettings.swift
 //  Role: the one document-independent switch of the SEM image display: whether the databar the vendor drew under a Thermo or
@@ -16,4 +15,3 @@ nonisolated enum SEMImageSettings {
     /// Hidden unless the person chose to show it: the `@AppStorage` default wherever the choice is read.
     static let cropDatabarDefault = true
 }
-#endif // os(macOS) whole file

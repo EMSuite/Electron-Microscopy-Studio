@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  LaunchOptions.swift
 //  Role: the launch arguments the UI tests (and a person) start the app with, read in the App target only, never in a kit
@@ -110,4 +109,3 @@ struct LaunchOptions: Equatable {
         defaults.set(false, forKey: "NSQuitAlwaysKeepsWindows")
     }
 }
-#endif // os(macOS) whole file

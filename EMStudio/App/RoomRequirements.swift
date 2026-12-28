@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  RoomRequirements.swift
 //  Role: what the shown room's verb still waits for, as the inspector's Requirements section lists it (mac4DSTEM's `RequirementsSection`,
@@ -48,4 +47,3 @@ enum RoomRequirements {
         }
     }
 }
-#endif // os(macOS) whole file

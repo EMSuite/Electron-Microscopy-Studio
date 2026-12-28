@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  TIASpectraRooms.swift
 //  Role: the room of a TIA series of spectra whose .emi does not say EDS or EELS (#906, `TIASpectra.room`): an Open asks once for all
@@ -10,7 +9,9 @@
 //  the Open cannot wait on. It reuses the session panels' `sheetButton` and export's `hostWindow` as a caller.
 //
 
+#if canImport(AppKit)
 import AppKit
+#endif
 import Synchronization
 import TEMCore
 
@@ -55,4 +56,3 @@ nonisolated enum TIASpectraRooms {
         return TIASpectra.Room.allCases.indices.contains(index) ? TIASpectra.Room.allCases[index] : nil
     }
 }
-#endif // os(macOS) whole file

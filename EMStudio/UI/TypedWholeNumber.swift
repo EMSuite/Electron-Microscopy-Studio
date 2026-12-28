@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  TypedWholeNumber.swift
 //  Role: the whole number a typed entry stands for, for every inspector field that holds a count or a size in pixels: the Patterns
@@ -14,4 +13,3 @@ nonisolated enum TypedWholeNumber {
         v.isFinite ? Int(min(max(v.rounded(), -1e9), 1e9)) : 0
     }
 }
-#endif // os(macOS) whole file

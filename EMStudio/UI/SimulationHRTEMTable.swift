@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  SimulationHRTEMTable.swift
 //  Role: the defocus and thickness table of an HRTEM image (#895, plan row MA3; mockup brief section 2): defocus columns against
@@ -231,4 +230,3 @@ nonisolated struct GreyCell: Sendable {
 }
 
 private let stepFormat = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))
-#endif // os(macOS) whole file

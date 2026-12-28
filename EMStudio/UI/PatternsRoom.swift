@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  PatternsRoom.swift
 //  Role: the Patterns room (docs/sem/design/ebsd-patterns-room.md §3, §6): the scan map on the left (the mean intensity of every pattern,
@@ -505,4 +504,3 @@ struct VirtualTilesPane: View {
         .accessibilityIdentifier("patterns.tile.\(title.replacingOccurrences(of: " ", with: "-"))")
     }
 }
-#endif // os(macOS) whole file

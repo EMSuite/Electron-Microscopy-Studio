@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  EELSFigures.swift
 //  Role: the EELS room's spectrum as a vector figure (#902, plan row X10): the core loss with its fitted edges marked at their onsets
@@ -24,4 +23,3 @@ nonisolated enum EELSFigures {
                             markers: markers)
     }
 }
-#endif // os(macOS) whole file

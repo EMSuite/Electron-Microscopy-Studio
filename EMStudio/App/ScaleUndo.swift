@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  ScaleUndo.swift
 //  Role: Set Scale and Use the File's Calibration as one step each, with Edit > Undo (#1322). The step sets the scale through
@@ -67,4 +66,3 @@ enum ScaleUndo {
         manager.setActionName(actionName(to))
     }
 }
-#endif // os(macOS) whole file

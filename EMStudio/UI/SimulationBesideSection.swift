@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  SimulationBesideSection.swift
 //  Role: the Beside Measured section of the Image room for a Simulation document's HRTEM image (#898, plan row MA6): Place Beside
@@ -140,4 +139,3 @@ struct SimulationBesideSection: View {
 }
 
 private let rotationFormat = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))
-#endif // os(macOS) whole file

@@ -36,6 +36,21 @@
 		F0000000000000000000000D /* QuickLookPreview.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F00000000000000000000002 /* QuickLookPreview.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		F00000000000000000000012 /* ShellQuickLook in Frameworks */ = {isa = PBXBuildFile; productRef = F00000000000000000000011 /* ShellQuickLook */; };
 		F00000000000000000000014 /* FormatoPeek in Frameworks */ = {isa = PBXBuildFile; productRef = F00000000000000000000013 /* FormatoPeek */; };
+		1A0000000000000000000200 /* TEMCore in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = B0000000000000000000000B /* TEMCore */; };
+		1A0000000000000000000201 /* TEMSession in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = B0000000000000000000000D /* TEMSession */; };
+		1A0000000000000000000201 /* ShellMetal in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = B00000000000000000000111 /* ShellMetal */; };
+		1A0000000000000000000201 /* ShellControls in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = B00000000000000000000121 /* ShellControls */; };
+		1A0000000000000000000201 /* ShellInspector in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = B00000000000000000000131 /* ShellInspector */; };
+		1A0000000000000000000201 /* ShellLayout in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = B00000000000000000000141 /* ShellLayout */; };
+		1A0000000000000000000201 /* ShellSpectroscopy in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = B00000000000000000000151 /* ShellSpectroscopy */; };
+		1A0000000000000000000201 /* ShellEDXAgent in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = B00000000000000000000192 /* ShellEDXAgent */; };
+		1A0000000000000000000201 /* ShellEDXModel in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = B00000000000000000000161 /* ShellEDXModel */; };
+		1A0000000000000000000201 /* ShellExport in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = B00000000000000000000201 /* ShellExport */; };
+		1A0000000000000000000201 /* ShellHelp in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = B00000000000000000000801 /* ShellHelp */; };
+		1A0000000000000000000201 /* ShellPhaseLibrary in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = B00000000000000000000211 /* ShellPhaseLibrary */; };
+		1A0000000000000000000201 /* ShellPhaseViews in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = B00000000000000000000221 /* ShellPhaseViews */; };
+		1A0000000000000000000201 /* ShellAgentDoor in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = B00000000000000000000171 /* ShellAgentDoor */; };
+		1A0000000000000000000201 /* ShellCrystal in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = B00000000000000000000231 /* ShellCrystal */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -203,6 +218,21 @@
 		1A0000000000000000000006 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
+				1A0000000000000000000201 /* ShellCrystal in Frameworks (Pad) */,
+				1A0000000000000000000201 /* ShellAgentDoor in Frameworks (Pad) */,
+				1A0000000000000000000201 /* ShellPhaseViews in Frameworks (Pad) */,
+				1A0000000000000000000201 /* ShellPhaseLibrary in Frameworks (Pad) */,
+				1A0000000000000000000201 /* ShellHelp in Frameworks (Pad) */,
+				1A0000000000000000000201 /* ShellExport in Frameworks (Pad) */,
+				1A0000000000000000000201 /* ShellEDXModel in Frameworks (Pad) */,
+				1A0000000000000000000201 /* ShellEDXAgent in Frameworks (Pad) */,
+				1A0000000000000000000201 /* ShellSpectroscopy in Frameworks (Pad) */,
+				1A0000000000000000000201 /* ShellLayout in Frameworks (Pad) */,
+				1A0000000000000000000201 /* ShellInspector in Frameworks (Pad) */,
+				1A0000000000000000000201 /* ShellControls in Frameworks (Pad) */,
+				1A0000000000000000000201 /* ShellMetal in Frameworks (Pad) */,
+				1A0000000000000000000201 /* TEMSession in Frameworks (Pad) */,
+				1A0000000000000000000200 /* TEMCore in Frameworks (Pad) */,
 				1A0000000000000000000011 /* TEMBase in Frameworks */,
 				1A0000000000000000000013 /* TEMImages in Frameworks */,
 			);
@@ -392,6 +422,21 @@
 			);
 			name = EMStudioPad;
 			packageProductDependencies = (
+				B00000000000000000000231 /* ShellCrystal */,
+				B00000000000000000000171 /* ShellAgentDoor */,
+				B00000000000000000000221 /* ShellPhaseViews */,
+				B00000000000000000000211 /* ShellPhaseLibrary */,
+				B00000000000000000000801 /* ShellHelp */,
+				B00000000000000000000201 /* ShellExport */,
+				B00000000000000000000161 /* ShellEDXModel */,
+				B00000000000000000000192 /* ShellEDXAgent */,
+				B00000000000000000000151 /* ShellSpectroscopy */,
+				B00000000000000000000141 /* ShellLayout */,
+				B00000000000000000000131 /* ShellInspector */,
+				B00000000000000000000121 /* ShellControls */,
+				B00000000000000000000111 /* ShellMetal */,
+				B0000000000000000000000D /* TEMSession */,
+				B0000000000000000000000B /* TEMCore */,
 				1A0000000000000000000010 /* TEMBase */,
 				1A0000000000000000000012 /* TEMImages */,
 			);

@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  DemoData.swift
 //  Role: Help > Open Demo Data and the welcome canvas's Try Demo Data. The generated demo documents (TEMSession's DemoDocuments) and
@@ -210,4 +209,3 @@ extension AppState {
         selectWorkspace(.diffraction)
     }
 }
-#endif // os(macOS) whole file

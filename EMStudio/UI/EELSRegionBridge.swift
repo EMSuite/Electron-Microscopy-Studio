@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  EELSRegionBridge.swift
 //  Role: the EELS room's regions in MacEMUI's words, as `EDXRegionBridge` does for the EDS room: the session's regions and lines as a `SpectralRegionSet`,
@@ -158,4 +157,3 @@ enum EELSRegionBridge {
         return true
     }
 }
-#endif // os(macOS) whole file

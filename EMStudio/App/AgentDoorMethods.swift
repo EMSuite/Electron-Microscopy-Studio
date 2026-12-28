@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  AgentDoorMethods.swift
 //  Role: the agent door's methods record (#818): `get_methods_record` returns what File > Export Methods Record… writes and Edit >
@@ -45,4 +44,3 @@ extension MacTEMAgentDoor {
         },
     ]
 }
-#endif // os(macOS) whole file

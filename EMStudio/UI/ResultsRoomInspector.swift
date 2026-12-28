@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  ResultsRoomInspector.swift
 //  Role: the Results room's inspector content,
@@ -81,4 +80,3 @@ struct ResultsRoomInfo: View {
         }
     }
 }
-#endif // os(macOS) whole file

@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  FolderPanels.swift
 //  Role: the open panel that asks for a NORDIF scan's folder, once: an Open whose `Pattern.dat` has a `Setting.txt` beside it that
@@ -12,7 +11,9 @@
 //  export's `present` and `hostWindow` (`ExportPanels`) as a caller, as the session panel does.
 //
 
+#if canImport(AppKit)
 import AppKit
+#endif
 
 @MainActor
 enum FolderPanels {
@@ -50,4 +51,3 @@ enum FolderPanels {
         }
     }
 }
-#endif // os(macOS) whole file

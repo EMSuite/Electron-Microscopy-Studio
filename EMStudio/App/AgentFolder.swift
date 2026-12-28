@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  AgentFolder.swift
 //  Role: The one folder an agent may work in (Settings > Agents > Agent folder, #739; mac4DSTEM's `AgentFolder`, issue #191 there,
@@ -191,4 +190,3 @@ struct AgentFolderRefusal: Error {
     let message: String
     init(_ message: String) { self.message = message }
 }
-#endif // os(macOS) whole file

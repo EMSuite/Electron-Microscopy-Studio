@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  DiffractionCrystalPane.swift
 //  Role: the crystal pane beside the Diffraction room's pattern (#790, plan row R7): the phase in 3D, seen down the beam the way the
@@ -99,4 +98,3 @@ struct DiffractionCrystalPane: View {
         return scene
     }
 }
-#endif // os(macOS) whole file

@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  DiffractionLabels.swift
 //  Role: what the pattern's words are once Index has run (#1045, Paul's design review of 25 Nov 2026). After Index on silicon [110]
@@ -80,4 +79,3 @@ nonisolated enum DiffractionLabelWords {
     static let modeHelp = "Which simulated spots carry their hkl: Strongest labels up to \(HKLLabelPlacement.strongestCap) from the "
         + "brightest down, All every spot with room for it, None none. A label never covers another or the centre's mark"
 }
-#endif // os(macOS) whole file

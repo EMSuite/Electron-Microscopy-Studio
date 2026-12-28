@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  PaneKeys.swift
 //  Role: the keys of the FFT room's and the Image room's panes — arrows, Delete, ⌘C and Escape — and Edit > Copy and
@@ -27,7 +26,9 @@
 //
 
 import SwiftUI
+#if canImport(AppKit)
 import AppKit
+#endif
 import TEMCore
 import TEMSession
 
@@ -598,4 +599,3 @@ struct DiffractionKeyedPane: ViewModifier {
             .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in if focus != .room { focus = .room } })
     }
 }
-#endif // os(macOS) whole file

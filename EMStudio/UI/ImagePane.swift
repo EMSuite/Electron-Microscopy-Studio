@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  ImagePane.swift
 //  Role: the Image room's canvas — one calibrated image, letterboxed at its pixel aspect, zoomable, with the
@@ -505,4 +504,3 @@ extension ImageSession {
     /// session, never the pixels, so a closure SwiftUI keeps after the view is gone keeps no image alive.
     var imageOrBlank: CalibratedImage { image ?? ImagePane.blankImage }
 }
-#endif // os(macOS) whole file

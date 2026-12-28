@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  OpenItemFormat.swift
 //  Role: an open file's names and picture, pure: the titles that tell two files of one name apart (the quit question, the
@@ -151,4 +150,3 @@ extension OpenItems {
     }
 
 }
-#endif // os(macOS) whole file

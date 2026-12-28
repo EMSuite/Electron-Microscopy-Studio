@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  AgentDoorSession.swift
 //  Role: the agent door's look at the Results room's SEM session (#558): `get_session` gives the rows the session table shows
@@ -53,4 +52,3 @@ extension MacTEMAgentDoor {
         return ["rows": rows, "sem_conditions": conditions, "sem_eds_failure": AgentJSON.orNull(eds.failure)]
     }
 }
-#endif // os(macOS) whole file

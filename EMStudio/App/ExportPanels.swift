@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  ExportPanels.swift
 //  Role: the two save panels of the Image room's export: Export
@@ -39,7 +38,9 @@
 
 import ImagoCore
 import SwiftUI
+#if canImport(AppKit)
 import AppKit
+#endif
 import ShellExport
 import UniformTypeIdentifiers
 import TEMCore
@@ -615,4 +616,3 @@ enum ExportPanels {
         return spoken
     }
 }
-#endif // os(macOS) whole file

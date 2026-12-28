@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  MapsRoomAnalysis.swift
 //  Role: what the Maps room shows of its grain analysis and texture (docs/sem/design/orientation-maps-room.md §3-§4, brief P5-04): the
@@ -742,4 +741,3 @@ struct MapsTextureSection: View {
         }
     }
 }
-#endif // os(macOS) whole file

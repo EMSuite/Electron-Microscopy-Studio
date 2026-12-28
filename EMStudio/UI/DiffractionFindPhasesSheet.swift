@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  DiffractionFindPhasesSheet.swift
 //  Role: the Diffraction room's Find Phases sheet (plan row R13, #812): the candidate phases ranked by how many of the measured rings
@@ -253,4 +252,3 @@ nonisolated enum DiffractionPhaseText {
         return Num.signed(100 * (row.scale - 1), 1) + " %"
     }
 }
-#endif // os(macOS) whole file

@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  SimulationSTEMSection.swift
 //  Role: the STEM section of the Image room for a Simulation document's STEM image (#913, plan row MA10): the probe (semiangle,
@@ -222,4 +221,3 @@ nonisolated enum DecadeAxis {
         return "10" + (exponent < 0 ? "⁻" : "") + text
     }
 }
-#endif // os(macOS) whole file

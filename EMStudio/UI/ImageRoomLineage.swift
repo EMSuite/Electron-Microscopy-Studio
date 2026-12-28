@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  ImageRoomLineage.swift
 //  Role: the Image room's Lineage section,
@@ -164,4 +163,3 @@ private struct LineageRow: View {
         return ImageRoomTools.Tool.allCases.first { $0.markKind == kind }?.systemImage ?? "questionmark.square.dashed"
     }
 }
-#endif // os(macOS) whole file

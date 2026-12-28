@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  ResultsRoom.swift
 //  Role: the Results room (Part 1): every finished
@@ -186,4 +185,3 @@ private struct ResultsTable: View {
         return [NSItemProvider(object: text as NSString)]
     }
 }
-#endif // os(macOS) whole file

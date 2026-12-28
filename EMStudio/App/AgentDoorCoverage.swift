@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  AgentDoorCoverage.swift
 //  Role: What the agent door covers (#558, as mac4DSTEM#223 did for mac4DSTEM): every control a person can use in macEM, by its
@@ -712,4 +711,3 @@ nonisolated enum AgentDoorCoverage {
         }
     }
 }
-#endif // os(macOS) whole file

@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  PatternsRoomInspector.swift
 //  Role: the Patterns room's inspector content, mounted by `WorkspaceInspector`'s Settings and Info switches, in the Image room's order
@@ -120,4 +119,3 @@ struct PatternsRoomInfo: View {
         }
     }
 }
-#endif // os(macOS) whole file

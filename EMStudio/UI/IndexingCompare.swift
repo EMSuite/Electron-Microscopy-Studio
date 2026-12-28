@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  IndexingCompare.swift
 //  Role: the Indexing room's Compare (docs/sem/design/indexing-room.md §3, §6; #230, D-SEM-97), in the bottom pane while
@@ -288,4 +287,3 @@ private struct IndexingCompareHistogram: View {
         .accessibilityValue(IndexingCompareFormat.footer(comparison, a: session.compareA, b: session.compareB))
     }
 }
-#endif // os(macOS) whole file

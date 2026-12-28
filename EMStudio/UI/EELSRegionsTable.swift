@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  EELSRegionsTable.swift
 //  Role: the Table tab of the EELS room: one row per region with its pixels, its summed low loss (total counts, t/λ) and, once the edge model has run, the
@@ -144,4 +143,3 @@ struct EELSRegionsTable: View {
         }
     }
 }
-#endif // os(macOS) whole file

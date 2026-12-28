@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  SessionEventSpeech.swift
 //  Role: what VoiceOver hears of the rooms' runs. The sessions' event lines (a file opened, a run that landed, stopped, was refused
@@ -40,4 +39,3 @@ extension AppState {
         }
     }
 }
-#endif // os(macOS) whole file

@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  WelcomeRecents.swift
 //  Role: The welcome canvas's Recent list (#802, plan row Q16 of 2.3; the welcome mockup of 23 Nov): the files File > Open Recent
@@ -29,4 +28,3 @@ nonisolated enum WelcomeRecents {
         }
     }
 }
-#endif // os(macOS) whole file

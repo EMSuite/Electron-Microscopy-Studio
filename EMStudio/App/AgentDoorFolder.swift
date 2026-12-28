@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  AgentDoorFolder.swift
 //  Role: the agent door's folder tools (#739): an agent works through the files of the one Agent folder the person chose in
@@ -88,4 +87,3 @@ extension MacTEMAgentDoor {
         },
     ]
 }
-#endif // os(macOS) whole file

@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  ResultsExportSnapshot.swift
 //  Role: what Export Results… takes from the selected file when its panel opens: every finished measurement as `ResultRow`s (`ResultsLedger`, ALL groups: the Show switches
@@ -92,4 +91,3 @@ extension ExportSnapshot {
         }
     }
 }
-#endif // os(macOS) whole file

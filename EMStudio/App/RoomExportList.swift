@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  RoomExportList.swift
 //  Role: everything a room can export, as one list (#1349): each file by name, under Figure, Table or Data, with the reason it is off.
@@ -389,4 +388,3 @@ nonisolated struct ExportTextFile: Equatable {
 
     var fileName: String { "\(name).\(fileExtension)" }
 }
-#endif // os(macOS) whole file

@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  DiffractionRoomInspector.swift
 //  Role: the Diffraction room's Settings (design section 3): Centre, Calibration, Display, Tools, Phases, Index, Holder, Simulation, a Simulation document's Specimen, Crystal View, Precipitate, Powder, Rings (control placement §2:
@@ -702,4 +701,3 @@ private struct DiffractionDisplaySection: View {
                                 log: Binding(get: { view.useLog }, set: { view.useLog = $0 }), startsExpanded: startsExpanded)
     }
 }
-#endif // os(macOS) whole file

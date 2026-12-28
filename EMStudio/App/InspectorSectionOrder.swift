@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  InspectorSectionOrder.swift
 //  Role: which inspector sections a document's room shows, in which order (#1043, control placement §2: image rooms read
@@ -98,4 +97,3 @@ nonisolated enum DiffractionSections {
         fitsRings(kind) ? [.ring, .spot, .tilt] : [.spot, .tilt]
     }
 }
-#endif // os(macOS) whole file

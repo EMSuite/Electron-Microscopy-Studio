@@ -1,4 +1,3 @@
-#if os(macOS)
 //
 //  MarkCursor.swift
 //  Role: the keyboard and VoiceOver twin of the pointer on a picture (macTEM#262, macEM#509, #510): a pixel that keys and named
@@ -518,4 +517,3 @@ struct MarkCursorMarker: View {
         .accessibilityHidden(true)
     }
 }
-#endif // os(macOS) whole file
