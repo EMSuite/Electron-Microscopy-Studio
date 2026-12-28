@@ -19,7 +19,7 @@ extension EELSSession {
     // MARK: Export
 
     /// The thickness map pixel by pixel; nil for a file with only a core loss, whose t/λ and I₀ would be numbers without a meaning (#1385).
-    package var diagnosticsCSV: String? { onlyCoreLoss ? nil : map.map { EELSCompute.diagnosticsCSV($0, fileName: fileName) } }
+    package var diagnosticsCSV: String? { onlyCoreLoss ? nil : map.map { EELSCompute.diagnosticsCSV($0, fileName: fileName, caveat: alignmentWarning) } }
     /// The results table as the room shows it (the plot's region): nil before a fit.
     package var resultsCSV: String? {
         let rows = resultRows
@@ -27,6 +27,7 @@ extension EELSSession {
         let posix = Locale(identifier: "en_US_POSIX")
         let thickness = EELSRoomFormat.thicknessLine(plot.thickness, lambdaNM: map?.meanFreePathNM, lambdaSource: EELSRoomFormat.lambdaSource(meanFreePath),
                                                      onlyCoreLoss: onlyCoreLoss, locale: Locale(identifier: "en_US_POSIX"))
+            + (onlyCoreLoss ? "" : alignmentWarning.map { " · " + $0 } ?? "")
         return EELSExports.resultsCSV(rows, fileName: fileName, regionName: plot.regionName, thickness: thickness, method: recordedFitFooter,
                                       deconvolution: modelDeconvolution.map(Self.deconvolutionRecord),
                                       quality: resultQuality.map { EELSRoomFormat.fitQuality($0, locale: posix) })

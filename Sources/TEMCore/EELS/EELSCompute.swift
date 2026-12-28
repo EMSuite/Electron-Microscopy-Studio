@@ -154,10 +154,12 @@ package enum EELSRoomRefusal: Error, Equatable, LocalizedError {
 
 extension EELSCompute {
     /// Per-pixel diagnostics, the kit's fields: x, y, t/λ, σ, I_0, I_total, ZLP centre, threshold, t (nm), and the reason where there is none.
-    package static func diagnosticsCSV(_ map: ThicknessMap, fileName: String) -> String {
+    /// `caveat`, why the thickness is not to be trusted, is a comment line of its own.
+    package static func diagnosticsCSV(_ map: ThicknessMap, fileName: String, caveat: String? = nil) -> String {
         func g(_ v: Double?) -> String { v.map { String(format: "%.9g", $0) } ?? "" }
         var out = ["# \(AppName.writer) EELS thickness, file: \(CSVText.headerValue(fileName)), method: \(map.method), reference: \(ResultRow.Product.eelsThicknessReference)",
                    "x,y,t_over_lambda,sigma_counting,i0,i_total,zlp_centre_eV,threshold_eV,thickness_nm,unavailable"]
+        if let caveat { out.insert("# \(caveat)", at: 1) }
         for y in 0..<map.ny {
             for x in 0..<map.nx {
                 let p = map[x, y]

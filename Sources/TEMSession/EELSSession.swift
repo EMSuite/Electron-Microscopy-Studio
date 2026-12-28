@@ -476,6 +476,8 @@ package final class EELSSession {
     /// The Align section's readout: "offset −21.503 → 0.000 eV, 2041 of 2048 channels kept".
     package var alignmentReadout: String? {
         guard let alignment, let before = source?.fileAxis else { return nil }
+        let pixels = alignment.shiftEV.count
+        if alignmentNotes.emptyPixels == pixels { return "0 of \(pixels) px, none has counts in the Signal range" }
         return EELSRoomFormat.alignmentReadout(offsetBefore: before.offsetEV, offsetAfter: alignment.aligned.energyOffsetEV,
                                                kept: alignment.aligned.channels, of: before.channels)
             + " · " + EELSRoomFormat.shiftSummary(alignment.shiftEV, channelEV: before.scaleEV)
@@ -1131,10 +1133,10 @@ package final class EELSSession {
                 }
                 // The Signal range (±5 eV about 0 by default) cut to the axis, and Crop.
                 var options = choice.kitOptions(for: input)
-                let mask = EELSAlignNotes.mask(input, signalRangeEV: options.signalRangeEV)
-                // delete at SpectroKit 0.19.0: its subpixel pass correlates every pixel with the first one. Without counts there, every other
-                // pixel would move by the whole window; the coarse pass alone aligns them to a channel.
-                if mask?.first == true { options.subpixel = false }
+                let peaks = EELSAlignNotes.peaks(input, signalRangeEV: options.signalRangeEV), mask = EELSAlignNotes.mask(peaks)
+                // delete at SpectroKit 0.19.0: its subpixel pass correlates every pixel with the first one. Where that has no peak, the coarse
+                // pass alone aligns the map, to a channel.
+                if !EELSAlignNotes.firstPixelHasAPeak(peaks) { options.subpixel = false }
                 // Handed over (`consume`): the kit shifts the cube in place. The room still holds its own copy until the result lands, so the pass
                 // holds two cubes at its peak, and one after (`landAlignment`).
                 let result = try EELSAlignment.alignZeroLossPeak(consume input, alsoAlign: consume alsoInput, mask: mask, options: options, progress: { f in

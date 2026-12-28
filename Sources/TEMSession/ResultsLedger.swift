@@ -46,11 +46,14 @@ package enum ResultsLedger {
         package let regions: [EELSRegionRow]
         package let regionThickness: Bool
         package let regionEdges: Bool
+        /// Why the thicknesses are not to be trusted (`EELSSession.alignmentWarning`).
+        package let thicknessCaveat: String?
 
         package init(map: ThicknessMap?, lambdaSource: String?, edges: [EELSEdgeRow], fitMethod: String, regions: [EELSRegionRow],
-                     regionThickness: Bool, regionEdges: Bool) {
+                     regionThickness: Bool, regionEdges: Bool, thicknessCaveat: String? = nil) {
             self.map = map; self.lambdaSource = lambdaSource; self.edges = edges; self.fitMethod = fitMethod
             self.regions = regions; self.regionThickness = regionThickness; self.regionEdges = regionEdges
+            self.thicknessCaveat = thicknessCaveat
         }
 
         /// What the room holds that is settled and current, or nil. Nothing while it opens, computes or holds a refusal (the previous map or fit
@@ -66,7 +69,7 @@ package enum ResultsLedger {
             return EELSResults(map: thickness ? room.map : nil, lambdaSource: EELSRoomFormat.lambdaSource(room.meanFreePath),
                                edges: fit ? room.regionRows : [], fitMethod: room.regionModel?.methodName ?? EELSModelFit.methodName,
                                regions: room.pinRows, regionThickness: thickness && room.pinRowsThicknessCurrent,
-                               regionEdges: fit && room.pinRowsFitCurrent)
+                               regionEdges: fit && room.pinRowsFitCurrent, thicknessCaveat: room.alignmentWarning)
         }
     }
 
@@ -144,9 +147,14 @@ package enum ResultsLedger {
     /// The whole map's thickness, then each region's, in the order they were drawn.
     private static func eelsThicknessRows(_ eels: EELSResults) -> [ResultRow] {
         var out: [ResultRow] = []
-        if let map = eels.map { out.append(.eelsWholeMapThickness(id: "eels:thickness:whole", map: map, lambdaSource: eels.lambdaSource)) }
+        if let map = eels.map {
+            out.append(.eelsWholeMapThickness(id: "eels:thickness:whole", map: map, lambdaSource: eels.lambdaSource, caveat: eels.thicknessCaveat))
+        }
         if eels.regionThickness {
-            out += eels.regions.map { .eelsRegionThickness(id: "eels:thickness:\($0.pin.id)", row: $0, method: eels.map?.method ?? EELSThickness.methodName) }
+            out += eels.regions.map {
+                .eelsRegionThickness(id: "eels:thickness:\($0.pin.id)", row: $0, method: eels.map?.method ?? EELSThickness.methodName,
+                                     caveat: eels.thicknessCaveat)
+            }
         }
         return out
     }

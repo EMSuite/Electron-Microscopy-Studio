@@ -189,42 +189,81 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
         }
     }
 
-    /// A pixel with stray counts has a "peak" like any other, and Crop then cuts the map's zero-loss peak: the room says so, in the inspector, the result
-    /// line and the method record, until Crop is off. Red before: nothing said it.
-    @MainActor func testACropThatCutsTheZeroLossPeakIsSaid() async throws {
-        let planted = try EELSRoomTests.image(unavailablePixel: 11)
+    /// The planted map whose pixel `at` holds one stray count near the start of the axis and nothing else.
+    private static func strayCount(at pixel: Int) throws -> LoadedEELS {
+        let planted = try EELSRoomTests.image(unavailablePixel: pixel)
         var counts = planted.counts
-        counts[11 * planted.channels + 1] = 2
+        counts[pixel * planted.channels + 1] = 2
         let image = try LowLossSpectrumImage(nx: planted.nx, ny: planted.ny, channels: planted.channels, counts: counts,
                                              energyOffsetEV: planted.energyOffsetEV, energyScaleEV: planted.energyScaleEV)
-        let session = EELSSession()
-        await session.bind(LoadedEELS(fileName: "stray.dm4", image: image, beamEnergyKeV: nil, convergenceMrad: 0, collectionMrad: 10,
-                                      origin: "planted")).value
-        session.setThreshold(.fixed(2.5))
-        await session.settled()
-        await session.run().value
-        await session.settled()
-        let warning = "Crop cut into the zero-loss peak, so t/λ comes out too high: turn Crop off and run again."
-        XCTAssertEqual(session.alignmentWarning, warning)
-        XCTAssertEqual(session.settledThickness?.warnings.first, warning)
-        XCTAssertGreaterThan(try XCTUnwrap(session.map?.pixels[0].tOverLambda), EELSRoomTests.planted(0) + 0.04, "the number the warning is about")
+        return LoadedEELS(fileName: "stray.dm4", image: image, beamEnergyKeV: nil, convergenceMrad: 0, collectionMrad: 10, origin: "planted")
+    }
 
-        session.setAlignCrop(false)
-        await session.run().value
-        await session.settled()
-        XCTAssertNil(session.alignmentWarning)
-        XCTAssertNil(session.settledThickness?.warnings.first { $0.contains("Crop") })
+    /// A pixel with stray counts has a "peak" like any other, and Crop then cuts the map's zero-loss peak: the room says so, in the inspector, the result
+    /// line, the results list and the pixel table, until Crop is off. Red before: nothing said it.
+    @MainActor func testACropThatCutsTheZeroLossPeakIsSaid() async throws {
+        for stray in [11, 0] {
+            let session = EELSSession()
+            await session.bind(try Self.strayCount(at: stray)).value
+            session.setThreshold(.fixed(2.5))
+            await session.settled()
+            await session.run().value
+            await session.settled()
+            let warning = "Crop cut into the zero-loss peak, so t/λ comes out too high: turn Crop off and run again."
+            XCTAssertEqual(session.alignmentWarning, warning, "stray counts in pixel \(stray)")
+            XCTAssertEqual(session.settledThickness?.warnings.first, warning)
+            XCTAssertTrue(session.diagnosticsCSV?.contains("\n# \(warning)\nx,y,") ?? false)
+            let results = try XCTUnwrap(ResultsLedger.EELSResults.settled(session), session.failure ?? "no results")
+            XCTAssertEqual(results.thicknessCaveat, warning)
+            let row = ResultRow.eelsWholeMapThickness(id: "t", map: try XCTUnwrap(results.map), lambdaSource: nil, caveat: results.thicknessCaveat)
+            XCTAssertEqual(row.entry("caveat")?.text, warning)
+
+            // As the warning says. With the stray count in the first pixel the subpixel pass has nothing to compare with and is left out: red before,
+            // every t/λ was still wrong with Crop off, without a word.
+            session.setAlignCrop(false)
+            await session.run().value
+            await session.settled()
+            XCTAssertNil(session.alignmentWarning)
+            XCTAssertNil(session.settledThickness?.warnings.first { $0.contains("Crop") })
+            XCTAssertEqual(session.alignmentNotes.subpixel, stray != 0)
+            let map = try XCTUnwrap(session.map)
+            for k in 0..<map.pixels.count where k != stray {
+                XCTAssertEqual(try XCTUnwrap(map.pixels[k].tOverLambda), EELSRoomTests.planted(k), accuracy: 0.02, "pixel \(k), stray counts in \(stray)")
+            }
+        }
+    }
+
+    /// The Signal range is typed for the file's axis: with the peak at -6 eV and a range around it, a good alignment has no warning. Red under: the
+    /// aligned axis searched in the file's range, where it holds only background.
+    func testAPeakAwayFromZeroIsNoCutPeak() throws {
+        let planted = try EELSRoomTests.image()
+        var counts = planted.counts
+        for k in counts.indices { counts[k] += 1 }
+        // One pixel two channels off, so that Crop cuts something.
+        let n = planted.channels
+        counts.replaceSubrange(3 * n..<4 * n, with: [1, 1] + counts[3 * n..<(4 * n - 2)])
+        let image = try LowLossSpectrumImage(nx: planted.nx, ny: planted.ny, channels: n, counts: counts, energyOffsetEV: -11, energyScaleEV: planted.energyScaleEV)
+        let options = EELSAlignChoice(signalRangeEV: -10 ... -2).kitOptions(for: image)
+        let result = try EELSAlignment.alignZeroLossPeak(image, options: options)
+        XCTAssertGreaterThan(result.keptChannels.lowerBound, 0, "Crop cut channels")
+        XCTAssertFalse(EELSAlignNotes.cropCutsThePeak(result, options: options))
     }
 
     /// A map with counts in every pixel has no mask, so the kit's call is the one before; the window is the Signal range's, not the whole axis.
     func testTheMaskIsThePixelsWithoutCountsInTheWindow() throws {
+        func mask(_ image: LowLossSpectrumImage, _ range: ClosedRange<Double>?) -> [Bool]? {
+            EELSAlignNotes.mask(EELSAlignNotes.peaks(image, signalRangeEV: range))
+        }
         let full = try EELSRoomTests.image()
-        XCTAssertNil(EELSAlignNotes.mask(full, signalRangeEV: -5...5))
-        XCTAssertNil(EELSAlignNotes.mask(full, signalRangeEV: nil))
+        XCTAssertNil(mask(full, -5...5))
+        XCTAssertNil(mask(full, nil))
+        XCTAssertTrue(EELSAlignNotes.firstPixelHasAPeak(EELSAlignNotes.peaks(full, signalRangeEV: -5...5)))
         let one = try EELSRoomTests.image(unavailablePixel: 3)
-        XCTAssertEqual(EELSAlignNotes.mask(one, signalRangeEV: -5...5), (0..<full.pixelCount).map { $0 == 3 })
+        XCTAssertEqual(mask(one, -5...5), (0..<full.pixelCount).map { $0 == 3 })
         // From 5 to 9 eV the planted map is empty everywhere: channels 20 to 27.
-        XCTAssertEqual(EELSAlignNotes.mask(full, signalRangeEV: 5...9), [Bool](repeating: true, count: full.pixelCount))
-        XCTAssertNil(EELSAlignNotes(emptyPixels: 0).emptyWords)
+        XCTAssertEqual(mask(full, 5...9), [Bool](repeating: true, count: full.pixelCount))
+        XCTAssertFalse(EELSAlignNotes.firstPixelHasAPeak([Double](repeating: 0, count: 4)))
+        XCTAssertFalse(EELSAlignNotes.firstPixelHasAPeak([2, 1400, 1400, 0]))
+        XCTAssertTrue(EELSAlignNotes.firstPixelHasAPeak([900, 1400, 1400, 0]))
     }
 }

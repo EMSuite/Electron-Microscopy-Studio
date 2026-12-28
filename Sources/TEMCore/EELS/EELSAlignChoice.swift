@@ -50,22 +50,36 @@ package nonisolated struct EELSAlignNotes: Equatable, Sendable {
         cropCutsThePeak ? "Crop cut into the zero-loss peak, so t/λ comes out too high: turn Crop off and run again." : nil
     }
 
+    /// Each pixel's highest count in the window: what the kit takes for its zero-loss peak.
+    package static func peaks(_ low: LowLossSpectrumImage, signalRangeEV: ClosedRange<Double>?) -> [Double] {
+        let window = channels(of: low, in: signalRangeEV), counts = low.storedCounts, n = low.channels
+        return (0..<low.pixelCount).map { p in counts.withRow(start: p * n + window.lowerBound, count: window.count) { $0.max() ?? 0 } }
+    }
+
     /// exSpy's `mask` for the alignment: true for a pixel without a count in the window; nil when every pixel has one. The kit takes the
     /// first channel of such a pixel for its zero-loss peak: its shift moves the mean every other pixel is aligned to, and Crop cuts what it
     /// leaves undefined from the whole map (#1392).
-    package static func mask(_ low: LowLossSpectrumImage, signalRangeEV: ClosedRange<Double>?) -> [Bool]? {
-        let window = channels(of: low, in: signalRangeEV), counts = low.storedCounts, n = low.channels
-        let empty = (0..<low.pixelCount).map { p in
-            counts.withRow(start: p * n + window.lowerBound, count: window.count) { row in !row.contains { $0 > 0 } }
-        }
+    package static func mask(_ peaks: [Double]) -> [Bool]? {
+        let empty = peaks.map { !($0 > 0) }
         return empty.contains(true) ? empty : nil
     }
 
-    /// Whether the aligned axis starts inside the zero-loss peak because Crop cut the channels before: the map's summed counts in the first
-    /// channel left are more than a twentieth of the peak's highest.
+    /// Whether the first pixel can be what the subpixel pass compares every other pixel with: one of noise, or of nothing, moves them all
+    /// by a chance amount. A peak of less than a hundredth of the median pixel's is noise beside it.
+    package static func firstPixelHasAPeak(_ peaks: [Double]) -> Bool {
+        let counted = peaks.filter { $0 > 0 }.sorted()
+        guard let first = peaks.first, !counted.isEmpty else { return false }
+        return first >= counted[counted.count / 2] / 100
+    }
+
+    /// Whether the aligned axis starts inside the zero-loss peak because Crop cut the channels before: at or past the peak's place, 0 eV, or
+    /// where the map's summed counts are more than a twentieth of the highest up to 5 eV. The aligned axis has its zero at the peak, so the
+    /// Signal range, typed for the file's own axis, says nothing here.
     package static func cropCutsThePeak(_ result: ZeroLossAlignment, options: ZeroLossAlignmentOptions) -> Bool {
-        guard options.crop, result.keptChannels.lowerBound > 0 else { return false }
-        let low = result.aligned, end = channels(of: low, in: options.signalRangeEV).upperBound, n = low.channels
+        guard options.crop, options.calibrate, result.keptChannels.lowerBound > 0 else { return false }
+        let low = result.aligned, n = low.channels
+        if low.energyOffsetEV >= 0 { return true }
+        let end = channels(of: low, in: low.energyOffsetEV...5).upperBound
         var sums = [Double](repeating: 0, count: end)
         for p in 0..<low.pixelCount {
             low.storedCounts.withRow(start: p * n, count: end) { row in for k in 0..<end { sums[k] += row[k] } }
@@ -74,11 +88,13 @@ package nonisolated struct EELSAlignNotes: Equatable, Sendable {
         return first > highest / 20
     }
 
-    /// The channels of HyperSpy's `isig[a:b]` (each bound to its nearest channel, the end exclusive); the whole axis without a window on it.
+    /// The channels of HyperSpy's `isig[a:b]` (each bound to its nearest channel, halfway to the lower one from 0 eV on and to the upper one
+    /// below; the end exclusive); the whole axis without a window on it.
     private static func channels(of low: LowLossSpectrumImage, in range: ClosedRange<Double>?) -> Range<Int> {
         guard let range else { return 0..<low.channels }
         func channel(_ energy: Double) -> Int {
-            Int(min(max(((energy - low.energyOffsetEV) / low.energyScaleEV).rounded(), 0), Double(low.channels)))
+            let at = (energy - low.energyOffsetEV) / low.energyScaleEV
+            return Int(min(max(energy >= 0 ? (at - 0.5).rounded(.up) : (at + 0.5).rounded(.down), 0), Double(low.channels)))
         }
         let lower = channel(range.lowerBound), upper = channel(range.upperBound)
         return lower < upper ? lower..<upper : 0..<low.channels
