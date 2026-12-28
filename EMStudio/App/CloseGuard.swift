@@ -90,6 +90,9 @@ nonisolated enum CloseGuard {
     /// The question for files whose marks are saved and whose work the app could not keep.
     static let unkeptTitle = "Close and lose the work?"
 
+    /// Not all the work on the file about to close is kept, and why.
+    static func unkeptSentence(_ why: String) -> String { "Not all the work on this file could be kept. " + sentence(why) }
+
     /// `text` as a sentence: a system error's words may come without the full stop.
     static func sentence(_ text: String) -> String {
         guard let last = text.last, !".?!".contains(last) else { return text }
@@ -141,7 +144,7 @@ nonisolated struct RoomCloseRequest: Equatable, Sendable {
 
     static func unkept(_ target: DocumentTarget, why: String) -> RoomCloseRequest {
         RoomCloseRequest(target: target, title: "Close the file and lose work?",
-                         question: "Not all the work on this file could be kept. \(CloseGuard.sentence(why)) To save it, cancel and export it first.",
+                         question: "\(CloseGuard.unkeptSentence(why)) To save it, cancel and export it first.",
                          losesWork: true)
     }
 }
@@ -152,12 +155,12 @@ extension AppState {
     func requestCloseDocument(_ target: DocumentTarget) {
         guard roomCloseRequest == nil else { return }
         if closesTheScan(target), indexing.isBusy {
+            work.flush()   // a write that fails now is one the question must know of
             let isKept = work.isKeeping(.patterns), keepsFinished = indexing.isBehindFinishedRun
-            // Where the rows are kept, what else goes is asked for once the run has ended (`closeRoom`); a finished run beside this one goes too
-            // when nothing is kept.
-            let whyNot = work.failures[.patterns].map { CloseGuard.sentence($0.why) } ?? unkeptRun
-            roomCloseRequest = .running(target, isKept: isKept, keepsFinished: keepsFinished,
-                                        also: !isKept ? whyNot : keepsFinished ? indexing.unkeptBesideRunning : nil)
+            // Where the rows are kept, what else goes is asked for once the run has ended (`closeRoom`).
+            let also = isKept ? (keepsFinished ? indexing.unkeptBesideRunning : nil)
+                : work.failures[.patterns].map { CloseGuard.unkeptSentence($0.why) } ?? (work.keeps(.patterns) ? nil : unkeptRun)
+            roomCloseRequest = .running(target, isKept: isKept, keepsFinished: keepsFinished, also: also)
             return
         }
         if let why = whyWorkIsLost(closing: target) {

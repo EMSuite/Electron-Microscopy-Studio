@@ -380,6 +380,26 @@ nonisolated final class PatternsWorkTests: XCTestCase {
         XCTAssertFalse(state.ebsd.hasDataset)
     }
 
+    /// The scan's record cannot be read, so nothing done now is kept: the question about a run going says that the finished run goes too.
+    /// Mutation: it promised the finished run, or named only the rows.
+    @MainActor func testClosingARunWhereNothingIsKeptSaysSo() async throws {
+        let folder = try temporaryFolder(), store = WorkStore(folder: folder.appendingPathComponent("Work")), url = try scan(in: folder).scan
+        // A folder in the record's place: there, and not readable as a file.
+        let record = store.folder.appending(path: try WorkKey(ofFileAt: url).fingerprint).appending(path: "patterns.json")
+        try FileManager.default.createDirectory(at: record, withIntermediateDirectories: true)
+        let state = try await window(url, store)
+        await state.indexing.index().value
+        XCTAssertEqual(state.indexing.runs[.hough]?.result.isComplete, true)
+        _ = state.indexing.index()
+        state.requestCloseDocument(.ebsdDataset)
+        let request = try XCTUnwrap(state.roomCloseRequest)
+        XCTAssertTrue(request.losesWork)
+        XCTAssertTrue(request.question.contains("are lost. Not all the work on this file could be kept."), request.question)
+        XCTAssertFalse(request.question.contains("kept with the file"), request.question)
+        state.closeRoom(request)
+        XCTAssertFalse(state.ebsd.hasDataset)
+    }
+
     // MARK: Start Over and a fresh open
 
     /// File > Start Over… is on once something was done, asks, and leaves the file as it opened. Mutation: cleared without the answer;
