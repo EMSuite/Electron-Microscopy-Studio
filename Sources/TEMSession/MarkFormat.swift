@@ -101,6 +101,20 @@ package nonisolated enum MarkFormat {
         return (profile.positions, profile.isPhysical ? UnitDisplay.label(profile.unit) : "px")
     }
 
+    /// Which of a long profile's samples a chart needs to look the same: the lowest and the highest of every stretch, and both ends, at most
+    /// two a column. All of them when there are no more.
+    package static func chartedSamples(_ values: [Double], columns: Int) -> [Int] {
+        guard columns > 0, values.count > 2 * columns + 2 else { return Array(values.indices) }
+        var kept = [0]
+        for column in 0..<columns {
+            let stretch = (column * values.count / columns)..<((column + 1) * values.count / columns)
+            guard let low = stretch.min(by: { values[$0] < values[$1] }), let high = stretch.max(by: { values[$0] < values[$1] }) else { continue }
+            for index in [min(low, high), max(low, high)] where index > kept[kept.count - 1] { kept.append(index) }
+        }
+        if kept.last != values.count - 1 { kept.append(values.count - 1) }
+        return kept
+    }
+
     /// The chart's spoken overview: how many samples, how long the line, the lowest and the highest value.
     package static func profileSummary(_ profile: LineProfile, positions: [Double], unit: String,
                                locale: Locale = .autoupdatingCurrent) -> String {
