@@ -6,8 +6,8 @@
 //        plan, the picture and the metadata all read one layout.
 //
 //  THE LOOK is the screen's, re-stated in export pixels ("What the PNG draws"):
-//  `ScaleBar` (EMStudio/UI/PaneOverlays.swift) — a label over a 2-pt bar, white on a black 45 % plate with 8-pt side and
-//  5-pt vertical padding and 3 pt between, 4-pt corners, an 8-pt margin bottom-left — and `ImageMarksOverlay.draw`
+//  EMSuiteUI's `ScaleBar` on its `picturePlate` (`PictureLook`) — a semibold label over a 3-pt bar, white on a black 70 % plate with
+//  8-pt side and 5-pt vertical padding and 3 pt between, 6-pt corners, an 8-pt margin bottom-left — and `ImageMarksOverlay.draw`
 //  (EMStudio/UI/ImageRoomMarks.swift) in the UNSELECTED style: black 60 % under-stroke 2 pt wider than the yellow line,
 //  a 10-pt tick across both ends of a distance and a profile, a translucent band for a profile's width, a value label in a black
 //  70 % box beside the line, kept inside the image (`MarkDrawing`: the yellow, the ticks and the label's place, one for both).
@@ -19,10 +19,8 @@
 //  subpixel positions, so the same string at the same offset gives the same pixels whatever the user's "font smoothing"
 //  preference is (`scaleBarLabelBitmap` is the unit test's handle on that).
 //
-//  FONTS: CoreText has no public monospaced-DESIGN system font (the screen's `.caption2.monospaced()` is SF Mono, reached
-//  through AppKit's `monospacedSystemFont` or SwiftUI, neither of which TEMCore may import). The bar's label is set in the
-//  user fixed-pitch font (`.userFixedPitch`, Menlo on this system); the marks' labels are the system font with monospaced
-//  digits (kNumberSpacingType / kMonospacedNumbersSelector), as `.caption.monospacedDigit()`.
+//  FONTS: the system font with monospaced digits (kNumberSpacingType / kMonospacedNumbersSelector), emphasised for the bar's label, as
+//  the screen's `PictureLook.scaleFont` and `labelFont` are; 10 pt, a step smaller than on screen, so the plate fits a small image.
 //
 
 import ImagoCore
@@ -82,19 +80,16 @@ extension ImageExport {
         return TextLine(line: line, width: Double(width), ascent: Double(ascent), descent: Double(descent))
     }
 
-    /// The scale bar's font at `u` export pixels per point: 10·u, fixed pitch.
-    /// DEVIATION from the screen's `.caption2.monospaced()` (SF Mono): CoreText offers no public monospaced-design system
-    /// font and TEMCore may not import AppKit or SwiftUI, so this is the user fixed-pitch font (Menlo on this system).
-    static func scaleBarFont(overlayScale u: Int) -> CTFont {
-        let size = CGFloat(10 * u)
-        return CTFontCreateUIFontForLanguage(.userFixedPitch, size, nil) ?? CTFontCreateWithName("Menlo-Regular" as CFString, size, nil)
-    }
+    /// The scale bar's font at `u` export pixels per point: the emphasised system font at 10·u with monospaced digits.
+    static func scaleBarFont(overlayScale u: Int) -> CTFont { systemFont(.emphasizedSystem, fallback: "Helvetica-Bold", overlayScale: u) }
 
     /// The marks' labels' font: the system font at 10·u with monospaced digits, so a value changing its digits does not
-    /// change the box (`.caption.monospacedDigit()` on the screen).
-    static func markFont(overlayScale u: Int) -> CTFont {
+    /// change the box.
+    static func markFont(overlayScale u: Int) -> CTFont { systemFont(.system, fallback: "Helvetica", overlayScale: u) }
+
+    private static func systemFont(_ kind: CTFontUIFontType, fallback: String, overlayScale u: Int) -> CTFont {
         let size = CGFloat(10 * u)
-        let base = CTFontCreateUIFontForLanguage(.system, size, nil) ?? CTFontCreateWithName("Helvetica" as CFString, size, nil)
+        let base = CTFontCreateUIFontForLanguage(kind, size, nil) ?? CTFontCreateWithName(fallback as CFString, size, nil)
         let features: [[CFString: Int]] = [[kCTFontFeatureTypeIdentifierKey: Int(kNumberSpacingType),
                                             kCTFontFeatureSelectorIdentifierKey: Int(kMonospacedNumbersSelector)]]
         let descriptor = CTFontDescriptorCreateWithAttributes([kCTFontFeatureSettingsAttribute: features] as CFDictionary)
@@ -112,6 +107,11 @@ extension ImageExport {
 
     // MARK: - The scale bar
 
+    /// The plate's black under the bar and under a value (`PictureLook.plateOpacity`): white on it keeps 8.5 to 1 over a white image.
+    package static let plateOpacity = 0.7
+    /// The bar's thickness in points (`ScaleBar.thickness`).
+    package static let barThickness = 3
+
     /// Where every part of the bar sits, in export pixels (y down). `nil` from `barLayout` means the plate does not fit.
     struct BarLayout {
         /// The black plate, origin (m, H − m − plateH).
@@ -121,7 +121,7 @@ extension ImageExport {
         /// The label box's left edge (= the bar's `x0`) and top.
         let labelX: Double
         let labelTop: Double
-        /// The bar: integer edges, `drawnPixels` wide, 2·u tall.
+        /// The bar: integer edges, `drawnPixels` wide, `barThickness`·u tall.
         let barX: Int
         let barTop: Int
         let barWidth: Int
@@ -131,28 +131,29 @@ extension ImageExport {
     /// The layout of `plan`'s bar on a `width` × `height` image, or nil when its plate is wider than W/2 or taller than H/3
     /// (then neither plate nor bar is drawn, and the caller says so).
     ///
-    /// m = 8u from the left and bottom edges; plate (max(labelW, drawn) + 16u) × (labelH + 3u + 2u + 10u); the bar at
-    /// x0 = m + 8u with its top at H − m − 5u − 2u; the label's box sits 3u above the bar, left-aligned at x0.
+    /// m = 8u from the left and bottom edges; plate (max(labelW, drawn) + 16u) × (labelH + 3u + 3u + 10u); the bar at
+    /// x0 = m + 8u with its top at H − m − 5u − 3u; the label's box sits 3u above the bar, left-aligned at x0.
     static func barLayout(for plan: ScaleBarPlan, width: Int, height: Int) -> BarLayout? {
         let u = plan.overlayScale
         guard u >= 1, plan.drawnPixels >= 1,
               let text = textLine(plan.label, font: scaleBarFont(overlayScale: u)) else { return nil }
         let plateWidth = max(text.boxWidth, plan.drawnPixels) + 16 * u
-        let plateHeight = text.boxHeight + 3 * u + 2 * u + 10 * u
+        let barHeight = barThickness * u
+        let plateHeight = text.boxHeight + 3 * u + barHeight + 10 * u
         guard Double(plateWidth) <= Double(width) / 2, Double(plateHeight) <= Double(height) / 3 else { return nil }
         let margin = 8 * u
-        let barTop = height - margin - 5 * u - 2 * u
+        let barTop = height - margin - 5 * u - barHeight
         return BarLayout(plate: CGRect(x: margin, y: height - margin - plateHeight, width: plateWidth, height: plateHeight),
-                         cornerRadius: Double(4 * u), text: text,
+                         cornerRadius: Double(6 * u), text: text,
                          labelX: Double(margin + 8 * u), labelTop: Double(barTop - 3 * u - text.boxHeight),
-                         barX: margin + 8 * u, barTop: barTop, barWidth: plan.drawnPixels, barHeight: 2 * u)
+                         barX: margin + 8 * u, barTop: barTop, barWidth: plan.drawnPixels, barHeight: barHeight)
     }
 
     /// Draws the plate, the label and the bar. The bar's fill is opaque white, antialiasing OFF, an integer rectangle: its
     /// run of exact white is `barWidth` pixels, which is what the PNG's metadata states and P3 reads back.
     static func drawScaleBar(_ layout: BarLayout, in context: CGContext) {
         context.saveGState()
-        context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.45))
+        context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: plateOpacity))
         context.addPath(CGPath(roundedRect: layout.plate, cornerWidth: layout.cornerRadius,
                                cornerHeight: layout.cornerRadius, transform: nil))
         context.fillPath()
@@ -196,6 +197,13 @@ extension ImageExport {
         (mark.kind.isSpot ? mark.points.count == 1 : mark.points.count >= 2)
             && mark.points.allSatisfy { $0.x.isFinite && $0.y.isFinite }
     }
+
+    /// The radius of a spot's ring, and of a predicted spot's dot, in points.
+    private static func spotRadius(_ kind: MarkKind) -> Double { kind == .simulatedSpot ? 2.5 : 7 }
+
+    /// How far a spot's mark reaches from its middle, in points: its radius and what its dark edge adds. A label placed among the marks
+    /// (`Mark.labelCentre`) keeps clear of it.
+    package static func spotReach(_ kind: MarkKind) -> Double { spotRadius(kind) + (kind == .simulatedSpot ? 1 : 1.5) }
 
     /// Every mark in the unselected style, in order: the profile's band, the black under-stroke and the yellow line with the ticks at
     /// its ends (a spot is a ring), then the value label. A mark that `isDrawn` refuses (a non-finite coordinate, fewer than two points)
@@ -252,7 +260,7 @@ extension ImageExport {
                 // An FFT spot is one ring of its pane's radius (7 points, `FFTSpotMarkers.ringRadius`); a pattern's spots are drawn as the
                 // Diffraction room draws them: a found one a ring, dashed where Index did not explain it, a predicted one a dot.
                 let isPredicted = mark.kind == .simulatedSpot
-                let radius = (isPredicted ? 2.5 : 7.0) * scale
+                let radius = spotRadius(mark.kind) * scale
                 let colour = mark.kind == .unexplainedSpot ? unexplainedInk : mark.kind == .foundSpot || isPredicted ? spotInk : yellow
                 let circle = CGRect(x: points[0].x - radius, y: points[0].y - radius, width: 2 * radius, height: 2 * radius)
                 context.setStrokeColor(underStroke)
@@ -289,10 +297,14 @@ extension ImageExport {
 
             // The label stands beside its mark: a line's middle, an angle's vertex (`MarkDrawing.labelBox`, the screen's place), above and to the
             // right of a spot's ring and of a fitted ring's first point; kept inside the image so a mark near an edge still shows its value.
+            // A label its caller has placed stands there, on a plate close to the word.
             guard mark.kind != .annulus, !mark.label.isEmpty, let text = textLine(mark.label, font: font) else { continue }
-            let size = CGSize(width: Double(text.boxWidth) + 8 * scale, height: Double(text.boxHeight) + 2 * scale)
+            let size = mark.labelCentre == nil ? CGSize(width: Double(text.boxWidth) + 8 * scale, height: Double(text.boxHeight) + 2 * scale)
+                : CGSize(width: Double(text.boxWidth) + 2 * scale, height: Double(text.boxHeight))
             let box: CGRect
-            if mark.kind == .distance || mark.kind == .profile || mark.kind == .angle {
+            if let centre = mark.labelCentre {
+                box = CGRect(x: centre.x + 0.5 - size.width / 2, y: centre.y + 0.5 - size.height / 2, width: size.width, height: size.height)
+            } else if mark.kind == .distance || mark.kind == .profile || mark.kind == .angle {
                 guard points.count == (mark.kind == .angle ? 3 : 2), let anchor = MarkDrawing.labelAnchor(points) else { continue }
                 box = MarkDrawing.labelBox(of: size, at: anchor.at, away: anchor.away, gap: MarkDrawing.labelGap * scale, margin: 2 * scale,
                                            in: CGSize(width: width, height: height))
@@ -303,10 +315,11 @@ extension ImageExport {
                              width: size.width, height: size.height)
             }
             let radius = min(4 * scale, box.width / 2, box.height / 2)
-            context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.7))
+            context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: plateOpacity))
             context.addPath(CGPath(roundedRect: box, cornerWidth: radius, cornerHeight: radius, transform: nil))
             context.fillPath()
-            draw(text, in: context, x: box.minX + 4 * scale, baseline: box.minY + scale + text.ascent)
+            draw(text, in: context, x: box.minX + (size.width - Double(text.boxWidth)) / 2,
+                 baseline: box.minY + (size.height - Double(text.boxHeight)) / 2 + text.ascent)
         }
     }
 }

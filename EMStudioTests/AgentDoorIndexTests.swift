@@ -311,9 +311,10 @@ nonisolated final class AgentDoorIndexTests: XCTestCase {
         XCTAssertEqual(unexplained.map(\.label), ["1"], "numbered as the Spots table numbers it")
     }
 
-    func testThePictureDrawsTheSimulatedSpotsUnderTheMarkedOnes() {
-        let simulated = (0..<70).map { i in
-            ZoneAxisOverlay.Spot(hkl: MillerIndex(i, 0, 0), row: Double(i), column: 10, intensity: Double(100 - i), relative: Double(100 - i) / 100)
+    func testThePictureDrawsTheSimulatedSpotsUnderTheMarkedOnes() throws {
+        let simulated = (0..<70).map { (i: Int) -> ZoneAxisOverlay.Spot in
+            let strength = Double(100 - i)
+            return ZoneAxisOverlay.Spot(hkl: MillerIndex(i, 0, 0), row: Double(i), column: 10, intensity: strength, relative: strength / 100)
         }
         let marked = [MeasuredSpot(clickRow: 5, clickColumn: 6, row: 5.2, column: 6.1, radius: nil, refusal: nil),
                       MeasuredSpot(clickRow: 9, clickColumn: 9, row: nil, column: nil, radius: nil, refusal: "no signal near the click")]
@@ -322,9 +323,16 @@ nonisolated final class AgentDoorIndexTests: XCTestCase {
         XCTAssertEqual(marks.prefix(70).map(\.kind), Array(repeating: .simulatedSpot, count: 70))
         // The 70 spots sit one pixel apart down a column: the room's placement labels those whose boxes meet no other (#1053).
         let placed = HKLLabelPlacement.place(simulated, mode: .strongest, point: { SIMD2($0.column, $0.row) },
-                                             radius: { 3 + 6 * $0.relative.squareRoot() }, beam: nil)
+                                             radius: { _ in ImageExport.spotReach(.simulatedSpot) }, beam: nil,
+                                             found: [(SIMD2(6.1, 5.2), ImageExport.spotReach(.foundSpot))])
         XCTAssertEqual(Set(marks.prefix(70).filter { !$0.label.isEmpty }.map(\.label)), Set(placed.map(\.spot.label)), "the room's placement")
         XCTAssertLessThanOrEqual(placed.count, HKLLabelPlacement.strongestCap)
+        // The label is drawn where the placement put it, not beside its own dot, where it could lie on the next (#1053).
+        for label in placed {
+            let mark = try XCTUnwrap(marks.first { $0.label == label.spot.label && $0.kind == .simulatedSpot })
+            XCTAssertEqual(mark.labelCentre, ImagePoint(x: label.middle.x, y: label.middle.y))
+        }
+        XCTAssertTrue(marks.filter(\.label.isEmpty).allSatisfy { $0.labelCentre == nil })
         let all = DiffractionPicture.marks(spots: [], simulated: simulated, labelMode: .all)
         XCTAssertGreaterThanOrEqual(all.filter { !$0.label.isEmpty }.count, placed.count, "All labels at least as many as Strongest")
         XCTAssertEqual(marks.last?.kind, .foundSpot)

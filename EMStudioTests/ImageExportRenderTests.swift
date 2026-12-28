@@ -247,7 +247,7 @@ nonisolated final class ImageExportRenderTests: XCTestCase {
         }
     }
 
-    /// The bar is a rectangle of exact white `drawn_px` wide and 2u tall at (x0, top): in every one of its rows the run of
+    /// The bar is a rectangle of exact white `drawn_px` wide and 3u tall (the screen's 3 points) at (x0, top): in every one of its rows the run of
     /// exact white starting at x0 is the drawn length, and the pixel before it and the pixel after it are not white. Its
     /// length times the sampling is the label's value within one pixel (the half-pixel the integer snap allows).
     /// Red under: the length floored (the 0.3 nm case: 66.67 px drawn as 66), the bar a pixel too long or too short.
@@ -256,21 +256,21 @@ nonisolated final class ImageExportRenderTests: XCTestCase {
             let r = try renderBar(c)
             let u = c.overlayScale
             XCTAssertEqual(r.bar["drawn_px"] as? Int, c.drawn, c.name)
-            XCTAssertEqual(r.bar["height_px"] as? Int, 2 * u, c.name)
+            XCTAssertEqual(r.bar["height_px"] as? Int, 3 * u, c.name)
             XCTAssertEqual(r.x0, 16 * u, "\(c.name): x0 = margin 8u + padding 8u")
-            XCTAssertEqual(r.top, c.height - 15 * u, "\(c.name): top = H − margin 8u − padding 5u − bar 2u")
+            XCTAssertEqual(r.top, c.height - 16 * u, "\(c.name): top = H − margin 8u − padding 5u − bar 3u")
             let decoded = try XCTUnwrap(Self.decode(r.rendered.png), c.name)
             func isWhite(_ x: Int, _ y: Int) -> Bool {
                 (0..<3).allSatisfy { decoded.rgb[3 * (y * decoded.width + x) + $0] == 255 }
             }
-            for y in r.top..<(r.top + 2 * u) {
+            for y in r.top..<(r.top + 3 * u) {
                 var run = 0
                 while r.x0 + run < decoded.width, isWhite(r.x0 + run, y) { run += 1 }
                 XCTAssertEqual(run, c.drawn, "\(c.name): row \(y)")
                 XCTAssertFalse(isWhite(r.x0 - 1, y), "\(c.name): the pixel before the bar, row \(y)")
             }
             XCTAssertFalse(isWhite(r.x0, r.top - 1), "\(c.name): above the bar")
-            XCTAssertFalse(isWhite(r.x0, r.top + 2 * u), "\(c.name): below the bar")
+            XCTAssertFalse(isWhite(r.x0, r.top + 3 * u), "\(c.name): below the bar")
             // The run, times the sampling the plan measured, is the label's value within one pixel's length.
             let plan = try XCTUnwrap(r.rendered.bar)
             XCTAssertEqual(Double(c.drawn) * plan.perPixel, plan.value * Self.labelUnitsPerBarUnit(bar: plan.unit, label: plan.labelUnit),
@@ -289,7 +289,7 @@ nonisolated final class ImageExportRenderTests: XCTestCase {
     // MARK: The plate's fit
 
     /// The plate the plan implies, worked out in the test from the twins `ImageExport` exposes (pinned by
-    /// ImageExportTwinTests) and the label alone (`scaleBarLabelBitmap`): width max(label, bar) + 16u, height label + 15u.
+    /// ImageExportTwinTests) and the label alone (`scaleBarLabelBitmap`): width max(label, bar) + 16u, height label + 16u.
     private static func plate(_ w: Int, _ h: Int, x: AxisCalibration?, y: AxisCalibration?) -> (width: Int, height: Int)? {
         let s = ScaleBarMath.sampling(x: x, y: y, width: w, height: h, unitLabel: UnitDisplay.label)
         let u = ScaleBarMath.overlayScale(width: w, height: h)
@@ -298,7 +298,7 @@ nonisolated final class ImageExportRenderTests: XCTestCase {
         let label = "\(ScaleBarMath.format(reading.value)) \(reading.unit)"
         guard let bitmap = ImageExport.scaleBarLabelBitmap(label, overlayScale: u) else { return nil }
         let drawn = Int((nice / s.perPixel).rounded())
-        return (max(bitmap.width, drawn) + 16 * u, bitmap.height + 15 * u)
+        return (max(bitmap.width, drawn) + 16 * u, bitmap.height + 16 * u)
     }
 
     private static let fitImages: [(name: String, x: AxisCalibration?, y: AxisCalibration?)] = [
@@ -346,7 +346,7 @@ nonisolated final class ImageExportRenderTests: XCTestCase {
         }
     }
 
-    /// The same for the height: the plate is H/3 tall at H = 3 × (label + 15u); one pixel less and it is left out.
+    /// The same for the height: the plate is H/3 tall at H = 3 × (label + 16u); one pixel less and it is left out.
     func testThePlateFitsExactlyAtItsEdgeInHeight() throws {
         let width = 600
         for image in Self.fitImages {

@@ -115,12 +115,16 @@ package nonisolated enum ImageExport {
         package var width: Int
         /// Drawn beside it; the app passes `MarkFormat.value(…, locale: en_US_POSIX)`.
         package var label: String
+        /// The middle of the label (image pixels) where the caller has found it a place among the others (`HKLLabelPlacement`); nil: beside
+        /// the mark.
+        package var labelCentre: ImagePoint?
 
-        package init(kind: MarkKind, points: [ImagePoint], width: Int, label: String) {
+        package init(kind: MarkKind, points: [ImagePoint], width: Int, label: String, labelCentre: ImagePoint? = nil) {
             self.kind = kind
             self.points = points
             self.width = width
             self.label = label
+            self.labelCentre = labelCentre
         }
     }
 
