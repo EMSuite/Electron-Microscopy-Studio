@@ -41,16 +41,18 @@ import zlib
 NAMES = {"id", "label", "phase", "hkl", "family", "region", "edge", "zone_axis", "overlaps", "lineage", "element", "line", "name", "note", "notes"}
 SENTENCES = {"group", "text", "unit", "verdict", "odds", "validation", "unavailable", "segment", "feature", "in mask", "neighbour"}
 WORDS = NAMES | SENTENCES
-# `#` lines that repeat a person's own words, as does what follows ", file: ": a file or a phase may be called "scan 1,5". The app's own words in
-# them (APP_WORDS) are checked all the same: a simulation's method line among the notes, the numbers behind a crystal's name.
+# `#` lines that repeat a person's own words, as does what follows ", file: " or ", region: ": a file, a phase or a region may be called "scan 1,5".
+# The app's own words in them (APP_WORDS) are checked all the same: a simulation's method line among the notes, the numbers behind a crystal's name.
 OWN_WORDS = re.compile(r"# (?:file|object|notes?|phase|crystal|session|validation[^:]*|lineage)\b", re.I)
-APP_WORDS = re.compile(r"\b(?:HRTEM|STEM|CBED|Dynamical|Two-beam CBED thickness) · .*?(?=; (?:beside|inset in) |$)|\b(?:simulated at|measured at|Both at|rotated) \d.*|; k_max .*")
+APP_WORDS = re.compile(r"\b(?:HRTEM|STEM|CBED|Dynamical|Two-beam CBED thickness) · .*?(?=; (?:beside|inset in) |$)|\b(?:simulated at|measured at|Both at|rotated) [-+\u2212]?\d.*|; k_max .*")
 METHODS = "# methods: "
 SCHEMA = "emsuite.methods/1"
 
-# "0,5" but not "L2,3", "[1,1,0]", "row 3,4,5" or "10.5,20": a comma between two groups of digits that stand alone.
-COMMA = re.compile(r"(?<![\w.,\[({])[-+\u2212]?\d+,\d+(?:e[-+]?\d+)?(?![\w,)\]}]|\.\d)", re.I)
-GROUPED = re.compile(r"\d[\u00a0\u202f\u2009'’]\d{3}(?!\d)")
+# "0,5", "x=10,5, y" and "(0,1 nm)" but not "L2,3", "[1,1,0]", "(1,2)", "row 3,4,5" or "10.5,20": a comma between two groups of digits that stand
+# alone, behind a bracket only with a unit after it.
+COMMA = re.compile(r"(?<![\w.,\[({])[-+\u2212]?\d+,\d+(?:e[-+]?\d+)?(?![\w)\]}]|,\d|\.\d)|(?<=\()[-+\u2212]?\d+,\d+(?=\s*[^\W\d]|\s*[%°])", re.I)
+# "1 204" with a thin space or an apostrophe, "1.204,5" and "1,204.5".
+GROUPED = re.compile(r"\d[\u00a0\u202f\u2009'’]\d{3}(?!\d)|(?<![\w.,])\d{1,3}(?:\.\d{3})+,\d|(?<![\w.,])\d{1,3}(?:,\d{3})+\.\d")
 MINUS = re.compile(r"\u2212\d")
 
 METRES = {"pm": 1e-12, "å": 1e-10, "a": 1e-10, "nm": 1e-9, "µm": 1e-6, "μm": 1e-6, "um": 1e-6, "mm": 1e-3, "m": 1.0}
@@ -78,7 +80,7 @@ def app_words(line):
     """What of a `#` line the app wrote itself."""
     if OWN_WORDS.match(line):
         return " ".join(found.group(0) for found in APP_WORDS.finditer(line))
-    return line.split(", file: ")[0]
+    return re.split(r", (?:file|region): ", line)[0]
 
 
 def check_description(text, where):
@@ -384,7 +386,7 @@ def planted_png(record=RECORD, title="source 1", broken=False, description='{"no
 
 
 def self_test():
-    table = ("# app particles, file: scan 1,5.dm4\n# threshold: 0.42, sigma 1.5 px, edges L2,3\n" + METHODS + json.dumps(RECORD)
+    table = ("# app particles, file: scan 1,5.dm4\n# threshold: 0.42, sigma 1.5 px, edges L2,3, zone (1,1,0), pixel (3,4), start 10.5,20.5\n# quantification, region: grain 1,5\n" + METHODS + json.dumps(RECORD)
              + "\nlabel,length_nm,area_nm2,phase,theta\n1,18.249,1204.5,\"Al, 3C\",nan\nA,-3.5e-02,7,2,\n")
     results = 'group,quantity,value,unit,text\nmarks,length,2.975e-08,m,\nmarks,note,,,"a, b"\n'
     good = {"t.csv": table, "r.csv": results, "p.xy": "10 0.5\n10.1 1e-05\n", "i.png": planted_png(), "k.png": planted_png(description="Kikuchi overlay of Ni; pattern enlarged 4x"),
@@ -421,6 +423,11 @@ def self_test():
          "decimal comma", {}),
         ("a Description that is cut", {"i.png": planted_png(description='{"notes": [')}, "no JSON", {}),
         ("a grouped number", changed("t.csv", "1204.5", "1\u202f204.5"), "grouped", {}),
+        ("a column of German thousands", {"n.csv": 'a,b\n"1.204,5",1\n"2.304,5",2\n'}, "grouped", {}),
+        ("a column of US thousands", {"n.csv": 'a,b\n"1,204.5",1\n"2,304.5",2\n'}, "grouped", {}),
+        ("a decimal comma before a comma", changed("t.csv", "# threshold:", "# start: x=10,5, y=20 (image pixels)\n# threshold:"), "'10,5'", {}),
+        ("a decimal comma in brackets", changed("t.csv", "# threshold:", "# dq x: 0.1 1/nm per bin (0,1 nm⁻¹)\n# threshold:"), "'0,1'", {}),
+        ("a decimal comma in a negative rotation", changed("w.csv", "scan 1,5; ", "beside Si110.dm4, rotated -12,5°; "), "'-12,5'", {}),
         ("a typographic minus", changed("t.csv", "-3.5e-02", "\u22123.5e-02"), "minus", {}),
         ("a word among numbers", changed("t.csv", "-3.5e-02", "none"), "holds numbers and 'none'", {}),
         ("a missing cell", changed("t.csv", ",1204.5,", ","), "cells for", {}),
