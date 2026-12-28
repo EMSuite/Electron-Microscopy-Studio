@@ -228,6 +228,16 @@ nonisolated final class MapDisplayWindowTests: XCTestCase {
         XCTAssertEqual(DisplayWindow.sampleStride(count: 512 * 100, width: 512, sampleCap: 1 << 16), 1, "a small image is read whole")
     }
 
+    /// The sample made with a canvas holds its display values sorted, a masked pixel left out, and a large picture's stays at about 65 536
+    /// values, so a window costs no pass over the pixels. Mutation: no sample (every image on its full range), or one of every pixel.
+    func testACanvasCarriesItsSortedSample() {
+        XCTAssertEqual(Self.canvas([30, .nan, 10, 20]).sample, [0, 0.5, 1])
+        let large = CanvasPixels.make(width: 1024, height: 1024, pixels: (0..<1 << 20).map { Float($0 % 1000) })
+        XCTAssertLessThanOrEqual(large.sample.count, 1 << 16)
+        XCTAssertGreaterThan(large.sample.count, 1 << 15)
+        XCTAssertEqual(large.sample, large.sample.sorted())
+    }
+
     /// The Contrast pop-up says how much Auto leaves out, with the picture's own share.
     func testTheContrastHelpNamesTheShareLeftOut() {
         XCTAssertTrue(ImageRoomDisplayRows.contrastHelp(0.01...0.99).contains("brightest 1 % of the pixels"))
@@ -254,7 +264,6 @@ nonisolated final class MapDisplayWindowTests: XCTestCase {
         XCTAssertEqual(state.ebsd.mapPresentation.colormap, .gray, "a pattern-quality map opens in gray")
         XCTAssertNil(ImagePresentation().defaultQuantiles)
     }
-}
 
     /// A histogram handle dragged past the chart's end puts the edge on the file's lowest or highest value, not beyond it. Mutation: the
     /// fraction taken as it comes, which stored −248 for a press at the far left of a file of 35…60000.
@@ -270,3 +279,4 @@ nonisolated final class MapDisplayWindowTests: XCTestCase {
         XCTAssertTrue(ImageRoomStackSection.contrastNote(.fullRange).hasPrefix("Each frame is drawn from its own lowest to its own highest value"))
         XCTAssertTrue(ImageRoomStackSection.contrastNote(.own).hasPrefix("The contrast window stays at the same values"))
     }
+}
