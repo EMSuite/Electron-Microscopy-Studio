@@ -37,7 +37,7 @@ extension MacTEMAgentDoor {
                       + "about a point that far from the centre: check it), stretch (the detector stretches the pattern and the answer has it "
                       + "taken out: long axis over short, and the long axis in degrees from down the rows toward along the columns; the rows' q and d still "
                       + "have it in them), needs_room (only that stretch or a looser match gives the answer, which "
-                      + "wrong crystals pass more often: possible, never found; confirm it another way), zone_axis_only "
+                      + "wrong crystals pass more often: never found; confirm it another way), zone_axis_only "
                       + "(clicked spots: no tilt), scale_changed, centre_changed and spots_changed (Index again), the rows (spot, hkl, R px, R mm, "
                       + "q, d, d expected, Δd/d %, phase, the dynamical intensity) and every spot marked, found (with its intensity) "
                       + "or clicked. A Simulation document's rows are its simulated spots, strongest first, as its Spots table "
@@ -144,7 +144,7 @@ extension MacTEMAgentDoor {
                            + "Index's orientation or the typed zone axis), labels (hkl on the strongest), double_diffraction (also the "
                            + "spots g₁ + g₂ adds where the crystal forbids a reflection, drawn dashed) and excitation_error (σ in Å⁻¹, "
                            + "0.02 by default; spots up to 3σ are kept; 0.001 to 1). Answers with the "
-                           + "simulation: the zone axis, the turn, whether Index's orientation is drawn, and the spots on the pattern "
+                           + "simulation: the zone axis, the turn, whether Index's orientation is drawn and the stretch it is drawn with, and the spots on the pattern "
                            + "(hkl, row, column, relative intensity) or why there are none.",
                        input: .window,
                        parameters: [

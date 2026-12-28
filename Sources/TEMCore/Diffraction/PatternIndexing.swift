@@ -237,7 +237,8 @@ package nonisolated enum PatternIndexing {
     package static let sureSpots = 12
 
     /// `index`, about the spots' own centre (`symmetryCentre`) when that explains the pattern, or more of it than `centre` does; the
-    /// centre it ran about comes with the answer. `centre` stays when neither explains the pattern, and the answer says how far off it is.
+    /// centre it ran about comes with the answer. `centre` stays when neither explains the pattern, and the answer says how far off it is; and
+    /// where it gives a find while about the spots' own centre only `roomier` explains the pattern.
     package static func indexRefining(marks: [Mark], centre: DiffractionCentre, calibration: DiffractionCalibration,
                                       indexer: PatternOrientation, phase: String, ellipse: RingEllipse? = nil,
                                       roomier: (() throws -> PatternOrientation)? = nil) -> (outcome: Outcome, centre: DiffractionCentre) {
@@ -248,8 +249,8 @@ package nonisolated enum PatternIndexing {
         let least = indexer.solver.settings.minimumAgreement
         let moved = run(refined)
         if (moved.agreement ?? 0) >= least {
-            // A plain find about `centre` is worth more than an answer about the other that needs room.
-            if moved.needsRoom, case let plain = run(centre, withRoom: false), plain.verdict == .found { return (plain, centre) }
+            // Where only the room explains the pattern about the new centre, a find about `centre` that the room does not doubt is worth more.
+            if moved.needsRoom, (run(refined, withRoom: false).agreement ?? 0) < least, case let kept = run(centre), kept.verdict == .found { return (kept, centre) }
             return (moved, refined)
         }
         let kept = run(centre)
@@ -382,18 +383,20 @@ package nonisolated enum PatternIndexing {
         let read = verdict(of: roomy, solver: solver)
         if let strict {
             switch verdict(of: strict, solver: solver) {
-            case .found where isShown(strict.best.orientation):
-                // A find stands unless the room, which reads more of the spots, cannot tell it from another.
-                if roomy.alternatives.isEmpty { return (roomy, .found, [], false) }
             case .found:
-                // The room prefers another orientation: neither is sure, so both are listed; a room without an answer changes nothing.
+                let isSame = isShown(strict.best.orientation)
                 switch read {
+                case .found where isSame:
+                    return (roomy, .found, [], false)
                 case .found, .tied:
-                    let listed = others(roomy)
-                    let isListed = listed.contains { solver.angle(between: $0, and: strict.best.orientation, includingHalfTurn: false) <= sameOrientation }
-                    let all = isListed ? listed : listed + [strict.best.orientation]
+                    // The room, which reads more of the spots, cannot tell the find from another orientation or prefers one: neither is sure, so
+                    // both are listed, the find first among the others.
+                    let find = strict.best.orientation
+                    let rest = others(roomy).filter { solver.angle(between: $0, and: find, includingHalfTurn: false) > sameOrientation }
+                    let all = isSame ? others(roomy) : [find] + rest
                     return (roomy, .tied(count: all.count + 1), all, true)
                 default:
+                    // A room without an answer (little explained, the scale at its limit, an unsure tilt on few spots) changes nothing.
                     return (strict, .found, [], false)
                 }
             case .tied(let count):

@@ -52,9 +52,14 @@ nonisolated final class IndexStretchTests: XCTestCase {
     private static let magnesia = cubic("MgO", a: 4.2117, corners.map { (12, $0) } + corners.map { (8, SIMD3(($0.x + 0.5).truncatingRemainder(dividingBy: 1), $0.y, $0.z)) })
     private static let iron = cubic("Fe", a: 2.8665, [(26, SIMD3(0, 0, 0)), (26, SIMD3(0.5, 0.5, 0.5))])
 
-    private static let titanate = Crystal(name: "BaTiO3", structure: CrystalStructure.detectingSymmetry(
+    private static let bariumTitanate = Crystal(name: "BaTiO3", structure: CrystalStructure.detectingSymmetry(
         cell: UnitCell(a: 3.9945, b: 3.9945, c: 4.0335, alphaDeg: 90, betaDeg: 90, gammaDeg: 90),
         sites: [AtomSite(z: 56, fractional: SIMD3(0, 0, 0)), AtomSite(z: 22, fractional: SIMD3(0.5, 0.5, 0.5)), AtomSite(z: 8, fractional: SIMD3(0.5, 0.5, 0)),
+                AtomSite(z: 8, fractional: SIMD3(0.5, 0, 0.5)), AtomSite(z: 8, fractional: SIMD3(0, 0.5, 0.5))], conventional: false))
+
+    private static let strontiumTitanate = Crystal(name: "SrTiO3", structure: CrystalStructure.detectingSymmetry(
+        cell: UnitCell(a: 3.905, b: 3.905, c: 3.905, alphaDeg: 90, betaDeg: 90, gammaDeg: 90),
+        sites: [AtomSite(z: 38, fractional: SIMD3(0, 0, 0)), AtomSite(z: 22, fractional: SIMD3(0.5, 0.5, 0.5)), AtomSite(z: 8, fractional: SIMD3(0.5, 0.5, 0)),
                 AtomSite(z: 8, fractional: SIMD3(0.5, 0, 0.5)), AtomSite(z: 8, fractional: SIMD3(0, 0.5, 0.5))], conventional: false))
 
     private func indexer(_ crystal: Crystal, floorPixels: Double, deltaQ: Double = IndexStretchTests.deltaQ) throws -> PatternOrientation {
@@ -192,16 +197,68 @@ nonisolated final class IndexStretchTests: XCTestCase {
     /// The room shows the find's own orientation, with others beside it that read the added spots as well: a tie, not a find. Tetragonal BaTiO3 (c/a 1.01),
     /// whose look-alikes a stretch brings together.
     func testAFindTheRoomConfirmsBesideOthersIsATie() throws {
-        let marks = try self.marks(Self.titanate, zone: SIMD3(1, 1, 2), ratio: 1.035, count: 16, tilt: Self.slightly)
-        let find = try index(marks, as: Self.titanate, withRoom: false), tie = try index(marks, as: Self.titanate)
+        let marks = try self.marks(Self.bariumTitanate, zone: SIMD3(1, 1, 2), ratio: 1.035, count: 16, tilt: Self.slightly)
+        let find = try index(marks, as: Self.bariumTitanate, withRoom: false), tie = try index(marks, as: Self.bariumTitanate)
         XCTAssertEqual(find.verdict, .found, PatternIndexing.header(find))
         XCTAssertGreaterThan(tie.explained, find.explained)
-        let solver = try indexer(Self.titanate, floorPixels: 1).solver
+        let solver = try indexer(Self.bariumTitanate, floorPixels: 1).solver
         XCTAssertLessThanOrEqual(solver.angle(between: try XCTUnwrap(tie.orientation), and: try XCTUnwrap(find.orientation), includingHalfTurn: false),
                                  PatternIndexing.sameOrientation)
         guard case .tied(let count) = tie.verdict else { return XCTFail(PatternIndexing.header(tie)) }
         XCTAssertEqual(tie.alternatives.count, count - 1)
         XCTAssertTrue(tie.needsRoom)
+    }
+
+    /// The room prefers another orientation than the find's: both are listed, the find first among the others, where the stepper and the door show it.
+    func testAFindTheRoomDisagreesWithIsListedFirst() throws {
+        let marks = try self.marks(Self.bariumTitanate, zone: SIMD3(1, 0, 0), ratio: 1.045, count: 24, tilt: Self.slightly)
+        let find = try index(marks, as: Self.bariumTitanate, withRoom: false), tie = try index(marks, as: Self.bariumTitanate)
+        XCTAssertEqual(find.verdict, .found, PatternIndexing.header(find))
+        guard case .tied(let count) = tie.verdict else { return XCTFail(PatternIndexing.header(tie)) }
+        XCTAssertGreaterThan(count, 2)
+        let solver = try indexer(Self.bariumTitanate, floorPixels: 1).solver, own = try XCTUnwrap(find.orientation)
+        XCTAssertGreaterThan(solver.angle(between: try XCTUnwrap(tie.orientation), and: own, includingHalfTurn: false), PatternIndexing.sameOrientation)
+        XCTAssertLessThanOrEqual(solver.angle(between: try XCTUnwrap(tie.alternatives.first), and: own, includingHalfTurn: false), PatternIndexing.sameOrientation)
+    }
+
+    /// What the room finds itself unsure of (an uncertain tilt on 9 spots; a scale at its limit) leaves the find as it was.
+    func testAnUnsureRoomLeavesTheFindAsItWas() throws {
+        for (zone, scale) in [(SIMD3(1, 1, 0), 1.0), (SIMD3(1, 1, 2), 1.027)] {
+            let marks = try self.marks(Self.strontiumTitanate, zone: zone, ratio: 1.03, count: 9, tilt: Self.slightly)
+            let calibration = DiffractionCalibration(source: .typed, deltaQ: Self.deltaQ * scale, ring: nil)
+            let find = try index(marks, as: Self.strontiumTitanate, calibration: calibration, withRoom: false)
+            XCTAssertEqual(find.verdict, .found, PatternIndexing.header(find))
+            XCTAssertEqual(try index(marks, as: Self.strontiumTitanate, calibration: calibration), find)
+        }
+    }
+
+    /// Index about the spots' own centre keeps its rules (`indexRefining`): a find about the first centre that the room doubts does not come back
+    /// as a find, and one the room does not doubt is kept only where the strict match about the spots' own centre explains too little.
+    func testTheOtherCentreBringsNoDoubtedFindBack() throws {
+        func refining(_ crystal: Crystal, zone: SIMD3<Int> = SIMD3(0, 0, 1), ratio: Double = 1.035, count: Int) throws
+            -> (first: PatternIndexing.Outcome, start: DiffractionCentre, answer: PatternIndexing.Outcome, centre: DiffractionCentre) {
+            let marks = try self.marks(crystal, zone: zone, ratio: ratio, count: count, tilt: Self.slightly)
+            let start = DiffractionCentre(row: Self.centre.row + 0.3, column: Self.centre.column + 0.1, source: .beam)
+            let strict = try indexer(crystal, floorPixels: PatternIndexing.floorPixels)
+            let first = PatternIndexing.index(marks: marks, centre: start, calibration: Self.calibration, indexer: strict, phase: crystal.name)
+            let r = PatternIndexing.indexRefining(marks: marks, centre: start, calibration: Self.calibration, indexer: strict, phase: crystal.name,
+                                                  roomier: { try self.indexer(crystal, floorPixels: PatternIndexing.roomyFloor(discRadius: nil)) })
+            return (first, start, r.outcome, r.centre)
+        }
+        for (crystal, count) in [(Self.bariumTitanate, 20), (Self.iron, 14)] {
+            let doubted = try refining(crystal, count: count)
+            XCTAssertEqual(doubted.first.verdict, .found, PatternIndexing.header(doubted.first))
+            guard case .tied = doubted.answer.verdict else { XCTFail("\(crystal.name): \(PatternIndexing.header(doubted.answer))"); continue }
+            XCTAssertEqual(doubted.answer.explained, doubted.answer.indexed)
+            XCTAssertEqual(doubted.centre.source, .spots)
+        }
+        // The strict match about the spots' own centre explains too little here, but the room doubts the find about the first one.
+        let neither = try refining(Self.silicon, zone: SIMD3(1, 0, 1), ratio: 1.04, count: 16)
+        XCTAssertEqual(neither.first.verdict, .found, PatternIndexing.header(neither.first))
+        XCTAssertEqual(neither.answer.verdict, .possible, PatternIndexing.header(neither.answer))
+        let kept = try refining(Self.silicon, count: 14)
+        XCTAssertEqual(kept.answer.verdict, .found, PatternIndexing.header(kept.answer))
+        XCTAssertEqual(kept.centre, kept.start)
     }
 
     /// A scale off by two is named, not hidden by a looser match; a scale 3 % off is at the window's limit before it is anything else.

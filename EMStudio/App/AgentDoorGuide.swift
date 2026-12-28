@@ -353,7 +353,7 @@ extension MacTEMAgentDoor {
             on it before reading the orientation, and look at `get_diffraction_picture` before reporting it. A found answer with \
             tilt_uncertain_degrees has its nearest zone axis; its tilt is uncertain by at least that much: say so with it. scale_hint and \
             centre_off_px name what to check first; neither is applied. needs_room says that only a stretch of the detector or a looser \
-            match gives the answer (possible, or tied): wrong crystals pass that more often, so confirm it with a second pattern or \
+            match gives the answer (never found): wrong crystals pass that more often, so confirm it with a second pattern or \
             another phase's answer. stretch names the distortion and stays in the rows' d; a ring calibrated on the same pattern takes it out.
             - Find Phases says which phase explains the rings, never which one is there; a tie is reported as a tie, with its sentence.
             - Uncalibrated, plan_tilt gives angles only: report that, never an α or β.
