@@ -124,8 +124,16 @@ package nonisolated struct STEMScan: Sendable {
     package var isEmpty: Bool { run.completedConfigurations == 0 && run.completedPositions == 0 }
     package var isComplete: Bool { run.isComplete }
     /// The positions the image has a value for, in the scan's order (row by row): every one once a configuration is finished. The
-    /// others read 0 in `unitImage`; a view draws them as empty, not as dark signal.
+    /// others read 0 in `unitImage` and are masked (NaN) in `image`, so nobody takes them for dark signal.
     package var drawnPositions: Int { run.completedConfigurations > 0 ? run.positionCount : run.completedPositions }
+    /// How far the run has come: "40 of 63 positions", "2 of 10 configurations, 40 of 63 positions".
+    package var extentLine: String {
+        let total = run.configurationCount
+        let positions = "\(positionsDone) of \(UnitDisplay.count(positionCount, "position", "positions"))"
+        guard total > 1 else { return positions }
+        let configurations = "\(completedConfigurations) of \(UnitDisplay.count(total, "configuration", "configurations"))"
+        return completedPositions == 0 ? configurations : "\(configurations), \(positions)"
+    }
 
     /// Frees the potential a stopped run keeps so that Continue goes on at once; Continue then builds it again.
     package mutating func releasePreparation() { run.releasePreparation() }
@@ -155,9 +163,10 @@ package nonisolated struct STEMScan: Sendable {
     }
 
     /// The image of `band` tiled to `fieldOfViewNM`, as an image of the app: rows down lab x, calibrated in nm, the method line in
-    /// its notes.
+    /// its notes. Positions not yet reached are NaN, which the canvas masks and leaves out of the contrast.
     package func image(band: STEMBand, fieldOfViewNM: Double, name: String) throws -> CalibratedImage {
-        let unitField = try unitImage(band: band)
+        var unitField = try unitImage(band: band)
+        for i in unitField.values.indices.dropFirst(drawnPositions) { unitField.values[i] = .nan }
         let field = try unitField.tiled(repetitionsX: HRTEMImage.tiles(unit.x, fieldOfViewNM), repetitionsY: HRTEMImage.tiles(unit.y, fieldOfViewNM))
         let x = AxisCalibration(scale: field.samplingY / 10, unit: "nm")
         let y = AxisCalibration(scale: field.samplingX / 10, unit: "nm")
@@ -184,9 +193,10 @@ package nonisolated struct STEMScan: Sendable {
         } else {
             lattice = "static lattice"
         }
+        let extent = drawnPositions < positionCount ? " (\(extentLine))" : ""
         return ["STEM", specimen, "\(n(volts / 1000, 4)) kV", "\(n(settings.semiangleMrad)) mrad", "defocus \(n(defocusNM, 4)) nm",
                 "Cs \(n(csMM, 4)) mm", "\(name) \(n(band.inner)) to \(n(band.outer)) mrad", "\(n(thicknessNM)) nm",
-                "scan step \(n(max(step.x, step.y))) Å", "\(HRTEMImage.potentialName), \(n(SimulationSpecimen.sliceThickness)) Å slices",
+                "scan step \(n(max(step.x, step.y))) Å\(extent)", "\(HRTEMImage.potentialName), \(n(SimulationSpecimen.sliceThickness)) Å slices",
                 lattice, onMetal ? "Metal (float32)" : "exact (float64)"]
             .joined(separator: " · ")
     }

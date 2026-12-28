@@ -22,20 +22,21 @@ nonisolated final class SimulateVerbTests: XCTestCase {
 
     /// Mutation: Continue on a complete image, Simulate enabled with a refusal, a complete image runnable again.
     func testTheSTEMVerbPerState() {
-        let fresh = SimulateVerb.stem(refusal: nil, holdsRun: false, isComplete: false)
+        let fresh = SimulateVerb.stem(refusal: nil, holdsRun: false, isComplete: false, extent: "")
         XCTAssertEqual(fresh.title, "Simulate")
         XCTAssertTrue(fresh.isEnabled)
 
-        let stopped = SimulateVerb.stem(refusal: nil, holdsRun: true, isComplete: false)
+        let stopped = SimulateVerb.stem(refusal: nil, holdsRun: true, isComplete: false, extent: "40 of 63 positions")
         XCTAssertEqual(stopped.title, "Continue", "a scan of these settings is held and incomplete")
         XCTAssertTrue(stopped.isEnabled)
+        XCTAssertTrue(stopped.help.contains("40 of 63 positions"), "how far it came: \(stopped.help)")
 
-        let complete = SimulateVerb.stem(refusal: nil, holdsRun: true, isComplete: true)
+        let complete = SimulateVerb.stem(refusal: nil, holdsRun: true, isComplete: true, extent: "63 of 63 positions")
         XCTAssertEqual(complete.title, "Simulate")
         XCTAssertFalse(complete.isEnabled, "a complete image is not run again")
         XCTAssertTrue(complete.help.contains("complete"), complete.help)
 
-        let refused = SimulateVerb.stem(refusal: "Add a phase to simulate.", holdsRun: false, isComplete: false)
+        let refused = SimulateVerb.stem(refusal: "Add a phase to simulate.", holdsRun: false, isComplete: false, extent: "")
         XCTAssertFalse(refused.isEnabled)
         XCTAssertEqual(refused.help, "Add a phase to simulate.", "the blocker is the help")
     }

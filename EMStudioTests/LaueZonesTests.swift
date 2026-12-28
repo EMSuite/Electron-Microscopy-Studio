@@ -120,6 +120,19 @@ nonisolated final class LaueZonesTests: XCTestCase {
         for spot in dynamical where rows.first(where: { $0.hkl == spot.hkl })?.phase.contains("first-order") != true { XCTFail("\(spot.hkl)") }
     }
 
+    /// Where a circle's name goes: its rightmost point, else where it leaves the picture on the right, else nowhere. Mutation: the name at
+    /// the rightmost point of a circle wider than the picture (outside it).
+    func testTheNameOfACircleStaysInThePicture() throws {
+        let size = SIMD2(400.0, 300.0), centre = SIMD2(200.0, 150.0)
+        XCTAssertEqual(LaueZoneRing.labelPoint(centre: centre, radius: 120, size: size), SIMD2(320, 150))
+        let wide = try XCTUnwrap(LaueZoneRing.labelPoint(centre: centre, radius: 220, size: size))
+        XCTAssertEqual(wide.x, 400)
+        XCTAssertEqual(hypot(wide.x - 200, wide.y - 150), 220, accuracy: 1e-9, "on the circle")
+        XCTAssertLessThan(wide.y, 150, "above the centre")
+        XCTAssertNil(LaueZoneRing.labelPoint(centre: centre, radius: 260, size: size), "it only crosses the corners' outside")
+        XCTAssertNil(LaueZoneRing.labelPoint(centre: SIMD2(500, 150), radius: 50, size: size), "the centre lies right of the picture")
+    }
+
     /// A pattern too small for the first ring says where it starts, and a tilted pattern has no ring about its centre. Mutation: an empty
     /// list for the small pattern (nothing said); the ring kept on a tilt.
     @MainActor func testARingOutsideThePatternIsSaid() throws {

@@ -122,6 +122,16 @@ package nonisolated struct LaueZoneRing: Sendable, Equatable {
         return "\(name.prefix(1).uppercased())\(name.dropFirst())-order zone, \(UnitDisplay.number(q, digits: 3)) Å⁻¹"
     }
 
+    /// Where the name of a circle of `radius` about `centre` goes in a view of `size`: the circle's rightmost point, or where the
+    /// circle leaves the view on the right, above the centre. Nil where neither is in the view.
+    package static func labelPoint(centre: SIMD2<Double>, radius: Double, size: SIMD2<Double>) -> SIMD2<Double>? {
+        let right = size.x - centre.x
+        guard radius > 0, right >= 0 else { return nil }
+        let point = radius <= right ? SIMD2(centre.x + radius, centre.y)
+            : SIMD2(size.x, centre.y - (radius * radius - right * right).squareRoot())
+        return point.x >= 0 && point.y >= 0 && point.y <= size.y ? point : nil
+    }
+
     /// "The first-order Laue zone starts at 3.89 Å⁻¹, outside this pattern."; nil when it is on the pattern.
     package var outsideSentence: String? {
         isOnPattern ? nil : "The \(LaueZones.ordinal(order))-order Laue zone starts at \(UnitDisplay.number(q, digits: 3)) Å⁻¹, outside this pattern."

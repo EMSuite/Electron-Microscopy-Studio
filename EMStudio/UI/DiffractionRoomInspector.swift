@@ -544,6 +544,9 @@ private struct DiffractionSimulationSection: View {
                     }
                 }
             }
+            if settings.isShown, let outside = item.laueZoneRings(image: image).compactMap(\.outsideSentence).first {
+                InspectorNote(outside).accessibilityIdentifier("diffraction.simulation.laueZone")
+            }
             if let beams = item.dynamicalBeams {
                 InspectorNote(beams.methodLine).accessibilityIdentifier("diffraction.simulation.method")
             }

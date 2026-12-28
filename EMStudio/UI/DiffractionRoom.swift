@@ -339,6 +339,7 @@ private struct DiffractionPatternPane: View {
     let view: DiffractionViewState
     let rows: [DiffractionReadoutRow]
     @Environment(AppState.self) private var appState
+    @AppStorage(LaueZoneSettings.circlesKey) private var showsLaueZoneCircles = LaueZoneSettings.circlesDefault
     @State private var drag: (start: CGPoint, end: CGPoint)?
     /// A Tilt-tool drag in flight (#787): the orientation it started from, and whether ⌥ was down at its start (it turns, not tilts).
     @State private var handDrag: (base: CrystalOrientation, turns: Bool)?
@@ -422,6 +423,11 @@ private struct DiffractionPatternPane: View {
                                    gamma: Float(display.gamma), pixelScale: canvas.scale, nativePixels: canvas.metalNative,
                                    transfer: canvas.transfer)
                         .displayTransform(MetalDisplayTransform(paneSize: box, imageBox: box, zoom: layout.zoom, offset: layout.offset))
+                        .allowsHitTesting(false)
+                }
+                if showsLaueZoneCircles, analysis.simulation.isShown {
+                    LaueZoneCircles(rings: item.laueZoneRings(image: image), centre: layout.point(column: centre.column, row: centre.row),
+                                    scale: layout.pointsPerPixel)
                         .allowsHitTesting(false)
                 }
                 // The simulated spots of the typed zone axis (#782), under the measured marks; redrawn whenever the zone axis, its turn,

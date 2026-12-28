@@ -112,6 +112,33 @@ nonisolated final class STEMImageTests: XCTestCase {
         XCTAssertEqual(again.value, 2, "a freed potential is built again")
     }
 
+    /// A stopped run's image is empty (NaN, which the canvas masks) where the probe has not been, in every tile, and says how far it came;
+    /// a complete one has no empty pixel and no count. Red before: the positions not reached read 0, as dark as a vacuum. Mutation: the
+    /// positions left at 0; the mask one position off; the count kept in a complete image's line.
+    func testAStoppedImageIsEmptyWhereTheProbeHasNotBeen() async throws {
+        let scan = try await STEMImage.advance(try smallScan(), slice: .zero)
+        let drawn = scan.drawnPositions, count = scan.positionCount, band = STEMBand(inner: 0, outer: 100)
+        XCTAssertGreaterThan(drawn, 0)
+        XCTAssertLessThan(drawn, count)
+        let unit = try scan.unitImage(band: band)
+        XCTAssertEqual(unit.values.count, count)
+        XCTAssertTrue(unit.values.prefix(drawn).allSatisfy { $0 > 0 }, "setup: the probe's whole disc is collected everywhere")
+        XCTAssertTrue(unit.values.dropFirst(drawn).allSatisfy { $0 == 0 })
+        let image = try scan.image(band: band, fieldOfViewNM: 2, name: "STEM of Simulation 1")
+        for row in 0 ..< image.height {
+            for column in 0 ..< image.width {
+                let isEmpty = (row % unit.nx) * unit.ny + column % unit.ny >= drawn
+                XCTAssertEqual(image.pixels[row * image.width + column].isNaN, isEmpty, "row \(row), column \(column)")
+            }
+        }
+        XCTAssertEqual(scan.extentLine, "\(drawn) of \(count) positions")
+        XCTAssertTrue(scan.methodLine(band: band).contains(" Å (\(drawn) of \(count) positions) · "), scan.methodLine(band: band))
+
+        let whole = try await finish(scan, slice: .seconds(600))
+        XCTAssertFalse(try whole.image(band: band, fieldOfViewNM: 2, name: "STEM of Simulation 1").pixels.contains(where: \.isNaN))
+        XCTAssertFalse(whole.methodLine(band: band).contains("positions"), whole.methodLine(band: band))
+    }
+
     /// Stop ends a run after its round of positions, not at the end of its slice. Mutation: the request not asked (the run completes).
     func testStopEndsTheRunAfterItsRound() async throws {
         let stop = STEMImage.StopRequest()

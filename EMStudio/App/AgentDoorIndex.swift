@@ -321,13 +321,16 @@ extension MacTEMAgentDoor {
             "set_by_hand": analysis.isTurnedByHand, "place": AgentJSON.orNull(analysis.orientationLine),
         ]
         guard let image = item.session.image else { return out }
+        out["laue_zone_rings"] = item.laueZoneRings(image: image).map {
+            ["order": $0.order, "q_per_angstrom": $0.q, "radius_px": $0.radiusPixels, "on_pattern": $0.isOnPattern] as [String: Any]
+        }
         switch analysis.simulatedSpots(image: image) {
         case nil:
             out["spots"] = NSNull()
         case .success(let spots)?:
             out["spots"] = spots.map { s -> [String: Any] in
                 ["hkl": [s.hkl.h, s.hkl.k, s.hkl.l], "row": AgentJSON.number(s.row), "column": AgentJSON.number(s.column),
-                 "relative": AgentJSON.number(s.relative), "double_diffraction": s.isDoubleDiffraction]
+                 "relative": AgentJSON.number(s.relative), "double_diffraction": s.isDoubleDiffraction, "laue_zone": s.laueZone]
             }
         case .failure(let why)?:
             out["spots"] = NSNull()

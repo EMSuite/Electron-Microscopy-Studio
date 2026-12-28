@@ -105,7 +105,8 @@ extension MacTEMAgentDoor {
         // The Spots table's rows of a Simulation document, with their dynamical column (#1152; Index's rows are a measured pattern's).
         let rows = simulation.session.image.map { SimulationEmptyState.spotRows(of: simulation, image: $0) } ?? []
         state["spots"] = rows.map {
-            ["number": $0.number, "hkl": AgentJSON.orNull($0.hkl.map(ZoneAxisText.label)), "dynamical_percent": AgentJSON.number($0.dynamicalPercent)]
+            ["number": $0.number, "hkl": AgentJSON.orNull($0.hkl.map(ZoneAxisText.label)), "phase": $0.phase,
+             "dynamical_percent": AgentJSON.number($0.dynamicalPercent)]
                 as [String: Any]
         }
         return state
@@ -424,8 +425,9 @@ extension MacTEMAgentDoor {
             return .json(["started": resumes ? "Continue" : "Simulate"])
         }),
         said(AgentTool(name: "stop_stem", title: "Stop STEM",
-                       summary: "The STEM image's toolbar Stop: ends the shown Simulation document's STEM run after its current positions; what "
-                           + "is finished stays, and run_stem continues from there.",
+                       summary: "The STEM image's toolbar Stop: ends the shown Simulation document's STEM run after its current positions, "
+                           + "within about a second; what is finished stays, and run_stem continues from there at once. Positions not yet "
+                           + "reached are empty in the image.",
                        input: .window, acts: true) { call in
             guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
             guard let simulation = simulationItem(appState) else { return noSimulationDocument }
@@ -488,6 +490,7 @@ extension MacTEMAgentDoor {
             state["completed_configurations"] = scan.completedConfigurations
             state["completed_positions"] = scan.positionsDone
             state["positions"] = scan.positionCount
+            state["extent"] = scan.extentLine
             if !scan.isEmpty {
                 let profile = scan.radialProfile()
                 state["radial_profile"] = ["angles_mrad": profile.angles, "intensities": profile.intensities] as [String: Any]

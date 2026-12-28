@@ -48,6 +48,15 @@ nonisolated final class SettingsWindowTests: XCTestCase {
         XCTAssertTrue(window.contains("Toggle(\"Hide the SEM databar\", isOn: $cropsDatabar)"))
     }
 
+    /// Images holds the switch for the outer Laue zones' circles, off at first; the pattern reads its key and no room holds a copy of it.
+    func testImagesHoldsTheLaueZoneCircles() throws {
+        XCTAssertFalse(LaueZoneSettings.circlesDefault)
+        let window = squeezed(try source("EMStudio/UI/SettingsWindow.swift"))
+        XCTAssertTrue(window.contains("Toggle(\"Laue zone circles\", isOn: $showsLaueZoneCircles) .accessibilityLabel(\"Laue zone circles\")"))
+        XCTAssertTrue(try source("EMStudio/UI/DiffractionRoom.swift").contains("@AppStorage(LaueZoneSettings.circlesKey)"))
+        XCTAssertFalse(try source("EMStudio/UI/DiffractionRoomInspector.swift").contains("LaueZoneSettings"))
+    }
+
     /// VoiceOver reads the databar switch by its row's words (#1023; the agent switches are EMSuiteUI's, labelled there). Red before:
     /// a bare switch in the accessibility tree.
     func testTheDatabarSwitchIsLabelled() throws {
