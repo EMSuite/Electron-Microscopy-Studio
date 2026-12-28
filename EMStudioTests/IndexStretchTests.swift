@@ -52,17 +52,20 @@ nonisolated final class IndexStretchTests: XCTestCase {
     private static let magnesia = cubic("MgO", a: 4.2117, corners.map { (12, $0) } + corners.map { (8, SIMD3(($0.x + 0.5).truncatingRemainder(dividingBy: 1), $0.y, $0.z)) })
     private static let iron = cubic("Fe", a: 2.8665, [(26, SIMD3(0, 0, 0)), (26, SIMD3(0.5, 0.5, 0.5))])
 
-    private func indexer(_ crystal: Crystal, floorPixels: Double) throws -> PatternOrientation {
+    private func indexer(_ crystal: Crystal, floorPixels: Double, deltaQ: Double = IndexStretchTests.deltaQ) throws -> PatternOrientation {
         try PatternOrientation(structure: crystal.structure, volts: 200_000, kMax: PatternIndexing.reach,
-                               solverSettings: PatternIndexing.solverSettings(fitScale: true, deltaQ: Self.deltaQ, floorPixels: floorPixels))
+                               solverSettings: PatternIndexing.solverSettings(fitScale: true, deltaQ: deltaQ, floorPixels: floorPixels))
     }
 
     /// Index as the room runs it: the strict match, and the one with more room when it is asked for.
     private func index(_ marks: [PatternIndexing.Mark], as crystal: Crystal, ellipse: RingEllipse? = nil,
                        calibration: DiffractionCalibration = IndexStretchTests.calibration, withRoom: Bool = true) throws -> PatternIndexing.Outcome {
-        PatternIndexing.index(marks: marks, centre: Self.centre, calibration: calibration,
-                              indexer: try indexer(crystal, floorPixels: PatternIndexing.floorPixels), phase: crystal.name, ellipse: ellipse,
-                              roomier: withRoom ? { try self.indexer(crystal, floorPixels: PatternIndexing.roomyFloor(discRadius: nil)) } : nil)
+        let deltaQ = calibration.deltaQ
+        return PatternIndexing.index(marks: marks, centre: Self.centre, calibration: calibration,
+                                     indexer: try indexer(crystal, floorPixels: PatternIndexing.floorPixels, deltaQ: deltaQ), phase: crystal.name,
+                                     ellipse: ellipse, roomier: withRoom ? {
+                                         try self.indexer(crystal, floorPixels: PatternIndexing.roomyFloor(discRadius: nil), deltaQ: deltaQ)
+                                     } : nil)
     }
 
     func testAStretchedPatternIsIndexedAndItsStretchNamed() throws {
