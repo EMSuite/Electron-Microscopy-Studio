@@ -123,6 +123,57 @@ nonisolated final class MapDisplayWindowTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(stack.windowHigh), 1988.01, accuracy: 0.1)
     }
 
+    /// Letting go of a held window, or of one set by hand, goes back to what was asked for before it: the full range, or Auto. Auto and the
+    /// full range are nobody's hold, so nothing happens to them. Mutation: `resetWindow` in its place, which made Auto of the full range.
+    @MainActor func testLettingGoOfAWindowGoesBackToWhatWasAskedForBefore() throws {
+        let stack = ImagePresentation()
+        stack.defaultQuantiles = ImagePresentation.imageQuantiles
+        stack.show(Self.canvas(Self.withHotPixel))
+        stack.releaseRange()
+        XCTAssertEqual(stack.contrast, .automatic)
+        stack.holdCurrentRange()
+        stack.releaseRange()
+        XCTAssertEqual(stack.contrast, .automatic)
+
+        stack.showFullRange()
+        stack.releaseRange()
+        XCTAssertEqual(stack.contrast, .fullRange, "the full range is not a hold")
+        stack.holdCurrentRange()
+        XCTAssertEqual(stack.contrast, .own)
+        XCTAssertEqual(stack.windowHigh, 60000, "the full range of this frame is held for the next")
+        let cold = ImagePresentation()
+        cold.keepSettings(of: stack)
+        cold.show(Self.canvas(Self.withHotPixel.map { $0 * 2 }))
+        for held in [stack, cold] {
+            held.releaseRange()
+            XCTAssertEqual(held.contrast, .fullRange, "off again: the full range, also after the file was read again")
+        }
+        stack.windowHigh = 100
+        stack.releaseRange()
+        XCTAssertEqual(stack.contrast, .fullRange)
+        stack.windowHigh = 100
+        stack.resetRange()
+        XCTAssertEqual(stack.contrast, .automatic, "Reset Range goes to Auto first")
+    }
+
+    /// What the FFT room draws from an image follows the image's own rule, and the full range once that was asked for; a window set by hand
+    /// is in the image's values and says nothing about theirs. Mutation: the image's window in place of the rule.
+    @MainActor func testAPictureMadeFromAnImageOpensAsTheImageDoes() {
+        let image = ImagePresentation()
+        image.defaultQuantiles = ImagePresentation.imageQuantiles
+        image.show(Self.canvas(Self.withHotPixel))
+        XCTAssertEqual(image.derivedQuantiles, ImagePresentation.imageQuantiles)
+        image.windowHigh = 100
+        XCTAssertEqual(image.derivedQuantiles, ImagePresentation.imageQuantiles)
+        image.showFullRange()
+        XCTAssertNil(image.derivedQuantiles)
+        image.resetRange()
+        XCTAssertEqual(image.derivedQuantiles, ImagePresentation.imageQuantiles)
+        let render = ImagePresentation()
+        render.show(Self.canvas(Self.withHotPixel))
+        XCTAssertNil(render.derivedQuantiles)
+    }
+
     /// What a file that goes cold takes with it: a window by hand and the full range as they are, the automatic one not (the next read
     /// makes it from the pixels, which may have changed). Mutation: `keepSettings` copies the automatic window, which then reads as the person's.
     @MainActor func testAColdFileKeepsWhereItsContrastCameFrom() throws {
@@ -200,3 +251,18 @@ nonisolated final class MapDisplayWindowTests: XCTestCase {
         XCTAssertNil(ImagePresentation().defaultQuantiles)
     }
 }
+
+    /// A histogram handle dragged past the chart's end puts the edge on the file's lowest or highest value, not beyond it. Mutation: the
+    /// fraction taken as it comes, which stored −248 for a press at the far left of a file of 35…60000.
+    @MainActor func testAHandleNeverSetsAnEdgeOutsideTheFilesRange() {
+        XCTAssertEqual(IntensityHistogramView.edge(at: -0.005, from: 35, to: 60000), 35)
+        XCTAssertEqual(IntensityHistogramView.edge(at: 1.2, from: 35, to: 60000), 60000)
+        XCTAssertEqual(IntensityHistogramView.edge(at: 0.5, from: 0, to: 100), 50)
+    }
+
+    /// The Stack section says what the frames are drawn on: a window of their own, their whole range, or the one that is held.
+    @MainActor func testTheStackNoteSaysWhatTheFramesAreDrawnOn() {
+        XCTAssertTrue(ImageRoomStackSection.contrastNote(.automatic).hasPrefix("Each frame gets a contrast window of its own"))
+        XCTAssertTrue(ImageRoomStackSection.contrastNote(.fullRange).hasPrefix("Each frame is drawn from its own lowest to its own highest value"))
+        XCTAssertTrue(ImageRoomStackSection.contrastNote(.own).hasPrefix("The contrast window stays at the same values"))
+    }

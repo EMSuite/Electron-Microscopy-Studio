@@ -358,7 +358,7 @@ package final class ImagePresentation {
         windowLow = isAutomatic ? nil : other.windowLow
         windowHigh = isAutomatic ? nil : other.windowHigh
         isPinned = other.isPinned
-        asksFullRange = other.contrast == .fullRange
+        asksFullRange = !isAutomatic && (other.asksFullRange || other.contrast == .fullRange)
         defaultQuantiles = other.defaultQuantiles
         gamma = other.gamma
         showsScaleBar = other.showsScaleBar
@@ -382,7 +382,7 @@ package final class ImagePresentation {
     private var defaultWindow: ClosedRange<Float>?
     /// The window was held for every frame (`holdCurrentRange`), so it is the person's also where it equals the default one.
     private var isPinned = false
-    /// The person asked for the full range, which stays through a new canvas.
+    /// The person asked for the full range, which stays through a new canvas and under a window held or set by hand after it.
     private var asksFullRange = false
 
     /// What an image opens on, on the iPad as well (`OpeningContrast`).
@@ -417,6 +417,10 @@ package final class ImagePresentation {
 
     /// Every value the picture holds, from its lowest to its highest, on this canvas and the next.
     package func showFullRange() {
+    /// The quantiles a picture computed from this one is drawn on (the FFT room's Region, Masked Inverse, ABSF and Wiener): this one's
+    /// own, or none once the full range was asked for. A window set by hand is in this picture's values and says nothing about theirs.
+    package var derivedQuantiles: ClosedRange<Double>? { asksFullRange || contrast == .fullRange ? nil : defaultQuantiles }
+
         isPinned = false
         asksFullRange = true
         windowLow = nil
@@ -434,6 +438,13 @@ package final class ImagePresentation {
     /// Lets go of the canvas; the settings stay. The object may outlive its file (a SwiftUI binding held by a control, as the gamma
     /// slider's, can keep it: measured on the closed 375 MB SEM TIFF, #562), so the pixels must not live as long as it does.
     package func releaseCanvas() {
+    /// Lets go of a window held or set by hand: back to the full range if that was asked for before it, else to the default. The default
+    /// and the full range are nobody's hold and stay.
+    package func releaseRange() {
+        guard contrast == .own else { return }
+        if asksFullRange { showFullRange() } else { resetWindow() }
+    }
+
         canvas = nil
     }
 

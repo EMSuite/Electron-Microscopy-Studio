@@ -160,7 +160,13 @@ struct IntensityHistogramView: View {
     private func fraction(of raw: Binding<Float>) -> Binding<Float> {
         Binding(
             get: { span > 0 ? min(max((raw.wrappedValue - histogram.minimum) / span, 0), 1) : 0 },
-            set: { raw.wrappedValue = histogram.minimum + $0 * span })
+            set: { raw.wrappedValue = Self.edge(at: $0, from: histogram.minimum, to: histogram.maximum) })
+    }
+
+    /// The raw value at `fraction` of the data's range, never outside it: a handle is dragged past the chart's end as easily as to it, and
+    /// an edge below the lowest value the file holds would dim the picture with nothing on the chart to show why.
+    static func edge(at fraction: Float, from minimum: Float, to maximum: Float) -> Float {
+        min(max(minimum + fraction * (maximum - minimum), minimum), maximum)
     }
 
     var body: some View {

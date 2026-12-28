@@ -357,6 +357,16 @@ struct ImageRoomStackSection: View {
     let item: OpenItem
     let items: OpenItems
 
+    /// What the section says of the contrast from frame to frame.
+    static func contrastNote(_ contrast: ImagePresentation.Contrast) -> String {
+        let steps = "← and → step through the frames; frames are read one at a time."
+        return switch contrast {
+        case .automatic: "Each frame gets a contrast window of its own, from its own values. \(steps)"
+        case .fullRange: "Each frame is drawn from its own lowest to its own highest value. \(steps)"
+        case .own: "The contrast window stays at the same values from frame to frame (Reset Range under the histogram releases it)."
+        }
+    }
+
     var body: some View {
         if let stack = item.stack {
             let shown = item.frame, wanted = item.requestedFrame
@@ -379,12 +389,10 @@ struct ImageRoomStackSection: View {
                 }
                 Toggle("Same contrast for every frame", isOn: Binding(
                     get: { item.presentation.contrast == .own },
-                    set: { on in if on { item.presentation.holdCurrentRange() } else { item.presentation.resetWindow() } }))
+                    set: { on in if on { item.presentation.holdCurrentRange() } else { item.presentation.releaseRange() } }))
                     .help("Keep the contrast window of this frame, so a change of brightness between frames shows")
                     .accessibilityIdentifier("image.stack.holdContrast")
-                InspectorNote(item.presentation.contrast == .own
-                              ? "The contrast window stays at the same values from frame to frame (Reset Range under the histogram releases it)."
-                              : "Each frame is contrast-scaled on its own range. ← and → step through the frames; frames are read one at a time.")
+                InspectorNote(Self.contrastNote(item.presentation.contrast))
             }
         }
     }

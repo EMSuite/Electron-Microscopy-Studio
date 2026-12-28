@@ -280,6 +280,31 @@ nonisolated final class AgentDoorImageTests: XCTestCase {
         XCTAssertEqual(back["low"] as? Double, opened["low"] as? Double)
     }
 
+    /// Same contrast for every frame through the door, beside the Contrast: false lets go of a held window alone, so the full range asked
+    /// for in the same call, or before the hold, stays; true holds the window the Contrast just set. Mutation: false as Auto - red.
+    @MainActor func testLettingGoOfTheHeldContrastKeepsTheFullRange() async throws {
+        let url = try ImageStackTests.tempStack(frames: 3)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let state = try await imageWindow()
+        await state.open(urls: [url])?.value
+        try await waitUntil("the stack to open", seconds: 30) { state.openItems.selected?.stack != nil }
+        let shown = try XCTUnwrap(state.openItems.selected).presentation
+        func set(_ arguments: [String: Any]) async throws {
+            let answer = try await call("set_image_room", arguments)
+            XCTAssertFalse(answer.refused, answer.text)
+        }
+        try await set(["contrast": "full_range", "hold_contrast": false])
+        XCTAssertEqual(shown.contrast, .fullRange)
+        try await set(["hold_contrast": true])
+        XCTAssertEqual(shown.contrast, .own)
+        try await set(["hold_contrast": false])
+        XCTAssertEqual(shown.contrast, .fullRange, "back to what was asked for before the hold")
+        try await set(["contrast": "auto", "hold_contrast": true])
+        XCTAssertEqual(shown.contrast, .own, "the hold comes after the contrast")
+        try await set(["hold_contrast": false])
+        XCTAssertEqual(shown.contrast, .automatic)
+    }
+
     /// The databar and the particles' three choices through the door (#1315): the rows found from the pixels, the switch, and a count
     /// that names what was left out. Mutation: applyParticles leaving out a setting or the databar's rows - red.
     @MainActor func testTheDatabarAndTheParticlesChoices() async throws {
