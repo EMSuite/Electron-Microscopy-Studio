@@ -19,8 +19,8 @@ package nonisolated struct EELSEdgeRow: Equatable, Sendable, Identifiable {
     /// The power-law exponent r fitted under this edge (the kit's `exponent(pixel:edge:)`).
     package let exponent: Double?
     package let unavailable: String?
-    /// The kit's 1 sigma on `intensity` (`EdgeIntensityPixel.intensityStd`: Poisson counts through the background fit, times the root of the reduced
-    /// chi-squared where that is above 1; MLLS: the least-squares standard error); nil where the kit gives none.
+    /// The kit's 1 sigma on `intensity` (`EdgeIntensityPixel.intensityStd`: Poisson counts of the signal and the background, each times the root of
+    /// its own window's reduced chi-squared where that is above 1; MLLS: the least-squares standard error); nil where the kit gives none.
     package let intensityStd: Double?
     /// Why `atomicPercent` is nil, when it is: one element quantified, a fit-only element, or the kit's reason for the pixel's composition.
     package let atomicUnavailable: String?

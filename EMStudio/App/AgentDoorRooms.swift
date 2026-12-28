@@ -6,7 +6,7 @@
 //        through what the window's own control calls, and leaves an Output line that starts "An agent", as mac4DSTEM's do.
 //
 //        ONE SOURCE PER FACT: the room's refusal is `roomUnavailableReason`'s; the maps picture is `EDXMapsFigure.png` of the room's
-//        `mapsContentNow`, the function "Maps as PNG…" draws from.
+//        `mapsContentNow`, which draws the same pictures as "Maps as PNG…".
 //
 
 import Foundation
