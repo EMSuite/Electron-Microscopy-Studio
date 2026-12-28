@@ -10,6 +10,7 @@ import Observation
 import ShellCanvas
 import ShellControls
 import ShellLibrary
+import ShellUndo
 import SwiftUI
 import TEMBase
 import TEMCore
@@ -27,6 +28,9 @@ final class PadImages {
     }
     /// Set Scale while it is open: the known length as typed.
     var scaleEntry: ScaleEntry?
+    /// The window's undo manager, handed in by the room's view.
+    @ObservationIgnored weak var undoManager: UndoManager?
+    let undo = UndoAvailability()
     /// Why an image that was open could not be shown again.
     var failure: Failure?
 
@@ -67,7 +71,7 @@ final class PadImages {
     var page: PadImagePage? {
         guard let item = items.selected, item.presentation.canvas != nil else { return nil }
         if let page = pages[item.id] { return page }
-        let page = PadImagePage(item: item)
+        let page = PadImagePage(item: item, room: self)
         page.hold(tool)
         pages[item.id] = page
         return page
@@ -104,19 +108,22 @@ final class PadImages {
         return item
     }
 
-    private func show(_ id: OpenItem.ID?) {
-        guard let id, items.item(id) != nil else { return }
+    func show(_ id: OpenItem.ID?) {
+        guard let id, id != items.selectedID, items.item(id) != nil else { return }
+        scaleEntry = nil
         items.select(id)
         items.restoreSelected()
+        page?.hold(tool)
     }
 
     /// Closes the image: its pixels, its marks, its undo and the access to its file go.
     func close(_ item: OpenItem) {
         failure = nil
         scaleEntry = nil
+        pages.removeValue(forKey: item.id)?.forgetSteps()
+        undo.refresh()
         items.close(item.id)
         items.restoreSelected()
-        pages[item.id] = nil
         accesses.removeValue(forKey: item.id)?.release()
         page?.hold(tool)
     }

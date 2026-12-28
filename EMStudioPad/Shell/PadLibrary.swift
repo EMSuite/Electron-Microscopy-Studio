@@ -20,7 +20,8 @@ enum PadLibrary {
                      sets: LibraryFileSet.electronMicroscopyStudio,
                      system: .live,
                      ownFolder: URL.documentsDirectory,
-                     examples: [LibraryExample(name: "Lattice with bright discs", kind: "Computed image", picture: nil) {
+                     examples: [LibraryExample(name: "Lattice with bright discs", kind: "Computed image",
+                                               picture: Bundle.main.url(forResource: "LatticeExample", withExtension: "jpg")) {
                          _ = try await images.open(DemoDocuments.latticeURL)
                      }],
                      host: LibraryHost(picture: { await LibraryPicture.firstFrame(of: $0) }) { access in

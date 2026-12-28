@@ -27,7 +27,7 @@ struct PadImagePicture: View {
         }
         .padPictureCorner(context) { PadImageScaleBar(page: page, width: context.fit.width) }
         .onChange(of: canvas.selection) { page.select($1) }
-        .onChange(of: page.measurements.marks) { page.refresh() }
+        .onChange(of: page.measurements.marks, initial: true) { page.refresh() }
     }
 }
 

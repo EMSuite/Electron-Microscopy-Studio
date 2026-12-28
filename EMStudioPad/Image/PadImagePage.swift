@@ -9,6 +9,7 @@ import Foundation
 import ImagoCore
 import ShellCanvas
 import ShellControls
+import ShellUndo
 import TEMBase
 import TEMCore
 import TEMSession
@@ -16,21 +17,35 @@ import TEMSession
 @Observable
 final class PadImagePage: Identifiable {
     let item: OpenItem
-    @ObservationIgnored let undoManager = UndoManager()
+    @ObservationIgnored private weak var room: PadImages?
     /// The pixel read last with the Value tool.
     private(set) var probe: CanvasMark?
     /// Why the last mark or scale was not taken; nil after a step that was.
     private(set) var refusal: String?
-    /// Counts the steps, so the views that read the undo manager follow it.
-    private var steps = 0
-    /// The profile before the last step, when that step was its width: the next width replaces the step, so a drag is one undo.
-    @ObservationIgnored private var widthBefore: (step: Int, mark: ImageMark)?
+    /// The profiles' widths have their own undo: the values a slider runs through are one step.
+    @ObservationIgnored private lazy var widths = UndoRecorder<PadImagePage, ListChange<ProfileWidth>>(
+        self, read: { $0.measurements.marks.filter { $0.kind == .profile }.map { ProfileWidth(id: $0.id, width: $0.width) } },
+        write: { page, widths, _ in
+            guard let image = page.image else { return }
+            for entry in widths where page.measurements.mark(entry.id)?.width != entry.width {
+                MarkEdits.setWidth(entry.id, entry.width, on: image, in: page.measurements)
+            }
+        })
     @ObservationIgnored private var held: (size: CGSize, canvas: CanvasModel)?
     /// The kind the line in hand draws.
     @ObservationIgnored private var tool = PadImageTool.pan
     @ObservationIgnored private let zoom = PaneZoomModel()
 
-    init(item: OpenItem) { self.item = item }
+    init(item: OpenItem, room: PadImages) {
+        self.item = item
+        self.room = room
+        widths.onOutcome = { page, _ in page.comeBack() }
+    }
+
+    private nonisolated struct ProfileWidth: Identifiable, Equatable {
+        let id: ImageMark.ID
+        let width: Int
+    }
 
     nonisolated var id: UUID { item.id }
 
@@ -74,6 +89,42 @@ final class PadImagePage: Identifiable {
 
     // MARK: Steps, each with its undo
 
+    // All steps go to the window's undo manager, so the button, Command Z, three fingers and the menu work on one list. The list holds the
+    // steps of every open image; an undo on another one brings that image on screen, or it would happen unseen.
+    private var undoManager: UndoManager? { room?.undoManager }
+
+    /// Runs a step that `MarkUndo` or `ScaleUndo` registers.
+    private func step(_ body: () -> Void) {
+        let marks = measurements.marks, scale = measurements.handScale
+        body()
+        if measurements.marks != marks || measurements.handScale != scale { comeBackOnUndo() }
+        refresh()
+    }
+
+    /// Joins the undo of the step just registered.
+    private func comeBackOnUndo() {
+        undoManager?.registerUndo(withTarget: self) { page in
+            MainActor.assumeIsolated {
+                page.comeBack()
+                page.comeBackOnUndo()
+            }
+        }
+    }
+
+    private func comeBack() {
+        refusal = nil
+        room?.show(id)
+        refresh()
+    }
+
+    /// Takes the image's steps off the window's list. For an image that closes.
+    func forgetSteps() {
+        widths.forget()
+        undoManager?.removeAllActions(withTarget: measurements)
+        undoManager?.removeAllActions(withTarget: item)
+        undoManager?.removeAllActions(withTarget: self)
+    }
+
     private func take(_ change: CanvasChange) {
         let session = item.session
         switch change {
@@ -82,7 +133,9 @@ final class PadImagePage: Identifiable {
         case .added(let mark):
             guard let drawn = Self.imageMark(mark, kind: tool.kind) else { break }
             probe = nil
-            refusal = MarkUndo.add(drawn, in: measurements, session: session, undoManager: undoManager).map { "Not measured: \($0.reason)" }
+            step {
+                refusal = MarkUndo.add(drawn, in: measurements, session: session, undoManager: undoManager).map { "Not measured: \($0.reason)" }
+            }
         case .changed(_, let mark) where mark.id == probe?.id:
             probe = mark
         case .changed(_, let mark):
@@ -93,58 +146,43 @@ final class PadImagePage: Identifiable {
         case .removed(let mark):
             remove(mark.id)
         }
-        done()
+        refresh()
     }
+
+    private static let recordIsFull = "Not changed: the image's record takes no more steps."
 
     func change(to mark: ImageMark) {
-        let isTaken = MarkUndo.change(to: mark, in: measurements, session: item.session, undoManager: undoManager)
-        refusal = isTaken ? nil : "Not changed: the image's record takes no more steps."
-        done()
+        step {
+            let isTaken = MarkUndo.change(to: mark, in: measurements, session: item.session, undoManager: undoManager)
+            refusal = isTaken ? nil : Self.recordIsFull
+        }
     }
 
-    /// Gives a profile its width. One width after the other is one step of undo.
+    /// Gives a profile its width. Widths that follow one another within a second are one step of undo.
     func setWidth(_ width: Int, of id: ImageMark.ID) {
-        guard var mark = measurements.mark(id), mark.width != width else { return }
-        let follows = widthBefore.map { $0.step == steps && $0.mark.id == id } ?? false
-        let before = follows ? widthBefore?.mark ?? mark : mark
-        if follows { undoManager.undo() }
-        mark.width = width
-        change(to: mark)
-        if refusal != nil, follows { undoManager.redo(); refresh() }
-        // Back at the width it began with: there is no step of its own left that the next one could replace.
-        widthBefore = before.width == width ? nil : (steps, before)
+        guard let image, let mark = measurements.mark(id), mark.width != width else { return }
+        widths.nudge(UndoName("Change Width"), in: undoManager) { page in
+            page.refusal = MarkEdits.setWidth(id, width, on: image, in: page.measurements) ? Self.recordIsFull : nil
+        }
+        refresh()
     }
 
     func remove(_ id: ImageMark.ID) {
-        MarkUndo.remove([id], in: measurements, session: item.session, undoManager: undoManager)
-        done()
+        step { MarkUndo.remove([id], in: measurements, session: item.session, undoManager: undoManager) }
     }
 
     func removeAll() {
-        MarkUndo.remove(measurements.marks.map(\.id), in: measurements, session: item.session, undoManager: undoManager)
-        done()
+        step { MarkUndo.remove(measurements.marks.map(\.id), in: measurements, session: item.session, undoManager: undoManager) }
     }
 
     /// Sets the scale by hand; nil takes the file's again. True when it was taken.
     @discardableResult
     func set(_ scale: HandScale?) -> Bool {
-        let refused = ScaleUndo.set(scale, on: item, undoManager: undoManager) { _ in }
-        refusal = refused.map { "The scale was not set: \($0.reason)" }
-        done()
-        return refused == nil
+        step {
+            refusal = ScaleUndo.set(scale, on: item, undoManager: undoManager) { _ in }.map { "The scale was not set: \($0.reason)" }
+        }
+        return refusal == nil
     }
-
-    private func done() {
-        steps += 1
-        refresh()
-    }
-
-    var canUndo: Bool { _ = steps; return undoManager.canUndo }
-    var canRedo: Bool { _ = steps; return undoManager.canRedo }
-    var undoName: String? { _ = steps; return undoManager.canUndo ? undoManager.undoActionName : nil }
-    var redoName: String? { _ = steps; return undoManager.canRedo ? undoManager.redoActionName : nil }
-    func undo() { undoManager.undo(); refusal = nil; done() }
-    func redo() { undoManager.redo(); refusal = nil; done() }
 
     // MARK: What is read
 

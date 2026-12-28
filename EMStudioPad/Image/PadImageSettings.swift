@@ -103,19 +103,18 @@ private struct PadScaleEntryRows: View {
         if let entry = room.scaleEntry {
             let pixels = SetScaleFormat.linePixels(page.measurements), scale = room.typedScale
             if let pixels { InspectorValueRow("Line", "\(UnitDisplay.number(pixels, digits: 5)) px") }
-            InspectorRow("Known length") {
-                TextField("Length", text: Binding(get: { entry.text }, set: { room.scaleEntry?.text = $0 }))
-                    .keyboardType(.decimalPad)
-                    .textFieldStyle(.roundedBorder)
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: 110)
-                    .focused($hasFocus)
-                    .onSubmit { close { room.applyScale() } }
-                    .accessibilityIdentifier("pad.image.scale.length")
+            // The number pad opens over its field. In the tray the field stands left, so the pad leaves the button at the right end free.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    Text("Known length").fixedSize()
+                    length(entry)
+                    unit(entry).frame(minWidth: 260)
+                }
+                VStack(spacing: 8) {
+                    InspectorRow("Known length") { length(entry) }
+                    unit(entry)
+                }
             }
-            SegmentedPicker(label: "Unit", items: HandScale.units.map { ($0, .title($0)) },
-                            selection: Binding(get: { entry.unit }, set: { room.scaleEntry?.unit = $0 }))
-                .accessibilityIdentifier("pad.image.scale.unit")
             if let scale { InspectorValueRow("New pixel size", SetScaleFormat.preview(scale)) }
             // What is missing stands in the bottom line, beside the button that sets the scale.
             InspectorActionRow {
@@ -123,6 +122,23 @@ private struct PadScaleEntryRows: View {
                     .accessibilityIdentifier("pad.image.scale.cancel")
             }
         }
+    }
+
+    private func length(_ entry: ScaleEntry) -> some View {
+        TextField("Length", text: Binding(get: { entry.text }, set: { room.scaleEntry?.text = $0 }))
+            .keyboardType(.decimalPad)
+            .textFieldStyle(.roundedBorder)
+            .multilineTextAlignment(.trailing)
+            .frame(width: 110)
+            .focused($hasFocus)
+            .onSubmit { close { room.applyScale() } }
+            .accessibilityIdentifier("pad.image.scale.length")
+    }
+
+    private func unit(_ entry: ScaleEntry) -> some View {
+        SegmentedPicker(label: "Unit", items: HandScale.units.map { ($0, .title($0)) },
+                        selection: Binding(get: { entry.unit }, set: { room.scaleEntry?.unit = $0 }))
+            .accessibilityIdentifier("pad.image.scale.unit")
     }
 
     /// Lets go of the keyboard before its field goes: iPadOS otherwise keeps the keyboard's room free in the next window size.

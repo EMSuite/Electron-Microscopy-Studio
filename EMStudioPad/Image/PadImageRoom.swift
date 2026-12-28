@@ -8,6 +8,7 @@ import ShellCanvas
 import ShellControls
 import ShellLibrary
 import ShellPad
+import ShellUndo
 import SwiftUI
 import TEMBase
 import TEMCore
@@ -19,6 +20,9 @@ struct PadImageRoom: View {
     @State private var frame = PadFrameState()
     @State private var export = PadImageExport()
     @State private var step = Step.measure
+    /// The library's row of each image opened from it.
+    @State private var rows: [OpenItem.ID: UUID] = [:]
+    @Environment(\.undoManager) private var undoManager
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     enum Step: String, CaseIterable { case measure = "Measure", particles = "Particles", fft = "FFT" }
@@ -26,17 +30,19 @@ struct PadImageRoom: View {
     var body: some View {
         // Set Scale opens at the top of the settings, wherever they were scrolled to: its field is what comes next.
         ScrollViewReader { settings in
-            content.onChange(of: room.scaleEntry == nil) { _, isClosed in
-                if !isClosed { settings.scrollTo(PadImageSettings.scaleEntryID, anchor: .top) }
-            }
+            withLibrary
+                .followsWindowUndo(room.undo)
+                .onChange(of: undoManager.map(ObjectIdentifier.init), initial: true) { room.undoManager = undoManager }
+                .onChange(of: room.scaleEntry == nil) { _, isClosed in
+                    if !isClosed { settings.scrollTo(PadImageSettings.scaleEntryID, anchor: .top) }
+                }
         }
     }
 
-    @ViewBuilder private var content: some View {
+    @ViewBuilder private var framed: some View {
         let page = room.page
         PadFrame(state: frame, document: document, steps: steps, step: $step, stage: stage, sentence: sentence, verb: verb,
-                 undo: PadUndo(canUndo: page?.canUndo ?? false, canRedo: page?.canRedo ?? false, undoName: page?.undoName, redoName: page?.redoName,
-                               undo: { page?.undo() }, redo: { page?.redo() })) { context in
+                 undo: PadUndo(room.undo)) { context in
             if let page { PadImagePicture(page: page, context: context).id(page.id) }
         } notice: {
             if !room.hasPicture { LibraryView(model: library, contentTypes: PadImageFiles.contentTypes) }
@@ -60,24 +66,31 @@ struct PadImageRoom: View {
         .onChange(of: room.tool) { forget() }
         .onChange(of: page?.item.frame) { forget() }
         .onChange(of: page?.canvas.tool) { _, shape in room.followCanvas(shape ?? nil) }
-        // The panel belongs to the picture: over the start page, which is the library itself, it would show the same list twice.
-        .accessibilityHidden(room.hasPicture && frame.isLibraryOpen)
-        .overlay {
-            if room.hasPicture {
-                Color.clear
-                    .allowsHitTesting(false)
-                    .libraryPanel(isPresented: $frame.isLibraryOpen, model: library) {
-                        LibraryView(model: library, contentTypes: PadImageFiles.contentTypes) { frame.isLibraryOpen = false }
-                    }
-            }
-        }
-        .onChange(of: frame.isLibraryOpen) { if !room.hasPicture { frame.isLibraryOpen = false } }
-        .dropDestination(for: URL.self) { urls, _ in library.open(urls) }
-        .onOpenURL { library.open([$0]) }
-        .libraryWindow()
         .fileMover(isPresented: $export.isMoving, file: export.file) { result in
             if case .failure(let error) = result { export.failure = "The export failed. \(ErrorDetail.text(error))" }
         }
+    }
+
+    private var withLibrary: some View {
+        framed
+            // The panel belongs to the picture: over the start page, which is the library itself, it would show the same list twice.
+            .accessibilityHidden(room.hasPicture && frame.isLibraryOpen)
+            .overlay {
+                if room.hasPicture {
+                    Color.clear
+                        .allowsHitTesting(false)
+                        .libraryPanel(isPresented: $frame.isLibraryOpen, model: library) {
+                            LibraryView(model: library, contentTypes: PadImageFiles.contentTypes) { frame.isLibraryOpen = false }
+                        }
+                }
+            }
+            // The library marks the image on screen, also after one was closed or an undo brought another one back.
+            .onChange(of: library.openFile) { if let id = room.page?.id, let row = library.openFile { rows[id] = row } }
+            .onChange(of: room.page?.id) { _, id in library.openFile = id.flatMap { rows[$0] } }
+            .onChange(of: frame.isLibraryOpen) { if !room.hasPicture { frame.isLibraryOpen = false } }
+            .dropDestination(for: URL.self) { urls, _ in library.open(urls) }
+            .onOpenURL { library.open([$0]) }
+            .libraryWindow()
     }
 
     private func forget() {
@@ -139,4 +152,13 @@ struct PadImageRoom: View {
 private extension String {
     /// "Not calibrated" inside a sentence: "not calibrated"; a number stays.
     var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
+}
+
+private extension PadUndo {
+    /// The window's undo in the frame's top row. The availability has the menu's words ("Undo Add Distance"); the frame wants the step's alone.
+    init(_ undo: UndoAvailability) {
+        func step(_ title: String, _ verb: String) -> String? { title.hasPrefix(verb + " ") ? String(title.dropFirst(verb.count + 1)) : nil }
+        self.init(canUndo: undo.canUndo, canRedo: undo.canRedo, undoName: step(undo.undoTitle, "Undo"), redoName: step(undo.redoTitle, "Redo"),
+                  undo: undo.undo, redo: undo.redo)
+    }
 }
