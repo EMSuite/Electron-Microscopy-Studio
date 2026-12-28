@@ -51,6 +51,7 @@ nonisolated enum AgentDoorCoverage {
     static let linkAnywayReason = "links a file the person picked with Locate… whose contents differ; only the person can say it is the same data"
 
     static let controls: [String: Reach] = [
+        "\\(identifier).results.row.\\(place)": .tool("get_indexing"),
         "\\(room).display.target": .personOnly(displayTargetReason),
         "diffraction.calibrate": .tool("set_diffraction"),
         "diffraction.calibration.clear": .tool("set_diffraction"),

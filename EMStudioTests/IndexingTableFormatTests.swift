@@ -113,7 +113,6 @@ nonisolated final class IndexingTableFormatTests: XCTestCase {
         XCTAssertEqual(IndexingTableFormat.bandFit(0.4567, locale: Self.en), "0.46")
 
         let room = squeezed(try source("EMStudio/UI/IndexingRoom.swift"))
-        XCTAssertTrue(room.contains("TableColumn(\"Simulation\", value: \\.simulationIndex) { Text(IndexingTableFormat.simulation($0.simulationIndex))"))
         XCTAssertTrue(room.contains("TableColumn(\"Family\") { Text(IndexingTableFormat.bandFamily($0.family, isValid: $0.isValid)) }"))
         XCTAssertTrue(room.contains("TableColumn(SEMColumnSpeech.header(\"Fit (°)\")) { Text(IndexingTableFormat.bandFit($0.fitDegrees))"))
         XCTAssertFalse(room.contains("\"\u{2013}\""), "no en dash stands for a missing value")
@@ -132,10 +131,9 @@ nonisolated final class IndexingTableFormatTests: XCTestCase {
         XCTAssertNil(IndexingTableFormat.pinTarget(old: [1, 2], new: []))
     }
 
-    /// While a run goes on the table of a small scan fills every twentieth of the scan; a large scan's rows come once its run has ended.
-    /// The table's own body reads nothing of the run, which would hand SwiftUI every row again each time rows land. Red before #1395:
-    /// the body read `session.result`, and a scan of 206,250 points was listed twenty times over.
-    func testALargeScansRowsAreListedOnceItsRunHasEnded() throws {
+    /// While a run goes on the table fills every twentieth of the scan, whatever its size: `LongTable` builds the rows in view only (#1416; before, a
+    /// large scan's rows came once its run had ended). The table's own body reads nothing of the run. Red before #1395: it read `session.result`.
+    func testTheRowsAreListedEveryTwentiethOfTheScan() throws {
         let nickel = try XCTUnwrap(IndexingPhase.presets.first { $0.name == "Ni" })
         func landed(_ count: Int, rows: Int, columns: Int) -> IndexingResult {
             var result = IndexingResult(scanRows: rows, scanColumns: columns, phases: [nickel])
@@ -144,7 +142,7 @@ nonisolated final class IndexingTableFormatTests: XCTestCase {
         }
         XCTAssertEqual([1, 2, 7, 55].map { IndexingTableFormat.listedRows(of: landed($0, rows: 55, columns: 75), isRunning: true) }, [0, 2, 6, 54])
         XCTAssertEqual(IndexingTableFormat.listedRows(of: landed(7, rows: 55, columns: 75), isRunning: false), 7, "stopped at row 7")
-        XCTAssertEqual(IndexingTableFormat.listedRows(of: landed(500, rows: 550, columns: 75), isRunning: true), 0)
+        XCTAssertEqual(IndexingTableFormat.listedRows(of: landed(500, rows: 550, columns: 75), isRunning: true), 486)
         XCTAssertEqual(IndexingTableFormat.listedRows(of: landed(500, rows: 550, columns: 75), isRunning: false), 500)
 
         let room = squeezed(try source("EMStudio/UI/IndexingRoom.swift"))
@@ -152,23 +150,51 @@ nonisolated final class IndexingTableFormatTests: XCTestCase {
         XCTAssertEqual(table.components(separatedBy: "session.result").count - 1, 1, "only the pick asks the run, in its action")
         XCTAssertTrue(table.contains("session.result?.hasRow(id) == true else { return }"))
         for run in ["session.isIndexing", "session.shownRun", "session.progress"] { XCTAssertFalse(table.contains(run), run) }
-        XCTAssertTrue(table.contains(".modifier(FollowsTheRun(session: session, order: sortOrder, refresh: refresh))"))
+        XCTAssertTrue(table.contains(".modifier(FollowsTheRun(session: session, sort: sort, refresh: refresh))"))
     }
 
     /// The table selects several rows, copies them with ⌘C through `IndexingTableFormat` (Copy is off with nothing selected), pins
     /// through `pinTarget`, and its column titles are the copy's.
-    func testTheTableCopiesItsSelectionUnderItsOwnTitles() throws {
+    @MainActor func testTheTableCopiesItsSelectionUnderItsOwnTitles() throws {
         let room = squeezed(try source("EMStudio/UI/IndexingRoom.swift"))
         XCTAssertTrue(room.contains("@State private var selection: Set<IndexingResult.Row.ID> = []"))
-        XCTAssertTrue(room.contains(".onCopyCommand(perform: selection.isEmpty ? nil : { copied() })"))
+        XCTAssertTrue(room.contains("identifier: \"indexing\", copied: copied)"))
+        XCTAssertTrue(squeezed(try source("EMStudio/UI/LongTable.swift")).contains("EditCommands(copy: selection.isEmpty ? nil : copied,"))
         XCTAssertTrue(room.contains("IndexingTableFormat.copyText(picked, method: result.method, scoreTitle: result.scoreTitle)"))
         XCTAssertTrue(room.contains("IndexingTableFormat.pinTarget(old: old, new: new)"))
-        for title in IndexingTableFormat.titles(method: .hough, scoreTitle: "CI") + IndexingTableFormat.titles(method: .dictionary, scoreTitle: "NCC")
-        where title != "NCC" {
-            let drawn = room.contains("TableColumn(\"\(title)\"") || room.contains("TableColumn(SEMColumnSpeech.header(\"\(title)\")")
-            XCTAssertTrue(drawn, "the table has no column \(title)")
+        for (method, score) in [(IndexingMethod.hough, "CI"), (.dictionary, "NCC")] {
+            XCTAssertEqual(IndexingTableFormat.columns(method: method, scoreTitle: score).map(\.title), IndexingTableFormat.titles(method: method, scoreTitle: score))
         }
-        XCTAssertTrue(room.contains("TableColumn(SEMColumnSpeech.header(result.scoreTitle)"))
+    }
+
+    /// Every title sorts the rows by its own cells, both ways, equal rows in map order; without a title, or by one this run does not have, they
+    /// stay in map order. `IndexingListedRows` finds each point's place in the order.
+    func testTheRowsSortByEachColumnAndKnowTheirPlaces() throws {
+        var result = IndexingResult(scanRows: 1, scanColumns: 4, phases: [try Self.nickel()])
+        let solutions = [(0.5, 0.9, 7), (0.9, 0.4, 9), (0.0, 0.0, 2), (0.5, 0.2, 8)].map { ci, fit, bands in
+            var solution = HoughIndexer.Solution()
+            if ci > 0 { solution.phase = 0 }
+            solution.confidence = ci; solution.fit = fit; solution.matchedBands = bands; solution.patternQuality = Double(bands)
+            return solution
+        }
+        result.land([solutions], from: 0)
+        func order(_ title: String, ascending: Bool = true) -> [Int] { IndexingListedRows(result, by: LongTableSort(title: title, ascending: ascending)).rows.map(\.id) }
+        XCTAssertEqual(order("CI"), [2, 0, 3, 1])
+        XCTAssertEqual(order("CI", ascending: false), [1, 0, 3, 2])
+        XCTAssertEqual(order("Fit (°)"), [3, 1, 0, 2], "the point without a fit comes last")
+        XCTAssertEqual(order("Bands"), [2, 0, 3, 1])
+        XCTAssertEqual(order("Col", ascending: false), [3, 2, 1, 0])
+        XCTAssertEqual(order("OSM"), [0, 1, 2, 3], "a dictionary's column")
+        // Phases as the Finder sorts names, 9 before 10; "not indexed" is a word like the others.
+        var phases = [try Self.nickel(), try Self.nickel()]
+        phases[0].name = "Ni 10"; phases[1].name = "Ni 9"
+        var two = IndexingResult(scanRows: 1, scanColumns: 3, phases: phases)
+        two.land([[0, 1, -1].map { phase in var solution = HoughIndexer.Solution(); solution.phase = phase; return solution }], from: 0)
+        XCTAssertEqual(IndexingListedRows(two, by: LongTableSort(title: "Phase")).rows.map(\.id), [1, 0, 2])
+        let listed = IndexingListedRows(result, by: LongTableSort(title: "CI"))
+        XCTAssertEqual((0..<listed.count).map { listed.place(of: listed.id(at: $0)) }, [0, 1, 2, 3])
+        XCTAssertNil(listed.place(of: 4))
+        XCTAssertEqual(listed.cells(at: 0), IndexingTableFormat.cells(try XCTUnwrap(result.row(at: 2)), method: .hough))
     }
 
     // MARK: - The Bands table (#353)
