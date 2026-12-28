@@ -136,6 +136,7 @@ nonisolated final class STEMImageTests: XCTestCase {
     /// the chip, BF does not; the method line names every setting. Mutation: a band summed over the wrong rings; the image
     /// transposed (row = lab y); the chip on every band.
     func testTheBandsAreSumsOfTheKitsRings() async throws {
+        try skipWithoutSimulationGPU()
         let scan = try await finish(try smallScan(), slice: .seconds(600))
         XCTAssertTrue(scan.isComplete)
         let bf = try scan.unitImage(band: STEMBand(inner: 0, outer: 20))
@@ -163,6 +164,7 @@ nonisolated final class STEMImageTests: XCTestCase {
     /// A run advanced in short slices (Stop, then Continue, many times) equals the run uninterrupted. Mutation: a slice restarting
     /// its configuration; finished positions dropped at a stop.
     func testARunInSlicesEqualsOneUninterrupted() async throws {
+        try skipWithoutSimulationGPU()
         let whole = try await finish(try smallScan(), slice: .seconds(600))
         let sliced = try await finish(try smallScan(), slice: .milliseconds(20))
         let a = try whole.unitImage(band: STEMBand(inner: 0, outer: 100)), b = try sliced.unitImage(band: STEMBand(inner: 0, outer: 100))
@@ -173,6 +175,7 @@ nonisolated final class STEMImageTests: XCTestCase {
     /// a finished run, however it was stopped and continued, reports every position done, not 0 (#1005). Mutation: `positionsDone`
     /// back to the kit's count - red.
     func testAFinishedRunReportsEveryPositionDone() async throws {
+        try skipWithoutSimulationGPU()
         let fresh = try smallScan()
         XCTAssertEqual(fresh.positionsDone, 0)
         let count = fresh.positionCount

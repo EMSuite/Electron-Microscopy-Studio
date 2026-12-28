@@ -124,6 +124,7 @@ nonisolated final class CBEDPatternTests: XCTestCase {
     /// centre and dark beyond it before any Bragg disc, calibrated in 1/nm on the direct beam with the method line. Mutation: the
     /// pattern transposed (row = lab y); the calibration off the centre; the intensity left unnormalised.
     func testASmallRunIsTheKitsPatternInTheDisplayFrame() throws {
+        try skipWithoutSimulationGPU()
         let built = try SimulationSpecimen.build(CrystalPresets.silicon, zoneAxis: SIMD3(1, 1, 0), thicknessNM: 2).get()
         var settings = CBEDSettings()
         settings.angularStepMrad = 1
@@ -163,6 +164,7 @@ nonisolated final class CBEDPatternTests: XCTestCase {
     /// The run reports each stored plane as done (#1021), so the progress bar moves whether or not the kit reports inside a stretch,
     /// ascending, and the last report is the whole run. Red before: the fractions were the kit's alone.
     func testTheRunReportsEachStoredPlane() throws {
+        try skipWithoutSimulationGPU()
         let built = try SimulationSpecimen.build(CrystalPresets.silicon, zoneAxis: SIMD3(1, 1, 0), thicknessNM: 2).get()
         var settings = CBEDSettings()
         settings.angularStepMrad = 1
@@ -183,6 +185,7 @@ nonisolated final class CBEDPatternTests: XCTestCase {
     /// The depth chip gives the pattern's size as width × height, as the image's header does (#1033: "521 × 523 pattern" beside a
     /// "523 × 521 px" header). Red before: rows × columns.
     func testTheDepthChipGivesWidthByHeight() throws {
+        try skipWithoutSimulationGPU()
         XCTAssertEqual(CBEDPattern.depthSentence(slices: 1040, rows: 521, columns: 523),
                        "1040 slices on a 523 × 521 pattern: beyond the validated depth of the Metal path")
         let built = try SimulationSpecimen.build(CrystalPresets.silicon, zoneAxis: SIMD3(1, 1, 0), thicknessNM: 2).get()
