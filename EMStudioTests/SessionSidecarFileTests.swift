@@ -23,6 +23,7 @@
 //
 
 import XCTest
+import MachO
 import Darwin
 import FormatoHDF5
 import TEMCore
@@ -455,11 +456,11 @@ nonisolated final class SessionSidecarFileTests: XCTestCase {
         XCTAssertEqual(Sidecar.refusal(.cannotWrite(operation: "publishing the file",
                            detail: "the file was replaced or removed after it was checked; it was left as it is")),
                        .cannotWrite(operation: "publishing the file",
-                           detail: "the sidecar was replaced or removed after it was checked; it was left as it is"))
+                           detail: "the session file was replaced or removed after it was checked; it was left as it is"))
         XCTAssertEqual(Sidecar.refusal(.cannotWrite(operation: "publishing the file",
                            detail: "a file appeared at the path after it was checked; it was left as it is")),
                        .cannotWrite(operation: "publishing the file",
-                           detail: "a file appeared at the sidecar's path after it was checked; it was left as it is"))
+                           detail: "a file appeared at the session file's path after it was checked; it was left as it is"))
         XCTAssertEqual(Sidecar.refusal(.cannotWrite(operation: "creating the file", detail: "disk full")),
                        .cannotWrite(operation: "creating the file", detail: "disk full"))
     }

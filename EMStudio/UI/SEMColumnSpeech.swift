@@ -7,6 +7,7 @@
 //        words.
 //
 
+import ShellControls
 import SwiftUI
 
 nonisolated enum SEMColumnSpeech {
@@ -18,15 +19,8 @@ nonisolated enum SEMColumnSpeech {
         "ECD": "equivalent circle diameter", "GOS": "grain orientation spread",
     ]
 
-    /// A unit drawn after a header's name, in words: degrees and pixels, a length as the open files' rows say it
-    /// (`OpenItemRowFormat.spokenUnit`); a unit with no words is said as it is drawn.
-    static func spokenUnit(_ unit: String) -> String {
-        switch unit {
-        case "°": "degrees"
-        case "px": "pixels"
-        default: OpenItemRowFormat.spokenUnit(unit)
-        }
-    }
+    /// A unit drawn after a header's name, in the words every room says (`UnitWords`); a unit with no words is said as it is drawn.
+    static func spokenUnit(_ unit: String) -> String { UnitWords(unit).spoken }
 
     /// The words for a header drawn as `drawn`: a symbol alone ("CI": "confidence index"), or a name and its unit in parentheses, as
     /// every table writes it (#1172): "φ₁ (°)": "phi one, degrees", "ECD (µm)": "equivalent circle diameter, micrometres", "Fit (°)":

@@ -746,10 +746,12 @@ nonisolated final class OpenItemsTests: XCTestCase {
     func testTheDisplaySectionSaysWhyARendersBarStartsHidden() throws {
         XCTAssertEqual(ImagePresentation.renderScaleBarNote,
                        "A render: any scale bar it shows was drawn into its pixels at export, so Electron Microscopy Studio's starts hidden.")
+        #if canImport(EMStudio)   // the app's sources; the package's own test target has no app
         let display = try FFTRoomWiringTests.squeezedUI("ImageRoomDisplay.swift")
         XCTAssertTrue(display.contains("if isRender { InspectorNote(ImagePresentation.renderScaleBarNote) }"))
         let inspector = try FFTRoomWiringTests.squeezedUI("ImageRoomInspector.swift")
         XCTAssertTrue(inspector.contains("isRender: !ImagePresentation.startsWithScaleBar(notes: image.notes))"))
+        #endif
     }
 
     // MARK: - Thumbnail
