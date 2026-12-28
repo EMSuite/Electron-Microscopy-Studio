@@ -556,7 +556,7 @@ nonisolated final class RoomWorkTests: XCTestCase {
     }
 
     /// The elements an SEM file names are picked by the app: no work of the person's, and one taken out stays out when the file opens
-    /// again. Mutations: the picks kept as work; the file's elements picked over the work that came back.
+    /// again. Mutation: the picks kept as work.
     @MainActor func testAnElementTakenOutOfAnSEMSpectrumStaysOut() async throws {
         let folder = try temporaryFolder(), store = WorkStore(folder: folder.appendingPathComponent("Work"))
         let url = folder.appendingPathComponent("sem.hspy")   // a copy: the shipped spectrum itself keeps no work

@@ -38,11 +38,16 @@ final class SEMEDSState {
 
     var isSEMSpectrum: Bool { spectrum?.isSEM == true }
 
+    func clear() {
+        path = nil
+        spectrum = nil; rows = []; failure = nil; workAtOpen = nil; hasFileElements = false
+    }
+
     /// Reads `path` when it is an SEM `.hspy` (off the main actor) and builds the table; anything else clears the state.
     func load(path newPath: String?) async {
         guard newPath != path else { return }
+        clear()
         path = newPath
-        spectrum = nil; rows = []; failure = nil; workAtOpen = nil; hasFileElements = false
         guard let newPath, HyperSpySpectrumFile.isHyperSpyFile(path: newPath) else { return }
         do {
             let read = try await Self.read(newPath)

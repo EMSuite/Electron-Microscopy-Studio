@@ -1,7 +1,7 @@
 //
 //  WorkStore.swift
-//  Role: the work done on each file, kept by the app itself (#1378): a file opened again comes back with its FFT, diffraction, EELS and
-//        EBSD work, without a session file to save, a panel to answer or anything written beside the data. Each file has one folder in
+//  Role: the work done on each file, kept by the app itself (#1378): a file opened again comes back with its FFT, diffraction, EDS, EELS
+//        and EBSD work, without a session file to save, a panel to answer or anything written beside the data. Each file has one folder in
 //        Application Support, named by the file's fingerprint (`LinkedFile.fingerprint`: its size, its first and its last MiB), so a
 //        file renamed or moved keeps its work, and another file under the same name does not take it.
 //

@@ -73,6 +73,7 @@ extension AppState {
             guard let self else { return }
             work.leave(.eds)
             edsRestore = nil; edsCameBack = false
+            semEDS.clear()   // the same file opened again may hold something else by now
             if let url = edsFile { letGoOfFresh(url) }
         }
         edx.onBind = { [weak self] source in
@@ -147,7 +148,7 @@ extension AppState {
     }
 
     private var edsSavedWork: EDSSavedWork? {
-        edsWork.map { EDSSavedWork(room: $0, hasFileElements: semEDS.hasFileElements && semEDS.path == edx.source?.metadata.filePath) }
+        edsWork.map { EDSSavedWork(room: $0, hasFileElements: edsCameBack || semEDS.hasFileElements) }
     }
 
     /// The SEM additions of the EDS room for the file it holds, once the work kept with the file is back.
