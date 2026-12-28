@@ -394,7 +394,7 @@ source_mutant SessionMarks.swift marks-bad-width-defaulted \
   'guard let parsed = Self.width(text) else { throw .badWidth(node: node.id, text: text) }' 'let parsed = Self.width(text) ?? 1'
 source_mutant SessionMarks.swift marks-calibration-note-skipped \
   'swift marks note calibration-x-scale' \
-  'if SessionMarks.calibrationDiffers(node, x: x, y: y) { calibrationDiffers = true }' 'if SessionMarks.calibrationDiffers(node, x: x, y: y) { calibrationDiffers = false }'
+  'if SessionMarks.calibrationDiffers(node, x: measuredX, y: measuredY) { calibrationDiffers = true }' 'if SessionMarks.calibrationDiffers(node, x: measuredX, y: measuredY) { calibrationDiffers = false }'
 source_mutant SessionMarks.swift marks-scales-swapped-in-note \
   'swift marks note calibration-same|swift marks note calibration-swapped' \
   'differs(x, scale: "scale_x", unit: "unit_x") || differs(y, scale: "scale_y", unit: "unit_y")' 'differs(x, scale: "scale_y", unit: "unit_y") || differs(y, scale: "scale_x", unit: "unit_x")'
