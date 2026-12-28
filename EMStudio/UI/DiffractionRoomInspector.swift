@@ -488,7 +488,7 @@ private struct DiffractionCrystalViewSection: View {
 /// beam the Calibration's, the orientation the Index section's; the overlay is drawn again on every change of any of them.
 ///
 /// A Simulation document adds Kinematic | Dynamical (#911, MA8): Dynamical draws the multislice's zone-axis beams at the thickness the
-/// slider picks (the same stored exit waves as the HRTEM image, so moving it is a lookup), forbidden reflections as open rings, and
+/// slider picks (the same stored exit waves as the HRTEM image, so moving it is a lookup), forbidden reflections as hollow dots, and
 /// the method line names the thickness.
 private struct DiffractionSimulationSection: View {
     let item: OpenItem
@@ -529,7 +529,7 @@ private struct DiffractionSimulationSection: View {
                 InspectorRow("Double diffraction") {
                     Toggle("Double diffraction", isOn: Binding(get: { analysis.simulation.doubleDiffraction }, set: { analysis.simulation.doubleDiffraction = $0 }))
                         .toggleStyle(.switch).labelsHidden()
-                        .help("Also draws, as dashed rings, the spots a twice-diffracted beam adds (g₁ + g₂) where the crystal forbids a reflection, such as 002 in silicon down [1 1 0]")
+                        .help("Also draws, as hollow dots, the spots a twice-diffracted beam adds (g₁ + g₂) where the crystal forbids a reflection, such as 002 in silicon down [1 1 0]")
                         .accessibilityIdentifier("diffraction.simulation.doubleDiffraction")
                 }
                 InspectorRow("Excitation error") {

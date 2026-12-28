@@ -86,14 +86,25 @@ package nonisolated enum ImageExport {
         case distance, angle, profile
         /// One point: a ring at a measured FFT spot, its number as the label (the FFT room's export).
         case spot
-        /// One point: a cyan ring at a simulated diffraction spot, its hkl as the label when it has one (the Diffraction room's picture).
+        /// One point: a found diffraction spot, a cyan ring with its number as the label; `unexplainedSpot` is one that Index did not
+        /// explain, the ring dashed and orange (the Diffraction room's picture).
+        case foundSpot, unexplainedSpot
+        /// One point: a cyan dot at a predicted diffraction spot, its hkl as the label when it has one (the Diffraction room's picture).
         case simulatedSpot
         /// A closed outline: a ring fitted on a diffraction pattern (its ellipse as a polyline), yellow, its d as the label at the first
         /// point, as the Diffraction room draws it.
         case ring
         /// A closed outline: one edge of the Ring tool's annulus about the pattern's centre, dashed white, never labelled.
         case annulus
+
+        /// One mark at one point, not a line or an outline.
+        var isSpot: Bool { [.spot, .foundSpot, .unexplainedSpot, .simulatedSpot].contains(self) }
     }
+
+    /// The inks of a pattern's marks: EMSuiteUI's `MarkInk.spot` and `.unexplained`, as numbers, for this module draws without SwiftUI.
+    /// `DiffractionMarksTests` holds them to the shared ones.
+    package static let spotInk = (red: 90.0 / 255, green: 216.0 / 255, blue: 1.0)
+    package static let unexplainedInk = (red: 1.0, green: 162.0 / 255, blue: 31.0 / 255)
 
     /// One mark of the file, as the Image room draws it.
     package struct Mark: Sendable, Equatable {

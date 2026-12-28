@@ -469,7 +469,7 @@ package nonisolated enum PatternIndexing {
         func strongestFirst(_ a: ZoneAxisOverlay.Spot, _ b: ZoneAxisOverlay.Spot) -> Bool {
             a.intensity != b.intensity ? a.intensity > b.intensity : (a.hkl.h, a.hkl.k, a.hkl.l) < (b.hkl.h, b.hkl.k, b.hkl.l)
         }
-        // The kinematical spots, then the forbidden beams a dynamical pattern gives (#1157, the dashed rings with an intensity),
+        // The kinematical spots, then the forbidden beams a dynamical pattern gives (#1157, the hollow dots with an intensity),
         // named "<phase> · double diffraction" as Index names them. Kinematical double diffraction's rings have no intensity and
         // stay out (#907).
         let kinematic = spots.filter { !$0.isDoubleDiffraction }.sorted(by: strongestFirst)

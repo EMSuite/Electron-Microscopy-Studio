@@ -174,8 +174,9 @@ extension MacTEMAgentDoor {
         AgentTool(name: "get_diffraction_picture", title: "Diffraction picture",
                   summary: "The pattern shown now as the Diffraction room draws it (its log or linear display, colormap, window and "
                       + "gamma; a CBED pattern at the stored thickness shown), with the Ring tool's annulus as two dashed white circles, "
-                      + "the fitted rings as yellow outlines with their d, the spots marked as yellow rings numbered as the Spots table "
-                      + "numbers them and, with the overlay on, the simulated spots as cyan rings, the strongest labelled with their hkl.",
+                      + "the fitted rings as yellow outlines with their d, the found spots as cyan rings numbered as the Spots table "
+                      + "numbers them (orange and dashed where Index did not explain one) and, with the overlay on, the simulated spots "
+                      + "as cyan dots, the strongest labelled with their hkl.",
                   input: .windowPicture) { call in
             guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
             switch diffractionItem(appState) {
@@ -367,7 +368,8 @@ extension MacTEMAgentDoor {
         let annulus = analysis.centre.flatMap { DiffractionViewState.drawsAnnulus(url: item.url) ? $0 : nil }.map {
             DiffractionPicture.Annulus(centre: ImagePoint(x: $0.column, y: $0.row), inner: view.annulusInner, outer: view.annulusOuter)
         }
-        let marks = DiffractionPicture.marks(annulus: annulus, rings: rings, spots: analysis.spots, simulated: simulated,
+        let marks = DiffractionPicture.marks(annulus: annulus, rings: rings, spots: analysis.spots,
+                                             unexplained: DiffractionLegend.unexplained(in: analysis.indexSpotRows), simulated: simulated,
                                              labelMode: analysis.simulation.labelMode,
                                              centre: analysis.centre.map { ImagePoint(x: $0.column, y: $0.row) })
         do {
@@ -400,11 +402,12 @@ nonisolated enum DiffractionPicture {
     /// The points of each annulus edge.
     static let annulusPoints = 128
 
-    /// Simulated spots as cyan rings, the hkl on those the room's `hkl labels` mode places (#1053: `HKLLabelPlacement` in the
+    /// Simulated spots as cyan dots, the hkl on those the room's `hkl labels` mode places (#1053: `HKLLabelPlacement` in the
     /// picture's pixels, so none overprints, the centre at `centre` kept clear); the annulus' two edges dashed white; each fitted
-    /// ring as a yellow outline with its d; then each marked spot with a centre as a yellow ring numbered as the readout and the Spots
-    /// table number it.
-    static func marks(annulus: Annulus? = nil, rings: [Ring] = [], spots: [MeasuredSpot], simulated: [ZoneAxisOverlay.Spot],
+    /// ring as a yellow outline with its d; then each found spot with a centre as a ring numbered as the readout and the Spots table
+    /// number it, cyan, or orange and dashed for those of `unexplained`.
+    static func marks(annulus: Annulus? = nil, rings: [Ring] = [], spots: [MeasuredSpot], unexplained: Set<UUID> = [],
+                      simulated: [ZoneAxisOverlay.Spot],
                       labelMode: HKLLabelMode, centre: ImagePoint? = nil) -> [ImageExport.Mark] {
         let labelled = Set(HKLLabelPlacement.place(simulated, mode: labelMode, point: { SIMD2($0.column, $0.row) },
                                                    radius: { 3 + 6 * $0.relative.squareRoot() },
@@ -427,7 +430,8 @@ nonisolated enum DiffractionPicture {
         }
         for (i, spot) in spots.enumerated() {
             guard let row = spot.row, let column = spot.column else { continue }
-            out.append(ImageExport.Mark(kind: .spot, points: [ImagePoint(x: column, y: row)], width: 1, label: "\(i + 1)"))
+            out.append(ImageExport.Mark(kind: unexplained.contains(spot.id) ? .unexplainedSpot : .foundSpot, points: [ImagePoint(x: column, y: row)],
+                                        width: 1, label: "\(i + 1)"))
         }
         return out
     }

@@ -192,7 +192,7 @@ extension ImageExport {
     /// Whether `drawMarks` draws a mark: at least two points, every coordinate finite. The metadata lists exactly the marks
     /// this lets through (a mark it refuses is counted in `marks_skipped`), so the Description says what the PNG shows.
     static func isDrawn(_ mark: Mark) -> Bool {
-        (mark.kind == .spot || mark.kind == .simulatedSpot ? mark.points.count == 1 : mark.points.count >= 2)
+        (mark.kind.isSpot ? mark.points.count == 1 : mark.points.count >= 2)
             && mark.points.allSatisfy { $0.x.isFinite && $0.y.isFinite }
     }
 
@@ -203,7 +203,8 @@ extension ImageExport {
     static func drawMarks(_ marks: [Mark], in context: CGContext, width: Int, height: Int, overlayScale u: Int) {
         let scale = Double(u)
         let yellow = CGColor(srgbRed: 1.0, green: 0.8, blue: 0.0, alpha: 1)
-        let cyan = CGColor(srgbRed: 0.0, green: 0.85, blue: 1.0, alpha: 1)
+        let spotInk = CGColor(srgbRed: Self.spotInk.red, green: Self.spotInk.green, blue: Self.spotInk.blue, alpha: 1)
+        let unexplainedInk = CGColor(srgbRed: Self.unexplainedInk.red, green: Self.unexplainedInk.green, blue: Self.unexplainedInk.blue, alpha: 1)
         let underStroke = CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.6)
         let font = markFont(overlayScale: u)
         context.saveGState()
@@ -254,16 +255,27 @@ extension ImageExport {
                     context.addLines(between: points)
                     context.strokePath()
                 }
-                // A spot is one ring of the FFT pane's radius (7 points, `FFTSpotMarkers.ringRadius`); a simulated spot a smaller cyan one,
-                // as the Diffraction room draws it; the others have a small ring per point.
-                let ringRadius = (mark.kind == .spot ? 7.0 : mark.kind == .simulatedSpot ? 5.0 : 3.0) * scale
-                let ringColour = mark.kind == .simulatedSpot ? cyan : yellow
+                // An FFT spot is one ring of its pane's radius (7 points, `FFTSpotMarkers.ringRadius`); a pattern's spots are drawn as the
+                // Diffraction room draws them: a found one a ring, dashed where Index did not explain it, a predicted one a dot; the
+                // others have a small ring per point.
+                let isPredicted = mark.kind == .simulatedSpot
+                let radius = (mark.kind.isSpot ? isPredicted ? 2.5 : 7.0 : 3.0) * scale
+                let ink = mark.kind == .unexplainedSpot ? unexplainedInk : mark.kind == .foundSpot || isPredicted ? spotInk : yellow
                 for point in points {
-                    let ring = CGRect(x: point.x - ringRadius, y: point.y - ringRadius, width: 2 * ringRadius, height: 2 * ringRadius)
-                    for (colour, lineWidth) in [(underStroke, 3 * scale), (ringColour, 1.5 * scale)] {
-                        context.setStrokeColor(colour)
-                        context.setLineWidth(lineWidth)
-                        context.strokeEllipse(in: ring)
+                    let circle = CGRect(x: point.x - radius, y: point.y - radius, width: 2 * radius, height: 2 * radius)
+                    context.setStrokeColor(underStroke)
+                    context.setLineWidth((isPredicted ? 2 : 3) * scale)
+                    context.strokeEllipse(in: circle)
+                    if isPredicted {
+                        context.setFillColor(ink)
+                        context.fillEllipse(in: circle)
+                    } else {
+                        context.setStrokeColor(ink)
+                        context.setLineWidth(1.5 * scale)
+                        context.setLineCap(.butt)
+                        context.setLineDash(phase: 0, lengths: mark.kind == .unexplainedSpot ? [4.2 * scale, 2.5 * scale] : [])
+                        context.strokeEllipse(in: circle)
+                        context.setLineDash(phase: 0, lengths: [])
                     }
                 }
             }
@@ -274,7 +286,7 @@ extension ImageExport {
             switch mark.kind {
             case .angle:
                 anchor = points.count == 3 ? points[1] : nil
-            case .spot, .simulatedSpot:
+            case .spot, .foundSpot, .unexplainedSpot, .simulatedSpot:
                 anchor = points.count == 1 ? CGPoint(x: points[0].x + 4 * scale, y: points[0].y - 4 * scale) : nil
             case .ring:
                 anchor = points[0]

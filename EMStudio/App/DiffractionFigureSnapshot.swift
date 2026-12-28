@@ -105,9 +105,11 @@ extension ExportSnapshot {
             return FigureExport.PatternOverlay.Measured(points: RingOverlay.polyline(ellipse).map { ImagePoint(x: $0.x, y: $0.y) },
                                                         label: labels[ring.id] ?? "")
         }
+        let unexplained = DiffractionLegend.unexplained(in: analysis.indexSpotRows)
         let spots = analysis.spots.compactMap { spot -> FigureExport.PatternOverlay.Measured? in
             guard let row = spot.row, let column = spot.column else { return nil }
-            return FigureExport.PatternOverlay.Measured(points: [ImagePoint(x: column, y: row)], label: labels[spot.id] ?? "")
+            return FigureExport.PatternOverlay.Measured(points: [ImagePoint(x: column, y: row)], label: labels[spot.id] ?? "",
+                                                        isUnexplained: unexplained.contains(spot.id))
         }
         // The spots the room draws: a Simulation document's Dynamical beams where they are shown (#1157).
         // None while a Simulation document shows its empty state (#1224): the room draws no pattern there, and the analysis would
