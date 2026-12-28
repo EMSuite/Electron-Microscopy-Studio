@@ -1,7 +1,8 @@
 #!/bin/zsh
 # Self-test of tools/lib/kit-bounds.sh (#806): on planted manifests, bounds equal to both Package.resolved files pass and name each
 # package once; a Package.swift bound below the root pin fails, and so does one below the workspace pin only; Sparkle's project
-# minimum below the workspace pin fails; a requirement that is not a lower bound (exact:, .upToNextMinor) fails; a package no
+# minimum below the workspace pin fails; a requirement that is not a lower bound (exact:, .upToNextMinor) fails; the branch
+# integration passes when both files pin it at one commit, and fails on two commits, on a version pin and for another branch; a package no
 # Package.resolved pins fails; a manifest with no package is "NOT CHECKED", never a pass. Needs no build; the inventory runs it on
 # every push.
 set -euo pipefail
@@ -24,6 +25,31 @@ resolved() {
       echo '      }'; echo '    },'
     done
     echo '  ],'; echo '  "version" : 3'; echo '}'; } > "$file"
+}
+# A Package.resolved pinning EMSuiteUI at a branch and commit, and FormatoKit at a version.
+branched() {
+  cat > "$1" <<JSON
+{
+  "originHash" : "0",
+  "pins" : [
+    {
+      "identity" : "formatokit",
+      "state" : {
+        "revision" : "0123456789abcdef0123456789abcdef01234567",
+        "version" : "0.18.1"
+      }
+    },
+    {
+      "identity" : "emsuiteui",
+      "state" : {
+        "branch" : "$2",
+        "revision" : "$3"
+      }
+    }
+  ],
+  "version" : 3
+}
+JSON
 }
 # A project file whose one remote reference is Sparkle with the given kind and minimum.
 project() {
@@ -88,6 +114,24 @@ manifest 'exact: "0.18.1"' '.upToNextMinor(from: "1.0.0")'
 out="$(check)" && fail "exact: and .upToNextMinor must fail"
 [[ "$out" == *"Package.swift takes formatokit by a requirement other than a lower bound"* \
    && "$out" == *"Package.swift takes emsuiteui by a requirement other than a lower bound"* ]] || fail "the other requirements are not named"
+
+# The branch integration: one commit in both files passes; two commits, a pin of a version and any other branch fail.
+manifest 'from: "0.18.1"' 'branch: "integration"'
+cp "$work/project.pbxproj" "$work/project.kept"; : > "$work/project.pbxproj"
+branched "$work/root.resolved" integration aaaa; branched "$work/ws.resolved" integration aaaa
+out="$(check)" || fail "the branch integration at one commit must pass"
+[[ "$out" == $'  formatokit 0.18.1\n  emsuiteui branch:integration at aaaa' ]] || fail "the branch run does not name the commit"
+branched "$work/ws.resolved" integration bbbb
+out="$(check)" && fail "two commits of the branch must fail"
+[[ "$out" == *"emsuiteui: the root Package.resolved pins commit aaaa, the workspace's pins bbbb"* ]] || fail "the two commits are not named"
+resolved "$work/ws.resolved" "formatokit 0.18.1" "emsuiteui 1.0.0"
+out="$(check)" && fail "a workspace pin of a version under a branch requirement must fail"
+branched "$work/root.resolved" main aaaa; branched "$work/ws.resolved" main aaaa
+out="$(check)" && fail "a pin of another branch must fail"
+manifest 'from: "0.18.1"' 'branch: "main"'
+out="$(check)" && fail "a requirement for another branch must fail"
+[[ "$out" == *"Package.swift takes emsuiteui by a requirement other than a lower bound"* ]] || fail "the other branch is not named"
+mv "$work/project.kept" "$work/project.pbxproj"
 
 # A package no Package.resolved pins.
 manifest 'from: "0.18.1"' 'from: "1.0.0"'
