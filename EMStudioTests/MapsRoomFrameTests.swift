@@ -27,15 +27,15 @@ nonisolated final class MapsRoomFrameTests: XCTestCase {
 
     // MARK: The centre
 
-    /// The centre is the frame's: the map's panel with the map picker in its controls and the pointer's point in its readout, once, in
-    /// both arrangements, each with a stored divider of its own; its keys and its zoom go with it. Mutation: the room's own split back, a
-    /// zoom kept in the pane (a change of the arrangement would lose the place looked at).
+    /// The centre is the frame's: the map's panel with the map picker in its controls, once, in both arrangements, each with a stored
+    /// divider of its own; its keys and its zoom go with it. Mutation: the room's own split back, a zoom kept in the pane (a change of the
+    /// arrangement would lose the place looked at).
     func testTheCentreIsTheFramesWithTwoPanels() throws {
         let room = try ui("MapsRoom.swift")
         XCTAssertTrue(room.contains("WorkspaceCentre(storageKey: MapsRoomLayout.centreKey, defaultFraction: MapsRoomLayout.defaultFraction, resizeLabel: \"Resize the map and the detail\", leadingName: \"Map\") { mapPanel }"))
         XCTAssertTrue(room.contains("VerticalPaneSplit(storageKey: MapsRoomLayout.bandKey, defaultFraction: MapArrangement.mapShare, resizeLabel: \"Resize the map and the detail\", topName: \"Map\", minimumTop: MapArrangement.mapMinimum, minimumBottom: MapArrangement.bandMinimum) { mapPanel }"))
         XCTAssertEqual(room.components(separatedBy: "PaneSplit(").count - 1, 1, "no other split of the room's own")
-        XCTAssertTrue(room.contains("CentrePanel(title: \"Map\") { MapPane(session: session, state: state, patterns: patterns, map: map, zoomModel: zoomModel, placedBox: $placedBox) } controls: { MapsMapControls(session: session, staleness: appState.mapsStaleness) } readout: { MapsPointerReadout(state: state) } .modifier(MapsKeyedRoom(session: session, patterns: patterns, keyboard: $keyboard))"))
+        XCTAssertTrue(room.contains("CentrePanel(title: \"Map\") { MapPane(session: session, state: state, patterns: patterns, map: map, zoomModel: zoomModel, placedBox: $placedBox) } controls: { MapsMapControls(session: session, staleness: appState.mapsStaleness) } .modifier(MapsKeyedRoom(session: session, patterns: patterns, keyboard: $keyboard))"))
         XCTAssertTrue(room.contains("CentrePanel(title: \"Detail\") { MapsDetailPane("))
         let pane = try slice(room, from: "struct MapPane: View {", to: "private func content(in size: CGSize)")
         XCTAssertFalse(pane.contains(".frame(height: LayoutPolicy.paneHeaderHeight)"), "no header of the map's own: the panel's")
@@ -59,6 +59,18 @@ nonisolated final class MapsRoomFrameTests: XCTestCase {
         let key = try slice(room, from: "struct MapsColourKey: View {", to: "private var phaseLegend: some View {")
         XCTAssertTrue(key.contains("MapKeyRow.notIndexed(session.notIndexedCount).accessibilityIdentifier(\"maps.map.notIndexed\")"),
                       "the points not indexed stand with their colour in the key")
+    }
+
+    /// The value under the pointer stands once, in the status line, and is the map's spoken value. Red before: word for word in the map's
+    /// header too. Only the workspace's status line and the panes' spoken values read what the EBSD rooms write there.
+    func testTheValueUnderThePointerStandsOnce() throws {
+        for file in ["MapsRoom.swift", "PatternsRoom.swift", "IndexingRoom.swift", "IndexingCompare.swift"] {
+            let room = try ui(file)
+            XCTAssertFalse(room.contains("} readout: {"), "\(file): a readout in a panel's header")
+            XCTAssertFalse(room.contains("Text(verbatim: state.readout"), "\(file): the status line's words drawn in the room")
+        }
+        XCTAssertTrue(try ui("WorkspaceView.swift").contains("case .maps: appState.mapsRoom.readout ?? appState.patternsRoom.readout"))
+        XCTAssertTrue(try ui("MapsRoom.swift").contains(".modifier(ReadoutAccessibilityValue(readout: { state.readout }, fallback: SEMMapPointer.spokenMap(rows: shape.rows, columns: shape.columns, at: session.pinned)))"))
     }
 
     // MARK: The fit

@@ -4,7 +4,7 @@
 //        property of the file, one pixel per scan point, the marker at the picked point, the scale bar from the step) and its Detail.
 //        Presentation only: the pictures and words are `OrientationMaps`' (TEMCore), the state `OrientationMapSession`'s (TEMSession).
 //
-//  THE ROOM is the Map panel (its heading picks the map, the value under the pointer in the readout slot) and the Detail
+//  THE ROOM is the Map panel (its heading picks the map; the value under the pointer is the status line's alone) and the Detail
 //  (`MapsDetailPane`: the picked point's pattern or unit cell with the colour key, the pole figures, the ODF, the histogram). The map is
 //  the data, so it is drawn as large as the centre allows (`MapArrangement`): a wide map takes the full width and the Detail is a band
 //  under it (`VerticalPaneSplit`, `MapsRoomLayout.bandKey`), a high one stands beside the Detail panel in the shell's centre
@@ -145,16 +145,14 @@ private struct MapsCentre: View {
         }
     }
 
-    /// The map in the frame's panel: the title, the map picker at the right, the point under the pointer in the readout slot. The keys
-    /// live on it; the Detail and the bottom area's tables sit outside this focusable container, so a click in the Grains table keeps
-    /// the keyboard there (blue rows, ⌘C), as in the EELS room (#353).
+    /// The map in the frame's panel: the title and the map picker at the right. The point under the pointer stands in the status line, as in
+    /// every room; a second time here it was the same words 700 pt above. The keys live on it; the Detail and the bottom area's tables sit
+    /// outside this focusable container, so a click in the Grains table keeps the keyboard there (blue rows, ⌘C), as in the EELS room (#353).
     private var mapPanel: some View {
         CentrePanel(title: "Map") {
             MapPane(session: session, state: state, patterns: patterns, map: map, zoomModel: zoomModel, placedBox: $placedBox)
         } controls: {
             MapsMapControls(session: session, staleness: appState.mapsStaleness)
-        } readout: {
-            MapsPointerReadout(state: state)
         }
         .modifier(MapsKeyedRoom(session: session, patterns: patterns, keyboard: $keyboard))
     }
@@ -263,15 +261,6 @@ struct MapsMapControls: View {
     }
 }
 
-/// The map panel's readout slot: the point under the pointer, as the status line reads it. A view of its own, so a hover redraws it alone.
-struct MapsPointerReadout: View {
-    let state: MapsRoomState
-
-    var body: some View {
-        Text(verbatim: state.readout ?? "")
-    }
-}
-
 /// The shown layer, one pixel per scan point, with the picked point's marker: a click or a drag at 1× picks the point (zoomed in, the
 /// marker's handle) and the pattern or orientation pane follows; hovering only puts the point's phase, Euler angles and properties in the
 /// status line. The content of the map's `CentrePanel`, which draws the header.
@@ -370,7 +359,8 @@ struct MapPane: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("maps.map")
         .accessibilityLabel("Orientation map, \(session.layer.title)")
-        .accessibilityValue(SEMMapPointer.spokenMap(rows: shape.rows, columns: shape.columns, at: session.pinned))
+        .modifier(ReadoutAccessibilityValue(readout: { state.readout },
+                                            fallback: SEMMapPointer.spokenMap(rows: shape.rows, columns: shape.columns, at: session.pinned)))
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
         .pictureZoomControl(zoomModel)

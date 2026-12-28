@@ -20,7 +20,7 @@ nonisolated final class MapsHeadingPickerTests: XCTestCase {
     func testTheHeadingOffersEveryMapKind() throws {
         let room = try ui("MapsRoom.swift")
         let header = try XCTUnwrap(room.components(separatedBy: "struct MapsMapControls: View {").dropFirst().first?
-            .components(separatedBy: "struct MapsPointerReadout: View {").first)
+            .components(separatedBy: "struct MapPane: View {").first)
         XCTAssertTrue(header.contains("Menu { Picker(\"Map\", selection: Binding(get: { session.layer }, set: { session.setLayer($0) })) { ForEach(session.layers) { layer in Text(layer.title).tag(layer) } }"))
         XCTAssertTrue(header.contains("Text(MapsRoomFormat.layerTitle(session.layer, stale: staleness != nil))"), "the menu's label names the map")
         XCTAssertTrue(room.contains("CentrePanel(title: \"Map\") {"), "beside the panel's title")
