@@ -320,6 +320,12 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
             }
         }
     }
+
+    /// A map with counts in every pixel has no mask, so the kit's call is the one before; the window is the Signal range's, not the whole axis.
+    func testTheMaskIsThePixelsWithoutCountsInTheWindow() throws {
+        func mask(_ image: LowLossSpectrumImage, _ range: ClosedRange<Double>?) -> [Bool]? {
+            EELSAlignNotes.mask(EELSAlignNotes.peaks(image, signalRangeEV: range))
+        }
         let full = try EELSRoomTests.image()
         XCTAssertNil(mask(full, -5...5))
         XCTAssertNil(mask(full, nil))
