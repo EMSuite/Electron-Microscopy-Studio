@@ -253,7 +253,7 @@ package nonisolated enum SEMReferenceVersions {
     /// a kit update changes this list in the same pull request); "integration 1a2b3c4d" for a kit taken from that branch at that commit. The
     /// report's Versions section lists them.
     package static let builtWith: [SEMSessionField] = [
-        SEMSessionField("FormatoKit", "integration 03504698"),
+        SEMSessionField("FormatoKit", "integration 5a746160"),
         SEMSessionField("ImagoKit", "integration 2b486713"),
         SEMSessionField("DiffractoKit", "integration 2aa8c3bc"),
         SEMSessionField("SpectroKit", "integration 7d0e9ddd"),
