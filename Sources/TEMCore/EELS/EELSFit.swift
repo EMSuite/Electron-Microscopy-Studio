@@ -56,9 +56,10 @@ package nonisolated struct EELSEdgeRow: Equatable, Sendable, Identifiable {
     package static let atomicNeedsTwo = "at% needs two or more fitted elements"
     /// The words when fit-only elements leave fewer than two quantified ones.
     package static let atomicNeedsTwoQuantified = "at% needs two or more quantified elements: fit-only elements are left out of the composition"
-    /// The words for an element the kit fits and has no atomic mass for: what is missing and the way on.
-    package static func noAtomicMass(_ symbol: String) -> String {
-        "there is no atomic mass for \(symbol) yet; mark \(symbol) as fit only to get the composition of the others"
+    /// The words for an element the kit fits and has no atomic mass for: what is missing and, with two `others` or more, the way on.
+    package static func noAtomicMass(_ symbol: String, others: Int) -> String {
+        "there is no atomic mass for \(symbol) yet"
+            + (others >= 2 ? "; mark \(symbol) as fit only to get the composition of the others" : ", and at% needs two elements with one")
     }
     /// The words on a fit-only edge's at%.
     package static let fitOnlyWords = "fit only: in the model, left out of the composition"
@@ -150,7 +151,7 @@ package nonisolated enum EELSFitCompute {
         }
         do { return .success(try result.composition(symbols: symbols)) } catch EELSModelError.symbolNotFitted(let symbol) where symbols.contains(symbol) {
             // The kit throws this one for an element without an atomic mass too, and these symbols are the fitted edges' own (#1387).
-            return .failure(CompositionRefusal(text: EELSEdgeRow.noAtomicMass(symbol)))
+            return .failure(CompositionRefusal(text: EELSEdgeRow.noAtomicMass(symbol, others: symbols.count - 1)))
         } catch {
             return .failure(CompositionRefusal(text: "the kit refused the composition: \(EELSErrorWords.sentence(for: error))"))
         }

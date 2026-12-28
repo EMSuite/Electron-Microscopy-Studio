@@ -83,9 +83,15 @@ nonisolated enum ResultHeader {
                      of: subject, warnings: notes)
     }
 
-    /// The line of a file with a low loss alone: its thickness; nil while the numbers are being made.
-    static func eelsThickness(_ line: String?) -> String {
-        (line ?? "The low loss is processed.") + (line == nil ? " " : " · ") + "This file holds no core loss to fit."
+    /// The line of a file with a low loss alone: its thickness (`thickness` nil while the numbers are being made), which is no finished step
+    /// where no pixel has a t/λ.
+    static func eelsThickness(_ thickness: EELSSession.SettledThickness?, of subject: String, locale: Locale = .autoupdatingCurrent) -> NextStep {
+        let noCore = "This file holds no core loss to fit."
+        guard let thickness else { return .done("The low loss is processed. " + noCore, of: subject) }
+        guard thickness.stats != nil else {
+            return NextStep(kind: .blocked, text: "No pixel here has a t/λ. " + noCore, subject: subject, warnings: thickness.gaps)
+        }
+        return .done(thickness.line(locale: locale) + " · " + noCore, of: subject, warnings: thickness.gaps)
     }
 
     // MARK: Particles
@@ -174,17 +180,18 @@ nonisolated enum ResultHeader {
         return ["\(outcome.explained) of \(outcome.indexed) spots explained", misfit].compactMap(\.self).joined(separator: " · ")
     }
 
-    /// A long warning's first clause, for the line; the whole of it opens with Show All. A short one is itself; one with no clause to end at
-    /// stops after a word, with "…".
+    /// A long warning's first clause, for the line, or its first words when no clause ends in time; always with "…", so a cut list never reads as
+    /// the whole one. The whole of it opens with Show All. A short one is itself.
     static func short(_ words: String) -> String {
-        guard words.count > 160 else { return words }
-        let limit = words.index(words.startIndex, offsetBy: 160)
-        let end = [" (", "; ", ". "].compactMap { words.range(of: $0)?.lowerBound }
-            .filter { words.distance(from: words.startIndex, to: $0) >= 40 && $0 <= limit }.min()
-        if let end { return String(words[..<end]) }
-        let head = words[..<limit]
-        return String(head[..<(head.lastIndex(of: " ") ?? limit)]) + "…"
+        guard words.count > longest else { return words }
+        let limit = words.index(words.startIndex, offsetBy: longest)
+        let clause = [" (", "; ", ". "].compactMap { words.range(of: $0)?.lowerBound }
+            .filter { words.distance(from: words.startIndex, to: $0) >= 30 && $0 <= limit }.min()
+        return String(words[..<(clause ?? words[..<limit].lastIndex(of: " ") ?? limit)]) + "…"
     }
+
+    /// The longest warning the line shows whole: about three rows beside two open panes in the smallest window.
+    private static let longest = 120
 
     /// A region's name as the line's menu shows it, so a long one leaves the numbers their room.
     static func subjectName(_ name: String) -> String { name.count > 28 ? name.prefix(27) + "…" : name }

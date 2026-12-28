@@ -691,13 +691,15 @@ package final class DiffractionAnalysis {
     /// `indexLine` with its numbers in `locale`; nil before Index answered.
     package func indexHeaderLine(locale: Locale) -> String? {
         guard let outcome = indexOutcome else { return nil }
-        let n = solutions.count
-        return PatternIndexing.header(outcome, locale: locale) + (n > 1 ? " · solution \(solutionIndex + 1) of \(n)" : "") + indexChangedSince
+        return PatternIndexing.header(outcome, locale: locale) + solutionText + indexChangedSince
     }
 
-    /// The pattern's own header: the place, the verdict and what changed since (`PatternIndexing.shortHeader`, #1348).
+    /// Which solution is shown, " · solution 2 of 3"; empty for the only one.
+    private var solutionText: String { solutions.count > 1 ? " · solution \(solutionIndex + 1) of \(solutions.count)" : "" }
+
+    /// The pattern's own header: the place, the verdict, what to check, the solution shown and what changed since (`PatternIndexing.shortHeader`, #1348).
     package func indexShortLine(locale: Locale) -> String? {
-        indexOutcome.map { PatternIndexing.shortHeader($0, locale: locale) + indexChangedSince }
+        indexOutcome.map { PatternIndexing.shortHeader($0, locale: locale) + solutionText + indexChangedSince }
     }
 
     /// What changed since Index answered, each as " · … : Index again"; empty when its answer still fits the pattern.

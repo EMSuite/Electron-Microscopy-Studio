@@ -615,8 +615,8 @@ package nonisolated enum PatternIndexing {
         }
     }
 
-    /// The pattern's own header (#1348): the place and the verdict in a word or two, "Al · 2.1° from [001] · found but poor". How well the
-    /// answer fits and what to check are in the line above the picture.
+    /// The pattern's own header (#1348): the place, the verdict and what to check, each in a word or two, "Al · 2.1° from [001] · found but poor ·
+    /// check the centre". How well the answer fits and the numbers behind the check are in Index's line above the picture.
     package static func shortHeader(_ o: Outcome, locale: Locale = UnitDisplay.point) -> String {
         var place = o.phase
         if let uvw = o.zoneAxis, let angle = o.zoneAxisAngle { place = Self.place(phase: o.phase, zoneAxis: uvw, angle: angle, locale: locale) }
@@ -628,7 +628,12 @@ package nonisolated enum PatternIndexing {
         case .oneRow: "one row"
         case .notFound: "not found"
         }
-        return word.map { "\(place) · \($0)" } ?? place
+        return [place, word, checkWord(o)].compactMap(\.self).joined(separator: " · ")
+    }
+
+    /// What to check before the answer is used, in a word or two: the scale before the centre; nil for neither.
+    package static func checkWord(_ o: Outcome) -> String? {
+        o.scaleHint != nil ? "check the scale" : o.centreOffset != nil ? "check the centre" : nil
     }
 
     /// How well a plain find knows its tilt, in a word or two; nil when it does. "tilt uncertain" (`wideTilt`), or "zone axis only" for clicked spots.

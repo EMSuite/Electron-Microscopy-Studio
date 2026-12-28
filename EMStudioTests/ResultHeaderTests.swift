@@ -95,11 +95,13 @@ nonisolated final class ResultHeaderTests: XCTestCase {
     func testALongWarningIsShort() {
         XCTAssertEqual(ResultHeader.short("the axis is typed (not refined); check it"), "the axis is typed (not refined); check it")
         let long = "a weak line next to Al Kα reads low by about 300 counts (" + String(repeating: "measured on synthetic data, ", count: 8) + ")"
-        XCTAssertEqual(ResultHeader.short(long), "a weak line next to Al Kα reads low by about 300 counts")
+        XCTAssertEqual(ResultHeader.short(long), "a weak line next to Al Kα reads low by about 300 counts…")
+        // A list cut short never reads as the whole one. Red before: "unlisted: Cu", with Fe and Ni behind Show All.
+        let caveat = "at%: assumes the listed elements only; unlisted: Cu (net 1200), Fe (net 900), Ni (net 400), and their lines take counts from the listed ones"
+        XCTAssertEqual(ResultHeader.short(caveat), "at%: assumes the listed elements only…")
         let unbroken = String(repeating: "word ", count: 60)
-        XCTAssertEqual(ResultHeader.short(unbroken), String(repeating: "word ", count: 31) + "word…", "no clause to end at: whole words")
-        let late = unbroken + "(late)"
-        XCTAssertLessThanOrEqual(ResultHeader.short(late).count, 161, "a clause that ends late is no short one")
+        XCTAssertEqual(ResultHeader.short(unbroken), String(repeating: "word ", count: 23) + "word…", "no clause to end at: whole words")
+        XCTAssertLessThanOrEqual(ResultHeader.short(unbroken + "(late)").count, 121, "a clause that ends late is no short one")
     }
 
     /// A long region name leaves the numbers their room. Mutation: the name whole in a menu that does not shrink.
@@ -292,6 +294,13 @@ nonisolated final class ResultHeaderTests: XCTestCase {
         XCTAssertEqual(region.subject, pin.name)
         XCTAssertTrue(region.text.hasPrefix("t/λ 0.625 (IQR "), region.text)
         XCTAssertEqual(region.warnings, [])
+
+        // The one pixel without counts: no number, so no tick, and the count says it. Red before: a tick beside "t/λ not available".
+        XCTAssertNotNil(state.eels.drawRegion(.rectangle(PixelRect(x0: 3, y0: 2, x1: 4, y1: 3))))
+        await state.eels.settled()
+        let empty = try XCTUnwrap(state.nextStep(locale: Self.en))
+        XCTAssertEqual(empty.kind, .blocked, empty.text)
+        XCTAssertEqual(empty.warnings, ["1 of 1 px have no t/λ"])
     }
 
     /// The found particles' sizes are in the line while Particles has its result, and in the objects' table otherwise. Red before: in Measure no

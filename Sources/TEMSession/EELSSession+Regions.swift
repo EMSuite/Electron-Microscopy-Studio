@@ -255,17 +255,17 @@ extension EELSSession {
     }
 
     /// The thickness of the selected region (the whole map without one) once its spectrum has landed: the room's thickness line, and the pixels
-    /// without a t/λ. Nil while the plot on screen is a drag's or another region's, and for a file without a low loss.
+    /// without a t/λ. Nil while the plot is made again or is a drag's or another region's, and for a file without a low loss.
     package var settledThickness: SettledThickness? {
-        guard hasLowLoss else { return nil }
+        guard hasLowLoss, !isPlotPending else { return nil }
         let pin = selectedPin
         guard let shown = pin == nil ? wholeMapPlot : (plot?.regionName == pin?.name && plottedRegion == pin?.region ? plot : nil) else { return nil }
         let stats = shown.thickness
         // The whole map's gaps with the kit's reasons; a region's counted alone.
         let gaps: [String] = if pin == nil {
             unavailableReasons.map { "\($0.count) of \(shown.pixels) px have no t/λ: \($0.reason)" }
-        } else if let stats, stats.pixels < stats.total {
-            ["\(stats.total - stats.pixels) of \(stats.total) px have no t/λ"]
+        } else if (stats?.pixels ?? 0) < shown.pixels {
+            ["\(shown.pixels - (stats?.pixels ?? 0)) of \(shown.pixels) px have no t/λ"]
         } else {
             []
         }

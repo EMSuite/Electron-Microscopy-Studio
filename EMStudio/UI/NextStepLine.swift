@@ -26,7 +26,7 @@ struct NextStepLine: View {
                     if let subject = step.subject { NextStepSubject(name: subject) }
                     Text(step.text)
                         .font(step.subject == nil ? .callout : .callout.monospacedDigit())
-                        .lineLimit(4)
+                        .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                         .accessibilityIdentifier("nextStep.text")
                     Spacer(minLength: 8)

@@ -164,6 +164,12 @@ nonisolated final class EELSControlsTests: XCTestCase {
         XCTAssertTrue(session.fitOnlyElements.isEmpty, "an element with no edge has no role")
     }
 
+    /// Fit only is the way on only when it leaves two elements. Red before: the advice under O and Ti, whose next note was "at% needs two".
+    func testTheWayOnLeavesTwoElements() {
+        XCTAssertTrue(EELSEdgeRow.noAtomicMass("Ti", others: 2).contains("mark Ti as fit only"))
+        XCTAssertFalse(EELSEdgeRow.noAtomicMass("Ti", others: 1).contains("fit only"))
+    }
+
     /// An element the kit fits and has no atomic mass for keeps its fit, and the note says what is missing and the way on (#1387). Red before: "the kit
     /// refused the composition: Ti has no fitted edge." under a fitted Ti L3. Holds once the kit knows the element too: then there is no refusal.
     @MainActor func testAnElementWithoutAnAtomicMassSaysSoAndNotThatItHasNoEdge() async throws {
@@ -176,7 +182,7 @@ nonisolated final class EELSControlsTests: XCTestCase {
         let result = try XCTUnwrap(session.model, session.failure ?? session.fitRefusal ?? "no fit")
         XCTAssertTrue(result.edges.contains { $0.element == "Ti" }, "its edge is fitted")
         if case .failure(let refusal) = EELSFitCompute.compositionOrRefusal(result) {
-            XCTAssertEqual(refusal.text, EELSEdgeRow.noAtomicMass("Ti"))
+            XCTAssertEqual(refusal.text, EELSEdgeRow.noAtomicMass("Ti", others: 2))
             XCTAssertFalse(refusal.text.contains("no fitted edge"))
             session.setFitOnly("Ti", true)
             XCTAssertEqual(session.regionRows.compactMap(\.atomicPercent).count, 2, "fit only, as the note says: at% of C and O")

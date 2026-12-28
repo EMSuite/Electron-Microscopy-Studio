@@ -125,10 +125,10 @@ extension AppState {
         return measurement
     }
 
-    /// Whether the line above the picture says the found particles' sizes now. In another step, or once a setting changed, it does not, and
-    /// the objects' table says them.
+    /// Whether the line above the picture says the found particles' sizes and warnings now. In another step, or once a setting changed, it does
+    /// not: the objects' table says the sizes and the inspector the warning.
     var lineSaysParticleSizes: Bool {
-        navigation.workspaceArea == .image && imagingStep == .particles && imagingStanding(.particles)?.isDone == true
+        navigation.workspaceArea == .image && imagingStep == .particles && nextStep?.kind == .done
     }
 
     /// The line of the room shown when its result is there and belongs to the settings now; nil otherwise.
@@ -166,7 +166,8 @@ extension AppState {
                          next: indexing.openInMapsRefusal == nil ? .indexingInMaps : nil)
         case .maps:
             guard let analysis = maps.analysis, !maps.analysisIsStale else { return nil }
-            return .done(ResultHeader.maps(analysis, phases: maps.map?.phasesInData.entries.map { ($0.id, $0.phase) } ?? [],
+            // Every phase of the list: `shares` keeps those with points, by the counts the session holds.
+            return .done(ResultHeader.maps(analysis, phases: maps.map?.phases.entries.map { ($0.id, $0.phase) } ?? [],
                                            counts: maps.phasePointCounts, locale: locale),
                          of: "Whole map", warnings: [mapsStaleness].compactMap(\.self))
         case .edx:
@@ -187,8 +188,7 @@ extension AppState {
             let subject = eels.selectedRegionName
             // Nothing the person can do about a file without a core loss: its result is the thickness.
             if eels.hasLowLoss, eels.workingCoreLoss == nil {
-                let thickness = eels.settledThickness
-                return .done(ResultHeader.eelsThickness(thickness?.line(locale: locale)), of: subject, warnings: thickness?.gaps ?? [])
+                return ResultHeader.eelsThickness(eels.settledThickness, of: subject, locale: locale)
             }
             if let blocker = eels.fitBlocker { return NextStep(kind: .blocked, text: blocker) }
             // A region's rows from before the last change stay in the panel while they are made again: not the numbers of the line.

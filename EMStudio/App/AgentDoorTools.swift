@@ -65,7 +65,9 @@ enum MacTEMAgentDoor {
     static let tools: [AgentTool] = [
         AgentTool(name: "get_window", title: "Window state",
                   summary: "What one \(AppName.display) window shows: the room, the open files (the shown one first in its row), each file's size, "
-                      + "calibration and voltage once read, how many finished results the shown file has, and the status line; whether an "
+                      + "calibration and voltage once read, how many finished results the shown file has, and the status line; the line above the picture "
+                      + "(next_step: what to do next, or the finished step's result; result_covers: what its numbers are of; "
+                      + "result_warnings: what to know before they are used); whether an "
                       + "open is running, the rooms with work in flight, the files the one-document rooms hold, and the app's memory "
                       + "footprint now and at its peak since launch, in bytes.",
                   input: .window) { call in

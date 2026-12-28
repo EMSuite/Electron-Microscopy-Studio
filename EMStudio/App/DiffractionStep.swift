@@ -96,7 +96,6 @@ nonisolated enum DiffractionStep: String, CaseIterable, Identifiable, Sendable {
             place = PatternIndexing.place(phase: outcome.phase, zoneAxis: axis, angle: angle, locale: locale)
         }
         // What Index found to check says more than the verdict's word (#1377).
-        let check: String? = outcome.scaleHint != nil ? "check the scale" : outcome.centreOffset != nil ? "check the centre" : nil
         let verdict: String? = switch outcome.verdict {
         case .found: PatternIndexing.tiltWord(outcome)
         case .poor: "poor"
@@ -105,7 +104,7 @@ nonisolated enum DiffractionStep: String, CaseIterable, Identifiable, Sendable {
         case .oneRow: "only one row of spots"
         case .notFound: "not found"
         }
-        let word = check ?? verdict
+        let word = PatternIndexing.checkWord(outcome) ?? verdict
         return Standing(isDone: outcome.orientation != nil && !NextStep.isDoubtful(outcome), line: word.map { "\(place), \($0)" } ?? place)
     }
 

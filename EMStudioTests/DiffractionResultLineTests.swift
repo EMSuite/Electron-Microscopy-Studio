@@ -26,11 +26,12 @@ import ShellLayout
 nonisolated final class DiffractionResultLineTests: XCTestCase {
     private let german = Locale(identifier: "de_DE")
 
-    private func outcome(_ verdict: PatternIndexing.Verdict, spread: Double? = nil, clicked: Bool = false) -> PatternIndexing.Outcome {
+    private func outcome(_ verdict: PatternIndexing.Verdict, spread: Double? = nil, clicked: Bool = false,
+                         offset: Double? = nil) -> PatternIndexing.Outcome {
         PatternIndexing.Outcome(phase: "Al", verdict: verdict, spots: [], explained: 22, indexed: 24,
                                 orientation: try? CrystalOrientation(zoneAxis: SIMD3(0, 0, 1), cell: CrystalPresets.aluminum.cell), alternatives: [],
                                 zoneAxis: SIMD3(0, 0, 1), zoneAxisAngle: 2.1 * .pi / 180, scale: 1.0004, misfitPercent: 0.0712, zoneAxisOnly: clicked,
-                                tiltSpread: spread)
+                                tiltSpread: spread, centreOffset: offset)
     }
 
     // MARK: The header
@@ -54,6 +55,8 @@ nonisolated final class DiffractionResultLineTests: XCTestCase {
         // A find whose tilt is not known says so, and not by its colour alone. Red before: the plain place, in orange.
         XCTAssertEqual(PatternIndexing.shortHeader(outcome(.found, spread: 0.03)), "Al · 2.1° from [001] · tilt uncertain")
         XCTAssertEqual(PatternIndexing.shortHeader(outcome(.found, clicked: true)), "Al · 2.1° from [001] · zone axis only")
+        // What to check stays with the pattern in every step, not in Index's line alone.
+        XCTAssertEqual(PatternIndexing.shortHeader(outcome(.poor, offset: 1.2)), "Al · 2.1° from [001] · found but poor · check the centre")
         XCTAssertEqual(PatternIndexing.header(outcome(.found)), "Al · 2.1° from [001] · 22 of 24 spots explained · misfit 0.07 %",
                        "the whole line is as before")
     }
