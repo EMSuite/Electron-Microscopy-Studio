@@ -95,6 +95,67 @@ nonisolated final class IndexingResultTests: XCTestCase {
         XCTAssertLessThan(dictionary.indexedCount, dictionary.pointCount, "every seventh point is out of the data")
     }
 
+    /// The row of one point is the table's row of it, nil where none has landed or outside the scan: a Hough run against two phases with
+    /// its last rows missing, and a dictionary run. Several rows landed together are the rows landed one by one. Red before #1395: no
+    /// `row(at:)`, the room built every row of the scan to show one.
+    func testOnePointsRowIsTheTablesRow() throws {
+        let nickel = try XCTUnwrap(IndexingPhase.presets.first { $0.name == "Ni" })
+        var second = nickel
+        second.name = "Ni 2"
+        func same(_ a: IndexingResult.Row?, _ b: IndexingResult.Row?) -> Bool { String(describing: a) == String(describing: b) }   // NaN equals NaN
+
+        let landed = (0..<4).map { row in
+            (0..<Self.columns).map { column -> HoughIndexer.Solution in
+                var s = HoughIndexer.Solution()
+                s.phase = (row + column) % 3 - 1
+                s.confidence = Double(row * Self.columns + column) / 16
+                s.matchedBands = column
+                return s
+            }
+        }
+        var hough = IndexingResult(scanRows: 6, scanColumns: Self.columns, phases: [nickel, second])
+        hough.land(landed, from: 0)
+        var oneByOne = IndexingResult(scanRows: 6, scanColumns: Self.columns, phases: [nickel, second])
+        for (row, solutions) in landed.enumerated() { oneByOne.land(solutions, at: row) }
+        XCTAssertEqual(hough.rowsDone, 4)
+        XCTAssertEqual(hough.countsByPhase, oneByOne.countsByPhase)
+        XCTAssertEqual(hough.meanScore, oneByOne.meanScore)
+        XCTAssertTrue(zip(hough.rows, oneByOne.rows).allSatisfy(same))
+
+        var dictionary = IndexingResult(scanRows: 6, scanColumns: Self.columns, phases: [nickel], metric: .ncc)
+        dictionary.land(Self.block(rows: 0..<5), rows: 0..<5)
+        for result in [hough, dictionary] {
+            let table = result.rows
+            XCTAssertEqual(table.map(\.id), Array(0..<(result.rowsDone * Self.columns)))
+            for id in -1...result.pointCount {
+                XCTAssertTrue(same(result.row(at: id), table.first { $0.id == id }), "\(result.method) point \(id)")
+            }
+        }
+    }
+
+    /// On a scan of a million points the picked point's row and the numbers of the results list cost the same as on a small one: 10,000
+    /// reads in far less than a second. Red before #1395: each read went over every point, about ten hours for these.
+    func testALargeScansRowAndNumbersAreReadWithoutGoingOverIt() throws {
+        let nickel = try XCTUnwrap(IndexingPhase.presets.first { $0.name == "Ni" })
+        let side = 1000
+        var result = IndexingResult(scanRows: side, scanColumns: side, phases: [nickel])
+        var solution = HoughIndexer.Solution()
+        solution.phase = 0
+        solution.confidence = 0.5
+        let row = [HoughIndexer.Solution](repeating: solution, count: side)
+        for first in stride(from: 0, to: side, by: 100) { result.land(Array(repeating: row, count: 100), from: first) }
+        XCTAssertTrue(result.isComplete)
+        let clock = ContinuousClock()
+        var read = 0
+        let took = clock.measure {
+            for k in 0..<10_000 where result.row(at: k * 97)?.confidence == 0.5 && result.meanScore == 0.5 && result.countsByPhase == [side * side] {
+                read += 1
+            }
+        }
+        XCTAssertEqual(read, 10_000)
+        XCTAssertLessThan(took, .seconds(5))
+    }
+
     /// A dictionary block of scan rows `rows`: distinct finite scores, simulation indices and rotations, every seventh point out of the data.
     private static func block(rows: Range<Int>) -> DictionaryIndexing.Result {
         let points = rows.count * columns, matches = rows.count * columns * keep

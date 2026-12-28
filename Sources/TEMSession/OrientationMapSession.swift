@@ -93,6 +93,9 @@ package final class OrientationMapSession {
         }
 
         package var id: ID { ID(fileName: fileName, source: source) }
+
+        /// The phases of the map's points, in id order, the points not indexed among them (`CrystalMap.phasesInData.entries`), from the counts above.
+        package var phasesInData: [(id: Int, phase: CrystalPhase)] { map.phases.entries.filter { phaseCounts[$0.id] != nil } }
     }
 
     /// One phase's colour key: the TSL key image of its Laue group, with the labelled corners of the sector where they are known.
@@ -140,6 +143,8 @@ package final class OrientationMapSession {
     package private(set) var analysis: MapAnalysis? {
         didSet { histogramMemo = [:] }
     }
+    /// The means of `analysis` over its grains and points, worked out once off the main actor: the results list reads them on every pass (#1395).
+    package private(set) var analysisMeans: MapAnalysis.Means?
     /// The histograms of `analysis` asked for so far (#271): each is binned once per analysis, not on every body pass of the
     /// Histogram tab. Not observed: filling it changes nothing a view shows.
     @ObservationIgnored private var histogramMemo: [MapAnalysis.HistogramKind: AngleHistogram] = [:]
@@ -352,7 +357,7 @@ package final class OrientationMapSession {
         resetAnalysis()
         slipFiles = Self.defaultSlipFiles(document.map)
         grid = OrientationMaps.pointIndexGrid(document.map)
-        let phases = document.map.phasesInData.names.filter { $0 != PhaseList.notIndexedName }.count
+        let phases = document.phasesInData.filter { $0.phase.name != PhaseList.notIndexedName }.count
         if announcing {
             onEvent?("Opened \(document.fileName) — orientation map \(columns) × \(rows), \(UnitDisplay.count(phases, "phase", "phases"))")
         }
@@ -500,7 +505,7 @@ package final class OrientationMapSession {
         let gen = mapGeneration
         keyTask?.cancel()
         let cached = keyCache
-        let phases = document.map.phasesInData.entries.filter { $0.id != PhaseList.notIndexedID && $0.phase.pointGroup != nil }
+        let phases = document.phasesInData.filter { $0.id != PhaseList.notIndexedID && $0.phase.pointGroup != nil }
         keyTask = Task.detached(priority: .utility) { [weak self] in
             var made: [String: (IPFKeyImage, [OrientationMaps.KeyLabel])] = [:]
             var keys: [PhaseKey] = []
@@ -623,7 +628,8 @@ package final class OrientationMapSession {
             let interval = Signposts.begin("maps.segment"); defer { Signposts.end(interval) }
             do {
                 let result = try await MapAnalysis.runAsync(map, settings: settings)
-                self?.segmentEnded(generation: gen, result: result, failure: nil)
+                let means = await Self.means(of: result)
+                self?.segmentEnded(generation: gen, result: (result, means), failure: nil)
             } catch {
                 self?.segmentEnded(generation: gen, result: nil, failure: error)
             }
@@ -632,21 +638,25 @@ package final class OrientationMapSession {
         return task
     }
 
+    @concurrent
+    nonisolated private static func means(of analysis: MapAnalysis) async -> MapAnalysis.Means { analysis.means() }
+
     /// A Segment's pass has returned, done, failed or stopped. Segment is free again only here, so a pass a Stop, a new map or a close
     /// cancelled never runs beside the next one (one pass at a time: `canSegment` waits on `isSegmenting`). Its analysis lands, or its
     /// failure shows, only when it is still the newest asked for on this map.
-    private func segmentEnded(generation gen: Int, result: MapAnalysis?, failure: (any Error)?) {
+    private func segmentEnded(generation gen: Int, result: (analysis: MapAnalysis, means: MapAnalysis.Means)?, failure: (any Error)?) {
         isSegmenting = false
         guard gen == segmentGeneration else { return }
         if let result {
-            landAnalysis(result)
+            landAnalysis(result.analysis, means: result.means)
         } else if let failure, !(failure is CancellationError) {
             onFailure?(failure)
         }
     }
 
-    private func landAnalysis(_ result: MapAnalysis) {
+    private func landAnalysis(_ result: MapAnalysis, means: MapAnalysis.Means) {
         analysis = result
+        analysisMeans = means
         isSegmenting = false
         let edges = result.boundaryEdges()
         grainBoundaryEdges = edges.grain
@@ -664,7 +674,7 @@ package final class OrientationMapSession {
     private func resetAnalysis() {
         segmentGeneration += 1
         segmentTask?.cancel(); textureTask?.cancel()
-        analysis = nil; slip = []; setSelectedGrain(nil)
+        analysis = nil; analysisMeans = nil; slip = []; setSelectedGrain(nil)
         grainBoundaryEdges = []; phaseBoundaryEdges = []
         texture = nil; texturePhaseID = nil; isTexturing = false; textureStopped = false; textureFailure = nil
     }
@@ -781,7 +791,7 @@ package final class OrientationMapSession {
 
     /// The phases the texture tab offers: indexed, with a point group.
     package var texturePhases: [(id: Int, phase: CrystalPhase)] {
-        map?.phasesInData.entries.filter { $0.id != PhaseList.notIndexedID && $0.phase.pointGroup != nil } ?? []
+        document?.phasesInData.filter { $0.id != PhaseList.notIndexedID && $0.phase.pointGroup != nil } ?? []
     }
 
     /// Whether Compute Texture can make the texture: a map with a textured phase, no texture shown or being made, and none refused for
