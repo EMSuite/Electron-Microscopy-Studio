@@ -99,8 +99,8 @@ package nonisolated struct ResultRow: Sendable, Equatable, Identifiable {
             + eelsThicknessReference
 
         /// What an EELS edge row's numbers are, and the method's reference.
-        package static let eelsEdgeMethod = "SpectroKit's EELS edge model (" + EELSModelFit.methodName + ") of the region's summed spectra: I with its "
-            + "1 sigma (counting statistics only, no model error); at% and wt% from the fitted intensities (EELSQuantification.composition, no "
+        package static let eelsEdgeMethod = "SpectroKit's EELS edge model, fitted to the region's summed spectra as each row's method says: I with "
+            + "its 1 sigma (larger where the model misses the data); at% and wt% from the fitted intensities (EELSQuantification.composition, no "
             + "uncertainty given); reference: exSpy 7185a4d1 with the dft GOS tables (Segger, Guzzinati and Kohl, v1.5.0)"
     }
 
@@ -283,8 +283,9 @@ package nonisolated struct ResultRow: Sendable, Equatable, Identifiable {
     package static let eelsNeedsLambda = "t needs λ"
     /// The words for an edge at or under 3 sigma (the EELS room's at% cell and its tooltip).
     package static let eelsBelowDetection = "below detection: I is at or under 3σ, the edge is not detected in this region"
-    /// The kit's caveat on I's sigma, as the EELS room's I column says it.
-    package static let eelsSigmaCaveat = "± is 1σ from the counts, carried through the background fit (counts taken as Poisson)"
+    /// The kit's caveat on I's sigma; the EELS room's I column shows it too.
+    package static let eelsSigmaCaveat = "± is 1σ of the fit, larger where the model misses the data (exact fit: counts taken as Poisson; MLLS: from the "
+        + "scatter around the fit)"
     /// The kit's flag on a fit whose power-law exponent ended on its search bound. The kit flags the fit (any of its edges), not one edge.
     package static let eelsExponentAtBound = "an exponent of this fit ended on a bound of its search range (known for the fit as a whole, not for one edge)"
     /// A region whose summed spectrum has no t/λ and no reason from the fit.
