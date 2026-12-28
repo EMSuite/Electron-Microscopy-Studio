@@ -11,8 +11,8 @@
 //    Open Recent's last eight files, TEMSession), `lastSession` (File > Reopen Last Session's record, TEMSession),
 //    `runActivity` (the activity held while a room works, App/), `work` (the work kept for each open file, TEMSession),
 //    `launch` (the launch arguments, a value, App/).
-//  - Image and Results: `imageRoomTools` (the Image room's measuring tool and readout, App/), `resultsRoom` (the Results
-//    room's selection and shown groups, App/).
+//  - Image and Results: `imageRoomTools` (the Image room's measuring tool and readout, App/), `resultsTray` (the Results
+//    tray's selection and shown groups, App/).
 //  - Diffraction: `diffractionRoom` (the readout over the pattern, App/); the pattern's analysis and view state are each
 //    open file's own, in `openItems`.
 //  - EDS: `edx` (the spectrum image, picks and fit) and `edxRoom` (its spectrum window and export in flight), both the
@@ -50,7 +50,7 @@ final class AppState {
     let openItems = OpenItems(frameReader: AppState.readFrame(_:_:), reader: AppState.read(_:))
     let activityLog = ActivityLog()
     let imageRoomTools = ImageRoomTools()
-    let resultsRoom = ResultsRoomState()
+    let resultsTray = ResultsTrayState()
     let diffractionRoom = DiffractionRoomState()
     let edx = EDXSession(host: .macTEM)
     let edxRoom = EDXRoomState()
@@ -142,6 +142,11 @@ final class AppState {
     /// The question up before files with unsaved marks close (`requestClose`, CloseGuard.swift); nil when none is asked.
     var closeRequest: CloseRequest?
 
+    /// The question up before a room's file closes (`requestCloseDocument`, CloseGuard.swift); nil when none is asked.
+    var roomCloseRequest: RoomCloseRequest?
+    /// The question up before Start Over clears the work on the file shown (AppState+Work.swift); nil when none is asked.
+    var startOverRequest: StartOverRequest?
+
     /// Bumped by every "Open…" gesture; `ContentView` presents the open panel when it changes.
     private(set) var openImageRequest = 0
 
@@ -166,6 +171,8 @@ final class AppState {
     /// The window was closed and its files let go (`AppWindows.windowWillClose`): an Open still on its way loads nothing more into
     /// this state and leaves the last-session record to the windows on screen (#925).
     @ObservationIgnored var windowClosed = false
+    /// The files opened as new, one list for every window (`AppWindows.enroll`); still this window's to clear after it closed.
+    @ObservationIgnored var freshOpens = FreshOpens()
     /// Brings this state's window forward (`WindowTabbing`, the one place the `NSWindow` is known); nil while no window shows it.
     @ObservationIgnored var showWindow: (() -> Void)?
     /// This state's own window (an `NSWindow`, from `WindowTabbing`; typed `AnyObject` so this file needs no AppKit): the window a
@@ -252,7 +259,7 @@ final class AppState {
             self?.maps.patternsClosed()
         }
         indexing.onEvent = { [weak self] in self?.report(event: $0, in: .indexing) }
-        // Every file the SEM rooms write is kept for the Results room and the session report (D-SEM-104).
+        // Every file the SEM rooms write is kept for the Results tray and the session report (D-SEM-104).
         patternsRoom.onWritten = { [weak self] in self?.semRecord.wrote($0) }
         indexingRoom.onWritten = { [weak self] in self?.semRecord.wrote($0) }
         mapsRoom.onWritten = { [weak self] in self?.semRecord.wrote($0) }

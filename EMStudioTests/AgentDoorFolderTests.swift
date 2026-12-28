@@ -158,6 +158,26 @@ nonisolated final class AgentDoorFolderTests: XCTestCase {
         XCTAssertTrue(state.activityLog.messages.contains { $0.hasSuffix("  An agent opened map.ang.") }, "\(state.activityLog.messages)")
     }
 
+    /// `fresh` marks the file until it is closed, and is refused on a file that is open: its work is the person's. A file that does not open
+    /// leaves no mark. Mutation: the mark left behind, so the person's next open of the file restores and keeps nothing, silently.
+    @MainActor func testFreshIsForAFileNotOpenYet() async throws {
+        let state = window(), map = root.appendingPathComponent("sub/map.ang")
+        MacTEMAgentDoor.folder.use(folder: root)
+        let opened = try await call("open_file", ["path": "sub/map.ang", "fresh": true])
+        XCTAssertFalse(opened.refused, opened.text)
+        XCTAssertTrue(state.freshOpens.contains(map))
+        await state.lastOpen?.value
+        XCTAssertTrue(state.freshOpens.contains(map))
+        let again = try await call("open_file", ["path": "sub/map.ang", "fresh": true])
+        XCTAssertTrue(again.refused)
+        XCTAssertTrue(again.text.contains("is open already"), again.text)
+
+        try Data("no scan".utf8).write(to: root.appendingPathComponent("broken.h5"))
+        _ = try await call("open_file", ["path": "broken.h5", "fresh": true])
+        await state.lastOpen?.value
+        XCTAssertFalse(state.freshOpens.contains(root.appendingPathComponent("broken.h5")))
+    }
+
     /// Mutation: a path outside the folder, an absolute one, a link out, a missing file or a folder opening - red.
     @MainActor func testPathsOutsideTheFolderAndNonFilesAreRefused() async throws {
         let state = window()

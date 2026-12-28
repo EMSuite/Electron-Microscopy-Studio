@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- App Store export compliance (macTEM#101): macTEM makes no network connection and uses no non-exempt encryption. -->
+	<!-- App Store export compliance (macTEM#101): the one outgoing connection is HTTPS to the Materials Project through the system's URLSession, which is exempt. -->
 	<!-- The menu bar's name (guideline 5.2.5): "Microscopy Studio"; the .app and Finder name is "Electron Microscopy Studio"
 	     (PRODUCT_NAME, CFBundleDisplayName), in both builds (#759). Config/Version.xcconfig. -->
 	<key>CFBundleName</key>

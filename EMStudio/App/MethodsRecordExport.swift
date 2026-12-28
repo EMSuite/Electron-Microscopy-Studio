@@ -5,7 +5,7 @@
 //        the room's exports carry inside them (#817, `ExportMethods`), with "methods-record" as its export kind and nothing drawn.
 //        The agent door's `get_methods_record` returns the same record and paragraph.
 //
-//        WHICH RESULT: the Image room's file (its source and the measurements' lineage); the Results room's finished measurements;
+//        WHICH RESULT: the Image room's file (its source and the measurements' lineage);
 //        the FFT room's transform on screen, with its measured spots when there are some; the Diffraction room's centre, scale and
 //        readout once a ring or a spot is measured; the EELS room's method once a stage ran; the EDS room's fit; the Patterns
 //        room's dataset and processing, the Indexing room's run, the Maps room's map, grains and texture (the SEM session's rows,
@@ -36,7 +36,6 @@ enum MethodsRecordExport {
         let hasImage = item?.session.image != nil && !appState.imageSession.isLoading
         switch appState.navigation.workspaceArea {
         case .image: return hasImage
-        case .results: return hasImage && ExportSnapshot.availability(of: appState).results
         case .fft: return hasImage && ExportSnapshot.fftAvailability(of: appState).transform
         case .diffraction: return hasImage && item.map { !$0.diffraction.rings.isEmpty || !$0.diffraction.spots.isEmpty } == true
         case .eels: return appState.eels.hasMethodRecord
@@ -67,7 +66,7 @@ enum MethodsRecordExport {
         guard let item = appState.openItems.selected, let image = item.session.image else { return nil }
         let origin = source(of: item, image: image, software: software)
         switch appState.navigation.workspaceArea {
-        case .image, .results:
+        case .image:
             var record = ExportMethods.imageRecord(app: app, exportKind: exportKind, source: origin, lineage: item.measurements.lineage,
                                                    drawn: [])
             record.room = appState.navigation.workspaceArea.rawValue
@@ -99,7 +98,7 @@ enum MethodsRecordExport {
         case .patterns: [.dataset, .processing, .scanMaps]
         case .indexing: [.dataset, .indexing]
         case .maps: [.orientationMap, .grains, .texture]
-        case .image, .fft, .diffraction, .results, .edx, .eels: []
+        case .image, .fft, .diffraction, .edx, .eels: []
         }
     }
 
@@ -164,7 +163,7 @@ enum MethodsRecordExport {
                                             fingerprint: values.withUnsafeBytes { ExportMethods.fingerprint(ofBytes: $0) },
                                             kind: "EDS spectrum image, by its summed spectrum and shape", shape: shape)
             }
-        case .image, .fft, .diffraction, .results:
+        case .image, .fft, .diffraction:
             return nil
         }
     }
@@ -294,7 +293,7 @@ enum MethodsRecordExport {
         case .maps: ExportPanels.defaultFolder(for: appState.maps.document?.url)
         case .edx: ExportPanels.defaultFolder(for: appState.edx.source.map { URL(fileURLWithPath: $0.metadata.filePath) })
         case .eels: ExportPanels.defaultFolder(for: appState.eels.source.map { URL(fileURLWithPath: $0.filePath) })
-        case .image, .fft, .diffraction, .results: ExportPanels.defaultFolder(for: appState.openItems.selected?.url)
+        case .image, .fft, .diffraction: ExportPanels.defaultFolder(for: appState.openItems.selected?.url)
         }
     }
 

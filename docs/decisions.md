@@ -178,6 +178,17 @@ mac4DSTEM does it". The flat list was drift, not a decision: the first rooms had
 
 **Reverse it.** Paul names other workspaces or another grouping after his drive; the names live in `WorkspaceGroup.title`.
 
+## 2026-12-22 — CI: the UI journeys stay on GitHub's Mac unless asked, and their pictures go to pr-pictures
+
+**What.** A dispatch of `ui.yml` runs on GitHub's `macos-26` even when `MACEM_MAC_RUNNER` names a Mac; `where: mac` asks for
+that Mac. A second job puts smaller copies of the step screenshots on the `pr-pictures` branch under
+`ui-journeys/<branch>/`, replacing that branch's last run.
+
+**Why.** The journeys take over the screen of the Mac they run on. The screenshots were artifacts only, which a cloud session
+cannot download, so new screens were merged without anyone having seen them.
+
+**Reversal.** Drop the `where` input and the `pictures` job.
+
 ## 2026-11-13 — CI: the UI journeys run on GitHub's macos-26 (macEM#592)
 
 **What.** `ui.yml` falls back to GitHub's `macos-26` when the org variable `MACEM_MAC_RUNNER` is empty, as every other
@@ -848,8 +859,8 @@ to do with it. The Measure section keeps the list of marks and the selected prof
 zoom in are buttons on the picture in the Image, FFT, Patterns, Indexing and Maps rooms. The keys stay the Image menu's (⌃⌘1 to ⌃⌘4).
 EDS follows with the shared room in EMSuiteUI.
 
-The Diffraction room's Ring, Spot and Tilt (22 Dec) stand the same way beside the pattern in every part, with ⌃⌘1 to ⌃⌘3; Tilt is off,
-with its reason, while no simulated spots are drawn. The header keeps the scale's short summary, so the tool line has room. The EELS
+The Diffraction room's Ring, Spot and Tilt (22 Dec) stand the same way beside the pattern in every part, with ⌃⌘1 to ⌃⌘3; the line above the
+pattern says what Tilt waits for while no simulated spots are drawn. The header keeps the scale's short summary, so the tool line has room. The EELS
 room's Select, Rectangle, Ellipse, Polygon and Line stand beside its maps, with ⌃⌘0 to ⌃⌘4 as in EDS. In both, Zoom In, Fit and Zoom Out
 stand under the tools and move all maps at once; they cover no map (EMSuiteUI 0.28.0).
 
@@ -857,6 +868,38 @@ stand under the tools and move all maps at once; they cover no map (EMSuiteUI 0.
 no visible control at all. Departure from control-placement §1 (a picker belongs in the inspector): a tool acts on the picture.
 
 **What would reverse it.** A drive on a real image where the strip takes width the picture needs.
+
+## 2026-12-22 — Results is a tray at the bottom of every room, not a workspace (#1313)
+
+**What.** The Results workspace and its sidebar row are gone. Results is the first tab of the bottom area in every room, beside the
+room's own tables and Output. Shut, the status strip names the count and the newest result ("Results 3 · Angle 1 58.3°"), and the
+room's table when that is the tab in front; open, one table lists the file's measurements and the window's SEM results as Measurement,
+Value, ± and From, with Copy, CSV… and Report…. ⌘5, the key the workspace had, opens and shuts it. The report's choices are a sheet,
+from the tray and from File > Export Session Report…. The method and the numbers behind a row are at the top of the inspector's Info tab
+while the row is selected. The Show switches are gone: the table's sections do that job. File > Export Results… (⇧⌥⌘E) is listed in the
+Image, FFT and Diffraction rooms; the EDS and EELS rooms keep their own results file. A window saved in the old workspace opens in the
+Image room.
+
+**Why.** Paul, 10 Dec 2026: to see a number just measured, the person had to leave the room that made it. A new result opens nothing; only
+the line changes. A room's own table (Readout, Profile, Objects, Grains) still comes forward once per window, the first time it has
+something to list, as before: it is part of the step, not a result list.
+
+**What would reverse it.** A drive in which the tray is too low for the tables people work in: Results then needs a window of its own.
+
+## 2026-12-22 — A simulation is one document with steps: Crystal, Diffraction, HRTEM, CBED, STEM (#1311)
+
+**What.** Every window that shows a part of a simulation lists the five steps in a Simulation section of the sidebar, above the shown
+workspace's other steps. Crystal (phase, orientation, specimen) and Diffraction are the Simulation document; HRTEM, CBED and STEM stay
+pictures in tabs of their own, which a row brings forward or opens on their Simulate step. Show HRTEM Image, Show CBED Pattern and Show
+STEM Image are gone from the inspector; the door's `run_simulation`, `run_cbed` and `run_stem` stay. A row starts no long run: the
+toolbar's Simulate does, and a static lattice's HRTEM image stays live. A new simulation opens on Crystal, a CBED pattern on Simulate
+(Thickness before). Amends the entry of 2026-12-21 on Diffraction's steps.
+
+**Why.** In the review of 13 Dec 2026 the pictures of one simulation were scattered over tabs and rooms, reached by three buttons in two
+sections, and nothing said they belonged together. The pictures keep their own tabs, so two can stand side by side and each keeps its
+marks and exports.
+
+**What would reverse it.** A drive in which switching tabs from the sidebar is confusing: the pictures then become panes of one window.
 
 ## 2026-12-22 — One line above the picture says what to do next (#1347)
 
@@ -901,3 +944,25 @@ never run unasked.
 **Why.** Paul, 13 Dec 2026: only cheap steps run automatically.
 
 **What would reverse it.** Files on which the found spots or centre are more often removed than kept.
+
+## 2026-12-28 — A file opens again with the work done on it (#1378, #1210)
+
+**What.** The app keeps each room's work on a file in its own folder (Application Support, `WorkStore`), one JSON record a room, found again by the
+file's contents (its size and the SHA-256 of its first and last MiB), so a moved or renamed file has it and nothing is written beside the
+data. It is written as it changes, and before a file closes or the app quits; what is done while a file's work is still coming back is
+written too. What a room finds by itself on opening is not work and is not kept, and the frame shown and the Databar switch are kept but
+never replace work done before. A result is made again from its choices when that took up to 10 s (FFT, rings, Index of a pattern, Process, an EELS fit); a longer one waits for Run with its
+choices in place, as only cheap steps run by themselves (13 Dec). An indexing run of a scan is kept whole, bit for bit, as
+bytes beside its record, with a link to each master pattern and the detector it was made on: with the projection centre changed in the
+file since, the run reads as stale. A run is let go only once a newer one of its method has ended with a row, so a quit or a crash on the
+way costs the new one alone. Runs are kept up to 1 GiB in all, those of the files worked on longest ago going first, and one over 512 MiB
+is not kept, which the app says. Close File asks while an indexing run is going, or when not all the work could be kept; Quit ends a run
+as Stop does and keeps its rows. File > Start Over… clears a file's work.
+
+**Why its own folder, not a session file beside the data.** Data folders are often read-only, on a server, or shared, and the sandbox
+asks before the app may write beside a file. The marks' session file stays what it was: the one to share.
+
+**The demo scans keep nothing**, so a tutorial starts the same way each time. Nor does a file the agent door opens with `fresh`.
+
+**What would reverse it.** People who need the work to travel with the data to another Mac: the records can then be exported into the
+session file, whose format has room for them.

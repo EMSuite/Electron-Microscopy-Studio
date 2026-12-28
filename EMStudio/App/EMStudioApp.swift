@@ -132,6 +132,9 @@ private struct ImageWindow: View {
             .onChange(of: appState.closeRequest) { _, request in
                 if let request { SessionPanels.askToClose(request, appState: appState) }
             }
+            .onChange(of: appState.roomCloseRequest) { _, request in
+                if let request { SessionPanels.askToCloseRoom(request, appState: appState) }
+            }
             // File > Reopen Last Session's record follows what the window holds: a file opened or closed, a room's document read in or
             // closed, the selection and the room (`AppState.recordLastSession`, which saves only a changed record).
             .onChange(of: appState.lastSessionState) { appState.recordLastSession() }
@@ -214,6 +217,9 @@ private struct ImageCommands: Commands {
             // A step's result, not the file: the map an Indexing run handed to Maps (#1349).
             Button("Discard Indexing Map") { appState?.discardIndexingMap() }
                 .disabled(appState?.showsIndexingMap != true)
+            // The file as it opened, without the work done on it (#1378); it asks first.
+            Button("Start Over…") { appState?.requestStartOver() }
+                .disabled(appState?.canStartOver != true)
         }
         CommandGroup(replacing: .sidebar) {
             Button(appState?.navigation.panels.sidebarIsVisible == true ? "Hide Sidebar" : "Show Sidebar") {
@@ -226,10 +232,17 @@ private struct ImageCommands: Commands {
             // The one key, also the toolbar button's (`InspectorToggleButton`): Opt-Cmd-I, as Mac apps with an inspector
             // have it (HIG, Keyboards). It was Ctrl-Cmd-I here and a hidden Opt-Cmd-0 on the button.
             .keyboardShortcut("i", modifiers: [.command, .option])
-            // On wherever the Output pane has a document to sit under, the pane's own rule: an image, or the EDS, EELS, Patterns,
+            // The bottom area's two standing tabs (#1313): Results (⌘5, the key its workspace had) and Output; each opens the area on its tab
+            // and shuts it when that tab is in front.
+            // On wherever the bottom area has a document to sit under, the pane's own rule: an image, or the EDS, EELS, Patterns,
             // Indexing or Maps room's document with no image open (`ProcessAreaDocuments`).
-            Button(appState?.navigation.panels.showProcessArea == true ? "Hide Output" : "Show Output") {
-                appState?.navigation.panels.showProcessArea.toggle()
+            Button(appState?.showsProcessPane(ResultsTrayState.paneID) == true ? "Hide Results" : "Show Results") {
+                appState?.toggleProcessPane(ResultsTrayState.paneID)
+            }
+            .keyboardShortcut("5", modifiers: .command)
+            .disabled(appState?.processAreaHasDocument != true)
+            Button(appState?.showsProcessPane(.output) == true ? "Hide Output" : "Show Output") {
+                appState?.toggleProcessPane(.output)
             }
             .keyboardShortcut("l", modifiers: [.command, .control])
             .disabled(appState?.processAreaHasDocument != true)
@@ -255,7 +268,7 @@ private struct ImageCommands: Commands {
             }
         }
         CommandMenu("Workspace") {
-            // ⌘1…⌘5 go to the workspaces (`WorkspaceGroup`), as the sidebar lists them; a workspace's parts are its submenu, as they are
+            // ⌘1…⌘4 go to the workspaces (`WorkspaceGroup`), as the sidebar lists them; a workspace's parts are its submenu, as they are
             // the section under it in the sidebar. The file decides: a workspace or a part with no data for what is open is disabled.
             ForEach(WorkspaceGroup.allCases) { group in
                 Button("Go to \(group.title)") { appState?.movingRoom { appState?.selectWorkspaceGroup(group) } }
@@ -359,7 +372,7 @@ private struct ImageCommands: Commands {
     /// File > Close and Close Window (`CloseCommand`): the shown document or the image window.
     private func runClose(_ command: CloseCommand) {
         switch command {
-        case .document(let target): appState?.closeDocument(target)
+        case .document(let target): appState?.requestCloseDocument(target)
         case .imageWindow: closeImageWindow?.close()
         case .unavailable: break
         }

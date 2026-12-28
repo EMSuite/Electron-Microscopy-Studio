@@ -94,6 +94,20 @@ package nonisolated struct ImageWork: FileWork {
     package var precipitate: Precipitate?
 
     package init() {}
+
+    /// The frame and the Databar switch say what is looked at.
+    package var isOnlyView: Bool {
+        var rest = self
+        rest.frame = nil; rest.keepsDatabar = nil
+        return rest == ImageWork()
+    }
+    package var replacesSaved: Bool { !isOnlyView }
+
+    /// Whether the picture shown is what the work is about: another frame, or the picture without its databar, is another picture.
+    fileprivate var isAboutPicture: Bool { fft != nil || diffraction != nil || particles != nil }
+    fileprivate func isOnAnotherPicture(than other: ImageWork) -> Bool {
+        (frame ?? 0, keepsDatabar ?? false) != (other.frame ?? 0, other.keepsDatabar ?? false)
+    }
 }
 
 extension OpenItem {
@@ -103,42 +117,83 @@ extension OpenItem {
         return "image-" + part.id
     }
 
-    /// Whether the app keeps this image's work: a file's, not a demo's or a simulation's (which has its own file).
+    /// Whether the app keeps this image's work: a file's, not a pattern or lattice made in memory for a demo, nor a simulation's (which has its own file).
     package var keepsWork: Bool { !DemoDocuments.isDemo(url) }
 
-    /// What the person did on this image; nil when nothing.
+    /// What the person did on this image; nil when nothing. While the work of an earlier opening is on its way back it is that, with what was
+    /// done meanwhile in its place.
     package var work: ImageWork? {
-        if let workToRestore { return workToRestore }
+        guard var coming = workToRestore else { return ownWork }
+        guard let own = ownWork else { return coming }
+        if own.isAboutPicture, own.isOnAnotherPicture(than: coming) {
+            coming.frame = own.frame
+            coming.keepsDatabar = own.keepsDatabar
+            coming.fft = nil
+            coming.diffraction = nil
+            coming.particles = nil
+        }
+        coming.fft = own.fft ?? coming.fft
+        coming.diffraction = own.diffraction ?? coming.diffraction
+        coming.particles = own.particles ?? coming.particles
+        coming.holder = own.holder ?? coming.holder
+        coming.powder = own.powder ?? coming.powder
+        coming.precipitate = own.precipitate ?? coming.precipitate
+        return coming
+    }
+
+    private var ownWork: ImageWork? {
         var work = ImageWork()
         if requestedFrame > 0 { work.frame = requestedFrame }
         if keepsDatabar { work.keepsDatabar = true }
-        work.fft = fft.work
+        work.fft = fft.work(on: presentation.canvas?.contentVersion)
         work.diffraction = diffraction.work
         work.particles = particles.work
         work.holder = diffractionHolder.work
         work.powder = diffractionPowder.work
         work.precipitate = diffractionVariants.work
+        // A picture opened with its databar in it, as its session file's marks ask, is as the file opened.
+        if work.isOnlyView, work.frame == nil, keepsDatabar == keptDatabarAtOpen { return nil }
         return work == ImageWork() ? nil : work
     }
 
+    /// Whether Start Over has anything to clear: the frame and the Databar switch stay as they are.
+    package var hasWorkToClear: Bool { work.map { !$0.isOnlyView } ?? false }
+
     /// Gives the image back its work, once its first read has answered: the frame and the databar first, as everything else is about the
-    /// picture they give, then each room. Returns when the diffraction pattern's fits have landed; the FFT room makes its products when it
-    /// shows the file.
-    package func restore(_ work: ImageWork, in items: OpenItems) async {
+    /// picture they give, then each room. From this call on `work` answers with it. The returned task ends when the diffraction pattern's
+    /// fits have landed; the FFT room makes its products when it shows the file.
+    @discardableResult
+    package func restore(_ work: ImageWork, in items: OpenItems) -> Task<Void, Never> {
         workToRestore = work
-        if let frame = work.frame, frame != self.frame {
+        return Task { [weak self, weak items] in
+            guard let self, let items else { return }
+            await bringBack(work, in: items)
+        }
+    }
+
+    private func bringBack(_ work: ImageWork, in items: OpenItems) async {
+        // What the person did meanwhile on the picture shown stays with it (`work`).
+        let work = self.work ?? work
+        let frame = work.frame ?? 0, holdsDatabar = work.keepsDatabar ?? false
+        if frame != self.frame {
             items.showFrame(self, to: frame)
             await frameShown()
         }
-        if work.keepsDatabar == true { await setKeepsDatabar(true)?.value }
-        // The file was closed, or its pixels sent cold, meanwhile.
-        guard let image = session.image else { return }
-        if let kept = work.fft { fft.restore(kept) }
-        if let kept = work.particles { particles.restore(kept, on: image, databarRows: databarRowsLeftOut) }
-        if let kept = work.holder { diffractionHolder.restore(kept) }
-        if let kept = work.powder { diffractionPowder.restore(kept) }
-        if let kept = work.precipitate { diffractionVariants.restore(kept) }
-        let pattern = work.diffraction.map { diffraction.restore($0, on: image) }
+        if holdsDatabar != keepsDatabar, workToRestore != nil { await setKeepsDatabar(holdsDatabar)?.value }
+        // Started over, closed, or its pixels sent cold, meanwhile.
+        guard workToRestore != nil, let image = session.image else { return }
+        // The frame it was done on could not be read: it stays in the record for the next opening, and is not put on another frame.
+        guard frame == self.frame else { return }
+        // Each room the person has begun in meanwhile keeps theirs.
+        let own = ownWork
+        if let kept = work.fft, own?.fft == nil {
+            fft.restore(holdsDatabar == keepsDatabar ? kept : kept.forAnotherPicture, on: presentation.canvas?.contentVersion)
+        }
+        if let kept = work.particles, own?.particles == nil { particles.restore(kept, on: image, databarRows: databarRowsLeftOut) }
+        if let kept = work.holder, own?.holder == nil { diffractionHolder.restore(kept) }
+        if let kept = work.powder, own?.powder == nil { diffractionPowder.restore(kept) }
+        if let kept = work.precipitate, own?.precipitate == nil { diffractionVariants.restore(kept) }
+        let pattern = own?.diffraction == nil ? work.diffraction.map { diffraction.restore($0, on: image) } : nil
         workToRestore = nil
         await pattern?.value
     }

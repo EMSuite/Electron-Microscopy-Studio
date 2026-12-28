@@ -155,7 +155,7 @@ package final class EELSSession {
     /// The summed core loss of each visible region, on the working core loss's axis (the plot's `core`), drawn over the selected region's spectrum.
     package internal(set) var pinCoreSpectra: [EDXPin.ID: [Double]] = [:]
     package internal(set) var pinRows: [EELSRegionRow] = []
-    /// True while the regions' rows are being summed and fitted again: `pinRows` still holds the previous ones (the Results room lists none meanwhile).
+    /// True while the regions' rows are being summed and fitted again: `pinRows` still holds the previous ones (the Results tray lists none meanwhile).
     package internal(set) var isRefreshingRegions = false
     /// Whether the running refresh of the regions' rows fits their edges: edges picked, a core loss to fit of the scan's size and the microscope, as
     /// `EELSRegionCompute.row` needs them, taken when the refresh starts. Without them a refresh sums the regions and works out t/λ only.
@@ -180,6 +180,8 @@ package final class EELSSession {
     @ObservationIgnored private var stageSeconds: [EELSStage: Double] = [:]
     /// The stages a restored record still brings back, as it names them (`EELSSavedWork.ran`).
     private var returning: [String: Double] = [:]
+    /// A restored record's stages are on their way back: ending them loses nothing.
+    package var isReturning: Bool { !returning.isEmpty }
     package private(set) var progress = 0.0
     package private(set) var failure: String?
     /// Why pixels have no t/λ and how many, from the map on screen (made once when a map lands).
@@ -1209,9 +1211,11 @@ package final class EELSSession {
     }
 
     /// Sets the room, just bound to the file `saved` was kept for, to that work, and runs again the stages that had run while they are
-    /// quick together; a longer one waits for Run with its choices in place. Returns when the last has landed.
-    package func restore(_ saved: EELSSavedWork) async {
-        guard hasImage else { return }
+    /// quick together; a longer one waits for Run with its choices in place. The choices stand when this returns; the returned task ends
+    /// when the last stage has landed.
+    @discardableResult
+    package func restore(_ saved: EELSSavedWork) -> Task<Void, Never> {
+        guard hasImage else { return Task {} }
         let thicknessBefore = thicknessSignature
         threshold = saved.threshold; meanFreePath = saved.meanFreePath; alignChoice = saved.align
         deconvolutionChoice = saved.deconvolution; zeroLossFWHM = saved.zeroLossFWHM
@@ -1227,11 +1231,11 @@ package final class EELSSession {
         let task = Task { [weak self] in
             guard let self else { return }
             await runAgain(saved.ran, thicknessChanged: thicknessSignature != thicknessBefore)
+            // Stop, Close and another file cleared it already, and another file's may be on its way.
+            if !Task.isCancelled { returning = [:] }
         }
         runTask = task
-        await task.value
-        // Stop, Close and another file cleared it already, and another file's may be on its way.
-        if !task.isCancelled { returning = [:] }
+        return task
     }
 
     /// The stages `ran` names, in Run's order, until one would take the total past what is quick, is stopped, or does not land.

@@ -57,6 +57,14 @@ struct ContentView: View {
                 appState.present(error)
             }
         }
+        .alert(appState.startOverRequest?.title ?? "",
+               isPresented: Binding(get: { appState.startOverRequest != nil }, set: { if !$0 { appState.startOverRequest = nil } }),
+               presenting: appState.startOverRequest) { request in
+            Button("Start Over", role: .destructive) { appState.startOver(request) }
+            Button("Cancel", role: .cancel) {}
+        } message: { request in
+            Text(request.detail)
+        }
         .alert(
             appState.errorTitle,
             isPresented: Binding(

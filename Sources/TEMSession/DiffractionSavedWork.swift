@@ -16,7 +16,7 @@ import TEMCore
 /// The defaults are the room as a pattern opens: a value equal to `DiffractionSavedWork()` is no work.
 package nonisolated struct DiffractionSavedWork: Codable, Equatable, Sendable {
     package struct Centre: Codable, Equatable, Sendable {
-        package enum Source: String, Codable, Sendable { case file, typed, ring, beam }
+        package enum Source: String, Codable, Sendable { case file, typed, ring, beam, spots }
         package var row, column: Double
         package var source: Source
 
@@ -27,6 +27,7 @@ package nonisolated struct DiffractionSavedWork: Codable, Equatable, Sendable {
             case .typed: .typed
             case .ring: .ring
             case .beam: .beam
+            case .spots: .spots
             }
         }
 
@@ -36,12 +37,13 @@ package nonisolated struct DiffractionSavedWork: Codable, Equatable, Sendable {
             case .typed: .typed
             case .ring: .ring
             case .beam: .beam
+            case .spots: .spots
             }
             return DiffractionCentre(row: row, column: column, source: source)
         }
 
-        /// The room set it as the pattern opened: the person did not.
-        package var isTheRoomsOwn: Bool { source == .file || source == .beam }
+        /// The room found it, as the pattern opened or with Index: the person did not set it.
+        package var isTheRoomsOwn: Bool { source == .file || source == .beam || source == .spots }
     }
 
     /// The specimen's crystal: a standard by its name, or a phase as its frozen copy.

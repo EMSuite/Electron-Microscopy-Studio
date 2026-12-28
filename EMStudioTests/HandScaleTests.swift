@@ -143,6 +143,42 @@ nonisolated final class HandScaleTests: XCTestCase {
         XCTAssertTrue(opened.isDirty)
     }
 
+    /// A session file the person picks gives the image its hand scale too, as an open does, and a particle report made with the old
+    /// scale goes. Red before: the marks came back, the image kept the file's scale. Mutation: the scale not taken, or the report kept.
+    @MainActor func testAChosenSessionFileScalesTheImage() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("chosen-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("discs.tif")
+        try DatabarPicture.tiff(DatabarPicture.scan()).write(to: url)
+        let items = OpenItems(identify: { FileIdentity(path: $0.path) }, reader: AppState.read(_:))
+        items.open(urls: [url])
+        await items.settled()
+        let item = try XCTUnwrap(items.items.first)
+        let scale = try XCTUnwrap(HandScale(pixels: 100, length: 50, unit: "µm"))
+        XCTAssertNil(item.setScale(scale))
+        item.measurements.add(Self.line(40), on: try XCTUnwrap(item.session.image))
+        let sidecar = try SessionSidecarFile.sidecarURL(forSource: url)
+        _ = try await SessionSaving.save(item, to: .url(sidecar))
+        // Out of the open's sight, as a file the app may not read is.
+        let away = folder.appendingPathComponent("away.h5")
+        try FileManager.default.moveItem(at: sidecar, to: away)
+        let later = OpenItems(identify: { FileIdentity(path: $0.path) }, reader: AppState.read(_:))
+        later.open(urls: [url])
+        await later.settled()
+        let again = try XCTUnwrap(later.items.first)
+        XCTAssertNil(again.session.handScale)
+        await again.particles.analyse(image: try XCTUnwrap(again.session.image)).value
+        XCTAssertNotNil(again.particles.report)
+        try FileManager.default.moveItem(at: away, to: sidecar)
+
+        await SessionPanels.restoreChosen(sidecar, into: again, appState: AppState(launch: LaunchOptions(arguments: [])))
+        XCTAssertEqual(again.measurements.marks.count, 1)
+        XCTAssertEqual(again.session.handScale, scale)
+        XCTAssertEqual(again.session.image?.x?.unit, "µm")
+        XCTAssertNil(again.particles.report, "its density is per the old scale's area")
+    }
+
     /// The panel's line is the selected distance, else the last one drawn; its preview is the pixel size Apply would set.
     @MainActor func testThePanelsLineAndPreview() throws {
         let image = Self.image()

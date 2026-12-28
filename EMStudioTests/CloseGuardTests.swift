@@ -55,6 +55,7 @@ nonisolated final class CloseGuardTests: XCTestCase {
         XCTAssertEqual(CloseGuard.question(dirtyFiles: ["scan.dm4"], busyRooms: []),
                        "The marks on “scan.dm4” are not saved to its session file.")
         XCTAssertEqual(CloseGuard.question(dirtyFiles: [], busyRooms: ["Indexing"]), "Indexing is still working.")
+        XCTAssertEqual(CloseGuard.question(dirtyFiles: [], unkept: ["scan.h5"], busyRooms: []), "The work on “scan.h5” could not be kept.")
         XCTAssertEqual(CloseGuard.question(dirtyFiles: ["a.dm4", "b.dm4"], busyRooms: ["Indexing", "Maps"]),
                        "The marks on “a.dm4” and “b.dm4” are not saved to their session files. Indexing and Maps are still working.")
         XCTAssertEqual(CloseGuard.question(dirtyFiles: ["1", "2", "3", "4", "5"], busyRooms: []),
@@ -162,6 +163,88 @@ nonisolated final class CloseGuardTests: XCTestCase {
         state.indexing.stop()
         await run.value
         XCTAssertFalse(state.busyRooms.contains("Indexing"), "stopped: the room is no longer named")
+    }
+
+    /// Close File asks only while an indexing run is going (#1210): the rows indexed are kept with the scan, so a run that has ended is
+    /// not asked for. Red before: the scan and its run were gone at ⌘W in Maps, Patterns and Indexing. Mutation: closed without asking.
+    @MainActor func testClosingAScanAsksOnlyWhileIndexingRuns() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("CloseGuardTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        // A copy: the demo scan itself keeps no work.
+        let url = folder.appendingPathComponent("scan.h5")
+        try FileManager.default.copyItem(at: try XCTUnwrap(DemoDocuments.Shipped.nickelEBSD.url, "DemoData/ is not in the bundle"), to: url)
+        let state = AppState(launch: LaunchOptions(arguments: []), workStore: WorkStore(folder: folder.appendingPathComponent("Work")))
+        await state.open(urls: [url])?.value
+        try await waitUntil("the scan", seconds: 20) { state.ebsd.hasDataset && !state.ebsd.isBusy && !state.maps.isBusy }
+        _ = state.indexing.index()
+        try await waitUntil("a row", seconds: 20) { state.indexing.result?.rowsDone ?? 0 > 0 }
+        state.requestCloseDocument(.ebsdDataset)
+        let request = try XCTUnwrap(state.roomCloseRequest, "a run is going")
+        XCTAssertEqual(request, .running(.ebsdDataset, isKept: true))
+        XCTAssertTrue(request.question.contains("kept with the file"))
+        XCTAssertTrue(RoomCloseRequest.running(.ebsdDataset, isKept: false).question.hasSuffix("are lost."))
+        XCTAssertTrue(state.ebsd.hasDataset, "nothing closes before the answer")
+        state.closeRoom(request)
+        XCTAssertNil(state.roomCloseRequest)
+        XCTAssertFalse(state.ebsd.hasDataset)
+
+        await state.open(urls: [url])?.value
+        try await waitUntil("the rows indexed are back", seconds: 30) { state.work.restoring.isEmpty && state.indexing.result?.rowsDone ?? 0 > 0 }
+        XCTAssertTrue(state.indexing.wasStopped)
+        state.requestCloseDocument(.ebsdDataset)
+        XCTAssertNil(state.roomCloseRequest, "kept: nothing to ask")
+        XCTAssertFalse(state.ebsd.hasDataset)
+    }
+
+    /// Work that cannot be written is asked for at Close File and named at quit. Mutation: the failure read before the last write.
+    @MainActor func testWorkThatCannotBeKeptIsAskedFor() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("CloseGuardTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("scan.h5"), blocked = folder.appendingPathComponent("blocked")
+        try FileManager.default.copyItem(at: try XCTUnwrap(DemoDocuments.Shipped.nickelEBSD.url, "DemoData/ is not in the bundle"), to: url)
+        try Data().write(to: blocked)   // a file where the store's folder should be
+        let state = AppState(launch: LaunchOptions(arguments: []), workStore: WorkStore(folder: blocked))
+        await state.open(urls: [url])?.value
+        try await waitUntil("the scan", seconds: 20) { state.ebsd.hasDataset && !state.ebsd.isBusy && !state.maps.isBusy }
+        state.ebsd.editPipeline { $0.binning = 2 }
+        try await waitUntil("the failed write") { !state.work.failures.isEmpty }
+        XCTAssertEqual(state.quitQuestion, "The work on “scan.h5” could not be kept.")
+        state.requestCloseDocument(.ebsdDataset)
+        let request = try XCTUnwrap(state.roomCloseRequest)
+        XCTAssertTrue(state.ebsd.hasDataset)
+        state.closeRoom(request)
+        XCTAssertFalse(state.ebsd.hasDataset)
+        XCTAssertNil(state.quitQuestion)
+    }
+
+    /// An image whose work could not be written is asked for as its marks are. Mutation: only the marks asked for, so a full disk loses the
+    /// FFT, diffraction and particle work at ⌘W without a word.
+    @MainActor func testAnImageWhoseWorkCannotBeKeptIsAskedFor() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("CloseGuardTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let blocked = folder.appendingPathComponent("blocked")
+        try Data().write(to: blocked)
+        let state = AppState(launch: LaunchOptions(arguments: []), workStore: WorkStore(folder: blocked))
+        await state.open(urls: [try plantedCopy()])?.value
+        let item = try XCTUnwrap(state.openItems.selected)
+        try await waitUntil("the record looked for") { state.work.restoring.isEmpty }
+        item.particles.setSettings { $0.sigma = 1.5 }
+        state.requestCloseSelected()
+        let request = try XCTUnwrap(state.closeRequest)
+        XCTAssertEqual(request.title, "Close and lose the work?")
+        XCTAssertEqual(request.detail, "The work on “planted.dm4” could not be kept. Closing loses it.")
+        XCTAssertFalse(request.canSave)
+        state.answerClose(.cancel, to: request)
+        XCTAssertEqual(state.openItems.items.count, 1)
+        try drawADistance(on: item)
+        state.requestCloseSelected()
+        let both = try XCTUnwrap(state.closeRequest)
+        XCTAssertTrue(both.canSave && both.losesMarks && both.losesWork, both.detail)
+        state.answerClose(.discard, to: both)
+        XCTAssertTrue(state.openItems.items.isEmpty)
     }
 
     /// A STEM scan in flight is the Imaging room's running work: quitting asks, and the app holds its activity while it runs (#1211).

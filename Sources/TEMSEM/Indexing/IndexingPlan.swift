@@ -119,6 +119,21 @@ package nonisolated struct IndexingSource: Sendable {
         storedType = stored.dataset.dataType
     }
 
+    /// The `released` source of an ended run kept from an earlier session (#1378): the scan `dataset` read as `kind` through `pipeline`,
+    /// with the shapes and the type the run's own source had.
+    package init(releasedOf dataset: EBSDDataset, kind: Kind, pipeline: PatternPipeline) {
+        access = nil
+        background = nil
+        self.kind = kind
+        self.pipeline = kind == .perPattern ? pipeline : nil
+        let binning = kind == .asStored ? 1 : max(pipeline.binning, 1)
+        patternRows = dataset.patternRows / binning
+        patternColumns = dataset.patternColumns / binning
+        scanRows = dataset.scanRows
+        scanColumns = dataset.scanColumns
+        storedType = kind == .processedScan ? pipeline.outputType(dataset.dataType) : dataset.dataType
+    }
+
     private init(releasing source: IndexingSource) {
         access = nil
         pipeline = source.pipeline
@@ -148,8 +163,9 @@ package nonisolated struct IndexingSource: Sendable {
 
     /// One scan row of indexed patterns, in map order, each row-major (row 0 at the top) as the band detector takes it. The row is read
     /// once; its patterns go through the pipeline on every core (`ScanRowWork`), each in its column's place, so the values are the
-    /// serial loop's.
-    package func patterns(row: Int) throws -> [[Double]] {
+    /// serial loop's. A pattern a stage cannot take (a flat one cannot be rescaled) is zeros, which `indexRow` leaves out, and `unusable`
+    /// hears of it: one dead pattern does not end a run over the scan (#1258), as Process carries on past it.
+    package func patterns(row: Int, unusable: UnusablePatterns? = nil) throws -> [[Double]] {
         let access = try readable()
         let dataset = access.dataset
         let slab = try access.row(row)
@@ -160,16 +176,17 @@ package nonisolated struct IndexingSource: Sendable {
                                        bytes: bytes.subdata(in: (base + column * size)..<(base + (column + 1) * size)))
             do {
                 return try indexed(one, dataset: dataset)
-            } catch let refusal as PatternPipeline.Refusal {
-                // A stage that fails names the pattern, so a run over the scan says which one stopped it.
-                throw refusal.at(row: row, column: column)
+            } catch is PatternPipeline.Refusal {
+                unusable?.add(EBSDPosition(row: row, column: column))
+                return [Double](repeating: 0, count: patternRows * patternColumns)
             }
         }
     }
 
     /// One scan row of indexed patterns at the type they are indexed in (#620): the row as stored when no stage is on, else each
-    /// pattern through the pipeline on every core (`ScanRowWork`), in its column's place, the values `patterns(row:)` gives.
-    package func storedPatterns(row: Int) throws -> StoredPatterns {
+    /// pattern through the pipeline on every core (`ScanRowWork`), in its column's place, the values `patterns(row:)` gives. A pattern
+    /// a stage cannot take holds what Process puts there (`PatternPipeline.unusablePattern`), which matches nothing, and `unusable` hears of it.
+    package func storedPatterns(row: Int, unusable: UnusablePatterns? = nil) throws -> StoredPatterns {
         let access = try readable()
         let dataset = access.dataset
         let slab = try access.row(row)
@@ -185,8 +202,10 @@ package nonisolated struct IndexingSource: Sendable {
             do {
                 let out = try pipeline.apply(one, rows: dataset.patternRows, columns: dataset.patternColumns, background: background)
                 return try StoredPatterns(dataType: out.dataType, count: 1, pixels: out.count, bytes: out.bytes)
-            } catch let refusal as PatternPipeline.Refusal {
-                throw refusal.at(row: row, column: column)
+            } catch is PatternPipeline.Refusal {
+                unusable?.add(EBSDPosition(row: row, column: column))
+                let pixels = patternRows * patternColumns, type = pipeline.outputType(dataset.dataType)
+                return try StoredPatterns(dataType: type, count: 1, pixels: pixels, bytes: PatternPipeline.unusablePattern(pixels: pixels, type: type))
             }
         }
         return try StoredPatterns(joining: processed, pixels: patternRows * patternColumns,
@@ -214,7 +233,7 @@ package nonisolated struct IndexingSource: Sendable {
 /// The inputs a run is made of, compared to stale a result (design §6: a Processing or a Phases change stales Indexing; Display never).
 /// The method's own settings count, the other method's do not (a Hough edit, the phases' reflector lists included, leaves a dictionary
 /// result current, D-SEM-91).
-package nonisolated struct IndexingInputs: Sendable, Equatable {
+package nonisolated struct IndexingInputs: Sendable, Equatable, Codable {
     package var pipeline: PatternPipeline
     /// The phases that are on, in the indexer's order.
     package var phases: [IndexingPhase]
@@ -346,11 +365,15 @@ package nonisolated struct IndexingPlan: Sendable {
         source = source.released
     }
 
-    /// Indexes scan row `row` (its patterns read here, indexed in parallel by `HoughIndexer.indexMap`). Off the caller's actor.
-    @concurrent package func indexRow(_ row: Int) async throws -> [HoughIndexer.Solution] {
-        let patterns = try source.patterns(row: row)
+    /// Indexes scan row `row` (its patterns read here, indexed in parallel by `HoughIndexer.indexMap`); `unusable`
+    /// hears of the patterns no stage could take. A flat pattern is not indexed: it holds no band, but with a narrow ρ mask the
+    /// detector's empty lines (-1 beside its 0) read as peaks, which can match (pyEBSDindex's do too). Off the caller's actor.
+    @concurrent package func indexRow(_ row: Int, unusable: UnusablePatterns? = nil) async throws -> [HoughIndexer.Solution] {
+        let patterns = try source.patterns(row: row, unusable: unusable)
         let map = try await indexer.indexMap(scanRows: 1, scanColumns: patterns.count) { _, column in patterns[column] }
-        return map.solutions
+        return zip(map.solutions, patterns).map { solution, pattern in
+            pattern.allSatisfy { $0 == pattern[0] } ? HoughIndexer.Solution() : solution
+        }
     }
 
     // MARK: - The method record

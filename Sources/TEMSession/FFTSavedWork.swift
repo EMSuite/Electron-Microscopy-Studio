@@ -114,3 +114,14 @@ package nonisolated struct FFTSavedWork: Codable, Equatable, Sendable {
 
     package init() {}
 }
+
+extension FFTSavedWork {
+    /// What stands on another picture of the same file (a frame of a stack, or one with its databar): the settings and the region, without
+    /// the spots marked and what was made from them.
+    nonisolated var forAnotherPicture: FFTSavedWork {
+        let fresh = FFTSavedWork()
+        var work = self
+        work.spots = fresh.spots; work.isFiltered = fresh.isFiltered; work.isStrained = fresh.isStrained; work.view = fresh.view
+        return work
+    }
+}

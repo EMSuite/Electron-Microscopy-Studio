@@ -111,6 +111,7 @@ EBSD patterns, orientation maps and SEM-EDS files take their own path into their
 | The Simulation document's specimen, HRTEM image, optics, frozen phonons and Place Beside, over SimulatoKit | `Sources/TEMCore/Simulation/` |
 | The SEM program's ports: the EBSD and TKD doors over FormatoKit's readers, pattern processing, orientations, indexing, maps, grains, texture, Kikuchi simulation, the SEM-EDS door and line table, the session report ("The SEM program") | `Sources/TEMSEM/` and its subfolders |
 | What TEMCore and TEMSEM share (`AppName`, `CalibratedImage`, `StoredPixels`, `UnitDisplay`, `CheckedConversion`, `ScanRowWork`, `ErrorDetail`) | `Sources/TEMBase/` |
+| The work kept with each file: the store (`WorkStore`, TEMCore), what follows the rooms and writes it (`WorkKeeping`), each room's record (`…SavedWork`, `ImageWork`, `PatternsWork`), wired in `AppState+Work.swift` | `Sources/TEMCore/Data/`, `Sources/TEMSession/`, `EMStudio/App/` |
 | Session owners (`@Observable`), no SwiftUI, the SEM rooms' `EBSDSession`, `IndexingSession` and `OrientationMapSession` among them | `Sources/TEMSession/` |
 | Unit tests; committed fixtures (≤ 1 MiB) in `Fixtures/` | `EMStudioTests/` |
 | Reference harnesses, the SEM reference bundles, their fixtures and scripts | `tools/parity/<name>/`, each folder in one array of `tools/run-tests.sh`; the gate and release scripts in `tools/`, their libraries in `tools/lib/` |
@@ -173,7 +174,7 @@ as `ebsd`, `indexing` and `maps`, each with a view-state type in `EMStudio/App/`
 `MapsRoomState`) that holds only what the centre and the inspector share, and wires them in `init`: every dataset the
 Patterns room binds starts the Indexing room over on it and gives the Maps room its crystal map (`ebsd.onBind`), and closing
 it ends the Indexing room's work and drops the dataset's maps from the Maps room (a map opened on its own stays).
-`SEMSessionRecord` keeps every file the rooms wrote and every line they logged; `SEMSessionLedger` sets the Results room's
+`SEMSessionRecord` keeps every file the rooms wrote and every line they logged; `SEMSessionLedger` sets the Results tray's
 SEM rows from the rooms and that record, and the session report is set from those rows (D-SEM-103, D-SEM-104). An SEM
 image stays in the Image room, which reads the vendor's record (`SEMImageMetadata`) beside FormatoKit's and cuts the
 databar off (`ImageDatabar`: the record's rows, or found from the pixels of any image, #1315; `SEMImageSettings` shows it as a
@@ -196,7 +197,8 @@ FormatoKit's sniff decides, since the sniff knows none of these formats (an h5eb
   an orientation map for the Maps room (`EBSDH5Reader.readOxfordMap`, #513).
 
 `AppState.open(urls:)` then opens the batch's first pattern dataset in `EBSDSession` and its first lone map in
-`OrientationMapSession`, and lands in the richest room: Patterns, then Maps, EDS, EELS, Image (`FileInventory.Landing`). A
+`OrientationMapSession`, and lands in the richest room: Patterns, then Maps, EDS, EELS, Image (`FileInventory.Landing`); an
+image that says it is a diffraction pattern lands in Diffraction (`DiffractionPatternFile`: its axis or the microscope's mode, never its pixels). A
 dataset's own crystal map reaches the Maps room through the Patterns room, an Indexing run through `Open in Maps`.
 
 **Metal in TEMSEM.** Two numeric ports carry a float32 Metal path beside their float64 CPU reference (D16); they are the

@@ -473,10 +473,14 @@ package final class FFTAnalysis {
     /// The spots the search on open listed, while it is the last thing that made the list: a list that still is these, all in the mask,
     /// is not the person's work (`work`).
     private var foundOnOpen: [FFTSpot.ID] = []
+    /// The finder's settings then: with others the search on the next open would list other spots.
+    private var foundOnOpenWith: FFTSavedWork.Finder?
     /// The person removed every spot: the empty list is their work, so the room does not search again when the file reopens.
     private var clearedByHand = false
     /// The work of an earlier opening, until the room first shows the file (`restore(_:)`).
     private var workToRestore: FFTSavedWork?
+    /// The picture it was done on (`CanvasPixels.contentVersion`); nil when not said.
+    private var pictureToRestoreOn: Int?
     /// The spectrum's display window in its displayed values; nil is the default window's edge.
     package var spectrumWindowLow: Float?
     package var spectrumWindowHigh: Float?
@@ -699,7 +703,7 @@ package final class FFTAnalysis {
         }
         if let work = workToRestore {
             workToRestore = nil
-            apply(work)
+            apply(pictureToRestoreOn.map { $0 == contentVersion } ?? true ? work : work.forAnotherPicture)
         }
         wantedSpectrumKey = FFTSpectrumKey(contentVersion: contentVersion, crop: region, preprocess: preprocess)
         requestSpectrum()
@@ -718,13 +722,22 @@ package final class FFTAnalysis {
 
     /// What the person did here, nil when it is nothing: the settings as the room starts, no region, and no spot but the ones it found
     /// itself. The work still to be restored until the room has shown the file.
-    package var work: FFTSavedWork? {
-        if let workToRestore { return workToRestore }
+    package var work: FFTSavedWork? { work(on: nil) }
+
+    /// The same with `picture` (its `contentVersion`) shown in the Image room: the spots and what was made from them are left out when they
+    /// are another picture's, as the room drops them when it next shows this one.
+    package func work(on picture: Int?) -> FFTSavedWork? {
+        let own = workToRestore ?? currentWork, of = workToRestore == nil ? contentVersion : pictureToRestoreOn
+        let work = if let picture, let of, picture != of { own.forAnotherPicture } else { own }
+        return work == FFTSavedWork() ? nil : work
+    }
+
+    private var currentWork: FFTSavedWork {
         var work = FFTSavedWork()
         work.region = region.map(FFTSavedWork.Region.init)
         work.preprocess = FFTSavedWork.Preprocess(preprocess)
         work.finder = FFTSavedWork.Finder(spotFinder)
-        if spots.isEmpty ? clearedByHand : (spots.map(\.id) != foundOnOpen || !spots.allSatisfy(\.inMask)) {
+        if spots.isEmpty ? clearedByHand : (spots.map(\.id) != foundOnOpen || !spots.allSatisfy(\.inMask) || work.finder != foundOnOpenWith) {
             work.spots = spots.map(FFTSavedWork.Spot.init)
         }
         work.maskRadius = maskRadius
@@ -737,7 +750,7 @@ package final class FFTAnalysis {
         work.view = made.view.rawValue
         work.isFiltered = made.isFiltered
         work.isStrained = made.isStrained
-        return work == FFTSavedWork() ? nil : work
+        return work
     }
 
     private var made: Made {
@@ -745,9 +758,14 @@ package final class FFTAnalysis {
              view: viewToReturnTo ?? sourceView)
     }
 
-    /// Takes the work of an earlier opening: set at once when the room shows the file, else when it first does.
-    package func restore(_ work: FFTSavedWork) {
-        if image == nil { workToRestore = work } else { apply(work) }
+    /// Takes the work of an earlier opening, done on `picture`: set at once when the room shows the file, else when it first does.
+    package func restore(_ work: FFTSavedWork, on picture: Int? = nil) {
+        if image == nil {
+            workToRestore = work
+            pictureToRestoreOn = picture
+        } else {
+            apply(work)
+        }
     }
 
     /// Sets the room to `work`: its spots are measured again on the same bins of the same pixels, and the masked inverse, the filter run
@@ -878,6 +896,7 @@ package final class FFTAnalysis {
                     selection = nil
                     spotsWereFoundOnOpen = !peaks.isEmpty
                     foundOnOpen = spots.map(\.id)
+                    foundOnOpenWith = FFTSavedWork.Finder(spotFinder)
                 }
             case .failure(let error):
                 findSpotsFailure = (error as? LocalizedError)?.errorDescription ?? "The finder could not run: \(error)"

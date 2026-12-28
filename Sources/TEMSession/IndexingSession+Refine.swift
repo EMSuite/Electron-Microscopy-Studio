@@ -62,12 +62,12 @@ extension IndexingSession {
     }
 
     /// Index refines alone (design §3): the Dictionary run is current and complete, the patterns it read can be read
-    /// (`refinePlan(of:)`), and its refinement is missing, stale, stopped or incomplete.
+    /// (`refinePlan(of:)`), and its refinement is missing, stale, stopped, failed or incomplete.
     var refinesAlone: Bool {
-        guard let base = runs[.dictionary], !isStale(of: .dictionary), base.result.isComplete, !base.wasStopped,
+        guard let base = runs[.dictionary], !isStale(of: .dictionary), base.result.isComplete, !base.endedEarly,
               refinePlan(of: base) != nil else { return false }
         guard let held = heldRefinement else { return true }
-        return isRefinementStale || held.wasStopped || !held.result.isComplete
+        return isRefinementStale || held.endedEarly || !held.result.isComplete
     }
 
     /// The plan the Refine stage reads the Dictionary run `base`'s patterns through: the run's own while it holds them (Index →
@@ -118,10 +118,14 @@ extension IndexingSession {
         runGeneration += 1
         let run = runGeneration
         let overlap = runOverlap
+        let unusable = UnusablePatterns()
+        runUnusable = unusable
         var refined = IndexingRun(id: run, result: IndexingResult(refining: base.result), inputs: base.inputs, source: base.source,
                                   projectionCenter: base.projectionCenter)
+        refined.otherDetector = base.otherDetector
         refined.dictionaryPlans = base.dictionaryPlans
         refined.refinement = IndexingRefinementRecord(base: base.id, settings: settings)
+        setAsideRefinement()
         refinedRun = refined
         isIndexing = true; isRefining = true; runningMethod = .dictionary
         progress = 0; chunksDone = 0; chunksTotal = 0; chunkPhase = nil
@@ -141,7 +145,7 @@ extension IndexingSession {
                 let master = try EBSDRefinement.Master(plan.master.master, energy: plan.energy)
                 for rows in blocks {
                     try Task.checkCancellation()
-                    let experimental = try await plan.readBlock(rows)
+                    let experimental = try await plan.readBlock(rows, unusable: unusable)
                     let block = try await withTaskCancellationHandler {
                         try IndexingRefinement.refine(indexed, rows: rows, experimental: experimental, isFloat32: isFloat32,
                                                       detector: plan.detector, master: master, signalMask: plan.options.signalMask,

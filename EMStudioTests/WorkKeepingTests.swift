@@ -14,6 +14,9 @@ nonisolated private struct Notes: FileWork {
     static let schema = 1
     var text: String
     var number: Double?
+    /// Says only what is looked at.
+    static let looking = "looking"
+    var replacesSaved: Bool { text != Self.looking }
 }
 
 /// The same record as a later version of the app writes it.
@@ -52,7 +55,7 @@ nonisolated final class WorkKeepingTests: XCTestCase {
 
     @MainActor private func follow(_ room: Room, _ url: URL, in keeping: WorkKeeping) async {
         await keeping.follow(.eels, file: url, name: url.lastPathComponent, section: "notes", read: { room.work },
-                             restore: { notes, _ in room.text = notes.text; room.number = notes.number }).value
+                             restore: { notes, _ in room.text = notes.text; room.number = notes.number; return nil }).value
     }
 
     private func saved(_ url: URL) throws -> Notes? {
@@ -112,19 +115,28 @@ nonisolated final class WorkKeepingTests: XCTestCase {
         guard case .found = store.load(Notes.self, section: "good", of: key) else { return XCTFail("the other section") }
     }
 
-    /// Mutation: the oldest file's work kept and a newer one's removed, or an open file's removed.
+    /// The runs of the files worked on longest ago go first, then their records; an open file, a kept one and the one written last stay
+    /// whole. Mutation: small records removed before the runs that fill the store; an open file's removed.
     func testTheStoreStaysWithinItsCapacity() throws {
-        let small = WorkStore(folder: store.folder, capacity: 2500)
-        let keys = try (0..<4).map { try WorkKey(ofFileAt: file("\($0).dm4", "\($0)")) }
+        let keys = try (0..<5).map { try WorkKey(ofFileAt: file("\($0).dm4", "\($0)")) }
         for (i, key) in keys.enumerated() {
-            try small.save(Scan(runs: ["a"]), section: "scan", of: key, makers: ["a": { Data(count: 1000) }])
-            for name in try files(of: key, in: small) {
-                let path = small.folder.appending(path: key.fingerprint).appending(path: name).path
+            try store.save(Scan(runs: ["a"]), section: "scan", of: key, makers: ["a": { Data(count: 1000) }])
+            for name in try files(of: key, in: store) {
+                let path = store.folder.appending(path: key.fingerprint).appending(path: name).path
                 try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: Double(1000 + i))], ofItemAtPath: path)
             }
         }
-        small.prune(keeping: [keys[0]])
-        XCTAssertEqual(keys.map(small.hasWork), [true, false, false, true])
+        let whole = ["scan.json", "scan~a.bin"]
+        let roomy = WorkStore(folder: store.folder, capacity: 4000)
+        roomy.hold(keys[0])
+        roomy.prune(keeping: [keys[1]])
+        XCTAssertEqual(try keys.map { try files(of: $0, in: roomy) }, [whole, whole, ["scan.json"], ["scan.json"], whole])
+        let tight = WorkStore(folder: store.folder, capacity: 10)
+        tight.prune(keeping: [keys[0]])
+        XCTAssertEqual(keys.map(tight.hasWork), [true, false, false, false, true])
+        roomy.release(keys[0])
+        WorkStore(folder: store.folder, capacity: 10).prune()
+        XCTAssertEqual(keys.map(tight.hasWork), [false, false, false, false, true])
     }
 
     /// An array is written once, before the record that names it, and goes with the last record that does; another section's stays.
@@ -196,6 +208,107 @@ nonisolated final class WorkKeepingTests: XCTestCase {
         room.text = ""
         keeping.flush()
         XCTAssertNil(try saved(url))
+    }
+
+    /// What is done while a long restore is still going is written as it changes and at the close. Mutation: the work followed only from the
+    /// restore's end, so an edit and a close before it lose the edit without a word.
+    @MainActor func testWorkDoneDuringALongRestoreIsKept() async throws {
+        let url = try file("a.dm4", "one"), room = Room(), keeping = WorkKeeping(store: store, interval: .seconds(60))
+        try store.save(Notes(text: "saved"), section: "notes", of: try WorkKey(ofFileAt: url))
+        let (never, end) = AsyncStream.makeStream(of: Void.self), (chosen, tell) = AsyncStream.makeStream(of: Void.self)
+        let restoring = keeping.follow(.eels, file: url, name: "a.dm4", section: "notes", read: { room.work }, restore: { notes, _ in
+            room.text = notes.text
+            tell.yield()
+            return Task { for await _ in never {} }
+        })
+        for await _ in chosen { break }
+        XCTAssertEqual(keeping.restoring, [.eels])
+        // The follower begins as `restore` returns, in the same turn.
+        room.number = 7
+        keeping.flush()
+        XCTAssertEqual(try saved(url), Notes(text: "saved", number: 7))
+        room.number = 8
+        keeping.leave(.eels)
+        XCTAssertEqual(try saved(url), Notes(text: "saved", number: 8))
+        end.finish()
+        await restoring.value
+    }
+
+    /// Of a record that comes too late, what the person's own work does not replace still comes back. Mutation: `complete` not asked.
+    @MainActor func testALateRecordIsCompleted() async throws {
+        let url = try file("a.dm4", "one"), room = Room(), keeping = WorkKeeping(store: store)
+        try store.save(Notes(text: "saved", number: 3), section: "notes", of: try WorkKey(ofFileAt: url))
+        room.text = "mine"
+        await keeping.follow(.eels, file: url, name: "a.dm4", section: "notes", read: { room.work },
+                             complete: { notes, _ in room.number = notes.number; return nil }, restore: { _, _ in XCTFail("replaced"); return nil }).value
+        keeping.flush()
+        XCTAssertEqual(try saved(url), Notes(text: "mine", number: 3))
+    }
+
+    /// A record the disk does not give is left as it is, and the file counts as not kept once there is work to lose. Mutations: taken for
+    /// no record and written over; the file named at every close, with nothing done on it.
+    @MainActor func testARecordThatCannotBeReadNowIsLeftAlone() async throws {
+        let url = try file("a.dm4", "one"), key = try WorkKey(ofFileAt: url), room = Room(), keeping = WorkKeeping(store: store)
+        // A folder in the record's place: there, and not readable as a file.
+        let record = store.folder.appending(path: key.fingerprint).appending(path: "notes.json")
+        try FileManager.default.createDirectory(at: record, withIntermediateDirectories: true)
+        await follow(room, url, in: keeping)
+        keeping.flush()
+        XCTAssertNil(keeping.failures[.eels], "nothing was done")
+        room.text = "mine"
+        keeping.flush()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: record.path))
+        XCTAssertEqual(keeping.failures[.eels]?.name, "a.dm4")
+    }
+
+    /// Work done before the file's record is read cannot be written yet, and a close asks for it; once it is read nothing is asked.
+    /// Mutation: the work gone without a word.
+    @MainActor func testWorkBeforeTheRecordIsReadIsNamed() async throws {
+        let url = try file("a.dm4", "one"), room = Room(), keeping = WorkKeeping(store: store)
+        let reading = keeping.follow(.eels, file: url, name: "a.dm4", section: "notes", read: { room.work }) { _, _ in nil }
+        room.text = "mine"
+        keeping.flush()
+        XCTAssertNotNil(keeping.failures[.eels])
+        await reading.value
+        XCTAssertNil(keeping.failures[.eels])
+        keeping.flush()
+        XCTAssertEqual(try saved(url), Notes(text: "mine"))
+    }
+
+    /// What only says what is looked at does not take the record's place. Mutation: `replacesSaved` not asked, so an image opened with its
+    /// databar in it lost its kept work.
+    @MainActor func testWhatIsOnlyLookedAtDoesNotReplace() async throws {
+        let url = try file("a.dm4", "one"), room = Room(), keeping = WorkKeeping(store: store)
+        try store.save(Notes(text: "old", number: 3), section: "notes", of: try WorkKey(ofFileAt: url))
+        room.text = Notes.looking
+        await follow(room, url, in: keeping)
+        XCTAssertEqual(room.work, Notes(text: "old", number: 3))
+    }
+
+    /// The file's folder is reached for the read of its key alone. Mutation: held until the file closes, or let go before the read.
+    @MainActor func testTheFoldersGrantIsHeldForTheRead() async throws {
+        let url = try file("a.ser", "one"), keeping = WorkKeeping(store: store)
+        var steps: [String] = []
+        keeping.holdFolder = { steps.append($0.lastPathComponent); return { steps.append("let go") } }
+        try store.save(Notes(text: "old"), section: "notes", of: try WorkKey(ofFileAt: url))
+        await keeping.follow(.eels, file: url, name: "a.ser", section: "notes", read: { nil as Notes? }) { _, _ in
+            steps.append("restored")
+            return nil
+        }.value
+        XCTAssertEqual(steps, ["a.ser", "let go", "restored"])
+    }
+
+    /// While a file's work is on its way back the keeper says so, also when another document takes the slot meanwhile. Mutation: the
+    /// first file's restore ending clears the second's.
+    @MainActor func testTheKeeperSaysWorkIsOnItsWayBack() async throws {
+        let first = try file("a.dm4", "one"), second = try file("b.dm4", "two"), keeping = WorkKeeping(store: store)
+        let one = keeping.follow(.eels, file: first, name: "a.dm4", section: "notes", read: { nil as Notes? }) { _, _ in nil }
+        XCTAssertEqual(keeping.restoring, [.eels])
+        let two = keeping.follow(.eels, file: second, name: "b.dm4", section: "notes", read: { nil as Notes? }) { _, _ in nil }
+        XCTAssertEqual(keeping.restoring, [.eels])
+        await one.value
+        await two.value
+        XCTAssertEqual(keeping.restoring, [])
     }
 
     /// Mutation: the saved work set over what the person has just done.

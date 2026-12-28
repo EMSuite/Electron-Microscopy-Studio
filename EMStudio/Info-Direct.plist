@@ -2,10 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- THE WEBSITE DOWNLOAD'S Info.plist (#583): Info.plist, line for line, plus the five Sparkle keys at the end. The build picks
+	<!-- THE WEBSITE DOWNLOAD'S Info.plist (#583): Info.plist, key for key, plus the five Sparkle keys at the end. The build picks
 	     this file when MACEM_STORE_BUILD is NO (every build but the App Store's); the store build reads Info.plist and carries
 	     no updater. SoftwareUpdateTests checks that the two differ by exactly those keys, so edit Info.plist and copy the change here. -->
-	<!-- App Store export compliance (macTEM#101): macTEM makes no network connection and uses no non-exempt encryption. -->
+	<!-- App Store export compliance (macTEM#101): the outgoing connections, the Materials Project and Sparkle's update feed and download, are HTTPS through the system, which is exempt. -->
 	<!-- The menu bar's name (guideline 5.2.5): "Microscopy Studio"; the .app and Finder name is "Electron Microscopy Studio"
 	     (PRODUCT_NAME, CFBundleDisplayName), in both builds (#759). Config/Version.xcconfig. -->
 	<key>CFBundleName</key>

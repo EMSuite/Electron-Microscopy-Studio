@@ -29,8 +29,11 @@ package nonisolated struct IndexingRefinementRecord: Sendable {
 }
 
 package nonisolated struct IndexingRun: Sendable {
-    /// The room's run number when it started (`IndexingSession.runGeneration`): the Maps room and Compare name a run by it.
+    /// The room's run number when it started (`IndexingSession.runGeneration`): the Maps room and Compare name a run by it. One kept from
+    /// an earlier session has a number below 0, before every run of this one.
     package let id: Int
+    /// The run's name in the work kept with its scan (#1378): the same in every session, where `id` is this one's count.
+    package let key: String
     package internal(set) var result: IndexingResult
     /// What the run was made of: it is stale once the room's inputs for its method differ.
     package let inputs: IndexingInputs
@@ -41,6 +44,10 @@ package nonisolated struct IndexingRun: Sendable {
     package internal(set) var seconds: Double?
     /// The run was stopped: its indexed rows stay, the rest of the map shows the navigator.
     package internal(set) var wasStopped = false
+    /// Why the run ended by itself before its last row (#1255), a sentence: its rows stay, as after a stop. nil when it did not fail.
+    package internal(set) var failure: String?
+    /// The patterns no processing stage could take, not indexed, in scan order (#1258) so far; set when the run ends.
+    package internal(set) var unusable: [EBSDPosition] = []
     /// A Hough run's libraries once built (the Bands table's families, the .ang's phases, the method record); without the patterns
     /// once the run has ended (`releasePatterns()`).
     package internal(set) var houghPlan: IndexingPlan?
@@ -50,9 +57,15 @@ package nonisolated struct IndexingRun: Sendable {
     package internal(set) var dictionaryPlans: [DictionaryIndexingPlan] = []
     /// A refinement's record (the Dictionary run it refined, its settings, its PCs; D-SEM-109); nil for a run as indexed.
     package internal(set) var refinement: IndexingRefinementRecord?
+    /// For a run kept from an earlier session (#1378), the detector it was made on when that is not the scan's now (its projection centre
+    /// was corrected in the file since): the run is stale. Nil for the scan's own.
+    package internal(set) var otherDetector: String?
+    /// How much its numbers take in the work kept with the scan, once the run has ended.
+    package internal(set) var keptBytes: Int?
 
-    package init(id: Int, result: IndexingResult, inputs: IndexingInputs, source: IndexingSource.Kind, projectionCenter: SIMD3<Double>?) {
+    package init(id: Int, key: String = UUID().uuidString, result: IndexingResult, inputs: IndexingInputs, source: IndexingSource.Kind, projectionCenter: SIMD3<Double>?) {
         self.id = id
+        self.key = key
         self.result = result
         self.inputs = inputs
         self.source = source
@@ -60,6 +73,11 @@ package nonisolated struct IndexingRun: Sendable {
     }
 
     package var method: IndexingMethod { result.method }
+
+    /// Stopped or failed: the run holds the rows it reached and is not to be read as a finished one.
+    package var endedEarly: Bool { wasStopped || failure != nil }
+    /// "failed" or "stopped" for a run that ended early, after its title in Compare and Maps; nil for a complete or running one.
+    package var endWord: String? { failure != nil ? "failed" : wasStopped ? "stopped" : nil }
 
     /// The plans let go of the patterns they read (#427): once the run has ended nothing reads them, and the Patterns room's
     /// processed scan they held would stay in memory beside a newer one.

@@ -12,7 +12,7 @@
 //  `<section>~<name>.bin`, written once, before the record that names them, and removed with the last record that does.
 //
 //  Every write carries an order, and one older than the last of its section is dropped, so a write still on its way off the main actor
-//  never replaces the one made as the file closed.
+//  never replaces the one made as the file closed. Two writes for one file wait for each other; those of other files do not.
 //
 //  The image's marks are not here: they are the session file's (`SessionSidecarFile`), which the person saves and can send on.
 //
@@ -44,11 +44,14 @@ package nonisolated protocol FileWork: Codable, Equatable, Sendable {
     static var minReaderSchema: Int { get }
     /// The large arrays the record refers to, by name. A name stands for its contents: an array that changes takes a new one.
     var blobs: [String] { get }
+    /// Whether this, done before the file's record was read, takes the record's place; false for what only says what is looked at.
+    var replacesSaved: Bool { get }
 }
 
 extension FileWork {
     package static var minReaderSchema: Int { 1 }
     package var blobs: [String] { [] }
+    package var replacesSaved: Bool { true }
 }
 
 /// Makes a large array of a record, off the main actor where the write is.
@@ -90,16 +93,24 @@ package nonisolated final class WorkStore: Sendable {
         case newer
         /// Damaged: nothing to restore; the next save replaces it.
         case unreadable
+        /// There, and the disk would not give it now: left alone.
+        case unavailable(String)
     }
 
-    /// The most the store keeps: the files worked on longest ago go first (`prune`). Settings are a few kilobytes a file; only indexing
-    /// runs are large (about 100 bytes a point and kept match).
+    /// The most the store keeps: the runs of the files worked on longest ago go first (`prune`). Settings are a few kilobytes a file; only
+    /// indexing runs are large (about 100 bytes a point and kept match).
     package static let defaultCapacity = 1 << 30
+    /// The largest array kept: more would push every other file's out of the store.
+    package static let largestBlob = defaultCapacity / 2
 
     package let folder: URL
     package let capacity: Int
-    /// The order of the last write of each section's file, by path. Held through a write, so two never overlap.
-    private let written = Mutex<[String: UInt64]>([:])
+    /// One file's writes: the order of the last one of each section, by path. Held through a write, so two for the same file never overlap
+    /// and a long one for another file holds nobody up.
+    private final class Writes: Sendable { let last = Mutex<[String: UInt64]>([:]) }
+    private let writes = Mutex<[WorkKey: Writes]>([:])
+    /// The files open now, and by how many windows: `prune` leaves theirs.
+    private let open = Mutex<[WorkKey: Int]>([:])
     private static let clock = Atomic<UInt64>(1)
 
     package init(folder: URL, capacity: Int = WorkStore.defaultCapacity) {
@@ -117,10 +128,32 @@ package nonisolated final class WorkStore: Sendable {
     /// The next write's order: taken when the value is taken, not when it is written.
     package static func nextOrder() -> UInt64 { clock.wrappingAdd(1, ordering: .relaxed).newValue }
 
+    private func writes(of key: WorkKey) -> Writes {
+        writes.withLock { writes in
+            if let known = writes[key] { return known }
+            let new = Writes()
+            writes[key] = new
+            return new
+        }
+    }
+
+    /// The file `key` is open until `release`, called once for each `hold`.
+    package func hold(_ key: WorkKey) { open.withLock { $0[key, default: 0] += 1 } }
+
+    package func release(_ key: WorkKey) {
+        open.withLock { open in
+            guard let count = open[key] else { return }
+            open[key] = count > 1 ? count - 1 : nil
+        }
+    }
+
     // MARK: Sections
 
     package func load<Work: FileWork>(_ type: Work.Type, section: String, of key: WorkKey) -> Loaded<Work> {
-        guard let data = try? Data(contentsOf: file(section, "json", of: key)) else { return .none }
+        let record = file(section, "json", of: key)
+        guard FileManager.default.fileExists(atPath: record.path) else { return .none }
+        let data: Data
+        do { data = try Data(contentsOf: record) } catch { return .unavailable(ErrorDetail.text(error)) }
         let decoder = Self.decoder
         guard let header = try? decoder.decode(Header.self, from: data), header.kind == WorkEnvelope<Work>.kindName, header.section == section
         else { return .unreadable }
@@ -136,7 +169,8 @@ package nonisolated final class WorkStore: Sendable {
                                       makers: [String: WorkBlobMaker] = [:]) throws {
         let record = file(section, "json", of: key)
         let data = try Self.encoder.encode(WorkEnvelope(section: section, work: work))
-        try written.withLock { written in
+        var addedArrays = false
+        try writes(of: key).last.withLock { written in
             guard order > written[record.path] ?? 0 else { return }
             try FileManager.default.createDirectory(at: folder(of: key), withIntermediateDirectories: true)
             for name in work.blobs {
@@ -144,22 +178,23 @@ package nonisolated final class WorkStore: Sendable {
                 guard !FileManager.default.fileExists(atPath: url.path) else { continue }
                 guard let make = makers[name] else { throw WorkStoreRefusal("A part of it is missing.") }
                 let blob = try make()
-                // More than this would push every other file's work out of the store.
                 guard blob.count <= capacity / 2 else {
                     throw WorkStoreRefusal("It is too large to keep (\(blob.count / 1_000_000) MB).")
                 }
                 try blob.write(to: url, options: .atomic)
+                addedArrays = true
             }
             try data.write(to: record, options: .atomic)
             written[record.path] = order
             removeBlobs(of: section, of: key, except: work.blobs)
         }
+        if addedArrays { prune(keeping: [key]) }
     }
 
     /// Removes `section` of the file `key` with its arrays: the person undid all of it.
     package func remove(section: String, of key: WorkKey, order: UInt64 = WorkStore.nextOrder()) throws {
         let record = file(section, "json", of: key)
-        try written.withLock { written in
+        try writes(of: key).last.withLock { written in
             guard order > written[record.path] ?? 0 else { return }
             if FileManager.default.fileExists(atPath: record.path) { try FileManager.default.removeItem(at: record) }
             written[record.path] = order
@@ -192,29 +227,40 @@ package nonisolated final class WorkStore: Sendable {
         !((try? FileManager.default.contentsOfDirectory(atPath: folder(of: key).path)) ?? []).isEmpty
     }
 
-    /// Brings the store within its capacity: the files whose work was written longest ago go first, never one of `open`.
-    package func prune(keeping open: Set<WorkKey> = []) {
-        let manager = FileManager.default
-        written.withLock { _ in
-            let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
-            var total = 0
-            var records: [(url: URL, bytes: Int, last: Date)] = []
-            for directory in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
-                var bytes = 0, last = Date.distantPast
-                for file in (try? manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys)) ?? [] {
-                    guard let values = try? file.resourceValues(forKeys: Set(keys)) else { continue }
-                    bytes += values.fileSize ?? 0
-                    last = max(last, values.contentModificationDate ?? .distantPast)
-                }
-                total += bytes
-                records.append((directory, bytes, last))
+    /// Brings the store within its capacity, the files whose work was written longest ago first: their runs, which are what is large, then
+    /// their records. Never those of a file open now, of `kept`, or of the file written last.
+    package func prune(keeping kept: Set<WorkKey> = []) {
+        let manager = FileManager.default, sizes: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
+        var records: [(folder: URL, runs: [(url: URL, bytes: Int)], bytes: Int, last: Date)] = []
+        for folder in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
+            var runs: [(url: URL, bytes: Int)] = [], bytes = 0, last = Date.distantPast
+            for file in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(sizes))) ?? [] {
+                guard let values = try? file.resourceValues(forKeys: sizes) else { continue }
+                bytes += values.fileSize ?? 0
+                last = max(last, values.contentModificationDate ?? .distantPast)
+                if file.pathExtension == "bin" { runs.append((file, values.fileSize ?? 0)) }
             }
-            let kept = Set(open.map { folder(of: $0).lastPathComponent })
-            for record in records.sorted(by: { $0.last < $1.last }) where total > capacity {
-                guard !kept.contains(record.url.lastPathComponent), (try? manager.removeItem(at: record.url)) != nil else { continue }
-                total -= record.bytes
-            }
+            records.append((folder, runs, bytes, last))
         }
+        var total = records.reduce(0) { $0 + $1.bytes }
+        guard total > capacity else { return }
+        records.sort { $0.last < $1.last }
+        records.removeLast()
+        for record in records where total > capacity {
+            for run in record.runs where total > capacity && removeUnused(run.url, in: record.folder, keeping: kept) { total -= run.bytes }
+        }
+        for record in records where total > capacity {
+            let left = record.bytes - record.runs.reduce(0) { $0 + $1.bytes }
+            if removeUnused(record.folder, in: record.folder, keeping: kept) { total -= left }
+        }
+    }
+
+    /// Removes `url`, the folder of a file's work or an array in it, unless the file is open or kept. Not while it is written.
+    private func removeUnused(_ url: URL, in folder: URL, keeping kept: Set<WorkKey>) -> Bool {
+        let name = folder.lastPathComponent
+        let isInUse = open.withLock { open in kept.union(open.keys).contains { self.folder(of: $0).lastPathComponent == name } }
+        guard !isInUse else { return false }
+        return (try? FileManager.default.removeItem(at: url)) != nil
     }
 
     // MARK: Writing

@@ -1,8 +1,8 @@
 //
 //  CloseGuard.swift
 //  Role: what closing a file or quitting would lose, asked before it is lost: the files whose marks are not saved to their
-//        session file (`ImageMeasurements.isDirty`) and, at quit, the rooms still working (an indexing run, a fit, a map being
-//        drawn). The sentences are pure (`CloseGuard`); the window's close requests are `AppState`'s, below. Close File (⌘W and
+//        session file (`ImageMeasurements.isDirty`), those whose work the app could not keep (`WorkKeeping.failures`, #1378), a run
+//        going on the scan closed, and, at quit, the rooms still working (an indexing run, a fit, a map being drawn). The sentences are pure (`CloseGuard`); the window's close requests are `AppState`'s, below. Close File (⌘W and
 //        File > Close File), ⌫ in Open Files and a row's Close and Close Others go through `requestClose`: a file with
 //        nothing unsaved closes at once, as before; otherwise the files stay open until the answer (`closeRequest`, asked as a
 //        sheet by `SessionPanels.askToClose`). Quitting asks in `AppDelegate`.
@@ -27,13 +27,17 @@ nonisolated enum CloseGuard {
     }
 
     /// What a close or a quit would lose, or nil when nothing would (the file or the app then closes without asking): the files
-    /// whose marks are not saved to their session file, by name, then the rooms still working.
-    static func question(dirtyFiles: [String], busyRooms: [String]) -> String? {
+    /// whose marks are not saved to their session file, by name, those whose work the app could not keep (#1378), then the rooms
+    /// still working.
+    static func question(dirtyFiles: [String], unkept: [String] = [], busyRooms: [String]) -> String? {
         var sentences: [String] = []
         if !dirtyFiles.isEmpty {
             let files = list(dirtyFiles.map { "“\($0)”" })
             let sidecars = dirtyFiles.count == 1 ? "its session file" : "their session files"
             sentences.append("The marks on \(files) are not saved to \(sidecars).")
+        }
+        if !unkept.isEmpty {
+            sentences.append("The work on \(list(unkept.map { "“\($0)”" })) could not be kept.")
         }
         if !busyRooms.isEmpty {
             sentences.append("\(list(busyRooms)) \(busyRooms.count == 1 ? "is" : "are") still working.")
@@ -78,6 +82,15 @@ nonisolated enum CloseGuard {
         case .cancel: "Cancel"
         }
     }
+
+    /// The question for files whose marks are saved and whose work the app could not keep.
+    static let unkeptTitle = "Close and lose the work?"
+
+    /// `text` as a sentence: a system error's words may come without the full stop.
+    static func sentence(_ text: String) -> String {
+        guard let last = text.last, !".?!".contains(last) else { return text }
+        return text + "."
+    }
 }
 
 /// A close that waits for the user's answer: the files the gesture closes, the one Close Others keeps, and the question.
@@ -92,12 +105,118 @@ nonisolated struct CloseRequest: Equatable, Sendable {
     let question: String
     /// Whether every file with unsaved marks could be saved now, so Save to Session is offered.
     let canSave: Bool
+    /// Whether marks are not saved, and whether work could not be kept.
+    var losesMarks = true
+    var losesWork = false
+
+    var title: String { losesMarks ? CloseGuard.closeTitle(canSave: canSave) : CloseGuard.unkeptTitle }
+
+    var detail: String {
+        guard losesWork else { return CloseGuard.closeDetail(question, canSave: canSave) }
+        return question + (losesMarks ? " Closing loses what is not saved." : " Closing loses it.")
+    }
+}
+
+/// A close of a room's file that waits for the user's answer: it would end an indexing run, or lose work the app could not keep.
+nonisolated struct RoomCloseRequest: Equatable, Sendable {
+    let target: DocumentTarget
+    let title: String
+    let question: String
+    /// The person was told that work goes with the file.
+    let losesWork: Bool
+
+    /// `isKept`: the scan's work is kept with it, which a demo's and a file opened as new are not.
+    static func running(_ target: DocumentTarget, isKept: Bool) -> RoomCloseRequest {
+        RoomCloseRequest(target: target, title: "Stop indexing and close the file?",
+                         question: "Indexing is still running on this scan. Closing the file ends it, and the rows indexed so far are "
+                             + (isKept ? "kept with the file." : "lost."), losesWork: !isKept)
+    }
+
+    static func unkept(_ target: DocumentTarget, why: String) -> RoomCloseRequest {
+        RoomCloseRequest(target: target, title: "Close the file and lose work?",
+                         question: "Not all the work on this file could be kept. \(CloseGuard.sentence(why)) To save it, cancel and export it first.",
+                         losesWork: true)
+    }
 }
 
 extension AppState {
-    /// What quitting would lose (`AppDelegate`): every open file with unsaved marks and every room still working; nil when nothing.
+    /// File > Close File: `closeDocument`. The work done on the file is kept with it (AppState+Work.swift), so it asks only while an
+    /// indexing run is going (#1210), or when the work could not be kept.
+    func requestCloseDocument(_ target: DocumentTarget) {
+        guard roomCloseRequest == nil else { return }
+        if closesTheScan(target), indexing.isBusy {
+            roomCloseRequest = .running(target, isKept: work.keeps(.patterns))
+            return
+        }
+        if let why = whyWorkIsLost(closing: target) {
+            roomCloseRequest = .unkept(target, why: why)
+            return
+        }
+        closeDocument(target)
+    }
+
+    /// Close File in the question: the file closes, if it is still what the question was about. A run going is stopped first, so the
+    /// rows it indexed are kept; when they cannot be, after the question said they would, it asks again.
+    func closeRoom(_ request: RoomCloseRequest) {
+        guard roomCloseRequest == request else { return }
+        roomCloseRequest = nil
+        guard closesTheScan(request.target) || request.target == documentTarget else { return }
+        if closesTheScan(request.target) { indexing.stop() }
+        if !request.losesWork, let why = whyWorkIsLost(closing: request.target) {
+            roomCloseRequest = .unkept(request.target, why: why)
+            return
+        }
+        closeDocument(request.target)
+    }
+
+    /// Writes the work on `target` and tells why not all of it is kept; nil when it is, or when the file's work is not kept at all.
+    private func whyWorkIsLost(closing target: DocumentTarget) -> String? {
+        work.flush()
+        guard let slot = workSlot(of: target) else { return nil }
+        return work.failures[slot]?.why ?? (slot == .patterns ? unkeptRun : nil)
+    }
+
+    /// Why an indexing run goes with its scan: it is too large for the app to keep, or no work on the scan is kept. A demo scan starts the
+    /// same way each time, so its runs are not asked for.
+    private var unkeptRun: String? {
+        if work.keeps(.patterns) { return indexing.unkeptRun }
+        guard work.store != nil, let document = ebsd.document, !IndexingSession.isDemoScan(document),
+              indexing.runs.values.contains(where: { $0.result.rowsDone > 0 }) else { return nil }
+        return "Its indexing is not kept this time: the scan was opened as new, or its kept work is from a newer version of \(AppName.display)."
+    }
+
+    /// Whether opening the scan at `url` leaves the room as it is: it holds that scan, and reading it again would end a run or lose work.
+    func staysOpen(_ url: URL) -> Bool {
+        guard let held = ebsd.document?.url, held.standardizedFileURL == url.standardizedFileURL else { return false }
+        return indexing.isBusy || whyWorkIsLost(closing: .ebsdDataset) != nil
+    }
+
+    /// Whose work closing `target` puts away; nil for an image, which `requestClose` asks for, and a map opened on its own.
+    private func workSlot(of target: DocumentTarget) -> WorkSlot? {
+        switch target {
+        case .ebsdDataset, .orientationMap: closesTheScan(target) ? .patterns : nil
+        case .eds: .eds
+        case .eels: .eels
+        case .image: nil
+        }
+    }
+
+    /// What quitting would lose (`AppDelegate`): every open file with unsaved marks, those whose work could not be kept, and every
+    /// room still working; nil when nothing.
     var quitQuestion: String? {
-        CloseGuard.question(dirtyFiles: unsavedFiles(openItems.items), busyRooms: busyRooms)
+        CloseGuard.question(dirtyFiles: unsavedFiles(openItems.items), unkept: unkeptFileNames, busyRooms: busyRooms)
+    }
+
+    /// The names of the open files whose work could not be kept, or not all of it.
+    var unkeptFileNames: [String] {
+        let scan = unkeptRun == nil ? nil : ebsd.document?.fileName
+        return Set(work.failures.values.map(\.name) + [scan].compactMap(\.self)).sorted()
+    }
+
+    /// Ends the runs whose rows are kept as far as they came, and writes everything: the app is about to quit.
+    func endRunsAndKeepWork() {
+        indexing.stop()
+        work.flush()
     }
 
     /// The rooms with work in flight that quitting would end, by title, in the Workspace menu's order.
@@ -118,18 +237,21 @@ extension AppState {
         requestClose(openItems.items.map(\.id).filter { $0 != id }, keeping: id)
     }
 
-    /// Closes `ids` now when none of them has marks not saved to its session file; otherwise asks first (`closeRequest`) and the
+    /// Closes `ids` now when none of them has marks not saved to its session file or work that could not be kept; otherwise asks first (`closeRequest`) and the
     /// files stay open until the answer (`answerClose`). Nothing while a question is already up.
     func requestClose(_ ids: [OpenItem.ID], keeping: OpenItem.ID? = nil) {
         guard closeRequest == nil else { return }
         let items = ids.compactMap { openItems.item($0) }
         let unsaved = items.filter { $0.measurements.isDirty }
-        guard let question = CloseGuard.question(dirtyFiles: unsavedFiles(unsaved), busyRooms: []) else {
+        work.flush()
+        let unkept = Set(items.compactMap { work.failures[.image($0.id)]?.name }).sorted()
+        guard let question = CloseGuard.question(dirtyFiles: unsavedFiles(unsaved), unkept: unkept, busyRooms: []) else {
             closeNow(items.map(\.id), keeping: keeping)
             return
         }
         closeRequest = CloseRequest(items: items.map(\.id), keeping: keeping, question: question,
-                                    canSave: unsaved.allSatisfy { $0.canSave })
+                                    canSave: !unsaved.isEmpty && unsaved.allSatisfy { $0.canSave },
+                                    losesMarks: !unsaved.isEmpty, losesWork: !unkept.isEmpty)
     }
 
     /// The answer to `request`, the question up: Don't Save closes its files as they are; after Save to Session the files with
@@ -166,14 +288,15 @@ extension AppState {
     private func isWorking(_ area: WorkspaceArea) -> Bool {
         switch area {
         case .edx: edx.isBusy
-        case .eels: isEELSRoomBusy
+        // A restored file's own steps on their way back are kept already (#1378).
+        case .eels: isEELSRoomBusy && !eels.isReturning
         // A CBED run and a STEM scan take minutes and belong to their Simulation document, selected or not (#1211).
         case .diffraction: openItems.items.contains(where: { $0.diffraction.isFitting || $0.diffraction.isIndexing || $0.cbed.isComputing })
-        case .patterns: ebsd.isBusy
+        case .patterns: ebsd.isBusy && ebsd.returning == nil
         case .indexing: indexing.isBusy
         case .maps: maps.isBusy
         case .image: simulatingDocument != nil || openItems.items.contains(where: { $0.stem.isRunning })
-        case .fft, .results: false
+        case .fft: false
         }
     }
 }

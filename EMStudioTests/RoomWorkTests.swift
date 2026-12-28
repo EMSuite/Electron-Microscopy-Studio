@@ -47,6 +47,33 @@ nonisolated final class RoomWorkTests: XCTestCase {
         XCTAssertEqual(fft.work?.spots?.count, fft.spots.count, "the person's choice keeps the list")
     }
 
+    /// Spots marked on one picture of a file are not another's: with another frame shown, at the close or at the reopening, only the
+    /// settings stand. Mutation: the spots of frame 1 measured on frame 6.
+    @MainActor func testSpotsStayWithTheirPicture() async throws {
+        let fft = FFTAnalysis()
+        fft.show(FFTAnalysisTests.plant(), contentVersion: 1)
+        fft.setMask(radius: 6, edge: 2)
+        fft.measureSpot(row: 37, col: 40)
+        try await waitUntil("the spot") { fft.spots.first?.measured != nil }
+        let work = try XCTUnwrap(fft.work(on: 1))
+        XCTAssertEqual(work.spots?.count, 1)
+        let elsewhere = try XCTUnwrap(fft.work(on: 2))
+        XCTAssertNil(elsewhere.spots)
+        XCTAssertEqual(elsewhere.maskRadius, 6)
+
+        let again = FFTAnalysis()
+        again.restore(work, on: 1)
+        XCTAssertEqual(again.work(on: 1), work)
+        XCTAssertEqual(again.work(on: 2), elsewhere)
+        again.show(FFTAnalysisTests.plant(), contentVersion: 2)
+        XCTAssertTrue(again.spots.isEmpty)
+        XCTAssertEqual(again.maskRadius, 6)
+        // Start Over before the room ever showed the file leaves nothing.
+        let unseen = FFTAnalysis()
+        unseen.restore(FFTSavedWork())
+        XCTAssertNil(unseen.work)
+    }
+
     /// A region, two spots, the mask, a filter run and the view chosen come back: the same bins measured to the same d, the run made
     /// again, the same view. Mutation: a spot's bin or mask flag dropped; the filter not run again; its landing changing the view.
     @MainActor func testTheFFTRoomComesBack() async throws {
@@ -189,8 +216,9 @@ nonisolated final class RoomWorkTests: XCTestCase {
     /// about left out, so it answers about the image's middle; the hand-turned orientation lost under Index's.
     @MainActor func testAnIndexedPatternComesBack() async throws {
         let al = try XCTUnwrap(StandardCrystals.named("Al"))
-        let truth = try CrystalOrientation(zoneAxis: SIMD3(0, 1, 1), inPlaneAngle: 0.4, cell: al.structure.cell)
-        let image = try DiffractionIndexTests.planted(truth, crystal: al)
+        let truth = try CrystalOrientation(zoneAxis: SIMD3(0, 0, 1), inPlaneAngle: 0.2, cell: al.structure.cell)
+        // Its beam off the middle, so Index refines the centre too.
+        let image = try DiffractionIndexTests.planted(truth, crystal: al, off: SIMD2(1.4, -0.8))
         let analysis = DiffractionAnalysis()
         analysis.bind(image)
         analysis.typedDeltaQ = DiffractionIndexTests.deltaQ
@@ -198,12 +226,13 @@ nonisolated final class RoomWorkTests: XCTestCase {
         await analysis.index(image: image)?.value
         let found = try XCTUnwrap(analysis.indexOutcome?.orientation)
         let work = try reread(XCTUnwrap(analysis.work))
-        XCTAssertNotNil(work.centre)
+        XCTAssertEqual(work.centre?.source, .spots)
 
         let again = DiffractionAnalysis()
         await again.restore(work, on: image).value
         XCTAssertEqual(again.crystal.name, "Al")
         XCTAssertEqual(again.spots.count, analysis.spots.count)
+        XCTAssertEqual(again.centre, analysis.centre)
         let orientation = try XCTUnwrap(again.indexOutcome?.orientation)
         let apart = try PatternOrientation(structure: al.structure, volts: 200_000, kMax: PatternIndexing.reach)
             .solver.angle(between: orientation, and: found, includingHalfTurn: false)
@@ -219,6 +248,11 @@ nonisolated final class RoomWorkTests: XCTestCase {
         XCTAssertEqual(third.simulation.indexed, analysis.simulation.indexed)
         XCTAssertNotNil(third.indexOutcome, "Index's answer is under it")
         XCTAssertEqual(third.work, turned)
+
+        // A spot taken off since: the answer was to other spots, so it is not made again unasked.
+        analysis.remove(try XCTUnwrap(analysis.spots.last?.id))
+        XCTAssertTrue(analysis.indexSpotsChanged)
+        XCTAssertEqual(analysis.work?.isIndexed, false)
     }
 
     /// Start Over is the pattern as it opened. Mutation: any of the room's choices left.
@@ -289,7 +323,7 @@ nonisolated final class RoomWorkTests: XCTestCase {
 
         let again = EELSSession()
         await again.bind(try plantedEELS()).value
-        await again.restore(work)
+        await again.restore(work).value
         await again.settled()
         XCTAssertEqual(again.stages.map(\.state), eels.stages.map(\.state))
         XCTAssertEqual(again.regionRows, eels.regionRows)
@@ -316,7 +350,7 @@ nonisolated final class RoomWorkTests: XCTestCase {
         work.ran = ["align": 6, "fit": 6]
         let again = EELSSession()
         await again.bind(try plantedEELS()).value
-        await again.restore(work)
+        await again.restore(work).value
         XCTAssertEqual(again.alignState, .current)
         XCTAssertNil(again.model)
         XCTAssertTrue(again.canRun)
@@ -339,14 +373,14 @@ nonisolated final class RoomWorkTests: XCTestCase {
         closed.onWillReplace = { [unowned closed] in left = closed.work }
         await closed.bind(try plantedEELS()).value
         closed.onAlignStarted = { [unowned closed] in closed.close() }
-        await closed.restore(work)
+        await closed.restore(work).value
         XCTAssertEqual(left, work)
         XCTAssertNil(closed.work)
 
         let stopped = EELSSession()
         await stopped.bind(try plantedEELS()).value
         stopped.onAlignStarted = { [unowned stopped] in stopped.stop() }
-        await stopped.restore(work)
+        await stopped.restore(work).value
         XCTAssertEqual(stopped.work?.ran, [:])
         XCTAssertEqual(stopped.work?.edges, work.edges)
     }
@@ -377,7 +411,7 @@ nonisolated final class RoomWorkTests: XCTestCase {
 
         let third = AppState(workStore: store)
         await third.eels.open(url: url).value
-        try await Task.sleep(for: .milliseconds(300))
+        try await waitUntil("the record looked for") { third.work.restoring.isEmpty }
         XCTAssertNil(third.eels.work)
     }
 
@@ -393,6 +427,7 @@ nonisolated final class RoomWorkTests: XCTestCase {
             let state = AppState(workStore: store)
             await state.open(urls: [url])?.value
             await state.openItems.settled()
+            try await waitUntil("the record read") { state.work.restoring.isEmpty }
             return (state, try XCTUnwrap(state.openItems.selected))
         }
         let (first, item) = try await opened()
@@ -417,8 +452,33 @@ nonisolated final class RoomWorkTests: XCTestCase {
         second.openItems.close(back.id)
 
         let (_, third) = try await opened()
-        try await Task.sleep(for: .milliseconds(300))
         XCTAssertNil(third.work)
         XCTAssertEqual(third.frame, 0)
+    }
+
+    /// Work done on a page that cannot be read now is not put on another: it stays in the record until the person works on the page shown.
+    /// Mutation: page 1 measured with the settings and regions of the lost page, and written over them.
+    @MainActor func testWorkOfAPageThatCannotBeReadStaysInTheRecord() async throws {
+        let state = AppState(workStore: WorkStore(folder: try temporaryFolder()))
+        await state.open(urls: [try DemoDocuments.stackFile()])?.value
+        await state.openItems.settled()
+        try await waitUntil("the record read") { state.work.restoring.isEmpty }
+        let item = try XCTUnwrap(state.openItems.selected)
+        var saved = ImageWork()
+        saved.frame = 99
+        saved.particles = ImageWork.Particles(ParticleSettings(), showsObjects: true)
+        saved.holder = { $0.setTilts(alphaDeg: 12, betaDeg: -3); return $0.work }(DiffractionHolder())
+        XCTAssertNotNil(saved.holder)
+        await item.restore(saved, in: state.openItems).value
+        XCTAssertEqual(item.frame, 0)
+        XCTAssertNil(item.particles.work)
+        XCTAssertEqual(item.work, saved)
+
+        item.particles.setSettings { $0.sigma = 1.5 }
+        let work = try XCTUnwrap(item.work)
+        XCTAssertNil(work.frame)
+        XCTAssertEqual(work.particles?.sigma, 1.5)
+        XCTAssertEqual(work.particles?.showsObjects, false)
+        XCTAssertEqual(work.holder, saved.holder, "the holder is no page's")
     }
 }

@@ -67,11 +67,14 @@ extension AppState {
         guard !urls.isEmpty else { return nil }
         opensInFlight += 1
         statusText = urls.count == 1 ? "Opening \(urls[0].lastPathComponent)…" : "Opening \(urls.count) files…"
+        var files = urls   // with the series an .emi stands for
         let task = Task {
             // A window closed while this Open ran lets go of what the Open still brought in, and writes no record from this state alone (#925).
             defer {
                 opensInFlight -= 1
                 if windowClosed { releaseFiles() } else { recordLastSession() }
+                // One that did not open is opened as any other the next time.
+                for url in files where !holds(url) { freshOpens.remove(url) }
             }
             // By content (FormatoKit's sniff), off the main actor: an HDF5 file is opened under the HDF5 lock. The sniff runs inside the
             // security scope the panel, a drop or Finder granted. The FILE decides, not the room the person is in: a file is opened into
@@ -101,6 +104,7 @@ extension AppState {
             }
             // An .emi routed again inside its new grant stands for its series (`inventories`): each takes the .emi's place.
             for index in regranted.keys.sorted(by: >) { inventories.replaceSubrange(index...index, with: regranted[index] ?? []) }
+            files += inventories.map(\.url)
             // TIA spectra whose .emi does not say EDS or EELS ask once for every such file of this Open (`TIASpectraRooms`).
             let unsure = inventories.indices.filter { inventories[$0].inventory.asksForSpectraRoom }
             if !unsure.isEmpty {
@@ -154,7 +158,10 @@ extension AppState {
             }
             // The Patterns room holds one dataset, as the spectrum rooms do; the batch's first is it. A NORDIF scan's settings and
             // background are read with the dataset: its folder's grant is held from before the read until the open ends (`FolderGrants`).
-            if let first = ebsdBatch.first {
+            // A scan the room holds unchanged is not read again, nor one being indexed or with work the app could not keep.
+            if let first = ebsdBatch.first, !staysOpen(first),
+               !spectrumFiles.holdsUnchanged(first, roomPath: ebsd.document?.url?.path ?? "", opening: ebsd.isOpening) {
+                spectrumFiles.noteOpened(first)
                 let folder = FolderGrants.hold(forFolderOf: first)
                 let opening = ebsd.open(url: first)
                 roomOpens.append(opening)
@@ -182,10 +189,12 @@ extension AppState {
             // The rows this Open makes: one that is gone once the reads are in did not open (its first read failed, or it was closed).
             let made = openItems.open(urls: images, images: veloxImages).opened.compactMap { openItems.item($0) }.map { (id: $0.id, url: $0.url) }
             // From a spectrum or SEM room the image is not shown: land on it. From an image room, stay where the person was.
+            // A diffraction pattern lands in Diffraction once it is read (`landPattern`).
             if landing == .image, [.edx, .eels, .patterns, .indexing, .maps].contains(navigation.workspaceArea) { selectWorkspace(.image) }
             await openItems.settled()
             landSimulation(made)
             landDemoPattern(made)
+            if landing == .image { landPattern(made) }
             await landHRTEM(made)?.value
             // Not awaited: the probe's run can take minutes, and the Open (its status line, Recents, the door's folder tool) ends
             // when the files are in. The pattern lands when its run does.
@@ -231,6 +240,7 @@ extension AppState {
         }
         windows.openInTabs(looked.filter { ($0.inventory.refusal == nil && (!$0.inventory.asksForSpectraRoom || answered != nil))
                                             || $0.asksForFolder }.map(\.url))
+        for file in looked where !file.asksForFolder && file.inventory.refusal != nil { freshOpens.remove(file.url) }
         return looked.compactMap { $0.asksForFolder ? nil : $0.inventory.refusal }
     }
 
@@ -373,6 +383,8 @@ extension AppState {
 
     /// The files this window holds, each by its standardised path: the Open Files rows and every room's own document.
     var heldFiles: Set<String> { Set(lastSessionState.urls.map { $0.standardizedFileURL.path }) }
+
+    private func holds(_ url: URL) -> Bool { heldFiles.contains(url.standardizedFileURL.path) }
 
     /// The window holds a document, or an Open is on its way into it: the next file opened gets a tab of its own.
     var isTaken: Bool { roomHoldings.hasDocument || opensInFlight > 0 }
@@ -699,18 +711,40 @@ extension AppState {
     /// The EDS room's finished fit, when it is `item`'s file's (`edsFitBelongs`) and settled: while a region, pick or setting change is
     /// being fitted again the old fit would be shown under the new region's name, so nothing is listed until it lands.
     func edsResults(for item: OpenItem) -> ResultsLedger.EDSResults? {
-        guard let fit = edx.fit, !edx.isRefreshing, !edx.isFitting,
-              SpectrumFiles.edsFitBelongs(to: item.url, edsFiles: spectrumFiles.edsFiles, edsFile: edx.fileName, edsPath: edx.source?.metadata.filePath ?? "",
-                                 edsOpening: edx.isOpening)
-        else { return nil }
+        edsRoomHolds(item) ? settledEDSResults : nil
+    }
+
+    private var settledEDSResults: ResultsLedger.EDSResults? {
+        guard let fit = edx.fit, !edx.isRefreshing, !edx.isFitting, !edx.isOpening else { return nil }
         return ResultsLedger.EDSResults(regionName: edx.regionName, fit: fit)
+    }
+
+    private func edsRoomHolds(_ item: OpenItem) -> Bool {
+        SpectrumFiles.edsFitBelongs(to: item.url, edsFiles: spectrumFiles.edsFiles, edsFile: edx.fileName, edsPath: edx.source?.metadata.filePath ?? "",
+                                    edsOpening: edx.isOpening)
+    }
+
+    private func eelsRoomHolds(_ item: OpenItem) -> Bool {
+        SpectrumFiles.eelsResultsBelong(to: item.url, eelsFiles: spectrumFiles.eelsFiles, eelsFile: eels.fileName, eelsPath: eels.filePath,
+                                        eelsOpening: eels.isOpening)
     }
 
     /// The EELS room's settled results (`ResultsLedger.EELSResults.settled`), when they are `item`'s file's (`eelsResultsBelong`).
     func eelsResults(for item: OpenItem) -> ResultsLedger.EELSResults? {
-        guard SpectrumFiles.eelsResultsBelong(to: item.url, eelsFiles: spectrumFiles.eelsFiles, eelsFile: eels.fileName, eelsPath: eels.filePath, eelsOpening: eels.isOpening)
-        else { return nil }
-        return .settled(eels)
+        eelsRoomHolds(item) ? .settled(eels) : nil
+    }
+
+    /// The measurements the Results tray lists, with the image their lengths are of. In the EDS or EELS room with a file that is not the
+    /// selected image's (a spectrum image with no picture is no open item) they are that room's numbers; with nothing selected, both rooms'.
+    /// An SEM spectrum's are left to `SEMSessionLedger`, which lists them.
+    var trayMeasurements: (rows: [ResultRow], image: CalibratedImage?) {
+        let eds = semEDS.isSEMSpectrum ? nil : settledEDSResults, eels = ResultsLedger.EELSResults.settled(self.eels)
+        guard let item = openItems.selected else { return (ResultsLedger.rows(eds: eds, eels: eels), nil) }
+        switch navigation.workspaceArea {
+        case .edx where edx.hasImage && !edx.isOpening && !edsRoomHolds(item): return (ResultsLedger.rows(eds: eds, eels: nil), nil)
+        case .eels where self.eels.hasImage && !self.eels.isOpening && !eelsRoomHolds(item): return (ResultsLedger.rows(eds: nil, eels: eels), nil)
+        default: return (resultRows(of: item), item.session.image)
+        }
     }
 
     /// Every finished result of `item`: its own owners' and, when the EDS or EELS room holds its file, the room's numbers.
