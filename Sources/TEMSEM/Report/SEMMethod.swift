@@ -255,7 +255,7 @@ package nonisolated enum SEMReferenceVersions {
     package static let builtWith: [SEMSessionField] = [
         SEMSessionField("FormatoKit", "integration aa1f9ace"),
         SEMSessionField("ImagoKit", "integration 9284470c"),
-        SEMSessionField("DiffractoKit", "integration a6a11af5"),
+        SEMSessionField("DiffractoKit", "integration 63398af0"),
         SEMSessionField("SpectroKit", "integration fe3be13b"),
         SEMSessionField("SimulatoKit", "integration 8607c436"),
         SEMSessionField("EMSuiteUI", "integration b5bf9225"),
