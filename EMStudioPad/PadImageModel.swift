@@ -1,29 +1,29 @@
 //
 //  PadImageModel.swift
-//  Role: the iPad Image workspace's state and geometry. A first slice: one picture opened from Files through ImageIO (TIFF, PNG,
-//        JPEG), shown fitted, zoomed and moved, with one measured line and a pixel size set by hand (Set Scale). The microscope formats, the file's calibration and
-//        the display window come with FormatoKit and ImagoKit on iPadOS; this file is then replaced by the shared model.
+//  Role: the iPad Image workspace's state and geometry: one image opened from Files with the Mac app's readers (`PadImageFiles`), its
+//        contrast window, zoom and place, one measured line in the file's calibration, and a pixel size set by hand (Set Scale). The
+//        numbers are the shared code's (`LengthReading`, ImagoKit); this file is replaced by the shared model when TEMSession builds for
+//        iPadOS.
 //  SPDX-License-Identifier: GPL-3.0-only
 //
 
 import CoreGraphics
 import Foundation
-import ImageIO
+import ImagoCore
 import Observation
+import TEMBase
+import TEMImages
 
-/// A measured line, in image pixels (x right, y down, the corner of the first pixel at 0, 0).
+/// A measured line, in image pixels as the Mac app counts them: x right, y down, a pixel's centre at whole numbers.
 nonisolated struct PadMeasure: Equatable, Sendable {
-    var start: CGPoint
-    var end: CGPoint
+    var start: PixelPoint
+    var end: PixelPoint
 
-    var lengthInPixels: Double {
-        let dx = Double(end.x - start.x), dy = Double(end.y - start.y)
-        return (dx * dx + dy * dy).squareRoot()
-    }
+    var lengthInPixels: Double { ImageMeasurement.distance(start, end, x: nil, y: nil).pixels }
 }
 
 /// A pixel size set by hand (#1323): a line of `pixels` spans `length` in `unit`, the same on both axes, as the Mac's Set Scale
-/// (`HandScale` in TEMCore). The app's own package does not build for iPadOS yet (FormatoKit); delete at FormatoKit on iOS.
+/// (`HandScale` in TEMCore, which does not build for iPadOS yet).
 nonisolated struct PadScale: Equatable, Sendable {
     static let units = ["pm", "nm", "µm", "mm"]
 
@@ -43,29 +43,16 @@ nonisolated struct PadScale: Equatable, Sendable {
     /// `unit` per pixel.
     var perPixel: Double { length / pixels }
 
-    private static let nanometresPerUnit: [String: Double] = ["pm": 1e-3, "nm": 1, "µm": 1e3, "mm": 1e6]
-
-    /// A length of `value` in `unit` as a readout shows it: at most `digits` significant figures, in the unit where the rounded
-    /// number is below `below` (100 for a pixel size, the Mac's `UnitDisplay.pixelSize`, #1314: "0.164 µm", "44.6 pm"; 1000 for a
-    /// length, so a 100 µm scale bar reads "100 µm" as on the Mac, not "0.1 mm").
-    static func words(_ value: Double, unit: String, digits: Int = 3, below: Double = 100) -> String {
-        guard value.isFinite, value != 0, let perUnit = nanometresPerUnit[unit] else { return "0 \(unit)" }
-        let nanometres = value * perUnit
-        for candidate in units {
-            let shown = nanometres / (nanometresPerUnit[candidate] ?? 1)
-            let text = shown.formatted(.number.precision(.significantDigits(1...digits)).grouping(.never))
-            let rounded = Double(shown.formatted(.number.precision(.significantDigits(1...digits)).grouping(.never)
-                .locale(Locale(identifier: "en_US_POSIX")))) ?? shown
-            if abs(rounded) < below || candidate == "mm" { return "\(text) \(candidate)" }
-        }
-        return "\(value) \(unit)"
-    }
+    var axis: AxisCalibration { AxisCalibration(scale: perPixel, unit: unit) }
 
     /// "0.164 µm/px".
-    var pixelSizeWords: String { Self.words(perPixel, unit: unit) + "/px" }
+    var pixelSizeWords: String { Self.words(axis) }
 
-    /// A length of `pixels` image pixels: "100 µm".
-    func lengthWords(pixels: Double) -> String { Self.words(pixels * perPixel, unit: unit, digits: 4, below: 1000) }
+    static func words(_ axis: AxisCalibration) -> String {
+        let shown = ScaleBarMath.shown(axis, reference: axis.scale)
+        let size = UnitDisplay.pixelSize(shown.scale, unit: shown.unit)
+        return "\(size.number) \(size.unit)/px"
+    }
 
     /// The typed length, or nil while the text is not a number: a comma is read in the reader's locale, a point as written.
     static func typedLength(_ text: String, locale: Locale = .autoupdatingCurrent) -> Double? {
@@ -100,14 +87,22 @@ nonisolated struct PadImageGeometry: Equatable, Sendable {
         return CGRect(x: (box.width - width) / 2 + x, y: (box.height - height) / 2 + y, width: width, height: height)
     }
 
-    func point(ofPixel pixel: CGPoint) -> CGPoint {
-        CGPoint(x: frame.minX + pixel.x * scale, y: frame.minY + pixel.y * scale)
+    /// Where an image position is drawn: a pixel's centre, at whole numbers, half a pixel in from its corner.
+    func point(ofPixel pixel: PixelPoint) -> CGPoint {
+        CGPoint(x: frame.minX + (pixel.x + 0.5) * scale, y: frame.minY + (pixel.y + 0.5) * scale)
     }
 
-    /// The image position under a point of the pane, held inside the picture.
-    func pixel(at point: CGPoint) -> CGPoint {
-        CGPoint(x: min(max((point.x - frame.minX) / scale, 0), image.width),
-                y: min(max((point.y - frame.minY) / scale, 0), image.height))
+    /// The image position under a point of the pane, held inside the picture (-0.5 to its width - 0.5, as on the Mac).
+    func pixel(at point: CGPoint) -> PixelPoint {
+        PixelPoint(x: min(max((point.x - frame.minX) / scale, 0), image.width) - 0.5,
+                   y: min(max((point.y - frame.minY) / scale, 0), image.height) - 0.5)
+    }
+
+    /// The pan that keeps what lies under `point` there at `newZoom`: a pinch opens around the fingers.
+    func pan(keeping point: CGPoint, atZoom newZoom: CGFloat) -> CGSize {
+        let grown = newZoom / zoom, now = frame
+        return CGSize(width: point.x - (point.x - now.minX) * grown - (box.width - now.width * grown) / 2,
+                      height: point.y - (point.y - now.minY) * grown - (box.height - now.height * grown) / 2)
     }
 }
 
@@ -115,14 +110,22 @@ nonisolated struct PadImageGeometry: Equatable, Sendable {
 final class PadImageModel {
     static let zoomRange: ClosedRange<CGFloat> = 1...64
 
-    private(set) var image: CGImage?
+    private(set) var image: CalibratedImage?
+    /// The image drawn over the contrast window.
+    private(set) var picture: CGImage?
     private(set) var name = ""
+    private(set) var isOpening = false
+    /// The finite range of the pixels: the window an image opens on, as on the Mac.
+    private(set) var range: ClosedRange<Float>?
+    private(set) var window: ClosedRange<Float>?
+    @ObservationIgnored private var opening: Task<Void, Never>?
+    @ObservationIgnored private var drawing: Task<Void, Never>?
     var failure: String?
     /// 1 is the whole picture fitted in the pane.
     private(set) var zoom: CGFloat = 1
     var pan: CGSize = .zero
     var measure: PadMeasure?
-    /// The pixel size set by hand; nil while every length is in pixels (a picture read through ImageIO states no calibration).
+    /// The pixel size set by hand; nil while the file's own calibration is in force.
     private(set) var scale: PadScale?
 
     /// What Undo goes back to: the measured line and the scale, one entry per finished step (a drag, Clear, Set Scale).
@@ -177,30 +180,75 @@ final class PadImageModel {
         return true
     }
 
-    /// Use the File's Calibration: the hand scale goes (a picture read through ImageIO has none of its own, so back to pixels).
+    /// Use the File's Calibration: the hand scale goes, and lengths read in the file's units again (pixels when it states none).
     func useFileCalibration() {
         scale = nil
         record()
     }
 
-    /// Opens the picture at `url` (a file picked in Files, read inside its security scope).
+    /// Opens the image at `url` (a file picked in Files, read inside its security scope, off the main actor). The image on screen stays
+    /// until the new one is read, and stays when it cannot be.
     func open(_ url: URL) {
+        opening?.cancel()
+        isOpening = true
+        failure = nil
+        opening = Task {
+            do {
+                let read = try await Self.read(url)
+                guard !Task.isCancelled else { return }
+                drawing?.cancel()
+                image = read.image
+                picture = read.picture
+                range = read.range
+                window = read.range
+                name = url.lastPathComponent
+                measure = nil
+                scale = nil
+                history = []
+                undone = []
+                recorded = Step()
+                fit()
+            } catch {
+                guard !Task.isCancelled else { return }
+                failure = PadImageFiles.words(error, file: url.lastPathComponent)
+            }
+            isOpening = false
+        }
+    }
+
+    private nonisolated struct Read: Sendable {
+        let image: CalibratedImage
+        let range: ClosedRange<Float>?
+        let picture: CGImage?
+    }
+
+    @concurrent private nonisolated static func read(_ url: URL) async throws -> Read {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let picture = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-            failure = "\(url.lastPathComponent) could not be read as a picture."
-            return
+        let image = try PadImageFiles.open(path: url.path(percentEncoded: false))
+        let range = GreyPicture.range(of: image)
+        return Read(image: image, range: range, picture: GreyPicture.make(image, window: range))
+    }
+
+    /// Draws the image over `new`; the last window asked for wins. Display only: no length or pixel value reads it.
+    func setWindow(_ new: ClosedRange<Float>?) {
+        guard let image, let new, new != window else { return }
+        window = new
+        drawing?.cancel()
+        drawing = Task {
+            let drawn = await Self.draw(image, window: new)
+            if !Task.isCancelled { picture = drawn }
         }
-        image = picture
-        name = url.lastPathComponent
-        failure = nil
-        measure = nil
-        scale = nil
-        history = []
-        undone = []
-        recorded = Step()
-        fit()
+    }
+
+    @concurrent private nonisolated static func draw(_ image: CalibratedImage, window: ClosedRange<Float>) async -> CGImage? {
+        Task.isCancelled ? nil : GreyPicture.make(image, window: window)
+    }
+
+    /// Auto: black and white at the 1st and 99th percentile, so that one hot pixel does not darken the rest.
+    func setAutoWindow() {
+        guard let image else { return }
+        setWindow(GreyPicture.autoWindow(of: image) ?? range)
     }
 
     func fit() {
@@ -217,17 +265,29 @@ final class PadImageModel {
         zoom == 1 ? "Fit" : "\(Self.number(Double(zoom), digits: 1))×"
     }
 
-    /// "Length 100 µm · 604.5 px", or "Length 604.5 px" without a scale; empty with no line.
-    var lengthWords: String {
-        guard let measure else { return "" }
-        let pixels = "\(Self.number(measure.lengthInPixels, digits: 1)) px"
-        guard let scale else { return "Length \(pixels)" }
-        return "Length \(scale.lengthWords(pixels: measure.lengthInPixels)) · \(pixels)"
+    /// The axes lengths are read in: the scale set by hand, else the file's own.
+    var axes: (x: AxisCalibration?, y: AxisCalibration?) {
+        scale.map { ($0.axis, $0.axis) } ?? (image?.x, image?.y)
     }
 
-    /// "0.164 µm/px by hand", or "Not calibrated".
+    /// "Length 12.43 nm · 50.02 px" as the Mac's Image room writes a distance; empty with no line.
+    var lengthWords: String {
+        guard let measure else { return "" }
+        let axes = axes
+        return "Length " + LengthReading.words(from: measure.start, to: measure.end, x: axes.x, y: axes.y)
+    }
+
+    /// "from x 10, y 20 to x 300, y 40": the line's ends, for VoiceOver and to repeat a measurement elsewhere.
+    var lineWords: String {
+        guard let measure else { return "" }
+        func at(_ p: PixelPoint) -> String { "x \(UnitDisplay.fixed(p.x, places: 2)), y \(UnitDisplay.fixed(p.y, places: 2))" }
+        return "from \(at(measure.start)) to \(at(measure.end))"
+    }
+
+    /// "0.164 µm/px", with "by hand" when it was typed, or "Not calibrated".
     var calibrationWords: String {
-        scale.map { "\($0.pixelSizeWords) by hand" } ?? "Not calibrated"
+        guard let axis = axes.x, axis.isCalibrated else { return "Not calibrated" }
+        return PadScale.words(axis) + (scale == nil ? "" : " by hand")
     }
 
     /// "2560 × 1920 px · Not calibrated": the picture's size and its calibration, always shown. The zoom stands beside its buttons.
@@ -238,10 +298,22 @@ final class PadImageModel {
 
     /// What VoiceOver reads for the picture: the length when there is one, then the picture's line and the zoom.
     var readout: String {
-        [lengthWords, pictureWords, zoomWords].filter { !$0.isEmpty }.joined(separator: ", ")
+        [lengthWords, lineWords, pictureWords, zoomWords].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// The scale bar at `pointsPerPixel` screen points an image pixel: its length in points and its words. Nil without a calibration, and on
+    /// a picture an acquisition program exported, which may have a bar of its own in its pixels (the Mac's rule), until a scale is typed.
+    func scaleBar(pointsPerPixel: CGFloat) -> (points: CGFloat, words: String)? {
+        guard let image, let x = axes.x, x.isCalibrated, pointsPerPixel > 0 else { return nil }
+        if scale == nil, image.notes.contains(TIFFImageReader.Note.render) { return nil }
+        let sampling = ScaleBarMath.sampling(x: x, y: axes.y, width: image.width, height: image.height, unitLabel: UnitDisplay.label)
+        let perPoint = sampling.perPixel / Double(pointsPerPixel)
+        let length = ScaleBarMath.nice125(perPoint * 130)
+        let shown = ScaleBarMath.ladder(length, unit: sampling.unit)
+        return (length / perPoint, "\(ScaleBarMath.format(shown.value)) \(shown.unit)")
     }
 
     static func number(_ value: Double, digits: Int) -> String {
-        value.formatted(.number.precision(.fractionLength(digits)).grouping(.never))
+        UnitDisplay.fixed(value, places: digits)
     }
 }
