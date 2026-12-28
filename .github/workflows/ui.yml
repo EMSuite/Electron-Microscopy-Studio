@@ -6,7 +6,8 @@
 # artifacts of the run; this is the on-screen record a review reads, and the source of a room PR's release-assets shots.
 # `pictures` puts smaller copies on the pr-pictures branch under ui-journeys/<branch>/, for a reviewer who cannot download artifacts.
 #
-# WHEN: by hand only (docs/decisions.md, 2026-11-10). A run takes an optional list of journeys.
+# WHEN: by hand, with an optional list of journeys, and every Sunday on `main` SaveExportJourney alone (saving and exporting through the
+# system's save panel, which no unit test reaches), always on GitHub's runner. The other journeys stay by hand (docs/decisions.md, 2026-11-10).
 #
 # WHERE (docs/decisions.md, 2026-11-13, macEM#592): GitHub's `macos-26`, as every other workflow in the org, since the
 # org's own Mac runner was removed on 2026-11-13. A dispatch with `where: mac` takes the self-hosted Mac the org variable
@@ -16,7 +17,9 @@
 name: UI journeys
 
 on:
-  # By hand only (decided 2026-11-10, docs/decisions.md): the journeys drive the Mac's screen, which is in use at any hour.
+  schedule:
+    - cron: "53 7 * * 0"   # Sunday, after the accessibility audit: SaveExportJourney, on macos-26 (`where` is empty then)
+  # The others by hand only (decided 2026-11-10, docs/decisions.md): the journeys drive the Mac's screen, which is in use at any hour.
   workflow_dispatch:
     inputs:
       journeys:
@@ -82,10 +85,10 @@ jobs:
       - name: Run the UI journeys
         # The dispatch input reaches the shell as data in JOURNEYS, never as script text, and only as names: letters, digits,
         # `_` and `/` (Class or Class/testMethod), separated by spaces; anything else is refused before xcodebuild runs. A dispatch
-        # without names runs all but PerformanceJourney.
+        # without names runs all but PerformanceJourney; the weekly run names its own journey.
         shell: bash
         env:
-          JOURNEYS: ${{ inputs.journeys }}
+          JOURNEYS: ${{ github.event_name == 'schedule' && 'SaveExportJourney' || inputs.journeys }}
         run: |
           names='^[A-Za-z0-9_/ ]*$'
           if [[ ! "$JOURNEYS" =~ $names ]]; then
