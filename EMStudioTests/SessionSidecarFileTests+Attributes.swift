@@ -443,7 +443,7 @@ nonisolated extension SessionSidecarFileTests {
     /// "delete the file".
     func testTheVariableLengthRefusalTellsTheUserToDeleteTheSidecar() throws {
         let reason = Sidecar.Refusal.variableLengthString("mactem_lineage").reason
-        XCTAssertTrue(reason.contains("mactem_lineage"), reason)
+        XCTAssertTrue(reason.contains("record of the marks"), reason)
         XCTAssertTrue(reason.contains("delete the file"), reason)
         XCTAssertTrue(reason.contains("cannot replace"), reason)
     }

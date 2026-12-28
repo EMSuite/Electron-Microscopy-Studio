@@ -57,7 +57,7 @@ nonisolated final class SEMReaderBundleParityTests: XCTestCase {
     /// The committed copy of a downloaded dataset a bundle was emitted from (`sem-data/...` on the Python side).
     private static func committedCopy(of path: String) -> URL? {
         switch path {
-        case "sem-data/nickel_ebsd_large/patterns_v2.h5": return DemoDocuments.Shipped.nickelEBSD.url
+        case "sem-data/nickel_ebsd_large/patterns_v2.h5": return DemoDocuments.Shipped.nickelEBSD.testURL
         case "sem-data/orix/sdss_ferrite_austenite.ang": return fixtures.appendingPathComponent("ebsd-sdss-ferrite-austenite.ang")
         default: return nil
         }
@@ -413,7 +413,7 @@ nonisolated final class SEMReaderBundleParityTests: XCTestCase {
     private static func casePiecesInOtherTests() throws -> [[String]] {
         let here = URL(fileURLWithPath: #filePath)
         let skipped: Set<String> = [here.lastPathComponent, "SEMParityHarnessTests.swift"]
-        let files = try FileManager.default.contentsOfDirectory(at: here.deletingLastPathComponent(), includingPropertiesForKeys: nil)
+        let files = try FileManager.default.contentsOfDirectory(at: here.deletingLastPathComponent().resolvingSymlinksInPath(), includingPropertiesForKeys: nil)
         var found: [[String]] = []
         for url in files where url.pathExtension == "swift" && !skipped.contains(url.lastPathComponent) {
             found += casePieces(in: try String(contentsOf: url, encoding: .utf8))

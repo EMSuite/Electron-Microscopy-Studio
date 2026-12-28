@@ -671,8 +671,8 @@ nonisolated final class SessionMarksTests: XCTestCase {
         XCTAssertEqual(restoreRefusal(contents(source: nil, lineage: try good.jsonString())), .missingSource)
         XCTAssertEqual(restoreRefusal(contents(source: goodSource, lineage: nil)), .missingLineage)
         XCTAssertNil(restoreRefusal(contents(source: goodSource, lineage: try good.jsonString())))
-        XCTAssertTrue(SessionRestore.Refusal.missingSource.reason.contains(SessionSidecarFile.sourceAttribute))
-        XCTAssertTrue(SessionRestore.Refusal.missingLineage.reason.contains(SessionSidecarFile.lineageAttribute))
+        XCTAssertEqual(SessionRestore.Refusal.missingSource.reason, "the session file does not say which image it belongs to")
+        XCTAssertEqual(SessionRestore.Refusal.missingLineage.reason, "the session file holds no record of the marks")
         // Red under: the missing source or lineage skipped (a sidecar without either restored as empty), the identity refusal
         // or the lineage refusal replaced by another.
     }
