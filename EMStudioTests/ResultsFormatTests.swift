@@ -140,6 +140,8 @@ nonisolated final class ResultsFormatTests: XCTestCase {
                        "Distance 1, 70.68 nm, 100 pixels, Closed form, recorded as s1")
         XCTAssertEqual(ResultsFormat.spoken(spotRow(), value: "d 0.4 nm · |q| 2.5 nm⁻¹", badge: "Spot centroid"),
                        "Spot 1, d 0.4 nm, |q| 2.5 nm⁻¹, Spot centroid, not recorded")
+        XCTAssertEqual(ResultsFormat.spoken(spotRow(), value: "Δq 0.0125 Å⁻¹/px", badge: "Ring calibration"),
+                       "Spot 1, Δq 0.0125 inverse ångströms per pixel, Ring calibration, not recorded")
     }
 
     /// Copy and ⌘C: the tray's four columns, tab-separated, one line per row, in the order given. Red under: the columns reordered; a

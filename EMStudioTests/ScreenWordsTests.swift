@@ -23,8 +23,12 @@ nonisolated final class ScreenWordsTests: XCTestCase {
     func testTheTrayWritesOneSpellingAndFilesKeepTheirs() {
         for unit in ["um", "micron", "\u{03BC}m", "µm"] {
             XCTAssertEqual(ResultsFormat.field(.init("length", 12.5, unit: unit), locale: Self.en).text, "12.5 µm")
-            XCTAssertEqual(ResultsFormat.lengthShown(12.5, unit: unit, x: nil, y: nil).unit, "µm")
-            XCTAssertEqual(ResultsFormat.lengthShown(12.5, unit: unit, x: nil, y: nil).value, 12.5)
+            let axis = AxisCalibration(scale: 0.1, unit: unit, origin: 0)
+            for axes in [axis, nil] {
+                let shown = ResultsFormat.lengthShown(12.5, unit: unit, x: axes, y: axes)
+                XCTAssertEqual(shown.unit, "µm", unit)
+                XCTAssertEqual(shown.value, 12.5)
+            }
         }
         XCTAssertEqual(UnitDisplay.label("um"), "um", "a script reads length_um in the CSV")
     }
@@ -100,7 +104,13 @@ nonisolated final class ScreenWordsTests: XCTestCase {
 
     /// The scan cannot see a name behind an interpolation: what a person reads when a session file is not usable.
     func testASessionFilesRefusalsNameNoAttribute() {
-        for reason in [SessionRestore.Refusal.missingSource.reason, SessionRestore.Refusal.missingLineage.reason, SessionSidecarFile.Refusal.foreign.reason] {
+        typealias File = SessionSidecarFile
+        let names = [File.identityAttribute, File.minReaderAttribute, File.sourceAttribute, File.lineageAttribute]
+        let refusals = names.flatMap { name -> [File.Refusal] in
+            [.missingAttribute(name), .malformedAttribute(name), .variableLengthString(name), .stringTooLong(attribute: name, bytes: 9), .invalidUTF8(name), .embeddedNUL(name)]
+        } + [.foreign]
+        XCTAssertEqual(Set(refusals.map(\.reason)).count, refusals.count, "each says which part of the file it is")
+        for reason in refusals.map(\.reason) + [SessionRestore.Refusal.missingSource.reason, SessionRestore.Refusal.missingLineage.reason] {
             XCTAssertEqual(CodeNameCheck.findings(in: reason, locale: Self.en), [], reason)
         }
     }

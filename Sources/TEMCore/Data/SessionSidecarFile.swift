@@ -179,6 +179,17 @@ package nonisolated enum SessionSidecarFile {
         /// The write failed; the target was left as it was.
         case cannotWrite(operation: String, detail: String)
 
+        /// What an attribute holds, for a person: the attribute's own name is in the refusal's value.
+        private static func words(_ attribute: String) -> String {
+            switch attribute {
+            case SessionSidecarFile.identityAttribute: "format version"
+            case SessionSidecarFile.minReaderAttribute: "minimum reader version"
+            case SessionSidecarFile.sourceAttribute: "record of the image"
+            case SessionSidecarFile.lineageAttribute: "record of the marks"
+            default: attribute
+            }
+        }
+
         package var reason: String {
             switch self {
             case .noSourceName: "the source is not a file with a name."
@@ -190,18 +201,18 @@ package nonisolated enum SessionSidecarFile {
             case .notPermitted(let detail): "macOS does not let \(AppName.display) read it (\(detail))."
             case .hdf5(let operation, let detail): "HDF5 failed while \(operation) (\(detail))."
             case .foreign: "it is an HDF5 file, but not a \(AppName.display) session file."
-            case .missingAttribute(let name): "its \(name) attribute is missing."
-            case .malformedAttribute(let name): "its \(name) attribute is not a single UTF-8 text value of the expected kind."
+            case .missingAttribute(let name): "its \(Self.words(name)) is missing."
+            case .malformedAttribute(let name): "its \(Self.words(name)) is not a single UTF-8 text value of the expected kind."
             case .variableLengthString(let name):
-                "its \(name) attribute is variable-length text, which \(AppName.display) does not read (a damaged one can hang the HDF5 library). This session file is from an early build and a save cannot replace it: delete the file and save again."
+                "its \(Self.words(name)) is stored as variable-length text, which \(AppName.display) does not read (a damaged one can hang the HDF5 library). This session file is from an early build and a save cannot replace it: delete the file and save again."
             case .newerMinReader(let found, let supported):
                 "it needs a \(AppName.display) that reads session schema \(found) or newer; this one reads up to \(supported)."
             case .newerSchema(let found, let supported):
                 "it was written by session schema \(found), newer than the \(supported) this \(AppName.display) writes; replacing it would drop what this one cannot read."
             case .stringTooLong(let attribute, let bytes):
-                "its \(attribute) attribute is \(bytes) bytes; the limit is \(SessionSidecarFile.maxStringBytes)."
-            case .invalidUTF8(let name): "its \(name) attribute is not valid UTF-8."
-            case .embeddedNUL(let name): "the \(name) text holds a NUL byte, which a stored string cannot."
+                "its \(Self.words(attribute)) is \(bytes) bytes; the limit is \(SessionSidecarFile.maxStringBytes)."
+            case .invalidUTF8(let name): "its \(Self.words(name)) is not valid UTF-8."
+            case .embeddedNUL(let name): "its \(Self.words(name)) holds a NUL byte, which a stored text cannot."
             case .denseAttributeStorage:
                 "its attributes are stored in a form \(AppName.display) does not write (HDF5 dense attribute storage), which \(AppName.display) does not read. A session file \(AppName.display) saved never is; delete the file and save again."
             case .sidecarTooLarge(let bytes):
