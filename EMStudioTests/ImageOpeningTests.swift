@@ -163,8 +163,8 @@ nonisolated final class ImageOpeningTests: XCTestCase {
         XCTAssertEqual(ser, .unreadableFormat(file: "scan.RAW", ext: "raw"))
         XCTAssertEqual(ser?.errorDescription,
                        "scan.RAW is a .raw file. Electron Microscopy Studio opens TEM and SEM images (.dm4, .dm3, .tif, .tiff, .mrc, .emd, .ser, .emi, .img, .map), "
-                       + "patterns and images saved as pictures (.png, .jpg, .jpeg), "
-                       + "EDS and EELS spectra and spectrum images (.emd, .dm4, .msa, .hspy, .ser, .h5oina, .bcf, .spd, .lsd, .pts, .asw, .spx, .spc, .eds), "
+                       + "patterns and images saved as pictures (.png, .jpg, .jpeg, .bmp), "
+                       + "EDS and EELS spectra and spectrum images (.emd, .dm4, .msa, .hspy, .ser, .h5oina, .bcf, .spd, .lsd, .pts, .asw, .spx, .spc, .eds, .dm3), "
                        + "EBSD patterns and orientation maps (.h5, .hdf5, .h5oina, .h5ebsd, .ebsp, .ctf, .up1, .up2, .ang, .dat), "
                        + "and Simulation documents (.emsim).")
         XCTAssertFalse(ser?.errorDescription?.contains("Lab Disk") ?? true, "the message never shows the folders")
@@ -217,12 +217,21 @@ nonisolated final class ImageOpeningTests: XCTestCase {
     }
 
     func testAFileWithNoTwoDimensionalImageIsRefusedWithWhatItHolds() throws {
-        let path = try DM4TestFile.write(DM4TestFile.file(Self.notImages), named: "nothing.dm4", for: self)
+        let path = try DM4TestFile.write(DM4TestFile.file(Self.notImages.dropLast() + [
+            DM4TestFile.object(name: "4D", dims: [2, 2, 2, 3], axes: [Self.nm, Self.nm, Self.nm, Self.nm]),
+        ]), named: "nothing.dm4", for: self)
         XCTAssertThrowsError(try ImageOpening.openNow(path: path)) { error in
-            let expected = ImageOpening.Refusal.noImage(file: "nothing.dm4", objects: "a profile of 170 points and an image stack of 3 frames of 16 × 2")
+            let expected = ImageOpening.Refusal.noImage(file: "nothing.dm4", objects: "a profile of 170 points and a 2 × 2 × 2 × 3 object")
             XCTAssertEqual(error as? ImageOpening.Refusal, expected)
             XCTAssertEqual((error as? LocalizedError)?.errorDescription,
-                           "nothing.dm4 holds no 2D image: it holds a profile of 170 points and an image stack of 3 frames of 16 × 2. Image stacks and line scans in DM files, and spectrum images in .dm3 files, are not read yet.")
+                           "nothing.dm4 holds no image: it holds a profile of 170 points and a 2 × 2 × 2 × 3 object.")
+        }
+        let kev = Axis(origin: 0, scale: 0.01, units: "keV")
+        let old = try DM4TestFile.write(DM4TestFile.file([DM4TestFile.object(name: "SI", dims: [3, 2, 16], axes: [Self.nm, Self.nm, kev])]),
+                                        named: "old.dm3", for: self)
+        XCTAssertThrowsError(try ImageOpening.openNow(path: old)) { error in
+            XCTAssertEqual(error.localizedDescription, "old.dm3 holds no image: it holds a spectrum image of 3 × 2 positions with spectra of 16 channels."
+                           + " EDS spectrum images are read from .dm4 files only.")
         }
         let empty = try DM4TestFile.write(DM4TestFile.file([]), named: "empty.dm4", for: self)
         XCTAssertThrowsError(try ImageOpening.openNow(path: empty)) { error in

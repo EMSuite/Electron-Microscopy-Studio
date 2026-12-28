@@ -162,6 +162,7 @@
 				<string>png</string>
 				<string>jpg</string>
 				<string>jpeg</string>
+				<string>bmp</string>
 			</array>
 		</dict>
 		<dict>
@@ -259,7 +260,7 @@
 		     With menu of every CSV file. -->
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>SEM-EDS companion file</string>
+			<string>SEM companion file</string>
 			<key>CFBundleTypeRole</key>
 			<string>None</string>
 			<key>LSHandlerRank</key>
@@ -270,6 +271,7 @@
 			<array>
 				<string>ipr</string>
 				<string>csv</string>
+				<string>txt</string>
 			</array>
 		</dict>
 	</array>

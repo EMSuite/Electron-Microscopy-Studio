@@ -199,7 +199,7 @@ nonisolated final class FileRoutingTests: XCTestCase {
 
     /// A GMS spectrum image saved with the spectra picked from it (#553): the EELS cube and two single spectra, no image. It opens in
     /// the EELS room only; the image path took the single spectra as an image and raised "holds no 2D image" beside the open room.
-    /// A file of single spectra alone, which no room takes, still goes to the image reader so its refusal names what it holds.
+    /// A file of single spectra alone, which carry no signal of their own, opens in the EELS room (#1424; before, no room took it).
     func testADMSpectrumImageWithItsPickedSpectraIsNoImage() throws {
         let ev = DM4TestFile.Axis(origin: 0, scale: 0.5, units: "eV")
         let nm = DM4TestFile.Axis(origin: 0, scale: 2, units: "nm")
@@ -211,11 +211,11 @@ nonisolated final class FileRoutingTests: XCTestCase {
         XCTAssertFalse(found.image, "the picked spectra are not an image")
         XCTAssertEqual(found.landing, .eels)
         let spectraOnly = try DM4TestFile.write(DM4TestFile.file([picked, picked]), named: "spectra.dm4", for: self)
-        XCTAssertTrue(FileRouting.inventory(path: spectraOnly).image, "no room takes it, so the image reader refuses it in words")
+        XCTAssertEqual(FileRouting.inventory(path: spectraOnly), FileInventory(eelsSpectrumImage: true))
     }
 
-    /// A GMS EELS line scan ("C K Signal (EELS).dm4": one [channels, positions] object, its position axis without a unit) is refused by the EELS room in
-    /// words and is not also drawn as a 432 × 172 picture of spectra in an Image tab (#559). The same shape with no EELS role is not an image either.
+    /// A GMS EELS line scan ("C K Signal (EELS).dm4": one [channels, positions] object, its position axis without a unit) opens in the EELS room
+    /// and is not also drawn as a 432 × 172 picture of spectra in an Image tab (#559). The same shape with no EELS role is not an image either.
     func testADMEELSLineScanIsNotAlsoAnImage() throws {
         let ev = DM4TestFile.Axis(origin: 0, scale: 0.5, units: "eV")
         let bare = DM4TestFile.Axis(origin: 0, scale: 1, units: "")
@@ -226,6 +226,7 @@ nonisolated final class FileRoutingTests: XCTestCase {
         XCTAssertFalse(found.image, "the line scan is not an image")
         let unnamed = DM4TestFile.object(name: "Spectrum line", dims: [16, 5], axes: [ev, bare])
         let other = try DM4TestFile.write(DM4TestFile.file([unnamed]), named: "line.dm4", for: self)
+        XCTAssertEqual(FileRouting.inventory(path: other), FileInventory(eelsSpectrumImage: true), "nor without a name that says EELS")
         XCTAssertThrowsError(try ImageOpening.openNow(path: other), "a line scan with an energy axis is not opened as an image")
     }
 
@@ -288,9 +289,9 @@ nonisolated final class FileRoutingTests: XCTestCase {
     /// whole list of formats (three files, the list three times in the alert and in the one-line status bar).
     func testADropNamesEachRefusedFileOnceAndTheFormatsOnce() throws {
         func file(_ name: String) -> URL { URL(fileURLWithPath: "/data/nordif/\(name)") }
-        let drop = FileRouting.dropped([file("Setting.txt"), file("Pattern.dat"), file("Background.BMP"), file("README")])
+        let drop = FileRouting.dropped([file("Setting.txt"), file("Pattern.dat"), file("Background.XYZ"), file("README")])
         XCTAssertEqual(drop.accepted, [file("Pattern.dat")])
-        XCTAssertEqual(drop.refusals, ["Setting.txt is a .txt file.", "Background.BMP is a .bmp file.", "README is a file without an extension.",
+        XCTAssertEqual(drop.refusals, ["Setting.txt is a .txt file.", "Background.XYZ is a .xyz file.", "README is a file without an extension.",
                                        FileRouting.openableSentence])
         XCTAssertEqual(drop.refusals.joined(separator: " ").components(separatedBy: "Electron Microscopy Studio opens").count, 2, "the formats are named once")
         let routed = FileRouting.dropped([file("a.dm4"), file("b.TIF")])

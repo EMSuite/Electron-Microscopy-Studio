@@ -7,7 +7,8 @@
 //        file the user picked (`files.user-selected.read-write`), not the file beside it. The vendors' EBSD scans are pairs
 //        read together by name, whichever of the two is picked: an EDAX `.up1`/`.up2` with its `.ang` (`EDAXOpening`), an
 //        Oxford `.ebsp` with its `.ctf` (`OxfordOpening`). An EDAX EDS map reads its energy axis from the `.spc` of its name,
-//        a map its pixel size from an `.ipr`, a line scan its distances from the `.csv` of its name (`EDAXEDSReader`). Without
+//        a map its pixel size from an `.ipr`, a line scan its distances from the `.csv` of its name (`EDAXEDSReader`). A Hitachi or
+//        JEOL SEM writes the scale of a `.bmp` or `.tif` in the `.txt` of its name (`SEMTextFile`, #1424). Without
 //        a grant the sibling still "exists" (file-read-metadata is broad), so the pairing finds it and the read fails with
 //        EPERM: a picked `.ebsp` failed outright, a picked `.ang` was refused, a picked `.up1` lost its map, an `.spd` or
 //        `.lsd` did not open.
@@ -45,6 +46,9 @@ nonisolated final class RelatedFileAccess: NSObject, NSFilePresenter, @unchecked
         "ctf": ["ebsp"],
         "spd": ["spc", "ipr"],
         "lsd": ["spc", "csv"],
+        "bmp": ["txt"],
+        "tif": ["txt"],
+        "tiff": ["txt"],
     ]
 
     /// The siblings a picked file may need: same folder and name, each companion extension, upper case when the picked

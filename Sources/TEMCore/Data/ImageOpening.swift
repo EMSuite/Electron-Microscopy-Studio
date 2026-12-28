@@ -5,8 +5,10 @@
 //
 //  OBJECT RULE (pre-registered): the first object in the file's own order that
 //  is not the thumbnail nor an EELS object (the EELS room's), has no axis in eV or keV, has exactly two dimensions larger than one, whose two axes do not carry two different
-//  units, and whose `Meta Data.Format` is not "Spectrum image". A GMS file stores its RGBA thumbnail first; a
-//  [170, 1] line scan or a [w, h, n] stack is not an image; a 2D object whose axes are in different units
+//  units, and whose `Meta Data.Format` is not "Spectrum image"; in a file with none, the first map computed from EELS spectra (an EELS
+//  object with a length on both axes, `DMImageReader.isMap`), then the first image stack (#536), which the app reads a frame at a time
+//  (`ImageStackSource`) and `openNow` at its first frame. A GMS file stores its RGBA thumbnail first; a
+//  [170, 1] line scan is not an image; a 2D object whose axes are in different units
 //  (wavelength nm × position µm, energy × position) or that GMS itself tags "Spectrum image" is a spectrum
 //  image, whose "scale bar" would measure a spectrum — all of these are skipped. Only that exact Format is
 //  skipped ("Image", "Diffraction image" and an absent tag open). The object chosen is named in
@@ -18,6 +20,7 @@ import Foundation
 import FormatoCore
 import FormatoDM
 import FormatoEDS
+import FormatoTIFF
 import TEMBase
 import TEMImages
 import TEMSEM
@@ -25,7 +28,10 @@ import TEMSEM
 package nonisolated enum ImageOpening {
     /// File extensions macTEM reads today, lower case.
     package static let readableExtensions = ["dm4", "dm3", "tif", "tiff", "mrc", "emd"] + TIAImageReader.extensions
-        + SEMEDSOpening.imageExtensions + PictureImageReader.extensions
+        + SEMEDSOpening.imageExtensions + pictureExtensions
+
+    /// The ones that hold a picture: an image any program can write.
+    package static let pictureExtensions = PictureImageReader.extensions + BMPImageReader.extensions
 
     package enum Refusal: LocalizedError, Equatable {
         case unreadableFormat(file: String, ext: String)
@@ -35,6 +41,8 @@ package nonisolated enum ImageOpening {
         case velox(file: String, VeloxImageReader.Refusal)
         case jeol(file: String, reason: String)
         case picture(file: String, PictureImageReader.Refusal)
+        case bmp(file: String, BMPImage.Refusal)
+        case dmStack(file: String, DMImageReader.StackNotRead)
         case tia(file: String, TIAImageReader.Refusal)
 
         /// "notes.txt is a .txt file.", "README is a file without an extension.": what names a file of an extension macTEM does not
@@ -52,7 +60,8 @@ package nonisolated enum ImageOpening {
             case .unreadableFormat(let file, let ext):
                 return Self.fileClause(file: file, ext: ext) + " " + FileRouting.openableSentence
             case .noImage(let file, let objects):
-                return "\(file) holds no 2D image: it holds \(objects). Image stacks and line scans in DM files, and spectrum images in .dm3 files, are not read yet."
+                let isOldCube = (file as NSString).pathExtension.lowercased() == "dm3" && objects.contains("spectrum image")
+                return "\(file) holds no image: it holds \(objects)." + (isOldCube ? " EDS spectrum images are read from .dm4 files only." : "")
             case .tiff(let file, let refusal):
                 return "\(file) is not read: " + refusal.reason
             case .mrc(let file, let refusal):
@@ -63,6 +72,10 @@ package nonisolated enum ImageOpening {
                 return "\(file) is not read: " + reason
             case .picture(let file, let refusal):
                 return "\(file) is not read: " + refusal.reason
+            case .bmp(let file, let refusal):
+                return "\(file) is not read: " + refusal.reason
+            case .dmStack(let file, let stack):
+                return "\(file) is not read: " + stack.reason
             case .tia(let file, let refusal):
                 return "\(file) is not read: " + refusal.reason
             }
@@ -88,6 +101,11 @@ package nonisolated enum ImageOpening {
                 throw Refusal.picture(file: formatoDisplayFileName(path), refusal)
             }
         }
+        if BMPImageReader.extensions.contains(ext) {
+            do { return try BMPImageReader.read(path: path) } catch let refusal as BMPImage.Refusal {
+                throw Refusal.bmp(file: formatoDisplayFileName(path), refusal)
+            }
+        }
         if SEMEDSOpening.imageExtensions.contains(ext) {
             do { return try SEMEDSOpening.image(url: URL(fileURLWithPath: path)) } catch let refusal as EDSReadError {
                 throw Refusal.jeol(file: formatoDisplayFileName(path), reason: refusal.text)
@@ -108,18 +126,20 @@ package nonisolated enum ImageOpening {
                 throw Refusal.velox(file: formatoDisplayFileName(path), refusal)
             }
         }
-        let objects = try DM4Experiment.list(path: path)
-        guard let object = primaryImageObject(in: objects) else {
-            throw Refusal.noImage(file: formatoDisplayFileName(path), objects: describe(objects))
+        do { return try DMImageReader.read(path: path) } catch let none as DMImageReader.NoImage {
+            throw Refusal.noImage(file: formatoDisplayFileName(path), objects: none.objects)
+        } catch let stack as DMImageReader.StackNotRead {
+            throw Refusal.dmStack(file: formatoDisplayFileName(path), stack)
         }
-        return calibratedImage(try DM4Experiment.readStoredImage(path: path, index: object.index),
-                               fileName: formatoDisplayFileName(path))
     }
 
     /// The object rule above (`DMImageReader`, which the iPad app shares, #1302).
     package static func primaryImageObject(in objects: [DM4ImageObject]) -> DM4ImageObject? {
         DMImageReader.primaryImageObject(in: objects)
     }
+
+    /// The object a DM file opens on: its image, else its first image stack (#536).
+    package static func shownObject(in objects: [DM4ImageObject]) -> DM4ImageObject? { DMImageReader.shownObject(in: objects) }
 
     /// A `DM4Image` as macTEM's image; the axes are carried over unchanged.
     package static func calibratedImage(_ image: DM4Image, fileName: String) -> CalibratedImage {
