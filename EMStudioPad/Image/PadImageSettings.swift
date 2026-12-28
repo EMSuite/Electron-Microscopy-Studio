@@ -64,9 +64,7 @@ private struct PadMarkSection: View {
 
     private var width: Binding<Double> {
         Binding(get: { Double(page.measurements.mark(mark.id)?.width ?? mark.width) }, set: { new in
-            guard var changed = page.measurements.mark(mark.id), changed.width != Int(new.rounded()) else { return }
-            changed.width = Int(new.rounded())
-            page.change(to: changed)
+            page.setWidth(Int(new.rounded()), of: mark.id)
         })
     }
 }
@@ -86,7 +84,7 @@ private struct PadScaleSection: View {
                 Button("Set Scale\u{2026}") { room.beginSettingScale() }
                     .accessibilityIdentifier("pad.image.scale.set")
                 if page.measurements.handScale != nil {
-                    Button("Use the File\u{2019}s Scale") { page.set(nil) }
+                    Button("Use the File\u{2019}s Calibration") { page.set(nil) }
                         .accessibilityIdentifier("pad.image.scale.useFile")
                 }
             }
@@ -152,7 +150,7 @@ private struct PadContrastSection: View {
             } else {
                 InspectorNote("No finite value: there is no histogram.")
             }
-            SegmentedPicker(label: "Colours", items: Self.maps.map { ($0.0, .title($0.1)) }, selection: $presentation.colormap)
+            SegmentedPicker(label: "Colormap", items: Self.maps.map { ($0.0, .title($0.1)) }, selection: $presentation.colormap)
                 .accessibilityIdentifier("pad.image.colormap")
             AdjustmentSlider("Gamma", value: $presentation.gamma, in: 0.2...5, defaultValue: 1)
         }
@@ -165,31 +163,56 @@ private struct PadContrastSection: View {
     }
 }
 
-/// The databar of an SEM picture and the frames of a stack; nothing for a file with neither.
+/// What the file is and what must be said about it, its databar and its frames, and Close.
 private struct PadFileSection: View {
     let room: PadImages
     let page: PadImagePage
+    @State private var isAsking = false
 
     var body: some View {
         let item = page.item
-        if item.databarCut != nil || item.stack != nil || item.readFailure != nil {
-            InspectorSection("File") {
-                if let cut = item.databarCut {
-                    InspectorSwitchRow("Measure with databar", isOn: Binding(get: { item.keepsDatabar }, set: { item.setKeepsDatabar($0) }))
-                        .disabled(item.keepsDatabar && item.databarRefusal != nil)
-                        .accessibilityIdentifier("pad.image.databar")
-                    InspectorNote(item.databarRefusal ?? cut.note(leftOut: !item.keepsDatabar))
-                }
-                if let stack = item.stack {
-                    AdjustmentSlider("Frame", value: Binding(get: { Double(item.requestedFrame + 1) },
-                                                             set: { room.items.slideFrame(item, to: Int($0.rounded()) - 1) }),
-                                     in: 1...Double(max(stack.frameCount, 2)), step: 1, format: .number.precision(.fractionLength(0)),
-                                     unit: "of \(stack.frameCount)")
-                        .accessibilityIdentifier("pad.image.frame")
-                }
-                if let failure = item.readFailure { InspectorWarning(failure) }
+        InspectorSection("File") {
+            if let cut = item.databarCut {
+                InspectorSwitchRow("Measure with databar", isOn: Binding(get: { item.keepsDatabar }, set: { item.setKeepsDatabar($0) }))
+                    .disabled(item.keepsDatabar && item.databarRefusal != nil)
+                    .accessibilityIdentifier("pad.image.databar")
+                InspectorNote(item.databarRefusal ?? cut.note(leftOut: !item.keepsDatabar))
+            }
+            if let stack = item.stack {
+                AdjustmentSlider("Frame", value: Binding(get: { Double(item.requestedFrame + 1) },
+                                                         set: { room.items.slideFrame(item, to: Int($0.rounded()) - 1) }),
+                                 in: 1...Double(max(stack.frameCount, 2)), step: 1, format: .number.precision(.fractionLength(0)),
+                                 unit: "of \(stack.frameCount)")
+                    .accessibilityIdentifier("pad.image.frame")
+                InspectorSwitchRow("Same contrast for every frame", isOn: Binding(
+                    get: { item.presentation.windowLow != nil || item.presentation.windowHigh != nil },
+                    set: { $0 ? item.presentation.holdCurrentRange() : item.presentation.resetWindow() }))
+            }
+            if let failure = item.readFailure { InspectorWarning(failure) }
+            notes
+            InspectorActionRow {
+                Button("Close Image") { if losesWork { isAsking = true } else { room.close(item) } }
+                    .accessibilityIdentifier("pad.image.close")
+                    .confirmationDialog("Close \(item.url.lastPathComponent)?", isPresented: $isAsking, titleVisibility: .visible) {
+                        Button("Close Image", role: .destructive) { room.close(item) }
+                    } message: {
+                        Text("Its marks and the scale set by hand are not saved.")
+                    }
             }
         }
+    }
+
+    private var losesWork: Bool { !page.measurements.marks.isEmpty || page.measurements.handScale != nil }
+
+    /// What the reader and the session file beside the image have to say.
+    @ViewBuilder private var notes: some View {
+        ForEach(page.image?.notes ?? [], id: \.self) { InspectorNote($0) }
+        if page.item.sidecarNeedsAccess {
+            InspectorWarning("A session file with marks or a scale is beside this image, and the app may not read it. Close it, then open it from its folder in the library.")
+        }
+        if case .refused(let reason) = page.measurements.sidecar { InspectorWarning("The session file beside this image was not used. \(reason)") }
+        ForEach(page.measurements.notes.map(\.sentence), id: \.self) { InspectorWarning($0) }
+        if losesWork { InspectorNote("Marks and a scale set by hand stay until the image or the app closes. They are not saved on iPad yet.") }
     }
 }
 

@@ -23,6 +23,8 @@ final class PadImagePage: Identifiable {
     private(set) var refusal: String?
     /// Counts the steps, so the views that read the undo manager follow it.
     private var steps = 0
+    /// The profile before the last step, when that step was its width: the next width replaces the step, so a drag is one undo.
+    @ObservationIgnored private var widthBefore: (step: Int, mark: ImageMark)?
     @ObservationIgnored private var held: (size: CGSize, canvas: CanvasModel)?
     /// The kind the line in hand draws.
     @ObservationIgnored private var tool = PadImageTool.pan
@@ -100,6 +102,19 @@ final class PadImagePage: Identifiable {
         done()
     }
 
+    /// Gives a profile its width. One width after the other is one step of undo.
+    func setWidth(_ width: Int, of id: ImageMark.ID) {
+        guard var mark = measurements.mark(id), mark.width != width else { return }
+        let follows = widthBefore.map { $0.step == steps && $0.mark.id == id } ?? false
+        let before = follows ? widthBefore?.mark ?? mark : mark
+        if follows { undoManager.undo() }
+        mark.width = width
+        change(to: mark)
+        if refusal != nil, follows { undoManager.redo(); refresh() }
+        // Back at the width it began with: there is no step of its own left that the next one could replace.
+        widthBefore = before.width == width ? nil : (steps, before)
+    }
+
     func remove(_ id: ImageMark.ID) {
         MarkUndo.remove([id], in: measurements, session: item.session, undoManager: undoManager)
         done()
@@ -151,18 +166,20 @@ final class PadImagePage: Identifiable {
     /// "x 96, y 412 · 9744": the pixel under the finger, the Pencil or the pointer, or the one read last.
     var reading: String? {
         guard let image, let point = (canvas.touch.isActive ? canvas.focus : nil) ?? probe?.points.first ?? canvas.focus else { return nil }
-        return ImageReadout.text(image, at: Self.imagePoint(point))
+        return ImageReadout.text(image, at: Self.pixel(point, of: image))
     }
 
     /// The value beside a mark on the picture.
     func value(of mark: CanvasMark) -> String? {
-        if mark.shape == .spot { return image.flatMap { ImageReadout.text($0, at: Self.imagePoint(mark.points[0]))?.components(separatedBy: " \u{00B7} ").last } }
+        if mark.shape == .spot {
+            return image.flatMap { ImageReadout.text($0, at: Self.pixel(mark.points[0], of: $0))?.components(separatedBy: " \u{00B7} ").last }
+        }
         return words(mark) { MarkFormat.short($0, x: $1.x, y: $1.y) }
     }
 
     /// A mark as VoiceOver says it.
     func spoken(_ mark: CanvasMark) -> String {
-        if mark.shape == .spot { return "Value, " + (image.flatMap { ImageReadout.text($0, at: Self.imagePoint(mark.points[0])) } ?? "") }
+        if mark.shape == .spot { return "Value, " + (image.flatMap { ImageReadout.text($0, at: Self.pixel(mark.points[0], of: $0)) } ?? "") }
         return words(mark) { MarkFormat.spoken($0, x: $1.x, y: $1.y) } ?? "Mark"
     }
 
@@ -175,6 +192,12 @@ final class PadImagePage: Identifiable {
 
     // The canvas counts from the first pixel's corner, the image from its centre: half a pixel lies between them.
     private static func imagePoint(_ point: CGPoint) -> ImagePoint { ImagePoint(x: point.x - 0.5, y: point.y - 0.5) }
+
+    /// The pixel a touch reads. On the picture's own edge, where a finger dragged past it is held, that is the last one.
+    private static func pixel(_ point: CGPoint, of image: CalibratedImage) -> ImagePoint {
+        let point = imagePoint(point)
+        return ImagePoint(x: min(max(point.x, 0), Double(image.width - 1)), y: min(max(point.y, 0), Double(image.height - 1)))
+    }
 
     private static func canvasMark(_ mark: ImageMark) -> CanvasMark {
         CanvasMark(id: mark.id, shape: mark.kind == .angle ? .angle : .line, points: mark.points.map { CGPoint(x: $0.x + 0.5, y: $0.y + 0.5) })

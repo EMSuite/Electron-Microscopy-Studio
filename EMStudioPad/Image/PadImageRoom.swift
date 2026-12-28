@@ -49,6 +49,8 @@ struct PadImageRoom: View {
         // A failure stands until the person goes on: the next mark or tool takes the line back.
         .onChange(of: page?.measurements.marks) { forget() }
         .onChange(of: room.tool) { forget() }
+        .onChange(of: page?.item.frame) { forget() }
+        .onChange(of: page?.canvas.tool) { _, shape in room.followCanvas(shape ?? nil) }
         // The panel belongs to the picture: over the start page, which is the library itself, it would show the same list twice.
         .accessibilityHidden(room.hasPicture && frame.isLibraryOpen)
         .overlay {

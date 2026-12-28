@@ -968,4 +968,7 @@ grey picture and length words of #1384 are gone.
 part; one model needs none. `PadExportTwinTests` checks it from outside: the Mac app measures the line each iPad CSV names and writes
 the same CSV.
 
+**Not yet.** Marks and a scale set by hand are read from the session file beside an image and are not written: iPadOS gives an app the file a
+person picks, not its neighbours. They go with the image or the app, and the room says so. Where they are kept on iPad is the next step.
+
 **What would reverse it.** A room whose iPad version works on other state, not only with other controls.

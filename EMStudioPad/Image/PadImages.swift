@@ -19,7 +19,12 @@ import TEMSession
 @Observable
 final class PadImages {
     let items = OpenItems(frameReader: ImageFileReading.readFrame(_:_:), reader: ImageFileReading.read(_:))
-    var tool = PadImageTool.pan { didSet { page?.hold(tool) } }
+    var tool = PadImageTool.pan {
+        didSet {
+            page?.hold(tool)
+            if oldValue != tool { lastTools.removeAll { $0 == oldValue }; lastTools.insert(oldValue, at: 0) }
+        }
+    }
     /// Set Scale while it is open: the known length as typed.
     var scaleEntry: ScaleEntry?
     /// Why an image that was open could not be shown again.
@@ -39,6 +44,8 @@ final class PadImages {
         init(_ title: String) { self.title = title }
     }
 
+    /// The tools before the one in hand, the latest first.
+    @ObservationIgnored private var lastTools: [PadImageTool] = []
     @ObservationIgnored private var opening: URL?
     @ObservationIgnored private var refusal: (any Error)?
     @ObservationIgnored private var accesses: [OpenItem.ID: LibraryAccess] = [:]
@@ -67,26 +74,58 @@ final class PadImages {
     }
 
     /// Opens the image at `url` and returns once it is on screen; an image that is open already comes back with its marks and its undo.
-    /// `access` is kept as long as the image is open: a stack's frames are read long after the opening.
+    /// `access` is kept as long as the image is open: a stack's frames are read long after the opening. After a refusal or Stop the image
+    /// that was on screen is there again.
     @discardableResult
     func open(_ url: URL, access: LibraryAccess? = nil) async throws -> OpenItem {
         failure = nil
         scaleEntry = nil
         opening = url
         defer { opening = nil; refusal = nil }
+        let before = items.selectedID
         let outcome = items.open(urls: [url])
         guard let id = outcome.opened.first ?? outcome.alreadyOpen.first else { throw CocoaError(.fileReadUnknown) }
         let isNew = !outcome.opened.isEmpty
         await withTaskCancellationHandler {
             await items.settled()
         } onCancel: {
-            // Stop in the library: an image still on its way is closed, one that was open stays.
-            if isNew { Task { @MainActor [weak self] in self?.items.close(id) } }
+            // Stop in the library: an image still on its way is closed. One that was open stays, and is not read again.
+            Task { @MainActor [weak self] in
+                if isNew { self?.items.close(id) } else { self?.show(before) }
+            }
         }
+        if Task.isCancelled || refusal != nil { show(before) }
         try Task.checkCancellation()
-        guard let item = items.item(id) else { throw refusal ?? CocoaError(.fileReadUnknown) }
+        if let refusal { throw refusal }
+        guard let item = items.item(id) else { throw CocoaError(.fileReadUnknown) }
         if let access { accesses[id] = access }
+        // An image that was open comes back with the tool it was left with.
+        page?.hold(tool)
         return item
+    }
+
+    private func show(_ id: OpenItem.ID?) {
+        guard let id, items.item(id) != nil else { return }
+        items.select(id)
+        items.restoreSelected()
+    }
+
+    /// Closes the image: its pixels, its marks, its undo and the access to its file go.
+    func close(_ item: OpenItem) {
+        failure = nil
+        scaleEntry = nil
+        items.close(item.id)
+        items.restoreSelected()
+        pages[item.id] = nil
+        accesses.removeValue(forKey: item.id)?.release()
+        page?.hold(tool)
+    }
+
+    /// The canvas has put another tool in the Pencil's hand (its double tap or squeeze): the room takes it over. The canvas knows shapes
+    /// only, and Distance and Profile are both a line, so the one used last is meant.
+    func followCanvas(_ shape: CanvasShape?) {
+        guard page != nil, shape != tool.shape else { return }
+        tool = shape == nil ? .pan : lastTools.first { $0.shape == shape } ?? PadImageTool.allCases.first { $0.shape == shape } ?? .pan
     }
 
     // MARK: Set Scale
@@ -94,8 +133,13 @@ final class PadImages {
     func beginSettingScale() {
         guard let page else { return }
         scaleEntry = ScaleEntry(imageUnit: page.image?.x?.unit)
-        // A line that is there already is the one to use.
-        if SetScaleFormat.linePixels(page.measurements) == nil { tool = .distance }
+        tool = .distance
+        // A distance drawn already is selected, so the line that counts is the one marked on the picture.
+        let measurements = page.measurements
+        if measurements.mark(measurements.selection)?.kind != .distance, let line = measurements.marks.last(where: { $0.kind == .distance }) {
+            measurements.selection = line.id
+            page.refresh()
+        }
     }
 
     /// The scale the line and the typed length give; nil while one of them is missing.

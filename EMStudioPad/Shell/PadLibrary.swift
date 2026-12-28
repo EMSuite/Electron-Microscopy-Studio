@@ -29,7 +29,7 @@ enum PadLibrary {
                      })
     }
 
-    /// The image as it is on screen, small.
+    /// The whole image in grey over its full range, small: what the row shows, whatever contrast is set on screen.
     private static func picture(of item: OpenItem) async -> LibraryPicture? {
         guard let canvas = item.presentation.canvas else { return nil }
         return await small(canvas)
