@@ -58,6 +58,7 @@ nonisolated final class AgentDoorToolsTests: XCTestCase {
         XCTAssertTrue(window["shown_file"] is NSNull)
         XCTAssertEqual((window["files"] as? [[String: Any]])?.count, 0)
         XCTAssertEqual(window["opening"] as? Bool, false)
+        XCTAssertEqual(window["restoring_work"] as? Bool, false)
         XCTAssertEqual(window["busy_rooms"] as? [String], [])
         XCTAssertEqual(window["room_files"] as? [String], [])
         guard case .refusal(let status, let message) = MacTEMAgentDoor.image(state, scale: 1) else { return XCTFail("a picture of nothing") }

@@ -17,6 +17,21 @@ import Observation
 import ShellEDXModel
 import TEMSession
 
+/// Files opened as new (the agent door's `open_file` with `fresh`): nothing done on them earlier comes back, and what is done now is not
+/// kept. A file is on the list from the door's call until it is closed, or its open failed; one only EDS or Maps shows, whose work is not
+/// kept, stays on it.
+@MainActor
+final class FreshOpens {
+    private var paths: Set<String> = []
+
+    private static func path(_ url: URL) -> String { url.resolvingSymlinksInPath().standardizedFileURL.path }
+
+    var isEmpty: Bool { paths.isEmpty }
+    func contains(_ url: URL) -> Bool { paths.contains(Self.path(url)) }
+    func insert(_ url: URL) { paths.insert(Self.path(url)) }
+    func remove(_ url: URL) { paths.remove(Self.path(url)) }
+}
+
 @MainActor
 @Observable
 final class AppWindows {
@@ -49,6 +64,8 @@ final class AppWindows {
     /// Windows asked for by `openInTabs` that have not come up yet: each one, when it enters its window, is put in the front
     /// window's tab group (`takeTabRequest`, `WindowTabbing`). A window from File > New Window or a restored launch is not.
     @ObservationIgnored private var tabRequests = 0
+    /// Files the agent door opens as new, whichever window takes them.
+    @ObservationIgnored let freshOpens = FreshOpens()
     /// The app is quitting (`AppDelegate`): the windows closing on the way out leave the last-session record as it is, so it keeps
     /// every window's files, not the last one's (driven 2026-11-10: Reopen Last Session brought back one of two files).
     @ObservationIgnored var isTerminating = false
@@ -58,6 +75,7 @@ final class AppWindows {
         parked.removeAll { $0 === state }
         if !onScreen.contains(where: { $0 === state }) { onScreen.append(state) }
         state.windows = self
+        state.freshOpens = freshOpens
         state.windowClosed = false
         front = state
     }
@@ -70,6 +88,7 @@ final class AppWindows {
 
     /// A window closed: parked when closing it would lose something (`AppState.quitQuestion`), released otherwise.
     func withdraw(_ state: AppState) {
+        state.work.flush()
         onScreen.removeAll { $0 === state }
         state.windows = nil
         state.showWindow = nil
@@ -87,6 +106,8 @@ final class AppWindows {
     /// AppState <- AppWindows.openWindow's context), so a state left holding them keeps them for the app's life. A state parked for
     /// what it would lose keeps everything; nothing is released while the app quits.
     func windowWillClose(_ state: AppState) {
+        // Before the question: a write that fails now is one it must know of.
+        state.work.flush()
         guard !isTerminating, state.quitQuestion == nil else { return }
         state.windowClosed = true
         state.releaseFiles()
@@ -167,11 +188,25 @@ final class AppWindows {
         return launchDocumentsTaken ? launch.withoutDocuments : launch
     }
 
+    /// Writes the work on every open file now (#1378): the app is about to quit.
+    func flushWork() {
+        for state in onScreen + parked { state.work.flush() }
+    }
+
+    /// The person quits: every run going ends as Stop ends it, and everything is written.
+    func endRunsAndKeepWork() {
+        for state in onScreen + parked { state.endRunsAndKeepWork() }
+    }
+
+    /// The files whose work could not be kept, over every window.
+    var unkeptFileNames: Set<String> { Set((onScreen + parked).flatMap(\.unkeptFileNames)) }
+
     /// What quitting would lose, over every window open or parked; nil when nothing.
     var quitQuestion: String? {
         let states = onScreen + parked
-        return CloseGuard.question(dirtyFiles: states.flatMap(\.unsavedFileNames),
-                                   busyRooms: states.flatMap(\.busyRooms).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } })
+        return CloseGuard.question(dirtyFiles: states.flatMap(\.unsavedFileNames), unkept: states.flatMap(\.unkeptFileNames),
+                                   busyRooms: states.flatMap(\.busyRooms).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } },
+                                   keepsRows: CloseGuard.keepsRows(states.compactMap(\.rowsAreKeptAtQuit)))
     }
 }
 

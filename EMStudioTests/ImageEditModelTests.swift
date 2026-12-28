@@ -7,12 +7,11 @@ import XCTest
 import TEMCore
 import TEMSession
 
-@MainActor
-final class ImageEditModelTests: XCTestCase {
+nonisolated final class ImageEditModelTests: XCTestCase {
     private let image = CalibratedImage(width: 8, height: 6, stored: .uint8((0..<48).map { UInt8($0 * 5) }), x: nil, y: nil, fileName: "a.tif", source: "",
                                         voltage: nil)
 
-    func testUndoRedoRevert() async throws {
+    @MainActor func testUndoRedoRevert() async throws {
         let model = ImageEditModel(image)
         await model.add(.turnLeft)
         await model.add(.crop(row: 0, column: 0, height: 4, width: 4))
@@ -36,7 +35,7 @@ final class ImageEditModelTests: XCTestCase {
         XCTAssertEqual(model.edits, [.turnLeft, .flipHorizontal])
     }
 
-    func testQuickTapsAreAllKept() async throws {
+    @MainActor func testQuickTapsAreAllKept() async throws {
         let model = ImageEditModel(image)
         let taps = (0..<5).map { _ in Task { await model.add(.turnRight) } }
         for tap in taps { await tap.value }
@@ -46,7 +45,7 @@ final class ImageEditModelTests: XCTestCase {
         XCTAssertEqual(model.image, try ImageEdit.turnRight.applied(to: image))
     }
 
-    func testAnEditThatCannotBeMade() async throws {
+    @MainActor func testAnEditThatCannotBeMade() async throws {
         let model = ImageEditModel(image)
         await model.add(.flipVertical)
         await model.add(.crop(row: 0, column: 0, height: 7, width: 2))
@@ -59,7 +58,7 @@ final class ImageEditModelTests: XCTestCase {
     }
 
     /// A refused crop takes neither the Turn tapped after it nor the redo list with it.
-    func testARefusedEditTakesNothingWithIt() async throws {
+    @MainActor func testARefusedEditTakesNothingWithIt() async throws {
         let model = ImageEditModel(image)
         let bad = ImageEdit.crop(row: 0, column: 0, height: 70, width: 2)
         let crop = Task { await model.add(bad) }, turn = Task { await model.add(.turnRight) }
@@ -78,7 +77,7 @@ final class ImageEditModelTests: XCTestCase {
     }
 
     /// Taps faster than the image: an impossible crop neither ends the redo list nor, undone before it was tried, takes its place.
-    func testQuickTapsKeepTheRedoList() async throws {
+    @MainActor func testQuickTapsKeepTheRedoList() async throws {
         let bad = ImageEdit.crop(row: 0, column: 0, height: 70, width: 2)
         func quickly(_ model: ImageEditModel, _ taps: [@MainActor () async -> Void]) async {
             for task in taps.map({ tap in Task { await tap() } }) { await task.value }

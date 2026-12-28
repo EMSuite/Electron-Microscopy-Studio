@@ -122,8 +122,10 @@ extension IndexingSession {
         runUnusable = unusable
         var refined = IndexingRun(id: run, result: IndexingResult(refining: base.result), inputs: base.inputs, source: base.source,
                                   projectionCenter: base.projectionCenter)
+        refined.otherDetector = base.otherDetector
         refined.dictionaryPlans = base.dictionaryPlans
         refined.refinement = IndexingRefinementRecord(base: base.id, settings: settings)
+        setAsideRefinement()
         refinedRun = refined
         isIndexing = true; isRefining = true; runningMethod = .dictionary
         progress = 0; chunksDone = 0; chunksTotal = 0; chunkPhase = nil

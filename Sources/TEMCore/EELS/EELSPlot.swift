@@ -8,7 +8,7 @@ import SpectroEELS
 import ShellEDXModel
 
 /// One spectrum on its own energy axis.
-package nonisolated struct EELSPlotCurve: Equatable, Sendable {
+package nonisolated struct EELSPlotCurve: Codable, Equatable, Sendable {
     package let origin: Double
     package let step: Double
     package let counts: [Double]

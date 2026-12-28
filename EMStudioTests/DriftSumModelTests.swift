@@ -11,8 +11,7 @@ import Synchronization
 import TEMCore
 import TEMSession
 
-@MainActor
-final class DriftSumModelTests: XCTestCase {
+nonisolated final class DriftSumModelTests: XCTestCase {
     private nonisolated final class Reads: Sendable { let count = Mutex(0) }
 
     /// Six frames of three blobs that move by (2, 1) pixels a frame; frame `lost` holds something else.
@@ -35,7 +34,7 @@ final class DriftSumModelTests: XCTestCase {
         }
     }
 
-    func testARunMeasuresOnceAndAddsAgain() async throws {
+    @MainActor func testARunMeasuresOnceAndAddsAgain() async throws {
         let reads = Reads(), model = DriftSumModel(series: series(reads))
         XCTAssertFalse(model.isCurrent)
         await model.run()
@@ -62,7 +61,7 @@ final class DriftSumModelTests: XCTestCase {
     }
 
     /// A sum stopped after a new measurement: the image on screen is the old one, and says so.
-    func testAnOldSumIsNotCurrent() async throws {
+    @MainActor func testAnOldSumIsNotCurrent() async throws {
         let reads = Reads(), base = series(reads), stopAt = Mutex<(@Sendable () -> Void)?>(nil)
         let model = DriftSumModel(series: FrameSeries(count: 6, width: 96, height: 80) { k in
             if reads.count.withLock({ $0 }) == 44 { stopAt.withLock { $0?() } }   // in the second run's sum
@@ -82,7 +81,7 @@ final class DriftSumModelTests: XCTestCase {
         XCTAssertTrue(model.isCurrent)
     }
 
-    func testADoubtedFrameIsLeftOut() async throws {
+    @MainActor func testADoubtedFrameIsLeftOut() async throws {
         let model = DriftSumModel(series: series(lost: 2))
         await model.run()
         XCTAssertEqual(model.doubted.map(\.index), [2])
@@ -92,7 +91,7 @@ final class DriftSumModelTests: XCTestCase {
         XCTAssertEqual(model.result?.framesAdded, [0, 1, 3, 4, 5])
     }
 
-    func testSettingsOutOfRangeAreNotKept() {
+    @MainActor func testSettingsOutOfRangeAreNotKept() {
         let model = DriftSumModel(series: series())
         XCTAssertFalse(model.changeMeasure { $0.smoothing = 21 })
         XCTAssertFalse(model.changeMeasure { $0.smoothing = .nan })
@@ -102,7 +101,7 @@ final class DriftSumModelTests: XCTestCase {
         XCTAssertEqual(model.sumSettings, .init())
     }
 
-    func testAFailureIsSaidAndStopIsNotOne() async {
+    @MainActor func testAFailureIsSaidAndStopIsNotOne() async {
         let broken = DriftSumModel(series: series(bad: 4))
         await broken.run()
         XCTAssertEqual(broken.failure, "Frame 5 has another size than the series.")
@@ -123,7 +122,7 @@ final class DriftSumModelTests: XCTestCase {
         XCTAssertTrue(model.isCurrent, "a stopped run can be started again")
     }
 
-    func testTheDriftAsCSVAndInTheRecord() async throws {
+    @MainActor func testTheDriftAsCSVAndInTheRecord() async throws {
         let model = DriftSumModel(series: series(lost: 2))
         await model.run()
         model.leaveOutDoubted()
