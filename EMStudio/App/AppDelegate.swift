@@ -43,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// app, and a modal question would hold it.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         Self.windows?.flushWork()
+        let named = Self.windows?.unkeptFileNames ?? []   // by the question: rows may still come in while it is up
         guard let windows = Self.windows, !LaunchOptions().isUITesting, let question = windows.quitQuestion else {
             Self.windows?.isTerminating = true
             return .terminateNow
@@ -56,7 +57,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         defer { if let attention { NSApp.cancelUserAttentionRequest(attention) } }
         guard Self.confirmsQuit(question) else { return .terminateCancel }
         // The rows of a run ended now may not all be kept, which the first question could not know.
-        let named = windows.unkeptFileNames
         windows.endRunsAndKeepWork()
         let lost = windows.unkeptFileNames.subtracting(named).sorted()
         if let question = CloseGuard.question(dirtyFiles: [], unkept: lost, busyRooms: []), !Self.confirmsQuit(question) {

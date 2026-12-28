@@ -10,8 +10,8 @@
 //  settings at once, the runs once read, and last the master patterns, which Best match and Refine wait for. A master pattern not found
 //  leaves its run on screen; its link stays in the record, as the disk it is on may only be away.
 //
-//  A run is dropped from the record only by a newer one of its method that has ended with a row: while that one runs, the record names
-//  the run before it (`keptRun(of:)`).
+//  A run is dropped from the record only by a newer one of its method that has ended with a row, and a finished one only by another that
+//  finished: until then the record names the run before it (`keptRun(of:)`), and closing says that the newer rows go (`unkeptRun`).
 //
 
 import CryptoKit
@@ -87,8 +87,10 @@ extension IndexingSession {
         work.runs = kept.map { IndexingSavedWork.Run($0.run, detector: detectorFingerprint) }
         work.refinement = kept.compactMap(\.refinement).first { isKept($0) }.map { IndexingSavedWork.Run($0, detector: detectorFingerprint) }
         if let returning {
-            let own = Set(kept.map(\.run.method))
-            work.runs = returning.runs.filter { !own.contains($0.inputs.method) } + work.runs
+            // A finished run on its way back is not given up for one that ended before the end.
+            let finished = finishedOnTheWay
+            let own = Set(kept.map(\.run).filter { $0.result.isComplete || !finished.contains($0.method) }.map(\.method))
+            work.runs = returning.runs.filter { !own.contains($0.inputs.method) } + work.runs.filter { own.contains($0.inputs.method) }
             if !own.contains(.dictionary) { work.refinement = returning.refinement }
         }
         var paths = Set(masterPicks.values).union(work.runs.flatMap { $0.inputs.masterIDs.compactMap(\.self) })
@@ -97,56 +99,106 @@ extension IndexingSession {
         return work == IndexingSavedWork() ? nil : work
     }
 
-    /// The run of `method` to keep, with its refinement: the last that ended with a row.
+    /// The run of `method` to keep, with its refinement: the last that ended with a row, but never one that ended before the end of the scan
+    /// in place of a finished one.
     private func keptRun(of method: IndexingMethod) -> (run: IndexingRun, refinement: IndexingRun?)? {
         func refinement(of run: IndexingRun) -> IndexingRun? {
             guard run.method == .dictionary else { return nil }
-            if !isRefining, let held = refinedRun, held.refinement?.base == run.id, held.result.rowsDone > 0 { return held }
-            return replacedRefinement?.refinement?.base == run.id ? replacedRefinement : nil
+            let before = replacedRefinement?.refinement?.base == run.id ? replacedRefinement : nil
+            if !isRefining, let held = refinedRun, held.refinement?.base == run.id, Self.takesPlace(held, of: before) { return held }
+            return before
         }
-        let isRunning = isIndexing && !isRefining && runningMethod == method
-        if !isRunning, let run = runs[method], run.result.rowsDone > 0 { return (run, refinement(of: run)) }
-        return replacedRuns[method].map { ($0, refinement(of: $0)) }
+        let isRunning = isIndexing && !isRefining && runningMethod == method, before = replacedRuns[method]
+        if !isRunning, let run = runs[method], Self.takesPlace(run, of: before) { return (run, refinement(of: run)) }
+        return before.map { ($0, refinement(of: $0)) }
+    }
+
+    private static func takesPlace(_ run: IndexingRun, of before: IndexingRun?) -> Bool {
+        run.result.rowsDone > 0 && (run.result.isComplete || !(before?.result.isComplete ?? false))
+    }
+
+    /// The run going would not take the place of the one kept unless it reaches the end: closing now loses its rows.
+    package var isBehindFinishedRun: Bool {
+        guard isIndexing, let method = runningMethod else { return false }
+        guard isRefining else { return (replacedRuns[method]?.result.isComplete ?? false) || finishedOnTheWay.contains(method) }
+        let kept = keptRun(of: .dictionary)
+        return kept?.run.id != refinedRun?.refinement?.base || (kept?.refinement?.result.isComplete ?? false)
+    }
+
+    /// The methods with a finished run on its way back from the record.
+    private var finishedOnTheWay: Set<IndexingMethod> {
+        Set((returning?.runs ?? []).filter { !$0.wasStopped && $0.failure == nil }.map(\.inputs.method))
+    }
+
+    /// The newer run of `method`, or refinement of its run, whose rows the kept work leaves out for a finished one.
+    private func leftOutRun(of method: IndexingMethod) -> IndexingRun? {
+        if isIndexing, runningMethod == method {
+            guard isBehindFinishedRun, let run = isRefining ? refinedRun : runs[method], run.result.rowsDone > 0 else { return nil }
+            return run
+        }
+        let kept = keptRun(of: method)
+        if let run = runs[method], run.result.rowsDone > 0 {
+            if !run.result.isComplete, finishedOnTheWay.contains(method) { return run }
+            if let kept, kept.run.id != run.id { return run }
+        }
+        guard method == .dictionary, let held = heldRefinement, held.result.rowsDone > 0, let before = kept?.refinement else { return nil }
+        return held.id == before.id ? nil : held
+    }
+
+    private func name(of run: IndexingRun) -> String { run.refinement == nil ? run.method.title + " run" : "refinement" }
+
+    private func leftOutWords(_ run: IndexingRun) -> String {
+        "The last \(name(of: run)) did not reach the end of the scan: the finished one before it is kept with the file instead."
     }
 
     private func isKept(_ run: IndexingRun) -> Bool { (run.keptBytes ?? 0) <= largestKeptRun }
 
-    /// Why closing the scan would lose a run on it, in a sentence; nil when it would not.
-    package var unkeptRun: String? {
-        let ended = IndexingMethod.allCases.compactMap(keptRun).flatMap { [$0.run, $0.refinement].compactMap(\.self) }
-        return ended.first { !isKept($0) }.map(tooLargeWords)
+    /// Why closing the scan would lose a run on it, a sentence for each; nil when it would not.
+    package var unkeptRun: String? { whyUnkept(IndexingMethod.allCases) }
+
+    /// The same of the method that is not running: what the question about the run going adds.
+    package var unkeptBesideRunning: String? { whyUnkept(IndexingMethod.allCases.filter { $0 != runningMethod }) }
+
+    private func whyUnkept(_ methods: [IndexingMethod]) -> String? {
+        let ended = methods.compactMap(keptRun).flatMap { [$0.run, $0.refinement].compactMap(\.self) }
+        let sentences = ended.filter { !isKept($0) }.map(tooLargeWords) + methods.compactMap(leftOutRun).map(leftOutWords)
+        return sentences.isEmpty ? nil : sentences.joined(separator: " ")
     }
 
     private func tooLargeWords(_ run: IndexingRun) -> String {
-        "The \(run.refinement == nil ? run.method.title + " run" : "refinement") is too large to keep with the file (\((run.keptBytes ?? 0) / 1_000_000) MB)."
+        "The \(name(of: run)) is too large to keep with the file (\((run.keptBytes ?? 0) / 1_000_000) MB)."
     }
 
     /// `method` is about to run again: its last ended run stays in the kept work until the new one has ended with a row. Its plans go. One
     /// too large to keep is not held beside the new run.
     func setAside(_ method: IndexingMethod) {
-        guard var run = runs[method], run.result.rowsDone > 0, isKept(run) else { return }
+        guard var run = runs[method], isKept(run), Self.takesPlace(run, of: replacedRuns[method]) else { return }
         if method == .dictionary { setAsideRefinement() }
         run.houghPlan = nil; run.dictionaryPlans = []
         replacedRuns[method] = run
     }
 
     func setAsideRefinement() {
-        guard var refined = heldRefinement, refined.result.rowsDone > 0, isKept(refined) else { return }
+        // Of the run kept only: a finished run's refinement is not given up for one of a run that is not kept.
+        guard var refined = heldRefinement, isKept(refined), keptRun(of: .dictionary)?.refinement?.id == refined.id else { return }
         refined.dictionaryPlans = []
         replacedRefinement = refined
     }
 
-    /// The run in flight has ended: with a row it takes the place of the one before it in the kept work.
+    /// The run in flight has ended: with a row it takes the place of the one before it in the kept work, unless only that one was finished.
     func keepEndedRun(ofRefinement refined: Bool, method: IndexingMethod?) {
         if refined {
             guard let run = refinedRun, run.result.rowsDone > 0 else { return }
             refinedRun?.keptBytes = run.result.archivedBytes
-            replacedRefinement = nil
+            if keptRun(of: .dictionary)?.refinement?.id == run.id { replacedRefinement = nil }
         } else if let method, let run = runs[method], run.result.rowsDone > 0 {
             runs[method]?.keptBytes = run.result.archivedBytes
-            replacedRuns[method] = nil
-            if method == .dictionary { replacedRefinement = nil }
+            if keptRun(of: method)?.run.id == run.id {
+                replacedRuns[method] = nil
+                if method == .dictionary { replacedRefinement = nil }
+            }
         }
+        if let method = refined ? .dictionary : method, let run = leftOutRun(of: method) { onEvent?(leftOutWords(run)) }
         if let ended = refined ? refinedRun : method.flatMap({ runs[$0] }), !isKept(ended) {
             onEvent?(tooLargeWords(ended) + " Export its map to keep it")
         }
@@ -266,7 +318,7 @@ extension IndexingSession {
             if runs[run.method] == nil {
                 runs[run.method] = run
                 if run.method == .dictionary { refinedRun = back.refinement }
-            } else if keptRun(of: run.method) == nil {
+            } else if keptRun(of: run.method).map({ run.result.isComplete && !$0.run.result.isComplete }) ?? true {
                 replacedRuns[run.method] = run
                 if run.method == .dictionary { replacedRefinement = back.refinement }
             }

@@ -278,8 +278,10 @@ nonisolated final class SEMSessionReportTests: XCTestCase {
             let pins = try XCTUnwrap(json["pins"] as? [[String: Any]])
             var resolved: [String: String] = [:]
             for pin in pins {
-                if let identity = pin["identity"] as? String, let state = pin["state"] as? [String: Any], let version = state["version"] as? String {
-                    resolved[identity.lowercased()] = version
+                // A kit taken from a branch has no version: the branch and the first 8 digits of the commit name it.
+                if let identity = pin["identity"] as? String, let state = pin["state"] as? [String: Any], let commit = state["revision"] as? String {
+                    let branch = (state["branch"] as? String).map { "\($0) \(commit.prefix(8))" }
+                    resolved[identity.lowercased()] = state["version"] as? String ?? branch
                 }
             }
             for field in SEMReferenceVersions.builtWith {

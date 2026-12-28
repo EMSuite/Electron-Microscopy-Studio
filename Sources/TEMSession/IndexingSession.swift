@@ -53,7 +53,7 @@ package final class IndexingSession {
     /// The record being restored, until its runs are on screen (`restore(_:from:)`, IndexingSavedWork.swift).
     var returning: IndexingSavedWork?
     /// The last ended run of a method that runs again, and of the Dictionary run its refinement: the kept work holds them until the newer one
-    /// has ended with a row, so a quit or a crash on the way loses only the newer one (`setAside(_:)`).
+    /// has ended with a row, or for good when that one ended before the end of the scan and these had reached it, so a quit or a crash on the way loses only the newer one (`setAside(_:)`).
     var replacedRuns: [IndexingMethod: IndexingRun] = [:]
     var replacedRefinement: IndexingRun?
     /// The numbers taken by restored runs, counted down from 0: before every run of this session.

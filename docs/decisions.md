@@ -958,9 +958,11 @@ others are short on any image: the spectrum, the spots, the rings, Index of a pa
 ms on 512 x 512 px, and its time grows with the pixels) and the strain maps (at most 2048 x 2048 px). An indexing run of a scan is kept
 whole, bit for bit, as bytes beside its record, with a link to each master pattern and the detector it was made on: with the projection
 centre changed in the file since, the run reads as stale. A run is let go only once a newer one of its method has ended with a row, so a
-quit or a crash on the way costs the new one alone. Runs are kept up to 1 GiB in all, those of the files worked on longest ago going first,
-and one over 512 MiB is not kept, which the app says. Close File asks while an indexing run is going, or when not all the work could be
-kept; Quit ends a run as Stop does and keeps its rows. File > Start Over… clears a file's work.
+quit or a crash on the way costs the new one alone; a finished run is let go only for another finished one, and closing a scan with newer
+rows on screen that stopped before the end asks first. Runs are kept up to 1 GiB in all, those of the files worked on longest ago going
+first, and one over 512 MiB is not kept, which the app says. Close File asks while an indexing run is going, or when not all the work could
+be kept; Quit ends a run as Stop does and keeps its rows, unless a finished run is kept in their place. File > Start Over… clears a file's
+work.
 
 **Why its own folder, not a session file beside the data.** Data folders are often read-only, on a server, or shared, and the sandbox
 asks before the app may write beside a file. The marks' session file stays what it was: the one to share.

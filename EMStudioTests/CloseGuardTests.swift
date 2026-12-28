@@ -61,7 +61,7 @@ nonisolated final class CloseGuardTests: XCTestCase {
         XCTAssertTrue(CloseGuard.keepsRows([true, true]))
         XCTAssertFalse(CloseGuard.keepsRows([true, false]))
         XCTAssertFalse(CloseGuard.keepsRows([]))
-        XCTAssertEqual(CloseGuard.question(dirtyFiles: [], unkept: ["scan.h5"], busyRooms: []), "The work on “scan.h5” could not be kept.")
+        XCTAssertEqual(CloseGuard.question(dirtyFiles: [], unkept: ["scan.h5"], busyRooms: []), "Not all the work on “scan.h5” could be kept.")
         XCTAssertEqual(CloseGuard.question(dirtyFiles: ["a.dm4", "b.dm4"], busyRooms: ["Indexing", "Maps"]),
                        "The marks on “a.dm4” and “b.dm4” are not saved to their session files. Indexing and Maps are still working.")
         XCTAssertEqual(CloseGuard.question(dirtyFiles: ["1", "2", "3", "4", "5"], busyRooms: []),
@@ -216,7 +216,7 @@ nonisolated final class CloseGuardTests: XCTestCase {
         try await waitUntil("the scan", seconds: 20) { state.ebsd.hasDataset && !state.ebsd.isBusy && !state.maps.isBusy }
         state.ebsd.editPipeline { $0.binning = 2 }
         try await waitUntil("the failed write") { !state.work.failures.isEmpty }
-        XCTAssertEqual(state.quitQuestion, "The work on “scan.h5” could not be kept.")
+        XCTAssertEqual(state.quitQuestion, "Not all the work on “scan.h5” could be kept.")
         state.requestCloseDocument(.ebsdDataset)
         let request = try XCTUnwrap(state.roomCloseRequest)
         XCTAssertTrue(state.ebsd.hasDataset)
@@ -241,7 +241,7 @@ nonisolated final class CloseGuardTests: XCTestCase {
         state.requestCloseSelected()
         let request = try XCTUnwrap(state.closeRequest)
         XCTAssertEqual(request.title, "Close and lose the work?")
-        XCTAssertEqual(request.detail, "The work on “planted.dm4” could not be kept. Closing loses it.")
+        XCTAssertEqual(request.detail, "Not all the work on “planted.dm4” could be kept. Closing loses the rest.")
         XCTAssertFalse(request.canSave)
         state.answerClose(.cancel, to: request)
         XCTAssertEqual(state.openItems.items.count, 1)

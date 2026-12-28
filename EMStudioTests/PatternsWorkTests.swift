@@ -111,8 +111,8 @@ nonisolated final class PatternsWorkTests: XCTestCase {
         try FileManager.default.removeItem(at: files.master)
         let without = try await window(files.scan, store)
         // As text: a refined point has no fit and no pattern quality, and NaN equals nothing.
-        let solutions = refined.result.solutions.map { "\($0)" }
-        XCTAssertEqual(without.indexing.shownRun?.result.solutions.map { "\($0)" }, solutions)
+        let solutions = refined.result.solutions.map { String(describing: $0) }
+        XCTAssertEqual(without.indexing.shownRun?.result.solutions.map { String(describing: $0) }, solutions)
         XCTAssertTrue(without.indexing.dictionaryPlans.isEmpty)
         XCTAssertEqual(without.indexing.work?.masters.count, 1)
         without.ebsd.close()
@@ -121,7 +121,7 @@ nonisolated final class PatternsWorkTests: XCTestCase {
         let second = try await window(files.scan, store)
         try await waitUntil("the dictionary is back", seconds: 60) { !second.indexing.dictionaryPlans.isEmpty }
         XCTAssertEqual(second.indexing.runs[.dictionary]?.result.dictionary, run.result.dictionary)
-        XCTAssertEqual(second.indexing.heldRefinement?.result.solutions.map { "\($0)" }, solutions)
+        XCTAssertEqual(second.indexing.heldRefinement?.result.solutions.map { String(describing: $0) }, solutions)
         XCTAssertEqual(second.indexing.refinementScores?.before, scores.before)
         XCTAssertEqual(second.indexing.refinementScores?.after, scores.after)
         XCTAssertFalse(second.indexing.isStale)
@@ -176,6 +176,48 @@ nonisolated final class PatternsWorkTests: XCTestCase {
         XCTAssertEqual(first.indexing.work?.runs.map(\.key), [newer])
     }
 
+    /// A run stopped on the way never takes the place of a finished one: the close says that its rows go, and the finished run comes back;
+    /// stopped and then closed, it asks. One that reaches the end takes the place. Mutation: the last run with a row kept, whatever it was.
+    @MainActor func testAStoppedRunNeverReplacesAFinishedOne() async throws {
+        let folder = try temporaryFolder(), store = WorkStore(folder: folder.appendingPathComponent("Work")), url = try scan(in: folder).scan
+        let first = try await window(url, store)
+        await first.indexing.index().value
+        let finished = try XCTUnwrap(first.indexing.runs[.hough])
+        XCTAssertTrue(finished.result.isComplete)
+        _ = first.indexing.index()
+        XCTAssertNil(first.indexing.unkeptRun, "no row yet, so nothing goes")
+        try await waitUntil("a row", seconds: 20) { first.indexing.result?.rowsDone ?? 0 > 0 }
+        first.requestCloseDocument(.ebsdDataset)
+        let request = try XCTUnwrap(first.roomCloseRequest)
+        XCTAssertEqual(request, .running(.ebsdDataset, isKept: true, keepsFinished: true))
+        XCTAssertTrue(request.question.contains("the finished run before it is kept"), request.question)
+        first.closeRoom(request)
+        XCTAssertFalse(first.ebsd.hasDataset, "asked once")
+
+        let second = try await window(url, store)
+        XCTAssertEqual(second.indexing.runs[.hough]?.key, finished.key)
+        XCTAssertEqual(second.indexing.runs[.hough]?.result.isComplete, true)
+        // Stopped twice in a row: the second is no more a reason to let the finished run go than the first.
+        for _ in 0..<2 {
+            let again = second.indexing.index()
+            try await waitUntil("a row again", seconds: 20) { second.indexing.result?.rowsDone ?? 0 > 0 }
+            second.indexing.stop()
+            await again.value
+            XCTAssertEqual(second.indexing.runs[.hough]?.result.isComplete, false, "the rows so far are on screen")
+            XCTAssertEqual(second.indexing.work?.runs.map(\.key), [finished.key])
+        }
+        second.requestCloseDocument(.ebsdDataset)
+        let left = try XCTUnwrap(second.roomCloseRequest, "the rows on screen would be lost")
+        XCTAssertTrue(left.losesWork)
+        XCTAssertTrue(left.question.contains("did not reach the end"), left.question)
+        second.roomCloseRequest = nil
+
+        await second.indexing.index().value
+        let newer = try XCTUnwrap(second.indexing.runs[.hough]?.key)
+        XCTAssertEqual(second.indexing.work?.runs.map(\.key), [newer])
+        XCTAssertNil(second.indexing.unkeptRun)
+    }
+
     /// Quit ends a run as Stop does: its rows are on the disk. Mutation: the app left with the last write from before the question.
     @MainActor func testQuitKeepsTheRowsOfARunGoing() async throws {
         let folder = try temporaryFolder(), store = WorkStore(folder: folder.appendingPathComponent("Work")), url = try scan(in: folder).scan
@@ -183,6 +225,14 @@ nonisolated final class PatternsWorkTests: XCTestCase {
         windows.enroll(first)
         _ = first.indexing.index()
         try await waitUntil("a row", seconds: 20) { first.indexing.result?.rowsDone ?? 0 > 0 }
+        XCTAssertFalse(first.indexing.isBehindFinishedRun)
+        // Stopped and begun again: the run before it was no finished one, so nothing is lost. Mutation: the scan named as not kept.
+        first.indexing.stop()
+        _ = first.indexing.index()
+        try await waitUntil("a row again", seconds: 20) { first.indexing.result?.rowsDone ?? 0 > 0 }
+        let question = try XCTUnwrap(windows.quitQuestion)
+        XCTAssertTrue(question.contains("The rows indexed so far are kept."), question)
+        XCTAssertFalse(question.contains("could be kept"), question)
         windows.endRunsAndKeepWork()
         let rows = try XCTUnwrap(first.indexing.result?.rowsDone)
         let second = try await window(url, store)
@@ -222,6 +272,11 @@ nonisolated final class PatternsWorkTests: XCTestCase {
         await own.value
         let back = saved.restoreRuns(to: second.indexing, from: { _ in archive })
         XCTAssertEqual(second.indexing.work?.runs.map(\.key), [key], "named while it is read")
+        // Another run begun meanwhile would not take its place unless it finished. Mutation: a close that promised its rows.
+        let another = second.indexing.index()
+        XCTAssertTrue(second.indexing.isBehindFinishedRun)
+        second.indexing.stop()
+        await another.value
         await back?.value
         XCTAssertEqual(second.indexing.settings.bands, 5)
         XCTAssertEqual(second.indexing.work?.runs.map(\.key), [key])

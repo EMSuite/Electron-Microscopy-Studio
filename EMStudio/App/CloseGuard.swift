@@ -37,7 +37,7 @@ nonisolated enum CloseGuard {
             sentences.append("The marks on \(files) are not saved to \(sidecars).")
         }
         if !unkept.isEmpty {
-            sentences.append("The work on \(list(unkept.map { "“\($0)”" })) could not be kept.")
+            sentences.append("Not all the work on \(list(unkept.map { "“\($0)”" })) could be kept.")
         }
         if !busyRooms.isEmpty {
             sentences.append("\(list(busyRooms)) \(busyRooms.count == 1 ? "is" : "are") still working."
@@ -117,7 +117,7 @@ nonisolated struct CloseRequest: Equatable, Sendable {
 
     var detail: String {
         guard losesWork else { return CloseGuard.closeDetail(question, canSave: canSave) }
-        return question + (losesMarks ? " Closing loses what is not saved." : " Closing loses it.")
+        return question + (losesMarks ? " Closing loses what is not saved." : " Closing loses the rest.")
     }
 }
 
@@ -129,11 +129,14 @@ nonisolated struct RoomCloseRequest: Equatable, Sendable {
     /// The person was told that work goes with the file.
     let losesWork: Bool
 
-    /// `isKept`: the scan's work is kept with it, which a demo's and a file opened as new are not.
-    static func running(_ target: DocumentTarget, isKept: Bool) -> RoomCloseRequest {
+    /// `isKept`: the scan's work is kept with it, which a demo's and a file opened as new are not. `keepsFinished`: an earlier run that
+    /// reached the end is kept instead of this one. `also`: what else goes, in sentences.
+    static func running(_ target: DocumentTarget, isKept: Bool, keepsFinished: Bool = false, also: String? = nil) -> RoomCloseRequest {
         RoomCloseRequest(target: target, title: "Stop indexing and close the file?",
                          question: "Indexing is still running on this scan. Closing the file ends it, and the rows indexed so far are "
-                             + (isKept ? "kept with the file." : "lost."), losesWork: !isKept)
+                             + (!isKept ? "lost." : keepsFinished ? "lost: the finished run before it is kept with the file." : "kept with the file.")
+                             + (also.map { " " + $0 } ?? ""),
+                         losesWork: !isKept || keepsFinished)
     }
 
     static func unkept(_ target: DocumentTarget, why: String) -> RoomCloseRequest {
@@ -149,7 +152,10 @@ extension AppState {
     func requestCloseDocument(_ target: DocumentTarget) {
         guard roomCloseRequest == nil else { return }
         if closesTheScan(target), indexing.isBusy {
-            roomCloseRequest = .running(target, isKept: work.isKeeping(.patterns))
+            let isKept = work.isKeeping(.patterns), keepsFinished = indexing.isBehindFinishedRun
+            // Where the rows are kept, what else goes is asked for once the run has ended (`closeRoom`).
+            roomCloseRequest = .running(target, isKept: isKept, keepsFinished: keepsFinished,
+                                        also: isKept && keepsFinished ? indexing.unkeptBesideRunning : nil)
             return
         }
         if let why = whyWorkIsLost(closing: target) {
@@ -219,7 +225,7 @@ extension AppState {
     }
 
     /// Whether quitting keeps the rows of the indexing run going; nil when none is.
-    var rowsAreKeptAtQuit: Bool? { indexing.isBusy ? work.isKeeping(.patterns) : nil }
+    var rowsAreKeptAtQuit: Bool? { indexing.isBusy ? work.isKeeping(.patterns) && !indexing.isBehindFinishedRun : nil }
 
     /// The names of the open files whose work could not be kept, or not all of it.
     var unkeptFileNames: [String] {

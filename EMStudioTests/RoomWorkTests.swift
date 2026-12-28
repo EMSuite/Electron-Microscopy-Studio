@@ -128,7 +128,7 @@ nonisolated final class RoomWorkTests: XCTestCase {
         fft.setRegion(FFTAnalysisTests.regionA, committed: true)
         fft.show(image, contentVersion: 1)
         var parameters = fft.filterParameters
-        parameters.cycles += 1
+        parameters.cycles -= 1   // the default is the most the filter takes
         fft.setFilterParameters(parameters)
         fft.runFilter()
         try await waitUntil("the filter") { fft.filtered != nil }
