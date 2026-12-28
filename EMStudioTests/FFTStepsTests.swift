@@ -312,6 +312,42 @@ nonisolated final class FFTStepsTests: XCTestCase {
         XCTAssertEqual(runs, 3)
     }
 
+    /// A view of a result that is made again is there again with it, not before.
+    @MainActor func testTheViewComesBackWithTheRunMadeAgain() async throws {
+        let room = try await room(), analysis = room.analysis, undo = room.undo
+        try await room.filter()
+        analysis.setSourceView(.wiener)
+        room.act { analysis.commitRegion(FFTAnalysisTests.regionB, .changeRegion, undoManager: undo) }
+        try await room.filter()
+        analysis.setSourceView(.original)
+        room.act { analysis.commitRegion(FFTAnalysisTests.regionC, .changeRegion, undoManager: undo) }
+        undo.undo()
+        undo.undo()
+        XCTAssertTrue(analysis.isFiltering)
+        XCTAssertEqual(analysis.sourceView, .original)
+        try await waitUntil("the filter", seconds: 5) { analysis.filtered != nil }
+        XCTAssertEqual(analysis.sourceView, .wiener)
+    }
+
+    /// The maps kept are of two other spots than those the undo returns to: they are not shown as theirs.
+    @MainActor func testMapsOfOtherSpotsAreNotTakenForThese() async throws {
+        let room = try await room(), analysis = room.analysis, undo = room.undo
+        analysis.measureSpot(row: 27, col: 24)   // opposite the first
+        try await room.waitForAnswers()
+        try await room.mapStrain()
+        let first = try XCTUnwrap(analysis.strain?.key)
+        room.act { analysis.remove([analysis.spots[0].id], undoManager: undo) }
+        try await room.mapStrain()
+        XCTAssertNotEqual(analysis.strain?.key.g1, first.g1)
+        let reference = analysis.strainReference
+        for other in FFTStrainReference.allCases where other != reference { analysis.setStrainReference(other) }
+        analysis.setStrainReference(reference)
+        undo.undo()
+        XCTAssertNil(analysis.strain)
+        try await waitUntil("the strain maps", seconds: 5) { analysis.strain != nil }
+        XCTAssertEqual(analysis.strain?.key, first)
+    }
+
     /// A region that never had a filter run gets none by an undo, though the one left had.
     @MainActor func testAnUndoStartsNoRunThatWasNeverMade() async throws {
         let room = try await room(), analysis = room.analysis, undo = room.undo
