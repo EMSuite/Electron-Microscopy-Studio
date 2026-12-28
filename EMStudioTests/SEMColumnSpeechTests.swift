@@ -90,19 +90,14 @@ nonisolated final class SEMColumnSpeechTests: XCTestCase {
     /// (`IndexingTableFormat.titles`) and still sortable; a word header ("Row", "Phase", "Simulation", "Bands") stays as it was, and a
     /// dictionary's score is said by its metric. Red before: "Col", "φ₁ (°)", "CI", "Fit (°)", "PQ" and "OSM" were bare strings, read sign by
     /// sign or letter by letter.
-    func testTheIndexingResultsTablesTakeTheirWordsFromTheTable() throws {
-        let room = try FFTRoomWiringTests.squeezedUI("IndexingRoom.swift")
-        let titles = IndexingTableFormat.titles(method: .hough, scoreTitle: "CI") + IndexingTableFormat.titles(method: .dictionary, scoreTitle: "NCC")
-        for title in Set(titles) where title != "NCC" {
-            if SEMColumnSpeech.spoken(title) == title {
-                XCTAssertTrue(room.contains("TableColumn(\"\(title)\", value:"), "\(title) is a word, drawn as it was")
-            } else {
-                XCTAssertTrue(room.contains("TableColumn(SEMColumnSpeech.header(\"\(title)\"), value:"), "\(title) is said in words")
-                XCTAssertFalse(room.contains("TableColumn(\"\(title)\""), "\(title) drawn without its words")
-            }
-        }
-        XCTAssertTrue(room.contains("TableColumn(SEMColumnSpeech.header(result.scoreTitle), value: \\.confidence)"), "the dictionary's score")
-        XCTAssertFalse(room.contains("TableColumn(result.scoreTitle"), "the score drawn without its words")
+    @MainActor func testTheIndexingResultsTablesTakeTheirWordsFromTheTable() throws {
+        let columns = IndexingTableFormat.columns(method: .hough, scoreTitle: "CI") + IndexingTableFormat.columns(method: .dictionary, scoreTitle: "NCC")
+        for column in columns { XCTAssertEqual(column.spoken, SEMColumnSpeech.spoken(column.title)) }
+        XCTAssertEqual(columns.first { $0.title == "NCC" }?.spoken, "normalised cross-correlation")
+        let table = try FFTRoomWiringTests.squeezedUI("LongTable.swift")
+        XCTAssertTrue(table.contains(".accessibilityLabel(column.spoken)"), "the titles")
+        XCTAssertTrue(table.contains(".accessibilityLabel(columns.spoken(cells))"), "each row's cells")
+        XCTAssertEqual(Array(columns.prefix(2)).spoken(["3", "4"]), "Row 3, column 4")
         XCTAssertEqual(SEMColumnSpeech.spoken("NDP"), "normalised dot product")
     }
 
