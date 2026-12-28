@@ -176,6 +176,7 @@ nonisolated enum AgentDoorCoverage {
         "eels.align.signalFrom": .tool("set_eels"),
         "eels.align.signalTo": .tool("set_eels"),
         "eels.alignReadout": .tool("get_eels"),
+        "eels.alignWarning": .tool("get_eels"),
         "eels.background": .tool("set_eels"),
         "eels.background.notice": .tool("get_eels"),
         "eels.convolve.notice": .tool("get_eels"),

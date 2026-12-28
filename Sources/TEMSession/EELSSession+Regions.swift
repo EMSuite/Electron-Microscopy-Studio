@@ -269,7 +269,8 @@ extension EELSSession {
         } else {
             []
         }
-        return SettledThickness(stats: stats, meanFreePathNM: map?.meanFreePathNM, source: EELSRoomFormat.lambdaSource(meanFreePath), gaps: gaps)
+        return SettledThickness(stats: stats, meanFreePathNM: map?.meanFreePathNM, source: EELSRoomFormat.lambdaSource(meanFreePath),
+                                warnings: (alignmentWarning.map { [$0] } ?? []) + gaps)
     }
 
     /// A region's thickness, for the line above the picture.
@@ -277,8 +278,8 @@ extension EELSSession {
         package let stats: EELSThicknessStats?
         package let meanFreePathNM: Double?
         package let source: String?
-        /// The pixels without a t/λ, a sentence each.
-        package let gaps: [String]
+        /// An alignment that cut into the zero-loss peak, and the pixels without a t/λ, a sentence each.
+        package let warnings: [String]
         package func line(locale: Locale = .autoupdatingCurrent) -> String {
             EELSRoomFormat.thicknessLine(stats, lambdaNM: meanFreePathNM, lambdaSource: source, locale: locale)
         }

@@ -51,6 +51,8 @@ package final class EELSSession {
     /// The zero-loss alignment (`EELSAlignment.alignZeroLossPeak`): the aligned low loss (and core loss), and the shifts. Nil until Align has run;
     /// from then the thickness map and the edge model work on the aligned cubes.
     package private(set) var alignment: ZeroLossAlignment?
+    /// The pixels `alignment` left as they are, and whether its Crop cut into the zero-loss peak.
+    package private(set) var alignmentNotes = EELSAlignNotes()
     /// Align's Signal range and Crop (the Processing section's rows); the next Align uses them.
     package private(set) var alignChoice = EELSAlignChoice()
     /// The options `alignment` was made with: a different `alignChoice` makes Align stale.
@@ -475,7 +477,11 @@ package final class EELSSession {
         return EELSRoomFormat.alignmentReadout(offsetBefore: before.offsetEV, offsetAfter: alignment.aligned.energyOffsetEV,
                                                kept: alignment.aligned.channels, of: before.channels)
             + " · " + EELSRoomFormat.shiftSummary(alignment.shiftEV, channelEV: before.scaleEV)
+            + (alignmentNotes.emptyWords.map { " · " + $0 } ?? "")
     }
+
+    /// Why the thickness made on the aligned low loss is not to be trusted; nil when nothing speaks against it.
+    package var alignmentWarning: String? { alignment == nil ? nil : alignmentNotes.warning }
 
     /// The tiles on screen: the map's, with the "before" zero-loss centre next to its own once Align has run.
     package var displayedTiles: [EELSMapTile] {
@@ -1121,15 +1127,21 @@ package final class EELSSession {
                     input = fresh.image; alsoInput = fresh.coreLoss.map { [$0] } ?? []
                 }
                 // The Signal range (±5 eV about 0 by default) cut to the axis, and Crop.
-                let options = choice.kitOptions(for: input)
+                var options = choice.kitOptions(for: input)
+                let mask = EELSAlignNotes.mask(input, signalRangeEV: options.signalRangeEV)
+                // delete at SpectroKit 0.19.0: its subpixel pass correlates every pixel with the first one. Without counts there, every other
+                // pixel would move by the whole window; the coarse pass alone aligns them to a channel.
+                if mask?.first == true { options.subpixel = false }
                 // Handed over (`consume`): the kit shifts the cube in place. The room still holds its own copy until the result lands, so the pass
                 // holds two cubes at its peak, and one after (`landAlignment`).
-                let result = try EELSAlignment.alignZeroLossPeak(consume input, alsoAlign: consume alsoInput, options: options, progress: { f in
+                let result = try EELSAlignment.alignZeroLossPeak(consume input, alsoAlign: consume alsoInput, mask: mask, options: options, progress: { f in
                     guard gate.shouldReport(f) else { return }
                     Task { @MainActor in self?.landProgress(f, generation: gen) }
                 })
+                let notes = EELSAlignNotes(emptyPixels: mask?.count(where: \.self) ?? 0,
+                                           cropCutsThePeak: EELSAlignNotes.cropCutsThePeak(result, options: options), subpixel: options.subpixel)
                 if Task.isCancelled { return }
-                await self?.landAlignment(result, choice: choice, generation: gen)
+                await self?.landAlignment(result, notes: notes, choice: choice, generation: gen)
             } catch is SpectroCancelled {
                 return
             } catch {
@@ -1142,10 +1154,11 @@ package final class EELSSession {
         return task
     }
 
-    private func landAlignment(_ result: ZeroLossAlignment, choice: EELSAlignChoice, generation gen: Int) {
+    private func landAlignment(_ result: ZeroLossAlignment, notes: EELSAlignNotes, choice: EELSAlignChoice, generation gen: Int) {
         guard gen == generation else { return }
         noteSeconds(of: .align)
         alignment = result
+        alignmentNotes = notes
         // The room keeps the aligned cubes only: the file's are let go (macTEM#571). A document made in memory keeps them (it cannot be read again).
         if sourceURL != nil { source?.replaceCubes(with: result) }
         alignedWith = choice
@@ -1156,6 +1169,7 @@ package final class EELSSession {
         refreshDeadStretches()
         refreshPinData()
         onEvent?(alignmentReadout.map { "Aligned: \($0)" } ?? "Aligned.")
+        if let warning = alignmentWarning { onEvent?(warning) }
     }
 
     private func landAlignmentFailure(_ why: String, generation gen: Int) {

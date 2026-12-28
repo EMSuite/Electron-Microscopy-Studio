@@ -29,3 +29,58 @@ package nonisolated struct EELSAlignChoice: Codable, Equatable, Sendable {
         kitOptions(axisLowEV: low.energyOffsetEV, axisHighEV: low.energyOffsetEV + low.energyScaleEV * Double(low.channels - 1))
     }
 }
+
+/// What the kit's alignment does not say of itself, found in the same pass.
+package nonisolated struct EELSAlignNotes: Equatable, Sendable {
+    /// The pixels left as they are: no counts in the Signal range, so no zero-loss peak to align.
+    package var emptyPixels = 0
+    /// Crop cut channels inside the zero-loss peak, which takes counts from I₀ at every pixel.
+    package var cropCutsThePeak = false
+    /// The subpixel pass ran after the coarse one.
+    package var subpixel = true
+
+    package init(emptyPixels: Int = 0, cropCutsThePeak: Bool = false, subpixel: Bool = true) {
+        self.emptyPixels = emptyPixels; self.cropCutsThePeak = cropCutsThePeak; self.subpixel = subpixel
+    }
+
+    /// "2 px without counts in the Signal range not aligned"; nil with none.
+    package var emptyWords: String? { emptyPixels > 0 ? "\(emptyPixels) px without counts in the Signal range not aligned" : nil }
+
+    package var warning: String? {
+        cropCutsThePeak ? "Crop cut into the zero-loss peak, so t/λ comes out too high: turn Crop off and run again." : nil
+    }
+
+    /// exSpy's `mask` for the alignment: true for a pixel without a count in the window; nil when every pixel has one. The kit takes the
+    /// first channel of such a pixel for its zero-loss peak: its shift moves the mean every other pixel is aligned to, and Crop cuts what it
+    /// leaves undefined from the whole map (#1392).
+    package static func mask(_ low: LowLossSpectrumImage, signalRangeEV: ClosedRange<Double>?) -> [Bool]? {
+        let window = channels(of: low, in: signalRangeEV), counts = low.storedCounts, n = low.channels
+        let empty = (0..<low.pixelCount).map { p in
+            counts.withRow(start: p * n + window.lowerBound, count: window.count) { row in !row.contains { $0 > 0 } }
+        }
+        return empty.contains(true) ? empty : nil
+    }
+
+    /// Whether the aligned axis starts inside the zero-loss peak because Crop cut the channels before: the map's summed counts in the first
+    /// channel left are more than a twentieth of the peak's highest.
+    package static func cropCutsThePeak(_ result: ZeroLossAlignment, options: ZeroLossAlignmentOptions) -> Bool {
+        guard options.crop, result.keptChannels.lowerBound > 0 else { return false }
+        let low = result.aligned, end = channels(of: low, in: options.signalRangeEV).upperBound, n = low.channels
+        var sums = [Double](repeating: 0, count: end)
+        for p in 0..<low.pixelCount {
+            low.storedCounts.withRow(start: p * n, count: end) { row in for k in 0..<end { sums[k] += row[k] } }
+        }
+        guard let first = sums.first, let highest = sums.max(), highest > 0 else { return false }
+        return first > highest / 20
+    }
+
+    /// The channels of HyperSpy's `isig[a:b]` (each bound to its nearest channel, the end exclusive); the whole axis without a window on it.
+    private static func channels(of low: LowLossSpectrumImage, in range: ClosedRange<Double>?) -> Range<Int> {
+        guard let range else { return 0..<low.channels }
+        func channel(_ energy: Double) -> Int {
+            Int(min(max(((energy - low.energyOffsetEV) / low.energyScaleEV).rounded(), 0), Double(low.channels)))
+        }
+        let lower = channel(range.lowerBound), upper = channel(range.upperBound)
+        return lower < upper ? lower..<upper : 0..<low.channels
+    }
+}

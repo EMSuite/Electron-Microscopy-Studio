@@ -292,6 +292,7 @@ struct EELSProcessingSection: View {
                                                         coreAligned: session.source?.coreLoss != nil && session.alignment != nil))
                 .help(session.unavailableReasons.map { "\($0.count) px: \($0.reason)" }.joined(separator: "\n"))
                 .accessibilityIdentifier("eels.alignReadout")
+            if let warning = session.alignmentWarning { InspectorWarning(warning).accessibilityIdentifier("eels.alignWarning") }
             if let failure = session.failure { InspectorWarning(failure, systemImage: "xmark.octagon.fill").accessibilityIdentifier("eels.processing.failure") }
         }
     }

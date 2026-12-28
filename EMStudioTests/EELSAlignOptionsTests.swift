@@ -158,4 +158,73 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
         let data = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
         try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("macTEM-98c1.png"))
     }
+
+    // MARK: Pixels without counts (#1392)
+
+    /// The planted map with Crop on and one pixel without counts, the last or the first: that pixel is left alone and every other keeps its planted
+    /// t/λ. Red before: 1.23, 1.65 and 2.01 for 0.50, 0.75 and 1.00, and with the first pixel empty about 3 everywhere, without a word.
+    @MainActor func testAPixelWithoutCountsLeavesTheOthersAlone() async throws {
+        for empty in [11, 0] {
+            let session = EELSSession()
+            await session.bind(try EELSRoomTests.loaded(unavailablePixel: empty)).value
+            session.setThreshold(.fixed(2.5))
+            await session.settled()
+            XCTAssertTrue(session.alignChoice.crop, "at the defaults")
+            await session.run().value
+            await session.settled()
+            let alignment = try XCTUnwrap(session.alignment, session.failure ?? "no alignment")
+            XCTAssertNil(alignment.shiftEV[empty])
+            XCTAssertEqual(alignment.keptChannels, 0..<EELSRoomTests.channels, "nothing is cut")
+            let map = try XCTUnwrap(session.map, session.failure ?? "no map")
+            for k in 0..<map.pixels.count where k != empty {
+                XCTAssertEqual(try XCTUnwrap(map.pixels[k].tOverLambda), EELSRoomTests.planted(k), accuracy: 1e-9, "pixel \(k), empty \(empty)")
+            }
+            XCTAssertNil(map.pixels[empty].tOverLambda)
+            XCTAssertEqual(session.alignmentNotes, EELSAlignNotes(emptyPixels: 1, subpixel: empty != 0))
+            XCTAssertTrue(session.alignmentReadout?.hasSuffix(" · 1 px without counts in the Signal range not aligned") ?? false,
+                          session.alignmentReadout ?? "no readout")
+            XCTAssertNil(session.alignmentWarning)
+            let record = try XCTUnwrap(session.methodJSON)
+            XCTAssertTrue(record.contains("\"masked_pixels_without_counts\" : 1"), record)
+        }
+    }
+
+    /// A pixel with stray counts has a "peak" like any other, and Crop then cuts the map's zero-loss peak: the room says so, in the inspector, the result
+    /// line and the method record, until Crop is off. Red before: nothing said it.
+    @MainActor func testACropThatCutsTheZeroLossPeakIsSaid() async throws {
+        let planted = try EELSRoomTests.image(unavailablePixel: 11)
+        var counts = planted.counts
+        counts[11 * planted.channels + 1] = 2
+        let image = try LowLossSpectrumImage(nx: planted.nx, ny: planted.ny, channels: planted.channels, counts: counts,
+                                             energyOffsetEV: planted.energyOffsetEV, energyScaleEV: planted.energyScaleEV)
+        let session = EELSSession()
+        await session.bind(LoadedEELS(fileName: "stray.dm4", image: image, beamEnergyKeV: nil, convergenceMrad: 0, collectionMrad: 10,
+                                      origin: "planted")).value
+        session.setThreshold(.fixed(2.5))
+        await session.settled()
+        await session.run().value
+        await session.settled()
+        let warning = "Crop cut into the zero-loss peak, so t/λ comes out too high: turn Crop off and run again."
+        XCTAssertEqual(session.alignmentWarning, warning)
+        XCTAssertEqual(session.settledThickness?.warnings.first, warning)
+        XCTAssertGreaterThan(try XCTUnwrap(session.map?.pixels[0].tOverLambda), EELSRoomTests.planted(0) + 0.04, "the number the warning is about")
+
+        session.setAlignCrop(false)
+        await session.run().value
+        await session.settled()
+        XCTAssertNil(session.alignmentWarning)
+        XCTAssertNil(session.settledThickness?.warnings.first { $0.contains("Crop") })
+    }
+
+    /// A map with counts in every pixel has no mask, so the kit's call is the one before; the window is the Signal range's, not the whole axis.
+    func testTheMaskIsThePixelsWithoutCountsInTheWindow() throws {
+        let full = try EELSRoomTests.image()
+        XCTAssertNil(EELSAlignNotes.mask(full, signalRangeEV: -5...5))
+        XCTAssertNil(EELSAlignNotes.mask(full, signalRangeEV: nil))
+        let one = try EELSRoomTests.image(unavailablePixel: 3)
+        XCTAssertEqual(EELSAlignNotes.mask(one, signalRangeEV: -5...5), (0..<full.pixelCount).map { $0 == 3 })
+        // From 5 to 9 eV the planted map is empty everywhere: channels 20 to 27.
+        XCTAssertEqual(EELSAlignNotes.mask(full, signalRangeEV: 5...9), [Bool](repeating: true, count: full.pixelCount))
+        XCTAssertNil(EELSAlignNotes(emptyPixels: 0).emptyWords)
+    }
 }
