@@ -48,9 +48,13 @@ package final class EELSSession {
     // MARK: What the last pass put on screen
 
     package private(set) var map: ThicknessMap?
+    /// `alignmentWarning` as it was for the cube `map` was made from: Align alone changes the cube and leaves the map (#1392).
+    package private(set) var mapWarning: String?
     /// The zero-loss alignment (`EELSAlignment.alignZeroLossPeak`): the aligned low loss (and core loss), and the shifts. Nil until Align has run;
     /// from then the thickness map and the edge model work on the aligned cubes.
     package private(set) var alignment: ZeroLossAlignment?
+    /// The pixels `alignment` left as they are, and whether its Crop cut into the zero-loss peak.
+    package private(set) var alignmentNotes = EELSAlignNotes()
     /// Align's Signal range and Crop (the Processing section's rows); the next Align uses them.
     package private(set) var alignChoice = EELSAlignChoice()
     /// The options `alignment` was made with: a different `alignChoice` makes Align stale.
@@ -155,6 +159,8 @@ package final class EELSSession {
     /// The summed core loss of each visible region, on the working core loss's axis (the plot's `core`), drawn over the selected region's spectrum.
     package internal(set) var pinCoreSpectra: [EDXPin.ID: [Double]] = [:]
     package internal(set) var pinRows: [EELSRegionRow] = []
+    /// `alignmentWarning` as it was for the cube `pinRows` were made from.
+    package internal(set) var pinRowsWarning: String?
     /// True while the regions' rows are being summed and fitted again: `pinRows` still holds the previous ones (the Results tray lists none meanwhile).
     package internal(set) var isRefreshingRegions = false
     /// Whether the running refresh of the regions' rows fits their edges: edges picked, a core loss to fit of the scan's size and the microscope, as
@@ -474,10 +480,20 @@ package final class EELSSession {
     /// The Align section's readout: "offset −21.503 → 0.000 eV, 2041 of 2048 channels kept".
     package var alignmentReadout: String? {
         guard let alignment, let before = source?.fileAxis else { return nil }
+        let pixels = alignment.shiftEV.count
+        if alignmentNotes.emptyPixels == pixels { return "0 of \(pixels) px, none has counts in the Signal range" }
         return EELSRoomFormat.alignmentReadout(offsetBefore: before.offsetEV, offsetAfter: alignment.aligned.energyOffsetEV,
                                                kept: alignment.aligned.channels, of: before.channels)
             + " · " + EELSRoomFormat.shiftSummary(alignment.shiftEV, channelEV: before.scaleEV)
+            + alignmentNotes.words.map { " · " + $0 }.joined()
     }
+
+    /// Why a thickness made on the aligned low loss is not to be trusted; nil when nothing speaks against it. The map on screen has its own
+    /// (`mapWarning`), and so have the regions' rows (`pinRowsWarning`).
+    package var alignmentWarning: String? { alignment == nil ? nil : alignmentNotes.warning }
+
+    /// Whether Align moved anything: not where every pixel was left as it is.
+    package var hasAlignedPixels: Bool { alignment?.shiftEV.contains { $0 != nil } ?? false }
 
     /// The tiles on screen: the map's, with the "before" zero-loss centre next to its own once Align has run.
     package var displayedTiles: [EELSMapTile] {
@@ -560,7 +576,7 @@ package final class EELSSession {
         convolveLowLoss = true; fitRefusal = nil
         deconvolutionChoice = .off; deconvolution = nil; deconvolutionSignature = ""; deconvolutionNotice = nil; zeroLossFWHM = nil
         typedConvergenceMrad = nil; typedCollectionMrad = nil
-        map = nil; tiles = []; unavailableReasons = []; failure = nil
+        map = nil; mapWarning = nil; tiles = []; unavailableReasons = []; failure = nil
         resetRegions()
         editedWindows = [:]; references = []; referenceGeneration &+= 1; referenceNotice = nil; modelReferenceNames = []; backgroundChoice = .powerLaw; backgroundNotice = nil; coreDeadStretches = []
         refreshDeadStretches()
@@ -587,7 +603,7 @@ package final class EELSSession {
         fitModel = .exactNNLS; fitOnlyElements = []; modelDeconvolution = nil; fitToEV = nil; fitToNotice = nil; regionQuality = nil
         deconvolutionChoice = .off; deconvolution = nil; deconvolutionSignature = ""; deconvolutionNotice = nil; zeroLossFWHM = nil
         alignChoice = EELSAlignChoice(); alignedWith = nil; alignNotice = nil
-        source = nil; sourceURL = nil; coreOnlyView = nil; alignment = nil; alignmentTile = nil; pickedEdges = []; model = nil; modelComposition = nil; regionModel = nil; regionComposition = nil; modelTiles = []; modelSignature = ""; map = nil; tiles = []; unavailableReasons = []; failure = nil
+        source = nil; sourceURL = nil; coreOnlyView = nil; alignment = nil; alignmentTile = nil; pickedEdges = []; model = nil; modelComposition = nil; regionModel = nil; regionComposition = nil; modelTiles = []; modelSignature = ""; map = nil; mapWarning = nil; tiles = []; unavailableReasons = []; failure = nil
         resetRegions()
     }
 
@@ -714,6 +730,7 @@ package final class EELSSession {
             mapInputVersion = input
             mapSignature = signature
             map = new
+            mapWarning = alignmentWarning
             tiles = EELSCompute.tiles(new, version: version)
             unavailableReasons = EELSCompute.unavailableReasons(new)
             failure = nil
@@ -1124,15 +1141,23 @@ package final class EELSSession {
                     input = fresh.image; alsoInput = fresh.coreLoss.map { [$0] } ?? []
                 }
                 // The Signal range (±5 eV about 0 by default) cut to the axis, and Crop.
-                let options = choice.kitOptions(for: input)
+                var options = choice.kitOptions(for: input)
+                let peaks = EELSAlignNotes.peaks(input, signalRangeEV: options.signalRangeEV), mask = EELSAlignNotes.mask(peaks)
+                // Where the kit's subpixel pass (exSpy's) cannot work, the coarse pass alone aligns the map, to a channel.
+                let coarseOnly = EELSAlignNotes.coarseOnly(input, signalRangeEV: options.signalRangeEV, peaks: peaks)
+                if coarseOnly != nil { options.subpixel = false }
+                let offset = input.energyOffsetEV
                 // Handed over (`consume`): the kit shifts the cube in place. The room still holds its own copy until the result lands, so the pass
                 // holds two cubes at its peak, and one after (`landAlignment`).
-                let result = try EELSAlignment.alignZeroLossPeak(consume input, alsoAlign: consume alsoInput, options: options, progress: { f in
+                let result = try EELSAlignment.alignZeroLossPeak(consume input, alsoAlign: consume alsoInput, mask: mask, options: options, progress: { f in
                     guard gate.shouldReport(f) else { return }
                     Task { @MainActor in self?.landProgress(f, generation: gen) }
                 })
+                let notes = EELSAlignNotes(emptyPixels: mask?.count(where: \.self) ?? 0,
+                                           cropCutsThePeak: EELSAlignNotes.cropCutsThePeak(result, options: options, peaks: peaks, offsetEV: offset),
+                                           coarseOnly: coarseOnly)
                 if Task.isCancelled { return }
-                await self?.landAlignment(result, choice: choice, generation: gen)
+                await self?.landAlignment(result, notes: notes, choice: choice, generation: gen)
             } catch is SpectroCancelled {
                 return
             } catch {
@@ -1145,10 +1170,11 @@ package final class EELSSession {
         return task
     }
 
-    private func landAlignment(_ result: ZeroLossAlignment, choice: EELSAlignChoice, generation gen: Int) {
+    private func landAlignment(_ result: ZeroLossAlignment, notes: EELSAlignNotes, choice: EELSAlignChoice, generation gen: Int) {
         guard gen == generation else { return }
         noteSeconds(of: .align)
         alignment = result
+        alignmentNotes = notes
         // The room keeps the aligned cubes only: the file's are let go (macTEM#571). A document made in memory keeps them (it cannot be read again).
         if sourceURL != nil { source?.replaceCubes(with: result) }
         alignedWith = choice
@@ -1159,6 +1185,7 @@ package final class EELSSession {
         refreshDeadStretches()
         refreshPinData()
         onEvent?(alignmentReadout.map { "Aligned: \($0)" } ?? "Aligned.")
+        if let warning = alignmentWarning { onEvent?(warning) }
     }
 
     private func landAlignmentFailure(_ why: String, generation gen: Int) {
