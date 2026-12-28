@@ -151,7 +151,8 @@ extension AppState {
     /// The step the Image room shows: the one chosen for this file, else its first.
     var imageRoomStep: ImagingStep {
         let steps = imagingSteps
-        if let choice = navigation.imagingChoice, choice.item == openItems.selected?.id, choice.step != .fft, steps.contains(choice.step) {
+        if let choice = navigation.imagingChoice, choice.step != .fft, let selected = openItems.selected,
+           openItems.images(ofFileOf: selected).contains(where: { $0.id == choice.item }), steps.contains(choice.step) {
             return choice.step
         }
         return steps[0]
@@ -169,6 +170,8 @@ extension AppState {
     /// Shows `step`, and its room with it; a step that cannot be shown is not.
     func selectImagingStep(_ step: ImagingStep) {
         guard imagingStepUnavailableReason(step) == nil else { return }
+        // Draw Region's Cancel is in Particles alone, so it ends with the step (`ImagePane` takes the drag in Particles only, #1375).
+        if step != .particles { openItems.selected?.particles.setDrawingRegion(false) }
         if step != .fft { navigation.imagingChoice = ImagingChoice(item: openItems.selected?.id, step: step) }
         if navigation.workspaceArea != step.room { selectWorkspace(step.room) }
     }
@@ -185,17 +188,8 @@ extension AppState {
         if let reason = imagingStepUnavailableReason(step) { return ImagingStep.Standing(isDone: false, line: reason) }
         switch step {
         case .simulate:
-            if let simulation = simulationDocument(ofSTEM: item) {
-                var isComplete: Bool?
-                if case .success(let run) = stemRun(of: simulation), simulation.stem.holds(run.key) {
-                    isComplete = simulation.stem.scan?.isComplete == true
-                }
-                return ImagingStep.scanStanding(isRunning: simulation.stem.isRunning, isComplete: isComplete)
-            }
-            guard let model = simulationDocument(ofHRTEM: item)?.multislice else { return nil }
-            if model.isSimulating { return ImagingStep.Standing(isDone: false, line: "Simulating…") }
-            // Live with a static lattice: nothing to finish, so no tick.
-            return ImagingStep.Standing(isDone: false, line: model.thermal == nil ? "Follows the settings" : "Frozen phonons")
+            if let simulation = simulationDocument(ofSTEM: item) { return stemStanding(of: simulation) }
+            return simulationDocument(ofHRTEM: item).map { hrtemStanding(of: $0) }
         case .measure:
             return ImagingStep.measureStanding(marks: item.measurements.marks.count)
         case .particles:
@@ -205,5 +199,26 @@ extension AppState {
         case .fft:
             return ImagingStep.fftStanding(spots: item.fft.spots.count, isRunning: item.fft.isFindingSpots)
         }
+    }
+
+    /// Where the STEM image of `simulation` stands: its Simulate row in either section.
+    func stemStanding(of simulation: OpenItem) -> ImagingStep.Standing {
+        var isComplete: Bool?
+        if simulation.stem.scan != nil, case .success(let run) = stemRun(of: simulation), simulation.stem.holds(run.key) {
+            isComplete = simulation.stem.scan?.isComplete == true
+        }
+        return ImagingStep.scanStanding(isRunning: simulation.stem.isRunning, isComplete: isComplete)
+    }
+
+    /// Where the HRTEM image of `simulation` stands. Live with a static lattice: nothing to finish, so no tick; a finished
+    /// frozen-phonon run has one.
+    func hrtemStanding(of simulation: OpenItem) -> ImagingStep.Standing {
+        let model = simulation.multislice
+        if model.isSimulating { return ImagingStep.Standing(isDone: false, line: "Simulating…") }
+        let analysis = simulation.diffraction
+        if model.thermalRunIsComplete(crystal: analysis.simulatedPhase, zoneAxis: analysis.simulation.zoneAxis) {
+            return ImagingStep.Standing(isDone: true, line: "Simulated")
+        }
+        return ImagingStep.Standing(isDone: false, line: model.thermal == nil ? "Follows the settings" : "Frozen phonons")
     }
 }

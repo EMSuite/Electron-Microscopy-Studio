@@ -95,6 +95,10 @@ nonisolated final class ParticleTests: XCTestCase {
                        "No object is counted: the edge cuts all 15, so no size is given.")
         XCTAssertEqual(ParticleFormat.counts(report.summary), "5 objects · 3 counted · 1 edge · 1 small")
         XCTAssertEqual(ParticleFormat.sizes(ParticleSummary(), scale: ParticleScale(perPixel: 1, unit: "px")), "No objects above the threshold.")
+        var leftOut = ParticleSummary()
+        leftOut.edgeLeftOut = 3
+        XCTAssertEqual(ParticleFormat.sizes(leftOut, scale: ParticleScale(perPixel: 1, unit: "px")),
+                       "No object is counted: the edge cuts all 3, so no size is given.", "left out, not missing (#1375)")
     }
 
     // MARK: Settings

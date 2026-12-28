@@ -7,7 +7,8 @@
 //    `mode="constant"`: map borders read zero patterns), the window's origin at `shape // 2`;
 //  - each sum is divided by the window's weights that fall inside the map, as an integer (upstream correlates an integer
 //    array of ones, which SciPy truncates);
-//  - each averaged pattern is rescaled to the pattern type's range on its own and cast by truncation.
+//  - each averaged pattern is rescaled to the pattern type's range on its own and cast by truncation; a flat one, which upstream
+//    divides by zero and casts from NaN, holds 0 and its place in the scan is returned (#1288).
 //  References: the `m2/average-neighbours-*` bundles of `tools/parity/sem/emit.py`. kikuchipy rescales in float32 numba
 //  fastmath arithmetic; the rescaled values here agree within 1e-5 relative or 1e-4 grey levels, the cast patterns within
 //  one grey level (measured on all 4125 nickel_ebsd_large patterns: 0.002 % of the pixels for the 3 x 3 Gaussian window,
@@ -20,13 +21,13 @@ package nonisolated enum NeighbourAveraging {
     package enum Error: Swift.Error, Equatable, Sendable, LocalizedError {
         /// A count does not match the scan and pattern sizes, or a size is below 1.
         case shape
-        /// An averaged pattern is flat or not finite (e.g. a window whose weights inside the map sum to zero).
+        /// An averaged pattern does not fit the pattern type.
         case nonFinite
 
         package var errorDescription: String? {
             switch self {
             case .shape: "The patterns to average do not match the scan and pattern sizes."
-            case .nonFinite: "An averaged pattern is flat, so it cannot be rescaled."
+            case .nonFinite: "An averaged pattern does not fit the pattern type."
             }
         }
     }
@@ -60,8 +61,8 @@ package nonisolated enum NeighbourAveraging {
         _ patterns: [P], scanRows: Int, scanColumns: Int, pixels: Int, window: PatternWindow
     ) throws -> [Double] {
         var out = [Double](repeating: 0, count: patterns.count)
-        try forEachAveraged(patterns, scanRows: scanRows, scanColumns: scanColumns, pixels: pixels, window: window,
-                            isCancelled: { false }) { base, rescaled in
+        _ = try forEachAveraged(patterns, scanRows: scanRows, scanColumns: scanColumns, pixels: pixels, window: window,
+                                isCancelled: { false }) { base, rescaled in
             for k in 0..<rescaled.count { out[base + k] = rescaled[k] }
         }
         return out
@@ -69,16 +70,19 @@ package nonisolated enum NeighbourAveraging {
 
     /// The steps of `averageValues`, one pattern at a time in map order: `body` gets the index of the pattern's first value in the
     /// scan and its `pixels` averaged, rescaled values, so a caller that casts them at once needs no whole-scan float64 buffer.
-    /// `isCancelled` is asked before each scan row; a yes ends the pass with `CancellationError`.
+    /// `isCancelled` is asked before each scan row; a yes ends the pass with `CancellationError`. An averaged pattern that is flat or
+    /// not finite (every neighbour alike, or a window whose weights inside the map sum to zero) cannot be rescaled: `body` gets zeros
+    /// for it and its index in the scan is returned, in map order.
     private static func forEachAveraged<P: FixedWidthInteger & UnsignedInteger>(
         _ patterns: [P], scanRows: Int, scanColumns: Int, pixels: Int, window: PatternWindow, isCancelled: () -> Bool,
         _ body: (Int, [Double]) throws -> Void
-    ) throws {
+    ) throws -> [Int] {
         guard scanRows >= 1, scanColumns >= 1, pixels >= 1, patterns.count == scanRows * scanColumns * pixels else { throw Error.shape }
         let sums = windowSums(scanRows: scanRows, scanColumns: scanColumns, window: window)
         let (oy, ox) = window.origin
         let (omin, omax) = PatternProcessing.range(of: P.self)
         var acc = [Double](repeating: 0, count: pixels)
+        var flat: [Int] = []
         for r in 0..<scanRows {
             if isCancelled() { throw CancellationError() }
             for c in 0..<scanColumns {
@@ -102,11 +106,13 @@ package nonisolated enum NeighbourAveraging {
                 do {
                     rescaled = try PatternProcessing.rescale(averaged, toMin: omin, max: omax)
                 } catch {
-                    throw Error.nonFinite
+                    rescaled = [Double](repeating: 0, count: pixels)
+                    flat.append(r * scanColumns + c)
                 }
                 try body((r * scanColumns + c) * pixels, rescaled)
             }
         }
+        return flat
     }
 
     /// `average_neighbour_patterns`: `averageValues` cast back to the pattern type by truncation. A 1 x 1 window returns the
@@ -121,19 +127,21 @@ package nonisolated enum NeighbourAveraging {
 
     /// `average` written into `out`, the caller's buffer of `patterns.count` values: each pattern is averaged, rescaled and cast
     /// on its own, so no whole-scan float64 buffer is made. The values are `average`'s, as the cast is value by value. `isCancelled`
-    /// (Stop) is asked before each scan row; a yes ends the pass with `CancellationError`, `out` part written.
+    /// (Stop) is asked before each scan row; a yes ends the pass with `CancellationError`, `out` part written. Returns the index in the
+    /// scan of every averaged pattern that is flat and so holds 0.
+    @discardableResult
     package static func average<P: FixedWidthInteger & UnsignedInteger>(
         _ patterns: [P], scanRows: Int, scanColumns: Int, pixels: Int, window: PatternWindow, into out: inout [P],
         isCancelled: () -> Bool = { false }
-    ) throws {
+    ) throws -> [Int] {
         guard out.count == patterns.count else { throw Error.shape }
         if window.rows == 1, window.columns == 1 {
             guard patterns.count == scanRows * scanColumns * pixels else { throw Error.shape }
             out = patterns
-            return
+            return []
         }
-        try forEachAveraged(patterns, scanRows: scanRows, scanColumns: scanColumns, pixels: pixels, window: window,
-                            isCancelled: isCancelled) { base, rescaled in
+        return try forEachAveraged(patterns, scanRows: scanRows, scanColumns: scanColumns, pixels: pixels, window: window,
+                                   isCancelled: isCancelled) { base, rescaled in
             let cast: [P]
             do {
                 cast = try PatternProcessing.cast(rescaled, to: P.self)

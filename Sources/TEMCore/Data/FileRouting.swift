@@ -17,7 +17,7 @@ import TEMSEM
 
 /// What a file holds, and so which rooms an Open fills.
 package nonisolated struct FileInventory: Equatable, Sendable {
-    /// An image to draw: the Image, FFT, Diffraction and Results rooms.
+    /// An image to draw: the Image, FFT and Diffraction rooms.
     package var image = false
     /// An EDS spectrum image: the EDS room.
     package var edsSpectrumImage = false

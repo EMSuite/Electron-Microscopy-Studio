@@ -78,6 +78,25 @@ extension MacTEMAgentDoor {
             appState.statusText = "An agent showed Imaging's \(step.title) step."
             return .json(window(appState))
         },
+        AgentTool(name: "set_simulation_step", title: "Simulation step",
+                  summary: "Shows a step of the simulation the window's file belongs to, as its row in the sidebar's Simulation section does: "
+                      + SimulationStep.allCases.map { "\($0.rawValue) (\($0.title))" }.joined(separator: ", ")
+                      + ". hrtem, cbed and stem are pictures in tabs of their own, brought forward or opened; opening cbed or stem runs "
+                      + "nothing (run_cbed and run_stem do), and hrtem with a static lattice is computed as it opens. cbed sets the beam Convergent. "
+                      + "Refused with the reason while there is no phase. list_windows names the tab opened.",
+                  input: .window,
+                  parameters: [AgentParameter("step", .choice(SimulationStep.allCases.map(\.rawValue)), summary: "The step to show.",
+                                              required: true)],
+                  acts: true) { call in
+            guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
+            guard let step = call.arguments["step"].flatMap(SimulationStep.init(rawValue:)) else {
+                return .refusal(status: 400, message: "Name a step: " + SimulationStep.allCases.map(\.rawValue).joined(separator: ", ") + ".")
+            }
+            if let reason = appState.simulationStepUnavailableReason(step) { return .refusal(status: 409, message: reason) }
+            appState.selectSimulationStep(step)
+            appState.statusText = "An agent showed the simulation's \(step.title) step."
+            return .json(window(appState))
+        },
         AgentTool(name: "open_demo", title: "Open demo data",
                   summary: "Opens one of the demo documents in its room, as Help > Open Demo Data does: "
                       + DemoDocument.allCases.map { "\($0.rawValue) (\($0.title), \($0.room.title) room)" }.joined(separator: ", ")

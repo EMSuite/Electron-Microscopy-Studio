@@ -112,15 +112,15 @@ package nonisolated enum DiscSpots {
     }
 
     /// The discs of a pattern whose direct beam has `radius` px: the maxima of `correlation` at py4DSTEM's get_maxima_2D values,
-    /// the spacing at least 1.5 radii, the edge at least a radius, those nearer the centre than `beamExclusionRadius` (and than a
-    /// radius) dropped. Brightest first; the intensity is the disc's background-free sum, smoothed as the maxima are.
+    /// the spacing at least 1.5 radii, the margin at the edge Index's (`PatternIndexing.edgeMargin`) and at least a
+    /// radius, those nearer the centre than `beamExclusionRadius` (and than a radius) dropped. Brightest first; the intensity is the disc's background-free sum, smoothed as the maxima are.
     package static func find(pattern: DiffractionPattern, centre: SIMD2<Double>, radius: Double,
                              beamExclusionRadius: Double) throws -> [FoundSpot] {
         let correlated = correlation(pattern: pattern, radius: radius)
         let map = DiffractionPattern(width: pattern.width, height: pattern.height, pixels: correlated.map { Float($0) })
         var settings = PatternSpots.Settings()
         settings.minimumSpacing = max(settings.minimumSpacing, 1.5 * radius)
-        settings.edgeBoundary = max(settings.edgeBoundary, Int(radius.rounded(.up)))
+        settings.edgeBoundary = max(PatternIndexing.edgeMargin(width: pattern.width, height: pattern.height), Int(radius.rounded(.up)))
         let exclusion = max(beamExclusionRadius, radius)
         return try PatternSpots.maxima(in: map, settings: settings).filter {
             hypot($0.row - centre.x, $0.column - centre.y) >= exclusion

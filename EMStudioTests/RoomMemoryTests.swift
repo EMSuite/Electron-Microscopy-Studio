@@ -32,7 +32,7 @@ import TEMSession
 nonisolated final class RoomMemoryTests: XCTestCase {
 
     private static let side = 3072
-    private static let rooms: [WorkspaceArea] = [.image, .fft, .diffraction, .results]
+    private static let rooms: [WorkspaceArea] = [.image, .fft, .diffraction]
 
     private func scratchImage(side: Int) throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("room-memory-\(UUID().uuidString)")

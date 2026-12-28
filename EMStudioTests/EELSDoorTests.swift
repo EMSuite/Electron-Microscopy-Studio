@@ -1,7 +1,7 @@
 //
 //  EELSDoorTests.swift
 //  The EELS room's own Open goes through the app's Open (`AppState.open(urls:)`), as File > Open and the Patterns, Indexing and Maps rooms' buttons do:
-//  the file is among the window's EELS files (so the Results room lists the room's numbers under it and the room follows the selection), the EELS room
+//  the file is among the window's EELS files (so the Results tray lists the room's numbers under it and the room follows the selection), the EELS room
 //  is in front, and the session is handed the file once, by the app's Open and not by the door as well.
 //
 //  THE FILE: an EMSA/MSA spectrum of signal type ELS (256 channels of 0.5 eV from -5 eV, a zero-loss peak at 0 eV and a flat tail), written by

@@ -1,7 +1,7 @@
 //
 //  IndexingInfoFormatTests.swift
 //  The Indexing room's Info words that no test named (`IndexingInfoFormat`, #341): the dash a run without a dictionary shows,
-//  which Output lines belong to a method's run (the Results room groups them under it), a run's time at three significant
+//  which Output lines belong to a method's run (the Results tray groups them under it), a run's time at three significant
 //  digits, and a count never grouped. The method, the indexed count and the projection centre are pinned in SEMSessionLedgerTests
 //  and ProjectionCentreWordsTests, the singular "1 point" in CountWordsTests.
 //  The room writes its numbers one way (#272): the counts on screen as the report writes them, the projection centre of the Calibration
@@ -65,6 +65,13 @@ nonisolated final class IndexingInfoFormatTests: XCTestCase {
         let stoppedDictionary = "Stopped dictionary indexing after 3 of 9 chunks; 20 of 55 rows were indexed and stay"
         XCTAssertTrue(IndexingInfoFormat.isLine(stoppedDictionary, of: .dictionary))
         XCTAssertFalse(IndexingInfoFormat.isLine(stoppedDictionary, of: .hough))
+        // A failed run's line is its method's too (#1255), or its row takes an older run's line and time.
+        let failedHough = "Error: Hough indexing failed at row 3 of 55: The file cannot be read."
+        XCTAssertTrue(IndexingInfoFormat.isLine(failedHough, of: .hough))
+        XCTAssertFalse(IndexingInfoFormat.isLine(failedHough, of: .dictionary))
+        let failedRefinement = "Error: Refinement failed at row 3 of 55: The file cannot be read."
+        XCTAssertTrue(IndexingInfoFormat.isLine(failedRefinement, of: .dictionary, refined: true))
+        XCTAssertFalse(IndexingInfoFormat.isLine(failedRefinement, of: .dictionary))
         let master = "Opened the master pattern Ni.h5: Ni · 20 kV · Lambert · 401 × 401; Ni takes it"
         XCTAssertTrue(IndexingInfoFormat.isLine(master, of: .dictionary))
         XCTAssertFalse(IndexingInfoFormat.isLine(master, of: .hough))
@@ -131,6 +138,7 @@ nonisolated final class IndexingInfoFormatTests: XCTestCase {
         XCTAssertEqual(IndexingInfoFormat.resultsDetail(result, projectionCentre: nil, locale: Self.german), "Ni")
         XCTAssertEqual(IndexingInfoFormat.mapCount(result, stopped: false, locale: Self.german), "4125 of 4125 indexed · mean CI 0,62 · mean fit 0,84°")
         XCTAssertTrue(IndexingInfoFormat.mapCount(result, stopped: true, locale: Self.german).contains("· 4125 indexed · mean CI 0,62"))
+        XCTAssertTrue(IndexingInfoFormat.mapCount(result, stopped: false, failed: true, locale: Self.german).hasPrefix("failed at row "))
         let room = try ui("IndexingRoom.swift")
         XCTAssertTrue(room.contains("return IndexingInfoFormat.resultsHeading(run: session.shownRun?.title ?? result.method.title)"))
         XCTAssertTrue(room.contains("IndexingInfoFormat.resultsDetail($0, projectionCentre: session.resultProjectionCenter)"))

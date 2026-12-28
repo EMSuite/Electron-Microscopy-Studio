@@ -83,7 +83,7 @@ extension IndexingSession {
     package var compareLayer: IndexingLayer { layer.direction == nil ? .ipfZ : layer }
 
     /// The run `source` shows: its method's last run, or the Dictionary run's refinement; nil for the file's indexing.
-    func compareRun(_ source: IndexingCompareSource) -> IndexingRun? {
+    package func compareRun(_ source: IndexingCompareSource) -> IndexingRun? {
         source == .refined ? heldRefinement : source.method.flatMap { runs[$0] }
     }
 
@@ -100,6 +100,7 @@ extension IndexingSession {
             // Index → Refine: the Dictionary stage drops the old refinement, and the new one follows it.
             if isIndexing, runningMethod == .dictionary, refinesAfterIndexing { return "Dictionary is indexing: Refine follows, then Compare" }
             guard let run = compareRun(.refined), run.result.reachedCount > 0 else {
+                if compareRun(.refined)?.failure != nil { return "The refinement failed before a row landed" }
                 return compareRun(.refined)?.wasStopped == true ? "The refinement was stopped before a row landed"
                     : "Turn Refine on and Index with Dictionary to compare it"
             }
@@ -110,6 +111,7 @@ extension IndexingSession {
         }
         if isIndexing, !isRefining, runningMethod == method { return "\(method.title) is indexing: Compare follows when the run ends" }
         guard let run = runs[method], run.result.reachedCount > 0 else {
+            if runs[method]?.failure != nil { return "The \(method.title) run failed before a row landed" }
             if let run = runs[method], run.wasStopped { return "The \(method.title) run was stopped before a row landed" }
             return "Index with \(method.title) to compare it"
         }

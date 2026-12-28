@@ -24,6 +24,15 @@ nonisolated final class NextStepTests: XCTestCase {
         XCTAssertEqual(NextStep.Destination.room(.indexing).title, "Indexing")
     }
 
+    /// An answer Index doubts does not send the person on (#1375). Red before: "poor" had the tick's symbol and a button to Thickness.
+    func testADoubtfulIndexIsNotAGoAhead() {
+        XCTAssertFalse(NextStep.isDoubtful(.found))
+        XCTAssertFalse(NextStep.isDoubtful(.tied(count: 2)))
+        XCTAssertTrue(NextStep.isDoubtful(.poor))
+        XCTAssertTrue(NextStep.isDoubtful(.oneRow))
+        XCTAssertTrue(NextStep.isDoubtful(.notFound("too few spots")))
+    }
+
     /// Indexing with no phase: the line says why, as the button's help does; nothing open: no line. Mutation: a line of its own words.
     @MainActor func testABlockedVerbSaysWhyOnScreen() throws {
         let state = AppState(launch: LaunchOptions(arguments: []))
@@ -61,6 +70,36 @@ nonisolated final class NextStepTests: XCTestCase {
         state.go(to: .diffraction(.index))
         XCTAssertEqual(state.diffractionPart, .index)
         XCTAssertEqual(state.nextStep?.kind == .done, false, "nothing is indexed yet")
+    }
+
+    /// Index found nothing: the line says so, with no tick and no step after. A crystal refused since then: the line says why the verb is
+    /// off. Red before: "not found" stayed on the line while the CIF's refusal was only the button's hover help.
+    @MainActor func testAnIndexWithoutAnAnswerSaysWhatIsWrongNow() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.openDemo(.diffraction)?.value
+        state.navigation.workspaceArea = .diffraction
+        let item = try XCTUnwrap(state.openItems.selected), image = try XCTUnwrap(item.session.image)
+        let analysis = item.diffraction
+        analysis.bind(image)   // the room's view binds it on screen
+        state.selectDiffractionPart(.index)
+        analysis.typedDeltaQ = 0.008
+        analysis.setCrystal(.preset(try XCTUnwrap(StandardCrystals.named("Al"))))
+        XCTAssertNil(analysis.indexBlocker(image: image))
+        // One spot marked is too few to index.
+        let centre = try XCTUnwrap(analysis.centre)
+        analysis.addSpot(image: image, row: centre.row + 30, column: centre.column + 30)
+        XCTAssertNotNil(analysis.spots.first?.row)
+        await analysis.index(image: image)?.value
+        guard case .notFound? = analysis.indexOutcome?.verdict else {
+            return XCTFail("\(String(describing: analysis.indexOutcome?.verdict))")
+        }
+        let step = try XCTUnwrap(state.nextStep)
+        XCTAssertEqual(step.kind, .blocked)
+        XCTAssertNil(step.next)
+        XCTAssertTrue(step.text.hasPrefix("Index: "), step.text)
+
+        analysis.crystalRefused("The CIF names no atoms.")
+        XCTAssertEqual(state.nextStep, NextStep(kind: .blocked, text: "The CIF names no atoms."))
     }
 
     /// Imaging: Measure has no verb and no line; Particles names its verb, and once counted says the count with no next step.
