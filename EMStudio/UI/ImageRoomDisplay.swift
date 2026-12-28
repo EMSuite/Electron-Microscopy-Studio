@@ -128,11 +128,13 @@ struct ImageRoomDisplayRows: View {
         .help(Self.contrastHelp(quantiles))
     }
 
-    /// What Auto leaves out, said with the picture's own share.
+    /// What Auto leaves out, said with the picture's own share: half a percent of an image at each end, the brightest of a pattern alone.
     nonisolated static func contrastHelp(_ quantiles: ClosedRange<Double>) -> String {
-        let share = (quantiles.lowerBound * 100).formatted(.number.precision(.fractionLength(0...1)))
-        return "Auto leaves out the darkest and the brightest \(share) % of the pixels, so a few hot or dead ones do not take the contrast. "
-            + "Full Range shows every value. The histogram's handles set the window by hand. Display only."
+        func share(_ part: Double) -> String { (part * 100).formatted(.number.precision(.fractionLength(0...1))) }
+        let auto = quantiles.lowerBound > 0
+            ? "the darkest and the brightest \(share(quantiles.lowerBound)) % of the pixels, so a few hot or dead ones do not take the contrast."
+            : "the brightest \(share(1 - quantiles.upperBound)) % of the pixels, so the direct beam does not take the contrast."
+        return "Auto leaves out \(auto) Full Range shows every value. The histogram's handles set the window by hand. Display only."
     }
 
     /// A window edge as a value the histogram can drag: the stored edge, else the data's own extreme.

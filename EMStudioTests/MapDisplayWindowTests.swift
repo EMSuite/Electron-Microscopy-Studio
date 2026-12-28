@@ -178,6 +178,10 @@ nonisolated final class MapDisplayWindowTests: XCTestCase {
         XCTAssertTrue(ImageRoomDisplayRows.contrastHelp(0.01...0.99).contains("brightest 1 % of the pixels"))
         let half = ImageRoomDisplayRows.contrastHelp(ImagePresentation.imageQuantiles)
         XCTAssertTrue(half.contains("0.5 %") || half.contains("0,5 %"), half)
+        // A pattern loses nothing at its dark end, so the help does not speak of "0 %".
+        let pattern = ImageRoomDisplayRows.contrastHelp(DiffractionViewState.automaticWindow)
+        XCTAssertTrue(pattern.contains("the brightest 0.2 %") || pattern.contains("the brightest 0,2 %"), pattern)
+        XCTAssertFalse(pattern.contains("darkest"), pattern)
     }
 
     /// The three SEM map presentations open on their percentiles; a pattern, in both rooms that show one, leaves out half a percent at each

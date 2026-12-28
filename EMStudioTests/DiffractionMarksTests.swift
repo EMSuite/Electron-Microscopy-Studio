@@ -107,7 +107,7 @@ nonisolated final class DiffractionMarksTests: XCTestCase {
 
     /// A measured pattern opens in gray with its brightest 0.2 % white; a person's window and colour stay, and Reset Range returns to the
     /// automatic window. A computed pattern opens on its full range. Mutation: the full range by default, the default taking a person's
-    /// window, or the automatic window on a computed pattern - red.
+    /// window, the Log switch taking the full range back, or the automatic window on a computed pattern - red.
     @MainActor func testAPatternOpensOnTheAutomaticWindow() async throws {
         let image = DemoDocuments.diffractionPattern()
         let analysis = DiffractionAnalysis(), view = DiffractionViewState()
@@ -126,6 +126,17 @@ nonisolated final class DiffractionMarksTests: XCTestCase {
         XCTAssertEqual(view.presentation.colormap, .viridis)
         view.presentation.resetWindow()
         XCTAssertEqual(view.presentation.windowHigh, automatic.upperBound)
+
+        // The Log switch draws other values: the full range asked for holds for them, a window set by hand does not.
+        view.presentation.showFullRange()
+        view.useLog.toggle()
+        await view.show(image: image, generation: 1, analysis: analysis)
+        XCTAssertEqual(view.presentation.contrast, .fullRange)
+        XCTAssertEqual(view.presentation.displayFractions.high, 1)
+        view.presentation.windowHigh = 1
+        view.useLog.toggle()
+        await view.show(image: image, generation: 1, analysis: analysis)
+        XCTAssertEqual(view.presentation.contrast, .automatic)
 
         let computed = DiffractionViewState()
         computed.opensOnFullRange()

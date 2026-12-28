@@ -55,8 +55,8 @@ package final class DiffractionViewState {
     }()
 
     /// The window a measured pattern opens on, as shares of its pixels in the order of what is drawn (their logarithm while Log is on):
-    /// the brightest 0.2 % are white, so the direct beam no longer sets the scale for the spots. Display only. The histogram's handles
-    /// dragged to its ends show every value, its Reset Range returns here.
+    /// the brightest 0.2 % are white, so the direct beam no longer sets the scale for the spots. Display only. Full Range in the Display
+    /// section shows every value (`ImagePresentation.showFullRange`).
     package nonisolated static let automaticWindow = 0.0 ... 0.998
 
     package init() {}
@@ -143,8 +143,9 @@ package final class DiffractionViewState {
     }
 
     private func place(_ canvas: CanvasPixels, source: CanvasSource) {
-        // A window in log values means nothing in linear ones: the window starts as the new canvas's own again.
-        if presentation.canvas.map({ $0.contentVersion != canvas.contentVersion }) ?? false { presentation.resetWindow() }
+        // A window set by hand in log values means nothing in linear ones: it starts as the new canvas's own again. The full range a person
+        // asked for holds for either.
+        if presentation.contrast == .own, presentation.canvas.map({ $0.contentVersion != canvas.contentVersion }) ?? false { presentation.resetWindow() }
         presentation.show(canvas)
         canvasSource = source
     }
