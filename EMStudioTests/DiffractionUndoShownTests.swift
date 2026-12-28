@@ -103,6 +103,7 @@ nonisolated final class DiffractionUndoShownTests: XCTestCase {
     @MainActor func testAStoppedRunIsSaidUnderItsOwnFile() async throws {
         let (state, item, undo) = try await pattern()
         let image = try XCTUnwrap(item.session.image), silicon = try XCTUnwrap(StandardCrystals.named("Si"))
+        item.diffraction.bind(image)   // the room's view binds it on screen
         step(undo) { item.diffraction.steps.perform(.changeStandard, in: undo) { $0.setStandard(silicon) } }
         await state.open(urls: [DemoDocuments.latticeURL])?.value
         let other = try XCTUnwrap(state.openItems.selected)

@@ -15,11 +15,10 @@ extension AppState {
     func showDiffractionStep(of item: OpenItem, in model: OpenItem.DiffractionModel, _ outcome: UndoOutcome) {
         guard outcome.ran else { return report(event: outcome.sentence + ".", in: nil) }
         guard openItems.item(item.id) != nil else { return }
-        let wasInFront = openItems.selectedID == item.id
         bringInFront(item, model: model, step: outcome.name)
-        guard model == .analysis, !item.diffraction.stoppedByUndo.isEmpty else { return }
-        if !wasInFront { undoneItem = item.id }
-        for stopped in item.diffraction.stoppedByUndo { report(stopped, on: item) }
+        let stopped = model == .analysis ? item.diffraction.stoppedByUndo : []
+        undoneItem = stopped.isEmpty ? nil : item.id
+        for event in stopped { report(event, on: item) }
     }
 
     private func bringInFront(_ item: OpenItem, model: OpenItem.DiffractionModel, step: UndoName) {

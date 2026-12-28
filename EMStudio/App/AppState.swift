@@ -120,7 +120,7 @@ final class AppState {
         didSet { if recordsStatus { activityLog.record(statusText) } }
     }
     @ObservationIgnored private var recordsStatus = true
-    /// The file an undo is bringing in front with a line about it, until the window has followed (`selectionDidChange`).
+    /// The file the last undo wrote a line about, until the window has followed to it or to another (`selectionDidChange`).
     @ObservationIgnored var undoneItem: OpenItem.ID?
 
     /// An agent's step (#1090): the infobar names the tool in words ("An agent used Diffraction room settings."), and the Output
