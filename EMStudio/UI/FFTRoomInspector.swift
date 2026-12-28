@@ -167,10 +167,28 @@ private struct FFTPreprocessRows: View {
     private enum SmoothingKind: Hashable { case none, gaussian }
     private enum BandKind: Hashable { case none, differenceOfGaussians, highPass, lowPass }
 
+    /// One control's change, on what is set now, as one step.
+    private func change(_ name: UndoName, _ edit: (inout FFTPreprocess) -> Void) {
+        var new = analysis.preprocess
+        edit(&new)
+        analysis.setPreprocess(new, name, undoManager: undoManager)
+    }
+
+    private func choose(_ kind: BandKind) {
+        change(.changeBandPass) {
+            switch kind {
+            case .none: $0.bandpass = .none
+            case .differenceOfGaussians: $0.bandpass = .differenceOfGaussians(lowSigma: lowSigma($0))
+            case .highPass: $0.bandpass = .butterworth(cutoff: cutoff($0), highPass: true)
+            case .lowPass: $0.bandpass = .butterworth(cutoff: cutoff($0), highPass: false)
+            }
+        }
+    }
+
     var body: some View {
         let p = analysis.preprocess
         InspectorRow("Window") {
-            Picker("Window", selection: Binding(get: { p.window }, set: { new in var n = p; n.window = new; analysis.setPreprocess(n, .changeWindow, undoManager: undoManager) })) {
+            Picker("Window", selection: Binding(get: { p.window }, set: { new in change(.changeWindow) { $0.window = new } })) {
                 ForEach(FFTPreprocess.Window.allCases) { Text($0.title).tag($0) }
             }
             .labelsHidden().fixedSize()
@@ -179,7 +197,7 @@ private struct FFTPreprocessRows: View {
         }
         InspectorRow("Smoothing") {
             Picker("Smoothing", selection: Binding(get: { smoothingKind(p) }, set: { kind in
-                var n = p; n.smoothing = kind == .gaussian ? .gaussian(sigma: sigma(p)) : .none; analysis.setPreprocess(n, .changeSmoothing, undoManager: undoManager)
+                change(.changeSmoothing) { $0.smoothing = kind == .gaussian ? .gaussian(sigma: sigma($0)) : .none }
             })) {
                 Text("None").tag(SmoothingKind.none)
                 Text("Gaussian").tag(SmoothingKind.gaussian)
@@ -191,21 +209,12 @@ private struct FFTPreprocessRows: View {
             InspectorRow("σ") {
                 OptionalNumericField(title: "Smoothing sigma", value: sigma, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...3)),
                                      unit: "px", prompt: "1") { v in
-                    var n = p; n.smoothing = .gaussian(sigma: min(max(v, 0.1), 50)); analysis.setPreprocess(n, .changeSmoothing, undoManager: undoManager)
+                    change(.changeSmoothing) { $0.smoothing = .gaussian(sigma: min(max(v, 0.1), 50)) }
                 }
             }
         }
         InspectorRow("Band-pass") {
-            Picker("Band-pass", selection: Binding(get: { bandKind(p) }, set: { kind in
-                var n = p
-                switch kind {
-                case .none: n.bandpass = .none
-                case .differenceOfGaussians: n.bandpass = .differenceOfGaussians(lowSigma: lowSigma(p))
-                case .highPass: n.bandpass = .butterworth(cutoff: cutoff(p), highPass: true)
-                case .lowPass: n.bandpass = .butterworth(cutoff: cutoff(p), highPass: false)
-                }
-                analysis.setPreprocess(n, .changeBandPass, undoManager: undoManager)
-            })) {
+            Picker("Band-pass", selection: Binding(get: { bandKind(p) }, set: { choose($0) })) {
                 Text("None").tag(BandKind.none)
                 Text("Difference of Gaussians").tag(BandKind.differenceOfGaussians)
                 Text("Butterworth high-pass").tag(BandKind.highPass)
@@ -220,14 +229,14 @@ private struct FFTPreprocessRows: View {
             InspectorRow("Low σ") {
                 OptionalNumericField(title: "Low sigma", value: low, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...3)),
                                      unit: "px", prompt: "2") { v in
-                    var n = p; n.bandpass = .differenceOfGaussians(lowSigma: min(max(v, 0.1), 50)); analysis.setPreprocess(n, .changeBandPass, undoManager: undoManager)
+                    change(.changeBandPass) { $0.bandpass = .differenceOfGaussians(lowSigma: min(max(v, 0.1), 50)) }
                 }
             }
         case .butterworth(let c, let high):
             InspectorRow("Cutoff") {
                 OptionalNumericField(title: "Cutoff frequency ratio", value: c, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...3)),
                                      unit: FFTPreprocess.cutoffUnit, prompt: "0.1") { v in
-                    var n = p; n.bandpass = .butterworth(cutoff: min(max(v, 0.001), 0.5), highPass: high); analysis.setPreprocess(n, .changeBandPass, undoManager: undoManager)
+                    change(.changeBandPass) { $0.bandpass = .butterworth(cutoff: min(max(v, 0.001), 0.5), highPass: high) }
                 }
                 .help(FFTPreprocess.cutoffHelp)
             }
@@ -681,6 +690,10 @@ private struct FFTStrainSection: View {
     let analysis: FFTAnalysis
     @Environment(\.undoManager) private var undoManager
 
+    private func setReference(_ new: FFTStrainReference) {
+        analysis.steps.perform(.changeStrainReference, in: undoManager) { $0.setStrainReference(new) }
+    }
+
     var body: some View {
         if analysis.hasMeasuredSpot {
             let reflections = analysis.strainReflections
@@ -690,9 +703,7 @@ private struct FFTStrainSection: View {
                 InspectorValueRow("g₁, g₂", reflections.map { "spots \($0.0.spot) and \($0.1.spot)" } ?? "measure a second spot at an angle")
                 InspectorRow("Reference") {
                     Picker("Reference", selection: Binding(get: { analysis.strainReference },
-                                                           set: { new in
-                                                               analysis.steps.perform(.changeStrainReference, in: undoManager) { $0.setStrainReference(new) }
-                                                           })) {
+                                                           set: { setReference($0) })) {
                         ForEach(FFTStrainReference.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .labelsHidden().fixedSize()

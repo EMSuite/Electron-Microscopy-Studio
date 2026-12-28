@@ -271,6 +271,24 @@ nonisolated final class FFTStepsTests: XCTestCase {
         XCTAssertEqual(runs, 1)
     }
 
+    /// Back and forth between two references, each with its maps: no run is made again.
+    @MainActor func testTheMapsOfTwoReferencesComeBackInTurn() async throws {
+        let room = try await room(), analysis = room.analysis, undo = room.undo
+        let reference = analysis.strainReference, other = try XCTUnwrap(FFTStrainReference.allCases.first { $0 != reference })
+        try await room.mapStrain()
+        room.act { analysis.steps.perform(.changeStrainReference, in: undo) { $0.setStrainReference(other) } }
+        XCTAssertNil(analysis.strain)
+        try await room.mapStrain()
+        for _ in 1...2 {
+            undo.undo()
+            XCTAssertEqual(analysis.strain?.key.reference, reference)
+            undo.redo()
+            XCTAssertEqual(analysis.strain?.key.reference, other)
+        }
+        let runs = await room.runs.strains
+        XCTAssertEqual(runs, 2)
+    }
+
     /// Of an older region, whose result is no longer kept, the run is made again. The one it takes the place of is kept, for a redo.
     @MainActor func testAnOlderFilterRunIsMadeAgain() async throws {
         let room = try await room(), analysis = room.analysis, undo = room.undo

@@ -121,6 +121,37 @@ nonisolated final class AgentDoorFFTTests: XCTestCase {
         XCTAssertTrue(item.fft.spots.isEmpty)
     }
 
+    /// The settings of one call are one step of Edit > Undo (#1408), a call that does one thing has the control's own name, and Find Spots is a
+    /// step when its spots are there. Red before: only what `remove` took was undone.
+    @MainActor func testOneCallIsOneStep() async throws {
+        let (state, item) = try await fftWindow()
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        func undoable(_ name: String, _ arguments: [String: Any]) async throws {
+            undo.beginUndoGrouping()
+            let answer = try await call(name, arguments)
+            XCTAssertFalse(answer.refused, answer.text)
+            try await waitUntil("the spots", seconds: 60) { self.spotsSettled(item) }
+            undo.endUndoGrouping()
+        }
+        try await undoable("set_fft", ["taper": "hann", "strain_reference": "centredQuarter"])
+        XCTAssertEqual(undo.undoActionName, "Change FFT Settings")
+        try await undoable("set_fft_spots", ["find": true])
+        XCTAssertEqual(undo.undoActionName, "Find Spots")
+        let found = item.fft.spots.map(\.id), first = try XCTUnwrap(item.fft.spots.first?.number)
+        try await undoable("set_fft_spots", ["remove": "\(first)"])
+        XCTAssertEqual(undo.undoActionName, "Remove Spot")
+
+        undo.undo()
+        XCTAssertEqual(item.fft.spots.map(\.id), found)
+        undo.undo()
+        XCTAssertTrue(item.fft.spots.isEmpty)
+        undo.undo()
+        XCTAssertEqual(item.fft.preprocess, FFTPreprocess())
+        XCTAssertNotEqual(item.fft.strainReference, .centredQuarter)
+    }
+
     /// Map Strain through the door (#917): with the lattice's spots found, set_fft strain runs GPA on the first two at an angle,
     /// get_fft reads back the spots taken, each map's drawn range and the validation note, and get_fft_picture draws the
     /// map. Mutation: strain not reaching runStrain, the last run not read back, the strain view not drawable - red.

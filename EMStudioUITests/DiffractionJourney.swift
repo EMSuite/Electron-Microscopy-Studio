@@ -108,17 +108,11 @@ nonisolated final class DiffractionJourney: Journey {
             XCTAssertEqual(d(of: "spot1"), 1.4419, accuracy: 3e-3)
         }
         try step("⌘Z takes the spot and then the {200} ring back, ⇧⌘Z brings both again, and the Edit menu names them") {
-            // The menu is opened to read it: its Undo and Redo take their names as it opens.
-            func editMenuNames(_ title: String) {
-                app.menuBars.menuBarItems["Edit"].click()
-                XCTAssertTrue(app.menuBars.menuItems[title].firstMatch.waitForExistence(timeout: 10), "the Edit menu has no \(title)")
-                app.typeKey(.escape, modifierFlags: [])
-            }
-            editMenuNames("Undo Add Spot")
+            editMenuOffers("Undo Add Spot")
             app.typeKey("z", modifierFlags: .command)
             waitGone("diffraction.row.spot1.family")
             // The ring landed after its click, and is a step all the same.
-            editMenuNames("Undo Fit Ring")
+            editMenuOffers("Undo Fit Ring")
             app.typeKey("z", modifierFlags: .command)
             waitGone("diffraction.row.ring2.family")
             let scale = waitValue("diffraction.scale") { !$0.isEmpty }
