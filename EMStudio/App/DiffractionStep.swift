@@ -100,6 +100,7 @@ nonisolated enum DiffractionStep: String, CaseIterable, Identifiable, Sendable {
         let verdict: String? = switch outcome.verdict {
         case .found: outcome.wideTilt == nil ? nil : "tilt uncertain"
         case .poor: "poor"
+        case .possible: "possible"
         case .tied(let count): "\(count) tied"
         case .scaleAtLimit: "check the scale"
         case .oneRow: "only one row of spots"

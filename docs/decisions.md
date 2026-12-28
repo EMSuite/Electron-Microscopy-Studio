@@ -944,3 +944,17 @@ never run unasked.
 **Why.** Paul, 13 Dec 2026: only cheap steps run automatically.
 
 **What would reverse it.** Files on which the found spots or centre are more often removed than kept.
+
+## 2026-12-28 — An answer only a stretch or a looser match gives reads "possible" (#1393)
+
+**What.** Index matches as before. Where that explains less than 95 % of the pattern, it matches again with a stretch of the detector up to
+8 % and a floor of 1 px (15 % of the radius of a disc). The second answer stands when it explains more spots. It reads "found" only
+where the first match alone found the same orientation, and otherwise "possible". The stretch is named with a pointer to a ring standard, and
+none is looked for once a ring's ellipse is calibrated. A scale at its limit and a poor agreement are said before a tie.
+
+**Why.** A detector's stretch of 4 to 5 % left the public MgO and zirconium patterns mostly unexplained. More room also fits wrong
+crystals: when such answers could read "found" at a high agreement, 97 of 2800 planted patterns read as a wrong crystal did, against 45 before. With
+this rule it is 45. A confident wrong answer costs more than a "possible".
+
+**What would reverse it.** A second sign that tells the right crystal from a wrong one under a stretch, such as the direct beam's own
+ellipse or a second pattern of the session with the same stretch.

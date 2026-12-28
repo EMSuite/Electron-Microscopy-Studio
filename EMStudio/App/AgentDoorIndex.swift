@@ -29,12 +29,15 @@ extension MacTEMAgentDoor {
     static let indexTools: [AgentTool] = [
         AgentTool(name: "get_spot_table", title: "Diffraction spot table",
                   summary: "Index's answer for the pattern shown and the Spots table: indexing (true while it runs), the verdict (found, "
-                      + "found but poor, tied, one row, not found, scale at its limit) and its line as the header writes it, the "
+                      + "found but poor, possible, tied, one row, not found, scale at its limit) and its line as the header writes it, the "
                       + "solutions (at most five, the best first, then those the pattern cannot tell from it: zone axis, degrees off it, orix "
                       + "quaternion), the score, the fitted scale (measured |q| over |g|), the misfit, spots explained, tilt_uncertain_degrees "
                       + "(the tilt off the zone axis is uncertain by at least this; null when it is sure to 1° or no tilt was measured), scale_hint "
                       + "(twice or half the scale explains the spots: check the calibration), centre_off_px (the spots are symmetric "
-                      + "about a point that far from the centre: check it), zone_axis_only "
+                      + "about a point that far from the centre: check it), stretch (the detector stretches the pattern and the answer has it "
+                      + "taken out: long axis over short, and the long axis in degrees from down the rows toward along the columns; the rows' q and d still "
+                      + "have it in them, so calibrate on a ring standard), needs_room (only that stretch or a looser match gives the answer, which "
+                      + "wrong crystals pass more often: possible, never found; confirm it another way), zone_axis_only "
                       + "(clicked spots: no tilt), scale_changed, centre_changed and spots_changed (Index again), the rows (spot, hkl, R px, R mm, "
                       + "q, d, d expected, Δd/d %, phase, the dynamical intensity) and every spot marked, found (with its intensity) "
                       + "or clicked. A Simulation document's rows are its simulated spots, strongest first, as its Spots table "
@@ -278,7 +281,10 @@ extension MacTEMAgentDoor {
                 "scale_hint": AgentJSON.orNull(o.scaleHint.map { hint -> [String: Any] in
                     ["factor": AgentJSON.number(hint.factor), "explained": hint.explained, "indexed": hint.indexed]
                 }),
-                "zone_axis_only": o.zoneAxisOnly, "scale_changed": analysis.indexIsStale, "spots_changed": analysis.indexSpotsChanged,
+                "stretch": AgentJSON.orNull(o.stretch.map { stretch -> [String: Any] in
+                    ["ratio": AgentJSON.number(stretch.ratio), "axis_degrees": AgentJSON.number(stretch.axisRad * 180 / .pi)]
+                }),
+                "needs_room": o.needsRoom, "zone_axis_only": o.zoneAxisOnly, "scale_changed": analysis.indexIsStale, "spots_changed": analysis.indexSpotsChanged,
                 "centre_changed": analysis.indexCentreMoved,
                 "solution": analysis.solutionIndex + 1,
             ] as [String: Any]

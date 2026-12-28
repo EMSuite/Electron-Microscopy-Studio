@@ -41,10 +41,10 @@ nonisolated struct NextStep: Equatable, Sendable {
         return NextStep(kind: .todo, text: help.isEmpty ? "Next: \(verb)" : "Next: \(verb). \(help)")
     }
 
-    /// Whether Index's answer says to look again before going on: its verdict, or a centre or a scale it found to check (a tie at half
-    /// the right scale is no answer).
+    /// Whether Index's answer says to look again before going on: its verdict, a centre or a scale it found to check (a tie at half
+    /// the right scale is no answer), or an answer only a stretch or a looser match gives.
     static func isDoubtful(_ outcome: PatternIndexing.Outcome) -> Bool {
-        outcome.scaleHint != nil || outcome.centreOffset != nil || isDoubtful(outcome.verdict)
+        outcome.scaleHint != nil || outcome.centreOffset != nil || outcome.needsRoom || isDoubtful(outcome.verdict)
     }
 
     /// Whether Index's own verdict says so.

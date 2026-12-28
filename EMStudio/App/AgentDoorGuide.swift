@@ -347,11 +347,13 @@ extension MacTEMAgentDoor {
             - A ring with a refusal has no radius: move the annulus so it holds the whole ring and nothing else.
             - A verdict other than accepted is not an index: report it in the verdict's own words.
             - Calibrating on a ring indexes that ring by construction: it does not test the scale. A second ring or spot does.
-            - Index's verdict other than found is not an orientation: tied, found but poor, scale at its limit (check the \
+            - Index's verdict other than found is not an orientation: possible, tied, found but poor, scale at its limit (check the \
             calibration), zone axis only (no tilt) and spots or scale changed since (Index again) each say what to do next; act \
             on it before reading the orientation, and look at `get_diffraction_picture` before reporting it. A found answer with \
             tilt_uncertain_degrees has its nearest zone axis; its tilt is uncertain by at least that much: say so with it. scale_hint and \
-            centre_off_px name what to check first; neither is applied.
+            centre_off_px name what to check first; neither is applied. needs_room says that only a stretch of the detector or a looser \
+            match gives the answer (possible, or tied): wrong crystals pass that more often, so confirm it with a second pattern or a \
+            ring standard. stretch names the distortion; the d-spacings carry it until a ring standard is calibrated.
             - Find Phases says which phase explains the rings, never which one is there; a tie is reported as a tie, with its sentence.
             - Uncalibrated, plan_tilt gives angles only: report that, never an α or β.
             - A calibration pair that changes one tilt only cannot tell which way β turns: plan_tilt says so in \

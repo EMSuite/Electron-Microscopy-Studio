@@ -57,10 +57,15 @@ package nonisolated enum DiscSpots {
     /// the beam's radius; the pattern is one of discs when their median radius is at least half the beam's and at least 4 px (a
     /// sharp SAED spot reads about 2 px, an NBED disc its own radius).
     package static func reflectionsAreDiscs(pattern: DiffractionPattern, brightest: [FoundSpot], beamRadius: Double) -> Bool {
+        reflectionsAreDiscs(pattern: pattern, brightest: brightest.map { SIMD2($0.row, $0.column) }, beamRadius: beamRadius)
+    }
+
+    /// The same on (row, column) positions.
+    package static func reflectionsAreDiscs(pattern: DiffractionPattern, brightest: [SIMD2<Double>], beamRadius: Double) -> Bool {
         let reach = Int((2 * beamRadius).rounded(.up))
         let radii = brightest.prefix(5).compactMap { spot -> Double? in
-            guard spot.row.isFinite, spot.column.isFinite else { return nil }
-            return Self.beamRadius(pattern: pattern, centre: SIMD2(spot.row, spot.column), reach: reach)
+            guard spot.x.isFinite, spot.y.isFinite else { return nil }
+            return Self.beamRadius(pattern: pattern, centre: spot, reach: reach)
         }.sorted()
         guard !radii.isEmpty else { return false }
         let median = radii.count % 2 == 1 ? radii[radii.count / 2] : (radii[radii.count / 2 - 1] + radii[radii.count / 2]) / 2

@@ -29,6 +29,7 @@ nonisolated final class NextStepTests: XCTestCase {
         XCTAssertFalse(NextStep.isDoubtful(.found))
         XCTAssertFalse(NextStep.isDoubtful(.tied(count: 2)))
         XCTAssertTrue(NextStep.isDoubtful(.poor))
+        XCTAssertTrue(NextStep.isDoubtful(.possible), "only more room gives it (#1393)")
         XCTAssertTrue(NextStep.isDoubtful(.oneRow))
         XCTAssertTrue(NextStep.isDoubtful(.notFound("too few spots")))
     }

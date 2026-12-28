@@ -6,6 +6,8 @@
 //        verdict in words and the header's line. Every number is the kit's; this file maps pixels to q (the inverse of
 //        `ZoneAxisOverlay`'s map: qx down the rows, qy along the columns, |q| the readout's `DiffractionCalibration.q(radius:)`) and
 //        reads the kit's answer into the room's verdicts. Pure and nonisolated: the room runs it off the main actor.
+//        A pattern the strict match explains poorly is matched again with more room, a wider window and a stretch of the detector
+//        (`PatternOrientation.index(spots:intensities:stretchLimit:)`); what only that explains is "possible", never "found".
 //
 
 import Foundation
@@ -66,6 +68,10 @@ package nonisolated enum PatternIndexing {
         /// One orientation, but it explains too little of the pattern, or it rests on few spots (`sureSpots`) whose intensities fix the tilt
         /// poorly. On more spots a poorly fixed tilt is `Outcome.wideTilt` beside a plain find.
         case poor
+        /// One orientation, but only with more room than Index's own match gives: spots farther off, or a stretch of the detector taken out
+        /// (`Outcome.stretch`), and on at least `sureSpots` spots. More room fits more wrong crystals too, so it takes something else to
+        /// confirm it.
+        case possible
         /// `count` orientations (2 or more) explain the pattern equally.
         case tied(count: Int)
         /// The spots lie on one row through the beam.
@@ -80,6 +86,7 @@ package nonisolated enum PatternIndexing {
             switch self {
             case .found: "found"
             case .poor: "found but poor"
+            case .possible: "possible"
             case .tied: "tied"
             case .oneRow: "one row"
             case .notFound: "not found"
@@ -120,6 +127,12 @@ package nonisolated enum PatternIndexing {
         /// How far (px) the spots' own centre lies from the one Index ran about, when they are symmetric about
         /// another and the answer is no plain find (#1377).
         package let centreOffset: Double?
+        /// The stretch of the pattern by the detector (the projector's elliptical distortion) this answer needs; nil for none. The spots'
+        /// q and d are the readout's, with the stretch still in them: a ring standard in Calibrate takes it out.
+        package let stretch: PatternStretch?
+        /// The strict match does not give this answer by itself: more room (a stretch, or spots farther off) does, and that fits wrong
+        /// crystals more often. Never true beside `.found`.
+        package let needsRoom: Bool
 
         /// `tiltSpread` when it is over the kit's 1° limit: the intensities fix the tilt no better than this, and it can be off by more.
         package var wideTilt: Double? {
@@ -129,12 +142,12 @@ package nonisolated enum PatternIndexing {
         package init(phase: String, verdict: Verdict, spots: [Spot], explained: Int, indexed: Int, orientation: CrystalOrientation?,
                      alternatives: [CrystalOrientation], zoneAxis: SIMD3<Int>?, zoneAxisAngle: Double?, scale: Double?,
                      misfitPercent: Double?, zoneAxisOnly: Bool = false, agreement: Double? = nil, tiltSpread: Double? = nil,
-                     scaleHint: ScaleHint? = nil, centreOffset: Double? = nil) {
+                     scaleHint: ScaleHint? = nil, centreOffset: Double? = nil, stretch: PatternStretch? = nil, needsRoom: Bool = false) {
             self.phase = phase; self.verdict = verdict; self.spots = spots; self.explained = explained; self.indexed = indexed
             self.orientation = orientation; self.alternatives = alternatives; self.zoneAxis = zoneAxis
             self.zoneAxisAngle = zoneAxisAngle; self.scale = scale; self.misfitPercent = misfitPercent; self.zoneAxisOnly = zoneAxisOnly
             self.agreement = agreement; self.tiltSpread = tiltSpread; self.scaleHint = scaleHint
-            self.centreOffset = centreOffset
+            self.centreOffset = centreOffset; self.stretch = stretch; self.needsRoom = needsRoom
         }
     }
 
@@ -225,10 +238,10 @@ package nonisolated enum PatternIndexing {
     /// `index`, about the spots' own centre (`symmetryCentre`) when that explains the pattern, or more of it than `centre` does; the
     /// centre it ran about comes with the answer. `centre` stays when neither explains the pattern, and the answer says how far off it is.
     package static func indexRefining(marks: [Mark], centre: DiffractionCentre, calibration: DiffractionCalibration,
-                                      indexer: PatternOrientation, phase: String,
-                                      ellipse: RingEllipse? = nil) -> (outcome: Outcome, centre: DiffractionCentre) {
+                                      indexer: PatternOrientation, phase: String, ellipse: RingEllipse? = nil,
+                                      roomier: (() throws -> PatternOrientation)? = nil) -> (outcome: Outcome, centre: DiffractionCentre) {
         func run(_ at: DiffractionCentre) -> Outcome {
-            index(marks: marks, centre: at, calibration: calibration, indexer: indexer, phase: phase, ellipse: ellipse)
+            index(marks: marks, centre: at, calibration: calibration, indexer: indexer, phase: phase, ellipse: ellipse, roomier: roomier)
         }
         guard let refined = symmetryCentre(of: marks.map { SIMD2($0.row, $0.column) }, about: centre) else { return (run(centre), centre) }
         let least = indexer.solver.settings.minimumAgreement
@@ -242,8 +255,13 @@ package nonisolated enum PatternIndexing {
     /// carry the kit's intensities (found ones) give the full orientation (`PatternOrientation.index`, the tilt off the zone axis
     /// from the intensities); a clicked spot among them gives the zone axis and the turn only (`ZoneAxisSolver.solve`, clicked: a
     /// subset a person picked, so a predicted spot without a mark does not count against an orientation).
+    ///
+    /// Found spots that `indexer` explains under `wellExplained` are matched again with `roomier`'s wider window (`roomyFloor`), and, unless
+    /// a ring's `ellipse` is already taken out, a stretch of the detector up to `stretchLimit`. That answer stands when it explains more spots,
+    /// and is `.found` only where `indexer` alone found the same orientation, so no crystal reads "found" that did not without the room.
     package static func index(marks: [Mark], centre: DiffractionCentre, calibration: DiffractionCalibration,
-                              indexer: PatternOrientation, phase: String, ellipse: RingEllipse? = nil) -> Outcome {
+                              indexer: PatternOrientation, phase: String, ellipse: RingEllipse? = nil,
+                              roomier: (() throws -> PatternOrientation)? = nil) -> Outcome {
         var spots = marks.compactMap { m -> Spot? in
             guard let position = Self.q(row: m.row, column: m.column, centre: centre, calibration: calibration, ellipse: ellipse)
             else { return nil }
@@ -270,7 +288,8 @@ package nonisolated enum PatternIndexing {
 
         // The best orientation, its hkl per spot in reach, its scale, the others the pattern cannot tell from it, and its zone axis.
         let orientation: CrystalOrientation, assignments: [MillerIndex?], scale: Double, agreement: Double, matched: Int
-        let alternatives: [CrystalOrientation], tie: Int?, doubted: Bool, tiltSpread: Double?
+        let alternatives: [CrystalOrientation], tiltSpread: Double?, verdict: Verdict
+        let hint: ScaleHint?, stretch: PatternStretch?, needsRoom: Bool
         let near: (uvw: SIMD3<Int>, angle: Double)?
         let cell = indexer.solver.structure.cell
         if clicked {
@@ -281,32 +300,46 @@ package nonisolated enum PatternIndexing {
             }
             orientation = best.orientation; assignments = best.assignments; scale = best.scale
             agreement = best.agreement; matched = best.matched
-            if case .tie(let count) = solution.verdict {
-                tie = count
-                alternatives = solution.candidates.dropFirst().prefix(count - 1).map { $0.orientation }
-            } else {
-                tie = nil
-                alternatives = []
-            }
-            if case .refused = solution.verdict { doubted = true } else { doubted = false }
+            var tied = 1, isRefused = false
+            if case .tie(let count) = solution.verdict { tied = count }
+            if case .refused = solution.verdict { isRefused = true }
+            alternatives = solution.candidates.dropFirst().prefix(tied - 1).map { $0.orientation }
+            verdict = Self.verdict(count: tied, scale: scale, isDoubted: isRefused, agreement: agreement, solver: indexer.solver)
+            hint = nil; stretch = nil; needsRoom = false
             tiltSpread = nil
             near = best.zoneAxisAngle.isFinite ? (SIMD3(best.zoneAxis.u, best.zoneAxis.v, best.zoneAxis.w), best.zoneAxisAngle) : nil
         } else {
             let intensities = inReach.map { spots[$0].intensity ?? 0 }
-            guard let result = indexer.index(spots: measured, intensities: intensities) else {
+            let strict = indexer.index(spots: measured, intensities: intensities)
+            // Another scale that explains the spots says more than room for spots farther off at this one.
+            let explains = strict?.best.positions.agreement ?? 0
+            hint = explains >= indexer.solver.settings.minimumAgreement ? nil : scaleHint(spots: spots.map(\.q), solver: indexer.solver)
+            let roomy = explains >= wellExplained || hint != nil || Task.isCancelled ? nil
+                : (try? roomier?()).flatMap { more($0, measured, intensities, than: strict, stretches: ellipse == nil) }
+            guard let result = roomy ?? strict else {
                 // No start explains two spots: the solver says why (one row, no pair, too little).
-                let hint = scaleHint(spots: spots.map(\.q), solver: indexer.solver)
                 if case .refused(let why) = indexer.solver.solve(measured).verdict { return refused(refusal(why), hint: hint) }
                 return refused(.notFound(ZoneAxisRefusal.noCandidate.description), hint: hint)
             }
             let best = result.best
+            // The strict match's own find (or tie) of the same orientation stands: the room only adds spots to it.
+            var known: Verdict?
+            if roomy != nil, let strict, indexer.solver.angle(between: strict.best.orientation, and: best.orientation,
+                                                              includingHalfTurn: false) <= sameOrientation {
+                switch Self.verdict(of: strict, solver: indexer.solver) {
+                case .found: known = .found
+                case .tied(let count): known = .tied(count: count)
+                default: break
+                }
+            }
+            needsRoom = roomy != nil && known == nil
+            stretch = result.stretch
             orientation = best.orientation; assignments = best.positions.assignments; scale = best.scale
             agreement = best.positions.agreement; matched = best.positions.matched
-            alternatives = result.alternatives.map { $0.orientation }
-            tie = alternatives.isEmpty ? nil : alternatives.count + 1
+            alternatives = (known == nil ? result : strict ?? result).alternatives.map { $0.orientation }
             tiltSpread = best.tiltSpread
-            // The kit flags every wide spread; on enough spots it is said beside the verdict (`Outcome.wideTilt`).
-            doubted = result.isFlagged() && matched < sureSpots
+            let read = known ?? Self.verdict(of: result, solver: indexer.solver)
+            verdict = needsRoom && read == .found ? (matched >= sureSpots ? .possible : .poor) : read
             near = best.orientation.nearestZoneAxis(cell: cell)
         }
 
@@ -321,24 +354,35 @@ package nonisolated enum PatternIndexing {
             if let delta: Double = spots[i].deltaPercent { squares.append(delta * delta) }
         }
         let misfit = squares.isEmpty ? nil : (squares.reduce(0, +) / Double(squares.count)).squareRoot()
-        let window = indexer.solver.settings.scaleWindow
-        let verdict: Verdict
-        if let tie {
-            verdict = .tied(count: tie)
-        } else if window > 0, abs(scale - 1) >= window - 1e-3 {
-            verdict = .scaleAtLimit
-        } else if doubted || agreement < indexer.solver.settings.minimumAgreement {
-            verdict = .poor
-        } else {
-            verdict = .found
-        }
         return Outcome(phase: phase, verdict: verdict, spots: spots, explained: matched, indexed: measured.count,
                        orientation: orientation, alternatives: alternatives, zoneAxis: near.map { $0.uvw },
                        zoneAxisAngle: near.map { $0.angle }, scale: scale, misfitPercent: misfit, zoneAxisOnly: clicked,
                        agreement: agreement, tiltSpread: tiltSpread,
-                       scaleHint: clicked || agreement >= indexer.solver.settings.minimumAgreement ? nil
-                           : scaleHint(spots: spots.map(\.q), solver: indexer.solver),
-                       centreOffset: verdict == .found ? nil : offset)
+                       scaleHint: hint, centreOffset: verdict == .found ? nil : offset, stretch: stretch, needsRoom: needsRoom)
+    }
+
+    /// The kit's answer as a verdict. The scale's limit and a poor agreement come before a tie: at the edge of the window the lattice or the
+    /// calibration is off, and orientations that explain a few spots each explain nothing equally well.
+    private static func verdict(of result: PatternOrientationResult, solver: ZoneAxisSolver) -> Verdict {
+        // The kit flags every wide spread; on enough spots it is said beside the verdict (`Outcome.wideTilt`).
+        verdict(count: result.alternatives.count + 1, scale: result.best.scale,
+                isDoubted: result.isFlagged() && result.best.positions.matched < sureSpots, agreement: result.best.positions.agreement, solver: solver)
+    }
+
+    private static func verdict(count: Int, scale: Double, isDoubted: Bool, agreement: Double, solver: ZoneAxisSolver) -> Verdict {
+        let window = solver.settings.scaleWindow
+        if window > 0, abs(scale - 1) >= window - 1e-3 { return .scaleAtLimit }
+        if agreement < solver.settings.minimumAgreement { return .poor }
+        if count > 1 { return .tied(count: count) }
+        return isDoubted ? .poor : .found
+    }
+
+    /// `roomier`'s answer when it explains more spots than `strict`.
+    private static func more(_ roomier: PatternOrientation, _ q: [SIMD2<Double>], _ intensities: [Double], than strict: PatternOrientationResult?,
+                             stretches: Bool) -> PatternOrientationResult? {
+        let result = stretches ? roomier.index(spots: q, intensities: intensities, stretchLimit: stretchLimit)
+            : roomier.index(spots: q, intensities: intensities)
+        return result.flatMap { $0.best.positions.matched > (strict?.best.positions.matched ?? 0) ? $0 : nil }
     }
 
     /// The scales tried when the room's explains too little: twice and half, the binning and diameter-for-radius slips.
@@ -519,6 +563,28 @@ package nonisolated enum PatternIndexing {
         return lines.joined(separator: "\n") + "\n"
     }
 
+    // MARK: More room
+
+    /// An agreement from which the strict match stands as it is: the few spots left are not worth a looser one.
+    package static let wellExplained = 0.95
+    /// The largest stretch of the detector looked for (long axis over short, less 1). Projector distortions are a few percent; the public
+    /// MgO and zirconium patterns of Zenodo 11284654 have 4 to 5 %.
+    package static let stretchLimit = 0.08
+    /// Two orientations this near are the same answer, radians: 2°, py4DSTEM's template step.
+    package static let sameOrientation = 2 * Double.pi / 180
+
+    /// The wider window's floor, px: one pixel, or 15 % of a disc's radius, as a disc's centre is found no better than its uneven filling lets it.
+    package static func roomyFloor(discRadius: Double?) -> Double { max(1, 0.15 * (discRadius ?? 0)) }
+
+    /// The radius of the pattern's discs, px; nil for a pattern of sharp spots (`DiscSpots`).
+    package static func discRadius(pattern: DiffractionPattern, centre: DiffractionCentre, marks: [Mark]) -> Double? {
+        let at = SIMD2(centre.row, centre.column)
+        guard at.x.isFinite, at.y.isFinite, at.x >= 0, at.x <= Double(pattern.height - 1), at.y >= 0, at.y <= Double(pattern.width - 1),
+              let radius = DiscSpots.beamRadius(pattern: pattern, centre: at), radius >= DiscSpots.discRadiusThreshold else { return nil }
+        let brightest = marks.sorted { ($0.intensity ?? 0) > ($1.intensity ?? 0) }.prefix(5).map { SIMD2($0.row, $0.column) }
+        return DiscSpots.reflectionsAreDiscs(pattern: pattern, brightest: brightest, beamRadius: radius) ? radius : nil
+    }
+
     // MARK: Settings and solutions (#787)
 
     /// Fit scale's window: Index fits the measured |q| over |g| within ±3 % (the kit's default), or holds it at 1 when Fit scale is off.
@@ -532,8 +598,10 @@ package nonisolated enum PatternIndexing {
 
     /// The solver's settings for Index: the room's Tolerance (% of |q|) and a floor of half a pixel at `deltaQ` (Å⁻¹ per pixel), so a
     /// small detector frame whose spots are good to a fraction of a pixel, not to 1 % of |q|, is matched as pyxem's vector matching
-    /// matches it (a magnitude tolerance in pixels); the scale window open (Fit scale on) or shut.
-    package static func solverSettings(fitScale: Bool, tolerancePercent: Double = 1, deltaQ: Double? = nil) -> ZoneAxisSolver.Settings {
+    /// matches it (a magnitude tolerance in pixels); the scale window open (Fit scale on) or shut. `floorPixels`: `roomyFloor` for the
+    /// match with more room.
+    package static func solverSettings(fitScale: Bool, tolerancePercent: Double = 1, deltaQ: Double? = nil,
+                                       floorPixels: Double = floorPixels) -> ZoneAxisSolver.Settings {
         let floor = max(kitFloor, floorPixels * (deltaQ.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 0))
         return ZoneAxisSolver.Settings(tolerance: max(tolerancePercent, 0.01) / 100, floor: floor, scaleWindow: fitScale ? scaleWindow : 0)
     }
@@ -573,6 +641,17 @@ package nonisolated enum PatternIndexing {
         "the spots are centred \(UnitDisplay.fixed(offset, places: 1, locale: locale)) px off the centre: check the centre"
     }
 
+    /// "stretched 5.0 %: calibrate on a ring standard"; without a stretch, that an answer worth reading rests on spots farther off.
+    package static func roomText(_ o: Outcome, locale: Locale = UnitDisplay.point) -> String? {
+        if let stretch = o.stretch {
+            return "stretched \(UnitDisplay.fixed(100 * (stretch.ratio - 1), places: 1, locale: locale)) %: calibrate on a ring standard"
+        }
+        switch o.verdict {
+        case .possible, .tied: return o.needsRoom ? "the spots fit only loosely" : nil
+        default: return nil
+        }
+    }
+
     /// "at twice the scale 20 of 20 spots are explained: check the calibration".
     package static func hintText(_ hint: ScaleHint) -> String {
         "at \(hint.factor > 1 ? "twice" : "half") the scale \(hint.explained) of \(hint.indexed) spots are explained: check the calibration"
@@ -590,6 +669,7 @@ package nonisolated enum PatternIndexing {
             if spotCount { facts.append("\(o.explained) of \(o.indexed) spots explained") }
             if let m = o.misfitPercent { facts.append("misfit \(UnitDisplay.fixed(m, places: 2, locale: locale)) %") }
         }
+        if let room = roomText(o, locale: locale) { facts.append(room) }
         if let wide = o.wideTilt { facts.append(tiltText(wide, locale: locale)) }
         if o.zoneAxisOnly, o.orientation != nil { facts.append(zoneAxisOnlyNote) }
         // What to check, the same with an orientation or without one.
@@ -599,6 +679,8 @@ package nonisolated enum PatternIndexing {
         switch o.verdict {
         case .found:
             return (place ?? o.phase) + tail
+        case .possible:
+            return "\(place ?? o.phase) · possible" + tail
         case .poor:
             return "\(place ?? o.phase) · found but poor" + tail
         case .tied(let n):

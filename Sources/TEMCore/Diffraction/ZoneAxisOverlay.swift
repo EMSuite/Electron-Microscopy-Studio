@@ -15,6 +15,7 @@ import Foundation
 import DiffractoCore
 import DiffractoGeometry
 import DiffractoScattering
+import simd
 
 package nonisolated enum ZoneAxisText {
     /// [u v w] from what a person types: three integers separated by spaces or commas, inside [ ] or not, or three digits run
@@ -125,6 +126,9 @@ package nonisolated enum ZoneAxisOverlay {
         package var indexed: CrystalOrientation?
         /// Index's measured |q| over |g|: the simulated spots are drawn at |g| times this, onto the measured ones (1 when typed).
         package var scale = 1.0
+        /// The detector's stretch Index took out of the spots: the simulated ones are drawn with it, onto the measured ones. Not used where
+        /// a ring's ellipse is known, which holds it already.
+        package var stretch: PatternStretch?
         /// Draw the spots double diffraction adds (#786).
         package var doubleDiffraction = false
         /// σ of the excitation envelope exp(−s²/2σ²), Å⁻¹; spots with |s| up to three times this are kept (the kit's default,
@@ -202,7 +206,9 @@ package nonisolated enum ZoneAxisOverlay {
         let scale = settings.scale.isFinite && settings.scale > 0 ? settings.scale : 1
         let pattern = try simulator.pattern(orientation: orientation, volts: volts, settings: settings.patternSettings)
         /// The pixel of (qx, qy) Å⁻¹ at the scale, nil off the image.
-        func pixel(_ position: SIMD2<Double>) -> (row: Double, column: Double)? {
+        let stretch = ellipse == nil ? settings.stretch?.applying : nil
+        func pixel(_ flat: SIMD2<Double>) -> (row: Double, column: Double)? {
+            let position = stretch.map { $0 * flat } ?? flat
             let q = scale * (position.x * position.x + position.y * position.y).squareRoot()
             guard q > 0 else { return nil }
             let r = radius(q: q, calibration: calibration)

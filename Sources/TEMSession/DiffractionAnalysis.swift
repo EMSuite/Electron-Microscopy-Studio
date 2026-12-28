@@ -342,6 +342,7 @@ package final class DiffractionAnalysis {
         indexOutcome = nil
         simulation.indexed = nil
         simulation.scale = 1
+        simulation.stretch = nil
         solutionIndex = 0
         isTurnedByHand = false
     }
@@ -532,7 +533,7 @@ package final class DiffractionAnalysis {
         let structure = crystal.structure, phase = crystal.name
         let fit = fitScale
         let settings = PatternIndexing.solverSettings(fitScale: fit, tolerancePercent: tolerancePercent, deltaQ: calibration.deltaQ)
-        let key = "\(crystal.identity)|\(volts)|tolerance \(settings.tolerance)|floor \(settings.floor)" + (fit ? "" : "|fixed scale")
+        let crystalKey = "\(crystal.identity)|\(volts)", deltaQ = calibration.deltaQ, tolerance = tolerancePercent
         let shortest = list()?.families.first.map { 1 / $0.family.d } ?? 0.2
         let ellipse = calibratingEllipse
         let refines = (centre.source == .fileCentre || centre.source == .beam) && rings.isEmpty
@@ -542,27 +543,38 @@ package final class DiffractionAnalysis {
             let outcome: PatternIndexing.Outcome
             var found: [PatternIndexing.Mark]?
             var ranAt = centre
+            /// The crystal's indexer at `settings`, built once per crystal, beam and window.
+            func indexer(_ settings: ZoneAxisSolver.Settings) throws -> PatternOrientation {
+                let key = crystalKey + "|tolerance \(settings.tolerance)|floor \(settings.floor)" + (fit ? "" : "|fixed scale")
+                return try PatternIndexerCache.shared.indexer(key: key) {
+                    try PatternOrientation(structure: structure, volts: volts, kMax: PatternIndexing.reach, solverSettings: settings)
+                }
+            }
             do {
+                // A uint8 or uint16 image's Float32 copy is made here, off the main actor (#928), once and only when it is read.
+                lazy var pattern = DiffractionCompute.pattern(of: image)
                 var marks = marked
                 if marks.isEmpty {
-                    // A uint8 or uint16 image's Float32 copy is made here, off the main actor (#928).
-                    let pattern = DiffractionCompute.pattern(of: image)
                     let located = try PatternIndexing.findSpots(pattern: pattern, centre: centre, shortestG: shortest, calibration: calibration)
                     marks = located.map { PatternIndexing.Mark(id: UUID(), row: $0.row, column: $0.column, intensity: $0.intensity) }
                     found = marks
                 }
                 if Task.isCancelled { return }
-                let indexer = try PatternIndexerCache.shared.indexer(key: key) {
-                    try PatternOrientation(structure: structure, volts: volts, kMax: PatternIndexing.reach,
-                                           solverSettings: settings)
-                }
+                let strict = try indexer(settings)
                 if Task.isCancelled { return }
+                let marksRead = marks
+                // Asked for only when the strict match explains too little.
+                func roomier() throws -> PatternOrientation {
+                    let radius = PatternIndexing.discRadius(pattern: pattern, centre: centre, marks: marksRead)
+                    return try indexer(PatternIndexing.solverSettings(fitScale: fit, tolerancePercent: tolerance, deltaQ: deltaQ,
+                                                                      floorPixels: PatternIndexing.roomyFloor(discRadius: radius)))
+                }
                 if refines, found != nil {
-                    (outcome, ranAt) = PatternIndexing.indexRefining(marks: marks, centre: centre, calibration: calibration, indexer: indexer,
-                                                                     phase: phase, ellipse: ellipse)
+                    (outcome, ranAt) = PatternIndexing.indexRefining(marks: marks, centre: centre, calibration: calibration, indexer: strict,
+                                                                     phase: phase, ellipse: ellipse, roomier: roomier)
                 } else {
-                    outcome = PatternIndexing.index(marks: marks, centre: centre, calibration: calibration, indexer: indexer, phase: phase,
-                                                    ellipse: ellipse)
+                    outcome = PatternIndexing.index(marks: marks, centre: centre, calibration: calibration, indexer: strict, phase: phase,
+                                                    ellipse: ellipse, roomier: roomier)
                 }
             } catch {
                 let words = String(describing: error)
@@ -605,6 +617,7 @@ package final class DiffractionAnalysis {
         isTurnedByHand = false
         simulation.indexed = orientation
         simulation.scale = outcome.scale ?? 1
+        simulation.stretch = outcome.stretch
         if let uvw = outcome.zoneAxis { simulation.zoneAxis = uvw }
         simulation.isShown = true
     }
@@ -711,6 +724,7 @@ package final class DiffractionAnalysis {
         simulation.zoneAxis = uvw
         simulation.indexed = nil
         simulation.scale = 1
+        simulation.stretch = nil
         isTurnedByHand = false
     }
 
@@ -727,6 +741,7 @@ package final class DiffractionAnalysis {
         isTurnedByHand = false
         simulation.indexed = all[index]
         simulation.scale = indexOutcome?.scale ?? 1
+        simulation.stretch = indexOutcome?.stretch
         if let near = all[index].nearestZoneAxis(cell: crystal.structure.cell) { simulation.zoneAxis = near.uvw }
         simulation.isShown = true
     }
@@ -783,6 +798,7 @@ package final class DiffractionAnalysis {
         simulation.inPlaneDegrees = degrees.truncatingRemainder(dividingBy: 360)
         simulation.indexed = nil
         simulation.scale = 1
+        simulation.stretch = nil
         isTurnedByHand = false
     }
 
@@ -888,7 +904,7 @@ package final class DiffractionAnalysis {
         let calibration = calibration(for: image)
         let volts = volts(for: image)
         var settings = simulation
-        if indexIsStale { settings.scale = 1 }
+        if indexIsStale { settings.scale = 1; settings.stretch = nil }
         let key = SimulationKey(settings: settings, crystal: crystal, centre: centre, calibration: calibration, volts: volts,
                                 width: image.width, height: image.height, dynamical: dynamical, ellipse: calibratingEllipse)
         if let simulationCache, simulationCache.key == key { return simulationCache.result }
