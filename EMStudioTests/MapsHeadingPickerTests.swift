@@ -24,7 +24,7 @@ nonisolated final class MapsHeadingPickerTests: XCTestCase {
         XCTAssertTrue(header.contains("Menu { Picker(\"Map\", selection: Binding(get: { session.layer }, set: { session.setLayer($0) })) { ForEach(session.layers) { layer in Text(layer.title).tag(layer) } }"))
         XCTAssertTrue(header.contains("Text(MapsRoomFormat.layerTitle(session.layer, stale: staleness != nil))"), "the menu's label names the map")
         XCTAssertTrue(room.contains("CentrePanel(title: \"Map\") {"), "beside the panel's title")
-        XCTAssertTrue(room.contains("} controls: { MapsMapControls(session: appState.maps, staleness: appState.mapsStaleness) }"), "in the panel's controls")
+        XCTAssertTrue(room.contains("} controls: { MapsMapControls(session: session, staleness: appState.mapsStaleness) }"), "in the panel's controls")
         XCTAssertEqual(MapsRoomFormat.layerTitle(.ipf(.z)), "IPF-Z")
         XCTAssertEqual(MapsRoomFormat.layerTitle(.ipf(.z), stale: true), "IPF-Z · stale")
         XCTAssertTrue(header.contains(".accessibilityIdentifier(\"maps.layer\")"))
@@ -60,7 +60,7 @@ nonisolated final class MapsHeadingPickerTests: XCTestCase {
         XCTAssertEqual(MapsRoomFormat.keyUnit(.property("CI")), "CI")
         XCTAssertEqual(MapsRoomFormat.keyUnit(.derived(.kam)), "KAM (°)")
         let room = try ui("MapsRoom.swift")
-        XCTAssertTrue(room.contains("MapsColourKey(session: session)"), "the key is the Detail panel's")
+        XCTAssertTrue(room.contains("MapsColourKey(session: session, room: nil)"), "the key is the Detail panel's")
         XCTAssertFalse(room.contains("MapsKeyInset("), "not on the map's footer")
         XCTAssertTrue(room.contains("switch MapsKeyKind.of(session.layer) {"))
     }

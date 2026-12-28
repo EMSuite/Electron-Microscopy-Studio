@@ -473,6 +473,7 @@ nonisolated enum AgentDoorCoverage {
         "patterns.intensity.sqrt": .tool("set_pattern_processing"),
         "patterns.map": .tool("get_patterns_picture"),
         "patterns.map.choice": .tool("set_patterns"),
+        "patterns.map.colourBar": .tool("get_patterns_picture"),
         "patterns.map.title": .tool("get_patterns_picture"),
         "patterns.mix.\\(name.lowercased())": .tool("set_patterns"),
         "patterns.nlpar.lambda": .tool("get_patterns"),

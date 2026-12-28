@@ -23,7 +23,8 @@ nonisolated final class TableFocusTests: XCTestCase {
         XCTAssertTrue(indexing.contains(".modifier(IndexingKeyedRoom(session: session, followsThePick: false))"), "the Compare maps")
         XCTAssertFalse(indexing.contains(".id(document.fileName) .modifier(IndexingKeyedRoom"), "not on the whole room")
         let maps = try code("EMStudio/UI/MapsRoom.swift")
-        XCTAssertTrue(maps.contains("upper(document) // The keys live on the map"))
+        XCTAssertTrue(maps.contains("} readout: { MapsPointerReadout(state: state) } .modifier(MapsKeyedRoom(session: session, patterns: patterns))"),
+                      "on the map's panel, not on the detail")
         XCTAssertFalse(maps.contains(".id(document.id) .modifier(MapsKeyedRoom"), "not on the whole room")
     }
 

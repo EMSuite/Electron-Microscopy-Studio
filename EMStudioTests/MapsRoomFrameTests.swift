@@ -1,7 +1,8 @@
 //
 //  MapsRoomFrameTests.swift
 //  The Maps room sits on the frame (#1089, #1095): its centre is the shell's `WorkspaceCentre`, the Map and Detail panels each a
-//  `CentrePanel`; the map is fitted to its panel and nothing is placed over it but what is the map's; the Grains table and the picked
+//  `CentrePanel`, or for a wide map the shared split with the Detail in a band below; the map is fitted to its panel and nothing is
+//  placed over it but what is the map's; the Grains table and the picked
 //  grain's slip planes are tabs of the shell's bottom area beside Output (#1112: one at a time at full width), each selected by the
 //  window on its own once, as the Diffraction tables are (#1094). Red before: a `PaneSplit` of the room's own with the results pane, the picked point's inset and the colour key
 //  over the map, the slip planes as lines of text under the Grains table, no Maps tab in the bottom area, no `MapsRoomLayout.mapBox`.
@@ -23,13 +24,15 @@ nonisolated final class MapsRoomFrameTests: XCTestCase {
 
     // MARK: The centre
 
-    /// The centre is the frame's: two panels with the room's own stored divider, the map's panel with the map picker in its controls
-    /// and the pointer's point in its readout, the Detail panel trailing. Mutation: the room's own split back.
+    /// The centre is the frame's: the map's panel with the map picker in its controls and the pointer's point in its readout, once, in
+    /// both arrangements, each with a stored divider of its own; its keys and its zoom go with it. Mutation: the room's own split back, a
+    /// zoom kept in the pane (a change of the arrangement would lose the place looked at).
     func testTheCentreIsTheFramesWithTwoPanels() throws {
         let room = try ui("MapsRoom.swift")
-        XCTAssertTrue(room.contains("WorkspaceCentre(storageKey: MapsRoomLayout.centreKey, defaultFraction: MapsRoomLayout.defaultFraction, resizeLabel: \"Resize the map and the detail\", leadingName: \"Map\") { upper(document)"))
-        XCTAssertFalse(room.contains("PaneSplit("), "no split of the room's own")
-        XCTAssertTrue(room.contains("CentrePanel(title: \"Map\") { MapPane(session: appState.maps, state: appState.mapsRoom, patterns: patternsDataset.map { _ in appState.ebsd }, map: document.map) } controls: { MapsMapControls(session: appState.maps, staleness: appState.mapsStaleness) } readout: { MapsPointerReadout(state: appState.mapsRoom) }"))
+        XCTAssertTrue(room.contains("WorkspaceCentre(storageKey: MapsRoomLayout.centreKey, defaultFraction: MapsRoomLayout.defaultFraction, resizeLabel: \"Resize the map and the detail\", leadingName: \"Map\") { mapPanel }"))
+        XCTAssertTrue(room.contains("VerticalPaneSplit(storageKey: MapsRoomLayout.bandKey, defaultFraction: MapArrangement.mapShare, resizeLabel: \"Resize the map and the detail\", topName: \"Map\", minimumTop: MapArrangement.mapMinimum, minimumBottom: MapArrangement.bandMinimum) { mapPanel }"))
+        XCTAssertEqual(room.components(separatedBy: "PaneSplit(").count - 1, 1, "no other split of the room's own")
+        XCTAssertTrue(room.contains("CentrePanel(title: \"Map\") { MapPane(session: session, state: state, patterns: patterns, map: map, zoomModel: zoomModel) } controls: { MapsMapControls(session: session, staleness: appState.mapsStaleness) } readout: { MapsPointerReadout(state: state) } .modifier(MapsKeyedRoom(session: session, patterns: patterns))"))
         XCTAssertTrue(room.contains("CentrePanel(title: \"Detail\") { MapsDetailPane("))
         let pane = try slice(room, from: "struct MapPane: View {", to: "private func content(in size: CGSize)")
         XCTAssertFalse(pane.contains(".frame(height: LayoutPolicy.paneHeaderHeight)"), "no header of the map's own: the panel's")
@@ -49,10 +52,10 @@ nonisolated final class MapsRoomFrameTests: XCTestCase {
         XCTAssertTrue(map.contains("ScaleBar(unitsPerPoint:"), "the scale bar is the map's")
         XCTAssertTrue(map.contains("let box = MapsRoomLayout.mapBox(columns: shape.columns, rows: shape.rows, in: size)"), "the map is fitted")
         let detail = try slice(try ui("MapsRoomAnalysis.swift"), from: "struct MapsDetailPane: View {", to: "// MARK: - The tables in the bottom area")
-        XCTAssertTrue(detail.contains("case .point: MapsPointTab(session: session, patterns: patterns)"), "the point and the key are Detail's")
-        XCTAssertTrue(room.contains("MapsPointDetail(session: session, patterns: patterns) Divider() MapsColourKey(session: session)"))
-        let controls = try slice(room, from: "struct MapsMapControls: View {", to: "struct MapsPointerReadout: View {")
-        XCTAssertTrue(controls.contains(".accessibilityIdentifier(\"maps.map.notIndexed\")"), "the points not indexed are a fact of the header")
+        XCTAssertTrue(detail.contains("case .point: MapsPointTab(session: session, patterns: patterns, arrangement: arrangement)"), "the point and the key are Detail's")
+        let key = try slice(room, from: "struct MapsColourKey: View {", to: "private var phaseLegend: some View {")
+        XCTAssertTrue(key.contains("MapKeyRow.notIndexed(session.notIndexedCount).accessibilityIdentifier(\"maps.map.notIndexed\")"),
+                      "the points not indexed stand with their colour in the key")
     }
 
     // MARK: The fit

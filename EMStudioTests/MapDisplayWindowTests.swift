@@ -1,12 +1,14 @@
 //
 //  MapDisplayWindowTests.swift
 //  The SEM maps open on their 1st to 99th percentile (control placement §11; drive 2026-11-08, where a few outliers drew the Ni mean,
-//  ADP and KAM maps almost all white or black), and an image on its 0.5th to 99.5th, so one hot pixel does not take its contrast:
-//  `DisplayWindow.quantileWindow` reads numpy's linear percentiles from a canvas, and an `ImagePresentation` with `defaultQuantiles` takes
-//  each new canvas's window until the person sets one, and returns to it on Reset Range. A render and a simulated image keep the full range.
+//  ADP and KAM maps almost all white or black), a pattern and an image on its 0.5th to 99.5th, so one hot pixel does not take its
+//  contrast: `DisplayWindow.quantileWindow` reads numpy's linear percentiles from a canvas, and an `ImagePresentation` with
+//  `defaultQuantiles` takes each new canvas's window until the person sets one, and returns to it on Reset Range. A render and a
+//  simulated image keep the full range.
 //
 
 import XCTest
+import ShellMetal
 import TEMCore
 import TEMSession
 @testable import EMStudio
@@ -178,13 +180,19 @@ nonisolated final class MapDisplayWindowTests: XCTestCase {
         XCTAssertTrue(half.contains("0.5 %") || half.contains("0,5 %"), half)
     }
 
-    /// The three SEM map presentations open on their percentiles; the patterns do not, nor does a presentation no file was opened in.
+    /// The three SEM map presentations open on their percentiles; a pattern, in both rooms that show one, leaves out half a percent at each
+    /// end, in gray; a presentation no file was opened in leaves out nothing. Mutation: the full range back for a pattern (one hot pixel
+    /// darkened its bands).
     @MainActor func testTheSEMMapsOptIn() {
         let state = AppState(launch: LaunchOptions(arguments: []))
         XCTAssertEqual(state.ebsd.mapPresentation.defaultQuantiles, 0.01...0.99)
         XCTAssertEqual(state.maps.propertyPresentation.defaultQuantiles, 0.01...0.99)
         XCTAssertEqual(state.indexing.mapPresentation.defaultQuantiles, 0.01...0.99)
-        XCTAssertNil(state.ebsd.patternPresentation.defaultQuantiles)
+        for pattern in [state.ebsd.patternPresentation, state.indexing.patternPresentation] {
+            XCTAssertEqual(pattern.defaultQuantiles, 0.005...0.995)
+            XCTAssertEqual(pattern.colormap, .gray)
+        }
+        XCTAssertEqual(state.ebsd.mapPresentation.colormap, .gray, "a pattern-quality map opens in gray")
         XCTAssertNil(ImagePresentation().defaultQuantiles)
     }
 }

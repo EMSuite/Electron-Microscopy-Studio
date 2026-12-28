@@ -39,8 +39,11 @@ nonisolated final class MapsRoomTests: XCTestCase {
             SEMAssertParity(flat(try XCTUnwrap(raster.rgb)), try ref.array(name), shape: [100, 117, 3])
             XCTAssertTrue(raster.inData.allSatisfy { $0 })
         }
-        let phase = OrientationMaps.raster(.phase, of: map)
-        SEMAssertParity(flat(try XCTUnwrap(phase.rgb)), try ref.array("phase_image"), shape: [100, 117, 3])
+        // The phase map's colours are orix's by name (the parity fact); what the raster draws for a name is the shared palette.
+        SEMAssertParity(flat(OrientationMaps.image(OrientationMaps.phaseColors(map), of: map)), try ref.array("phase_image"), shape: [100, 117, 3])
+        let phase = try XCTUnwrap(OrientationMaps.raster(.phase, of: map).rgb)
+        XCTAssertEqual(phase, OrientationMaps.image(map.phaseIDs.map { map.phases[id: $0]?.drawnRGB ?? .zero }, of: map))
+        XCTAssertEqual(Set(phase.map { [$0.x, $0.y, $0.z] }), Set(["tab:blue", "tab:orange"].compactMap(PhasePalette.drawn).map { [$0.x, $0.y, $0.z] }))
         // The bundle's IPF-Z is F6's numbers (m3/ipf-sdss-ferrite-austenite), the same colours point by point.
         let f6 = try SEMParityReference.load("m3/ipf-sdss-ferrite-austenite")
         SEMAssertParity(flat(OrientationMaps.ipfColors(map, direction: Vector3.z)), try f6.array("ipf_z_rgb"))
@@ -98,19 +101,17 @@ nonisolated final class MapsRoomTests: XCTestCase {
 
     /// #298: a cubic key says which colour means which direction, as mac4DSTEM's does ("001 red, 101 green, 111 blue"), from the TSL
     /// key's own colour at each corner; a key that is not cubic has no labelled corners and keeps its title. Red before: no colour on a
-    /// label, no `keyCorners`, no `IPFKeySpeech`; VoiceOver heard "Colour key of Ni, IPF-Z" alone.
+    /// label, no `IPFKeySpeech`; VoiceOver heard "Colour key of Ni, IPF-Z" alone.
     func testACubicKeySaysWhichColourIsWhichDirection() throws {
         let group = try XCTUnwrap(PointGroup.named("m-3m"))
         let want = ["[001]": "red", "[101]": "green", "[111]": "blue"]
         let labels = OrientationMaps.keyImage(for: group).1
         XCTAssertEqual(Dictionary(uniqueKeysWithValues: labels.map { ($0.text, $0.colour) }), want)
-        let corners = OrientationMaps.keyCorners(for: group)
-        XCTAssertEqual(Dictionary(uniqueKeysWithValues: corners.map { ($0.direction, $0.colour) }), want)
-        XCTAssertTrue(OrientationMaps.keyCorners(for: try XCTUnwrap(PointGroup.named("6/mmm"))).isEmpty, "a hexagonal key has no labelled corners")
+        XCTAssertTrue(OrientationMaps.keyImage(for: try XCTUnwrap(PointGroup.named("6/mmm"))).1.isEmpty, "a hexagonal key has no labelled corners")
         XCTAssertEqual(OrientationMaps.colourWord(SIMD3(0.9, 0.1, 0.05)), "red")
         XCTAssertEqual(OrientationMaps.colourWord(SIMD3(0.95, 0.95, 0.9)), "white")
 
-        let sorted = corners.sorted { $0.direction < $1.direction }
+        let sorted = labels.map { (direction: $0.text, colour: $0.colour) }.sorted { $0.direction < $1.direction }
         XCTAssertEqual(IPFKeySpeech.label(title: "Colour key of Ni, IPF-Z", corners: sorted),
                        "Colour key of Ni, IPF-Z: [001] red, [101] green, [111] blue")
         XCTAssertEqual(IPFKeySpeech.label(title: "Colour key of Ti, IPF-Z", corners: []), "Colour key of Ti, IPF-Z")
@@ -177,7 +178,7 @@ nonisolated final class MapsRoomTests: XCTestCase {
         SEMAssertParity(flat(try XCTUnwrap(session.raster?.rgb)), try ref.array("ipf_z_image"))
         XCTAssertEqual(session.rasterRGBA?.count, 100 * 117 * 4)
         await session.setLayer(.phase).value
-        SEMAssertParity(flat(try XCTUnwrap(session.raster?.rgb)), try ref.array("phase_image"))
+        XCTAssertEqual(session.raster?.rgb, OrientationMaps.raster(.phase, of: try XCTUnwrap(session.map)).rgb)
         await session.setLayer(.property("iq")).value
         XCTAssertNil(session.rasterRGBA)
         XCTAssertEqual(session.propertyPresentation.canvas?.width, 117)

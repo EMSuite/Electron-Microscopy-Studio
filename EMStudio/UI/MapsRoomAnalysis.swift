@@ -17,8 +17,10 @@ import TEMSession
 
 // MARK: - The overlay on the map
 
-/// Grain boundaries (white), phase boundaries (black), the selected grain's outline (the accent colour) and its slip traces through its
-/// centroid (each plane in DefDAP's trace colour), drawn in the map's own pixel coordinates through the pane's zoom. The traces carry no
+/// Grain boundaries (white), phase boundaries (black), the selected grain's outline (the ink of a region) and its slip traces through its
+/// centroid (each plane in DefDAP's trace colour), drawn in the map's own pixel coordinates through the pane's zoom. The outline and the
+/// traces have the dark edge of every mark on a picture; the boundaries have none, because on a map of small grains it would cover the
+/// grains, and their white and black already say which kind each is. The traces carry no
 /// labels on the map (#1095: a grain's thirty plates piled over the map's corner): the Slip table names each plane with its trace's
 /// angle and colour, which tell the lines apart without the colours too (#799).
 struct MapsAnalysisOverlay: View {
@@ -39,8 +41,8 @@ struct MapsAnalysisOverlay: View {
                                lineWidth: boundary * OverlaySignal.phaseBoundary.widthScale)
             }
             if !session.selectedOutline.isEmpty {
-                context.stroke(path(session.selectedOutline), with: .color(.accentColor),
-                               lineWidth: OverlaySignal.width(LayoutPolicy.mapsOutlineLineWidth, increasedContrast: high))
+                context.strokeOnPicture(path(session.selectedOutline), with: MarkInk.region.color,
+                                        width: OverlaySignal.width(LayoutPolicy.mapsOutlineLineWidth, increasedContrast: high))
             }
             if session.showsSlipTraces, let row = session.selectedRow, let slip = session.selectedSlip {
                 let half = max(3, (Double(row.points)).squareRoot() / 2)
@@ -49,8 +51,8 @@ struct MapsAnalysisOverlay: View {
                     var p = Path()
                     p.move(to: geometry.panePoint(of: ImagePoint(x: row.centroid.x - d.x, y: row.centroid.y - d.y)))
                     p.addLine(to: geometry.panePoint(of: ImagePoint(x: row.centroid.x + d.x, y: row.centroid.y + d.y)))
-                    context.stroke(p, with: .color(Self.traceColour(plane.colour)),
-                                   lineWidth: OverlaySignal.width(LayoutPolicy.mapsTraceLineWidth, increasedContrast: high))
+                    context.strokeOnPicture(p, with: Self.traceColour(plane.colour),
+                                            width: OverlaySignal.width(LayoutPolicy.mapsTraceLineWidth, increasedContrast: high))
                 }
             }
         }
@@ -106,32 +108,33 @@ struct MapsAnalysisOverlay: View {
 
 // MARK: - The Detail panel
 
-/// The Detail panel's content, the centre's trailing panel (#1089, #1095): the pictures that sat on the map (the picked point, the
-/// colour key) and the results pane's pictures (pole figures with the IPF density, ODF sections, histogram), one at a time behind the
-/// panel's tabs (`MapsDetailTab`). The Grains table and the slip planes are tables of the bottom area (`MapsTablePane`).
+/// The Detail of the map: the pictures that sat on it (the picked point, the colour key) and the results pane's pictures (pole figures
+/// with the IPF density, ODF sections, histogram), one at a time behind the tabs (`MapsDetailTab`), in a band under the map or in the
+/// centre's trailing panel beside it (`MapArrangement`). The Grains table and the slip planes are tables of the bottom area
+/// (`MapsTablePane`).
 struct MapsDetailPane: View {
     let session: OrientationMapSession
     @Bindable var state: MapsRoomState
     /// The Patterns room's session when the map is on its scan: the Point tab shows its pattern.
     let patterns: EBSDSession?
+    let arrangement: MapArrangement
 
     var body: some View {
-        VStack(spacing: 6) {
-            HStack {
-                // Full width, as every segmented control (control-placement §3, #629): MacEMUI's `SegmentedControl`, because a
-                // segmented `Picker` keeps its own width whatever frame it is given (the drive of 16 Nov saw it stay 480 pt and centred).
-                // Alone in its row, so the tabs keep their width whichever is chosen (#1060): a tab's one choice (the histogram's
-                // kind, the texture's phase) is on that tab's own header line.
-                SegmentedControl(label: "Detail", segments: MapsDetailTab.allCases.map { .title($0.rawValue) },
-                                 selection: Binding(get: { MapsDetailTab.allCases.firstIndex(of: state.detailTab) ?? 0 },
-                                                    set: { if MapsDetailTab.allCases.indices.contains($0) { state.detailTab = MapsDetailTab.allCases[$0] } }))
-                    .frame(maxWidth: .infinity)
-                    .accessibilityIdentifier("maps.results.tabs")
-            }
-            .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 6) {
+            // The panel's full width, as every segmented control (control-placement §3, #629): MacEMUI's `SegmentedControl`, because a
+            // segmented `Picker` keeps its own width whatever frame it is given (the drive of 16 Nov saw it stay 480 pt and centred). Across
+            // the whole centre it would be a stripe, so in the band it ends where its four names have their room. Alone in its row, so the
+            // tabs keep their width whichever is chosen (#1060): a tab's one choice (the histogram's kind, the texture's phase) is on that
+            // tab's own header line.
+            SegmentedControl(label: "Detail", segments: MapsDetailTab.allCases.map { .title($0.rawValue) },
+                             selection: Binding(get: { MapsDetailTab.allCases.firstIndex(of: state.detailTab) ?? 0 },
+                                                set: { if MapsDetailTab.allCases.indices.contains($0) { state.detailTab = MapsDetailTab.allCases[$0] } }))
+                .frame(maxWidth: arrangement == .below ? LayoutPolicy.mapsBandTabsWidth : .infinity)
+                .accessibilityIdentifier("maps.results.tabs")
+                .fixedSize(horizontal: false, vertical: true)
             Group {
                 switch state.detailTab {
-                case .point: MapsPointTab(session: session, patterns: patterns)
+                case .point: MapsPointTab(session: session, patterns: patterns, arrangement: arrangement)
                 case .poleFigures: MapsTextureFigures(session: session, odf: false)
                 case .odf: MapsTextureFigures(session: session, odf: true)
                 case .histogram: MapsHistogramPane(session: session, state: state)
@@ -142,7 +145,7 @@ struct MapsDetailPane: View {
         // The tabs stay at the top of the panel whatever its height: centred, they moved with each tab's content and, with the Output pane
         // open, a figure taller than the pane pushed them out of view (drive 2026-11-08). The minimum height of 0 keeps a tall figure from
         // moving the split; the texture figures size themselves to the panel (`MapsTextureLayout`, #1060).
-        .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)   // science: no minimum, never a size
+        .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)   // science: no minimum, never a size
         .clipped()
     }
 }

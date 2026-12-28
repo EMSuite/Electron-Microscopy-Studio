@@ -58,7 +58,7 @@ nonisolated extension MapsFigure {
         case .phase:
             let ids = input.map.phaseIDs
             return .entries(input.map.phasesInData.entries.map { id, phase in
-                let rgb = phase.colorRGB ?? .zero
+                let rgb = phase.drawnRGB
                 let count = ids.reduce(0) { $0 + ($1 == id ? 1 : 0) }
                 return FigureLegend.Entry("\(MapsRoomFormat.phaseName(phase, id: id)) · \(count)",
                                           swatch: .box(FigureColor(red: rgb.x, green: rgb.y, blue: rgb.z)))
