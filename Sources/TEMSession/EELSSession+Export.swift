@@ -19,7 +19,7 @@ extension EELSSession {
     // MARK: Export
 
     /// The thickness map pixel by pixel; nil for a file with only a core loss, whose t/λ and I₀ would be numbers without a meaning (#1385).
-    package var diagnosticsCSV: String? { onlyCoreLoss ? nil : map.map { EELSCompute.diagnosticsCSV($0, fileName: fileName, caveat: alignmentWarning) } }
+    package var diagnosticsCSV: String? { onlyCoreLoss ? nil : map.map { EELSCompute.diagnosticsCSV($0, fileName: fileName, caveat: mapWarning) } }
     /// The results table as the room shows it (the plot's region): nil before a fit.
     package var resultsCSV: String? {
         let rows = resultRows
@@ -27,7 +27,7 @@ extension EELSSession {
         let posix = Locale(identifier: "en_US_POSIX")
         let thickness = EELSRoomFormat.thicknessLine(plot.thickness, lambdaNM: map?.meanFreePathNM, lambdaSource: EELSRoomFormat.lambdaSource(meanFreePath),
                                                      onlyCoreLoss: onlyCoreLoss, locale: Locale(identifier: "en_US_POSIX"))
-            + (onlyCoreLoss ? "" : alignmentWarning.map { " · " + $0 } ?? "")
+            + (onlyCoreLoss ? "" : mapWarning.map { " · " + $0 } ?? "")
         return EELSExports.resultsCSV(rows, fileName: fileName, regionName: plot.regionName, thickness: thickness, method: recordedFitFooter,
                                       deconvolution: modelDeconvolution.map(Self.deconvolutionRecord),
                                       quality: resultQuality.map { EELSRoomFormat.fitQuality($0, locale: posix) })
@@ -41,7 +41,7 @@ extension EELSSession {
     /// The shown spectrum (the selected region's, else the whole map's), with the model where the fit holds one.
     package var spectrumCSV: String? { plot.map { EELSExports.spectrumCSV($0, fileName: fileName) } }
     /// The kept regions' rows; nil without a region.
-    package var regionsCSV: String? { pinRows.isEmpty ? nil : EELSExports.regionsCSV(pinRows, fileName: fileName, caveat: alignmentWarning) }
+    package var regionsCSV: String? { pinRows.isEmpty ? nil : EELSExports.regionsCSV(pinRows, fileName: fileName, caveat: pinRowsWarning) }
     /// Whether there is a method to record: an alignment, a thickness map, an edge fit, or a file with only a core loss (whose record says it has
     /// no thickness).
     package var hasMethodRecord: Bool { hasImage && (onlyCoreLoss || alignment != nil || map != nil || model != nil) }

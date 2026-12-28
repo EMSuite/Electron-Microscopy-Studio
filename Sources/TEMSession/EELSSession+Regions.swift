@@ -158,11 +158,11 @@ extension EELSSession {
         pinDataTask?.cancel()
         pinDataRun += 1
         guard let low = workingLowLoss, !pins.isEmpty else {
-            pinSpectra = [:]; pinCoreSpectra = [:]; pinRows = []; isRefreshingRegions = false; isFittingRegions = false
+            pinSpectra = [:]; pinCoreSpectra = [:]; pinRows = []; pinRowsWarning = nil; isRefreshingRegions = false; isFittingRegions = false
             return
         }
         isRefreshingRegions = true
-        let thicknessMade = thicknessSignature, fitMade = fitSignature
+        let thicknessMade = thicknessSignature, fitMade = fitSignature, warning = alignmentWarning
         let run = pinDataRun, pins = pins, core = shownCoreLoss, fitCore = fitCoreLoss
         // A region's edges are fitted with the inputs of the fit on screen, and only while that fit is current (#1207): the footer, the
         // Results CSV's method line and the methods record name that fit, so a row made with other inputs would be mislabelled. With no
@@ -199,7 +199,8 @@ extension EELSSession {
                                                    hasLowLoss: hasLowLoss) { rows.append(row) }
             }
             if Task.isCancelled { return }
-            await self?.landPinData(spectra: spectra, coreSpectra: coreSpectra, rows: rows, run: run, thickness: thicknessMade, fit: fitMade)
+            await self?.landPinData(spectra: spectra, coreSpectra: coreSpectra, rows: rows, warning: warning, run: run, thickness: thicknessMade,
+                                    fit: fitMade)
         }
     }
 
@@ -270,7 +271,7 @@ extension EELSSession {
             []
         }
         return SettledThickness(stats: stats, meanFreePathNM: map?.meanFreePathNM, source: EELSRoomFormat.lambdaSource(meanFreePath),
-                                warnings: (alignmentWarning.map { [$0] } ?? []) + gaps)
+                                warnings: (mapWarning.map { [$0] } ?? []) + gaps)
     }
 
     /// A region's thickness, for the line above the picture.
@@ -360,13 +361,14 @@ extension EELSSession {
         return next
     }
 
-    private func landPinData(spectra: [EDXPin.ID: [Double]], coreSpectra: [EDXPin.ID: [Double]], rows: [EELSRegionRow], run: Int,
-                             thickness: String, fit: String) {
+    private func landPinData(spectra: [EDXPin.ID: [Double]], coreSpectra: [EDXPin.ID: [Double]], rows: [EELSRegionRow],
+                             warning: String?, run: Int, thickness: String, fit: String) {
         guard run == pinDataRun else { return }
         pinSpectra = spectra
         pinCoreSpectra = coreSpectra
         // Each row under its pin as it is now: a rename or a colour made while the rows were computed is kept.
         pinRows = rows.compactMap { row in pins.first { $0.id == row.pin.id }.map(row.renamed) }
+        pinRowsWarning = warning
         pinRowsThicknessSignature = thickness
         pinRowsFitSignature = fit
         isRefreshingRegions = false

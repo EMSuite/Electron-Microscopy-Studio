@@ -48,7 +48,7 @@ package nonisolated struct EELSAlignNotes: Equatable, Sendable {
 
     /// What the readout says after the shifts: the pixels left alone and the pass left out.
     package var words: [String] {
-        (emptyWords.map { [$0] } ?? []) + (subpixelLeftOut ? ["to a channel only, the first pixel has no clear peak"] : [])
+        (emptyWords.map { [$0] } ?? []) + (subpixelLeftOut ? ["to a channel only: the first pixel's peak is under a tenth of the bright pixels'"] : [])
     }
 
     package var warning: String? {
@@ -73,7 +73,7 @@ package nonisolated struct EELSAlignNotes: Equatable, Sendable {
     /// a dark pixel; the 90th percentile stays a real peak's when most of the map is dark. nil without a count.
     private static func clearPeak(_ peaks: [Double]) -> Double? {
         let counted = peaks.filter { $0 > 0 }.sorted()
-        return counted.isEmpty ? nil : counted[(counted.count - 1) * 9 / 10] / 10
+        return counted.isEmpty ? nil : counted[((counted.count - 1) * 9 + 9) / 10] / 10
     }
 
     /// Whether the first pixel can be what the subpixel pass compares every other pixel with: one of noise, or of nothing, moves them all

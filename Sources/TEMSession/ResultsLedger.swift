@@ -46,7 +46,7 @@ package enum ResultsLedger {
         package let regions: [EELSRegionRow]
         package let regionThickness: Bool
         package let regionEdges: Bool
-        /// Why the thicknesses are not to be trusted (`EELSSession.alignmentWarning`).
+        /// Why the thicknesses are not to be trusted (`EELSSession.mapWarning`).
         package let thicknessCaveat: String?
 
         package init(map: ThicknessMap?, lambdaSource: String?, edges: [EELSEdgeRow], fitMethod: String, regions: [EELSRegionRow],
@@ -69,7 +69,7 @@ package enum ResultsLedger {
             return EELSResults(map: thickness ? room.map : nil, lambdaSource: EELSRoomFormat.lambdaSource(room.meanFreePath),
                                edges: fit ? room.regionRows : [], fitMethod: room.regionModel?.methodName ?? EELSModelFit.methodName,
                                regions: room.pinRows, regionThickness: thickness && room.pinRowsThicknessCurrent,
-                               regionEdges: fit && room.pinRowsFitCurrent, thicknessCaveat: room.alignmentWarning)
+                               regionEdges: fit && room.pinRowsFitCurrent, thicknessCaveat: room.mapWarning)
         }
     }
 

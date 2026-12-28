@@ -289,7 +289,7 @@ struct EELSProcessingSection: View {
             }
             // One line for the section; the pixels the kit refused are its tooltip.
             InspectorNote(EELSRoomFormat.processingNote(align: session.alignState, alignmentReadout: session.alignmentReadout,
-                                                        coreAligned: session.source?.coreLoss != nil && session.alignment != nil))
+                                                        coreAligned: session.source?.coreLoss != nil && session.hasAlignedPixels))
                 .help(session.unavailableReasons.map { "\($0.count) px: \($0.reason)" }.joined(separator: "\n"))
                 .accessibilityIdentifier("eels.alignReadout")
             if let warning = session.alignmentWarning { InspectorWarning(warning).accessibilityIdentifier("eels.alignWarning") }

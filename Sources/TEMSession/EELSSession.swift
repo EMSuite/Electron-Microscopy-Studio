@@ -48,6 +48,8 @@ package final class EELSSession {
     // MARK: What the last pass put on screen
 
     package private(set) var map: ThicknessMap?
+    /// `alignmentWarning` as it was for the cube `map` was made from: Align alone changes the cube and leaves the map (#1392).
+    package private(set) var mapWarning: String?
     /// The zero-loss alignment (`EELSAlignment.alignZeroLossPeak`): the aligned low loss (and core loss), and the shifts. Nil until Align has run;
     /// from then the thickness map and the edge model work on the aligned cubes.
     package private(set) var alignment: ZeroLossAlignment?
@@ -157,6 +159,8 @@ package final class EELSSession {
     /// The summed core loss of each visible region, on the working core loss's axis (the plot's `core`), drawn over the selected region's spectrum.
     package internal(set) var pinCoreSpectra: [EDXPin.ID: [Double]] = [:]
     package internal(set) var pinRows: [EELSRegionRow] = []
+    /// `alignmentWarning` as it was for the cube `pinRows` were made from.
+    package internal(set) var pinRowsWarning: String?
     /// True while the regions' rows are being summed and fitted again: `pinRows` still holds the previous ones (the Results tray lists none meanwhile).
     package internal(set) var isRefreshingRegions = false
     /// Whether the running refresh of the regions' rows fits their edges: edges picked, a core loss to fit of the scan's size and the microscope, as
@@ -484,8 +488,12 @@ package final class EELSSession {
             + alignmentNotes.words.map { " · " + $0 }.joined()
     }
 
-    /// Why the thickness made on the aligned low loss is not to be trusted; nil when nothing speaks against it.
+    /// Why a thickness made on the aligned low loss is not to be trusted; nil when nothing speaks against it. The map on screen has its own
+    /// (`mapWarning`), and so have the regions' rows (`pinRowsWarning`).
     package var alignmentWarning: String? { alignment == nil ? nil : alignmentNotes.warning }
+
+    /// Whether Align moved anything: not where every pixel was left as it is.
+    package var hasAlignedPixels: Bool { alignment?.shiftEV.contains { $0 != nil } ?? false }
 
     /// The tiles on screen: the map's, with the "before" zero-loss centre next to its own once Align has run.
     package var displayedTiles: [EELSMapTile] {
@@ -568,7 +576,7 @@ package final class EELSSession {
         convolveLowLoss = true; fitRefusal = nil
         deconvolutionChoice = .off; deconvolution = nil; deconvolutionSignature = ""; deconvolutionNotice = nil; zeroLossFWHM = nil
         typedConvergenceMrad = nil; typedCollectionMrad = nil
-        map = nil; tiles = []; unavailableReasons = []; failure = nil
+        map = nil; mapWarning = nil; tiles = []; unavailableReasons = []; failure = nil
         resetRegions()
         editedWindows = [:]; references = []; referenceGeneration &+= 1; referenceNotice = nil; modelReferenceNames = []; backgroundChoice = .powerLaw; backgroundNotice = nil; coreDeadStretches = []
         refreshDeadStretches()
@@ -722,6 +730,7 @@ package final class EELSSession {
             mapInputVersion = input
             mapSignature = signature
             map = new
+            mapWarning = alignmentWarning
             tiles = EELSCompute.tiles(new, version: version)
             unavailableReasons = EELSCompute.unavailableReasons(new)
             failure = nil

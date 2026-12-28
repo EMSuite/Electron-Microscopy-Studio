@@ -197,7 +197,7 @@ extension AppState {
                     : NextStep(kind: .blocked, text: "This region has no fit yet.", subject: subject)
             }
             let refusal = eels.selectedPin.flatMap { pin in eels.pinRows.first { $0.id == pin.id }?.edgesUnavailable }
-            return ResultHeader.edges(eels.resultRows, refusal: refusal, notes: (eels.alignmentWarning.map { [$0] } ?? []) + eels.fitNotes,
+            return ResultHeader.edges(eels.resultRows, refusal: refusal, notes: (eels.mapWarning.map { [$0] } ?? []) + eels.fitNotes,
                                       of: subject, locale: locale)
         case .image, .fft:
             // The steps are jobs of their own, not a sequence, so none is offered as the next.

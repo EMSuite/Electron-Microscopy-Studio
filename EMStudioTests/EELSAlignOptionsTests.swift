@@ -182,7 +182,7 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
             XCTAssertNil(map.pixels[empty].tOverLambda)
             XCTAssertEqual(session.alignmentNotes, EELSAlignNotes(emptyPixels: 1, subpixelLeftOut: empty == 0))
             let words = " · 1 px without counts in the Signal range not aligned"
-                + (empty == 0 ? " · to a channel only, the first pixel has no clear peak" : "")
+                + (empty == 0 ? " · to a channel only: the first pixel's peak is under a tenth of the bright pixels'" : "")
             XCTAssertTrue(session.alignmentReadout?.hasSuffix(words) ?? false,
                           session.alignmentReadout ?? "no readout")
             XCTAssertNil(session.alignmentWarning)
@@ -234,6 +234,35 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
                 XCTAssertEqual(try XCTUnwrap(map.pixels[k].tOverLambda), EELSRoomTests.planted(k), accuracy: 0.02, "pixel \(k), stray counts in \(stray)")
             }
         }
+    }
+
+    /// Align alone changes the cube and leaves the thickness map: the map keeps the warning of the cube it was made from, or its lack of one, in the
+    /// pixel table and the result line. Red under: the warning of the last alignment on whatever map was there.
+    @MainActor func testTheWarningStaysWithTheMapItIsAbout() async throws {
+        let session = EELSSession()
+        await session.bind(try Self.strayCount(at: 11)).value
+        session.setThreshold(.fixed(2.5))
+        await session.settled()
+        XCTAssertNotNil(session.map, "the map of the cube as stored")
+        await session.align()?.value
+        await session.settled()
+        XCTAssertNotNil(session.alignmentWarning)
+        XCTAssertEqual(session.thicknessState, .stale)
+        XCTAssertNil(session.mapWarning, "the map was made before Align")
+        XCTAssertFalse(session.diagnosticsCSV?.contains("Crop cut") ?? true)
+        XCTAssertFalse(session.settledThickness?.warnings.contains { $0.contains("Crop") } ?? true)
+
+        await session.run().value
+        await session.settled()
+        XCTAssertNotNil(session.mapWarning)
+        session.setAlignCrop(false)
+        await session.align()?.value
+        await session.settled()
+        XCTAssertNil(session.alignmentWarning)
+        XCTAssertEqual(session.thicknessState, .stale)
+        XCTAssertNotNil(session.mapWarning, "the map on screen is still the cut one")
+        XCTAssertTrue(session.diagnosticsCSV?.contains("Crop cut") ?? false)
+        XCTAssertTrue(session.settledThickness?.warnings.contains { $0.contains("Crop") } ?? false)
     }
 
     /// One dark pixel whose noise lies at the start of the axis takes the crop up to the others' peak, two channels before it: said. With its noise
@@ -295,6 +324,9 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
         XCTAssertFalse(EELSAlignNotes.firstPixelHasAPeak([Double](repeating: 0, count: 4)))
         XCTAssertFalse(EELSAlignNotes.firstPixelHasAPeak([2, 1400, 1400, 0]))
         XCTAssertTrue(EELSAlignNotes.firstPixelHasAPeak([900, 1400, 1400, 0]))
+        // Of two or three pixels the brightest says what a peak is.
+        XCTAssertFalse(EELSAlignNotes.firstPixelHasAPeak([20, 1400]))
+        XCTAssertFalse(EELSAlignNotes.firstPixelHasAPeak([20, 20, 1400]))
         // A dark corner's noise is no peak: a hundredth of the others', and also when most of the map is dark.
         XCTAssertFalse(EELSAlignNotes.firstPixelHasAPeak([20, 1400, 1400, 1400]))
         XCTAssertFalse(EELSAlignNotes.firstPixelHasAPeak([Double](repeating: 20, count: 6) + [1400, 1400, 1400, 1400]))
