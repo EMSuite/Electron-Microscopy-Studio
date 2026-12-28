@@ -135,57 +135,45 @@ nonisolated enum FFTPaneFormat {
     /// this type is not; FFTRoomPaneTests holds the two together.)
     static let maximumFaceWidth: Double = 148
 
-    // MARK: The plates (a product names itself and its inputs)
+    // MARK: What a product was made from (the header names it and its size)
 
-    static func regionPlate(crop: PixelCrop?, width: Int, height: Int) -> String {
-        guard let crop else { return "Whole image · transformed pixels · \(width) × \(height) px" }
-        return "Region · transformed pixels · \(width) × \(height) px at (\(crop.col), \(crop.row))"
+    static func regionWords(crop: PixelCrop?) -> String {
+        crop.map { "The transformed pixels, from column \($0.col), row \($0.row)" } ?? "The transformed pixels of the whole image"
     }
 
-    static func maskedInversePlate(spots: Int, radius: Double, edge: Double, width: Int, height: Int,
-                                   locale: Locale = .autoupdatingCurrent) -> String {
+    static func maskedInverseWords(spots: Int, radius: Double, edge: Double, locale: Locale = .autoupdatingCurrent) -> String {
         let who = spots == 1 ? "1 spot and its Friedel partner" : "\(spots) spots and their Friedel partners"
         let r = UnitDisplay.number(radius, digits: 4, locale: locale)
         let e = UnitDisplay.number(edge, digits: 4, locale: locale)
-        return "Masked inverse · \(who) · radius \(r), edge \(e) bins · \(width) × \(height) px"
+        return "\(who) · radius \(r), edge \(e) bins"
     }
 
-    /// The filters' plate names the method, the filter and the size.
-    static func filterPlate(_ name: String, size: Int) -> String {
-        "HRTEM filter · \(name) · \(size) × \(size) px"
-    }
+    static let filterWords = "HRTEM filter"
 
-    /// A strain map's plate: the component, its range drawn (symmetric about zero, ± the 99th percentile of its magnitudes), the spots
-    /// taken as g₁ and g₂, the reference window and the size. Strain is unitless and shown in %, the rotation in degrees, clockwise
-    /// positive on screen.
-    static func strainPlate(_ component: FFTStrainProduct.Component, product: FFTStrainProduct,
-                            locale: Locale = .autoupdatingCurrent) -> String {
-        let name: String, extent: String
-        let largest = Double(product.canvas(component).rawRange?.upperBound ?? 0)
-        switch component {
-        case .exx: name = "εxx"
-        case .eyy: name = "εyy"
-        case .exy: name = "εxy"
-        case .rotation: name = "rotation (clockwise +)"
+    /// A strain map's lines: how much lies beyond the bar's ends (said only when something does), the spots taken as g₁ and g₂ with the
+    /// reference window, and for the rotation its sign.
+    static func strainWords(_ component: FFTStrainProduct.Component, key: FFTStrainKey, range: FFTStrainRange?,
+                            locale: Locale = .autoupdatingCurrent) -> [String] {
+        var lines: [String] = []
+        if let range, range.beyond > 0 {
+            let share = range.beyond < 0.001 ? "Less than \(UnitDisplay.number(0.1, digits: 1, locale: locale))"
+                : UnitDisplay.number(range.beyond * 100, digits: 2, locale: locale)
+            lines.append("\(share) % of the points lie beyond the bar")
         }
-        if component == .rotation {
-            extent = "±\(UnitDisplay.number(largest * 180 / .pi, digits: 3, locale: locale))°"
-        } else {
-            extent = "±\(UnitDisplay.number(largest * 100, digits: 3, locale: locale)) %"
-        }
-        let key = product.key
-        let reference = "reference \(key.reference.title.lowercased())"
-        let canvas = product.canvas(component)
-        return "Strain (GPA) · \(name) \(extent) · g₁ spot \(key.g1.spot), g₂ spot \(key.g2.spot) · \(reference) · \(canvas.width) × \(canvas.height) px"
+        let sign = component == .rotation ? " · clockwise is positive" : ""
+        return lines + ["GPA: g₁ spot \(key.g1.spot), g₂ spot \(key.g2.spot) · reference \(key.reference.title.lowercased())\(sign)"]
     }
 
-    /// The ends of a strain map's colour bar, the same number as its plate says and in the same units: strain in %, the rotation in
-    /// degrees. nil for a map without a range (no finite pixel, or every one zero).
-    static func strainScale(_ component: FFTStrainProduct.Component, product: FFTStrainProduct) -> FFTSourceLayer.ColourScale? {
-        guard let range = product.canvas(component).rawRange, range.upperBound > range.lowerBound else { return nil }
+    static let strainRangeHelp = "The colours reach the 1st to 99th percentile of the points where both lattices are seen: a fringe amplitude of at "
+        + "least half its 99th percentile. With the image's Contrast on Full Range the map shows every value."
+
+    /// The ends of a strain map's colour bar for the range it is drawn over: strain is unitless and shown in %, the rotation in degrees.
+    /// nil where every value is zero.
+    static func strainScale(_ component: FFTStrainProduct.Component, range: FFTStrainRange) -> FFTSourceLayer.ColourScale? {
+        guard range.extent > 0 else { return nil }
         let isRotation = component == .rotation
-        let factor = isRotation ? 180 / Double.pi : 100
-        return FFTSourceLayer.ColourScale(low: Double(range.lowerBound) * factor, high: Double(range.upperBound) * factor, unit: isRotation ? "°" : "%")
+        let end = Double(range.extent) * (isRotation ? 180 / Double.pi : 100)
+        return FFTSourceLayer.ColourScale(low: -end, high: end, unit: isRotation ? "°" : "%")
     }
 
     // MARK: What is not there

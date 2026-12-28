@@ -143,6 +143,16 @@ nonisolated final class AgentDoorFFTTests: XCTestCase {
         for name in ["exx_range_percent", "eyy_range_percent", "exy_range_percent", "rotation_range_degrees_clockwise"] {
             XCTAssertNotNil(last[name] as? Double, name)
         }
+        let maps = try XCTUnwrap(item.fft.strain), opened = try XCTUnwrap(maps.range(.exx, whole: false))
+        XCTAssertEqual(last["full_range"] as? Bool, false)
+        XCTAssertEqual(try XCTUnwrap(last["exx_range_percent"] as? Double), Double(opened.extent) * 100, accuracy: 1e-6)
+        XCTAssertEqual(try XCTUnwrap(last["exx_beyond_percent"] as? Double), opened.beyond * 100, accuracy: 1e-6)
+        item.presentation.showFullRange()
+        let again = try await call("get_fft")
+        let whole = try XCTUnwrap((try json(again.text)["strain"] as? [String: Any])?["last_run"] as? [String: Any])
+        XCTAssertEqual(whole["full_range"] as? Bool, true)
+        XCTAssertEqual(whole["exx_beyond_percent"] as? Double, 0)
+        XCTAssertEqual(try XCTUnwrap(whole["exx_range_percent"] as? Double), Double(try XCTUnwrap(maps.exx.rawRange).upperBound) * 100, accuracy: 1e-4)
         XCTAssertEqual(item.fft.sourceView, .strainXX)
         let picture = try await call("get_fft_picture", ["which": "source"])
         XCTAssertTrue(picture.image, picture.text)
