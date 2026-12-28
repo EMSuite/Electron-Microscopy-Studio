@@ -53,7 +53,7 @@ package final class STEMModel {
     }
 
     /// How long Stop waits for the round of positions under way.
-    @ObservationIgnored private let stopGrace: Duration
+    @ObservationIgnored package var stopGrace: Duration
 
     package init(stopGrace: Duration = .seconds(2)) { self.stopGrace = stopGrace }
 

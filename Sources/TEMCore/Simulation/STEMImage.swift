@@ -317,7 +317,7 @@ package nonisolated enum STEMImage {
                                              sampling: min(box.x / Double(nx), box.y / Double(ny)),
                                              elements: Set(built.slab.structure.atoms.map(\.atomicNumber)).count, potential: .slices,
                                              illumination: .probes(positions: positions), configurations: configurations,
-                                             batchBytes: batchBytes(nx: nx, ny: ny, slices: built.slab.sliceThicknesses.count))
+                                             batchBytes: batchBytes(nx: nx, ny: ny, slices: built.slab.sliceThicknesses.count, configurations: configurations))
         do { return try SimulationPlan(request, limits: limits) }
         catch let refusal as SimulationPlanError {
             switch refusal {
@@ -331,10 +331,11 @@ package nonisolated enum STEMImage {
 
     /// The memory one round of positions may hold on the GPU, which sets how many go at once. The kit pauses between two rounds only, and
     /// its own 512 MB hold some 70 positions of a usual specimen: a third of a scan or all of it, for seconds. So a round here is about
-    /// `roundWork`, and at least one position.
-    package static func batchBytes(nx: Int, ny: Int, slices: Int) -> Int {
+    /// `roundWork`, and at least one position. With frozen phonons no slice repeats, so the kit makes each slice again in every round: at least
+    /// `phononRound` positions share that, and Stop may drop a round of a thick specimen, one of many in a long run.
+    package static func batchBytes(nx: Int, ny: Int, slices: Int, configurations: Int) -> Int {
         let wave = nx * ny * 24
-        let positions = max(1, roundWork / max(1, nx * ny * slices))
+        let positions = max(configurations > 1 ? phononRound : 1, roundWork / max(1, nx * ny * slices))
         return min(ExecutionOptions.standard.metalBatchBytes, positions * wave)
     }
 
@@ -342,6 +343,8 @@ package nonisolated enum STEMImage {
     /// positions of 512² through 10 slices in 176 ms), a second on a Mac with a third of its speed. Smaller rounds would lose more of the
     /// GPU to starting them.
     static let roundWork = 250_000_000
+    /// The fewest positions of a round with frozen phonons.
+    static let phononRound = 8
 
     /// "Grid 480 × 480, 100 slices, 63 positions, 10 configurations, 1.2 GB." Throws `PlanRefusal` when the run does not fit.
     package static func planLine(_ built: SimulationSpecimen.Built, settings: STEMSettings, volts: Double, configurations: Int) throws -> String {
@@ -354,10 +357,10 @@ package nonisolated enum STEMImage {
 
     /// A run of `built` for `settings` with the document's optics' Cs and `thermal` (nil: the static lattice), not yet started:
     /// the probe, one potential per configuration (built when its configuration starts, on the GPU with Metal), the scan and the
-    /// rings. `reference` keeps it on the CPU float64 path. Throws `PlanRefusal` and the kit's refusals.
+    /// rings. `reference` keeps it on the CPU float64 path; `roundBytes` is another round than `batchBytes`, to compare the two. Throws `PlanRefusal` and the kit's refusals.
     package static func prepare(_ built: SimulationSpecimen.Built, settings: STEMSettings, csMM: Double, volts: Double,
                                 thermal: HRTEMThermal?, specimen: String, reference: Bool = false,
-                                limits: SimulationLimits = .thisMac) throws -> STEMScan {
+                                limits: SimulationLimits = .thisMac, roundBytes: Int? = nil) throws -> STEMScan {
         let configurations = thermal?.configurations ?? 1
         _ = try plan(built, settings: settings, volts: volts, configurations: configurations, limits: limits)
         let (nx, ny) = try grid(built, settings: settings, volts: volts)
@@ -378,7 +381,8 @@ package nonisolated enum STEMImage {
         let onMetal = !reference && Multislice.metalIsAvailable
         let ordered = CoarseFirstScan(scan)
         let run = try STEMRun(probe: probe, potentials: potentials, scan: ordered, detectors: [rings], backend: onMetal ? .metal : .cpu,
-                              options: ExecutionOptions(metalBatchBytes: batchBytes(nx: nx, ny: ny, slices: slab.sliceThicknesses.count)))
+                              options: ExecutionOptions(metalBatchBytes: roundBytes ?? batchBytes(nx: nx, ny: ny, slices: slab.sliceThicknesses.count,
+                                                                                                  configurations: configurations)))
         let unit = SIMD2(built.box.x, built.box.y)
         return STEMScan(run: run, rings: rings, scan: ordered, step: SIMD2(unit.x / Double(scan.nx), unit.y / Double(scan.ny)), unit: unit,
                         settings: settings, defocusNM: defocus, volts: volts, csMM: csMM, specimen: specimen,

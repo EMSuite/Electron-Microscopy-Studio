@@ -115,7 +115,7 @@ Behind "Let agents run analyses". Each goes through the entry point its control 
 | `use_measured_thickness` | Use in Simulation: the thickness found becomes the Simulation document's specimen thickness; refused while the document simulates an atom model (its thickness is the model's own) |
 | `set_stem` | the STEM section: semiangle, defocus or Scherzer, scan step or Nyquist, Collect to, and the detector (a preset, or Custom with inner and outer angles on whole rings) |
 | `run_stem` | Show STEM Image, which runs the image's toolbar Simulate or Continue as the section's button does; the image fills as it is computed, coarse first; refused with the section's words while it cannot run |
-| `stop_stem` | the STEM image's toolbar Stop: the run ends within about a second, the positions done stay and `run_stem` continues at once, or builds the potential again when a round took longer than that second; a position not yet reached shows its nearest neighbour's value, as the image's notes say |
+| `stop_stem` | the STEM image's toolbar Stop: the run ends after the round of positions under way, at most about two seconds later, the positions done stay and `run_stem` continues at once, or builds the potential again when the round took longer than that; a position not yet reached shows its nearest neighbour's value, as the image's notes say |
 | `set_atom_model` | the Specimen section's Source: an atom model file of the Agent folder (CIF, XYZ or POSCAR) read as Atom Model… does, back to the phase, and Beam along (c, a or b); answers at once, `read_atom_model` says when the file is in or why it was refused |
 | `select_grains` | selects grains as the grain table does, or none |
 

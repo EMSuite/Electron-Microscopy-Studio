@@ -153,7 +153,8 @@ nonisolated final class SimulateVerbTests: XCTestCase {
         simulation.diffraction.setCrystal(.phase(PhaseCrystal(id: "mp-149", name: "Si", structure: CrystalPresets.silicon)))
         simulation.diffraction.setZoneAxis(SIMD3(1, 1, 0))
         simulation.diffraction.typedBeamKV = 200
-        // Many positions of a thin specimen: a round is short, the whole run is not.
+        // Many rounds of positions, each kept however slow the GPU is.
+        simulation.stem.stopGrace = .seconds(60)
         simulation.stem.changeSettings {
             $0.semiangleMrad = 20
             $0.scanStepAngstrom = 0.05

@@ -87,39 +87,48 @@ nonisolated final class STEMImageTests: XCTestCase {
                 let built = try SimulationSpecimen.build(crystal, zoneAxis: axis, thicknessNM: thickness, lateralSize: HRTEMThermal.lateralSize).get()
                 let (nx, ny) = try STEMImage.grid(built, settings: STEMSettings(), volts: 200_000)
                 let slices = built.slab.sliceThicknesses.count, positions = try STEMImage.scan(built, settings: STEMSettings(), volts: 200_000).positions.count
-                let round = STEMImage.batchBytes(nx: nx, ny: ny, slices: slices) / (nx * ny * 24)
+                let round = STEMImage.batchBytes(nx: nx, ny: ny, slices: slices, configurations: 1) / (nx * ny * 24)
                 XCTAssertGreaterThanOrEqual(round, 1)
                 XCTAssertLessThanOrEqual(round * nx * ny * slices, 250_000_000, "\(axis), \(thickness) nm")
                 XCTAssertLessThanOrEqual(round * 4, positions, "\(axis), \(thickness) nm: \(round) of \(positions)")
                 if thickness == 50 { XCTAssertLessThanOrEqual(round, 2) }
+                let phonons = STEMImage.batchBytes(nx: nx, ny: ny, slices: slices, configurations: 10) / (nx * ny * 24)
+                XCTAssertEqual(phonons, max(8, round), "no slice repeats: enough positions share making it")
             }
         }
-        XCTAssertEqual(STEMImage.batchBytes(nx: 4096, ny: 4096, slices: 1000), 4096 * 4096 * 24, "never less than one position")
-        XCTAssertEqual(STEMImage.batchBytes(nx: 64, ny: 64, slices: 1), 512 << 20, "never more than the kit's")
+        XCTAssertEqual(STEMImage.batchBytes(nx: 4096, ny: 4096, slices: 1000, configurations: 1), 4096 * 4096 * 24, "never less than one position")
+        XCTAssertEqual(STEMImage.batchBytes(nx: 64, ny: 64, slices: 1, configurations: 1), 512 << 20, "never more than the kit's")
         let built = try SimulationSpecimen.build(CrystalPresets.silicon, zoneAxis: SIMD3(1, 1, 0), thicknessNM: 10, lateralSize: HRTEMThermal.lateralSize).get()
         let (nx, ny) = try STEMImage.grid(built, settings: STEMSettings(), volts: 200_000)
         let run = try STEMImage.prepare(built, settings: STEMSettings(), csMM: 1, volts: 200_000, thermal: nil, specimen: "Si [1 1 0]")
-        XCTAssertEqual(run.gpuRoundBytes, STEMImage.batchBytes(nx: nx, ny: ny, slices: built.slab.sliceThicknesses.count))
+        XCTAssertEqual(run.gpuRoundBytes, STEMImage.batchBytes(nx: nx, ny: ny, slices: built.slab.sliceThicknesses.count, configurations: 1))
     }
 
-    /// What `STEMImage.roundWork` is set from, printed on a Mac with MACTEM_BENCHMARKS=1 (`TEST_RUNNER_MACTEM_BENCHMARKS=1`): the first
-    /// round with its potential, the rounds after it, which Stop waits for, and the whole run.
+    /// What `STEMImage.roundWork` and `phononRound` are set from, printed on a Mac with MACTEM_BENCHMARKS=1 (`TEST_RUNNER_MACTEM_BENCHMARKS=1`):
+    /// the first round with its potential, the rounds after it, which Stop waits for, and one configuration, with the app's rounds and the
+    /// kit's 512 MB, on the static lattice and with frozen phonons.
     func testTheTimeOfARound() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["MACTEM_BENCHMARKS"] == "1", "a measurement, run by hand")
+        let clock = ContinuousClock()
         for thickness in [10.0, 50] {
-            let built = try SimulationSpecimen.build(CrystalPresets.silicon, zoneAxis: SIMD3(1, 1, 0), thicknessNM: thickness,
-                                                     lateralSize: HRTEMThermal.lateralSize).get()
-            var scan = try STEMImage.prepare(built, settings: STEMSettings(), csMM: 1, volts: 200_000, thermal: nil, specimen: "Si [1 1 0]")
-            var rounds: [Double] = []
-            let clock = ContinuousClock(), start = clock.now
-            while !scan.isComplete {
-                let before = clock.now
-                scan = try await STEMImage.advance(scan, slice: .zero)
-                rounds.append((clock.now - before) / .seconds(1))
+            for thermal in [nil, HRTEMThermal(sigmas: [14: 0.1], configurations: 2)] {
+                for roundBytes in [nil, 512 << 20] {
+                    let built = try SimulationSpecimen.build(CrystalPresets.silicon, zoneAxis: SIMD3(1, 1, 0), thicknessNM: thickness,
+                                                             lateralSize: HRTEMThermal.lateralSize).get()
+                    var scan = try STEMImage.prepare(built, settings: STEMSettings(), csMM: 1, volts: 200_000, thermal: thermal, specimen: "Si [1 1 0]",
+                                                     roundBytes: roundBytes)
+                    var rounds: [Double] = []
+                    while scan.completedConfigurations == 0 {
+                        let before = clock.now
+                        scan = try await STEMImage.advance(scan, slice: .zero)
+                        rounds.append((clock.now - before) / .seconds(1))
+                    }
+                    let rest = rounds.dropFirst().sorted(), sum = rounds.reduce(0, +)
+                    print("STEM timing, Si [1 1 0], \(thickness) nm, \(thermal == nil ? "static" : "phonons"), \(roundBytes == nil ? "app" : "kit") rounds, "
+                        + "Metal \(scan.onMetal): \(scan.positionCount) positions in \(rounds.count) rounds, first \(rounds[0]) s, then median "
+                        + "\(rest.isEmpty ? 0 : rest[rest.count / 2]) s, longest \(rest.last ?? 0) s, one configuration \(sum) s")
+                }
             }
-            let rest = rounds.dropFirst().sorted()
-            print("STEM timing, Si [1 1 0], \(thickness) nm, Metal \(scan.onMetal), \(scan.positionCount) positions, \(rounds.count) rounds: first "
-                + "\(rounds[0]) s, then median \(rest.isEmpty ? 0 : rest[rest.count / 2]) s, longest \(rest.last ?? 0) s, all \((clock.now - start) / .seconds(1)) s")
         }
     }
 

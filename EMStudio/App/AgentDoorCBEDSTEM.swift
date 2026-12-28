@@ -426,8 +426,8 @@ extension MacTEMAgentDoor {
         }),
         said(AgentTool(name: "stop_stem", title: "Stop STEM",
                        summary: "The STEM image's toolbar Stop: ends the shown Simulation document's STEM run after its current positions, "
-                           + "within about a second; what is finished stays, and run_stem continues from there at once, or "
-                           + "builds the potential again when a round of positions took longer than that second. The positions "
+                           + "at most about two seconds later; what is finished stays, and run_stem continues from there at once, or "
+                           + "builds the potential again when a round of positions took longer than that. The positions "
                            + "come coarse first; one not yet reached shows its nearest neighbour's value, as the image's notes say.",
                        input: .window, acts: true) { call in
             guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
