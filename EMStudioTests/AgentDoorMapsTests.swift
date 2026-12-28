@@ -90,7 +90,12 @@ nonisolated final class AgentDoorMapsTests: XCTestCase {
         let grid = try XCTUnwrap(room["grid"] as? [String: Any])
         XCTAssertEqual(grid["rows"] as? Int, document.rows)
         XCTAssertEqual(grid["columns"] as? Int, document.columns)
-        XCTAssertEqual((room["phases"] as? [[String: Any]])?.count, MapsRoomFormat.indexedPhases(document.map).count)
+        let phases = try XCTUnwrap(room["phases"] as? [[String: Any]])
+        XCTAssertEqual(phases.count, MapsRoomFormat.indexedPhases(document.map).count)
+        // Shares of all the map's points, as the Phases rows: with the points not indexed they make 100 %.
+        let shares = phases.compactMap { $0["percent_of_points"] as? Double } + [room["not_indexed_percent"] as? Double].compactMap(\.self)
+        XCTAssertEqual(shares.count, phases.count + 1)
+        XCTAssertEqual(shares.reduce(0, +), 100, accuracy: 1e-6)
         XCTAssertEqual(room["layer"] as? String, "ipf-z")
         XCTAssertEqual(room["layers"] as? [String], state.maps.layers.map(\.id))
 

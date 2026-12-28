@@ -141,12 +141,12 @@ extension MacTEMAgentDoor {
                      "step_y": AgentJSON.number(document.dy), "unit": map.scanUnit] as [String: Any],
             "points": document.size,
             "not_indexed": document.notIndexedCount,
+            "not_indexed_percent": AgentJSON.number(MapsRoomFormat.sharePercent(document.notIndexedCount, of: document.size)),
             "phases": MapsRoomFormat.indexedPhases(map).map { entry -> [String: Any] in
                 ["id": entry.id, "name": MapsRoomFormat.phaseName(entry.phase, id: entry.id),
                  "point_group": AgentJSON.orNull(entry.phase.pointGroupName), "space_group": AgentJSON.orNull(entry.phase.spaceGroup),
                  "points": document.phaseCounts[entry.id] ?? 0,
-                 "percent_of_indexed": AgentJSON.number(MapsRoomFormat.phasePercent(document.phaseCounts[entry.id] ?? 0,
-                                                                                    of: MapsRoomFormat.indexedPoints(document.phaseCounts)))]
+                 "percent_of_points": AgentJSON.number(MapsRoomFormat.sharePercent(document.phaseCounts[entry.id] ?? 0, of: document.size))]
             },
             "layer": session.layer.id,
             "layers": session.layers.map(\.id),

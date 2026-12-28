@@ -667,13 +667,11 @@ struct MapsColourKey: View {
     }
 
     private var phaseLegend: some View {
-        let counts = session.phasePointCounts, indexed = MapsRoomFormat.indexedPoints(counts)
+        let counts = session.phasePointCounts, total = session.document?.size ?? 0
         return VStack(alignment: .leading, spacing: 3) {
             ForEach(session.document?.phasesInData ?? [], id: \.id) { entry in
                 MapKeyRow(colour: entry.phase.drawnRGB,
-                          text: "\(MapsRoomFormat.phaseName(entry.phase, id: entry.id)) · "
-                              + MapsRoomFormat.phasePoints(entry.phase, count: counts[entry.id] ?? 0,
-                                                           of: entry.id == PhaseList.notIndexedID ? nil : indexed, missing: UnitDisplay.noValue))
+                          text: MapsRoomFormat.legendLine(entry.phase, id: entry.id, count: counts[entry.id] ?? 0, of: total))
                     .accessibilityIdentifier("maps.legend.\(entry.id)")
             }
         }
