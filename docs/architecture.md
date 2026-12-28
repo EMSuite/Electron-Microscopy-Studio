@@ -253,8 +253,11 @@ how a number and a time are written, and that depends on where they go (#302).
   which writes through `UnitDisplay` (`Sources/TEMBase/UnitDisplay.swift`): printf's digits, so the screen shows
   the last digit the CSV writes, with the locale's decimal mark, no grouping separator and no exponent. The EELS room's
   `EELSRoomFormat` (`Sources/TEMCore/EELS/EELSRoomChassis.swift`) writes the reader's mark without grouping as well.
-  These helpers take a `locale` that defaults to `.autoupdatingCurrent`: right for a view, wrong for a file. A count in
-  a sentence ("4,125 of 4,125 indexed") and a clock time are the reader's too.
+  These helpers take a `locale` that defaults to `UnitDisplay.reader`, the Mac's region: right for a view, wrong for a file.
+  A count in a sentence ("4,125 of 4,125 indexed") and a clock time are the reader's too.
+- **To an agent: a decimal point.** A tool of the agent door runs inside `MacTEMAgentDoor.answering`, which sets
+  `UnitDisplay.asked` to `en_US_POSIX`, so `reader` is that for every text the tool calls, and the Mac's region again when it
+  has answered. A new `locale` parameter therefore defaults to `UnitDisplay.reader`, never to `.autoupdatingCurrent`.
 - **In every file the app writes: `en_US_POSIX`.** A decimal point, no grouping, and dates that do not depend on the
   Mac's region, so a figure, a table and a report made on a German Mac read as those made on an American one, and a
   script reads either. A writer never calls a display helper at its default. It passes `ExportSnapshot.labelLocale`

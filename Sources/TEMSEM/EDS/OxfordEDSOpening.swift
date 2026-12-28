@@ -80,7 +80,7 @@ package nonisolated enum OxfordEDSOpening {
     static func sizeRefusal(name: String, counts: Double, physicalMemory: UInt64) -> String? {
         let bytes = 4 * counts, gb = 1_073_741_824.0
         guard bytes > Double(HDF5Reader.defaultMaximumBytes) || 2 * bytes > Double(physicalMemory) / 2 else { return nil }
-        let size = UnitDisplay.fixed(bytes / gb, places: 1, locale: .autoupdatingCurrent)
+        let size = UnitDisplay.fixed(bytes / gb, places: 1, locale: UnitDisplay.reader)
         return "\(name) holds an EDS spectrum image of about \(size) GB, too large for this Mac or this app, so its EDS part is not opened: "
             + "crop or bin it in AZtec. Any EBSD map or patterns of the file open without it."
     }

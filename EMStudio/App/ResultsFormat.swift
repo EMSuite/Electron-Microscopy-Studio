@@ -47,7 +47,7 @@ nonisolated enum ResultsFormat {
 
     /// The Value column: a mark as the Image room's row reads (`MarkFormat.value`), a spot as the FFT room's (`FFTRoomFormat`),
     /// a refusal its words. `x`, `y`: the FILE's axes, which decide the unit a metre length is shown in.
-    static func value(_ row: ResultRow, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = .autoupdatingCurrent) -> String {
+    static func value(_ row: ResultRow, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = UnitDisplay.reader) -> String {
         if let refusal = row.refusal { return refusal.prefix(1).uppercased() + refusal.dropFirst() }
         switch row.product {
         case .distance:
@@ -88,7 +88,7 @@ nonisolated enum ResultsFormat {
 
     /// An EELS thickness row as the EELS room's thickness line reads it (`EELSRoomFormat.thicknessLine`): "t/λ 0.523 (IQR 0.481–0.571) · t 62.8 nm"
     /// over the whole map, "t/λ 0.512" for a drawn region's summed spectrum; a t the room cannot give says it needs λ, never a number.
-    static func eelsThicknessValue(_ row: ResultRow, locale: Locale = .autoupdatingCurrent) -> String {
+    static func eelsThicknessValue(_ row: ResultRow, locale: Locale = UnitDisplay.reader) -> String {
         guard let t = row.entry("t_over_lambda")?.value else { return "—" }
         var text = "t/λ \(EELSRoomFormat.fixed(t, 3, locale: locale))"
         if let q1 = row.entry("t_over_lambda_q1")?.value, let q3 = row.entry("t_over_lambda_q3")?.value {
@@ -102,7 +102,7 @@ nonisolated enum ResultsFormat {
 
     /// An EELS edge row: "34.50 ± 0.31 at% · 30.10 ± 0.28 wt% · I 4.318e7 ± 2.1e5" when the fit gave a composition (the room's cells), else I
     /// and why there is no at%; an edge at or under 3σ reads "below detection" in place of its at%, never a bare number.
-    static func eelsEdgeValue(_ row: ResultRow, locale: Locale = .autoupdatingCurrent) -> String {
+    static func eelsEdgeValue(_ row: ResultRow, locale: Locale = UnitDisplay.reader) -> String {
         var intensity: String?
         if let i = row.entry("intensity")?.value {
             intensity = "I " + EELSRoomFormat.scientific(i, 4, locale: locale)
@@ -124,7 +124,7 @@ nonisolated enum ResultsFormat {
 
     /// An EDS row: "12.34 ± 0.42 at% · 10.12 ± 0.31 wt%" when the fit gave a composition, else its net counts and why there is no at%,
     /// "net 7242 ± 122 counts · at%: <the fit's reason>"; a row held at the fit's bound says so in the kit's words, never as a number.
-    static func edsValue(_ row: ResultRow, locale: Locale = .autoupdatingCurrent) -> String {
+    static func edsValue(_ row: ResultRow, locale: Locale = UnitDisplay.reader) -> String {
         if let net = row.entry("net"), net.text == ResultRow.edsAtBound { return "Not detected: " + net.text }
         func measured(_ name: String) -> String? {
             guard let entry = row.entry(name), let value = entry.value else { return nil }
@@ -281,7 +281,7 @@ nonisolated enum ResultsFormat {
     /// One entry of a row as a field: its name in words and "value unit", with the digits the measurement supports (`digits`). `x`, `y`: the
     /// file's axes, which decide the unit of a length as in `value`.
     static func field(_ entry: ResultRow.Entry, in row: ResultRow? = nil, x: AxisCalibration? = nil, y: AxisCalibration? = nil,
-                      locale: Locale = .autoupdatingCurrent) -> (name: String, text: String) {
+                      locale: Locale = UnitDisplay.reader) -> (name: String, text: String) {
         var text = entry.value.map { number(shown($0, of: entry, in: row, x: x, y: y).value, digits(entry, in: row), locale: locale) } ?? ""
         if let value = entry.value, value.isFinite, !entry.unit.isEmpty {
             let unit = shown(value, of: entry, in: row, x: x, y: y).unit

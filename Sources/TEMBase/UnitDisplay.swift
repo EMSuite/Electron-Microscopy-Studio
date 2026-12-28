@@ -32,12 +32,19 @@ package nonisolated enum UnitDisplay {
     /// drawn and written takes a `locale` defaulting to this, and the view passes the reader's (#1039).
     package static let point = Locale(identifier: "en_US_POSIX")
 
+    /// Who reads the text being written: nil for the person at the Mac, `point` while the agent door answers (`MacTEMAgentDoor.answering`).
+    /// Task-local, so it holds for that call and the run it starts, whose Output line has a point too, and never for what the window draws.
+    @TaskLocal package static var asked: Locale?
+
+    /// The reader's locale: what every `locale` parameter of a text on screen defaults to. A view may also pass `.autoupdatingCurrent`.
+    package static var reader: Locale { asked ?? .autoupdatingCurrent }
+
     /// A number as the reader's locale writes it, at most `digits` significant digits, no grouping, no exponent ("0,25" in de_DE,
     /// where `%g` always printed "0.25"). The digits are printf's, so the screen shows the last digit the CSV writes: FormatStyle
     /// rounded the shortest decimal spelling instead of the binary value (2.675 read "2.68" there, "2.67" in `%.3g`). A zero is "0"
     /// whatever its sign: `%e` keeps a negative zero's, which read "-0". DISPLAY ONLY: provenance, sidecar and export strings keep
     /// their own locale-free spelling.
-    package static func number(_ value: Double, digits: Int = 6, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func number(_ value: Double, digits: Int = 6, locale: Locale = UnitDisplay.reader) -> String {
         guard value.isFinite else { return noValue }
         guard value != 0 else { return "0" }
         return marked(significant(value, digits: max(digits, 1)), locale: locale)
@@ -48,7 +55,7 @@ package nonisolated enum UnitDisplay {
     /// chosen after: 99.96 nm reads "0.1 µm", not "100 nm". Below 0.1 pm it stays in pm and above 100 mm in mm. A unit that is not a
     /// real-space length keeps its label and takes the three figures; a zero is "0" in the file's unit and a value that is not finite
     /// is `noValue`. DISPLAY ONLY: the Info panel, exports, the sidecar, the methods record and the agent door keep the file's value.
-    package static func pixelSize(_ scale: Double, unit: String, locale: Locale = .autoupdatingCurrent) -> (number: String, unit: String) {
+    package static func pixelSize(_ scale: Double, unit: String, locale: Locale = UnitDisplay.reader) -> (number: String, unit: String) {
         let own = label(unit)
         guard scale.isFinite else { return (noValue, own) }
         guard scale != 0, let perUnit = LengthUnit.nanometres(per: unit), perUnit.isFinite, perUnit > 0 else {
@@ -65,7 +72,7 @@ package nonisolated enum UnitDisplay {
 
     /// `value` with exactly `places` decimals as `%.<places>f` rounds it, in the reader's decimal mark, no grouping; a value that
     /// rounds to zero has no sign ("0,00", never "-0,00"). A value that is not finite is `noValue` (`Num.fixed` keeps its own words for it).
-    package static func fixed(_ value: Double, places: Int, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func fixed(_ value: Double, places: Int, locale: Locale = UnitDisplay.reader) -> String {
         guard value.isFinite else { return noValue }
         var text = String(format: "%.\(max(places, 0))f", value)
         if text.hasPrefix("-"), !text.contains(where: { $0 >= "1" && $0 <= "9" }) { text.removeFirst() }
@@ -103,7 +110,7 @@ package nonisolated enum UnitDisplay {
 
     /// Three numbers as one value, each as `number` writes it: "(0.4215, 0.2163, 0.5323)". Where the locale's decimal mark is a comma
     /// the three are parted by semicolons, "(0,4215; 0,2163; 0,5323)", so a decimal comma is never read as the list's.
-    package static func triple(_ v: SIMD3<Double>, digits: Int = 6, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func triple(_ v: SIMD3<Double>, digits: Int = 6, locale: Locale = UnitDisplay.reader) -> String {
         let separator = locale.decimalSeparator == "," ? "; " : ", "
         let parts: [String] = [v.x, v.y, v.z].map { number($0, digits: digits, locale: locale) }
         return "(" + parts.joined(separator: separator) + ")"
