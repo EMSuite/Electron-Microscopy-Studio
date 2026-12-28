@@ -49,9 +49,10 @@ nonisolated final class DiffractionJourney: Journey {
         }
         try step("Display: the colormap and the log switch") {
             showInspector(waitingFor: "diffraction.colormap")
-            element("diffraction.colormap").click()
-            app.menuItems["Gray"].firstMatch.click()
             waitValue("diffraction.colormap") { $0.localizedCaseInsensitiveContains("gray") }
+            element("diffraction.colormap").click()
+            app.menuItems["Viridis"].firstMatch.click()
+            waitValue("diffraction.colormap") { $0.localizedCaseInsensitiveContains("viridis") }
             // A switch's value is a number (1 on), as StackJourney reads it.
             let log = waitFor("diffraction.log")
             // Below the histogram the switch can sit at the window's bottom edge, where a click lands outside it: scroll the inspector

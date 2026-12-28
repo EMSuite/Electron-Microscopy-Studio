@@ -63,7 +63,7 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
         XCTAssertFalse(source.contains("InspectorRow(\"View\")") || source.contains(".controlSize(.small)"))
         let display = try ui("ImageRoomDisplay.swift")
         XCTAssertTrue(display.contains(".accessibilityIdentifier(logID)") && display.contains(".accessibilityIdentifier(colormapID)"))
-        XCTAssertEqual(DiffractionViewState().presentation.colormap, .viridis, "a pattern reads in viridis by default")
+        XCTAssertEqual(DiffractionViewState().presentation.colormap, .gray, "a pattern reads in gray by default, as every picture of intensity")
     }
 
     /// The pattern zooms with the wheel about its centre, shows a badge off 1×, draws through its own presentation, and has no Stop in its

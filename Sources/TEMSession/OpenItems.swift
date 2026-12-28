@@ -425,6 +425,7 @@ package final class OpenItem: Identifiable {
         self.notRead = notRead
         self.lastSelected = lastSelected
         diffraction.isSimulationDocument = DemoDocuments.isSimulation(url)
+        if DemoDocuments.isSimulated(url) { diffractionView.opensOnFullRange() }
     }
 
     /// The URL the session file is named and granted by: the file's, or for another image of a file of several one of its own
