@@ -649,10 +649,9 @@ struct MapsColourKey: View {
     }
 
     private var phaseLegend: some View {
-        let map = session.map
         let counts = session.phasePointCounts, indexed = MapsRoomFormat.indexedPoints(counts)
         return VStack(alignment: .leading, spacing: 3) {
-            ForEach(map?.phasesInData.entries ?? [], id: \.id) { entry in
+            ForEach(session.document?.phasesInData ?? [], id: \.id) { entry in
                 let rgb = entry.phase.colorRGB ?? .zero
                 MapKeyRow(colour: PhasePalette.drawn(entry.phase.color) ?? rgb,
                           text: "\(MapsRoomFormat.phaseName(entry.phase, id: entry.id)) · "

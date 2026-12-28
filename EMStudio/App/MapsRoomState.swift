@@ -274,13 +274,26 @@ nonisolated enum MapsRoomFormat {
     /// The toolbar's detail: "117 × 100 · 2 phases", the map's width × height in points (X before Y, as AZtec's X and Y Cells).
     static func capsuleDetail(_ map: CrystalMap) -> String {
         let (rows, columns) = OrientationMaps.gridShape(map)
-        let phases = indexedPhases(map).count
-        return "\(columns) × \(rows) · \(phases) \(phases == 1 ? "phase" : "phases")"
+        return capsuleDetail(rows: rows, columns: columns, phases: indexedPhases(map).count)
+    }
+
+    /// The same from the numbers kept with the document: the toolbar and the results list read it on every pass (#1395).
+    static func capsuleDetail(_ document: OrientationMapSession.Document) -> String {
+        capsuleDetail(rows: document.rows, columns: document.columns, phases: indexedPhases(document).count)
+    }
+
+    private static func capsuleDetail(rows: Int, columns: Int, phases: Int) -> String {
+        "\(columns) × \(rows) · \(phases) \(phases == 1 ? "phase" : "phases")"
     }
 
     /// The indexed phases of the map's points, in id order.
     static func indexedPhases(_ map: CrystalMap) -> [(id: Int, phase: CrystalPhase)] {
         map.phasesInData.entries.filter { $0.id != PhaseList.notIndexedID }
+    }
+
+    /// The same without counting the map's points.
+    static func indexedPhases(_ document: OrientationMapSession.Document) -> [(id: Int, phase: CrystalPhase)] {
+        document.phasesInData.filter { $0.id != PhaseList.notIndexedID }
     }
 
     /// "Map · IPF-Z", "Map · Phase", "Map · iq"; "Map · IPF-Z · stale" for an Indexing run the room has moved on from (D-SEM-99).
@@ -619,23 +632,19 @@ nonisolated enum MapsRoomFormat {
 
     /// The Info tab (design §5): what the map is, where it came from and how its colours are made; the step in `locale`.
     static func infoRows(_ document: OrientationMapSession.Document, locale: Locale = .autoupdatingCurrent) -> [EBSDBrowsing.Row] {
-        let map = document.map
-        let (rows, columns) = OrientationMaps.gridShape(map)
-        let unit = EBSDBrowsing.unitLabel(map.scanUnit)
+        // The document's own numbers: the results list reads these rows on every pass, and counting a large map's points stalls the window (#1395).
+        let unit = EBSDBrowsing.unitLabel(document.map.scanUnit)
         var out = [
             EBSDBrowsing.Row("File", document.fileName),
             EBSDBrowsing.Row("Format", document.format),
             EBSDBrowsing.Row("Source", Self.infoSource(document.source)),
-            EBSDBrowsing.Row("Map", "\(columns) × \(rows)"),
-            EBSDBrowsing.Row("Step", "\(UnitDisplay.number(map.dx, locale: locale)) \(unit) × \(UnitDisplay.number(map.dy, locale: locale)) \(unit)"),
-            EBSDBrowsing.Row("Points", "\(map.size)"),
+            EBSDBrowsing.Row("Map", "\(document.columns) × \(document.rows)"),
+            EBSDBrowsing.Row("Step", "\(UnitDisplay.number(document.dx, locale: locale)) \(unit) × \(UnitDisplay.number(document.dy, locale: locale)) \(unit)"),
+            EBSDBrowsing.Row("Points", "\(document.size)"),
+            EBSDBrowsing.Row("Not indexed", "\(document.notIndexedCount)"),
         ]
-        let notIndexed = map.phaseIDs.filter { $0 == PhaseList.notIndexedID }.count
-        out.append(EBSDBrowsing.Row("Not indexed", "\(notIndexed)"))
-        let ids = map.phaseIDs
-        for (id, phase) in indexedPhases(map) {
-            let count = ids.filter { $0 == id }.count
-            out.append(EBSDBrowsing.Row("Phase", "\(phaseName(phase, id: id)) · \(phasePoints(phase, count: count))"))
+        for (id, phase) in indexedPhases(document) {
+            out.append(EBSDBrowsing.Row("Phase", "\(phaseName(phase, id: id)) · \(phasePoints(phase, count: document.phaseCounts[id] ?? 0))"))
         }
         out.append(EBSDBrowsing.Row("Euler angles", Self.infoEuler(document)))
         out.append(EBSDBrowsing.Row("IPF colours", "TSL key of each phase's Laue group (Nolze and Hielscher 2016), as orix 0.15.0"))

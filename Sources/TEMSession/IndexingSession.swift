@@ -240,6 +240,8 @@ package final class IndexingSession {
     @ObservationIgnored private var patternTask: Task<Void, Never>?
     /// Bumped by every dataset bound or closed: a pattern, a key or a kept run that lands for another dataset is dropped.
     @ObservationIgnored private(set) var generation = 0
+    /// How often the last Hough run handed rows to the window.
+    @ObservationIgnored package private(set) var landings = 0
     /// The number of the last run started: bumped by every run and every dataset (a row that lands for an earlier run is dropped). A
     /// run keeps it as its id (`IndexingRun.id`): the Maps room names a run it shows by it (D-SEM-99), Compare the runs it compares.
     package internal(set) var runGeneration = 0
@@ -802,24 +804,35 @@ package final class IndexingSession {
         refreshComparison()
         onEvent?("Indexing \(rows * columns) patterns with Hough (\(inputs.phases.map(\.name).joined(separator: ", ")))…")
         let started = Date()
+        landings = 0
         let task = Task.detached(priority: .userInitiated) { [weak self] in
             if let previous { await previous.value }
             overlap.enter(); defer { overlap.leave() }
             let interval = Signposts.begin("sem.index.hough"); defer { Signposts.end(interval) }
+            // The rows indexed and not yet landed: they go to the window together, at most every `landingInterval` (#1395). A narrow scan's rows
+            // come faster than a window redraws, and the run waits for each landing. The first row lands at once.
+            var waiting: [[HoughIndexer.Solution]] = [], next = 0
             do {
                 let built = try cached ?? IndexingProbe(source: source, settings: settings)
                 let plan = try IndexingPlan(probe: built, phases: phases, settings: settings, detector: detector)
                 await self?.landPlan(plan, probe: built, key: key, run: run)
+                var landed: ContinuousClock.Instant?
                 for row in 0..<rows {
                     try Task.checkCancellation()
-                    let solutions = try await plan.indexRow(row, unusable: unusable)
-                    await self?.landRow(solutions, row: row, run: run)
+                    waiting.append(try await plan.indexRow(row, unusable: unusable))
+                    if row + 1 < rows, let landed, landed.duration(to: .now) < Self.landingInterval { continue }
+                    await self?.landRows(waiting, from: next, run: run)
+                    next += waiting.count
+                    waiting.removeAll()
+                    landed = .now
                 }
                 await self?.finish(seconds: Date().timeIntervalSince(started), failure: nil, run: run)
             } catch is CancellationError {
                 return
             } catch {
                 let words = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                // The rows before the one that failed stay.
+                await self?.landRows(waiting, from: next, run: run)
                 await self?.finish(seconds: 0, failure: words, run: run)
             }
         }
@@ -981,12 +994,18 @@ package final class IndexingSession {
         probe = (key: key, probe: built.released)
     }
 
-    private func landRow(_ solutions: [HoughIndexer.Solution], row: Int, run: Int) {
-        guard run == runGeneration, isIndexing else { return }
-        runs[.hough]?.result.land(solutions, at: row)
-        progress = Double(row + 1) / Double(max(runs[.hough]?.result.scanRows ?? 1, 1))
-        repaint(rows: row..<(row + 1))
-        if patternPosition?.row == row { refreshBandRows() }
+    /// How long a Hough run gathers rows before it lands them together: the window follows a run about four times a second.
+    nonisolated private static let landingInterval = Duration.milliseconds(250)
+
+    private func landRows(_ solutions: [[HoughIndexer.Solution]], from first: Int, run: Int) {
+        guard run == runGeneration, isIndexing, !solutions.isEmpty else { return }
+        landings += 1
+        let landed = first..<(first + solutions.count)
+        // In place, as one change: a copy of the run would copy the whole scan's solutions.
+        runs[.hough]?.result.land(solutions, from: first)
+        progress = Double(landed.upperBound) / Double(max(runs[.hough]?.result.scanRows ?? 1, 1))
+        repaint(rows: landed)
+        if let row = patternPosition?.row, landed.contains(row) { refreshBandRows() }
     }
 
     private func landDictionaryPlans(_ plans: [DictionaryIndexingPlan], sampled landed: [SamplingKey: [SIMD4<Double>]], chunks: Int,

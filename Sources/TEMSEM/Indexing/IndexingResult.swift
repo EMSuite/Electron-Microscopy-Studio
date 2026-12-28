@@ -214,6 +214,11 @@ package nonisolated struct IndexingResult: Sendable {
         rowsDone = max(rowsDone, index + 1)
     }
 
+    /// Lands several scan rows' solutions, `first` the row of the first (`land(_:at:)` each).
+    package mutating func land(_ rows: [[HoughIndexer.Solution]], from first: Int) {
+        for (k, row) in rows.enumerated() { land(row, at: first + k) }
+    }
+
     /// Lands a dictionary block of a run against one phase, kikuchipy's result for scan rows `rows` (the next rows: blocks land in
     /// order). Each point's solution is its best match: the rotation, phase 0 and the score; a point whose score is not a number (a
     /// pattern without contrast, which kikuchipy scores NaN) or that is not in the data is not indexed. A block that does not follow or
@@ -576,19 +581,25 @@ package nonisolated struct IndexingResult: Sendable {
     package var rows: [Row] {
         var out: [Row] = []
         out.reserveCapacity(rowsDone * scanColumns)
-        let keep = dictionary?.keepN ?? 1
-        for (i, solution) in solutions.enumerated() {
-            guard let s = solution else { continue }
-            let indexed = self.phase(of: s)
-            let e = indexed == nil ? SIMD3<Double>(.nan, .nan, .nan) : Self.eulerDegrees(s)
-            var simulation = -1
-            if let dictionary, dictionary.simulationIndices.indices.contains(i * keep) { simulation = dictionary.simulationIndices[i * keep] }
-            out.append(Row(id: i, row: i / scanColumns, column: i % scanColumns, phase: indexed?.name ?? "not indexed",
-                           phi1: e.x, capitalPhi: e.y, phi2: e.z, confidence: indexed == nil ? 0 : s.confidence,
-                           fit: indexed == nil ? .nan : s.fit, bands: s.matchedBands, patternQuality: s.patternQuality,
-                           simulationIndex: simulation, similarity: value(.osm, at: i) ?? .nan))
+        for i in solutions.indices {
+            if let row = row(at: i) { out.append(row) }
         }
         return out
+    }
+
+    /// The row of the point with index `i` in map order; nil where none has landed. One point's work whatever the scan's size: the room asks for the
+    /// picked point's row at every pick and at every landing (#1256, #1395).
+    package func row(at i: Int) -> Row? {
+        guard solutions.indices.contains(i), let s = solutions[i] else { return nil }
+        let indexed = self.phase(of: s)
+        let e = indexed == nil ? SIMD3<Double>(.nan, .nan, .nan) : Self.eulerDegrees(s)
+        let best = i * (dictionary?.keepN ?? 1)
+        var simulation = -1
+        if let dictionary, dictionary.simulationIndices.indices.contains(best) { simulation = dictionary.simulationIndices[best] }
+        return Row(id: i, row: i / scanColumns, column: i % scanColumns, phase: indexed?.name ?? "not indexed",
+                   phi1: e.x, capitalPhi: e.y, phi2: e.z, confidence: indexed == nil ? 0 : s.confidence,
+                   fit: indexed == nil ? .nan : s.fit, bands: s.matchedBands, patternQuality: s.patternQuality,
+                   simulationIndex: simulation, similarity: value(.osm, at: i) ?? .nan)
     }
 
     /// The reached points as CSV (locale-free numbers, one header line): row, column, x and y in the scan unit, phase (an RFC 4180 cell,

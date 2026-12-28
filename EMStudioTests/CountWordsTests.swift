@@ -44,7 +44,7 @@ nonisolated final class CountWordsTests: XCTestCase {
         let analysis = try MapAnalysis.run(map, settings: settings)
         XCTAssertEqual(analysis.table.count, 1)
         XCTAssertEqual(MapsRoomFormat.grainSummary(analysis, locale: report).components(separatedBy: " · ").first, "1 grain")
-        let means = SEMSessionLedger.grainMeans(analysis, locale: report)
+        let means = SEMSessionLedger.grainMeans(analysis.means(), locale: report)
         let gos = try XCTUnwrap(means.first { $0.name == "Mean GOS" }, "\(means)")
         XCTAssertTrue(gos.value.hasSuffix("° over 1 grain"), gos.value)
         let kam = try XCTUnwrap(means.first { $0.name == "Mean KAM" }, "\(means)")
