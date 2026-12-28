@@ -36,9 +36,10 @@ nonisolated enum IndexingCompareFormat {
         "Compare · \(a.title) against \(b.title) · \(layer.title)"
     }
 
-    /// A map's caption: "A · Hough · IPF-Z", with "· stale" once its run's inputs changed.
-    static func tileTitle(_ letter: String, _ source: IndexingCompareSource, layer: IndexingLayer, stale: Bool) -> String {
-        "\(letter) · \(source.title) · \(layer.title)" + (stale ? " · stale" : "")
+    /// A map's caption: "A · Hough · IPF-Z", with "· stale" once its run's inputs changed and "· failed" or "· stopped" (`ended`) for a
+    /// run that did not reach its last row.
+    static func tileTitle(_ letter: String, _ source: IndexingCompareSource, layer: IndexingLayer, stale: Bool, ended: String? = nil) -> String {
+        "\(letter) · \(source.title) · \(layer.title)" + (stale ? " · stale" : "") + (ended.map { " · \($0)" } ?? "")
     }
 
     /// "Disorientation · Hough against File".

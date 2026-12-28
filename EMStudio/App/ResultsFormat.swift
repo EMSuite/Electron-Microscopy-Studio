@@ -1,10 +1,10 @@
 //
 //  ResultsFormat.swift
-//  Role: every sentence and number the Results room shows: the
-//        group names, a row's Value, Source, Record and badge, the header count, the Info fields, the spoken row, the
-//        line ⌘C copies, and the export's name and words. Pure, `nonisolated`, so a test pins each as `MarkFormat` does.
+//  Role: every sentence and number the Results tray shows of a file's measurements: the
+//        group names, a row's Value, Source, Record and badge, the header count, the Info fields, the spoken row, and
+//        the export's name and words. Pure, `nonisolated`, so a test pins each as `MarkFormat` does.
 //
-//        THE ROOM AUTHORS NO CLAIM OF TRUST: the Method column is `ResultRow.Product.badge` (the method's name) and its tooltip is
+//        THE TRAY AUTHORS NO CLAIM OF TRUST: the Info tab's Method is `ResultRow.Product.badge` (the method's name) and its tooltip is
 //        `ResultRow.Product.validation` (the producer's constant); no trust label is added. Values are the owners' Doubles brought
 //        to the same text the owner's room shows (a mark as `MarkFormat`, a spot as `FFTRoomFormat`); the file's Doubles are in
 //        the CSV.
@@ -140,7 +140,7 @@ nonisolated enum ResultsFormat {
         return (value, UnitDisplay.label(unit))
     }
 
-    /// The Source column: where the measurement was made.
+    /// The From column: where the measurement was made.
     static func source(_ row: ResultRow, imageWidth: Int, imageHeight: Int) -> String {
         switch row.group {
         case .marks:
@@ -159,35 +159,20 @@ nonisolated enum ResultsFormat {
         }
     }
 
-    /// The Record column: the mark's node in the session record, else "not recorded" (spots are not recorded until the
+    /// The Info tab's Record: the mark's node in the session record, else "not recorded" (spots are not recorded until the
     /// Diffraction design's nodes exist; the room never implies they were saved).
     static func record(_ row: ResultRow) -> String { row.lineage ?? "not recorded" }
 
-    /// The Method column: the method's name, the same for every file.
+    /// The Method: the method's name, the same for every file.
     static func badge(_ row: ResultRow) -> String { row.product.badge }
 
-    /// The Method column's tooltip and the Info field: the producer's own sentence.
+    /// The Info field under it: the producer's own sentence.
     static func validation(_ row: ResultRow) -> String { row.product.validation }
 
     /// One sentence for VoiceOver: "Distance 1, 12.43 nm, 50.02 pixels, <badge>, recorded as s7".
     static func spoken(_ row: ResultRow, value: String, badge: String) -> String {
         let words = value.replacing(" · ", with: ", ").replacing(" px", with: " pixels")
         return "\(row.label), \(FFTRoomFormat.spoken(words)), \(badge.replacing(" · ", with: " ")), \(row.lineage.map { "recorded as \($0)" } ?? "not recorded")"
-    }
-
-    /// What ⌘C copies for a selected row: its five columns, tab-separated, one line; a tab or line break in a column (a file's
-    /// name) becomes a space (`TSV.line`), so the pasted row keeps its five columns.
-    static func copyLine(label: String, value: String, source: String, record: String, badge: String) -> String {
-        TSV.line([label, value, source, record, badge])
-    }
-
-    /// What ⌘C copies for the selected rows: one `copyLine` each, in the order given, joined by newlines.
-    static func copyText(_ rows: [ResultRow], image: CalibratedImage, locale: Locale = .autoupdatingCurrent) -> String {
-        rows.map { row in
-            copyLine(label: row.label, value: value(row, x: image.x, y: image.y, locale: locale),
-                     source: source(row, imageWidth: image.width, imageHeight: image.height), record: record(row),
-                     badge: badge(row))
-        }.joined(separator: "\n")
     }
 
     // MARK: Info
@@ -206,12 +191,7 @@ nonisolated enum ResultsFormat {
 
     static func count(_ n: Int) -> String { n == 1 ? "1 result" : "\(n) results" }
 
-    /// "scan.dm4 · 12 results, 3 hidden"; the session sentence follows it in its own run.
-    static func summary(fileName: String, shown: Int, hidden: Int) -> String {
-        "\(fileName) · \(count(shown))" + (hidden > 0 ? ", \(hidden) hidden" : "")
-    }
-
-    /// The Session sentence: the Image room's state line (what is saved), or this when there is no mark to save.
+    /// The results CSV's session line: the Image room's state line (what is saved), or this when there is no mark to save.
     static func session(firstLine: String?) -> String { firstLine ?? "No marks in this file's session record." }
 
     static let emptyTitle = "No results yet"
@@ -226,10 +206,6 @@ nonisolated enum ResultsFormat {
         let named = rooms.count > 1 ? rooms.dropLast().joined(separator: ", ") + " or " + rooms[rooms.count - 1] : rooms.joined()
         return "Measure in the \(named) room; the numbers appear here."
     }()
-    static let allHiddenTitle = "All results are hidden"
-    static let allHiddenDetail = "Switch a group on in the inspector's Show section."
-    static let noSelection = "Select a result to see its numbers and how far it is trusted."
-    static let severalSelected = "Several results are selected."
 
     // MARK: Export
 

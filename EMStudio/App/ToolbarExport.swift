@@ -23,11 +23,11 @@ nonisolated enum ToolbarExport {
 }
 
 extension ToolbarExport {
-    /// The button's reason to be off in `appState`'s room shown (`AppState.processAreaHasDocument`: an image still loading is none). The
-    /// Results room also holds the SEM rooms' session, which needs no image.
+    /// The button's reason to be off in `appState`'s room shown (`AppState.processAreaHasDocument`: an image still loading is none). A
+    /// room that lists the session report also has the SEM session's files, which outlive the document (#1313).
     @MainActor
     static func blocker(_ appState: AppState) -> String? {
-        let hasSession = appState.navigation.workspaceArea == .results && SEMSessionLedger.hasRows(appState)
+        let hasSession = RoomExport.listed(in: appState.navigation.workspaceArea).contains(.sessionReport) && SEMSessionLedger.hasRows(appState)
         return blocker(hasDocument: appState.processAreaHasDocument || hasSession)
     }
 }

@@ -1,6 +1,6 @@
 //
 //  ResultsLedger.swift
-//  Role: every finished measurement of one open file, as `ResultRow`s for the Results room. DERIVED, NEVER STORED: each call reads the owners — the
+//  Role: every finished measurement of one open file, as `ResultRow`s for the Results tray. DERIVED, NEVER STORED: each call reads the owners — the
 //        marks (`ImageMeasurements`) and the FFT spots (`FFTAnalysis`) — and builds the rows again, so a mark moved, a spot
 //        re-measured or a file closed is the next call's answer and no copy can go stale. It makes no number: TEMCore's
 //        builders (`ResultRow`) take the owners' values and the file's axes.
@@ -73,6 +73,11 @@ package enum ResultsLedger {
     package static func rows(of item: OpenItem, eds: EDSResults? = nil, eels: EELSResults? = nil) -> [ResultRow] {
         guard let image = item.session.image else { return [] }
         return rows(image: image, measurements: item.measurements, analysis: item.fft, diffraction: item.diffraction, eds: eds, eels: eels)
+    }
+
+    /// A spectrum room's rows alone: of a spectrum image with no picture, which is no open item.
+    package static func rows(eds: EDSResults?, eels: EELSResults?) -> [ResultRow] {
+        (eds.map(edsRows) ?? []) + (eels.map(eelsThicknessRows) ?? []) + (eels.map(eelsEdgeRows) ?? [])
     }
 
     /// All the rows of `image`'s owners, group by group.

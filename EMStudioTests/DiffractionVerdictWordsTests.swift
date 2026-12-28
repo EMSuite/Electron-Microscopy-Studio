@@ -1,7 +1,7 @@
 //
 //  DiffractionVerdictWordsTests.swift
 //  #1018: a spot's verdict read the kit's code word `noneWithinTolerance`. Every verdict the readout shows is plain words: the table
-//  cell, its spoken value, the new spot's announcement and the Results room; the CSV and the door keep the kit's stable key.
+//  cell, its spoken value, the new spot's announcement and the Results tray; the CSV and the door keep the kit's stable key.
 //  Red before: `DiffractionReadoutFormat.cell(.verdict, row)` returned `row.verdict`, the raw key.
 //
 

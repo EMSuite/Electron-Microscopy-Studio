@@ -159,6 +159,7 @@ nonisolated final class IndexingComparisonTests: XCTestCase {
                        "2 of 4 points · median 5,25° · 50,0 % over 2° · 1 without a Hough orientation · 1 without a File orientation")
         XCTAssertEqual(IndexingCompareFormat.mapsTitle(a: .hough, b: .file, layer: .ipfZ), "Compare · Hough against File · IPF-Z")
         XCTAssertEqual(IndexingCompareFormat.tileTitle("B", .dictionary, layer: .ipfX, stale: true), "B · Dictionary · IPF-X · stale")
+        XCTAssertEqual(IndexingCompareFormat.tileTitle("A", .hough, layer: .ipfZ, stale: false, ended: "failed"), "A · Hough · IPF-Z · failed")
         XCTAssertEqual(IndexingCompareFormat.histogramTitle(a: .dictionary, b: .file), "Disorientation · Dictionary against File")
 
         let compared = try XCTUnwrap(IndexingCompareFormat.readout(c, a: .hough, b: .file, at: EBSDPosition(row: 0, column: 0), columns: 4, locale: us))

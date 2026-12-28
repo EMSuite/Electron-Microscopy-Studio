@@ -2,7 +2,7 @@
 //  SessionReportJourney.swift
 //  The SEM session report (docs/sem/design/export-and-reports.md §7, journey 3; D-SEM-103) on the shipped nickel scan: open it from
 //  Help › Open Demo Data, Process in Patterns, EBSD › Indexing and Index, the Indexing room's Map PNG written to the journey folder, ⌘5 shows the
-//  SEM session's rows in the Results room (the dataset, the processing run, the indexing run, the export), the inspector's Report set
+//  SEM session's rows in the Results tray (the dataset, the processing run, the indexing run, the export), the tray's Report… sheet set
 //  to Markdown, Export Report…, and the file in the folder carries the headings Processing, Indexing and Methods and references. A
 //  screenshot at every step.
 //
@@ -53,18 +53,13 @@ nonisolated final class SessionReportJourney: Journey {
             export("Export Map PNG…")
             waitStatus(containing: ["Exported", "indexed IPF-Z.png"], timeout: 30)
         }
-        try step("⌘5: the Results room lists the SEM session") {
+        try step("⌘5: the Results tray lists the SEM session") {
             try requireFrontmost()
-            app.typeKey("5", modifierFlags: .command)
-            waitFor("results.room", timeout: 30)
-            waitFor("results.session.table", timeout: 30)
-            waitFor("results.session.row.dataset", timeout: 30)
-            waitFor("results.session.row.processing", timeout: 30)
-            waitFor("results.session.row.indexing", timeout: 30)
-            waitFor("results.session.row.export:0", timeout: 30)
+            showResults()
+            for row in ["dataset", "processing", "indexing", "export:0"] { waitFor("results.row.\(row)", timeout: 30) }
         }
-        try step("Report as Markdown, Export Report…: the file carries Processing, Indexing and the methods") {
-            showInspector(waitingFor: "results.report.export")
+        try step("Report…, as Markdown, Export Report…: the file carries Processing, Indexing and the methods") {
+            waitFor("results.report", timeout: 20).click()
             let format = waitFor("results.report.format", timeout: 20)
             let markdown = format.radioButtons["Markdown"].exists ? format.radioButtons["Markdown"] : format.buttons["Markdown"]
             try requireFrontmost()

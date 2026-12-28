@@ -1,13 +1,13 @@
 //
 //  SEMSessionLedgerTests.swift
-//  The Results room's SEM rows and the session report through the window (P8-02, design export-and-reports §3, §4, §7; D-SEM-103,
+//  The Results tray's SEM rows and the session report through the window (P8-02, design export-and-reports §3, §4, §7; D-SEM-103,
 //  D-SEM-104): the shipped nickel scan opened, processed and Hough-indexed as a person does it, two exports written; the rows carry the
 //  rooms' own words (the Indexing room's Info line, the Output line of the run), the export's picture is the bytes on disk, and File ›
 //  Export Session Report… writes a Markdown report with the journey's headings that links the figure by its name. The session record
-//  keeps a panel's export only once the panel has written it; the Results room opens on SEM results alone.
+//  keeps a panel's export only once the panel has written it; the Results tray lists SEM results alone.
 //  Red before the record: no row for an export, no time on the dataset. Red under: an export recorded before its panel wrote it; the
-//  Results room refused to a window with only an EBSD dataset; the report's figure re-rendered instead of the exported bytes.
-//  The report's numbers are in `ExportSnapshot.labelLocale` on every Mac, the Results room's in the reader's (macTEM#267).
+//  the tray empty in a window with only an EBSD dataset; the report's figure re-rendered instead of the exported bytes.
+//  The report's numbers are in `ExportSnapshot.labelLocale` on every Mac, the Results tray's in the reader's (macTEM#267).
 //
 
 import Foundation
@@ -67,7 +67,7 @@ nonisolated final class SEMSessionLedgerTests: XCTestCase {
         XCTAssertEqual(exports[1].methods, [.houghIndexing, .angWriter])
 
         // File › Export Session Report…, as Markdown, into the journey folder.
-        state.resultsRoom.reportFormat = .markdown
+        state.resultsTray.reportFormat = .markdown
         await ExportPanels.exportSessionReport(appState: state)?.value
         let name = "patterns_v2 session report.md"
         XCTAssertTrue(state.statusText.hasPrefix("Exported \(name) — "), state.statusText)
@@ -81,7 +81,7 @@ nonisolated final class SEMSessionLedgerTests: XCTestCase {
         XCTAssertTrue(text.contains("| patterns_v2 indexed.ang | EDAX ANG | Indexing · patterns_v2.h5 |"))
 
         // The PDF of the same session draws the exported bytes.
-        state.resultsRoom.reportFormat = .pdf
+        state.resultsTray.reportFormat = .pdf
         await ExportPanels.exportSessionReport(appState: state)?.value
         let pdf = try Data(contentsOf: directory.appendingPathComponent("patterns_v2 session report.pdf"))
         XCTAssertEqual(Array(pdf.prefix(5)), Array("%PDF-".utf8))
@@ -162,17 +162,19 @@ nonisolated final class SEMSessionLedgerTests: XCTestCase {
         XCTAssertTrue(state.semRecord.lines(of: .patterns).contains { $0.text.hasPrefix("Opened Demo EBSD") }, "\(state.semRecord.lines(of: .patterns))")
     }
 
-    /// A window with only SEM results enters the Results room; the reason names both kinds of data otherwise.
-    @MainActor func testTheResultsRoomOpensOnSEMResultsAlone() async throws {
-        XCTAssertNil(RoomAvailability.reason(.results, holdings: RoomHoldings(ebsd: true, semResults: true)))
-        XCTAssertEqual(RoomAvailability.reason(.results, holdings: RoomHoldings(eds: true)), "No file open holds an image or an SEM result")
-        XCTAssertEqual(RoomAvailability.fallback(holdings: RoomHoldings(ebsd: true, semResults: true)), .patterns)
+    /// A window with only SEM results lists them in the tray, in the room they were made in, and can set the report (#1313).
+    @MainActor func testTheTrayListsSEMResultsAlone() async throws {
         let state = AppState(launch: LaunchOptions(arguments: []))
         await state.ebsd.bind(try DemoDocuments.ebsd()).value
         try await waitIdle(state)
         XCTAssertTrue(SEMSessionLedger.hasRows(state))
-        state.selectWorkspace(.results)
-        XCTAssertEqual(state.navigation.workspaceArea, .results)
+        state.selectWorkspace(.patterns)
+        XCTAssertTrue(state.processAreaHasDocument, "the bottom area is there with no image open")
+        XCTAssertEqual(state.resultsTrayRows.first?.id, "dataset")
+        XCTAssertEqual(state.resultsTrayRows.first?.section, "SEM data")
+        XCTAssertNil(RoomExportList.blocker(.sessionReport, in: state))
+        RoomExportList.run(.sessionReport, appState: state)
+        XCTAssertTrue(state.resultsTray.showsReport, "File > Export Session Report… asks what goes in it, as the tray's Report… does")
         let rows = SEMSessionLedger.rows(of: state)
         XCTAssertEqual(rows.first?.kind, .dataset)
         XCTAssertEqual(SEMSessionReport.defaultTitle(rows), "SEM session report", "the generated dataset has no file")
@@ -275,7 +277,7 @@ nonisolated final class SEMSessionLedgerTests: XCTestCase {
         XCTAssertEqual(field(stale, "Boundary"), "10°", "the settings it ran with")
     }
 
-    /// The rows' numbers are in the locale the caller passes: the reader's in the Results room, `ExportSnapshot.labelLocale` in the
+    /// The rows' numbers are in the locale the caller passes: the reader's in the Results tray, `ExportSnapshot.labelLocale` in the
     /// session report, so a report reads the same whatever the Mac's region. NLPAR's λ follows its neighbours, so one German row never
     /// reads "std 1,5 px … λ 0.123". Red before: no locale to pass, λ always written with a point.
     func testTheRowsWriteEveryNumberInOneLocale() throws {

@@ -179,6 +179,18 @@ nonisolated final class VeloxDetectorsTests: XCTestCase {
         XCTAssertTrue(state.openItems.items.isEmpty, "Close File closes the file")
     }
 
+    /// The step chosen in Imaging is the file's, not the detector's (#1375). Red before: another detector went back to Measure.
+    @MainActor func testAnotherDetectorKeepsTheStep() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.open(urls: [try scan()])?.value
+        state.navigation.workspaceArea = .image
+        state.selectImagingStep(.particles)
+        let df4 = try item("DF4", in: state)
+        state.openItems.select(df4.id)
+        XCTAssertEqual(state.imageRoomStep, .particles)
+        for item in state.openItems.items { state.openItems.close(item.id) }
+    }
+
     /// Marks belong to the detector they were drawn on: the HAADF's session file keeps the file's name, another's has the
     /// detector's, and each is restored on its own image. Red under: one session file for every image of the file.
     @MainActor func testEachDetectorKeepsItsOwnSessionFile() async throws {

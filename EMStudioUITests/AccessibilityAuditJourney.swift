@@ -3,7 +3,7 @@
 //  Xcode's accessibility audit (`performAccessibilityAudit`) on every room as Help > Open Demo Data fills it (#328): the welcome
 //  canvas, the Image and FFT rooms on the lattice, Diffraction on the Au pattern, the EDS room on the EDS spectrum image, the EELS
 //  room on its spectrum image, the Image room on the generated SEM image, the EDS room on the shipped SEM-EDS spectrum, Patterns and
-//  Indexing on the nickel scan, Maps on the steel map, and the Results room last. Each room is audited for what VoiceOver needs:
+//  Indexing on the nickel scan, Maps on the steel map, and the Results tray last. Each room is audited for what VoiceOver needs:
 //  every element says what it is (sufficient description), every element the audit sees on screen is in the accessibility tree
 //  (element detection), every control is big enough to hit (hit region), and text stands out from what is behind it (contrast,
 //  2.3 plan row Q6). Clipped text is not audited here: it follows the reader's text size, and the Metal panes draw pixels, not text.
@@ -123,10 +123,9 @@ nonisolated final class AccessibilityAuditJourney: Journey {
             waitFor("maps.map", timeout: 60)
             try audit("Maps (steel)")
         }
-        try step("the Results room") {
+        try step("the Results tray") {
             try requireFrontmost()
-            waitFor("workspace.results", timeout: 30).click()
-            waitFor("results.room", timeout: 30)
+            showResults()
             try audit("Results")
         }
         let report = XCTAttachment(string: issues.isEmpty ? "no issues" : issues.joined(separator: "\n"))

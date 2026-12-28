@@ -57,7 +57,7 @@ nonisolated final class SessionStackMarksTests: XCTestCase {
         XCTAssertFalse(tail.lines.contains { $0.text.contains("Save to Session") }, "\(tail.lines.map(\.text))")
         XCTAssertFalse(tail.showsSave)
         XCTAssertFalse(item.canSave)
-        XCTAssertEqual(ExportSnapshot.sessionSentence(of: item), "Marks on demo images are not kept in a session file.")
+        XCTAssertEqual(ExportSnapshot.sessionHeader(SessionTailInput(item: item)), "Marks on demo images are not kept in a session file.")
     }
 
     /// A file that can be saved keeps the ⌘S promise; one that never can says its marks are not kept, and nothing else changes.

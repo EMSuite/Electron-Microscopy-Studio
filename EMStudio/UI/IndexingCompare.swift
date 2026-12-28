@@ -106,7 +106,8 @@ private struct IndexingCompareTile: View {
         let geometry = MarkGeometry(transform: transform, imageWidth: dataset.scanColumns, imageHeight: dataset.scanRows)
         let mode = SEMMapPointer.mode(zoom: zp.effectiveZoom)
         let points = dataset.scanRows * dataset.scanColumns
-        let title = IndexingCompareFormat.tileTitle(letter, source, layer: session.compareLayer, stale: session.isStale(source: source))
+        let title = IndexingCompareFormat.tileTitle(letter, source, layer: session.compareLayer, stale: session.isStale(source: source),
+                                                    ended: session.compareRun(source)?.endWord)
         let shown = pixels.flatMap { $0.count == points * 4 ? $0 : nil }
         return ZStack {
             ZStack {

@@ -31,7 +31,10 @@ extension MacTEMAgentDoor {
                   summary: "Index's answer for the pattern shown and the Spots table: indexing (true while it runs), the verdict (found, "
                       + "found but poor, tied, one row, not found, scale at its limit) and its line as the header writes it, the "
                       + "solutions (at most five, the best first, then those the pattern cannot tell from it: zone axis, degrees off it, orix "
-                      + "quaternion), the score, the fitted scale (measured |q| over |g|), the misfit, spots explained, zone_axis_only "
+                      + "quaternion), the score, the fitted scale (measured |q| over |g|), the misfit, spots explained, tilt_uncertain_degrees "
+                      + "(the tilt off the zone axis is uncertain by at least this; null when it is sure to 1° or no tilt was measured), scale_hint "
+                      + "(twice or half the scale explains the spots: check the calibration), centre_off_px (the spots are symmetric "
+                      + "about a point that far from the centre: check it), zone_axis_only "
                       + "(clicked spots: no tilt), scale_changed, centre_changed and spots_changed (Index again), the rows (spot, hkl, R px, R mm, "
                       + "q, d, d expected, Δd/d %, phase, the dynamical intensity) and every spot marked, found (with its intensity) "
                       + "or clicked. A Simulation document's rows are its simulated spots, strongest first, as its Spots table "
@@ -271,6 +274,10 @@ extension MacTEMAgentDoor {
                 "phase": o.phase, "verdict": o.verdict.word, "line": AgentJSON.orNull(analysis.indexLine), "refusal": refusal,
                 "solutions": solutions, "tied": tied, "score": AgentJSON.number(o.agreement), "scale": AgentJSON.number(o.scale),
                 "misfit_percent": AgentJSON.number(o.misfitPercent), "explained": o.explained, "indexed": o.indexed,
+                "tilt_uncertain_degrees": AgentJSON.number(o.wideTilt.map { $0 * 180 / .pi }), "centre_off_px": AgentJSON.number(o.centreOffset),
+                "scale_hint": AgentJSON.orNull(o.scaleHint.map { hint -> [String: Any] in
+                    ["factor": AgentJSON.number(hint.factor), "explained": hint.explained, "indexed": hint.indexed]
+                }),
                 "zone_axis_only": o.zoneAxisOnly, "scale_changed": analysis.indexIsStale, "spots_changed": analysis.indexSpotsChanged,
                 "centre_changed": analysis.indexCentreMoved,
                 "solution": analysis.solutionIndex + 1,
