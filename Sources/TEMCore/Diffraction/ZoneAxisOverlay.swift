@@ -104,7 +104,7 @@ package nonisolated enum ZoneAxisOverlay {
         /// The order of the Laue zone the spot's reflection lies in (`LaueZones`): 0 for the zero-order zone, 1 for the first ring out;
         /// 0 too where the zone axis does not name the beam's direction.
         package let laueZone: Int
-        /// A reflection of an outer Laue zone far from that zone's ring (`LaueZones.isOffSphere`).
+        /// A reflection of an outer Laue zone well off the Ewald sphere (`LaueZones.isOffSphere`).
         package let isOffSphere: Bool
         package var label: String { ZoneAxisText.label(hkl) }
         package init(hkl: MillerIndex, row: Double, column: Double, intensity: Double, relative: Double, isDoubleDiffraction: Bool = false,
@@ -211,8 +211,7 @@ package nonisolated enum ZoneAxisOverlay {
         let zones = LaueZones(simulator.structure, zoneAxis: settings.zoneAxis, beam: orientation)
         func zone(_ hkl: MillerIndex) -> Int { zones?.order(of: hkl) ?? 0 }
         func isOffSphere(_ hkl: MillerIndex) -> Bool {
-            let lab = orientation.labCoordinates(of: simulator.structure.cell.gVector(hkl))
-            return zones?.isOffSphere(order: zone(hkl), q: hypot(lab.x, lab.y), volts: volts) ?? false
+            zones?.isOffSphere(order: zone(hkl), lab: orientation.labCoordinates(of: simulator.structure.cell.gVector(hkl)), volts: volts) ?? false
         }
         /// The pixel of (qx, qy) Å⁻¹ at the scale, nil off the image.
         func pixel(_ position: SIMD2<Double>) -> (row: Double, column: Double)? {

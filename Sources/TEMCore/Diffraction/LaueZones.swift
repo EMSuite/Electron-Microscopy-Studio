@@ -75,16 +75,18 @@ package nonisolated struct LaueZones: Sendable, Equatable {
         order == 0 ? nil : "\(ordinal(order))-order Laue zone"
     }
 
-    /// Whether a reflection of zone `order` at `q` (1/Å, across the beam) lies well inside its zone's ring, or in a zone the Ewald sphere
-    /// does not reach (a negative order): it shows because the reflections of a thin crystal are drawn out along the beam, as at
-    /// ⅓ {4 2 2} of silicon down [1 1 1].
-    package func isOffSphere(order: Int, q: Double, volts: Double) -> Bool {
-        guard order != 0 else { return false }
-        return radius(order: order, volts: volts).map { q < Self.ringWidth * $0 } ?? true
+    /// Whether a reflection of the outer zone `order` whose g is `lab` (1/Å, z along the beam, as the crystal is drawn) lies well off the
+    /// Ewald sphere: it shows because the reflections of a thin crystal are drawn out along the beam, as at ⅓ {4 2 2} of silicon down
+    /// [1 1 1]. Told from its own excitation error, so it holds on a tilted crystal, whose zones' rings are not about the centre.
+    package func isOffSphere(order: Int, lab: SIMD3<Double>, volts: Double) -> Bool {
+        guard order != 0, let wavelength = try? ElectronBeam(energy: volts).wavelength else { return false }
+        let excitationError = (2 * lab.z - wavelength * (lab * lab).sum()) / (2 - 2 * wavelength * lab.z)
+        return abs(excitationError) > Self.onSphere * spacing
     }
 
-    /// The part of a ring's radius from which a reflection counts as on the ring.
-    private static let ringWidth = 0.85
+    /// The largest excitation error of a reflection counted as on the sphere, in distances between two zones: down the axis itself this is
+    /// from 0.85 to 1.13 of the first ring's radius.
+    private static let onSphere = 0.28
 
     /// "first", "second", "third", "4th"; a zone on the source's side of the origin with its sign, "−1st".
     package static func ordinal(_ order: Int) -> String {

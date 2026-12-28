@@ -29,6 +29,8 @@ package final class STEMModel {
     @ObservationIgnored private var scanKey: RunKey?
     @ObservationIgnored private var running: (number: Int, task: Task<Void, Never>, stop: STEMImage.StopRequest)?
     @ObservationIgnored private var runNumber = 0
+    /// A stopped run holds its potential for Continue.
+    @ObservationIgnored package private(set) var keepsPotential = false
 
     /// What a run is of: the specimen, the optics' Cs and voltage, the vibrations and the settings. Another key needs a new run.
     package nonisolated struct RunKey: Equatable, Sendable {
@@ -142,7 +144,7 @@ package final class STEMModel {
     /// actor a slice at a time until it is complete, calling `landed` after each slice so the image fills. Returns when the run
     /// ends (done, stopped or failed); nothing while another document's run holds this Mac. `isWanted` says whether the document still
     /// asks for `key`: a stopped run keeps its potential while it does (`watchKept`).
-    package func simulate(_ key: RunKey, slice: Duration = .seconds(1), isWanted: @escaping @MainActor () -> Bool = { true },
+    package func simulate(_ key: RunKey, slice: Duration = .seconds(1), isWanted: @escaping @MainActor () -> Bool,
                           prepare: @escaping @Sendable () throws -> STEMScan, landed: @escaping () -> Void = {}) async {
         guard !isRunning else { return }
         guard SimulationGate.shared.acquire(ObjectIdentifier(self)) else {
@@ -155,6 +157,8 @@ package final class STEMModel {
         progress = nil
         failure = nil
         let held = holds(key) ? scan : nil
+        // The potential of another run would lie beside the new one's.
+        if held == nil { releasePreparation() }
         let stop = STEMImage.StopRequest()
         let report: @Sendable (Double?) -> Void = { [weak self] fraction in
             guard let fraction else { return }
@@ -187,9 +191,9 @@ package final class STEMModel {
     }
 
     /// Frees the potential the stopped run `number` keeps once `isWanted` turns false: whatever setting changed, in whichever room, the
-    /// run can no longer be continued. Its image stays. Ends with the next run.
+    /// run can no longer be continued. Its image stays. Ends with the next run, and once nothing is kept.
     private func watchKept(of number: Int, _ isWanted: @escaping @MainActor () -> Bool) {
-        guard running == nil, runNumber == number, scan?.isComplete == false else { return }
+        guard running == nil, runNumber == number, keepsPotential else { return }
         let wanted = withObservationTracking(isWanted) { [weak self] in
             // Called before the change is made: read it after.
             Task { @MainActor in self?.watchKept(of: number, isWanted) }
@@ -211,7 +215,10 @@ package final class STEMModel {
 
     /// Frees the potential a stopped run keeps (up to some GB for a thick specimen). The image and every finished position stay, and
     /// Continue builds it again. Called when another simulation starts or a setting changes; a memory warning may call it too.
-    package func releasePreparation() { scan?.releasePreparation() }
+    package func releasePreparation() {
+        scan?.releasePreparation()
+        keepsPotential = false
+    }
 
     /// The document closes: the run ends now and this Mac's one simulation is free at once (the task's own end would never run
     /// once the model is gone).
@@ -230,6 +237,8 @@ package final class STEMModel {
         isRunning = false
         progress = nil
         self.failure = failure
+        // Only a run paused after a round has a potential to go on with; a finished, failed or cancelled one keeps nothing.
+        if failure == nil, !Task.isCancelled, let scan, !scan.isComplete, !scan.isEmpty { keepsPotential = true } else { releasePreparation() }
         SimulationGate.shared.release(ObjectIdentifier(self)) { [weak self] in self?.releasePreparation() }
     }
 

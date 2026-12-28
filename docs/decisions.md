@@ -977,7 +977,8 @@ session file, whose format has room for them.
 
 **What.** A STEM run computes every fourth position in both directions first, then every second, then the rest. A position not yet reached
 shows the value of the nearest one computed, as a block, never blended, and the image's notes say how far the run came and that equal
-columns can still differ; the smooth drawing starts with the last position. Stop ends the run after the round under way and keeps the
+columns can still differ; the smooth drawing starts when every position has a value (with frozen phonons, after the first configuration).
+A run stopped inside a later configuration says how many positions are the mean of one more. Stop ends the run after the round under way and keeps the
 potential, so Continue goes on at once; a round longer than a second is dropped. The potential is let go when another simulation starts, a
 setting changes or the document closes.
 
@@ -989,8 +990,9 @@ repeat until the end.
 ## 2026-12-28 — Outer Laue zone spots are always named, their circle is a setting (#1413)
 
 **What.** A dynamical spot takes the name of the reflection nearest the Ewald sphere, as abTEM names it, with no switch; the Spots table adds
-"first-order Laue zone", and ", off the Ewald sphere" to a spot well inside its zone's ring (a thin crystal's reflections are drawn out along
-the beam, so a {1 1 1} reflection of the next zone shows at ⅓ {4 2 2} of silicon down [1 1 1]). The circle of a zone's ring is off at first and switched on in Settings > Images, since a switch for every
-document is not a room's (control-placement).
+"first-order Laue zone", and ", off the Ewald sphere" to a spot of an outer zone whose excitation error is above 0.28 of the distance between
+two zones, on a tilted crystal too (a thin crystal's reflections are drawn out along the beam, so a {1 1 1} reflection of the next zone
+shows at ⅓ {4 2 2} of silicon down [1 1 1]). The circle of a zone's ring is off at first and switched on in Settings > Images, since a
+switch for every document is not a room's (control-placement).
 
 **What would reverse it.** Patterns on which the outer names hide the zero-order ones people look for.

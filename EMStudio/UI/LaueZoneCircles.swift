@@ -23,8 +23,11 @@ struct LaueZoneCircles: View {
         let ink = contrast == .increased ? Color.white : MarkInk.guide.color
         let shown = rings.filter(\.isOnPattern)
         Canvas { ctx, size in
+            // Zoomed in, a ring can lie wholly outside the view: its thousands of dashes are not worth laying out.
+            let farthest = hypot(max(centre.x, size.width - centre.x), max(centre.y, size.height - centre.y))
             for ring in shown {
                 let r = CGFloat(ring.radiusPixels) * scale
+                guard r <= farthest else { continue }
                 ctx.stroke(Path(ellipseIn: CGRect(x: centre.x - r, y: centre.y - r, width: 2 * r, height: 2 * r)), with: .color(ink),
                            style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
             }

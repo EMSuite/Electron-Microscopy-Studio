@@ -131,20 +131,95 @@ nonisolated final class STEMImageTests: XCTestCase {
         XCTAssertTrue(afterRun, "a setting changed during the run")
     }
 
-    /// Another document's run, a live image's (`freeKept`) and closing free it. Mutation: `end` handing the gate nothing to free; `close`
+    /// Once the potential is gone nothing asks after the run any more: neither after a change freed it nor after the document closed.
+    /// Mutation: `watchKept` going on without `keepsPotential`; `close` leaving it set.
+    @MainActor func testNothingIsWatchedOnceThePotentialIsGone() async throws {
+        for closes in [false, true] {
+            let asked = Asked(), model = STEMModel()
+            var questions = 0
+            try await runAndStop(model, isWanted: {
+                questions += 1
+                return asked.thicknessNM == 2
+            })
+            XCTAssertTrue(model.keepsPotential, "setup: kept")
+            if closes { model.close() } else { asked.thicknessNM = 3 }
+            try await Task.sleep(for: .milliseconds(50))
+            XCTAssertFalse(model.keepsPotential)
+            let before = questions
+            for thickness in [4.0, 5, 6] {
+                asked.thicknessNM = thickness
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTAssertEqual(questions, before, closes ? "after closing" : "after the change")
+        }
+    }
+
+    /// A run of other settings frees the stopped run's potential before it builds its own, and a run that failed keeps none. Mutation:
+    /// freed only when the new run ends; kept after a failure.
+    @MainActor func testAnotherRunOfTheDocumentFreesTheOldPotentialFirst() async throws {
+        struct NoSpecimen: Error {}
+        let model = STEMModel()
+        try await runAndStop(model)
+        XCTAssertTrue(model.keepsPotential, "setup: kept")
+        let other = model.key(source: "Si", zoneAxis: SIMD3(1, 1, 0), thicknessNM: 3, maximumStrain: 0.001, volts: 200_000, csMM: 0, thermal: nil)
+        let next = Task.immediate { await model.simulate(other, isWanted: { true }, prepare: { throw NoSpecimen() }) }
+        XCTAssertTrue(model.isRunning)
+        XCTAssertFalse(model.keepsPotential, "gone before the new one is built")
+        await next.value
+        XCTAssertFalse(model.keepsPotential)
+        let again = try await buildsAgain(model)
+        XCTAssertTrue(again)
+    }
+
+    /// Frozen phonons stopped inside a later configuration: every position has a value, and the notes say that some are the mean of one
+    /// configuration more, until the configuration ends. Red before: nothing said so. Mutation: the note inside the first configuration or
+    /// after the last.
+    func testAConfigurationUnderWayIsSaid() async throws {
+        let built = try SimulationSpecimen.build(CrystalPresets.silicon, zoneAxis: SIMD3(1, 1, 0), thicknessNM: 1,
+                                                 lateralSize: HRTEMThermal.lateralSize).get()
+        var settings = STEMSettings()
+        settings.semiangleMrad = 20
+        settings.scanStepAngstrom = 1
+        settings.collectMrad = 60
+        let thermal = HRTEMThermal(sigmas: [14: 0.1], configurations: 2)
+        var scan = try STEMImage.prepare(built, settings: settings, csMM: 0, volts: 200_000, thermal: thermal, specimen: "Si [1 1 0]", reference: true)
+        let band = STEMBand(inner: 0, outer: 60)
+        var said: [Int: String] = [:]
+        while !scan.isComplete {
+            scan = try await STEMImage.advance(scan, slice: .zero)
+            let image = try scan.image(band: band, fieldOfViewNM: 2, name: "STEM of Simulation 1")
+            let notes = image.notes.filter { $0.contains("one configuration more") }
+            guard scan.completedConfigurations == 1, scan.completedPositions > 0 else {
+                XCTAssertTrue(notes.isEmpty, "\(notes)")
+                continue
+            }
+            XCTAssertFalse(STEMImage.isUnfinished(image), "every position has a value")
+            said[scan.completedPositions] = notes.first
+        }
+        XCTAssertFalse(said.isEmpty, "setup: handed back inside configuration 2")
+        for (done, note) in said {
+            XCTAssertEqual(note, "1 of 2 configurations, \(done) of \(scan.positionCount) positions: those \(done) are the mean of one "
+                + "configuration more than the others.")
+        }
+    }
+
+    /// Another document's run, a live image's and closing free it. Mutation: `updateExitWaves` without `freeKept`; `end` handing the gate nothing to free; `close`
     /// freeing nothing.
     @MainActor func testAStoppedRunMakesRoom() async throws {
         struct NoSpecimen: Error {}
         let first = STEMModel(), second = STEMModel()
         try await runAndStop(first)
         let other = second.key(source: "Au", zoneAxis: SIMD3(0, 0, 1), thicknessNM: 2, maximumStrain: 0.001, volts: 200_000, csMM: 0, thermal: nil)
-        await second.simulate(other, prepare: { throw NoSpecimen() })
+        await second.simulate(other, isWanted: { true }, prepare: { throw NoSpecimen() })
         let afterAnother = try await buildsAgain(first)
         XCTAssertTrue(afterAnother, "another document simulated")
 
         let live = STEMModel()
         try await runAndStop(live)
-        SimulationGate.shared.freeKept()
+        let hrtem = SimulationModel(), si = DiffractionCrystal.preset(try XCTUnwrap(StandardCrystals.named("Si")))
+        hrtem.setThickness(nm: 1)
+        await hrtem.updateExitWaves(crystal: si, zoneAxis: SIMD3(1, 1, 0))
+        XCTAssertNotNil(hrtem.exitWaves, "setup: the live image ran")
         let afterLive = try await buildsAgain(live)
         XCTAssertTrue(afterLive, "the live image needed the room")
 
@@ -161,7 +236,7 @@ nonisolated final class STEMImageTests: XCTestCase {
         let model = STEMModel(stopGrace: .zero)
         let key = model.key(source: "Si", zoneAxis: SIMD3(1, 1, 0), thicknessNM: 2, maximumStrain: 0.001, volts: 200_000, csMM: 0, thermal: nil)
         let fresh = try smallScan()
-        await model.simulate(key, slice: .zero, prepare: { fresh }, landed: {
+        await model.simulate(key, slice: .zero, isWanted: { true }, prepare: { fresh }, landed: {
             // Runs once the first round is under way: the model waits for it from here.
             Task { @MainActor in model.stop() }
         })
@@ -276,7 +351,7 @@ nonisolated final class STEMImageTests: XCTestCase {
         let key = model.key(source: "Si", zoneAxis: SIMD3(1, 1, 0), thicknessNM: 2, maximumStrain: 0.001, volts: 200_000, csMM: 0, thermal: nil)
         let fresh = try smallScan()
         var drawn: [Int] = []
-        await model.simulate(key, slice: .zero, prepare: { fresh }) {
+        await model.simulate(key, slice: .zero, isWanted: { true }, prepare: { fresh }) {
             drawn.append(model.scan?.drawnPositions ?? 0)
             if drawn.count == 2 { model.stop() }
         }
@@ -289,7 +364,7 @@ nonisolated final class STEMImageTests: XCTestCase {
         XCTAssertGreaterThan(drawn[1], 0)
         XCTAssertEqual(model.scan?.isComplete, false)
         struct PreparedTwice: Error {}
-        await model.simulate(key, slice: .zero, prepare: { throw PreparedTwice() })
+        await model.simulate(key, slice: .zero, isWanted: { true }, prepare: { throw PreparedTwice() })
         XCTAssertNil(model.failure, "Continue goes on with the run held")
         let scan = try XCTUnwrap(model.scan)
         XCTAssertTrue(scan.isComplete)

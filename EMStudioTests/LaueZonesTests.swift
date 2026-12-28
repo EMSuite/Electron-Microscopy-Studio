@@ -11,6 +11,7 @@
 
 import XCTest
 import DiffractoCore
+import DiffractoGeometry
 import DiffractoScattering
 import SimulatoCore
 import SimulatoMultislice
@@ -142,16 +143,22 @@ nonisolated final class LaueZonesTests: XCTestCase {
         XCTAssertEqual(points([120, 220])[1], wide, "names that do not meet stay where they are")
     }
 
-    /// A thin crystal shows reflections of the next zones well inside their ring: Si [1 1 1] has {1 1 1} ones at ⅓ {4 2 2}, 0.30 Å⁻¹. The
+    /// A thin crystal shows reflections of the next zones far from their ring: Si [1 1 1] has {1 1 1} ones at ⅓ {4 2 2}, 0.30 Å⁻¹. The
     /// table says they are off the Ewald sphere, one zone up or down, and says nothing of the kind on the ring or in the zero-order zone.
     /// Red before: "first-order Laue zone" far from its ring. Mutation: the sign lost; every outer spot off the sphere.
     @MainActor func testASpotInsideItsZonesRingIsSaidToBeOffTheSphere() throws {
         let axis = SIMD3(1, 1, 1)
         let zones = try XCTUnwrap(LaueZones(silicon, zoneAxis: axis))
-        XCTAssertTrue(zones.isOffSphere(order: 1, q: 0.30, volts: 200_000))
-        XCTAssertFalse(zones.isOffSphere(order: 1, q: 2.9, volts: 200_000))
-        XCTAssertTrue(zones.isOffSphere(order: -1, q: 2.9, volts: 200_000), "the sphere does not reach it")
-        XCTAssertFalse(zones.isOffSphere(order: 0, q: 5, volts: 200_000))
+        /// A reflection of the plane `order` at `q` across the beam, the crystal exactly on its axis.
+        func isOff(_ order: Int, _ q: Double) -> Bool {
+            zones.isOffSphere(order: order, lab: SIMD3(q, 0, Double(order) * zones.spacing), volts: 200_000)
+        }
+        XCTAssertTrue(isOff(1, 0.30))
+        XCTAssertFalse(isOff(1, 2.9))
+        XCTAssertTrue(isOff(1, 3.5), "outside the ring")
+        XCTAssertTrue(isOff(-1, 2.9), "the sphere does not reach it")
+        XCTAssertFalse(isOff(2, 4.12), "on the second ring")
+        XCTAssertFalse(isOff(0, 5))
 
         let analysis = DiffractionAnalysis()
         let image = CalibratedImage(width: 512, height: 512, pixels: [Float](repeating: 1, count: 512 * 512), x: nil, y: nil,
@@ -170,8 +177,47 @@ nonisolated final class LaueZonesTests: XCTestCase {
             let name = row.laueZone == 1 ? "first-order Laue zone" : "−1st-order Laue zone"
             XCTAssertEqual(row.phase, "\(analysis.crystal.name) · \(name), off the Ewald sphere")
         }
-        for row in rows where row.laueZone == 1 && row.q > 2.8 { XCTAssertFalse(row.phase.contains("Ewald"), row.phase) }
+        let ring = rows.filter { $0.laueZone == 1 && (2.8 ... 3.0).contains($0.q) }, outside = rows.filter { $0.laueZone == 1 && $0.q > 3.4 }
+        XCTAssertFalse(ring.isEmpty || outside.isEmpty, "setup: spots on the ring and outside it")
+        for row in ring { XCTAssertFalse(row.phase.contains("Ewald"), row.phase) }
+        for row in outside { XCTAssertTrue(row.phase.contains("off the Ewald sphere"), row.phase) }
         for row in rows where row.laueZone == 0 { XCTAssertEqual(row.phase, analysis.crystal.name) }
+    }
+
+    /// On a crystal tilted by hand the rings are not about the centre, so a spot is told off the sphere by its own excitation error, on both
+    /// sides of the beam: Si [1 1 1] tilted 1° has first-order spots on the sphere well inside 2.91 Å⁻¹, and −1st-order ones on it too. Red
+    /// before: every spot within 0.85 of the untilted ring, and every −1st-order one, was said to be off the sphere. Mutation: the distance
+    /// from the centre asked again; the crystal's axis taken for the beam.
+    @MainActor func testOnATiltedCrystalTheExcitationErrorDecides() throws {
+        let analysis = DiffractionAnalysis()
+        let image = CalibratedImage(width: 512, height: 512, pixels: [Float](repeating: 1, count: 512 * 512), x: nil, y: nil,
+                                    fileName: "blank", source: "test", voltage: 200_000)
+        analysis.bind(image)
+        analysis.typedDeltaQ = 0.0125
+        analysis.simulation.isShown = true
+        analysis.simulation.zoneAxis = SIMD3(1, 1, 1)
+        analysis.setCrystal(.preset(try XCTUnwrap(StandardCrystals.named("Si"))))
+        let zones = try XCTUnwrap(LaueZones(silicon, zoneAxis: SIMD3(1, 1, 1)))
+        let ring = try XCTUnwrap(zones.radius(order: 1, volts: 200_000))
+        let drawn = try XCTUnwrap(analysis.drawnOrientation)
+        for degrees in [1.0, -1.0] {
+            analysis.simulation.zoneAxis = SIMD3(1, 1, 1)
+            analysis.simulation.indexed = drawn.tilted(by: SIMD2(degrees * .pi / 180, 0))
+            let tilted = try XCTUnwrap(analysis.drawnOrientation)
+            let kit = try SpotPatternSimulator(structure: silicon, kMax: 4)
+                .pattern(orientation: tilted, volts: 200_000, settings: analysis.simulation.patternSettings)
+            let errors = Dictionary(uniqueKeysWithValues: kit.spots.map { ($0.hkl, $0.excitationError) })
+            let outer = try XCTUnwrap(analysis.simulatedSpots(image: image)).get().filter { $0.laueZone != 0 }
+            var checked = 0
+            for spot in outer {
+                guard let error = errors[spot.hkl] else { continue }
+                XCTAssertEqual(spot.isOffSphere, abs(error) > 0.28 * zones.spacing, "\(spot.hkl), \(error) Å⁻¹ off")
+                checked += 1
+            }
+            XCTAssertEqual(checked, outer.count, "every drawn spot is the kit's")
+            let inside = outer.filter { !$0.isOffSphere && hypot($0.row - 256, $0.column - 256) * 0.0125 < 0.8 * ring }
+            XCTAssertFalse(inside.isEmpty, "spots on the sphere well inside the untilted ring, tilted \(degrees)°")
+        }
     }
 
     /// A Simulation document with no phase has no zone: the calibration standard is no specimen. Red before: gold's ring. Mutation: the

@@ -144,6 +144,37 @@ nonisolated final class SimulateVerbTests: XCTestCase {
         XCTAssertFalse(simulation.stem.isRunning, "the toolbar's Stop ended it")
     }
 
+    /// The document's own stopped run keeps its potential for Continue, and lets it go when a setting of another room changes: the
+    /// specimen's thickness or the beam energy. Mutation: `simulateSTEM` always wanting its run; its key asked for once.
+    @MainActor func testAStoppedRunLetsGoWhenTheDocumentChanges() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.newSimulation()?.value
+        let simulation = try XCTUnwrap(state.openItems.selected)
+        simulation.diffraction.setCrystal(.phase(PhaseCrystal(id: "mp-149", name: "Si", structure: CrystalPresets.silicon)))
+        simulation.diffraction.setZoneAxis(SIMD3(1, 1, 0))
+        simulation.diffraction.typedBeamKV = 200
+        // Many positions of a thin specimen: a round is short, the whole run is not.
+        simulation.stem.changeSettings {
+            $0.semiangleMrad = 20
+            $0.scanStepAngstrom = 0.1
+            $0.collectMrad = 60
+        }
+        let changes: [@MainActor () -> Void] = [{ simulation.multislice.setThickness(nm: 1.5) }, { simulation.diffraction.typedBeamKV = 300 }]
+        for change in changes {
+            simulation.multislice.setThickness(nm: 0.5)
+            simulation.diffraction.typedBeamKV = 200
+            let run = Task { await state.simulateSTEM(of: simulation) }
+            try await waitUntil("the first positions", seconds: 60) { simulation.stem.scan?.isEmpty == false && simulation.stem.isRunning }
+            simulation.stem.stop()
+            await run.value
+            XCTAssertEqual(simulation.stem.scan?.isComplete, false, "setup: stopped on the way")
+            XCTAssertTrue(simulation.stem.keepsPotential, "kept for Continue")
+            change()
+            try await waitUntil("the potential to go", seconds: 5) { !simulation.stem.keepsPotential }
+            XCTAssertNotNil(simulation.stem.scan, "the image stays")
+        }
+    }
+
     /// The STEM section keeps its plan line and loses the button and its progress bar; the CBED rows lose Stop and the progress bar
     /// (the toolbar's now), and Show CBED Pattern: the sidebar's CBED row opens it (#1311). Mutation: a Simulate or Stop button back in the section.
     func testTheSectionsLeaveTheRunToTheToolbar() throws {

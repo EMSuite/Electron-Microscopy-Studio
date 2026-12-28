@@ -176,6 +176,9 @@ package nonisolated struct STEMScan: Sendable {
                                       samplingX: step.x, samplingY: step.y)
             notes.append("\(STEMImage.unfinished) \(extentLine). The others show the value of the nearest one, so "
                 + "equal atom columns can still differ in brightness.")
+        } else if !isComplete, completedPositions > 0 {
+            // Inside a later configuration: every position has a value, some from one configuration more.
+            notes.append("\(extentLine): those \(completedPositions) are the mean of one configuration more than the others.")
         }
         let field = try unitField.tiled(repetitionsX: HRTEMImage.tiles(unit.x, fieldOfViewNM), repetitionsY: HRTEMImage.tiles(unit.y, fieldOfViewNM))
         let x = AxisCalibration(scale: field.samplingY / 10, unit: "nm")
