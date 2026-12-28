@@ -182,10 +182,12 @@ extension AppState {
             // The rows this Open makes: one that is gone once the reads are in did not open (its first read failed, or it was closed).
             let made = openItems.open(urls: images, images: veloxImages).opened.compactMap { openItems.item($0) }.map { (id: $0.id, url: $0.url) }
             // From a spectrum or SEM room the image is not shown: land on it. From an image room, stay where the person was.
+            // A diffraction pattern lands in Diffraction once it is read (`landPattern`).
             if landing == .image, [.edx, .eels, .patterns, .indexing, .maps].contains(navigation.workspaceArea) { selectWorkspace(.image) }
             await openItems.settled()
             landSimulation(made)
             landDemoPattern(made)
+            if landing == .image { landPattern(made) }
             await landHRTEM(made)?.value
             // Not awaited: the probe's run can take minutes, and the Open (its status line, Recents, the door's folder tool) ends
             // when the files are in. The pattern lands when its run does.
