@@ -33,7 +33,7 @@ package nonisolated enum EELSExports {
 
     /// The results table: one row per edge (onset, I and its 1σ, areal density, at% and wt% each with its 1σ, the power-law exponent, below detection,
     /// why there is none) and, when one was used, a line naming the deconvolution and its parameters, and the fit quality. A fit-only edge says so in the
-    /// `unavailable` cell, and so does a row with no at% (the table's tooltip and the Results room give the same words).
+    /// `unavailable` cell, and so does a row with no at% (the table's tooltip and the Results tray give the same words).
     package static func resultsCSV(_ rows: [EELSEdgeRow], fileName: String, regionName: String, thickness: String, method: String,
                                    deconvolution: String? = nil, quality: String? = nil) -> String {
         var out = ["# \(AppName.writer) EELS results, file: \(CSVText.headerValue(fileName)), region: \(CSVText.headerValue(regionName)), \(EELSLiterature.headerLine)",

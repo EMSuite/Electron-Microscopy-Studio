@@ -190,13 +190,14 @@ struct IndexingMapPane: View {
     private var title: String {
         guard let result = session.result else { return "Scan map · mean intensity, not indexed" }
         return "Indexed map · \(session.shownRun?.title ?? result.method.title) · \(session.layer.title)" + (session.isStale ? " · stale" : "")
+            + (session.failure == nil ? "" : " · failed")
     }
 
-    /// "4120 of 4125 indexed" once a run has ended, "stopped at row 12 of 55 · 4100 indexed" after Stop; nil while a run is in flight,
-    /// whose progress is the toolbar's busy line alone (#1061), and before any run. The counts never grouped (`IndexingInfoFormat.count`).
+    /// "4120 of 4125 indexed" once a run has ended, "stopped at row 12 of 55 · 4100 indexed" after Stop, "failed at …" after a
+    /// failure; nil while a run is in flight, whose progress is the toolbar's busy line alone (#1061), and before any run. The counts never grouped (`IndexingInfoFormat.count`).
     private var count: String? {
         guard let result = session.result, !session.isIndexing, !session.isRefining else { return nil }
-        return IndexingInfoFormat.mapCount(result, stopped: session.wasStopped)
+        return IndexingInfoFormat.mapCount(result, stopped: session.wasStopped, failed: session.failure != nil)
     }
 
     /// The heading names the pane and its size only (#1061: a progress bar and the run's count beside the title cut it to "Indexed

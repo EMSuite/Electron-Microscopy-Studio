@@ -1,6 +1,6 @@
 //
 //  ResultsLedgerEELSTests.swift
-//  The Results room lists what the EELS room computed for the file: the thickness (the whole map's t/λ line and each drawn region's t/λ) and the
+//  The Results tray lists what the EELS room computed for the file: the thickness (the whole map's t/λ line and each drawn region's t/λ) and the
 //  fitted edges (the whole map's summed fit and each region's), with the kit's numbers unchanged, its refusals in words, its caveats kept and
 //  its validation word; and nothing while the room is recomputing or holds a result from before the person's last choice.
 //
@@ -229,7 +229,7 @@ nonisolated final class ResultsLedgerEELSTests: XCTestCase {
     }
 
     /// A one-element fit says why it has no at% in the room's words (EELSFitCompute.rows), and the region row keeps the kit's reason for a missing
-    /// t/λ (EELSRegionCompute.row). Red under: the reason dropped, so the Results room could only show a dash.
+    /// t/λ (EELSRegionCompute.row). Red under: the reason dropped, so the Results tray could only show a dash.
     @MainActor func testTheRoomsRowsCarryWhyAValueIsMissing() async throws {
         let session = EELSSession()
         await session.bind(try Self.loaded()).value

@@ -9,7 +9,7 @@
 //        `get_diffraction_figure` draws the figure Edit > Copy Figure copies (#823): the pattern at 90 mm with its bar, labels,
 //        legend and spot table, as PNG at 300 dpi.
 //
-//        ONE SOURCE PER FACT: the readout is `DiffractionAnalysis.readout`, the rows the room and the Results room show; the CSV is
+//        ONE SOURCE PER FACT: the readout is `DiffractionAnalysis.readout`, the rows the room and the Results tray show; the CSV is
 //        `exportText`, what the export writes. Every change goes through the analysis' intents as the controls' do, removals through
 //        `DiffractionUndo`. The room binds the pattern when its inspector appears (`DiffractionRoomSettings`); a tool does the same.
 //
@@ -188,6 +188,7 @@ extension MacTEMAgentDoor {
         let camera: Any = AgentJSON.orNull(pitch.flatMap { p in CameraPitches.all.first { $0.pitchMM == p }?.name })
         var out: [String: Any] = [
             "file_name": item.url.lastPathComponent, "width": image.width, "height": image.height, "centre": centre, "scale": scale,
+            "finding_centre": analysis.isFindingCentre,
             "file_delta_q_per_px": AgentJSON.number(analysis.fileDeltaQ(image)),
             "typed_delta_q_per_px": AgentJSON.number(analysis.typedDeltaQ),
             "beam_kv": AgentJSON.number(analysis.volts(for: image).map { $0 / 1000 }),
@@ -218,6 +219,7 @@ extension MacTEMAgentDoor {
         case .typed: "typed"
         case .ring: "a fitted ring"
         case .beam: "the direct beam, found"
+        case .spots: "opposite spots, refined by Index"
         }
     }
 

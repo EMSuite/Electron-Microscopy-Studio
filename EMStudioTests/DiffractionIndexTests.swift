@@ -31,10 +31,10 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
     private static let deltaQ = 0.008
     private static let side = 512
 
-    /// The planted pattern of `truth` and its image (no axis; the scale is typed).
-    @MainActor private func planted(_ truth: CrystalOrientation, crystal: StandardCrystal) throws -> CalibratedImage {
+    /// The planted pattern of `truth` and its image (no axis; the scale is typed), its beam `off` px from the image's middle.
+    @MainActor private func planted(_ truth: CrystalOrientation, crystal: StandardCrystal, off: SIMD2<Double> = .zero) throws -> CalibratedImage {
         let pattern = try SpotPatternSimulator(structure: crystal.structure, kMax: 2.5).pattern(orientation: truth, volts: 200_000)
-        let n = Self.side, c = Double(n / 2)
+        let n = Self.side, c = SIMD2(repeating: Double(n / 2)) + off
         var px = [Float](repeating: 5, count: n * n)
         let strongest = pattern.spots.map(\.intensity).max() ?? 1
         func add(row: Double, column: Double, amplitude: Double, sigma: Double) {
@@ -48,9 +48,9 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
                 }
             }
         }
-        add(row: c, column: c, amplitude: 5000, sigma: 3)
+        add(row: c.x, column: c.y, amplitude: 5000, sigma: 3)
         for s in pattern.spots {
-            add(row: c + s.position.x / Self.deltaQ, column: c + s.position.y / Self.deltaQ, amplitude: 1000 * s.intensity / strongest, sigma: 1.5)
+            add(row: c.x + s.position.x / Self.deltaQ, column: c.y + s.position.y / Self.deltaQ, amplitude: 1000 * s.intensity / strongest, sigma: 1.5)
         }
         return CalibratedImage(width: n, height: n, pixels: px, x: nil, y: nil, fileName: "planted Al", source: "test", voltage: 200_000)
     }
@@ -85,7 +85,7 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
         }
         let off = ([best] + o.alternatives).map { indexer.solver.angle(between: $0, and: truth, includingHalfTurn: false) }
         XCTAssertLessThan(off.min() ?? .infinity, 0.5 * .pi / 180, "\(PatternIndexing.header(o)); off \(off.map { $0 * 180 / .pi })°")
-        if off[0] > 0.5 * .pi / 180 { XCTAssertNotEqual(o.verdict, .found, "a best answer off the truth is flagged") }
+        if off[0] > 0.5 * .pi / 180 { XCTAssertTrue(o.verdict != .found || o.wideTilt != nil, "a best answer off the truth is flagged") }
         XCTAssertEqual(o.zoneAxis.map { [abs($0.x), abs($0.y), abs($0.z)].sorted() }, [0, 1, 1], "the nearest zone axis is ⟨011⟩")
         XCTAssertEqual(try XCTUnwrap(o.zoneAxisAngle) * 180 / .pi, 0.94, accuracy: 0.3, "tilted (0.8°, −0.5°): 0.94° off the axis")
         XCTAssertGreaterThanOrEqual(o.explained, o.indexed - 2, "the planted spots are explained")
@@ -193,6 +193,136 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
         XCTAssertNotEqual(flipped, first)
         XCTAssertEqual(a.indexedOrientation, flipped, "the plan follows the orientation on screen")
         XCTAssertEqual(a.indexOutcome?.orientation, first, "Index's own answer is unchanged")
+    }
+
+    // MARK: The centre, the scale and the tilt Index checks (#1377)
+
+    /// A pattern whose beam is 1.6 px off the image's middle: the centre nobody chose is refined on opposite spots and lands with the
+    /// answer; a typed one stays, and the header says how far off it is. Red before: Index ran about the middle and explained few spots.
+    @MainActor func testAnAutomaticCentreIsRefinedAndATypedOneIsOnlyDoubted() async throws {
+        let al = try XCTUnwrap(StandardCrystals.named("Al"))
+        let truth = try CrystalOrientation(zoneAxis: SIMD3(0, 0, 1), inPlaneAngle: 0.2, cell: al.structure.cell)
+        let image = try planted(truth, crystal: al, off: SIMD2(1.4, -0.8))
+        let a = analysis(for: image, crystal: al)
+        XCTAssertEqual(a.centre?.source, .fileCentre)
+        await a.index(image: image)?.value
+        let centre = try XCTUnwrap(a.centre)
+        XCTAssertEqual(centre.source, .spots, a.indexLine ?? "")
+        XCTAssertEqual(centre.row, 257.4, accuracy: 0.1)
+        XCTAssertEqual(centre.column, 255.2, accuracy: 0.1)
+        XCTAssertFalse(a.indexCentreMoved, "the answer was measured about the refined centre")
+        let refined = try XCTUnwrap(a.indexOutcome)
+        XCTAssertEqual(refined.explained, refined.indexed, PatternIndexing.header(refined))
+        XCTAssertNil(refined.centreOffset)
+        XCTAssertTrue(a.spotsExportText(image: image).contains("# centre: row \(String(format: "%.9g", centre.row)),"), "the CSV names it")
+
+        let b = analysis(for: image, crystal: al)
+        b.setCentre(row: 256, column: 256)
+        await b.index(image: image)?.value
+        XCTAssertEqual(b.centre, DiffractionCentre(row: 256, column: 256, source: .typed), "a typed centre is never moved")
+        let doubted = try XCTUnwrap(b.indexOutcome)
+        XCTAssertNotEqual(doubted.verdict, .found, PatternIndexing.header(doubted))
+        XCTAssertEqual(try XCTUnwrap(doubted.centreOffset, PatternIndexing.header(doubted)), 1.61, accuracy: 0.05)
+        XCTAssertTrue(PatternIndexing.header(doubted).contains("the spots are centred 1.6 px off the centre: check the centre"))
+    }
+
+    /// A ring being fitted when Index lands keeps the centre it is fitted about; the header says the answer ran about another.
+    /// Mutation: `landIndex` moving the centre whatever the rings - red.
+    @MainActor func testARefinedCentreNeverMovesUnderARingFit() async throws {
+        let al = try XCTUnwrap(StandardCrystals.named("Al"))
+        let truth = try CrystalOrientation(zoneAxis: SIMD3(0, 0, 1), inPlaneAngle: 0.2, cell: al.structure.cell)
+        let image = try planted(truth, crystal: al, off: SIMD2(1.4, -0.8))
+        let a = analysis(for: image, crystal: al)
+        let index = try XCTUnwrap(a.index(image: image))
+        let ring = a.fitRing(image: image, inner: 55, outer: 70)
+        await index.value
+        await ring?.value
+        XCTAssertEqual(a.centre?.source, .fileCentre, "the ring's centre stays")
+        XCTAssertTrue(a.indexCentreMoved)
+    }
+
+    /// A wide tilt on few spots is no find: three spots fit many orientations. Red before the count was read: "found".
+    func testAWideTiltOnFewSpotsIsPoor() throws {
+        let au = try XCTUnwrap(StandardCrystals.named("Au"))
+        let truth = try CrystalOrientation(zoneAxis: SIMD3(2, 1, 1), cell: au.structure.cell)
+        let indexer = try PatternOrientation(structure: au.structure, volts: 200_000, kMax: PatternIndexing.reach,
+                                             solverSettings: PatternIndexing.solverSettings(fitScale: true, deltaQ: 0.008))
+        let inner = try SpotPatternSimulator(structure: au.structure, kMax: 1.5).pattern(orientation: truth, volts: 200_000).spots
+            .sorted { hypot($0.position.x, $0.position.y) < hypot($1.position.x, $1.position.y) }.prefix(3)
+        let marks = inner.map { PatternIndexing.Mark(id: UUID(), row: 256 + $0.position.x / 0.008, column: 256 + $0.position.y / 0.008,
+                                                     intensity: $0.intensity) }
+        let outcome = PatternIndexing.index(marks: marks, centre: DiffractionCentre(row: 256, column: 256, source: .typed),
+                                            calibration: DiffractionCalibration(source: .typed, deltaQ: 0.008, ring: nil),
+                                            indexer: indexer, phase: "Au")
+        XCTAssertNotEqual(outcome.verdict, .found, PatternIndexing.header(outcome))
+    }
+
+    /// Midpoints of opposite spots meet at the beam. Spots on one side, too few of them, or a centre already good give nothing.
+    func testTheSymmetryCentreNeedsOppositeSpots() throws {
+        let beam = SIMD2(60.0, 55.0)
+        let half = [SIMD2(15.0, 2.0), SIMD2(-3.0, 16.0), SIMD2(12.0, 18.0), SIMD2(18.0, -14.0), SIMD2(30.0, 4.0)]
+        let both = half.flatMap { [beam + $0, beam - $0] }
+        let from = DiffractionCentre(row: 61.2, column: 54.1, source: .beam)
+        let found = try XCTUnwrap(PatternIndexing.symmetryCentre(of: both, about: from))
+        XCTAssertEqual(found, DiffractionCentre(row: found.row, column: found.column, source: .spots))
+        XCTAssertEqual(found.row, 60, accuracy: 1e-9)
+        XCTAssertEqual(found.column, 55, accuracy: 1e-9)
+        XCTAssertNil(PatternIndexing.symmetryCentre(of: half.map { beam + $0 }, about: from), "one side of the beam")
+        XCTAssertNil(PatternIndexing.symmetryCentre(of: Array(both.prefix(6)), about: from), "three pairs")
+        XCTAssertNil(PatternIndexing.symmetryCentre(of: both, about: DiffractionCentre(row: 60.1, column: 55.1, source: .beam)), "already there")
+        XCTAssertNil(PatternIndexing.symmetryCentre(of: both, about: DiffractionCentre(row: 65, column: 55, source: .beam)),
+                     "5 px is past a sixth of the spacing: another midpoint could be meant")
+        XCTAssertNil(PatternIndexing.symmetryCentre(of: [], about: from))
+    }
+
+    /// At half the right scale Index says that twice the scale explains the spots, and applies nothing. Red before: "tied" with a few
+    /// spots explained and no word on the scale.
+    @MainActor func testAScaleOffByTwoIsNamedAndNotApplied() async throws {
+        let al = try XCTUnwrap(StandardCrystals.named("Al"))
+        let truth = try CrystalOrientation(zoneAxis: SIMD3(0, 0, 1), inPlaneAngle: 0.2, cell: al.structure.cell)
+        let image = try planted(truth, crystal: al)
+        let a = analysis(for: image, crystal: al)
+        a.typedDeltaQ = Self.deltaQ / 2
+        await a.index(image: image)?.value
+        let o = try XCTUnwrap(a.indexOutcome)
+        let hint = try XCTUnwrap(o.scaleHint, PatternIndexing.header(o))
+        XCTAssertEqual(hint.factor, 2)
+        XCTAssertGreaterThanOrEqual(hint.explained, PatternIndexing.hintSpots)
+        XCTAssertTrue(try XCTUnwrap(a.indexLine).contains("at twice the scale \(hint.explained) of \(hint.indexed) spots are explained"), a.indexLine ?? "")
+        XCTAssertEqual(a.typedDeltaQ, Self.deltaQ / 2, "said, never applied")
+
+        a.typedDeltaQ = Self.deltaQ
+        a.removeSpots()
+        await a.index(image: image)?.value
+        XCTAssertNil(try XCTUnwrap(a.indexOutcome).scaleHint, "the right scale needs no hint")
+    }
+
+    /// The finder's margin follows the frame. Red before: 20 px on every frame, 59 % of a 112 px one.
+    func testTheFindersMarginFollowsTheFrame() {
+        XCTAssertEqual([64, 112, 144, 256, 499, 500, 4096].map { PatternIndexing.edgeMargin(width: $0, height: $0) }, [4, 4, 5, 10, 19, 20, 20])
+        XCTAssertEqual(PatternIndexing.edgeMargin(width: 2048, height: 112), 4, "the shorter side counts")
+    }
+
+    /// A wide tilt is said beside the verdict and does not make a sure zone axis "poor".
+    func testTheHeaderSaysAnUncertainTiltTheCentreAndTheScale() {
+        func outcome(_ verdict: PatternIndexing.Verdict, found: Bool = true, spread: Double? = nil, hint: PatternIndexing.ScaleHint? = nil,
+                     offset: Double? = nil) -> PatternIndexing.Outcome {
+            PatternIndexing.Outcome(phase: "Ag", verdict: verdict, spots: [], explained: found ? 22 : 0, indexed: 22,
+                                    orientation: found ? CrystalOrientation.identityForTests : nil, alternatives: [],
+                                    zoneAxis: found ? SIMD3(0, 0, 1) : nil, zoneAxisAngle: found ? 0 : nil, scale: found ? 1 : nil,
+                                    misfitPercent: found ? 0.5 : nil, tiltSpread: spread.map { $0 * .pi / 180 }, scaleHint: hint, centreOffset: offset)
+        }
+        XCTAssertEqual(PatternIndexing.header(outcome(.found, spread: 1.46)),
+                       "Ag [001] · 22 of 22 spots explained · misfit 0.50 % · tilt uncertain by at least 1.5°")
+        XCTAssertEqual(PatternIndexing.header(outcome(.found, spread: 0.9)), "Ag [001] · 22 of 22 spots explained · misfit 0.50 %")
+        XCTAssertNil(outcome(.found, spread: 0.9).wideTilt)
+        XCTAssertNotNil(outcome(.found, spread: .nan).wideTilt, "an unknown spread is not a sure tilt")
+        let half = PatternIndexing.ScaleHint(factor: 0.5, explained: 18, indexed: 20)
+        XCTAssertEqual(PatternIndexing.header(outcome(.poor, hint: half, offset: 1.24), spotCount: false),
+                       "Ag [001] · found but poor · misfit 0.50 % · the spots are centred 1.2 px off the centre: check the centre"
+                           + " · at half the scale 18 of 20 spots are explained: check the calibration")
+        XCTAssertEqual(PatternIndexing.header(outcome(.notFound("No pair matches."), found: false, hint: half)),
+                       "Ag · not found: No pair matches. · at half the scale 18 of 20 spots are explained: check the calibration")
     }
 
     // MARK: Found spots are marks (#784)

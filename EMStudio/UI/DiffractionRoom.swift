@@ -94,6 +94,14 @@ struct DiffractionRoom: View {
                 }
             }
         }
+        // A computed pattern's centre is known; only a measured one is looked for (#1350). Here, not in the inspector, which may be hidden or
+        // on its Info tab.
+        .task(id: item.session.image.map { [item.id.uuidString, "\($0.width)", "\($0.height)"] }) {
+            guard let image = item.session.image, DiffractionSections.kind(of: item.url) == .measured,
+                  DiffractionSections.notAPattern(item.url) == nil else { return }
+            item.diffraction.bind(image)
+            item.diffraction.findCentreOnOpen(image)
+        }
         // The part: the scene's when the window comes back, else the one the document opens on; another document opens on its own.
         // The part's tables are the bottom area's tabs (`WorkspaceView`): the table the strip under the pattern showed is selected the
         // first time a part asks for it, once the part is settled, and the person's choice of tab rules after that (`DiffractionRoomState.offer`).
@@ -108,6 +116,15 @@ struct DiffractionRoom: View {
         // file cancels the pass in flight.
         .task(id: DisplayKey(id: item.id, log: view.useLog, generation: item.session.generation)) {
             await view.show(image: image, generation: item.session.generation, analysis: analysis)
+        }
+        // A Simulation document's Dynamical spots follow the crystal and the beam in every step (#1311): the run is the room's, not
+        // that of a section only one step lists.
+        .task(id: DemoDocuments.isSimulation(item.url) ? item.dynamicalRunKey : nil) {
+            let model = item.multislice
+            guard DemoDocuments.isSimulation(item.url), model.isDynamical, model.atomModel == nil else { return }
+            model.adoptVoltage(kV: item.diffraction.typedBeamKV)
+            await model.updateExitWaves(crystal: item.diffraction.simulatedPhase, zoneAxis: item.diffraction.simulation.zoneAxis)
+            appState.refreshHRTEMImage(of: item)
         }
         // The ring or spot just added is the selected row.
         .onChange(of: analysis.lastAdded) { if let id = analysis.lastAdded { view.selection = id } }
@@ -208,7 +225,8 @@ private struct DiffractionHeaderFacts: View {
                     }
                 }
                 .font(.callout.monospacedDigit()).layoutPriority(2)
-                .foregroundStyle(outcome.verdict == .found && !outcome.zoneAxisOnly && !analysis.indexIsStale && !analysis.indexSpotsChanged && !analysis.indexCentreMoved
+                .foregroundStyle(outcome.verdict == .found && outcome.wideTilt == nil && !outcome.zoneAxisOnly && !analysis.indexIsStale
+                                 && !analysis.indexSpotsChanged && !analysis.indexCentreMoved
                                  ? Color.primary : Color.orange)
                 .help(line)
                 .accessibilityElement(children: .ignore)
@@ -354,7 +372,7 @@ private struct DiffractionPatternPane: View {
                                      },
                                      set: { addSpotAtCursor() })
         }
-        if view.tool == .tilt, analysis.drawnOrientation != nil {
+        if view.tool == .tilt, DiffractionPatternTools.tilts(analysis) {
             keys.tilt = { direction, coarse in tilt(direction, degrees: coarse ? Self.coarseTiltDegrees : Self.fineTiltDegrees) }
         }
         return keys
@@ -525,7 +543,7 @@ private struct DiffractionPatternPane: View {
             .accessibilityAction(named: "Copy Figure") { ExportPanels.copyDiffractionFigure(appState: appState) }
             // The Tilt tool's drag for VoiceOver (#787): one coarse step each way, as ⌥⇧ and an arrow.
             .accessibilityActions {
-                if view.tool == .tilt, analysis.drawnOrientation != nil {
+                if view.tool == .tilt, DiffractionPatternTools.tilts(analysis) {
                     Button("Tilt up") { tilt(.up, degrees: Self.coarseTiltDegrees) }
                     Button("Tilt down") { tilt(.down, degrees: Self.coarseTiltDegrees) }
                     Button("Tilt left") { tilt(.left, degrees: Self.coarseTiltDegrees) }
@@ -575,7 +593,7 @@ private struct DiffractionPatternPane: View {
     /// (`ModifierKeys`: a SwiftUI drag carries no modifier keys).
     private func turnByHand(_ value: DragGesture.Value, layout: DiffractionLayout) {
         if handDrag == nil {
-            guard let base = analysis.drawnOrientation else { return }
+            guard DiffractionPatternTools.tilts(analysis), let base = analysis.drawnOrientation else { return }
             handDrag = (base, ModifierKeys.optionIsDown)
         }
         guard let handDrag else { return }

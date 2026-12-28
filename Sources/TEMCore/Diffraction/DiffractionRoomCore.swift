@@ -15,7 +15,8 @@ import TEMBase
 
 /// The pattern centre in pixels (row, column; a pixel's centre is at its integer), and where it came from.
 package nonisolated struct DiffractionCentre: Sendable, Equatable {
-    package enum Source: Sendable, Equatable { case fileCentre, typed, ring, beam }
+    /// `spots`: refined by Index on opposite spots (`PatternIndexing.symmetryCentre`, #1377).
+    package enum Source: Sendable, Equatable { case fileCentre, typed, ring, beam, spots }
     package var row: Double
     package var column: Double
     package var source: Source
@@ -121,18 +122,56 @@ package nonisolated enum DiffractionCompute {
     package static let beamSearchSide = 1024
 
     /// The unscattered beam's centre, found (`PatternCentre.find` at its defaults: the brightest region's centroid, taken only where it
-    /// is the pattern's symmetry centre too); nil where the kit refuses: no beam, or one behind a stop. A pattern longer than
-    /// `beamSearchSide` is searched on its mean over whole blocks; the centroid keeps the centre to a fraction of a block.
+    /// is the pattern's symmetry centre too); nil where the kit refuses: no beam, or one behind a stop. The centre found must itself be lit
+    /// (`isLit`). A pattern longer than `beamSearchSide` is searched on its mean over whole blocks; the centroid keeps the centre to a fraction of a block.
     package static func beamCentre(in image: CalibratedImage) -> DiffractionCentre? {
         let pattern = pattern(of: image)
         let block = (max(image.width, image.height) + beamSearchSide - 1) / beamSearchSide
         guard block > 1 else {
-            return PatternCentre.find(pattern: pattern).map { DiffractionCentre(row: $0.row, column: $0.column, source: .beam) }
+            return litCentre(of: pattern).map { DiffractionCentre(row: $0.row, column: $0.column, source: .beam) }
         }
-        guard let coarse = PatternCentre.find(pattern: blockMean(pattern, block: block)) else { return nil }
+        guard let coarse = litCentre(of: blockMean(pattern, block: block)) else { return nil }
         // Block k covers the pixels k * block to (k + 1) * block - 1: its middle is half a block less half a pixel in.
         let middle = Double(block - 1) / 2
         return DiffractionCentre(row: coarse.row * Double(block) + middle, column: coarse.column * Double(block) + middle, source: .beam)
+    }
+
+    private static func litCentre(of pattern: DiffractoGeometry.DiffractionPattern) -> PatternCentreFit? {
+        PatternCentre.find(pattern: pattern).flatMap { isLit($0, in: pattern) ? $0 : nil }
+    }
+
+    /// Whether the pattern is lit at the centre found: a tenth of the way or more from its median to its brightest 3 x 3 mean. A stop's shadow
+    /// lies at the median or below; the middle of a CBED disc dark with fringes lies above. With a beam stop and its arm over a ring
+    /// pattern the brightest region is the cut ring, and its centroid, 2 to 4 px from the centre, lies in the stop's shadow (#1375).
+    /// A round stop without an arm is refused too, though the kit's centre is right there: nothing in the pattern tells the two apart.
+    /// INTERIM, delete at the DiffractoKit release whose `PatternCentre.find` refuses a dark centre.
+    private static func isLit(_ fit: PatternCentreFit, in pattern: DiffractoGeometry.DiffractionPattern) -> Bool {
+        let w = pattern.width, h = pattern.height
+        let row = Int(fit.row.rounded()), column = Int(fit.column.rounded())
+        guard w > 2, h > 2, (1..<h - 1).contains(row), (1..<w - 1).contains(column) else { return false }
+        // Of the finite pixels, so a dead one at the beam does not refuse it; NaN with none.
+        func mean(_ y: Int, _ x: Int) -> Float {
+            var sum: Float = 0, count: Float = 0
+            for dy in -1...1 {
+                for dx in -1...1 {
+                    let value = pattern.pixels[(y + dy) * w + x + dx]
+                    if value.isFinite { sum += value; count += 1 }
+                }
+            }
+            return sum / count
+        }
+        var brightest = -Float.infinity
+        for y in 1..<h - 1 {
+            for x in 1..<w - 1 {
+                let value = mean(y, x)
+                if value.isFinite { brightest = max(brightest, value) }
+            }
+        }
+        var finite = pattern.pixels.filter(\.isFinite)
+        finite.sort()
+        guard !finite.isEmpty else { return false }
+        let median = finite[finite.count / 2]
+        return mean(row, column) > median + (brightest - median) / 10
     }
 
     /// The mean of each whole `block` x `block` square of the pattern; rows and columns past the last whole one are left out.
@@ -185,8 +224,8 @@ package nonisolated enum DiffractionCompute {
     }
 
     /// The room's own display choice (no Python reference computes it, so it stays in the app): a median/MAD estimate. DISPLAY ONLY (no measurement): how far from the centre the pattern has signal, so the view can open on it instead of on a sixth of the
-    /// pane. The farthest pixel above the median by eight median absolute deviations (a floor of one grey level), scaled by 1.15, at least
-    /// 48 px; nil when nothing rises above that or it reaches the image's own edge (noise or a full-frame pattern: show everything). Subsampled for large images.
+    /// pane. The farthest pixel above the median by eight median absolute deviations (a floor of one grey level), scaled by 1.15; nil
+    /// when that is under 48 px (nothing, or the central beam alone) or reaches the image's own edge (noise or a full-frame pattern): show everything. Subsampled for large images.
     package static func contentRadius(pixels: [Float], width: Int, height: Int, centre: DiffractionCentre) -> Double? {
         guard width > 8, height > 8, pixels.count == width * height else { return nil }
         let step = max(1, Int((Double(width * height) / 1_000_000).squareRoot().rounded(.up)))
@@ -206,8 +245,9 @@ package nonisolated enum DiffractionCompute {
                 farthest = max(farthest, (dx * dx + dy * dy).squareRoot())
             }
         }
-        guard farthest > 0 else { return nil }
-        let extent = max(farthest * 1.15, 48)
+        // Only the central beam stands out: that says nothing of where the rings are, and a view cut to it hid them (#1312).
+        let extent = farthest * 1.15
+        guard extent >= 48 else { return nil }
         return extent < 0.9 * Double(min(width, height)) / 2 ? extent : nil
     }
 

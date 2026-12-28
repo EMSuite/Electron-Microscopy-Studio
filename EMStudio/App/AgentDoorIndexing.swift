@@ -204,6 +204,8 @@ extension MacTEMAgentDoor {
             "state": IndexingInfoFormat.state(result, session: session),
             "stale": session.isStale,
             "stopped": session.wasStopped,
+            "failed": AgentJSON.orNull(session.failure),
+            "patterns_not_usable": AgentJSON.orNull(session.isIndexing ? nil : session.shownRun?.unusable.count),
             "complete": result.isComplete,
             "rows_done": result.rowsDone,
             "points": result.pointCount,

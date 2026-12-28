@@ -1,6 +1,6 @@
 //
 //  ResultsFormatTests.swift
-//  Every sentence and number the Results room shows (`ResultsFormat`): the groups' names, a row's Value as the
+//  Every sentence and number the Results tray shows (`ResultsFormat`): the groups' names, a row's Value as the
 //  owner's room reads it (a mark as `MarkFormat`, a spot as `FFTRoomFormat`), its Source, Record and Method, the spoken row, the line ⌘C copies, the Info fields, the header's count, the states' words and the export's
 //  name, message and menu title. Expected strings are literals worked out by hand. Tier 2.
 //
@@ -142,19 +142,35 @@ nonisolated final class ResultsFormatTests: XCTestCase {
                        "Spot 1, d 0.4 nm, |q| 2.5 nm⁻¹, Spot centroid, not recorded")
     }
 
-    /// ⌘C: five columns, tab-separated, one line per row, in the order given. Red under: the columns reordered; a separator other
-    /// than a tab.
+    /// Copy and ⌘C: the tray's four columns, tab-separated, one line per row, in the order given. Red under: the columns reordered; a
+    /// separator other than a tab.
     func testTheCopiedLines() {
         let image = CalibratedImage(width: 96, height: 64, pixels: [Float](repeating: 0, count: 96 * 64), x: Self.nm, y: Self.tall,
                                     fileName: "scan.dm4", source: "o", voltage: nil)
-        let rows = [distance(ImagePoint(x: 0, y: 0), ImagePoint(x: 60, y: 80), x: Self.nm, y: Self.tall), spotRow()]
-        XCTAssertEqual(ResultsFormat.copyLine(label: "A", value: "B", source: "C", record: "D", badge: "E"), "A\tB\tC\tD\tE")
-        let text = ResultsFormat.copyText(rows, image: image, locale: Self.en)
-        XCTAssertEqual(text.components(separatedBy: "\n"), [
-            "Distance 1\t70.68 nm · 100 px\tImage · mark\ts1\tClosed form",
-            "Spot 1\td 0.4 nm · |q| 2.5 nm⁻¹\tFFT · the whole image\tnot recorded\tSpot centroid",
+        let measured = [distance(ImagePoint(x: 0, y: 0), ImagePoint(x: 60, y: 80), x: Self.nm, y: Self.tall), spotRow()]
+        let rows = ResultsTrayRow.rows(measured, image: image, session: [], locale: Self.en)
+        XCTAssertEqual(rows.map(\.section), ["Marks", "FFT Spots"])
+        XCTAssertEqual(ResultsTrayRow.copyText(rows).components(separatedBy: "\n"), [
+            "Distance 1\t70.68 nm · 100 px\t\tImage · mark",
+            "Spot 1\td 0.4 nm · |q| 2.5 nm⁻¹\t\tFFT · the whole image",
         ])
-        XCTAssertEqual(ResultsFormat.copyText([], image: image), "")
+        XCTAssertEqual(ResultsTrayRow.copyText([]), "")
+    }
+
+    /// The ± column takes the uncertainty out of the value's text, with its unit, part by part. Red under: a unit lost; a part with no
+    /// uncertainty dropped; a ± inside words taken apart.
+    func testTheUncertaintyHasItsOwnColumn() {
+        func check(_ text: String, _ value: String, _ uncertainty: String, line: UInt = #line) {
+            let parts = ResultsTrayRow.parts(text)
+            XCTAssertEqual(parts.value, value, line: line)
+            XCTAssertEqual(parts.uncertainty, uncertainty, line: line)
+        }
+        check("70.68 nm · 100 px", "70.68 nm · 100 px", "")
+        check("12.3 ± 0.4 at% · 10.1 ± 0.3 wt%", "12.3 at% · 10.1 wt%", "0.4 at% · 0.3 wt%")
+        check("34.5 at% · I 4.318e7 ± 2.1e5", "34.5 at% · I 4.318e7", "2.1e5")
+        check("net 7242 ± 122 counts · at%: no k-factor", "net 7242 counts · at%: no k-factor", "122 counts")
+        check("12,3 ± 0,4 at%", "12,3 at%", "0,4 at%")
+        check("mean (3 ± 1)", "mean (3 ± 1)", "")
     }
 
     /// The Info tab's fields: a number to 6 digits with its unit as displayed, a words-only entry its words, an empty one a dash.
@@ -178,8 +194,8 @@ nonisolated final class ResultsFormatTests: XCTestCase {
         XCTAssertEqual(ResultsFormat.count(1), "1 result")
         XCTAssertEqual(ResultsFormat.count(0), "0 results")
         XCTAssertEqual(ResultsFormat.count(12), "12 results")
-        XCTAssertEqual(ResultsFormat.summary(fileName: "scan.dm4", shown: 12, hidden: 3), "scan.dm4 · 12 results, 3 hidden")
-        XCTAssertEqual(ResultsFormat.summary(fileName: "scan.dm4", shown: 1, hidden: 0), "scan.dm4 · 1 result")
+        XCTAssertEqual(ResultsFormat.count(12), "12 results")
+        XCTAssertEqual(ResultsFormat.count(1), "1 result")
         XCTAssertEqual(ResultsFormat.session(firstLine: "Saved at 14:03 to scan.dm4.mactem.h5."), "Saved at 14:03 to scan.dm4.mactem.h5.")
         XCTAssertEqual(ResultsFormat.session(firstLine: nil), "No marks in this file's session record.")
     }
@@ -196,10 +212,6 @@ nonisolated final class ResultsFormatTests: XCTestCase {
     func testTheStatesWords() {
         XCTAssertEqual(ResultsFormat.emptyTitle, "No results yet")
         XCTAssertEqual(ResultsFormat.emptyDetail, "Measure in the Image, FFT, Diffraction, EDS or EELS room; the numbers appear here.")
-        XCTAssertEqual(ResultsFormat.allHiddenTitle, "All results are hidden")
-        XCTAssertEqual(ResultsFormat.allHiddenDetail, "Switch a group on in the inspector's Show section.")
-        XCTAssertEqual(ResultsFormat.noSelection, "Select a result to see its numbers and how far it is trusted.")
-        XCTAssertEqual(ResultsFormat.severalSelected, "Several results are selected.")
     }
 
     // MARK: Export

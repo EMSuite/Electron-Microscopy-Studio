@@ -17,7 +17,6 @@ import UniformTypeIdentifiers
 
 struct SimulationSpecimenSection: View {
     let item: OpenItem
-    @Environment(AppState.self) private var appState
     /// The Atom Model… panel is up.
     @State private var choosingModel = false
     /// Why the last model chosen was not opened, in the design's words.
@@ -90,14 +89,6 @@ struct SimulationSpecimenSection: View {
                     InspectorNote(atomModel.summary(built, beam: model.beamAxis))
                 } else {
                     InspectorNote(SimulationSpecimen.summary(built, phase: analysis.crystal.name, zoneAxis: zoneAxis))
-                }
-                InspectorActionRow {
-                    Button("Show HRTEM Image") { appState.showHRTEMImage(of: item) }
-                        .help("Opens the specimen's HRTEM image in the Image room, with live Defocus and Thickness")
-                        .accessibilityIdentifier("simulation.specimen.hrtem")
-                    Button("Show STEM Image") { appState.showSTEMImage(of: item) }
-                        .help("Opens the specimen's STEM image in the Image room and scans the probe over one projected unit (the STEM section's plan line states its size); Stop in the toolbar keeps the positions done")
-                        .accessibilityIdentifier("simulation.specimen.stem")
                 }
             case .failure(.building):
                 InspectorNote(SimulationSpecimen.Refusal.building.sentence)

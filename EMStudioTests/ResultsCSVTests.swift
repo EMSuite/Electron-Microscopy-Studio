@@ -1,6 +1,6 @@
 //
 //  ResultsCSVTests.swift
-//  The Results room's CSV and its rows (`ResultsCSV`, `ResultRow`): the header's keys in order and one validation
+//  The Results tray's CSV and its rows (`ResultsCSV`, `ResultRow`): the header's keys in order and one validation
 //  line per product present, the columns, one line per quantity and a line for a refusal, the numbers exact (`nan`, `inf`, `-inf`,
 //  -0), RFC 4180 quoting of a cell with a comma, a quote and a newline, a header value that cannot end its line, an empty ledger that is
 //  no file, the builders' quantities against the owners' own (`ImageMeasurement`, `SpotMeasurement`), and R-P2 — every validation sentence

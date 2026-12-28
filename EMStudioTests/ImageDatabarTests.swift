@@ -165,6 +165,36 @@ nonisolated final class ImageDatabarTests: XCTestCase {
         XCTAssertEqual(again.databarCut?.rows, 30, "the switch is there to leave it out")
     }
 
+    /// The same marks from a session file the person picks (macOS did not let the open read it) bring the databar back too; red before:
+    /// the file was refused, its picture being of another size. Over a mark drawn meanwhile nothing changes.
+    @MainActor func testAChosenSessionFileOfTheWholePictureBringsItBack() async throws {
+        let url = try file()
+        let item = try await opened(url)
+        await item.setKeepsDatabar(true)?.value
+        let mark = ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 20), ImagePoint(x: 60, y: 40)])
+        item.measurements.add(mark, on: try XCTUnwrap(item.session.image))
+        let sidecar = try SessionSidecarFile.sidecarURL(forSource: url)
+        _ = try await SessionSaving.save(item, to: .url(sidecar))
+        // Out of the open's sight, as a file the app may not read is.
+        let away = url.deletingLastPathComponent().appendingPathComponent("away.h5")
+        try FileManager.default.moveItem(at: sidecar, to: away)
+        let again = try await opened(url), marked = try await opened(url)
+        XCTAssertEqual(again.session.image?.height, 160)
+        try FileManager.default.moveItem(at: away, to: sidecar)
+
+        let answer = await again.chosenOutcome(sidecar)
+        let chosen = try XCTUnwrap(answer)
+        XCTAssertEqual(chosen.image.height, 190)
+        XCTAssertTrue(again.keepsDatabar)
+        XCTAssertTrue(again.adopt(chosen.outcome, identity: chosen.identity, on: chosen.image))
+        XCTAssertEqual(again.measurements.marks.count, 1)
+
+        marked.measurements.add(mark, on: try XCTUnwrap(marked.session.image))
+        let refusal = await marked.chosenOutcome(sidecar)
+        guard case .refused? = refusal?.outcome else { return XCTFail("the marks drawn keep their picture") }
+        XCTAssertEqual(marked.session.image?.height, 160)
+    }
+
     /// A re-read of an item that went cold with the switch off reads the whole picture.
     func testAReReadKeepsTheSwitch() async throws {
         let opened = try await AppState.read(ReadRequest(url: try file(), bookmark: nil, keepsDatabar: true))

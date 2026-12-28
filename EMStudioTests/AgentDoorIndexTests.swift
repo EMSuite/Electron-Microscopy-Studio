@@ -127,6 +127,7 @@ nonisolated final class AgentDoorIndexTests: XCTestCase {
         let axis = try XCTUnwrap(solutions.first?["zone_axis"] as? [Int], "\(answer)")
         XCTAssertEqual(axis.map(abs).sorted(), [1, 1, 1], "six {220} at 60° are Au [111]")
         XCTAssertEqual(answer["explained"] as? Int, 6)
+        for key in ["tilt_uncertain_degrees", "scale_hint", "centre_off_px"] { XCTAssertTrue(answer[key] is NSNull, "\(key): nothing to check") }
         let rows = try XCTUnwrap(table["rows"] as? [[String: Any]])
         XCTAssertEqual(rows.map { $0["spot"] as? Int }, [1, 2, 3, 4, 5, 6])
         for row in rows {
