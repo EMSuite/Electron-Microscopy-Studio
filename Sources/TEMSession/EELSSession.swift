@@ -651,7 +651,6 @@ package final class EELSSession {
 
     /// Stop: ends the pass and Run's chain; the kit stops at its next block, the previous map stays and no later stage starts.
     package func stop() {
-        runTask?.cancel()   // also between two stages, where nothing is computing
         guard isBusy else { return }
         openTask?.cancel(); openTask = nil; isOpening = false
         cancelPass()
