@@ -123,11 +123,12 @@ nonisolated struct DiffractionHeaderPlan: Equatable, Sendable {
         let form = DiffractionLegend.forms(entries).first { takes(Self.keyWidth($0)) }
         key = form ?? []
         keyOnPicture = form == nil ? entries : []
+        // From here on a part that is left out leaves out those after it, so a wider panel never swaps one for another.
         showsPlace = place.map { takes(Self.gap + CGFloat($0.count) * Self.calloutCharacter) } ?? false
-        showsScale = takes(Self.gap + CGFloat(scale.count) * Self.captionCharacter)
+        showsScale = (place == nil || showsPlace) && takes(Self.gap + CGFloat(scale.count) * Self.captionCharacter)
         let name = tool.map { Self.spacing + CGFloat($0.name.count) * Self.boldCharacter } ?? 0
         let hint = tool.map { CGFloat($0.hint.count + 2) * Self.calloutCharacter } ?? 0
-        self.tool = tool == nil || name > room ? .hidden : name + hint <= room ? .withHint : .nameOnly
+        self.tool = tool == nil || !showsScale || name > room ? .hidden : name + hint <= room ? .withHint : .nameOnly
     }
 
     /// The panel's padding, its name in the headline, the figure handle and the spaces between them.

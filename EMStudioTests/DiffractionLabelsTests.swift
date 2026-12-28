@@ -328,9 +328,13 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
             let now = plan(width)
             XCTAssertNotEqual(now.key.isEmpty, now.keyOnPicture.isEmpty, "the key is in one place at \(width)")
             XCTAssertLessThanOrEqual(now.key.count, last.key.count)
-            if now.tool != .hidden { XCTAssertTrue(now.showsScale, "the tool goes before Δq") }
-            if now.showsScale { XCTAssertFalse(now.key.isEmpty, "Δq goes before the key") }
-            if !last.showsScale { XCTAssertFalse(now.showsScale) }
+            if now.tool != .hidden { XCTAssertTrue(now.showsScale, "the tool goes before Δq at \(width)") }
+            // Beside the same key a narrower panel never shows more. A shorter key, or one on the picture, may leave room for Δq again.
+            if now.key == last.key {
+                if !last.showsScale { XCTAssertFalse(now.showsScale, "\(width)") }
+                if last.tool == .hidden { XCTAssertEqual(now.tool, .hidden, "\(width)") }
+                if last.tool == .nameOnly { XCTAssertNotEqual(now.tool, .withHint, "\(width)") }
+            }
             last = now
         }
         XCTAssertEqual(last.keyOnPicture.map(\.text), ["found", "unexplained", "gallium arsenide"], "whole, on the picture")
@@ -343,6 +347,9 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
         XCTAssertTrue(plan(900, place: place).showsPlace)
         for width in stride(from: 900.0, through: 160, by: -20) where plan(width, place: place).showsPlace {
             XCTAssertFalse(plan(width, place: place).key.isEmpty, "\(width)")
+        }
+        for width in stride(from: 900.0, through: 160, by: -20) where !plan(width, place: place).showsPlace {
+            XCTAssertFalse(plan(width, place: place).showsScale, "Δq does not stand where the orientation should, at \(width)")
         }
         XCTAssertFalse(plan(900).showsPlace)
         let bare = plan(300, hasKey: false)
