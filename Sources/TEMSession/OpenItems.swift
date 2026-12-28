@@ -466,6 +466,18 @@ package final class OpenItem: Identifiable {
         if saveWaiters.isEmpty { isSaving = false } else { saveWaiters.removeFirst().resume() }
     }
 
+    /// After an adopted session file: a scale set by hand that it carries is the image's before anything reads a length from it. A
+    /// particle report made before is dropped, as Set Scale does: its density is per the old scale's area.
+    package func takeRestoredScale() {
+        guard measurements.handScale != nil else { return }
+        session.setHandScale(measurements.handScale)
+        // Also without pixels: the item can go cold while a chosen file is read.
+        particles.reset()
+        guard let scaled = session.image else { return }
+        measurements.refresh(on: scaled)
+        summary = ImageSummary(scaled, thumbnail: summary?.thumbnail)
+    }
+
     /// Acts on what the sidecar made of a read: restores the marks it holds, or records why it was not used. Only into an
     /// owner that holds nothing (`ImageMeasurements.restore`); a late answer into marks drawn meanwhile is dropped.
     /// Returns whether the marks were adopted.
@@ -553,11 +565,7 @@ package final class OpenItem: Identifiable {
             if !first, let old = openedIdentity, old.pixelSHA256 != identity.pixelSHA256 { particles.reset() }
             measurements.noteOpened(identity)
             openedIdentity = identity
-            // A restored sidecar may carry a scale set by hand: the image takes it before anything reads a length from it.
-            if first, adopt(opened.sidecar, identity: identity, on: image), measurements.handScale != nil {
-                session.setHandScale(measurements.handScale)
-                if let scaled = session.image { measurements.refresh(on: scaled) }
-            }
+            if first, adopt(opened.sidecar, identity: identity, on: image) { takeRestoredScale() }
         }
         if let source = opened.stack {
             stack?.release()
@@ -693,7 +701,8 @@ package final class OpenItem: Identifiable {
         guard case .refused = outcome, databarRowsLeftOut > 0, let cut = databarCut, let scan = session.fileImage,
               measurements.marks.isEmpty, measurements.lineage.nodes.isEmpty else { return (outcome, identity, image) }
         let whole = await Self.wholeOutcome(of: sidecar, source: source, scan: scan, cut: cut, byteSize: identity.byteSize)
-        guard case .restored = whole, let turned = setKeepsDatabar(true) else { return (outcome, identity, image) }
+        // Looked at again: a mark drawn while the file was read keeps its picture.
+        guard case .restored = whole, measurements.marks.isEmpty, measurements.lineage.nodes.isEmpty, let turned = setKeepsDatabar(true) else { return (outcome, identity, image) }
         await turned.value
         guard databarRowsLeftOut == 0, let shown = session.image, let its = openedIdentity else { return nil }
         return (whole, its, shown)

@@ -271,6 +271,7 @@ enum SessionPanels {
         if case .needsAccess = outcome { return }
         if case .none = outcome {} else { SessionGrants.store(bookmark, for: item) }
         let adopted = item.adopt(outcome, identity: identity, on: image)
+        if adopted { item.takeRestoredScale() }
         appState.statusText = SessionFormat.chosenLine(outcome, adopted: adopted, name: expected.lastPathComponent)
             + (adopted ? AppState.sessionSuffix(of: item) : "")
     }

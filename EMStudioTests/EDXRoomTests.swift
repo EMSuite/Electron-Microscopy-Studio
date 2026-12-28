@@ -103,7 +103,7 @@ nonisolated final class EDXRoomTests: XCTestCase {
     }
 
     /// Two spectrum images of one name in two folders (day 1's and day 2's SI.emd) are told apart by the path the room's reader states, as the
-    /// Results room's `edsFitBelongs` does: selecting day 2's while day 1's holds the rooms reads it into them, selecting day 1's asks for nothing,
+    /// Results tray's `edsFitBelongs` does: selecting day 2's while day 1's holds the rooms reads it into them, selecting day 1's asks for nothing,
     /// and a reader that states no path (a document made in memory) is still told by its name. Red under: the rooms held by name only (day 2's
     /// never reached them, and Quantify ran on day 1's while day 2's was selected).
     @MainActor func testTwoSpectrumImagesOfOneNameAreToldApartByTheirFolder() {
@@ -155,9 +155,10 @@ nonisolated final class EDXRoomTests: XCTestCase {
         XCTAssertTrue(menu.contains(".disabled(appState.map { $0.roomUnavailableReason(area) != nil } ?? true)"), "the file decides which rooms open")
     }
 
+    /// The results are the tray's, which every room has (#1313).
     @MainActor func testNoImageExportCommandActsInTheEDXRoom() {
         let image = ExportSnapshot.availability(hasImage: true, area: .edx, isLoading: false, profileHasSamples: true, resultRows: 3)
-        XCTAssertEqual(image, ExportAvailability(image: false, profile: false, results: false))
+        XCTAssertEqual(image, ExportAvailability(image: false, profile: false, results: true))
         let fft = ExportSnapshot.fftAvailability(hasImage: true, area: .edx, isLoading: false, spectrumIsCurrent: true, profileHasBins: true, measuredSpots: 2)
         XCTAssertFalse(fft.transform); XCTAssertFalse(fft.profile); XCTAssertFalse(fft.spots)
     }

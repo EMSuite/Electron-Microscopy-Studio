@@ -113,7 +113,6 @@ struct WorkspaceView: View {
         case .image: appState.imageRoomTools.readout
         case .fft: appState.imageRoomTools.spectrumReadout
         case .diffraction: appState.diffractionRoom.readout
-        default: nil
         }
     }
 

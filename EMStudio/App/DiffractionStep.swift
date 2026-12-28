@@ -85,7 +85,7 @@ nonisolated enum DiffractionStep: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// Index: the zone axis and, when it is no plain find, the verdict in a word. Done with an orientation that still fits the pattern's
-    /// scale, centre and spots (`isStale` false).
+    /// scale, centre and spots (`isStale` false) and that Index does not doubt itself (`NextStep.isDoubtful`, #1375).
     static func indexStanding(_ outcome: PatternIndexing.Outcome?, isRunning: Bool, isStale: Bool, hasScale: Bool,
                               locale: Locale = .autoupdatingCurrent) -> Standing {
         if isRunning { return Standing(isDone: false, line: "Indexing…") }
@@ -106,7 +106,7 @@ nonisolated enum DiffractionStep: String, CaseIterable, Identifiable, Sendable {
         case .notFound: "not found"
         }
         let word = check ?? verdict
-        return Standing(isDone: outcome.orientation != nil, line: word.map { "\(place), \($0)" } ?? place)
+        return Standing(isDone: outcome.orientation != nil && !NextStep.isDoubtful(outcome), line: word.map { "\(place), \($0)" } ?? place)
     }
 
     /// Thickness: the measured value, or in a few words why there is none. `isCurrent` false: measured on other inputs.
@@ -142,7 +142,7 @@ extension AppState {
             return DiffractionStep.calibrateStanding(deltaQ: deltaQ)
         case .index:
             return DiffractionStep.indexStanding(analysis.indexOutcome, isRunning: analysis.isIndexing,
-                                                 isStale: analysis.indexIsStale || analysis.indexCentreMoved || analysis.indexSpotsChanged,
+                                                 isStale: analysis.indexAnswerIsStale,
                                                  hasScale: deltaQ != nil)
         case .crystal, .simulate:
             // A diffraction pattern is live: nothing to finish, so no tick; what is simulated. A CBED pattern is computed by its verb.
@@ -159,4 +159,9 @@ extension AppState {
             return DiffractionStep.thicknessStanding(model.outcome, isRunning: model.isMeasuring, isCurrent: isCurrent)
         }
     }
+}
+
+extension DiffractionAnalysis {
+    /// Index's answer no longer fits the pattern: its scale, centre or spots changed since.
+    var indexAnswerIsStale: Bool { indexIsStale || indexCentreMoved || indexSpotsChanged }
 }

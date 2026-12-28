@@ -56,7 +56,13 @@ nonisolated struct NextStep: Equatable, Sendable {
         return NextStep(kind: .todo, text: help.isEmpty ? "Next: \(verb)" : "Next: \(verb). \(help)")
     }
 
-    /// Whether Index's own verdict says to look again before going on.
+    /// Whether Index's answer says to look again before going on: its verdict, or a centre or a scale it found to check (a tie at half
+    /// the right scale is no answer).
+    static func isDoubtful(_ outcome: PatternIndexing.Outcome) -> Bool {
+        outcome.scaleHint != nil || outcome.centreOffset != nil || isDoubtful(outcome.verdict)
+    }
+
+    /// Whether Index's own verdict says so.
     static func isDoubtful(_ verdict: PatternIndexing.Verdict) -> Bool {
         switch verdict {
         case .found, .tied: false
@@ -103,16 +109,17 @@ extension AppState {
         switch navigation.workspaceArea {
         case .diffraction:
             let step = diffractionStep
-            guard let standing = diffractionStanding(step), standing.isDone else { return nil }
-            // An answer Index itself doubts is no reason to go on.
-            if step == .index, let verdict = openItems.selected?.diffraction.indexOutcome?.verdict, NextStep.isDoubtful(verdict) {
+            guard let standing = diffractionStanding(step) else { return nil }
+            // An answer Index itself doubts, or none, is no reason to go on, and has no tick. While the verb cannot run, its reason is
+            // the line.
+            if step == .index, !standing.isDone, let item = openItems.selected, let outcome = item.diffraction.indexOutcome,
+               NextStep.isDoubtful(outcome), !item.diffraction.indexAnswerIsStale,
+               let image = item.session.image, item.diffraction.indexBlocker(image: image) == nil {
                 return NextStep(kind: .blocked, text: "\(step.part.title): \(standing.line)", warnings: indexWarnings)
             }
-            if step == .index {
-                return .done("\(step.part.title): \(standing.line)", warnings: indexWarnings,
-                             next: nextDiffractionStep(after: step).map { .diffraction($0.part) })
-            }
-            return .done("\(step.part.title): \(standing.line)", next: nextDiffractionStep(after: step).map { .diffraction($0.part) })
+            guard standing.isDone else { return nil }
+            return .done("\(step.part.title): \(standing.line)", warnings: step == .index ? indexWarnings : [],
+                         next: nextDiffractionStep(after: step).map { .diffraction($0.part) })
         case .patterns:
             guard ebsd.processed != nil, ebsd.firstStaleStage == nil else { return nil }
             return .done("The patterns are processed.", next: .room(.indexing))

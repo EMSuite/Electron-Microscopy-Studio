@@ -1,7 +1,7 @@
 //
 //  SEMMethod.swift
-//  Role: the methods of the SEM rooms as the session report cites them and the Results tray's Info tab names them: a short title (the
-//        Method column), one sentence on what the method does here, its literature, and the reference package the parity tests hold
+//  Role: the methods of the SEM rooms as the session report cites them and the Results tray's Info tab names them: a short
+//        title, one sentence on what the method does here, its literature, and the reference package the parity tests hold
 //        it to (`tools/parity/sem`, docs/parity.md). The EELS room's `EELSLiterature` pattern for the SEM program (design
 //        export-and-reports §4, item 6; D-SEM-103).
 //
@@ -23,7 +23,7 @@ package nonisolated enum SEMMethod: String, Sendable, Equatable, CaseIterable, I
 
     package var id: String { rawValue }
 
-    /// The Method column's words.
+    /// The method's name in a few words.
     package var title: String {
         switch self {
         case .patternReading: "Pattern file reader"

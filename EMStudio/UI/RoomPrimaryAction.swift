@@ -166,8 +166,6 @@ enum RoomPrimaryAction {
             default:
                 return diffractionCancel(appState, item: item)
             }
-        default:
-            return backgroundCancel(appState)
         }
     }
 

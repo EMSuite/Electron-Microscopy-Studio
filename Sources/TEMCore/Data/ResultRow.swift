@@ -72,7 +72,7 @@ package nonisolated struct ResultRow: Sendable, Equatable, Identifiable {
         package static let ringMethod = "DiffractoKit's ring indexing (RingIndexing): q matched to the crystal's listed families; compared with "
             + "a NumPy reading of the rule"
 
-        /// The method that made the numbers, in a few words (the Results tray's Method column); `validation` is its full sentence.
+        /// The method that made the numbers, in a few words (the Results tray's Info tab); `validation` is its full sentence.
         /// No trust label is written: a method is named, as scientific software names it.
         package var badge: String {
             switch self {

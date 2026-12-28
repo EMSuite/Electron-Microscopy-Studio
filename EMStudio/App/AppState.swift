@@ -11,7 +11,7 @@
 //    Open Recent's last eight files, TEMSession), `lastSession` (File > Reopen Last Session's record, TEMSession),
 //    `runActivity` (the activity held while a room works, App/), `launch` (the launch arguments, a value, App/).
 //  - Image and Results: `imageRoomTools` (the Image room's measuring tool and readout, App/), `resultsTray` (the Results
-//    room's selection and shown groups, App/).
+//    tray's selection and shown groups, App/).
 //  - Diffraction: `diffractionRoom` (the readout over the pattern, App/); the pattern's analysis and view state are each
 //    open file's own, in `openItems`.
 //  - EDS: `edx` (the spectrum image, picks and fit) and `edxRoom` (its spectrum window and export in flight), both the
