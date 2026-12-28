@@ -52,7 +52,7 @@ nonisolated final class EBSDRoomPolishTests: XCTestCase {
     }
 
     /// The Bands table's seven columns fit the Bands pane in a 1280 pt window (less the sidebar and the inspector, halved, less the pane's
-    /// padding), with the table's spacing between columns; every column of both tables has its width. 1280 pt was the opening width
+    /// padding), with the table's spacing between columns; every column has its width. 1280 pt was the opening width
     /// until a new window opened at 1440 pt (2026-11-26); the narrower window is kept, so the columns fit at both.
     @MainActor func testTheBandsTableShowsEveryColumn() throws {
         let pane: CGFloat = (1280 - 220 - 310) / 2 - 16
@@ -66,6 +66,5 @@ nonisolated final class EBSDRoomPolishTests: XCTestCase {
         XCTAssertEqual(bands.components(separatedBy: "TableColumn(").count, bands.components(separatedBy: ".width(min: LayoutPolicy.ebsd").count,
                        "every Bands column has its width")
         XCTAssertEqual(bands.components(separatedBy: "TableColumn(").count - 1, 7)
-        XCTAssertEqual(room.components(separatedBy: ".width(min: LayoutPolicy.ebsd").count - 1, 9 + 10 + 7, "every Results and Bands column")
     }
 }

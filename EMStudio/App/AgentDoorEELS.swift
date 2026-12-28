@@ -240,9 +240,12 @@ extension MacTEMAgentDoor {
             "progress": AgentJSON.number(session.isComputing ? session.progress : nil),
         ]
         answer["alignment"] = AgentJSON.orNull(session.alignmentReadout)
+        answer["alignment_warning"] = AgentJSON.orNull(session.alignmentWarning)
         answer["thickness_line"] = EELSRoomFormat.thicknessLine(session.plot?.thickness, lambdaNM: session.map?.meanFreePathNM,
                                                                 lambdaSource: EELSRoomFormat.lambdaSource(session.meanFreePath),
                                                                 onlyCoreLoss: session.onlyCoreLoss, locale: Locale(identifier: "en_US_POSIX"))
+        answer["thickness_warning"] = AgentJSON.orNull(session.plot?.thicknessWarning)
+        answer["region_rows_warning"] = AgentJSON.orNull(session.pinRowsWarning)
         answer["methods"] = EELSLiterature.tooltip
         return .json(answer)
     }

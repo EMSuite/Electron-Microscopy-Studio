@@ -51,6 +51,7 @@ nonisolated enum AgentDoorCoverage {
     static let linkAnywayReason = "links a file the person picked with Locate… whose contents differ; only the person can say it is the same data"
 
     static let controls: [String: Reach] = [
+        "\\(identifier).results.row.\\(place)": .tool("get_indexing"),
         "\\(room).display.target": .personOnly(displayTargetReason),
         "diffraction.calibrate": .tool("set_diffraction"),
         "diffraction.calibration.clear": .tool("set_diffraction"),
@@ -177,6 +178,7 @@ nonisolated enum AgentDoorCoverage {
         "eels.align.signalFrom": .tool("set_eels"),
         "eels.align.signalTo": .tool("set_eels"),
         "eels.alignReadout": .tool("get_eels"),
+        "eels.alignWarning": .tool("get_eels"),
         "eels.background": .tool("set_eels"),
         "eels.background.notice": .tool("get_eels"),
         "eels.convolve.notice": .tool("get_eels"),
@@ -239,6 +241,7 @@ nonisolated enum AgentDoorCoverage {
         "eels.room": .tool("get_eels"),
         "eels.spectrum": .tool("get_eels_spectrum"),
         "eels.thicknessLine": .tool("get_eels"),
+        "eels.thicknessWarning": .tool("get_eels"),
         "eels.threshold": .tool("set_eels"),
         "eels.thresholdEnergy": .tool("set_eels"),
         "eels.windows.reset": .tool("set_eels_edges"),
