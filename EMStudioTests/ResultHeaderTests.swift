@@ -277,9 +277,12 @@ nonisolated final class ResultHeaderTests: XCTestCase {
         state.navigation.workspaceArea = .eels
         await state.eels.bind(try EELSRoomTests.loaded(unavailablePixel: 11)).value
         state.eels.setThreshold(.fixed(2.5))
+        // Without Crop: the pixel without counts has no zero-loss peak to align, and the channels its shift leaves empty would be cut from every pixel (#1392).
+        state.eels.setAlignCrop(false)
         await state.eels.settled()
         if state.eels.canRun { await state.eels.run().value }
         await state.eels.settled()
+        XCTAssertFalse(state.eels.canRun, "every stage is current")
         let whole = try XCTUnwrap(state.nextStep(locale: Self.en))
         XCTAssertEqual(whole.kind, .done); XCTAssertEqual(whole.subject, "Whole map")
         // The planted t/λ of pixels 0 to 10 is 0.5 + 0.25 k: median 1.75.

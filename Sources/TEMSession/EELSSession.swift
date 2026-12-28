@@ -1029,10 +1029,14 @@ package final class EELSSession {
     }
 
     /// What the fit on screen says about its own numbers, the results footer's notes: the rows on screen (the selected region's or the whole map's),
-    /// the picked edges refused before the fit, and the pixels the fit's deconvolution left unanswered.
+    /// the picked edges refused before the fit, and the pixels of that region or map the fit's deconvolution left unanswered.
     package var fitNotes: [String] {
         guard model != nil else { return [] }
-        return EELSRoomFormat.fitNotes(rows: resultRows, refusals: refusals.map(\.reason), unanswered: modelDeconvolution?.unavailable)
+        let unanswered = modelDeconvolution.map { d in
+            guard let region = selectedPin?.region, let image = source?.image else { return d.unavailable }
+            return EELSDeconvolveCompute.unanswered(d.unavailable, in: region, nx: image.nx, ny: image.ny)
+        }
+        return EELSRoomFormat.fitNotes(rows: resultRows, refusals: refusals.map(\.reason), unanswered: unanswered)
     }
 
     /// The edge fit as the method JSON records it: the model, the kit's method and its reference, the fit-only elements and the deconvolution it fitted.
