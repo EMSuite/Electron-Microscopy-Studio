@@ -194,6 +194,27 @@ nonisolated final class ImageDatabarTests: XCTestCase {
         XCTAssertNil(third.particles.work)
     }
 
+    /// Work done without the databar waits while a mark on the databar holds it in the picture. Mutation: the databar taken from under the
+    /// mark, or the work put on the other picture.
+    @MainActor func testAMarkOnTheDatabarHoldsIt() async throws {
+        let item = try await opened(try file()), items = try XCTUnwrap(kept.last)
+        await item.setKeepsDatabar(true)?.value
+        item.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 170), ImagePoint(x: 60, y: 170)]),
+                              on: try XCTUnwrap(item.session.image))
+        XCTAssertNotNil(item.databarRefusal)
+        var settings = ParticleSettings(), saved = ImageWork()
+        settings.sigma = 1.5
+        saved.particles = ImageWork.Particles(settings)
+        await item.restore(saved, in: items).value
+        XCTAssertTrue(item.keepsDatabar)
+        XCTAssertNil(item.particles.work)
+        XCTAssertEqual(item.work, saved)
+        item.measurements.removeAll()
+        await item.setKeepsDatabar(false)?.value
+        XCTAssertEqual(item.particles.settings.sigma, 1.5)
+        XCTAssertNil(item.workToRestore)
+    }
+
     /// The same marks from a session file the person picks (macOS did not let the open read it) bring the databar back too; red before:
     /// the file was refused, its picture being of another size. Over a mark drawn meanwhile nothing changes.
     @MainActor func testAChosenSessionFileOfTheWholePictureBringsItBack() async throws {

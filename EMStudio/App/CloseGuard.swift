@@ -185,10 +185,16 @@ extension AppState {
         return "Its indexing is not kept this time: the scan was opened as new, or its kept work is from a newer version of \(AppName.display)."
     }
 
-    /// Whether opening the scan at `url` leaves the room as it is: it holds that scan, and reading it again would end a run or lose work.
+    /// Whether opening the scan at `url` leaves the room as it is, and says so: it holds that scan, and reading it again would end a run or
+    /// lose work the app does not keep. A demo scan is read again: that is how it starts over.
     func staysOpen(_ url: URL) -> Bool {
-        guard let held = ebsd.document?.url, held.standardizedFileURL == url.standardizedFileURL else { return false }
-        return indexing.isBusy || whyWorkIsLost(closing: .ebsdDataset) != nil
+        guard let document = ebsd.document, document.url?.standardizedFileURL == url.standardizedFileURL else { return false }
+        let isUnkept = work.store != nil && !work.keeps(.patterns) && !IndexingSession.isDemoScan(document)
+            && (ebsd.work != nil || indexing.work != nil)
+        guard indexing.isBusy || isUnkept || whyWorkIsLost(closing: .ebsdDataset) != nil else { return false }
+        report(event: "\(document.fileName) is open already and was not read again: "
+            + (indexing.isBusy ? "it is being indexed" : "the work on it is not kept"), in: nil)
+        return true
     }
 
     /// Whose work closing `target` puts away; nil for an image, which `requestClose` asks for, and a map opened on its own.

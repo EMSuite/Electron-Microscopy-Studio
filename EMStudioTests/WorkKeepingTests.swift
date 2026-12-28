@@ -337,6 +337,21 @@ nonisolated final class WorkKeepingTests: XCTestCase {
         XCTAssertEqual(later.text, "later")
     }
 
+    /// A close asked for while the record was read names the file only until then: a newer version's record is said once, and nothing is
+    /// left of the file once it is closed. Mutation: the failure not let go, so Quit asked about a closed file.
+    @MainActor func testNothingIsLeftOfAFileWithANewerRecord() async throws {
+        let url = try file("a.dm4", "one"), room = Room(), keeping = WorkKeeping(store: store)
+        try store.save(LaterNotes(text: "later"), section: "notes", of: try WorkKey(ofFileAt: url))
+        let reading = keeping.follow(.eels, file: url, name: "a.dm4", section: "notes", read: { room.work }) { _, _ in nil }
+        room.text = "mine"
+        keeping.flush()
+        XCTAssertNotNil(keeping.failures[.eels])
+        await reading.value
+        XCTAssertTrue(keeping.failures.isEmpty)
+        keeping.leave(.eels)
+        XCTAssertTrue(keeping.failures.isEmpty)
+    }
+
     /// Mutation: a failed write swallowed, so Close File does not ask.
     @MainActor func testAWriteThatFailsIsSaid() async throws {
         let url = try file("a.dm4", "one"), room = Room()

@@ -373,6 +373,8 @@ package final class OpenItem: Identifiable {
     @ObservationIgnored package fileprivate(set) var bookmark: Data?
     /// The work of an earlier opening on its way back (`restore(_:in:)`, #1378): the item's `work` until the image has it.
     package var workToRestore: ImageWork?
+    /// Its frame and its databar are being shown for it.
+    @ObservationIgnored var isBringingBack = false
     /// Whether the file opened with its databar in the picture, as marks its session file holds on the whole picture ask.
     @ObservationIgnored package fileprivate(set) var keptDatabarAtOpen = false
     /// Why the last read failed, for a row that cannot show its image; nil after a read that succeeded.
@@ -604,6 +606,7 @@ package final class OpenItem: Identifiable {
         frameFailure = nil
         failedFrame = nil
         frameTask = nil
+        bringBackPictureWork()
     }
 
     /// Shows an image the app computed (a simulation's HRTEM image as its settings move): the image and its canvas are replaced, the
@@ -676,6 +679,7 @@ package final class OpenItem: Identifiable {
     /// Shows the picture the Databar switch asked for. The marks and the regions stay on their pixels: a databar at the top moves them.
     private func publishDatabar(_ opened: OpenedImage, generation: Int) {
         guard generation == databarGeneration, residency == .resident, let cut = opened.databarCut, replaceImage(with: opened) else { return }
+        defer { bringBackPictureWork() }
         databarTask = nil
         databar = opened.databar
         pictureHoldsDatabar = opened.keepsDatabar

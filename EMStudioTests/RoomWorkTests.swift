@@ -68,6 +68,15 @@ nonisolated final class RoomWorkTests: XCTestCase {
         again.show(FFTAnalysisTests.plant(), contentVersion: 2)
         XCTAssertTrue(again.spots.isEmpty)
         XCTAssertEqual(again.maskRadius, 6)
+        // The room still shows page 1 when page 2 and its work come back. Mutation: set at once, and dropped as page 2 is shown.
+        let onScreen = FFTAnalysis()
+        onScreen.show(FFTAnalysisTests.plant(), contentVersion: 1)
+        onScreen.restore(work, on: 2)
+        XCTAssertTrue(onScreen.spots.isEmpty)
+        XCTAssertEqual(onScreen.work(on: 2), work)
+        onScreen.show(FFTAnalysisTests.plant(), contentVersion: 2)
+        XCTAssertEqual(onScreen.spots.count, 1)
+        XCTAssertEqual(onScreen.work(on: 2), work)
         // Start Over before the room ever showed the file leaves nothing.
         let unseen = FFTAnalysis()
         unseen.restore(FFTSavedWork())
@@ -467,11 +476,14 @@ nonisolated final class RoomWorkTests: XCTestCase {
         var saved = ImageWork()
         saved.frame = 99
         saved.particles = ImageWork.Particles(ParticleSettings(), showsObjects: true)
-        saved.holder = { $0.setTilts(alphaDeg: 12, betaDeg: -3); return $0.work }(DiffractionHolder())
+        let holder = DiffractionHolder()
+        holder.setTilts(alphaDeg: 12, betaDeg: -3)
+        saved.holder = holder.work
         XCTAssertNotNil(saved.holder)
         await item.restore(saved, in: state.openItems).value
         XCTAssertEqual(item.frame, 0)
         XCTAssertNil(item.particles.work)
+        XCTAssertEqual(item.diffractionHolder.work, saved.holder, "the holder is no page's")
         XCTAssertEqual(item.work, saved)
 
         item.particles.setSettings { $0.sigma = 1.5 }
@@ -479,6 +491,31 @@ nonisolated final class RoomWorkTests: XCTestCase {
         XCTAssertNil(work.frame)
         XCTAssertEqual(work.particles?.sigma, 1.5)
         XCTAssertEqual(work.particles?.showsObjects, false)
-        XCTAssertEqual(work.holder, saved.holder, "the holder is no page's")
+        XCTAssertEqual(work.holder, saved.holder)
+    }
+
+    /// Work on its way back to page 3 while the person has gone on to page 2 waits for page 3. Mutation: never asked for again, so no
+    /// room had it until the file was opened anew.
+    @MainActor func testWorkWaitsForItsPage() async throws {
+        let state = AppState(workStore: WorkStore(folder: try temporaryFolder()))
+        await state.open(urls: [try DemoDocuments.stackFile()])?.value
+        await state.openItems.settled()
+        try await waitUntil("the record read") { state.work.restoring.isEmpty }
+        let item = try XCTUnwrap(state.openItems.selected)
+        var saved = ImageWork()
+        var settings = ParticleSettings()
+        settings.sigma = 1.5
+        saved.frame = 2
+        saved.particles = ImageWork.Particles(settings)
+        item.workToRestore = saved   // as a restore leaves it whose page the person moved away from
+        state.openItems.showFrame(item, to: 1)
+        await item.frameShown()
+        XCTAssertNil(item.particles.work)
+        XCTAssertEqual(item.work, saved)
+        state.openItems.showFrame(item, to: 2)
+        await item.frameShown()
+        XCTAssertNil(item.workToRestore)
+        XCTAssertEqual(item.particles.settings.sigma, 1.5)
+        XCTAssertEqual(item.work, saved)
     }
 }

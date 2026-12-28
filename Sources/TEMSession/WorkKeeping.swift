@@ -95,6 +95,7 @@ package final class WorkKeeping {
                     }
                 case .newer:
                     followers[slot] = nil
+                    failures[slot] = nil
                     store.release(key)
                     onEvent?("The work on \(name) was saved by a newer version of \(AppName.display): it is left as it is, and changes here are not kept")
                     return
@@ -115,10 +116,10 @@ package final class WorkKeeping {
 
     /// The document `slot` is about to be closed or replaced: its work is written now, while the room still has it.
     package func leave(_ slot: WorkSlot) {
+        defer { failures[slot] = nil }
         guard let follower = followers.removeValue(forKey: slot) else { return }
         follower.finish()
         restoring.remove(slot)
-        failures[slot] = nil
     }
 
     /// Writes what is not written yet, now: a window closes, the app quits, or a question asks what would be lost.

@@ -758,13 +758,14 @@ package final class FFTAnalysis {
              view: viewToReturnTo ?? sourceView)
     }
 
-    /// Takes the work of an earlier opening, done on `picture`: set at once when the room shows the file, else when it first does.
+    /// Takes the work of an earlier opening, done on `picture`: set at once when the room shows that picture, else when it next shows one.
     package func restore(_ work: FFTSavedWork, on picture: Int? = nil) {
-        if image == nil {
+        if image != nil, picture == nil || picture == contentVersion {
+            workToRestore = nil
+            apply(work)
+        } else {
             workToRestore = work
             pictureToRestoreOn = picture
-        } else {
-            apply(work)
         }
     }
 

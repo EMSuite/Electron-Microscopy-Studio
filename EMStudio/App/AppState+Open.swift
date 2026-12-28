@@ -158,10 +158,8 @@ extension AppState {
             }
             // The Patterns room holds one dataset, as the spectrum rooms do; the batch's first is it. A NORDIF scan's settings and
             // background are read with the dataset: its folder's grant is held from before the read until the open ends (`FolderGrants`).
-            // A scan the room holds unchanged is not read again, nor one being indexed or with work the app could not keep.
-            if let first = ebsdBatch.first, !staysOpen(first),
-               !spectrumFiles.holdsUnchanged(first, roomPath: ebsd.document?.url?.path ?? "", opening: ebsd.isOpening) {
-                spectrumFiles.noteOpened(first)
+            // One being indexed, or with work the app does not keep, is not read again.
+            if let first = ebsdBatch.first, !staysOpen(first) {
                 let folder = FolderGrants.hold(forFolderOf: first)
                 let opening = ebsd.open(url: first)
                 roomOpens.append(opening)
