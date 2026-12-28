@@ -18,6 +18,7 @@ import Foundation
 import ImageIO
 import ImagoCore
 import PDFKit
+import ShellControls
 import ShellExport
 import TEMCore
 import TEMSession
@@ -119,7 +120,9 @@ nonisolated final class FigureExportTests: XCTestCase {
         let layers = made.scene.layers
         let paths = layers.compactMap { layer -> FigurePath? in if case .path(let path) = layer { path } else { nil } }
         XCTAssertTrue(paths.contains { $0.closed && $0.stroke == FigureExport.ringColor && $0.points.count == 12 }, "the ring")
+        // The marks' inks; the dark edge under each is `testEveryMarkAndWordOfAFigureReadsOnWhite`'s.
         let markers = layers.compactMap { layer -> FigureMarkers? in if case .markers(let m) = layer { m } else { nil } }
+            .filter { $0.stroke != FigureExport.edgeColor && $0.fill != FigureExport.edgeColor }
         XCTAssertEqual(markers.filter { $0.shape == .cross }.map(\.stroke), [FigureExport.unexplainedColor], "the spot Index left unexplained")
         let dots = markers.filter { $0.shape == .circle && $0.fill != nil }
         XCTAssertEqual(dots.count, 2, "a dot a simulated spot, but none on the found spot")
@@ -158,12 +161,13 @@ nonisolated final class FigureExportTests: XCTestCase {
                                                   relative: strength / 40))
         }
         let labels = Set(simulated.map { (spot: ZoneAxisOverlay.Spot) -> String in spot.label })
-        func hklTexts(_ mode: HKLLabelMode) throws -> [FigureText] {
+        // Each word follows its plate.
+        func hklTexts(_ mode: HKLLabelMode) throws -> [(string: String, plate: FigurePath)] {
             let overlay = FigureExport.PatternOverlay(centre: nil, rings: [], spots: [], simulated: simulated, labelMode: mode)
-            let made = try FigureExport.patternScene(source: source(), display: display(), overlay: overlay, scaleBar: false, labels: true,
-                                                     width: .mm90)
-            return made.scene.layers.compactMap { layer -> FigureText? in
-                if case .text(let text) = layer, labels.contains(text.string) { text } else { nil }
+            let layers = try FigureExport.patternScene(source: source(), display: display(), overlay: overlay, scaleBar: false, labels: true,
+                                                       width: .mm90).scene.layers
+            return zip(layers, layers.dropFirst()).compactMap { before, layer in
+                if case .path(let plate) = before, case .text(let text) = layer, labels.contains(text.string) { (text.string, plate) } else { nil }
             }
         }
         XCTAssertTrue(try hklTexts(.off).isEmpty)
@@ -174,12 +178,10 @@ nonisolated final class FigureExportTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(all.count, strongest.count)
         XCTAssertLessThan(all.count, simulated.count, "6 px apart, not every label has room")
         for texts in [strongest, all] {
-            let typeSize: Double = FigureStyle(width: .mm90).typeSize
-            let scale: Double = typeSize / HKLLabelPlacement.captionSize
-            let boxes = texts.map { (t: FigureText) -> (low: SIMD2<Double>, high: SIMD2<Double>) in
-                let low = SIMD2<Double>(Double(t.origin.x), Double(t.origin.y) - typeSize)
-                let size: SIMD2<Double> = HKLLabelPlacement.estimatedLabelSize(t.string) * scale
-                return (low: low, high: low + size)
+            let boxes = texts.map { text -> (low: SIMD2<Double>, high: SIMD2<Double>) in
+                XCTAssertEqual(text.plate.fill, FigureExport.plateColor)
+                let xs = text.plate.points.map(\.x), ys = text.plate.points.map(\.y)
+                return (low: SIMD2(xs.min() ?? 0, ys.min() ?? 0), high: SIMD2(xs.max() ?? 0, ys.max() ?? 0))
             }
             for i in boxes.indices { for j in boxes.indices where j > i { XCTAssertFalse(HKLLabelPlacement.meet(boxes[i], boxes[j])) } }
         }
@@ -192,11 +194,11 @@ nonisolated final class FigureExportTests: XCTestCase {
         let spot = FigureExport.PatternOverlay.Measured(points: [ImagePoint(x: 300, y: 100)], label: "d 2.039 Å")
         let simulated = [ZoneAxisOverlay.Spot(hkl: MillerIndex(2, 0, 0), row: 128, column: 340, intensity: 1, relative: 1)]
         let overlay = FigureExport.PatternOverlay(centre: nil, rings: [], spots: [spot], simulated: simulated, labelMode: .off)
-        XCTAssertEqual(FigureExport.legendEntries(overlay).map(\.label), ["Found spot", "Predicted spot"], "no ring drawn, none keyed")
+        XCTAssertEqual(FigureExport.legendEntries(overlay, pointsPerPixel: 0.5).map(\.label), ["Found spot", "Predicted spot"], "no ring drawn, none keyed")
         var stray = spot
         stray.isUnexplained = true
         let mixed = FigureExport.PatternOverlay(centre: nil, rings: [], spots: [spot, stray], simulated: [], labelMode: .off)
-        XCTAssertEqual(FigureExport.legendEntries(mixed).map(\.label), ["Found spot", "Unexplained spot"])
+        XCTAssertEqual(FigureExport.legendEntries(mixed, pointsPerPixel: 0.5).map(\.label), ["Found spot", "Unexplained spot"])
 
         let readout = [DiffractionReadoutRow(id: UUID(), kind: .spot, number: 1, radiusPx: 82.1, q: 1.0262, d: 0.97448, family: "{200}",
                                              dListed: 0.97, deltaPercent: 0.4618, oddsText: nil, verdict: "accepted", validation: ""),
@@ -218,6 +220,121 @@ nonisolated final class FigureExportTests: XCTestCase {
         XCTAssertEqual(legends.first?.origin.y ?? 0, picture + type, accuracy: 1e-9, "under the picture")
         XCTAssertEqual(full.scene.heightPoints, picture + type + 2 * row + type + 3 * row, accuracy: 1e-9, "grown to hold both")
         XCTAssertFalse(plain.scene.layers.contains { if case .legend = $0 { true } else if case .table = $0 { true } else { false } })
+    }
+
+    /// The legend lists what is drawn: a prediction that lies on its found spot has no dot, so no "Predicted spot"; one that Index did not
+    /// take for the spot it is near has. Red before: the entry came with every simulated pattern.
+    func testTheLegendNamesAPredictionOnlyWhereItsDotIsDrawn() throws {
+        let predicted = ZoneAxisOverlay.Spot(hkl: MillerIndex(2, 0, 0), row: 100, column: 301, intensity: 1, relative: 1)
+        for (isUnexplained, entries) in [(false, ["Found spot"]), (true, ["Unexplained spot", "Predicted spot"])] {
+            let spot = FigureExport.PatternOverlay.Measured(points: [ImagePoint(x: 300, y: 100)], label: "", isUnexplained: isUnexplained)
+            let overlay = FigureExport.PatternOverlay(centre: nil, rings: [], spots: [spot], simulated: [predicted], labelMode: .all)
+            XCTAssertTrue(FigureExport.hasLegend(overlay))
+            let scene = try FigureExport.patternScene(source: source(), display: display(), overlay: overlay, scaleBar: false, labels: false,
+                                                      width: .mm90, extras: FigureExport.PatternExtras(legend: true)).scene
+            let legends = scene.layers.compactMap { layer -> FigureLegend? in if case .legend(let l) = layer { l } else { nil } }
+            XCTAssertEqual(legends.flatMap { $0.entries.map(\.label) }, entries)
+            let dots = scene.layers.contains { layer in if case .markers(let m) = layer { m.fill == FigureExport.simulatedColor } else { false } }
+            XCTAssertEqual(dots, isUnexplained, "the picture and its legend agree")
+        }
+    }
+
+    /// Every mark has a dark edge under it, wider than the ink and at the same place, and every word a dark plate, so both read on a light
+    /// spot (cyan on white is 1.7 to 1). Red before: bare inks and bare white words; the bar's plate was 45 % black, 3.4 to 1 over white.
+    func testEveryMarkAndWordOfAFigureReadsOnWhite() throws {
+        XCTAssertEqual(FigureExport.plateColor, FigureColor(gray: 0, alpha: PictureLook.plateOpacity), "the screen's plate")
+        XCTAssertEqual(FigureExport.edgeColor, FigureColor(gray: 0, alpha: PictureLook.edgeOpacity), "and its edge")
+        XCTAssertEqual(ImageExport.plateOpacity, PictureLook.plateOpacity)
+        let ring = FigureExport.PatternOverlay.Measured(points: [ImagePoint(x: 200, y: 60), ImagePoint(x: 260, y: 60), ImagePoint(x: 230, y: 90)],
+                                                        label: "d 2.355 Å")
+        let overlay = FigureExport.PatternOverlay(
+            centre: ImagePoint(x: 256, y: 128), rings: [ring],
+            spots: [.init(points: [ImagePoint(x: 300, y: 100)], label: "d 2.039 Å"), .init(points: [ImagePoint(x: 100, y: 60)], label: "", isUnexplained: true)],
+            simulated: [ZoneAxisOverlay.Spot(hkl: MillerIndex(2, 0, 0), row: 180, column: 340, intensity: 1, relative: 1),
+                        ZoneAxisOverlay.Spot(hkl: MillerIndex(1, 0, 0), row: 200, column: 400, intensity: 0, relative: 0, isDoubleDiffraction: true)],
+            labelMode: .all)
+        let layers = try FigureExport.patternScene(source: source(), display: display(), overlay: overlay, scaleBar: true, labels: true, width: .mm90).scene.layers
+        let markers = layers.compactMap { layer -> FigureMarkers? in if case .markers(let m) = layer { m } else { nil } }
+        let edges = markers.filter { $0.stroke == FigureExport.edgeColor || $0.fill == FigureExport.edgeColor }
+        let inks = markers.filter { $0.stroke != FigureExport.edgeColor && $0.fill != FigureExport.edgeColor }
+        XCTAssertEqual(inks.count, 5, "a dot, a hollow dot, the found ring, the cross, the centre")
+        for ink in inks {
+            XCTAssertTrue(edges.contains { edge in
+                edge.shape == ink.shape && edge.centers == ink.centers
+                    && (ink.fill == nil ? edge.size == ink.size && edge.lineWidth > ink.lineWidth : edge.size > ink.size)
+            }, "\(ink.shape) of \(ink.size)")
+        }
+        let paths = layers.compactMap { layer -> FigurePath? in if case .path(let p) = layer { p } else { nil } }
+        XCTAssertTrue(paths.contains { $0.stroke == FigureExport.edgeColor && $0.closed && $0.points.count == 3 }, "the fitted ring's")
+        for (before, layer) in zip(layers, layers.dropFirst()) {
+            guard case .text(let text) = layer, !text.bold else { continue }
+            guard case .path(let plate) = before else { return XCTFail("\(text.string) has no plate") }
+            XCTAssertEqual(plate.fill, FigureExport.plateColor, text.string)
+        }
+        let bold = layers.compactMap { layer -> String? in if case .text(let text) = layer, text.bold { text.string } else { nil } }
+        XCTAssertEqual(bold.count, 1, "the bar's length, as heavy as on screen")
+    }
+
+    /// The words of a dense indexed pattern, each spot found with its d and predicted with its hkl: no plate covers another or a found
+    /// ring; the d's without room are the table's. Red before: 24 values of 9 characters 17 points apart, one over the next.
+    func testTheWordsOfADensePatternNeverMeet() throws {
+        var spots: [FigureExport.PatternOverlay.Measured] = [], simulated: [ZoneAxisOverlay.Spot] = []
+        for h in -2 ... 2 {
+            for k in -2 ... 2 where (h, k) != (0, 0) {
+                let column = 256 + 34 * Double(h), row = 128 + 34 * Double(k), strength = 1 / Double(h * h + k * k)
+                spots.append(.init(points: [ImagePoint(x: column, y: row)], label: "d 2.039 Å"))
+                simulated.append(ZoneAxisOverlay.Spot(hkl: MillerIndex(h, k, 0), row: row, column: column + 1, intensity: strength, relative: strength))
+            }
+        }
+        let overlay = FigureExport.PatternOverlay(centre: ImagePoint(x: 256, y: 128), rings: [], spots: spots, simulated: simulated, labelMode: .all)
+        let scene = try FigureExport.patternScene(source: source(), display: display(), overlay: overlay, scaleBar: false, labels: true, width: .mm90).scene
+        let plates = scene.layers.compactMap { layer -> (low: SIMD2<Double>, high: SIMD2<Double>)? in
+            guard case .path(let p) = layer, p.fill == FigureExport.plateColor else { return nil }
+            let xs = p.points.map(\.x), ys = p.points.map(\.y)
+            return (low: SIMD2(xs.min() ?? 0, ys.min() ?? 0), high: SIMD2(xs.max() ?? 0, ys.max() ?? 0))
+        }
+        XCTAssertGreaterThan(plates.count, 4)
+        for i in plates.indices { for j in plates.indices where j > i { XCTAssertFalse(HKLLabelPlacement.meet(plates[i], plates[j]), "\(i) and \(j)") } }
+        let k = scene.widthPoints / Double(Self.w)
+        for plate in plates {
+            for spot in spots {
+                let at = SIMD2((spot.points[0].x + 0.5) * k, (spot.points[0].y + 0.5) * k)
+                let d = pointwiseMin(pointwiseMax(at, plate.low), plate.high) - at
+                XCTAssertGreaterThan((d * d).sum().squareRoot(), 3, "a found ring's radius")
+            }
+        }
+    }
+
+    /// A distance's and a profile's value stand beside the line whatever its direction, inside the picture, as on the screen.
+    /// Red before: the value started 2 points right of the middle, 2 above it, so a line rising at 15° ran under 19 of its 27 points.
+    func testAValueNeverLiesOnItsLineInAFigure() throws {
+        for kind in [ImageExport.MarkKind.distance, .profile] {
+            for degrees in stride(from: 0.0, to: 360, by: 15) {
+                let a = degrees * .pi / 180
+                let ends = [-60.0, 60].map { ImagePoint(x: 256 + $0 * cos(a), y: 128 + $0 * sin(a)) }
+                let mark = ImageExport.Mark(kind: kind, points: ends, width: 1, label: "50.0 nm")
+                let scene = try FigureExport.scene(source: source(), display: display(), marks: [mark],
+                                                   options: ImageExport.Options(scaleBar: false, marks: true), width: .mm90).scene
+                let k = scene.widthPoints / Double(Self.w)
+                let plate = try XCTUnwrap(scene.layers.compactMap { layer -> FigurePath? in
+                    if case .path(let p) = layer, p.fill == FigureExport.plateColor { p } else { nil }
+                }.first)
+                let across = (x: -sin(a), y: cos(a)), middle = (x: 256.5 * k, y: 128.5 * k)
+                let off = plate.points.map { (corner: FigurePoint) -> Double in
+                    let dx: Double = corner.x - middle.x, dy: Double = corner.y - middle.y
+                    return dx * across.x + dy * across.y
+                }
+                XCTAssertTrue(off.allSatisfy { $0 > 1 } || off.allSatisfy { $0 < -1 }, "\(kind) at \(degrees)°: \(off)")
+                XCTAssertTrue(plate.points.allSatisfy { $0.x >= 0 && $0.x <= scene.widthPoints && $0.y >= 0 && $0.y <= scene.heightPoints })
+            }
+        }
+        let corner = ImageExport.Mark(kind: .distance, points: [ImagePoint(x: 480, y: 1), ImagePoint(x: 510, y: 1)], width: 1, label: "15.0 nm")
+        let scene = try FigureExport.scene(source: source(), display: display(), marks: [corner],
+                                           options: ImageExport.Options(scaleBar: false, marks: true), width: .mm90).scene
+        let plate = try XCTUnwrap(scene.layers.compactMap { layer -> FigurePath? in
+            if case .path(let p) = layer, p.fill == FigureExport.plateColor { p } else { nil }
+        }.first)
+        XCTAssertTrue(plate.points.allSatisfy { $0.x <= scene.widthPoints && $0.y >= 0 }, "a value at the corner stays in the picture")
     }
 
     /// An indexed pattern's figure tabulates and labels Index's answer, not the ring readout's nearest family (#1148, nanowire demo:

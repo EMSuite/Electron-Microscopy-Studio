@@ -7,12 +7,12 @@
 //        without blurring a line or a letter. The figure is 90, 140 or 190 mm wide (one column, one and a half, two) and as tall
 //        as the image's aspect makes it.
 //
-//        PNG stays `ImageExport`'s own drawing, byte for byte what Export Image… wrote before: the format picker chooses the
-//        writer, never a second PNG renderer.
+//        PNG stays `ImageExport`'s own drawing: the format picker chooses the writer, never a second PNG renderer.
 //
-//        The scale bar is ImagoKit's plan (`ScaleBarMath`, the PNG's length and label), drawn as a white bar on the PNG's
-//        translucent black plate at the bottom left; the marks are the Image room's yellow lines with a tick across each end, a
-//        profile's band, a spot's ring, each with its value beside it.
+//        THE LOOK is the screen's (EMSuiteUI's `PictureLook`) at half its size, for a figure is about half as wide as a pane: white words on
+//        a black 70 % plate, a dark edge under every mark, so both read over a white picture as over a black one. The scale bar is
+//        ImagoKit's plan (`ScaleBarMath`, the PNG's length and label) at the bottom left; the marks are the Image room's yellow lines with a
+//        tick across each end, a profile's band, a spot's ring, each with its value beside it (`MarkDrawing`: the screen's place).
 //
 
 import Foundation
@@ -33,12 +33,17 @@ package nonisolated enum FigureExport {
 
     /// The marks' yellow, as the Image room and the PNG draw them (`MarkDrawing.yellow`).
     package static let markColor = FigureColor(red: MarkDrawing.yellow.red, green: MarkDrawing.yellow.green, blue: MarkDrawing.yellow.blue)
-    /// The plate under the scale bar, as the PNG's.
-    static let plateColor = FigureColor(gray: 0, alpha: 0.45)
+    /// The plate under the scale bar and under a word, as the screen's and the PNG's: white on it keeps 8.5 to 1 over a white picture.
+    package static let plateColor = FigureColor(gray: 0, alpha: 0.7)
     /// The bar's thickness, the plate's padding and its distance from the picture's edges, in points.
     static let barThickness = 1.5, platePadding = 3.0, plateMargin = 4.0
     /// The marks' line width, a spot's ring and the tick across a line's end, in points.
     static let markLineWidth = 0.75, spotRing = 6.0, endTick = 4.0
+    /// The dark edge under a mark, and how far it shows on each side of it, in points.
+    package static let edgeColor = FigureColor(gray: 0, alpha: 0.6)
+    static let markEdge = 0.5
+    /// How far a value stands off its line, in points: the screen's gap at the figure's tick.
+    static let labelGap = Double(MarkDrawing.labelGap) * endTick / Double(MarkDrawing.tick)
 
     /// The display's picture, each value through the display's mapping as the PNG maps it: RGB at the image's own pixels.
     package static func raster(_ display: ImageExport.Display) -> FigureRaster? {
@@ -67,7 +72,7 @@ package nonisolated enum FigureExport {
         let k = style.widthPoints / Double(display.width)
         let height = Double(display.height) * k
         var layers: [FigureLayer] = [.raster(raster, frame: FigureRect(x: 0, y: 0, width: style.widthPoints, height: height))]
-        if options.marks { layers += markLayers(marks, pointsPerPixel: k) }
+        if options.marks { layers += markLayers(marks, pointsPerPixel: k, picture: CGSize(width: style.widthPoints, height: height), typeSize: style.typeSize) }
         var barLeftOut = false
         if options.scaleBar {
             if let plan = ImageExport.scaleBarPlan(x: source.x, y: source.y, width: display.width, height: display.height) {
@@ -79,22 +84,69 @@ package nonisolated enum FigureExport {
         return (FigureScene(style: style, heightMM: height / FigureScene.pointsPerMillimetre, layers: layers), barLeftOut)
     }
 
-    /// The marks in figure points: an image point (x, y) at ((x + 0.5)·k, (y + 0.5)·k), the centre of its pixel.
-    static func markLayers(_ marks: [ImageExport.Mark], pointsPerPixel k: Double) -> [FigureLayer] {
+    // MARK: - Marks and words
+
+    /// Lines with their dark edge under them. All the edges come first, so no edge lies on a neighbour's ink.
+    private static func edged(_ paths: [FigurePath]) -> [FigureLayer] {
+        let edges = paths.map { FigurePath(points: $0.points, closed: $0.closed, stroke: edgeColor, lineWidth: $0.lineWidth + 2 * markEdge) }
+        return (edges + paths).map { .path($0) }
+    }
+
+    /// Markers with their dark edge under them: a filled one on a wider dot, a stroked one on a wider line.
+    private static func edged(_ markers: [FigureMarkers]) -> [FigureLayer] {
+        let edges = markers.map { m in
+            m.fill == nil
+                ? FigureMarkers(shape: m.shape, centers: m.centers, size: m.size, stroke: edgeColor, lineWidth: m.lineWidth + 2 * markEdge)
+                : FigureMarkers(shape: m.shape, centers: m.centers, size: m.size + 2 * markEdge, stroke: nil, fill: edgeColor)
+        }
+        return (edges + markers).map { .markers($0) }
+    }
+
+    /// The estimated width of a word: Helvetica's digits are 0.556 em, and the renderer sets the word live.
+    private static func wordWidth(_ word: String, typeSize: Double) -> Double { Double(word.count) * 0.556 * typeSize }
+
+    /// The plate of a word: the word with a point at each side, and one em high.
+    static func plateSize(_ word: String, typeSize: Double) -> CGSize {
+        CGSize(width: wordWidth(word, typeSize: typeSize) + 2, height: typeSize)
+    }
+
+    /// `word` centred on its plate.
+    static func wordLayers(_ word: String, on plate: CGRect, typeSize: Double, color: FigureColor) -> [FigureLayer] {
+        [.path(.rectangle(FigureRect(x: plate.minX, y: plate.minY, width: plate.width, height: plate.height), fill: plateColor)),
+         // Helvetica stands 0.72 em tall on its baseline and hangs 0.21 below it.
+         .text(FigureText(word, at: FigurePoint(x: plate.midX - wordWidth(word, typeSize: typeSize) / 2, y: plate.midY + 0.26 * typeSize), color: color))]
+    }
+
+    /// Where the value of a mark at `points` stands: beside a line or outside an angle as on the screen (`MarkDrawing`), above and to the
+    /// right of a spot's ring or of a ring's first point; always inside `picture`.
+    static func valuePlate(_ mark: ImageExport.Mark, at points: [FigurePoint], picture: CGSize, typeSize: Double) -> CGRect {
+        let size = plateSize(mark.label, typeSize: typeSize), margin = 2.0
+        let ends = points.map { CGPoint(x: $0.x, y: $0.y) }
+        if [.distance, .profile, .angle].contains(mark.kind), let anchor = MarkDrawing.labelAnchor(ends) {
+            return MarkDrawing.labelBox(of: size, at: anchor.at, away: anchor.away, gap: labelGap, margin: margin, in: picture)
+        }
+        let reach = (mark.kind.isSpot ? spotRing / 2 : 0) + 2
+        return CGRect(x: min(max(ends[0].x + reach, margin), max(picture.width - size.width - margin, margin)),
+                      y: min(max(ends[0].y - reach - size.height, margin), max(picture.height - size.height - margin, margin)),
+                      width: size.width, height: size.height)
+    }
+
+    /// The marks in figure points: an image point (x, y) at ((x + 0.5)·k, (y + 0.5)·k), the centre of its pixel. The values come last, over
+    /// every line.
+    static func markLayers(_ marks: [ImageExport.Mark], pointsPerPixel k: Double, picture: CGSize, typeSize: Double) -> [FigureLayer] {
         func point(_ p: ImagePoint) -> FigurePoint { FigurePoint(x: (p.x + 0.5) * k, y: (p.y + 0.5) * k) }
-        var layers: [FigureLayer] = []
+        var layers: [FigureLayer] = [], words: [FigureLayer] = []
         for mark in marks where ImageExport.isDrawn(mark) {
             let points = mark.points.map(point)
             switch mark.kind {
             case .spot:
-                layers.append(.markers(FigureMarkers(shape: .circle, centers: points, size: spotRing, stroke: markColor,
-                                                     lineWidth: markLineWidth)))
+                layers += edged([FigureMarkers(shape: .circle, centers: points, size: spotRing, stroke: markColor, lineWidth: markLineWidth)])
             case .foundSpot, .unexplainedSpot:
-                layers.append(.markers(FigureMarkers(shape: .circle, centers: points, size: spotRing,
-                                                     stroke: mark.kind == .foundSpot ? spotColor : unexplainedColor, lineWidth: markLineWidth)))
+                layers += edged([FigureMarkers(shape: .circle, centers: points, size: spotRing,
+                                               stroke: mark.kind == .foundSpot ? spotColor : unexplainedColor, lineWidth: markLineWidth)])
             case .simulatedSpot:
                 // A dot, as the room and the PNG draw a predicted spot.
-                layers.append(.markers(FigureMarkers(shape: .circle, centers: points, size: dotSize(relative: 1), stroke: nil, fill: simulatedColor)))
+                layers += edged([FigureMarkers(shape: .circle, centers: points, size: dotSize(relative: 1), stroke: nil, fill: simulatedColor)])
             case .profile where mark.width > 1:
                 let dx = points[1].x - points[0].x, dy = points[1].y - points[0].y, length = (dx * dx + dy * dy).squareRoot()
                 if length > 0 {
@@ -109,25 +161,16 @@ package nonisolated enum FigureExport {
             case .distance, .profile:
                 layers += lineLayers(points)
             case .angle:
-                layers.append(.path(FigurePath(points: points, stroke: markColor, lineWidth: markLineWidth)))
+                layers += edged([FigurePath(points: points, stroke: markColor, lineWidth: markLineWidth)])
             case .ring:
-                layers.append(.path(FigurePath(points: points, closed: true, stroke: markColor, lineWidth: markLineWidth)))
+                layers += edged([FigurePath(points: points, closed: true, stroke: markColor, lineWidth: markLineWidth)])
             case .annulus:
-                layers.append(.path(FigurePath(points: points, closed: true, stroke: FigureColor(red: 1, green: 1, blue: 1, alpha: 0.8),
-                                               lineWidth: markLineWidth)))
+                layers += edged([FigurePath(points: points, closed: true, stroke: FigureColor(red: 1, green: 1, blue: 1, alpha: 0.8), lineWidth: markLineWidth)])
             }
             guard !mark.label.isEmpty else { continue }
-            // The value beside the mark: at an angle's vertex, a line's middle, a spot's ring.
-            let at: FigurePoint
-            switch mark.kind {
-            case .angle where points.count >= 3: at = points[1]
-            case .spot, .foundSpot, .unexplainedSpot, .simulatedSpot: at = FigurePoint(x: points[0].x + spotRing / 2, y: points[0].y - spotRing / 2)
-            case .ring, .annulus: at = points[0]
-            default: at = FigurePoint(x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2)
-            }
-            layers.append(.text(FigureText(mark.label, at: FigurePoint(x: at.x + 2, y: at.y - 2), color: markColor)))
+            words += wordLayers(mark.label, on: valuePlate(mark, at: points, picture: picture, typeSize: typeSize), typeSize: typeSize, color: markColor)
         }
-        return layers
+        return layers + words
     }
 
     /// A distance's or a profile's line, then the tick across each of its ends.
@@ -135,10 +178,10 @@ package nonisolated enum FigureExport {
         let ends = points.map { CGPoint(x: $0.x, y: $0.y) }
         let ticks = ends.count == 2 ? MarkDrawing.ticks(from: ends[0], to: ends[1], length: endTick) : []
         let lines = [points] + ticks.map { [FigurePoint(x: $0.0.x, y: $0.0.y), FigurePoint(x: $0.1.x, y: $0.1.y)] }
-        return lines.map { .path(FigurePath(points: $0, stroke: markColor, lineWidth: markLineWidth)) }
+        return edged(lines.map { FigurePath(points: $0, stroke: markColor, lineWidth: markLineWidth) })
     }
 
-    /// The bar `plan.lengthPixels` long at the bottom left, its label above it, on the PNG's plate.
+    /// The bar `plan.lengthPixels` long at the bottom left, its label above it, bold as on the screen, on the plate.
     static func barLayers(_ plan: ScaleBarPlan, pointsPerPixel k: Double, height: Double, typeSize: Double) -> [FigureLayer] {
         let length = plan.lengthPixels * k
         // An estimate of the label's width (Helvetica's digits are 0.556 em) for the plate; the label itself is live text.
@@ -150,7 +193,7 @@ package nonisolated enum FigureExport {
         return [
             .path(.rectangle(plate, fill: plateColor)),
             .path(.rectangle(FigureRect(x: plate.x + platePadding, y: barTop, width: length, height: barThickness), fill: .white)),
-            .text(FigureText(plan.label, at: FigurePoint(x: plate.x + platePadding, y: barTop - 2), color: .white)),
+            .text(FigureText(plan.label, at: FigurePoint(x: plate.x + platePadding, y: barTop - 2), bold: true, color: .white)),
         ]
     }
 
@@ -238,10 +281,22 @@ package nonisolated enum FigureExport {
         }
     }
 
-    /// The legend's rows for what `overlay` draws, in the room's words: the fitted rings, then found, unexplained and predicted spots.
-    /// The room dashes the ring of an unexplained spot; a figure's marker has no dash, so here it is a cross, and the two differ
-    /// without colour.
-    package static func legendEntries(_ overlay: PatternOverlay) -> [FigureLegend.Entry] {
+    /// The predictions a figure draws as dots at `k` points per pixel: not one within `hiddenDotReach` of an explained spot's ring, which
+    /// says both. One list for the picture and its legend.
+    static func drawnPredictions(_ overlay: PatternOverlay, pointsPerPixel k: Double) -> [ZoneAxisOverlay.Spot] {
+        let explained = overlay.spots.filter { $0.points.count == 1 && !$0.isUnexplained }.map { $0.points[0] }
+        return overlay.simulated.filter { spot in
+            !explained.contains { hypot($0.x - spot.column, $0.y - spot.row) * k < hiddenDotReach }
+        }
+    }
+
+    /// Whether the figure of `overlay` has anything to key. A prediction without a dot has a found spot's ring, so the width does not matter.
+    package static func hasLegend(_ overlay: PatternOverlay) -> Bool { !legendEntries(overlay, pointsPerPixel: 1).isEmpty }
+
+    /// The legend's rows for what the figure draws at `k` points per pixel, in the room's words: the fitted rings, then found, unexplained
+    /// and predicted spots. The room dashes the ring of an unexplained spot; a figure's marker has no dash, so here it is a cross, and the
+    /// two differ without colour.
+    package static func legendEntries(_ overlay: PatternOverlay, pointsPerPixel k: Double) -> [FigureLegend.Entry] {
         var entries: [FigureLegend.Entry] = []
         if overlay.rings.contains(where: { $0.points.count >= 3 }) { entries.append(.init("Measured ring", swatch: .line(ringColor))) }
         let spots = overlay.spots.filter { $0.points.count == 1 }
@@ -251,17 +306,17 @@ package nonisolated enum FigureExport {
         if spots.contains(where: \.isUnexplained) {
             entries.append(.init("Unexplained spot", swatch: .marker(.cross, stroke: unexplainedColor, fill: nil)))
         }
-        if !overlay.simulated.isEmpty {
+        if !drawnPredictions(overlay, pointsPerPixel: k).isEmpty {
             entries.append(.init("Predicted spot", swatch: .marker(.circle, stroke: nil, fill: simulatedColor)))
         }
         return entries
     }
 
     /// The legend and the table under the picture, each a type size apart; the scene grows to hold them.
-    static func addExtras(_ extras: PatternExtras, overlay: PatternOverlay, to scene: inout FigureScene) {
+    static func addExtras(_ extras: PatternExtras, overlay: PatternOverlay, pointsPerPixel k: Double, to scene: inout FigureScene) {
         let typeSize = scene.style.typeSize, rowHeight = FigureTable.rowHeightFactor * typeSize
         var bottom = scene.heightPoints
-        let entries = extras.legend ? legendEntries(overlay) : []
+        let entries = extras.legend ? legendEntries(overlay, pointsPerPixel: k) : []
         if !entries.isEmpty {
             bottom += typeSize
             scene.layers.append(.legend(FigureLegend(origin: FigurePoint(x: 0, y: bottom), entries: entries)))
@@ -276,70 +331,40 @@ package nonisolated enum FigureExport {
         scene.heightMM = bottom / FigureScene.pointsPerMillimetre
     }
 
-    /// The figure of a pattern: the picture across the style's width, then (with `labels`) the measured rings and spots with their
-    /// d, the simulated spots as dots (rings for what was found, crosses for what Index did not explain) with their hkl, the centre, and the scale bar in the room's reciprocal units (`source`'s axes). `barLeftOut` as for an image. `extras` adds the
-    /// legend and the spot table under the picture.
+    /// The figure of a pattern: the picture across the style's width, then (with `labels`) the measured rings and spots with their d, the
+    /// simulated spots as dots (rings for what was found, crosses for what Index did not explain) with their hkl, the centre, and the scale
+    /// bar in the room's reciprocal units (`source`'s axes). `barLeftOut` as for an image. `extras` adds the legend and the spot table under
+    /// the picture.
     package static func patternScene(source: ExportSource, display: ImageExport.Display, overlay: PatternOverlay, scaleBar: Bool, labels: Bool,
                                      width: FigureStyle.Width, extras: PatternExtras = PatternExtras()) throws -> (scene: FigureScene, barLeftOut: Bool) {
         var made = try scene(source: source, display: display, marks: [], options: ImageExport.Options(scaleBar: false, marks: false),
                              width: width)
         let k = made.scene.widthPoints / Double(display.width)
         func point(_ p: ImagePoint) -> FigurePoint { FigurePoint(x: (p.x + 0.5) * k, y: (p.y + 0.5) * k) }
-        var layers: [FigureLayer] = []
-        for ring in overlay.rings where ring.points.count >= 3 {
-            layers.append(.path(FigurePath(points: ring.points.map(point), closed: true, stroke: ringColor, lineWidth: markLineWidth)))
-            if labels, !ring.label.isEmpty, let first = ring.points.first {
-                let at = point(first)
-                layers.append(.text(FigureText(ring.label, at: FigurePoint(x: at.x + 3, y: at.y - 3), color: .white)))
-            }
-        }
         let spots = overlay.spots.filter { $0.points.count == 1 }
         let explained = spots.filter { !$0.isUnexplained }.map { point($0.points[0]) }
-        // The predicted spots under the found ones, as in the room: dots by the square root of the intensity, hollow for double diffraction.
-        for spot in overlay.simulated {
-            let at = point(ImagePoint(x: spot.column, y: spot.row))
-            guard !explained.contains(where: { hypot($0.x - at.x, $0.y - at.y) < hiddenDotReach }) else { continue }
-            let hollow = spot.isDoubleDiffraction
-            layers.append(.markers(FigureMarkers(shape: .circle, centers: [at], size: hollow ? hollowDotSize : dotSize(relative: spot.relative),
-                                                 stroke: hollow ? simulatedColor : nil, fill: hollow ? nil : simulatedColor, lineWidth: markLineWidth)))
-        }
-        if !explained.isEmpty {
-            layers.append(.markers(FigureMarkers(shape: .circle, centers: explained, size: spotRing, stroke: spotColor, lineWidth: markLineWidth)))
-        }
         let unexplained = spots.filter(\.isUnexplained).map { point($0.points[0]) }
+        var layers = edged(overlay.rings.filter { $0.points.count >= 3 }.map {
+            FigurePath(points: $0.points.map(point), closed: true, stroke: ringColor, lineWidth: markLineWidth)
+        })
+        // The predicted spots under the found ones, as in the room: dots by the square root of the intensity, hollow for double diffraction.
+        layers += edged(drawnPredictions(overlay, pointsPerPixel: k).map { spot in
+            let hollow = spot.isDoubleDiffraction
+            return FigureMarkers(shape: .circle, centers: [point(ImagePoint(x: spot.column, y: spot.row))],
+                                 size: hollow ? hollowDotSize : dotSize(relative: spot.relative), stroke: hollow ? simulatedColor : nil,
+                                 fill: hollow ? nil : simulatedColor, lineWidth: markLineWidth)
+        })
+        if !explained.isEmpty {
+            layers += edged([FigureMarkers(shape: .circle, centers: explained, size: spotRing, stroke: spotColor, lineWidth: markLineWidth)])
+        }
         if !unexplained.isEmpty {
-            layers.append(.markers(FigureMarkers(shape: .cross, centers: unexplained, size: spotRing, stroke: unexplainedColor,
-                                                 lineWidth: markLineWidth)))
+            layers += edged([FigureMarkers(shape: .cross, centers: unexplained, size: spotRing, stroke: unexplainedColor, lineWidth: markLineWidth)])
         }
         if labels {
-            for spot in spots where !spot.label.isEmpty {
-                let at = point(spot.points[0])
-                layers.append(.text(FigureText(spot.label, at: FigurePoint(x: at.x + spotRing / 2 + 1, y: at.y - 2), color: .white)))
-            }
-            // The room's placement (#1053), in the figure's points and type size: the mode's spots, strongest first, each where its
-            // box meets no other label, not the centre's mark and no found spot's.
-            let typeSize = made.scene.style.typeSize, fontScale = typeSize / HKLLabelPlacement.captionSize
-            func vector(_ p: FigurePoint) -> SIMD2<Double> { SIMD2(p.x, p.y) }
-            let rings = (explained + unexplained).map { (centre: vector($0), radius: spotRing / 2 + markLineWidth) }
-            let placed = HKLLabelPlacement.place(
-                overlay.simulated, mode: overlay.labelMode,
-                point: { vector(point(ImagePoint(x: $0.column, y: $0.row))) },
-                radius: { spot in
-                    let at = vector(point(ImagePoint(x: spot.column, y: spot.row)))
-                    let isRinged = rings.contains { ring in
-                        let d = ring.centre - at
-                        return (d * d).sum() < ring.radius * ring.radius
-                    }
-                    return isRinged ? spotRing / 2 + markLineWidth : dotSize(relative: spot.relative) / 2
-                },
-                beam: overlay.centre.map { vector(point($0)) }, found: rings,
-                labelSize: { HKLLabelPlacement.estimatedLabelSize($0) * fontScale })
-            for label in placed {
-                layers.append(.text(FigureText(label.spot.label, at: FigurePoint(x: label.low.x, y: label.low.y + typeSize), color: .white)))
-            }
+            layers += patternWords(overlay, spots: spots, found: explained + unexplained, typeSize: made.scene.style.typeSize, point: point)
         }
         if let centre = overlay.centre {
-            layers.append(.markers(FigureMarkers(shape: .plus, centers: [point(centre)], size: 8, stroke: .white, lineWidth: markLineWidth)))
+            layers += edged([FigureMarkers(shape: .plus, centers: [point(centre)], size: 8, stroke: .white, lineWidth: markLineWidth)])
         }
         if scaleBar {
             if let plan = ImageExport.scaleBarPlan(x: source.x, y: source.y, width: display.width, height: display.height) {
@@ -349,8 +374,55 @@ package nonisolated enum FigureExport {
             }
         }
         made.scene.layers += layers
-        addExtras(extras, overlay: overlay, to: &made.scene)
+        addExtras(extras, overlay: overlay, pointsPerPixel: k, to: &made.scene)
         return made
+    }
+
+    /// The words on a pattern, white on their plates, none over another or over a spot's mark: each ring's d; the hkl of the predictions
+    /// where the room's placement (#1053) puts them in the figure's points and type size, the mode's spots, strongest first; then the d of
+    /// each found spot that still has room for it. The room shows a spot's d for the selected one only, and the spot table lists them all.
+    private static func patternWords(_ overlay: PatternOverlay, spots: [PatternOverlay.Measured], found: [FigurePoint], typeSize: Double,
+                                     point: (ImagePoint) -> FigurePoint) -> [FigureLayer] {
+        func vector(_ p: FigurePoint) -> SIMD2<Double> { SIMD2(p.x, p.y) }
+        var layers: [FigureLayer] = []
+        var taken: [(low: SIMD2<Double>, high: SIMD2<Double>)] = []
+        func write(_ word: String, in box: (low: SIMD2<Double>, high: SIMD2<Double>)) {
+            let size = box.high - box.low
+            layers += wordLayers(word, on: CGRect(x: box.low.x, y: box.low.y, width: size.x, height: size.y), typeSize: typeSize, color: .white)
+            taken.append(box)
+        }
+        /// The box of `word` with its lower left corner at `corner`.
+        func box(_ word: String, at corner: SIMD2<Double>) -> (low: SIMD2<Double>, high: SIMD2<Double>) {
+            let size = plateSize(word, typeSize: typeSize)
+            let low = SIMD2(corner.x, corner.y - size.height)
+            return (low: low, high: low + SIMD2(size.width, size.height))
+        }
+        for ring in overlay.rings where ring.points.count >= 3 && !ring.label.isEmpty {
+            write(ring.label, in: box(ring.label, at: vector(point(ring.points[0])) + SIMD2(3, -2)))
+        }
+        // Past the ink and its dark edge, as on the screen.
+        let reach = (spotRing + markLineWidth) / 2 + markEdge
+        let rings = found.map { (centre: vector($0), radius: reach) }
+        let fontScale = typeSize / HKLLabelPlacement.captionSize
+        func place(of spot: ZoneAxisOverlay.Spot) -> SIMD2<Double> { vector(point(ImagePoint(x: spot.column, y: spot.row))) }
+        func dotReach(_ spot: ZoneAxisOverlay.Spot) -> Double {
+            (spot.isDoubleDiffraction ? hollowDotSize + markLineWidth : dotSize(relative: spot.relative)) / 2 + markEdge
+        }
+        let placed = HKLLabelPlacement.place(
+            overlay.simulated, mode: overlay.labelMode, point: place(of:), radius: dotReach,
+            beam: overlay.centre.map { vector(point($0)) }, found: rings, taken: taken,
+            labelSize: { HKLLabelPlacement.estimatedLabelSize($0) * fontScale })
+        for label in placed { write(label.spot.label, in: (label.low, label.high)) }
+        let marks = rings + overlay.simulated.map { (centre: place(of: $0), radius: dotReach($0)) }
+        for spot in spots where !spot.label.isEmpty {
+            let at = vector(point(spot.points[0])), beside = box(spot.label, at: at + SIMD2(reach + 1, 0))
+            let places = [beside] + HKLLabelPlacement.places(about: at, reach: reach, size: beside.high - beside.low)
+            let free = places.first { place in
+                !taken.contains { HKLLabelPlacement.meet(place, $0) } && marks.allSatisfy { HKLLabelPlacement.clears(place, $0.centre, $0.radius) }
+            }
+            if let free { write(spot.label, in: free) }
+        }
+        return layers
     }
 
     /// The scene as the file `format` names (PDF or SVG), with its title, software line and methods record.

@@ -61,10 +61,12 @@ package nonisolated enum HKLLabelPlacement {
 
     /// The labels of `spots` that `mode` draws, strongest first, each where its box meets no label placed before it and not the central
     /// beam's mark at `beam` (nil: no centre). `point` is a spot's place in points and `radius` how far its mark reaches; `found` are the
-    /// rings of the found spots, which no label crosses either. A spot in such a ring has its label beside the ring, where the eye is.
+    /// rings of the found spots, which no label crosses either, and `taken` the boxes of words that stand already. A spot in a found ring
+    /// has its label beside the ring, where the eye is.
     package static func place(_ spots: [ZoneAxisOverlay.Spot], mode: HKLLabelMode, point: (ZoneAxisOverlay.Spot) -> SIMD2<Double>,
                               radius: (ZoneAxisOverlay.Spot) -> Double, beam: SIMD2<Double>?,
                               found: [(centre: SIMD2<Double>, radius: Double)] = [],
+                              taken: [(low: SIMD2<Double>, high: SIMD2<Double>)] = [],
                               labelSize: (String) -> SIMD2<Double> = HKLLabelPlacement.estimatedLabelSize) -> [Placed] {
         guard mode != .off else { return [] }
         let ordered = spots.enumerated().sorted { a, b in
@@ -79,7 +81,7 @@ package nonisolated enum HKLLabelPlacement {
             let ring = found.filter { square($0.centre - own) < $0.radius * $0.radius }.min { square($0.centre - own) < square($1.centre - own) }
             let boxes = places(about: ring?.centre ?? own, reach: ring?.radius ?? radius(spot), size: labelSize(spot.label))
             func isFree(_ box: (low: SIMD2<Double>, high: SIMD2<Double>)) -> Bool {
-                !placed.contains { meet(box, ($0.low, $0.high)) } && !(beamBox.map { meet(box, $0) } ?? false)
+                !placed.contains { meet(box, ($0.low, $0.high)) } && !taken.contains { meet(box, $0) } && !(beamBox.map { meet(box, $0) } ?? false)
             }
             let clear = boxes.first { box in
                 isFree(box) && marks.allSatisfy { $0.spot == spot || clears(box, $0.centre, $0.radius) }
@@ -112,7 +114,7 @@ package nonisolated enum HKLLabelPlacement {
     private static func square(_ v: SIMD2<Double>) -> Double { (v * v).sum() }
 
     /// Whether a box keeps `radius` from `centre`.
-    private static func clears(_ box: (low: SIMD2<Double>, high: SIMD2<Double>), _ centre: SIMD2<Double>, _ radius: Double) -> Bool {
+    static func clears(_ box: (low: SIMD2<Double>, high: SIMD2<Double>), _ centre: SIMD2<Double>, _ radius: Double) -> Bool {
         square(pointwiseMin(pointwiseMax(centre, box.low), box.high) - centre) >= radius * radius
     }
 }

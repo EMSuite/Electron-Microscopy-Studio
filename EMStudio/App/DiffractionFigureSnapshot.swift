@@ -37,7 +37,7 @@ nonisolated struct DiffractionFigureSnapshot: Sendable {
     var methods: MethodsRecord?
 
     /// Whether the figure has a key to draw: a ring, a spot or a simulated spot.
-    var hasLegend: Bool { !FigureExport.legendEntries(overlay).isEmpty }
+    var hasLegend: Bool { FigureExport.hasLegend(overlay) }
 
     /// What the panel's OK does: the figure of this snapshot, `format` and `width` as chosen, the labels, the bar, the legend and the
     /// table as asked.
