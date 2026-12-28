@@ -2,7 +2,7 @@
 //  ResultsTrayInfo.swift
 //  Role: the selected result in the inspector's Info tab, over the room's own facts, while the Results tray is open with one row
 //        selected (#1313): what the row says, the method that made it and every number or parameter behind it. A measurement of the file
-//        shows its record and each quantity with the unit the CSV names; an SEM result its time, its parameters, its methods with their
+//        shows its record and each quantity in words, with its unit; an SEM result its time, its parameters, its methods with their
 //        literature and the file it came from. The words of trust are the producers' (`ResultRow.Product`, `SEMMethod`), none is written here.
 //
 

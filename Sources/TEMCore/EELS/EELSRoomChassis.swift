@@ -92,7 +92,7 @@ package nonisolated struct EELSMapsAvailability: Equatable, Sendable {
         case .tOverLambda: base = "t/λ = ln(I total / I₀), the log-ratio method (\(EELSLiterature.thickness))."
         case .thickness: base = "t in nm from t/λ and the mean free path, the log-ratio method (\(EELSLiterature.thickness))."
         case .atomicPercent: base = "Atomic percent of each fitted element, from the edge model (\(EELSLiterature.edges))."
-        case .weightPercent: base = "Weight percent of each fitted element, from the edge model and the kit's atomic masses (\(EELSLiterature.edges))."
+        case .weightPercent: base = "Weight percent of each fitted element, from the edge model and the atomic masses (\(EELSLiterature.edges))."
         }
         return stale ? base + " ● Showing the last run; Run updates it." : base
     }

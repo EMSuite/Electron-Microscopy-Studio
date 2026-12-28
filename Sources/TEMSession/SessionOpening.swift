@@ -132,11 +132,7 @@ package nonisolated enum SessionSaving {
     /// (`panelRefusal`): else it is no grant (the next save asks in the panel, and open restores nothing from the moved
     /// file). `resolve` is the system's, injected so a test can stand for a file that moved.
     package static func grantedURL(_ data: Data, source: URL,
-                                   resolve: (Data) -> URL? = { data in
-        var stale = false
-        return try? URL(resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI, .withoutMounting],
-                        relativeTo: nil, bookmarkDataIsStale: &stale)
-    }) -> URL? {
+                                   resolve: (Data) -> URL? = { try? SecurityScopedBookmark.resolve($0).url }) -> URL? {
         guard let url = resolve(data), let expected = try? SessionSidecarFile.sidecarURL(forSource: source),
               panelRefusal(chosen: url, expected: expected) == nil else { return nil }
         return url

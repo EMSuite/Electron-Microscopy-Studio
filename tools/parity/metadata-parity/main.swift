@@ -478,6 +478,7 @@ func checkRead(_ c: Manifest.Read, mutation: String?, _ report: inout Report) {
 /// check `<label> survives`. The child's own FAIL lines are relayed, its tally added.
 func checkReadInChild(_ c: Manifest.Read, reference: URL, _ report: inout Report) {
     let label = "read:\(c.name)"
+    #if os(macOS)
     let child = Process()
     child.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
     child.arguments = ["--child", reference.path, c.name]
@@ -511,6 +512,9 @@ func checkReadInChild(_ c: Manifest.Read, reference: URL, _ report: inout Report
     for line in lines where line.hasPrefix("  FAIL  ") { print(line) }
     report.absorb(failures: summary.failures, checks: summary.checks)
     report.check(true, "\(label) survives", "")
+    #else
+    report.check(false, "\(label) survives", "the harness runs on the Mac only: it starts child processes")
+    #endif
 }
 
 @main

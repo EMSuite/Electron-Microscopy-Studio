@@ -67,7 +67,7 @@ package nonisolated enum EELSRegionCompute {
             do {
                 let pixel = try EELSCompute.map(image: lowSum, threshold: threshold, meanFreePath: meanFreePath).pixels.first
                 t = pixel?.tOverLambda
-                tWhy = t != nil ? nil : (pixel?.unavailable?.description ?? "the kit gave no t/λ for the summed spectrum")
+                tWhy = t != nil ? nil : (pixel?.unavailable?.description ?? ResultRow.eelsNoRatio)
             } catch {
                 t = nil
                 tWhy = EELSErrorWords.sentence(for: error)

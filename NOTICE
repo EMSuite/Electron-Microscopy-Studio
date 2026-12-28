@@ -175,7 +175,7 @@ SpectroKit (a Swift package the app is built with)
 ================================================================================
 
 The app links SpectroKit (https://github.com/EMSuite/SpectroKit, branch integration, commit
-fe3be13b7ee492c26cfd876d3eb19d9da7c5a1d2), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only, for the EDS and EELS rooms: the spectrum image, line
+61792f2f53d8cdadf929fb7e19a51f5db936639f), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only, for the EDS and EELS rooms: the spectrum image, line
 windows and maps, Auto ID, the pooled Cliff-Lorimer quantification, and the EELS alignment, thickness and edge fits. The app embeds its resource bundle
 `SpectroKit_SpectroEDX.bundle` in Contents/Resources: the NIST EPQ mass-absorption, line-weight, ionisation cross-section and Krause fluorescence-yield
 tables, with the terms and citations in SpectroKit's NOTICE, which applies to them here. For the EELS room it embeds `SpectroKit_SpectroEELS.bundle`: the
@@ -188,7 +188,7 @@ FormatoKit (a Swift package the app is built with)
 ================================================================================
 
 The app links FormatoKit (https://github.com/EMSuite/FormatoKit, branch integration, commit
-aa1f9ace157ab2e16b06c3957e28d0a8a4e56ba5), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only, for its DM3/DM4, Velox EMD, TIFF,
+5a7461603844096dfb0df677143ad9c6bc1a4bb8), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only, for its DM3/DM4, Velox EMD, TIFF,
 MRC and TIA readers, its EBSD and TKD readers and .ang and .ctf writers (FormatoEBSD, since 2.6.1, #852) and its HDF5 layer, which SpectroKit held until 0.4.0, including the root-attribute file layer
 (`HDF5RootAttributes`) the session sidecar is written and read through since FormatoKit 0.5.0: it was this app's own HDF5 binding (an adapted
 copy of mac4DSTEM's BraggVectorEMDWriter binding), moved into the kit, and the app no longer carries a copy. Its own third-party notices
@@ -212,7 +212,7 @@ DiffractoKit (a Swift package the app is built with)
 ================================================================================
 
 The app links DiffractoKit (https://github.com/EMSuite/DiffractoKit, branch integration, commit
-63398af008c92a0b3656db8604b46cd7831ea1fb), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only, for crystal structures, the CIF
+2aa8c3bc35dc6de6f530b70c938df1d58439deaf), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only, for crystal structures, the CIF
 import, kinematic reflection lists, ring and ellipse calibration, the indexing of a measured |q|, simulated spot patterns, double diffraction and
 the orientation of a spot pattern, the two-beam thickness fit, and the SEM rooms' orientation maths (rotations, point groups,
 fundamental sectors, orientation sampling and the IPF colour keys, ported from orix; the crystal map, its grains, texture and slip
@@ -223,7 +223,7 @@ SimulatoKit (a Swift package the app is built with)
 ================================================================================
 
 The app links SimulatoKit (https://github.com/EMSuite/SimulatoKit, branch integration, commit
-8607c436dc6f14dbc26c21732832654dfec726bd), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only, for the Simulation document's specimen (a crystal
+552c1163356333cd3db187361a1e27ca045725b1), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only, for the Simulation document's specimen (a crystal
 along a zone axis built into an orthogonal slab), the multislice, the HRTEM image, the CBED pattern and the STEM image. Its algorithms are ported from abTEM
 (GPL-3.0), its reference; its third-party notices, abTEM's among them, are in its NOTICE.
 
@@ -232,7 +232,7 @@ ImagoKit (a Swift package the app is built with)
 ================================================================================
 
 The app links ImagoKit (https://github.com/EMSuite/ImagoKit, branch integration, commit
-9284470cdd9f181fa38a56dd0741894168531c81), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only, for the exact-length 2D FFT, the
+2b486713ab1c8b6d9ed6f54f2994c77d64ab74cb), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only, for the exact-length 2D FFT, the
 centred power spectrum, the radial profile, the spot spacing, the masked inverse FFT, the HRTEM filters, the EBSD patterns' FFT filter
 and adaptive histogram equalisation (ported from kikuchipy and scikit-image, #855), line profiles and the histogram. Its references
 are NumPy, SciPy, scikit-image and kikuchipy. Its own notices are in its NOTICE.
@@ -242,7 +242,7 @@ EMSuiteUI (a Swift package the app is built with)
 ================================================================================
 
 The app links EMSuiteUI (https://github.com/EMSuite/EMSuiteUI, branch integration, commit
-551bfd1120c8d9908dc1a297c241c7a28908635d), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only: the window shell, the
+794a98895ff81136686bb485b0e2a9a886ad2389), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only: the window shell, the
 inspector, the controls, the Metal image view, the EDS room, the agent door, the phase library and its Materials Project
 client macEM shares with mac4DSTEM.
 

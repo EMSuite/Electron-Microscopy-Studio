@@ -18,7 +18,7 @@ nonisolated final class SEMEDSLineTableTests: XCTestCase {
     private static let en = Locale(identifier: "en_US")
 
     private func tm002() throws -> HyperSpySpectrumFile.Spectrum {
-        try HyperSpySpectrumFile.read(path: XCTUnwrap(DemoDocuments.Shipped.semEDSSpectrum.url).path)
+        try HyperSpySpectrumFile.read(path: XCTUnwrap(DemoDocuments.Shipped.semEDSSpectrum.testURL).path)
     }
 
     private func rows(of spectrum: HyperSpySpectrumFile.Spectrum) throws -> [SEMEDSLineTable.Row] {

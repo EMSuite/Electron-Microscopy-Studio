@@ -170,9 +170,9 @@ nonisolated final class EELSControlsTests: XCTestCase {
         XCTAssertFalse(EELSEdgeRow.noAtomicMass("Ti", others: 1).contains("fit only"))
     }
 
-    /// An element the kit fits and has no atomic mass for keeps its fit, and the note says what is missing and the way on (#1387). Red before: "the kit
-    /// refused the composition: Ti has no fitted edge." under a fitted Ti L3. Holds once the kit knows the element too: then there is no refusal.
-    @MainActor func testAnElementWithoutAnAtomicMassSaysSoAndNotThatItHasNoEdge() async throws {
+    /// Every element with an edge takes part in the composition: the kit's masses are no longer eight elements' (#1387, SpectroKit#170). Red before:
+    /// no at% at all with Ti fitted, and a note that no atomic mass is known for it.
+    @MainActor func testTitaniumTakesPartInTheComposition() async throws {
         let session = try await room()
         session.setConvolveLowLoss(false)
         let titanium = try XCTUnwrap(session.offeredEdges.first { $0.element == "Ti" }, "Ti L3 at 456 eV is on the planted axis")
@@ -181,12 +181,8 @@ nonisolated final class EELSControlsTests: XCTestCase {
         await session.settled()
         let result = try XCTUnwrap(session.model, session.failure ?? session.fitRefusal ?? "no fit")
         XCTAssertTrue(result.edges.contains { $0.element == "Ti" }, "its edge is fitted")
-        if case .failure(let refusal) = EELSFitCompute.compositionOrRefusal(result) {
-            XCTAssertEqual(refusal.text, EELSEdgeRow.noAtomicMass("Ti", others: 2))
-            XCTAssertFalse(refusal.text.contains("no fitted edge"))
-            session.setFitOnly("Ti", true)
-            XCTAssertEqual(session.regionRows.compactMap(\.atomicPercent).count, 2, "fit only, as the note says: at% of C and O")
-        }
+        XCTAssertEqual(EELSFitCompute.quantifiedSymbols(result, fitOnly: []).count, 3, "C, Ti and O")
+        XCTAssertEqual(try EELSFitCompute.compositionOrRefusal(result).get().count, result.pixelCount, "a composition, not a refusal")
     }
 
     // MARK: Deconvolution
