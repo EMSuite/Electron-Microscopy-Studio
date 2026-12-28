@@ -980,11 +980,12 @@ an Index the call starts is a step of its own when its answer lands): the centre
 calibration, the phase, the tolerances, the rings and spots, Index, its solutions, the simulated spots typed, flipped, tilted or dragged, and
 the Holder, Precipitate and Powder sections. A step holds what it changed as values. Undoing another phase brings back Index's answer with its verdict and the crystal it was made with,
 and redoing Index does not calculate again. How the pattern is looked at is not a step: the zoom, the hkl labels, the simulated spots or the variants shown or
-hidden, the ring tool's annulus, the zone axis picked in the tilt plan.
+hidden, the ring tool's annulus, the zone axis picked in the tilt plan. Nor is Fit scale in
+Find Phases, a setting of that search.
 
 **A step looks only at the parts it changed.** It runs while those are as it left them, so the beam found meanwhile, or a setting changed another
 way, neither blocks it nor is lost. An undo stops a ring fit or an Index that is running only when it changes what that run reads
-or writes.
+or writes, and the status line says that it stopped.
 
 **An undo is seen.** A window has one Edit > Undo for all its files. A step of a file, a room or a part that is not on screen brings it in front;
 one that no longer fits changes nothing, and the status line says so (`DiffractionUndoShown.swift`).

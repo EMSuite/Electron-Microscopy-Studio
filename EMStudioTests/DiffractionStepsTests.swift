@@ -253,10 +253,11 @@ nonisolated final class DiffractionStepsTests: XCTestCase {
     }
 
     /// The same phase with another structure, from the library's editor, is an update of it.
-    @MainActor func testAnEditedPhaseIsAnUpdate() throws {
-        let analysis = DiffractionAnalysis(), undo = UndoManager()
+    @MainActor func testAnEditedPhaseIsAnUpdate() async throws {
+        let analysis = DiffractionAnalysis(), undo = manager()
         analysis.setCrystal(.phase(PhaseCrystal(id: "mine", name: "Si", structure: try XCTUnwrap(StandardCrystals.named("Si")).structure)))
-        analysis.show(.phase(PhaseCrystal(id: "mine", name: "Si", structure: try XCTUnwrap(StandardCrystals.named("Al")).structure)), undoManager: undo)
+        let edited = PhaseCrystal(id: "mine", name: "Si", structure: try XCTUnwrap(StandardCrystals.named("Al")).structure)
+        await step(undo) { analysis.show(.phase(edited), undoManager: undo) }
         XCTAssertEqual(undo.undoActionName, "Update Phase")
         undo.undo()
         XCTAssertEqual(analysis.crystal.structure, StandardCrystals.named("Si")?.structure)
@@ -315,8 +316,11 @@ nonisolated final class DiffractionStepsTests: XCTestCase {
             let undo = manager()
             await step(undo) { analysis.steps.perform(.changeTolerance, in: undo, change) }
             let running = try XCTUnwrap(analysis.index(image: image))
+            var told: [DiffractionEvent] = []
+            analysis.onEvent = { told.append($0) }
             undo.undo()
             XCTAssertFalse(analysis.isIndexing)
+            XCTAssertEqual(told, [.indexStopped], "and the person is told")
             await running.value
             XCTAssertNil(analysis.indexOutcome)
         }
@@ -331,8 +335,11 @@ nonisolated final class DiffractionStepsTests: XCTestCase {
             await step(undo) { analysis.steps.perform(.changeStandard, in: undo) { $0.setStandard(silicon) } }
             let family = try XCTUnwrap(analysis.standardFamilies().first).family
             let running = try XCTUnwrap(analysis.fitRing(image: image, inner: 29, outer: 37, calibrateOn: calibrates ? family : nil, undoManager: nil))
+            var told: [DiffractionEvent] = []
+            analysis.onEvent = { told.append($0) }
             undo.undo()
             XCTAssertEqual(analysis.isFitting, !calibrates)
+            XCTAssertEqual(told, calibrates ? [.ringFitStopped] : [])
             await running.value
             XCTAssertEqual(analysis.rings.count, calibrates ? 0 : 1)
             XCTAssertNil(analysis.ringCalibration)

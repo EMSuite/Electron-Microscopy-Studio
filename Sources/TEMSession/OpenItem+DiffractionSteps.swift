@@ -17,8 +17,10 @@ extension OpenItem {
         diffractionPowder.steps.onOutcome = { [weak self] _, outcome in if let self { body(self, .powder, outcome) } }
     }
 
-    /// The item closes while its window stays: something may still hold its models, and Edit > Undo must not offer their steps.
+    /// The item closes while its window stays: something may still hold its models, and Edit > Undo must not offer their steps, nor one of an
+    /// answer still on its way.
     func forgetDiffractionSteps() {
+        diffraction.stop()
         diffraction.steps.forget()
         diffractionHolder.steps.forget()
         diffractionVariants.steps.forget()

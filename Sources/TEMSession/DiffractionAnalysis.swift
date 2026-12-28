@@ -112,6 +112,8 @@ package nonisolated enum DiffractionEvent: Sendable, Equatable {
     case calibrationRefused(String)
     /// Index answered (any verdict), with how many solutions the pattern cannot tell apart.
     case indexed(PatternIndexing.Outcome, solutions: Int)
+    /// An undo or a redo changed what a running Index or ring fit works from, so it was stopped.
+    case indexStopped, ringFitStopped
 }
 
 @Observable
@@ -1068,7 +1070,7 @@ package final class DiffractionAnalysis {
     /// Puts `setup` back. A ring fit or an Index still running is stopped only where what it reads or writes changes: its answer would be
     /// about something else.
     private func take(_ setup: Setup) {
-        let now = self.setup
+        let now = self.setup, wasFitting = isFitting, wasIndexing = isIndexing
         let isRescaled = setup.centre != now.centre || setup.scale != now.scale
         // Only a fit that calibrates reads the standard and what its scale is worked out with.
         let isAnotherStandard = setup.standard != now.standard || setup.familyIndex != now.familyIndex || setup.typedBeamKV != now.typedBeamKV
@@ -1108,6 +1110,9 @@ package final class DiffractionAnalysis {
         settings.labelMode = simulation.labelMode
         simulation = settings
         isTurnedByHand = setup.overlay.isTurnedByHand
+        // Never without a word: the person waits for an answer that will not come.
+        if wasIndexing, !isIndexing { onEvent?(.indexStopped) }
+        if wasFitting, !isFitting { onEvent?(.ringFitStopped) }
     }
 
     // MARK: The simulated spots

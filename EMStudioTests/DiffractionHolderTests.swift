@@ -49,7 +49,10 @@ nonisolated final class DiffractionHolderTests: XCTestCase {
     /// The file's stage tilts land after a change by hand: its undo would put back a holder without them, so it goes (#1408).
     @MainActor func testTheFilesTiltsLeaveNoStepBeforeThem() {
         let holder = DiffractionHolder(), undo = UndoManager()
+        undo.groupsByEvent = false
+        undo.beginUndoGrouping()
         holder.steps.perform(.changeTiltLimit, in: undo) { $0.setLimits(alphaDeg: 40, betaDeg: 20) }
+        undo.endUndoGrouping()
         XCTAssertTrue(undo.canUndo)
         var both = AcquisitionMetadata()
         both.stageTiltAlphaDeg = MetadataReading(12)

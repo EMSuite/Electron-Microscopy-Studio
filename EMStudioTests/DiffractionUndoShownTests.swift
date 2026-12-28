@@ -76,6 +76,13 @@ nonisolated final class DiffractionUndoShownTests: XCTestCase {
         state.openItems.close(item.id)
         XCTAssertFalse(undo.canUndo)
         XCTAssertEqual(item.diffraction.tolerancePercent, 4)
+
+        // A field left with a number typed commits as its view goes, after the close: its undo moves nothing.
+        step(undo) { item.diffraction.steps.perform(.changeTolerance, in: undo) { $0.setTolerance(percent: 6) } }
+        let room = state.navigation.workspaceArea
+        undo.undo()
+        XCTAssertEqual(state.navigation.workspaceArea, room)
+        XCTAssertNil(state.openItems.selected)
     }
 
     /// Start Over leaves no step of any section.

@@ -12,6 +12,7 @@ extension AppState {
     /// `OpenItems.onDiffractionStep`: a step of `item` was undone or redone in `model`.
     func showDiffractionStep(of item: OpenItem, in model: OpenItem.DiffractionModel, _ outcome: UndoOutcome) {
         guard outcome.ran else { return report(event: outcome.sentence + ".", in: nil) }
+        guard openItems.item(item.id) != nil else { return }
         openItems.select(item.id)
         selectWorkspace(.diffraction)
         let kind = DiffractionSections.kind(of: item.url), sections = Self.sections(of: model, step: outcome.name)

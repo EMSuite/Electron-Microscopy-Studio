@@ -80,7 +80,10 @@ nonisolated final class DiffractionSideStepsTests: XCTestCase {
     /// A refused Calibrate changes nothing, so there is nothing to undo; the undo of an earlier change takes the refusal's words away.
     @MainActor func testARefusedCalibrationIsNoStep() {
         let holder = calibrated(), undo = UndoManager(), analysis = DiffractionAnalysis()
+        undo.groupsByEvent = false
+        undo.beginUndoGrouping()
         holder.steps.perform(.changeStageTilt, in: undo) { $0.setTilts(alphaDeg: 12, betaDeg: -4) }
+        undo.endUndoGrouping()
         holder.steps.perform(.calibrateTiltAxis, in: undo) {
             $0.calibrate(analysis: analysis, other: DiffractionAnalysis(), otherHolder: DiffractionHolder(), otherName: "other")
         }
@@ -94,7 +97,10 @@ nonisolated final class DiffractionSideStepsTests: XCTestCase {
     /// The work of an earlier opening, and Start Over, leave no step.
     @MainActor func testARestoredHolderHasNoSteps() {
         let holder = calibrated(), undo = UndoManager()
+        undo.groupsByEvent = false
+        undo.beginUndoGrouping()
         holder.steps.perform(.clearTiltAxis, in: undo) { $0.forgetAxis() }
+        undo.endUndoGrouping()
         XCTAssertTrue(undo.canUndo)
         holder.restore(nil)
         XCTAssertFalse(undo.canUndo)
