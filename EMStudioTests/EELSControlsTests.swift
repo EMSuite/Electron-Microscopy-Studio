@@ -164,6 +164,25 @@ nonisolated final class EELSControlsTests: XCTestCase {
         XCTAssertTrue(session.fitOnlyElements.isEmpty, "an element with no edge has no role")
     }
 
+    /// An element the kit fits and has no atomic mass for keeps its fit, and the note says what is missing and the way on (#1387). Red before: "the kit
+    /// refused the composition: Ti has no fitted edge." under a fitted Ti L3. Holds once the kit knows the element too: then there is no refusal.
+    @MainActor func testAnElementWithoutAnAtomicMassSaysSoAndNotThatItHasNoEdge() async throws {
+        let session = try await room()
+        session.setConvolveLowLoss(false)
+        let titanium = try XCTUnwrap(session.offeredEdges.first { $0.element == "Ti" }, "Ti L3 at 456 eV is on the planted axis")
+        session.toggleEdge(.carbonK); session.toggleEdge(.oxygenK); session.toggleEdge(titanium)
+        await session.fit()?.value
+        await session.settled()
+        let result = try XCTUnwrap(session.model, session.failure ?? session.fitRefusal ?? "no fit")
+        XCTAssertTrue(result.edges.contains { $0.element == "Ti" }, "its edge is fitted")
+        if case .failure(let refusal) = EELSFitCompute.compositionOrRefusal(result) {
+            XCTAssertEqual(refusal.text, EELSEdgeRow.noAtomicMass("Ti"))
+            XCTAssertFalse(refusal.text.contains("no fitted edge"))
+            session.setFitOnly("Ti", true)
+            XCTAssertEqual(session.regionRows.compactMap(\.atomicPercent).count, 2, "fit only, as the note says: at% of C and O")
+        }
+    }
+
     // MARK: Deconvolution
 
     /// Fourier-ratio is a stage: listed once chosen, run by Run after Thickness, its core loss the kit's `fourierRatio` of the working cubes with the room's
@@ -386,6 +405,18 @@ nonisolated final class EELSControlsTests: XCTestCase {
                                                 lambdaSource: EELSRoomFormat.lambdaSource(session.meanFreePath), onlyCoreLoss: session.onlyCoreLoss)
         XCTAssertEqual(line, EELSRoomFormat.noLowLossLine)
         XCTAssertFalse(try XCTUnwrap(session.resultsCSV).contains("t/λ 0"), "no t/λ number in the results CSV")
+
+        // Nor in the results list (#1385): the edges alone, for the whole map and a region. Red before: a "t/λ · Whole map" row of 0.220.
+        session.drawRegion(.rectangle(PixelRect(x0: 0, y0: 0, x1: 1, y1: 1)))
+        await session.settled()
+        let settled = try XCTUnwrap(ResultsLedger.EELSResults.settled(session), "the fitted edges are listed")
+        XCTAssertNil(settled.map); XCTAssertFalse(settled.regionThickness)
+        let listed = ResultsLedger.rows(eds: nil, eels: settled)
+        XCTAssertTrue(listed.contains { $0.group == .eelsEdges })
+        XCTAssertFalse(listed.contains { $0.group == .eelsThickness }, "no t/λ row: \(listed.map(\.label))")
+        let region = try XCTUnwrap(session.pinRows.first, "the region has its row")
+        XCTAssertNil(region.tOverLambda, "the regions table and its CSV"); XCTAssertEqual(region.tUnavailable, EELSRoomFormat.noLowLossLine)
+        XCTAssertNil(session.diagnosticsCSV, "the per-pixel CSV is the thickness map's")
     }
 
     /// Run on a file whose only cube is a core loss fits the edges and neither aligns nor maps a thickness (#1208). Red before: Run

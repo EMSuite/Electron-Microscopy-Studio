@@ -225,8 +225,12 @@ package nonisolated enum FileRouting {
         case .hyperSpy:
             // Taken above (`HyperSpySpectrumFile.isHyperSpyFile` asks the same sniff); reached only if the file changed in between.
             return FileInventory(refusal: "\(name) is a HyperSpy file \(AppName.display) could not read again: open it once more.")
-        case .empad, .merlinMIB, .hdf5:
-            return FileInventory(refusal: "\(name) is a 4D dataset or an HDF5 file that is neither a Velox file nor an EBSD scan: \(AppName.display) opens images, spectra and EBSD patterns; open it in 4DSTEM Studio.")
+        case .empad, .merlinMIB:
+            return FileInventory(refusal: "\(name) is a 4D dataset: \(AppName.display) opens images, spectra and EBSD patterns; open it in 4DSTEM Studio.")
+        case .hdf5:
+            // Any other HDF5 file, 4D-STEM or not (a plain stack of images, #1386): only what is known is said.
+            return FileInventory(refusal: "\(name) is an HDF5 file with a layout \(AppName.display) does not know. It opens Velox and HyperSpy files and "
+                                 + "EBSD scans from HDF5. If this one holds 4D-STEM data, open it in 4DSTEM Studio.")
         case .unknown, .brukerEDS, .edaxEDS, .jeolEDS:
             // FormatoKit sniffs the SEM-EDS files since 0.24.0; the app takes those above, by extension, with its own readers until
             // they move to the kit's (#853), so one that reaches here has an extension the app does not open: the same refusal.

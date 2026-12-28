@@ -170,7 +170,7 @@ extension EELSSession {
         let edges = fitState == .current ? fittableEdges : []
         let microscope = microscope, convolve = effectiveConvolve, edgeWindows = fitWindows
         let kind = fitModel, fitOnly = fitOnlyElements, answered = shownAnswered, fitTo = fitModel == .mlls ? fitToEV : nil, refs = fitReferences
-        let rawCounts = !deconvolutionChoice.feedsTheFit
+        let rawCounts = !deconvolutionChoice.feedsTheFit, hasLowLoss = !onlyCoreLoss
         let threshold = threshold, lambda = try? EELSCompute.source(meanFreePath, beamEnergyKeV: beamEnergyKeV)
         // What `EELSRegionCompute.row` needs to fit a region's edges, as this refresh takes them (the results say "Fitting" only then).
         isFittingRegions = !edges.isEmpty && microscope != nil && fitCore.map { $0.nx == low.nx && $0.ny == low.ny } == true
@@ -195,7 +195,8 @@ extension EELSSession {
                 if let row = EELSRegionCompute.row(pin: pin, low: low, core: fitCore, edges: edges, microscope: microscope, convolve: convolve,
                                                    threshold: threshold, meanFreePath: lambda ?? nil, edgeWindows: edgeWindows, model: kind, fitOnly: fitOnly,
                                                    answered: fitCore == nil ? nil : answered, fitToEV: fitTo, references: refs,
-                                                   rawCounts: rawCounts, lowSum: lowSum, coreSum: fitCore == nil ? nil : coreSum) { rows.append(row) }
+                                                   rawCounts: rawCounts, lowSum: lowSum, coreSum: fitCore == nil ? nil : coreSum,
+                                                   hasLowLoss: hasLowLoss) { rows.append(row) }
             }
             if Task.isCancelled { return }
             await self?.landPinData(spectra: spectra, coreSpectra: coreSpectra, rows: rows, run: run, thickness: thicknessMade, fit: fitMade)
