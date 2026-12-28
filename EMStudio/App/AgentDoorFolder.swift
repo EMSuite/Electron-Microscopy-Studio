@@ -52,13 +52,18 @@ extension MacTEMAgentDoor {
                   summary: "Opens a file of the Agent folder as File > Open does: into every room that has data in it, landing in the "
                       + "richest (a file that says it is a diffraction pattern, in Diffraction). "
                       + "A window that already holds a file opens the new one in a tab of its own (list_windows then names it). "
-                      + "It starts the open and answers at once; get_window shows the file once it is in, and get_log says if it failed.",
+                      + "The work done on the file earlier comes back with it, as for the person; fresh opens it as new. "
+                      + "It starts the open and answers at once; get_window shows the file once it is in (and restoring_work until its "
+                      + "work is back), and get_log says if it failed.",
                   input: .window,
                   parameters: [AgentParameter("path", .text, summary: "The file, relative to the Agent folder, as list_agent_folder "
                                                   + "names it.", required: true),
                                AgentParameter("room", .choice(TIASpectra.Room.allCases.map { $0.rawValue.lowercased() }),
                                               summary: "eds or eels: the room of TIA spectra (.ser) whose .emi does not say which, the "
-                                                  + "question File > Open asks. Refused without it for such spectra; ignored for any other file.")],
+                                                  + "question File > Open asks. Refused without it for such spectra; ignored for any other file."),
+                               AgentParameter("fresh", .boolean, summary: "true opens the file as if for the first time: the work kept with "
+                                                  + "it is not brought back, not changed, and what is done now is not kept. For a run that "
+                                                  + "must not depend on earlier work.")],
                   acts: true) { call in
             guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
             guard appState.opensInFlight == 0 else {
@@ -81,6 +86,15 @@ extension MacTEMAgentDoor {
                                     + "EELS: give room eds or eels.")
                 }
                 for url in unsure { TIASpectraRooms.remember(room, for: url) }
+            }
+            if call.arguments["fresh"] == "true" {
+                let files = series.isEmpty ? [file] : series
+                guard !files.contains(where: { appState.windows?.holder(of: $0) != nil
+                                              || appState.heldFiles.contains($0.standardizedFileURL.path) }) else {
+                    return .refusal(status: 409, message: "\(file.lastPathComponent) is open already, with the work done on it. Ask the "
+                                    + "person to close it, or open it without fresh.")
+                }
+                for url in files { appState.freshOpens.insert(url) }
             }
             appState.statusText = "An agent opened \(file.lastPathComponent)."
             appState.open(urls: [file])

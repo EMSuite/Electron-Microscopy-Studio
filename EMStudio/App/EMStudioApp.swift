@@ -61,12 +61,12 @@ private struct ImageWindow: View {
     /// The window's undo manager, handed to the state so the agent door's removals can be undone (#1268).
     @Environment(\.undoManager) private var undoManager
 
-    init(menuRelay: MenuActionRelay, windows: AppWindows, recents: RecentFiles, lastSession: LastSession) {
+    init(menuRelay: MenuActionRelay, windows: AppWindows, recents: RecentFiles, lastSession: LastSession, workStore: WorkStore?) {
         self.menuRelay = menuRelay
         self.windows = windows
         _holder = State(initialValue: LazyAppState {
             windows.stateForNewWindow {
-                AppState(launch: windows.launchOptionsForNewWindow(), recents: recents, lastSession: lastSession)
+                AppState(launch: windows.launchOptionsForNewWindow(), recents: recents, lastSession: lastSession, workStore: workStore)
             }
         })
     }
@@ -131,6 +131,9 @@ private struct ImageWindow: View {
             // A close of files with unsaved marks waits for the answer (`AppState.requestClose`), asked as a sheet here.
             .onChange(of: appState.closeRequest) { _, request in
                 if let request { SessionPanels.askToClose(request, appState: appState) }
+            }
+            .onChange(of: appState.roomCloseRequest) { _, request in
+                if let request { SessionPanels.askToCloseRoom(request, appState: appState) }
             }
             // File > Reopen Last Session's record follows what the window holds: a file opened or closed, a room's document read in or
             // closed, the selection and the room (`AppState.recordLastSession`, which saves only a changed record).
@@ -214,6 +217,9 @@ private struct ImageCommands: Commands {
             // A step's result, not the file: the map an Indexing run handed to Maps (#1349).
             Button("Discard Indexing Map") { appState?.discardIndexingMap() }
                 .disabled(appState?.showsIndexingMap != true)
+            // The file as it opened, without the work done on it (#1378); it asks first.
+            Button("Start Over…") { appState?.requestStartOver() }
+                .disabled(appState?.canStartOver != true)
         }
         CommandGroup(replacing: .sidebar) {
             Button(appState?.navigation.panels.sidebarIsVisible == true ? "Hide Sidebar" : "Show Sidebar") {
@@ -390,6 +396,13 @@ struct EMStudioApp: App {
     @State private var softwareUpdate = SoftwareUpdate()
     #endif
     private static let isUITesting = LaunchOptions().isUITesting
+    /// The work kept for each file (#1378), one store for every window; none for a UI-testing launch, whose files open as new. Brought
+    /// within its capacity once per launch.
+    private static let workStore: WorkStore? = {
+        guard !isUITesting, let store = WorkStore.standard() else { return nil }
+        Task { await offMainActor { store.prune() } }
+        return store
+    }()
 
     /// What Report a Problem names: the support page, the project's address and repository, and which build this is.
     static var helpLinks: HelpLinks {
@@ -407,7 +420,7 @@ struct EMStudioApp: App {
 
     var body: some Scene {
         WindowGroup(AppName.display, id: "image") {
-            ImageWindow(menuRelay: menuRelay, windows: windows, recents: recents, lastSession: lastSession)
+            ImageWindow(menuRelay: menuRelay, windows: windows, recents: recents, lastSession: lastSession, workStore: Self.workStore)
         }
             .handlesExternalEvents(matching: ["*"])
             .defaultLaunchBehavior(.presented)

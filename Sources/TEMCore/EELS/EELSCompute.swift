@@ -9,7 +9,7 @@ import TEMBase
 import TEMSEM
 
 /// How I_0 is cut, as the room offers it.
-package enum EELSThresholdChoice: Equatable, Sendable {
+package nonisolated enum EELSThresholdChoice: Codable, Equatable, Sendable {
     /// The kit's estimated rule with its defaults (exSpy `estimate_elastic_scattering_threshold`).
     case estimated
     /// One threshold in eV for every pixel.
@@ -24,7 +24,7 @@ package enum EELSThresholdChoice: Equatable, Sendable {
 }
 
 /// Where λ comes from, as the room offers it; E0 and the angles come from the file or are typed.
-package enum EELSMeanFreePathChoice: Equatable, Sendable {
+package nonisolated enum EELSMeanFreePathChoice: Codable, Equatable, Sendable {
     case none
     case given(nanometres: Double)
     case iakoubovskii(density: Double, convergenceMrad: Double, collectionMrad: Double)

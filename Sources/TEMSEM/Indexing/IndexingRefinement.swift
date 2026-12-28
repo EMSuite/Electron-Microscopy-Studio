@@ -13,8 +13,8 @@ import FormatoCore
 import TEMBase
 
 /// What Refine moves and its trust region (kikuchipy's `trust_region`), with the one solver ported (D-SEM-86) at SciPy's defaults.
-package nonisolated struct IndexingRefineSettings: Sendable, Equatable {
-    package enum Target: String, Sendable, CaseIterable, Identifiable {
+package nonisolated struct IndexingRefineSettings: Sendable, Equatable, Codable {
+    package enum Target: String, Sendable, Codable, CaseIterable, Identifiable {
         case orientation, projectionCenter, both
 
         package var id: String { rawValue }

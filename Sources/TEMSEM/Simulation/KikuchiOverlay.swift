@@ -21,7 +21,7 @@ import TEMBase
 
 package nonisolated enum KikuchiOverlay {
     /// What the overlay draws and with which bands.
-    package struct Settings: Sendable, Hashable {
+    package struct Settings: Sendable, Hashable, Codable {
         /// The smallest interplanar spacing whose bands are drawn, Å.
         package var minDSpacing: Double
         package var zoneAxes: Bool
