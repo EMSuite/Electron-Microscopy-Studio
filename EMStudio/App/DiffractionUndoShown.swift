@@ -5,7 +5,9 @@
 //        nothing, so the window stays and the status line says why.
 //
 
+import Foundation
 import ShellUndo
+import TEMCore
 import TEMSession
 
 extension AppState {
@@ -13,15 +15,26 @@ extension AppState {
     func showDiffractionStep(of item: OpenItem, in model: OpenItem.DiffractionModel, _ outcome: UndoOutcome) {
         guard outcome.ran else { return report(event: outcome.sentence + ".", in: nil) }
         guard openItems.item(item.id) != nil else { return }
+        bringInFront(item, model: model, step: outcome.name)
+        guard model == .analysis else { return }
+        for stopped in item.diffraction.stoppedByUndo { report(stopped, on: item) }
+    }
+
+    private func bringInFront(_ item: OpenItem, model: OpenItem.DiffractionModel, step: UndoName) {
         openItems.select(item.id)
         selectWorkspace(.diffraction)
-        let kind = DiffractionSections.kind(of: item.url), sections = Self.sections(of: model, step: outcome.name)
+        let kind = DiffractionSections.kind(of: item.url), sections = Self.sections(of: model, step: step)
         // The part shown keeps its place where it has the section, or where the step shows on the pattern.
         guard !sections.isEmpty, sections.isDisjoint(with: DiffractionPart.sections(diffractionPart, kind: kind)),
               let part = DiffractionPart.allCases.first(where: {
                   !sections.isDisjoint(with: DiffractionPart.sections($0, kind: kind)) && diffractionPartUnavailableReason($0) == nil
               }) else { return }
         selectDiffractionPart(part)
+    }
+
+    /// A line of the Diffraction room under `item`'s file name.
+    func report(_ event: DiffractionEvent, on item: OpenItem) {
+        report(event: DiffractionEventLine.line(event, fileName: item.session.image?.fileName ?? item.url.lastPathComponent), in: nil)
     }
 
     /// The sections that show what a step changed; none for one that shows on the pattern in every part (marks, the centre, the simulated spots).

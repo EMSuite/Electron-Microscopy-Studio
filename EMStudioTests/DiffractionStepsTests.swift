@@ -316,11 +316,9 @@ nonisolated final class DiffractionStepsTests: XCTestCase {
             let undo = manager()
             await step(undo) { analysis.steps.perform(.changeTolerance, in: undo, change) }
             let running = try XCTUnwrap(analysis.index(image: image))
-            var told: [DiffractionEvent] = []
-            analysis.onEvent = { told.append($0) }
             undo.undo()
             XCTAssertFalse(analysis.isIndexing)
-            XCTAssertEqual(told, [.indexStopped], "and the person is told")
+            XCTAssertEqual(analysis.stoppedByUndo, [.indexStopped], "and the person is told")
             await running.value
             XCTAssertNil(analysis.indexOutcome)
         }
@@ -335,11 +333,9 @@ nonisolated final class DiffractionStepsTests: XCTestCase {
             await step(undo) { analysis.steps.perform(.changeStandard, in: undo) { $0.setStandard(silicon) } }
             let family = try XCTUnwrap(analysis.standardFamilies().first).family
             let running = try XCTUnwrap(analysis.fitRing(image: image, inner: 29, outer: 37, calibrateOn: calibrates ? family : nil, undoManager: nil))
-            var told: [DiffractionEvent] = []
-            analysis.onEvent = { told.append($0) }
             undo.undo()
             XCTAssertEqual(analysis.isFitting, !calibrates)
-            XCTAssertEqual(told, calibrates ? [.ringFitStopped] : [])
+            XCTAssertEqual(analysis.stoppedByUndo, calibrates ? [.ringFitStopped] : [])
             await running.value
             XCTAssertEqual(analysis.rings.count, calibrates ? 0 : 1)
             XCTAssertNil(analysis.ringCalibration)
