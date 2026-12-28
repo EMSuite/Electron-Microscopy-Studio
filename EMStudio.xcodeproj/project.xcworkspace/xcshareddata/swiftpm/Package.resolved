@@ -1,5 +1,5 @@
 {
-  "originHash" : "633e5bc434b53f210658c10394dc59fb75bb278462d0545e6ee05aa53deabd8f",
+  "originHash" : "81159a38b366ff570f525a9398c42a11b0ca45252766dd539b369b16e5e592e5",
   "pins" : [
     {
       "identity" : "diffractokit",
@@ -7,15 +7,6 @@
       "location" : "https://github.com/EMSuite/DiffractoKit",
       "state" : {
         "revision" : "4278eb3bc71394807b7282d0b915295b9517450d",
-        "version" : "0.28.0"
-      }
-    },
-    {
-      "identity" : "emsuiteui",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/EMSuite/EMSuiteUI",
-      "state" : {
-        "revision" : "07523bcc899ee27da9da7876926145c5370e4dc3",
         "version" : "0.28.0"
       }
     },
@@ -44,15 +35,6 @@
       "state" : {
         "revision" : "563424559fb26437d7a3692a8432489e24bc6b47",
         "version" : "0.8.1"
-      }
-    },
-    {
-      "identity" : "spectrokit",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/EMSuite/SpectroKit",
-      "state" : {
-        "revision" : "cff0a231b45d5501daa42dea74db16f54145247d",
-        "version" : "0.18.1"
       }
     }
   ],
