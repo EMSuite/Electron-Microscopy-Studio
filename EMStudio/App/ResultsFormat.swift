@@ -13,6 +13,7 @@
 import ImagoCore
 import Foundation
 import TEMCore
+import TEMSession
 
 nonisolated enum ResultsFormat {
 

@@ -11,14 +11,13 @@
 
 import Foundation
 import TEMCore
-import TEMSession
 
 @MainActor
-enum MarkUndo {
+package enum MarkUndo {
     /// Removes the marks `ids` (in the list's order) and registers the undo that puts them back on the image `session` shows when the undo
     /// runs. The undo holds the session weakly and never the pixels, so a closed file's image is not kept alive by Edit > Undo (#577).
     /// The action name says what went: "Remove Distance", "Remove Angle", "Remove Profile", or "Remove All Marks".
-    static func remove(_ ids: [ImageMark.ID], in measurements: ImageMeasurements, session: ImageSession?, undoManager: UndoManager?) {
+    package static func remove(_ ids: [ImageMark.ID], in measurements: ImageMeasurements, session: ImageSession?, undoManager: UndoManager?) {
         let removed = measurements.marks.enumerated().filter { ids.contains($0.element.id) }.map { (index: $0.offset, mark: $0.element) }
         guard !removed.isEmpty else { return }
         if removed.count == measurements.marks.count, removed.count > 1 { measurements.removeAll() } else {
@@ -33,7 +32,7 @@ enum MarkUndo {
                  redo: { removeAgain(removed, in: measurements) })
     }
 
-    nonisolated static func actionName(_ marks: [ImageMark]) -> String {
+    package nonisolated static func actionName(_ marks: [ImageMark]) -> String {
         guard marks.count == 1, let kind = marks.first?.kind else { return "Remove All Marks" }
         return "Remove " + kind.rawValue.capitalized
     }

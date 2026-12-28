@@ -31,14 +31,15 @@ package nonisolated enum SecurityScopedBookmark {
         #endif
     }
 
-    /// The file a bookmark names and whether the bookmark is stale, found without interface and without mounting a volume. The
-    /// scope is the caller's to start and stop, on both systems.
-    package static func resolve(_ data: Data) throws -> (url: URL, isStale: Bool) {
+    /// The file a bookmark names and whether the bookmark is stale, found without interface and without mounting a volume, unless
+    /// `mayAsk`: a file the person is waiting for may mount its volume. The scope is the caller's to start and stop, on both systems.
+    package static func resolve(_ data: Data, mayAsk: Bool = false) throws -> (url: URL, isStale: Bool) {
         #if os(macOS)
-        let options: URL.BookmarkResolutionOptions = [.withSecurityScope, .withoutUI, .withoutMounting]
+        let scope: URL.BookmarkResolutionOptions = .withSecurityScope
         #else
-        let options: URL.BookmarkResolutionOptions = [.withoutImplicitStartAccessing, .withoutUI, .withoutMounting]
+        let scope: URL.BookmarkResolutionOptions = .withoutImplicitStartAccessing
         #endif
+        let options = mayAsk ? scope : scope.union([.withoutUI, .withoutMounting])
         var stale = false
         let url = try URL(resolvingBookmarkData: data, options: options, relativeTo: nil, bookmarkDataIsStale: &stale)
         return (url, stale)

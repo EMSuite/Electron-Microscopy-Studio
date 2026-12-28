@@ -14,6 +14,14 @@
 		B0000000000000000000000C /* TEMCore in Frameworks */ = {isa = PBXBuildFile; productRef = B0000000000000000000000B /* TEMCore */; };
 		1A0000000000000000000011 /* TEMBase in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000010 /* TEMBase */; };
 		1A0000000000000000000013 /* TEMImages in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000012 /* TEMImages */; };
+		1A0000000000000000000015 /* TEMCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000014 /* TEMCore */; };
+		1A0000000000000000000017 /* TEMSession in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000016 /* TEMSession */; };
+		1A0000000000000000000019 /* ShellMetal in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000018 /* ShellMetal */; };
+		1A000000000000000000001B /* ShellControls in Frameworks */ = {isa = PBXBuildFile; productRef = 1A000000000000000000001A /* ShellControls */; };
+		1A000000000000000000001D /* ShellPad in Frameworks */ = {isa = PBXBuildFile; productRef = 1A000000000000000000001C /* ShellPad */; };
+		1A000000000000000000001F /* ShellCanvas in Frameworks */ = {isa = PBXBuildFile; productRef = 1A000000000000000000001E /* ShellCanvas */; };
+		1A0000000000000000000021 /* ShellInspector in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000020 /* ShellInspector */; };
+		1A0000000000000000000023 /* ShellExport in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000022 /* ShellExport */; };
 		B0000000000000000000000E /* TEMSession in Frameworks */ = {isa = PBXBuildFile; productRef = B0000000000000000000000D /* TEMSession */; };
 		B00000000000000000000112 /* ShellMetal in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000111 /* ShellMetal */; };
 		B00000000000000000000122 /* ShellControls in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000121 /* ShellControls */; };
@@ -195,6 +203,14 @@
 			files = (
 				1A0000000000000000000011 /* TEMBase in Frameworks */,
 				1A0000000000000000000013 /* TEMImages in Frameworks */,
+				1A0000000000000000000015 /* TEMCore in Frameworks */,
+				1A0000000000000000000017 /* TEMSession in Frameworks */,
+				1A0000000000000000000019 /* ShellMetal in Frameworks */,
+				1A000000000000000000001B /* ShellControls in Frameworks */,
+				1A000000000000000000001D /* ShellPad in Frameworks */,
+				1A000000000000000000001F /* ShellCanvas in Frameworks */,
+				1A0000000000000000000021 /* ShellInspector in Frameworks */,
+				1A0000000000000000000023 /* ShellExport in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -383,6 +399,14 @@
 			packageProductDependencies = (
 				1A0000000000000000000010 /* TEMBase */,
 				1A0000000000000000000012 /* TEMImages */,
+				1A0000000000000000000014 /* TEMCore */,
+				1A0000000000000000000016 /* TEMSession */,
+				1A0000000000000000000018 /* ShellMetal */,
+				1A000000000000000000001A /* ShellControls */,
+				1A000000000000000000001C /* ShellPad */,
+				1A000000000000000000001E /* ShellCanvas */,
+				1A0000000000000000000020 /* ShellInspector */,
+				1A0000000000000000000022 /* ShellExport */,
 			);
 			productName = EMStudioPad;
 			productReference = 1A0000000000000000000002 /* EMStudioPad.app */;
@@ -1365,6 +1389,38 @@
 		1A0000000000000000000012 /* TEMImages */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = TEMImages;
+		};
+		1A0000000000000000000014 /* TEMCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TEMCore;
+		};
+		1A0000000000000000000016 /* TEMSession */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TEMSession;
+		};
+		1A0000000000000000000018 /* ShellMetal */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShellMetal;
+		};
+		1A000000000000000000001A /* ShellControls */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShellControls;
+		};
+		1A000000000000000000001C /* ShellPad */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShellPad;
+		};
+		1A000000000000000000001E /* ShellCanvas */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShellCanvas;
+		};
+		1A0000000000000000000020 /* ShellInspector */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShellInspector;
+		};
+		1A0000000000000000000022 /* ShellExport */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShellExport;
 		};
 		B0000000000000000000000B /* TEMCore */ = {
 			isa = XCSwiftPackageProductDependency;
