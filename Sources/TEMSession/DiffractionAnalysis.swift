@@ -812,7 +812,7 @@ package final class DiffractionAnalysis {
         guard case .success(let drawn) = simulatedSpots(image: image, dynamical: dynamical), let centre, let calibration = calibration(for: image),
               let volts = volts(for: image) else { return [] }
         return PatternIndexing.simulatedRows(drawn, centreRow: centre.row, centreColumn: centre.column, deltaQ: calibration.deltaQ,
-                                             volts: volts, cameraLengthMM: cameraLengthMM, phase: crystal.name)
+                                             volts: volts, cameraLengthMM: cameraLengthMM, phase: crystal.name, cell: crystal.structure.cell)
     }
 
     /// A Simulation document's Spots CSV: the table's columns and rows under the file and the settings they were simulated at.

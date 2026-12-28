@@ -34,7 +34,7 @@ extension MacTEMAgentDoor {
     static let dynamicalTools: [AgentTool] = [
         said(AgentTool(name: "set_dynamical", title: "Dynamical intensities",
                        summary: "The Simulation section's Intensities of the shown Simulation document, through its own controls: "
-                           + "dynamical true draws the multislice's zone-axis beams at a thickness in place of the kinematical |F|² "
+                           + "dynamical true draws the multislice's beams at a thickness in place of the kinematical |F|² "
                            + "(and runs the multislice, as the section does), false the kinematical spots; thickness_index steps "
                            + "through the stored exit waves (0 is one period; read_dynamical lists them). Refused with the section's "
                            + "words when a value is not kept.",

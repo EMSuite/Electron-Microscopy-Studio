@@ -25,7 +25,7 @@ nonisolated final class LaueZonesTests: XCTestCase {
         try XCTUnwrap(try XCTUnwrap(LaueZones(silicon, zoneAxis: zoneAxis)).radius(order: order, volts: 200_000))
     }
 
-    /// The radii by hand. Mutation: the planes of [1 1 0] counted without the centring (2.29 Å⁻¹ for its first ring).
+    /// The radii by hand. Mutation: the planes of [1 1 0] counted without the centring (3.22 Å⁻¹ for its first ring).
     func testTheRingsLieWhereTheEwaldSphereCutsThePlanes() throws {
         func byHand(_ h: Double) -> Double { (h * (2 / 0.0250793 - h)).squareRoot() }
         XCTAssertEqual(try ring(SIMD3(1, 1, 1)), byHand(1 / (5.4309 * 3.0.squareRoot())), accuracy: 2e-4)
@@ -145,7 +145,8 @@ nonisolated final class LaueZonesTests: XCTestCase {
 
     /// A thin crystal shows reflections of the next zones far from their ring: Si [1 1 1] has {1 1 1} ones at ⅓ {4 2 2}, 0.30 Å⁻¹. The
     /// table says they are off the Ewald sphere, one zone up or down, and says nothing of the kind on the ring or in the zero-order zone.
-    /// Red before: "first-order Laue zone" far from its ring. Mutation: the sign lost; every outer spot off the sphere.
+    /// Red before: "first-order Laue zone" far from its ring, and a d that is not its hkl's with nothing beside it. Mutation: the sign lost;
+    /// every outer spot off the sphere.
     @MainActor func testASpotInsideItsZonesRingIsSaidToBeOffTheSphere() throws {
         let axis = SIMD3(1, 1, 1)
         let zones = try XCTUnwrap(LaueZones(silicon, zoneAxis: axis))
@@ -176,12 +177,19 @@ nonisolated final class LaueZonesTests: XCTestCase {
         for row in inner {
             let name = row.laueZone == 1 ? "first-order Laue zone" : "−1st-order Laue zone"
             XCTAssertEqual(row.phase, "\(analysis.crystal.name) · \(name), off the Ewald sphere")
+            // Its place gives ⅓ {4 2 2}'s 3.326 Å, the hkl beside it 3.136 Å: the table shows both.
+            XCTAssertEqual(row.d, 3 * silicon.cell.a / 24.0.squareRoot(), accuracy: 1e-3)
+            XCTAssertEqual(try XCTUnwrap(row.dExpected), silicon.cell.a / 3.0.squareRoot(), accuracy: 1e-9)
+            XCTAssertNil(row.deltaPercent, "no misfit")
         }
         let ring = rows.filter { $0.laueZone == 1 && (2.8 ... 3.0).contains($0.q) }, outside = rows.filter { $0.laueZone == 1 && $0.q > 3.4 }
         XCTAssertFalse(ring.isEmpty || outside.isEmpty, "setup: spots on the ring and outside it")
         for row in ring { XCTAssertFalse(row.phase.contains("Ewald"), row.phase) }
         for row in outside { XCTAssertTrue(row.phase.contains("off the Ewald sphere"), row.phase) }
-        for row in rows where row.laueZone == 0 { XCTAssertEqual(row.phase, analysis.crystal.name) }
+        for row in rows where row.laueZone == 0 {
+            XCTAssertEqual(row.phase, analysis.crystal.name)
+            XCTAssertNil(row.dExpected)
+        }
     }
 
     /// On a crystal tilted by hand the rings are not about the centre, so a spot is told off the sphere by its own excitation error, on both

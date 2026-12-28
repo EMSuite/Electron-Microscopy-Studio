@@ -487,7 +487,7 @@ private struct DiffractionCrystalViewSection: View {
 /// The simulated spots over the pattern (#782): on or off, and the hkl labels. The crystal is the Phases section's, the scale and
 /// beam the Calibration's, the orientation the Index section's; the overlay is drawn again on every change of any of them.
 ///
-/// A Simulation document adds Kinematic | Dynamical (#911, MA8): Dynamical draws the multislice's zone-axis beams at the thickness the
+/// A Simulation document adds Kinematic | Dynamical (#911, MA8): Dynamical draws the multislice's beams at the thickness the
 /// slider picks (the same stored exit waves as the HRTEM image, so moving it is a lookup), forbidden reflections as open rings, and
 /// the method line names the thickness.
 private struct DiffractionSimulationSection: View {
@@ -562,7 +562,7 @@ private struct DiffractionSimulationSection: View {
         let zoneAxis = analysis.simulation.zoneAxis
         SegmentedPicker(label: "Intensities",
                         items: [(false, .title("Kinematic", help: "|F|² of each reflection with the excitation envelope")),
-                                (true, .title("Dynamical", help: "The multislice's zone-axis beams at a thickness, the same run as the HRTEM image"))],
+                                (true, .title("Dynamical", help: "The multislice's beams at a thickness, the same run as the HRTEM image"))],
                         selection: Binding(get: { model.isDynamical }, set: { model.setDynamical($0) }))
             .disabled(model.atomModel != nil)
             .accessibilityIdentifier("diffraction.simulation.dynamical")
