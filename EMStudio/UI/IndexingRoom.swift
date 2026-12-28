@@ -143,8 +143,10 @@ private struct IndexingKeyedRoom: ViewModifier {
             .onChange(of: session.patterns.pinned) { if followsThePick { session.showPattern() } }
     }
 
+    /// One point's row, never a search of the scan's: this body runs at every pick and at every landing (#1256, #1395).
     private var pickedRow: IndexingResult.Row? {
-        session.result?.rows.first { $0.position == session.patterns.pinned }
+        guard let result = session.result, session.patterns.pinned.isInside(rows: result.scanRows, columns: result.scanColumns) else { return nil }
+        return result.row(at: session.patterns.pinned.index(columns: result.scanColumns))
     }
 
     /// The picked point's Results row as the table copies it (header and row), nil before a run reaches the point.
@@ -679,7 +681,7 @@ struct IndexingResultsTable: View {
             guard position != session.patterns.pinned else { return }
             session.pin(position)
         }
-        .modifier(SelectsThePickedRow(patterns: session.patterns, columns: dataset.scanColumns, result: session.result, selection: $selection))
+        .modifier(SelectsThePickedRow(session: session, columns: dataset.scanColumns, selection: $selection))
     }
 
     /// A Hough result's columns (CI, fit, matched bands, pattern quality) or a dictionary result's (the score, the simulation index, the
@@ -778,20 +780,20 @@ struct IndexingResultsTable: View {
 /// selection leaves it. A drag streams picks, and each would walk the rows and redraw the table: this modifier alone reads the pick, so
 /// the table's body does not run at the drag's rate, and the walk waits until the pick has rested for `rest`.
 private struct SelectsThePickedRow: ViewModifier {
-    let patterns: EBSDSession
+    /// The room, not its result: a view that held the result would make every landing copy the scan's solutions (#1395).
+    let session: IndexingSession
     let columns: Int
-    /// The run on screen: whether the picked point has a row, without a search of the rows (#623).
-    let result: IndexingResult?
     @Binding var selection: Set<IndexingResult.Row.ID>
 
     static let rest = Duration.milliseconds(120)
 
     func body(content: Content) -> some View {
-        content.task(id: patterns.pinned) {
+        content.task(id: session.patterns.pinned) {
             guard (try? await Task.sleep(for: Self.rest)) != nil else { return }   // cancelled: the pick moved on
-            let pinned = patterns.pinned
+            let pinned = session.patterns.pinned
             let id = pinned.row * columns + pinned.column
-            if !selection.contains(id), result?.hasRow(id) == true { selection = [id] }
+            // Whether the picked point has a row, without a search of the rows (#623).
+            if !selection.contains(id), session.result?.hasRow(id) == true { selection = [id] }
         }
     }
 }

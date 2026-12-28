@@ -10,7 +10,9 @@
 //  The report's numbers are in `ExportSnapshot.labelLocale` on every Mac, the Results tray's in the reader's (macTEM#267).
 //
 
+import FormatoCore
 import Foundation
+import Observation
 import TEMCore
 import TEMSession
 import XCTest
@@ -22,6 +24,64 @@ nonisolated final class SEMSessionLedgerTests: XCTestCase {
             !state.ebsd.isOpening && !state.ebsd.isMapping && !state.ebsd.isComputingMean && !state.ebsd.isProcessing && !state.maps.isBusy
         }
         XCTAssertFalse(state.ebsd.isBusy)
+    }
+
+    /// While a scan is indexed the results list is built a few times a second, not once per scan row: the nickel patterns as a scan of
+    /// 1375 rows of 3, whose rows take a few milliseconds each. The list is watched as a view watches it: built, and built again after
+    /// something it read has changed. Red before #1395: every row of the scan landed by itself and built the list again, over every
+    /// point; a scan of 206,250 patterns kept the window from answering for minutes.
+    @MainActor func testTheResultsListIsBuiltAFewTimesASecondWhileAScanIsIndexed() async throws {
+        let url = try XCTUnwrap(DemoDocuments.Shipped.nickelEBSD.url, "DemoData/ is not in the bundle")
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.open(urls: [url])?.value
+        try await waitUntil("the nickel scan to open in the Patterns room", seconds: 20) { state.ebsd.hasDataset }
+        try await waitIdle(state)
+        let opened = try XCTUnwrap(state.ebsd.document)
+        var bytes = Data()
+        for row in 0..<opened.dataset.scanRows { bytes.append(contentsOf: try opened.access.row(row).bytes) }
+        var narrow = opened.dataset
+        narrow.scanColumns = 3
+        narrow.scanRows = opened.dataset.patternCount / 3
+        narrow.map?.x = (0..<narrow.patternCount).map { Double($0 % 3) }
+        narrow.map?.y = (0..<narrow.patternCount).map { Double($0 / 3) }
+        state.ebsd.bind(EBSDSession.Document(fileName: opened.fileName, url: opened.url, dataset: narrow,
+                                             access: try EBSDMemoryPatterns(dataset: narrow, bytes: bytes)))
+        try await waitIdle(state)
+        XCTAssertNil(state.indexing.refusal, state.indexing.refusal ?? "")
+
+        let list = WatchedList(state)
+        list.build()
+        let started = ContinuousClock.now
+        await state.indexing.index().value
+        let elapsed = started.duration(to: .now) / .milliseconds(100)
+        list.isWatching = false
+        let result = try XCTUnwrap(state.indexing.result)
+        XCTAssertEqual(result.rowsDone, 1375)
+        XCTAssertTrue(result.isComplete, "every row has landed")
+        XCTAssertEqual(state.indexing.progress, 1)
+        XCTAssertGreaterThan(list.builds, 1, "the list follows the run")
+        // The first landing, one per tenth of a second, the last, and the changes at the run's start and end.
+        XCTAssertLessThanOrEqual(state.indexing.landings, Int(elapsed) + 2)
+        XCTAssertLessThanOrEqual(list.builds, Int(elapsed) + 20, "\(state.indexing.landings) landings")
+    }
+
+    /// The results list as a view keeps it: built again after anything it read has changed.
+    @MainActor private final class WatchedList {
+        private let state: AppState
+        private(set) var builds = 0
+        var isWatching = true
+
+        init(_ state: AppState) { self.state = state }
+
+        func build() {
+            guard isWatching else { return }
+            builds += 1
+            withObservationTracking {
+                _ = SEMSessionLedger.rows(of: state)
+            } onChange: { [weak self] in
+                Task { @MainActor in self?.build() }
+            }
+        }
     }
 
     /// The nickel session as the window makes it: the rows, the figure's bytes, the report the File menu writes.
@@ -56,6 +116,9 @@ nonisolated final class SEMSessionLedgerTests: XCTestCase {
         // The Indexing room's Info line, its counts never grouped on screen as in the report (#272).
         XCTAssertEqual(indexing.fields.first { $0.name == "Indexed" }?.value, "\(result.indexedCount) of \(result.pointCount)")
         XCTAssertEqual(indexing.fields.first { $0.name == "Method" }?.value, "Hough (pyEBSDindex 0.3.10.1)")
+        let scores = result.solutions.compactMap { $0 }.filter { $0.phase >= 0 }.map(\.confidence).filter(\.isFinite)
+        let mean = scores.reduce(0, +) / Double(scores.count)
+        XCTAssertEqual(indexing.fields.first { $0.name == "Mean CI" }?.value, "\(UnitDisplay.number(mean, digits: 4)) over the indexed points")
         XCTAssertTrue(indexing.log.contains { $0.text.hasPrefix("Indexed ") }, "\(indexing.log)")
         let exports = rows.filter { $0.kind == .export }
         XCTAssertEqual(exports.map(\.label), ["patterns_v2 indexed IPF-Z.png", "patterns_v2 indexed.ang"])
@@ -236,7 +299,9 @@ nonisolated final class SEMSessionLedgerTests: XCTestCase {
         let gos = analysis.table.map(\.gosDegrees).filter(\.isFinite)
         XCTAssertEqual(field(grains, "Mean GOS"),
                        "\(MapsRoomFormat.angle(gos.reduce(0, +) / Double(gos.count), digits: 2))° over \(gos.count) grains")
-        XCTAssertTrue(field(grains, "Mean KAM")?.hasSuffix(" points") ?? false, "\(grains.fields)")
+        let kam = analysis.grains.kam.filter(\.isFinite)
+        XCTAssertEqual(field(grains, "Mean KAM"),
+                       "\(MapsRoomFormat.angle(kam.reduce(0, +) / Double(kam.count) * 180 / Double.pi, digits: 2))° over \(UnitDisplay.count(kam.count, "point", "points"))")
         XCTAssertEqual(grains.methods, [.grains, .kam, .gos])
         XCTAssertTrue(grains.log.first?.text.hasPrefix("Segmented \(analysis.table.count) grains") ?? false, "\(grains.log)")
         XCTAssertNotNil(grains.time)

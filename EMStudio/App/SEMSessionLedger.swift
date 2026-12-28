@@ -213,9 +213,8 @@ enum SEMSessionLedger {
         for (i, phase) in result.phases.enumerated() {
             fields.append(SEMSessionField(phase.name, IndexingInfoFormat.points(counts.indices.contains(i) ? counts[i] : 0, locale: locale)))
         }
-        let scores = result.solutions.compactMap { $0 }.filter { $0.phase >= 0 }.map(\.confidence).filter(\.isFinite)
-        if !scores.isEmpty {
-            let mean = scores.reduce(0, +) / Double(scores.count)
+        // The mean kept as the rows land: this list is read at every landing (#1395).
+        if let mean = result.meanScore {
             fields.append(SEMSessionField("Mean \(result.scoreTitle)", "\(UnitDisplay.number(mean, digits: 4, locale: locale)) over the indexed points"))
         }
         fields.append(SEMSessionField("Patterns", run.source.title))
@@ -299,7 +298,7 @@ enum SEMSessionLedger {
         var fields = MapsRoomFormat.infoRows(document, locale: locale).filter { !methodRows.contains($0.label) }
             .map { SEMSessionField($0.label, $0.value) }
         fields.append(SEMSessionField("Layer on screen", session.layer.title))
-        return SEMSessionRow(id: "map", kind: .orientationMap, label: document.fileName, value: MapsRoomFormat.capsuleDetail(document.map),
+        return SEMSessionRow(id: "map", kind: .orientationMap, label: document.fileName, value: MapsRoomFormat.capsuleDetail(document),
                              source: "Maps", time: record.lastLine(of: .maps, startingWith: "Opened \(document.fileName)")?.time,
                              fields: fields, methods: [.orientationMap, .ipfColours], file: document.url)
     }
@@ -313,7 +312,7 @@ enum SEMSessionLedger {
         let stale = session.analysisIsStale
         var fields = MapsRoomFormat.grainRows(analysis, locale: locale).filter { $0.label != "Made with" }
             .map { SEMSessionField($0.label, $0.value) }
-        fields += grainMeans(analysis, locale: locale)
+        if let means = session.analysisMeans { fields += grainMeans(means, locale: locale) }
         fields += MapsRoomFormat.analysisFields(analysis.settings, locale: locale)
         fields.append(SEMSessionField("State", stale ? "Stale: the Grains or Misorientation settings changed after Segment" : "Current"))
         let segmented = record.lastLine(of: .maps, startingWith: "Segmented ")
@@ -324,17 +323,13 @@ enum SEMSessionLedger {
     }
 
     /// The mean GOS over the grain table and the mean KAM over the points that have one, in degrees.
-    nonisolated static func grainMeans(_ analysis: MapAnalysis, locale: Locale = .autoupdatingCurrent) -> [SEMSessionField] {
+    nonisolated static func grainMeans(_ means: MapAnalysis.Means, locale: Locale = .autoupdatingCurrent) -> [SEMSessionField] {
         var out: [SEMSessionField] = []
-        let gos = analysis.table.map(\.gosDegrees).filter(\.isFinite)
-        if !gos.isEmpty {
-            let mean = gos.reduce(0, +) / Double(gos.count)
-            out.append(SEMSessionField("Mean GOS", "\(MapsRoomFormat.angle(mean, digits: 2, locale: locale))° over \(UnitDisplay.count(gos.count, "grain", "grains"))"))
+        if let gos = means.gos {
+            out.append(SEMSessionField("Mean GOS", "\(MapsRoomFormat.angle(gos.degrees, digits: 2, locale: locale))° over \(UnitDisplay.count(gos.count, "grain", "grains"))"))
         }
-        let kam = analysis.grains.kam.filter(\.isFinite)
-        if !kam.isEmpty {
-            let mean = kam.reduce(0, +) / Double(kam.count) * 180 / Double.pi
-            out.append(SEMSessionField("Mean KAM", "\(MapsRoomFormat.angle(mean, digits: 2, locale: locale))° over \(UnitDisplay.count(kam.count, "point", "points"))"))
+        if let kam = means.kam {
+            out.append(SEMSessionField("Mean KAM", "\(MapsRoomFormat.angle(kam.degrees, digits: 2, locale: locale))° over \(UnitDisplay.count(kam.count, "point", "points"))"))
         }
         return out
     }

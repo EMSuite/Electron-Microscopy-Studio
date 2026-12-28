@@ -81,6 +81,37 @@ nonisolated final class MapsRoomTests: XCTestCase {
         XCTAssertEqual(MapsRoomFormat.mapTitle(.ipf(.x)), "Map · IPF-X")
     }
 
+    /// The toolbar's detail, the Info rows and the phases come from the numbers kept with the document and are the map's own. A million
+    /// points are not counted again for them. Red before #1395: each pass of the results list counted every point once per phase.
+    @MainActor func testTheDocumentsWordsAreTheMapsWithoutCountingItsPoints() throws {
+        let sdss = try ANGReader.read(url: Self.sdss).map.crystalMap()
+        let side = 1000, n = side * side
+        let grid = CrystalMap.coordinates(shape: (rows: side, columns: side))
+        let large = try CrystalMap(rotations: Array(repeating: SIMD4<Double>(1, 0, 0, 0), count: n), euler: Array(repeating: SIMD3<Double>(0, 0, 0), count: n),
+                                   phaseIDs: (0..<n).map { $0 % 7 == 0 ? PhaseList.notIndexedID : $0 % 3 == 0 ? 1 : 0 }, x: grid.x, y: grid.y)
+        let en = Locale(identifier: "en_US")
+        for map in [sdss, large] {
+            let document = OrientationMapSession.Document(fileName: "map.ang", url: nil, map: map, source: .mapFile, format: ".ang")
+            XCTAssertEqual(document.phasesInData.map(\.id), map.phasesInData.entries.map(\.id))
+            XCTAssertEqual(MapsRoomFormat.indexedPhases(document).map(\.id), MapsRoomFormat.indexedPhases(map).map(\.id))
+            XCTAssertEqual(MapsRoomFormat.capsuleDetail(document), MapsRoomFormat.capsuleDetail(map))
+            let rows = MapsRoomFormat.infoRows(document, locale: en)
+            func value(_ label: String) -> String? { rows.first { $0.label == label }?.value }
+            XCTAssertEqual(value("Points"), "\(map.size)")
+            XCTAssertEqual(value("Not indexed"), "\(map.phaseIDs.filter { $0 == PhaseList.notIndexedID }.count)")
+            XCTAssertEqual(rows.filter { $0.label == "Phase" }.map(\.value), MapsRoomFormat.indexedPhases(map).map { id, phase in
+                "\(MapsRoomFormat.phaseName(phase, id: id)) · \(MapsRoomFormat.phasePoints(phase, count: map.phaseIDs.filter { $0 == id }.count))"
+            })
+        }
+        let document = OrientationMapSession.Document(fileName: "large.ang", url: nil, map: large, source: .mapFile, format: ".ang")
+        var words = 0
+        let took = ContinuousClock().measure {
+            for _ in 0..<1000 { words += MapsRoomFormat.infoRows(document, locale: en).count + MapsRoomFormat.capsuleDetail(document).count }
+        }
+        XCTAssertGreaterThan(words, 0)
+        XCTAssertLessThan(took, .seconds(5))
+    }
+
     /// The key of a cubic phase: the TSL key image of m-3m, its longer side the key's pixels, its three corners labelled.
     func testTheCubicKeyIsLabelledAtItsCorners() throws {
         let group = try XCTUnwrap(PointGroup.named("432"))
