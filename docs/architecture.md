@@ -6,10 +6,16 @@ mac4DSTEM is held.
 ## Layers and the dependency rule
 
 ```text
+EMStudioPad/ (the iPad app)      SwiftUI views over TEMCore and TEMSession, as the Mac   app target
+                                 app's are: the frame and the canvas come from EMSuiteUI
+                                 (ShellPad, ShellCanvas); no reader, scale or geometry
+                                 of its own
 SwiftUI views (EMStudio/UI/)     present state, send user intent                      app target
 EMStudio/App/ (AppState, …)      own the window, compose the owners, dispatch           app target
 Sources/TEMSession             the owners of session state: the open files, each      package
-                               image, its presentation and marks, the sidecar,
+                               image, its presentation and marks, the sidecar, the
+                               read of an image file, the words of a length, undo of
+                               marks and scale, the exports of an image and a profile,
                                lineage and results, the SEM rooms' sessions — no
                                SwiftUI, no AppState
 Sources/TEMCore                readers, the rooms' compute over the kits, writers;    package
@@ -20,8 +26,7 @@ Sources/TEMSEM                 the SEM program's own ports and their two Metal  
                                TEMCore or TEMSession
 Sources/TEMImages              the image readers that need no HDF5 (DM, TIFF, MRC, TIA, package
                                pictures) and a SEM image's metadata — kits and
-                               TEMBase only; with TEMBase what the iPad target
-                               links (#1302)
+                               TEMBase only (#1302)
 Sources/TEMBase                what TEMCore and TEMSEM share: the app name, the       package
                                calibrated image and its stored pixels, unit
                                display, text lines, checked conversions, a scan

@@ -23,12 +23,27 @@ final class PadImages {
     /// Set Scale while it is open: the known length as typed.
     var scaleEntry: ScaleEntry?
     /// Why the last file did not open; nil after one that did.
-    var failure: String?
+    var failure: Failure?
+
+    struct Failure: Equatable {
+        let title: String
+        var reason: String?
+
+        /// A reader's sentence that starts with the file's name says it once: the title has it.
+        init(file: String, _ error: any Error) {
+            let words = ErrorDetail.text(error), named = "\(file) is not read: "
+            title = "\(file) did not open"
+            reason = words.hasPrefix(named) ? String(words.dropFirst(named.count)) : words
+        }
+
+        init(_ title: String) { self.title = title }
+    }
+
     @ObservationIgnored private var pages: [OpenItem.ID: PadImagePage] = [:]
 
     init() {
-        items.onReadFailure = { [weak self] _, error in self?.failure = ErrorDetail.text(error) }
-        items.onFrameFailure = { [weak self] in self?.failure = $0 }
+        items.onReadFailure = { [weak self] url, error in self?.failure = Failure(file: url.lastPathComponent, error) }
+        items.onFrameFailure = { [weak self] in self?.failure = Failure($0) }
     }
 
     /// The image on screen; nil before one is open or while the first is read.
@@ -48,7 +63,7 @@ final class PadImages {
             scaleEntry = nil
             items.open(urls: urls)
         case .failure(let error):
-            failure = ErrorDetail.text(error)
+            failure = Failure(ErrorDetail.text(error))
         }
     }
 

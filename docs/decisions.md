@@ -944,3 +944,16 @@ never run unasked.
 **Why.** Paul, 13 Dec 2026: only cheap steps run automatically.
 
 **What would reverse it.** Files on which the found spots or centre are more often removed than kept.
+
+## 2026-12-28 — The iPad's Image room is the Mac's session with other views (#1302)
+
+**What.** The iPad app opens, scales, measures, undoes and exports an image through the code the Mac app uses: `OpenItems` with
+`ImageFileReading`, `ImageMeasurements`, `MarkFormat`, `MarkUndo`, `ScaleUndo` and `ExportSnapshot` moved from the Mac app into
+`TEMSession`. `EMStudioPad/` holds views and the one thing a finger needs beyond them, a mark while it is drawn. The iPad's own open,
+grey picture and length words of #1384 are gone.
+
+**Why.** Two apps that measure the same image have to give the same number. A second model would need a test for every way they could
+part; one model needs none. `PadExportTwinTests` checks it from outside: the Mac app measures the line each iPad CSV names and writes
+the same CSV.
+
+**What would reverse it.** A room whose iPad version works on other state, not only with other controls.

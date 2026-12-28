@@ -47,10 +47,18 @@ struct PadImageRoom: View {
         .onChange(of: page?.measurements.marks.count { $0.kind == .profile }) { old, new in
             if old == 0, new == 1 { withAnimation(reducesMotion ? nil : .smooth) { frame.show(.results) } }
         }
+        // A failure stands until the person goes on: the next mark or tool takes the line back.
+        .onChange(of: page?.measurements.marks) { forget() }
+        .onChange(of: room.tool) { forget() }
         .fileImporter(isPresented: $isPicking, allowedContentTypes: PadImageFiles.contentTypes, allowsMultipleSelection: true) { room.open($0) }
         .fileMover(isPresented: $export.isMoving, file: export.file) { result in
             if case .failure(let error) = result { export.failure = "The export failed. \(ErrorDetail.text(error))" }
         }
+    }
+
+    private func forget() {
+        room.failure = nil
+        export.failure = nil
     }
 
     // MARK: What the frame shows
@@ -76,7 +84,8 @@ struct PadImageRoom: View {
     }
 
     private var sentence: PadSentence {
-        if let failure = export.failure ?? room.failure { return PadSentence(.check, failure) }
+        if let failure = export.failure { return PadSentence(.check, failure) }
+        if let failure = room.failure { return PadSentence(.check, failure.title, detail: failure.reason) }
         if export.isWriting { return PadSentence(.working(nil), "Writing the export\u{2026}") }
         guard let page = room.page, let image = page.image else {
             guard let item = room.items.selected else { return PadSentence(.empty, "Open an image", detail: "DM, TIFF, MRC, TIA or a picture from Files.") }
@@ -110,14 +119,14 @@ private extension String {
 
 /// Before a file is open: what to do, and why the last one did not open.
 private struct PadImageStart: View {
-    let failure: String?
+    let failure: PadImages.Failure?
     let open: () -> Void
 
     var body: some View {
         ContentUnavailableView {
-            Label(failure == nil ? "No image open" : "This file did not open", systemImage: failure == nil ? "photo" : "exclamationmark.triangle")
+            Label(failure?.title ?? "No image open", systemImage: failure == nil ? "photo" : "exclamationmark.triangle")
         } description: {
-            Text(failure ?? "Open a DM, TIFF, MRC, TIA or picture file from Files. Its scale comes with it.")
+            Text(failure.map { $0.reason ?? "" } ?? "Open a DM, TIFF, MRC, TIA or picture file from Files. Its scale comes with it.")
         } actions: {
             Button("Open Image\u{2026}", action: open)
                 .buttonStyle(.borderedProminent)

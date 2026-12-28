@@ -5,6 +5,7 @@
 
 import Charts
 import ImagoCore
+import ShellPad
 import SwiftUI
 import TEMBase
 import TEMCore
@@ -28,7 +29,7 @@ struct PadProfileChart: View {
             let reading = read.flatMap { at in samples.min { abs($0.position - at) < abs($1.position - at) } }
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text("Intensity").foregroundStyle(.secondary)
+                    Text("Intensity").foregroundStyle(.padSecondary)
                     Spacer()
                     if let reading {
                         Text("\(UnitDisplay.number(reading.position, digits: 4)) \(shown.unit) \u{00B7} \(UnitDisplay.number(reading.value, digits: 5))")
@@ -52,18 +53,18 @@ struct PadProfileChart: View {
                 .chartXAxis {
                     AxisMarks { value in
                         AxisTick()
-                        AxisValueLabel { if let number = value.as(Double.self) { Text(UnitDisplay.number(number)) } }
+                        AxisValueLabel { if let number = value.as(Double.self) { Text(UnitDisplay.number(number)).foregroundStyle(.padSecondary) } }
                     }
                 }
                 .chartYAxis {
                     AxisMarks(position: .leading) { value in
                         AxisGridLine()
-                        AxisValueLabel { if let number = value.as(Double.self) { Text(UnitDisplay.number(number)) } }
+                        AxisValueLabel { if let number = value.as(Double.self) { Text(UnitDisplay.number(number)).foregroundStyle(.padSecondary) } }
                     }
                 }
                 Text("Position (\(shown.unit))")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.padSecondary)
                     .frame(maxWidth: .infinity)
             }
             .accessibilityElement(children: .ignore)
