@@ -66,16 +66,19 @@ nonisolated final class EELSLineScanOpeningTests: XCTestCase {
 
     /// A line profile kept beside its spectrum image: the room shows the image whatever the order, with the image's own pixel size.
     func testASpectrumImageIsShownBeforeALineScanBesideIt() throws {
-        func cube(from origin: Float) -> DM4TestFile.Node {
+        func cube(from origin: Float, voltage: Double? = 80_000) -> DM4TestFile.Node {
             let half = DM4TestFile.Axis(origin: 0, scale: 0.5, units: "nm")
             return DM4TestFile.object(name: "EELS Spectrum Image", dims: [4, 3, 16],
-                                      axes: [half, half, DM4TestFile.Axis(origin: origin, scale: 0.5, units: "eV")])
+                                      axes: [half, half, DM4TestFile.Axis(origin: origin, scale: 0.5, units: "eV")], voltage: voltage)
         }
         for objects in [[Self.line(), cube(from: 4)], [cube(from: 4), Self.line()], [cube(from: -400), Self.line()], [Self.line(), cube(from: -400)]] {
             let loaded = try open(objects, named: "both.dm4")
             XCTAssertEqual([loaded.image.nx, loaded.image.ny, loaded.image.channels], [4, 3, 16])
             XCTAssertEqual(try XCTUnwrap(loaded.scanPixelSize), 0.5, accuracy: 1e-9)
+            XCTAssertEqual(loaded.beamEnergyKeV, 80)
         }
+        // What the image does not state is the line's.
+        XCTAssertEqual(try open([cube(from: 4, voltage: nil), Self.line()], named: "both.dm4").beamEnergyKeV, 300)
     }
 
     /// A thickness map keeps the EELS signal of the spectra it came from (Zenodo 18016957). Red before: the EELS room took the file and

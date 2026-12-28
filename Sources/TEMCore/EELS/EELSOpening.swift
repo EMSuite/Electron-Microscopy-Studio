@@ -266,13 +266,17 @@ package enum EELSOpening {
         let core = cubes.first(where: { !$0.holdsZeroLoss && $0.offsetEV > 0 && $0.nx == low.nx && $0.ny == low.ny && $0.origin != low.origin })
         let image = try LowLossSpectrumImage(nx: low.nx, ny: low.ny, channels: low.channels, storedCounts: low.counts, energyOffsetEV: low.offsetEV, energyScaleEV: low.scaleEV)
         let coreImage = try core.map { try CoreLossSpectrumImage(nx: $0.nx, ny: $0.ny, channels: $0.channels, storedCounts: $0.counts, energyOffsetEV: $0.offsetEV, energyScaleEV: $0.scaleEV) }
-        // The microscope from the cube shown, else from the first object that states its voltage: they are of one session.
-        let instrument = ([low] + cubes).first { $0.instrument.beam != nil }?.instrument ?? low.instrument
-        let stated = low.instrument.stated ?? instrument.stated, pixel = low.pixel ?? core?.pixel
-        return LoadedEELS(fileName: name, image: image, beamEnergyKeV: instrument.beam, convergenceMrad: instrument.convergence,
-                          collectionMrad: instrument.collection, origin: low.origin,
-                          coreLoss: coreImage, coreLossOrigin: core?.origin, alphaTiltDegrees: stated?.alphaTiltDegrees, betaTiltDegrees: stated?.betaTiltDegrees,
-                          instrument: stated?.instrument, scanPixelSize: pixel?.size, scanPixelUnit: pixel?.unit, filePath: url.path)
+        // The microscope from the cube shown; what it leaves out, from the first object of the file that states it: they are of one session.
+        let instruments = ([low] + cubes).map(\.instrument), pixel = low.pixel ?? core?.pixel
+        func first<Value>(_ value: (EELSInstrument) -> Value?) -> Value? {
+            for instrument in instruments { if let stated = value(instrument) { return stated } }
+            return nil
+        }
+        return LoadedEELS(fileName: name, image: image, beamEnergyKeV: first(\.beam), convergenceMrad: first(\.convergence),
+                          collectionMrad: first(\.collection), origin: low.origin,
+                          coreLoss: coreImage, coreLossOrigin: core?.origin, alphaTiltDegrees: first { $0.stated?.alphaTiltDegrees },
+                          betaTiltDegrees: first { $0.stated?.betaTiltDegrees },
+                          instrument: first { $0.stated?.instrument }, scanPixelSize: pixel?.size, scanPixelUnit: pixel?.unit, filePath: url.path)
     }
 
     /// A scan's step as a file states it; nil without a unit or a size.
@@ -280,8 +284,9 @@ package enum EELSOpening {
         scale > 0 && !units.isEmpty ? (scale, units) : nil
     }
 
-    /// The EELS objects of a DigitalMicrograph file: those the file names so, but for a map computed from spectra (an image). In a file with none, and no X-ray spectra, a line scan or a
-    /// spectrum with an axis in eV and no signal of its own counts too: GMS writes no signal on a spectrum copied out of another (#535).
+    /// The EELS objects of a DigitalMicrograph file: those the file names so, but for a map computed from spectra (an image). In a file with
+    /// none, and no X-ray spectra, a line scan or a spectrum with an axis in eV and no signal of its own counts too: GMS writes no signal on
+    /// a spectrum copied out of another (#535).
     package static func objects(in objects: [DM4ImageObject]) -> [DM4ImageObject] {
         let named = objects.filter { $0.role == .eels && !DMImageReader.isMap($0) }
         guard named.isEmpty, !objects.contains(where: { $0.role == .eds }) else { return named }

@@ -16,8 +16,8 @@
 //        The narrow grant macOS offers for this is the related item: Info.plist declares the companion extensions with
 //        `NSIsRelatedItemType`, and a file presenter whose `primaryPresentedItemURL` is the picked file and whose
 //        `presentedItemURL` is the sibling (same folder, same name, other extension) gets the sibling's access once it is
-//        registered and a coordinated read has run. The presenter stays registered for the app's life: the Patterns room reads
-//        its patterns long after the open (`EBSDSession`).
+//        registered and a coordinated read has run. The presenter of a sibling that is there stays registered for the app's life: the
+//        Patterns room reads its patterns long after the open (`EBSDSession`).
 //
 //        Only a sibling of the same name can be asked for: an `.ipr` named after the map's electron image (its header's
 //        `fName`, as EDAX usually writes it) needs a folder grant, and without one the map opens without its pixel size.

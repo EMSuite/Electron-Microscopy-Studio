@@ -60,7 +60,8 @@ package nonisolated enum ImageOpening {
             case .unreadableFormat(let file, let ext):
                 return Self.fileClause(file: file, ext: ext) + " " + FileRouting.openableSentence
             case .noImage(let file, let objects):
-                let isOldCube = (file as NSString).pathExtension.lowercased() == "dm3" && objects.contains("spectrum image")
+                // "channels" are of an energy axis (`DMImageReader.describe`): a cube of cathodoluminescence is no EDS file.
+                let isOldCube = (file as NSString).pathExtension.lowercased() == "dm3" && objects.contains("spectrum image") && objects.contains("channels")
                 return "\(file) holds no image: it holds \(objects)." + (isOldCube ? " EDS spectrum images are read from .dm4 files only." : "")
             case .tiff(let file, let refusal):
                 return "\(file) is not read: " + refusal.reason

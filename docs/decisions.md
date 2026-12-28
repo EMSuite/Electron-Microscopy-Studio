@@ -991,6 +991,7 @@ the pane, and a title's edge drags its column. It names no AppKit view, so the i
 from EELS spectra (a thickness map, say), then the first image stack, a frame at a time. The EELS room opens GMS line scans and
 single spectra beside spectrum images, from .dm3 as well as .dm4: an object the file names EELS, or, in a file that names none and holds no
 X-ray spectra, a line scan or spectrum with an axis in eV and no signal of its own. A line scan is one row of positions with the file's step.
+The room holds one of a file's EELS objects (and its core loss): a spectrum image before a line scan, a line scan before one spectrum.
 
 A picture whose scale is not in it takes it from the text file a Hitachi or JEOL SEM saves beside it, when that file is for a picture of this
 size and its numbers agree with each other (FormatoKit's `SEMSidecar`); the Info tab says the scale came from there. TIFF takes it too, as
