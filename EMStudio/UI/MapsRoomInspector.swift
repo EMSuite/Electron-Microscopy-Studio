@@ -55,7 +55,7 @@ struct MapsRoomSettings: View {
             InspectorSection("Phases") {
                 // The document's own counts, made once when it was read (#690): counting the map's points here ran on every pass
                 // of this body, per phase, while an Indexing run landed (#929).
-                let phases = MapsRoomFormat.indexedPhases(document.map)
+                let phases = MapsRoomFormat.indexedPhases(document)
                 let indexed = MapsRoomFormat.indexedPoints(document.phaseCounts)
                 ForEach(phases, id: \.id) { entry in
                     InspectorValueRow(MapsRoomFormat.phaseName(entry.phase, id: entry.id),

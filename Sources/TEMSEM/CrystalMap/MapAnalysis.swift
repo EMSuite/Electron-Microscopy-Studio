@@ -46,6 +46,27 @@ package nonisolated enum DerivedMapLayer: String, CaseIterable, Sendable, Hashab
 }
 
 nonisolated extension MapAnalysis {
+    /// The mean GOS over the grain table and the mean KAM over the points that have one.
+    package struct Means: Equatable, Sendable {
+        package struct Mean: Equatable, Sendable {
+            package let degrees: Double
+            /// How many grains or points it is over.
+            package let count: Int
+        }
+        /// nil with no grain.
+        package let gos: Mean?
+        /// nil with no point.
+        package let kam: Mean?
+    }
+
+    /// Goes over every grain and point: made once per analysis (`OrientationMapSession.analysisMeans`).
+    package func means() -> Means {
+        let gos = table.map(\.gosDegrees).filter(\.isFinite)
+        let kam = grains.kam.filter(\.isFinite)
+        return Means(gos: gos.isEmpty ? nil : Means.Mean(degrees: gos.reduce(0, +) / Double(gos.count), count: gos.count),
+                     kam: kam.isEmpty ? nil : Means.Mean(degrees: kam.reduce(0, +) / Double(kam.count) * 180 / Double.pi, count: kam.count))
+    }
+
     // MARK: Pictures
 
     /// The values of a scalar derived layer per grid cell (NaN where none); nil for the grain colours or a layer with no numbers
