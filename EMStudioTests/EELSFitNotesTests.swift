@@ -11,7 +11,9 @@
 import XCTest
 import AppKit
 import SwiftUI
+import ShellEDXModel
 import SpectroCore
+import SpectroEDX
 import SpectroEELS
 import TEMCore
 import TEMSession
@@ -63,6 +65,17 @@ nonisolated final class EELSFitNotesTests: XCTestCase {
         XCTAssertEqual(EELSRoomFormat.fitNotesSummary(notes: 2, quality: quality), "2 notes · " + quality)
         XCTAssertEqual(EELSRoomFormat.fitNotesSummary(notes: 1, quality: quality), "1 note · " + quality)
         XCTAssertEqual(EELSRoomFormat.fitNotesSummary(notes: 0, quality: quality), quality)
+    }
+
+    /// A region's notes count the unanswered pixels inside it, not the whole map's under its name (#1348). Red under: no `unanswered(_:in:nx:ny:)`.
+    func testARegionCountsItsOwnUnansweredPixels() {
+        let unavailable: [EELSUnavailable?] = [.noThreshold, nil, .nonFiniteResult,
+                                               nil, nil, .nonFiniteResult]
+        let left = EELSDeconvolveCompute.unanswered(unavailable, in: .rectangle(PixelRect(x0: 0, y0: 0, x1: 2, y1: 2)), nx: 3, ny: 2)
+        XCTAssertEqual(left, [.noThreshold, nil, nil, nil, nil, nil])
+        let middle = EELSDeconvolveCompute.unanswered(unavailable, in: .rectangle(PixelRect(x0: 1, y0: 0, x1: 2, y1: 2)), nx: 3, ny: 2)
+        XCTAssertNil(EELSDeconvolveCompute.unansweredLine(middle))
+        XCTAssertEqual(EELSDeconvolveCompute.unanswered(unavailable, in: .wholeMap, nx: 3, ny: 2), unavailable)
     }
 
     @MainActor private func fitted(_ model: EELSFitModel) async throws -> EELSSession { try await Self.fittedSession(model) }

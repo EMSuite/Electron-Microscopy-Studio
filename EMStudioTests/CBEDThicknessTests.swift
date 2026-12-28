@@ -78,6 +78,8 @@ nonisolated final class CBEDThicknessTests: XCTestCase {
         XCTAssertEqual(m.fittedCurve.count, m.discs.offsets.count)
         XCTAssertGreaterThanOrEqual(m.minima.count, 4, "two fitted minima or more on each side")
         XCTAssertNil(m.unreliableThicknessLine, "a good fit's number is the result, not a greyed line")
+        XCTAssertNil(m.windowEdgeWarning)
+        XCTAssertFalse(m.sentence.contains("edge of its window"), m.sentence)
     }
 
     /// A poor fit keeps its number on screen, greyed under the warning, as DM and exSpy show an estimate beside its quality (it was

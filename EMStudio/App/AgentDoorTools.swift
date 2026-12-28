@@ -65,7 +65,9 @@ enum MacTEMAgentDoor {
     static let tools: [AgentTool] = [
         AgentTool(name: "get_window", title: "Window state",
                   summary: "What one \(AppName.display) window shows: the room, the open files (the shown one first in its row), each file's size, "
-                      + "calibration and voltage once read, how many finished results the shown file has, and the status line; whether an "
+                      + "calibration and voltage once read, how many finished results the shown file has, and the status line; the line above the picture "
+                      + "(next_step: what to do next, or the finished step's result; result_covers: what its numbers are of; "
+                      + "result_warnings: what to know before they are used); whether an "
                       + "open is running, the rooms with work in flight, the files the one-document rooms hold, and the app's memory "
                       + "footprint now and at its peak since launch, in bytes.",
                   input: .window) { call in
@@ -108,7 +110,8 @@ enum MacTEMAgentDoor {
     }
 
     static func window(_ appState: AppState) -> [String: Any] {
-        let selected = appState.openItems.selected
+        // Numbers with a decimal point, whatever the reader's.
+        let selected = appState.openItems.selected, step = appState.nextStep(locale: UnitDisplay.point)
         return [
             "room": appState.navigation.workspaceArea.title,
             // The Diffraction workspace's part (#1044), whichever room is in front: the one it shows when entered.
@@ -116,13 +119,18 @@ enum MacTEMAgentDoor {
             // The Imaging workspace's step (#1345), whichever room is in front.
             "imaging_step": AgentJSON.orNull(selected.map { _ in appState.imagingStep.rawValue }),
             // The line above the picture (#1347): what to do next, or the result and the step after.
-            "next_step": AgentJSON.orNull(appState.nextStep?.text),
+            "next_step": AgentJSON.orNull(step?.text),
+            // The finished step's result: what its numbers cover, and every warning (#1348).
+            "result_covers": AgentJSON.orNull(step?.subject),
+            "result_warnings": step?.warnings ?? [],
             "shown_file": AgentJSON.orNull(selected.map { $0.url.lastPathComponent }),
             "files": appState.openItems.items.map { file($0, shown: $0 === selected) },
             "results": selected.map { appState.resultRows(of: $0).count } ?? 0,
             "status": appState.statusText,
             "error": AgentJSON.orNull(appState.errorMessage),
             "opening": appState.opensInFlight > 0,
+            // The work done on a file earlier is on its way back (#1378): wait for it before reading or setting a room.
+            "restoring_work": !appState.work.restoring.isEmpty,
             "busy_rooms": BusyOperation.runningRooms.filter { BusyOperation.isBusy($0, appState: appState) }.map(\.title),
             "room_files": appState.roomDocuments.map(\.lastPathComponent),
             "memory": memory(),

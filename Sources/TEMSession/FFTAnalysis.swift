@@ -8,8 +8,8 @@
 //        `MaskedInverseFFT`, `HRTEMFilter`; the room's region, bin and unit rules are ImagoFFT's `FFTRegion`, `SpectrumBin`, `FFTUnits`; `FFTMask` is ImagoFFT's); this owner asks for them and
 //        publishes what it is answered, by the live-update rule R2.
 //
-//        NOT SAVED: the session sidecar is not built, so the room's state lives with its open file and goes when
-//        it closes, as the marks do.
+//        SAVED: the region, the spots and the settings are kept with the file's work (`FFTSavedWork`, `WorkKeeping`) and come back when it
+//        opens again; the products are made again from them.
 //
 //  R2, THE LANES: five kinds of work — the spectrum (with its profile and display), a spot, the masked inverse, the
 //  filters, the strain maps — each a lane that runs at most one job. A request while its job runs replaces the lane's pending key (the
@@ -427,7 +427,7 @@ private final class Lane<Key: Equatable & Sendable, Output: Sendable> {
 package final class FFTAnalysis {
     /// What the source pane (left) shows: the file as the Image room draws it, the transformed pixels alone, or a
     /// product of them.
-    package enum SourceView: String, CaseIterable, Sendable {
+    package nonisolated enum SourceView: String, CaseIterable, Sendable {
         case original, region, maskedInverse, absf, wiener
         /// GPA's maps (MA16): εxx, εyy, εxy and the rotation, after a strain run.
         case strainXX, strainYY, strainXY, rotation
@@ -442,6 +442,9 @@ package final class FFTAnalysis {
             case .original, .region, .maskedInverse, .absf, .wiener: nil
             }
         }
+
+        /// This view where there is no filter run to show.
+        fileprivate var withoutFilter: SourceView { self == .absf || self == .wiener ? .original : self }
     }
 
     // Settings, kept while the file is cold.
@@ -470,6 +473,17 @@ package final class FFTAnalysis {
     @ObservationIgnored private var isOpenFindDue = false
     /// The spots listed are the ones found when the file opened.
     package private(set) var spotsWereFoundOnOpen = false
+    /// The spots the search on open listed, while it is the last thing that made the list: a list that still is these, all in the mask,
+    /// is not the person's work (`work`).
+    private var foundOnOpen: [FFTSpot.ID] = []
+    /// The finder's settings then: with others the search on the next open would list other spots.
+    private var foundOnOpenWith: FFTSavedWork.Finder?
+    /// The person removed every spot: the empty list is their work, so the room does not search again when the file reopens.
+    private var clearedByHand = false
+    /// The work of an earlier opening, until the room first shows the file (`restore(_:)`).
+    private var workToRestore: FFTSavedWork?
+    /// The picture it was done on (`CanvasPixels.contentVersion`); nil when not said.
+    private var pictureToRestoreOn: Int?
     /// The spectrum's display window in its displayed values; nil is the default window's edge.
     package var spectrumWindowLow: Float?
     package var spectrumWindowHigh: Float?
@@ -538,6 +552,23 @@ package final class FFTAnalysis {
     @ObservationIgnored private var wantedFilterKey: FFTFilterKey?
     @ObservationIgnored private let strainCompute: FFTStrainWork.Compute
     @ObservationIgnored private var wantedStrainKey: FFTStrainKey?
+    /// The file had strain maps when it was closed or its room left: they are asked for once its spots are measured.
+    private var strainIsDue = false
+    /// What was made when the room stopped showing the file (`release` drops the products): made again when it shows it, and the
+    /// file's work meanwhile.
+    private var leftWith: Made?
+    /// The view to come back to when products made again land, instead of the one a new run shows; nil after any choice since.
+    private var viewToReturnTo: SourceView?
+    /// How long the person's last filter run took, or a kept one had: only a quick one is made again by itself (`FFTSavedWork.quickSeconds`).
+    private var filterSeconds: Double?
+    @ObservationIgnored private var filterBegan = ContinuousClock.now
+
+    /// The products that take a run, and the view shown.
+    private struct Made: Equatable {
+        var isFiltered = false
+        var isStrained = false
+        var view = SourceView.original
+    }
 
     @ObservationIgnored private let spectrumLane = Lane<FFTSpectrumKey, FFTSpectrumProduct>()
     @ObservationIgnored private let maskLane = Lane<FFTMaskKey, FFTMaskedInverseProduct>()
@@ -603,6 +634,7 @@ package final class FFTAnalysis {
         }
         filterLane.makeJob = { [weak self] key in
             guard let self, let image = self.image else { return nil }
+            filterBegan = .now   // not the wait for a run before it to end
             let compute = self.compute
             return { await Self.attempt { try await compute.filter(image, key) } }
         }
@@ -613,7 +645,12 @@ package final class FFTAnalysis {
             case .success(let product):
                 filtered = product
                 filterFailure = nil
-                sourceView = .absf
+                filterSeconds = secondsKept(of: (ContinuousClock.now - filterBegan) / .seconds(1))
+                if let view = viewToReturnTo {
+                    if view == .absf || view == .wiener { sourceView = view }
+                } else {
+                    sourceView = .absf
+                }
             case .failure(let error):
                 filtered = nil
                 filterFailure = Self.words(error)
@@ -637,7 +674,11 @@ package final class FFTAnalysis {
             case .success(let product):
                 self.strain = product
                 strainFailure = nil
-                sourceView = .strainXX
+                if let view = viewToReturnTo {
+                    if view.strainComponent != nil { sourceView = view }
+                } else {
+                    sourceView = .strainXX
+                }
             case .failure(let error):
                 self.strain = nil
                 strainFailure = Self.words(error)
@@ -659,6 +700,7 @@ package final class FFTAnalysis {
             spectrum = nil
             spectrumFailure = nil
             dropDerivedProducts()
+            leftWith = nil
         }
         if let region, !FFTRegion.isValid(region, width: image.width, height: image.height) {
             self.region = nil
@@ -668,10 +710,134 @@ package final class FFTAnalysis {
                 dropDerivedProducts()
             }
         }
+        if let work = workToRestore {
+            workToRestore = nil
+            apply(pictureToRestoreOn.map { $0 == contentVersion } ?? true ? work : work.forAnotherPicture)
+        }
         wantedSpectrumKey = FFTSpectrumKey(contentVersion: contentVersion, crop: region, preprocess: preprocess)
         requestSpectrum()
         measureSpotsWaiting()
         reconcileMask()
+        if let left = leftWith {
+            leftWith = nil
+            let runsFilter = left.isFiltered && filterIsQuick
+            if runsFilter { runFilter() }
+            strainIsDue = left.isStrained
+            viewToReturnTo = left.isFiltered && !runsFilter ? left.view.withoutFilter : left.view
+            runDueStrain()
+        }
+    }
+
+    // MARK: The work kept with the file (#1378)
+
+    /// What the person did here, nil when it is nothing: the settings as the room starts, no region, and no spot but the ones it found
+    /// itself. The work still to be restored until the room has shown the file.
+    package var work: FFTSavedWork? { work(on: nil) }
+
+    /// The same with `picture` (its `contentVersion`) shown in the Image room: the spots and what was made from them are left out when they
+    /// are another picture's, as the room drops them when it next shows this one.
+    package func work(on picture: Int?) -> FFTSavedWork? {
+        let own = workToRestore ?? currentWork, of = workToRestore == nil ? contentVersion : pictureToRestoreOn
+        let work = if let picture, let of, picture != of { own.forAnotherPicture } else { own }
+        return work == FFTSavedWork() ? nil : work
+    }
+
+    /// How many spots the room has, those still to come back included: the sidebar counts them before the room is opened.
+    package var spotCount: Int { workToRestore?.spots?.count ?? spots.count }
+
+    private var currentWork: FFTSavedWork {
+        var work = FFTSavedWork()
+        work.region = region.map(FFTSavedWork.Region.init)
+        work.preprocess = FFTSavedWork.Preprocess(preprocess)
+        work.finder = FFTSavedWork.Finder(spotFinder)
+        if spots.isEmpty ? clearedByHand : (spots.map(\.id) != foundOnOpen || !spots.allSatisfy(\.inMask) || work.finder != foundOnOpenWith) {
+            work.spots = spots.map(FFTSavedWork.Spot.init)
+        }
+        work.maskRadius = maskRadius
+        work.maskEdge = maskEdge
+        work.filter = FFTSavedWork.Filter(filterParameters)
+        work.strainReference = strainReference.rawValue
+        work.windowLow = spectrumWindowLow
+        work.windowHigh = spectrumWindowHigh
+        let made = leftWith ?? made
+        work.view = made.view.rawValue
+        work.isFiltered = made.isFiltered
+        work.filterSeconds = made.isFiltered ? secondsNow : nil
+        work.isStrained = made.isStrained
+        return work
+    }
+
+    private var made: Made {
+        Made(isFiltered: filtered != nil || isFiltering, isStrained: strain != nil || isComputingStrain || strainIsDue,
+             view: viewToReturnTo ?? sourceView)
+    }
+
+    private var filterIsQuick: Bool { filterSeconds.map { $0 <= FFTSavedWork.quickSeconds } ?? false }
+
+    /// `filterSeconds`, or the whole seconds the run going has taken so far.
+    private var secondsNow: Double? {
+        isFiltering ? secondsKept(of: ((ContinuousClock.now - filterBegan) / .seconds(1)).rounded(.down)) : filterSeconds
+    }
+
+    private func secondsKept(of took: Double) -> Double? {
+        FFTSavedWork.filterSeconds(took: took, isMadeAgain: viewToReturnTo != nil, before: filterSeconds)
+    }
+
+    /// Takes the work of an earlier opening, done on `picture`: set at once when the room shows that picture, else when it next shows one.
+    package func restore(_ work: FFTSavedWork, on picture: Int? = nil) {
+        if image != nil, picture == nil || picture == contentVersion {
+            workToRestore = nil
+            apply(work)
+        } else {
+            workToRestore = work
+            pictureToRestoreOn = picture
+        }
+    }
+
+    /// Sets the room to `work`: its spots are measured again on the same bins of the same pixels, and the masked inverse, a quick filter
+    /// run and the strain maps it had are asked for again, as an undo asks for them (`restore(_ step:)`). A long filter run waits for Filter.
+    private func apply(_ work: FFTSavedWork) {
+        guard let contentVersion else { return }
+        isOpenFindDue = false
+        leftWith = nil
+        findRun?.cancel()
+        isFindingSpots = false
+        spotFinder = work.finder.settings
+        setMask(radius: work.maskRadius, edge: work.maskEdge)
+        filterParameters = work.filter.parameters
+        strainReference = FFTStrainReference(rawValue: work.strainReference) ?? .whole
+        spectrumWindowLow = work.windowLow
+        spectrumWindowHigh = work.windowHigh
+        preprocess = work.preprocess.settings
+        let key = FFTSpectrumKey(contentVersion: contentVersion, crop: work.region?.crop, preprocess: preprocess)
+        let kept = (work.spots ?? []).map {
+            FFTSpot(number: $0.number, row: $0.row, col: $0.column, spectrumKey: key, inMask: $0.inMask, contrast: $0.contrast)
+        }
+        filterSeconds = work.filterSeconds
+        let runsFilter = work.isFiltered && filterIsQuick
+        var view = SourceView(rawValue: work.view) ?? .original
+        if work.isFiltered, !runsFilter { view = view.withoutFilter }
+        let step = RegionStep(region: work.region?.crop, spots: kept, selection: nil, showedMaskedInverse: view == .maskedInverse,
+                              hadFilter: runsFilter, hadStrain: false, contentVersion: contentVersion, preprocess: preprocess)
+        guard restore(step) else { return }
+        clearedByHand = work.spots?.isEmpty ?? false
+        // Nil spots are the ones the room finds itself: it finds them again.
+        isOpenFindDue = work.spots == nil && findsSpotsOnOpen && work.region == nil && preprocess.isNone
+        if isOpenFindDue, isSpectrumCurrent { findSpots(onOpen: true) }
+        if view == .region, region != nil { sourceView = .region } else if sourceView == .region { sourceView = .original }
+        strainIsDue = work.isStrained
+        viewToReturnTo = view
+        runDueStrain()
+    }
+
+    /// A restored strain run waits for its two reflections to be measured again.
+    private func runDueStrain() {
+        guard strainIsDue, !spots.contains(where: { if case .measuring = $0.outcome { true } else { false } }) else { return }
+        strainIsDue = false
+        guard strainReflections != nil else { return }
+        let view = viewToReturnTo
+        runStrain()
+        viewToReturnTo = view
     }
 
     /// A region drag's sample (`committed` false: the spectrum follows, live), or a committed region (a drag's end, a
@@ -759,6 +925,8 @@ package final class FFTAnalysis {
                 if onOpen {
                     selection = nil
                     spotsWereFoundOnOpen = !peaks.isEmpty
+                    foundOnOpen = spots.map(\.id)
+                    foundOnOpenWith = FFTSavedWork.Finder(spotFinder)
                 }
             case .failure(let error):
                 findSpotsFailure = (error as? LocalizedError)?.errorDescription ?? "The finder could not run: \(error)"
@@ -787,12 +955,14 @@ package final class FFTAnalysis {
     package func removeSpot(_ id: FFTSpot.ID) {
         guard spots.contains(where: { $0.id == id }) else { return }
         remove(spotWithID: id)
+        clearedByHand = spots.isEmpty
         reconcileMask()
         reconcileStrain()
     }
 
     package func removeAllSpots() {
         dropSpots()
+        clearedByHand = true
         reconcileMask()
         reconcileStrain()
     }
@@ -910,12 +1080,14 @@ package final class FFTAnalysis {
     package func setSourceView(_ view: SourceView) {
         if (view == .absf || view == .wiener) && filtered == nil { return }
         if view.strainComponent != nil && strain == nil { return }
+        viewToReturnTo = nil
         sourceView = view
         reconcileMask()
     }
 
     /// Filter: one run gives ABSF and Wiener; the source pane shows ABSF when it lands.
     package func runFilter() {
+        viewToReturnTo = nil
         guard let image, let spectrumKey = wantedSpectrumKey else { return }
         let width = region?.width ?? image.width, height = region?.height ?? image.height
         guard FFTRegion.filterable(width: width, height: height) else {
@@ -933,6 +1105,7 @@ package final class FFTAnalysis {
             return
         }
         wantedFilterKey = key
+        filterBegan = .now
         isFiltering = true
         filterLane.request(key)
     }
@@ -947,6 +1120,7 @@ package final class FFTAnalysis {
     /// Map Strain: GPA of the transformed pixels with the first two measured spots as g₁ and g₂ (MA16); the source pane shows
     /// εxx when it lands. The kit refuses collinear spots and a reflection at Nyquist, in its own words.
     package func runStrain() {
+        viewToReturnTo = nil
         guard let image, let spectrumKey = wantedSpectrumKey else { return }
         let width = region?.width ?? image.width, height = region?.height ?? image.height
         guard width * height <= FFTStrainWork.largestPixelCount else {
@@ -976,8 +1150,10 @@ package final class FFTAnalysis {
     }
 
     /// The room stopped showing this file: every product and the image held for the lanes go; answers still running
-    /// are dropped when they land. The settings and the spots' bins stay.
+    /// are dropped when they land. The settings and the spots' bins stay, and which products there were (`leftWith`).
     package func release() {
+        let left = image == nil ? leftWith : made
+        filterSeconds = secondsNow
         spectrumLane.invalidate()
         maskLane.invalidate()
         filterLane.invalidate()
@@ -994,6 +1170,7 @@ package final class FFTAnalysis {
         maskFailure = nil
         dropFilterResult()
         dropStrainResult()
+        leftWith = left == Made() ? nil : left
     }
 
     // MARK: The lanes
@@ -1051,6 +1228,7 @@ package final class FFTAnalysis {
                     remove(spotWithID: id)
                 }
                 reconcileMask()
+                runDueStrain()
             }
         }
         runNextSpot()
@@ -1076,6 +1254,9 @@ package final class FFTAnalysis {
     private func dropSpots() {
         findSpotsFailure = nil
         spotsWereFoundOnOpen = false
+        foundOnOpen = []
+        clearedByHand = false
+        strainIsDue = false
         spots = []
         selection = nil
         spotQueue = []
@@ -1097,6 +1278,8 @@ package final class FFTAnalysis {
         filterFailure = nil
         wantedFilterKey = nil
         isFiltering = false
+        viewToReturnTo = nil
+        leftWith?.isFiltered = false
         if sourceView == .absf || sourceView == .wiener { sourceView = .original }
     }
 
@@ -1105,6 +1288,9 @@ package final class FFTAnalysis {
         strainFailure = nil
         wantedStrainKey = nil
         isComputingStrain = false
+        strainIsDue = false
+        viewToReturnTo = nil
+        leftWith?.isStrained = false
         if sourceView.strainComponent != nil { sourceView = .original }
     }
 

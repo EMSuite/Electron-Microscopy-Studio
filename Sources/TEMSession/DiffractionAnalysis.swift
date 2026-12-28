@@ -195,6 +195,11 @@ package final class DiffractionAnalysis {
     @ObservationIgnored private var boundSize: (Int, Int)?
     /// The beam was looked for once on this pattern (`findCentreOnOpen`).
     @ObservationIgnored private var centreSearched = false
+    /// The k_max the pattern opened with (`bind`): one still there is not the person's.
+    private var openingKMax: Double?
+    /// The work of an earlier opening on its way back (`restore(_:on:)`): `work` until it has landed.
+    private var restoring: DiffractionSavedWork?
+    @ObservationIgnored private var restoreTask: Task<Void, Never>?
     /// The newest search's number: an older one, for an image of another size, ends without a word.
     @ObservationIgnored private var centreSearch = 0
     /// The search is running: the centre is still the image's middle and may move.
@@ -215,6 +220,148 @@ package final class DiffractionAnalysis {
         dropFitInFlight()
         let dq = fileDeltaQ(image) ?? 0.0125
         setKMax(min(4, max(0.5, (Double(min(image.width, image.height)) / 2 * dq * 10).rounded() / 10)))
+        openingKMax = kMax
+    }
+
+    // MARK: The work kept with the file (#1378)
+
+    /// What the person did here, nil when it is nothing: the pattern as it opens, whose centre and k_max the room sets itself. The work
+    /// still being restored until it has landed.
+    package var work: DiffractionSavedWork? {
+        if let restoring { return restoring }
+        guard !isSimulationDocument else { return nil }
+        var work = DiffractionSavedWork()
+        if isCrystalChosen { work.crystal = DiffractionSavedWork.Crystal(crystal) }
+        work.standard = standard.name
+        work.familyIndex = familyIndex
+        if let openingKMax, kMax != openingKMax { work.kMax = kMax }
+        work.tolerancePercent = tolerancePercent
+        work.typedDeltaQ = typedDeltaQ
+        work.typedBeamKV = typedBeamKV
+        work.pitchMM = pitchMM
+        work.rings = rings.map { ring in
+            let calibration = ring.isCalibrating ? ringCalibration : nil
+            var standard: String?
+            if case .ringFit(let name, _) = calibration?.source { standard = name }
+            return DiffractionSavedWork.Ring(inner: ring.innerRadius, outer: ring.outerRadius,
+                                             centre: (ringCentres[ring.id] ?? centre).map(DiffractionSavedWork.Centre.init),
+                                             standard: standard, family: calibration == nil ? nil : calibratedFamily)
+        }
+        work.spots = spots.map(DiffractionSavedWork.Spot.init)
+        work.fitScale = fitScale
+        // An answer to other spots, another scale or centre is not made again: Index waits, with what it would read in place.
+        work.isIndexed = isIndexing || (indexOutcome != nil && !indexIsStale && !indexCentreMoved && !indexSpotsChanged)
+        work.solution = solutionIndex
+        work.simulation = DiffractionSavedWork.Simulation(simulation, isTurnedByHand: isTurnedByHand)
+        if !work.isIndexed, work.simulation.followsIndex, simulation.indexed != nil { work.simulation.isShown = false }
+        // The centre the room found itself is kept only with something measured about it: alone, a later version may find a better one.
+        if let kept = centre.map(DiffractionSavedWork.Centre.init), !kept.isTheRoomsOwn || !rings.isEmpty || !spots.isEmpty || work.isIndexed {
+            work.centre = kept
+        }
+        return work == DiffractionSavedWork() ? nil : work
+    }
+
+    /// Sets the pattern to the work of an earlier opening. The rings are fitted again in their annuli about the centres they were fitted
+    /// about, and Index answers again from the spots it had: both take well under a second and give this version's numbers. The
+    /// returned task ends when they have landed; anything the person changes meanwhile is replaced.
+    @discardableResult
+    package func restore(_ work: DiffractionSavedWork, on image: CalibratedImage) -> Task<Void, Never> {
+        bind(image)
+        if work.centre != nil { centreSearched = true }
+        stop()
+        restoring = work
+        restoreTask?.cancel()
+        let volts = image.voltage.flatMap { $0 > 0 ? $0 : nil } ?? work.typedBeamKV.flatMap { $0 > 0 ? $0 * 1000 : nil }
+        let families = work.rings.map { ring in
+            ring.standard.flatMap(StandardCrystals.named).flatMap { standard in standardFamilies(of: standard).first { $0.name == ring.family }?.family }
+        }
+        let task = Task { [weak self] in
+            let fits: [(ring: MeasuredRing, calibration: DiffractionCalibration?)] = await offMainActor {
+                guard !work.rings.isEmpty else { return [] }
+                let pattern = DiffractionCompute.pattern(of: image)
+                return zip(work.rings, families).map { Self.refitted($0, family: $1, pattern: pattern, volts: volts, pitch: work.pitchMM) }
+            }
+            guard let self, !Task.isCancelled else { return }
+            set(work, fits: fits)
+            if work.isIndexed { await index(image: image)?.value }
+            guard !Task.isCancelled else { return }
+            if work.isIndexed, solutions.indices.contains(work.solution), work.solution != solutionIndex { selectSolution(work.solution) }
+            // The overlay as it was left: at Index's orientation, at one turned by hand, or at the zone axis typed since.
+            if let orientation = work.simulation.orientation {
+                turnByHand(to: orientation)
+            } else if !work.simulation.followsIndex {
+                setZoneAxis(work.simulation.axis)
+                setTurn(degrees: work.simulation.turnDegrees)
+            }
+            simulation.isShown = work.simulation.isShown
+            restoring = nil
+        }
+        restoreTask = task
+        return task
+    }
+
+    /// The room as the pattern opened: nothing chosen, typed, fitted or found, and the beam looked for again.
+    package func startOver(on image: CalibratedImage?) {
+        restoreTask?.cancel(); restoreTask = nil
+        restoring = nil
+        stop()
+        setStandard(StandardCrystals.all[0])
+        clearCrystal()
+        dropIndex()
+        rings = []; ringCentres = [:]; ringCalibration = nil; calibratedFamily = nil
+        spots = []; lastAdded = nil; failure = nil
+        tolerancePercent = 1
+        typedDeltaQ = nil; typedBeamKV = nil; pitchMM = nil
+        fitScale = true
+        simulation = ZoneAxisOverlay.Settings()
+        boundSize = nil
+        centre = nil
+        if let image { bind(image); findCentreOnOpen(image) }
+    }
+
+    /// Everything of `work` but Index's answer.
+    private func set(_ work: DiffractionSavedWork, fits: [(ring: MeasuredRing, calibration: DiffractionCalibration?)]) {
+        if let centre = work.centre?.centre { self.centre = centre }
+        // The crystal first: a standard chosen as the specimen becomes the calibration's too, which may have been changed since.
+        if let crystal = work.crystal?.crystal { setCrystal(crystal) } else { clearCrystal() }
+        if let standard = StandardCrystals.named(work.standard) { setStandard(standard) }
+        familyIndex = work.familyIndex
+        if let kMax = work.kMax { setKMax(kMax) }
+        setTolerance(percent: work.tolerancePercent)
+        typedDeltaQ = work.typedDeltaQ
+        typedBeamKV = work.typedBeamKV
+        pitchMM = work.pitchMM
+        fitScale = work.fitScale
+        rings = fits.map(\.ring)
+        ringCentres = [:]
+        for (fit, saved) in zip(fits, work.rings) { ringCentres[fit.ring.id] = saved.centre?.centre }
+        ringCalibration = fits.compactMap(\.calibration).first
+        calibratedFamily = ringCalibration == nil ? nil : work.rings.compactMap(\.family).first
+        spots = work.spots.map(\.spot)
+        lastAdded = nil
+        failure = nil
+        setZoneAxis(work.simulation.axis)
+        setTurn(degrees: work.simulation.turnDegrees)
+        setExcitationError(work.simulation.excitationError)
+        simulation.labelMode = HKLLabelMode(rawValue: work.simulation.labelMode) ?? .strongest
+        simulation.doubleDiffraction = work.simulation.doubleDiffraction
+    }
+
+    /// A saved ring fitted again, with the scale it gives when it set one.
+    private nonisolated static func refitted(_ saved: DiffractionSavedWork.Ring, family: ReflectionFamily?, pattern: DiffractoGeometry.DiffractionPattern,
+                                             volts: Double?, pitch: Double?) -> (ring: MeasuredRing, calibration: DiffractionCalibration?) {
+        guard let centre = saved.centre?.centre else {
+            return (MeasuredRing(innerRadius: saved.inner, outerRadius: saved.outer, fit: nil, refusal: "no ring was fitted", isCalibrating: false), nil)
+        }
+        let result = DiffractionCompute.fitRing(pattern: pattern, centre: centre, inner: saved.inner, outer: saved.outer, isCancelled: { false })
+        var refusal = result.refusal
+        var scale: DiffractionCalibration?
+        if let family, let standard = saved.standard, let fit = result.fit, refusal == nil {
+            let answer = ringScale(of: fit, family: family, standard: standard, volts: volts, pitch: pitch)
+            scale = answer.calibration
+            refusal = answer.refusal
+        }
+        return (MeasuredRing(innerRadius: saved.inner, outerRadius: saved.outer, fit: result.fit, refusal: refusal, isCalibrating: scale != nil), scale)
     }
 
     package func fileDeltaQ(_ image: CalibratedImage) -> Double? { DiffractionCalibration.fileDeltaQ(image.x) }
@@ -451,8 +598,8 @@ package final class DiffractionAnalysis {
     }
 
     /// The scale a fitted ring gives against the spacing of `family` of the standard `name`, by the kit, or why it gives none.
-    private static func ringScale(of fit: RingRadiusFit, family: ReflectionFamily, standard name: String, volts: Double?,
-                                  pitch: Double?) -> (calibration: DiffractionCalibration?, refusal: String?) {
+    private nonisolated static func ringScale(of fit: RingRadiusFit, family: ReflectionFamily, standard name: String, volts: Double?,
+                                              pitch: Double?) -> (calibration: DiffractionCalibration?, refusal: String?) {
         do {
             let calibrated = try DiffractionCompute.calibrate(fit, d: family.d, volts: volts, pitchMM: pitch)
             guard let ring = calibrated.calibration else {
@@ -685,25 +832,27 @@ package final class DiffractionAnalysis {
     }
 
     /// The header's line for Index's answer, with what changed since: a scale (a ring calibrated, Δq typed), the centre or the spots. The CSV
-    /// and the door read it with a decimal point; the header row draws `indexHeaderLine(locale:)` in the reader's (#1039).
+    /// and the door read it with a decimal point; the header row draws `indexShortLine(locale:)` in the reader's (#1039).
     package var indexLine: String? { indexHeaderLine(locale: UnitDisplay.point) }
 
-    /// `indexLine` with its numbers in `locale`.
-    package func indexHeaderLine(locale: Locale) -> String? { indexHeaderLevels(locale: locale).first }
+    /// `indexLine` with its numbers in `locale`; nil before Index answered.
+    package func indexHeaderLine(locale: Locale) -> String? {
+        guard let outcome = indexOutcome else { return nil }
+        return PatternIndexing.header(outcome, locale: locale) + solutionText + indexChangedSince
+    }
 
-    /// The header's line at each length, longest first (#1113): the whole line, then without the count of spots explained and the
-    /// solution's number, so a narrow header drops those whole and keeps the place, the verdict's words, the misfit and what changed
-    /// since. Empty before Index answered.
-    package func indexHeaderLevels(locale: Locale) -> [String] {
-        guard let outcome = indexOutcome else { return [] }
-        let n = solutions.count
-        var since = ""
-        if indexIsStale { since += " · the scale changed since: Index again" }
-        if indexCentreMoved { since += " · the centre changed since: Index again" }
-        if indexSpotsChanged { since += " · the spots changed since: Index again" }
-        let full = PatternIndexing.header(outcome, locale: locale) + (n > 1 ? " · solution \(solutionIndex + 1) of \(n)" : "") + since
-        let short = PatternIndexing.header(outcome, locale: locale, spotCount: false) + since
-        return short == full ? [full] : [full, short]
+    /// Which solution is shown, " · solution 2 of 3"; empty for the only one.
+    private var solutionText: String { solutions.count > 1 ? " · solution \(solutionIndex + 1) of \(solutions.count)" : "" }
+
+    /// The pattern's own header: the place, the verdict, what to check, the solution shown and what changed since (`PatternIndexing.shortHeader`, #1348).
+    package func indexShortLine(locale: Locale) -> String? {
+        indexOutcome.map { PatternIndexing.shortHeader($0, locale: locale) + solutionText + indexChangedSince }
+    }
+
+    /// What changed since Index answered, each as " · … : Index again"; empty when its answer still fits the pattern.
+    private var indexChangedSince: String {
+        (indexIsStale ? " · the scale changed since: Index again" : "") + (indexCentreMoved ? " · the centre changed since: Index again" : "")
+            + (indexSpotsChanged ? " · the spots changed since: Index again" : "")
     }
 
     /// The zone axis typed: the simulated spots are this zone axis's, no longer Index's orientation.

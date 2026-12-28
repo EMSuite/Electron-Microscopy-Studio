@@ -3,12 +3,13 @@
 // loss by its zero-loss peak as the point-spread function). The zero-loss peak of a pixel is its own low loss below the threshold the thickness map cut it
 // at (`ThicknessPixel.thresholdChannel`, exSpy's `s.isig[:threshold]`), zero above; nothing here is a number of macTEM's own. Reference: `EELSLiterature.deconvolution` (Egerton, ch. 4).
 import Foundation
+import ShellEDXModel
 import SpectroCore
 import SpectroEELS
 import TEMBase
 
 /// The Processing section's Deconvolution choice.
-package enum EELSDeconvolutionChoice: Equatable, Hashable, Sendable {
+package nonisolated enum EELSDeconvolutionChoice: Codable, Equatable, Hashable, Sendable {
     case off
     case fourierLog
     case fourierRatio
@@ -243,6 +244,12 @@ package nonisolated enum EELSDeconvolveCompute {
     package static func reason(_ unavailable: [EELSUnavailable?]?, pixel p: Int) -> String? {
         guard let unavailable, unavailable.indices.contains(p), let why = unavailable[p] else { return nil }
         return words(why)
+    }
+
+    /// A result's `unavailable` inside `region` alone; the other pixels read as answered. The whole list for a region without a shape.
+    package static func unanswered(_ unavailable: [EELSUnavailable?], in region: EDXRegion, nx: Int, ny: Int) -> [EELSUnavailable?] {
+        guard let inside = region.mask(nx: nx, ny: ny), inside.count == unavailable.count else { return unavailable }
+        return zip(unavailable, inside).map { $1 ? $0 : nil }
     }
 
     /// The Deconvolve readout's part for the unanswered pixels of a result's `unavailable`: "3 px unanswered (2: the low-loss tail's …; 1: the zero-loss

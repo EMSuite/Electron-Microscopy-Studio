@@ -93,7 +93,7 @@ package final class EBSDSession {
     }
     package private(set) var mapChoice = MapChoice.mean
     /// The tiles of the colour mix: red, green, blue; nil until picked.
-    package private(set) var mixTiles: [VirtualBSETile?] = [nil, nil, nil]
+    package internal(set) var mixTiles: [VirtualBSETile?] = [nil, nil, nil]
     /// The colour mix as RGBA bytes for the Metal view, once the three tiles are picked and the pass has landed; its version for the view.
     package private(set) var mixRGBA: [UInt8]?
     package private(set) var mixVersion = 0
@@ -159,6 +159,12 @@ package final class EBSDSession {
     package private(set) var processedWith: PatternPipeline?
     package private(set) var isProcessing = false
     package private(set) var processProgress = 0.0
+    /// How long the run that made `processed` took.
+    package private(set) var processSeconds: Double?
+    /// The record being restored, until its processed scan and its colour mix are back (`restore(_:)`, EBSDSavedWork.swift).
+    package internal(set) var returning: EBSDSavedWork?
+    /// The room's choices as the scan was bound, which are no work on it.
+    var choicesAtOpen: EBSDSavedWork?
     /// The mean of every pattern (the static background "The scan's mean"), once its pass has landed.
     package private(set) var scanMeanBackground: FormatoArray?
     /// The scan's mean is being summed: in the map's pass at open (a file without a static background), or in its own pass when the
@@ -291,7 +297,7 @@ package final class EBSDSession {
 
     /// " · 1 pattern not usable (row r, column c)" or " · n patterns not usable, the first at row r, column c": a pattern no stage
     /// could take (a flat one cannot be rescaled) holds 0 or NaN in the processed scan. Empty when every pattern was usable.
-    package static func unusableWords(_ positions: [EBSDPosition]) -> String {
+    package nonisolated static func unusableWords(_ positions: [EBSDPosition]) -> String {
         guard let first = positions.first else { return "" }
         let at = "row \(first.row), column \(first.column)"
         return positions.count == 1 ? " · 1 pattern not usable (\(at))" : " · \(positions.count) patterns not usable, the first at \(at)"
@@ -311,6 +317,7 @@ package final class EBSDSession {
         if let result {
             processed = result
             processedWith = run
+            processSeconds = seconds
             nlparLambda = lambda
             processProgress = 1
             remakeQualityFromProcessed()
@@ -382,9 +389,13 @@ package final class EBSDSession {
     /// shows the dataset's crystal map beside its patterns (`OrientationMapSession`).
     package var onBind: ((Document) -> Void)?
     package var onClose: (() -> Void)?
+    /// Called before the room lets go of its scan, by Close or another scan, while its work and the Indexing room's can still be read;
+    /// and once another scan is bound, after `onBind`. The app keeps the work between the two (#1378); `startOver()` calls neither.
+    @ObservationIgnored package var onWillReplace: (() -> Void)?
+    @ObservationIgnored package var onOpened: ((Document) -> Void)?
 
     @ObservationIgnored private var openTask: Task<Void, Never>?
-    @ObservationIgnored private var mapTask: Task<Void, Never>?
+    @ObservationIgnored private(set) var mapTask: Task<Void, Never>?
     @ObservationIgnored private var qualityTask: Task<Void, Never>?
     /// The quality pass in flight: a pass replaced by a newer one (a Process run landed) never lands.
     @ObservationIgnored private var qualityRun = 0
@@ -392,13 +403,13 @@ package final class EBSDSession {
     @ObservationIgnored private var mixRun = 0
     @ObservationIgnored private var patternTask: Task<Void, Never>?
     @ObservationIgnored private var processTask: Task<Void, Never>?
-    @ObservationIgnored private var meanTask: Task<Void, Never>?
+    @ObservationIgnored private(set) var meanTask: Task<Void, Never>?
     /// The map's pass in flight also sums the patterns for the scan's mean (set at open for a file without a static background): the
     /// mean lands with the map, and a new grid's pass carries it on.
     @ObservationIgnored private var meanRidesMap = false
     /// The dataset's count: bind and close move it on, and the scan's mean, Process, the quality pass and the pattern reads land only
     /// for the dataset they started on.
-    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private(set) var generation = 0
     /// The virtual-image pass's own count: a new dataset or a new grid moves it on, and only the latest pass lands. Kept apart from
     /// `generation`, so a new grid never drops the scan's mean, Process or the quality pass.
     @ObservationIgnored private var mapGeneration = 0
@@ -530,7 +541,7 @@ package final class EBSDSession {
     /// Makes the colour mix of `mixTiles` off the main actor (each channel's median makes it a sort per channel); it lands unless a newer
     /// pick, grid or dataset came first, and with `showing` the map then shows it. Without three tiles and the pass there is no mix.
     @discardableResult
-    private func remakeMix(showing: Bool = false) -> Task<Void, Never> {
+    func remakeMix(showing: Bool = false) -> Task<Void, Never> {
         mixRun += 1
         let run = mixRun, gen = mapGeneration
         guard let r = mixTiles[0], let g = mixTiles[1], let b = mixTiles[2],
@@ -611,6 +622,22 @@ package final class EBSDSession {
     /// task ends when pattern (0, 0) is on screen.
     @discardableResult
     package func bind(_ document: Document) -> Task<Void, Never> {
+        if self.document != nil { onWillReplace?() }
+        let shown = begin(document)
+        onOpened?(document)
+        return shown
+    }
+
+    /// The scan as it opened, without reading the file's map again: every choice and run of this room and the Indexing room is let go.
+    @discardableResult
+    package func startOver() -> Task<Void, Never> {
+        guard let document else { return Task {} }
+        virtualGrid = VirtualBSEGrid(5); showsTiles = false
+        overlayOn = false; overlaySettings = KikuchiOverlay.Settings()
+        return begin(document)
+    }
+
+    private func begin(_ document: Document) -> Task<Void, Never> {
         generation += 1
         mapGeneration += 1
         mapTask?.cancel(); patternTask?.cancel()
@@ -626,6 +653,7 @@ package final class EBSDSession {
         resetOverlay()
         resetProcessing()
         onEvent?("Opened \(document.fileName) — \(EBSDBrowsing.capsuleDetail(document.dataset)), step \(UnitDisplay.number(document.dataset.stepX)) \(EBSDBrowsing.unitLabel(document.dataset.scanUnit))")
+        choicesAtOpen = choices
         startMap(document)
         onBind?(document)
         return showPattern(at: .origin)
@@ -635,6 +663,7 @@ package final class EBSDSession {
     /// complete one, and never lands itself, even after a new run has started). A stopped run's work ends at its next row or tile, NLPAR's
     /// and neighbour averaging's included. A stopped mean is summed again when a stage is edited.
     package func stop() {
+        returning = nil
         if isOpening { openTask?.cancel(); isOpening = false; onEvent?("Stopped opening") }
         if isMapping { mapTask?.cancel(); isMapping = false; mapFailure = "The map's pass was stopped." }
         if isComputingMean {
@@ -656,11 +685,10 @@ package final class EBSDSession {
     /// summed in the map's pass, so it is read once; patterns that cannot be summed go to the mean's own pass, which says so at once.
     private func resetProcessing() {
         processTask?.cancel(); meanTask?.cancel()
-        processed = nil; processedWith = nil; isProcessing = false; processProgress = 0; nlparLambda = nil
+        processed = nil; processedWith = nil; processSeconds = nil; returning = nil; isProcessing = false; processProgress = 0; nlparLambda = nil
         scanMeanBackground = nil; isComputingMean = false; meanRidesMap = false; patternIsProcessed = false; shownPatternPipeline = nil; previewFailure = nil
         patternDisplay = .raw
-        pipeline = .roomDefault
-        if document?.dataset.staticBackground == nil { pipeline.staticStage.source = .mean }
+        pipeline = document.map { .asOpened($0.dataset) } ?? .roomDefault
         guard pipeline.staticStage.source == .mean, let document else { return }
         do {
             try PatternPipeline.checkMeanBackground(document.dataset)
@@ -673,6 +701,7 @@ package final class EBSDSession {
 
     /// Closes the dataset: the room goes back to its door.
     package func close() {
+        if document != nil { onWillReplace?() }
         generation += 1
         mapGeneration += 1
         openTask?.cancel(); mapTask?.cancel(); patternTask?.cancel()
@@ -682,7 +711,7 @@ package final class EBSDSession {
         virtualCanvases = nil; mixTiles = [nil, nil, nil]; mixRGBA = nil; mapChoice = .mean
         qualityTask?.cancel(); imageQualityCanvas = nil; dotProductCanvas = nil; isQualityMapping = false; qualityProgress = 0; showsTiles = false
         processTask?.cancel(); meanTask?.cancel()
-        processed = nil; processedWith = nil; isProcessing = false; processProgress = 0; nlparLambda = nil
+        processed = nil; processedWith = nil; processSeconds = nil; returning = nil; isProcessing = false; processProgress = 0; nlparLambda = nil
         scanMeanBackground = nil; isComputingMean = false; meanRidesMap = false; patternIsProcessed = false; shownPatternPipeline = nil; previewFailure = nil
         patternDisplay = .raw; pipeline = .roomDefault
         resetOverlay()

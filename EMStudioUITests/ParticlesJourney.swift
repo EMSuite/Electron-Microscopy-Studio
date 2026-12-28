@@ -36,7 +36,7 @@ nonisolated final class ParticlesJourney: Journey {
         }
     }
 
-    /// On a comma-locale Mac the size line reads "median length 0,6… nm", with the decimal mark of the pixel readout beside it.
+    /// On a comma-locale Mac the line above the picture reads "… median length 0,6… nm", with the decimal mark of the pixel readout beside it.
     @MainActor func testTheSizeLineFollowsACommaLocale() throws {
         try step("launch with the demo image in a German locale") {
             launch(["--demo-fixture", "-AppleLocale", "de_DE"])
@@ -49,7 +49,7 @@ nonisolated final class ParticlesJourney: Journey {
             _ = waitValue("particles.counts", timeout: 60) { !$0.isEmpty }
         }
         try step("the size line has a comma") {
-            let line = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "median length", "median length")).firstMatch
+            let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "median length", "median length")).firstMatch
             XCTAssertTrue(line.waitForExistence(timeout: 20), "no size line")
             let text = line.label.isEmpty ? ((line.value as? String) ?? "") : line.label
             XCTAssertTrue(text.contains(","), text)

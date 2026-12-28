@@ -67,11 +67,14 @@ extension AppState {
         guard !urls.isEmpty else { return nil }
         opensInFlight += 1
         statusText = urls.count == 1 ? "Opening \(urls[0].lastPathComponent)…" : "Opening \(urls.count) files…"
+        var files = urls   // with the series an .emi stands for
         let task = Task {
             // A window closed while this Open ran lets go of what the Open still brought in, and writes no record from this state alone (#925).
             defer {
                 opensInFlight -= 1
                 if windowClosed { releaseFiles() } else { recordLastSession() }
+                // One that did not open is opened as any other the next time.
+                for url in files where !holds(url) { freshOpens.remove(url) }
             }
             // By content (FormatoKit's sniff), off the main actor: an HDF5 file is opened under the HDF5 lock. The sniff runs inside the
             // security scope the panel, a drop or Finder granted. The FILE decides, not the room the person is in: a file is opened into
@@ -101,6 +104,7 @@ extension AppState {
             }
             // An .emi routed again inside its new grant stands for its series (`inventories`): each takes the .emi's place.
             for index in regranted.keys.sorted(by: >) { inventories.replaceSubrange(index...index, with: regranted[index] ?? []) }
+            files += inventories.map(\.url)
             // TIA spectra whose .emi does not say EDS or EELS ask once for every such file of this Open (`TIASpectraRooms`).
             let unsure = inventories.indices.filter { inventories[$0].inventory.asksForSpectraRoom }
             if !unsure.isEmpty {
@@ -154,7 +158,8 @@ extension AppState {
             }
             // The Patterns room holds one dataset, as the spectrum rooms do; the batch's first is it. A NORDIF scan's settings and
             // background are read with the dataset: its folder's grant is held from before the read until the open ends (`FolderGrants`).
-            if let first = ebsdBatch.first {
+            // One being indexed, or with work the app does not keep, is not read again.
+            if let first = ebsdBatch.first, !staysOpen(first) {
                 let folder = FolderGrants.hold(forFolderOf: first)
                 let opening = ebsd.open(url: first)
                 roomOpens.append(opening)
@@ -233,6 +238,7 @@ extension AppState {
         }
         windows.openInTabs(looked.filter { ($0.inventory.refusal == nil && (!$0.inventory.asksForSpectraRoom || answered != nil))
                                             || $0.asksForFolder }.map(\.url))
+        for file in looked where !file.asksForFolder && file.inventory.refusal != nil { freshOpens.remove(file.url) }
         return looked.compactMap { $0.asksForFolder ? nil : $0.inventory.refusal }
     }
 
@@ -375,6 +381,8 @@ extension AppState {
 
     /// The files this window holds, each by its standardised path: the Open Files rows and every room's own document.
     var heldFiles: Set<String> { Set(lastSessionState.urls.map { $0.standardizedFileURL.path }) }
+
+    private func holds(_ url: URL) -> Bool { heldFiles.contains(url.standardizedFileURL.path) }
 
     /// The window holds a document, or an Open is on its way into it: the next file opened gets a tab of its own.
     var isTaken: Bool { roomHoldings.hasDocument || opensInFlight > 0 }
@@ -605,7 +613,7 @@ extension AppState {
     /// A room's open of `url`, with the folder granted for it held until the open ends (`FolderGrants`): a TIA series that an .emi
     /// stood for was not picked itself, and the sandbox lets the app read it only inside its folder's grant.
     @discardableResult
-    private func holdingFolder(of url: URL, _ open: (URL) -> Task<Void, Never>) -> Task<Void, Never> {
+    func holdingFolder(of url: URL, _ open: (URL) -> Task<Void, Never>) -> Task<Void, Never> {
         let folder = FolderGrants.hold(forFolderOf: url)
         let opening = open(url)
         if let folder { Task { await opening.value; folder.release() } }

@@ -296,6 +296,7 @@ enum RoomExportList {
         if available.isEnabled(kind) { return nil }
         switch kind {
         case .spectrum, .spectrumMSA, .spectrumPDF, .spectrumSVG: return "No spectrum is shown"
+        case .diagnostics where available.maps: return "This file holds no low loss"
         case .mapsPNG, .mapsPDF, .mapsSVG, .diagnostics, .method: return "Run first"
         case .results: return "Pick edges, then Run"
         case .regions: return "Pin a region first"

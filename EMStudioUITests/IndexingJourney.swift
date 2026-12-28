@@ -64,13 +64,13 @@ nonisolated final class IndexingJourney: Journey {
             // The run's end first, then the empty sentence's absence. On the 2026-11-11 drive a 30 s wait for the sentence to go failed
             // on a run that had started and showed no sentence on screen. The cause is not known: the app may answer accessibility
             // queries late while the run streams rows into the map, or the sentence may stay in the accessibility tree. The check
-            // after the run tells the two apart; a failure there is the room's. The count reads "indexed" only once a run has ended,
+            // after the run tells the two apart; a failure there is the room's. The line above the map (#1348) reads "indexed" only once a run has ended,
             // and the sentence shows only while there is no result. The count is read only while it exists.
-            let count = element("indexing.map.count")
+            let count = element("nextStep.text")
             let shown = { count.exists ? "\(count.label) \((count.value as? String) ?? "")" : "" }
             let ended = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 let text = shown()
-                return text.contains("indexed") && !text.contains("reached") && !text.contains("stopped")
+                return text.range(of: #"\d+ of \d+ indexed"#, options: .regularExpression) != nil
             }, object: nil)
             XCTAssertEqual(XCTWaiter().wait(for: [ended], timeout: 300), .completed,
                            shown().isEmpty ? "no count after 300 s: the run never started, or the count never answered"
@@ -120,7 +120,7 @@ nonisolated final class IndexingJourney: Journey {
             try requireFrontmost()
             waitFor("workspace.primaryAction", timeout: 10).click()
             waitWords("indexing.results.title", timeout: 60) { $0.contains("Dictionary") }
-            waitWords("indexing.map.count", timeout: 900) { $0.contains("indexed") && !$0.contains("reached") && !$0.contains("stopped") }
+            waitWords("nextStep.text", timeout: 900) { $0.range(of: #"\d+ of \d+ indexed"#, options: .regularExpression) != nil }
             waitFor("indexing.map", timeout: 10).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
             let line = waitStatus(containing: ["φ₁", "Φ", "φ₂", "NCC"], timeout: 30)
             XCTAssertTrue(line.contains("ni"), line)
