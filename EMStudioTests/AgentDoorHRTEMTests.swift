@@ -108,7 +108,7 @@ nonisolated final class AgentDoorHRTEMTests: XCTestCase {
         XCTAssertEqual(simulation.diffraction.typedBeamKV, 120)
         XCTAssertEqual(undo.undoActionName, "Change Simulation")
         undo.undo()
-        XCTAssertNil(DiffractionStep(from: simulation.diffraction.setup, to: unset))
+        XCTAssertNil(DiffractionSetupChange(from: simulation.diffraction.setup, to: unset))
         XCTAssertFalse(undo.canUndo)
         state.undoManager = nil
         state.selectWorkspace(room)

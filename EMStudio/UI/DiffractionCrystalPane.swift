@@ -26,6 +26,8 @@ struct DiffractionCrystalPane: View {
     /// A Simulation document's slab (#897); nil draws the phase's unit cell.
     var slab: SlabDrawing.Drawn?
     @Environment(\.undoManager) private var undoManager
+    /// The crystal is being dragged. Kept here, not read from the recorder: an undo with the button still down ends the recorder's drag.
+    @State private var isTurning = false
 
     var body: some View {
         Group {
@@ -39,15 +41,16 @@ struct DiffractionCrystalPane: View {
                                 // The crystal turned by hand: the simulated spots turn with it.
                                 if let turned = CrystalPaneModel.orientation(view: change.orientation) {
                                     // An arrow key says "final" for every repeat, with no drag before it: a held key is one step.
-                                    if change.isFinal, !analysis.steps.isDragging {
+                                    if change.isFinal, !isTurning {
                                         analysis.steps.nudge(.turnCrystal, in: undoManager) { $0.turnByHand(to: turned) }
                                     } else {
                                         analysis.steps.drag(.turnCrystal, in: undoManager) { $0.turnByHand(to: turned) }
                                     }
                                 }
+                                isTurning = !change.isFinal
                                 if change.isFinal { analysis.steps.endDrag() }
                             })
-                .onDisappear { analysis.steps.endDrag() }
+                .onDisappear { analysis.steps.endDrag(); isTurning = false }
                 .overlay(alignment: .bottom) {
                     if let slab {
                         Text(slab.caption)

@@ -268,7 +268,9 @@ extension MacTEMAgentDoor {
         }
 
         // One call is one undo; the fits below are their own, as they land later.
-        analysis.steps.perform(a["clear_calibration"] == "true" ? .clearCalibration : .changePatternSettings, in: undoManager) { analysis in
+        let others = ["centre_row", "use_ring_centre", "standard", "family", "delta_q", "beam_kv", "camera", "pixel_pitch", "crystal", "k_max", "tolerance"]
+        let onlyClears = a["clear_calibration"] == "true" && !others.contains { a[$0] != nil }
+        analysis.steps.perform(onlyClears ? .clearCalibration : .changePatternSettings, in: undoManager) { analysis in
             if let row = number("centre_row"), let column = number("centre_column") { analysis.setCentre(row: row, column: column) }
             if let n = a["use_ring_centre"].flatMap(Int.init) { analysis.useCentre(ofRing: analysis.rings[n - 1].id) }
             if a["standard"] != nil { analysis.setStandard(standard) }

@@ -1172,6 +1172,7 @@ package final class OpenItems {
 
     private func remove(_ item: OpenItem, selectionPreferred: OpenItem.ID?) {
         onClose?(item)
+        item.forgetDiffractionSteps()
         item.cancelRead()
         item.closeStack()
         item.multislice.stop()   // a frozen-phonon run ends with its document (#896), freeing the one-run gate

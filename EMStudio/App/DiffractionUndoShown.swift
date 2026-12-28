@@ -14,23 +14,32 @@ extension AppState {
         guard outcome.ran else { return report(event: outcome.sentence + ".", in: nil) }
         openItems.select(item.id)
         selectWorkspace(.diffraction)
-        guard let section = Self.section(of: model) else { return }
-        let kind = DiffractionSections.kind(of: item.url)
-        // The part shown keeps its place where it has the section.
-        guard !DiffractionPart.sections(diffractionPart, kind: kind).contains(section),
+        let kind = DiffractionSections.kind(of: item.url), sections = Self.sections(of: model, step: outcome.name)
+        // The part shown keeps its place where it has the section, or where the step shows on the pattern.
+        guard !sections.isEmpty, sections.isDisjoint(with: DiffractionPart.sections(diffractionPart, kind: kind)),
               let part = DiffractionPart.allCases.first(where: {
-                  DiffractionPart.sections($0, kind: kind).contains(section) && diffractionPartUnavailableReason($0) == nil
+                  !sections.isDisjoint(with: DiffractionPart.sections($0, kind: kind)) && diffractionPartUnavailableReason($0) == nil
               }) else { return }
         selectDiffractionPart(part)
     }
 
-    /// The section that shows a change of `model`; nil for the analysis, whose changes show on the pattern in every part.
-    private static func section(of model: OpenItem.DiffractionModel) -> DiffractionSections.Section? {
+    /// The sections that show what a step changed; none for one that shows on the pattern in every part (marks, the centre, the simulated spots).
+    static func sections(of model: OpenItem.DiffractionModel, step: UndoName) -> Set<DiffractionSections.Section> {
         switch model {
-        case .analysis: nil
-        case .holder: .holder
-        case .precipitate: .precipitate
-        case .powder: .powder
+        case .holder: [.holder]
+        case .precipitate: [.precipitate]
+        case .powder: [.powder]
+        case .analysis:
+            switch step {
+            case .changeStandard, .changeStandardRing, .clearCalibration, .changeDeltaQ, .changeCamera, .changePixelPitch: [.calibration]
+            // A measured pattern's voltage is under Calibration, a Simulation document's under Microscope.
+            case .changeVoltage: [.calibration, .microscope]
+            case .changeCameraLength: [.microscope]
+            case .showPhase, .hidePhase, .updatePhase, .changeQMax, .changeTolerance: [.phases]
+            case .index, .changeFitScale: [.index]
+            case .changeDoubleDiffraction, .changeExcitationError: [.simulation]
+            default: []
+            }
         }
     }
 }

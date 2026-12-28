@@ -206,9 +206,9 @@ package final class DiffractionAnalysis {
     /// The search is running: the centre is still the image's middle and may move.
     package private(set) var isFindingCentre = false
 
-    /// The room's Edit > Undo (`DiffractionStep`): every control changes the room through it.
+    /// The room's Edit > Undo (`DiffractionSetupChange`): every control changes the room through it.
     @ObservationIgnored package private(set) lazy var steps =
-        UndoRecorder<DiffractionAnalysis, DiffractionStep>(self, read: { $0.setup }, write: { analysis, setup, _ in analysis.take(setup) })
+        UndoRecorder<DiffractionAnalysis, DiffractionSetupChange>(self, read: { $0.setup }, write: { analysis, setup, _ in analysis.take(setup) })
     /// The window's undo manager for the ring fit and the Index in flight, whose answers land later; nil for one nobody asked for (`restore`).
     @ObservationIgnored private weak var fitUndo: UndoManager?
     /// The ring fit in flight sets the scale from the standard's ring.
@@ -598,7 +598,7 @@ package final class DiffractionAnalysis {
         }
         let ring = MeasuredRing(innerRadius: inner, outerRadius: outer, fit: result.fit, refusal: refusal, isCalibrating: false)
         ringCentres[ring.id] = centre
-        steps.perform(family == nil ? .fitRing : .calibrateOnRing, in: fitUndo) { analysis in
+        steps.perform(scale == nil ? .fitRing : .calibrateOnRing, in: fitUndo) { analysis in
             analysis.rings.append(ring)
             if let family, let scale { analysis.take(scale, family: family, fromRing: ring.id) }
         }
@@ -1007,7 +1007,7 @@ package final class DiffractionAnalysis {
 
     // MARK: Undo
 
-    /// Everything a person sets, marks or finds here, as one value: what Edit > Undo puts back (`DiffractionStep`). How the pattern is
+    /// Everything a person sets, marks or finds here, as one value: what Edit > Undo puts back (`DiffractionSetupChange`). How the pattern is
     /// looked at is not in it (the hkl labels, the selection, the zoom), nor what runs.
     package nonisolated struct Setup {
         /// The scale a ring set, and its family.

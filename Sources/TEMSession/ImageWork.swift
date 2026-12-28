@@ -9,6 +9,7 @@ import DiffractoCore
 import DiffractoScattering
 import Foundation
 import ImagoCore
+import ShellUndo
 import TEMCore
 
 package nonisolated struct ImageWork: FileWork {

@@ -27,7 +27,7 @@ nonisolated final class DiffractionStepsTests: XCTestCase {
         undo.endUndoGrouping()
     }
 
-    @MainActor private func isSame(_ a: DiffractionAnalysis.Setup, _ b: DiffractionAnalysis.Setup) -> Bool { DiffractionStep(from: a, to: b) == nil }
+    @MainActor private func isSame(_ a: DiffractionAnalysis.Setup, _ b: DiffractionAnalysis.Setup) -> Bool { DiffractionSetupChange(from: a, to: b) == nil }
 
     /// Aluminium near a zone axis, its scale typed, and nothing done yet.
     @MainActor private func aluminium(near zoneAxis: SIMD3<Int> = SIMD3(0, 1, 1)) throws -> (DiffractionAnalysis, CalibratedImage) {

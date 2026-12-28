@@ -66,8 +66,8 @@ nonisolated final class DiffractionSideStepsTests: XCTestCase {
 
     /// The costly click: the axis took a second pattern to find.
     @MainActor func testACalibratedAxisComesBack() {
-        for (name, lose) in [(UndoName.clearTiltAxis, { (holder: DiffractionHolder) in holder.forgetAxis() }),
-                             (.changeBetaSense, { $0.setBetaSense(.negative) })] {
+        let losses: [(UndoName, (DiffractionHolder) -> Void)] = [(.clearTiltAxis, { $0.forgetAxis() }), (.changeBetaSense, { $0.setBetaSense(.negative) })]
+        for (name, lose) in losses {
             let holder = calibrated(), before = holder.settings, undo = UndoManager()
             holder.steps.perform(name, in: undo, lose)
             XCTAssertNil(holder.settings.axisAngleDeg)

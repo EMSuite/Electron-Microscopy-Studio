@@ -15,7 +15,7 @@ import ShellUndo
 import TEMCore
 
 /// The parts of `DiffractionAnalysis.Setup` a step changed, from one setup to the other.
-package nonisolated struct DiffractionStep: UndoChange {
+package nonisolated struct DiffractionSetupChange: UndoChange {
     package typealias State = DiffractionAnalysis.Setup
 
     /// One part a step takes back as a whole.

@@ -49,16 +49,42 @@ nonisolated final class DiffractionUndoShownTests: XCTestCase {
         XCTAssertEqual(state.navigation.workspaceArea, .diffraction, "a redo too")
     }
 
-    /// The powder pattern's settings are in Powder only: the undo goes there. What shows on the pattern moves no part.
+    /// The powder pattern's settings are in Powder only: the undo goes there. The
+    /// tolerance is in Phases, which Calibrate has not. What shows on the pattern moves no part.
     @MainActor func testAnUndoShowsThePartWithItsSection() async throws {
         let (state, item, undo) = try await pattern()
         step(undo) { item.diffractionPowder.steps.perform(.changePowderPattern, in: undo) { $0.setReach(2) } }
         step(undo) { item.diffraction.steps.perform(.changeTolerance, in: undo) { $0.setTolerance(percent: 4) } }
+        step(undo) { item.diffraction.steps.perform(.changeCentre, in: undo) { $0.setCentre(row: 250, column: 250) } }
         state.selectDiffractionPart(.calibrate)
         undo.undo()
-        XCTAssertEqual(state.diffractionPart, .calibrate, "the pattern shows it in every part")
+        XCTAssertEqual(state.diffractionPart, .calibrate, "the pattern shows the centre in every part")
+        undo.undo()
+        XCTAssertEqual(state.diffractionPart, .index)
         undo.undo()
         XCTAssertEqual(state.diffractionPart, .powder)
+        XCTAssertEqual(item.diffractionPowder.settings.ringReach, 1.5)
+    }
+
+    /// A closed file's steps go with it, also while something still holds its models.
+    @MainActor func testAClosedFileLeavesNoStep() async throws {
+        let (state, item, undo) = try await pattern()
+        step(undo) { item.diffraction.steps.perform(.changeTolerance, in: undo) { $0.setTolerance(percent: 4) } }
+        step(undo) { item.diffractionPowder.steps.perform(.changePowderPattern, in: undo) { $0.setReach(2) } }
+        step(undo) { item.diffractionHolder.steps.perform(.changeTiltAxis, in: undo) { $0.setAxis(degrees: 30) } }
+        step(undo) { item.diffractionVariants.steps.perform(.changeDoubleDiffraction, in: undo) { $0.doubleDiffraction = true } }
+        state.openItems.close(item.id)
+        XCTAssertFalse(undo.canUndo)
+        XCTAssertEqual(item.diffraction.tolerancePercent, 4)
+    }
+
+    /// Start Over leaves no step of any section.
+    @MainActor func testStartOverLeavesNoStep() async throws {
+        let (_, item, undo) = try await pattern()
+        step(undo) { item.diffractionPowder.steps.perform(.changePowderPattern, in: undo) { $0.setReach(2) } }
+        step(undo) { item.diffractionVariants.steps.perform(.changeDoubleDiffraction, in: undo) { $0.doubleDiffraction = true } }
+        item.startOver()
+        XCTAssertFalse(undo.canUndo)
         XCTAssertEqual(item.diffractionPowder.settings.ringReach, 1.5)
     }
 
