@@ -86,11 +86,13 @@ extension AppState {
         switch navigation.workspaceArea {
         case .diffraction:
             let step = diffractionStep
-            guard let standing = diffractionStanding(step), standing.isDone else { return nil }
-            // An answer Index itself doubts is no reason to go on.
-            if step == .index, let verdict = openItems.selected?.diffraction.indexOutcome?.verdict, NextStep.isDoubtful(verdict) {
+            guard let standing = diffractionStanding(step) else { return nil }
+            // An answer Index itself doubts is no reason to go on, and has no tick.
+            if step == .index, !standing.isDone, let item = openItems.selected, let outcome = item.diffraction.indexOutcome,
+               outcome.orientation != nil, NextStep.isDoubtful(outcome.verdict), !item.diffraction.indexAnswerIsStale {
                 return NextStep(kind: .blocked, text: "\(step.part.title): \(standing.line)")
             }
+            guard standing.isDone else { return nil }
             return .done("\(step.part.title): \(standing.line)", next: nextDiffractionStep(after: step).map { .diffraction($0.part) })
         case .patterns:
             guard ebsd.processed != nil, ebsd.firstStaleStage == nil else { return nil }
