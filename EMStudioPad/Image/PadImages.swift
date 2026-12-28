@@ -27,7 +27,7 @@ final class PadImages {
     @ObservationIgnored private var pages: [OpenItem.ID: PadImagePage] = [:]
 
     init() {
-        items.onReadFailure = { [weak self] url, error in self?.failure = PadImageFiles.words(error, file: url.lastPathComponent) }
+        items.onReadFailure = { [weak self] _, error in self?.failure = ErrorDetail.text(error) }
         items.onFrameFailure = { [weak self] in self?.failure = $0 }
     }
 
