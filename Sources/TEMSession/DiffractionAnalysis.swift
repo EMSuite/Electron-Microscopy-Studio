@@ -157,7 +157,7 @@ package final class DiffractionAnalysis {
     package var simulation = ZoneAxisOverlay.Settings()
     /// Told of each calibration on a ring and each Index answer that lands (#1113); the app writes it as an Output line.
     @ObservationIgnored package var onEvent: (@MainActor (DiffractionEvent) -> Void)?
-    /// What the last undo or redo stopped. The app says so once the pattern is on screen: another file in front clears the status line.
+    /// What the last undo or redo stopped; the app says so.
     @ObservationIgnored package private(set) var stoppedByUndo: [DiffractionEvent] = []
 
     @ObservationIgnored private var generation = 0

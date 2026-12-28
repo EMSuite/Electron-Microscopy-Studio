@@ -501,7 +501,11 @@ extension AppState {
     /// The infobar is events only (an open, an error): when the selection changes or a file closes, the line of the
     /// event before is no longer about what is shown, and is cleared (an empty line is not logged: `ActivityLog.record`).
     /// A selected file whose first read is still running keeps its "Opening…" line: the open that selected it is the event.
+    /// The line an undo wrote about the file it brought in front is about what is shown, and stays.
     func selectionDidChange() {
+        let isAboutSelection = undoneItem != nil && undoneItem == openItems.selectedID
+        undoneItem = nil
+        if isAboutSelection { return }
         if let selected = openItems.selected, selected.summary == nil, selected.readFailure == nil { return }
         if !statusText.isEmpty { statusText = "" }
     }
