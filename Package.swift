@@ -321,6 +321,7 @@ let package = Package(
                 "VariantPlacementTests.swift",
                 "VeloxImageReaderTests.swift",
                 "VirtualBSETests.swift",
+                "WorkKeepingTests.swift",
             ],
             swiftSettings: [
                 .defaultIsolation(MainActor.self),
