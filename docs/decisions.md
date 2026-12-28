@@ -1006,7 +1006,8 @@ spread over every column.
 On its full range, without the row, opens what holds no outliers to leave out: a picture that was exported with its contrast (a TIFF of the
 screen, a colour TIFF, a PNG, a JPEG), whose author has chosen it already, and an image the app computed. A simulated image with a measured
 one beside it (Place Beside) opens as the measured image does, since its hot pixels are in the picture; when the measured image goes, the
-simulation has its full range again, and a window set by hand on the pair goes with it, being in the measured image's counts.
+simulation has its full range again. A window set by hand on the pair is in the measured image's counts and goes with it, also when another
+image takes its place.
 
 In the FFT room the Region, Masked Inverse, ABSF and Wiener views follow the file's rule over their own values: a filtered image is made of
 the detector's pixels, a hot one included, and drawn over its whole range it stood dark beside an Original that leaves the pixel out. They
