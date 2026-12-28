@@ -255,6 +255,7 @@ nonisolated final class WorkKeepingTests: XCTestCase {
         await follow(room, url, in: keeping)
         keeping.flush()
         XCTAssertNil(keeping.failures[.eels], "nothing was done")
+        XCTAssertFalse(keeping.isKeeping(.eels), "and what is done now would be lost")
         room.text = "mine"
         keeping.flush()
         XCTAssertTrue(FileManager.default.fileExists(atPath: record.path))
@@ -360,9 +361,11 @@ nonisolated final class WorkKeepingTests: XCTestCase {
         let keeping = WorkKeeping(store: blocked)
         await follow(room, url, in: keeping)
         XCTAssertTrue(keeping.failures.isEmpty)
+        XCTAssertTrue(keeping.isKeeping(.eels))
         room.text = "work"
         keeping.flush()
         XCTAssertNotNil(keeping.failures[.eels])
+        XCTAssertFalse(keeping.isKeeping(.eels))
         keeping.leave(.eels)
         XCTAssertTrue(keeping.failures.isEmpty)
     }

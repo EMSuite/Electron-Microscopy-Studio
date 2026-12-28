@@ -114,6 +114,9 @@ package final class WorkKeeping {
     /// version's.
     package func keeps(_ slot: WorkSlot) -> Bool { followers[slot] != nil }
 
+    /// Whether what is done now on the document `slot` will be kept, as far as is known: its record is open, and the last write succeeded.
+    package func isKeeping(_ slot: WorkSlot) -> Bool { (followers[slot]?.isFollowing ?? false) && failures[slot] == nil }
+
     /// The document `slot` is about to be closed or replaced: its work is written now, while the room still has it.
     package func leave(_ slot: WorkSlot) {
         defer { failures[slot] = nil }
@@ -174,6 +177,8 @@ package nonisolated struct WorkBlobs: Sendable {
 /// A follower whatever its work's type.
 private protocol WorkFollowing: AnyObject {
     var hasWork: Bool { get }
+    /// The document's record is open, and its work is written there.
+    var isFollowing: Bool { get }
     /// Why nothing is written yet, or at all.
     var whyNotYet: String { get set }
     func flush()
@@ -196,7 +201,7 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
     private var saved: Work?
     /// The work as last read.
     private var latest: Work?
-    private var isFollowing = false
+    private(set) var isFollowing = false
     /// The next write, waiting for its time.
     private var writing: Task<Void, Never>?
     /// Writes on their way off the main actor.

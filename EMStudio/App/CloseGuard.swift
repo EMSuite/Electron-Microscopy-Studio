@@ -46,6 +46,9 @@ nonisolated enum CloseGuard {
         return sentences.isEmpty ? nil : sentences.joined(separator: " ")
     }
 
+    /// Whether the rows of the indexing runs going, one a window, are kept: said only when it is true of every one.
+    static func keepsRows(_ runs: [Bool]) -> Bool { !runs.isEmpty && !runs.contains(false) }
+
     /// “a”; “a” and “b”; “a”, “b” and “c”; past three, the first three and how many more.
     static func list(_ names: [String]) -> String {
         switch names.count {
@@ -146,7 +149,7 @@ extension AppState {
     func requestCloseDocument(_ target: DocumentTarget) {
         guard roomCloseRequest == nil else { return }
         if closesTheScan(target), indexing.isBusy {
-            roomCloseRequest = .running(target, isKept: work.keeps(.patterns))
+            roomCloseRequest = .running(target, isKept: work.isKeeping(.patterns))
             return
         }
         if let why = whyWorkIsLost(closing: target) {
@@ -212,11 +215,11 @@ extension AppState {
     /// room still working; nil when nothing.
     var quitQuestion: String? {
         CloseGuard.question(dirtyFiles: unsavedFiles(openItems.items), unkept: unkeptFileNames, busyRooms: busyRooms,
-                            keepsRows: keepsRowsAtQuit)
+                            keepsRows: CloseGuard.keepsRows([rowsAreKeptAtQuit].compactMap(\.self)))
     }
 
-    /// An indexing run is going whose rows quitting keeps.
-    var keepsRowsAtQuit: Bool { indexing.isBusy && work.keeps(.patterns) }
+    /// Whether quitting keeps the rows of the indexing run going; nil when none is.
+    var rowsAreKeptAtQuit: Bool? { indexing.isBusy ? work.isKeeping(.patterns) : nil }
 
     /// The names of the open files whose work could not be kept, or not all of it.
     var unkeptFileNames: [String] {

@@ -206,7 +206,7 @@ final class AppWindows {
         let states = onScreen + parked
         return CloseGuard.question(dirtyFiles: states.flatMap(\.unsavedFileNames), unkept: states.flatMap(\.unkeptFileNames),
                                    busyRooms: states.flatMap(\.busyRooms).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } },
-                                   keepsRows: states.contains(where: \.keepsRowsAtQuit))
+                                   keepsRows: CloseGuard.keepsRows(states.compactMap(\.rowsAreKeptAtQuit)))
     }
 }
 
