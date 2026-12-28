@@ -945,6 +945,18 @@ never run unasked.
 
 **What would reverse it.** Files on which the found spots or centre are more often removed than kept.
 
+## 2026-12-28 — The iPad app opens with the shared library, in one window (#1302)
+
+**What.** `EMStudioPad/Shell/PadLibrary.swift` hands EMSuiteUI's `LibraryModel` this app's file kinds, its opening and its row pictures; the
+app has no list, picker or folder code of its own. The library is the empty window's page until a first picture is on screen, and a panel
+over the picture after that. The app's folder stands in Files, and a file opens in place, never as a copy. `UIApplicationSupportsMultipleScenes`
+is off: the open images belong to the app, not to a window.
+
+**Why.** 4DSTEM Studio's iPad app opens with the same library, so a person learns it once. A second window on the same open images would move
+the first window's selection.
+
+**What would reverse it.** The open images split by window; then the key in `EMStudioPad-Info.plist` goes.
+
 ## 2026-12-28 — The iPad's Image room is the Mac's session with other views (#1302)
 
 **What.** The iPad app opens, scales, measures, undoes and exports an image through the code the Mac app uses: `OpenItems` with

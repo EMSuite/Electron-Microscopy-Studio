@@ -22,6 +22,7 @@
 		1A000000000000000000001F /* ShellCanvas in Frameworks */ = {isa = PBXBuildFile; productRef = 1A000000000000000000001E /* ShellCanvas */; };
 		1A0000000000000000000021 /* ShellInspector in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000020 /* ShellInspector */; };
 		1A0000000000000000000023 /* ShellExport in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000022 /* ShellExport */; };
+		1A0000000000000000000025 /* ShellLibrary in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000024 /* ShellLibrary */; };
 		B0000000000000000000000E /* TEMSession in Frameworks */ = {isa = PBXBuildFile; productRef = B0000000000000000000000D /* TEMSession */; };
 		B00000000000000000000112 /* ShellMetal in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000111 /* ShellMetal */; };
 		B00000000000000000000122 /* ShellControls in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000121 /* ShellControls */; };
@@ -211,6 +212,7 @@
 				1A000000000000000000001F /* ShellCanvas in Frameworks */,
 				1A0000000000000000000021 /* ShellInspector in Frameworks */,
 				1A0000000000000000000023 /* ShellExport in Frameworks */,
+				1A0000000000000000000025 /* ShellLibrary in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -407,6 +409,7 @@
 				1A000000000000000000001E /* ShellCanvas */,
 				1A0000000000000000000020 /* ShellInspector */,
 				1A0000000000000000000022 /* ShellExport */,
+				1A0000000000000000000024 /* ShellLibrary */,
 			);
 			productName = EMStudioPad;
 			productReference = 1A0000000000000000000002 /* EMStudioPad.app */;
@@ -1212,10 +1215,10 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "EMStudioPad-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Microscopy Studio";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Paul Lobpreis.";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
@@ -1244,10 +1247,10 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "EMStudioPad-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Microscopy Studio";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Paul Lobpreis.";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
@@ -1276,10 +1279,10 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "EMStudioPad-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Microscopy Studio";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Paul Lobpreis.";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
@@ -1421,6 +1424,10 @@
 		1A0000000000000000000022 /* ShellExport */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ShellExport;
+		};
+		1A0000000000000000000024 /* ShellLibrary */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShellLibrary;
 		};
 		B0000000000000000000000B /* TEMCore */ = {
 			isa = XCSwiftPackageProductDependency;

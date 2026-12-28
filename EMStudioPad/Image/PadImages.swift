@@ -9,12 +9,12 @@ import ImagoCore
 import Observation
 import ShellCanvas
 import ShellControls
+import ShellLibrary
 import SwiftUI
 import TEMBase
 import TEMCore
 import TEMImages
 import TEMSession
-import UniformTypeIdentifiers
 
 @Observable
 final class PadImages {
@@ -22,7 +22,7 @@ final class PadImages {
     var tool = PadImageTool.pan { didSet { page?.hold(tool) } }
     /// Set Scale while it is open: the known length as typed.
     var scaleEntry: ScaleEntry?
-    /// Why the last file did not open; nil after one that did.
+    /// Why an image that was open could not be shown again.
     var failure: Failure?
 
     struct Failure: Equatable {
@@ -39,12 +39,22 @@ final class PadImages {
         init(_ title: String) { self.title = title }
     }
 
+    @ObservationIgnored private var opening: URL?
+    @ObservationIgnored private var refusal: (any Error)?
+    @ObservationIgnored private var accesses: [OpenItem.ID: LibraryAccess] = [:]
     @ObservationIgnored private var pages: [OpenItem.ID: PadImagePage] = [:]
 
     init() {
-        items.onReadFailure = { [weak self] url, error in self?.failure = Failure(file: url.lastPathComponent, error) }
+        items.onReadFailure = { [weak self] url, error in
+            guard let self else { return }
+            // The library says what is wrong with a file it opens, in the file's row; an open image that could not be read again has none.
+            if url == opening { refusal = error } else { failure = Failure(file: url.lastPathComponent, error) }
+        }
         items.onFrameFailure = { [weak self] in self?.failure = Failure($0) }
     }
+
+    /// Whether any image has come on screen: until then the window shows the library, with the row of the file on its way.
+    var hasPicture: Bool { items.items.contains { $0.presentation.canvas != nil } }
 
     /// The image on screen; nil before one is open or while the first is read.
     var page: PadImagePage? {
@@ -56,20 +66,27 @@ final class PadImages {
         return page
     }
 
-    func open(_ result: Result<[URL], any Error>) {
-        switch result {
-        case .success(let urls):
-            failure = nil
-            scaleEntry = nil
-            items.open(urls: urls)
-        case .failure(let error):
-            failure = Failure(ErrorDetail.text(error))
+    /// Opens the image at `url` and returns once it is on screen; an image that is open already comes back with its marks and its undo.
+    /// `access` is kept as long as the image is open: a stack's frames are read long after the opening.
+    @discardableResult
+    func open(_ url: URL, access: LibraryAccess? = nil) async throws -> OpenItem {
+        failure = nil
+        scaleEntry = nil
+        opening = url
+        defer { opening = nil; refusal = nil }
+        let outcome = items.open(urls: [url])
+        guard let id = outcome.opened.first ?? outcome.alreadyOpen.first else { throw CocoaError(.fileReadUnknown) }
+        let isNew = !outcome.opened.isEmpty
+        await withTaskCancellationHandler {
+            await items.settled()
+        } onCancel: {
+            // Stop in the library: an image still on its way is closed, one that was open stays.
+            if isNew { Task { @MainActor [weak self] in self?.items.close(id) } }
         }
-    }
-
-    func close(_ item: OpenItem) {
-        pages[item.id] = nil
-        items.close(item.id)
+        try Task.checkCancellation()
+        guard let item = items.item(id) else { throw refusal ?? CocoaError(.fileReadUnknown) }
+        if let access { accesses[id] = access }
+        return item
     }
 
     // MARK: Set Scale

@@ -6,6 +6,7 @@
 import ImagoCore
 import ShellCanvas
 import ShellControls
+import ShellLibrary
 import ShellPad
 import SwiftUI
 import TEMBase
@@ -13,11 +14,11 @@ import TEMCore
 import TEMSession
 
 struct PadImageRoom: View {
-    @State private var room = PadImages()
+    @Bindable var room: PadImages
+    let library: LibraryModel
     @State private var frame = PadFrameState()
     @State private var export = PadImageExport()
     @State private var step = Step.measure
-    @State private var isPicking = false
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     enum Step: String, CaseIterable { case measure = "Measure", particles = "Particles", fft = "FFT" }
@@ -29,13 +30,11 @@ struct PadImageRoom: View {
                                undo: { page?.undo() }, redo: { page?.redo() })) { context in
             if let page { PadImagePicture(page: page, context: context).id(page.id) }
         } notice: {
-            if room.items.selected == nil { PadImageStart(failure: room.failure) { isPicking = true } }
+            if !room.hasPicture { LibraryView(model: library, contentTypes: PadImageFiles.contentTypes) }
         } results: {
             if let page { PadProfileChart(page: page) }
         } settings: {
             PadImageSettings(room: room)
-        } library: {
-            PadImageLibrary(room: room) { frame.isLibraryOpen = false; isPicking = true } onPick: { frame.isLibraryOpen = false }
         } export: {
             if let page {
                 Button("Picture (PNG)\u{2026}", systemImage: "photo") { export.picture(of: page.item) }
@@ -50,7 +49,21 @@ struct PadImageRoom: View {
         // A failure stands until the person goes on: the next mark or tool takes the line back.
         .onChange(of: page?.measurements.marks) { forget() }
         .onChange(of: room.tool) { forget() }
-        .fileImporter(isPresented: $isPicking, allowedContentTypes: PadImageFiles.contentTypes, allowsMultipleSelection: true) { room.open($0) }
+        // The panel belongs to the picture: over the start page, which is the library itself, it would show the same list twice.
+        .accessibilityHidden(room.hasPicture && frame.isLibraryOpen)
+        .overlay {
+            if room.hasPicture {
+                Color.clear
+                    .allowsHitTesting(false)
+                    .libraryPanel(isPresented: $frame.isLibraryOpen, model: library) {
+                        LibraryView(model: library, contentTypes: PadImageFiles.contentTypes) { frame.isLibraryOpen = false }
+                    }
+            }
+        }
+        .onChange(of: frame.isLibraryOpen) { if !room.hasPicture { frame.isLibraryOpen = false } }
+        .dropDestination(for: URL.self) { urls, _ in library.open(urls) }
+        .onOpenURL { library.open([$0]) }
+        .libraryWindow()
         .fileMover(isPresented: $export.isMoving, file: export.file) { result in
             if case .failure(let error) = result { export.failure = "The export failed. \(ErrorDetail.text(error))" }
         }
@@ -115,53 +128,4 @@ struct PadImageRoom: View {
 private extension String {
     /// "Not calibrated" inside a sentence: "not calibrated"; a number stays.
     var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
-}
-
-/// Before a file is open: what to do, and why the last one did not open.
-private struct PadImageStart: View {
-    let failure: PadImages.Failure?
-    let open: () -> Void
-
-    var body: some View {
-        ContentUnavailableView {
-            Label(failure?.title ?? "No image open", systemImage: failure == nil ? "photo" : "exclamationmark.triangle")
-        } description: {
-            Text(failure.map { $0.reason ?? "" } ?? "Open a DM, TIFF, MRC, TIA or picture file from Files. Its scale comes with it.")
-        } actions: {
-            Button("Open Image\u{2026}", action: open)
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .keyboardShortcut("o", modifiers: .command)
-                .accessibilityIdentifier("pad.image.open")
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-/// The open images, until the shared library is here.
-private struct PadImageLibrary: View {
-    let room: PadImages
-    let open: () -> Void
-    let onPick: () -> Void
-
-    var body: some View {
-        List {
-            Section {
-                Button("Open Image\u{2026}", systemImage: "folder", action: open)
-                    .accessibilityIdentifier("pad.library.open")
-            }
-            if !room.items.items.isEmpty {
-                Section("Open") {
-                    ForEach(room.items.items) { item in
-                        Button { room.items.select(item.id); room.scaleEntry = nil; onPick() } label: {
-                            Label(item.url.lastPathComponent, systemImage: item === room.items.selected ? "checkmark" : "photo")
-                                .lineLimit(2)
-                        }
-                        .swipeActions { Button("Close", role: .destructive) { room.close(item) } }
-                    }
-                }
-            }
-        }
-        .scrollContentBackground(.hidden)
-    }
 }
