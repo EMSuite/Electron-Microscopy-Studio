@@ -11,6 +11,9 @@ import DiffractoGeometry
 import DiffractoOrientation
 import ImagoCore
 import ImagoFFT
+import ShellEDXModel
+import SpectroEDX
+import SpectroEELS
 import TEMCore
 import TEMSession
 @testable import EMStudio
@@ -20,6 +23,13 @@ nonisolated final class RoomWorkTests: XCTestCase {
     /// The record as a reopened file reads it.
     private func reread<T: Codable>(_ work: T) throws -> T {
         try JSONDecoder().decode(T.self, from: JSONEncoder().encode(work))
+    }
+
+    private func temporaryFolder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("RoomWorkTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder
     }
 
     // MARK: FFT
@@ -228,14 +238,155 @@ nonisolated final class RoomWorkTests: XCTestCase {
         XCTAssertTrue(analysis.rings.isEmpty)
     }
 
+    // MARK: EELS
+
+    private static let plantedEELSFile = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("Fixtures/eels-planted.dm4")
+
+    @MainActor private func plantedEELS() throws -> LoadedEELS {
+        LoadedEELS(fileName: "kept.dm4", image: try EELSRoomTests.image(), beamEnergyKeV: 200, convergenceMrad: 0, collectionMrad: 10,
+                   origin: "planted", coreLoss: try EELSControlsTests.core(), coreLossOrigin: "planted core")
+    }
+
+    /// A spectrum image only opened, and mapped as every file is, is no work; nor is a region drawn and removed. Mutation: the thickness
+    /// map or the running numbers counted as work.
+    @MainActor func testASpectrumImageOnlyLookedAtIsNoWork() async throws {
+        let eels = EELSSession()
+        XCTAssertNil(eels.work)
+        await eels.bind(try plantedEELS()).value
+        await eels.settled()
+        XCTAssertNotNil(eels.map)
+        XCTAssertNil(eels.work)
+        let pin = try XCTUnwrap(eels.drawRegion(.rectangle(PixelRect(x0: 0, y0: 0, x1: 1, y1: 1))))
+        XCTAssertNotNil(eels.work)
+        eels.removePin(pin.id)
+        XCTAssertNil(eels.work)
+    }
+
+    /// The choices, edges, a moved window, a reference, regions and a line come back, and Align, Deconvolve and Fit run again to the same
+    /// numbers. Mutation: a stage left out of `ran`; the fit asked before the aligned core loss; a region's number issued twice.
+    @MainActor func testTheEELSRoomComesBack() async throws {
+        let eels = EELSSession()
+        await eels.bind(try plantedEELS()).value
+        eels.setThreshold(.fixed(2.5))
+        eels.setMeanFreePath(.given(nanometres: 110))
+        eels.setConvolveLowLoss(false)
+        for (edge, _) in EELSControlsTests.amounts { eels.toggleEdge(edge) }
+        eels.setFitOnly("C", true)
+        var windows = eels.windows(for: .oxygenK)
+        windows.signal = windows.signal.lowerBound...(windows.signal.upperBound - 5)
+        eels.setWindows(windows, for: .oxygenK)
+        eels.setDeconvolution(.fourierLog)
+        eels.drawRegion(.rectangle(PixelRect(x0: 0, y0: 0, x1: 1, y1: 1)))
+        let removed = try XCTUnwrap(eels.drawRegion(.rectangle(PixelRect(x0: 1, y0: 0, x1: 2, y1: 1))))
+        eels.removePin(removed.id)
+        eels.drawLine(from: PixelPoint(x: 0, y: 0), to: PixelPoint(x: 2, y: 1))
+        await eels.run().value
+        await eels.settled()
+        XCTAssertNotNil(eels.model, eels.failure ?? eels.fitRefusal ?? "no fit")
+        let work = try reread(XCTUnwrap(eels.work))
+        XCTAssertEqual(Set(work.ran.keys), ["align", "deconvolve", "fit"])
+
+        let again = EELSSession()
+        await again.bind(try plantedEELS()).value
+        await again.restore(work)
+        await again.settled()
+        XCTAssertEqual(again.stages.map(\.state), eels.stages.map(\.state))
+        XCTAssertEqual(again.regionRows, eels.regionRows)
+        XCTAssertEqual(again.pinRows, eels.pinRows)
+        XCTAssertEqual(again.modelTiles.map { $0.values.map { $0.isNaN ? nil : $0 } }, eels.modelTiles.map { $0.values.map { $0.isNaN ? nil : $0 } })
+        XCTAssertEqual(again.drawRegion(.rectangle(PixelRect(x0: 1, y0: 1, x1: 2, y1: 2)))?.name, "Region 3")
+        // Its own record is the one it came from, but for the seconds this run took and the region just drawn.
+        again.removePin(try XCTUnwrap(again.selectedPinID))
+        again.selectPin(work.selectedRegion)
+        var kept = try XCTUnwrap(again.work)
+        kept.ran = work.ran; kept.issued = work.issued; kept.selectedRegion = work.selectedRegion
+        XCTAssertEqual(kept, work)
+    }
+
+    /// A fit that took minutes waits for Run, with everything it needs in place; the quick alignment before it runs. Mutation: the limit
+    /// taken per stage or not at all, so opening a file starts minutes of work.
+    @MainActor func testALongFitWaitsForRun() async throws {
+        let eels = EELSSession()
+        await eels.bind(try plantedEELS()).value
+        eels.setConvolveLowLoss(false)
+        for (edge, _) in EELSControlsTests.amounts { eels.toggleEdge(edge) }
+        await eels.run().value
+        var work = try XCTUnwrap(eels.work)
+        work.ran = ["align": 6, "fit": 6]
+        let again = EELSSession()
+        await again.bind(try plantedEELS()).value
+        await again.restore(work)
+        XCTAssertEqual(again.alignState, .current)
+        XCTAssertNil(again.model)
+        XCTAssertTrue(again.canRun)
+        XCTAssertEqual(again.work?.ran.keys.sorted(), ["align"])
+    }
+
+    /// Closed while its stages are on their way back, the room still says they had run; stopped by the person, it does not. Mutation: the
+    /// record taken from what has landed so far, so a file opened and closed at once loses its fit.
+    @MainActor func testTheEELSWorkIsWholeWhileItComesBack() async throws {
+        let eels = EELSSession()
+        await eels.bind(try plantedEELS()).value
+        eels.setConvolveLowLoss(false)
+        for (edge, _) in EELSControlsTests.amounts { eels.toggleEdge(edge) }
+        await eels.run().value
+        let work = try XCTUnwrap(eels.work)
+        XCTAssertEqual(Set(work.ran.keys), ["align", "fit"])
+
+        let closed = EELSSession()
+        var left: EELSSavedWork?
+        closed.onWillReplace = { [unowned closed] in left = closed.work }
+        await closed.bind(try plantedEELS()).value
+        closed.onAlignStarted = { [unowned closed] in closed.close() }
+        await closed.restore(work)
+        XCTAssertEqual(left, work)
+        XCTAssertNil(closed.work)
+
+        let stopped = EELSSession()
+        await stopped.bind(try plantedEELS()).value
+        stopped.onAlignStarted = { [unowned stopped] in stopped.stop() }
+        await stopped.restore(work)
+        XCTAssertEqual(stopped.work?.ran, [:])
+        XCTAssertEqual(stopped.work?.edges, work.edges)
+    }
+
+    /// The window keeps an EELS file's work when it closes and gives it back when it opens; another file starts with the defaults, and
+    /// Start Over leaves nothing, on an aligned file too. Mutation: a hook called after the room is emptied, which removes the record.
+    @MainActor func testAnEELSFileReopensWithItsWork() async throws {
+        let folder = try temporaryFolder()
+        let url = folder.appendingPathComponent("kept.dm4")
+        try FileManager.default.copyItem(at: Self.plantedEELSFile, to: url)
+        let store = WorkStore(folder: folder.appendingPathComponent("Work"))
+        let first = AppState(workStore: store)
+        await first.eels.open(url: url).value
+        first.eels.setMeanFreePath(.given(nanometres: 90))
+        await first.eels.align()?.value
+        XCTAssertEqual(first.eels.alignState, .current, first.eels.failure ?? "not aligned")
+        first.eels.close()
+        XCTAssertNil(first.eels.work)
+
+        let second = AppState(workStore: store)
+        await second.eels.open(url: url).value
+        try await waitUntil("the work is back") { second.eels.alignState == .current && second.eels.thicknessState == .current }
+        XCTAssertEqual(second.eels.meanFreePath, .given(nanometres: 90))
+        await second.eels.startOver().value
+        XCTAssertNil(second.eels.work)
+        XCTAssertEqual(second.eels.alignState, .notRun)
+        second.eels.close()
+
+        let third = AppState(workStore: store)
+        await third.eels.open(url: url).value
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNil(third.eels.work)
+    }
+
     // MARK: A file
 
     /// A stack closed on its third page with particle settings opens there again in a new window; Start Over opens it as new. Mutation:
     /// the work read after the item let go of its pixels; the frame shown after the work, which drops it.
     @MainActor func testAFileReopensWithItsWork() async throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("RoomWorkTests-\(UUID().uuidString)")
-        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
-        let store = WorkStore(folder: folder)
+        let store = WorkStore(folder: try temporaryFolder())
         let url = try DemoDocuments.stackFile()
 
         func opened() async throws -> (AppState, OpenItem) {

@@ -23,5 +23,13 @@ extension AppState {
             })
         }
         openItems.onClose = { [weak self] item in self?.work.leave(.image(item.id)) }
+
+        eels.onWillReplace = { [weak self] in self?.work.leave(.eels) }
+        eels.onBind = { [weak self] loaded, url in
+            // A document made in memory (the demo) has no file to find its work by.
+            guard let self, let url else { return }
+            work.follow(.eels, file: url, name: loaded.fileName, section: "eels", read: { [weak eels] in eels?.work },
+                        restore: { [weak eels] in await eels?.restore($0) })
+        }
     }
 }

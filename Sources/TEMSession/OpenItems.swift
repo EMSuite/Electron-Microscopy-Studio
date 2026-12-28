@@ -1093,7 +1093,8 @@ package final class OpenItems {
             let first = !item.hasBeenRead
             item.publish(opened, movedTo: movedTo)
             if first {
-                onFirstRead?(item)
+                // Closed or cold meanwhile: nothing was published, and there is no work to follow yet.
+                if item.hasBeenRead { onFirstRead?(item) }
             } else if let work = item.workToRestore {
                 // It went cold before its work was back.
                 Task { [weak self] in if let self { await item.restore(work, in: self) } }

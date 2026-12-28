@@ -172,7 +172,14 @@ package final class EELSSession {
         didSet { if !isComputing { computingStage = nil } }
     }
     /// The stage the running pass computes (Align, Thickness, Deconvolve or Fit), nil when none runs: the Maps section's status line names its maps.
-    package private(set) var computingStage: EELSStage?
+    package private(set) var computingStage: EELSStage? {
+        didSet { if computingStage != nil { stageBegan = .now } }
+    }
+    @ObservationIgnored private var stageBegan = ContinuousClock.now
+    /// How long the last pass of each stage took: a file opened again runs only what was quick (`EELSSavedWork.quickSeconds`).
+    @ObservationIgnored private var stageSeconds: [EELSStage: Double] = [:]
+    /// The stages a restored record still brings back, as it names them (`EELSSavedWork.ran`).
+    private var returning: [String: Double] = [:]
     package private(set) var progress = 0.0
     package private(set) var failure: String?
     /// Why pixels have no t/λ and how many, from the map on screen (made once when a map lands).
@@ -181,6 +188,10 @@ package final class EELSSession {
     /// The infobar's events and the errors the person must see; set by the window.
     @ObservationIgnored package var onEvent: ((String) -> Void)?
     @ObservationIgnored package var onFailure: ((any Error) -> Void)?
+    /// Called before the room lets go of its file, by Close or another file, while its work can still be read; and once a file is bound,
+    /// with its URL (nil for a document made in memory). The app keeps the work between the two (#1378).
+    @ObservationIgnored package var onWillReplace: (() -> Void)?
+    @ObservationIgnored package var onBind: ((LoadedEELS, URL?) -> Void)?
     /// Called on the main actor once Align's pass is in flight and before it can land (tests stop the Run there, #556).
     @ObservationIgnored package var onAlignStarted: (() -> Void)?
 
@@ -524,6 +535,15 @@ package final class EELSSession {
     /// Starts the room over on `loaded` with the defaults (estimated threshold, no λ); the returned task ends when the first map has landed.
     @discardableResult
     package func bind(_ loaded: LoadedEELS, from url: URL? = nil) -> Task<Void, Never> {
+        onWillReplace?()
+        let map = begin(loaded, from: url)
+        onEvent?("Opened \(loaded.fileName) — \(loaded.image.nx) × \(loaded.image.ny) px, \(loaded.image.channels) channels")
+        onBind?(loaded, url)
+        return map
+    }
+
+    /// The room on `loaded` with every choice at its default, and the first map on its way.
+    private func begin(_ loaded: LoadedEELS, from url: URL?) -> Task<Void, Never> {
         cancelPass()
         source = loaded
         sourceURL = url
@@ -533,6 +553,7 @@ package final class EELSSession {
         alignChoice = EELSAlignChoice(); alignedWith = nil; alignNotice = nil
         pickedEdges = []; model = nil; modelComposition = nil; regionModel = nil; regionComposition = nil; modelTiles = []; modelSignature = ""
         fitModel = .exactNNLS; fitOnlyElements = []; modelDeconvolution = nil; fitToEV = nil; fitToNotice = nil; regionQuality = nil
+        convolveLowLoss = true; fitRefusal = nil
         deconvolutionChoice = .off; deconvolution = nil; deconvolutionSignature = ""; deconvolutionNotice = nil; zeroLossFWHM = nil
         typedConvergenceMrad = nil; typedCollectionMrad = nil
         map = nil; tiles = []; unavailableReasons = []; failure = nil
@@ -540,7 +561,6 @@ package final class EELSSession {
         editedWindows = [:]; references = []; referenceGeneration &+= 1; referenceNotice = nil; modelReferenceNames = []; backgroundChoice = .powerLaw; backgroundNotice = nil; coreDeadStretches = []
         refreshDeadStretches()
         refreshPlot()
-        onEvent?("Opened \(loaded.fileName) — \(loaded.image.nx) × \(loaded.image.ny) px, \(loaded.image.channels) channels")
         return refresh() ?? Task {}
     }
 
@@ -553,6 +573,7 @@ package final class EELSSession {
     }
 
     package func close() {
+        onWillReplace?()
         cancelPass()
         openTask?.cancel(); openTask = nil; isOpening = false
         // A plot, quick spectrum or live spectrum still on its way lands nothing on the closed room.
@@ -621,6 +642,7 @@ package final class EELSSession {
         runTask?.cancel(); runTask = nil
         passTask?.cancel(); passTask = nil
         isComputing = false
+        returning = [:]
     }
 
     /// Stop: ends the pass and Run's chain; the kit stops at its next block, the previous map stays and no later stage starts.
@@ -937,6 +959,7 @@ package final class EELSSession {
                            deconvolved: EELSDeconvolutionResult?, referenceNames: [String], generation gen: Int) {
         guard gen == generation else { return }
         modelVersion += 1
+        noteSeconds(of: .fit)
         model = result
         modelReferenceNames = referenceNames
         modelDeconvolution = deconvolved?.withoutCubes
@@ -1001,6 +1024,7 @@ package final class EELSSession {
 
     private func landDeconvolution(_ result: EELSDeconvolutionResult?, signature: String, generation gen: Int) {
         guard gen == generation else { return }
+        noteSeconds(of: .deconvolve)
         isComputing = false
         progress = 1
         deconvolution = result
@@ -1114,6 +1138,7 @@ package final class EELSSession {
 
     private func landAlignment(_ result: ZeroLossAlignment, choice: EELSAlignChoice, generation gen: Int) {
         guard gen == generation else { return }
+        noteSeconds(of: .align)
         alignment = result
         // The room keeps the aligned cubes only: the file's are let go (macTEM#571). A document made in memory keeps them (it cannot be read again).
         if sourceURL != nil { source?.replaceCubes(with: result) }
@@ -1151,6 +1176,115 @@ package final class EELSSession {
             if self.fitState != .current, self.fitBlocker == nil { await self.fit()?.value }
         }
         runTask = task
+        return task
+    }
+
+    private func noteSeconds(of stage: EELSStage) {
+        stageSeconds[stage] = (ContinuousClock.now - stageBegan) / .seconds(1)
+    }
+
+    // MARK: The work kept with the file (#1378)
+
+    /// The choices and what was made from them, as they are kept; nil while the room is as its file opened. While a restored record's
+    /// stages are on their way back it names them still.
+    package var work: EELSSavedWork? {
+        guard hasImage else { return nil }
+        var work = EELSSavedWork()
+        work.threshold = threshold; work.meanFreePath = meanFreePath; work.align = alignChoice
+        work.deconvolution = deconvolutionChoice; work.zeroLossFWHM = zeroLossFWHM
+        work.beamEnergyKeV = typedBeamEnergyKeV; work.convergenceMrad = typedConvergenceMrad; work.collectionMrad = typedCollectionMrad
+        work.edges = pickedEdges.map(EELSSavedWork.Edge.init); work.windows = editedWindows; work.fitOnly = fitOnlyElements.sorted()
+        work.model = fitModel; work.background = backgroundChoice; work.convolves = convolveLowLoss; work.fitToEV = fitToEV
+        work.references = references
+        work.regions = pins.compactMap(EELSSavedWork.Region.init); work.selectedRegion = selectedPinID
+        work.lines = lines.map(EELSSavedWork.Line.init); work.selectedLine = selectedLineID
+        // Regions drawn and all removed again are nothing to keep.
+        if !pins.isEmpty || !lines.isEmpty {
+            work.issued = EELSSavedWork.Issued(regions: regionsIssued, colours: colorsIssued, lines: linesIssued)
+        }
+        for (stage, state) in [(EELSStage.align, alignState), (.fit, fitState)] + (deconvolutionChoice == .off ? [] : [(.deconvolve, deconvolveState)]) {
+            work.ran[stage.rawValue] = state == .current ? stageSeconds[stage] ?? 0 : returning[stage.rawValue]
+        }
+        return work == EELSSavedWork() ? nil : work
+    }
+
+    /// Sets the room, just bound to the file `saved` was kept for, to that work, and runs again the stages that had run while they are
+    /// quick together; a longer one waits for Run with its choices in place. Returns when the last has landed.
+    package func restore(_ saved: EELSSavedWork) async {
+        guard hasImage else { return }
+        let thicknessBefore = thicknessSignature
+        threshold = saved.threshold; meanFreePath = saved.meanFreePath; alignChoice = saved.align
+        deconvolutionChoice = saved.deconvolution; zeroLossFWHM = saved.zeroLossFWHM
+        typedBeamEnergyKeV = saved.beamEnergyKeV; typedConvergenceMrad = saved.convergenceMrad; typedCollectionMrad = saved.collectionMrad
+        pickedEdges = saved.edges.map(\.edge); editedWindows = saved.windows; fitOnlyElements = Set(saved.fitOnly)
+        fitModel = saved.model; backgroundChoice = saved.background; convolveLowLoss = saved.convolves; fitToEV = saved.fitToEV
+        references = saved.references
+        pins = saved.regions.map(\.pin); selectedPinID = saved.selectedRegion.flatMap { id in pins.contains { $0.id == id } ? id : nil }
+        lines = saved.lines.map(\.line); selectedLineID = saved.selectedLine.flatMap { id in lines.contains { $0.id == id } ? id : nil }
+        regionsIssued = saved.issued.regions; colorsIssued = saved.issued.colours; linesIssued = saved.issued.lines
+        returning = saved.ran
+        refreshPinData()
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await runAgain(saved.ran, thicknessChanged: thicknessSignature != thicknessBefore)
+        }
+        runTask = task
+        await task.value
+        // Stop, Close and another file cleared it already, and another file's may be on its way.
+        if !task.isCancelled { returning = [:] }
+    }
+
+    /// The stages `ran` names, in Run's order, until one would take the total past what is quick, is stopped, or does not land.
+    private func runAgain(_ ran: [String: Double], thicknessChanged: Bool) async {
+        var seconds = 0.0
+        func isDue(_ stage: EELSStage) -> Bool {
+            guard let took = ran[stage.rawValue], seconds <= EELSSavedWork.quickSeconds else { return false }
+            seconds += took
+            return seconds <= EELSSavedWork.quickSeconds
+        }
+        if isDue(.align) {
+            await align()?.value
+            guard !Task.isCancelled, alignState == .current else { return }
+            await refresh()?.value
+        } else if thicknessChanged {
+            await refresh()?.value
+        } else {
+            await passTask?.value   // the first map, on its way since the file was bound: the next stage would end it
+        }
+        guard !Task.isCancelled else { return }
+        if isDue(.deconvolve) {
+            await deconvolve()?.value
+            guard !Task.isCancelled, deconvolveState == .current else { return }
+        }
+        await deadTask?.value       // what the aligned core loss leaves to fit
+        guard !Task.isCancelled else { return }
+        if isDue(.fit) { await fit()?.value }
+        if seconds > EELSSavedWork.quickSeconds {
+            onEvent?("Run makes the EELS results again: they took \(Int(ran.values.reduce(0, +).rounded())) s, too long to do by itself")
+        }
+    }
+
+    /// The room as its file opened, with nothing kept. Cubes that Align replaced are read again from the file.
+    @discardableResult
+    package func startOver() -> Task<Void, Never> {
+        guard let loaded = source else { return Task {} }
+        guard loaded.cubesAreAligned, let url = sourceURL else { return begin(loaded, from: sourceURL) }
+        openTask?.cancel()
+        cancelPass()
+        isOpening = true
+        let task = Task { [weak self] in
+            do {
+                let fresh = try await Self.read(url)
+                guard let self, !Task.isCancelled else { return }
+                isOpening = false
+                await begin(fresh, from: url).value
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                isOpening = false
+                onFailure?(FileOpenFailure(error))
+            }
+        }
+        openTask = task
         return task
     }
 }
