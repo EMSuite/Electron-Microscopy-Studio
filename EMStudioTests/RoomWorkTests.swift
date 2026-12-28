@@ -373,6 +373,7 @@ nonisolated final class RoomWorkTests: XCTestCase {
         await eels.bind(try plantedEELS()).value
         eels.setThreshold(.fixed(2.5))
         eels.setMeanFreePath(.given(nanometres: 110))
+        await eels.settled()   // the map is made again: Run is off meanwhile
         eels.setConvolveLowLoss(false)
         for (edge, _) in EELSControlsTests.amounts { eels.toggleEdge(edge) }
         eels.setFitOnly("C", true)

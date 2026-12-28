@@ -626,7 +626,7 @@ struct IndexingRoomInfo: View {
         let session = appState.indexing
         if let document = session.patterns.document {
             InspectorSection("Dataset") {
-                ForEach(EBSDBrowsing.infoRows(document.dataset, fileName: document.fileName)) { row in
+                ForEach(EBSDBrowsing.infoRows(document.dataset, fileName: document.fileName, phases: document.crystalMap?.phases)) { row in
                     InspectorValueRow(row.label, row.value)
                 }
             }
@@ -638,9 +638,10 @@ struct IndexingRoomInfo: View {
                     InspectorValueRow("Phases", result.phases.map(\.name).joined(separator: ", "))
                     InspectorValueRow("Indexed", IndexingInfoFormat.indexed(result))
                         .accessibilityIdentifier("indexing.info.indexed")
-                    let counts = result.countsByPhase
-                    ForEach(result.phases.indices, id: \.self) { i in
-                        InspectorValueRow(result.phases[i].name, IndexingInfoFormat.points(counts.indices.contains(i) ? counts[i] : 0))
+                    // The rows hold these two and not the result: a view that holds it makes every landing copy the scan's solutions (#1395).
+                    let counts = result.countsByPhase, phases = result.phases
+                    ForEach(phases.indices, id: \.self) { i in
+                        InspectorValueRow(phases[i].name, IndexingInfoFormat.points(counts.indices.contains(i) ? counts[i] : 0))
                     }
                     if let source = session.resultSource { InspectorValueRow("Patterns", source.title) }
                     if let pc = session.resultProjectionCenter {

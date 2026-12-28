@@ -63,8 +63,8 @@ enum ToolbarDisplay {
                 return .busy(operation: operation, progress: nil,
                              metrics: { now in RunClock.reading(since: appState.busySince[room], progress: nil, now: now) })
             }
-            guard let map = session.map else { return nil }
-            return .idle(file: session.fileName, room: room.title, detail: MapsRoomFormat.capsuleDetail(map), help: "Map width × height in points, and its indexed phases")
+            guard let document = session.document else { return nil }
+            return .idle(file: session.fileName, room: room.title, detail: MapsRoomFormat.capsuleDetail(document), help: "Map width × height in points, and its indexed phases")
         default:
             // A CBED run of the shown pattern's document (#1021): its line, fraction and clock, as a simulation's in the Image room.
             if room == .diffraction, let operation = BusyOperation.toolbarOperation(room: room, appState: appState) {
