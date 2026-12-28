@@ -36,7 +36,7 @@ extension MacTEMAgentDoor {
                       + "(twice or half the scale explains the spots: check the calibration), centre_off_px (the spots are symmetric "
                       + "about a point that far from the centre: check it), stretch (the detector stretches the pattern and the answer has it "
                       + "taken out: long axis over short, and the long axis in degrees from down the rows toward along the columns; the rows' q and d still "
-                      + "have it in them, so calibrate on a ring standard), needs_room (only that stretch or a looser match gives the answer, which "
+                      + "have it in them), needs_room (only that stretch or a looser match gives the answer, which "
                       + "wrong crystals pass more often: possible, never found; confirm it another way), zone_axis_only "
                       + "(clicked spots: no tilt), scale_changed, centre_changed and spots_changed (Index again), the rows (spot, hkl, R px, R mm, "
                       + "q, d, d expected, Δd/d %, phase, the dynamical intensity) and every spot marked, found (with its intensity) "
@@ -281,9 +281,7 @@ extension MacTEMAgentDoor {
                 "scale_hint": AgentJSON.orNull(o.scaleHint.map { hint -> [String: Any] in
                     ["factor": AgentJSON.number(hint.factor), "explained": hint.explained, "indexed": hint.indexed]
                 }),
-                "stretch": AgentJSON.orNull(o.stretch.map { stretch -> [String: Any] in
-                    ["ratio": AgentJSON.number(stretch.ratio), "axis_degrees": AgentJSON.number(stretch.axisRad * 180 / .pi)]
-                }),
+                "stretch": stretchFacts(o.stretch),
                 "needs_room": o.needsRoom, "zone_axis_only": o.zoneAxisOnly, "scale_changed": analysis.indexIsStale, "spots_changed": analysis.indexSpotsChanged,
                 "centre_changed": analysis.indexCentreMoved,
                 "solution": analysis.solutionIndex + 1,
@@ -315,6 +313,11 @@ extension MacTEMAgentDoor {
          "phase": r.phase, "dynamical_percent": AgentJSON.number(r.dynamicalPercent)]
     }
 
+    /// A stretch of the detector: long axis over short, and the long axis from down the rows toward along the columns.
+    static func stretchFacts(_ stretch: PatternStretch?) -> Any {
+        AgentJSON.orNull(stretch.map { ["ratio": AgentJSON.number($0.ratio), "axis_degrees": AgentJSON.number($0.axisRad * 180 / .pi)] as [String: Any] })
+    }
+
     /// The Simulation section and its spots on the pattern.
     static func simulation(_ item: OpenItem) -> [String: Any] {
         let analysis = item.diffraction, settings = analysis.simulation
@@ -322,7 +325,7 @@ extension MacTEMAgentDoor {
             "overlay": settings.isShown, "labels": settings.showsLabels, "label_mode": settings.labelMode.rawValue,
             "zone_axis": [settings.zoneAxis.x, settings.zoneAxis.y, settings.zoneAxis.z],
             "turn_degrees": AgentJSON.number(settings.inPlaneDegrees), "from_index": settings.indexed != nil,
-            "scale": AgentJSON.number(settings.scale), "crystal": analysis.crystal.name,
+            "scale": AgentJSON.number(settings.scale), "stretch": stretchFacts(analysis.drawnStretch), "crystal": analysis.crystal.name,
             "double_diffraction": settings.doubleDiffraction, "excitation_error": AgentJSON.number(settings.excitationError),
             "set_by_hand": analysis.isTurnedByHand, "place": AgentJSON.orNull(analysis.orientationLine),
         ]

@@ -60,7 +60,7 @@ package nonisolated enum EELSDeadStretch {
 
 /// One edge's background and signal windows in absolute energy, as the room draws and drags them. The defaults are the kit's (`EdgeWindows.defaults`: its
 /// documented constants are the only copy of the rules); the kit's fit takes them as `EdgeWindows` (`kit`).
-package nonisolated struct EELSEdgeWindows: Hashable, Sendable {
+package nonisolated struct EELSEdgeWindows: Codable, Hashable, Sendable {
     package var background: ClosedRange<Double>
     package var signal: ClosedRange<Double>
 
@@ -125,7 +125,7 @@ package nonisolated enum EELSWindowStep {
 // MARK: - Background
 
 /// The Fitting section's background control: only the power law is in the kit today.
-package nonisolated enum EELSBackgroundChoice: String, CaseIterable, Identifiable, Sendable {
+package nonisolated enum EELSBackgroundChoice: String, Codable, CaseIterable, Identifiable, Sendable {
     case powerLaw, lcpl, polynomial, linear
 
     package var id: String { rawValue }
@@ -147,8 +147,8 @@ package nonisolated enum EELSBackgroundChoice: String, CaseIterable, Identifiabl
 // MARK: - Reference spectra
 
 /// A reference spectrum for the MLLS fit: a region's background-subtracted edge, or a spectrum imported from an MSA file.
-package nonisolated struct EELSReference: Identifiable, Equatable, Sendable {
-    package enum Origin: Equatable, Sendable { case region(String, edge: String), imported(String) }
+package nonisolated struct EELSReference: Codable, Identifiable, Equatable, Sendable {
+    package enum Origin: Codable, Equatable, Sendable { case region(String, edge: String), imported(String) }
     package let id: String
     package var name: String
     package let origin: Origin

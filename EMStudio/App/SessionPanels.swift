@@ -219,8 +219,8 @@ enum SessionPanels {
     private static func closeAnswer(_ request: CloseRequest, on window: NSWindow) async -> CloseGuard.Answer {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = CloseGuard.closeTitle(canSave: request.canSave)
-        alert.informativeText = CloseGuard.closeDetail(request.question, canSave: request.canSave)
+        alert.messageText = request.title
+        alert.informativeText = request.detail
         let answers = CloseGuard.closeButtons(canSave: request.canSave)
         for (index, answer) in answers.enumerated() {
             let button = alert.addButton(withTitle: CloseGuard.title(of: answer, canSave: request.canSave))
@@ -229,6 +229,29 @@ enum SessionPanels {
         }
         let index = await sheetButton(alert, on: window)
         return answers.indices.contains(index) ? answers[index] : .cancel
+    }
+
+    /// The question before a room's file closes (`RoomCloseRequest`), as the same warning sheet: Cancel first, so Return never closes. A
+    /// sheet and not SwiftUI's alert, as the answer to one question can bring up the next.
+    static func askToCloseRoom(_ request: RoomCloseRequest, appState: AppState) {
+        guard let window = ExportPanels.hostWindow(for: appState) else {
+            NSSound.beep()
+            appState.roomCloseRequest = nil
+            return
+        }
+        Task.immediate {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = request.title
+            alert.informativeText = request.question
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Close File").hasDestructiveAction = true
+            if await sheetButton(alert, on: window) == 1 {
+                appState.closeRoom(request)
+            } else if appState.roomCloseRequest == request {
+                appState.roomCloseRequest = nil
+            }
+        }
     }
 
     // MARK: A mark the record would not take

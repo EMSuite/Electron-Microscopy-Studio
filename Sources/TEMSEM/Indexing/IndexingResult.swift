@@ -162,6 +162,28 @@ package nonisolated struct IndexingResult: Sendable {
         countsByPhase = [Int](repeating: 0, count: phases.count)
     }
 
+    /// A run read back from its archive (IndexingResultArchive.swift): the points of its rows landed, and what its method keeps beside
+    /// them; a refinement takes its matches and OSM from `refining`, as `init(refining:)`.
+    init(scanRows: Int, scanColumns: Int, phases: [IndexingPhase], metric: DictionaryIndexing.Metric?, refining base: IndexingResult?,
+         landed: [HoughIndexer.Solution], rowsDone: Int, matches: DictionaryIndexing.Result?, phaseSimulationIndices: [[Int]],
+         similarity: [Float], evaluations: [Int], projectionCenters: [SIMD3<Double>]) {
+        if let base {
+            self.init(refining: base)
+            self.evaluations.replaceSubrange(0..<evaluations.count, with: evaluations)
+            if !projectionCenters.isEmpty {
+                self.projectionCenters = projectionCenters
+                    + [SIMD3<Double>](repeating: SIMD3(repeating: .nan), count: solutions.count - projectionCenters.count)
+            }
+        } else {
+            self.init(scanRows: scanRows, scanColumns: scanColumns, phases: phases, metric: metric)
+            dictionary = matches
+            if !phaseSimulationIndices.isEmpty { self.phaseSimulationIndices = phaseSimulationIndices }
+            self.similarity.replaceSubrange(0..<similarity.count, with: similarity)
+        }
+        for (i, solution) in landed.enumerated() { put(solution, at: i) }
+        self.rowsDone = rowsDone
+    }
+
     /// Writes point `i`'s solution and moves the counts from the one it replaces.
     private mutating func put(_ new: HoughIndexer.Solution?, at i: Int) {
         count(solutions[i], by: -1)

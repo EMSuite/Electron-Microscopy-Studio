@@ -29,8 +29,11 @@ package nonisolated struct IndexingRefinementRecord: Sendable {
 }
 
 package nonisolated struct IndexingRun: Sendable {
-    /// The room's run number when it started (`IndexingSession.runGeneration`): the Maps room and Compare name a run by it.
+    /// The room's run number when it started (`IndexingSession.runGeneration`): the Maps room and Compare name a run by it. One kept from
+    /// an earlier session has a number below 0, before every run of this one.
     package let id: Int
+    /// The run's name in the work kept with its scan (#1378): the same in every session, where `id` is this one's count.
+    package let key: String
     package internal(set) var result: IndexingResult
     /// What the run was made of: it is stale once the room's inputs for its method differ.
     package let inputs: IndexingInputs
@@ -54,9 +57,15 @@ package nonisolated struct IndexingRun: Sendable {
     package internal(set) var dictionaryPlans: [DictionaryIndexingPlan] = []
     /// A refinement's record (the Dictionary run it refined, its settings, its PCs; D-SEM-109); nil for a run as indexed.
     package internal(set) var refinement: IndexingRefinementRecord?
+    /// For a run kept from an earlier session (#1378), the detector it was made on when that is not the scan's now (its projection centre
+    /// was corrected in the file since): the run is stale. Nil for the scan's own.
+    package internal(set) var otherDetector: String?
+    /// How much its numbers take in the work kept with the scan, once the run has ended.
+    package internal(set) var keptBytes: Int?
 
-    package init(id: Int, result: IndexingResult, inputs: IndexingInputs, source: IndexingSource.Kind, projectionCenter: SIMD3<Double>?) {
+    package init(id: Int, key: String = UUID().uuidString, result: IndexingResult, inputs: IndexingInputs, source: IndexingSource.Kind, projectionCenter: SIMD3<Double>?) {
         self.id = id
+        self.key = key
         self.result = result
         self.inputs = inputs
         self.source = source

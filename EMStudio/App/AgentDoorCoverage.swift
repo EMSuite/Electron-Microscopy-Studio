@@ -38,6 +38,7 @@ nonisolated enum AgentDoorCoverage {
     /// demo documents with open_demo instead.
     static let openReason = "opens a file the person picks in the open panel; the agent uses open_file (its Agent folder) or open_demo"
     static let openCloseReason = "opens or closes the window's files, which stay the person's; the agent uses open_file (its Agent folder) or open_demo"
+    static let startOverReason = "clears the work kept with the person's file; open_file with fresh opens a file as new and leaves that work alone"
     static let displayTargetReason = "picks which picture the person's Display rows set; the agent's pictures are drawn as the panes show them"
     /// The crash report offer (#801): the person's own report of the app's crash, sent from their own mail app or browser.
     static let crashReportReason = "the person's report of a crash, which only they may send or dismiss"
@@ -656,6 +657,7 @@ nonisolated enum AgentDoorCoverage {
         "close.closeTitle": .personOnly(openCloseReason),
         "Close Window": .personOnly(windowReason),
         "Discard Indexing Map": .personOnly(openCloseReason),
+        "Start Over…": .personOnly(startOverReason),
         "title": .personOnly(saveReason),
         // The files a room exports are one item in the source, `RoomExportItems`; `reach(of:)` has a row for each.
         "Scale Bar": .personOnly(exportReason),

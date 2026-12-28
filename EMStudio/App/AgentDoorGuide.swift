@@ -64,7 +64,8 @@ extension MacTEMAgentDoor {
             session table lists them; `get_methods_record` gives the room's methods record and paragraph as Export Methods Record… and \
             Copy Methods Paragraph give them; `get_log` gives the Output lines.
             2. Open. `list_agent_folder` lists the Agent folder the person chose in Settings > Agents; `open_file` opens one of its \
-            files as File > Open does, in the room that fits it. Files elsewhere stay the person's to open. `open_demo` opens one of \
+            files as File > Open does, in the room that fits it, with the work done on it earlier (wait while get_window says \
+            restoring_work; fresh opens it as new). Files elsewhere stay the person's to open. `open_demo` opens one of \
             the shipped demo documents in its room, as Help > Open Demo Data does, for trying a room.
             3. Move. `select_room` moves the window to a room, as the room bar does; a room the window's files do not fill is refused \
             with the reason the room bar gives. `set_imaging_step` and `set_diffraction_part` show a step of those two workspaces; \
@@ -352,8 +353,8 @@ extension MacTEMAgentDoor {
             on it before reading the orientation, and look at `get_diffraction_picture` before reporting it. A found answer with \
             tilt_uncertain_degrees has its nearest zone axis; its tilt is uncertain by at least that much: say so with it. scale_hint and \
             centre_off_px name what to check first; neither is applied. needs_room says that only a stretch of the detector or a looser \
-            match gives the answer (possible, or tied): wrong crystals pass that more often, so confirm it with a second pattern or a \
-            ring standard. stretch names the distortion; the d-spacings carry it until a ring standard is calibrated.
+            match gives the answer (possible, or tied): wrong crystals pass that more often, so confirm it with a second pattern or \
+            another phase's answer. stretch names the distortion and stays in the rows' d; a ring calibrated on the same pattern takes it out.
             - Find Phases says which phase explains the rings, never which one is there; a tie is reported as a tie, with its sentence.
             - Uncalibrated, plan_tilt gives angles only: report that, never an α or β.
             - A calibration pair that changes one tilt only cannot tell which way β turns: plan_tilt says so in \

@@ -119,6 +119,21 @@ package nonisolated struct IndexingSource: Sendable {
         storedType = stored.dataset.dataType
     }
 
+    /// The `released` source of an ended run kept from an earlier session (#1378): the scan `dataset` read as `kind` through `pipeline`,
+    /// with the shapes and the type the run's own source had.
+    package init(releasedOf dataset: EBSDDataset, kind: Kind, pipeline: PatternPipeline) {
+        access = nil
+        background = nil
+        self.kind = kind
+        self.pipeline = kind == .perPattern ? pipeline : nil
+        let binning = kind == .asStored ? 1 : max(pipeline.binning, 1)
+        patternRows = dataset.patternRows / binning
+        patternColumns = dataset.patternColumns / binning
+        scanRows = dataset.scanRows
+        scanColumns = dataset.scanColumns
+        storedType = kind == .processedScan ? pipeline.outputType(dataset.dataType) : dataset.dataType
+    }
+
     private init(releasing source: IndexingSource) {
         access = nil
         pipeline = source.pipeline
@@ -218,7 +233,7 @@ package nonisolated struct IndexingSource: Sendable {
 /// The inputs a run is made of, compared to stale a result (design §6: a Processing or a Phases change stales Indexing; Display never).
 /// The method's own settings count, the other method's do not (a Hough edit, the phases' reflector lists included, leaves a dictionary
 /// result current, D-SEM-91).
-package nonisolated struct IndexingInputs: Sendable, Equatable {
+package nonisolated struct IndexingInputs: Sendable, Equatable, Codable {
     package var pipeline: PatternPipeline
     /// The phases that are on, in the indexer's order.
     package var phases: [IndexingPhase]

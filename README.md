@@ -63,6 +63,10 @@ names; the sandboxed app is not given those yet, so it may not open.
 
 No file at hand? Help > Open Demo Data opens generated TEM documents and three public SEM datasets.
 
+A file opens again with the work you did on it: the FFT, diffraction, particle, EELS and EBSD settings, and whole indexing
+runs. The app keeps this itself, by the file's contents, so a file that was moved or renamed has it too and nothing is
+written beside your data. File > Start Over… clears it. The EDS and Maps rooms do not keep their work yet.
+
 The rooms:
 
 - **Image**: calibration (the file's, or Set Scale: a line over a known length gives the pixel size), colormap, contrast and gamma; distances, angles, line profiles and particles (in the whole image or a region; touching ones are split); image stacks.
