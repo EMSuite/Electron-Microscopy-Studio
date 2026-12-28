@@ -65,7 +65,7 @@ ImagoKit's `docs/parity.md` holds `PhaseCorrelation.register` to scikit-image's 
 
 | Function | Reference | Test | Tolerance | Notes |
 |---|---|---|---|---|
-| `DriftSum.measure` | planted drift, and two public series under a moving window. A frame is placed where its correlation (Pearson) with the frames before it, then with the mean of all others, is highest over the pixels both cover, looked for from the last frame's place and from the peak of the cross-correlation HyperSpy 2.5.0's `estimate_shift2D` takes (scikit-image's `phase_cross_correlation(normalization=None)`, M. Guizar-Sicairos et al., Opt. Lett. 33, 156 (2008)); a parabola through the neighbours gives the part of a pixel. The camera's bad pixels and spikes are replaced by their 3 × 3 median, and a Gaussian of 2 px stands for HyperSpy's median and Sobel filters | `DriftSumTests` | 0.15 px at 200 counts a pixel, 0.5 px at 2, 0.6 px beside hot pixels, 2.2 px at 0.05 on 384²; 0.5 px on TEM nanocrystals, 1 px on a STEM scan of a hole | the search and the defaults differ from HyperSpy's on purpose: the table below. Known limits: on a lattice that jumps by a whole period between two frames a shift can be off by that period, which the match does not show; a frame that shows less than a quarter of the first frame's area has no place and is doubted; a frame held by broad contrast or by one straight edge only is reported as loose, with how far it can go; when the specimen itself changes its shape, the drift follows the shape; two hot lines side by side, blocks of 2 × 3 hot pixels or more, a hot line fainter than about 8 standard deviations of the noise in the smallest value over the frames, and in a series of under eight frames bad pixels beyond 2 % of the frame still hold the drift; a frame that matches nothing is doubted, and its place is that of a frame beside it, not measured; still details under a pixel wide may be taken for bad pixels, which cost up to 0.4 px on planted dots; on frames under about 24² px, or with a smoothing wide for the frame, only a very close match is told from noise |
+| `DriftSum.measure` | planted drift, and two public series under a moving window. A frame is placed where its correlation (Pearson) with the frames before it, then with the mean of all others, is highest over the pixels both cover, looked for from the last frame's place and from the peak of the cross-correlation HyperSpy 2.5.0's `estimate_shift2D` takes (scikit-image's `phase_cross_correlation(normalization=None)`, M. Guizar-Sicairos et al., Opt. Lett. 33, 156 (2008)); a parabola through the neighbours gives the part of a pixel. The camera's bad pixels and spikes are replaced by their 3 × 3 median, and a Gaussian of 2 px stands for HyperSpy's median and Sobel filters | `DriftSumTests` | 0.15 px at 200 counts a pixel, 0.5 px at 2, 0.6 px beside hot pixels, 2.2 px at 0.05 on 384²; 1 px on TEM nanocrystals, 1.5 px on a STEM scan of a hole | the search and the defaults differ from HyperSpy's on purpose: the table below. Known limits: on a lattice that moves by more than half a period between two frames (or while the beam is blanked) a shift can be off by a period, which the match does not show, unless particles or edges tell the periods apart; on small windows a step of about a third of the side can be misplaced; light that stands still (the beam's edge, a strong fall-off to the corners) holds the frames where they are when the specimen's contrast is weaker, by as much as the whole drift: they are loose then as a rule, and cutting the edge off first helps; a frame held by broad contrast or by one straight edge only is reported as loose (`held_within_px`: how far it goes before its match falls by one standard deviation of the noise, not a bound on its error); when the specimen itself changes its shape, the drift follows the shape; two hot lines side by side, blocks of 2 × 3 hot pixels or more, a hot line fainter than about 8 standard deviations of the noise in the smallest value over the frames, and in a series of under eight frames bad pixels beyond 2 % of the frame still hold the drift; a frame that matches nothing is doubted, and its place is that of a frame beside it, not measured; still details under a pixel wide may be taken for bad pixels, which cost up to 0.4 px on planted dots; on frames under about 24² px, or with a smoothing wide for the frame, only a very close match is told from noise |
 | `DriftSum.sum` | HyperSpy's `align2D(crop=True)` and a sum: whole pixels, or `scipy.ndimage.shift(order=1)` | `testWholePixelSumAddsCounts`, `testWholeAreaStaysFlat`, `testTheSumIsSharp` | exact for whole pixels | over the whole area a pixel some frames miss is their mean times the number of frames (HyperSpy fills it with a constant) |
 | `BadPixels`, `OutlierPixels.replaced` | planted hot, dead and spiked pixels; the medians are `scipy.ndimage.median_filter(size=3)` inside the frame, and on its edge the value of the neighbour inside | `testHotPixelsDoNotHoldTheDrift`, `testAHotEdgeDoesNotHoldTheDrift`, `testSparseFramesWithReadoutNoise`, `testAWeakHotColumnDoesNotHoldTheDrift`, `testTwoSparseFrames`, `testMediansAreThoseOfNinePixels` against a sort of the nine | medians exact | only for measuring the drift. A pixel is the camera's when it stands 8 standard deviations out of the smallest or the largest value over nine frames of the series; a spike is found in its own frame. The noise is read from the distance that 2 % of the pixels exceed, or a line and a half of them on small frames, and from eight frames on also from the median distance. Not found: a dead line that differs from the ground by less than an electron or two in a sparse frame |
 | `ImageEdit` crop, turns, flips | NumPy 2.5.4 slices, `rot90`, `fliplr`, `flipud`; HyperSpy's `isig` offset | `ImageEditTests` | exact | |
@@ -79,20 +79,20 @@ error in px, then how many of the 15 moved frames are more than 2 px off. The pl
 
 | Series | HyperSpy's defaults, 1/10 px | All frames before, one pass | All frames before, two passes (default) | Frame before, two passes |
 |---|---|---|---|---|
-| particles, 20 | 0.14, 0 | 0.11, 0 | 0.11, 0 | 0.12, 0 |
-| particles, 1 | 12.56, 14 | 0.56, 0 | 0.48, 0 | 0.50, 0 |
-| particles, 0.2 | 2.61, 8 | 0.40, 0 | 0.46, 0 | 0.52, 0 |
-| lattice, 20 | 11.81, 13 | 0.03, 0 | 0.03, 0 | 0.03, 0 |
-| lattice, 1 | 17.33, 15 | 0.12, 0 | 0.07, 0 | 0.06, 0 |
-| lattice, 0.2 | 18.94, 15 | 0.27, 0 | 0.29, 0 | 0.40, 2 |
+| particles, 20 | 0.14, 0 | 0.12, 0 | 0.12, 0 | 0.13, 0 |
+| particles, 1 | 12.56, 14 | 0.62, 0 | 0.48, 0 | 0.55, 0 |
+| particles, 0.2 | 2.61, 8 | 0.52, 0 | 0.48, 0 | 0.54, 0 |
+| lattice, 20 | 11.81, 13 | 0.05, 0 | 0.03, 0 | 0.03, 0 |
+| lattice, 1 | 17.33, 15 | 0.14, 0 | 0.07, 0 | 0.07, 0 |
+| lattice, 0.2 | 18.94, 15 | 0.30, 0 | 0.32, 0 | 0.40, 2 |
 | amorphous, 20 | 0.11, 0 | 0.05, 0 | 0.04, 0 | 0.04, 0 |
-| amorphous, 1 | 10.91, 15 | 0.25, 0 | 0.14, 0 | 0.17, 0 |
-| amorphous, 0.2 | 15.92, 14 | 0.56, 0 | 0.70, 0 | 1.09, 2 |
+| amorphous, 1 | 10.91, 15 | 0.27, 0 | 0.15, 0 | 0.15, 0 |
+| amorphous, 0.2 | 15.92, 14 | 0.64, 0 | 0.49, 0 | 0.93, 1 |
 
 **Two public series.** A window that moves by known steps over the frames, against the same window at rest (`Fixtures/drift`, NOTICE; the whole
-series by hand on 28 Dec 2026). TEM nanocrystals (512 px, 24 frames, 5 by 8 px a frame): at most 0.2 px off in every frame. A STEM scan of a hole
-that the beam widens in graphene (192 px, 30 frames, 1 by 2 px a frame): at most 1.1 px off in the first 22 frames, then up to 5.4 px as
-the hole changes its shape; all 30 frames are reported as loose. HyperSpy's defaults are up to 55 px off on it.
+series by hand on 28 Dec 2026). TEM nanocrystals: at most 0.2 px off in a window of 512 px that moves by 5 by 8 px a frame, and at most 1 px off in one of 256 px that
+moves by 60 by 20 px a frame, where the seventh frame shows nothing of the first. A STEM scan of a hole that the beam widens in
+graphene (192 px, 30 frames, 1 by 2 px a frame): at most 2.5 px off, and all 30 frames are reported as loose. HyperSpy's defaults are up to 55 px off on it.
 
 ## Pattern processing
 

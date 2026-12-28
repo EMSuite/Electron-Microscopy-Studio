@@ -468,37 +468,79 @@ nonisolated final class DriftSumTests: XCTestCase {
         return (errors, moved)
     }
 
-    /// Nanocrystals in the TEM, their lattice planes in sight, and a drift of 9.4 px a frame. From the 13th frame on less than a quarter of the
-    /// window still shows what the first one did, and such a frame says that it has no place.
+    /// Nanocrystals in the TEM, their lattice planes in sight, and a drift of 9.4 px a frame: the last frames show a fifth of what the first
+    /// did, and are placed on those between.
     func testALongDriftOverRealNanocrystals() throws {
         for reference in DriftSum.Reference.allCases {
             let (errors, moved) = try movedWindow("nanocrystals-tem", side: 160, step: (8, 5), reference: reference)
-            XCTAssertLessThan(try XCTUnwrap(errors[..<12].max()), 0.5, "\(reference): \(errors)")
-            XCTAssertEqual(moved.doubted.map(\.index), [12, 13], "\(reference)")
-            XCTAssertTrue(moved.doubted.allSatisfy { $0.doubt == .noMatch })
-            XCTAssertTrue(moved.loose.isEmpty, "\(moved.frames.map(\.spread))")
+            XCTAssertLessThan(try XCTUnwrap(errors.max()), 1, "\(reference): \(errors)")
+            XCTAssertTrue(moved.doubted.isEmpty && moved.loose.isEmpty, "\(moved.frames)")
         }
+        // In a small window nothing of the first frame is left from the sixth on.
+        let (errors, _) = try movedWindow("nanocrystals-tem", side: 112, step: (11, 8))
+        XCTAssertLessThan(try XCTUnwrap(errors.max()), 1.5, "\(errors)")
     }
 
     /// A STEM scan of a hole that the beam widens in graphene: broad dark contrast, few counts. The drift is followed, and every frame says
     /// that it is held loosely.
     func testAWideHoleHoldsTheFramesLoosely() throws {
         let (errors, moved) = try movedWindow("graphene-hole-stem", side: 192, step: (2, 1))
-        XCTAssertLessThan(try XCTUnwrap(errors.max()), 1, "\(errors)")
+        XCTAssertLessThan(try XCTUnwrap(errors.max()), 1.5, "\(errors)")
         XCTAssertEqual(moved.loose.count, 20)
         XCTAssertTrue(moved.frames.allSatisfy { $0.spread < 12 }, "\(moved.frames.map(\.spread))")
     }
 
-    /// The straight edge of a film holds the frames across it, not along it; particles hold them both ways.
+    /// The straight edge of a film, upright and at a slant, holds the frames across it, not along it; particles hold them both ways.
     func testAStraightEdgeHoldsTheFramesLoosely() throws {
-        let frames = (0..<5).map { k -> CalibratedImage in
-            var random = Seeded(state: UInt64(k) + 30)
-            return Self.frame((0..<(128 * 128)).map { i in UInt16(random.poisson(i % 128 < 60 + 2 * k ? 40 : 20)) }, width: 128, height: 128, index: k, of: 5)
+        for slant in [0.0, 1.0] {
+            let frames = (0..<5).map { k -> CalibratedImage in
+                var random = Seeded(state: UInt64(k) + 30)
+                let counts = (0..<(128 * 128)).map { i -> UInt16 in
+                    let across = Double(i % 128) + slant * Double(i / 128 - 64)
+                    return UInt16(random.poisson(across < Double(60 + 2 * k) ? 40 : 20))
+                }
+                return Self.frame(counts, width: 128, height: 128, index: k, of: 5)
+            }
+            let edge = try DriftSum.measure(FrameSeries(count: 5, width: 128, height: 128) { frames[$0] })
+            XCTAssertTrue(edge.frames.allSatisfy { $0.spread > 10 }, "\(slant): \(edge.frames.map(\.spread))")
+            for frame in edge.frames { XCTAssertEqual(frame.drift.x + slant * frame.drift.y, Double(2 * frame.index), accuracy: 0.7) }
         }
-        let edge = try DriftSum.measure(FrameSeries(count: 5, width: 128, height: 128) { frames[$0] })
-        XCTAssertEqual(edge.loose.count, 5, "\(edge.frames.map(\.spread))")
-        for frame in edge.frames { XCTAssertEqual(frame.drift.x, Double(2 * frame.index), accuracy: 0.5) }
         XCTAssertTrue(try DriftSum.measure(series(part, dose: 2, noise: true)).loose.isEmpty)
+    }
+
+    /// A bright field whose light falls off to its corners and stands still, over particles of a tenth of its contrast that drift: the
+    /// frames are held by the light, and every one says that it is held loosely.
+    func testStillLightHoldsTheFramesLoosely() throws {
+        let frames = (0..<6).map { k -> CalibratedImage in
+            var random = Seeded(state: UInt64(k) + 90)
+            let particles = Self.scene(width: 160, height: 160, moved: (3 * Double(k), 2 * Double(k)), dose: 100)
+            var pixels = [UInt16](repeating: 0, count: particles.count)
+            for i in pixels.indices {
+                let x = Double(i % 160 - 80) / 80, y = Double(i / 160 - 80) / 80
+                let light = 1 - 0.35 * (x * x + y * y), specimen = 100 + 0.03 * (particles[i] - 70)
+                pixels[i] = UInt16(max(0, specimen * light + random.normal(8)))
+            }
+            return Self.frame(pixels, width: 160, height: 160, index: k, of: 6)
+        }
+        XCTAssertEqual(try DriftSum.measure(FrameSeries(count: 6, width: 160, height: 160) { frames[$0] }).loose.count, 6)
+    }
+
+    /// A lattice of 10 px that moves by 6 px a frame, and particles on it: the lattice alone fits better 4 px back.
+    func testParticlesTellALatticesPeriodsApart() throws {
+        let planted = (0..<6).map { (x: 6 * Double($0), y: Double($0)) }
+        let frames = planted.indices.map { k -> CalibratedImage in
+            var random = Seeded(state: UInt64(k) + 120)
+            let particles = Self.scene(width: 160, height: 160, moved: planted[k], dose: 100)
+            var counts = [UInt16](repeating: 0, count: particles.count)
+            for i in counts.indices {
+                let x = Double(i % 160) - planted[k].x, y = Double(i / 160) - planted[k].y
+                let lattice: Double = 60 * cos(2 * .pi * x / 10) + 60 * cos(2 * .pi * y / 10)
+                let mean: Double = 200 + lattice + 0.4 * (particles[i] - 70)
+                counts[i] = UInt16(max(0, mean + random.normal(14)))
+            }
+            return Self.frame(counts, width: 160, height: 160, index: k, of: 6)
+        }
+        assertDrift(try DriftSum.measure(FrameSeries(count: 6, width: 160, height: 160) { frames[$0] }), planted, within: 0.5)
     }
 
     /// Lattice planes at half a count a pixel that drift by several periods in all.

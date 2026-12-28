@@ -18,7 +18,7 @@ package nonisolated extension DriftSum {
         + "the drift of planted and of real series found again (docs/parity.md)"
 
     /// The drift of every frame: frame from 1, the way the specimen went since the first frame (right and down are positive) in pixels and in
-    /// the file's unit, the match with the other frames, how far the frame can go before it matches clearly less, why it is doubted, and whether it is in the sum.
+    /// the file's unit, the match with the other frames, how far the frame can go before it matches clearly less, why it is doubted or that it is loose, and whether it is in the sum.
     static func csv(_ measurement: Measurement, sum: SumSettings, source: ExportSource) -> String {
         let axes = [source.x, source.y].map { $0.flatMap { $0.isCalibrated ? $0 : nil } }
         var lines = ["\(AppName.writer) drift of an image series", "software: \(source.software)", "file: \(source.fileName)",
@@ -35,15 +35,19 @@ package nonisolated extension DriftSum {
             columns += ["drift_x", "drift_y"]
         }
         columns += ["match", "held_within_px", "doubt", "in_sum"]
+        let loose = Set(measurement.loose.map(\.index))
         let rows = measurement.frames.map { frame -> String in
             let drift = [frame.drift.x, frame.drift.y]
             var cells = ["\(frame.index + 1)"] + drift.map(CSVText.number)
             if columns.contains("drift_x") { cells += zip(drift, axes).map { v, a in a.map { CSVText.number(v * $0.scale) } ?? "" } }
-            cells += [frame.match.map(CSVText.number) ?? "", frame.spread.isFinite ? CSVText.number(frame.spread) : "", CSVText.quoted(frame.doubt?.words ?? ""), sum.leftOut.contains(frame.index) ? "no" : "yes"]
+            cells += [frame.match.map(CSVText.number) ?? "", frame.spread.isFinite ? CSVText.number(frame.spread) : "not held", CSVText.quoted(frame.doubt?.words ?? (loose.contains(frame.index) ? DriftSum.looseWords : "")), sum.leftOut.contains(frame.index) ? "no" : "yes"]
             return cells.joined(separator: ",")
         }
         return (lines.map { "# " + CSVText.headerValue($0) } + [columns.joined(separator: ",")] + rows).joined(separator: "\n") + "\n"
     }
+
+    /// What a frame says that is held by broad contrast, or by an edge along one direction, only.
+    package static let looseWords = "held loosely: it matches nearly as well some pixels away"
 
     /// The measurement a sum was made with, and the sum, as two steps of a methods record.
     static func steps(_ result: Result) -> [MethodsRecord.Step] {
@@ -52,7 +56,7 @@ package nonisolated extension DriftSum {
         return [
             MethodsRecord.Step(
                 name: "Drift measurement",
-                method: "the camera's bad pixels and spikes replaced by their 3 × 3 median, the highest correlation of the smoothed frames over the pixels both cover, looked for from the peak of their cross-correlation, against \(settings.reference.words)"
+                method: "the camera's bad pixels and spikes replaced by their 3 × 3 median, the highest correlation of the smoothed frames over the pixels both cover, looked for from the last frame's place and from the peak of their cross-correlation, against \(settings.reference.words)"
                     + (settings.refines ? ", then against the mean of the other aligned frames" : ""),
                 reference: MethodsRecord.Software(name: "scikit-image", version: "0.26.0"),
                 settings: [.init(name: "smoothing", value: .number(settings.smoothing), units: "px"),

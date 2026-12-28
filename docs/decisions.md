@@ -988,7 +988,9 @@ reads. Two rules that looked at one frame failed: in a sparse frame an electron 
 
 The place is the highest correlation over the pixels both frames cover, not the peak of the windowed cross-correlation (HyperSpy's): on two public series that peak
 was up to 32 px and up to 208 px off (issue 1407), because a window that stands still over broad contrast pulls it towards no shift, and because on a lattice
-a long drift against the first frame lands on another period. Taking a broad background off first was tried and lost planted lattices at low dose.
+a long drift against the first frame lands on another period. Taking a broad background off first was tried: it follows
+weak specimens under uneven light, but it loses the particles that tell a lattice's periods apart, and a beam's edge then holds the frames without a word.
+Each frame is placed on the mean of all frames before it, which grows with the drift, not on the first frame: a long drift leaves nothing of the first frame in view.
 How firmly a frame is held is reported beside its shift, because a match alone does not show it.
 
 **What would reverse it.** Real series that this search loses and an edge filter follows.

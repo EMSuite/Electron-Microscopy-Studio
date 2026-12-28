@@ -22,14 +22,17 @@
 //
 //  TWO PASSES. The first places each frame on the mean of the frames before it, or on the one before it. The second (`refines`) places
 //  each frame on the mean of all the OTHERS as the first pass placed them: less noise than one frame has, and the frame's own noise is not
-//  in it, so it cannot hold the frame where it is. When a frame matches nothing (the beam was blanked), both run again without it.
+//  in it, so it cannot hold the frame where it is. That mean grows as the frames drift (`Mosaic`), so one that shows nothing of what the first
+//  did still lies on those between. When a frame matches nothing (the beam was blanked), both run again without it.
 //
 //  DOUBTS. A frame's match is the correlation (Pearson) of the shifted, smoothed frame with that mean. A frame is doubted when the
 //  match is no better than noise gives (`noiseSigmas` standard deviations of the correlation of smoothed white noise), when it is under
 //  half of the frames' median match, or when it alone jumps away and the next one is back.
 //  A frame's `spread` is how far it can go before its match falls by the noise's one standard deviation. It is large where only broad
 //  contrast (a hole, the edge of a film) or a single straight edge holds the frame, and such a frame's place is `loose`.
-//  WHAT IT CANNOT SEE: a periodic lattice that jumps by a whole period between two frames matches as well as the right place does.
+//  WHAT IT CANNOT SEE: a periodic lattice that moves by more than half a period between two frames matches one period off as well as at the
+//  right place, unless something else in the frame tells the two apart. Light that stands still while the specimen moves (the beam's edge,
+//  a strong fall-off) holds the frames where they are when the specimen's contrast is weaker; they are mostly loose then.
 //  `Reference.previous` is for a specimen that changes, with frames that are not noisy; at low dose its small errors add up.
 //
 //  A frame longer than `measuringSide` is measured on block means, and placed to a part of such a block.
@@ -214,13 +217,13 @@ package nonisolated enum DriftSum {
     /// On Fisher's scale (atanh), on which a correlation's deviation does not shrink towards 1: a frame with room for few independent values
     /// must match closely, but can.
     static let noiseSigmas = 6.0
-    /// How much better, in the same measure, a frame must match at another place than at the one nearest to where it was looked for. The
-    /// planted lattices and the two real series of `DriftSumTests` come out the same from 1.5 to 3.
-    static let betterSigmas = 2.0
+    /// How much better, in the same measure, a frame must match at another place than at the one nearest to where it was looked for. At 2 the
+    /// best of a noisy lattice's many periods wins now and then, at 6 a lattice's few particles no longer tell its periods apart.
+    static let betterSigmas = 4.0
     /// A frame that can go farther than this, in the pixels compared, before it matches clearly less is loose. The planted particles and
     /// lattices, from 0.2 counts a pixel on, mostly stay under 2.4, a film's hole under the beam reaches 3.6 to 8.
     static let looseSpread = 3.0
-    /// The part of the frame that must lie on the frames it is compared with, within the area of the first.
+    /// The part of the frame that must lie on the frames it is compared with.
     static let leastOverlap = 0.25
 
     // MARK: - Measuring
@@ -252,28 +255,30 @@ package nonisolated enum DriftSum {
         func passes(without lost: [Bool]) throws -> (shifts: [PixelShift], spreads: [Double], matches: [Match]) {
             // First pass: each frame against the ones before it, added up where it lands. A flat frame (the beam was blanked) has no place: it
             // stays with the frame before it, and is no reference for the others.
-            var shifts: [PixelShift] = [], spreads = [Double](repeating: 0, count: series.count), previous: [Float]?
-            var total = ShiftedTotal(width: measured.width, height: measured.height), added = [Bool](repeating: false, count: series.count)
+            var shifts: [PixelShift] = [], spreads = [Double](repeating: 0, count: series.count), added = [Bool](repeating: false, count: series.count)
+            var others = Mosaic(width: measured.width, height: measured.height), previous: Mosaic?
             for k in 0..<series.count {
                 var shift = shifts.last ?? .zero
                 if !lost[k] {
                     let frame = try measured.filtered(series.read(k))
                     if !Measured.isFlat(frame) {
+                        added[k] = true
                         if let previous {
-                            let last = shift, onMean = settings.reference == .earlier
-                            let place = try onMean ? measured.place(frame, on: total.mean(), from: last, window)
-                                : measured.place(frame, on: Reference2D(image: previous), from: .zero, window)
-                            if let place {
-                                shift = onMean ? place.shift : PixelShift(row: last.row + place.shift.row, column: last.column + place.shift.column)
-                                spreads[k] = place.spread
-                                added[k] = true
-                            }
-                        } else {
-                            added[k] = true
+                            // The step from the frame before starts at none, the place on the frames before at the last frame's.
+                            let last = shift, step = try measured.place(frame, on: previous, from: .zero, window)
+                            shift = PixelShift(row: last.row + step.shift.row, column: last.column + step.shift.column)
+                            spreads[k] = step.spread
+                            added[k] = step.found
+                        } else if !others.isEmpty {
+                            let place = try measured.place(frame, on: others, from: shift, window)
+                            (shift, spreads[k], added[k]) = (place.shift, place.spread, place.found)
                         }
                         if added[k] {
-                            previous = frame
-                            total.add(frame, by: shift, sign: 1)
+                            others.add(frame, by: shift, sign: 1)
+                            if settings.reference == .previous {
+                                previous = Mosaic(width: measured.width, height: measured.height)
+                                previous?.add(frame, by: .zero, sign: 1)
+                            }
                         }
                     }
                 }
@@ -285,18 +290,14 @@ package nonisolated enum DriftSum {
             var matches: [Match] = []
             for k in 0..<series.count {
                 let frame = try measured.filtered(series.read(k)), placed = shifts[k]
-                if added[k] { total.add(frame, by: placed, sign: -1) }
-                let others = total.mean()
-                if added[k] { total.add(frame, by: placed, sign: 1) }
+                if added[k] { others.add(frame, by: placed, sign: -1) }
                 var match = measured.match(frame, by: placed, with: others)
                 if settings.refines || !added[k] {
-                    if let place = try measured.place(frame, on: others, from: placed, window) {
-                        (shifts[k], spreads[k]) = place
-                        match = measured.match(frame, by: place.shift, with: others)
-                    } else {
-                        match.r = .nan
-                    }
+                    let place = try measured.place(frame, on: others, from: placed, window)
+                    (shifts[k], spreads[k]) = (place.shift, place.spread)
+                    match = place.found ? measured.match(frame, by: place.shift, with: others) : (.nan, .infinity)
                 }
+                if added[k] { others.add(frame, by: placed, sign: 1) }
                 matches.append(match)
                 progress(Double(looked + series.count + k + 1) / reads)
             }
@@ -508,42 +509,21 @@ private nonisolated struct Measured {
     /// The shift that puts `frame` where it correlates best with `reference`, looked for from `start` on: the nearest such place, or another
     /// that matches clearly better. And how far from there the match falls by one standard deviation of the noise's. Nil when the match
     /// still rises where too little of the two overlaps, or when they overlap too little at `start`.
-    func place(_ frame: [Float], on reference: Reference2D, from start: PixelShift, _ window: [Double]) throws -> (shift: PixelShift, spread: Double)? {
-        var found = Matches(frame: frame, reference: reference, width: width, height: height)
-        var best = found.climb(from: start)
-        guard best.match > -1 else { return nil }
-        var guesses = [try registered(reference.image, frame, after: start)]
-        if start != .zero { guesses.append(try register(windowed(reference.image, window), windowed(frame, window))) }
-        for case let guess? in guesses {
-            let other = found.climb(from: guess)
-            if other.match > best.match + DriftSum.betterSigmas * noise(independent: found.overlap(other.row, other.column)) { best = other }
+    func place(_ frame: [Float], on reference: Mosaic, from start: PixelShift, _ window: [Double]) throws -> (found: Bool, shift: PixelShift, spread: Double) {
+        var matches = Matches(frame: frame, reference: reference)
+        var best = matches.climb(from: start)
+        // The cross-correlation with what lies under the frame at `start`.
+        let row = start.row.rounded(), column = start.column.rounded()
+        let left = try register(windowed(reference.part(row: Int(row), column: Int(column)), window), windowed(frame, window))
+        let other = matches.climb(from: PixelShift(row: row + left.row, column: column + left.column))
+        // On Fisher's scale, up to 0.995: closer than that no frame matches that lies between whole pixels.
+        func scale(_ match: Double) -> Double { atanh(min(match, 0.995)) }
+        if best.match <= -1 || scale(other.match) > scale(best.match) + DriftSum.betterSigmas * noise(independent: matches.overlap(other.row, other.column)) {
+            best = other
         }
-        guard let bend = found.leastBend(best.row, best.column) else { return nil }
-        let noise = noise(independent: found.overlap(best.row, best.column))
-        return (found.top(best.row, best.column), bend > 0 ? (2 * noise / bend).squareRoot() : .infinity)
-    }
-
-    /// `shift` with what is left of it once the frame is moved by it, by cross-correlation; nil when the two hardly overlap. Both are compared
-    /// where they overlap, under a window of that size without their means there: the frame's window would weigh one side of a small
-    /// overlap more and pull the peak that way.
-    func registered(_ reference: [Float], _ frame: [Float], after shift: PixelShift) throws -> PixelShift? {
-        guard let rows = DriftSum.covers(height, shift.row), let columns = DriftSum.covers(width, shift.column),
-              min(rows.count, columns.count) >= DriftSum.smallestSide else { return nil }
-        var moved = [Float](repeating: 0, count: frame.count)
-        LinearShift(width: width, height: height, shift: shift).forEach(frame) { i, v in moved[i] = Float(v) }
-        let down = try WindowFunction.window1D(.hann, count: rows.count), across = try WindowFunction.window1D(.hann, count: columns.count)
-        func overlap(_ pixels: [Float]) throws -> Micrograph {
-            var sum = 0.0
-            for r in rows { for c in columns { sum += Double(pixels[r * width + c]) } }
-            let mean = sum / Double(rows.count * columns.count)
-            var out = [Float](repeating: 0, count: pixels.count)
-            for (j, r) in rows.enumerated() {
-                for (i, c) in columns.enumerated() { out[r * width + c] = Float((Double(pixels[r * width + c]) - mean) * down[j] * across[i]) }
-            }
-            return try Micrograph(width: width, height: height, pixels: out)
-        }
-        let left = try register(overlap(reference), overlap(moved))
-        return PixelShift(row: shift.row + left.row, column: shift.column + left.column)
+        guard best.match > -1, let bend = matches.leastBend(best.row, best.column) else { return (false, start, .infinity) }
+        let noise = noise(independent: matches.overlap(best.row, best.column))
+        return (true, matches.top(best.row, best.column), bend > 0 ? (2 * noise / bend).squareRoot() : .infinity)
     }
 
     func register(_ reference: Micrograph, _ moving: Micrograph) throws -> PixelShift {
@@ -552,9 +532,9 @@ private nonisolated struct Measured {
 
     /// The correlation of `frame`, shifted, with the others' mean over the pixels both cover, and the standard deviation
     /// that correlation has between two frames of nothing but noise: smoothing by σ leaves one independent value every 2πσ² pixels.
-    func match(_ frame: [Float], by shift: PixelShift, with others: Reference2D) -> (r: Double, noise: Double) {
+    func match(_ frame: [Float], by shift: PixelShift, with others: Mosaic) -> (r: Double, noise: Double) {
         var sums = PairSums()
-        LinearShift(width: width, height: height, shift: shift).forEach(frame) { i, v in
+        others.forEach(of: frame, at: shift) { i, v in
             guard others.known[i] > 0 else { return }
             let u = Double(others.image[i])
             sums.n += 1; sums.a += v; sums.b += u; sums.aa += v * v; sums.bb += u * u; sums.ab += v * u
@@ -568,14 +548,96 @@ private nonisolated struct Measured {
     }
 }
 
-/// What a frame is placed on: 1 in `known` where the image holds a value, 0 in both where it holds none.
-private nonisolated struct Reference2D {
-    let image: [Float]
-    let known: [Float]
+/// Frames laid beside and over each other at their places, as the mean of those that cover each pixel; it grows as they drift, so a frame far
+/// from the first still lies on the ones before it. A frame can be taken out again.
+private nonisolated struct Mosaic {
+    /// It grows to at most this many times a frame's area.
+    static let largest = 6
+    /// A frame's size.
+    let width: Int
+    let height: Int
+    /// The pixels held, in those of a frame at no shift.
+    private(set) var rows: Range<Int>
+    private(set) var columns: Range<Int>
+    /// The mean, and 1 where a frame covers the pixel; both 0 elsewhere (0 is every frame's own mean).
+    private(set) var image: [Float]
+    private(set) var known: [Float]
+    private var sums: [Double]
+    private var counts: [Int32]
+    private(set) var isEmpty = true
 
-    init(image: [Float], known: [Float]? = nil) {
-        self.image = image
-        self.known = known ?? [Float](repeating: 1, count: image.count)
+    init(width: Int, height: Int) {
+        (self.width, self.height) = (width, height)
+        (rows, columns) = (0..<height, 0..<width)
+        image = [Float](repeating: 0, count: width * height)
+        known = image
+        sums = [Double](repeating: 0, count: width * height)
+        counts = [Int32](repeating: 0, count: width * height)
+    }
+
+    mutating func add(_ frame: [Float], by shift: PixelShift, sign: Int32) {
+        isEmpty = false
+        if sign > 0 { grow(toHold: shift) }
+        var sums: [Double] = [], counts: [Int32] = [], image: [Float] = [], known: [Float] = []
+        (swap(&sums, &self.sums), swap(&counts, &self.counts), swap(&image, &self.image), swap(&known, &self.known))
+        forEach(of: frame, at: shift) { i, v in
+            sums[i] += Double(sign) * v
+            counts[i] += sign
+            image[i] = counts[i] > 0 ? Float(sums[i] / Double(counts[i])) : 0
+            known[i] = counts[i] > 0 ? 1 : 0
+        }
+        (self.sums, self.counts, self.image, self.known) = (sums, counts, image, known)
+    }
+
+    private mutating func grow(toHold shift: PixelShift) {
+        let row = Int(shift.row.rounded(.down)), column = Int(shift.column.rounded(.down))
+        let newRows = min(rows.lowerBound, row)..<max(rows.upperBound, row + height + 1)
+        let newColumns = min(columns.lowerBound, column)..<max(columns.upperBound, column + width + 1)
+        guard newRows != rows || newColumns != columns, newRows.count * newColumns.count <= Self.largest * width * height else { return }
+        func moved<T>(_ old: [T], _ zero: T) -> [T] {
+            var new = [T](repeating: zero, count: newRows.count * newColumns.count)
+            for r in rows {
+                let from = (r - rows.lowerBound) * columns.count, to = (r - newRows.lowerBound) * newColumns.count + columns.lowerBound - newColumns.lowerBound
+                new.replaceSubrange(to..<(to + columns.count), with: old[from..<(from + columns.count)])
+            }
+            return new
+        }
+        (image, known, sums, counts) = (moved(image, 0), moved(known, 0), moved(sums, 0), moved(counts, 0))
+        (rows, columns) = (newRows, newColumns)
+    }
+
+    /// What lies under a frame whose first pixel is at `row` and `column`.
+    func part(row: Int, column: Int) -> [Float] {
+        var out = [Float](repeating: 0, count: width * height)
+        let across = (column..<(column + width)).clamped(to: columns)
+        guard !across.isEmpty else { return out }
+        for r in (row..<(row + height)).clamped(to: rows) {
+            let from = (r - rows.lowerBound) * columns.count + across.lowerBound - columns.lowerBound
+            let to = (r - row) * width + across.lowerBound - column
+            for i in 0..<across.count { out[to + i] = image[from + i] }
+        }
+        return out
+    }
+
+    /// `ndimage.shift(order=1)` visited pixel by pixel, over the pixels held that the shifted frame covers.
+    @inline(__always)
+    func forEach(of frame: [Float], at shift: PixelShift, _ body: (Int, Double) -> Void) {
+        let row = Int(shift.row.rounded(.down)), column = Int(shift.column.rounded(.down))
+        let fy = shift.row - Double(row), fx = shift.column - Double(column)
+        // A pixel of the mosaic lies between two of the frame's, which reaches from its first to its last pixel.
+        let down = (row + (fy > 0 ? 1 : 0)..<(row + height)).clamped(to: rows), across = (column + (fx > 0 ? 1 : 0)..<(column + width)).clamped(to: columns)
+        guard !down.isEmpty, !across.isEmpty else { return }
+        frame.withUnsafeBufferPointer { p in
+            for r in down {
+                let y1 = r - row, y0 = fy > 0 ? y1 - 1 : y1, target = (r - rows.lowerBound) * columns.count - columns.lowerBound
+                for c in across {
+                    let x1 = c - column, x0 = fx > 0 ? x1 - 1 : x1
+                    let top = Double(p[y0 * width + x0]) * fx + Double(p[y0 * width + x1]) * (1 - fx)
+                    let bottom = Double(p[y1 * width + x0]) * fx + Double(p[y1 * width + x1]) * (1 - fx)
+                    body(target + c, top * fy + bottom * (1 - fy))
+                }
+            }
+        }
     }
 }
 
@@ -592,22 +654,17 @@ private nonisolated struct PairSums {
 /// smooth the noise and make the places between pixels match better than they do.
 private nonisolated struct Matches {
     let frame: [Float]
-    let reference: Reference2D
-    let width: Int
-    let height: Int
+    let reference: Mosaic
     private var seen: [Int: (r: Double, count: Int)] = [:]
 
-    init(frame: [Float], reference: Reference2D, width: Int, height: Int) {
+    init(frame: [Float], reference: Mosaic) {
         self.frame = frame
         self.reference = reference
-        self.width = width
-        self.height = height
     }
 
     /// Up the correlation in steps of 1 and 3 px until no step is better. A match of −1 where too little overlaps.
     mutating func climb(from start: PixelShift) -> (match: Double, row: Int, column: Int) {
-        let row = Int(max(-Double(height), min(Double(height), start.row.rounded())))
-        let column = Int(max(-Double(width), min(Double(width), start.column.rounded())))
+        let row = Int(start.row.rounded()), column = Int(start.column.rounded())
         var best = (match: at(row, column), row: row, column: column)
         while true {
             let here = best
@@ -644,24 +701,25 @@ private nonisolated struct Matches {
     /// How many pixels are compared at a shift looked at before.
     func overlap(_ row: Int, _ column: Int) -> Int { seen[key(row, column)]?.count ?? 0 }
 
-    private func key(_ row: Int, _ column: Int) -> Int { row * 4 * width + column }
+    private func key(_ row: Int, _ column: Int) -> Int { row << 32 + column }
 
     private mutating func at(_ row: Int, _ column: Int) -> Double {
         if let known = seen[key(row, column)] { return known.r }
         let sums = sums(row, column), r = sums.correlation
-        let enough = sums.n >= DriftSum.leastOverlap * Double(width * height)
+        let enough = sums.n >= DriftSum.leastOverlap * Double(reference.width * reference.height)
         seen[key(row, column)] = (enough && r.isFinite ? r : -1, Int(sums.n))
         return enough && r.isFinite ? r : -1
     }
 
     private func sums(_ down: Int, _ across: Int) -> PairSums {
         var out = PairSums()
-        let rows = max(0, down)..<max(max(0, down), min(height, height + down))
-        let first = max(0, across), count = max(0, min(width, width + across) - first)
+        let width = reference.width, rows = (down..<(down + reference.height)).clamped(to: reference.rows)
+        let columns = (across..<(across + width)).clamped(to: reference.columns), count = columns.count
         guard count > 0 else { return out }
         frame.withUnsafeBufferPointer { f in reference.image.withUnsafeBufferPointer { g in reference.known.withUnsafeBufferPointer { known in
             for r in rows {
-                let i = r * width + first, j = (r - down) * width + first - across
+                let i = (r - reference.rows.lowerBound) * reference.columns.count + columns.lowerBound - reference.columns.lowerBound
+                let j = (r - down) * width + columns.lowerBound - across
                 // Eight pixels at a time; a row's sums in single precision, the frame's in double.
                 var n = SIMD8<Float>(), a = n, b = n, aa = n, bb = n, ab = n, c = 0
                 func add(_ v: SIMD8<Float>, _ u: SIMD8<Float>, _ m: SIMD8<Float>) {
@@ -682,61 +740,5 @@ private nonisolated struct Matches {
             }
         } } }
         return out
-    }
-}
-
-/// Frames added at their shifts, so one can be taken out again.
-private nonisolated struct ShiftedTotal {
-    let width: Int
-    let height: Int
-    private var sums: [Double]
-    private var counts: [Int32]
-
-    init(width: Int, height: Int) {
-        self.width = width
-        self.height = height
-        sums = [Double](repeating: 0, count: width * height)
-        counts = [Int32](repeating: 0, count: width * height)
-    }
-
-    mutating func add(_ frame: [Float], by shift: PixelShift, sign: Int32) {
-        let scale = Double(sign)
-        LinearShift(width: width, height: height, shift: shift).forEach(frame) { i, v in
-            sums[i] += scale * v
-            counts[i] += sign
-        }
-    }
-
-    /// The mean of the frames that cover each pixel, 0 (every frame's own mean) where none does.
-    func mean() -> Reference2D {
-        var image = [Float](repeating: 0, count: sums.count), known = image
-        for i in sums.indices where counts[i] > 0 {
-            image[i] = Float(sums[i] / Double(counts[i]))
-            known[i] = 1
-        }
-        return Reference2D(image: image, known: known)
-    }
-}
-
-/// `ndimage.shift(order=1)` visited pixel by pixel, over the pixels the shifted frame covers only.
-private nonisolated struct LinearShift {
-    let width: Int
-    let height: Int
-    let shift: PixelShift
-
-    @inline(__always)
-    func forEach(_ frame: [Float], _ body: (Int, Double) -> Void) {
-        guard let rows = DriftSum.covers(height, shift.row), let columns = DriftSum.covers(width, shift.column) else { return }
-        frame.withUnsafeBufferPointer { p in
-            for r in rows {
-                let y = Double(r) - shift.row, y0 = min(Int(y), height - 1), y1 = min(y0 + 1, height - 1), fy = y - Double(y0)
-                for c in columns {
-                    let x = Double(c) - shift.column, x0 = min(Int(x), width - 1), x1 = min(x0 + 1, width - 1), fx = x - Double(x0)
-                    let top = Double(p[y0 * width + x0]) * (1 - fx) + Double(p[y0 * width + x1]) * fx
-                    let bottom = Double(p[y1 * width + x0]) * (1 - fx) + Double(p[y1 * width + x1]) * fx
-                    body(r * width + c, top * (1 - fy) + bottom * fy)
-                }
-            }
-        }
     }
 }
