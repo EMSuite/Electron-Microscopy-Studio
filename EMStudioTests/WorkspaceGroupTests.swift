@@ -1,6 +1,6 @@
 //
 //  WorkspaceGroupTests.swift
-//  The sidebar's workspaces (2026-11-10, Paul: "isnt this all part of ebsd"): five workspaces in mac4DSTEM's shape, ⌘1…⌘5, each
+//  The sidebar's workspaces (2026-11-10, Paul: "isnt this all part of ebsd"): four workspaces in mac4DSTEM's shape, ⌘1…⌘4, each
 //  room a part of one; Go to a workspace comes back to the room it was left in; a workspace with nothing for the open files cannot be
 //  entered; the row that reads as selected is the part, or the workspace when it is one room.
 //

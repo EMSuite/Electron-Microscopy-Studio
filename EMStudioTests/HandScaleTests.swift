@@ -143,6 +143,29 @@ nonisolated final class HandScaleTests: XCTestCase {
         XCTAssertTrue(opened.isDirty)
     }
 
+    /// A session file the person picks gives the image its hand scale too, as an open does: lengths are read with it. Red before: the
+    /// marks came back, the image kept the file's scale.
+    @MainActor func testAChosenSessionFileScalesTheImage() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.openDemo(.lattice)?.value
+        try await waitUntil("the demo image to open", seconds: 60) { state.openItems.selected?.session.image != nil }
+        let item = try XCTUnwrap(state.openItems.selected), image = try XCTUnwrap(item.session.image)
+        let scale = try XCTUnwrap(HandScale(pixels: 100, length: 50, unit: "µm"))
+        let saved = ImageMeasurements()
+        XCTAssertNil(saved.add(Self.line(40), on: image))
+        XCTAssertNil(saved.setScale(scale, object: image.source))
+        saved.restate(on: image.withHandScale(scale))
+        let identity = SessionSourceIdentity.of(image, fileByteSize: 1234)
+        let contents = SessionSidecarFile.Contents(schema: 1, minReader: 1, source: try identity.jsonString(),
+                                                   lineage: try saved.lineage.jsonString())
+        let restored = try SessionRestore.restore(contents, opened: identity, x: image.x, y: image.y)
+        XCTAssertNil(item.session.handScale)
+        XCTAssertTrue(item.adopt(.restored(restored), identity: identity, on: image))
+        item.takeRestoredScale()
+        XCTAssertEqual(item.session.handScale, scale)
+        XCTAssertEqual(item.session.image?.x?.unit, "µm")
+    }
+
     /// The panel's line is the selected distance, else the last one drawn; its preview is the pixel size Apply would set.
     @MainActor func testThePanelsLineAndPreview() throws {
         let image = Self.image()

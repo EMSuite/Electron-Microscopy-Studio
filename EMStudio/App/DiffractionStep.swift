@@ -106,7 +106,7 @@ nonisolated enum DiffractionStep: String, CaseIterable, Identifiable, Sendable {
         case .notFound: "not found"
         }
         let word = check ?? verdict
-        return Standing(isDone: outcome.orientation != nil && !NextStep.isDoubtful(outcome.verdict), line: word.map { "\(place), \($0)" } ?? place)
+        return Standing(isDone: outcome.orientation != nil && !NextStep.isDoubtful(outcome), line: word.map { "\(place), \($0)" } ?? place)
     }
 
     /// Thickness: the measured value, or in a few words why there is none. `isCurrent` false: measured on other inputs.

@@ -12,6 +12,7 @@
 import ImagoCore
 import ShellEDXModel
 import ShellLayout
+import SpectroEDX
 import XCTest
 import AppKit
 import FormatoCore

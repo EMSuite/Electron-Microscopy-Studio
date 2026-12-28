@@ -41,7 +41,13 @@ nonisolated struct NextStep: Equatable, Sendable {
         return NextStep(kind: .todo, text: help.isEmpty ? "Next: \(verb)" : "Next: \(verb). \(help)")
     }
 
-    /// Whether Index's own verdict says to look again before going on.
+    /// Whether Index's answer says to look again before going on: its verdict, or a centre or a scale it found to check (a tie at half
+    /// the right scale is no answer).
+    static func isDoubtful(_ outcome: PatternIndexing.Outcome) -> Bool {
+        outcome.scaleHint != nil || outcome.centreOffset != nil || isDoubtful(outcome.verdict)
+    }
+
+    /// Whether Index's own verdict says so.
     static func isDoubtful(_ verdict: PatternIndexing.Verdict) -> Bool {
         switch verdict {
         case .found, .tied: false
@@ -89,7 +95,7 @@ extension AppState {
             guard let standing = diffractionStanding(step) else { return nil }
             // An answer Index itself doubts is no reason to go on, and has no tick.
             if step == .index, !standing.isDone, let item = openItems.selected, let outcome = item.diffraction.indexOutcome,
-               outcome.orientation != nil, NextStep.isDoubtful(outcome.verdict), !item.diffraction.indexAnswerIsStale {
+               outcome.orientation != nil, NextStep.isDoubtful(outcome), !item.diffraction.indexAnswerIsStale {
                 return NextStep(kind: .blocked, text: "\(step.part.title): \(standing.line)")
             }
             guard standing.isDone else { return nil }

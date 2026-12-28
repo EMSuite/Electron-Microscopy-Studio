@@ -164,8 +164,8 @@ extension AppState {
     }
 
     /// After an Open's items have landed: a CBED item among them is selected in the Diffraction room with its document's phase,
-    /// axis and beam and drawn from the stored patterns when they exist. Opening runs nothing (#1311): the toolbar's Simulate and Show
-    /// CBED Pattern do. Nothing for an Open with no CBED item.
+    /// axis and beam and drawn from the stored patterns when they exist. Opening runs nothing (#1311): the toolbar's
+    /// Simulate does. Nothing for an Open with no CBED item.
     @discardableResult
     func landCBED(_ made: [(id: OpenItem.ID, url: URL)]) -> Task<Void, Never>? {
         guard let made = made.first(where: { DemoDocuments.isCBED($0.url) }), let item = openItems.item(made.id) else { return nil }

@@ -145,7 +145,8 @@ nonisolated final class DiffractionPartTests: XCTestCase {
         XCTAssertEqual(index(outcome(.tied(count: 2), angle: 0.3)), .init(isDone: true, line: "Al [001], 2 tied"))
         // What Index found to check stands in for the verdict's word (#1377). Red before: "2 tied" at half the right scale.
         let twice = PatternIndexing.ScaleHint(factor: 2, explained: 20, indexed: 20)
-        XCTAssertEqual(index(outcome(.tied(count: 2), angle: 0.3, hint: twice, offset: 1)).line, "Al [001], check the scale")
+        XCTAssertEqual(index(outcome(.tied(count: 2), angle: 0.3, hint: twice, offset: 1)), .init(isDone: false, line: "Al [001], check the scale"))
+        XCTAssertEqual(index(outcome(.tied(count: 2), angle: 0.3, offset: 1)), .init(isDone: false, line: "Al [001], check the centre"))
         XCTAssertEqual(index(outcome(.found, angle: 0.3, spread: 0.03)).line, "Al [001], tilt uncertain")
         XCTAssertEqual(index(outcome(.poor, angle: 0.3, offset: 1)).line, "Al [001], check the centre")
         XCTAssertEqual(index(outcome(.oneRow, angle: nil, found: false)), .init(isDone: false, line: "Al, only one row of spots"))

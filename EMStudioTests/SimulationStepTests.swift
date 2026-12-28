@@ -8,6 +8,7 @@
 import DiffractoCore
 import Foundation
 import ShellAgentDoor
+import ShellLayout
 import SwiftUI
 import TEMCore
 import TEMSession

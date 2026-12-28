@@ -83,7 +83,7 @@ package nonisolated struct SEMSessionRow: Sendable, Equatable, Identifiable {
     package let time: Date?
     /// Its parameters and numbers in the room's words (the Info tab, the report's tables).
     package let fields: [SEMSessionField]
-    /// The methods that made it, in order (the Method column names the first; the report cites them all).
+    /// The methods that made it, in order (the Info tab names the first; the report cites them all).
     package let methods: [SEMMethod]
     /// The file it was read from (a dataset, a map) or written to (an export).
     package let file: URL?
@@ -107,6 +107,6 @@ package nonisolated struct SEMSessionRow: Sendable, Equatable, Identifiable {
         self.log = log
     }
 
-    /// The Method column: the first method's short name, or what an export is.
+    /// The first method's short name, or what an export is.
     package var methodTitle: String { methods.first?.title ?? (kind == .export ? "Export" : "Read") }
 }
