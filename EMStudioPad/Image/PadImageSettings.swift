@@ -16,12 +16,13 @@ import TEMSession
 
 struct PadImageSettings: View {
     let room: PadImages
+    static let scaleEntryID = "Set Scale"
 
     var body: some View {
         if let page = room.page, let image = page.image {
             // Set Scale has the panel's top while it is open: its field must be in sight, over the keyboard.
             if room.scaleEntry != nil {
-                InspectorSection("Set Scale") { PadScaleEntryRows(room: room, page: page) }
+                InspectorSection("Set Scale") { PadScaleEntryRows(room: room, page: page) }.id(Self.scaleEntryID)
             } else {
                 if let mark = page.current { PadMarkSection(page: page, mark: mark, image: image) }
                 PadScaleSection(room: room, page: page, image: image)

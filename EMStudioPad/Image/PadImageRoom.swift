@@ -24,6 +24,15 @@ struct PadImageRoom: View {
     enum Step: String, CaseIterable { case measure = "Measure", particles = "Particles", fft = "FFT" }
 
     var body: some View {
+        // Set Scale opens at the top of the settings, wherever they were scrolled to: its field is what comes next.
+        ScrollViewReader { settings in
+            content.onChange(of: room.scaleEntry == nil) { _, isClosed in
+                if !isClosed { settings.scrollTo(PadImageSettings.scaleEntryID, anchor: .top) }
+            }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
         let page = room.page
         PadFrame(state: frame, document: document, steps: steps, step: $step, stage: stage, sentence: sentence, verb: verb,
                  undo: PadUndo(canUndo: page?.canUndo ?? false, canRedo: page?.canRedo ?? false, undoName: page?.undoName, redoName: page?.redoName,
