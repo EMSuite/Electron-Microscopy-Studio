@@ -81,6 +81,11 @@ nonisolated final class RelatedFileAccess: NSObject, NSFilePresenter, @unchecked
             var error: NSError?
             NSFileCoordinator(filePresenter: presenter)
                 .coordinate(readingItemAt: related, options: .withoutChanges, error: &error) { _ in }
+            // Most pictures have no text file: a presenter for a file that is not there is let go, so opening a folder of TIFFs leaves none.
+            if access(related.path, F_OK) != 0, errno == ENOENT {
+                NSFileCoordinator.removeFilePresenter(presenter)
+                lock.withLock { held[key] = nil }
+            }
         }
     }
 }

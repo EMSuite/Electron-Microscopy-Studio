@@ -168,7 +168,10 @@ package nonisolated enum DMImageReader {
                 let positions = sizes.indices.filter { $0 != e }.map { sizes[$0] }
                 return "spectrum image of \(by(positions)) positions with spectra of \(sizes[e]) channels"
             }
-            return "image stack of \(sizes[2]) frames of \(sizes[0]) × \(sizes[1])"
+            if object.isImageStack { return "image stack of \(sizes[2]) frames of \(sizes[0]) × \(sizes[1])" }
+            // A spectrum image whose third axis is no energy loss: cathodoluminescence, say, in nm.
+            if isSpectrumImage(object) { return "spectrum image of \(by(Array(sizes[..<2]))) positions with spectra of \(sizes[2]) channels" }
+            return "\(by(sizes)) object"
         default: return "\(by(sizes)) object"
         }
     }

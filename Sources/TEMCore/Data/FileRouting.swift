@@ -181,13 +181,15 @@ package nonisolated enum FileRouting {
             var found = FileInventory(image: true)
             if let objects = try? DM4Experiment.list(path: path) {
                 found.edsSpectrumImage = path.lowercased().hasSuffix(".dm4") && SpectrumImageOpener.kind(ofFileAt: path) != .other
-                found.eelsSpectrumImage = !EELSOpening.objects(in: objects).isEmpty
+                // An EELS object without an axis in eV is one the EELS room refuses in words, so a file with an image to show is not sent there for it.
+                let eels = EELSOpening.objects(in: objects), shown = ImageOpening.shownObject(in: objects)
+                found.eelsSpectrumImage = shown == nil ? !eels.isEmpty : eels.contains { $0.axes.contains { $0?.units == "eV" } }
                 // The Image room takes the file only when it holds an image or an image stack the image reader opens (`shownObject`: a
                 // survey or a scan signal, not a thumbnail, a spectrum or a picked spectrum beside a cube). A spectrum image that opened in its room
                 // raised "can't open this file" from the image path too, once per file (#553). A file no room takes still goes to the
                 // image reader, whose refusal says in words what it holds.
                 let roomTakesIt = found.edsSpectrumImage || found.eelsSpectrumImage
-                found.image = objects.isEmpty || ImageOpening.shownObject(in: objects) != nil || !roomTakesIt
+                found.image = objects.isEmpty || shown != nil || !roomTakesIt
                 found.scan = scan(of: objects)
             }
             return found

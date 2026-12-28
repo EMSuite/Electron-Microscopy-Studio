@@ -25,7 +25,19 @@ private nonisolated struct EELSCube {
     let counts: EELSCounts
     let offsetEV: Double, scaleEV: Double
     let origin: String
+    /// What its own object states of the scan's step along x and of the microscope: the numbers of the cube the room shows are its own, not
+    /// those of a line scan read before it.
+    var pixel: (size: Double, unit: String)?
+    var instrument = EELSInstrument()
+    /// 2 for a spectrum image, 1 for a line scan, 0 for one spectrum.
+    var scanDimensions: Int { (nx > 1 ? 1 : 0) + (ny > 1 ? 1 : 0) }
     var holdsZeroLoss: Bool { offsetEV <= 0 && offsetEV + scaleEV * Double(channels - 1) >= 0 }
+}
+
+/// The microscope as one EELS object states it.
+private nonisolated struct EELSInstrument {
+    var beam: Double?, convergence: Double?, collection: Double?
+    var stated: EELSOpening.Stated?
 }
 
 /// A low-loss spectrum image with what its file says about the instrument.
@@ -139,9 +151,6 @@ package enum EELSOpening {
     /// A file whose cubes would take more than half of `physicalMemory` once read is refused (`memoryRefusal`); a test hands a memory of its own.
     package static func open(url: URL, physicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory) throws -> LoadedEELS {
         let name = url.lastPathComponent
-        var beam: Double?, convergence: Double?, collection: Double?
-        var pixel: (size: Double, unit: String)?
-        var stated: Stated?
         var cubes: [EELSCube] = []
         switch url.pathExtension.lowercased() {
         case "dm4", "dm3":
@@ -160,13 +169,13 @@ package enum EELSOpening {
                     firstFailure = firstFailure ?? Self.named(error, file: name)
                     continue
                 }
-                if beam == nil { beam = si.beamEnergyKeV; convergence = si.convergenceSemiAngleMrad; collection = si.collectionSemiAngleMrad }
-                if stated == nil { stated = Self.stated(numbers: si.object.imageTagNumbers, strings: si.object.imageTagStrings) }
-                if pixel == nil, let x = si.xAxis, x.scale > 0, !x.units.isEmpty { pixel = (x.scale, x.units) }
+                let instrument = EELSInstrument(beam: si.beamEnergyKeV, convergence: si.convergenceSemiAngleMrad, collection: si.collectionSemiAngleMrad,
+                                                stated: Self.stated(numbers: si.object.imageTagNumbers, strings: si.object.imageTagStrings))
                 let kind = si.nx == 1 && si.ny == 1 ? "EELS spectrum" : object.dimensions.filter { $0 > 1 }.count == 2 ? "EELS line scan" : "EELS"
                 cubes.append(EELSCube(nx: si.nx, ny: si.ny, channels: si.channels, counts: EELSCounts(si.counts),
                                       offsetEV: -si.energyAxis.origin * si.energyAxis.scale, scaleEV: si.energyAxis.scale,
-                                      origin: "GMS \(url.pathExtension.uppercased()) object \(object.index) (\(kind))"))
+                                      origin: "GMS \(url.pathExtension.uppercased()) object \(object.index) (\(kind))",
+                                      pixel: si.xAxis.flatMap { Self.pixel($0.scale, $0.units) }, instrument: instrument))
             }
             if cubes.isEmpty, let firstFailure { throw firstFailure }
         case "emd":
@@ -187,10 +196,10 @@ package enum EELSOpening {
                 }
                 let axis = signal.axes[2]
                 guard axis.units == "eV" else { throw EELSOpeningError.unsupportedShape("\(name): the energy axis is in \"\(axis.units)\", not eV.") }
-                if beam == nil, let kv = signal.metadata["Acquisition_instrument.TEM.beam_energy"]?.value.number, kv > 0 { beam = kv }
-                if pixel == nil, signal.axes[1].scale > 0, !signal.axes[1].units.isEmpty { pixel = (signal.axes[1].scale, signal.axes[1].units) }
+                let beam = signal.metadata["Acquisition_instrument.TEM.beam_energy"]?.value.number.flatMap { $0 > 0 ? $0 : nil }
                 cubes.append(EELSCube(nx: signal.data.shape[1], ny: signal.data.shape[0], channels: signal.data.shape[2], counts: EELSCounts(stored: signal.data),
-                                      offsetEV: axis.offset, scaleEV: axis.scale, origin: "Velox EMD (EELS stream \(i + 1) of \(count))"))
+                                      offsetEV: axis.offset, scaleEV: axis.scale, origin: "Velox EMD (EELS stream \(i + 1) of \(count))",
+                                      pixel: Self.pixel(signal.axes[1].scale, signal.axes[1].units), instrument: EELSInstrument(beam: beam)))
             }
         case "hspy", "h5", "hdf5":
             // A HyperSpy file (#820): its EELS experiments, each a spectrum image [y, x, energy] or one spectrum, through FormatoKit's reader.
@@ -210,18 +219,15 @@ package enum EELSOpening {
                     throw EELSOpeningError.unsupportedShape("\(name): the energy axis is in \"\(signal.axes.last?.units ?? "")\", not eV.")
                 }
                 func number(_ key: String) -> Double? { signal.metadata[key]?.value.number }
-                if beam == nil, let kv = number("Acquisition_instrument.TEM.beam_energy"), kv > 0 {
-                    beam = kv
-                    convergence = number("Acquisition_instrument.TEM.convergence_angle")
-                    collection = number("Acquisition_instrument.TEM.Detector.EELS.collection_angle")
-                }
+                let instrument = EELSInstrument(beam: number("Acquisition_instrument.TEM.beam_energy").flatMap { $0 > 0 ? $0 : nil },
+                                                convergence: number("Acquisition_instrument.TEM.convergence_angle"),
+                                                collection: number("Acquisition_instrument.TEM.Detector.EELS.collection_angle"))
                 let shape = signal.data.shape.count == 3 ? signal.data.shape : [1, 1] + signal.data.shape
-                if signal.data.shape.count == 3, pixel == nil, signal.axes[1].scale > 0, !signal.axes[1].units.isEmpty {
-                    pixel = (signal.axes[1].scale, signal.axes[1].units)
-                }
                 cubes.append(EELSCube(nx: shape[1], ny: shape[0], channels: shape[2], counts: EELSCounts(stored: signal.data),
                                       offsetEV: axis.offset, scaleEV: axis.scale,
-                                      origin: "HyperSpy file (EELS experiment \(i + 1) of \(names.count))"))
+                                      origin: "HyperSpy file (EELS experiment \(i + 1) of \(names.count))",
+                                      pixel: signal.data.shape.count == 3 ? Self.pixel(signal.axes[1].scale, signal.axes[1].units) : nil,
+                                      instrument: instrument))
             }
         case "msa":
             // An EMSA/MSA file holds one spectrum; FormatoKit's reader names its signal (`#SIGNALTYPE ELS` is EELS) and its axis.
@@ -231,12 +237,12 @@ package enum EELSOpening {
                 throw EELSOpeningError.unsupportedShape("\(name): the energy axis of the EELS spectrum is in \"\(axis.units)\", not eV.")
             }
             func number(_ key: String) -> Double? { signal.metadata[key]?.value.number }
-            beam = number("Acquisition_instrument.TEM.beam_energy").flatMap { $0 > 0 ? $0 : nil }
-            convergence = number("Acquisition_instrument.TEM.convergence_angle")
-            collection = number("Acquisition_instrument.TEM.Detector.EELS.collection_angle")
+            let instrument = EELSInstrument(beam: number("Acquisition_instrument.TEM.beam_energy").flatMap { $0 > 0 ? $0 : nil },
+                                            convergence: number("Acquisition_instrument.TEM.convergence_angle"),
+                                            collection: number("Acquisition_instrument.TEM.Detector.EELS.collection_angle"))
             let counts = signal.data.doubles()
             cubes.append(EELSCube(nx: 1, ny: 1, channels: counts.count, counts: EELSCounts(counts), offsetEV: axis.offset, scaleEV: axis.scale,
-                                  origin: "EMSA/MSA spectrum (EELS)"))
+                                  origin: "EMSA/MSA spectrum (EELS)", instrument: instrument))
         case "ser":
             // A TIA series of spectra (`TIASpectra`): a point, a line profile or a spectrum image, E₀ from its .emi. The counts stay as
             // stored; the scan's pixel size when the file states a length.
@@ -244,22 +250,34 @@ package enum EELSOpening {
             let series = try TIASpectra.read(url: url)
             let bytes = Self.estimatedBytes(nx: series.columns, ny: series.rows, channels: series.channels)
             if let refusal = memoryRefusal(name: name, cubes: 1, bytes: bytes, physicalMemory: physicalMemory) { throw refusal }
-            beam = series.beamEnergyKeV
-            pixel = series.pixel
             cubes.append(EELSCube(nx: series.columns, ny: series.rows, channels: series.channels,
                                   counts: series.stoppedEarly ? EELSCounts(try TIASpectra.counts(series)) : EELSCounts(stored: try TIASpectra.values(series)),
                                   offsetEV: series.energy.offset, scaleEV: series.energy.scale,
-                                  origin: "TIA series \(name) (EELS)" + (series.stoppedEarly ? ", " + TIASpectra.stoppedNote(series) : "")))
+                                  origin: "TIA series \(name) (EELS)" + (series.stoppedEarly ? ", " + TIASpectra.stoppedNote(series) : ""),
+                                  pixel: series.pixel, instrument: EELSInstrument(beam: series.beamEnergyKeV)))
         default:
             throw EELSOpeningError.notEELS(name)
         }
-        let low = cubes.first(where: \.holdsZeroLoss) ?? cubes[0]
+        // The room shows a spectrum image before a line scan, and either before one spectrum: GMS keeps the line profiles and the spectra
+        // picked from a spectrum image beside it.
+        let most = cubes.map(\.scanDimensions).max() ?? 0
+        let shown = cubes.filter { $0.scanDimensions == most }
+        let low = shown.first(where: \.holdsZeroLoss) ?? shown[0]
         let core = cubes.first(where: { !$0.holdsZeroLoss && $0.offsetEV > 0 && $0.nx == low.nx && $0.ny == low.ny && $0.origin != low.origin })
         let image = try LowLossSpectrumImage(nx: low.nx, ny: low.ny, channels: low.channels, storedCounts: low.counts, energyOffsetEV: low.offsetEV, energyScaleEV: low.scaleEV)
         let coreImage = try core.map { try CoreLossSpectrumImage(nx: $0.nx, ny: $0.ny, channels: $0.channels, storedCounts: $0.counts, energyOffsetEV: $0.offsetEV, energyScaleEV: $0.scaleEV) }
-        return LoadedEELS(fileName: name, image: image, beamEnergyKeV: beam, convergenceMrad: convergence, collectionMrad: collection, origin: low.origin,
+        // The microscope from the cube shown, else from the first object that states its voltage: they are of one session.
+        let instrument = ([low] + cubes).first { $0.instrument.beam != nil }?.instrument ?? low.instrument
+        let stated = low.instrument.stated ?? instrument.stated, pixel = low.pixel ?? core?.pixel
+        return LoadedEELS(fileName: name, image: image, beamEnergyKeV: instrument.beam, convergenceMrad: instrument.convergence,
+                          collectionMrad: instrument.collection, origin: low.origin,
                           coreLoss: coreImage, coreLossOrigin: core?.origin, alphaTiltDegrees: stated?.alphaTiltDegrees, betaTiltDegrees: stated?.betaTiltDegrees,
                           instrument: stated?.instrument, scanPixelSize: pixel?.size, scanPixelUnit: pixel?.unit, filePath: url.path)
+    }
+
+    /// A scan's step as a file states it; nil without a unit or a size.
+    private static func pixel(_ scale: Double, _ units: String) -> (size: Double, unit: String)? {
+        scale > 0 && !units.isEmpty ? (scale, units) : nil
     }
 
     /// The EELS objects of a DigitalMicrograph file: those the file names so, but for a map computed from spectra (an image). In a file with none, and no X-ray spectra, a line scan or a

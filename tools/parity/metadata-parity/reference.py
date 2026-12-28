@@ -1380,8 +1380,8 @@ def main(planted_dir, root, owner_dir, out):
         name = "dm-" + re.sub(r"[^A-Za-z0-9_]+", "-", os.path.basename(rel)).strip("-") + f"-IL{n}"
         cases.append(make_case(name, "dm", fields, numbers=numbers, strings=strings, reference="ncempy+rsciio",
                                comment=f"{rel} ImageList.{n}"))
-        # S-b. C1: the object the open shows is `n`: the image of the 2-D files, the stack of the 3-D stack builder's (#536); C2: ncempy's maps of the object after the
-        # two named steps; C3: the same expectation, through read(path:).
+        # S-b. C1: the object the open shows is `n`: the image of the 2-D files, the stack of the 3-D stack builder's (#536);
+        # C2: ncempy's maps of the object after the two named steps; C3: the same expectation, through read(path:).
         shown = n
         image = n if ndim == 2 else None
         if primary_object(tags) != image:
