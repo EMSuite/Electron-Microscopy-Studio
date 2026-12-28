@@ -14,6 +14,7 @@
 		B0000000000000000000000C /* TEMCore in Frameworks */ = {isa = PBXBuildFile; productRef = B0000000000000000000000B /* TEMCore */; };
 		1A0000000000000000000011 /* TEMBase in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000010 /* TEMBase */; };
 		1A0000000000000000000013 /* TEMImages in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000012 /* TEMImages */; };
+		1A0000000000000000000015 /* ShellUndo in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000014 /* ShellUndo */; };
 		B0000000000000000000000E /* TEMSession in Frameworks */ = {isa = PBXBuildFile; productRef = B0000000000000000000000D /* TEMSession */; };
 		B00000000000000000000112 /* ShellMetal in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000111 /* ShellMetal */; };
 		B00000000000000000000122 /* ShellControls in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000121 /* ShellControls */; };
@@ -24,6 +25,7 @@
 		B00000000000000000000162 /* ShellEDXModel in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000161 /* ShellEDXModel */; };
 		B00000000000000000000202 /* ShellExport in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000201 /* ShellExport */; };
 		B00000000000000000000802 /* ShellHelp in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000801 /* ShellHelp */; };
+		B00000000000000000000812 /* ShellUndo in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000811 /* ShellUndo */; };
 		C00000000000000000000806 /* ShellSnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = C00000000000000000000805 /* ShellSnapshotTesting */; };
 		B00000000000000000000212 /* ShellPhaseLibrary in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000211 /* ShellPhaseLibrary */; };
 		B00000000000000000000222 /* ShellPhaseViews in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000221 /* ShellPhaseViews */; };
@@ -158,6 +160,7 @@
 				B00000000000000000000162 /* ShellEDXModel in Frameworks */,
 				B00000000000000000000202 /* ShellExport in Frameworks */,
 				B00000000000000000000802 /* ShellHelp in Frameworks */,
+				B00000000000000000000812 /* ShellUndo in Frameworks */,
 				B00000000000000000000212 /* ShellPhaseLibrary in Frameworks */,
 				B00000000000000000000222 /* ShellPhaseViews in Frameworks */,
 				B00000000000000000000172 /* ShellAgentDoor in Frameworks */,
@@ -195,6 +198,7 @@
 			files = (
 				1A0000000000000000000011 /* TEMBase in Frameworks */,
 				1A0000000000000000000013 /* TEMImages in Frameworks */,
+				1A0000000000000000000015 /* ShellUndo in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -267,6 +271,7 @@
 				B00000000000000000000161 /* ShellEDXModel */,
 				B00000000000000000000201 /* ShellExport */,
 				B00000000000000000000801 /* ShellHelp */,
+				B00000000000000000000811 /* ShellUndo */,
 				B00000000000000000000211 /* ShellPhaseLibrary */,
 				B00000000000000000000221 /* ShellPhaseViews */,
 				B00000000000000000000171 /* ShellAgentDoor */,
@@ -383,6 +388,7 @@
 			packageProductDependencies = (
 				1A0000000000000000000010 /* TEMBase */,
 				1A0000000000000000000012 /* TEMImages */,
+				1A0000000000000000000014 /* ShellUndo */,
 			);
 			productName = EMStudioPad;
 			productReference = 1A0000000000000000000002 /* EMStudioPad.app */;
@@ -1366,6 +1372,10 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = TEMImages;
 		};
+		1A0000000000000000000014 /* ShellUndo */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShellUndo;
+		};
 		B0000000000000000000000B /* TEMCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = TEMCore;
@@ -1413,6 +1423,10 @@
 		B00000000000000000000801 /* ShellHelp */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ShellHelp;
+		};
+		B00000000000000000000811 /* ShellUndo */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShellUndo;
 		};
 		B00000000000000000000211 /* ShellPhaseLibrary */ = {
 			isa = XCSwiftPackageProductDependency;
