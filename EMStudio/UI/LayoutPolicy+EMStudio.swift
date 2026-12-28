@@ -27,13 +27,6 @@ extension LayoutPolicy {
         }
     }
 
-    /// The EBSD tables' column widths (#1061): sized to their content, so at the opening window size the Bands table shows every column
-    /// (the matched family and the fit too) and the Results table its angles, where each column's default width showed three. A scan
-    /// index ("#", row, column), a phase's name, a signed number to two places, a family "{113}".
-    static let ebsdIndexColumn: (min: CGFloat, ideal: CGFloat) = (22, 28)
-    static let ebsdNameColumn: (min: CGFloat, ideal: CGFloat) = (34, 44)
-    static let ebsdNumberColumn: (min: CGFloat, ideal: CGFloat) = (36, 46)
-    static let ebsdFamilyColumn: (min: CGFloat, ideal: CGFloat) = (36, 44)
     /// The HRTEM defocus by thickness table sheet's least height, with its readable width (rule 4).
     static let hrtemTableMinimumHeight: CGFloat = 480
     /// The Diffraction room's tables (#1041), tabs of the shell's bottom area since #1094 and #1112: the table's header and

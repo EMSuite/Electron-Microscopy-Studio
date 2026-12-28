@@ -729,63 +729,57 @@ struct IndexingResultsTable: View {
     /// A Hough result's columns (CI, fit, matched bands, pattern quality) or a dictionary result's (the score, the simulation index, the
     /// orientation similarity).
     @ViewBuilder private var table: some View {
+        let row = EBSDColumnWidth.place(among: dataset.scanRows), column = EBSDColumnWidth.place(among: dataset.scanColumns)
         if let result = listed, result.method == .dictionary {
             Table(rows, selection: picks, sortOrder: $sortOrder) {
-                TableColumn("Row", value: \.row) { Text(verbatim: "\($0.row)").monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdIndexColumn.min, ideal: LayoutPolicy.ebsdIndexColumn.ideal)
-                TableColumn(SEMColumnSpeech.header("Col"), value: \.column) { Text(verbatim: "\($0.column)").monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdIndexColumn.min, ideal: LayoutPolicy.ebsdIndexColumn.ideal)
-                TableColumn("Phase", value: \.phase)
-                    .width(min: LayoutPolicy.ebsdNameColumn.min, ideal: LayoutPolicy.ebsdNameColumn.ideal)
+                TableColumn("Row", value: \.row) { Text(verbatim: "\($0.row)").monospacedDigit() }.sized(row)
+                TableColumn(SEMColumnSpeech.header("Col"), value: \.column) { Text(verbatim: "\($0.column)").monospacedDigit() }.sized(column)
+                TableColumn("Phase", value: \.phase) { Text(verbatim: $0.phase).help($0.phase) }.sized(.phase)
                 TableColumn(SEMColumnSpeech.header("φ₁ (°)"), value: \.phi1Key) { Text(IndexingTableFormat.angle($0.phi1)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
+                    .sized(.fourFigures)
                 TableColumn(SEMColumnSpeech.header("Φ (°)"), value: \.capitalPhiKey) {
                     Text(IndexingTableFormat.angle($0.capitalPhi)).monospacedDigit()
                 }
-                .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
+                .sized(.fourFigures)
                 TableColumn(SEMColumnSpeech.header("φ₂ (°)"), value: \.phi2Key) { Text(IndexingTableFormat.angle($0.phi2)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
+                    .sized(.fourFigures)
                 TableColumn(SEMColumnSpeech.header(result.scoreTitle), value: \.confidence) {
                     Text(IndexingTableFormat.fraction($0.confidence)).monospacedDigit()
                 }
-                .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
+                .sized(.fourFigures)
                 TableColumn("Simulation", value: \.simulationIndex) {
                     Text(IndexingTableFormat.simulation($0.simulationIndex)).monospacedDigit()
                 }
-                .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
+                .sized(.simulation)
                 TableColumn(SEMColumnSpeech.header("OSM"), value: \.similarityKey) {
                     Text(IndexingTableFormat.angle($0.similarity, digits: 2)).monospacedDigit()
                 }
-                .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
+                .sized(.similarity)
             }
         } else {
             Table(rows, selection: picks, sortOrder: $sortOrder) {
-                TableColumn("Row", value: \.row) { Text(verbatim: "\($0.row)").monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdIndexColumn.min, ideal: LayoutPolicy.ebsdIndexColumn.ideal)
-                TableColumn(SEMColumnSpeech.header("Col"), value: \.column) { Text(verbatim: "\($0.column)").monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdIndexColumn.min, ideal: LayoutPolicy.ebsdIndexColumn.ideal)
-                TableColumn("Phase", value: \.phase)
-                    .width(min: LayoutPolicy.ebsdNameColumn.min, ideal: LayoutPolicy.ebsdNameColumn.ideal)
+                TableColumn("Row", value: \.row) { Text(verbatim: "\($0.row)").monospacedDigit() }.sized(row)
+                TableColumn(SEMColumnSpeech.header("Col"), value: \.column) { Text(verbatim: "\($0.column)").monospacedDigit() }.sized(column)
+                TableColumn("Phase", value: \.phase) { Text(verbatim: $0.phase).help($0.phase) }.sized(.phase)
                 TableColumn(SEMColumnSpeech.header("φ₁ (°)"), value: \.phi1Key) { Text(IndexingTableFormat.angle($0.phi1)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
+                    .sized(.fourFigures)
                 TableColumn(SEMColumnSpeech.header("Φ (°)"), value: \.capitalPhiKey) {
                     Text(IndexingTableFormat.angle($0.capitalPhi)).monospacedDigit()
                 }
-                .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
+                .sized(.fourFigures)
                 TableColumn(SEMColumnSpeech.header("φ₂ (°)"), value: \.phi2Key) { Text(IndexingTableFormat.angle($0.phi2)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn(SEMColumnSpeech.header("CI"), value: \.confidence) { Text(IndexingTableFormat.fraction($0.confidence)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
+                    .sized(.fourFigures)
+                TableColumn(SEMColumnSpeech.header("CI"), value: \.confidence) { Text(IndexingTableFormat.confidence($0.confidence)).monospacedDigit() }
+                    .sized(.threeFigures)
                 TableColumn(SEMColumnSpeech.header("Fit (°)"), value: \.fitKey) {
                     Text(IndexingTableFormat.angle($0.fit, digits: 2)).monospacedDigit()
                 }
-                .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn("Bands", value: \.bands) { Text(verbatim: "\($0.bands)").monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdIndexColumn.min, ideal: LayoutPolicy.ebsdIndexColumn.ideal)
+                .sized(.fit)
+                TableColumn("Bands", value: \.bands) { Text(verbatim: "\($0.bands)").monospacedDigit() }.sized(.bandCount)
                 TableColumn(SEMColumnSpeech.header("PQ"), value: \.patternQualityKey) {
                     Text(IndexingTableFormat.number($0.patternQuality)).monospacedDigit()
                 }
-                .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
+                .sized(.quality)
             }
         }
     }
@@ -978,26 +972,24 @@ struct IndexingBandsTable: View {
     }
 
     var body: some View {
+        // The strongest band's, for the whole column.
+        let places = IndexingTableFormat.peakPlaces(session.detectedBands)
         VStack(alignment: .leading, spacing: 4) {
             Text(header)
                 .font(.headline).lineLimit(1)
                 .frame(height: LayoutPolicy.paneHeaderHeight)
                 .accessibilityIdentifier("indexing.bands.title")
             Table(session.detectedBands, selection: $selection) {
-                TableColumn(SEMColumnSpeech.header("#")) { Text(verbatim: "\($0.id)").monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdIndexColumn.min, ideal: LayoutPolicy.ebsdIndexColumn.ideal)
-                TableColumn(SEMColumnSpeech.header("ρ (px)")) { Text(IndexingTableFormat.angle($0.rho, digits: 2)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn(SEMColumnSpeech.header("θ (°)")) { Text(IndexingTableFormat.angle($0.thetaDegrees, digits: 2)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn("Peak") { Text(IndexingTableFormat.number($0.peak)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn("Width") { Text(IndexingTableFormat.number($0.width)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn("Family") { Text(IndexingTableFormat.bandFamily($0.family, isValid: $0.isValid)) }
-                    .width(min: LayoutPolicy.ebsdFamilyColumn.min, ideal: LayoutPolicy.ebsdFamilyColumn.ideal)
+                TableColumn(SEMColumnSpeech.header("#")) { Text(verbatim: "\($0.id)").monospacedDigit() }.sized(.rank)
+                TableColumn(SEMColumnSpeech.header("ρ (px)")) { Text(IndexingTableFormat.bandPlace($0.rho, of: $0)).monospacedDigit() }
+                    .sized(.signedPixels)
+                TableColumn(SEMColumnSpeech.header("θ (°)")) { Text(IndexingTableFormat.bandPlace($0.thetaDegrees, of: $0)).monospacedDigit() }
+                    .sized(.fourFigures)
+                TableColumn("Peak") { Text(IndexingTableFormat.bandPeak($0, places: places)).monospacedDigit() }.sized(.peak)
+                TableColumn("Width") { Text(IndexingTableFormat.bandWidth($0)).monospacedDigit() }.sized(.threeFigures)
+                TableColumn("Family") { Text(IndexingTableFormat.bandFamily($0.family, isValid: $0.isValid)) }.sized(.family)
                 TableColumn(SEMColumnSpeech.header("Fit (°)")) { Text(IndexingTableFormat.bandFit($0.fitDegrees)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
+                    .sized(.threeFigures)
             }
             .focused($tableFocused)
             .onCopyCommand(perform: selection.isEmpty ? nil : { copiedBands() })
@@ -1013,6 +1005,7 @@ struct IndexingBandsTable: View {
     private func copiedBands() -> [NSItemProvider] {
         let picked = session.detectedBands.filter { selection.contains($0.id) }
         guard !picked.isEmpty else { return [] }
-        return [NSItemProvider(object: IndexingTableFormat.bandsCopyText(picked) as NSString)]
+        let places = IndexingTableFormat.peakPlaces(session.detectedBands)
+        return [NSItemProvider(object: IndexingTableFormat.bandsCopyText(picked, peakPlaces: places) as NSString)]
     }
 }

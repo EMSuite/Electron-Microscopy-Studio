@@ -52,8 +52,8 @@ nonisolated final class IndexingTableFormatTests: XCTestCase {
         let text = IndexingTableFormat.copyText(rows, method: .hough, scoreTitle: "CI", locale: Self.en)
         let one = String(format: "%.1f", e.phi1), two = String(format: "%.1f", e.capitalPhi), three = String(format: "%.1f", e.phi2)
         XCTAssertEqual(text, ["Row\tCol\tPhase\tφ₁ (°)\tΦ (°)\tφ₂ (°)\tCI\tFit (°)\tBands\tPQ",
-                              "0\t0\tNi\t\(one)\t\(two)\t\(three)\t0.823\t0.51\t9\t12350",
-                              "0\t1\tnot indexed\t—\t—\t—\t0.000\t—\t2\t812.4"].joined(separator: "\n"))
+                              "0\t0\tNi\t\(one)\t\(two)\t\(three)\t0.82\t0.51\t9\t12350",
+                              "0\t1\tnot indexed\t—\t—\t—\t0.00\t—\t2\t812.4"].joined(separator: "\n"))
     }
 
     /// A dictionary row copies the score (titled by its metric), the simulation index and the OSM; a point the run did not index (no
@@ -92,7 +92,7 @@ nonisolated final class IndexingTableFormatTests: XCTestCase {
     func testGermanNumbersTakeACommaAndNoGrouping() throws {
         let rows = try Self.houghRows()
         let cells = IndexingTableFormat.cells(rows[0], method: .hough, locale: Self.de)
-        XCTAssertEqual(Array(cells.suffix(4)), ["0,823", "0,51", "9", "12350"])
+        XCTAssertEqual(Array(cells.suffix(4)), ["0,82", "0,51", "9", "12350"])
         XCTAssertEqual(IndexingTableFormat.number(1234.7, locale: Self.de), "1235")
         XCTAssertEqual(IndexingTableFormat.angle(271.54, locale: Self.de), "271,5")
         XCTAssertEqual(IndexingTableFormat.angle(.nan, locale: Self.de), UnitDisplay.noValue)
@@ -174,8 +174,8 @@ nonisolated final class IndexingTableFormatTests: XCTestCase {
     // MARK: - The Bands table (#353)
 
     /// Two of a pattern's detected bands (a bright row stripe and a bright column stripe on a 60 × 60 pattern, no solution) copy under
-    /// the Bands table's titles as the table shows them: the rank, ρ and θ to two decimals, the peak and the width to four significant
-    /// digits, a dash for the family and the fit of a band no solution matched; the reader's decimal mark; nothing for no band.
+    /// the Bands table's titles as the table shows them: the rank, ρ and θ to one decimal, the peak at the table's places, the width to
+    /// two, a dash for the family and the fit of a band no solution matched; the reader's decimal mark; nothing for no band.
     /// Red before: no `bandsCopyText` (the table had no selection and no ⌘C).
     func testTwoBandsCopyAsTheTableShowsThem() throws {
         let detector = try HoughBandDetector(rows: 60, columns: 60, settings: HoughIndexingSettings.roomDefault.detectorSettings)
@@ -186,21 +186,38 @@ nonisolated final class IndexingTableFormatTests: XCTestCase {
         let detected = IndexedBand.bands(try detector.detect(pattern), solution: nil, libraries: [], rows: 60, columns: 60)
         let bands = Array(detected.filter(\.isValid).prefix(2))
         XCTAssertEqual(bands.count, 2, "both stripes are found")
-        func two(_ v: Double) -> String {   // two decimals; a value that rounds to zero has no sign
-            let text = String(format: "%.2f", v)
-            return text == "-0.00" ? "0.00" : text
+        func fixed(_ v: Double, _ places: Int) -> String {   // a value that rounds to zero has no sign
+            let text = String(format: "%.\(places)f", v)
+            return Double(text) == 0 && text.hasPrefix("-") ? String(text.dropFirst()) : text
         }
+        let places = IndexingTableFormat.peakPlaces(bands)
         func line(_ b: IndexedBand) -> String {
-            ["\(b.id)", two(b.rho), two(b.thetaDegrees), IndexingTableFormat.number(b.peak, locale: Self.en),
-             IndexingTableFormat.number(b.width, locale: Self.en), "\u{2014}", "\u{2014}"].joined(separator: "\t")
+            ["\(b.id)", fixed(b.rho, 1), fixed(b.thetaDegrees, 1), fixed(b.peak, places), fixed(b.width, 2), "\u{2014}", "\u{2014}"].joined(separator: "\t")
         }
         let header = "#\t\u{03C1} (px)\t\u{03B8} (\u{00B0})\tPeak\tWidth\tFamily\tFit (\u{00B0})"
-        XCTAssertEqual(IndexingTableFormat.bandsCopyText(bands, locale: Self.en), ([header] + bands.map(line)).joined(separator: "\n"))
+        XCTAssertEqual(IndexingTableFormat.bandsCopyText(bands, peakPlaces: places, locale: Self.en), ([header] + bands.map(line)).joined(separator: "\n"))
 
-        let de = IndexingTableFormat.bandCells(bands[0], locale: Self.de)
-        XCTAssertEqual(de[1], two(bands[0].rho).replacingOccurrences(of: ".", with: ","), "the reader's decimal mark")
+        let de = IndexingTableFormat.bandCells(bands[0], peakPlaces: places, locale: Self.de)
+        XCTAssertEqual(de[1], fixed(bands[0].rho, 1).replacingOccurrences(of: ".", with: ","), "the reader's decimal mark")
         XCTAssertEqual(de.count, IndexingTableFormat.bandTitles.count)
-        XCTAssertEqual(IndexingTableFormat.bandsCopyText([], locale: Self.en), "", "no band selected copies nothing")
+        XCTAssertEqual(IndexingTableFormat.bandsCopyText([], peakPlaces: places, locale: Self.en), "", "no band selected copies nothing")
+    }
+
+    /// The Peak column has the decimals that give the strongest band three figures, one number for every band; a slot the detector found no
+    /// band for has dashes, not its placeholders. Red before: "-2000000" as a peak, and "95.01" over "8.123".
+    func testThePeaksStandUnderEachOtherAndAnEmptySlotHasDashes() throws {
+        XCTAssertEqual([1234, 100, 95, 9.5, 0.5, 0.0004, 0, -2_000_000, .nan].map(IndexingTableFormat.places(strongest:)), [0, 0, 1, 2, 3, 3, 0, 0, 0])
+        let detector = try HoughBandDetector(rows: 60, columns: 60, settings: HoughIndexingSettings.roomDefault.detectorSettings)
+        var pattern = [Double](repeating: 10, count: 3600)
+        for k in 24...26 {
+            for j in 0..<60 { pattern[k * 60 + j] = 200; pattern[j * 60 + k + 15] = 200 }
+        }
+        let bands = IndexedBand.bands(try detector.detect(pattern), solution: nil, libraries: [], rows: 60, columns: 60)
+        let places = IndexingTableFormat.peakPlaces(bands)
+        XCTAssertEqual(places, IndexingTableFormat.places(strongest: try XCTUnwrap(bands.filter(\.isValid).map(\.peak).max())))
+        for empty in bands where !empty.isValid {
+            XCTAssertEqual(Array(IndexingTableFormat.bandCells(empty, peakPlaces: places, locale: Self.en)[1...4]), Array(repeating: UnitDisplay.noValue, count: 4))
+        }
     }
 
     /// The Bands table selects several bands and copies them with ⌘C through `bandsCopyText` in the table's order (Copy is off with
@@ -214,7 +231,7 @@ nonisolated final class IndexingTableFormatTests: XCTestCase {
         XCTAssertTrue(room.contains("Table(session.detectedBands, selection: $selection) {"))
         XCTAssertTrue(room.contains(".onCopyCommand(perform: selection.isEmpty ? nil : { copiedBands() })"))
         XCTAssertTrue(room.contains("let picked = session.detectedBands.filter { selection.contains($0.id) }"), "the bands in the table's order")
-        XCTAssertTrue(room.contains("NSItemProvider(object: IndexingTableFormat.bandsCopyText(picked) as NSString)"))
+        XCTAssertTrue(room.contains("NSItemProvider(object: IndexingTableFormat.bandsCopyText(picked, peakPlaces: places) as NSString)"))
         XCTAssertTrue(room.contains(".onChange(of: session.detectedBands) { selection = [] }"), "other bands clear the selection")
         XCTAssertFalse(room.contains(".onChange(of: session.patternPosition) { selection = [] }"), "a re-detection keeps the position")
 
@@ -234,8 +251,8 @@ nonisolated final class IndexingTableFormatTests: XCTestCase {
         XCTAssertEqual(nine.count, 9)
         XCTAssertEqual(try detected(bands: 9), nine, "the same detection again: the selection stays")
         XCTAssertNotEqual(try detected(bands: 6), nine, "fewer bands at the same point: the selection goes")
-        for cell in ["Text(IndexingTableFormat.angle($0.rho, digits: 2))", "Text(IndexingTableFormat.angle($0.thetaDegrees, digits: 2))",
-                     "Text(IndexingTableFormat.number($0.peak))", "Text(IndexingTableFormat.number($0.width))"] {
+        for cell in ["Text(IndexingTableFormat.bandPlace($0.rho, of: $0))", "Text(IndexingTableFormat.bandPlace($0.thetaDegrees, of: $0))",
+                     "Text(IndexingTableFormat.bandPeak($0, places: places))", "Text(IndexingTableFormat.bandWidth($0))"] {
             XCTAssertTrue(room.contains(cell), "the table draws \(cell) as the copy writes it")
         }
     }
