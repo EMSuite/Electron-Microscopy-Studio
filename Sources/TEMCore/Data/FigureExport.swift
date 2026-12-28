@@ -89,10 +89,12 @@ package nonisolated enum FigureExport {
             case .spot:
                 layers.append(.markers(FigureMarkers(shape: .circle, centers: points, size: spotRing, stroke: markColor,
                                                      lineWidth: markLineWidth)))
+            case .foundSpot, .unexplainedSpot:
+                layers.append(.markers(FigureMarkers(shape: .circle, centers: points, size: spotRing,
+                                                     stroke: mark.kind == .foundSpot ? spotColor : unexplainedColor, lineWidth: markLineWidth)))
             case .simulatedSpot:
-                // A smaller cyan ring, as the room and the PNG draw a simulated spot.
-                layers.append(.markers(FigureMarkers(shape: .circle, centers: points, size: spotRing * 5 / 7, stroke: simulatedColor,
-                                                     lineWidth: markLineWidth)))
+                // A dot, as the room and the PNG draw a predicted spot.
+                layers.append(.markers(FigureMarkers(shape: .circle, centers: points, size: dotSize(relative: 1), stroke: nil, fill: simulatedColor)))
             case .profile where mark.width > 1:
                 let dx = points[1].x - points[0].x, dy = points[1].y - points[0].y, length = (dx * dx + dy * dy).squareRoot()
                 if length > 0 {
@@ -116,7 +118,7 @@ package nonisolated enum FigureExport {
             let at: FigurePoint
             switch mark.kind {
             case .angle where points.count >= 3: at = points[1]
-            case .spot, .simulatedSpot: at = FigurePoint(x: points[0].x + spotRing / 2, y: points[0].y - spotRing / 2)
+            case .spot, .foundSpot, .unexplainedSpot, .simulatedSpot: at = FigurePoint(x: points[0].x + spotRing / 2, y: points[0].y - spotRing / 2)
             case .ring, .annulus: at = points[0]
             default: at = FigurePoint(x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2)
             }
@@ -149,10 +151,13 @@ package nonisolated enum FigureExport {
         package struct Measured: Sendable, Equatable {
             package var points: [ImagePoint]
             package var label: String
+            /// A found spot that Index did not explain.
+            package var isUnexplained: Bool
 
-            package init(points: [ImagePoint], label: String) {
+            package init(points: [ImagePoint], label: String, isUnexplained: Bool = false) {
                 self.points = points
                 self.label = label
+                self.isUnexplained = isUnexplained
             }
         }
 
@@ -174,10 +179,21 @@ package nonisolated enum FigureExport {
         }
     }
 
-    /// The room's colours: measured rings yellow, measured spots red, the simulated phase cyan, the centre white.
+    /// The room's colours: measured rings yellow, found spots and the predicted ones cyan (a ring and a dot), a found spot that Index did
+    /// not explain orange, the centre and every word white.
     package static let ringColor = markColor
-    package static let spotColor = FigureColor(red: 1, green: 0.23, blue: 0.19)
-    package static let simulatedColor = FigureColor(red: 0, green: 0.85, blue: 0.95)
+    package static let spotColor = FigureColor(red: ImageExport.spotInk.red, green: ImageExport.spotInk.green, blue: ImageExport.spotInk.blue)
+    package static let unexplainedColor = FigureColor(red: ImageExport.unexplainedInk.red, green: ImageExport.unexplainedInk.green,
+                                                      blue: ImageExport.unexplainedInk.blue)
+    package static let simulatedColor = spotColor
+
+    /// A predicted spot's dot, points across: the room's radius (1.2 to 3.4 points by the square root of the intensity), for a figure is
+    /// about half as wide as the room's pattern.
+    package static func dotSize(relative: Double) -> Double { 1.2 + 2.2 * min(max(relative, 0), 1).squareRoot() }
+    /// The hollow dot of a spot that double diffraction adds, points across.
+    static let hollowDotSize = 2.6
+    /// How near a found spot's ring, in points, a prediction is not drawn: the ring says both there, as in the room.
+    static let hiddenDotReach = 1.25
 
     /// What a pattern's figure carries below its picture (#823, plan row X7): the legend of what is drawn (one row per kind of
     /// mark in the figure) and the readout as a table, one row per measured ring or spot.
@@ -211,15 +227,21 @@ package nonisolated enum FigureExport {
         }
     }
 
-    /// The legend's rows for what `overlay` draws, in the order it is drawn: measured rings, measured spots, simulated spots.
+    /// The legend's rows for what `overlay` draws, in the room's words: the fitted rings, then found, unexplained and predicted spots.
+    /// The room dashes the ring of an unexplained spot; a figure's marker has no dash, so here it is a cross, and the two differ
+    /// without colour.
     package static func legendEntries(_ overlay: PatternOverlay) -> [FigureLegend.Entry] {
         var entries: [FigureLegend.Entry] = []
         if overlay.rings.contains(where: { $0.points.count >= 3 }) { entries.append(.init("Measured ring", swatch: .line(ringColor))) }
-        if overlay.spots.contains(where: { $0.points.count == 1 }) {
-            entries.append(.init("Measured spot", swatch: .marker(.cross, stroke: spotColor, fill: nil)))
+        let spots = overlay.spots.filter { $0.points.count == 1 }
+        if spots.contains(where: { !$0.isUnexplained }) {
+            entries.append(.init("Found spot", swatch: .marker(.circle, stroke: spotColor, fill: nil)))
+        }
+        if spots.contains(where: \.isUnexplained) {
+            entries.append(.init("Unexplained spot", swatch: .marker(.cross, stroke: unexplainedColor, fill: nil)))
         }
         if !overlay.simulated.isEmpty {
-            entries.append(.init("Simulated spot", swatch: .marker(.circle, stroke: simulatedColor, fill: nil)))
+            entries.append(.init("Predicted spot", swatch: .marker(.circle, stroke: nil, fill: simulatedColor)))
         }
         return entries
     }
@@ -244,8 +266,7 @@ package nonisolated enum FigureExport {
     }
 
     /// The figure of a pattern: the picture across the style's width, then (with `labels`) the measured rings and spots with their
-    /// d, the simulated spots as one marker shape per phase (rings for the simulation, crosses for what was measured) with their
-    /// hkl, the centre, and the scale bar in the room's reciprocal units (`source`'s axes). `barLeftOut` as for an image. `extras` adds the
+    /// d, the simulated spots as dots (rings for what was found, crosses for what Index did not explain) with their hkl, the centre, and the scale bar in the room's reciprocal units (`source`'s axes). `barLeftOut` as for an image. `extras` adds the
     /// legend and the spot table under the picture.
     package static func patternScene(source: ExportSource, display: ImageExport.Display, overlay: PatternOverlay, scaleBar: Bool, labels: Bool,
                                      width: FigureStyle.Width, extras: PatternExtras = PatternExtras()) throws -> (scene: FigureScene, barLeftOut: Bool) {
@@ -262,8 +283,21 @@ package nonisolated enum FigureExport {
             }
         }
         let spots = overlay.spots.filter { $0.points.count == 1 }
-        if !spots.isEmpty {
-            layers.append(.markers(FigureMarkers(shape: .cross, centers: spots.map { point($0.points[0]) }, size: spotRing, stroke: spotColor,
+        let explained = spots.filter { !$0.isUnexplained }.map { point($0.points[0]) }
+        // The predicted spots under the found ones, as in the room: dots by the square root of the intensity, hollow for double diffraction.
+        for spot in overlay.simulated {
+            let at = point(ImagePoint(x: spot.column, y: spot.row))
+            guard !explained.contains(where: { hypot($0.x - at.x, $0.y - at.y) < hiddenDotReach }) else { continue }
+            let hollow = spot.isDoubleDiffraction
+            layers.append(.markers(FigureMarkers(shape: .circle, centers: [at], size: hollow ? hollowDotSize : dotSize(relative: spot.relative),
+                                                 stroke: hollow ? simulatedColor : nil, fill: hollow ? nil : simulatedColor, lineWidth: markLineWidth)))
+        }
+        if !explained.isEmpty {
+            layers.append(.markers(FigureMarkers(shape: .circle, centers: explained, size: spotRing, stroke: spotColor, lineWidth: markLineWidth)))
+        }
+        let unexplained = spots.filter(\.isUnexplained).map { point($0.points[0]) }
+        if !unexplained.isEmpty {
+            layers.append(.markers(FigureMarkers(shape: .cross, centers: unexplained, size: spotRing, stroke: unexplainedColor,
                                                  lineWidth: markLineWidth)))
         }
         if labels {
@@ -271,26 +305,26 @@ package nonisolated enum FigureExport {
                 let at = point(spot.points[0])
                 layers.append(.text(FigureText(spot.label, at: FigurePoint(x: at.x + spotRing / 2 + 1, y: at.y - 2), color: .white)))
             }
-        }
-        for spot in overlay.simulated {
-            // A ring 3 to 9 points across, by the square root of its intensity as the room draws it; double diffraction the smallest.
-            let size = 3 + 6 * spot.relative.squareRoot()
-            layers.append(.markers(FigureMarkers(shape: .circle, centers: [point(ImagePoint(x: spot.column, y: spot.row))], size: size,
-                                                 stroke: simulatedColor, lineWidth: markLineWidth)))
-        }
-        if labels {
             // The room's placement (#1053), in the figure's points and type size: the mode's spots, strongest first, each where its
-            // box meets no other label and not the centre's mark.
+            // box meets no other label, not the centre's mark and no found spot's.
             let typeSize = made.scene.style.typeSize, fontScale = typeSize / HKLLabelPlacement.captionSize
             func vector(_ p: FigurePoint) -> SIMD2<Double> { SIMD2(p.x, p.y) }
+            let rings = (explained + unexplained).map { (centre: vector($0), radius: spotRing / 2 + markLineWidth) }
             let placed = HKLLabelPlacement.place(
                 overlay.simulated, mode: overlay.labelMode,
                 point: { vector(point(ImagePoint(x: $0.column, y: $0.row))) },
-                radius: { (3 + 6 * $0.relative.squareRoot()) / 2 }, beam: overlay.centre.map { vector(point($0)) },
+                radius: { spot in
+                    let at = vector(point(ImagePoint(x: spot.column, y: spot.row)))
+                    let isRinged = rings.contains { ring in
+                        let d = ring.centre - at
+                        return (d * d).sum() < ring.radius * ring.radius
+                    }
+                    return isRinged ? spotRing / 2 + markLineWidth : dotSize(relative: spot.relative) / 2
+                },
+                beam: overlay.centre.map { vector(point($0)) }, found: rings,
                 labelSize: { HKLLabelPlacement.estimatedLabelSize($0) * fontScale })
             for label in placed {
-                layers.append(.text(FigureText(label.spot.label, at: FigurePoint(x: label.low.x, y: label.low.y + typeSize),
-                                               color: simulatedColor)))
+                layers.append(.text(FigureText(label.spot.label, at: FigurePoint(x: label.low.x, y: label.low.y + typeSize), color: .white)))
             }
         }
         if let centre = overlay.centre {

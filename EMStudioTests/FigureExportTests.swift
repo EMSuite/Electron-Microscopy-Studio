@@ -94,18 +94,22 @@ nonisolated final class FigureExportTests: XCTestCase {
         XCTAssertEqual(texts.map(\.string), [plan.label], "the PNG's bar, in pixels")
     }
 
-    /// A pattern's figure: the rings closed yellow paths, the measured spots red crosses, the simulated spots cyan rings with
-    /// their hkl, the centre a plus, the bar in Å⁻¹, and without Labels no text but the bar's. Mutation: a ring left open, the
-    /// phases drawn in one shape, an hkl drawn with Labels off, or the bar not in the room's units - red.
+    /// A pattern's figure: the rings closed yellow paths, the found spots cyan rings, one Index left unexplained an orange cross, the
+    /// simulated spots cyan dots by their intensity with their hkl in white, the centre a plus, the bar in Å⁻¹, and without Labels no
+    /// text but the bar's. A prediction on a found spot has no dot: the ring says both. Mutation: a ring left open, found and predicted
+    /// drawn in one shape, an hkl drawn with Labels off, or the bar not in the room's units - red.
     func testAPatternFigureDrawsEachPhaseInItsShapeWithItsLabels() throws {
         let ring = FigureExport.PatternOverlay.Measured(points: (0..<12).map { i in
             let a = Double(i) / 12 * 2 * .pi
             return ImagePoint(x: 256 + 80 * cos(a), y: 128 + 80 * sin(a))
         }, label: "d 2.355 Å · {111}")
         let spot = FigureExport.PatternOverlay.Measured(points: [ImagePoint(x: 300, y: 100)], label: "d 2.039 Å")
+        let stray = FigureExport.PatternOverlay.Measured(points: [ImagePoint(x: 200, y: 60)], label: "", isUnexplained: true)
         let simulated = [ZoneAxisOverlay.Spot(hkl: MillerIndex(2, 0, 0), row: 128, column: 340, intensity: 1, relative: 1),
-                         ZoneAxisOverlay.Spot(hkl: MillerIndex(0, 2, 0), row: 44, column: 256, intensity: 0.5, relative: 0.5)]
-        let overlay = FigureExport.PatternOverlay(centre: ImagePoint(x: 256, y: 128), rings: [ring], spots: [spot], simulated: simulated,
+                         ZoneAxisOverlay.Spot(hkl: MillerIndex(0, 2, 0), row: 44, column: 256, intensity: 0.25, relative: 0.25),
+                         ZoneAxisOverlay.Spot(hkl: MillerIndex(2, 2, 0), row: 100, column: 300.5, intensity: 0.2, relative: 0.2),
+                         ZoneAxisOverlay.Spot(hkl: MillerIndex(1, 0, 0), row: 200, column: 400, intensity: 0, relative: 0, isDoubleDiffraction: true)]
+        let overlay = FigureExport.PatternOverlay(centre: ImagePoint(x: 256, y: 128), rings: [ring], spots: [spot, stray], simulated: simulated,
                                                   labelMode: .all)
         var pattern = source()
         pattern.x = AxisCalibration(scale: 0.0125, unit: "Å⁻¹", origin: 256)
@@ -116,15 +120,23 @@ nonisolated final class FigureExportTests: XCTestCase {
         let paths = layers.compactMap { layer -> FigurePath? in if case .path(let path) = layer { path } else { nil } }
         XCTAssertTrue(paths.contains { $0.closed && $0.stroke == FigureExport.ringColor && $0.points.count == 12 }, "the ring")
         let markers = layers.compactMap { layer -> FigureMarkers? in if case .markers(let m) = layer { m } else { nil } }
-        XCTAssertEqual(markers.filter { $0.shape == .cross }.map(\.stroke), [FigureExport.spotColor], "the measured spot")
-        XCTAssertEqual(markers.filter { $0.shape == .circle }.count, 2, "the simulated phase, one ring a spot")
-        XCTAssertTrue(markers.allSatisfy { $0.shape != .circle || $0.stroke == FigureExport.simulatedColor })
+        XCTAssertEqual(markers.filter { $0.shape == .cross }.map(\.stroke), [FigureExport.unexplainedColor], "the spot Index left unexplained")
+        let dots = markers.filter { $0.shape == .circle && $0.fill != nil }
+        XCTAssertEqual(dots.count, 2, "a dot a simulated spot, but none on the found spot")
+        XCTAssertEqual(dots[0].size, 3.4, accuracy: 1e-12)
+        XCTAssertEqual(dots[1].size, 2.3, accuracy: 1e-12, "by the square root of its intensity")
+        XCTAssertTrue(dots.allSatisfy { $0.fill == FigureExport.simulatedColor && $0.stroke == nil })
+        let open = markers.filter { $0.shape == .circle && $0.fill == nil }
+        XCTAssertEqual(open.map { $0.centers.count }, [1, 1], "the hollow dot of double diffraction, then the found spot's ring")
+        XCTAssertLessThan(open[0].size, open[1].size / 2)
+        XCTAssertEqual(open[1].stroke, FigureExport.spotColor)
         XCTAssertEqual(markers.filter { $0.shape == .plus }.count, 1, "the centre")
         let texts = layers.compactMap { layer -> String? in if case .text(let text) = layer { text.string } else { nil } }
         XCTAssertTrue(texts.contains("d 2.355 Å · {111}"))
         XCTAssertTrue(texts.contains("d 2.039 Å"))
         XCTAssertTrue(texts.contains(simulated[0].label))
         XCTAssertTrue(texts.contains(simulated[1].label))
+        XCTAssertTrue(texts.contains(simulated[2].label), "a spot with no dot of its own is named beside the found ring")
         let plan = try XCTUnwrap(ImageExport.scaleBarPlan(x: pattern.x, y: pattern.y, width: Self.w, height: Self.h))
         XCTAssertTrue(plan.label.contains("Å"), plan.label)
         XCTAssertTrue(texts.contains(plan.label))
@@ -180,7 +192,11 @@ nonisolated final class FigureExportTests: XCTestCase {
         let spot = FigureExport.PatternOverlay.Measured(points: [ImagePoint(x: 300, y: 100)], label: "d 2.039 Å")
         let simulated = [ZoneAxisOverlay.Spot(hkl: MillerIndex(2, 0, 0), row: 128, column: 340, intensity: 1, relative: 1)]
         let overlay = FigureExport.PatternOverlay(centre: nil, rings: [], spots: [spot], simulated: simulated, labelMode: .off)
-        XCTAssertEqual(FigureExport.legendEntries(overlay).map(\.label), ["Measured spot", "Simulated spot"], "no ring drawn, none keyed")
+        XCTAssertEqual(FigureExport.legendEntries(overlay).map(\.label), ["Found spot", "Predicted spot"], "no ring drawn, none keyed")
+        var stray = spot
+        stray.isUnexplained = true
+        let mixed = FigureExport.PatternOverlay(centre: nil, rings: [], spots: [spot, stray], simulated: [], labelMode: .off)
+        XCTAssertEqual(FigureExport.legendEntries(mixed).map(\.label), ["Found spot", "Unexplained spot"])
 
         let readout = [DiffractionReadoutRow(id: UUID(), kind: .spot, number: 1, radiusPx: 82.1, q: 1.0262, d: 0.97448, family: "{200}",
                                              dListed: 0.97, deltaPercent: 0.4618, oddsText: nil, verdict: "accepted", validation: ""),

@@ -322,7 +322,7 @@ nonisolated final class DiffractionSimulationTests: XCTestCase {
         for (i, a) in placed.enumerated() {
             for b in placed[(i + 1)...] { XCTAssertFalse(HKLLabelPlacement.meet((a.low, a.high), (b.low, b.high))) }
         }
-        XCTAssertEqual(HKLLabelPlacement.estimatedLabelSize("1̄11"), SIMD2(21.5, 14), "three characters, the bar on its digit")
+        XCTAssertEqual(HKLLabelPlacement.estimatedLabelSize("1̄11"), SIMD2(23.75, 14), "three characters at 11 pt semibold, the bar on its digit")
     }
 
     @MainActor func testTheFitScaleIsOnByDefault() {
