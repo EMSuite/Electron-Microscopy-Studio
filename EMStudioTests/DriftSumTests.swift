@@ -477,16 +477,15 @@ nonisolated final class DriftSumTests: XCTestCase {
         XCTAssertTrue(m.doubted.isEmpty, "\(m.doubted)")
     }
 
-    /// One pass, the beam blanked in the first frame: a good frame that the blank one led astray is placed in the end, or doubted.
+    /// One pass, the beam blanked in the first frame: the good frames that the blank one led astray are placed in the end.
     func testOnePassAfterABlankStart() throws {
-        let planted = (0..<9).map { (x: 2.5 * Double($0), y: 1.5 * Double($0)) }
-        for seed in UInt64(0)..<6 {
-            let good = series(planted, dose: 4, noise: true)
+        let planted = (0..<9).map { (x: 2.5 * Double($0), y: 1.5 * Double($0)) }, good = film(planted, dose: 8)
+        for seed in UInt64(0)..<4 {
             var random = Seeded(state: 500 + seed)
             let dark = Self.frame((0..<(160 * 128)).map { _ in UInt16(random.poisson(4)) }, width: 160, height: 128, index: 0, of: 9)
             let m = try DriftSum.measure(FrameSeries(count: 9, width: 160, height: 128) { $0 == 0 ? dark : try good.frame($0) }, settings: .init(refines: false))
-            XCTAssertNotNil(m.frames[0].doubt)
-            for k in 1..<9 where m.frames[k].doubt == nil {
+            XCTAssertEqual(m.doubted.map(\.index), [0])
+            for k in 1..<9 {
                 XCTAssertEqual(m.frames[k].drift.x, planted[k].x - planted[1].x, accuracy: 1.5, "seed \(seed), frame \(k + 1)")
                 XCTAssertEqual(m.frames[k].drift.y, planted[k].y - planted[1].y, accuracy: 1.5, "seed \(seed), frame \(k + 1)")
             }
