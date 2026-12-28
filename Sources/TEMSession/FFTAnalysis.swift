@@ -644,10 +644,10 @@ package final class FFTAnalysis {
             case .success(let product):
                 filtered = product
                 filterFailure = nil
+                filterSeconds = secondsKept(of: (ContinuousClock.now - filterBegan) / .seconds(1))
                 if let view = viewToReturnTo {
                     if view == .absf || view == .wiener { sourceView = view }
                 } else {
-                    filterSeconds = (ContinuousClock.now - filterBegan) / .seconds(1)
                     sourceView = .absf
                 }
             case .failure(let error):
@@ -699,6 +699,7 @@ package final class FFTAnalysis {
             spectrum = nil
             spectrumFailure = nil
             dropDerivedProducts()
+            leftWith = nil
         }
         if let region, !FFTRegion.isValid(region, width: image.width, height: image.height) {
             self.region = nil
@@ -757,7 +758,7 @@ package final class FFTAnalysis {
         let made = leftWith ?? made
         work.view = made.view.rawValue
         work.isFiltered = made.isFiltered
-        work.filterSeconds = made.isFiltered ? (secondsSoFar ?? filterSeconds) : nil
+        work.filterSeconds = made.isFiltered ? secondsNow : nil
         work.isStrained = made.isStrained
         return work
     }
@@ -769,9 +770,13 @@ package final class FFTAnalysis {
 
     private var filterIsQuick: Bool { filterSeconds.map { $0 <= FFTSavedWork.quickSeconds } ?? false }
 
-    /// The whole seconds the person's filter run has gone on for; nil when none is going.
-    private var secondsSoFar: Double? {
-        isFiltering && viewToReturnTo == nil ? ((ContinuousClock.now - filterBegan) / .seconds(1)).rounded(.down) : nil
+    /// `filterSeconds`, or the whole seconds the run going has taken so far.
+    private var secondsNow: Double? {
+        isFiltering ? secondsKept(of: ((ContinuousClock.now - filterBegan) / .seconds(1)).rounded(.down)) : filterSeconds
+    }
+
+    private func secondsKept(of took: Double) -> Double? {
+        FFTSavedWork.filterSeconds(took: took, isMadeAgain: viewToReturnTo != nil, before: filterSeconds)
     }
 
     /// Takes the work of an earlier opening, done on `picture`: set at once when the room shows that picture, else when it next shows one.
@@ -1144,7 +1149,7 @@ package final class FFTAnalysis {
     /// are dropped when they land. The settings and the spots' bins stay, and which products there were (`leftWith`).
     package func release() {
         let left = image == nil ? leftWith : made
-        if let secondsSoFar { filterSeconds = secondsSoFar }
+        filterSeconds = secondsNow
         spectrumLane.invalidate()
         maskLane.invalidate()
         filterLane.invalidate()

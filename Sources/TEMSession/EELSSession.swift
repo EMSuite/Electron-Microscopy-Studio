@@ -1242,7 +1242,9 @@ package final class EELSSession {
     @discardableResult
     package func complete(from saved: EELSSavedWork) -> Task<Void, Never> {
         guard let own = work else { return restore(saved) }
-        return restore(own.filled(from: saved))
+        var filled = own.filled(from: saved)
+        filled.ran = [:]
+        return restore(filled)
     }
 
     /// The stages `ran` names, in Run's order, until one would take the total past what is quick, is stopped, or does not land.

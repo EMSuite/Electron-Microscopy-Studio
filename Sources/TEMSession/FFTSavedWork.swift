@@ -121,6 +121,12 @@ package nonisolated struct FFTSavedWork: Codable, Equatable, Sendable {
 }
 
 extension FFTSavedWork {
+    /// The seconds to keep for a filter run. One made again keeps those it had, so the record stays as it was, unless it proves long: a run the
+    /// person left early was kept with too few.
+    package nonisolated static func filterSeconds(took: Double, isMadeAgain: Bool, before: Double?) -> Double? {
+        isMadeAgain && took <= quickSeconds ? before : took
+    }
+
     /// What stands on another picture of the same file (a frame of a stack, or one with its databar): the settings and the region, without
     /// the spots marked and what was made from them.
     nonisolated var forAnotherPicture: FFTSavedWork {

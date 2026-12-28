@@ -139,6 +139,12 @@ nonisolated final class RoomWorkTests: XCTestCase {
         XCTAssertEqual(again.sourceView, .original)
         XCTAssertEqual(again.filterParameters, parameters)
         XCTAssertEqual(again.work?.isFiltered, false)
+
+        // A run left after 5 s was kept as short; made again and still going after 60 s, it is long from then on. Mutation: never learnt, so
+        // every opening starts it.
+        XCTAssertEqual(FFTSavedWork.filterSeconds(took: 60, isMadeAgain: true, before: 5), 60)
+        XCTAssertEqual(FFTSavedWork.filterSeconds(took: 4, isMadeAgain: true, before: 5), 5)
+        XCTAssertEqual(FFTSavedWork.filterSeconds(took: 4, isMadeAgain: false, before: 5), 4)
     }
 
     /// Start Over from another room, with a filter run and the region on show, leaves nothing for the room to bring back. Mutations: what the
@@ -211,6 +217,7 @@ nonisolated final class RoomWorkTests: XCTestCase {
         fft.release()
         fft.show(FFTAnalysisTests.plant(width: 160), contentVersion: 2)
         XCTAssertEqual(fft.work?.isFiltered, false, "other pixels: the run was of the old ones")
+        XCTAssertEqual(fft.work?.view, FFTAnalysis.SourceView.original.rawValue, "and so was the view of it")
     }
 
     /// Every spot removed is the person's list. Mutation: an empty list read as nothing done, so the room finds spots again.
