@@ -52,6 +52,11 @@ nonisolated final class IndexStretchTests: XCTestCase {
     private static let magnesia = cubic("MgO", a: 4.2117, corners.map { (12, $0) } + corners.map { (8, SIMD3(($0.x + 0.5).truncatingRemainder(dividingBy: 1), $0.y, $0.z)) })
     private static let iron = cubic("Fe", a: 2.8665, [(26, SIMD3(0, 0, 0)), (26, SIMD3(0.5, 0.5, 0.5))])
 
+    private static let titanate = Crystal(name: "BaTiO3", structure: CrystalStructure.detectingSymmetry(
+        cell: UnitCell(a: 3.9945, b: 3.9945, c: 4.0335, alphaDeg: 90, betaDeg: 90, gammaDeg: 90),
+        sites: [AtomSite(z: 56, fractional: SIMD3(0, 0, 0)), AtomSite(z: 22, fractional: SIMD3(0.5, 0.5, 0.5)), AtomSite(z: 8, fractional: SIMD3(0.5, 0.5, 0)),
+                AtomSite(z: 8, fractional: SIMD3(0.5, 0, 0.5)), AtomSite(z: 8, fractional: SIMD3(0, 0.5, 0.5))], conventional: false))
+
     private func indexer(_ crystal: Crystal, floorPixels: Double, deltaQ: Double = IndexStretchTests.deltaQ) throws -> PatternOrientation {
         try PatternOrientation(structure: crystal.structure, volts: 200_000, kMax: PatternIndexing.reach,
                                solverSettings: PatternIndexing.solverSettings(fitScale: true, deltaQ: deltaQ, floorPixels: floorPixels))
@@ -181,6 +186,21 @@ nonisolated final class IndexStretchTests: XCTestCase {
         let find = try index(doubted, as: Self.gold, withRoom: false), tie = try index(doubted, as: Self.gold)
         XCTAssertEqual(find.verdict, .found, PatternIndexing.header(find))
         XCTAssertEqual(tie.verdict, .tied(count: 2), PatternIndexing.header(tie))
+        XCTAssertTrue(tie.needsRoom)
+    }
+
+    /// The room shows the find's own orientation, with others beside it that read the added spots as well: a tie, not a find. Tetragonal BaTiO3 (c/a 1.01),
+    /// whose look-alikes a stretch brings together.
+    func testAFindTheRoomConfirmsBesideOthersIsATie() throws {
+        let marks = try self.marks(Self.titanate, zone: SIMD3(1, 1, 2), ratio: 1.035, count: 16, tilt: Self.slightly)
+        let find = try index(marks, as: Self.titanate, withRoom: false), tie = try index(marks, as: Self.titanate)
+        XCTAssertEqual(find.verdict, .found, PatternIndexing.header(find))
+        XCTAssertGreaterThan(tie.explained, find.explained)
+        let solver = try indexer(Self.titanate, floorPixels: 1).solver
+        XCTAssertLessThanOrEqual(solver.angle(between: try XCTUnwrap(tie.orientation), and: try XCTUnwrap(find.orientation), includingHalfTurn: false),
+                                 PatternIndexing.sameOrientation)
+        guard case .tied(let count) = tie.verdict else { return XCTFail(PatternIndexing.header(tie)) }
+        XCTAssertEqual(tie.alternatives.count, count - 1)
         XCTAssertTrue(tie.needsRoom)
     }
 
