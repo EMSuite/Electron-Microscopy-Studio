@@ -18,6 +18,9 @@
 #     reaches into the app, and on any compiler warning. About three minutes.
 #   * `tools/run-tests.sh unit`      — the XCTest suite (EMStudioTests) through xcodebuild, every declared test run by name;
 #     a compiler warning in the app's own sources or tests fails it (tools/lib/app-warnings.sh).
+#   * `tools/lib/ipad-app.sh`        — the iPad app (EMStudioPad) built for the iOS Simulator and launched there. It shares the project and
+#     the package with the Mac app, so a Mac-only call anywhere under it turns the pull request red here. It runs after a red unit gate
+#     too, so one run says both. About seven minutes; on GitHub's runner only, because the org Mac's runner user has no iOS platform.
 #   Each is its own step, so the job's log names the one that failed. The required check is the job, `unit (XCTest)`.
 #
 # MAC OR GITHUB: GitHub has no "whichever runner is free" across labels and chooses a job's runner when it is queued, so
@@ -79,8 +82,8 @@
 # XCODE: every macOS job uses Xcode 26.6 (DEVELOPER_DIR below), never the image's default, so an image update cannot
 # change the toolchain on an unchanged tree.
 #
-# KITS: Package.swift takes the kits and MacEMUI by version range from github.com/EMSuite (public repos, no token);
-# Package.resolved pins the exact versions. The SwiftPM repository cache is restored per Package.resolved so the clones
+# KITS: Package.swift takes the kits and EMSuiteUI from github.com/EMSuite (public repos, no token): from their `integration`
+# branches on `integration`, by version range on a release. Package.resolved pins the exact commits or versions. The SwiftPM repository cache is restored per Package.resolved so the clones
 # are not fetched again on an unchanged pin set; the builds themselves start from scratch (the warnings gate needs that).
 #
 # EXCLUDED: on-screen verification by a person. The UI journeys run on the Mac (ui.yml); Paul's own drive of a build
@@ -146,6 +149,8 @@ jobs:
     permissions:
       contents: read
       actions: read
+      issues: read          # the label read below
+      pull-requests: read
     outputs:
       macos: ${{ steps.light.outputs.macos || steps.files.outputs.macos }}
       light: ${{ steps.light.outputs.light }}
@@ -218,6 +223,12 @@ jobs:
           MAC_DEPTH: 3
         run: |
           set -uo pipefail
+          # The label as it is now, not as the event carried it: a label put on after the pull request opened counts on a re-run
+          # of all jobs, as in the kits.
+          labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/${{ github.event.pull_request.number }}/labels" --jq '.[].name' || true)
+          if grep -qx 'github-runner' <<< "$labels"; then
+            echo "labelled github-runner: this one runs on macos-26"; echo "mac=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           # Every queued or running job of the other runs (any workflow, any event) of this repo and of the two other public repos
           # whose jobs share the Mac (EMSuiteUI and 4DSTEM Studio, #1117), as "status label-kind". The kit runner's jobs
           # (macem-kit) are another machine's and not counted.
@@ -258,7 +269,8 @@ jobs:
     # labelled `github-runner` runs this job on macos-26 whatever the Mac holds. Label it and re-run when the Mac is off.
     # A same-repo pull request: the org's Mac runner while MACEM_MAC_RUNNER is set and `changes` found it free (MAC OR GITHUB
     # in the header; an empty answer counts as free); anything else: GitHub's macos-26.
-    runs-on: ${{ needs.changes.outputs.light == 'true' && 'ubuntu-latest' || github.event_name == 'pull_request' && vars.MACEM_MAC_RUNNER && !github.event.pull_request.head.repo.fork && needs.changes.outputs.mac != 'false' && !contains(github.event.pull_request.labels.*.name, 'github-runner') && fromJSON(vars.MACEM_MAC_RUNNER) || 'macos-26' }}
+    # Dependabot's pull requests stay off the Mac: they run an action nobody here has read yet (EMSuite#203).
+    runs-on: ${{ needs.changes.outputs.light == 'true' && 'ubuntu-latest' || github.event_name == 'pull_request' && vars.MACEM_MAC_RUNNER && !github.event.pull_request.head.repo.fork && github.event.pull_request.user.login != 'dependabot[bot]' && needs.changes.outputs.mac != 'false' && !contains(github.event.pull_request.labels.*.name, 'github-runner') && fromJSON(vars.MACEM_MAC_RUNNER) || 'macos-26' }}
     timeout-minutes: 90
     steps:
       - name: No build left over from an earlier job (self-hosted only)
@@ -393,6 +405,21 @@ jobs:
         with:
           path: ~/Library/Caches/macem-compilation-cache
           key: xccache-${{ runner.os }}-${{ github.run_id }}
+      - name: The iPad app is not built on the org's Mac
+        if: ${{ !cancelled() && needs.changes.outputs.light != 'true' && runner.environment != 'github-hosted' }}
+        # Its Xcode 26.6 has no iOS platform. This job runs there only while the variable MACEM_MAC_RUNNER is set.
+        run: echo "::warning title=iPad app not built::This run used the org's Mac, which cannot build it. Start the workflow iPad (ipad.yml) on this branch."
+      - name: Build the iPad app and launch it on a Simulator
+        if: ${{ !cancelled() && needs.changes.outputs.light != 'true' && runner.environment == 'github-hosted' }}
+        run: tools/lib/ipad-app.sh "$RUNNER_TEMP/pad-derived" "$RUNNER_TEMP/ipad-launch.png"
+      - name: Keep the iPad app's screenshot
+        if: ${{ !cancelled() && needs.changes.outputs.light != 'true' && runner.environment == 'github-hosted' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ipad-launch
+          path: ${{ runner.temp }}/ipad-launch.png
+          if-no-files-found: ignore
+          retention-days: 3
       # New and changed snapshot pictures leave this read-only job as an artifact; the snapshots job attaches them (suite#137).
       - name: Keep new and changed snapshots for the snapshots job
         if: needs.changes.outputs.light != 'true' && (always() && github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork)
@@ -585,10 +612,16 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2   # the pull request's merge commit and its base, for the iPad hint
       - name: SwiftLint
         run: docker run --rm -v "$PWD:/work" -w /work --entrypoint swiftlint ghcr.io/realm/swiftlint:0.65.1 lint --strict --quiet
       - name: SwiftFormat
         run: docker run --rm -v "$PWD:/work" -w /work --entrypoint swiftformat ghcr.io/nicklockwood/swiftformat:0.64.4 --lint .
+      # Warnings on the pull request's own lines; never red (the unit job's iPad build decides).
+      - name: Calls that iPadOS does not have (a hint)
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: python3 tools/lib/ipad_calls.py HEAD^1
 
   private-refs:
     name: No private references
