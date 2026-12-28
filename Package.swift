@@ -6,7 +6,7 @@ import PackageDescription
 
 let package = Package(
     name: "EMStudio",
-    // iPadOS for TEMBase and TEMImages so far (#1302): the iPad target links it with the base kits. The other targets build for macOS.
+    // Every target builds for iPadOS too (#1302). The iPad app links TEMBase and TEMImages so far.
     platforms: [.macOS(.v26), .iOS(.v26)],
     products: [
         .library(name: "TEMBase", targets: ["TEMBase"]),
@@ -42,7 +42,7 @@ let package = Package(
             ]
         ),
         // The image readers that need no HDF5, and a SEM image's metadata (#1302): DM3/DM4, TIFF, MRC, TIA and pictures as a `CalibratedImage`.
-        // Kits and TEMBase only; with TEMBase the part of the package that builds for iPadOS, which the iPad target links.
+        // Kits and TEMBase only; with TEMBase the part of the package that the iPad app links so far.
         .target(
             name: "TEMImages",
             dependencies: [
@@ -185,7 +185,7 @@ let package = Package(
                 .product(name: "SpectroEELS", package: "SpectroKit"),
             ],
             path: "EMStudioTests",
-            exclude: ["Fixtures"],
+            exclude: ["Fixtures", "__Snapshots__"],
             sources: [
                 "AbTEMScriptTests.swift",
                 "AcquisitionMetadataDMTests.swift",
