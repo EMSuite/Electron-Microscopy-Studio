@@ -25,8 +25,7 @@ nonisolated final class FFTPictureTests: XCTestCase {
             let gesture = FFTBoxGesture(start: start, handle: at)
             XCTAssertEqual(gesture.grip, .resize(corner))
             let across = CGPoint(x: 464 - at.x, y: 264 - at.y)
-            XCTAssertEqual(region(gesture, at, across), start, "\(corner) in hand and not moved")
-            XCTAssertEqual(region(gesture, across, at), start, "the canvas may name the corners the other way round")
+            XCTAssertEqual(region(gesture, across, at), start, "\(corner) in hand and not moved")
         }
         XCTAssertEqual(region(FFTBoxGesture(start: start, handle: nil), CGPoint(x: 200, y: 100), CGPoint(x: 264, y: 164)), start)
     }
@@ -53,11 +52,21 @@ nonisolated final class FFTPictureTests: XCTestCase {
     /// Red under: the corner across from the finger moving, for any corner, also when the finger moves along one side only or past that corner.
     func testTheCornerAcrossFromTheFingerStays() {
         let down = FFTBoxGesture(start: start, handle: CGPoint(x: 264, y: 164))
-        XCTAssertEqual(region(down, CGPoint(x: 200, y: 100), CGPoint(x: 300, y: 164)), PixelCrop(row: 100, col: 200, height: 100, width: 100))
+        XCTAssertEqual(region(down, CGPoint(x: 200, y: 100), CGPoint(x: 300, y: 200)), PixelCrop(row: 100, col: 200, height: 100, width: 100))
         let up = FFTBoxGesture(start: start, handle: CGPoint(x: 264, y: 100))
-        XCTAssertEqual(region(up, CGPoint(x: 200, y: 100), CGPoint(x: 300, y: 164)), PixelCrop(row: 64, col: 200, height: 100, width: 100),
-                       "the same rectangle by the other corner grows upwards")
-        XCTAssertEqual(region(down, CGPoint(x: 200, y: 100), CGPoint(x: 150, y: 60)), PixelCrop(row: 50, col: 150, height: 50, width: 50), "past the corner that stays")
+        XCTAssertEqual(region(up, CGPoint(x: 200, y: 164), CGPoint(x: 300, y: 64)), PixelCrop(row: 64, col: 200, height: 100, width: 100),
+                       "the other corner grows upwards")
+        XCTAssertEqual(region(down, CGPoint(x: 200, y: 100), CGPoint(x: 150, y: 50)), PixelCrop(row: 50, col: 150, height: 50, width: 50), "past the corner that stays")
+    }
+
+    /// 200 pixels to the right with 48 of them below: the canvas has moved the square up into the picture, corner that stays and all. Red
+    /// under: that corner's old place kept, or the corner in hand looked for by its distance.
+    func testABoxThatMovedIntoThePictureIsTheRegion() {
+        let low = PixelCrop(row: 300, col: 100, height: 64, width: 64)
+        let gesture = FFTBoxGesture(start: low, handle: CGPoint(x: 164, y: 364))
+        XCTAssertEqual(region(gesture, CGPoint(x: 100, y: 200), CGPoint(x: 300, y: 400)), PixelCrop(row: 200, col: 100, height: 200, width: 200))
+        let draw = FFTBoxGesture(start: nil, handle: nil)
+        XCTAssertEqual(region(draw, CGPoint(x: 100, y: 200), CGPoint(x: 300, y: 400)), PixelCrop(row: 200, col: 100, height: 200, width: 200))
     }
 
     /// Red under: a ring drawn as an ellipse on an image that is not square.

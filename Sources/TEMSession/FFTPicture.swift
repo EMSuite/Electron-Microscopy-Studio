@@ -10,8 +10,8 @@ import ImagoCore
 import ImagoFFT
 import TEMCore
 
-/// One gesture on the region's box, from the touch to the lift. A canvas reports a box by two opposite corners and lets it be any rectangle;
-/// a region is a square of even side inside the image.
+/// One gesture on the region's box, from the touch to the lift. The canvas keeps the box square and inside the picture
+/// (`CanvasModel.boxesAreSquare`) at any size and place; a region also has an even side of 32 or more and whole pixels.
 package nonisolated struct FFTBoxGesture: Equatable, Sendable {
     /// What the touch does to the box.
     package enum Grip: Equatable, Sendable {
@@ -40,7 +40,8 @@ package nonisolated struct FFTBoxGesture: Equatable, Sendable {
 
     /// The region the box stands for now. Nil when `box` is no box, or when the image is too small for any region.
     ///
-    /// - Parameter box: Two opposite corners as the canvas has them; while a new box is drawn, the first is where the touch began.
+    /// - Parameter box: Two opposite corners as the canvas has them: the one that stays, then the one in hand. While the whole box moves
+    ///   their order does not count.
     package func region(of box: [CGPoint], width: Int, height: Int) -> PixelCrop? {
         guard box.count == 2 else { return nil }
         switch grip {
@@ -53,11 +54,8 @@ package nonisolated struct FFTBoxGesture: Equatable, Sendable {
                                    width: width, height: height)
         case .resize(let corner):
             guard let start else { return nil }
-            // The corner in hand is the one across from the corner that stays, also after it was dragged past it.
-            let stays = Self.point(of: corner.opposite, in: start)
-            let hand = CGPoint(x: abs(box[0].x - stays.x) > abs(box[1].x - stays.x) ? box[0].x : box[1].x,
-                               y: abs(box[0].y - stays.y) > abs(box[1].y - stays.y) ? box[0].y : box[1].y)
-            return FFTRegion.resized(start, corner: corner, to: PictureCorner.imagePoint(hand).pixelPoint, width: width, height: height)
+            // From the region's own corner, not the box's: near the picture's edge the box has moved in, and the region does so by itself.
+            return FFTRegion.resized(start, corner: corner, to: PictureCorner.imagePoint(box[1]).pixelPoint, width: width, height: height)
         }
     }
 
@@ -66,17 +64,6 @@ package nonisolated struct FFTBoxGesture: Equatable, Sendable {
 
     private static func point(of corner: FFTRegion.Corner, in region: PixelCrop) -> CGPoint {
         PictureCorner.canvasPoint(ImagePoint(FFTRegion.point(of: corner, in: region)))
-    }
-}
-
-private extension FFTRegion.Corner {
-    nonisolated var opposite: FFTRegion.Corner {
-        switch self {
-        case .topLeft: .bottomRight
-        case .topRight: .bottomLeft
-        case .bottomLeft: .topRight
-        case .bottomRight: .topLeft
-        }
     }
 }
 
