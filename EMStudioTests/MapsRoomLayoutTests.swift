@@ -18,8 +18,8 @@ nonisolated final class MapsRoomLayoutTests: XCTestCase {
     @MainActor func testTheDetailStandsInABandUnderTheMapOrInTheTrailingPanel() throws {
         let room = try ui("MapsRoom.swift")
         XCTAssertFalse(room.contains("LivePatternPane("), "the pattern is no pane of its own")
-        XCTAssertTrue(room.contains("{ mapPanel } bottom: { MapsDetailPane(session: session, state: state, patterns: patterns, arrangement: .below) .padding(LayoutPolicy.centrePanelPadding) }"))
-        XCTAssertTrue(room.contains("{ mapPanel } trailing: { CentrePanel(title: \"Detail\") { MapsDetailPane(session: session, state: state, patterns: patterns, arrangement: .beside) } }"))
+        XCTAssertTrue(room.contains("{ mapPanel(in: .below) } bottom: { MapsDetailPane(session: session, state: state, patterns: patterns, arrangement: .below) .padding(LayoutPolicy.centrePanelPadding) }"))
+        XCTAssertTrue(room.contains("{ mapPanel(in: .beside) } trailing: { CentrePanel(title: \"Detail\") { MapsDetailPane(session: session, state: state, patterns: patterns, arrangement: .beside) } }"))
         XCTAssertNotEqual(MapsRoomLayout.bandKey, MapsRoomLayout.centreKey, "a share of the height never sizes the panels side by side")
         XCTAssertNotEqual(MapsRoomLayout.centreKey, "maps.split", "the old map | pattern fraction does not size the Detail panel")
         XCTAssertNotEqual(MapsRoomLayout.centreKey, "maps.resultsSplit", "nor the results pane's half")

@@ -32,8 +32,8 @@ nonisolated final class MapsRoomFrameTests: XCTestCase {
     /// arrangement would lose the place looked at).
     func testTheCentreIsTheFramesWithTwoPanels() throws {
         let room = try ui("MapsRoom.swift")
-        XCTAssertTrue(room.contains("WorkspaceCentre(storageKey: MapsRoomLayout.centreKey, defaultFraction: MapsRoomLayout.defaultFraction, resizeLabel: \"Resize the map and the detail\", leadingName: \"Map\") { mapPanel }"))
-        XCTAssertTrue(room.contains("VerticalPaneSplit(storageKey: MapsRoomLayout.bandKey, defaultFraction: MapArrangement.mapShare, resizeLabel: \"Resize the map and the detail\", topName: \"Map\", minimumTop: MapArrangement.mapMinimum, minimumBottom: MapArrangement.bandMinimum) { mapPanel }"))
+        XCTAssertTrue(room.contains("WorkspaceCentre(storageKey: MapsRoomLayout.centreKey, defaultFraction: MapsRoomLayout.defaultFraction, resizeLabel: \"Resize the map and the detail\", leadingName: \"Map\") { mapPanel(in: .beside) }"))
+        XCTAssertTrue(room.contains("VerticalPaneSplit(storageKey: MapsRoomLayout.bandKey, defaultFraction: MapArrangement.mapShare, resizeLabel: \"Resize the map and the detail\", topName: \"Map\", minimumTop: MapArrangement.mapMinimum, minimumBottom: MapArrangement.bandMinimum) { mapPanel(in: .below) }"))
         XCTAssertEqual(room.components(separatedBy: "PaneSplit(").count - 1, 1, "no other split of the room's own")
         XCTAssertTrue(room.contains("CentrePanel(title: \"Map\") { MapPane(session: session, state: state, patterns: patterns, map: map, zoomModel: zoomModel, placedBox: $placedBox) } controls: { MapsMapControls(session: session, staleness: appState.mapsStaleness) } .modifier(MapsKeyedRoom(session: session, patterns: patterns, keyboard: $keyboard))"))
         XCTAssertTrue(room.contains("CentrePanel(title: \"Detail\") { MapsDetailPane("))
@@ -210,7 +210,8 @@ nonisolated final class MapsRoomFrameTests: XCTestCase {
     func testAChangeOfTheArrangementKeepsTheKeyboardAndThePlace() throws {
         let room = try ui("MapsRoom.swift")
         XCTAssertTrue(room.contains("@FocusState private var keyboard: SEMRoomFocus.Target?"))
-        XCTAssertTrue(room.contains("guard keyboard == .room else { return } Task { keyboard = .room }"), "nobody else loses it")
+        XCTAssertTrue(room.contains(".onChange(of: keyboard) { _, now in keys.focusChanged(isRoom: now == .room, in: arrangement) }"))
+        XCTAssertTrue(room.contains("if keys.panelAppeared(in: arrangement) { Task { keyboard = .room } }"), "nobody else loses it")
         XCTAssertTrue(room.contains(".modifier(SEMRoomFocus(held: keyboard))"))
         XCTAssertTrue(room.contains(".onChange(of: box, initial: true) { keepPlace(box) }"))
     }

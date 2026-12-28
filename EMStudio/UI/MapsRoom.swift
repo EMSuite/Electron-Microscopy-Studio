@@ -104,6 +104,7 @@ private struct MapsCentre: View {
     @State private var shown: MapArrangement?
     /// The room's keyboard, held above the arrangement: a flip rebuilds the map's panel.
     @FocusState private var keyboard: SEMRoomFocus.Target?
+    @State private var keys = MapKeysAcrossArrangements()
     @Environment(AppState.self) private var appState
 
     var body: some View {
@@ -118,7 +119,7 @@ private struct MapsCentre: View {
                     VerticalPaneSplit(storageKey: MapsRoomLayout.bandKey, defaultFraction: MapArrangement.mapShare,
                                       resizeLabel: "Resize the map and the detail", topName: "Map",
                                       minimumTop: MapArrangement.mapMinimum, minimumBottom: MapArrangement.bandMinimum) {
-                        mapPanel
+                        mapPanel(in: .below)
                     } bottom: {
                         MapsDetailPane(session: session, state: state, patterns: patterns, arrangement: .below)
                             .padding(LayoutPolicy.centrePanelPadding)
@@ -126,7 +127,7 @@ private struct MapsCentre: View {
                 case .beside:
                     WorkspaceCentre(storageKey: MapsRoomLayout.centreKey, defaultFraction: MapsRoomLayout.defaultFraction,
                                     resizeLabel: "Resize the map and the detail", leadingName: "Map") {
-                        mapPanel
+                        mapPanel(in: .beside)
                     } trailing: {
                         CentrePanel(title: "Detail") {
                             MapsDetailPane(session: session, state: state, patterns: patterns, arrangement: .beside)
@@ -137,24 +138,24 @@ private struct MapsCentre: View {
             .onChange(of: geometry.size, initial: true) { _, size in
                 if size.width > 0, size.height > 0 { shown = arrangement }
             }
-            .onChange(of: arrangement) {
-                // The keyboard goes with the old panel: a room that had it gets it back once the new one stands, so the arrows go on.
-                guard keyboard == .room else { return }
-                Task { keyboard = .room }
-            }
+            .onChange(of: keyboard) { _, now in keys.focusChanged(isRoom: now == .room, in: arrangement) }
         }
     }
 
     /// The map in the frame's panel: the title and the map picker at the right. The point under the pointer stands in the status line, as in
     /// every room; a second time here it was the same words 700 pt above. The keys live on it; the Detail and the bottom area's tables sit
     /// outside this focusable container, so a click in the Grains table keeps the keyboard there (blue rows, ⌘C), as in the EELS room (#353).
-    private var mapPanel: some View {
+    private func mapPanel(in arrangement: MapArrangement) -> some View {
         CentrePanel(title: "Map") {
             MapPane(session: session, state: state, patterns: patterns, map: map, zoomModel: zoomModel, placedBox: $placedBox)
         } controls: {
             MapsMapControls(session: session, staleness: appState.mapsStaleness)
         }
         .modifier(MapsKeyedRoom(session: session, patterns: patterns, keyboard: $keyboard))
+        .onAppear {
+            // Once the new panel stands, so the arrows go on after a flip.
+            if keys.panelAppeared(in: arrangement) { Task { keyboard = .room } }
+        }
     }
 }
 
@@ -368,8 +369,9 @@ struct MapPane: View {
 
     /// The point in the middle of the pane stays there when the map's box changes: a flip, the window's edge, the divider.
     private func keepPlace(_ box: CGSize) {
-        zoomModel.update { $0.follow(box: placedBox, to: box) }
-        placedBox = box
+        var placed = placedBox
+        zoomModel.update { $0.follow(from: &placed, to: box) }
+        placedBox = placed
     }
 
     /// A click, a drag or the handle picks `point`; the live pattern pane follows when the map has patterns.

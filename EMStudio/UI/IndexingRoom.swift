@@ -399,7 +399,8 @@ enum IndexingKeyLayout {
 
 /// The IPF colour key of each of `groups` (orix point group names) on IPF layer `layer`, each with its corners' directions and named when
 /// there are several, and what the black points are. In the strip under a map: one row, and where the map is too narrow for it smaller keys
-/// with the points not indexed on a line of their own. In the column beside a map: over each other. The indexed map's key and Compare's.
+/// with the points not indexed on a line of their own. In the column beside a map: over each other, smaller where one is too wide for the
+/// column. The indexed map's key and Compare's.
 struct IndexingIPFKey: View {
     let session: IndexingSession
     let layer: IndexingLayer
@@ -412,14 +413,20 @@ struct IndexingIPFKey: View {
                 notIndexedRow
                 keys(height: LayoutPolicy.indexingKeyHeight)
             }
-            // Before the smaller keys: a column holds them at their full size, a strip is too low for it.
-            VStack(alignment: .leading, spacing: IndexingKeyLayout.lineSpacing) {
-                keys(height: LayoutPolicy.indexingKeyHeight)
-                notIndexedRow
-            }
+            // Before the strip's one row of smaller keys, which is too wide for a column: over each other, at their full size or, when one of
+            // them is a wide sector (6/mmm), all at the strip's smaller size. A strip is too low for either.
+            column(keyHeight: LayoutPolicy.indexingKeyHeight)
+            column(keyHeight: IndexingKeyLayout.narrowHeight)
             narrowStrip
             // More point groups than a narrow strip holds: they scroll, none is cut off.
             ScrollView(.horizontal) { narrowStrip }
+        }
+    }
+
+    private func column(keyHeight: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: IndexingKeyLayout.lineSpacing) {
+            keys(height: keyHeight)
+            notIndexedRow
         }
     }
 

@@ -72,6 +72,39 @@ nonisolated extension ZoomPan {
         offset = Self.clampedOffset(CGSize(width: offset.width * box.width / old.width, height: offset.height * box.height / old.height),
                                     zoom: zoom, in: box)
     }
+
+    /// The same from the last box that had a size, which `placed` keeps: a layout on its way passes through a box without one, and
+    /// remembering that one lost the place.
+    mutating func follow(from placed: inout CGSize, to box: CGSize) {
+        guard box.width > 0, box.height > 0 else { return }
+        follow(box: placed, to: box)
+        placed = box
+    }
+}
+
+// MARK: - The keyboard across a change of the arrangement
+
+/// Whether the map keeps the arrow keys when the arrangement changes. The change takes the old panel away and the keyboard with it, and
+/// SwiftUI says so before or after the new panel stands. So it counts under which arrangement the room had the keys and under which it lost
+/// them: under the same, the person went elsewhere (a field, a table); under another, the change took them and the new panel asks for them.
+nonisolated struct MapKeysAcrossArrangements: Equatable, Sendable {
+    private var heldIn: MapArrangement?
+
+    /// The room's focus state changed while `arrangement` was the one drawn.
+    mutating func focusChanged(isRoom: Bool, in arrangement: MapArrangement) {
+        if isRoom {
+            heldIn = arrangement
+        } else if heldIn == arrangement {
+            heldIn = nil
+        }
+    }
+
+    /// The map's panel of `arrangement` stands: whether it takes the keyboard back.
+    mutating func panelAppeared(in arrangement: MapArrangement) -> Bool {
+        guard let heldIn, heldIn != arrangement else { return false }
+        self.heldIn = arrangement
+        return true
+    }
 }
 
 // MARK: - A map and its colour key
