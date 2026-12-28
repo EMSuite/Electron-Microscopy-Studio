@@ -579,7 +579,10 @@ private nonisolated struct Mosaic {
         isEmpty = false
         if sign > 0 { grow(toHold: shift) }
         var sums: [Double] = [], counts: [Int32] = [], image: [Float] = [], known: [Float] = []
-        (swap(&sums, &self.sums), swap(&counts, &self.counts), swap(&image, &self.image), swap(&known, &self.known))
+        swap(&sums, &self.sums)
+        swap(&counts, &self.counts)
+        swap(&image, &self.image)
+        swap(&known, &self.known)
         forEach(of: frame, at: shift) { i, v in
             sums[i] += Double(sign) * v
             counts[i] += sign

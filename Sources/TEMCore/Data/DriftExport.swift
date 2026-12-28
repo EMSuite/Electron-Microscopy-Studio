@@ -47,7 +47,7 @@ package nonisolated extension DriftSum {
     }
 
     /// What a frame says that is held by broad contrast, or by an edge along one direction, only.
-    package static let looseWords = "held loosely: it matches nearly as well some pixels away"
+    static let looseWords = "held loosely: it matches nearly as well some pixels away"
 
     /// The measurement a sum was made with, and the sum, as two steps of a methods record.
     static func steps(_ result: Result) -> [MethodsRecord.Step] {
