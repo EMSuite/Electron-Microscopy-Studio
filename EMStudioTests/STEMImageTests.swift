@@ -112,31 +112,61 @@ nonisolated final class STEMImageTests: XCTestCase {
         XCTAssertEqual(again.value, 2, "a freed potential is built again")
     }
 
-    /// A stopped run's image is empty (NaN, which the canvas masks) where the probe has not been, in every tile, and says how far it came;
-    /// a complete one has no empty pixel and no count. Red before: the positions not reached read 0, as dark as a vacuum. Mutation: the
-    /// positions left at 0; the mask one position off; the count kept in a complete image's line.
-    func testAStoppedImageIsEmptyWhereTheProbeHasNotBeen() async throws {
+    /// A stopped run's image holds the finished image's own values at the positions computed and the nearest of them elsewhere, in every
+    /// tile, and says how far it came. Red before: the positions not reached read 0, as dark as a vacuum. Mutation: the values left in the
+    /// order computed; a position not reached left at 0; the note kept on a complete image.
+    func testAStoppedImageShowsTheNearestValuesAndSaysSo() async throws {
         let scan = try await STEMImage.advance(try smallScan(), slice: .zero)
         let drawn = scan.drawnPositions, count = scan.positionCount, band = STEMBand(inner: 0, outer: 100)
         XCTAssertGreaterThan(drawn, 0)
         XCTAssertLessThan(drawn, count)
         let unit = try scan.unitImage(band: band)
         XCTAssertEqual(unit.values.count, count)
-        XCTAssertTrue(unit.values.prefix(drawn).allSatisfy { $0 > 0 }, "setup: the probe's whole disc is collected everywhere")
-        XCTAssertTrue(unit.values.dropFirst(drawn).allSatisfy { $0 == 0 })
+        let whole = try await finish(scan, slice: .seconds(600))
+        let end = try whole.unitImage(band: band)
+        let computed = Set(scan.scan.order.prefix(drawn))
+        for index in 0 ..< count {
+            XCTAssertEqual(unit.values[index], computed.contains(index) ? end.values[index] : 0, "position \(index) is its own already")
+        }
         let image = try scan.image(band: band, fieldOfViewNM: 2, name: "STEM of Simulation 1")
+        let shown = scan.scan.filled(unit.values, drawn: drawn).map { Float($0) }
         for row in 0 ..< image.height {
             for column in 0 ..< image.width {
-                let isEmpty = (row % unit.nx) * unit.ny + column % unit.ny >= drawn
-                XCTAssertEqual(image.pixels[row * image.width + column].isNaN, isEmpty, "row \(row), column \(column)")
+                let pixel = image.pixels[row * image.width + column], expected = shown[(row % unit.nx) * unit.ny + column % unit.ny]
+                XCTAssertTrue(pixel == expected || (pixel.isNaN && expected.isNaN), "row \(row), column \(column)")
             }
         }
         XCTAssertEqual(scan.extentLine, "\(drawn) of \(count) positions")
-        XCTAssertTrue(scan.methodLine(band: band).contains(" Å (\(drawn) of \(count) positions) · "), scan.methodLine(band: band))
+        XCTAssertTrue(image.notes.contains("Not finished: \(drawn) of \(count) positions. The others show the value of the nearest one."), "\(image.notes)")
+        XCTAssertTrue(STEMImage.isUnfinished(image))
+        XCTAssertFalse(STEMImage.isUnfinished(try whole.image(band: band, fieldOfViewNM: 2, name: "STEM of Simulation 1")))
+    }
 
-        let whole = try await finish(scan, slice: .seconds(600))
-        XCTAssertFalse(try whole.image(band: band, fieldOfViewNM: 2, name: "STEM of Simulation 1").pixels.contains(where: \.isNaN))
-        XCTAssertFalse(whole.methodLine(band: band).contains("positions"), whole.methodLine(band: band))
+    /// The order of a scan: every position once, every fourth in both directions first, then every second; after the first pass the whole
+    /// unit has a value, each position the nearest computed one's across the unit's edges too, and before it only what is near. Mutation:
+    /// row by row; the search not repeating at the edges; a value found far away.
+    func testAScanFillsCoarseFirst() throws {
+        let grid = try GridScan(start: .zero, end: SIMD2(9, 7), nx: 9, ny: 7)
+        let scan = CoarseFirstScan(grid)
+        XCTAssertEqual(scan.order.sorted(), Array(0 ..< 63))
+        XCTAssertEqual(Array(scan.order.prefix(6)), [0, 4, 28, 32, 56, 60], "rows 0, 4, 8 and columns 0, 4")
+        XCTAssertEqual(scan.order[6], 2, "then every second")
+        XCTAssertEqual(scan.order.prefix(20).filter { ($0 / 7) % 2 == 0 && ($0 % 7) % 2 == 0 }.count, 20)
+        XCTAssertEqual(scan.positions, scan.order.map { grid.positions[$0] })
+        XCTAssertEqual(scan.shape, [9, 7])
+        XCTAssertEqual(scan.onGrid(scan.order.map(Double.init)), (0 ..< 63).map(Double.init))
+
+        let values = (0 ..< 63).map(Double.init)
+        let coarse = scan.filled(values, drawn: 6)
+        XCTAssertFalse(coarse.contains(where: \.isNaN))
+        XCTAssertEqual(coarse[1 * 7 + 1], 0, "row 1, column 1 is nearest to row 0, column 0")
+        XCTAssertEqual(coarse[3 * 7 + 3], 32, "row 3, column 3 to row 4, column 4")
+        XCTAssertEqual(coarse[0 * 7 + 6], 0, "column 6 to column 0 of the next unit")
+        XCTAssertEqual(Set(coarse), [0, 4, 28, 32, 56, 60], "values of the scan, none blended")
+        let one = scan.filled(values, drawn: 1)
+        XCTAssertEqual(one[0], 0)
+        XCTAssertTrue(one[4 * 7 + 4].isNaN, "nothing computed near it yet")
+        XCTAssertEqual(scan.filled(values, drawn: 63), values)
     }
 
     /// Stop ends a run after its round of positions, not at the end of its slice. Mutation: the request not asked (the run completes).

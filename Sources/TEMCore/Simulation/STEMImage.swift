@@ -4,7 +4,7 @@
 //        defocus=…, Cs=…)`) scanned over one projected unit of the specimen through the slab, with abTEM's `FlexibleAnnularDetector`
 //        (the scattered intensity in 1 mrad rings at every position), so BF, ABF, ADF and HAADF are bands summed after the run
 //        (`ScanMeasurement.integrateRadial`), not four runs. The scan is the kit's `STEMRun`, which pauses between two rounds of
-//        positions: the image fills about once a second, and Stop and Continue neither lose a position nor build the potential again.
+//        positions: the image fills about once a second, coarse first (`CoarseFirstScan`), and Stop and Continue neither lose a position nor build the potential again.
 //        Every number is the kit's.
 //
 //        The box: the slab built at least 20 Å across (the design's default for a probe, so it does not overlap its own copies); the
@@ -98,6 +98,8 @@ package nonisolated struct STEMScan: Sendable {
     package var run: STEMRun
     /// The detector's rings, as the kit lays them on the grid.
     package let rings: SegmentedDetector
+    /// The scan's grid, and the order its positions are computed in.
+    package let scan: CoarseFirstScan
     /// The scan step along lab x and y, Å, and the unit it covers.
     package let step: SIMD2<Double>
     package let unit: SIMD2<Double>
@@ -123,8 +125,8 @@ package nonisolated struct STEMScan: Sendable {
     /// No position has any configuration yet.
     package var isEmpty: Bool { run.completedConfigurations == 0 && run.completedPositions == 0 }
     package var isComplete: Bool { run.isComplete }
-    /// The positions the image has a value for, in the scan's order (row by row): every one once a configuration is finished. The
-    /// others read 0 in `unitImage` and are masked (NaN) in `image`, so nobody takes them for dark signal.
+    /// How many positions have a value of their own, counted in the order of `scan`: every one once a configuration is finished. The
+    /// others read 0 in `unitImage` and their nearest neighbour's value in `image`.
     package var drawnPositions: Int { run.completedConfigurations > 0 ? run.positionCount : run.completedPositions }
     /// How far the run has come: "40 of 63 positions", "2 of 10 configurations, 40 of 63 positions".
     package var extentLine: String {
@@ -158,20 +160,26 @@ package nonisolated struct STEMScan: Sendable {
         guard let m = run.measurements().first else { throw SimulatoError.invalidScan("no detector") }
         let band = band.snapped()
         let summed = try m.integrateRadial(inner: band.inner, outer: band.outer, detector: rings)
-        guard let field = summed.image(samplingX: step.x, samplingY: step.y) else { throw SimulatoError.invalidScan("not a grid scan") }
-        return field
+        guard let computed = summed.image(samplingX: step.x, samplingY: step.y) else { throw SimulatoError.invalidScan("not a grid scan") }
+        return try RealField(nx: computed.nx, ny: computed.ny, values: scan.onGrid(computed.values), samplingX: step.x, samplingY: step.y)
     }
 
     /// The image of `band` tiled to `fieldOfViewNM`, as an image of the app: rows down lab x, calibrated in nm, the method line in
-    /// its notes. Positions not yet reached are NaN, which the canvas masks and leaves out of the contrast.
+    /// its notes. A position not yet reached takes the value of the nearest one computed, never a blend, so the whole image is there in
+    /// blocks early in the run and sharpens; one with none near is NaN, which the canvas masks. The notes say so until the last lands.
     package func image(band: STEMBand, fieldOfViewNM: Double, name: String) throws -> CalibratedImage {
         var unitField = try unitImage(band: band)
-        for i in unitField.values.indices.dropFirst(drawnPositions) { unitField.values[i] = .nan }
+        var notes = ["simulated image, no measured data", methodLine(band: band)]
+        if drawnPositions < positionCount {
+            unitField = try RealField(nx: unitField.nx, ny: unitField.ny, values: scan.filled(unitField.values, drawn: drawnPositions),
+                                      samplingX: step.x, samplingY: step.y)
+            notes.append("\(STEMImage.unfinished) \(extentLine). The others show the value of the nearest one.")
+        }
         let field = try unitField.tiled(repetitionsX: HRTEMImage.tiles(unit.x, fieldOfViewNM), repetitionsY: HRTEMImage.tiles(unit.y, fieldOfViewNM))
         let x = AxisCalibration(scale: field.samplingY / 10, unit: "nm")
         let y = AxisCalibration(scale: field.samplingX / 10, unit: "nm")
         return CalibratedImage(width: field.ny, height: field.nx, pixels: field.values.map { Float($0) }, x: x, y: y, fileName: name,
-                               source: name, voltage: volts, notes: ["simulated image, no measured data", methodLine(band: band)])
+                               source: name, voltage: volts, notes: notes)
     }
 
     /// "Not quantitative: high-angle contrast needs thermal vibrations." for a band beyond the probe's angle on the static lattice.
@@ -193,10 +201,9 @@ package nonisolated struct STEMScan: Sendable {
         } else {
             lattice = "static lattice"
         }
-        let extent = drawnPositions < positionCount ? " (\(extentLine))" : ""
         return ["STEM", specimen, "\(n(volts / 1000, 4)) kV", "\(n(settings.semiangleMrad)) mrad", "defocus \(n(defocusNM, 4)) nm",
                 "Cs \(n(csMM, 4)) mm", "\(name) \(n(band.inner)) to \(n(band.outer)) mrad", "\(n(thicknessNM)) nm",
-                "scan step \(n(max(step.x, step.y))) Å\(extent)", "\(HRTEMImage.potentialName), \(n(SimulationSpecimen.sliceThickness)) Å slices",
+                "scan step \(n(max(step.x, step.y))) Å", "\(HRTEMImage.potentialName), \(n(SimulationSpecimen.sliceThickness)) Å slices",
                 lattice, onMetal ? "Metal (float32)" : "exact (float64)"]
             .joined(separator: " · ")
     }
@@ -205,6 +212,12 @@ package nonisolated struct STEMScan: Sendable {
 package nonisolated enum STEMImage {
     /// The design's chip.
     package static let notQuantitative = "Not quantitative: high-angle contrast needs thermal vibrations."
+
+    /// How the note of an image starts that has positions without a value of their own.
+    fileprivate static let unfinished = "Not finished:"
+
+    /// Whether `image` is a STEM image with positions still to come: its blocks are the nearest values, not data to blend.
+    package static func isUnfinished(_ image: CalibratedImage) -> Bool { image.notes.contains { $0.hasPrefix(unfinished) } }
 
     /// Asks a run going on another thread to stop at the end of its round of positions.
     package final class StopRequest: Sendable {
@@ -340,9 +353,10 @@ package nonisolated enum STEMImage {
         let rings = try detector.segmented(for: probe.grid, beam: beam)
         let scan = try Self.scan(built, settings: settings, volts: volts)
         let onMetal = !reference && Multislice.metalIsAvailable
-        let run = try STEMRun(probe: probe, potentials: potentials, scan: scan, detectors: [rings], backend: onMetal ? .metal : .cpu)
+        let ordered = CoarseFirstScan(scan)
+        let run = try STEMRun(probe: probe, potentials: potentials, scan: ordered, detectors: [rings], backend: onMetal ? .metal : .cpu)
         let unit = SIMD2(built.box.x, built.box.y)
-        return STEMScan(run: run, rings: rings, step: SIMD2(unit.x / Double(scan.nx), unit.y / Double(scan.ny)), unit: unit,
+        return STEMScan(run: run, rings: rings, scan: ordered, step: SIMD2(unit.x / Double(scan.nx), unit.y / Double(scan.ny)), unit: unit,
                         settings: settings, defocusNM: defocus, volts: volts, csMM: csMM, specimen: specimen,
                         thicknessNM: built.slabBox.z / 10, thermal: thermal, onMetal: onMetal)
     }
