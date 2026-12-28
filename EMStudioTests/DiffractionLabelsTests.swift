@@ -139,11 +139,13 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
                       "no key while no overlay is shown")
 
         let simulatedOnly = DiffractionLegend.entries(overlayShown: true, phase: "Si", hasFound: false, hasUnexplained: false)
-        XCTAssertEqual(simulatedOnly, [.init(mark: .predicted, text: "Si")])
+        XCTAssertEqual(simulatedOnly.map(\.mark), [.predicted])
+        XCTAssertEqual(simulatedOnly.map(\.text), ["Si"])
 
         let indexed = DiffractionLegend.entries(overlayShown: true, phase: "Si", hasFound: true, hasUnexplained: true)
-        XCTAssertEqual(indexed, [.init(mark: .found, text: "found"), .init(mark: .unexplained, text: "unexplained"), .init(mark: .predicted, text: "Si")],
+        XCTAssertEqual(indexed.map(\.mark), [.found, .unexplained, .predicted],
                        "an unexplained spot has a mark of its own, the dashed ring, and the key names it")
+        XCTAssertEqual(indexed.map(\.text), ["found", "unexplained", "Si"])
         XCTAssertEqual(DiffractionLegend.entries(overlayShown: true, phase: "Si", hasFound: true, hasUnexplained: false).map(\.mark),
                        [.found, .predicted], "no entry while every found spot is explained")
 

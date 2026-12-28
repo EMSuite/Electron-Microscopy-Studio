@@ -51,15 +51,8 @@ nonisolated enum DiffractionLegend {
     nonisolated struct Entry: Equatable, Sendable {
         let mark: SpotMark
         let text: String
-
         /// The entry in full, for the tooltip and VoiceOver: "ring: a found spot".
-        var spoken: String {
-            switch mark {
-            case .found: "ring: a found spot"
-            case .unexplained: "dashed orange ring: a found spot that Index did not explain"
-            case .predicted: "dot: a spot predicted for \(text), hidden where a found ring stands on it"
-            }
-        }
+        let spoken: String
     }
 
     static let foundWord = "found"
@@ -75,9 +68,11 @@ nonisolated enum DiffractionLegend {
     static func entries(overlayShown: Bool, phase: String, hasFound: Bool, hasUnexplained: Bool) -> [Entry] {
         guard overlayShown else { return [] }
         var entries: [Entry] = []
-        if hasFound { entries.append(Entry(mark: .found, text: foundWord)) }
-        if hasFound, hasUnexplained { entries.append(Entry(mark: .unexplained, text: unexplainedWord)) }
-        entries.append(Entry(mark: .predicted, text: phase))
+        if hasFound { entries.append(Entry(mark: .found, text: foundWord, spoken: "ring: a found spot")) }
+        if hasFound, hasUnexplained {
+            entries.append(Entry(mark: .unexplained, text: unexplainedWord, spoken: "dashed orange ring: a found spot that Index did not explain"))
+        }
+        entries.append(Entry(mark: .predicted, text: phase, spoken: "dot: a spot predicted for \(phase), hidden where a found ring stands on it"))
         return entries
     }
 
