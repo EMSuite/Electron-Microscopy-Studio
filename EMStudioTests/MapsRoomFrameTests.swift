@@ -9,8 +9,11 @@
 //
 
 import CoreGraphics
+import DiffractoOrientation
 import Foundation
 import ShellLayout
+import TEMCore
+import TEMSession
 import XCTest
 @testable import EMStudio
 
@@ -32,7 +35,7 @@ nonisolated final class MapsRoomFrameTests: XCTestCase {
         XCTAssertTrue(room.contains("WorkspaceCentre(storageKey: MapsRoomLayout.centreKey, defaultFraction: MapsRoomLayout.defaultFraction, resizeLabel: \"Resize the map and the detail\", leadingName: \"Map\") { mapPanel }"))
         XCTAssertTrue(room.contains("VerticalPaneSplit(storageKey: MapsRoomLayout.bandKey, defaultFraction: MapArrangement.mapShare, resizeLabel: \"Resize the map and the detail\", topName: \"Map\", minimumTop: MapArrangement.mapMinimum, minimumBottom: MapArrangement.bandMinimum) { mapPanel }"))
         XCTAssertEqual(room.components(separatedBy: "PaneSplit(").count - 1, 1, "no other split of the room's own")
-        XCTAssertTrue(room.contains("CentrePanel(title: \"Map\") { MapPane(session: session, state: state, patterns: patterns, map: map, zoomModel: zoomModel) } controls: { MapsMapControls(session: session, staleness: appState.mapsStaleness) } readout: { MapsPointerReadout(state: state) } .modifier(MapsKeyedRoom(session: session, patterns: patterns))"))
+        XCTAssertTrue(room.contains("CentrePanel(title: \"Map\") { MapPane(session: session, state: state, patterns: patterns, map: map, zoomModel: zoomModel, placedBox: $placedBox) } controls: { MapsMapControls(session: session, staleness: appState.mapsStaleness) } readout: { MapsPointerReadout(state: state) } .modifier(MapsKeyedRoom(session: session, patterns: patterns, keyboard: $keyboard))"))
         XCTAssertTrue(room.contains("CentrePanel(title: \"Detail\") { MapsDetailPane("))
         let pane = try slice(room, from: "struct MapPane: View {", to: "private func content(in size: CGSize)")
         XCTAssertFalse(pane.contains(".frame(height: LayoutPolicy.paneHeaderHeight)"), "no header of the map's own: the panel's")
@@ -188,5 +191,29 @@ nonisolated final class MapsRoomFrameTests: XCTestCase {
         XCTAssertEqual(ProcessAreaLayout.shownTab(selected: MapsTable.slip.paneID, in: [.output]), .output)
         XCTAssertEqual(ProcessAreaLayout.shownTab(selected: MapsTable.slip.paneID, in: [ProcessPaneID.output] + MapsTable.allCases.map(\.paneID)),
                        MapsTable.slip.paneID)
+    }
+
+    /// A change of the arrangement rebuilds the map's panel: the room holds the keyboard's state above it and gives the new panel the
+    /// keyboard when the old one had it (the arrows go on), and the map keeps the place looked at. Red before: both went with the panel.
+    func testAChangeOfTheArrangementKeepsTheKeyboardAndThePlace() throws {
+        let room = try ui("MapsRoom.swift")
+        XCTAssertTrue(room.contains("@FocusState private var keyboard: SEMRoomFocus.Target?"))
+        XCTAssertTrue(room.contains("guard keyboard == .room else { return } Task { keyboard = .room }"), "nobody else loses it")
+        XCTAssertTrue(room.contains(".modifier(SEMRoomFocus(held: keyboard))"))
+        XCTAssertTrue(room.contains(".onChange(of: box, initial: true) { keepPlace(box) }"))
+    }
+
+    /// The swatch beside the picked point's phase: the point's own colour on an IPF map, the phase's on the phase map, none on a map of
+    /// grains or of a quantity. Red before: the IPF-Z colour on every map, beside the phase's name.
+    func testTheSwatchIsTheMapsColour() throws {
+        let nickel = CrystalPhase(name: "ni", spaceGroup: 225, lattice: [3.52, 3.52, 3.52, 90, 90, 90], color: "tab:red")
+        let blue = SIMD3<Double>(0, 0, 1)
+        let ipf = try XCTUnwrap(MapsRoomFormat.pointSwatch(.ipf(.x), orientation: blue, phase: nickel))
+        XCTAssertEqual(ipf.colour, blue)
+        XCTAssertEqual(ipf.help, "The point's colour in the IPF-X key")
+        XCTAssertEqual(try XCTUnwrap(MapsRoomFormat.pointSwatch(.phase, orientation: blue, phase: nickel)).colour, nickel.drawnRGB)
+        for layer in [OrientationMapLayer.derived(.grains), .derived(.kam)] {
+            XCTAssertNil(MapsRoomFormat.pointSwatch(layer, orientation: blue, phase: nickel))
+        }
     }
 }

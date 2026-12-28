@@ -1,8 +1,8 @@
 //
 //  MapsJourney.swift
 //  The Maps room's first slice (docs/sem/design/orientation-maps-room.md) on the shipped two-phase steel map: launch with `--demo-ang`,
-//  the room shows the IPF-Z map with both phases' colour keys on it (#1065) and the unit cell of the picked point as an inset (#1064);
-//  a click on the map moves the inset's point, hovering does not, → steps it (D-SEM-110); the map heading's menu switches to the phase
+//  the room shows the IPF-Z map with both phases' colour keys on it (#1065) and the unit cell of the picked point in the Detail (#1089);
+//  a click on the map moves the Detail's point, hovering does not, → steps it (D-SEM-110); the map heading's menu switches to the phase
 //  map and its legend. P5-04:
 //  Segment fills the Grains tab, a click outlines its grain, the Pole figures tab draws three stereograms and the IPF density, the
 //  grain table exports as CSV. A screenshot at every step.
@@ -29,8 +29,8 @@ nonisolated final class MapsJourney: Journey {
             launch(["--demo-ang"])
             waitFor("maps.room", timeout: 30)
             waitFor("maps.map", timeout: 30)
-            // The map panel's heading holds the map picker, which names the map (#1065); the colour key is under the picked point on
-            // the Detail panel's Point tab, the tab the panel opens on (#1089).
+            // The map panel's heading holds the map picker, which names the map (#1065); the colour key is with the picked point on
+            // the Detail's Point tab, the tab it opens on (#1089).
             XCTAssertTrue(label("maps.layer").contains("IPF-Z"), label("maps.layer"))
             waitFor("maps.map.key", timeout: 30)
             waitFor("maps.key.1", timeout: 30)
@@ -62,7 +62,7 @@ nonisolated final class MapsJourney: Journey {
             XCTAssertEqual(label("maps.orientation.title"), picked, "hovering moved the orientation pane")
             try requireFrontmost()
             app.typeKey(.rightArrow, modifierFlags: [])
-            // The inset's line names the point alone (#1064: "row 12 col 41"; the pane's header read "Orientation · row 12 col 41").
+            // The Detail's line names the point alone (#1064: "row 12 col 41"; the pane's header read "Orientation · row 12 col 41").
             let stepped = "row \(at.row) col \(at.column + 1)"
             let moved = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.label("maps.orientation.title") == stepped }, object: nil)
             XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: 20), .completed, "never \(stepped); last \(label("maps.orientation.title"))")

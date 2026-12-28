@@ -65,7 +65,7 @@ extension LayoutPolicy {
     static let mapsBandTabsWidth: CGFloat = 340
     /// The kinematical master pattern's picture in the Simulation section: wide enough to read its zone axes (rule 4).
     static let overlayMasterPictureWidth: CGFloat = 180
-    /// The colour bar under a texture figure, and the boundary and trace line widths on the map (points).
+    /// The colour bar the texture figures share, and the boundary and trace line widths on the map (points).
     static let mapsColourBarHeight: CGFloat = 8
     static let mapsBoundaryLineWidth: CGFloat = 1
     static let mapsOutlineLineWidth: CGFloat = 2

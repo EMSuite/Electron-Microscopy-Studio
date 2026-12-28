@@ -99,8 +99,11 @@ private struct MapsCentre: View {
     let patterns: EBSDSession?
     let map: CrystalMap
     @State private var zoomModel = PaneZoomModel()
+    @State private var placedBox = CGSize.zero
     /// The arrangement on screen, which gives way only to a clearly larger map; nil before the first layout.
     @State private var shown: MapArrangement?
+    /// The room's keyboard, held above the arrangement: a flip rebuilds the map's panel.
+    @FocusState private var keyboard: SEMRoomFocus.Target?
     @Environment(AppState.self) private var appState
 
     var body: some View {
@@ -111,12 +114,12 @@ private struct MapsCentre: View {
             Group {
                 switch arrangement {
                 case .below:
+                    // The band has no title: its tabs name what it shows, and its height is the pictures'.
                     VerticalPaneSplit(storageKey: MapsRoomLayout.bandKey, defaultFraction: MapArrangement.mapShare,
                                       resizeLabel: "Resize the map and the detail", topName: "Map",
                                       minimumTop: MapArrangement.mapMinimum, minimumBottom: MapArrangement.bandMinimum) {
                         mapPanel
                     } bottom: {
-                        // No title: the tabs name what the band shows, and its height is the pictures'.
                         MapsDetailPane(session: session, state: state, patterns: patterns, arrangement: .below)
                             .padding(LayoutPolicy.centrePanelPadding)
                     }
@@ -134,6 +137,11 @@ private struct MapsCentre: View {
             .onChange(of: geometry.size, initial: true) { _, size in
                 if size.width > 0, size.height > 0 { shown = arrangement }
             }
+            .onChange(of: arrangement) {
+                // The keyboard goes with the old panel: a room that had it gets it back once the new one stands, so the arrows go on.
+                guard keyboard == .room else { return }
+                Task { keyboard = .room }
+            }
         }
     }
 
@@ -142,13 +150,13 @@ private struct MapsCentre: View {
     /// the keyboard there (blue rows, ⌘C), as in the EELS room (#353).
     private var mapPanel: some View {
         CentrePanel(title: "Map") {
-            MapPane(session: session, state: state, patterns: patterns, map: map, zoomModel: zoomModel)
+            MapPane(session: session, state: state, patterns: patterns, map: map, zoomModel: zoomModel, placedBox: $placedBox)
         } controls: {
             MapsMapControls(session: session, staleness: appState.mapsStaleness)
         } readout: {
             MapsPointerReadout(state: state)
         }
-        .modifier(MapsKeyedRoom(session: session, patterns: patterns))
+        .modifier(MapsKeyedRoom(session: session, patterns: patterns, keyboard: $keyboard))
     }
 }
 
@@ -199,11 +207,12 @@ private struct MapsOffersTables: ViewModifier {
 private struct MapsKeyedRoom: ViewModifier {
     let session: OrientationMapSession
     let patterns: EBSDSession?
+    let keyboard: FocusState<SEMRoomFocus.Target?>.Binding
     @Environment(AppState.self) private var appState
 
     func body(content: Content) -> some View {
         content
-            .modifier(SEMRoomFocus())
+            .modifier(SEMRoomFocus(held: keyboard))
             .onKeyPress(phases: .down) { press in
                 guard let step = PatternsKeys.step(key: press.key, modifiers: press.modifiers) else { return .ignored }
                 session.step(step.direction, by: step.count)
@@ -272,8 +281,9 @@ struct MapPane: View {
     /// The Patterns room's session when the map came with its patterns: the pick follows there too.
     let patterns: EBSDSession?
     let map: CrystalMap
-    /// The room's, so it outlives a change of the arrangement (`MapsCentre`).
+    /// The room's, so it outlives a change of the arrangement (`MapsCentre`), and the box the place looked at was last fitted to.
     let zoomModel: PaneZoomModel
+    @Binding var placedBox: CGSize
     private var zp: ZoomPan { zoomModel.state }
 
     var body: some View {
@@ -342,6 +352,7 @@ struct MapPane: View {
             .zoomPan(zoomModel, box: box, onHover: { phase in hovered(phase, geometry: geometry) })
             .zoomPanWheel(zoomModel, box: box)
             .zoomCommandTarget(zoomModel, isTarget: true)
+            .onChange(of: box, initial: true) { keepPlace(box) }
 
             // Over the map only what is the map's (#1089): its scale bar and its zoom. The picked point, the colour key and the number of
             // points not indexed are the Detail's (`MapsPointTab`).
@@ -363,6 +374,12 @@ struct MapPane: View {
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
         .pictureZoomControl(zoomModel)
+    }
+
+    /// The point in the middle of the pane stays there when the map's box changes: a flip, the window's edge, the divider.
+    private func keepPlace(_ box: CGSize) {
+        zoomModel.update { $0.follow(box: placedBox, to: box) }
+        placedBox = box
     }
 
     /// A click, a drag or the handle picks `point`; the live pattern pane follows when the map has patterns.
@@ -487,19 +504,20 @@ struct MapsPointDetail: View {
         }
     }
 
-    /// The point's place, then its colour on the map with its phase, and its Euler angles (nothing where the point has no orientation).
+    /// The point's place, then its phase with the point's colour on an IPF or a phase map, and its Euler angles (nothing where the point has no orientation).
     private func words(_ found: PointOrientation?) -> some View {
         let point = session.pinned
         return VStack(alignment: .leading, spacing: 4) {
             Text(verbatim: "row \(point.row) col \(point.column)").foregroundStyle(.secondary)
                 .accessibilityIdentifier("maps.orientation.title")
             if let found {
+                let swatch = MapsRoomFormat.pointSwatch(session.layer, orientation: found.rgb, phase: found.phase)
                 HStack(spacing: 6) {
-                    MapKeySwatch(colour: found.rgb)
+                    if let swatch { MapKeySwatch(colour: swatch.colour) }
                     // A file may leave its phases without names; the swatch then stands alone.
                     if !found.phase.name.isEmpty { Text(verbatim: found.phase.name).lineLimit(1) }
                 }
-                .help("The point's colour in the IPF-\(found.direction.rawValue.uppercased()) key")
+                .help(swatch?.help ?? "")
                 // The angles' symbols are said in words (`SEMColumnSpeech`, #320); what is drawn is unchanged.
                 let euler = MapsRoomFormat.eulerValues(found.euler)
                 Text(verbatim: MapsRoomFormat.eulerLine(euler)).foregroundStyle(.secondary)
@@ -652,8 +670,7 @@ struct MapsColourKey: View {
         let counts = session.phasePointCounts, indexed = MapsRoomFormat.indexedPoints(counts)
         return VStack(alignment: .leading, spacing: 3) {
             ForEach(session.document?.phasesInData ?? [], id: \.id) { entry in
-                let rgb = entry.phase.colorRGB ?? .zero
-                MapKeyRow(colour: PhasePalette.drawn(entry.phase.color) ?? rgb,
+                MapKeyRow(colour: entry.phase.drawnRGB,
                           text: "\(MapsRoomFormat.phaseName(entry.phase, id: entry.id)) · "
                               + MapsRoomFormat.phasePoints(entry.phase, count: counts[entry.id] ?? 0,
                                                            of: entry.id == PhaseList.notIndexedID ? nil : indexed, missing: UnitDisplay.noValue))

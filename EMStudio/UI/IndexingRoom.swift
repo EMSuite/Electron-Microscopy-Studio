@@ -5,7 +5,7 @@
 //        reached, a scalar layer through the Map Display's colormap, window and gamma; the picked position's marker; the layer's
 //        legend in the footer beside the scale bar: the IPF key, the Euler key's ranges, the phases or the colour bar, D-SEM-96) and the
 //        pattern pane on the right (the pattern at the picked position as the indexer sees it, with its detected bands: the ones the
-//        solution matched solid green and labelled with their family, the others dashed orange). Under them the Results table (one row per point reached; a single row selected picks the pattern, ⌘C copies the
+//        solution matched solid light blue and labelled with their family, the others dashed orange). Under them the Results table (one row per point reached; a single row selected picks the pattern, ⌘C copies the
 //        selected rows as TSV) beside, for a Hough result, the Bands table of the pattern on screen (pyEBSDindex's band list: ρ, θ,
 //        peak, width, the family and the fit) or, for a dictionary result, the Best match pane (the point's best orientation simulated
 //        from the master pattern, its score). While `Display › Compare` is on, Compare takes the tables' place: two results side by
@@ -386,9 +386,20 @@ private struct IndexingLegend: View {
     }
 }
 
+/// The sizes of the indexed map's IPF keys in the strip under a map (`MapKeyPlacement.Slot.orientation`).
+enum IndexingKeyLayout {
+    /// Between two keys, and over the line of the points not indexed.
+    static let gap: CGFloat = 12
+    static let lineSpacing: CGFloat = 4
+    /// That line's height: a swatch and its words.
+    static let line: CGFloat = 14
+    /// A key's height, without its corners' names, when the strip holds that line too.
+    static let narrowHeight = MapKeyPlacement.Slot.orientation.strip - 2 * MapsKeyLayout.band - lineSpacing - line
+}
+
 /// The IPF colour key of each of `groups` (orix point group names) on IPF layer `layer`, each with its corners' directions and named when
-/// there are several, and what the black points are: in one row under a map, over each other in the column beside one. The indexed map's
-/// key and Compare's.
+/// there are several, and what the black points are. In the strip under a map: one row, and where the map is too narrow for it smaller keys
+/// with the points not indexed on a line of their own. In the column beside a map: over each other. The indexed map's key and Compare's.
 struct IndexingIPFKey: View {
     let session: IndexingSession
     let layer: IndexingLayer
@@ -396,15 +407,26 @@ struct IndexingIPFKey: View {
     let notIndexed: Int
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 12) {
+        ViewThatFits(in: [.horizontal, .vertical]) {
+            HStack(alignment: .center, spacing: IndexingKeyLayout.gap) {
                 notIndexedRow
-                keys
+                keys(height: LayoutPolicy.indexingKeyHeight)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                keys
+            // Before the smaller keys: a column holds them at their full size, a strip is too low for it.
+            VStack(alignment: .leading, spacing: IndexingKeyLayout.lineSpacing) {
+                keys(height: LayoutPolicy.indexingKeyHeight)
                 notIndexedRow
             }
+            narrowStrip
+            // More point groups than a narrow strip holds: they scroll, none is cut off.
+            ScrollView(.horizontal) { narrowStrip }
+        }
+    }
+
+    private var narrowStrip: some View {
+        VStack(alignment: .leading, spacing: IndexingKeyLayout.lineSpacing) {
+            HStack(alignment: .center, spacing: IndexingKeyLayout.gap) { keys(height: IndexingKeyLayout.narrowHeight) }
+            notIndexedRow
         }
     }
 
@@ -412,14 +434,14 @@ struct IndexingIPFKey: View {
         if notIndexed > 0 { MapKeyRow.notIndexed(notIndexed) }
     }
 
-    private var keys: some View {
+    private func keys(height: CGFloat) -> some View {
         ForEach(groups, id: \.self) { name in
             if let key = session.keyImages[name] {
                 let labels = session.keyLabels[name] ?? []
                 HStack(spacing: 2) {
                     if groups.count > 1 { Text(verbatim: name).font(.caption2).foregroundStyle(.secondary) }
                     IPFKeyCell(image: key, labels: labels, pointGroup: name,
-                               width: LayoutPolicy.indexingKeyHeight * CGFloat(key.width) / CGFloat(max(key.height, 1)))
+                               width: height * CGFloat(key.width) / CGFloat(max(key.height, 1)))
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(IPFKeySpeech.label(title: "\(layer.title) colour key of point group \(name)",

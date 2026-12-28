@@ -238,20 +238,23 @@ struct SEMMapPress: ViewModifier {
 /// a click on the map would leave the arrows with the table. `focused(_:equals:)` reads `.room` only while the root itself has it.
 struct SEMRoomFocus: ViewModifier {
     enum Target: Hashable { case room }
-    @FocusState private var focus: Target?
+    @FocusState private var own: Target?
+    /// The focus state of a parent that rebuilds this container (the Maps room, whose arrangement changes); nil: the container's own.
+    var held: FocusState<Target?>.Binding? = nil
     /// ⌘C while the container has the keys (the Indexing room: the picked point's Results row); nil leaves Edit › Copy off. On the
     /// focusable view itself, as `ImageKeyedRoom` places its copy: applied around the focus modifiers it was never asked (drive,
     /// 2026-11-11: the arrows reached the container, ⌘C did nothing).
     var copy: (() -> [NSItemProvider])? = nil
 
     func body(content: Content) -> some View {
+        let focus = held ?? $own
         content
             .focusable()
             .focusEffectDisabled()   // DEVIATION as `FFTKeyedRoom`'s, named there
             .onCopyCommand(perform: copy)
-            .focused($focus, equals: .room)
+            .focused(focus, equals: .room)
             // The DEFAULT focus: the room has the keyboard when nothing else claims it, and never takes it from a field the person is in.
-            .defaultFocus($focus, .room)
-            .environment(\.semRoomKeys, SEMRoomKeys { if focus != .room { focus = .room } })
+            .defaultFocus(focus, .room)
+            .environment(\.semRoomKeys, SEMRoomKeys { if focus.wrappedValue != .room { focus.wrappedValue = .room } })
     }
 }

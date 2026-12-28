@@ -2,9 +2,11 @@
 //  MapArrangement.swift
 //  Role: where an EBSD map and what belongs beside it stand, so that the map is as large as the space allows. `MapArrangement`: the Maps
 //        room's detail in a band under a wide map, or beside a high one. `MapKeyPlacement` and `MapWithKey`: a map's colour key on the
-//        ground under the map or at its right, never on the map. Both choices are pure, so tests hold them.
+//        ground under the map or at its right, never on the map. `ZoomPan.follow` keeps the place looked at when the map's box changes. All
+//        pure, so tests hold them.
 //
 
+import ShellControls
 import ShellLayout
 import ShellSpectroscopy
 import SwiftUI
@@ -57,6 +59,18 @@ nonisolated enum MapArrangement: Equatable, Sendable {
         let room = CGSize(width: max(panel.width - padding, 0),
                           height: max(panel.height - padding - LayoutPolicy.paneHeaderHeight - LayoutPolicy.centrePanelHeaderSpacing, 0))
         return LayoutPolicy.fitted(in: room, aspect: aspect)
+    }
+}
+
+// MARK: - The place looked at
+
+nonisolated extension ZoomPan {
+    /// The picture's box changed from `old` to `box`: the point in the middle of the pane stays there. The offset is in screen points, so
+    /// it changes in the box's proportion, through the pan's own clamp.
+    mutating func follow(box old: CGSize, to box: CGSize) {
+        guard old.width > 0, old.height > 0, box.width > 0, box.height > 0, old != box else { return }
+        offset = Self.clampedOffset(CGSize(width: offset.width * box.width / old.width, height: offset.height * box.height / old.height),
+                                    zoom: zoom, in: box)
     }
 }
 
