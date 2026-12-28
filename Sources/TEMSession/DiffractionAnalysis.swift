@@ -1050,10 +1050,10 @@ package final class DiffractionAnalysis {
     }
 
     /// The rings of the higher-order Laue zones of the zone axis on this image, about the centre, with the beam along the axis exactly;
-    /// empty without a centre, a scale or a beam energy, and on a tilted pattern, whose rings are not about its centre.
+    /// empty without a phase, a centre, a scale or a beam energy, and on a tilted pattern, whose rings are not about its centre.
     package func laueZoneRings(image: CalibratedImage) -> [LaueZoneRing] {
-        guard phaseBlocker == nil, let centre, let calibration = calibration(for: image), calibration.deltaQ.isFinite, calibration.deltaQ > 0,
-              let volts = volts(for: image), let drawn = drawnOrientation,
+        guard phaseBlocker == nil, !awaitsPhase, let centre, let calibration = calibration(for: image), calibration.deltaQ.isFinite,
+              calibration.deltaQ > 0, let volts = volts(for: image), let drawn = drawnOrientation,
               ZoneAxisOverlay.isAlong(drawn, zoneAxis: simulation.zoneAxis, cell: crystal.structure.cell),
               let zones = LaueZones(crystal.structure, zoneAxis: simulation.zoneAxis) else { return [] }
         let reach = ZoneAxisOverlay.reach(width: image.width, height: image.height, centre: centre, deltaQ: calibration.deltaQ)

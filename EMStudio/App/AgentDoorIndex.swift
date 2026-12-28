@@ -306,7 +306,15 @@ extension MacTEMAgentDoor {
         ["spot": r.number, "hkl": AgentJSON.orNull(r.hkl.map { [$0.h, $0.k, $0.l] }), "r_px": AgentJSON.number(r.radiusPx),
          "r_mm": AgentJSON.number(r.radiusMM), "q_per_angstrom": AgentJSON.number(r.q), "d_angstroms": AgentJSON.number(r.d),
          "d_expected_angstroms": AgentJSON.number(r.dExpected), "delta_percent": AgentJSON.number(r.deltaPercent),
-         "phase": r.phase, "dynamical_percent": AgentJSON.number(r.dynamicalPercent)]
+         "phase": r.phase, "laue_zone": r.laueZone, "dynamical_percent": AgentJSON.number(r.dynamicalPercent)]
+    }
+
+    /// The rings of a Simulation document's outer Laue zones, on the pattern or, the first-order one, outside it.
+    static func laueZoneRings(of item: OpenItem, image: CalibratedImage) -> [[String: Any]] {
+        item.laueZoneRings(image: image).map {
+            ["order": $0.order, "q_per_angstrom": $0.q, "radius_px": $0.radiusPixels, "on_pattern": $0.isOnPattern,
+             "sentence": AgentJSON.orNull($0.outsideSentence)]
+        }
     }
 
     /// The Simulation section and its spots on the pattern.
@@ -321,9 +329,7 @@ extension MacTEMAgentDoor {
             "set_by_hand": analysis.isTurnedByHand, "place": AgentJSON.orNull(analysis.orientationLine),
         ]
         guard let image = item.session.image else { return out }
-        out["laue_zone_rings"] = item.laueZoneRings(image: image).map {
-            ["order": $0.order, "q_per_angstrom": $0.q, "radius_px": $0.radiusPixels, "on_pattern": $0.isOnPattern] as [String: Any]
-        }
+        out["laue_zone_rings"] = laueZoneRings(of: item, image: image)
         switch analysis.simulatedSpots(image: image) {
         case nil:
             out["spots"] = NSNull()

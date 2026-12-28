@@ -104,10 +104,12 @@ package nonisolated enum ZoneAxisOverlay {
         /// The order of the Laue zone the spot's reflection lies in (`LaueZones`): 0 for the zero-order zone, 1 for the first ring out;
         /// 0 too where the zone axis does not name the beam's direction.
         package let laueZone: Int
+        /// A reflection of an outer Laue zone far from that zone's ring (`LaueZones.isOffSphere`).
+        package let isOffSphere: Bool
         package var label: String { ZoneAxisText.label(hkl) }
         package init(hkl: MillerIndex, row: Double, column: Double, intensity: Double, relative: Double, isDoubleDiffraction: Bool = false,
-                     laueZone: Int = 0) {
-            self.laueZone = laueZone
+                     laueZone: Int = 0, isOffSphere: Bool = false) {
+            self.laueZone = laueZone; self.isOffSphere = isOffSphere
             self.hkl = hkl; self.row = row; self.column = column; self.intensity = intensity; self.relative = relative
             self.isDoubleDiffraction = isDoubleDiffraction
         }
@@ -208,6 +210,10 @@ package nonisolated enum ZoneAxisOverlay {
         let pattern = try simulator.pattern(orientation: orientation, volts: volts, settings: settings.patternSettings)
         let zones = LaueZones(simulator.structure, zoneAxis: settings.zoneAxis, beam: orientation)
         func zone(_ hkl: MillerIndex) -> Int { zones?.order(of: hkl) ?? 0 }
+        func isOffSphere(_ hkl: MillerIndex) -> Bool {
+            let lab = orientation.labCoordinates(of: simulator.structure.cell.gVector(hkl))
+            return zones?.isOffSphere(order: zone(hkl), q: hypot(lab.x, lab.y), volts: volts) ?? false
+        }
         /// The pixel of (qx, qy) Å⁻¹ at the scale, nil off the image.
         func pixel(_ position: SIMD2<Double>) -> (row: Double, column: Double)? {
             let q = scale * (position.x * position.x + position.y * position.y).squareRoot()
@@ -236,7 +242,7 @@ package nonisolated enum ZoneAxisOverlay {
             let strongest = placed.map(\.intensity).max() ?? 1
             return placed.sorted { $0.intensity != $1.intensity ? $0.intensity > $1.intensity : $0.hkl < $1.hkl }.map {
                 Spot(hkl: $0.hkl, row: $0.row, column: $0.column, intensity: $0.intensity,
-                     relative: strongest > 0 ? $0.intensity / strongest : 0, isDoubleDiffraction: forbidden($0.hkl), laueZone: zone($0.hkl))
+                     relative: strongest > 0 ? $0.intensity / strongest : 0, isDoubleDiffraction: forbidden($0.hkl), laueZone: zone($0.hkl), isOffSphere: isOffSphere($0.hkl))
             }
         }
         var placed: [(MillerIndex, Double, Double, Double)] = []
@@ -247,14 +253,16 @@ package nonisolated enum ZoneAxisOverlay {
         let strongest = placed.map(\.3).max() ?? 1
         var out = placed.sorted { $0.3 != $1.3 ? $0.3 > $1.3 : $0.0 < $1.0 }
             .map {
-                Spot(hkl: $0.0, row: $0.1, column: $0.2, intensity: $0.3, relative: strongest > 0 ? $0.3 / strongest : 0, laueZone: zone($0.0))
+                Spot(hkl: $0.0, row: $0.1, column: $0.2, intensity: $0.3, relative: strongest > 0 ? $0.3 / strongest : 0, laueZone: zone($0.0),
+                     isOffSphere: isOffSphere($0.0))
             }
         if settings.doubleDiffraction {
             // The kit's added spots of this one crystal (every route within it, so each has its hkl), after the kinematical ones.
             let added = try DoubleDiffraction.spots(simulator: simulator, orientation: orientation, volts: volts, settings: settings.patternSettings).added
             out += added.compactMap { s in
                 guard let hkl = s.hkl, let p = pixel(s.position) else { return nil }
-                return Spot(hkl: hkl, row: p.row, column: p.column, intensity: 0, relative: 0, isDoubleDiffraction: true, laueZone: zone(hkl))
+                return Spot(hkl: hkl, row: p.row, column: p.column, intensity: 0, relative: 0, isDoubleDiffraction: true, laueZone: zone(hkl),
+                            isOffSphere: isOffSphere(hkl))
             }.sorted { $0.hkl < $1.hkl }
         }
         return out

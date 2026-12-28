@@ -1,7 +1,7 @@
 //
 //  LaueZoneCircles.swift
 //  Role: the circles of the outer Laue zones over a simulated diffraction pattern: thin, dashed and faint (the guides' ink), each named
-//        where it crosses the picture's right side. The radii and the names are the model's (`LaueZoneRing`); drawn while Settings >
+//        on its right side, clear of the other names. The radii and the names are the model's (`LaueZoneRing`); drawn while Settings >
 //        Images asks for them (`LaueZoneSettings`).
 //
 
@@ -28,12 +28,16 @@ struct LaueZoneCircles: View {
                 ctx.stroke(Path(ellipseIn: CGRect(x: centre.x - r, y: centre.y - r, width: 2 * r, height: 2 * r)), with: .color(ink),
                            style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
             }
+            let names = shown.map { ctx.resolve(Text($0.label).font(PictureLook.labelFont).foregroundStyle(.white)) }
+            let circles = zip(shown, names).map { ring, name in
+                let words = name.measure(in: size)
+                return (radius: ring.radiusPixels * scale, label: SIMD2(words.width + 2 * Self.labelInset, words.height))
+            }
+            let points = LaueZoneRing.labelPoints(centre: SIMD2(centre.x, centre.y), circles: circles, size: SIMD2(size.width, size.height))
             ctx.labelsOnPicture { layer in
-                for ring in shown {
-                    guard let at = LaueZoneRing.labelPoint(centre: SIMD2(centre.x, centre.y), radius: ring.radiusPixels * scale,
-                                                           size: SIMD2(size.width, size.height)) else { continue }
-                    layer.draw(Text(ring.label).font(PictureLook.labelFont).foregroundStyle(.white),
-                               at: CGPoint(x: at.x - Self.labelInset, y: at.y), anchor: .trailing)
+                for (name, point) in zip(names, points) {
+                    guard let point else { continue }
+                    layer.draw(name, at: CGPoint(x: point.x - Self.labelInset, y: point.y), anchor: .trailing)
                 }
             }
         }

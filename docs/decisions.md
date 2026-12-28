@@ -989,7 +989,8 @@ repeat until the end.
 ## 2026-12-28 — Outer Laue zone spots are always named, their circle is a setting (#1413)
 
 **What.** A dynamical spot takes the name of the reflection nearest the Ewald sphere, as abTEM names it, with no switch; the Spots table adds
-"first-order Laue zone". The circle where a zone starts is off at first and switched on in Settings > Images, since a switch for every
+"first-order Laue zone", and ", off the Ewald sphere" to a spot well inside its zone's ring (a thin crystal's reflections are drawn out along
+the beam, so a {1 1 1} reflection of the next zone shows at ⅓ {4 2 2} of silicon down [1 1 1]). The circle of a zone's ring is off at first and switched on in Settings > Images, since a switch for every
 document is not a room's (control-placement).
 
 **What would reverse it.** Patterns on which the outer names hide the zero-order ones people look for.

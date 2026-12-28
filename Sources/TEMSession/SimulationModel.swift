@@ -467,6 +467,7 @@ package final class SimulationModel {
             return
         }
         cancelRun()
+        SimulationGate.shared.freeKept()
         let optics = optics
         let specimen = source.name
         isComputing = true
@@ -849,10 +850,17 @@ extension DiffractionAnalysis {
     /// document's stopped run kept in memory is freed: the plan of a run counts on the whole budget.
     package func acquire(_ id: ObjectIdentifier) -> Bool {
         guard owner == nil || owner == id else { return false }
-        if let kept, kept.owner != id { kept.free() }
+        if kept?.owner != id { freeKept() }
         kept = nil
         owner = id
         return true
+    }
+
+    /// Frees what a stopped run keeps in memory: for a run that takes no turn here (the live HRTEM image, the dynamical spots) but needs
+    /// the room.
+    package func freeKept() {
+        kept?.free()
+        kept = nil
     }
 
     /// Gives it back, when `id` holds it; `free` frees what its run keeps in memory for Continue, once another one starts.

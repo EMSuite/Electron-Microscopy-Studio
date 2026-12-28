@@ -50,7 +50,10 @@ package final class STEMModel {
         let settings: STEMSettings
     }
 
-    package init() {}
+    /// How long Stop waits for the round of positions under way.
+    @ObservationIgnored private let stopGrace: Duration
+
+    package init(stopGrace: Duration = .seconds(1)) { self.stopGrace = stopGrace }
 
     /// The band summed for the image, on the rings' edges: the preset's at the run's semiangle (the settings' before a run), or the
     /// custom one.
@@ -83,8 +86,6 @@ package final class STEMModel {
         guard valid else { return false }
         // The collection angle is whole rings, so every band edge is a ring edge.
         new.collectMrad = (new.collectMrad / STEMSettings.ringMrad).rounded() * STEMSettings.ringMrad
-        // A stopped run of other settings is not continued: its potential goes, its image stays.
-        if new != settings { releasePreparation() }
         settings = new
         return true
     }
@@ -139,9 +140,10 @@ package final class STEMModel {
 
     /// Simulate (and Continue): prepares a run of `key` with `prepare` unless the one held is of it, then advances it off the main
     /// actor a slice at a time until it is complete, calling `landed` after each slice so the image fills. Returns when the run
-    /// ends (done, stopped or failed); nothing while another document's run holds this Mac.
-    package func simulate(_ key: RunKey, slice: Duration = .seconds(1), prepare: @escaping @Sendable () throws -> STEMScan,
-                          landed: @escaping () -> Void = {}) async {
+    /// ends (done, stopped or failed); nothing while another document's run holds this Mac. `isWanted` says whether the document still
+    /// asks for `key`: a stopped run keeps its potential while it does (`watchKept`).
+    package func simulate(_ key: RunKey, slice: Duration = .seconds(1), isWanted: @escaping @MainActor () -> Bool = { true },
+                          prepare: @escaping @Sendable () throws -> STEMScan, landed: @escaping () -> Void = {}) async {
         guard !isRunning else { return }
         guard SimulationGate.shared.acquire(ObjectIdentifier(self)) else {
             failure = SimulationGate.busySentence
@@ -181,6 +183,18 @@ package final class STEMModel {
         }
         running = (number, task, stop)
         await task.value
+        watchKept(of: number, isWanted)
+    }
+
+    /// Frees the potential the stopped run `number` keeps once `isWanted` turns false: whatever setting changed, in whichever room, the
+    /// run can no longer be continued. Its image stays. Ends with the next run.
+    private func watchKept(of number: Int, _ isWanted: @escaping @MainActor () -> Bool) {
+        guard running == nil, runNumber == number, scan?.isComplete == false else { return }
+        let wanted = withObservationTracking(isWanted) { [weak self] in
+            // Called before the change is made: read it after.
+            Task { @MainActor in self?.watchKept(of: number, isWanted) }
+        }
+        if !wanted { releasePreparation() }
     }
 
     /// Stop: the run going ends after its current round of positions, and Continue goes on from there at once. A round that takes
@@ -189,17 +203,14 @@ package final class STEMModel {
     package func stop() {
         guard let running else { return }
         running.stop.request()
-        Task {
-            try? await Task.sleep(for: Self.stopGrace)
+        Task { [stopGrace] in
+            try? await Task.sleep(for: stopGrace)
             running.task.cancel()
         }
     }
 
-    /// How long Stop waits for the round of positions under way.
-    package nonisolated static let stopGrace = Duration.seconds(1)
-
     /// Frees the potential a stopped run keeps (up to some GB for a thick specimen). The image and every finished position stay, and
-    /// Continue builds it again. Called when another simulation starts; a memory warning may call it too.
+    /// Continue builds it again. Called when another simulation starts or a setting changes; a memory warning may call it too.
     package func releasePreparation() { scan?.releasePreparation() }
 
     /// The document closes: the run ends now and this Mac's one simulation is free at once (the task's own end would never run

@@ -108,7 +108,7 @@ struct ImageSettingsSection: View {
                 .accessibilityLabel("Laue zone circles")
                 .accessibilityIdentifier("settings.images.laueZoneCircles")
         } footer: {
-            Text("Draws a dashed circle on a simulated diffraction pattern where each outer Laue zone starts.")
+            Text("Draws the ring of each outer Laue zone as a dashed circle on a simulated diffraction pattern.")
         }
     }
 }

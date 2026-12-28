@@ -11,6 +11,7 @@
 import XCTest
 import DiffractoCore
 import ImagoCore
+import Observation
 import SimulatoCore
 import SimulatoProbe
 import Synchronization
@@ -79,6 +80,94 @@ nonisolated final class STEMImageTests: XCTestCase {
         var current = scan
         while !current.isComplete { current = try await STEMImage.advance(current, slice: slice) }
         return current
+    }
+
+    /// A setting a document can change in any room.
+    @Observable @MainActor final class Asked {
+        var thicknessNM = 2.0
+    }
+
+    /// Whether `model`'s stopped run has to build its potential again to go on. Takes what it kept.
+    @MainActor private func buildsAgain(_ model: STEMModel) async throws -> Bool {
+        let preparations = Preparations()
+        _ = try await STEMImage.advance(try XCTUnwrap(model.scan), slice: .zero) { preparations.note($0) }
+        return preparations.value > 0
+    }
+
+    /// `model` with a run stopped after its first round, kept while `isWanted`.
+    @MainActor private func runAndStop(_ model: STEMModel, isWanted: @escaping @MainActor () -> Bool = { true }, onStop: () -> Void = {}) async throws {
+        let key = model.key(source: "Si", zoneAxis: SIMD3(1, 1, 0), thicknessNM: 2, maximumStrain: 0.001, volts: 200_000, csMM: 0, thermal: nil)
+        let fresh = try smallScan()
+        await withoutActuallyEscaping(onStop) { onStop in
+            await model.simulate(key, slice: .zero, isWanted: isWanted, prepare: { fresh }) {
+                guard model.scan?.isEmpty == false else { return }
+                onStop()
+                model.stop()
+            }
+        }
+        XCTAssertEqual(model.scan?.isComplete, false, "setup: stopped on the way")
+    }
+
+    /// A stopped run keeps its potential while the document asks for that run, and lets it go at the first change, wherever the setting
+    /// is, or when the change came during the run. Red before: only the STEM section's own settings freed it, and only after the stop.
+    /// Mutation: `isWanted` not asked at the end; not observed after it.
+    @MainActor func testAStoppedRunIsKeptWhileItIsWanted() async throws {
+        let kept = STEMModel()
+        try await runAndStop(kept)
+        let again = try await buildsAgain(kept)
+        XCTAssertFalse(again, "Continue goes on at once")
+
+        let asked = Asked(), changed = STEMModel()
+        try await runAndStop(changed, isWanted: { asked.thicknessNM == 2 })
+        asked.thicknessNM = 3
+        await Task.yield()
+        try await Task.sleep(for: .milliseconds(50))
+        let afterChange = try await buildsAgain(changed)
+        XCTAssertTrue(afterChange, "a setting changed after the stop")
+
+        let early = Asked(), during = STEMModel()
+        try await runAndStop(during, isWanted: { early.thicknessNM == 2 }, onStop: { early.thicknessNM = 3 })
+        let afterRun = try await buildsAgain(during)
+        XCTAssertTrue(afterRun, "a setting changed during the run")
+    }
+
+    /// Another document's run, a live image's (`freeKept`) and closing free it. Mutation: `end` handing the gate nothing to free; `close`
+    /// freeing nothing.
+    @MainActor func testAStoppedRunMakesRoom() async throws {
+        struct NoSpecimen: Error {}
+        let first = STEMModel(), second = STEMModel()
+        try await runAndStop(first)
+        let other = second.key(source: "Au", zoneAxis: SIMD3(0, 0, 1), thicknessNM: 2, maximumStrain: 0.001, volts: 200_000, csMM: 0, thermal: nil)
+        await second.simulate(other, prepare: { throw NoSpecimen() })
+        let afterAnother = try await buildsAgain(first)
+        XCTAssertTrue(afterAnother, "another document simulated")
+
+        let live = STEMModel()
+        try await runAndStop(live)
+        SimulationGate.shared.freeKept()
+        let afterLive = try await buildsAgain(live)
+        XCTAssertTrue(afterLive, "the live image needed the room")
+
+        let closed = STEMModel()
+        try await runAndStop(closed)
+        closed.close()
+        let afterClose = try await buildsAgain(closed)
+        XCTAssertTrue(afterClose, "the document closed")
+    }
+
+    /// Stop never waits for a round longer than its grace: the round is dropped and the run ends. Mutation: no cancel after the grace (the
+    /// round is finished and drawn).
+    @MainActor func testStopDropsARoundLongerThanItsGrace() async throws {
+        let model = STEMModel(stopGrace: .zero)
+        let key = model.key(source: "Si", zoneAxis: SIMD3(1, 1, 0), thicknessNM: 2, maximumStrain: 0.001, volts: 200_000, csMM: 0, thermal: nil)
+        let fresh = try smallScan()
+        await model.simulate(key, slice: .zero, prepare: { fresh }, landed: {
+            // Runs once the first round is under way: the model waits for it from here.
+            Task { @MainActor in model.stop() }
+        })
+        XCTAssertFalse(model.isRunning)
+        XCTAssertNil(model.failure, "a stop is no failure")
+        XCTAssertEqual(model.scan?.drawnPositions, 0, "the round under way is dropped")
     }
 
     /// Counts how often a run builds its potential: the kit reports no fraction while it does.
@@ -211,7 +300,7 @@ nonisolated final class STEMImageTests: XCTestCase {
 
     /// What a stopped run keeps in memory goes when another document's simulation starts, and stays for its own Continue. Mutation:
     /// freed at every start; never freed.
-    @MainActor func testAnotherSimulationFreesWhatAStoppedOneKeeps() {
+    @MainActor func testTheGateFreesWhatAnotherOwnerKept() {
         let gate = SimulationGate.shared, a = STEMModel(), b = STEMModel()
         var freed = 0
         XCTAssertTrue(gate.acquire(ObjectIdentifier(a)))

@@ -120,17 +120,74 @@ nonisolated final class LaueZonesTests: XCTestCase {
         for spot in dynamical where rows.first(where: { $0.hkl == spot.hkl })?.phase.contains("first-order") != true { XCTFail("\(spot.hkl)") }
     }
 
-    /// Where a circle's name goes: its rightmost point, else where it leaves the picture on the right, else nowhere. Mutation: the name at
-    /// the rightmost point of a circle wider than the picture (outside it).
-    func testTheNameOfACircleStaysInThePicture() throws {
-        let size = SIMD2(400.0, 300.0), centre = SIMD2(200.0, 150.0)
-        XCTAssertEqual(LaueZoneRing.labelPoint(centre: centre, radius: 120, size: size), SIMD2(320, 150))
-        let wide = try XCTUnwrap(LaueZoneRing.labelPoint(centre: centre, radius: 220, size: size))
-        XCTAssertEqual(wide.x, 400)
+    /// Where the circles' names go: at the rightmost point, higher up where the picture ends or another name is in the way, else nowhere.
+    /// Mutation: the name outside the picture; two names over each other.
+    func testTheNamesOfTheCirclesStayInThePictureAndApart() throws {
+        let size = SIMD2(400.0, 300.0), centre = SIMD2(200.0, 150.0), label = SIMD2(90.0, 14.0)
+        func points(_ radii: [Double], centre: SIMD2<Double> = centre) -> [SIMD2<Double>?] {
+            LaueZoneRing.labelPoints(centre: centre, circles: radii.map { ($0, label) }, size: size)
+        }
+        XCTAssertEqual(points([120]), [SIMD2(320, 150)])
+        let wide = try XCTUnwrap(points([220])[0])
+        XCTAssertLessThanOrEqual(wide.x, 400)
+        XCTAssertGreaterThan(wide.x, 395, "near the picture's right side")
         XCTAssertEqual(hypot(wide.x - 200, wide.y - 150), 220, accuracy: 1e-9, "on the circle")
         XCTAssertLessThan(wide.y, 150, "above the centre")
-        XCTAssertNil(LaueZoneRing.labelPoint(centre: centre, radius: 260, size: size), "it only crosses the corners' outside")
-        XCTAssertNil(LaueZoneRing.labelPoint(centre: SIMD2(500, 150), radius: 50, size: size), "the centre lies right of the picture")
+        XCTAssertEqual(points([260]), [nil], "only the corners' outside")
+        XCTAssertEqual(points([50], centre: SIMD2(500, 150)), [nil], "the centre lies right of the picture")
+        let two = points([120, 150])
+        let first = try XCTUnwrap(two[0]), second = try XCTUnwrap(two[1])
+        XCTAssertEqual(first, SIMD2(320, 150))
+        XCTAssertGreaterThanOrEqual(first.y - second.y, 14, "the second name is above the first")
+        XCTAssertEqual(points([120, 220])[1], wide, "names that do not meet stay where they are")
+    }
+
+    /// A thin crystal shows reflections of the next zones well inside their ring: Si [1 1 1] has {1 1 1} ones at ⅓ {4 2 2}, 0.30 Å⁻¹. The
+    /// table says they are off the Ewald sphere, one zone up or down, and says nothing of the kind on the ring or in the zero-order zone.
+    /// Red before: "first-order Laue zone" far from its ring. Mutation: the sign lost; every outer spot off the sphere.
+    @MainActor func testASpotInsideItsZonesRingIsSaidToBeOffTheSphere() throws {
+        let axis = SIMD3(1, 1, 1)
+        let zones = try XCTUnwrap(LaueZones(silicon, zoneAxis: axis))
+        XCTAssertTrue(zones.isOffSphere(order: 1, q: 0.30, volts: 200_000))
+        XCTAssertFalse(zones.isOffSphere(order: 1, q: 2.9, volts: 200_000))
+        XCTAssertTrue(zones.isOffSphere(order: -1, q: 2.9, volts: 200_000), "the sphere does not reach it")
+        XCTAssertFalse(zones.isOffSphere(order: 0, q: 5, volts: 200_000))
+
+        let analysis = DiffractionAnalysis()
+        let image = CalibratedImage(width: 512, height: 512, pixels: [Float](repeating: 1, count: 512 * 512), x: nil, y: nil,
+                                    fileName: "blank", source: "test", voltage: 200_000)
+        analysis.bind(image)
+        analysis.typedDeltaQ = 0.0125
+        analysis.simulation.isShown = true
+        analysis.simulation.zoneAxis = axis
+        analysis.setCrystal(.preset(try XCTUnwrap(StandardCrystals.named("Si"))))
+        let built = try SimulationSpecimen.build(silicon, zoneAxis: axis, thicknessNM: 2).get()
+        let exit = try HRTEMImage.exitWaves(built, optics: HRTEMOptics(), specimen: "Si [1 1 1]")
+        let rows = analysis.simulatedSpotRows(image: image, dynamical: try DynamicalSpots(exit, built: built).beams(at: 99))
+        let inner = rows.filter { $0.q < 0.35 && $0.laueZone != 0 }
+        XCTAssertFalse(inner.isEmpty, "setup: ⅓ {4 2 2} shows")
+        for row in inner {
+            let name = row.laueZone == 1 ? "first-order Laue zone" : "−1st-order Laue zone"
+            XCTAssertEqual(row.phase, "\(analysis.crystal.name) · \(name), off the Ewald sphere")
+        }
+        for row in rows where row.laueZone == 1 && row.q > 2.8 { XCTAssertFalse(row.phase.contains("Ewald"), row.phase) }
+        for row in rows where row.laueZone == 0 { XCTAssertEqual(row.phase, analysis.crystal.name) }
+    }
+
+    /// A Simulation document with no phase has no zone: the calibration standard is no specimen. Red before: gold's ring. Mutation: the
+    /// phase not asked for.
+    @MainActor func testADocumentWithoutAPhaseHasNoRing() {
+        let analysis = DiffractionAnalysis()
+        analysis.isSimulationDocument = true
+        let image = CalibratedImage(width: 256, height: 256, pixels: [Float](repeating: 1, count: 256 * 256), x: nil, y: nil,
+                                    fileName: "blank", source: "test", voltage: 200_000)
+        analysis.bind(image)
+        analysis.typedDeltaQ = 0.01
+        analysis.simulation.isShown = true
+        XCTAssertTrue(analysis.awaitsPhase)
+        XCTAssertTrue(analysis.laueZoneRings(image: image).isEmpty)
+        analysis.setCrystal(.phase(PhaseCrystal(id: "mp-149", name: "Si", structure: silicon)))
+        XCTAssertEqual(analysis.laueZoneRings(image: image).count, 1)
     }
 
     /// A pattern too small for the first ring says where it starts, and a tilted pattern has no ring about its centre. Mutation: an empty
@@ -147,7 +204,7 @@ nonisolated final class LaueZonesTests: XCTestCase {
         let rings = analysis.laueZoneRings(image: image)
         XCTAssertEqual(rings.count, 1)
         XCTAssertEqual(rings.first?.isOnPattern, false)
-        XCTAssertEqual(rings.first?.outsideSentence, "The first-order Laue zone starts at 3.83 Å⁻¹, outside this pattern.")
+        XCTAssertEqual(rings.first?.outsideSentence, "The ring of the first-order Laue zone lies at 3.83 Å⁻¹, outside this pattern.")
         let drawn = try XCTUnwrap(analysis.drawnOrientation)
         analysis.turnByHand(to: drawn.tilted(by: SIMD2(0.01, 0)))
         XCTAssertTrue(analysis.laueZoneRings(image: image).isEmpty)

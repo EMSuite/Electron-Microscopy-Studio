@@ -75,7 +75,18 @@ package nonisolated struct LaueZones: Sendable, Equatable {
         order == 0 ? nil : "\(ordinal(order))-order Laue zone"
     }
 
-    /// "first", "second", "third", "4th"; a zone on the other side of the origin (a tilted pattern) with its sign, "−1st".
+    /// Whether a reflection of zone `order` at `q` (1/Å, across the beam) lies well inside its zone's ring, or in a zone the Ewald sphere
+    /// does not reach (a negative order): it shows because the reflections of a thin crystal are drawn out along the beam, as at
+    /// ⅓ {4 2 2} of silicon down [1 1 1].
+    package func isOffSphere(order: Int, q: Double, volts: Double) -> Bool {
+        guard order != 0 else { return false }
+        return radius(order: order, volts: volts).map { q < Self.ringWidth * $0 } ?? true
+    }
+
+    /// The part of a ring's radius from which a reflection counts as on the ring.
+    private static let ringWidth = 0.85
+
+    /// "first", "second", "third", "4th"; a zone on the source's side of the origin with its sign, "−1st".
     package static func ordinal(_ order: Int) -> String {
         switch order {
         case 1: return "first"
@@ -122,18 +133,26 @@ package nonisolated struct LaueZoneRing: Sendable, Equatable {
         return "\(name.prefix(1).uppercased())\(name.dropFirst())-order zone, \(UnitDisplay.number(q, digits: 3)) Å⁻¹"
     }
 
-    /// Where the name of a circle of `radius` about `centre` goes in a view of `size`: the circle's rightmost point, or where the
-    /// circle leaves the view on the right, above the centre. Nil where neither is in the view.
-    package static func labelPoint(centre: SIMD2<Double>, radius: Double, size: SIMD2<Double>) -> SIMD2<Double>? {
-        let right = size.x - centre.x
-        guard radius > 0, right >= 0 else { return nil }
-        let point = radius <= right ? SIMD2(centre.x + radius, centre.y)
-            : SIMD2(size.x, centre.y - (radius * radius - right * right).squareRoot())
-        return point.x >= 0 && point.y >= 0 && point.y <= size.y ? point : nil
+    /// Where the names of circles about `centre` go in a view of `size`: each name ends on its circle, at the circle's rightmost point or
+    /// the first one above it (up to the top) where the name is in the view and meets no name before it. Nil for a circle with no such point.
+    package static func labelPoints(centre: SIMD2<Double>, circles: [(radius: Double, label: SIMD2<Double>)], size: SIMD2<Double>) -> [SIMD2<Double>?] {
+        var taken: [(low: SIMD2<Double>, high: SIMD2<Double>)] = []
+        return circles.map { circle in
+            for degrees in 0 ... 90 {
+                let angle = Double(degrees) * .pi / 180
+                let point = centre + circle.radius * SIMD2(cos(angle), -sin(angle))
+                let low = SIMD2(point.x - circle.label.x, point.y - circle.label.y / 2), high = SIMD2(point.x, point.y + circle.label.y / 2)
+                guard low.x >= 0, low.y >= 0, high.x <= size.x, high.y <= size.y,
+                      !taken.contains(where: { $0.low.x < high.x && low.x < $0.high.x && $0.low.y < high.y && low.y < $0.high.y }) else { continue }
+                taken.append((low, high))
+                return point
+            }
+            return nil
+        }
     }
 
-    /// "The first-order Laue zone starts at 3.89 Å⁻¹, outside this pattern."; nil when it is on the pattern.
+    /// "The ring of the first-order Laue zone lies at 3.83 Å⁻¹, outside this pattern."; nil when it is on the pattern.
     package var outsideSentence: String? {
-        isOnPattern ? nil : "The \(LaueZones.ordinal(order))-order Laue zone starts at \(UnitDisplay.number(q, digits: 3)) Å⁻¹, outside this pattern."
+        isOnPattern ? nil : "The ring of the \(LaueZones.ordinal(order))-order Laue zone lies at \(UnitDisplay.number(q, digits: 3)) Å⁻¹, outside this pattern."
     }
 }
