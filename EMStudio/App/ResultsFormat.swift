@@ -361,9 +361,6 @@ nonisolated enum ResultsFormat {
 
     static func count(_ n: Int) -> String { n == 1 ? "1 result" : "\(n) results" }
 
-    /// The results CSV's session line: the Image room's state line (what is saved), or this when there is no mark to save.
-    static func session(firstLine: String?) -> String { firstLine ?? "No marks in this file's session record." }
-
     static let emptyTitle = "No results yet"
     /// Every room that sends rows here, from the groups' own owners (`owner`), in the groups' order (#1031): "Measure in the Image,
     /// FFT, Diffraction, EDS or EELS room; the numbers appear here."
@@ -379,8 +376,9 @@ nonisolated enum ResultsFormat {
 
     // MARK: Export
 
-    /// The name the save panel starts as: "scan.results" (the panel's content type adds ".csv"). Never an extension.
-    static func exportName(fileName: String) -> String { "\(ExportSnapshot.stem(of: fileName)).results" }
+    static func exportMessage(_ rows: [ResultRow]) -> String {
+        exportMessage(rows: rows.count, groups: ResultRow.Group.allCases.filter { group in rows.contains { $0.group == group } })
+    }
 
     static func exportMessage(rows: Int, groups: [ResultRow.Group]) -> String {
         "\(count(rows)) · \(groups.map(title).joined(separator: " and ")) · numbers exact, one line per quantity"

@@ -335,8 +335,6 @@ nonisolated final class ResultsFormatTests: XCTestCase {
         XCTAssertEqual(ResultsFormat.count(12), "12 results")
         XCTAssertEqual(ResultsFormat.count(12), "12 results")
         XCTAssertEqual(ResultsFormat.count(1), "1 result")
-        XCTAssertEqual(ResultsFormat.session(firstLine: "Saved at 14:03 to scan.dm4.mactem.h5."), "Saved at 14:03 to scan.dm4.mactem.h5.")
-        XCTAssertEqual(ResultsFormat.session(firstLine: nil), "No marks in this file's session record.")
     }
 
     /// #1031: the empty state names every room that sends rows here, from the groups' owners, not Image and FFT alone.
@@ -358,9 +356,9 @@ nonisolated final class ResultsFormatTests: XCTestCase {
     /// The save panel starts as the bare stem plus ".results" (the content type adds ".csv"): "scan.results" for "scan.dm4". Red
     /// under: the file's extension kept ("scan.dm4.results"); ".csv" added by hand.
     func testTheExportName() {
-        XCTAssertEqual(ResultsFormat.exportName(fileName: "scan.dm4"), "scan.results")
-        XCTAssertEqual(ResultsFormat.exportName(fileName: "scan.v2.tif"), "scan.v2.results")
-        XCTAssertEqual(ResultsFormat.exportName(fileName: ""), "image.results")
+        XCTAssertEqual(ExportSnapshot.resultsName(fileName: "scan.dm4"), "scan.results")
+        XCTAssertEqual(ExportSnapshot.resultsName(fileName: "scan.v2.tif"), "scan.v2.results")
+        XCTAssertEqual(ExportSnapshot.resultsName(fileName: ""), "image.results")
     }
 
     func testTheExportWords() {

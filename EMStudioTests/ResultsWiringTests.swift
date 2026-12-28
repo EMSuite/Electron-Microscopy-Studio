@@ -257,8 +257,8 @@ nonisolated final class ResultsWiringTests: XCTestCase {
         XCTAssertEqual(snapshot.rows.count, 2)
         XCTAssertEqual(snapshot.source.fileName, "a.dm4")
         XCTAssertEqual(snapshot.source.software, Self.software)
-        XCTAssertEqual(snapshot.message, "2 results · Marks · numbers exact, one line per quantity")
-        XCTAssertTrue(snapshot.session.hasPrefix("Not saved."), snapshot.session)
+        XCTAssertEqual(ResultsFormat.exportMessage(snapshot.rows), "2 results · Marks · numbers exact, one line per quantity")
+        XCTAssertEqual(snapshot.session, "Not saved in a session file.")
 
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("results-\(UUID().uuidString).csv")
         defer { try? FileManager.default.removeItem(at: url) }
@@ -274,19 +274,46 @@ nonisolated final class ResultsWiringTests: XCTestCase {
         XCTAssertNil(ExportSnapshot.resultsSnapshot(in: items, software: Self.software), "an export is of the file on screen")
     }
 
-    /// The CSV's session line is the Image room's own state line, else its own words. Red under: a sentence of its own for a file with marks.
+    /// Every measurement of an image in one file, with the pixel size set by hand and where it comes from: what the iPad's Image room and the
+    /// Mac's Export Results… both write. Red under: a kind of mark left out; the lengths in the file's own scale; the scale's source not said.
+    @MainActor func testEveryMeasurementIsInTheFileWithItsUnitAndTheScalesSource() async throws {
+        let (_, item, _) = try await twoItems()
+        let image = try XCTUnwrap(item.session.image)
+        func mark(_ kind: ImageMark.Kind, _ points: [(Double, Double)]) {
+            item.measurements.add(ImageMark(kind: kind, points: points.map { ImagePoint(x: $0.0, y: $0.1) }), on: image)
+        }
+        mark(.distance, [(0, 0), (6, 8)])
+        mark(.distance, [(0, 0), (4, 0)])
+        mark(.angle, [(10, 0), (0, 0), (0, 10)])
+        mark(.profile, [(2, 2), (2, 22)])
+        XCTAssertNil(item.setScale(try XCTUnwrap(HandScale(pixels: 20, length: 5, unit: "nm"))))
+        let snapshot = try XCTUnwrap(ExportSnapshot.resultsSnapshot(of: item, software: Self.software))
+        let text = try XCTUnwrap(ResultsCSV.text(snapshot.rows, source: snapshot.source, session: snapshot.session))
+        let lines = text.components(separatedBy: "\n")
+        XCTAssertTrue(lines.contains { $0.hasPrefix("# x scale: 0.25 nm per px") }, text)
+        XCTAssertTrue(lines.contains { $0.hasPrefix("# notes:") && $0.contains("Pixel size set by hand from a line of 20 px = 5 nm") }, text)
+        for expected in ["Distance 1,length_px,10,px,", "Distance 1,length,2.5,nm,", "Distance 2,length,1,nm,", "Angle 1,angle,90,deg,",
+                         "Profile 1,length_px,20,px,", "Profile 1,length,5,nm,", "Profile 1,width,"] {
+            XCTAssertEqual(lines.filter { $0.contains("," + expected) }.count, 1, "\(expected) in \(text)")
+        }
+    }
+
+    /// The CSV's session line says where the marks are kept, and never what to press on a Mac: the file may be written on an iPad. Red before:
+    /// "Not saved. Save to Session (⌘S) keeps the marks in …".
     @MainActor func testTheSessionSentence() async throws {
         let (_, a, b) = try await twoItems()
         XCTAssertEqual(ExportSnapshot.sessionHeader(SessionTailInput(item: b)), "No marks in this file's session record.")
         let imageA = try XCTUnwrap(a.session.image)
         a.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 0, y: 0), ImagePoint(x: 6, y: 8)]), on: imageA)
         let sentence = ExportSnapshot.sessionHeader(SessionTailInput(item: a))
-        XCTAssertEqual(sentence, SessionFormat.tail(SessionTailInput(item: a)).lines.first?.text)
-        XCTAssertTrue(sentence.hasPrefix("Not saved. Save to Session (⌘S) keeps the marks in "), sentence)
+        XCTAssertEqual(sentence, "Not saved in a session file.")
+        var input = SessionTailInput(item: a)
+        input.needsAccess = true
+        XCTAssertEqual(ExportSnapshot.sessionHeader(input), "A session file beside the image was not read.")
     }
 
     /// "Leave out file names" leaves the image's name out of the whole results CSV, the session line's file name included, and changes no other
-    /// line (#1216). Red before: "# session: Not saved. Save to Session (⌘S) keeps the marks in secret-sample.dm4.mactem.h5, beside the image."
+    /// line (#1216). Red before: the methods record and the session line named the image's file.
     @MainActor func testTheImagesNameIsNowhereInAnAnonymousResultsCSV() async throws {
         let items = OpenItems(identify: { FileIdentity(path: $0.path) }, reader: { request in
             let image = Self.image(fileName: request.url.lastPathComponent)
@@ -305,9 +332,9 @@ nonisolated final class ResultsWiringTests: XCTestCase {
             return try String(contentsOf: url, encoding: .utf8).components(separatedBy: "\n")
         }
         let named = try await lines(leaveOut: false), anonymous = try await lines(leaveOut: true)
-        XCTAssertTrue(named.contains { $0.hasPrefix("# session:") && $0.contains("secret-sample") }, "the name is there to leave out")
+        XCTAssertTrue(named.contains { $0.contains("secret-sample") }, "the name is there to leave out")
         XCTAssertEqual(anonymous.filter { $0.contains("secret-sample") }, [])
-        XCTAssertTrue(anonymous.contains("# session: Not saved. Save to Session (⌘S) keeps the marks in the session file, beside the image."), "\(anonymous)")
+        XCTAssertTrue(anonymous.contains("# session: Not saved in a session file."), "\(anonymous)")
         XCTAssertEqual(anonymous.filter { !$0.hasPrefix("#") }, named.filter { !$0.hasPrefix("#") }, "the numbers are the same")
     }
 
@@ -328,8 +355,12 @@ nonisolated final class ResultsWiringTests: XCTestCase {
         }
         input.isDirty = true
         XCTAssertEqual(ExportSnapshot.sessionHeader(input, timeZone: utc), "Changed since saved at 2026-11-10T13:03:00Z.")
+        var unnamed = input
+        unnamed.fileName = nil
+        unnamed.isDirty = false
+        XCTAssertEqual(ExportSnapshot.sessionHeader(unnamed, timeZone: utc), "Saved at 2026-11-10T13:03:00Z to the session file.")
         input.sidecar = .none
-        XCTAssertEqual(ExportSnapshot.sessionHeader(input, timeZone: utc), SessionFormat.tail(input).lines.first?.text, "no time: the tail's words")
+        XCTAssertEqual(ExportSnapshot.sessionHeader(input, timeZone: utc), "Not saved in a session file.")
     }
 
     /// A saved file's export takes the header: the snapshot's session line is `sessionHeader`, the saved time in ISO 8601, and not the
