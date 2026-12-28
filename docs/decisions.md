@@ -912,3 +912,15 @@ never run unasked.
 **Why.** Paul, 13 Dec 2026: only cheap steps run automatically.
 
 **What would reverse it.** Files on which the found spots or centre are more often removed than kept.
+
+## 2026-12-28 — How a series is added up
+
+**What.** A drift-corrected sum follows each frame against the first one, then once more against the mean of the others, on frames smoothed by
+2 px. It moves frames by whole pixels and keeps the area all of them show, so every pixel is a sum of counts. A frame whose match is no better than
+noise, is better without its shift, or that jumps away alone is doubted; it stays in the sum until the person leaves it out.
+
+**Why.** Whole pixels and the common area are HyperSpy's defaults. Its Sobel and median filters are not taken: at one electron a pixel they
+misplace 14 or 15 of 15 frames of planted series that the smoothing follows (`docs/parity.md` has the table). A doubted frame is not
+dropped unasked, because leaving data out is the microscopist's decision.
+
+**What would reverse it.** Real series that the smoothing loses and an edge filter follows.

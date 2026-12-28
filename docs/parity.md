@@ -58,6 +58,38 @@ The references are the harness bundles `m1/read-sem-tiff-*` (`tools/parity/sem/e
 **Counts change** with the default split and with the databar left out: an image counted before #1315 gives other numbers unless Split
 touching particles is off and the Databar switch is off. The CSV and the methods record name both.
 
+## Drift-corrected sums, image edits and TIFF export
+
+ImagoKit's `docs/parity.md` holds `PhaseCorrelation.register` to scikit-image's `phase_cross_correlation`, `ImageResampling` and `ImageShift` to
+`scipy.ndimage`, and the Gaussian to `scipy.ndimage.gaussian_filter`. Below is what the app does with them.
+
+| Function | Reference | Test | Tolerance | Notes |
+|---|---|---|---|---|
+| `DriftSum.measure` | planted drift; the method is HyperSpy 2.5.0's `estimate_shift2D` (cross-correlation of Hann-windowed frames; M. Guizar-Sicairos et al., Opt. Lett. 33, 156 (2008) for the part of a pixel) with a Gaussian of 2 px for its median and Sobel filters, a second registration on the moved frame, and a second pass against the mean of the other frames | `DriftSumTests` | 0.15 px at 200 counts a pixel, 0.5 px at 2 | the defaults differ from HyperSpy's on purpose: the table below. Known limits: on a lattice a shift can be off by a whole period, which the match does not show; at 0.2 counts a pixel an amorphous film cannot be followed, and its frames are then doubted |
+| `DriftSum.sum` | HyperSpy's `align2D(crop=True)` and a sum: whole pixels, or `scipy.ndimage.shift(order=1)` | `testWholePixelSumAddsCounts`, `testWholeAreaStaysFlat`, `testTheSumIsSharp` | exact for whole pixels | over the whole area a pixel some frames miss is their mean times the number of frames (HyperSpy fills it with a constant) |
+| `ImageEdit` crop, turns, flips | NumPy 2.5.4 slices, `rot90`, `fliplr`, `flipud`; HyperSpy's `isig` offset | `ImageEditTests` | exact | |
+| `ImageEdit.bin` | HyperSpy 2.5.0 `rebin(scale=)`, its data and offsets | `testBinIsHyperSpysRebin` | exact; offsets 1e-12 | rows and columns left over are cut; the mean is the sum over the block's area |
+| `ImageEdit.rotate`, `smooth` | SciPy 1.18.1 `ndimage.rotate(order=1)`, `gaussian_filter(mode="nearest")` | `testTurnByAnAngleIsSciPysRotate`, `testSmoothIsSciPysGaussian` | 1e-4 on values up to 100 | the cut corners: the largest upright rectangle of measured pixels |
+| `ImageTIFF` | read back by this app; the same files by tifffile 2026.10.15 (values, ImageJ metadata) and RosettaSciIO 0.15.0 (scale, offset, unit), by hand on 28 Dec 2026 | `ImageTIFFTests` | values exact, scale 1e-12 relative | interim: the writer belongs in FormatoKit |
+
+**The drift settings.** Sixteen frames of 256², a planted drift with whole and part pixels, Poisson noise at the counts a pixel given: the median
+error in px, then how many of the 15 moved frames are more than 2 px off. The planted series are drawn by a script that is not in the repo;
+`DriftSumTests` holds its own.
+
+| Series | HyperSpy's defaults, 1/10 px | First frame, one pass | First frame, two passes (default) | Frame before, two passes |
+|---|---|---|---|---|
+| particles, 20 | 0.14, 0 | 0.12, 0 | 0.11, 0 | 0.10, 0 |
+| particles, 1 | 12.56, 14 | 0.63, 0 | 0.52, 0 | 0.55, 0 |
+| particles, 0.2 | 2.61, 8 | 1.29, 4 | 0.98, 0 | 0.87, 0 |
+| lattice, 20 | 11.81, 13 | 0.05, 0 | 0.05, 0 | 0.06, 0 |
+| lattice, 1 | 17.33, 15 | 8.04, 10 | 0.19, 1 | 0.23, 7 |
+| lattice, 0.2 | 18.94, 15 | 25.17, 13 | 11.78, 14 | 58.25, 15 |
+| amorphous, 20 | 0.11, 0 | 0.05, 0 | 0.06, 0 | 0.07, 0 |
+| amorphous, 1 | 10.91, 15 | 0.50, 0 | 0.36, 0 | 0.47, 0 |
+| amorphous, 0.2 | 15.92, 14 | 20.05, 15 | 28.20, 15 | 33.61, 15 |
+
+Every misplaced frame of the amorphous film at 0.2 counts was doubted; none of the lattice's was.
+
 ## Pattern processing
 
 Methods: kikuchipy's static and dynamic background correction, described with its processing pipeline in Ånes et al. (2020),
