@@ -34,6 +34,11 @@ extension LayoutPolicy {
     static let ebsdNameColumn: (min: CGFloat, ideal: CGFloat) = (34, 44)
     static let ebsdNumberColumn: (min: CGFloat, ideal: CGFloat) = (36, 46)
     static let ebsdFamilyColumn: (min: CGFloat, ideal: CGFloat) = (36, 44)
+    /// A dictionary's simulation index, under the longest title.
+    static let ebsdSimulationColumn: (min: CGFloat, ideal: CGFloat) = (36, 62)
+    /// A long table's rows and titles (`LongTable`) at the system table's row height, taller with larger text; the space either side of a cell.
+    static let longTableRowHeight: CGFloat = 24
+    static let longTableCellInset: CGFloat = 6
     /// The HRTEM defocus by thickness table sheet's least height, with its readable width (rule 4).
     static let hrtemTableMinimumHeight: CGFloat = 480
     /// The Diffraction room's tables (#1041), tabs of the shell's bottom area since #1094 and #1112: the table's header and

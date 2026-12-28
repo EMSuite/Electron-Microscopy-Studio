@@ -8,19 +8,50 @@
 //
 
 import Foundation
+import ShellLayout
 import TEMCore
 
 nonisolated enum IndexingTableFormat {
-    /// The points up to which the Results table fills while the run goes on. The table takes all its rows anew each time, so a larger
-    /// scan's are given once, when its run has ended (#1395).
-    static let largeScan = 20_000
-
-    /// How many scan rows of `result` the Results table lists: all that have landed once the run has ended. While it goes on every
-    /// twentieth of the scan, and none of a scan larger than `largeScan`.
+    /// How many scan rows of `result` the Results table lists: all that have landed once the run has ended, every twentieth of the scan while it
+    /// goes on: the rows are sorted anew each time.
     static func listedRows(of result: IndexingResult, isRunning: Bool) -> Int {
-        guard isRunning else { return result.rowsDone }
-        guard result.pointCount <= largeScan else { return 0 }
-        return result.rowsDone - result.rowsDone % max(result.scanRows / 20, 1)
+        isRunning ? result.rowsDone - result.rowsDone % max(result.scanRows / 20, 1) : result.rowsDone
+    }
+
+    /// The table's columns: `titles`, in words for VoiceOver, each as wide as what it holds.
+    @MainActor static func columns(method: IndexingMethod, scoreTitle: String) -> [LongTableColumn] {
+        titles(method: method, scoreTitle: scoreTitle).map { title in
+            let width = switch title {
+            case "Row", "Col", "Bands": LayoutPolicy.ebsdIndexColumn
+            case "Phase": LayoutPolicy.ebsdNameColumn
+            case "Simulation": LayoutPolicy.ebsdSimulationColumn
+            default: LayoutPolicy.ebsdNumberColumn
+            }
+            let inset = 2 * LayoutPolicy.longTableCellInset
+            return LongTableColumn(title: title, spoken: SEMColumnSpeech.spoken(title), minimum: width.min + inset, ideal: width.ideal + inset)
+        }
+    }
+
+    /// `rows`, in map order, sorted by the column named in `sort`; as they are without one or by a column this run does not have. Equal rows
+    /// stay in map order; the points without a value come after the others in rising order.
+    static func sorted(_ rows: [IndexingResult.Row], by sort: LongTableSort?, method: IndexingMethod, scoreTitle: String) -> [IndexingResult.Row] {
+        guard let sort, titles(method: method, scoreTitle: scoreTitle).contains(sort.title) else { return rows }
+        let order: SortOrder = sort.ascending ? .forward : .reverse
+        let key: KeyPathComparator<IndexingResult.Row> = switch sort.title {
+        case "Row": KeyPathComparator(\.row, order: order)
+        case "Col": KeyPathComparator(\.column, order: order)
+        case "Phase": KeyPathComparator(\.phase, order: order)
+        case "φ₁ (°)": KeyPathComparator(\.phi1Key, order: order)
+        case "Φ (°)": KeyPathComparator(\.capitalPhiKey, order: order)
+        case "φ₂ (°)": KeyPathComparator(\.phi2Key, order: order)
+        case "Fit (°)": KeyPathComparator(\.fitKey, order: order)
+        case "Bands": KeyPathComparator(\.bands, order: order)
+        case "PQ": KeyPathComparator(\.patternQualityKey, order: order)
+        case "Simulation": KeyPathComparator(\.simulationIndex, order: order)
+        case "OSM": KeyPathComparator(\.similarityKey, order: order)
+        default: KeyPathComparator(\.confidence, order: order)   // CI, or the dictionary's score under its metric's name
+        }
+        return rows.sorted(using: key)
     }
 
     /// An angle (or any value shown to a fixed number of decimals): "12,3"; `UnitDisplay.noValue` where there is none (NaN).

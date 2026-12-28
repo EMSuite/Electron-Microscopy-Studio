@@ -84,9 +84,7 @@ nonisolated final class IndexingJourney: Journey {
             XCTAssertTrue(line.contains("ni"), line)
         }
         try step("a Results row picks its pattern; the detected bands are drawn over it") {
-            let table = waitFor("indexing.results", timeout: 30)
-            let row = table.tableRows.element(boundBy: 10)
-            XCTAssertTrue(row.waitForExistence(timeout: 30), "the Results table has no eleventh row")
+            let row = waitFor("indexing.results.row.10", timeout: 30)
             try requireFrontmost()
             row.click()
             waitWords("indexing.pattern.title", timeout: 30) { $0.contains("row 0 · col 10") }

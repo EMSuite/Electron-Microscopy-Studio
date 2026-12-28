@@ -972,3 +972,15 @@ asks before the app may write beside a file. The marks' session file stays what 
 
 **What would reverse it.** People who need the work to travel with the data to another Mac: the records can then be exported into the
 session file, whose format has room for them.
+
+## 2026-12-28 — The scan's results have a table of our own (#1416)
+
+**What.** The Indexing room's Results are drawn by `LongTable` (`EMStudio/UI/LongTable.swift`), not by SwiftUI's `Table`: it builds the rows in
+view and a few beside them, and asks `IndexingListedRows` for each by its place. Titles sort, a click picks a row, ⌘ and ⇧ extend, the arrows
+step, Home, End and the page keys scroll, ⌘A and ⌘C are the Edit menu's. A point picked on the map brings its row into view. The columns fill
+the pane and are not dragged wider. It names no AppKit view, so the iPad can use it.
+
+**Why.** `Table` keeps an entry for each row it is given and takes them out one by one: a second run on 206,250 points held the window for up to
+76 s, and leaving the room for 6 s.
+
+**What would reverse it.** A `Table` that takes its rows by place. The other tables of the app are short and stay `Table`s.
