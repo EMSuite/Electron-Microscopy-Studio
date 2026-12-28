@@ -63,7 +63,7 @@ extension FFTAnalysis {
             a.spots.elementsEqual(b.spots) { $0.id == $1.id && $0.inMask == $1.inMask }
         }
 
-        fileprivate var reflections: [FFTStrainReflection]? {
+        var reflections: [FFTStrainReflection]? {
             guard let key = spots.first?.spectrumKey, let two = FFTStrainReflection.firstTwo(of: spots, on: key) else { return nil }
             return [two.0, two.1]
         }

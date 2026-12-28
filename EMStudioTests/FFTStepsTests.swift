@@ -271,7 +271,7 @@ nonisolated final class FFTStepsTests: XCTestCase {
         XCTAssertEqual(runs, 1)
     }
 
-    /// Of an older region, whose result is no longer kept, the run is made again, and the view waits for it.
+    /// Of an older region, whose result is no longer kept, the run is made again. The one it takes the place of is kept, for a redo.
     @MainActor func testAnOlderFilterRunIsMadeAgain() async throws {
         let room = try await room(), analysis = room.analysis, undo = room.undo
         try await room.filter()
@@ -285,9 +285,13 @@ nonisolated final class FFTStepsTests: XCTestCase {
         XCTAssertTrue(analysis.isFiltering)
         try await waitUntil("the filter", seconds: 5) { analysis.filtered != nil }
         XCTAssertEqual(analysis.filtered?.key.spectrum.crop, FFTAnalysisTests.regionA)
-        XCTAssertEqual(analysis.sourceView, .wiener)
+        XCTAssertEqual(analysis.sourceView, .absf, "the view on show stays; Wiener was chosen before it")
         undo.redo()
-        XCTAssertEqual(analysis.filtered?.key.spectrum.crop, FFTAnalysisTests.regionB)
+        XCTAssertEqual(analysis.filtered?.key.spectrum.crop, FFTAnalysisTests.regionB, "there at once")
+        undo.undo()
+        XCTAssertEqual(analysis.filtered?.key.spectrum.crop, FFTAnalysisTests.regionA, "and back")
+        let runs = await room.runs.filters
+        XCTAssertEqual(runs, 3)
     }
 
     /// A region that never had a filter run gets none by an undo, though the one left had.
@@ -299,7 +303,7 @@ nonisolated final class FFTStepsTests: XCTestCase {
         XCTAssertNil(analysis.filtered)
         XCTAssertFalse(analysis.isFiltering)
         XCTAssertEqual(analysis.sourceView, .original)
-        XCTAssertEqual(analysis.stoppedRuns, [], "it had ended")
+        XCTAssertEqual(analysis.stoppedByUndo, [], "it had ended")
     }
 
     /// The undo of something the filter does not read leaves the run going, and its picture shows when it lands.
@@ -312,7 +316,7 @@ nonisolated final class FFTStepsTests: XCTestCase {
         undo.undo()
         undo.undo()
         XCTAssertTrue(analysis.isFiltering)
-        XCTAssertEqual(analysis.stoppedRuns, [])
+        XCTAssertEqual(analysis.stoppedByUndo, [])
         await room.runs.letGo()
         try await waitUntil("the filter", seconds: 5) { analysis.filtered != nil }
         XCTAssertEqual(analysis.sourceView, .absf)
@@ -329,10 +333,10 @@ nonisolated final class FFTStepsTests: XCTestCase {
         try await waitUntil("the run starts", seconds: 5) { await room.runs.filters == 1 }
         undo.undo()
         XCTAssertFalse(analysis.isFiltering)
-        XCTAssertEqual(analysis.stoppedRuns, [.filter])
+        XCTAssertEqual(analysis.stoppedByUndo, [.filter])
         undo.redo()
         XCTAssertTrue(analysis.isFiltering)
-        XCTAssertEqual(analysis.stoppedRuns, [])
+        XCTAssertEqual(analysis.stoppedByUndo, [])
         await room.runs.letGo()
         try await waitUntil("the filter", seconds: 5) { analysis.filtered != nil }
         XCTAssertEqual(analysis.filtered?.key.spectrum.crop, FFTAnalysisTests.regionB)

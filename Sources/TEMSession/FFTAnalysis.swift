@@ -576,7 +576,7 @@ package final class FFTAnalysis {
         self, scope: { $0.contentVersion }, read: { $0.setup }, write: { analysis, setup, _ in analysis.take(setup) },
         commit: { if $0.region != $0.committedRegion { $0.setRegion($0.region, committed: true) } })
     /// The runs the last undo or redo ended, for the status line.
-    @ObservationIgnored package private(set) var stoppedRuns: [StoppedRun] = []
+    @ObservationIgnored package private(set) var stoppedByUndo: [StoppedRun] = []
 
     @ObservationIgnored private let spectrumLane = Lane<FFTSpectrumKey, FFTSpectrumProduct>()
     @ObservationIgnored private let maskLane = Lane<FFTMaskKey, FFTMaskedInverseProduct>()
@@ -1014,6 +1014,9 @@ package final class FFTAnalysis {
     func take(_ new: Setup) {
         let old = setup, results = Results(from: old, to: new)
         let wasFiltering = isFiltering, wasMapping = isComputingStrain
+        // Taken before the results that go now are kept in their place.
+        let filterAgain = results.endsFilter && new.made.isFiltered ? keptFilter.flatMap { isOf(new, $0) ? $0 : nil } : nil
+        let strainAgain = results.endsStrain && new.made.isStrained ? keptStrain.flatMap { isOf(new, $0) ? $0 : nil } : nil
         spotFinder = new.finder
         maskRadius = new.maskRadius
         maskEdge = new.maskEdge
@@ -1034,13 +1037,38 @@ package final class FFTAnalysis {
             }
         }
         if isAnotherTransform || old.spots != new.spots { take(new.spots) }
+        if let filterAgain { show(again: filterAgain) }
+        if let strainAgain { show(again: strainAgain) }
         requestSpectrum()
         measureSpotsWaiting()
         bringBack(new.made, from: old.made, endsResult: results.endsFilter || results.endsStrain)
         reconcileMask()
-        stoppedRuns = []
-        if wasFiltering, results.endsFilter, !new.made.isFiltered { stoppedRuns.append(.filter) }
-        if wasMapping, results.endsStrain, !new.made.isStrained { stoppedRuns.append(.strain) }
+        stoppedByUndo = []
+        if wasFiltering, results.endsFilter, !new.made.isFiltered { stoppedByUndo.append(.filter) }
+        if wasMapping, results.endsStrain, !new.made.isStrained { stoppedByUndo.append(.strain) }
+    }
+
+    private func isOf(_ setup: Setup, _ product: FFTFilterProduct) -> Bool {
+        product.key.spectrum.crop == setup.region && product.key.spectrum.preprocess == setup.preprocess
+            && product.key.parameters == setup.filterParameters
+    }
+
+    private func isOf(_ setup: Setup, _ product: FFTStrainProduct) -> Bool {
+        let key = product.key
+        return key.spectrum.crop == setup.region && key.spectrum.preprocess == setup.preprocess && key.reference == setup.strainReference
+            && setup.spots.reflections == [key.g1, key.g2]
+    }
+
+    private func show(again product: FFTFilterProduct) {
+        if keptFilter?.key == product.key { keptFilter = nil }
+        wantedFilterKey = product.key
+        filtered = product
+    }
+
+    private func show(again product: FFTStrainProduct) {
+        if keptStrain?.key == product.key { keptStrain = nil }
+        wantedStrainKey = product.key
+        strain = product
     }
 
     private func take(_ list: SpotList) {

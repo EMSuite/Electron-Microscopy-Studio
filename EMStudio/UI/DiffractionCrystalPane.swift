@@ -14,6 +14,7 @@
 import ShellCrystal
 import ShellLayout
 import ShellUndo
+import simd
 import SwiftUI
 import DiffractoCore
 import TEMCore
@@ -37,19 +38,7 @@ struct DiffractionCrystalPane: View {
                             orientation: CrystalPaneModel.view(orientation),
                             showsUnitCell: showsUnitCell,
                             accessibilityLabel: slab.map { "\(label). \($0.caption)" } ?? label,
-                            onOrientationChange: { change in
-                                // The crystal turned by hand: the simulated spots turn with it.
-                                if let turned = CrystalPaneModel.orientation(view: change.orientation) {
-                                    // An arrow key says "final" for every repeat, with no drag before it: a held key is one step.
-                                    if change.isFinal, !isTurning {
-                                        analysis.steps.nudge(.turnCrystal, in: undoManager) { $0.turnByHand(to: turned) }
-                                    } else {
-                                        analysis.steps.drag(.turnCrystal, in: undoManager) { $0.turnByHand(to: turned) }
-                                    }
-                                }
-                                isTurning = !change.isFinal
-                                if change.isFinal { analysis.steps.endDrag() }
-                            })
+                            onOrientationChange: { turned(to: $0.orientation, isFinal: $0.isFinal) })
                 .onDisappear { analysis.steps.endDrag(); isTurning = false }
                 .overlay(alignment: .bottom) {
                     if let slab {
@@ -69,6 +58,20 @@ struct DiffractionCrystalPane: View {
             }
         }
         .accessibilityIdentifier("diffraction.crystalPane")
+    }
+
+    /// The crystal turned by hand: the simulated spots turn with it.
+    private func turned(to view: simd_double3x3, isFinal: Bool) {
+        if let orientation = CrystalPaneModel.orientation(view: view) {
+            // An arrow key says "final" for every repeat, with no drag before it: a held key is one step.
+            if isFinal, !isTurning {
+                analysis.steps.nudge(.turnCrystal, in: undoManager) { $0.turnByHand(to: orientation) }
+            } else {
+                analysis.steps.drag(.turnCrystal, in: undoManager) { $0.turnByHand(to: orientation) }
+            }
+        }
+        isTurning = !isFinal
+        if isFinal { analysis.steps.endDrag() }
     }
 }
 

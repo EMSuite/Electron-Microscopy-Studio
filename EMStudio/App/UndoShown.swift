@@ -5,7 +5,9 @@
 //        window stays and the status line says why.
 //
 
+import Foundation
 import ShellUndo
+import TEMCore
 import TEMSession
 
 extension AppState {
@@ -13,15 +15,28 @@ extension AppState {
     func showStep(of item: OpenItem, in model: OpenItem.StepModel, _ outcome: UndoOutcome) {
         guard outcome.ran else { return report(event: outcome.sentence + ".", in: nil) }
         guard openItems.item(item.id) != nil else { return }
-        openItems.select(item.id)
-        if model == .fft {
-            selectWorkspace(.fft)
-            // Said last, for another file in front clears the status line.
-            for run in item.fft.stoppedRuns { report(event: Self.line(run, fileName: item.session.image?.fileName ?? item.url.lastPathComponent), in: nil) }
-            return
+        bringInFront(item, model: model, step: outcome.name)
+        let stopped = Self.stoppedLines(item, model: model)
+        guard !stopped.isEmpty else { return }
+        undoneItem = item.id
+        report(event: stopped.joined(separator: " "), in: nil)
+    }
+
+    /// What the step ended, a sentence each, in one line: a second one would take the first off the infobar.
+    private static func stoppedLines(_ item: OpenItem, model: OpenItem.StepModel) -> [String] {
+        let name = fileName(of: item)
+        return switch model {
+        case .diffraction: item.diffraction.stoppedByUndo.map { DiffractionEventLine.line($0, fileName: name) }
+        case .fft: item.fft.stoppedByUndo.map { line($0, fileName: name) }
+        case .holder, .precipitate, .powder: []
         }
+    }
+
+    private func bringInFront(_ item: OpenItem, model: OpenItem.StepModel, step: UndoName) {
+        openItems.select(item.id)
+        guard model != .fft else { return selectWorkspace(.fft) }
         selectWorkspace(.diffraction)
-        let kind = DiffractionSections.kind(of: item.url), sections = Self.sections(of: model, step: outcome.name)
+        let kind = DiffractionSections.kind(of: item.url), sections = Self.sections(of: model, step: step)
         // The part shown keeps its place where it has the section, or where the step shows on the pattern.
         guard !sections.isEmpty, sections.isDisjoint(with: DiffractionPart.sections(diffractionPart, kind: kind)),
               let part = DiffractionPart.allCases.first(where: {
@@ -34,6 +49,13 @@ extension AppState {
         let name = switch run { case .filter: "Filter"; case .strain: "Map Strain" }
         return "\(name) on \(fileName) stopped: an undo or redo changed what it works from."
     }
+
+    /// A line of the Diffraction room under `item`'s file name.
+    func report(_ event: DiffractionEvent, on item: OpenItem) {
+        report(event: DiffractionEventLine.line(event, fileName: Self.fileName(of: item)), in: nil)
+    }
+
+    private static func fileName(of item: OpenItem) -> String { item.session.image?.fileName ?? item.url.lastPathComponent }
 
     /// The Diffraction room's sections that show what a step changed; none for one that shows on the pattern in every part (marks, the centre, the simulated spots).
     static func sections(of model: OpenItem.StepModel, step: UndoName) -> Set<DiffractionSections.Section> {
