@@ -1014,6 +1014,12 @@ struct EELSResultsPanel: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .help("The median and the interquartile range of t/λ over the region's pixels; λ and its source; t from the same pixels")
                 .accessibilityIdentifier("eels.thicknessLine")
+            if let warning = plot?.thicknessWarning {
+                InspectorWarning(warning)
+                    .padding(.horizontal, LayoutPolicy.infobarHorizontalPadding).padding(.bottom, 5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("eels.thicknessWarning")
+            }
             Divider()
             // The edges table and the Regions section share what the lines above and below leave (`EELSResultsSplit`): every edge's row, up to six,
             // whole and clear of the horizontal scroll bar before the Regions section takes any of it. A fixed height for the Regions grid left a

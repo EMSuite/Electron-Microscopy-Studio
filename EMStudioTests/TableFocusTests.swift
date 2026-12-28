@@ -30,11 +30,11 @@ nonisolated final class TableFocusTests: XCTestCase {
     /// The person's selection focuses its table once the change lands; the pick's row selection does not.
     func testThePersonsSelectionTakesTheKeysForTheTable() throws {
         let indexing = try code("EMStudio/UI/IndexingRoom.swift")
-        XCTAssertEqual(indexing.components(separatedBy: "@FocusState private var tableFocused: Bool").count - 1, 2, "Results and Bands")
-        XCTAssertTrue(indexing.contains("Binding(get: { selection }, set: { picked in personPicked = true selection = picked })"))
-        XCTAssertTrue(indexing.contains("if personPicked, !picked.isEmpty { tableFocused = true }"))
+        let table = try code("EMStudio/UI/LongTable.swift")
+        XCTAssertTrue(table.contains(".onEnded { tap in hasKeys = true pick("), "a click in the Results")
+        XCTAssertEqual(table.components(separatedBy: "hasKeys = true").count - 1, 1, "and nothing else")
         XCTAssertTrue(indexing.contains(".onChange(of: selection) { _, picked in if !picked.isEmpty { tableFocused = true } }"), "Bands")
-        XCTAssertEqual(indexing.components(separatedBy: ".focused($tableFocused)").count - 1, 2)
+        XCTAssertEqual(indexing.components(separatedBy: ".focused($tableFocused)").count - 1, 1, "Bands")
         XCTAssertTrue(indexing.contains("SelectsThePickedRow(session: session, columns: dataset.scanColumns, selection: $selection)"))
         let maps = try code("EMStudio/UI/MapsRoomAnalysis.swift")
         XCTAssertTrue(maps.contains("personPicked = true session.selectGrains(picked)"))
