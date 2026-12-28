@@ -9,7 +9,8 @@
 //        A figure carries its key and its spot table (#823, plan row X7): Legend draws one row per kind of mark under the picture, Spot
 //        table the readout's rows (number, family, d, listed d, misfit), a spot's from Index once it has answered (#1148). Edit > Copy Figure, ⌘C on the pattern and its context menu put
 //        the figure on the clipboard as PDF and PNG; the header's figure handle drags it out as a file; `get_diffraction_figure` gives
-//        an agent the same figure as PNG. Those three draw it as the panel's defaults do: 90 mm, bar, labels, legend and table.
+//        an agent the same figure as PNG. Those three draw it as the panel's defaults do: 90 mm, the bar as the pattern shows it (Show
+//        Scale Bar, which starts off on a render, whose own bar is in its pixels), labels, legend and table.
 //
 
 import DiffractoGeometry
@@ -29,6 +30,9 @@ nonisolated struct DiffractionFigureSnapshot: Sendable {
     let hasLabels: Bool
     /// The readout as the figure's spot table (`FigureExport.tableRows`); empty without a ring or spot.
     let table: [[String]]
+    /// Whether the pattern on screen has its scale bar (Show Scale Bar): the panel's start value, and what the copied, the dragged and
+    /// the agent's figure draw, as the Image room's do.
+    let showsScaleBar: Bool
     /// The pattern's methods record, its export kind and drawn set made at the write; nil for a pattern read from no file.
     var methods: MethodsRecord?
 
@@ -46,20 +50,20 @@ nonisolated struct DiffractionFigureSnapshot: Sendable {
                                                     methods: record, to: url)
     }
 
-    /// Copy Figure's and the drag's figure as PDF and PNG, drawn as the panel's defaults draw it (90 mm, bar, labels, legend, table);
-    /// file names left out, since the copy goes wherever the person pastes it.
+    /// Copy Figure's and the drag's figure as PDF and PNG, drawn as the panel's defaults draw it (90 mm, the bar as on screen, labels,
+    /// legend, table); file names left out, since the copy goes wherever the person pastes it.
     func pictures() async throws -> (pdf: Data, png: Data) {
         let named = ExportSnapshot.named(source: source, methods: methods, leaveOutFileNames: true)
-        let record = methodsRecord(named.methods, kind: "copy", scaleBar: true, labels: true, legend: true, table: true)
-        return try await FigureExport.patternClipboard(source: named.source, display: display, overlay: overlay, scaleBar: true, labels: true,
-                                                       width: .mm90, extras: extras(legend: true, table: true), methods: record)
+        let record = methodsRecord(named.methods, kind: "copy", scaleBar: showsScaleBar, labels: true, legend: true, table: true)
+        return try await FigureExport.patternClipboard(source: named.source, display: display, overlay: overlay, scaleBar: showsScaleBar,
+                                                       labels: true, width: .mm90, extras: extras(legend: true, table: true), methods: record)
     }
 
     /// The same figure as PNG at 300 dpi, drawn on the caller's actor: the agent door's `get_diffraction_figure`, whose tools answer
     /// at once. Bounded by the snapshot's refusal of a side a figure cannot take; a 90 mm figure is about 1063 px wide.
     func png() throws -> Data {
-        let made = try FigureExport.patternScene(source: source, display: display, overlay: overlay, scaleBar: true, labels: true, width: .mm90,
-                                                 extras: extras(legend: true, table: true))
+        let made = try FigureExport.patternScene(source: source, display: display, overlay: overlay, scaleBar: showsScaleBar, labels: true,
+                                                 width: .mm90, extras: extras(legend: true, table: true))
         return try FigureExport.data(made.scene, format: .png, metadata: FigureMetadata(title: source.fileName, creator: source.software))
     }
 
@@ -121,7 +125,8 @@ extension ExportSnapshot {
         var snapshot = DiffractionFigureSnapshot(
             source: source, display: display(canvas: canvas, presentation: item.diffractionView.presentation), overlay: overlay,
             defaultName: imageName(fileName: image.fileName), directory: ExportPanels.defaultFolder(for: item.url),
-            hasLabels: !rows.isEmpty || (mode != .off && !simulated.isEmpty), table: FigureExport.tableRows(rows))
+            hasLabels: !rows.isEmpty || (mode != .off && !simulated.isEmpty), table: FigureExport.tableRows(rows),
+            showsScaleBar: item.diffractionView.presentation.showsScaleBar)
         if let identity = item.openedIdentity {
             let methodsSource = ExportMethods.source(ExportSource(image: image, software: software), byteCount: Int(identity.byteSize),
                                                      fingerprint: identity.pixelSHA256, kind: "image")

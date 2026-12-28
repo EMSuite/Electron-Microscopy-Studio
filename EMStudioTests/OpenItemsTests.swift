@@ -713,8 +713,11 @@ nonisolated final class OpenItemsTests: XCTestCase {
         XCTAssertFalse(render.presentation.showsScaleBar, "a render's own bar may be in its pixels, where macEM draws its own")
         XCTAssertTrue(a.presentation.showsScaleBar, "a file without notes")
         XCTAssertTrue(c.presentation.showsScaleBar, "a file whose notes say nothing of a render")
+        XCTAssertFalse(render.diffractionView.presentation.showsScaleBar, "a pattern exported with its bar burned in has the same two bars")
+        XCTAssertTrue(a.diffractionView.presentation.showsScaleBar)
         items.select(render.id)
         render.presentation.showsScaleBar = true   // the person's Show Scale Bar
+        render.diffractionView.presentation.showsScaleBar = true   // and the Diffraction room's
         items.select(c.id)
         items.select(a.id)
         items.budgetBytes = 250   // 144 + 96 + 96 held: the render, the least recently selected, goes
@@ -726,6 +729,7 @@ nonisolated final class OpenItemsTests: XCTestCase {
         XCTAssertEqual(render.residency, .resident, "setup: read again")
         XCTAssertEqual(render.session.image?.notes.first, TIFFImageReader.Note.render, "setup: the re-read is a render too")
         XCTAssertTrue(render.presentation.showsScaleBar, "the re-read keeps the person's choice")
+        XCTAssertTrue(render.diffractionView.presentation.showsScaleBar, "in the Diffraction room too")
         XCTAssertTrue(a.presentation.showsScaleBar)
     }
 
@@ -750,6 +754,9 @@ nonisolated final class OpenItemsTests: XCTestCase {
         XCTAssertTrue(display.contains("if isRender { InspectorNote(ImagePresentation.renderScaleBarNote) }"))
         let inspector = try FFTRoomWiringTests.squeezedUI("ImageRoomInspector.swift")
         XCTAssertTrue(inspector.contains("isRender: !ImagePresentation.startsWithScaleBar(notes: image.notes))"))
+        let pattern = try FFTRoomWiringTests.squeezedUI("DiffractionRoomInspector.swift")
+        XCTAssertTrue(pattern.contains("DiffractionDisplaySection(view: view, isRender: !ImagePresentation.startsWithScaleBar(notes: image.notes),"))
+        XCTAssertTrue(pattern.contains("isRender: isRender,"), "handed on to the section both rooms share")
     }
 
     // MARK: - Thumbnail

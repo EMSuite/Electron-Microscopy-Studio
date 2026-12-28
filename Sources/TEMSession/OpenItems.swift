@@ -557,8 +557,13 @@ package final class OpenItem: Identifiable {
             fileIdentity = movedTo
         }
         // The scale bar starts as the file's kind says (`ImagePresentation.startsWithScaleBar`: hidden on a render, whose own bar
-        // may be in its pixels), on the first read only: a re-read keeps the person's choice, which `goCold` carried over.
-        if first { presentation.showsScaleBar = ImagePresentation.startsWithScaleBar(notes: opened.image.notes) }
+        // may be in its pixels), in the Image room and over the pattern alike, on the first read only: a re-read keeps the person's
+        // choice, which `goCold` carried over.
+        if first {
+            let showsBar = ImagePresentation.startsWithScaleBar(notes: opened.image.notes)
+            presentation.showsScaleBar = showsBar
+            diffractionView.presentation.showsScaleBar = showsBar
+        }
         // An image opens without its half percent of outliers, a render or a simulated image on its full range.
         presentation.defaultQuantiles = ImagePresentation.openingQuantiles(url: url, notes: opened.image.notes)
         presentation.show(opened.canvas)

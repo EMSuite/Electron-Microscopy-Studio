@@ -283,6 +283,17 @@ nonisolated final class FigureExportTests: XCTestCase {
         let png = try XCTUnwrap(CGImageSourceCreateWithData(pictures.png as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
         XCTAssertEqual(Double(png.width), FigureStyle.Width.mm90.rawValue / 25.4 * 300, accuracy: 2, "90 mm at 300 dpi")
         XCTAssertEqual(try snapshot.png().count > 0, true)
+
+        // The bar follows Show Scale Bar (off on a render, whose own bar is in its pixels), as the Image room's figure does.
+        // Red before: the panel started with the bar and the copy drew it, whatever the pattern showed.
+        let plan = try XCTUnwrap(ImageExport.scaleBarPlan(x: snapshot.source.x, y: snapshot.source.y, width: image.width, height: image.height))
+        XCTAssertTrue(snapshot.showsScaleBar)
+        XCTAssertTrue(copied.string?.contains(plan.label) == true, copied.string ?? "")
+        item.diffractionView.presentation.showsScaleBar = false
+        let bare = try XCTUnwrap(ExportSnapshot.diffractionFigureSnapshot(of: state))
+        XCTAssertFalse(bare.showsScaleBar)
+        let withoutBar = try await bare.pictures()
+        XCTAssertFalse(PDFDocument(data: withoutBar.pdf)?.string?.contains(plan.label) == true)
     }
 
     /// The PDF and the SVG carry the labels as text and the methods record as their metadata. Mutation: the labels drawn as
