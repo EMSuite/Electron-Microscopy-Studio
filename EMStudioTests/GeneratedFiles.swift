@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import TEMSession
 
 nonisolated enum GeneratedFiles {
 
@@ -135,5 +136,15 @@ nonisolated enum GeneratedFiles {
             }
         }
         return lines.joined(separator: "\n") + "\n"
+    }
+}
+
+/// The repository's own files, for a test host that is not the app: the package's tests on an iPad Simulator have no app bundle.
+nonisolated extension DemoDocuments.ShippedFile {
+    /// The file in the app's bundle, else the same one in the repository's `DemoData/`.
+    var testURL: URL? {
+        if let url { return url }
+        let beside = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("DemoData/" + relativePath)
+        return FileManager.default.fileExists(atPath: beside.path) ? beside : nil
     }
 }

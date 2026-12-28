@@ -170,6 +170,7 @@ func harnessReader() -> ChildReader {
 /// can be inherited by another child started at the same moment, and then never reaches end of file). A child still running
 /// at the deadline is killed by its exact PID.
 func runChild(executable: URL, arguments: [String], deadline: Double, scratch: URL, slot: String) -> ChildResult {
+    #if os(macOS)
     let outURL = scratch.appendingPathComponent("child-\(slot).out"), errURL = scratch.appendingPathComponent("child-\(slot).err")
     FileManager.default.createFile(atPath: outURL.path, contents: nil)
     FileManager.default.createFile(atPath: errURL.path, contents: nil)
@@ -205,6 +206,9 @@ func runChild(executable: URL, arguments: [String], deadline: Double, scratch: U
         return .failed(status: process.terminationStatus, detail: String(said.prefix(200)))
     }
     return .line(String(lines[0]))
+    #else
+    return .failed(status: -1, detail: "the harness runs on the Mac only: it starts child processes")
+    #endif
 }
 
 func describe(_ result: ChildResult, deadline: Double) -> String {
