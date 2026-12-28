@@ -69,8 +69,10 @@ private struct ImageObjectsPane: View {
     }
 }
 
-/// The counts and the density of the found objects above the table; their sizes are in the line above the picture (#1348).
+/// The counts and the density of the found objects above the table. Their sizes are in the line above the picture (#1348); while it says
+/// something else, they are here with what to know about them.
 struct ImageObjectsSummary: View {
+    @Environment(AppState.self) private var appState
     let report: ParticleReport
     let scale: ParticleScale
 
@@ -79,6 +81,10 @@ struct ImageObjectsSummary: View {
             Text(ParticleFormat.counts(report.summary))
                 .accessibilityIdentifier("particles.counts")
                 .accessibilityValue(String(report.summary.counted))
+            if !appState.lineSaysParticleSizes {
+                Text(ParticleFormat.sizes(report.summary, scale: scale)).foregroundStyle(.secondary)
+                if let note = ParticleFormat.uncalibratedNote(scale) { Text(note).foregroundStyle(.secondary) }
+            }
             Text(ParticleFormat.density(report.summary, scale: scale)).foregroundStyle(.secondary)
                 .accessibilityIdentifier("particles.density")
             if let databar = ParticleFormat.databar(report) {

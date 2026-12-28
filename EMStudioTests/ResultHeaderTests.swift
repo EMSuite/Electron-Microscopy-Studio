@@ -41,17 +41,38 @@ nonisolated final class ResultHeaderTests: XCTestCase {
         XCTAssertEqual(ResultHeader.composition(fit, locale: Self.en), "Al 60.0 ± 1.0 · Cu 40.0 ± 1.0 at%")
         XCTAssertEqual(ResultHeader.eds(refusal: nil, caveat: nil, absorption: .off, elements: fit, warnings: []),
                        ["Fe, Ni not detected", "U: no line of U lies in the fitted range"])
+        // The at%'s refusal is often that same reason: said once. Red before: twice.
+        XCTAssertEqual(ResultHeader.eds(refusal: "U: no line of U lies in the fitted range", caveat: nil, absorption: .off, elements: fit, warnings: []),
+                       ["at% not computed: U: no line of U lies in the fitted range", "Fe, Ni not detected"])
+    }
+
+    private static func edge(_ title: String, _ at: Double?, intensity: Double? = 1000, std: Double? = 1, fitOnly: Bool = false,
+                             notDetected: Bool = false, unavailable: String? = nil) -> EELSEdgeRow {
+        EELSEdgeRow(id: title, title: title, onsetEV: 100, intensity: intensity, arealDensityPerNM2: nil, atomicPercent: at, weightPercent: nil,
+                    exponent: nil, unavailable: unavailable, intensityStd: std, atomicUnavailable: nil, exponentAtBound: false, fitOnly: fitOnly,
+                    notDetected: notDetected)
+    }
+
+    /// An edge fit without a number has no tick and says why; one that found nothing says that. Red before: "Every stage is current." with a tick
+    /// on a region whose fit was refused, "The edges are fitted." where no edge had a number.
+    func testAnEELSFitWithoutANumberIsNoResult() {
+        func line(_ rows: [EELSEdgeRow], refusal: String? = nil) -> NextStep {
+            ResultHeader.edges(rows, refusal: refusal, notes: ["n"], of: "Region 1", locale: Self.en)
+        }
+        let why = "Fe L: signal window holds 1 channels, needs 2."
+        XCTAssertEqual(line([], refusal: why),
+                       NextStep(kind: .blocked, text: "The edges could not be fitted here. " + why, subject: "Region 1", warnings: ["n"]))
+        XCTAssertEqual(line([Self.edge("O K", nil, intensity: nil, std: nil, unavailable: "no counts")]).kind, .blocked)
+        let nothing = line([Self.edge("O K", nil, intensity: 2, std: 1), Self.edge("N K", 0, notDetected: true)])
+        XCTAssertEqual(nothing.kind, .done); XCTAssertEqual(nothing.text, "No picked edge is detected here.")
+        XCTAssertEqual(line([Self.edge("O K", nil)]).text, "The edges are fitted.", "one element has no at%")
+        XCTAssertEqual(line([Self.edge("O K", 60), Self.edge("N K", 40)]), .done("O 60.0 · N 40.0 at%", of: "Region 1", warnings: ["n"]))
     }
 
     /// Two edges of an element are one element, and an edge the fit only models or did not see is none.
     func testAnEELSElementIsNamedOnce() {
-        func row(_ title: String, _ at: Double?, fitOnly: Bool = false, notDetected: Bool = false) -> EELSEdgeRow {
-            EELSEdgeRow(id: title, title: title, onsetEV: 100, intensity: 1000, arealDensityPerNM2: nil, atomicPercent: at, weightPercent: nil,
-                        exponent: nil, unavailable: nil, intensityStd: 1, atomicUnavailable: nil, exponentAtBound: false, fitOnly: fitOnly,
-                        notDetected: notDetected)
-        }
-        let elements = ResultHeader.elements([row("Ti L3", 40), row("Ti K", 40), row("O K", 60), row("C K", nil, fitOnly: true),
-                                              row("N K", 0, notDetected: true)])
+        let elements = ResultHeader.elements([Self.edge("Ti L3", 40), Self.edge("Ti K", 40), Self.edge("O K", 60), Self.edge("C K", nil, fitOnly: true),
+                                              Self.edge("N K", 0, notDetected: true)])
         XCTAssertEqual(elements.map(\.symbol), ["Ti", "O"])
         XCTAssertEqual(ResultHeader.composition(elements, locale: Self.en), "O 60.0 · Ti 40.0 at%")
     }
@@ -70,13 +91,22 @@ nonisolated final class ResultHeaderTests: XCTestCase {
         XCTAssertEqual(ResultHeader.sentence("the spots are off"), "The spots are off")
     }
 
-    /// A long warning is its first clause until Show All; a short one is whole. Mutation: 400 characters above the picture.
+    /// A long warning is its first clause, or its first words, until Show All; a short one is whole. Mutation: 400 characters above the picture.
     func testALongWarningIsShort() {
         XCTAssertEqual(ResultHeader.short("the axis is typed (not refined); check it"), "the axis is typed (not refined); check it")
         let long = "a weak line next to Al Kα reads low by about 300 counts (" + String(repeating: "measured on synthetic data, ", count: 8) + ")"
         XCTAssertEqual(ResultHeader.short(long), "a weak line next to Al Kα reads low by about 300 counts")
         let unbroken = String(repeating: "word ", count: 60)
-        XCTAssertEqual(ResultHeader.short(unbroken), unbroken, "no clause to end at: the whole")
+        XCTAssertEqual(ResultHeader.short(unbroken), String(repeating: "word ", count: 31) + "word…", "no clause to end at: whole words")
+        let late = unbroken + "(late)"
+        XCTAssertLessThanOrEqual(ResultHeader.short(late).count, 161, "a clause that ends late is no short one")
+    }
+
+    /// A long region name leaves the numbers their room. Mutation: the name whole in a menu that does not shrink.
+    func testALongRegionNameIsCutInTheMenu() {
+        XCTAssertEqual(ResultHeader.subjectName("Region 1"), "Region 1")
+        XCTAssertEqual(ResultHeader.subjectName(String(repeating: "a", count: 28)).count, 28)
+        XCTAssertEqual(ResultHeader.subjectName(String(repeating: "a", count: 40)), String(repeating: "a", count: 27) + "…")
     }
 
     /// The count with the sizes; without a size the count alone, the reason below. Mutation: "0 counted" with nothing said.
@@ -157,6 +187,7 @@ nonisolated final class ResultHeaderTests: XCTestCase {
             .appendingPathComponent("EMStudio/UI/NextStepLine.swift"), encoding: .utf8)
         XCTAssertTrue(line.contains("Text(ResultHeader.sentence(warning))"))
         XCTAssertFalse(line.contains(".help("))
+        XCTAssertTrue(line.contains(".popover(isPresented: $showsAll, arrowEdge: .bottom) { all }"), "all of them open beside the line, over the picture")
         XCTAssertTrue(line.contains("appState.selectNextStepSubject($0)"))
     }
 
@@ -221,6 +252,63 @@ nonisolated final class ResultHeaderTests: XCTestCase {
         await state.eels.settled()
         state.selectNextStepSubject(nil)
         XCTAssertEqual(state.eels.selectedRegionName, "Whole map")
+    }
+
+    /// While Auto ID looks for the elements the line says so. Red before: "Pick at least one element to quantify." during the search.
+    @MainActor func testTheEDSLineSaysThatAutoIDRuns() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        state.navigation.workspaceArea = .edx
+        await state.edx.bind(DemoDocuments.edx()).value
+        await state.edx.settled()
+        XCTAssertNil(state.edx.fit, "nothing is fitted before Quantify")
+        let run = try XCTUnwrap(state.edx.runAutoID(explicit: true), "the demo states its beam energy")
+        XCTAssertEqual(state.nextStep, .running("Looking for the elements in the spectrum…", of: "Whole map"))
+        await run.value
+        await state.edx.settled()
+        XCTAssertEqual(state.nextStep?.kind, .todo, state.nextStep?.text ?? "no line")
+    }
+
+    /// A file with a low loss alone has its thickness as the result, for the whole map and a region, and the pixels without one below. Red before:
+    /// "The low loss is processed. This file holds no core loss to fit."
+    @MainActor func testAFileWithOnlyALowLossSaysItsThickness() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        state.navigation.workspaceArea = .eels
+        await state.eels.bind(try EELSRoomTests.loaded(unavailablePixel: 11)).value
+        state.eels.setThreshold(.fixed(2.5))
+        await state.eels.settled()
+        if state.eels.canRun { await state.eels.run().value }
+        await state.eels.settled()
+        let whole = try XCTUnwrap(state.nextStep(locale: Self.en))
+        XCTAssertEqual(whole.kind, .done); XCTAssertEqual(whole.subject, "Whole map")
+        // The planted t/λ of pixels 0 to 10 is 0.5 + 0.25 k: median 1.75.
+        XCTAssertTrue(whole.text.hasPrefix("t/λ 1.750 (IQR "), whole.text)
+        XCTAssertTrue(whole.text.hasSuffix("This file holds no core loss to fit."), whole.text)
+        XCTAssertEqual(whole.warnings.count, 1); XCTAssertTrue(whole.warnings[0].hasPrefix("1 of 12 px have no t/λ: "), whole.warnings[0])
+
+        let pin = try XCTUnwrap(state.eels.drawRegion(.rectangle(PixelRect(x0: 0, y0: 0, x1: 2, y1: 1))))
+        XCTAssertFalse(state.nextStep(locale: Self.en)?.text.contains("1.750") ?? false, "not the whole map's number under the region's name")
+        await state.eels.settled()
+        let region = try XCTUnwrap(state.nextStep(locale: Self.en))
+        XCTAssertEqual(region.subject, pin.name)
+        XCTAssertTrue(region.text.hasPrefix("t/λ 0.625 (IQR "), region.text)
+        XCTAssertEqual(region.warnings, [])
+    }
+
+    /// The found particles' sizes are in the line while Particles has its result, and in the objects' table otherwise. Red before: in Measure no
+    /// sentence said why the sizes are in pixels.
+    @MainActor func testTheSizesAreInTheLineOrInTheTable() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.openDemo(.lattice)?.value
+        try await waitUntil("the image to open", seconds: 30) { state.openItems.selected?.presentation.canvas != nil }
+        state.selectWorkspace(.image)
+        state.selectImagingStep(.particles)
+        XCTAssertFalse(state.lineSaysParticleSizes, "nothing counted yet")
+        let item = try XCTUnwrap(state.openItems.selected)
+        RoomPrimaryAction.runActive(state)
+        try await waitUntil("the objects to be counted", seconds: 60) { item.particles.report != nil && !item.particles.isComputing }
+        XCTAssertTrue(state.lineSaysParticleSizes)
+        state.selectImagingStep(.measure)
+        XCTAssertFalse(state.lineSaysParticleSizes)
     }
 
     /// A room without regions has nothing to switch.

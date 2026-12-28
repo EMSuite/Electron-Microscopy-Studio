@@ -603,6 +603,7 @@ nonisolated enum AgentDoorCoverage {
         "nextStep.text": .seen,
         "nextStep.go": .tool("select_room"),
         "nextStep.subject": .seen,
+        // The EDS room's regions; `set_eels_region` picks the EELS room's.
         "nextStep.subjectMenu": .tool("set_eds"),
         "nextStep.warning": .tool("get_window"),
         "nextStep.moreWarnings": .tool("get_window"),

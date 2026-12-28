@@ -91,6 +91,8 @@ extension AppState {
             // The fit on hand is of the region or the elements before: its numbers wait for the new one.
             if edx.isFitting { return .running("Fitting the spectrum…", of: edx.regionName) }
             if edx.isChecking { return .running("Checking the fit for lines of other elements…", of: edx.regionName) }
+            // Auto ID picks the elements itself: "Pick at least one element" would be wrong advice meanwhile.
+            if edx.fit == nil, case .running = edx.autoID { return .running("Looking for the elements in the spectrum…", of: edx.regionName) }
         }
         return failedStep ?? finishedStep(locale: locale) ?? NextStep.line(verb: verb, isEnabled: action.isEnabled, help: action.help)
     }
@@ -116,6 +118,19 @@ extension AppState {
         return why.sentence
     }
 
+    /// The thickness measured on the inputs now; nil without one, or while it is measured again.
+    private var currentThickness: CBEDThickness.Measurement? {
+        guard let item = openItems.selected, !item.thickness.isMeasuring, case .success(let measurement)? = item.thickness.outcome,
+              item.thickness.isCurrent(try? item.thicknessInputs.get()) else { return nil }
+        return measurement
+    }
+
+    /// Whether the line above the picture says the found particles' sizes now. In another step, or once a setting changed, it does not, and
+    /// the objects' table says them.
+    var lineSaysParticleSizes: Bool {
+        navigation.workspaceArea == .image && imagingStep == .particles && imagingStanding(.particles)?.isDone == true
+    }
+
     /// The line of the room shown when its result is there and belongs to the settings now; nil otherwise.
     private func finishedStep(locale: Locale) -> NextStep? {
         switch navigation.workspaceArea {
@@ -130,12 +145,17 @@ extension AppState {
                 return NextStep(kind: .blocked, text: indexText(standing, outcome: outcome, locale: locale),
                                 warnings: ResultHeader.index(outcome, locale: locale))
             }
+            // A measurement without one thickness to use says why, and what to do about it.
+            if step == .thickness, !standing.isDone, let measurement = currentThickness {
+                return NextStep(kind: .blocked, text: measurement.sentence, warnings: ResultHeader.thickness(measurement))
+            }
             guard standing.isDone else { return nil }
             let next = nextDiffractionStep(after: step).map { NextStep.Destination.diffraction($0.part) }
             if step == .index, let outcome = openItems.selected?.diffraction.indexOutcome {
                 return .done(indexText(standing, outcome: outcome, locale: locale), warnings: ResultHeader.index(outcome, locale: locale), next: next)
             }
-            return .done("\(step.part.title): \(standing.line)", next: next)
+            return .done("\(step.part.title): \(standing.line)",
+                         warnings: step == .thickness ? currentThickness.map(ResultHeader.thickness) ?? [] : [], next: next)
         case .patterns:
             guard ebsd.processed != nil, ebsd.firstStaleStage == nil else { return nil }
             return .done("The patterns are processed.", next: .room(.indexing))
@@ -151,30 +171,33 @@ extension AppState {
                          of: "Whole map", warnings: [mapsStaleness].compactMap(\.self))
         case .edx:
             guard let fit = edx.fit else { return nil }
-            guard edx.intensitiesOnly == nil else {
-                return .done("The line intensities are computed and follow every change. An SEM spectrum gives no composition here.",
-                             of: edx.regionName, warnings: fit.warnings)
-            }
             let elements = ResultHeader.elements(fit.rows)
+            guard edx.intensitiesOnly == nil else {
+                // Why there is no at% is the line itself.
+                return .done("The line intensities are computed and follow every change. An SEM spectrum gives no composition here.",
+                             of: edx.regionName, warnings: ResultHeader.eds(refusal: nil, caveat: nil, absorption: .off, elements: elements,
+                                                                            warnings: fit.warnings))
+            }
             return .done(ResultHeader.composition(elements, locale: locale) ?? "The lines are fitted.", of: edx.regionName,
                          warnings: ResultHeader.eds(refusal: fit.abundanceRefusal, caveat: fit.abundanceCaveat, absorption: fit.absorption,
                                                     elements: elements, warnings: fit.warnings))
         case .eels:
             // Run has nothing left to do; a fit that waits for something is said, the other stages being current.
             guard !eels.canRun else { return nil }
-            // Nothing the person can do about a file without a core loss.
-            if eels.hasLowLoss, eels.workingCoreLoss == nil { return .done("The low loss is processed. This file holds no core loss to fit.") }
-            if let blocker = eels.fitBlocker { return NextStep(kind: .blocked, text: blocker) }
             let subject = eels.selectedRegionName
+            // Nothing the person can do about a file without a core loss: its result is the thickness.
+            if eels.hasLowLoss, eels.workingCoreLoss == nil {
+                let thickness = eels.settledThickness
+                return .done(ResultHeader.eelsThickness(thickness?.line(locale: locale)), of: subject, warnings: thickness?.gaps ?? [])
+            }
+            if let blocker = eels.fitBlocker { return NextStep(kind: .blocked, text: blocker) }
             // A region's rows from before the last change stay in the panel while they are made again: not the numbers of the line.
             guard eels.selectedPin == nil || eels.pinRowsFitCurrent else {
                 return eels.isRefreshingRegions ? .running("Fitting the region…", of: subject)
                     : NextStep(kind: .blocked, text: "This region has no fit yet.", subject: subject)
             }
-            let rows = eels.resultRows
-            let composition = ResultHeader.composition(ResultHeader.elements(rows), locale: locale)
-            return .done(composition ?? (rows.isEmpty ? "Every stage is current." : "The edges are fitted."), of: subject,
-                         warnings: eels.fitNotes)
+            let refusal = eels.selectedPin.flatMap { pin in eels.pinRows.first { $0.id == pin.id }?.edgesUnavailable }
+            return ResultHeader.edges(eels.resultRows, refusal: refusal, notes: eels.fitNotes, of: subject, locale: locale)
         case .image, .fft:
             // The steps are jobs of their own, not a sequence, so none is offered as the next.
             guard let standing = imagingStanding(imagingStep), standing.isDone else { return nil }

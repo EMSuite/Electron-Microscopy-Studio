@@ -203,7 +203,7 @@ private struct DiffractionHeaderScale: View {
 
 /// The pattern panel's right end (`CentrePanel`'s controls): Index's verdict, the hand-set orientation, the view's half-side and the
 /// figure handle, as the room's header row had them. It is laid out before the readout slot beside it (#1113): the scale's summary
-/// gives way, whole, before the verdict is shortened, and the verdict drops its spot count, whole, before it is ever cut.
+/// gives way, whole, before the verdict is shortened. How well the answer fits is in the line above the picture (#1348).
 private struct DiffractionHeaderFacts: View {
     @Environment(AppState.self) private var appState
     let item: OpenItem

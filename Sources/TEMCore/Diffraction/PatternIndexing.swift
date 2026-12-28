@@ -621,7 +621,7 @@ package nonisolated enum PatternIndexing {
         var place = o.phase
         if let uvw = o.zoneAxis, let angle = o.zoneAxisAngle { place = Self.place(phase: o.phase, zoneAxis: uvw, angle: angle, locale: locale) }
         let word: String? = switch o.verdict {
-        case .found: nil
+        case .found: tiltWord(o)
         case .poor: "found but poor"
         case .tied(let n): "tied: \(n) orientations"
         case .scaleAtLimit: "scale at its limit"
@@ -629,6 +629,12 @@ package nonisolated enum PatternIndexing {
         case .notFound: "not found"
         }
         return word.map { "\(place) · \($0)" } ?? place
+    }
+
+    /// How well a plain find knows its tilt, in a word or two; nil when it does. "tilt uncertain" (`wideTilt`), or "zone axis only" for clicked spots.
+    package static func tiltWord(_ o: Outcome) -> String? {
+        if o.wideTilt != nil { return "tilt uncertain" }
+        return o.zoneAxisOnly && o.orientation != nil ? "zone axis only" : nil
     }
 
     /// Why the answer is no plain find, as a sentence; nil for one.

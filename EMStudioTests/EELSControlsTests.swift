@@ -405,6 +405,11 @@ nonisolated final class EELSControlsTests: XCTestCase {
                                                 lambdaSource: EELSRoomFormat.lambdaSource(session.meanFreePath), onlyCoreLoss: session.onlyCoreLoss)
         XCTAssertEqual(line, EELSRoomFormat.noLowLossLine)
         XCTAssertFalse(try XCTUnwrap(session.resultsCSV).contains("t/λ 0"), "no t/λ number in the results CSV")
+        // The spectrum has no zero-loss mask, and its CSV holds the one cube once. Red before: every channel as low_loss and again as core_loss.
+        XCTAssertNil(session.plot?.zlpMaskEV)
+        let spectrum = try XCTUnwrap(session.spectrumCSV).split(separator: "\n")
+        XCTAssertFalse(spectrum.contains { $0.hasPrefix("low_loss") })
+        XCTAssertEqual(spectrum.count { $0.hasPrefix("core_loss,") }, planted.channels)
 
         // Nor in the results list (#1385): the edges alone, for the whole map and a region. Red before: a "t/λ · Whole map" row of 0.220.
         session.drawRegion(.rectangle(PixelRect(x0: 0, y0: 0, x1: 1, y1: 1)))

@@ -2,7 +2,7 @@
 //  AgentDoorIndex.swift
 //  Role: the agent door's tools for Index in the Diffraction room (#791, plan row R8). `index_pattern` presses Index (the toolbar's
 //        verb) and answers at once with `get_spot_table`'s answer and indexing true; `get_spot_table` reads Index's answer (the
-//        verdict, its line in the header's words, the solutions with their zone axis, tilt off it and score, the fitted scale and
+//        verdict, its whole line, the solutions with their zone axis, tilt off it and score, the fitted scale and
 //        misfit, and the flags: tied, zone axis only, a scale or the spots changed since), the Spots table's rows and the spots marked
 //        (found or clicked), or the Spots CSV's text; `set_zone_axis` types the Index section's zone axis and turn, steps to a
 //        solution, tilts the drawn orientation as the Tilt tool does and flips it; `simulate_pattern` sets the Simulation section
@@ -29,7 +29,7 @@ extension MacTEMAgentDoor {
     static let indexTools: [AgentTool] = [
         AgentTool(name: "get_spot_table", title: "Diffraction spot table",
                   summary: "Index's answer for the pattern shown and the Spots table: indexing (true while it runs), the verdict (found, "
-                      + "found but poor, tied, one row, not found, scale at its limit) and its line as the header writes it, the "
+                      + "found but poor, tied, one row, not found, scale at its limit) and its whole line (fit, misfit and what to check), the "
                       + "solutions (at most five, the best first, then those the pattern cannot tell from it: zone axis, degrees off it, orix "
                       + "quaternion), the score, the fitted scale (measured |q| over |g|), the misfit, spots explained, tilt_uncertain_degrees "
                       + "(the tilt off the zone axis is uncertain by at least this; null when it is sure to 1° or no tilt was measured), scale_hint "

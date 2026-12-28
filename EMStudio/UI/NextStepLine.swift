@@ -2,7 +2,8 @@
 //  NextStepLine.swift
 //  Role: draws `NextStep` above the room's picture (#1347): a symbol, the sentence, and the button that goes to the step after. For a
 //        finished step it is the result's header (#1348): what the numbers cover first (a menu where a region can be chosen), then the
-//        numbers, and every warning below in words; past two, or where one is long, a button shows all of it.
+//        numbers, and every warning below in words: two at most, a long one by its first clause, and a button that opens all of them
+//        in a popover, so the picture keeps its place.
 //
 
 import ShellLayout
@@ -25,7 +26,7 @@ struct NextStepLine: View {
                     if let subject = step.subject { NextStepSubject(name: subject) }
                     Text(step.text)
                         .font(step.subject == nil ? .callout : .callout.monospacedDigit())
-                        .lineLimit(2)
+                        .lineLimit(4)
                         .textSelection(.enabled)
                         .accessibilityIdentifier("nextStep.text")
                     Spacer(minLength: 8)
@@ -77,7 +78,7 @@ private struct NextStepSubject: View {
                 .pickerStyle(.inline)
                 .labelsHidden()
             } label: {
-                Text(name).font(.callout.weight(.semibold)).lineLimit(1)
+                Text(ResultHeader.subjectName(name)).font(.callout.weight(.semibold)).lineLimit(1)
                     .frame(minHeight: LayoutPolicy.touchRowHeight).contentShape(Rectangle())
             }
             .menuStyle(.button)
@@ -91,7 +92,7 @@ private struct NextStepSubject: View {
     }
 }
 
-/// The warnings: the first two, a long one by its first clause, and a button that shows every one whole.
+/// The warnings: the first two, a long one by its first clause, and a button that opens every one whole.
 private struct NextStepWarnings: View {
     let warnings: [String]
     @State private var showsAll = false
@@ -100,26 +101,42 @@ private struct NextStepWarnings: View {
     var body: some View {
         let brief = warnings.prefix(Self.shown).map(ResultHeader.short)
         VStack(alignment: .leading, spacing: 4) {
-            ForEach(Array((showsAll ? warnings : brief).enumerated()), id: \.offset) { _, warning in
-                Label {
-                    Text(ResultHeader.sentence(warning)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
-                }
-                .font(.callout)
-                .accessibilityIdentifier("nextStep.warning")
-            }
+            rows(brief)
             if brief != warnings {
-                Button { showsAll.toggle() } label: {
-                    Text(showsAll ? "Show Less" : warnings.count > Self.shown ? "Show All \(warnings.count)" : "Show All")
+                Button { showsAll = true } label: {
+                    Text(warnings.count > Self.shown ? "Show All \(warnings.count)" : "Show All")
                         .frame(minHeight: LayoutPolicy.touchRowHeight).contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
+                .popover(isPresented: $showsAll, arrowEdge: .bottom) { all }
                 .accessibilityIdentifier("nextStep.moreWarnings")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
+    }
+    private func rows(_ warnings: [String]) -> some View {
+        ForEach(Array(warnings.enumerated()), id: \.offset) { _, warning in
+            Label {
+                Text(ResultHeader.sentence(warning)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+            }
+            .font(.callout)
+            .accessibilityIdentifier("nextStep.warning")
+        }
+    }
+
+    /// Every warning whole, as wide and as tall at most as the EELS fit's notes, scrolling beyond.
+    private var all: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) { rows(warnings) }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(width: EELSFitNotesList.width)
+        .frame(maxHeight: EELSFitNotesList.maximumHeight)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }

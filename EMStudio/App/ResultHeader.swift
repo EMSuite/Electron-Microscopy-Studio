@@ -23,7 +23,7 @@ nonisolated enum ResultHeader {
     }
 
     /// "Al 48.1 ± 1.2 · Cu 30.2 ± 0.9 at%", the largest first, each with its 1σ as the results table writes it, past the fourth "and 2 more";
-    /// an element not detected or without an at% is left out (`undetected`, `failures` name it). Nil when no element has an at%.
+    /// an element not detected or without an at% is left out (the warnings of `eds` and the EELS fit's notes name it). Nil when none has an at%.
     static func composition(_ elements: [Element], locale: Locale = .autoupdatingCurrent) -> String? {
         let known = elements.compactMap { e in e.isDetected ? e.atomicPercent.flatMap { $0.isFinite ? (e.symbol, $0, e.sigma) : nil } : nil }
             .sorted { $0.1 > $1.1 }
@@ -50,7 +50,7 @@ nonisolated enum ResultHeader {
     }
 
     /// What the EDS fit says about its numbers: why there is no at%, or what the at% leaves out and that absorption was asked for and not
-    /// corrected; the elements without an amount; then the fit's own warnings.
+    /// corrected; the elements without an amount, each reason once; then the fit's own warnings.
     static func eds(refusal: String?, caveat: String?, absorption: PooledQuantification.AbsorptionStatus, elements: [Element],
                     warnings: [String]) -> [String] {
         var out: [String] = []
@@ -62,8 +62,30 @@ nonisolated enum ResultHeader {
         }
         let undetected = elements.filter { !$0.isDetected && $0.failure == nil }.map(\.symbol)
         if !undetected.isEmpty { out.append(undetected.joined(separator: ", ") + " not detected") }
-        out += elements.compactMap { e in e.failure.map { "\(e.symbol): \($0)" } }
+        let said = [refusal].compactMap(\.self) + warnings
+        out += elements.compactMap { e in e.failure.flatMap { why in said.contains { $0.contains(why) } ? nil : "\(e.symbol): \(why)" } }
         return out + warnings
+    }
+
+    /// The line of an EELS edge fit: the composition; without one, that no picked edge was detected, or that the fit has no number (`refusal`:
+    /// why the region's own fit was refused), which is no finished step.
+    static func edges(_ rows: [EELSEdgeRow], refusal: String?, notes: [String], of subject: String, locale: Locale = .autoupdatingCurrent) -> NextStep {
+        if rows.isEmpty, let refusal {
+            return NextStep(kind: .blocked, text: "The edges could not be fitted here. \(refusal)", subject: subject, warnings: notes)
+        }
+        if !rows.isEmpty, rows.allSatisfy({ $0.intensity == nil }) {
+            return NextStep(kind: .blocked, text: "No picked edge could be fitted here.", subject: subject, warnings: notes)
+        }
+        if let composition = composition(elements(rows), locale: locale) { return .done(composition, of: subject, warnings: notes) }
+        let picked = rows.filter { !$0.fitOnly }
+        let undetected = !picked.isEmpty && picked.allSatisfy { $0.intensity == nil || $0.notDetected || $0.belowDetection }
+        return .done(rows.isEmpty ? "Every stage is current." : undetected ? "No picked edge is detected here." : "The edges are fitted.",
+                     of: subject, warnings: notes)
+    }
+
+    /// The line of a file with a low loss alone: its thickness; nil while the numbers are being made.
+    static func eelsThickness(_ line: String?) -> String {
+        (line ?? "The low loss is processed.") + (line == nil ? " " : " · ") + "This file holds no core loss to fit."
     }
 
     // MARK: Particles
@@ -101,11 +123,11 @@ nonisolated enum ResultHeader {
         return words.isEmpty ? [] : [words]
     }
 
-    /// "102 grains · mean ECD 3.14 µm · ASTM 14.2 · Ferrite 92.4 %, Austenite 7.6 % of indexed points · 5 points not indexed": the shares with
-    /// two phases or more.
+    /// "102 grains · mean ECD 3.14 µm · ASTM 14.2 · 5 points not indexed · Ferrite 92.4 %, Austenite 7.6 % of indexed points": the shares with
+    /// two phases or more, and last, being the longest.
     static func maps(_ analysis: MapAnalysis, phases: [(id: Int, phase: CrystalPhase)], counts: [Int: Int],
                      locale: Locale = .autoupdatingCurrent) -> String {
-        [MapsRoomFormat.grainSummary(analysis, locale: locale), shares(phases, counts: counts, locale: locale), notIndexed(counts)]
+        [MapsRoomFormat.grainSummary(analysis, locale: locale), notIndexed(counts), shares(phases, counts: counts, locale: locale)]
             .compactMap(\.self).joined(separator: " · ")
     }
 
@@ -131,6 +153,11 @@ nonisolated enum ResultHeader {
 
     // MARK: Diffraction
 
+    /// What to know before a measured thickness is used: the number of a poor fit, and an extinction distance at the edge of its window.
+    static func thickness(_ measurement: CBEDThickness.Measurement) -> [String] {
+        [measurement.unreliableThicknessLine, measurement.windowEdgeWarning].compactMap(\.self)
+    }
+
     /// What Index's answer says about itself: its verdict when it is no plain find, what to check (the centre, the scale), how well the tilt
     /// is known, clicked spots.
     static func index(_ outcome: PatternIndexing.Outcome, locale: Locale = .autoupdatingCurrent) -> [String] {
@@ -147,13 +174,20 @@ nonisolated enum ResultHeader {
         return ["\(outcome.explained) of \(outcome.indexed) spots explained", misfit].compactMap(\.self).joined(separator: " · ")
     }
 
-    /// A long warning's first clause, for the line; the whole of it opens with Show All. A short one is itself.
+    /// A long warning's first clause, for the line; the whole of it opens with Show All. A short one is itself; one with no clause to end at
+    /// stops after a word, with "…".
     static func short(_ words: String) -> String {
         guard words.count > 160 else { return words }
+        let limit = words.index(words.startIndex, offsetBy: 160)
         let end = [" (", "; ", ". "].compactMap { words.range(of: $0)?.lowerBound }
-            .filter { words.distance(from: words.startIndex, to: $0) >= 40 }.min()
-        return end.map { String(words[..<$0]) } ?? words
+            .filter { words.distance(from: words.startIndex, to: $0) >= 40 && $0 <= limit }.min()
+        if let end { return String(words[..<end]) }
+        let head = words[..<limit]
+        return String(head[..<(head.lastIndex(of: " ") ?? limit)]) + "…"
     }
+
+    /// A region's name as the line's menu shows it, so a long one leaves the numbers their room.
+    static func subjectName(_ name: String) -> String { name.count > 28 ? name.prefix(27) + "…" : name }
 
     /// A sentence as the line writes it: the first letter large, except a term that is written small ("at%").
     static func sentence(_ words: String) -> String {

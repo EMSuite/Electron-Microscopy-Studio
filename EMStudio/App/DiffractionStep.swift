@@ -98,7 +98,7 @@ nonisolated enum DiffractionStep: String, CaseIterable, Identifiable, Sendable {
         // What Index found to check says more than the verdict's word (#1377).
         let check: String? = outcome.scaleHint != nil ? "check the scale" : outcome.centreOffset != nil ? "check the centre" : nil
         let verdict: String? = switch outcome.verdict {
-        case .found: outcome.wideTilt == nil ? nil : "tilt uncertain"
+        case .found: PatternIndexing.tiltWord(outcome)
         case .poor: "poor"
         case .tied(let count): "\(count) tied"
         case .scaleAtLimit: "check the scale"
