@@ -35,8 +35,8 @@ nonisolated final class EBSDReadErrorWordsTests: XCTestCase {
             (.unsupportedType, "scan.h5 cannot be read: it stores its data in a type that is not read.",
              "scan.h5 cannot be read: it stores its data in a type \(app) does not read."),
             (.edsOnly, "eds.h5oina holds EDS data from AZtec but no EBSD data.",
-             "eds.h5oina holds EDS data from AZtec but no EBSD data. \(app) does not read EDS from an .h5oina file yet; a spectrum AZtec "
-                + "exports as .msa opens in the EDS room."),
+             "eds.h5oina holds EDS data from AZtec but no EBSD data. \(app) opens its spectra in the EDS room; "
+                + "a file that holds element maps alone has none."),
             (.holdsPatterns, "scan.h5 holds EBSD patterns; its map comes with them.",
              "scan.h5 holds EBSD patterns: it opens in the Patterns room, which shows its map."),
             (.holdsMapOnly, "map.h5oina holds an orientation map but no EBSD patterns.",

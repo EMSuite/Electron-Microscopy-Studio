@@ -173,7 +173,7 @@ as `ebsd`, `indexing` and `maps`, each with a view-state type in `EMStudio/App/`
 `MapsRoomState`) that holds only what the centre and the inspector share, and wires them in `init`: every dataset the
 Patterns room binds starts the Indexing room over on it and gives the Maps room its crystal map (`ebsd.onBind`), and closing
 it ends the Indexing room's work and drops the dataset's maps from the Maps room (a map opened on its own stays).
-`SEMSessionRecord` keeps every file the rooms wrote and every line they logged; `SEMSessionLedger` sets the Results room's
+`SEMSessionRecord` keeps every file the rooms wrote and every line they logged; `SEMSessionLedger` sets the Results tray's
 SEM rows from the rooms and that record, and the session report is set from those rows (D-SEM-103, D-SEM-104). An SEM
 image stays in the Image room, which reads the vendor's record (`SEMImageMetadata`) beside FormatoKit's and cuts the
 databar off (`ImageDatabar`: the record's rows, or found from the pixels of any image, #1315; `SEMImageSettings` shows it as a
@@ -192,11 +192,12 @@ FormatoKit's sniff decides, since the sniff knows none of these formats (an h5eb
   NORDIF `Setting.txt` beside it): a pattern file, or a map with the pattern file of its name beside it, is a pattern
   dataset for the Patterns room; an `.ang` or `.ctf` alone (`EBSDOpening.isLoneMap`) is an orientation map for the Maps room.
 - An HDF5 file, or a `.h5oina` or `.h5ebsd` the sniff does not know, that FormatoKit's `EBSDH5Reader.sniff` recognises is an h5ebsd
-  pattern dataset, except an Oxford H5OINA whose scan holds no patterns (AZtec's map export, `EBSDH5Reader.probe`): that is
+  pattern dataset (an H5OINA's EDS spectra go to the EDS room beside it, `OxfordEDSOpening`, #521), except an Oxford H5OINA whose scan holds no patterns (AZtec's map export, `EBSDH5Reader.probe`): that is
   an orientation map for the Maps room (`EBSDH5Reader.readOxfordMap`, #513).
 
 `AppState.open(urls:)` then opens the batch's first pattern dataset in `EBSDSession` and its first lone map in
-`OrientationMapSession`, and lands in the richest room: Patterns, then Maps, EDS, EELS, Image (`FileInventory.Landing`). A
+`OrientationMapSession`, and lands in the richest room: Patterns, then Maps, EDS, EELS, Image (`FileInventory.Landing`); an
+image that says it is a diffraction pattern lands in Diffraction (`DiffractionPatternFile`: its axis or the microscope's mode, never its pixels). A
 dataset's own crystal map reaches the Maps room through the Patterns room, an Indexing run through `Open in Maps`.
 
 **Metal in TEMSEM.** Two numeric ports carry a float32 Metal path beside their float64 CPU reference (D16); they are the
@@ -313,7 +314,7 @@ the settings a room recorded with an exported file.
 - Reads 2D images from DM3/DM4, TIFF (with the Thermo/FEI, Zeiss and Tescan SEM records), one-image MRC, TIA `.ser`/`.emi` (images and patterns; the first frame of a series; an `.emi` opens each of its series), Velox `.emd` and
   JEOL `.img`/`.map`; a stack opens at "frame 1 of N" and steps through its frames with ← and →. Reads spectrum images and
   single spectra from Velox `.emd`, GMS `.dm4`, `.msa`, HyperSpy `.hspy`, TIA `.ser` (EDS or EELS by its `.emi`, asked once without one), Bruker `.bcf`/`.spx`, EDAX `.spd`/`.lsd`/`.spc`
-  and JEOL `.pts`/`.eds`/`.asw`; EBSD and TKD patterns from h5ebsd (kikuchipy, Bruker, EDAX, Oxford H5OINA), EDAX
+  JEOL `.pts`/`.eds`/`.asw` and Oxford `.h5oina`; EBSD and TKD patterns from h5ebsd (kikuchipy, Bruker, EDAX, Oxford H5OINA), EDAX
   `.up1`/`.up2`, Oxford `.ebsp` and NORDIF `Pattern.dat`; orientation maps from `.ang`, `.ctf` and map-only `.h5oina`. A hexagonal EBSD grid is
   refused (D-SEM-9).
 - The kits compile at `-Onone` in a Debug build (a versioned dependency carries no `-O`): one DiffractoKit ring fit takes 2.0 s there and 0.04 s at `-O`, so the

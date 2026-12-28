@@ -1,8 +1,7 @@
 //
 //  EELSExportMenuTests.swift
-//  The EELS room's exports in the File menu (#259): `ExportSnapshot.eelsAvailability` lists them only while the EELS room shows a
-//  spectrum image and enables each by the rule of its button in the room's inspector; the menu lists every kind the room writes,
-//  each named as its button; and an item writes through the room's own export (`RoomExports.eels`), the call the button makes.
+//  The EELS room's exports (#259): `ExportSnapshot.eelsAvailability` answers only in the EELS room with a spectrum image and enables
+//  each file by its own fact, and an export writes through the room's own (`RoomExports.eels`). The list is RoomExportListTests'.
 //
 
 import TEMSession
@@ -10,13 +9,6 @@ import XCTest
 @testable import EMStudio
 
 nonisolated final class EELSExportMenuTests: XCTestCase {
-
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
-    private func squeezed(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
 
     /// The items are listed only in the EELS room with a spectrum image, and each follows its own fact. Red under: the items
     /// listed in another room or with nothing open; an item enabled by another's fact.
@@ -38,14 +30,9 @@ nonisolated final class EELSExportMenuTests: XCTestCase {
         XCTAssertEqual(rule(regions: 0), EELSExportAvailability(spectrum: true, maps: true, results: true, method: true, regions: false))
     }
 
-    /// The menu lists every kind the room writes, once, and each kind reads the flag of its inspector button: the two spectrum files
-    /// the spectrum's, the maps and the per-pixel table the thickness map's. Red under: a kind left out of the menu; a kind on
-    /// another's flag.
-    func testTheMenuListsEveryKindOnItsOwnFlag() {
-        XCTAssertEqual(EELSExportAvailability.menuKinds.count, EELSExportKind.allCases.count)
-        XCTAssertEqual(Set(EELSExportAvailability.menuKinds), Set(EELSExportKind.allCases))
-        XCTAssertEqual(Array(EELSExportAvailability.menuKinds.prefix(2)), [EELSExportKind.spectrum, EELSExportKind.spectrumMSA],
-                       "the spectrum first, as the EDS items")
+    /// Each kind reads its own flag: the spectrum files the spectrum's, the maps and the per-pixel table the thickness map's. Red under:
+    /// a kind on another's flag.
+    func testEveryKindReadsItsOwnFlag() {
         let flags: [(EELSExportAvailability, Set<EELSExportKind>)] = [
             (EELSExportAvailability(spectrum: true, maps: false, results: false, method: false, regions: false), [.spectrum, .spectrumMSA, .spectrumPDF, .spectrumSVG]),
             (EELSExportAvailability(spectrum: false, maps: true, results: false, method: false, regions: false), [.mapsPNG, .mapsPDF, .mapsSVG, .diagnostics]),
@@ -109,19 +96,5 @@ nonisolated final class EELSExportMenuTests: XCTestCase {
         XCTAssertEqual(state.statusText, "Exported Demo EELS maps.pdf")
         let pdf = try Data(contentsOf: folder.appendingPathComponent("Demo EELS maps.pdf"))
         XCTAssertEqual(Array(pdf.prefix(4)), Array("%PDF".utf8))
-    }
-
-    /// The File menu draws the room's kinds behind the rule, each named as its inspector button and calling the room's export.
-    /// Red under: the condition dropped (the items listed in every room); the items not following the rule.
-    func testTheFileMenuDrawsTheKindsBehindTheRule() throws {
-        let commands = squeezed(try source("EMStudio/App/ExportCommands.swift"))
-        XCTAssertTrue(commands.contains("let eels = appState.flatMap(ExportSnapshot.eelsAvailability(of:))"))
-        XCTAssertTrue(commands.contains("if let appState, let eels { eelsItems(eels, appState: appState) }"), "listed only while the rule has them")
-        XCTAssertTrue(commands.contains("if dividesFromAbove { Divider() } ForEach(EELSExportAvailability.menuKinds) { kind in"))
-        XCTAssertTrue(commands.contains("{ RoomExports.eels(kind, appState: appState) } .disabled(!eels.isEnabled(kind))"))
-        XCTAssertEqual(EELSExportKind.allCases.map { "Export \($0.title)" }.sorted(),
-                       ["Export Maps PDF…", "Export Maps SVG…", "Export Maps…", "Export Method JSON…", "Export Per-pixel CSV…", "Export Regions CSV…",
-                        "Export Results CSV…", "Export Spectrum CSV…", "Export Spectrum MSA…", "Export Spectrum PDF…", "Export Spectrum SVG…"],
-                       "the inspector buttons' own titles")
     }
 }

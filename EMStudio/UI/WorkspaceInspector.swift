@@ -31,7 +31,7 @@ nonisolated enum RoomDensity {
     static func of(_ area: WorkspaceArea) -> InspectorDensity {
         switch area {
         case .image, .fft, .diffraction: .roomy
-        case .results, .edx, .eels, .patterns, .indexing, .maps: .regular
+        case .edx, .eels, .patterns, .indexing, .maps: .regular
         }
     }
 }
@@ -77,13 +77,6 @@ private struct InspectorSettingsTab: View {
                     .environment(\.inspectorScope, "settings.maps")
             }
             .environment(\.inspectorScope, "settings")
-        } else if appState.navigation.workspaceArea == .results, appState.imageSession.image == nil, SEMSessionLedger.hasRows(appState) {
-            // The Results room with no image: the SEM session's Report (D-SEM-103).
-            InspectorScrollColumn {
-                ResultsSessionSettings()
-                    .environment(\.inspectorScope, "settings.results")
-            }
-            .environment(\.inspectorScope, "settings")
         } else if appState.imageSession.image != nil {
             InspectorScrollColumn {
                     switch appState.navigation.workspaceArea {
@@ -95,13 +88,6 @@ private struct InspectorSettingsTab: View {
                             FFTRoomSettings(item: item)
                                 .environment(\.inspectorScope, "settings.fft")
                         }
-                    case .results:
-                        if let item = appState.openItems.selected {
-                            ResultsRoomSettings(item: item)
-                                .environment(\.inspectorScope, "settings.results")
-                        }
-                        ResultsSessionSettings()
-                            .environment(\.inspectorScope, "settings.results")
                     case .diffraction:
                         if let item = appState.openItems.selected, DiffractionSections.notAPattern(item.url) == nil {
                             DiffractionRoomSettings(item: item)
@@ -125,58 +111,50 @@ private struct InspectorSettingsTab: View {
 
 // MARK: - Info tab
 
-/// What the open image is.
+/// The result selected in the Results tray (#1313), then what the open document is.
 private struct InspectorInfoTab: View {
     @Environment(AppState.self) private var appState
 
     var body: some View {
         if appState.navigation.workspaceArea == .edx {
             InspectorScrollColumn {
+                ResultsTrayInfo()
                 EDXRoomInfo(session: appState.edx)
                 SEMEDSInfo(state: appState.semEDS)
             }
             .environment(\.inspectorScope, "info")
         } else if appState.navigation.workspaceArea == .eels {
             InspectorScrollColumn {
+                ResultsTrayInfo()
                 EELSRoomInfo()
             }
             .environment(\.inspectorScope, "info")
         } else if appState.navigation.workspaceArea == .patterns {
             InspectorScrollColumn {
+                ResultsTrayInfo()
                 PatternsRoomInfo()
             }
             .environment(\.inspectorScope, "info")
         } else if appState.navigation.workspaceArea == .indexing {
             InspectorScrollColumn {
+                ResultsTrayInfo()
                 IndexingRoomInfo()
             }
             .environment(\.inspectorScope, "info")
         } else if appState.navigation.workspaceArea == .maps {
             InspectorScrollColumn {
+                ResultsTrayInfo()
                 MapsRoomInfo()
-            }
-            .environment(\.inspectorScope, "info")
-        } else if appState.navigation.workspaceArea == .results, appState.imageSession.image == nil, SEMSessionLedger.hasRows(appState) {
-            InspectorScrollColumn {
-                ResultsSessionInfo()
             }
             .environment(\.inspectorScope, "info")
         } else if appState.imageSession.image != nil {
             InspectorScrollColumn {
+                    ResultsTrayInfo()
                     // The room switch: the FFT room says first what it transforms.
                     if appState.navigation.workspaceArea == .fft, let item = appState.openItems.selected {
                         FFTRoomInfoSection(item: item)
                     }
-                    // The Results room says what the selected result is, then its source image.
-                    if appState.navigation.workspaceArea == .results, let item = appState.openItems.selected {
-                        ResultsRoomInfo(item: item)
-                    } else {
-                        ImageInfoSection(session: appState.imageSession, presentation: appState.presentation)
-                    }
-                    // The SEM session's selected row, under the image's (D-SEM-103).
-                    if appState.navigation.workspaceArea == .results {
-                        ResultsSessionInfo()
-                    }
+                    ImageInfoSection(session: appState.imageSession, presentation: appState.presentation)
             }
             .environment(\.inspectorScope, "info")
         } else {

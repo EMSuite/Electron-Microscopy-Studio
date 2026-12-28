@@ -494,21 +494,19 @@ nonisolated enum FFTRoomFormat {
 // MARK: - The Settings tab's sections, in order
 
 /// The FFT room's Settings sections, top to bottom, as data: `FFTRoomInspectorSettings` draws exactly this list (pinned by
-/// FFTRoomWiringTests). Export is the last section, plain buttons (control placement standard, 2026-10-22; it was a pull-down row
-/// right after Calibration since the 2026-10-15 drive found the old last section below the window: the buttons are tall enough
-/// to need the column's end, and the standard puts every room's Export there). Display is second and open: an image room's
-/// order is Calibration · Display · the job · Export (control placement §2).
+/// FFTRoomWiringTests). Display is second and open: an image room's order is Calibration · Display · the job (control placement §2);
+/// what the room exports is in the toolbar's Export (#1349).
 nonisolated enum FFTRoomSections {
     enum Section: CaseIterable, Sendable {
-        case calibration, display, region, spots, radialProfile, maskedInverse, strain, filters, export
+        case calibration, display, region, spots, radialProfile, maskedInverse, strain, filters
     }
 
     /// Every section once; Masked Inverse and Strain only once a spot is measured (a refused spot has no centroid).
     static func order(hasMeasuredSpot: Bool) -> [Section] {
         [.calibration, .display, .region, .spots, .radialProfile] + (hasMeasuredSpot ? [.maskedInverse, .strain] : [])
-            + [.filters, .export]
+            + [.filters]
     }
 
-    /// The sections that wait behind More Settings (#1345): what most transforms never need. Export is drawn after them.
+    /// The sections that wait behind More Settings (#1345): what most transforms never need.
     static let more: Set<Section> = [.calibration, .radialProfile, .filters]
 }

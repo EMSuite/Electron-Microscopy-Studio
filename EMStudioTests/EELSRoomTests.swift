@@ -201,7 +201,7 @@ nonisolated final class EELSRoomTests: XCTestCase {
         XCTAssertEqual(state.navigation.workspaceArea, .eels)
         XCTAssertFalse(state.eels.hasImage)
         let image = ExportSnapshot.availability(hasImage: true, area: .eels, isLoading: false, profileHasSamples: true, resultRows: 3)
-        XCTAssertEqual(image, ExportAvailability(image: false, profile: false, results: false))
+        XCTAssertEqual(image, ExportAvailability(image: false, profile: false, results: true), "the results are the tray's, which every room has (#1313)")
     }
 
     @MainActor func testTheExportKindsNameTheirFiles() {
@@ -528,14 +528,14 @@ nonisolated final class EELSRoomTests: XCTestCase {
     func testTheRoomIsTheChassisInTheDesignsOrder() throws {
         let inspector = squeezed(try source("EMStudio/UI/EELSRoomInspector.swift"))
         let order = ["EELSMapsSection(session: session, state: appState.eelsRoom)", "EELSEdgesSection(session: session)",
-                     "EELSProcessingSection(session: session)", "EELSFittingSection(session: session)", "EELSExportSection(session: session, state: appState.eelsRoom)"]
+                     "EELSProcessingSection(session: session)", "EELSFittingSection(session: session)"]
         let at = try order.map { try XCTUnwrap(inspector.range(of: $0), $0).lowerBound }
-        XCTAssertEqual(at, at.sorted(), "Maps, Edges, Processing, Fitting, Export")
+        XCTAssertEqual(at, at.sorted(), "Maps, Edges, Processing, Fitting")
         XCTAssertTrue(inspector.contains("InspectorSection(\"Maps\")")); XCTAssertFalse(inspector.contains("InspectorSection(\"Tools\")"), "the tools stand beside the maps (#1346)")
         XCTAssertTrue(inspector.contains("InspectorSection(\"Processing\", status: stage?.word, statusGlyph: EELSSectionStatus.glyph(stage))"), "the stage state on the title")
         XCTAssertTrue(inspector.contains("InspectorSection(\"Fitting\", status: stage?.word, statusGlyph: EELSSectionStatus.glyph(stage))"))
         XCTAssertTrue(inspector.contains("SegmentedPicker(label: \"Maps\""), "full-width segmented controls (MacEMUI's)")
-        XCTAssertTrue(squeezed(try source("EMStudio/UI/EELSRoom.swift")).contains(".pictureTools(RegionTool.allCases.map { $0.eelsPictureTool }, selection: $state.tool)"))
+        XCTAssertTrue(squeezed(try source("EMStudio/UI/EELSRoom.swift")).contains("EELSMapsBlock(session: session, state: state).regionTools($state.tool, room: \"eels\", zoom: $state.mapView)"))
         XCTAssertTrue(inspector.contains("PeriodicTable(actions: EELSPeriodicActions.make(session))"))
 
         let room = squeezed(try source("EMStudio/UI/EELSRoom.swift"))

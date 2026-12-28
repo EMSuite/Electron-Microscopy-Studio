@@ -86,8 +86,7 @@ nonisolated final class EDXRealFileJourney: Journey {
     }
 
     @MainActor func chooseTool(_ index: Int) {
-        showSettings(waitingFor: "edx.tool")
-        element("edx.tool").radioButtons.element(boundBy: index).click()
+        waitFor("edx.tool.\(["pointer", "rectangle", "ellipse", "polygon", "line"][index])", timeout: 20).click()
     }
 
     /// Runs Quantify and waits for the composition table.
@@ -302,12 +301,9 @@ nonisolated final class EDXRealFileJourney: Journey {
     @MainActor func test10_ExportsWriteFiles() throws {
         try step("launch, Quantify") { openReal(); waitForRoomContent(); quantify() }
         let bar = element("status.bar")
-        for (id, name) in [("edx.export.results", "Results CSV"), ("edx.export.mapsPNG", "Maps")] {
+        for name in ["Export Results CSV…", "Export Maps…"] {
             try step("press \(name)") {
-                showSettings(waitingFor: id)
-                let button = element(id)
-                XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: button)], timeout: 60), .completed, "\(name) stayed disabled")
-                button.click()
+                export(name, timeout: 60)
                 let exported = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.text(bar).hasPrefix("Exported ") }, object: nil)
                 XCTAssertEqual(XCTWaiter().wait(for: [exported], timeout: 30), .completed, "\(name): status line \"\(text(bar))\"")
                 attach("status after \(name)", text(bar))
@@ -343,18 +339,15 @@ nonisolated final class EDXRealFileJourney: Journey {
         XCTAssertTrue(text(display).contains(first.contains("1840") ? "1339" : "1840"), "the room's file did not change: \"\(text(display))\"")
     }
 
-    // MARK: 12. The Results room lists the composition
+    // MARK: 12. The Results tray lists the composition
 
-    @MainActor func test12_QuantifiedCompositionIsListedInTheResultsRoom() throws {
+    @MainActor func test12_QuantifiedCompositionIsListedInTheResultsTray() throws {
         try step("launch, Quantify") {
             openReal(); waitForRoomContent(); quantify()
             waitFor("edx.composition.Al", timeout: 120)
         }
-        try step("the Results room has a row for Al, with at% and wt%") {
-            let results = waitFor("workspace.results", timeout: 60)
-            XCTAssertTrue(results.isEnabled, "the Results room is not available for the file")
-            results.click()
-            waitFor("results.table", timeout: 30)
+        try step("the Results tray has a row for Al, with at% and wt%") {
+            showResults(timeout: 60)
             let row = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'results.row.eds:' AND identifier CONTAINS ':Al:'")).firstMatch
             XCTAssertTrue(row.waitForExistence(timeout: 30), "no EDS row for Al")
             let value = app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' at% · ' OR value CONTAINS ' at% · '")).firstMatch

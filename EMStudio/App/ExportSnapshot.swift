@@ -111,11 +111,11 @@ nonisolated struct SelectedProfile: Sendable {
     let count: Int
 }
 
-/// Which of the commands is enabled: Export Image… and Export Profile… (the Image room), Export Results… (the Results room).
+/// Which of the commands is enabled: Export Image… and Export Profile… (the Image room), Export Results… (the Results tray, in every room).
 nonisolated struct ExportAvailability: Sendable, Equatable {
     let image: Bool
     let profile: Bool
-    /// The Results room's Export Results…: a file with at least one finished measurement, no read running.
+    /// Export Results…: a file with at least one finished measurement, no read running.
     var results: Bool = false
 }
 
@@ -363,29 +363,22 @@ enum ExportSnapshot {
     // MARK: Enabled
 
     /// The first two commands need an image with its pixels in the Image room, no read running; the second also a profile with
-    /// samples selected. Export Results… needs the Results room, an image, no read running and `resultRows` of them.
+    /// samples selected. Export Results… needs an image, no read running and `resultRows` of them, in any room (#1313).
     /// Exhaustive over the rooms on purpose: a room that is built later decides here whether it exports.
     static func availability(hasImage: Bool, area: WorkspaceArea, isLoading: Bool, profileHasSamples: Bool,
                              resultRows: Int = 0) -> ExportAvailability {
         let inExportingRoom: Bool
         switch area {
         case .image: inExportingRoom = true
-        case .fft, .diffraction, .results, .edx, .eels, .patterns, .indexing, .maps: inExportingRoom = false
-        }
-        let inResultsRoom: Bool
-        switch area {
-        case .results: inResultsRoom = true
-        case .image, .fft, .diffraction, .edx, .eels, .patterns, .indexing, .maps: inResultsRoom = false
+        case .fft, .diffraction, .edx, .eels, .patterns, .indexing, .maps: inExportingRoom = false
         }
         let ready = hasImage && inExportingRoom && !isLoading
         return ExportAvailability(image: ready, profile: ready && profileHasSamples,
-                                  results: hasImage && inResultsRoom && !isLoading && resultRows > 0)
+                                  results: hasImage && !isLoading && resultRows > 0)
     }
 
     static func availability(of appState: AppState) -> ExportAvailability {
-        // The ledger is read only where its count decides something: the Results room.
-        let rows = appState.navigation.workspaceArea == .results
-            ? appState.openItems.selected.map { appState.resultRows(of: $0).count } ?? 0 : 0
+        let rows = appState.openItems.selected.map { appState.resultRows(of: $0).count } ?? 0
         return availability(hasImage: appState.hasImage, area: appState.navigation.workspaceArea,
                             isLoading: appState.imageSession.isLoading,
                             profileHasSamples: selectedProfile(in: appState.measurements) != nil, resultRows: rows)

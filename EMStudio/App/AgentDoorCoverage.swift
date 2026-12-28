@@ -48,7 +48,6 @@ nonisolated enum AgentDoorCoverage {
     static let feedbackReason = "the person's own report to the author, sent from their own mail app or browser"
     /// Link Anyway (#824): names the file the person picked with Locate… although its contents differ, which only they can vouch for.
     static let linkAnywayReason = "links a file the person picked with Locate… whose contents differ; only the person can say it is the same data"
-    static let resultsFilterReason = "filters what the person's results table shows; get_results gives every row whatever the filter"
 
     static let controls: [String: Reach] = [
         "\\(room).display.target": .personOnly(displayTargetReason),
@@ -64,9 +63,6 @@ nonisolated enum AgentDoorCoverage {
         "diffraction.powder.pane": .tool("powder_pattern"),
         "diffraction.powder.peaks": .tool("powder_pattern"),
         "diffraction.crystal.unitCell": .tool("set_diffraction"),
-        "diffraction.export": .tool("save_diffraction"),
-        "diffraction.export.spots": .tool("save_diffraction"),
-        "diffraction.export.figure": .tool("get_diffraction_figure"),
         "diffraction.family": .tool("set_diffraction"),
         "diffraction.figureDrag": .tool("get_diffraction_figure"),
         "diffraction.fitRing": .tool("set_diffraction"),
@@ -92,15 +88,12 @@ nonisolated enum AgentDoorCoverage {
         "diffraction.holder.partner": .tool("plan_tilt"),
         "diffraction.holder.zoneAxis": .tool("plan_tilt"),
         "diffraction.holder.zones": .tool("plan_tilt"),
-        "diffraction.holder.export": .tool("plan_tilt"),
         "diffraction.precipitate.doubleDiffraction": .tool("set_relationship"),
         "diffraction.precipitate.pair\\(i)": .tool("set_relationship"),
         "diffraction.precipitate.phase": .tool("set_relationship"),
         "diffraction.precipitate.show": .tool("set_relationship"),
         "diffraction.precipitate.variant\\(row.number)": .tool("set_relationship"),
         "diffraction.powder.compare": .tool("powder_pattern"),
-        "diffraction.powder.exportCSV": .tool("powder_pattern"),
-        "diffraction.powder.exportXY": .tool("powder_pattern"),
         "diffraction.powder.from": .tool("powder_pattern"),
         "diffraction.powder.kind": .tool("powder_pattern"),
         "diffraction.powder.markOverlaps": .tool("powder_pattern"),
@@ -151,7 +144,6 @@ nonisolated enum AgentDoorCoverage {
         "diffraction.simulation.cbed.method": .tool("read_cbed"),
         "diffraction.simulation.cbed.plan": .tool("read_cbed"),
         "diffraction.simulation.cbed.semiangle": .tool("set_cbed"),
-        "diffraction.simulation.cbed.show": .tool("run_cbed"),
         "diffraction.simulation.cbed.thickness": .tool("set_cbed"),
         "diffraction.simulation.cbed.thicknessValue": .tool("read_cbed"),
         "diffraction.simulation.cbed.tilt": .tool("read_cbed"),
@@ -197,9 +189,8 @@ nonisolated enum AgentDoorCoverage {
         "eels.deconvolution.notice": .tool("get_eels"),
         "eels.deconvolution.readout": .tool("get_eels"),
         "eels.edges.picked": .tool("get_eels"),
-        "eels.export.\\(kind.rawValue)": .personOnly(exportReason),
-        "eels.export.regions": .personOnly(exportReason),
-        "eels.export.scaleBar": .personOnly(exportReason),
+        "\\(room).export.regions": .personOnly(exportReason),
+        "\\(room).export.scaleBar": .personOnly(exportReason),
         "eels.failure": .tool("get_eels"),
         "eels.fitBlocker": .tool("get_eels"),
         "eels.fitQuality": .tool("get_eels"),
@@ -248,13 +239,12 @@ nonisolated enum AgentDoorCoverage {
         "eels.thicknessLine": .tool("get_eels"),
         "eels.threshold": .tool("set_eels"),
         "eels.thresholdEnergy": .tool("set_eels"),
-        "eels.tool.\\(rawValue)": .tool("set_eels_region"),
         "eels.windows.reset": .tool("set_eels_edges"),
         "export.asShownToggle": .personOnly(exportReason),
         "export.formatPicker": .personOnly(exportReason),
+        "export.\\(entry.id)": .personOnly(exportReason),
         "export.leaveOutFileNames": .personOnly(exportReason),
         "export.legendToggle": .personOnly(exportReason),
-        "export.profileButton": .personOnly(exportReason),
         "export.scaleBarToggle": .personOnly(exportReason),
         "export.tableToggle": .personOnly(exportReason),
         "export.widthPicker": .personOnly(exportReason),
@@ -277,7 +267,6 @@ nonisolated enum AgentDoorCoverage {
         "fft.window": .tool("set_fft"),
         "image.databar": .tool("set_image_room"),
         "image.databar.note": .tool("get_image_room"),
-        "image.export.figure": .personOnly(exportReason),
         "image.images.detector": .tool("set_image_room"),
         "image.mark": .tool("set_marks"),
         "image.markCursor": .personOnly(pointerReason),
@@ -332,11 +321,6 @@ nonisolated enum AgentDoorCoverage {
         "indexing.dictionary.size": .tool("get_indexing"),
         "indexing.dictionary.summary.\\(phase.name)": .tool("get_indexing"),
         "indexing.editInPatterns": .tool("select_room"),
-        "indexing.export.ang": .personOnly(exportReason),
-        "indexing.export.csv": .personOnly(exportReason),
-        "indexing.export.ctf": .personOnly(exportReason),
-        "indexing.export.map": .personOnly(exportReason),
-        "indexing.export.method": .personOnly(exportReason),
         "indexing.hough.bands": .tool("set_indexing"),
         "indexing.hough.earlyExit": .tool("set_indexing"),
         "indexing.hough.refusal": .tool("get_indexing"),
@@ -392,12 +376,6 @@ nonisolated enum AgentDoorCoverage {
         "maps.\\(odf ? \"odf\" : \"pole\").\\(index)": .tool("get_maps_picture"),
         "maps.results.tabs": .tool("set_maps"),
         "maps.boundaryAngle": .tool("set_maps"),
-        "maps.export.grains": .personOnly(exportReason),
-        "maps.export.histogram": .personOnly(exportReason),
-        "maps.export.map": .personOnly(exportReason),
-        "maps.export.mapPDF": .personOnly(exportReason),
-        "maps.export.mapSVG": .personOnly(exportReason),
-        "maps.export.texture": .personOnly(exportReason),
         "maps.grain.outline": .tool("get_maps_picture"),
         "maps.grains": .tool("get_grains"),
         "maps.grains.empty": .tool("get_grains"),
@@ -446,16 +424,12 @@ nonisolated enum AgentDoorCoverage {
         "maps.texture.phase": .tool("set_maps"),
         "maps.texture.phaseInspector": .tool("set_maps"),
         "menu.copyMethodsParagraph": .tool("get_methods_record"),
-        "menu.exportHyperSpy": .personOnly(exportReason),
-        "menu.exportHyperSpyCoreLoss": .personOnly(exportReason),
-        "menu.exportMethodsRecord": .tool("get_methods_record"),
         "particles.centreDistance": .tool("set_particles"),
         "particles.connectivity": .tool("set_particles"),
         "particles.counts": .tool("get_image_room"),
         "particles.databar": .tool("get_image_room"),
         "particles.density": .tool("get_image_room"),
         "particles.drawRegion": .tool("set_particles"),
-        "particles.export": .personOnly(exportReason),
         "particles.leaveOutEdge": .tool("set_particles"),
         "particles.method": .tool("set_particles"),
         "particles.minimumArea": .tool("set_particles"),
@@ -476,12 +450,6 @@ nonisolated enum AgentDoorCoverage {
         "patterns.dynamic.operation": .tool("set_pattern_processing"),
         "patterns.dynamic.std": .tool("set_pattern_processing"),
         "patterns.dynamic.truncate": .tool("set_pattern_processing"),
-        "patterns.export.map": .personOnly(exportReason),
-        "patterns.export.metadata": .personOnly(exportReason),
-        "patterns.export.method": .personOnly(exportReason),
-        "patterns.export.overlayCSV": .personOnly(exportReason),
-        "patterns.export.overlayPNG": .personOnly(exportReason),
-        "patterns.export.pattern": .personOnly(exportReason),
         "patterns.fft.highCutoff": .tool("set_pattern_processing"),
         "patterns.fft.highWidth": .tool("set_pattern_processing"),
         "patterns.fft.lowCutoff": .tool("set_pattern_processing"),
@@ -527,21 +495,22 @@ nonisolated enum AgentDoorCoverage {
         "requirement.\\(item.id).action": .tool("select_room"),
         "requirement.\\(item.id).hint": .seen,
         "requirements": .seen,
-        "results.export": .personOnly(exportReason),
+        "results.copy": .tool("get_results"),
+        "results.csv": .tool("get_results"),
         "results.header": .tool("get_results"),
+        "results.line": .personOnly(layoutReason),
+        "results.line.table": .personOnly(layoutReason),
+        "results.report": .tool("get_session"),
         "results.report.author": .personOnly(exportReason),
+        "results.report.cancel": .personOnly(exportReason),
         "results.report.export": .personOnly(exportReason),
         "results.report.format": .personOnly(exportReason),
         "results.report.include.\\(section.rawValue)": .personOnly(exportReason),
         "results.report.title": .personOnly(exportReason),
-        "results.room": .tool("get_results"),
         "results.row.\\(row.id)": .tool("get_results"),
-        "results.session.header": .tool("get_session"),
         "results.session.reveal": .personOnly(finderReason),
-        "results.session.row.\\(row.id)": .tool("get_session"),
-        "results.session.table": .tool("get_session"),
-        "results.show.\\(group.rawValue)": .personOnly(resultsFilterReason),
         "results.table": .tool("get_results"),
+        "results.tray": .tool("get_results"),
         "settings.agents": .personOnly(agentsReason),
         "settings.agents.folder.choose": .personOnly(agentsReason),
         "settings.agents.folder.remove": .personOnly(agentsReason),
@@ -588,12 +557,10 @@ nonisolated enum AgentDoorCoverage {
         "simulation.record.copyParagraph": .tool("get_methods_record"),
         "simulation.specimen.beamAxis": .tool("set_atom_model"),
         "simulation.specimen.box": .tool("read_simulation"),
-        "simulation.specimen.hrtem": .tool("run_simulation"),
         "simulation.specimen.modelThickness": .tool("read_atom_model"),
         "simulation.specimen.openModel": .tool("set_atom_model"),
         "simulation.specimen.source": .tool("set_atom_model"),
         "simulation.specimen.thickness": .tool("set_simulation"),
-        "simulation.specimen.stem": .tool("run_stem"),
         "simulation.specimen.useAnyway": .tool("set_simulation"),
         "simulation.stem.bandRefusal": .tool("read_stem"),
         "simulation.stem.collect": .tool("set_stem"),
@@ -638,9 +605,10 @@ nonisolated enum AgentDoorCoverage {
         "workspace.\\(room.id)": .tool("select_room"),
         "diffraction.part.\\(part.rawValue)": .tool("set_diffraction_part"),
         "imaging.step.\\(step.rawValue)": .tool("set_imaging_step"),
+        "simulation.step.\\(step.rawValue)": .tool("set_simulation_step"),
     ]
 
-    /// The Diffraction workspace's six parts (#1044), the sidebar's steps and the views beside the pattern (#1345): each reached by
+    /// The Diffraction workspace's seven parts (#1044), the sidebar's steps and the views beside the pattern (#1345): each reached by
     /// set_diffraction_part, which goes through the rows' own `selectDiffractionPart`; get_window says the part shown.
     static let diffractionParts: [String: Reach] = Dictionary(uniqueKeysWithValues: DiffractionPart.allCases.map {
         ($0.identifier, Reach.tool("set_diffraction_part"))
@@ -689,34 +657,17 @@ nonisolated enum AgentDoorCoverage {
         "Close Window": .personOnly(windowReason),
         "Discard Indexing Map": .personOnly(openCloseReason),
         "title": .personOnly(saveReason),
-        "Export Figure…": .personOnly(exportReason),
-        "Save Phase as CIF…": .gap(821),
-        "Export Profile…": .personOnly(exportReason),
-        "Export Transform…": .personOnly(exportReason),
-        "Export Radial Profile…": .personOnly(exportReason),
-        "Export Spots…": .personOnly(exportReason),
-        "Export Results…": .personOnly(exportReason),
-        "Export Session Report…": .personOnly(exportReason),
-        "Export Spectrum CSV…": .personOnly(exportReason),
-        "Export Maps…": .personOnly(exportReason),
-        "Export Spectrum PDF…": .personOnly(exportReason),
-        "Export Spectrum SVG…": .personOnly(exportReason),
-        "Export Maps PDF…": .personOnly(exportReason),
-        "Export Maps SVG…": .personOnly(exportReason),
-        "Export Results CSV…": .personOnly(exportReason),
-        "Export Method JSON…": .personOnly(exportReason),
-        "Export Regions CSV…": .personOnly(exportReason),
-        "Export \\(kind.title)": .personOnly(exportReason),
-        "Export HyperSpy File…": .personOnly(exportReason),
-        "Export Core Loss HyperSpy File…": .personOnly(exportReason),
-        "Export Methods Record…": .tool("get_methods_record"),
+        // The files a room exports are one item in the source, `RoomExportItems`; `reach(of:)` has a row for each.
+        "Scale Bar": .personOnly(exportReason),
+        "Selected Region": .personOnly(exportReason),
         "Copy Methods Paragraph": .tool("get_methods_record"),
         // Edit
         "Copy Figure": .tool("get_diffraction_figure"),
         // View
         #"appState?.navigation.panels.sidebarIsVisible == true ? "Hide Sidebar" : "Show Sidebar""#: .personOnly(layoutReason),
         #"appState?.navigation.panels.inspectorIsVisible == true ? "Hide Inspector" : "Show Inspector""#: .personOnly(layoutReason),
-        #"appState?.navigation.panels.showProcessArea == true ? "Hide Output" : "Show Output""#: .personOnly(layoutReason),
+        #"appState?.showsProcessPane(ResultsTrayState.paneID) == true ? "Hide Results" : "Show Results""#: .personOnly(layoutReason),
+        #"appState?.showsProcessPane(.output) == true ? "Hide Output" : "Show Output""#: .personOnly(layoutReason),
         #"diffractionView?.showsCrystal == true ? "Hide Crystal" : "Show Crystal""#: .personOnly(layoutReason),
         // Image: the measuring tools.
         "tool.title": .tool("set_image_room"),
@@ -744,4 +695,19 @@ nonisolated enum AgentDoorCoverage {
         "How to Cite": .personOnly(citeReason),
         "Check for updates automatically": .personOnly(settingsReason),
     ]
+    /// How an agent gets the numbers or the picture of each file a room exports (#1349): the toolbar's list and the File menu are one
+    /// item in the source, so the files have a row each here, and a new one does not compile without it.
+    static func reach(of export: RoomExport) -> Reach {
+        switch export {
+        case .diffractionFigure: .tool("get_diffraction_figure")
+        case .readout, .spots: .tool("save_diffraction")
+        case .tiltList: .tool("plan_tilt")
+        case .powderCSV, .powderXY: .tool("powder_pattern")
+        case .phaseCIF: .gap(821)
+        case .methodsRecord: .tool("get_methods_record")
+        case .imageFigure, .profile, .particles, .transform, .radialProfile, .measuredSpots, .results, .sessionReport, .hyperSpy, .hyperSpyCoreLoss,
+             .eds, .eels, .patterns, .indexing, .maps:
+            .personOnly(exportReason)
+        }
+    }
 }

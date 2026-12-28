@@ -25,15 +25,14 @@ nonisolated final class ImagingStepTests: XCTestCase {
         XCTAssertEqual(ImagingStep.steps(.stem), [.simulate, .measure, .particles, .fft])
     }
 
-    /// Every section an image has is reached from one of its steps, and no step shows a section twice. Export is drawn after each.
+    /// Every section an image has is reached from one of its steps, and no step shows a section twice.
     /// Mutation: a section left out of every step.
     func testEverySectionIsInAStep() {
         for kind in [ImageSections.Kind.measured, .hrtem, .stem] {
-            var reached: Set<ImageSections.Section> = [.export]
+            var reached: Set<ImageSections.Section> = []
             for step in ImagingStep.steps(kind) {
                 let shown = step.mainSections(kind) + step.moreSections(kind)
                 XCTAssertEqual(Set(shown).count, shown.count, "\(step) \(kind)")
-                XCTAssertFalse(shown.contains(.export), "\(step) \(kind)")
                 reached.formUnion(shown)
             }
             XCTAssertEqual(reached, Set(ImageSections.order(kind)), "\(kind)")
@@ -104,7 +103,7 @@ nonisolated final class ImagingStepTests: XCTestCase {
         XCTAssertEqual(state.navigation.workspaceArea, .fft)
         XCTAssertEqual(state.imagingStep, .fft)
         XCTAssertEqual(RoomPrimaryAction.current(state)?.title, "Find Spots")
-        state.selectWorkspaceGroup(.results)
+        state.selectWorkspaceGroup(.diffraction)
         state.selectWorkspace(.image)
         XCTAssertEqual(state.imagingStep, .particles, "the Image room keeps this file's step")
     }
@@ -119,6 +118,19 @@ nonisolated final class ImagingStepTests: XCTestCase {
         XCTAssertEqual(state.imagingStep, .measure)
         state.selectImagingStep(.particles)
         XCTAssertEqual(state.imagingStep, .particles)
+    }
+
+    /// Draw Region ends with its step, where its Cancel is (#1375). Red before: the next drag in Measure drew the region, not a mark.
+    @MainActor func testDrawRegionEndsWithItsStep() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.openDemo(.lattice)?.value
+        try await waitUntil("the image to open", seconds: 30) { state.openItems.selected != nil }
+        state.navigation.workspaceArea = .image
+        state.selectImagingStep(.particles)
+        let particles = try XCTUnwrap(state.openItems.selected).particles
+        particles.setDrawingRegion(true)
+        state.selectImagingStep(.measure)
+        XCTAssertFalse(particles.isDrawingRegion)
     }
 
     // MARK: The door

@@ -20,7 +20,7 @@ nonisolated enum ImageSections {
 
     enum Section: String, CaseIterable, Sendable {
         case calibration, images, stack, display, microscope, hrtem, thermalVibrations, besideMeasured, stem, particles, particleDetails, measure,
-             lineage, export
+             lineage
     }
 
     /// The kind of the document at `url`: a Simulation document's HRTEM or STEM image, or any other image.
@@ -32,18 +32,18 @@ nonisolated enum ImageSections {
     }
 
     /// The sections in their order; the inspector shows those of the step in front (`ImagingStep`, #1345). Which image of a file of several is shown, and the frame of an image stack, sit with what is
-    /// looked at, before Display; Export is last (#864).
+    /// looked at, before Display.
     static func order(_ kind: Kind) -> [Section] {
         let job: [Section] = switch kind {
         case .measured: []
         case .hrtem: [.microscope, .hrtem, .thermalVibrations, .besideMeasured]
         case .stem: [.stem]
         }
-        return [.calibration, .images, .stack, .display] + job + [.particles, .particleDetails, .measure, .lineage, .export]
+        return [.calibration, .images, .stack, .display] + job + [.particles, .particleDetails, .measure, .lineage]
     }
 }
 
-/// The Diffraction room's sections per document, Export last (drawn after them).
+/// The Diffraction room's sections per document.
 nonisolated enum DiffractionSections {
     enum Kind: Sendable { case measured, simulation, cbed }
 

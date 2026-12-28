@@ -610,6 +610,12 @@ package final class SimulationModel {
         return (try? HRTEMImage.thermalPlanePeriods(built, optics: optics, thermal: thermal)) == exitWaves.planePeriods
     }
 
+    /// Every configuration asked for is averaged, for the specimen, optics and vibrations now.
+    package func thermalRunIsComplete(crystal: DiffractionCrystal?, zoneAxis: SIMD3<Int>) -> Bool {
+        guard let thermal, let exitWaves, exitWaves.thermal != nil, exitWavesAreCurrent(crystal: crystal, zoneAxis: zoneAxis) else { return false }
+        return exitWaves.configurations.count >= thermal.configurations
+    }
+
     /// The plan line of a run (grid, slices, configurations, memory, and the time once measured), or why it does not fit this Mac;
     /// nil with frozen phonons off or no specimen.
     package func thermalPlanLine(crystal: DiffractionCrystal?, zoneAxis: SIMD3<Int>) -> Result<String, any Error>? {

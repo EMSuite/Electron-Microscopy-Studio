@@ -20,6 +20,20 @@ nonisolated final class SimulationEmptyStateTests: XCTestCase {
         try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
     }
 
+    @MainActor private var saved: PhaseLibrary!
+
+    /// An empty phase library in a temporary folder, never this Mac's: with phases in it no sheet comes up (#1352), so the first test
+    /// failed on a Mac whose app has some.
+    @MainActor override func setUp() async throws {
+        saved = PhaseServices.library
+        PhaseServices.library = PhaseLibrary(store: PhaseLibraryStore(folder: FileManager.default.temporaryDirectory
+            .appending(path: "SimulationEmptyStateTests-\(UUID().uuidString)", directoryHint: .isDirectory)))
+    }
+
+    @MainActor override func tearDown() async throws {
+        PhaseServices.library = saved
+    }
+
     /// Mutation: the sheet not set up on landing, set up on a measured pattern, or set up again on a document that holds a phase.
     @MainActor func testNewSimulationOpensWithTheAddPhaseSheetInFront() async throws {
         let state = AppState(launch: LaunchOptions(arguments: []))

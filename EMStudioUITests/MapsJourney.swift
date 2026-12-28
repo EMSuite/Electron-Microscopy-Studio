@@ -124,14 +124,8 @@ nonisolated final class MapsJourney: Journey {
             XCTAssertTrue(label("maps.histogram.caption").contains("KAM"), label("maps.histogram.caption"))
         }
         try step("the grain table exports as CSV") {
-            showInspector(waitingFor: "maps.source")
             try requireFrontmost()
-            // The Export section starts closed, as in the other rooms: its header opens it.
-            if !element("maps.export.grains").waitForExistence(timeout: 3) { app.buttons["Export"].firstMatch.click() }
-            let button = waitFor("maps.export.grains", timeout: 20)
-            let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: button)
-            XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 30), .completed, "Grains CSV stayed disabled")
-            button.click()
+            export("Export Grains CSV…")
             waitStatus(containing: ["grains.csv"], timeout: 30)
         }
     }

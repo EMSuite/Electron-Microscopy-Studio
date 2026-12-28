@@ -16,5 +16,8 @@ runs per session; the unit tests read the committed fixtures.
 | `make_h5ebsd_without_patterns.py <fixtures>` | `ebsd-bruker-nopatterns-h5ebsd.h5`, `ebsd-edax-nopatterns-h5ebsd.h5`: the committed Bruker and EDAX files without their patterns (in place, from the fixtures folder), #514 |
 | `make_edax_fixtures.py <out> [sdss_ferrite_austenite.ang]` | `ebsd-edax-binary*.up1/.up2`, `ebsd-sdss-ferrite-austenite.ang`, `ebsd-tsl*.ang` and `ebsd-edax.truth.json` (kikuchipy 0.13.1 `edax_binary`, orix 0.15.0 `ang`) |
 
+`h5oina-eds-spectrum.h5oina`, `h5oina-eds-ebsd.h5oina` and `h5oina-eds-maps.h5oina` (#521) are FormatoKit 0.26.1's planted fixtures, unchanged
+(`tools/ebsd-readers/make_h5oina_eds_fixtures.py` there).
+
 Run with the SEM parity environment (`tools/parity/sem`): `python -I -B make_h5ebsd_fixtures.py out` or `make_edax_fixtures.py out`, then copy the files into
 `EMStudioTests/Fixtures/`. A changed fixture or truth is a fixture move: its own commit with the reason.

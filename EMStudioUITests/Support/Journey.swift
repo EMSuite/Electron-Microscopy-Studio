@@ -102,13 +102,22 @@ nonisolated class Journey: XCTestCase {
         return e
     }
 
-    /// Opens the inspector section titled `title` when `id`, a control inside it, is not shown: a section such as Export starts
-    /// closed (control placement §2) and opens by its whole title row. Returns the control once it is there.
-    @discardableResult
+    /// Chooses `title` ("Export Particles CSV…") in the File menu, which lists what the toolbar's Export button lists (#1349), once the
+    /// item is on. With `--export-dir` the file is written without a save panel.
     @MainActor
-    func openSection(_ title: String, showing id: String, timeout: TimeInterval = 30, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
-        if !element(id).waitForExistence(timeout: 3) { app.buttons[title].firstMatch.click() }
-        return waitFor(id, timeout: timeout, file: file, line: line)
+    func export(_ title: String, timeout: TimeInterval = 30, file: StaticString = #filePath, line: UInt = #line) {
+        let menu = app.menuBars.menuBarItems["File"]
+        let item = menu.menuItems[title].firstMatch
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            menu.click()
+            if item.waitForExistence(timeout: 3), item.isEnabled {
+                item.click()
+                return
+            }
+            app.typeKey(.escape, modifierFlags: [])
+        } while Date() < deadline
+        XCTFail("\(title) stayed off in the File menu", file: file, line: line)
     }
 
     /// Waits until the element's accessibility value satisfies `check`, and returns it.
@@ -152,8 +161,8 @@ nonisolated class Journey: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: timeout), .completed, "\(id) is still there", file: file, line: line)
     }
 
-    /// Brings a room to the front when an open did not: the room's own row when the sidebar lists it, else its workspace's row. Since the
-    /// five workspaces (2026-11-10) the sidebar lists Imaging, Spectroscopy, Diffraction, EBSD and Results, and a part's row (Image, FFT,
+    /// Brings a room to the front when an open did not: the room's own row when the sidebar lists it, else its workspace's row. The
+    /// sidebar lists Imaging, Spectroscopy, Diffraction and EBSD, and a part's row (Image, FFT,
     /// EDS, EELS, Patterns, Indexing, Maps) only while its workspace is in front; a workspace's row goes to the room it was last in, or
     /// to its first one that can be entered. A row that cannot be entered is left alone: the caller's wait on the room says what is missing.
     @MainActor
@@ -164,6 +173,13 @@ nonisolated class Journey: XCTestCase {
             if row.waitForExistence(timeout: timeout), row.isEnabled { row.click() }
         }
         if part.waitForExistence(timeout: 5), part.isEnabled { part.click() }
+    }
+
+    /// Opens the Results tray (⌘5) unless it is open already, and waits for its table.
+    @MainActor
+    func showResults(timeout: TimeInterval = 30) {
+        if !element("results.tray").exists { app.typeKey("5", modifierFlags: .command) }
+        waitFor("results.table", timeout: timeout)
     }
 
     /// Shows the inspector when the launch left it hidden, and waits for a control of the room that is entered (an identifier of it). The

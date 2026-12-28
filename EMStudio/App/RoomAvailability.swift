@@ -12,7 +12,7 @@ import ShellEDXModel
 
 /// What the window holds, as plain values.
 nonisolated struct RoomHoldings: Equatable, Sendable {
-    /// Open files with an image to draw (the Image, FFT, Diffraction and Results rooms).
+    /// Open files with an image to draw (the Image, FFT and Diffraction rooms).
     var images = false
     /// A spectrum image, or one opening, in the EDS room.
     var eds = false
@@ -24,9 +24,6 @@ nonisolated struct RoomHoldings: Equatable, Sendable {
     var maps = false
     /// Every open image is the HAADF (or another image) of a spectrum-image file: a scan image, never a diffraction pattern.
     var imagesAreSpectrumCompanions = false
-    /// The SEM rooms hold something the Results room lists (a pattern dataset, an orientation map, an SEM spectrum's line table): the
-    /// Results room's session rows and report (D-SEM-103), with or without an image.
-    var semResults = false
 
     var hasDocument: Bool { images || eds || eels || ebsd || maps }
 }
@@ -43,7 +40,6 @@ nonisolated enum RoomAvailability {
         case .diffraction:
             guard holdings.images else { return "No file open holds an image" }
             return holdings.imagesAreSpectrumCompanions ? "The open images belong to a spectrum image, not a diffraction pattern" : nil
-        case .results: return holdings.images || holdings.semResults ? nil : "No file open holds an image or an SEM result"
         case .image, .fft: return holdings.images ? nil : "No file open holds an image"
         }
     }
@@ -72,7 +68,7 @@ nonisolated struct ProcessAreaDocuments: Equatable, Sendable {
         case .eels: eels
         case .patterns, .indexing: dataset
         case .maps: map
-        case .image, .fft, .diffraction, .results: image
+        case .image, .fft, .diffraction: image
         }
     }
 }
@@ -94,8 +90,7 @@ extension AppState {
                      eels: eels.hasImage || eels.isOpening,
                      ebsd: ebsd.hasDataset || ebsd.isOpening,
                      maps: maps.hasMap || maps.isOpening,
-                     imagesAreSpectrumCompanions: !openItems.items.isEmpty && openItems.items.allSatisfy { spectrumFiles.companionImages.contains($0.url) },
-                     semResults: SEMSessionLedger.hasRows(self))
+                     imagesAreSpectrumCompanions: !openItems.items.isEmpty && openItems.items.allSatisfy { spectrumFiles.companionImages.contains($0.url) })
     }
 
     func roomUnavailableReason(_ area: WorkspaceArea) -> String? {

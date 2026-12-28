@@ -72,7 +72,7 @@ enum HyperSpyExportPanel {
         case .eels:
             guard let loaded = appState.eels.source else { return false }
             return !coreLoss || loaded.coreLoss != nil
-        case .fft, .results, .edx, .patterns, .indexing, .maps:
+        case .fft, .edx, .patterns, .indexing, .maps:
             return false
         }
     }

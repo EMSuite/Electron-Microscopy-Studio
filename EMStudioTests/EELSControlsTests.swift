@@ -327,7 +327,7 @@ nonisolated final class EELSControlsTests: XCTestCase {
         XCTAssertTrue(inspector.contains("session.setFitOnly("))
     }
 
-    /// A row with no at% says why in the results CSV, as the table's tooltip and the Results room do: an MLLS fit with a negative amount has no
+    /// A row with no at% says why in the results CSV, as the table's tooltip and the Results tray do: an MLLS fit with a negative amount has no
     /// composition (the kit refuses it), and the export must not leave the at% cell empty without a reason.
     func testResultsCSVSaysWhyAnEdgeHasNoAtomicPercent() {
         let why = "the kit gave no composition: an amount is negative"

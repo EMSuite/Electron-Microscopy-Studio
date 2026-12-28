@@ -1,6 +1,6 @@
 //
 //  DiffractionRoomInspector.swift
-//  Role: the Diffraction room's Settings (design section 3): Centre, Calibration, Display, Tools, Phases, Index, Holder, Simulation, a Simulation document's Specimen, Crystal View, Precipitate, Powder, Rings, Export (control placement §2:
+//  Role: the Diffraction room's Settings (design section 3): Centre, Calibration, Display, Tools, Phases, Index, Holder, Simulation, a Simulation document's Specimen, Crystal View, Precipitate, Powder, Rings (control placement §2:
 //        what I am looking at, then the job; Centre stays above Calibration, which it feeds). Presentation only;
 //        the state is `DiffractionAnalysis` and every number DiffractoKit's. Every field commits on Return or blur
 //        (`OptionalNumericField`), every control has an accessibility identifier for the journey.
@@ -10,7 +10,6 @@ import ShellControls
 import ShellInspector
 import ShellPhaseLibrary
 import SwiftUI
-import UniformTypeIdentifiers
 import TEMCore
 import TEMSession
 import DiffractoCore
@@ -30,7 +29,6 @@ struct DiffractionRoomSettings: View {
         // (`DiffractionSections`, #1043): a Simulation document (#907) and the CBED pattern derived from it are computed, so one
         // read-only Calibration leads their Simulate part, and Calibrate and Index are a measured pattern's.
         let kind = DiffractionSections.kind(of: item.url)
-        let isSimulation = kind == .simulation
         let part = appState.diffractionPart
         let more = DiffractionPart.moreSections(part, kind: kind)
         Group {
@@ -49,14 +47,9 @@ struct DiffractionRoomSettings: View {
                     }
                 }
             }
-            if DiffractionPart.showsExport(part) {
-                DiffractionExportSection(item: item, isSimulation: isSimulation)
-            }
         }
         .onAppear {
             analysis.bind(image)
-            // A computed pattern's centre is known; only a measured one is looked for (#1350).
-            if kind == .measured, DiffractionSections.notAPattern(item.url) == nil { analysis.findCentreOnOpen(image) }
         }
     }
 
@@ -141,6 +134,7 @@ private struct DiffractionCentreSection: View {
         case .typed: "Typed."
         case .ring: "Taken from a fitted ring."
         case .beam: "The direct beam, found when the pattern opened."
+        case .spots: "Refined by Index on opposite spots."
         }
     }
 
@@ -508,11 +502,10 @@ private struct DiffractionSimulationSection: View {
         InspectorSection("Simulation") {
             if DemoDocuments.isSimulation(item.url) {
                 dynamicalRows(item.multislice)
-                SimulationCBEDRows(item: item)
             } else if let simulation = appState.simulationDocument(ofCBED: item) {
                 // The CBED pattern's own item: its document's rows (the settings, the plan, the slider, the failure); the run is this
                 // pattern's toolbar Simulate (#1047).
-                SimulationCBEDRows(item: simulation, opensPattern: false)
+                SimulationCBEDRows(item: simulation)
             }
             if appState.simulationDocument(ofCBED: item)?.multislice.atomModel != nil {
                 // An atom model's pattern: no reflections to draw or label (#953).
@@ -559,7 +552,7 @@ private struct DiffractionSimulationSection: View {
     }
 
     /// Kinematic | Dynamical and, for Dynamical, the thickness of the stored exit waves; the run is the HRTEM image's own
-    /// (`AppState.computeHRTEMImage`'s multislice, without the image), started here when Dynamical is on.
+    /// (`AppState.computeHRTEMImage`'s multislice, without the image), started by the room when Dynamical is on (`DiffractionRoom`).
     @ViewBuilder
     private func dynamicalRows(_ model: SimulationModel) -> some View {
         let crystal = analysis.simulatedPhase
@@ -570,12 +563,6 @@ private struct DiffractionSimulationSection: View {
                         selection: Binding(get: { model.isDynamical }, set: { model.setDynamical($0) }))
             .disabled(model.atomModel != nil)
             .accessibilityIdentifier("diffraction.simulation.dynamical")
-        .task(id: item.dynamicalRunKey) {
-            guard model.isDynamical, model.atomModel == nil else { return }
-            model.adoptVoltage(kV: analysis.typedBeamKV)
-            await model.updateExitWaves(crystal: crystal, zoneAxis: zoneAxis)
-            appState.refreshHRTEMImage(of: item)
-        }
         if model.atomModel != nil { InspectorNote(SimulationModel.modelDynamicalSentence) }
         if model.isDynamical {
             if let waves = model.exitWaves, waves.waves.count > 1, let index = model.shownThicknessIndex,
@@ -704,119 +691,5 @@ private struct DiffractionDisplaySection: View {
     var body: some View {
         ImageRoomDisplaySection(presentation: view.presentation, colormapID: "diffraction.colormap", logID: "diffraction.log",
                                 log: Binding(get: { view.useLog }, set: { view.useLog = $0 }), startsExpanded: startsExpanded)
-    }
-}
-
-/// Every file the room writes (control placement §4): one section, last, plain buttons in width sets with no "Export" in their titles
-/// (the section says it), each disabled with its reason as help. The Holder's tilt list and the Powder section's two files live here
-/// too (#922), and `Figure…` is File > Export Figure…'s panel.
-private struct DiffractionExportSection: View {
-    let item: OpenItem
-    /// A Simulation document exports its simulated spots (#907).
-    var isSimulation = false
-    @Environment(AppState.self) private var appState
-    @State private var exporting = false
-    @State private var document = RoomExportFile(text: "")
-    @State private var exportType: UTType = .commaSeparatedText
-    @State private var exportName = ""
-
-    private var image: CalibratedImage { item.session.imageOrBlank }
-
-    var body: some View {
-        let analysis = item.diffraction
-        let plan = item.diffractionHolder.plan(analysis: analysis, image: image)
-        let powder = DiffractionPowderSection.table(of: item, openItems: appState.openItems)
-        let hasSpots = isSimulation ? !SimulationEmptyState.spotRows(of: item, image: image).isEmpty : !analysis.indexSpotRows.isEmpty
-        InspectorSection("Export", startsExpanded: false) {
-            InspectorActionRow {
-                Button("Readout CSV…") { exportReadout(spots: false) }
-                    .disabled(analysis.rings.isEmpty && analysis.spots.isEmpty)
-                    .help(analysis.rings.isEmpty && analysis.spots.isEmpty ? "The readout needs a fitted ring or a measured spot"
-                          : "The rings and spots as the readout lists them, with the calibration")
-                    .accessibilityIdentifier("diffraction.export")
-                Button("Spots CSV…") { exportReadout(spots: true) }
-                    .disabled(!hasSpots)
-                    .help(!hasSpots ? (isSimulation ? "Show the simulated spots to list them" : "The Spots table needs Index's answer")
-                          : isSimulation ? "The simulated spots as the Spots table lists them: hkl, R in px and mm, q, d and the phase"
-                          : "Index's spots as the Spots table lists them: hkl, R, q, d, the expected d, Δd/d and the phase")
-                    .accessibilityIdentifier("diffraction.export.spots")
-            }
-            InspectorActionRow {
-                Button("Tilt List CSV…") { if let plan { exportTiltList(plan) } }
-                    .disabled(plan == nil)
-                    .help(plan == nil ? "The tilt list needs Index's orientation" : "The zone axes near the beam, with the tilts to each")
-                    .accessibilityIdentifier("diffraction.holder.export")
-                Button("Powder CSV…") { exportPowderCSV(powder) }
-                    .disabled(powder.rows.isEmpty)
-                    .help(powder.rows.isEmpty ? "No powder pattern could be computed for this crystal" : "The peak table of the shown phases, with how it was computed")
-                    .accessibilityIdentifier("diffraction.powder.exportCSV")
-            }
-            InspectorActionRow {
-                Button("Powder XY…") { exportPowderXY(powder) }
-                    .disabled((powder.patterns.first ?? nil) == nil)
-                    .help((powder.patterns.first ?? nil) == nil ? "No powder pattern could be computed for this crystal"
-                          : "This crystal's drawn profile: two columns, position and intensity, a tenth of the peak width apart")
-                    .accessibilityIdentifier("diffraction.powder.exportXY")
-                Button("Figure…") { ExportPanels.exportDiffractionFigure(appState: appState) }
-                    .disabled(!ExportSnapshot.diffractionFigureAvailable(in: appState))
-                    .help("The pattern on screen with its marks, labels and scale bar, as a PDF, SVG or PNG figure (File > Export Figure…)")
-                    .accessibilityIdentifier("diffraction.export.figure")
-            }
-        }
-        .fileExporter(isPresented: $exporting, document: document, contentType: exportType, defaultFilename: exportName) { result in
-            if case .failure(let error) = result { appState.present(error) }
-        }
-    }
-
-    private func exportReadout(spots: Bool) {
-        let analysis = item.diffraction
-        let text = spots ? ExportSnapshot.diffractionSpotsCSV(analysis, image: image, openItems: appState.openItems,
-                                                                       simulation: isSimulation)
-                         : ExportSnapshot.diffractionCSV(analysis, image: image, openItems: appState.openItems)
-        let name = spots ? DiffractionReadoutExport.spotsBaseName(of: image.fileName) : DiffractionReadoutExport.baseName(of: image.fileName)
-        let fileName = image.fileName
-        save(text, name: name, type: .commaSeparatedText) { directory in
-            try spots ? ExportDirectoryFile.write(text, named: name + ".csv", into: directory)
-                      : DiffractionReadoutExport.write(text, imageFileName: fileName, into: directory)
-        }
-    }
-
-    private func exportTiltList(_ plan: TiltPlan) {
-        let text = ExportSnapshot.tiltListCSV(plan, image: image, openItems: appState.openItems)
-        let fileName = image.fileName
-        save(text, name: DiffractionTiltListExport.baseName(of: fileName), type: .commaSeparatedText) { directory in
-            try DiffractionTiltListExport.write(text, imageFileName: fileName, into: directory)
-        }
-    }
-
-    private func exportPowderCSV(_ table: PowderTable) {
-        let text = ExportSnapshot.powderCSV(table, image: image, openItems: appState.openItems)
-        let name = DiffractionPowderExport.baseName(of: image.fileName)
-        save(text, name: name, type: .commaSeparatedText) { directory in
-            try DiffractionPowderExport.write(text, named: name + ".csv", into: directory)
-        }
-    }
-
-    private func exportPowderXY(_ table: PowderTable) {
-        guard let text = table.xy(phase: 0) else { return }
-        let name = DiffractionPowderExport.baseName(of: image.fileName, phase: table.phases[0].name)
-        save(text, name: name, type: DiffractionPowderExport.xyType) { directory in
-            try DiffractionPowderExport.write(text, named: name + ".xy", into: directory)
-        }
-    }
-
-    /// Into the export folder when one is set, else through the save panel.
-    private func save(_ text: String, name: String, type: UTType, into write: (URL) throws -> URL) {
-        if let directory = appState.exportDirectory {
-            do {
-                let url = try write(directory)
-                appState.statusText = "Exported \(url.lastPathComponent)"
-            } catch { appState.present(error) }
-        } else {
-            document = RoomExportFile(text: text)
-            exportType = type
-            exportName = name
-            exporting = true
-        }
     }
 }

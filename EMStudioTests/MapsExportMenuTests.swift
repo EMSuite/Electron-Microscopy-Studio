@@ -1,9 +1,8 @@
 //
 //  MapsExportMenuTests.swift
-//  The Maps room's exports in the File menu (#259): `ExportSnapshot.mapsAvailability` lists them only while the Maps room shows a
-//  map and enables each by the rule of its button in the room's inspector; the menu lists the room's six files, each named as its
-//  button; and an item writes through the room's own export (`RoomExports.maps`), the call the button makes. Run on the generated
-//  demo scan's own crystal map, which the Maps room shows beside the patterns.
+//  The Maps room's exports (#259): `ExportSnapshot.mapsAvailability` answers only in the Maps room with a map and enables each file by
+//  its own fact, and an export writes through the room's own (`RoomExports.maps`). The list is RoomExportListTests'. Run on the
+//  generated demo scan's own crystal map, which the Maps room shows beside the patterns.
 //
 
 import TEMCore
@@ -12,13 +11,6 @@ import XCTest
 @testable import EMStudio
 
 nonisolated final class MapsExportMenuTests: XCTestCase {
-
-    private func source(_ path: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-    }
-
-    private func squeezed(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
 
     /// The items are listed only in the Maps room with a map, and each follows its own fact. Red under: the items listed in
     /// another room or with nothing open; an item enabled by another's fact.
@@ -74,20 +66,5 @@ nonisolated final class MapsExportMenuTests: XCTestCase {
 
         await state.maps.segment().value
         XCTAssertEqual(ExportSnapshot.mapsAvailability(of: state)?.grains, state.maps.analysis != nil, "the grain files follow Segment")
-    }
-
-    /// The File menu draws the room's six behind the rule, each named as its inspector button and calling the room's export.
-    /// Red under: the condition dropped (the items listed in every room); a title drifting from the inspector's button.
-    func testTheFileMenuDrawsTheSixBehindTheRule() throws {
-        let commands = squeezed(try source("EMStudio/App/ExportCommands.swift"))
-        XCTAssertTrue(commands.contains("let maps = appState.flatMap(ExportSnapshot.mapsAvailability(of:))"))
-        XCTAssertTrue(commands.contains("if let appState, let maps { mapsItems(maps, appState: appState) }"), "listed only while the rule has them")
-        XCTAssertTrue(commands.contains("Divider() ForEach(MapsExportKind.allCases) { kind in"))
-        XCTAssertTrue(commands.contains("{ RoomExports.maps(kind, appState: appState) } .disabled(!maps.isEnabled(kind))"))
-        XCTAssertEqual(MapsExportKind.allCases.map(\.title), ["Map PNG…", "Map PDF…", "Map SVG…", "Grains CSV…", "Histogram CSV…", "Texture PNG…"])
-        let inspector = try source("EMStudio/UI/MapsRoomInspector.swift")
-        for kind in MapsExportKind.allCases {
-            XCTAssertTrue(inspector.contains("Button(\"\(kind.title)\")"), "\(kind.title) is the inspector button's own title")
-        }
     }
 }

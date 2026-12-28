@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 import TEMCore
 import TEMSession
 
-/// What the Patterns room's Export section writes (design §4): the pattern on screen as a PNG (alone or with the Kikuchi overlay), the
+/// What the Patterns room exports (design §4): the pattern on screen as a PNG (alone or with the Kikuchi overlay), the
 /// overlay as CSV, the header as JSON.
 nonisolated enum PatternsExportKind: String, CaseIterable, Identifiable {
     case mapPNG, patternPNG, overlayPNG, overlayCSV, metadataJSON, methodJSON
@@ -68,7 +68,7 @@ final class PatternsRoomState {
     private(set) var exportData = Data()
     /// The export the save panel is writing, as the session record keeps it once the panel says where (`didWrite`).
     @ObservationIgnored private(set) var pendingRecord: SEMExportedFile?
-    /// Told of every file the room writes (`AppState` keeps it in the session record for the Results room and the report).
+    /// Told of every file the room writes (`AppState` keeps it in the session record for the Results tray and the report).
     @ObservationIgnored var onWritten: ((SEMExportedFile) -> Void)?
 
     /// The save panel wrote the export to `url`: the record goes to the session, and the bytes go (#619).

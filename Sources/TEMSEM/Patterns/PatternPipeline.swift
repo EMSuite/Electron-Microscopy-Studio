@@ -262,12 +262,6 @@ package nonisolated struct PatternPipeline: Sendable, Equatable, Codable {
             self.stage = stage; self.sentence = sentence
         }
         package var errorDescription: String? { sentence }
-
-        /// This refusal as the pattern at (row, column) of a scan gave it: the sentence names the pattern, so a run over the whole scan
-        /// says which one stopped it.
-        package func at(row: Int, column: Int) -> Refusal {
-            Refusal(stage, "Pattern (row \(row), column \(column)): " + sentence)
-        }
     }
 
     /// The first refusal for a scan of `dataset` with `background` as the static background (nil: none known yet), else nil.
@@ -518,7 +512,8 @@ package nonisolated struct PatternPipeline: Sendable, Equatable, Codable {
     ///
     /// A pattern a stage cannot take (a flat pattern cannot be rescaled) does not stop the run: as kikuchipy's division by zero
     /// gives NaN there and carries on, its place holds NaN (float32 output) or 0 (8 and 16 bit output, numpy's cast of NaN), and
-    /// `unusable` is told every such position, in scan order, once the per-pattern pass is done.
+    /// `unusable` is told every such position, in scan order. With averaging on these are the patterns flat once averaged (#1288),
+    /// whose place holds 0: a refused pattern beside good ones takes their mean and is usable.
     package func process(_ access: any EBSDPatternAccess, background: FormatoArray?,
                          progress: (Double) -> Void = { _ in }, isCancelled: @Sendable () -> Bool = { false },
                          lambda: (Double) -> Void = { _ in },
@@ -561,16 +556,17 @@ package nonisolated struct PatternPipeline: Sendable, Equatable, Codable {
             }
             progress(Double(row + 1) / Double(dataset.scanRows) * (nlpar.isOn || averaging.isOn ? 0.5 : 1))
         }
-        unusable(unusablePositions)
         if averaging.isOn {
             if isCancelled() { return nil }
             do {
-                try averageNeighbours(&bytes, dataset: out, type: dataset.dataType, isCancelled: isCancelled)
+                let flat = try averageNeighbours(&bytes, dataset: out, type: dataset.dataType, isCancelled: isCancelled)
+                unusablePositions = flat.map { EBSDPosition(row: $0 / out.scanColumns, column: $0 % out.scanColumns) }
             } catch is CancellationError {
                 return nil
             }
             progress(nlpar.isOn ? 0.75 : 1)
         }
+        unusable(unusablePositions)
         guard nlpar.isOn else { return try EBSDMemoryPatterns(dataset: out, bytes: bytes) }
         if isCancelled() { return nil }
         // Straight to float32 (exact for the per-pattern types, so NLPAR's input is unchanged), then the bytes go: NLPAR's scan is
@@ -596,12 +592,12 @@ package nonisolated struct PatternPipeline: Sendable, Equatable, Codable {
     }
 
     /// The per-pattern output of the scan in `bytes` (`type`, uint8 or uint16, in `dataset`'s shapes; not `dataset.dataType`, which is
-    /// float32 when NLPAR follows) replaced by itself averaged with its neighbours.
-    private func averageNeighbours(_ bytes: inout Data, dataset: EBSDDataset, type: FormatoDataType, isCancelled: () -> Bool) throws {
+    /// float32 when NLPAR follows) replaced by itself averaged with its neighbours; returns the scan index of every pattern flat after it.
+    private func averageNeighbours(_ bytes: inout Data, dataset: EBSDDataset, type: FormatoDataType, isCancelled: () -> Bool) throws -> [Int] {
         let window = try averaging.window.window()
         switch type {
-        case .uint8: try Self.averagePatterns(&bytes, as: UInt8.self, type: type, dataset: dataset, window: window, isCancelled: isCancelled)
-        case .uint16: try Self.averagePatterns(&bytes, as: UInt16.self, type: type, dataset: dataset, window: window, isCancelled: isCancelled)
+        case .uint8: return try Self.averagePatterns(&bytes, as: UInt8.self, type: type, dataset: dataset, window: window, isCancelled: isCancelled)
+        case .uint16: return try Self.averagePatterns(&bytes, as: UInt16.self, type: type, dataset: dataset, window: window, isCancelled: isCancelled)
         default: throw Refusal(.averaging, "Average neighbours reads 8 and 16 bit patterns; these are \(type.rawValue).")
         }
     }
@@ -610,19 +606,21 @@ package nonisolated struct PatternPipeline: Sendable, Equatable, Codable {
     /// into their own buffer, so the scan is held twice at most, never beside a float64 copy. Stopped, it throws `CancellationError`.
     private static func averagePatterns<P: FixedWidthInteger & UnsignedInteger>(_ bytes: inout Data, as _: P.Type, type: FormatoDataType,
                                                                                 dataset: EBSDDataset, window: PatternWindow,
-                                                                                isCancelled: () -> Bool) throws {
+                                                                                isCancelled: () -> Bool) throws -> [Int] {
         let values = try unsigned(FormatoArray(dataType: type, shape: [bytes.count / type.byteSize], bytes: bytes), as: P.self)
         bytes = Data()
         var out = [P](repeating: 0, count: values.count)
+        let flat: [Int]
         do {
-            try NeighbourAveraging.average(values, scanRows: dataset.scanRows, scanColumns: dataset.scanColumns, pixels: dataset.patternPixels,
-                                           window: window, into: &out, isCancelled: isCancelled)
+            flat = try NeighbourAveraging.average(values, scanRows: dataset.scanRows, scanColumns: dataset.scanColumns, pixels: dataset.patternPixels,
+                                                  window: window, into: &out, isCancelled: isCancelled)
         } catch let stop as CancellationError {
             throw stop
         } catch {
-            throw Refusal(.averaging, "An averaged pattern is flat, so it cannot be rescaled.")
+            throw Refusal(.averaging, "Average neighbours: \(error.localizedDescription)")
         }
         bytes = littleEndianBytes(out)
+        return flat
     }
 
     /// The mean of every pattern of the scan cast to the pattern type by truncation (`PatternProcessing.meanBackground`'s numbers, summed

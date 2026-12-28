@@ -10,8 +10,8 @@
 //    session, presentation, marks and viewport, TEMSession), `activityLog` (the Output pane, MacEMUI), `recents` (File >
 //    Open Recent's last eight files, TEMSession), `lastSession` (File > Reopen Last Session's record, TEMSession),
 //    `runActivity` (the activity held while a room works, App/), `launch` (the launch arguments, a value, App/).
-//  - Image and Results: `imageRoomTools` (the Image room's measuring tool and readout, App/), `resultsRoom` (the Results
-//    room's selection and shown groups, App/).
+//  - Image and Results: `imageRoomTools` (the Image room's measuring tool and readout, App/), `resultsTray` (the Results
+//    tray's selection and shown groups, App/).
 //  - Diffraction: `diffractionRoom` (the readout over the pattern, App/); the pattern's analysis and view state are each
 //    open file's own, in `openItems`.
 //  - EDS: `edx` (the spectrum image, picks and fit) and `edxRoom` (its spectrum window and export in flight), both the
@@ -49,7 +49,7 @@ final class AppState {
     let openItems = OpenItems(frameReader: AppState.readFrame(_:_:), reader: AppState.read(_:))
     let activityLog = ActivityLog()
     let imageRoomTools = ImageRoomTools()
-    let resultsRoom = ResultsRoomState()
+    let resultsTray = ResultsTrayState()
     let diffractionRoom = DiffractionRoomState()
     let edx = EDXSession(host: .macTEM)
     let edxRoom = EDXRoomState()
@@ -138,6 +138,9 @@ final class AppState {
     /// The question up before files with unsaved marks close (`requestClose`, CloseGuard.swift); nil when none is asked.
     var closeRequest: CloseRequest?
 
+    /// The question up before a scan with an indexing run closes (`requestCloseDocument`, CloseGuard.swift); nil when none is asked.
+    var scanCloseRequest: ScanCloseRequest?
+
     /// Bumped by every "Open…" gesture; `ContentView` presents the open panel when it changes.
     private(set) var openImageRequest = 0
 
@@ -205,6 +208,10 @@ final class AppState {
         let ebsd = EBSDSession()
         self.ebsd = ebsd
         indexing = IndexingSession(patterns: ebsd)
+        // EMSuiteUI's EDS room as this app shows it: the region tools beside the maps (#1346), and no Export section, the room's files
+        // being in the one Export list (#1349).
+        edxRoom.toolsBesideMaps = true
+        edxRoom.showsExportSection = false
         // The spectrum rooms follow the selected file through the list's own callback (a view's observation did not fire on screen, drive 6),
         // and the last-session record takes the new selection.
         openItems.onSelect = { [weak self] _ in
@@ -243,7 +250,7 @@ final class AppState {
             self?.maps.patternsClosed()
         }
         indexing.onEvent = { [weak self] in self?.report(event: $0, in: .indexing) }
-        // Every file the SEM rooms write is kept for the Results room and the session report (D-SEM-104).
+        // Every file the SEM rooms write is kept for the Results tray and the session report (D-SEM-104).
         patternsRoom.onWritten = { [weak self] in self?.semRecord.wrote($0) }
         indexingRoom.onWritten = { [weak self] in self?.semRecord.wrote($0) }
         mapsRoom.onWritten = { [weak self] in self?.semRecord.wrote($0) }

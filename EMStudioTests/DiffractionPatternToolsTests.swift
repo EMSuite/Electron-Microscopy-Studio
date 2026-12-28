@@ -1,7 +1,7 @@
 //
 //  DiffractionPatternToolsTests.swift
-//  The Diffraction room's strip of tools beside the pattern (#1346): which a pattern offers, their words, keys and identifiers, Tilt off
-//  with its reason while nothing is drawn to tilt, and a tool the pattern does not offer giving way. Red before: the tools were a
+//  The Diffraction room's strip of tools beside the pattern (#1346): which a pattern offers, their words, keys and identifiers, Tilt
+//  saying what it waits for while nothing is drawn to tilt, and a tool the pattern does not offer giving way. Red before: the tools were a
 //  segmented control at the bottom of the inspector, and a computed pattern kept the Ring in hand until that section was seen.
 //
 
@@ -34,17 +34,18 @@ nonisolated final class DiffractionPatternToolsTests: XCTestCase {
 
     /// The EELS room's strip: the shared region tools in their order, each with the EDS room's key. Red under: a tool or a key swapped.
     @MainActor func testTheEELSMapsShowTheRegionTools() {
-        let tools = RegionTool.allCases.map { $0.eelsPictureTool }
+        let tools = RegionTool.allCases.map { $0.pictureTool(room: "eels") }
         XCTAssertEqual(tools.map { $0.title }, ["Select", "Rectangle", "Ellipse", "Polygon", "Line"])
         let keys: [KeyEquivalent] = ["0", "1", "2", "3", "4"]
         XCTAssertEqual(tools.map { $0.shortcut }, keys.map { KeyboardShortcut($0, modifiers: [.command, .control]) })
         XCTAssertEqual(Set(tools.compactMap { $0.accessibilityIdentifier }).count, tools.count)
     }
 
-    /// Red under: Tilt offered with nothing to tilt, or off without a reason; Ring or Spot off with it.
-    @MainActor func testTiltIsOffWithItsReasonWhileNoSpotsAreDrawn() {
+    /// Red under: Tilt dimmed, its reason on hover only; or in hand with nothing to tilt and no word about it.
+    @MainActor func testTiltSaysWhatItWaitsForWhileNoSpotsAreDrawn() {
         let tools = DiffractionPatternTools.tools(.measured, tilts: false)
-        XCTAssertEqual(tools.map { $0.disabledReason }, [nil, nil, DiffractionPatternTools.tiltNeedsSpots])
+        XCTAssertEqual(tools.compactMap { $0.disabledReason }, [])
+        XCTAssertEqual(tools.last?.instruction, DiffractionPatternTools.tiltNeedsSpots)
     }
 
     /// Red under: the Ring in hand on a computed pattern, whose drag then draws an annulus nothing fits; a tool on offer replaced.

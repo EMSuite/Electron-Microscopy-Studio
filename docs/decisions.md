@@ -178,6 +178,17 @@ mac4DSTEM does it". The flat list was drift, not a decision: the first rooms had
 
 **Reverse it.** Paul names other workspaces or another grouping after his drive; the names live in `WorkspaceGroup.title`.
 
+## 2026-12-22 — CI: the UI journeys stay on GitHub's Mac unless asked, and their pictures go to pr-pictures
+
+**What.** A dispatch of `ui.yml` runs on GitHub's `macos-26` even when `MACEM_MAC_RUNNER` names a Mac; `where: mac` asks for
+that Mac. A second job puts smaller copies of the step screenshots on the `pr-pictures` branch under
+`ui-journeys/<branch>/`, replacing that branch's last run.
+
+**Why.** The journeys take over the screen of the Mac they run on. The screenshots were artifacts only, which a cloud session
+cannot download, so new screens were merged without anyone having seen them.
+
+**Reversal.** Drop the `where` input and the `pictures` job.
+
 ## 2026-11-13 — CI: the UI journeys run on GitHub's macos-26 (macEM#592)
 
 **What.** `ui.yml` falls back to GitHub's `macos-26` when the org variable `MACEM_MAC_RUNNER` is empty, as every other
@@ -848,14 +859,47 @@ to do with it. The Measure section keeps the list of marks and the selected prof
 zoom in are buttons on the picture in the Image, FFT, Patterns, Indexing and Maps rooms. The keys stay the Image menu's (⌃⌘1 to ⌃⌘4).
 EDS follows with the shared room in EMSuiteUI.
 
-The Diffraction room's Ring, Spot and Tilt (22 Dec) stand the same way beside the pattern in every part, with ⌃⌘1 to ⌃⌘3; Tilt is off,
-with its reason, while no simulated spots are drawn. The header keeps the scale's short summary, so the tool line has room. The EELS
-room's Select, Rectangle, Ellipse, Polygon and Line stand beside its maps, with ⌃⌘0 to ⌃⌘4 as in EDS.
+The Diffraction room's Ring, Spot and Tilt (22 Dec) stand the same way beside the pattern in every part, with ⌃⌘1 to ⌃⌘3; the line above the
+pattern says what Tilt waits for while no simulated spots are drawn. The header keeps the scale's short summary, so the tool line has room. The EELS
+room's Select, Rectangle, Ellipse, Polygon and Line stand beside its maps, with ⌃⌘0 to ⌃⌘4 as in EDS. In both, Zoom In, Fit and Zoom Out
+stand under the tools and move all maps at once; they cover no map (EMSuiteUI 0.28.0).
 
 **Why.** Paul, 13 Dec 2026: visible picture tools on the picture's edge. People did not find the tools among the settings, and zoom had
 no visible control at all. Departure from control-placement §1 (a picker belongs in the inspector): a tool acts on the picture.
 
 **What would reverse it.** A drive on a real image where the strip takes width the picture needs.
+
+## 2026-12-22 — Results is a tray at the bottom of every room, not a workspace (#1313)
+
+**What.** The Results workspace and its sidebar row are gone. Results is the first tab of the bottom area in every room, beside the
+room's own tables and Output. Shut, the status strip names the count and the newest result ("Results 3 · Angle 1 58.3°"), and the
+room's table when that is the tab in front; open, one table lists the file's measurements and the window's SEM results as Measurement,
+Value, ± and From, with Copy, CSV… and Report…. ⌘5, the key the workspace had, opens and shuts it. The report's choices are a sheet,
+from the tray and from File > Export Session Report…. The method and the numbers behind a row are at the top of the inspector's Info tab
+while the row is selected. The Show switches are gone: the table's sections do that job. File > Export Results… (⇧⌥⌘E) is listed in the
+Image, FFT and Diffraction rooms; the EDS and EELS rooms keep their own results file. A window saved in the old workspace opens in the
+Image room.
+
+**Why.** Paul, 10 Dec 2026: to see a number just measured, the person had to leave the room that made it. A new result opens nothing; only
+the line changes. A room's own table (Readout, Profile, Objects, Grains) still comes forward once per window, the first time it has
+something to list, as before: it is part of the step, not a result list.
+
+**What would reverse it.** A drive in which the tray is too low for the tables people work in: Results then needs a window of its own.
+
+## 2026-12-22 — A simulation is one document with steps: Crystal, Diffraction, HRTEM, CBED, STEM (#1311)
+
+**What.** Every window that shows a part of a simulation lists the five steps in a Simulation section of the sidebar, above the shown
+workspace's other steps. Crystal (phase, orientation, specimen) and Diffraction are the Simulation document; HRTEM, CBED and STEM stay
+pictures in tabs of their own, which a row brings forward or opens on their Simulate step. Show HRTEM Image, Show CBED Pattern and Show
+STEM Image are gone from the inspector; the door's `run_simulation`, `run_cbed` and `run_stem` stay. A row starts no long run: the
+toolbar's Simulate does, and a static lattice's HRTEM image stays live. A new simulation opens on Crystal, a CBED pattern on Simulate
+(Thickness before). Amends the entry of 2026-12-21 on Diffraction's steps.
+
+**Why.** In the review of 13 Dec 2026 the pictures of one simulation were scattered over tabs and rooms, reached by three buttons in two
+sections, and nothing said they belonged together. The pictures keep their own tabs, so two can stand side by side and each keeps its
+marks and exports.
+
+**What would reverse it.** A drive in which switching tabs from the sidebar is confusing: the pictures then become panes of one window.
 
 ## 2026-12-22 — One line above the picture says what to do next (#1347)
 
@@ -869,3 +913,34 @@ opens on its first step, not on the last file's.
 not have. Departure from control-placement §1 (the centre holds data only): the line is one row and says what the data needs.
 
 **What would reverse it.** A drive on real data where the line only repeats what the person already knows.
+
+## 2026-12-22 — Everything a room exports is one list (#1349)
+
+**What.** The toolbar's Export button opens a list of every file the room can write, by name, under Figure, Table and Data. The File menu
+repeats the same list (`RoomExportList`). All of a room's files are always listed; one that cannot be written yet is dimmed and says why.
+No inspector of this app has an Export section. The two switches of the EDS and EELS maps figures (scale bar, selected region) are at the
+end of the list, and Open in Maps has its own section in the Indexing inspector. The keys are unchanged (⇧⌘E, ⌥⌘E, ⇧⌥⌘E). The EDS room
+is EMSuiteUI's and leaves its section out for this app; its region tools stand beside the maps, as #1346 has them.
+
+**Why.** In the review of 13 Dec 2026 people found some exports in the toolbar, others in the File menu, and the particles' CSV only at
+the bottom of the inspector. The button's click wrote the EDS room's spectrum when the maps were wanted. This ends the click of #1048
+and the lists that changed with the state (#631 stays: the File menu lists the room on screen only).
+
+**What would reverse it.** People who export the same figure many times and miss the one click: ⇧⌘E is that click.
+
+## 2026-12-22 — The fast first steps run when a file opens (#1350)
+
+**What.** The FFT step finds its spots on the first transform of a file, and the Diffraction room moves a measured pattern's centre from
+the image's middle to the direct beam, each once, with the settings its control uses. EDS Auto ID and the EELS t/λ map already ran on
+open. The section says the answer was found when the file opened, and Remove All or Reset takes it back. Nothing chosen meanwhile is
+replaced: a region, a preprocess or a clicked spot, a typed centre, a ring. DiffractoKit's `PatternCentre.find` refuses a beam behind a
+stop, and the centre then stays at the image's middle. A pattern longer than 1024 px is searched on block means, which keep the centroid to a
+fraction of a block. A computed pattern's centre is known and is not looked for.
+
+**Not automatic.** Spots of a diffraction pattern: on a powder pattern the finder would list hundreds, and a click beside found spots
+would change what Index reads. Index finds them itself when none is marked. Indexing, quantification, segmentation and simulations
+never run unasked.
+
+**Why.** Paul, 13 Dec 2026: only cheap steps run automatically.
+
+**What would reverse it.** Files on which the found spots or centre are more often removed than kept.

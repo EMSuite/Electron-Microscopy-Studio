@@ -7,7 +7,7 @@
 //        the objects are outlined over it (`ParticleOverlay`), the mask can be tinted while the settings are edited, and an object
 //        table (the Objects tab under the image, #864)
 //        selects a row to outline it heavier (⌘C copies the selected row, `ParticleTableFormat`); the counts are the tab's and the
-//        CSV the room's Export section's (ImageRoomTables.swift); the pointer
+//        CSV in the toolbar's Export; the pointer
 //        readout names the object under the pointer (`ImageReadout`). Presentation only: the numbers are ImagoKit's through
 //        `ParticleCompute`, held per file by `ParticleAnalysis` (TEMSession).
 //
@@ -33,7 +33,7 @@ struct ImageRoomParticlesSection: View {
         let analysis = item.particles
         let settings = analysis.settings
         InspectorSection("Particles") {
-            // The counts and the table are the Objects tab under the image (#864); the CSV is the Export section's. Show Objects is the
+            // The counts and the table are the Objects tab under the image (#864); the CSV is in the toolbar's Export. Show Objects is the
             // toolbar's verb in this step (`RoomPrimaryAction`, #1345).
             if analysis.report != nil, analysis.showsObjects {
                 InspectorActionRow { Button("Hide Objects") { analysis.hideObjects() } }
@@ -318,11 +318,13 @@ struct ParticleRegionRows: View {
 /// pane's pan and zoom get every press otherwise). The region is the owner's setting; this view maps and writes.
 struct ParticleRegionOverlay: View {
     let analysis: ParticleAnalysis
+    /// Whether the step shown is the region's: in another one the drag is that step's tool's.
+    let takesDrag: Bool
     let geometry: MarkGeometry
 
     var body: some View {
         let region = ParticleRegion.clamped(analysis.settings.region, width: geometry.imageWidth, height: geometry.imageHeight)
-        let drawing = analysis.isDrawingRegion
+        let drawing = takesDrag && analysis.isDrawingRegion
         ZStack {
             Canvas { context, _ in
                 guard let region else { return }

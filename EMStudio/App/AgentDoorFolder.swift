@@ -50,7 +50,8 @@ extension MacTEMAgentDoor {
         },
         AgentTool(name: "open_file", title: "Open file",
                   summary: "Opens a file of the Agent folder as File > Open does: into every room that has data in it, landing in the "
-                      + "richest. A window that already holds a file opens the new one in a tab of its own (list_windows then names it). "
+                      + "richest (a file that says it is a diffraction pattern, in Diffraction). "
+                      + "A window that already holds a file opens the new one in a tab of its own (list_windows then names it). "
                       + "It starts the open and answers at once; get_window shows the file once it is in, and get_log says if it failed.",
                   input: .window,
                   parameters: [AgentParameter("path", .text, summary: "The file, relative to the Agent folder, as list_agent_folder "

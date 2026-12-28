@@ -40,7 +40,7 @@ nonisolated enum HowToCite {
         case .patterns: [kikuchipy]
         case .indexing: [kikuchipy, pyebsdindex, diffsims, orix]
         case .maps: [orix, defdap]
-        case .diffraction, .image, .fft, .results: []
+        case .diffraction, .image, .fft: []
         }
     }
 

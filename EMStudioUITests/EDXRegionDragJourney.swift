@@ -27,10 +27,8 @@ nonisolated final class EDXRegionDragJourney: Journey {
     }
 
     @MainActor private func chooseRectangle() {
-        let picker = waitFor("inspector.tabPicker", timeout: 30)
-        let tab = picker.buttons["Settings"]
-        if tab.exists, !tab.isSelected { tab.click() }
-        waitFor("edx.tool", timeout: 20).radioButtons.element(boundBy: 1).click()
+        // The strip beside the maps (EMSuiteUI 0.27.0).
+        waitFor("edx.tool.rectangle", timeout: 30).click()
     }
 
     /// One way of dragging on a fresh launch: true when the Regions table gained Region 1.

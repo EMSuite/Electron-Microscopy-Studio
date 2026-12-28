@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 import TEMCore
 import TEMSession
 
-/// What the Indexing room's Export section writes (design §4): the map on screen as a PNG (an orientation or phase layer one pixel per
+/// What the Indexing room exports (design §4): the map on screen as a PNG (an orientation or phase layer one pixel per
 /// point; a scalar layer as the pane draws it, with its colormap, window and scale bar, D-SEM-96), the results as CSV, the orientations as EDAX
 /// .ang and Oxford .ctf (the run's crystal map: Hough's, D-SEM-81, or the dictionary's, D-SEM-92), the run's method as JSON.
 nonisolated enum IndexingExportKind: String, CaseIterable, Identifiable {
@@ -64,7 +64,7 @@ final class IndexingRoomState {
     private(set) var exportData = Data()
     /// The export the save panel is writing, as the session record keeps it once the panel says where (`didWrite`).
     @ObservationIgnored private(set) var pendingRecord: SEMExportedFile?
-    /// Told of every file the room writes (`AppState` keeps it in the session record for the Results room and the report).
+    /// Told of every file the room writes (`AppState` keeps it in the session record for the Results tray and the report).
     @ObservationIgnored var onWritten: ((SEMExportedFile) -> Void)?
 
     /// The save panel wrote the export to `url`: the record goes to the session, and the bytes go (#619).
@@ -211,7 +211,7 @@ final class IndexingRoomState {
 
 // MARK: - Words
 
-/// The Indexing room's Info words, one wording for the inspector's Info tab, the Results room's session rows and the session report, and
+/// The Indexing room's Info words, one wording for the inspector's Info tab, the Results tray's session rows and the session report, and
 /// the words of the inspector's Calibration and Dictionary rows and the Results table's header. The numbers are in the reader's decimal
 /// mark and a count is never grouped, as `Num` writes every number on screen: "4125 of 4125" on every Mac, where the screen grouped
 /// ("4.125 of 4.125" in German) beside a report that does not; the session report passes `ExportSnapshot.labelLocale`.
@@ -275,10 +275,10 @@ enum IndexingInfoFormat {
     }
 
     /// The line under the indexed map's heading once a run has ended: "4120 of 4125 indexed", or after Stop "stopped at row 12 of 55 ·
-    /// 4100 indexed"; the counts never grouped. The run's quality follows (`means`, #1348).
-    nonisolated static func mapCount(_ result: IndexingResult, stopped: Bool, locale: Locale = .autoupdatingCurrent) -> String {
-        let counted = stopped
-            ? "stopped at row \(result.rowsDone) of \(result.scanRows) · \(count(result.indexedCount, locale: locale)) indexed"
+    /// 4100 indexed"; after a failure "failed at row …" (#1255); the counts never grouped. The run's quality follows (`means`, #1348).
+    nonisolated static func mapCount(_ result: IndexingResult, stopped: Bool, failed: Bool = false, locale: Locale = .autoupdatingCurrent) -> String {
+        let counted = stopped || failed
+            ? "\(failed ? "failed" : "stopped") at row \(result.rowsDone) of \(result.scanRows) · \(count(result.indexedCount, locale: locale)) indexed"
             : "\(indexed(result, locale: locale)) indexed"
         return ([counted] + means(result, locale: locale)).joined(separator: " · ")
     }
@@ -350,7 +350,7 @@ enum IndexingInfoFormat {
         UnitDisplay.triple(v, digits: 4, locale: locale)
     }
 
-    /// The run's state: running, stopped, stale or current.
+    /// The run's state: running, failed, stopped, stale or current.
     static func state(_ result: IndexingResult, session: IndexingSession) -> String {
         if session.isRefining { return "Refining, row \(result.rowsDone) of \(result.scanRows)" }
         if session.isIndexing, result.method == .dictionary {
@@ -359,8 +359,14 @@ enum IndexingInfoFormat {
             return "Indexing, chunk \(session.chunksDone) of \(session.chunksTotal)\(phase) · row \(result.rowsDone) of \(result.scanRows)"
         }
         if session.isIndexing { return "Indexing, row \(result.rowsDone) of \(result.scanRows)" }
+        if let failure = session.failure { return failed(result, failure) }
         if session.wasStopped { return "Stopped at row \(result.rowsDone) of \(result.scanRows)" }
         return session.isStale ? "Stale: the patterns, phases or settings changed" : "Current"
+    }
+
+    /// "Failed at row 12 of 55: <why>".
+    nonisolated static func failed(_ result: IndexingResult, _ failure: String) -> String {
+        "Failed at row \(result.rowsDone) of \(result.scanRows): \(failure)"
     }
 
     /// `run`'s state in the same words: the run on screen as `state(_:session:)` says it, the other method's run stopped, stale or
@@ -368,20 +374,24 @@ enum IndexingInfoFormat {
     static func state(of run: IndexingRun, session: IndexingSession) -> String {
         if session.shownRun?.id == run.id { return state(run.result, session: session) }
         let result = run.result
+        if let failure = run.failure { return failed(result, failure) }
         if run.wasStopped { return "Stopped at row \(result.rowsDone) of \(result.scanRows)" }
         return session.isStale(of: run.method) ? "Stale: the patterns, phases or settings changed" : "Current"
     }
 
-    /// Whether an Output line of the room is about a run of `method`: its "Indexed … with <Method>" or its "Stopped …" line, and for
+    /// Whether an Output line of the room is about a run of `method`: its "Indexed … with <Method>" or its "Stopped …" line, its
+    /// "Error: <Method> indexing failed …", and for
     /// a dictionary run the master pattern it opened; a refinement's (`refined`, D-SEM-109) also its "Refined …" and "Stopped
     /// refinement …", which a Dictionary run as indexed leaves out.
     nonisolated static func isLine(_ text: String, of method: IndexingMethod, refined: Bool = false) -> Bool {
         if text.hasPrefix("Indexed ") { return text.contains(" with \(method.title) ") }
+        if text.hasPrefix("Error: \(method.title) indexing failed ") { return true }
         switch method {
         case .hough: return text.hasPrefix("Stopped indexing ")
         case .dictionary:
             return text.hasPrefix("Stopped dictionary indexing ") || text.hasPrefix("Opened the master pattern ")
-                || (refined && (text.hasPrefix("Refined ") || text.hasPrefix("Stopped refinement ")))
+                || (refined && (text.hasPrefix("Refined ") || text.hasPrefix("Stopped refinement ")
+                    || text.hasPrefix("Error: Refinement failed ")))
         }
     }
 }

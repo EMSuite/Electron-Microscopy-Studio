@@ -376,6 +376,67 @@ nonisolated final class IndexingRoomTests: XCTestCase {
         XCTAssertFalse(indexing.wasStopped, "the run shown is the new one, not the stopped one")
     }
 
+    /// One dead pattern does not end a run (#1258), and a run that fails says so everywhere a stopped one does (#1255): the shipped
+    /// scan with a flat pattern at row 1, column 2, then with its file unreadable from row 3. Red before: the first run ended at row 1;
+    /// the second kept three rows under "Current" with no alert.
+    @MainActor func testAFlatPatternIsLeftOutAndAFailedRunSaysSo() async throws {
+        let (patterns, indexing) = try await openNickel()
+        let opened = try XCTUnwrap(patterns.document)
+        func bind(failingAt row: Int?) async throws {
+            patterns.bind(EBSDSession.Document(fileName: opened.fileName, url: opened.url, dataset: opened.dataset,
+                                               access: FaultyPatterns(opened.access, flat: EBSDPosition(row: 1, column: 2), failingAt: row)))
+            patterns.editPipeline {
+                $0 = PatternPipeline()
+                $0.staticStage.isOn = false
+                $0.dynamicStage.isOn = false
+                $0.intensity.mode = .rescale
+            }
+            XCTAssertNil(indexing.refusal, indexing.refusal ?? "")
+        }
+        var events: [String] = [], alerts: [String] = []
+        indexing.onEvent = { events.append($0) }
+        indexing.onFailure = { alerts.append($0.localizedDescription) }
+
+        try await bind(failingAt: nil)
+        await indexing.index().value
+        let whole = try XCTUnwrap(indexing.result)
+        XCTAssertTrue(whole.isComplete, "\(events)")
+        XCTAssertEqual(whole.solution(at: EBSDPosition(row: 1, column: 2))?.phase, -1, "the flat pattern is not indexed")
+        XCTAssertEqual(indexing.shownRun?.unusable, [EBSDPosition(row: 1, column: 2)])
+        XCTAssertEqual(events.last?.hasSuffix(" · 1 pattern not usable (row 1, column 2)"), true, "\(events)")
+        XCTAssertNil(indexing.failure)
+        XCTAssertTrue(alerts.isEmpty, "\(alerts)")
+
+        // With a narrow ρ mask and a wide tolerance the detector's empty lines match as bands on a flat pattern: still not indexed.
+        indexing.editSettings { $0.rhoMaskFraction = 0.02; $0.angleTolerance = 3 }
+        await indexing.index().value
+        XCTAssertEqual(indexing.result?.solution(at: EBSDPosition(row: 1, column: 2))?.phase, -1)
+
+        try await bind(failingAt: 3)
+        await indexing.index().value
+        let part = try XCTUnwrap(indexing.result)
+        XCTAssertEqual(part.rowsDone, 3, "the rows indexed stay")
+        XCTAssertFalse(indexing.isIndexing)
+        XCTAssertFalse(indexing.wasStopped)
+        XCTAssertNil(indexing.lastRunSeconds)
+        XCTAssertEqual(indexing.failure, FaultyPatterns.words)
+        XCTAssertEqual(alerts, [FaultyPatterns.words], "the window alerts once")
+        XCTAssertEqual(IndexingInfoFormat.state(part, session: indexing), "Failed at row 3 of 55: \(FaultyPatterns.words)")
+        XCTAssertTrue(IndexingInfoFormat.mapCount(part, stopped: false, failed: true).hasPrefix("failed at row 3 of 55 · "))
+
+        XCTAssertEqual(events.last, "Error: Hough indexing failed at row 3 of 55: \(FaultyPatterns.words)")
+        XCTAssertEqual(try indexing.mapsDocument()?.format, "Indexing room · Hough · failed")
+
+        // The next run on the same scan starts clean.
+        patterns.editPipeline { $0.intensity.mode = .normalize }
+        let again = indexing.index()
+        XCTAssertNil(indexing.failure)
+        indexing.stop()
+        await again.value
+        XCTAssertNil(indexing.failure)
+        XCTAssertTrue(indexing.wasStopped)
+    }
+
     /// The room's band detector, kept between pattern draws and runs, keeps no patterns either (#427). A run hands the room the
     /// detector it built, and a pattern drawn keeps its own; asked again with the same settings, it reads the patterns current then,
     /// and a second run indexes each point as the first did. Then Patterns edits a stage and processes again while the Indexing room
@@ -581,5 +642,35 @@ nonisolated final class IndexingRoomTests: XCTestCase {
         XCTAssertEqual(verb?.isEnabled, false, "no phase once the demo's crystal map is gone")
         XCTAssertEqual(verb?.help, "Add a phase first: from the file, a preset or a CIF.")
         XCTAssertEqual(BusyOperation.name(room: .indexing, appState: state), nil)
+    }
+}
+
+/// A scan with one flat pattern, unreadable from a row on.
+private nonisolated final class FaultyPatterns: EBSDPatternAccess {
+    static let words = "The file cannot be read."
+    private let base: any EBSDPatternAccess
+    private let flat: EBSDPosition
+    private let failingRow: Int?
+
+    init(_ base: any EBSDPatternAccess, flat: EBSDPosition, failingAt row: Int?) {
+        self.base = base; self.flat = flat; failingRow = row
+    }
+
+    var dataset: EBSDDataset { base.dataset }
+
+    func pattern(row: Int, column: Int) throws -> FormatoArray {
+        let stored = try base.pattern(row: row, column: column)
+        guard EBSDPosition(row: row, column: column) == flat else { return stored }
+        return try FormatoArray(dataType: stored.dataType, shape: stored.shape, bytes: Data(count: stored.bytes.count))
+    }
+
+    func row(_ row: Int) throws -> FormatoArray {
+        if let failingRow, row >= failingRow { throw IndexingRefusal(Self.words) }
+        let stored = try base.row(row)
+        guard row == flat.row else { return stored }
+        let size = dataset.patternPixels * stored.dataType.byteSize
+        var bytes = Data(stored.bytes)
+        bytes.replaceSubrange((flat.column * size)..<((flat.column + 1) * size), with: Data(count: size))
+        return try FormatoArray(dataType: stored.dataType, shape: stored.shape, bytes: bytes)
     }
 }
