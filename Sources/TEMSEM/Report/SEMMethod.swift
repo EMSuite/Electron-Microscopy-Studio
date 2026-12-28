@@ -258,7 +258,7 @@ package nonisolated enum SEMReferenceVersions {
         SEMSessionField("DiffractoKit", "integration 2aa8c3bc"),
         SEMSessionField("SpectroKit", "integration 7d0e9ddd"),
         SEMSessionField("SimulatoKit", "integration 552c1163"),
-        SEMSessionField("EMSuiteUI", "integration 16222b26"),
+        SEMSessionField("EMSuiteUI", "integration 794a9889"),
     ]
 
     /// "kikuchipy 0.13.1"; the bare name when the package is not pinned.
