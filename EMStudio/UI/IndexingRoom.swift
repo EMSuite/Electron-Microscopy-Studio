@@ -646,69 +646,61 @@ private struct IndexingResultsHeading: View {
     }
 }
 
-/// What the empty Results table says: how it fills, or that a large scan's rows come when its run ends.
+/// What the empty Results table says: how it fills.
 private struct IndexingResultsEmpty: View {
     let session: IndexingSession
 
     var body: some View {
-        if let words {
-            Text(words).foregroundStyle(.secondary).allowsHitTesting(false)
+        if session.result == nil {
+            Text("Index fills this table, one row per scan point").foregroundStyle(.secondary).allowsHitTesting(false)
         }
-    }
-
-    private var words: String? {
-        guard let result = session.result else { return "Index fills this table, one row per scan point" }
-        guard session.isIndexing, result.pointCount > IndexingTableFormat.largeScan else { return nil }
-        return "The rows of a scan this large are listed when the run ends"
     }
 }
 
+/// The Results rows of a run in the table's order, each point's place in it beside them.
+nonisolated final class IndexingListedRows: LongTableSource {
+    let rows: [IndexingResult.Row]
+    let method: IndexingMethod
+    let scoreTitle: String
+    private let places: [Int32]
+
+    init(_ result: IndexingResult, by sort: LongTableSort?) {
+        method = result.method
+        scoreTitle = result.scoreTitle
+        rows = IndexingTableFormat.sorted(result.rows, by: sort, method: result.method, scoreTitle: result.scoreTitle)
+        var places = [Int32](repeating: -1, count: result.pointCount)
+        for (place, row) in rows.enumerated() { places[row.id] = Int32(place) }
+        self.places = places
+    }
+
+    var count: Int { rows.count }
+    func id(at place: Int) -> Int { rows[place].id }
+    func place(of id: Int) -> Int? { places.indices.contains(id) && places[id] >= 0 ? Int(places[id]) : nil }
+    func cells(at place: Int) -> [String] { IndexingTableFormat.cells(rows[place], method: method) }
+}
+
 /// One row per point reached (design §3, the Results tab): sortable by any column; a row clicked picks its pattern, and the picked
-/// point's row is selected; ⌘C copies the selected rows (⌘A: all) as TSV in the table's order (`IndexingTableFormat`, D-SEM-96). The
-/// rows are rebuilt as the run lands them, every twentieth of the scan and once at its end; a large scan's once at its end
-/// (`IndexingTableFormat.listedRows`). The body reads nothing of the run: SwiftUI would go over every row each time rows land (#1395).
-/// What follows the run is in the heading, the empty table's words and `FollowsTheRun`.
+/// point's row is selected and in view; ⌘C copies the selected rows (⌘A: all) as TSV in the table's order (`IndexingTableFormat`, D-SEM-96).
+/// The rows are listed anew as the run lands them, every twentieth of the scan and once at its end (`IndexingTableFormat.listedRows`), and
+/// `LongTable` builds those in view only. The body reads nothing of the run (#1395): what follows it is in the heading, the empty table's
+/// words and `FollowsTheRun`.
 struct IndexingResultsTable: View {
     let session: IndexingSession
     let dataset: EBSDDataset
-    @State private var rows: [IndexingResult.Row] = []
-    /// The run the rows are of, as its columns and the copied text need it.
-    @State private var listed: Listed?
+    @State private var listed: IndexingListedRows?
     @State private var selection: Set<IndexingResult.Row.ID> = []
-    @State private var sortOrder = [KeyPathComparator(\IndexingResult.Row.id)]
-    @FocusState private var tableFocused: Bool
-    @State private var personPicked = false
-
-    /// The table's selection as the person sets it: a click (or ⇧/⌘-click) writes it and, once the change lands, takes the keyboard
-    /// for the table, as AppKit's click makes the clicked view first responder; the pick selecting its row (`SelectsThePickedRow`) writes
-    /// `selection` itself and leaves the keys with the map (#353).
-    private var picks: Binding<Set<IndexingResult.Row.ID>> {
-        Binding(get: { selection }, set: { picked in
-            personPicked = true
-            selection = picked
-        })
-    }
-
-    private struct Listed {
-        let method: IndexingMethod
-        let scoreTitle: String
-    }
+    @State private var sort: LongTableSort?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             IndexingResultsHeading(session: session)
-            table
-            .focused($tableFocused)
-            .onCopyCommand(perform: selection.isEmpty ? nil : { copied() })
-            .overlay { IndexingResultsEmpty(session: session) }
-            .accessibilityIdentifier("indexing.results")
+            LongTable(columns: IndexingTableFormat.columns(method: listed?.method ?? .hough, scoreTitle: listed?.scoreTitle ?? "CI"), rows: listed,
+                      selection: $selection, sort: $sort, identifier: "indexing", copied: copied)
+                .overlay { IndexingResultsEmpty(session: session) }
+                .accessibilityIdentifier("indexing.results")
         }
         .padding(8)
-        .modifier(FollowsTheRun(session: session, order: sortOrder, refresh: refresh))
-        .onChange(of: selection) { _, picked in
-            if personPicked, !picked.isEmpty { tableFocused = true }   // as the EELS edges table (294de6a)
-            personPicked = false
-        }
+        .modifier(FollowsTheRun(session: session, sort: sort, refresh: refresh))
         .onChange(of: selection) { old, new in
             // A row's id is its point's index in map order: its position without a search of the rows (#623).
             guard let id = IndexingTableFormat.pinTarget(old: old, new: new), session.result?.hasRow(id) == true else { return }
@@ -719,89 +711,19 @@ struct IndexingResultsTable: View {
         .modifier(SelectsThePickedRow(session: session, columns: dataset.scanColumns, selection: $selection))
     }
 
-    /// A Hough result's columns (CI, fit, matched bands, pattern quality) or a dictionary result's (the score, the simulation index, the
-    /// orientation similarity).
-    @ViewBuilder private var table: some View {
-        if let result = listed, result.method == .dictionary {
-            Table(rows, selection: picks, sortOrder: $sortOrder) {
-                TableColumn("Row", value: \.row) { Text(verbatim: "\($0.row)").monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdIndexColumn.min, ideal: LayoutPolicy.ebsdIndexColumn.ideal)
-                TableColumn(SEMColumnSpeech.header("Col"), value: \.column) { Text(verbatim: "\($0.column)").monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdIndexColumn.min, ideal: LayoutPolicy.ebsdIndexColumn.ideal)
-                TableColumn("Phase", value: \.phase)
-                    .width(min: LayoutPolicy.ebsdNameColumn.min, ideal: LayoutPolicy.ebsdNameColumn.ideal)
-                TableColumn(SEMColumnSpeech.header("φ₁ (°)"), value: \.phi1Key) { Text(IndexingTableFormat.angle($0.phi1)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn(SEMColumnSpeech.header("Φ (°)"), value: \.capitalPhiKey) {
-                    Text(IndexingTableFormat.angle($0.capitalPhi)).monospacedDigit()
-                }
-                .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn(SEMColumnSpeech.header("φ₂ (°)"), value: \.phi2Key) { Text(IndexingTableFormat.angle($0.phi2)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn(SEMColumnSpeech.header(result.scoreTitle), value: \.confidence) {
-                    Text(IndexingTableFormat.fraction($0.confidence)).monospacedDigit()
-                }
-                .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn("Simulation", value: \.simulationIndex) {
-                    Text(IndexingTableFormat.simulation($0.simulationIndex)).monospacedDigit()
-                }
-                .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn(SEMColumnSpeech.header("OSM"), value: \.similarityKey) {
-                    Text(IndexingTableFormat.angle($0.similarity, digits: 2)).monospacedDigit()
-                }
-                .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-            }
-        } else {
-            Table(rows, selection: picks, sortOrder: $sortOrder) {
-                TableColumn("Row", value: \.row) { Text(verbatim: "\($0.row)").monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdIndexColumn.min, ideal: LayoutPolicy.ebsdIndexColumn.ideal)
-                TableColumn(SEMColumnSpeech.header("Col"), value: \.column) { Text(verbatim: "\($0.column)").monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdIndexColumn.min, ideal: LayoutPolicy.ebsdIndexColumn.ideal)
-                TableColumn("Phase", value: \.phase)
-                    .width(min: LayoutPolicy.ebsdNameColumn.min, ideal: LayoutPolicy.ebsdNameColumn.ideal)
-                TableColumn(SEMColumnSpeech.header("φ₁ (°)"), value: \.phi1Key) { Text(IndexingTableFormat.angle($0.phi1)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn(SEMColumnSpeech.header("Φ (°)"), value: \.capitalPhiKey) {
-                    Text(IndexingTableFormat.angle($0.capitalPhi)).monospacedDigit()
-                }
-                .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn(SEMColumnSpeech.header("φ₂ (°)"), value: \.phi2Key) { Text(IndexingTableFormat.angle($0.phi2)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn(SEMColumnSpeech.header("CI"), value: \.confidence) { Text(IndexingTableFormat.fraction($0.confidence)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn(SEMColumnSpeech.header("Fit (°)"), value: \.fitKey) {
-                    Text(IndexingTableFormat.angle($0.fit, digits: 2)).monospacedDigit()
-                }
-                .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn("Bands", value: \.bands) { Text(verbatim: "\($0.bands)").monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdIndexColumn.min, ideal: LayoutPolicy.ebsdIndexColumn.ideal)
-                TableColumn(SEMColumnSpeech.header("PQ"), value: \.patternQualityKey) {
-                    Text(IndexingTableFormat.number($0.patternQuality)).monospacedDigit()
-                }
-                .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-            }
-        }
-    }
-
     private func refresh() async {
-        guard let result = session.result else { rows = []; listed = nil; return }
-        let run = Listed(method: result.method, scoreTitle: result.scoreTitle)
-        guard IndexingTableFormat.listedRows(of: result, isRunning: session.isIndexing) > 0 else { rows = []; listed = run; return }
-        // The comparators and the run are Sendable values, copied for the sort.
-        let order = sortOrder
-        let made = await offMainActor { result.rows.sorted(using: order) }
+        guard let result = session.result else { listed = nil; return }
+        let sort = sort
+        let made = await offMainActor { IndexingListedRows(result, by: sort) }
         guard !Task.isCancelled else { return }
-        rows = made
-        listed = run
+        listed = made
     }
 
     /// ⌘C: the selected rows as TSV, in the table's order (the sort on screen), under the column titles.
-    private func copied() -> [NSItemProvider] {
-        guard let result = listed else { return [] }
-        let picked = rows.filter { selection.contains($0.id) }
-        guard !picked.isEmpty else { return [] }
-        let text = IndexingTableFormat.copyText(picked, method: result.method, scoreTitle: result.scoreTitle)
-        return [NSItemProvider(object: text as NSString)]
+    private func copied() -> String {
+        guard let result = listed else { return "" }
+        let picked = result.rows.filter { selection.contains($0.id) }
+        return IndexingTableFormat.copyText(picked, method: result.method, scoreTitle: result.scoreTitle)
     }
 }
 
@@ -809,7 +731,7 @@ struct IndexingResultsTable: View {
 /// alone reads the run, so the table's body does not run at every landing.
 private struct FollowsTheRun: ViewModifier {
     let session: IndexingSession
-    let order: [KeyPathComparator<IndexingResult.Row>]
+    let sort: LongTableSort?
     let refresh: @MainActor () async -> Void
 
     /// What the rows are of: the run (its id, so the Refine switch's swap of a Dictionary run and its refinement, alike in every other
@@ -833,14 +755,14 @@ private struct FollowsTheRun: ViewModifier {
     /// What the rows are made from: the run as it has landed and the order on screen.
     private struct RowsRequest: Equatable {
         let key: Key?
-        let order: [KeyPathComparator<IndexingResult.Row>]
+        let sort: LongTableSort?
 
         // Written out so the fields read as used (the synthesised one hides them from the unused-code scan).
-        static func == (a: Self, b: Self) -> Bool { a.key == b.key && a.order == b.order }
+        static func == (a: Self, b: Self) -> Bool { a.key == b.key && a.sort == b.sort }
     }
 
     func body(content: Content) -> some View {
-        content.task(id: RowsRequest(key: key, order: order)) { await refresh() }
+        content.task(id: RowsRequest(key: key, sort: sort)) { await refresh() }
     }
 }
 

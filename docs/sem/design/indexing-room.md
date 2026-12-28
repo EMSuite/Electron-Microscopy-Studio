@@ -52,7 +52,7 @@ takes the phase whose best match scores highest, as kikuchipy's `merge_crystal_m
   the arrows step the pick, hovering only reads; D-SEM-110); overlays in its transformed container: the
   solution's bands (the geometrical simulation, `simulation-overlay.md`), the PC glyph (draggable here during
   refinement, see §6), the detected Hough bands as thin lines when `Display › Show detected bands` is on.
-- **Bottom pane**: `Results` (a `Table`, ⌘C TSV, sorted by column, the selected row pins the pattern; footer: method ·
+- **Bottom pane**: `Results` (a `LongTable`, ⌘C TSV, sorted by column, the selected row pins the pattern; footer: method ·
   phases · PC · validation badge), `Compare` (two results side by side as maps sharing the transform, the
   disorientation angle histogram between them, its median and the fraction over 2°; it takes the bottom pane in place of
   the tables while `Display › Compare` is on, D-SEM-97), `Dictionary` (the master pattern as a
