@@ -1,6 +1,6 @@
 //
-//  DiffractionUndoShownTests.swift
-//  An undo is seen (#1408; DiffractionUndoShown.swift): a window has one Edit > Undo for all its files, so a step of a pattern that is not on
+//  UndoShownTests.swift
+//  An undo is seen (#1408; UndoShown.swift): a window has one Edit > Undo for all its files, so a step of a pattern that is not on
 //  screen brings its file, the Diffraction room and the part with the section in front; a step that no longer fits says so and moves nothing.
 //  Red before: ⌘Z changed a file nobody was looking at.
 //
@@ -12,7 +12,7 @@ import TEMSession
 import XCTest
 @testable import EMStudio
 
-nonisolated final class DiffractionUndoShownTests: XCTestCase {
+nonisolated final class UndoShownTests: XCTestCase {
     /// The demo pattern open in the Diffraction room, and an undo manager.
     @MainActor private func pattern() async throws -> (AppState, OpenItem, UndoManager) {
         let state = AppState(launch: LaunchOptions(arguments: []))

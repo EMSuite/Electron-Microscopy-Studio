@@ -518,6 +518,7 @@ struct FFTSpectrumImagePane: View {
     @State private var isDimmed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppState.self) private var appState
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         let spectrum = analysis.spectrum
@@ -676,7 +677,7 @@ struct FFTSpectrumImagePane: View {
         switch FFTSpotMarkers.click(at: point, spots: analysis.spots, selection: analysis.selection, spectrum: spectrum,
                                     in: geometry) {
         case .select(let id): analysis.selection = id
-        case .measure(let row, let col): analysis.measureSpot(row: row, col: col)
+        case .measure(let row, let col): analysis.measureSpot(row: row, col: col, undoManager: undoManager)
         }
     }
 }
