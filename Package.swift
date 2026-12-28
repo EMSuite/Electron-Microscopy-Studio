@@ -20,7 +20,8 @@ let package = Package(
         .package(url: "https://github.com/EMSuite/ImagoKit", branch: "integration"),
         .package(url: "https://github.com/EMSuite/SpectroKit", branch: "integration"),
         // The window shell, controls and Metal image view both apps share. TEMSession takes ShellMetal (MetalEngine, ColormapKind); TEMCore and
-        // TEMSession take ShellEDXModel (the shared EDS room; the EELS room reuses its regions and pins).
+        // TEMSession take ShellEDXModel (the shared EDS room; the EELS room reuses its regions and pins). TEMSession takes ShellUndo: a recorder
+        // of undo steps lives beside the model it changes.
         .package(url: "https://github.com/EMSuite/EMSuiteUI", branch: "integration"),
         // The Simulation document's specimen and HRTEM image (2.5): the slab builder, the multislice and the transfer function.
         .package(url: "https://github.com/EMSuite/SimulatoKit", branch: "integration"),
@@ -149,6 +150,7 @@ let package = Package(
                 .product(name: "SpectroEELS", package: "SpectroKit"),
                 .product(name: "ShellMetal", package: "EMSuiteUI"),
                 .product(name: "ShellEDXModel", package: "EMSuiteUI"),
+                .product(name: "ShellUndo", package: "EMSuiteUI"),
             ],
             swiftSettings: [
                 .unsafeFlags(["-O"], .when(configuration: .debug)),

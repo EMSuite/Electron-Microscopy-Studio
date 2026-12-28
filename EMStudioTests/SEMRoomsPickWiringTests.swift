@@ -128,8 +128,8 @@ nonisolated final class SEMRoomsPickWiringTests: XCTestCase {
         let indexing = try code("EMStudio/UI/IndexingRoom.swift")
         XCTAssertEqual(indexing.components(separatedBy: ".onChange(of: session.patterns.pinned)").count - 1, 1, "once, in IndexingKeyedRoom")
         XCTAssertTrue(indexing.contains("return .handled } .onChange(of: session.patterns.pinned) { if followsThePick { session.showPattern() } }"), "the upper panes' container shows the pattern; the Compare maps' one only takes the keys")
-        XCTAssertTrue(indexing.contains(".modifier(SelectsThePickedRow(patterns: session.patterns, columns: dataset.scanColumns, result: session.result, selection: $selection))"))
-        XCTAssertTrue(indexing.contains("content.task(id: patterns.pinned) { guard (try? await Task.sleep(for: Self.rest)) != nil else { return }"))
+        XCTAssertTrue(indexing.contains(".modifier(SelectsThePickedRow(session: session, columns: dataset.scanColumns, selection: $selection))"))
+        XCTAssertTrue(indexing.contains("content.task(id: session.patterns.pinned) { guard (try? await Task.sleep(for: Self.rest)) != nil else { return }"))
     }
 
     /// The titles and the pane values say where the pick is, never "hovering" or "pinned": the pattern panes through

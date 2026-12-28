@@ -57,4 +57,25 @@ nonisolated final class EELSRunStopTests: XCTestCase {
         XCTAssertNil(session.failure)
         XCTAssertEqual(session.stages.map(\.state), [.notRun, .current, .notRun, .current, .notRun], "the pending stages are still pending")
     }
+
+    /// Run fits once it knows where the core loss is empty, however slow that search is: the edge on the empty stretch is left out, not fitted
+    /// on nothing. Red under: the fit begun while the search for the empty stretches was still going.
+    @MainActor func testRunWaitsForTheEmptyStretchesBeforeTheFit() async throws {
+        let nx = EELSRoomTests.nx, ny = EELSRoomTests.ny, channels = 400
+        var counts = [Double](repeating: 0, count: nx * ny * channels)
+        for p in 0..<(nx * ny) { for c in 0..<250 { counts[p * channels + c] = 500 * pow((600 + Double(c)) / 600, -3) } }   // nothing from 850 eV on
+        let core = try CoreLossSpectrumImage(nx: nx, ny: ny, channels: channels, counts: counts, energyOffsetEV: 600, energyScaleEV: 1)
+        let session = EELSSession()
+        session.beforeDeadStretchesLand = { try? await Task.sleep(for: .seconds(2)) }
+        await session.bind(LoadedEELS(fileName: "dead.dm4", image: try EELSRoomTests.image(), beamEnergyKeV: 200, convergenceMrad: 0,
+                                      collectionMrad: 10, origin: "planted", coreLoss: core, coreLossOrigin: "planted core")).value
+        session.setThreshold(.fixed(2.5))
+        try await waitUntil("the thickness map") { !session.isComputing }   // not `settled()`, which waits for the search as well
+        session.setConvolveLowLoss(false)
+        session.toggleEdge(.copperL3); session.toggleEdge(.ironL3)
+        await session.run().value
+        XCTAssertNotNil(session.alignment, session.failure ?? "no alignment")
+        XCTAssertEqual(session.refusals.map { EELSFitCompute.title($0.edge) }, ["Cu L3"])
+        XCTAssertEqual(session.model?.edges.count, 1, session.failure ?? session.fitRefusal ?? "no fit")
+    }
 }
