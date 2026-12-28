@@ -996,7 +996,7 @@ private struct SimulatedSpotsOverlay: View {
             ctx.labelsOnPicture { layer in
                 for label in placed {
                     layer.draw(Text(label.spot.label).font(DiffractionMarks.labelFont).foregroundStyle(.white),
-                               at: CGPoint(x: label.low.x, y: label.low.y), anchor: .topLeading)
+                               at: CGPoint(x: label.middle.x, y: label.middle.y), anchor: .center)
                 }
             }
         }

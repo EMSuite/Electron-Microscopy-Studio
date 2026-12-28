@@ -113,6 +113,6 @@ nonisolated enum DiffractionHeaderReadout {
 
 /// The `hkl labels` pop-up's words.
 nonisolated enum DiffractionLabelWords {
-    static let modeHelp = "Which simulated spots carry their hkl: Strongest labels up to \(HKLLabelPlacement.strongestCap) from the "
-        + "brightest down, All every spot with room for it, None none. A label never covers another or the centre's mark"
+    static let modeHelp = "Which simulated spots carry their hkl: Strongest labels up to \(HKLLabelPlacement.strongestCap) of the "
+        + "\(HKLLabelPlacement.strongestTried) brightest, All every spot with room for it, None none. A label never covers another, a mark or the centre's"
 }

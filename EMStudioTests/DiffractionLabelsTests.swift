@@ -87,6 +87,65 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
         }
     }
 
+    /// A square net of ringed spots about the beam, weaker outwards, as after Index: at 30, 34 and 38 points between spots the 16 strongest
+    /// are the ones named, and no label covers a ring, another label or the centre's mark. Below that, nothing has room beside the strongest,
+    /// and no weak spot of the rim is named in its stead.
+    /// Red before: at 34 points the ranks 1, 5, 6 and 45 to 61 were named, at 30 one of the 16 strongest.
+    func testTheStrongestOfADenseNetAreNamed() {
+        func net(_ spacing: Double) -> [ZoneAxisOverlay.Spot] {
+            var spots: [ZoneAxisOverlay.Spot] = []
+            for h in -4 ... 4 {
+                for k in -4 ... 4 where (h, k) != (0, 0) {
+                    let g: Double = Double(h * h + k * k).squareRoot()
+                    // No two of one ring are equal.
+                    let tilt: Double = 1 + 0.01 * Double(h) + 0.003 * Double(k)
+                    let strength: Double = exp(-g / 1.8) * tilt
+                    spots.append(ZoneAxisOverlay.Spot(hkl: MillerIndex(h, k, 0), row: Double(k) * spacing, column: Double(h) * spacing,
+                                                      intensity: strength, relative: strength))
+                }
+            }
+            return spots.sorted { $0.intensity > $1.intensity }
+        }
+        let clearance = Double(SpotMark.ringRadius + PictureLook.edge)
+        for spacing in [22.0, 26, 30, 34, 38] {
+            let spots = net(spacing)
+            // Each found spot a little beside its prediction, as measured ones are.
+            let found = spots.map { (centre: SIMD2($0.column + 0.8, $0.row), radius: clearance) }
+            let placed = HKLLabelPlacement.place(spots, mode: .strongest, point: { SIMD2($0.column, $0.row) }, radius: { _ in clearance },
+                                                 beam: SIMD2(0, 0), found: found)
+            let ranks = placed.compactMap { label in spots.firstIndex { $0 == label.spot } }
+            XCTAssertLessThan(ranks.max() ?? 0, HKLLabelPlacement.strongestTried, "\(spacing) points: never the rim")
+            guard spacing >= 30 else { continue }
+            XCTAssertEqual(ranks, Array(0 ..< HKLLabelPlacement.strongestCap), "\(spacing) points between spots")
+            assertNoOverprint(placed)
+            for label in placed {
+                for ring in found {
+                    let d = pointwiseMin(pointwiseMax(ring.centre, label.low), label.high) - ring.centre
+                    XCTAssertGreaterThanOrEqual((d * d).sum(), ring.radius * ring.radius - 1e-9, "\(label.spot.label) crosses a ring at \(spacing)")
+                }
+            }
+        }
+    }
+
+    /// A label with room stands above its mark, centred on it; with another mark there, below. A spot in a found ring has it about the ring.
+    /// Mutation: a corner first, or the place taken from the prediction while the ring stands beside it - red.
+    func testALabelStandsAboveItsMark() throws {
+        let one = ZoneAxisOverlay.Spot(hkl: MillerIndex(2, 0, 0), row: 100, column: 100, intensity: 1, relative: 1)
+        let free = try XCTUnwrap(place([one], .strongest).first)
+        XCTAssertEqual(free.middle.x, 100, accuracy: 1e-9)
+        XCTAssertEqual(free.high.y, 100 - Double(DiffractionMarks.radius(one)) - HKLLabelPlacement.labelOffset, accuracy: 1e-9)
+
+        let above = ZoneAxisOverlay.Spot(hkl: MillerIndex(4, 0, 0), row: 88, column: 100, intensity: 0.1, relative: 0.1)
+        let below = try XCTUnwrap(place([one, above], .strongest).first)
+        XCTAssertEqual(below.middle.x, 100, accuracy: 1e-9)
+        XCTAssertGreaterThan(below.low.y, 100)
+
+        let ring = (centre: SIMD2(103.0, 100), radius: 9.5)
+        let ringed = try XCTUnwrap(HKLLabelPlacement.place([one], mode: .strongest, point: { SIMD2($0.column, $0.row) }, radius: { _ in 9.5 }, beam: nil,
+                                                           found: [ring]).first)
+        XCTAssertEqual(ringed.middle.x, 103, accuracy: 1e-9)
+    }
+
     /// The labels are placed from the brightest down whatever order the spots come in.
     func testTheBrightestComesFirst() {
         let spots = lattice(count: 20, spacing: 50)
