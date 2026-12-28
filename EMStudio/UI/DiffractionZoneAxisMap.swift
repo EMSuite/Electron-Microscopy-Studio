@@ -26,9 +26,12 @@ struct DiffractionZoneAxisMap: View {
     private static let dotRadius: (plain: CGFloat, picked: CGFloat) = (4.5, 7)
     /// Poles whose indices are all within this are labelled where the label meets no other; the rest are dots.
     private static let labelledIndex = 1
-    /// The plane families' colours, in the kit's order; the legend names them, and each family has its dash as well
-    /// (`OverlaySignal.zoneAxisFamily`), so no two are told apart by colour alone.
-    static let familyColours: [Color] = [.orange, .green, .purple]
+    /// The plane families' colours, in the kit's order: orange, sky blue and green of Okabe and Ito's palette, which stay apart for every
+    /// kind of colour vision. The legend names them, and each family has its dash as well (`OverlaySignal.zoneAxisFamily`), so no two are
+    /// told apart by colour alone.
+    static let familyColours: [Color] = [Color(.sRGB, red: 230.0 / 255, green: 159.0 / 255, blue: 0),
+                                         Color(.sRGB, red: 86.0 / 255, green: 180.0 / 255, blue: 233.0 / 255),
+                                         Color(.sRGB, red: 0, green: 158.0 / 255, blue: 115.0 / 255)]
     @Environment(\.colorSchemeContrast) private var contrast
     private var increasedContrast: Bool { contrast == .increased }
 
@@ -99,7 +102,7 @@ struct DiffractionZoneAxisMap: View {
             var path = Path()
             for segment in trace.points where segment.count > 1 { path.addLines(segment.map(map.point)) }
             let i = families.firstIndex(of: trace.family) ?? 0
-            context.stroke(path, with: .color(Self.familyColours[i % Self.familyColours.count].opacity(0.7)),
+            context.stroke(path, with: .color(Self.familyColours[i % Self.familyColours.count]),
                            style: Self.traceStyle(i, increasedContrast: increasedContrast))
         }
         // The zone axes.

@@ -2,19 +2,24 @@
 //  DiffractionLabels.swift
 //  Role: what the pattern's words are once Index has run (#1045, Paul's design review of 25 Nov 2026). After Index on silicon [110]
 //        every found spot carried "d 1,045 Å · (511)+(333)" and every simulated spot its hkl: 52 spots of labels collided across the
-//        picture, and nothing on it said what the red crosses and the cyan rings were. Now the found spots' d labels are drawn for the
-//        selected row and the spot under the pointer only (the table under the pattern lists them all; the rings keep theirs, there are
-//        few), the hkl labels follow the `hkl labels` pop-up (`HKLLabelPlacement`), and one chip in the top-leading corner names the
-//        marks while the simulated spots are drawn. Pure, so the tests read the policy as data.
+//        picture, and nothing on it said what its marks were. Now the found spots' d labels are drawn for the selected row and the
+//        spot under the pointer only (the table under the pattern lists them all; the rings keep theirs, there are few), the hkl
+//        labels follow the `hkl labels` pop-up (`HKLLabelPlacement`), and the key of the marks stands in the pattern's header while the
+//        predicted spots are drawn. Pure, so the tests read the policy as data.
 //
 
 import Foundation
+import ShellControls
+import SwiftUI
 import TEMCore
 
 /// Which measured marks carry their d label.
 nonisolated enum DiffractionMarkLabels {
-    /// How near the pointer a found spot's centre must be for its label, points: the cross's half-diagonal and a little.
+    /// How near the pointer a found spot's centre must be for its label, points: the ring and a little.
     static let hoverReach = 10.0
+    /// From a fitted ring's line, and from a found spot's own ring, to the word beside it, points.
+    static let ringOffset: CGFloat = 6
+    static let spotOffset: CGFloat = SpotMark.ringRadius + 4
 
     /// The marks whose label is drawn: every ring, the selected spot, and the spot nearest the pointer within `hoverReach`.
     static func labelled(rings: [UUID], spots: [(id: UUID, point: SIMD2<Double>)], selection: UUID?,
@@ -32,46 +37,63 @@ nonisolated enum DiffractionMarkLabels {
         }
         return out
     }
+
+    /// Where a word of `width` sits beside a mark at `at` (#1090): `offset` to its right, or as far to its left, ending there, where it
+    /// would run past the pattern's right edge (`limit`), so "d 2.355 Å · {111}" is never cut by the edge.
+    static func beside(_ at: CGPoint, width: CGFloat, within limit: CGFloat, offset: CGFloat = ringOffset) -> (point: CGPoint, anchor: UnitPoint) {
+        if at.x + offset + width <= limit { return (CGPoint(x: at.x + offset, y: at.y - 8), .leading) }
+        return (CGPoint(x: at.x - offset, y: at.y - 8), .trailing)
+    }
 }
 
-/// The pattern's legend chip: one row per kind of mark drawn.
+/// The key of the marks on the pattern, in its header: which entries there are, and what goes first when the header is narrow.
 nonisolated enum DiffractionLegend {
-    nonisolated enum Mark: Equatable, Sendable {
-        /// The simulated spots' mark (#923's ring).
-        case simulated(OverlaySignal.SpotMark)
-        /// A found spot's red cross.
-        case found
-        /// A found spot Index did not explain: the same red cross, dashed (#1063).
-        case unexplained
-    }
-
     nonisolated struct Entry: Equatable, Sendable {
-        let mark: Mark
+        let mark: SpotMark
         let text: String
+
+        /// The entry in full, for the tooltip and VoiceOver: "ring: a found spot".
+        var spoken: String {
+            switch mark {
+            case .found: "ring: a found spot"
+            case .unexplained: "dashed orange ring: a found spot that Index did not explain"
+            case .predicted: "dot: a spot predicted for \(text), hidden where a found ring stands on it"
+            }
+        }
     }
 
     static let foundWord = "found"
     static let unexplainedWord = "unexplained"
-    /// Whether an unexplained spot has a mark of its own: a dashed red cross (#1063), so the chip names it.
-    static let unexplainedMarkDiffers = true
-    /// The dash of an unexplained spot's cross, on the pattern and in the chip.
-    static let unexplainedDash: [CGFloat] = [2, 1.5]
 
     /// The marks Index left unexplained: the found spots whose row in Index's table has no hkl.
     static func unexplained(in rows: [PatternIndexing.SpotRow]) -> Set<UUID> {
         Set(rows.filter { $0.hkl == nil }.map(\.id))
     }
 
-    /// The chip's rows: none while no overlay is shown; the simulated mark with the phase's name, then the found cross with "found"
-    /// when spots were found, then "unexplained" only where its mark differs.
-    static func entries(overlayShown: Bool, phase: String, hasFound: Bool, hasUnexplained: Bool,
-                        unexplainedDiffers: Bool = unexplainedMarkDiffers) -> [Entry] {
+    /// The key's entries: none while no predicted spot is drawn; the found ring when spots were found, the unexplained one when Index left
+    /// any, then the predicted dot with the phase's name.
+    static func entries(overlayShown: Bool, phase: String, hasFound: Bool, hasUnexplained: Bool) -> [Entry] {
         guard overlayShown else { return [] }
-        var entries = [Entry(mark: .simulated(OverlaySignal.simulatedSpot(variant: false)), text: phase)]
+        var entries: [Entry] = []
         if hasFound { entries.append(Entry(mark: .found, text: foundWord)) }
-        if hasFound, hasUnexplained, unexplainedDiffers { entries.append(Entry(mark: .unexplained, text: unexplainedWord)) }
+        if hasFound, hasUnexplained { entries.append(Entry(mark: .unexplained, text: unexplainedWord)) }
+        entries.append(Entry(mark: .predicted, text: phase))
         return entries
     }
+
+    /// The key at each length, the longest first: "found" goes first (a plain ring about a spot says it), then the phase (the header's
+    /// verdict names it), last "unexplained"; then no key at all. An entry goes whole, never a cut word.
+    static func levels(_ entries: [Entry]) -> [[Entry]] {
+        var out = [entries]
+        for mark in [SpotMark.found, .predicted, .unexplained] {
+            guard let last = out.last, last.contains(where: { $0.mark == mark }) else { continue }
+            out.append(last.filter { $0.mark != mark })
+        }
+        return out
+    }
+
+    /// The whole key in words, one line an entry.
+    static func spoken(_ entries: [Entry]) -> String { entries.map(\.spoken).joined(separator: "\n") }
 }
 
 /// The `hkl labels` pop-up's words.

@@ -72,7 +72,7 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
     func testDiffractionPaneZoomsReadsOutAndRunsInTheInfobar() throws {
         let pane = try ui("DiffractionRoom.swift")
         XCTAssertTrue(pane.contains(".onScrollWheel { event in guard event.delta != 0 else { return } view.zoom(by: Double(ScrollZoom.factor(delta: event.delta, isPrecise: event.isPrecise)), image: image) }"))
-        XCTAssertTrue(pane.contains(".accessibilityIdentifier(\"diffraction.zoomBadge\")"))
+        XCTAssertTrue(pane.contains("PictureZoomBadge(zoom: CGFloat(view.fitHalfSide(for: image) / half),") && pane.contains("identifier: \"diffraction.zoomBadge\")"))
         XCTAssertTrue(pane.contains("colormap: display.colormap, displayLo: display.displayFractions.low"))
         XCTAssertFalse(pane.contains("diffraction.stop") || pane.contains("colormap: .viridis"))
         XCTAssertTrue(pane.contains("appState.diffractionRoom.readout = DiffractionReadoutText.text("))

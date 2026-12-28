@@ -2,13 +2,14 @@
 //  DiffractionLabelsTests.swift
 //  An indexed pattern is readable (#1045): the hkl labels go only where they meet no other label and not the centre's mark,
 //  Strongest up to 16 from the brightest down, All without the cap, None none; a found spot's d label only on the selected row and
-//  under the pointer (rings keep theirs); one legend chip naming the marks while the simulated spots are drawn. Read as data from
+//  under the pointer (rings keep theirs); one key naming the marks while the simulated spots are drawn. Read as data from
 //  `HKLLabelPlacement`, `DiffractionMarkLabels` and `DiffractionLegend`. Red before: none of the three existed; the room labelled the
 //  60 strongest simulated spots and every found spot, so after Index on silicon [110] 52 labels collided across the picture.
 //
 
 import DiffractoCore
 import Foundation
+import ShellControls
 import TEMCore
 import XCTest
 @testable import EMStudio
@@ -35,7 +36,7 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
 
     private func place(_ spots: [ZoneAxisOverlay.Spot], _ mode: HKLLabelMode) -> [HKLLabelPlacement.Placed] {
         HKLLabelPlacement.place(spots, mode: mode, point: { SIMD2($0.column, $0.row) },
-                                radius: { 3 + 6 * $0.relative.squareRoot() }, beam: SIMD2(0, 0))
+                                radius: { Double(DiffractionMarks.radius($0)) }, beam: SIMD2(0, 0))
     }
 
     private func assertNoOverprint(_ placed: [HKLLabelPlacement.Placed], file: StaticString = #filePath, line: UInt = #line) {
@@ -66,6 +67,24 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
         let sparse = lattice(count: 52, spacing: 50)
         XCTAssertEqual(place(sparse, .strongest).count, HKLLabelPlacement.strongestCap)
         XCTAssertGreaterThan(place(sparse, .all).count, place(sparse, .strongest).count)
+    }
+
+    /// No label crosses the ring of a found spot, though the ring stands off the predicted places (#1030's rule for the predicted spots'
+    /// own marks). Here a found spot sits where each label's first place would be; the label goes to a free corner.
+    /// Mutation: `found` ignored by the placement - red.
+    func testNoLabelCrossesAFoundRing() {
+        let spots = lattice(count: 24, spacing: 60)
+        let radius = Double(SpotMark.ringRadius + PictureLook.edge)
+        let found = spots.map { (centre: SIMD2($0.column + 24, $0.row + 6), radius: radius) }
+        let placed = HKLLabelPlacement.place(spots, mode: .all, point: { SIMD2($0.column, $0.row) },
+                                             radius: { Double(DiffractionMarks.radius($0)) }, beam: SIMD2(0, 0), found: found)
+        XCTAssertGreaterThan(placed.count, 12, "there is room on the other side")
+        for label in placed.dropFirst() {
+            for ring in found {
+                let d = pointwiseMin(pointwiseMax(ring.centre, label.low), label.high) - ring.centre
+                XCTAssertGreaterThanOrEqual((d * d).sum(), ring.radius * ring.radius, "\(label.spot.label) crosses a found ring")
+            }
+        }
     }
 
     /// The labels are placed from the brightest down whatever order the spots come in.
@@ -113,22 +132,24 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
 
     // MARK: Legend
 
-    /// Mutation: a chip with the overlay off, no phase name, "unexplained" with the same mark as "found", no "unexplained" row
+    /// The key names each mark that is drawn, and only those. Mutation: a key with the overlay off, no phase name, no "unexplained" entry
     /// after an Index that left a spot unexplained (#1063) - red.
-    func testTheLegendsEntries() {
+    func testTheKeysEntries() {
         XCTAssertTrue(DiffractionLegend.entries(overlayShown: false, phase: "Si", hasFound: true, hasUnexplained: true).isEmpty,
-                      "no chip while no overlay is shown")
+                      "no key while no overlay is shown")
 
         let simulatedOnly = DiffractionLegend.entries(overlayShown: true, phase: "Si", hasFound: false, hasUnexplained: false)
-        XCTAssertEqual(simulatedOnly, [.init(mark: .simulated(.ring), text: "Si")])
+        XCTAssertEqual(simulatedOnly, [.init(mark: .predicted, text: "Si")])
 
         let indexed = DiffractionLegend.entries(overlayShown: true, phase: "Si", hasFound: true, hasUnexplained: true)
-        XCTAssertEqual(indexed, [.init(mark: .simulated(.ring), text: "Si"), .init(mark: .found, text: "found"),
-                                 .init(mark: .unexplained, text: "unexplained")],
-                       "an unexplained spot has a mark of its own, the dashed cross, and the chip names it")
-        XCTAssertEqual(DiffractionLegend.entries(overlayShown: true, phase: "Si", hasFound: true, hasUnexplained: false).count, 2,
-                       "no row while every found spot is explained")
-        XCTAssertFalse(DiffractionLegend.unexplainedDash.isEmpty, "the mark differs from a found spot's")
+        XCTAssertEqual(indexed, [.init(mark: .found, text: "found"), .init(mark: .unexplained, text: "unexplained"), .init(mark: .predicted, text: "Si")],
+                       "an unexplained spot has a mark of its own, the dashed ring, and the key names it")
+        XCTAssertEqual(DiffractionLegend.entries(overlayShown: true, phase: "Si", hasFound: true, hasUnexplained: false).map(\.mark),
+                       [.found, .predicted], "no entry while every found spot is explained")
+
+        let words = DiffractionLegend.spoken(indexed)
+        XCTAssertEqual(words.split(separator: "\n").count, 3, "one line an entry")
+        XCTAssertTrue(words.contains("a found spot that Index did not explain") && words.contains("a spot predicted for Si"), words)
 
         // The unexplained marks are the found spots whose Index row has no hkl.
         let explained = UUID(), unexplained = UUID()
@@ -136,6 +157,16 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
             PatternIndexing.SpotRow(id: id, number: 1, hkl: hkl, radiusPx: 30, q: 0.3, d: 3.1, dExpected: nil, deltaPercent: nil, phase: "Si")
         }
         XCTAssertEqual(DiffractionLegend.unexplained(in: [row(explained, MillerIndex(1, 1, 1)), row(unexplained, nil)]), [unexplained])
+    }
+
+    /// A narrow header drops whole entries: "found" first, the phase next, "unexplained" last, then the key is gone; never half a word.
+    /// Mutation: an entry cut, "unexplained" dropped before the phase, or a key that never gives way - red.
+    func testTheKeyGivesWayWholeEntriesAtATime() {
+        let all = DiffractionLegend.entries(overlayShown: true, phase: "Si", hasFound: true, hasUnexplained: true)
+        XCTAssertEqual(DiffractionLegend.levels(all).map { $0.map(\.mark) },
+                       [[.found, .unexplained, .predicted], [.unexplained, .predicted], [.unexplained], []])
+        let one = DiffractionLegend.entries(overlayShown: true, phase: "Si", hasFound: false, hasUnexplained: false)
+        XCTAssertEqual(DiffractionLegend.levels(one).map { $0.map(\.mark) }, [[.predicted], []])
     }
 
     // MARK: The room draws them
@@ -148,9 +179,10 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
         XCTAssertTrue(room.contains("HKLLabelPlacement.place("))
         XCTAssertFalse(room.contains("ZoneAxisOverlay.labelled("))
         XCTAssertTrue(room.contains("if shown.contains(spot.id), let text = labels[spot.id]"))
-        XCTAssertTrue(room.contains("DiffractionLegendChip(entries: legend)"))
-        XCTAssertTrue(room.contains("dash: unexplained.contains(spot.id) ? DiffractionLegend.unexplainedDash : []"),
-                      "the pattern draws an unexplained spot's cross dashed, as the chip does")
-        XCTAssertTrue(room.contains("layer.addFilter(.shadow("), "labels keep a dark halo")
+        XCTAssertTrue(room.contains("ForEach(levels[i], id: \\.mark) { entry in"), "the key is the header's")
+        XCTAssertTrue(room.contains("DiffractionMarkKey(item: item, analysis: analysis).layoutPriority(-1)"), "and the first to give way")
+        XCTAssertFalse(room.contains("DiffractionLegendChip"), "nothing on the pattern but its marks")
+        XCTAssertTrue(room.contains("for mark in [SpotMark.found, .unexplained] {"), "an unexplained spot has the suite's own mark, as the key does")
+        XCTAssertEqual(room.components(separatedBy: "ctx.labelsOnPicture { layer in").count - 1, 2, "the d and the hkl keep a dark outline, one layer each")
     }
 }

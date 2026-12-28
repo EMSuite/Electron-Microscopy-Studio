@@ -42,17 +42,13 @@ nonisolated final class OverlaySignalTests: XCTestCase {
 
     // MARK: - The 2.4 overlays, charts and sheets (#923)
 
-    /// Diffraction: a precipitate's variants were pink rings against the matrix's cyan rings.
-    func testVariantSpotsAreDiamondsAgainstTheMatrixsRings() {
-        XCTAssertEqual(OverlaySignal.simulatedSpot(variant: false), .ring)
-        XCTAssertEqual(OverlaySignal.simulatedSpot(variant: true), .diamond)
-        let centre = CGPoint(x: 10, y: 10)
-        let ring = OverlaySignal.outline(.ring, centre: centre, radius: 4), diamond = OverlaySignal.outline(.diamond, centre: centre, radius: 4)
-        for (a, b) in [(ring.boundingBoxOfPath.minX, diamond.boundingBoxOfPath.minX), (ring.boundingBoxOfPath.maxY, diamond.boundingBoxOfPath.maxY)] {
-            XCTAssertEqual(a, b, accuracy: 1e-9, "the same reach, so a spot's size still reads its intensity")
-        }
-        XCTAssertFalse(diamond.contains(CGPoint(x: 13, y: 13)), "a diamond leaves the corners a ring covers")
-        XCTAssertTrue(ring.contains(CGPoint(x: 12.5, y: 12.5)))
+    /// Diffraction: a precipitate's variants were pink rings against the matrix's cyan rings; the matrix's spots are rings and dots now.
+    func testVariantSpotsAreDiamondsAgainstTheMatrixsRingsAndDots() {
+        let diamond = OverlaySignal.diamond(centre: CGPoint(x: 10, y: 10), radius: 4)
+        XCTAssertEqual(diamond.boundingBoxOfPath.minX, 6, accuracy: 1e-9, "its corners reach the radius, so the size still reads the intensity")
+        XCTAssertEqual(diamond.boundingBoxOfPath.maxY, 14, accuracy: 1e-9)
+        XCTAssertTrue(diamond.contains(CGPoint(x: 11.5, y: 11.5)))
+        XCTAssertFalse(diamond.contains(CGPoint(x: 12.5, y: 12.5)), "a diamond leaves the corners a circle covers")
     }
 
     /// Zone-axis map: the three plane families were orange, green and purple, and the legend's swatches colour only.
@@ -74,8 +70,9 @@ nonisolated final class OverlaySignalTests: XCTestCase {
     /// Red under: rings back for the variants, a colour-only trace or swatch, a `.caption2` label, an orange sentence in the sheet.
     func testTheViewsDrawTheSecondSignal() throws {
         let room = try FFTRoomWiringTests.squeezedUI("DiffractionRoom.swift")
-        XCTAssertTrue(room.contains("let mark = OverlaySignal.simulatedSpot(variant: true)"))
-        XCTAssertTrue(room.contains("ctx.stroke(Path(OverlaySignal.outline(mark, centre: p, radius: r)), with: .color(.pink),"))
+        XCTAssertTrue(room.contains("ctx.drawDiamonds(marks, color: .pink, width: width, dash: dashed ? [2, 2] : [])"))
+        let marks = try FFTRoomWiringTests.squeezedUI("DiffractionMarks.swift")
+        XCTAssertTrue(marks.contains("path.addPath(Path(OverlaySignal.diamond(centre: mark.point, radius: mark.radius)))"))
         let map = try FFTRoomWiringTests.squeezedUI("DiffractionZoneAxisMap.swift")
         XCTAssertTrue(map.contains("style: Self.traceStyle(i, increasedContrast: increasedContrast))"))
         XCTAssertTrue(map.contains("dash: OverlaySignal.zoneAxisFamily(i).dash)"), "the legend's line has the family's dash")

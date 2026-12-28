@@ -167,6 +167,7 @@ nonisolated enum AgentDoorCoverage {
         "image.moreSettings": .personOnly("a disclosure: every setting behind it has a tool of its own"),
         "fft.moreSettings": .personOnly("a disclosure: every setting behind it has a tool of its own"),
         "diffraction.view": .tool("get_image"),
+        "diffraction.markKey": .tool("get_diffraction_picture"),
         "diffraction.zoomBadge": .personOnly(zoomReason),
         "edx.sem.line.\\(row.line)": .tool("get_session"),
         "edx.sem.takeOff": .tool("get_session"),

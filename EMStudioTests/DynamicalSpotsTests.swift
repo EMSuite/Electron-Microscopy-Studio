@@ -2,7 +2,7 @@
 //  DynamicalSpotsTests.swift
 //  A Simulation document's dynamical spot intensities (#911, plan row MA8): SimulatoKit's `BeamIntensities` read in the HRTEM exit
 //  waves (one orthogonal unit of Si [1 1 0], every whole period), by hkl, and drawn by the Diffraction room's overlay in place of the
-//  kinematical intensities, the forbidden 002 as an open ring. The kit is pinned to abTEM 1.0.10 (SimulatoKit's beam-intensity pins);
+//  kinematical intensities, the forbidden 002 as a hollow dot. The kit is pinned to abTEM 1.0.10 (SimulatoKit's beam-intensity pins);
 //  this file pins the app's use of it: the exit planes at whole periods, the hkl naming, the placement and the method line. Red
 //  before: the overlay had kinematical intensities only.
 //
@@ -95,7 +95,7 @@ nonisolated final class DynamicalSpotsTests: XCTestCase {
     }
 
     /// The overlay draws the beams in place of the kinematical intensities: a beam the kinematical pattern has is a spot at the
-    /// kinematical spot's own place, 002 an open ring, relative to the strongest beam drawn; the summary is unchanged in form.
+    /// kinematical spot's own place, 002 a hollow dot, relative to the strongest beam drawn; the summary is unchanged in form.
     /// Mutation: the beam placed by another frame than the kit's lab coordinates; forbidden beams drawn as spots; relative over the
     /// kinematical maximum.
     @MainActor func testTheOverlayDrawsTheBeamsWith002AsARing() throws {
@@ -113,7 +113,7 @@ nonisolated final class DynamicalSpotsTests: XCTestCase {
         let dynamical = try XCTUnwrap(analysis.simulatedSpots(image: image, dynamical: beams)).get()
 
         let ring = try XCTUnwrap(dynamical.first { $0.hkl == MillerIndex(0, 0, 2) })
-        XCTAssertTrue(ring.isDoubleDiffraction, "002 is forbidden: an open ring")
+        XCTAssertTrue(ring.isDoubleDiffraction, "002 is forbidden: a hollow dot")
         XCTAssertEqual(ring.intensity, beams.intensities[MillerIndex(0, 0, 2)])
         XCTAssertEqual(hypot(ring.row - 128, ring.column - 128), 2 / 5.4309 / 0.01, accuracy: 1e-6)
         // Open rings are exactly diamond's forbidden reflections, not allowed beams the excitation envelope left out of the pattern.

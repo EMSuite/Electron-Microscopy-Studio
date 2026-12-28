@@ -15,7 +15,7 @@ import TEMCore
 import TEMSession
 
 /// Colormap, histogram and window, gamma, scale bar — for the selected file. The one Display section of the image rooms (control
-/// placement §5): the Diffraction room draws it for its pattern with the log switch in place of the scale bar (its pane has none).
+/// placement §5): the Diffraction room draws it for its pattern with the log switch above the scale bar's.
 struct ImageRoomDisplaySection: View {
     @Bindable var presentation: ImagePresentation
     /// The section's title: "Display" (a room with two pictures uses `PaneDisplaySection` instead).
@@ -23,7 +23,7 @@ struct ImageRoomDisplaySection: View {
     /// The colormap pop-up's and the log switch's identifiers, the room's own (spelled whole: the inventory finds them by name).
     var colormapID = "image.colormap"
     var logID = "diffraction.log"
-    /// The pattern's log display, a switch row where the scale bar's would be; nil in a room that draws a scale bar.
+    /// The pattern's log display, a switch row above the scale bar's; nil in a room without a pattern.
     var log: Binding<Bool>?
     /// The rows of the databar left out of the image shown, and its edge: with any, the note that says whether the strip is drawn
     /// (`SEMDatabarNote`); 0 without one.
@@ -43,7 +43,7 @@ struct ImageRoomDisplaySection: View {
     }
 }
 
-/// The Display section's rows without their section: colormap, the histogram's window, gamma, the scale bar (or the pattern's log) and
+/// The Display section's rows without their section: colormap, the histogram's window, gamma, the pattern's log, the scale bar and
 /// the databar. `ImageRoomDisplaySection` wraps them; a room with two pictures shows them under its one Display section's Map · Pattern
 /// switch (`PaneDisplaySection`).
 struct ImageRoomDisplayRows: View {
@@ -92,15 +92,14 @@ struct ImageRoomDisplayRows: View {
                         .accessibilityIdentifier(logID)
                 }
                 .help("Draw log₁₀(1 + I): a pattern spans decades. Display only.")
-            } else {
-                InspectorRow("Show Scale Bar") {
-                    Toggle("Show Scale Bar", isOn: $presentation.showsScaleBar)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                }
-                // A render may carry its own bar in its pixels, where macTEM draws its own: why the bar started hidden.
-                if isRender { InspectorNote(ImagePresentation.renderScaleBarNote) }
             }
+            InspectorRow("Show Scale Bar") {
+                Toggle("Show Scale Bar", isOn: $presentation.showsScaleBar)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+            }
+            // A render may carry its own bar in its pixels, where macTEM draws its own: why the bar started hidden.
+            if isRender { InspectorNote(ImagePresentation.renderScaleBarNote) }
             if databarRows > 0 { SEMDatabarNote(rows: databarRows, edge: databarEdge) }
         }
     }
