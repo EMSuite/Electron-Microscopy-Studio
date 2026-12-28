@@ -671,18 +671,19 @@ inventory() {
     fi
   done
 
-  # Each package the app links, as both Package.resolved files pin it: NOTICE's "(<location>, tag <version>, commit" and the
-  # commit's full hash, so a package update that leaves NOTICE naming the old tag fails here (MacEMUI 0.5.0 after 0.5.1, 2026-11).
+  # Each package the app links, as both Package.resolved files pin it: NOTICE's "(<location>, tag <version>, commit" (on the branch
+  # integration: "branch integration") and the commit's full hash, so a package update that leaves NOTICE naming the old tag fails here (MacEMUI 0.5.0 after 0.5.1, 2026-11).
   echo "== linked packages (NOTICE names each pinned tag and commit)"
-  local resolved loc ver rev pins=0
+  local resolved loc kind ver rev pins=0
   for resolved in "$ROOT/Package.resolved" "$ROOT/EMStudio.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"; do
     [[ -f "$resolved" ]] || { echo "  MISSING   ${resolved#$ROOT/}"; rc=1; continue; }
-    while read -r loc ver rev; do
+    while read -r loc kind ver rev; do
       pins=$(( pins + 1 ))
-      if ! grep -qF "$loc, tag $ver, commit" "$ROOT/NOTICE" || ! grep -qF "$rev" "$ROOT/NOTICE"; then
-        echo "  STALE     ${resolved#$ROOT/} pins ${loc:t} $ver ($rev); NOTICE does not name that tag and commit"; rc=1
+      if ! grep -qF "$loc, $kind $ver, commit" "$ROOT/NOTICE" || ! grep -qF "$rev" "$ROOT/NOTICE"; then
+        echo "  STALE     ${resolved#$ROOT/} pins ${loc:t} $kind $ver ($rev); NOTICE does not name that $kind and commit"; rc=1
       fi
-    done < <(awk -F'"' '/"location"/ { loc = $4 } /"revision"/ { rev = $4 } /"version" *: *"/ { print loc, $4, rev }' "$resolved")
+    done < <(awk -F'"' '/"location"/ { loc = $4; branch = "" } /"branch" *: *"/ { branch = $4 } /"revision"/ { rev = $4 }
+        /"revision"/ && branch != "" { print loc, "branch", branch, rev } /"version" *: *"/ { print loc, "tag", $4, rev }' "$resolved")
   done
   if (( pins == 0 )); then echo "  NOT CHECKED  no pin read from Package.resolved"; rc=1; else echo "  $pins pins checked"; fi
 
