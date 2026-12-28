@@ -349,7 +349,9 @@ extension MacTEMAgentDoor {
             - Calibrating on a ring indexes that ring by construction: it does not test the scale. A second ring or spot does.
             - Index's verdict other than found is not an orientation: tied, found but poor, scale at its limit (check the \
             calibration), zone axis only (no tilt) and spots or scale changed since (Index again) each say what to do next; act \
-            on it before reading the orientation, and look at `get_diffraction_picture` before reporting it.
+            on it before reading the orientation, and look at `get_diffraction_picture` before reporting it. A found answer with \
+            tilt_uncertain_degrees has its nearest zone axis; its tilt is uncertain by at least that much: say so with it. scale_hint and \
+            centre_off_px name what to check first; neither is applied.
             - Find Phases says which phase explains the rings, never which one is there; a tie is reported as a tie, with its sentence.
             - Uncalibrated, plan_tilt gives angles only: report that, never an α or β.
             - A calibration pair that changes one tilt only cannot tell which way β turns: plan_tilt says so in \

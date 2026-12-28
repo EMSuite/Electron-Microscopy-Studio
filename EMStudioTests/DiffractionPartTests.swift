@@ -126,11 +126,12 @@ nonisolated final class DiffractionPartTests: XCTestCase {
         XCTAssertEqual(DiffractionStep.calibrateStanding(deltaQ: nil), .init(isDone: false, line: "No scale yet"))
         XCTAssertEqual(DiffractionStep.calibrateStanding(deltaQ: 0.0125, locale: en), .init(isDone: true, line: "0.01250 Å⁻¹/px"))
 
-        func outcome(_ verdict: PatternIndexing.Verdict, angle: Double?, found: Bool = true) -> PatternIndexing.Outcome {
+        func outcome(_ verdict: PatternIndexing.Verdict, angle: Double?, found: Bool = true, hint: PatternIndexing.ScaleHint? = nil,
+                     offset: Double? = nil, spread: Double? = nil) -> PatternIndexing.Outcome {
             PatternIndexing.Outcome(phase: "Al", verdict: verdict, spots: [], explained: found ? 22 : 0, indexed: 24,
                                     orientation: found ? CrystalOrientation.identityForTests : nil, alternatives: [],
                                     zoneAxis: found ? SIMD3(0, 0, 1) : nil, zoneAxisAngle: angle.map { $0 * .pi / 180 },
-                                    scale: found ? 1 : nil, misfitPercent: found ? 0.07 : nil)
+                                    scale: found ? 1 : nil, misfitPercent: found ? 0.07 : nil, tiltSpread: spread, scaleHint: hint, centreOffset: offset)
         }
         func index(_ outcome: PatternIndexing.Outcome?, running: Bool = false, stale: Bool = false, scale: Bool = true) -> DiffractionStep.Standing {
             DiffractionStep.indexStanding(outcome, isRunning: running, isStale: stale, hasScale: scale, locale: en)
@@ -141,6 +142,11 @@ nonisolated final class DiffractionPartTests: XCTestCase {
         XCTAssertEqual(index(outcome(.found, angle: 0.3)), .init(isDone: true, line: "Al [001]"))
         XCTAssertEqual(index(outcome(.poor, angle: 2.1)), .init(isDone: true, line: "Al · 2.1° from [001], poor"))
         XCTAssertEqual(index(outcome(.tied(count: 2), angle: 0.3)), .init(isDone: true, line: "Al [001], 2 tied"))
+        // What Index found to check stands in for the verdict's word (#1377). Red before: "2 tied" at half the right scale.
+        let twice = PatternIndexing.ScaleHint(factor: 2, explained: 20, indexed: 20)
+        XCTAssertEqual(index(outcome(.tied(count: 2), angle: 0.3, hint: twice, offset: 1)).line, "Al [001], check the scale")
+        XCTAssertEqual(index(outcome(.found, angle: 0.3, spread: 0.03)).line, "Al [001], tilt uncertain")
+        XCTAssertEqual(index(outcome(.poor, angle: 0.3, offset: 1)).line, "Al [001], check the centre")
         XCTAssertEqual(index(outcome(.oneRow, angle: nil, found: false)), .init(isDone: false, line: "Al, only one row of spots"))
         XCTAssertEqual(index(outcome(.found, angle: 0.3), stale: true), .init(isDone: false, line: "Pattern changed: index again"))
 

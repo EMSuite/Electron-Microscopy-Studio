@@ -514,7 +514,8 @@ package final class DiffractionAnalysis {
     /// intensities and give the crystal's full orientation; a clicked spot among them gives the zone axis and the turn only
     /// (`PatternIndexing.index(marks:)`). The answer lands in `indexOutcome`, and a found orientation becomes the simulated spots'
     /// (`simulation.indexed`, drawn at its fitted scale). A newer Index, Stop, a centre move, or a scale or spot changed while it
-    /// runs drops the answer of the one in flight.
+    /// runs drops the answer of the one in flight. A centre nobody chose (the image's middle, the beam found on opening) with no ring
+    /// fitted about it is refined on opposite spots found (#1377) where that explains more, and lands with the answer; a typed one or a ring's is never moved.
     @discardableResult
     package func index(image: CalibratedImage) -> Task<Void, Never>? {
         guard indexBlocker(image: image) == nil, let centre, let calibration = calibration(for: image), let volts = volts(for: image)
@@ -534,11 +535,13 @@ package final class DiffractionAnalysis {
         let key = "\(crystal.identity)|\(volts)|tolerance \(settings.tolerance)|floor \(settings.floor)" + (fit ? "" : "|fixed scale")
         let shortest = list()?.families.first.map { 1 / $0.family.d } ?? 0.2
         let ellipse = calibratingEllipse
+        let refines = (centre.source == .fileCentre || centre.source == .beam) && rings.isEmpty
         let task = Task.detached(priority: .userInitiated) { [weak self] in
             // Quality bar: Index answers for one 2048² pattern within 2 s on the reference Mac (#797, docs/performance.md).
             let interval = Signposts.begin("diffraction.index"); defer { Signposts.end(interval) }
             let outcome: PatternIndexing.Outcome
             var found: [PatternIndexing.Mark]?
+            var ranAt = centre
             do {
                 var marks = marked
                 if marks.isEmpty {
@@ -554,8 +557,13 @@ package final class DiffractionAnalysis {
                                            solverSettings: settings)
                 }
                 if Task.isCancelled { return }
-                outcome = PatternIndexing.index(marks: marks, centre: centre, calibration: calibration, indexer: indexer, phase: phase,
-                                                ellipse: ellipse)
+                if refines, found != nil {
+                    (outcome, ranAt) = PatternIndexing.indexRefining(marks: marks, centre: centre, calibration: calibration, indexer: indexer,
+                                                                     phase: phase, ellipse: ellipse)
+                } else {
+                    outcome = PatternIndexing.index(marks: marks, centre: centre, calibration: calibration, indexer: indexer, phase: phase,
+                                                    ellipse: ellipse)
+                }
             } catch {
                 let words = String(describing: error)
                 outcome = PatternIndexing.Outcome(phase: phase, verdict: .notFound(words), spots: [], explained: 0, indexed: 0,
@@ -563,7 +571,8 @@ package final class DiffractionAnalysis {
                                                   misfitPercent: nil)
             }
             if Task.isCancelled { return }
-            await self?.landIndex(outcome, found: found, generation: gen, scale: started, spots: startedSpots, volts: volts, centre: centre)
+            let landed = ranAt
+            await self?.landIndex(outcome, found: found, generation: gen, scale: started, spots: startedSpots, volts: volts, centre: landed)
         }
         indexTask = task
         return task
@@ -582,6 +591,9 @@ package final class DiffractionAnalysis {
             spots = found.map { MeasuredSpot(id: $0.id, clickRow: $0.row, clickColumn: $0.column, row: $0.row, column: $0.column, radius: nil,
                                              refusal: nil, intensity: $0.intensity) }
         }
+        // Every way to move the centre stops Index, so the centre now is the one it started about: a refined one replaces it. Not under a
+        // ring fitted, or being fitted, meanwhile: its radius is about the old centre, and the header says the answer's was another.
+        if rings.isEmpty, !isFitting { centre = ranAt }
         indexOutcome = outcome
         indexVolts = volts
         indexScaleKey = started
@@ -1026,6 +1038,7 @@ package final class DiffractionAnalysis {
                 case .typed: "typed"
                 case .ring: "a fitted ring"
                 case .beam: "the direct beam, found"
+                case .spots: "opposite spots, refined by Index"
                 }
             }(),
             calibration: calibration?.sourceText ?? "none", deltaQ: calibration?.deltaQ, wavelengthAngstroms: calibration?.ring?.wavelengthAngstroms,

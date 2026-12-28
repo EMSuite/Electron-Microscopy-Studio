@@ -219,6 +219,7 @@ extension MacTEMAgentDoor {
         case .typed: "typed"
         case .ring: "a fitted ring"
         case .beam: "the direct beam, found"
+        case .spots: "opposite spots, refined by Index"
         }
     }
 

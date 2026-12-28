@@ -95,14 +95,17 @@ nonisolated enum DiffractionStep: String, CaseIterable, Identifiable, Sendable {
         if let axis = outcome.zoneAxis, let angle = outcome.zoneAxisAngle {
             place = PatternIndexing.place(phase: outcome.phase, zoneAxis: axis, angle: angle, locale: locale)
         }
-        let word: String? = switch outcome.verdict {
-        case .found: nil
+        // What Index found to check says more than the verdict's word (#1377).
+        let check: String? = outcome.scaleHint != nil ? "check the scale" : outcome.centreOffset != nil ? "check the centre" : nil
+        let verdict: String? = switch outcome.verdict {
+        case .found: outcome.wideTilt == nil ? nil : "tilt uncertain"
         case .poor: "poor"
         case .tied(let count): "\(count) tied"
         case .scaleAtLimit: "check the scale"
         case .oneRow: "only one row of spots"
         case .notFound: "not found"
         }
+        let word = check ?? verdict
         return Standing(isDone: outcome.orientation != nil, line: word.map { "\(place), \($0)" } ?? place)
     }
 
