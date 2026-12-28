@@ -861,53 +861,28 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
 
     // MARK: A marker's number
 
-    /// A marker's number is drawn inside the pane for every ring that is on it: above and to the right of the ring where
-    /// there is room (where it always was), flipped below it near the top edge, to its left near the right edge, both at
-    /// the corner, and held inside the pane when the pane is too small for either side; a ring wholly off the pane has no
-    /// number to place. The plate is the text plus 6 × 2 pt; the text here is the 7 × 13 pt of a bold caption digit. At the
-    /// top, the old rule dropped the number of a ring within 21 pt of the edge (the finding's bare ring 6.5 pt below it).
-    /// Red under: the flip dropped (the number off the pane, or not drawn); the flip without the pull-in; the ring's reach
-    /// (7 pt) taken as 0; the box origin as before.
-    func testAMarkersNumberIsPlacedInsideThePaneWheneverItsRingIsOnIt() {
-        let pane = CGSize(width: 453, height: 453)
-        let text = CGSize(width: 7, height: 13)
-        func box(_ x: CGFloat, _ y: CGFloat, in size: CGSize? = nil, text t: CGSize? = nil) -> CGRect? {
-            FFTSpotMarkers.labelBox(at: CGPoint(x: x, y: y), textSize: t ?? text, in: size ?? pane)
+    /// The markers as drawn: a spot with room has a ring of 7 points and its number beside it, four spots about 5 points apart have rings of
+    /// 4 points and lines to the numbers that stand off; a plate is its text and 6 × 2 points; a ring off the pane has no number. The rule
+    /// itself is `SpotNumberPlacementTests`'. Red under: one radius for every ring, the plates in another order than the markers, the text's
+    /// size taken for the plate's.
+    func testMarkersInARowGetSmallerRingsAndLinesToTheirNumbers() throws {
+        let pane = CGSize(width: 416, height: 416), text = CGSize(width: 7, height: 13)
+        let points = [CGPoint(x: 250, y: 219), CGPoint(x: 253, y: 222.5), CGPoint(x: 255.5, y: 226.6), CGPoint(x: 258, y: 231), CGPoint(x: 163, y: 240),
+                      CGPoint(x: -20, y: 50)]
+        let markers = points.enumerated().map {
+            FFTSpotMarkers.Marker(id: UUID(), number: $0.offset + 1, point: $0.element, isMeasured: true, isSelected: false)
         }
-        XCTAssertEqual(box(200, 200), CGRect(x: 208, y: 179, width: 13, height: 15), "room: above and to the right, as before")
-        XCTAssertEqual(box(5.5, 6.5), CGRect(x: 13.5, y: 14.5, width: 13, height: 15), "the finding's ring, 6.5 pt below the top")
-        XCTAssertEqual(box(100, 21)?.minY, 0, "21 pt: just room above")
-        XCTAssertEqual(box(100, 20.9)?.minY ?? 0, 28.9, accuracy: 1e-9, "20.9 pt: below")
-        XCTAssertEqual(box(447, 200), CGRect(x: 426, y: 179, width: 13, height: 15), "the right edge: to the left of the ring")
-        XCTAssertEqual(box(431, 300)?.minX, 439, "452 ≤ 453: still on the right")
-        XCTAssertEqual(box(440, 300)?.minX, 419, "461 > 453: on the left")
-        XCTAssertEqual(box(450, 3), CGRect(x: 429, y: 11, width: 13, height: 15), "the top-right corner: below and to the left")
-        XCTAssertEqual(box(2, 450), CGRect(x: 10, y: 429, width: 13, height: 15), "bottom and left edges have room")
-        XCTAssertEqual(box(-5, -5), CGRect(x: 3, y: 3, width: 13, height: 15), "a ring half off the corner is on the pane")
-        // A ring wholly off the pane has no number; one touching it by its reach does.
-        XCTAssertNil(box(-7.5, 200))
-        XCTAssertNil(box(460.5, 200))
-        XCTAssertNil(box(200, -7.5))
-        XCTAssertNil(box(200, 460.5))
-        XCTAssertNotNil(box(-6.5, 200))
-        XCTAssertNotNil(box(459.5, 200))
-        XCTAssertNil(box(.nan, 200))
-        // A pane smaller than the plate beside the ring: pulled in.
-        let tiny = CGSize(width: 20, height: 16)
-        XCTAssertEqual(box(10, 8, in: tiny), CGRect(x: 0, y: 1, width: 13, height: 15), "held inside the pane")
-        // Everywhere the ring is on the pane, the plate is inside it.
-        var placed = 0
-        for x in stride(from: CGFloat(-7), through: 460, by: 3.7) {
-            for y in stride(from: CGFloat(-7), through: 460, by: 3.7) {
-                guard let b = box(x, y) else { continue }
-                placed += 1
-                XCTAssertGreaterThanOrEqual(b.minX, 0, "(\(x), \(y))")
-                XCTAssertGreaterThanOrEqual(b.minY, 0, "(\(x), \(y))")
-                XCTAssertLessThanOrEqual(b.maxX, pane.width, "(\(x), \(y))")
-                XCTAssertLessThanOrEqual(b.maxY, pane.height, "(\(x), \(y))")
-            }
+        let drawn = FFTSpotMarkers.drawn(markers, textSizes: markers.map { _ in text }, centre: CGPoint(x: 208, y: 208), in: pane)
+        XCTAssertEqual(drawn.map(\.radius), [4, 4, 4, 4, 7, 7])
+        XCTAssertEqual(drawn.filter { $0.line != nil }.count, 2, "the two in the middle of the row")
+        for mark in drawn.prefix(5) {
+            let plate = try XCTUnwrap(mark.plate)
+            XCTAssertEqual(plate.width, 13, accuracy: 1e-6)
+            XCTAssertEqual(plate.height, 15, accuracy: 1e-6)
+            XCTAssertTrue(CGRect(origin: .zero, size: pane).contains(plate))
         }
-        XCTAssertGreaterThan(placed, 10_000)
+        XCTAssertLessThan(try XCTUnwrap(drawn[4].plate).maxX, 163 - 7, "outward: left of a ring left of the centre")
+        XCTAssertNil(drawn[5].plate, "its ring is off the pane")
     }
 
     // MARK: A double-click on the transform
@@ -1022,19 +997,5 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
         XCTAssertEqual(FFTSpectrumLayout.place(uncomparable, in: CGSize(width: 600, height: 400), zoom: 1, offset: .zero).box,
                        CGSize(width: 400, height: 400), "units that do not compare: drawn square")
         XCTAssertEqual(place().box.width / place().box.height, 2, accuracy: 1e-9, "one unit: the old aspect")
-    }
-
-    /// With the transform's centre given, a number goes outward along the ray through its ring, and two rings side by side get plates that do
-    /// not overlap. Red under: the plate above-right whatever the ray (it printed over its neighbour); a plate dropped or overlapping.
-    func testNumbersFanOutwardFromTheCentreAndDoNotOverlap() throws {
-        let pane = CGSize(width: 400, height: 400), centre = CGPoint(x: 200, y: 200), text = CGSize(width: 8, height: 12)
-        let left = try XCTUnwrap(FFTSpotMarkers.labelBox(at: CGPoint(x: 150, y: 200), textSize: text, in: pane, awayFrom: centre))
-        XCTAssertLessThan(left.maxX, 150, "a ring left of the centre is numbered to its left")
-        let below = try XCTUnwrap(FFTSpotMarkers.labelBox(at: CGPoint(x: 200, y: 260), textSize: text, in: pane, awayFrom: centre))
-        XCTAssertGreaterThan(below.minY, 260, "a ring below the centre is numbered below it")
-        let first = try XCTUnwrap(FFTSpotMarkers.labelBox(at: CGPoint(x: 230, y: 160), textSize: text, in: pane, awayFrom: centre))
-        let second = try XCTUnwrap(FFTSpotMarkers.labelBox(at: CGPoint(x: 232, y: 161), textSize: text, in: pane, awayFrom: centre, avoiding: [first]))
-        XCTAssertFalse(first.intersects(second), "the second plate moved out of the first's way")
-        XCTAssertTrue(CGRect(origin: .zero, size: pane).contains(second))
     }
 }
