@@ -189,7 +189,8 @@ private struct LongTableTitles: View {
                         }
                     }
                     .font(.subheadline.weight(sort?.title == column.title ? .semibold : .regular))
-                    .padding(.horizontal, LayoutPolicy.longTableCellInset)
+                    // The arrow may stand up to the column's edge: a title and its arrow need not make the figures' column wider.
+                    .padding(.leading, LayoutPolicy.longTableCellInset)
                     .frame(width: widths[at], height: height, alignment: .leading)
                     .contentShape(Rectangle())
                 }

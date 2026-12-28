@@ -248,6 +248,7 @@ private struct IndexingPhasesSection: View {
 private struct IndexingPhaseRow: View {
     let phase: IndexingPhase
     @Binding var isOn: Bool
+    @Environment(\.inspectorDensity) private var density
 
     private var detail: String {
         let group = phase.pointGroupName.map { "\($0) · " } ?? ""
@@ -269,6 +270,8 @@ private struct IndexingPhaseRow: View {
                 .toggleStyle(.switch).labelsHidden()
                 .help(phase.refusal ?? "Index against \(phase.name)")
         }
+        .controlSize(density.controlSize)
+        .frame(minHeight: density.minRowHeight)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("indexing.phase.\(phase.name)")
     }

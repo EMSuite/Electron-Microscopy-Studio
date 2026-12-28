@@ -70,7 +70,8 @@ struct IndexingRoom: View {
                         IndexingComparePane(session: session, state: state, dataset: document.dataset)
                             .modifier(IndexingKeyedRoom(session: session, followsThePick: false))
                     } else {
-                        PaneSplit(storageKey: "indexing.tablesSplit", resizeLabel: "Resize the results and the bands", leadingName: "Results") {
+                        PaneSplit(storageKey: "indexing.tablesSplit", resizeLabel: "Resize the results and the bands", leadingName: "Results",
+                                  defaultFraction: IndexingTableFormat.resultsShare) {
                             IndexingResultsTable(session: session, dataset: document.dataset)
                         } trailing: {
                             IndexingBesideTheResults(session: session)
@@ -399,7 +400,8 @@ enum IndexingKeyLayout {
 
 /// The IPF colour key of each of `groups` (orix point group names) on IPF layer `layer`, each with its corners' directions and named when
 /// there are several, and what the black points are. In the strip under a map: one row, and where the map is too narrow for it smaller keys
-/// with the points not indexed on a line of their own. In the column beside a map: over each other. The indexed map's key and Compare's.
+/// with the points not indexed on a line of their own. In the column beside a map: over each other, smaller where one is too wide for the
+/// column. The indexed map's key and Compare's.
 struct IndexingIPFKey: View {
     let session: IndexingSession
     let layer: IndexingLayer
@@ -412,14 +414,20 @@ struct IndexingIPFKey: View {
                 notIndexedRow
                 keys(height: LayoutPolicy.indexingKeyHeight)
             }
-            // Before the smaller keys: a column holds them at their full size, a strip is too low for it.
-            VStack(alignment: .leading, spacing: IndexingKeyLayout.lineSpacing) {
-                keys(height: LayoutPolicy.indexingKeyHeight)
-                notIndexedRow
-            }
+            // Before the strip's one row of smaller keys, which is too wide for a column: over each other, at their full size or, when one of
+            // them is a wide sector (6/mmm), all at the strip's smaller size. A strip is too low for either.
+            column(keyHeight: LayoutPolicy.indexingKeyHeight)
+            column(keyHeight: IndexingKeyLayout.narrowHeight)
             narrowStrip
             // More point groups than a narrow strip holds: they scroll, none is cut off.
             ScrollView(.horizontal) { narrowStrip }
+        }
+    }
+
+    private func column(keyHeight: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: IndexingKeyLayout.lineSpacing) {
+            keys(height: keyHeight)
+            notIndexedRow
         }
     }
 
@@ -694,8 +702,9 @@ struct IndexingResultsTable: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             IndexingResultsHeading(session: session)
-            LongTable(columns: IndexingTableFormat.columns(method: listed?.method ?? .hough, scoreTitle: listed?.scoreTitle ?? "CI"), rows: listed,
-                      selection: $selection, sort: $sort, identifier: "indexing", copied: copied)
+            LongTable(columns: IndexingTableFormat.columns(method: listed?.method ?? .hough, scoreTitle: listed?.scoreTitle ?? "CI",
+                                                           scan: (dataset.scanRows, dataset.scanColumns)),
+                      rows: listed, selection: $selection, sort: $sort, identifier: "indexing", copied: copied)
                 .overlay { IndexingResultsEmpty(session: session) }
                 .accessibilityIdentifier("indexing.results")
         }
@@ -893,26 +902,24 @@ struct IndexingBandsTable: View {
     }
 
     var body: some View {
+        // The strongest band's, for the whole column.
+        let places = IndexingTableFormat.peakPlaces(session.detectedBands)
         VStack(alignment: .leading, spacing: 4) {
             Text(header)
                 .font(.headline).lineLimit(1)
                 .frame(height: LayoutPolicy.paneHeaderHeight)
                 .accessibilityIdentifier("indexing.bands.title")
             Table(session.detectedBands, selection: $selection) {
-                TableColumn(SEMColumnSpeech.header("#")) { Text(verbatim: "\($0.id)").monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdIndexColumn.min, ideal: LayoutPolicy.ebsdIndexColumn.ideal)
-                TableColumn(SEMColumnSpeech.header("ρ (px)")) { Text(IndexingTableFormat.angle($0.rho, digits: 2)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn(SEMColumnSpeech.header("θ (°)")) { Text(IndexingTableFormat.angle($0.thetaDegrees, digits: 2)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn("Peak") { Text(IndexingTableFormat.number($0.peak)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn("Width") { Text(IndexingTableFormat.number($0.width)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn("Family") { Text(IndexingTableFormat.bandFamily($0.family, isValid: $0.isValid)) }
-                    .width(min: LayoutPolicy.ebsdFamilyColumn.min, ideal: LayoutPolicy.ebsdFamilyColumn.ideal)
+                TableColumn(SEMColumnSpeech.header("#")) { Text(verbatim: "\($0.id)").monospacedDigit() }.sized(.rank)
+                TableColumn(SEMColumnSpeech.header("ρ (px)")) { Text(IndexingTableFormat.bandPlace($0.rho, of: $0)).monospacedDigit() }
+                    .sized(.signedPixels)
+                TableColumn(SEMColumnSpeech.header("θ (°)")) { Text(IndexingTableFormat.bandPlace($0.thetaDegrees, of: $0)).monospacedDigit() }
+                    .sized(.fourFigures)
+                TableColumn("Peak") { Text(IndexingTableFormat.bandPeak($0, places: places)).monospacedDigit() }.sized(.peak)
+                TableColumn("Width") { Text(IndexingTableFormat.bandWidth($0)).monospacedDigit() }.sized(.threeFigures)
+                TableColumn("Family") { Text(IndexingTableFormat.bandFamily($0.family, isValid: $0.isValid)) }.sized(.family)
                 TableColumn(SEMColumnSpeech.header("Fit (°)")) { Text(IndexingTableFormat.bandFit($0.fitDegrees)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
+                    .sized(.threeFigures)
             }
             .focused($tableFocused)
             .onCopyCommand(perform: selection.isEmpty ? nil : { copiedBands() })
@@ -928,6 +935,7 @@ struct IndexingBandsTable: View {
     private func copiedBands() -> [NSItemProvider] {
         let picked = session.detectedBands.filter { selection.contains($0.id) }
         guard !picked.isEmpty else { return [] }
-        return [NSItemProvider(object: IndexingTableFormat.bandsCopyText(picked) as NSString)]
+        let places = IndexingTableFormat.peakPlaces(session.detectedBands)
+        return [NSItemProvider(object: IndexingTableFormat.bandsCopyText(picked, peakPlaces: places) as NSString)]
     }
 }

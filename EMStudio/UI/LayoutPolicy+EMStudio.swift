@@ -27,15 +27,6 @@ extension LayoutPolicy {
         }
     }
 
-    /// The EBSD tables' column widths (#1061): sized to their content, so at the opening window size the Bands table shows every column
-    /// (the matched family and the fit too) and the Results table its angles, where each column's default width showed three. A scan
-    /// index ("#", row, column), a phase's name, a signed number to two places, a family "{113}".
-    static let ebsdIndexColumn: (min: CGFloat, ideal: CGFloat) = (22, 28)
-    static let ebsdNameColumn: (min: CGFloat, ideal: CGFloat) = (44, 72)
-    static let ebsdNumberColumn: (min: CGFloat, ideal: CGFloat) = (36, 46)
-    static let ebsdFamilyColumn: (min: CGFloat, ideal: CGFloat) = (36, 44)
-    /// A dictionary's simulation index, under the longest title.
-    static let ebsdSimulationColumn: (min: CGFloat, ideal: CGFloat) = (36, 62)
     /// A long table's rows and titles (`LongTable`) at the system table's row height, taller with larger text; the space either side of a cell, and
     /// what of a title's right edge drags its column wider.
     static let longTableRowHeight: CGFloat = 24

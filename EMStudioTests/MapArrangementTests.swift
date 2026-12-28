@@ -155,7 +155,59 @@ nonisolated final class MapArrangementTests: XCTestCase {
         XCTAssertEqual(zoom.offset, CGSize(width: 100, height: 50))
     }
 
+    /// A layout passes through a box without a size on its way to the next one: the place looked at is the one before it. Red before: the
+    /// empty box was remembered, and the pan kept its points in a box of another size.
+    func testABoxWithoutASizeIsPassedOver() {
+        let old = CGSize(width: 538, height: 460), box = CGSize(width: 419, height: 358)
+        var straight = ZoomPan()
+        straight.zoom = 4
+        straight.offset = CGSize(width: -200, height: 35)
+        var through = straight
+        straight.follow(box: old, to: box)
+        var placed = old
+        for next in [CGSize(width: 0, height: 460), .zero, box] { through.follow(from: &placed, to: next) }
+        XCTAssertEqual(through, straight)
+        XCTAssertEqual(placed, box)
+    }
+
+    // MARK: - The keyboard across a flip
+
+    /// The room had the arrow keys and the map changes its arrangement: the new panel asks for them, whichever SwiftUI reports first, the
+    /// old panel's loss or the new panel. Red before: the loss first, and the keys were gone.
+    func testTheArrowsGoOnAfterAFlip() {
+        var lossFirst = MapKeysAcrossArrangements()
+        lossFirst.focusChanged(isRoom: true, in: .below)
+        lossFirst.focusChanged(isRoom: false, in: .beside)
+        XCTAssertTrue(lossFirst.panelAppeared(in: .beside))
+        var panelFirst = MapKeysAcrossArrangements()
+        panelFirst.focusChanged(isRoom: true, in: .below)
+        XCTAssertTrue(panelFirst.panelAppeared(in: .beside))
+        panelFirst.focusChanged(isRoom: false, in: .beside)
+        panelFirst.focusChanged(isRoom: true, in: .beside)
+        XCTAssertTrue(panelFirst.panelAppeared(in: .below), "and back")
+    }
+
+    /// A field or a table that has the keyboard keeps it through a flip, and the room's first panel takes nothing (`defaultFocus` does).
+    func testAFlipTakesTheKeyboardFromNobody() {
+        var keys = MapKeysAcrossArrangements()
+        XCTAssertFalse(keys.panelAppeared(in: .below))
+        keys.focusChanged(isRoom: true, in: .below)
+        keys.focusChanged(isRoom: false, in: .below)
+        XCTAssertFalse(keys.panelAppeared(in: .beside))
+    }
+
     // MARK: - The keys of two point groups
+
+    /// The column beside a high map holds two point groups' keys over each other with the points not indexed under them, also with the
+    /// widest sector (6/mmm, 1 : 0.5). Red before: that key at full height is 188 pt wide in 168, so the second key was scrolled away.
+    @MainActor func testTwoKeysAndTheirLineFitTheColumn() {
+        let column = MapKeyPlacement.Slot.orientation.column, name: CGFloat = 40   // "6/mmm" in caption2 and its gap
+        func width(_ aspect: CGFloat, _ height: CGFloat) -> CGFloat { name + height * aspect + 2 * LayoutPolicy.mapsKeyLabelInset }
+        XCTAssertGreaterThan(width(2, LayoutPolicy.indexingKeyHeight), column)
+        for aspect in [1, 1.2, 1.42, 2] as [CGFloat] { XCTAssertLessThanOrEqual(width(aspect, IndexingKeyLayout.narrowHeight), column) }
+        let stack = 2 * (IndexingKeyLayout.narrowHeight + 2 * MapsKeyLayout.band + IndexingKeyLayout.lineSpacing) + IndexingKeyLayout.line
+        XCTAssertLessThanOrEqual(stack, MapArrangement.mapMinimum)
+    }
 
     /// A narrow window's strip (331 pt under a high map) holds two point groups' keys in one row with the points not indexed on a line of
     /// their own: 6/mmm's sector is the widest key, 1 : 0.5. Red before: two rows of 88 pt and the line in 88 pt.

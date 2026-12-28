@@ -419,6 +419,7 @@ nonisolated enum AgentDoorCoverage {
         "maps.orientation.title": .tool("get_maps"),
         "maps.orientation.values": .tool("get_maps"),
         "maps.phase.\\(entry.id)": .tool("get_maps"),
+        "maps.phase.notIndexed": .tool("get_maps"),
         "maps.room": .tool("get_maps"),
         "maps.showBoundaries": .tool("set_maps"),
         "maps.slip.load": .tool("set_maps"),

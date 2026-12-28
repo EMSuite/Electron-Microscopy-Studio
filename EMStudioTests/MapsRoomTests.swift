@@ -101,9 +101,10 @@ nonisolated final class MapsRoomTests: XCTestCase {
             let rows = MapsRoomFormat.infoRows(document, locale: en)
             func value(_ label: String) -> String? { rows.first { $0.label == label }?.value }
             XCTAssertEqual(value("Points"), "\(map.size)")
-            XCTAssertEqual(value("Not indexed"), "\(map.phaseIDs.filter { $0 == PhaseList.notIndexedID }.count)")
+            XCTAssertEqual(value("Not indexed"),
+                           MapsRoomFormat.pointsAndShare(map.phaseIDs.filter { $0 == PhaseList.notIndexedID }.count, of: map.size, locale: en))
             XCTAssertEqual(rows.filter { $0.label == "Phase" }.map(\.value), MapsRoomFormat.indexedPhases(map).map { id, phase in
-                "\(MapsRoomFormat.phaseName(phase, id: id)) · \(MapsRoomFormat.phasePoints(phase, count: map.phaseIDs.filter { $0 == id }.count))"
+                MapsRoomFormat.legendLine(phase, id: id, count: map.phaseIDs.filter { $0 == id }.count, of: map.size, locale: en)
             })
         }
         let document = OrientationMapSession.Document(fileName: "large.ang", url: nil, map: large, source: .mapFile, format: ".ang")
@@ -113,6 +114,28 @@ nonisolated final class MapsRoomTests: XCTestCase {
         }
         XCTAssertGreaterThan(words, 0)
         XCTAssertLessThan(took, .seconds(5))
+    }
+
+    /// Oxford's map of 12 points holds two phases of 6 and 5 points and one point not indexed: every place that gives a share gives it of
+    /// all 12, so the shares make 100 %. Red before: "54.5 %" and "45.5 %" of the indexed points under Phases, the twelfth point unsaid.
+    @MainActor func testEveryShareOfAMapIsOfAllItsPoints() async throws {
+        let document = try await OrientationMapSession.read(Self.fixtures.appendingPathComponent("ebsd-oxford-map.h5oina"))
+        let en = Locale(identifier: "en_US")
+        let phases = MapsRoomFormat.indexedPhases(document)
+        let names = phases.map { MapsRoomFormat.phaseName($0.phase, id: $0.id) }
+        XCTAssertEqual(phases.map { document.phaseCounts[$0.id] }, [6, 5])
+        let rows = MapsRoomFormat.infoRows(document, locale: en)
+        XCTAssertEqual(rows.first { $0.label == "Not indexed" }?.value, "1 point · 8.3 %")
+        for (value, words) in zip(rows.filter { $0.label == "Phase" }.map(\.value), ["6 points · 50.0 %", "5 points · 41.7 %"]) {
+            XCTAssertTrue(value.hasSuffix(words), value)
+        }
+        XCTAssertEqual(ResultHeader.shares(document.phasesInData, counts: document.phaseCounts, locale: en),
+                       "\(names[0]) 50.0 %, \(names[1]) 41.7 % of all points")
+        XCTAssertEqual(ResultHeader.notIndexed(document.phaseCounts, locale: en), "1 point not indexed (8.3 %)")
+        XCTAssertEqual(Set(document.phasesInData.map { MapsFigure.phaseLabel($0.phase, id: $0.id, in: document.map) }),
+                       ["\(names[0]) · 50.0 %", "\(names[1]) · 41.7 %", "not indexed · 8.3 %"])
+        let shares = document.phaseCounts.values.compactMap { MapsRoomFormat.sharePercent($0, of: document.size) }
+        XCTAssertEqual(shares.reduce(0, +), 100, accuracy: 1e-9)
     }
 
     /// The key of a cubic phase: the TSL key image of m-3m, its longer side the key's pixels, its three corners labelled.

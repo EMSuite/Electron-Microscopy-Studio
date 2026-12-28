@@ -4,7 +4,7 @@
 //        property of the file, one pixel per scan point, the marker at the picked point, the scale bar from the step) and its Detail.
 //        Presentation only: the pictures and words are `OrientationMaps`' (TEMCore), the state `OrientationMapSession`'s (TEMSession).
 //
-//  THE ROOM is the Map panel (its heading picks the map, the value under the pointer in the readout slot) and the Detail
+//  THE ROOM is the Map panel (its heading picks the map; the value under the pointer is the status line's alone) and the Detail
 //  (`MapsDetailPane`: the picked point's pattern or unit cell with the colour key, the pole figures, the ODF, the histogram). The map is
 //  the data, so it is drawn as large as the centre allows (`MapArrangement`): a wide map takes the full width and the Detail is a band
 //  under it (`VerticalPaneSplit`, `MapsRoomLayout.bandKey`), a high one stands beside the Detail panel in the shell's centre
@@ -104,6 +104,7 @@ private struct MapsCentre: View {
     @State private var shown: MapArrangement?
     /// The room's keyboard, held above the arrangement: a flip rebuilds the map's panel.
     @FocusState private var keyboard: SEMRoomFocus.Target?
+    @State private var keys = MapKeysAcrossArrangements()
     @Environment(AppState.self) private var appState
 
     var body: some View {
@@ -118,7 +119,7 @@ private struct MapsCentre: View {
                     VerticalPaneSplit(storageKey: MapsRoomLayout.bandKey, defaultFraction: MapArrangement.mapShare,
                                       resizeLabel: "Resize the map and the detail", topName: "Map",
                                       minimumTop: MapArrangement.mapMinimum, minimumBottom: MapArrangement.bandMinimum) {
-                        mapPanel
+                        mapPanel(in: .below)
                     } bottom: {
                         MapsDetailPane(session: session, state: state, patterns: patterns, arrangement: .below)
                             .padding(LayoutPolicy.centrePanelPadding)
@@ -126,7 +127,7 @@ private struct MapsCentre: View {
                 case .beside:
                     WorkspaceCentre(storageKey: MapsRoomLayout.centreKey, defaultFraction: MapsRoomLayout.defaultFraction,
                                     resizeLabel: "Resize the map and the detail", leadingName: "Map") {
-                        mapPanel
+                        mapPanel(in: .beside)
                     } trailing: {
                         CentrePanel(title: "Detail") {
                             MapsDetailPane(session: session, state: state, patterns: patterns, arrangement: .beside)
@@ -137,26 +138,24 @@ private struct MapsCentre: View {
             .onChange(of: geometry.size, initial: true) { _, size in
                 if size.width > 0, size.height > 0 { shown = arrangement }
             }
-            .onChange(of: arrangement) {
-                // The keyboard goes with the old panel: a room that had it gets it back once the new one stands, so the arrows go on.
-                guard keyboard == .room else { return }
-                Task { keyboard = .room }
-            }
+            .onChange(of: keyboard) { _, now in keys.focusChanged(isRoom: now == .room, in: arrangement) }
         }
     }
 
-    /// The map in the frame's panel: the title, the map picker at the right, the point under the pointer in the readout slot. The keys
-    /// live on it; the Detail and the bottom area's tables sit outside this focusable container, so a click in the Grains table keeps
-    /// the keyboard there (blue rows, ⌘C), as in the EELS room (#353).
-    private var mapPanel: some View {
+    /// The map in the frame's panel: the title and the map picker at the right. The point under the pointer stands in the status line, as in
+    /// every room; a second time here it was the same words 700 pt above. The keys live on it; the Detail and the bottom area's tables sit
+    /// outside this focusable container, so a click in the Grains table keeps the keyboard there (blue rows, ⌘C), as in the EELS room (#353).
+    private func mapPanel(in arrangement: MapArrangement) -> some View {
         CentrePanel(title: "Map") {
             MapPane(session: session, state: state, patterns: patterns, map: map, zoomModel: zoomModel, placedBox: $placedBox)
         } controls: {
             MapsMapControls(session: session, staleness: appState.mapsStaleness)
-        } readout: {
-            MapsPointerReadout(state: state)
         }
         .modifier(MapsKeyedRoom(session: session, patterns: patterns, keyboard: $keyboard))
+        .onAppear {
+            // Once the new panel stands, so the arrows go on after a flip.
+            if keys.panelAppeared(in: arrangement) { Task { keyboard = .room } }
+        }
     }
 }
 
@@ -263,15 +262,6 @@ struct MapsMapControls: View {
     }
 }
 
-/// The map panel's readout slot: the point under the pointer, as the status line reads it. A view of its own, so a hover redraws it alone.
-struct MapsPointerReadout: View {
-    let state: MapsRoomState
-
-    var body: some View {
-        Text(verbatim: state.readout ?? "")
-    }
-}
-
 /// The shown layer, one pixel per scan point, with the picked point's marker: a click or a drag at 1× picks the point (zoomed in, the
 /// marker's handle) and the pattern or orientation pane follows; hovering only puts the point's phase, Euler angles and properties in the
 /// status line. The content of the map's `CentrePanel`, which draws the header.
@@ -370,7 +360,8 @@ struct MapPane: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("maps.map")
         .accessibilityLabel("Orientation map, \(session.layer.title)")
-        .accessibilityValue(SEMMapPointer.spokenMap(rows: shape.rows, columns: shape.columns, at: session.pinned))
+        .modifier(ReadoutAccessibilityValue(readout: { state.readout },
+                                            fallback: SEMMapPointer.spokenMap(rows: shape.rows, columns: shape.columns, at: session.pinned)))
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
         .pictureZoomControl(zoomModel)
@@ -378,8 +369,9 @@ struct MapPane: View {
 
     /// The point in the middle of the pane stays there when the map's box changes: a flip, the window's edge, the divider.
     private func keepPlace(_ box: CGSize) {
-        zoomModel.update { $0.follow(box: placedBox, to: box) }
-        placedBox = box
+        var placed = placedBox
+        zoomModel.update { $0.follow(from: &placed, to: box) }
+        placedBox = placed
     }
 
     /// A click, a drag or the handle picks `point`; the live pattern pane follows when the map has patterns.
@@ -667,13 +659,11 @@ struct MapsColourKey: View {
     }
 
     private var phaseLegend: some View {
-        let counts = session.phasePointCounts, indexed = MapsRoomFormat.indexedPoints(counts)
+        let counts = session.phasePointCounts, total = session.document?.size ?? 0
         return VStack(alignment: .leading, spacing: 3) {
             ForEach(session.document?.phasesInData ?? [], id: \.id) { entry in
                 MapKeyRow(colour: entry.phase.drawnRGB,
-                          text: "\(MapsRoomFormat.phaseName(entry.phase, id: entry.id)) · "
-                              + MapsRoomFormat.phasePoints(entry.phase, count: counts[entry.id] ?? 0,
-                                                           of: entry.id == PhaseList.notIndexedID ? nil : indexed, missing: UnitDisplay.noValue))
+                          text: MapsRoomFormat.legendLine(entry.phase, id: entry.id, count: counts[entry.id] ?? 0, of: total))
                     .accessibilityIdentifier("maps.legend.\(entry.id)")
             }
         }

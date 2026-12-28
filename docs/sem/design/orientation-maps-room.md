@@ -106,7 +106,8 @@ control: an IPF tile carries the colour key, a scalar tile the colour bar.
 the Grains table, the pole figures, the histogram and the statistics to its points.
 
 **Phases** (closed): the phase list with colours (shared with Indexing); `Point group` value row per phase (the
-symmetry orix uses, named).
+symmetry orix uses, named), with its points and their share of all the map's points, and a `Not indexed` row where there are
+such points, so the shares make 100 % as in orix's and MTEX's lists.
 
 **Orientation** (open): `Reference frame` segmented `X Y Z · RD TD ND`; `IPF direction` is the `Anchor`'s (`Z`) with a
 `Custom…` row `u v w` fields; `Colour key` pop-up `TSL · Euler · Axis-angle`; `Convention` pop-up for the Euler angles

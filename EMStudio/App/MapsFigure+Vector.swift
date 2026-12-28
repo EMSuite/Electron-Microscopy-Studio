@@ -49,19 +49,16 @@ nonisolated extension MapsFigure {
                                      metadata: FigureMetadata(title: input.fileName, creator: software, methodsRecord: methodsRecord))
     }
 
-    /// The key below the map: phases by colour with their counts, a property's ramp, the grains' sentence; nil for an IPF layer,
+    /// The key below the map: phases by colour with their shares of the map, a property's ramp, the grains' sentence; nil for an IPF layer,
     /// whose keys are pictures (`appendIPFKeys`).
     static func key(_ input: MapInput) -> FigurePlot.MapKey? {
         switch input.layer {
         case .ipf:
             return nil
         case .phase:
-            let ids = input.map.phaseIDs
             return .entries(input.map.phasesInData.entries.map { id, phase in
                 let rgb = phase.drawnRGB
-                let count = ids.reduce(0) { $0 + ($1 == id ? 1 : 0) }
-                return FigureLegend.Entry("\(MapsRoomFormat.phaseName(phase, id: id)) · \(count)",
-                                          swatch: .box(FigureColor(red: rgb.x, green: rgb.y, blue: rgb.z)))
+                return FigureLegend.Entry(phaseLabel(phase, id: id, in: input.map), swatch: .box(FigureColor(red: rgb.x, green: rgb.y, blue: rgb.z)))
             })
         case .derived(.grains):
             return .entries([FigureLegend.Entry("\(UnitDisplay.count(input.grainCount ?? 0, "grain", "grains")), each its own colour",

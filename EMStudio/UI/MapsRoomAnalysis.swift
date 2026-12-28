@@ -216,19 +216,26 @@ struct MapsGrainsTable: View {
                         session.selectGrains(picked)
                     }), sortOrder: $sortOrder) {
                         TableColumn("Grain", value: \.id) { Text(verbatim: "\($0.id)").monospacedDigit() }
-                        TableColumn("Phase", value: \.phaseName)
-                        TableColumn("Points", value: \.points) { Text(verbatim: "\($0.points)").monospacedDigit() }
+                            .sized(.grain(among: analysis.table.count))
+                        TableColumn("Phase", value: \.phaseName) { Text(verbatim: $0.phaseName).help($0.phaseName) }.sized(.phase)
+                        TableColumn("Points", value: \.points) { Text(verbatim: "\($0.points)").monospacedDigit() }.sized(.points)
                         TableColumn(SEMColumnSpeech.header("ECD (\(unit))"), value: \.diameter) {
                             Text(MapsRoomFormat.length($0.diameter, places: places)).monospacedDigit()
                         }
+                        .sized(.diameter)
                         TableColumn(SEMColumnSpeech.header("φ₁ (°)"), value: \.phi1) { Text(MapsRoomFormat.angle($0.phi1)).monospacedDigit() }
+                            .sized(.fourFigures)
                         TableColumn(SEMColumnSpeech.header("Φ (°)"), value: \.capitalPhi) { Text(MapsRoomFormat.angle($0.capitalPhi)).monospacedDigit() }
+                            .sized(.fourFigures)
                         TableColumn(SEMColumnSpeech.header("φ₂ (°)"), value: \.phi2) { Text(MapsRoomFormat.angle($0.phi2)).monospacedDigit() }
+                            .sized(.fourFigures)
                         TableColumn(SEMColumnSpeech.header("GOS (°)"), value: \.gosDegrees) {
                             Text(MapsRoomFormat.angle($0.gosDegrees, digits: 2)).monospacedDigit()
                         }
+                        .sized(.spread)
                         TableColumn("Schmid") { row in Text(GrainTableFormat.schmid(row, byGrain: session.schmidByGrain)).monospacedDigit() }
-                        TableColumn("Neighbours", value: \.neighbours) { Text(verbatim: "\($0.neighbours)").monospacedDigit() }
+                            .sized(.schmid)
+                        TableColumn("Neighbours", value: \.neighbours) { Text(verbatim: "\($0.neighbours)").monospacedDigit() }.sized(.neighbours)
                     }
                     .focused($tableFocused)
                     .onCopyCommand(perform: session.selectedGrains.isEmpty ? nil : { copied(unit: unit, places: places) })

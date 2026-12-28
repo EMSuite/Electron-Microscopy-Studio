@@ -23,7 +23,7 @@ nonisolated final class KikuchiOverlayJourney: Journey {
     }
 
     @MainActor private func segment(_ id: String, _ title: String) {
-        let picker = waitFor(id, timeout: 30)
+        let picker = inInspector(id, timeout: 30)
         let r = picker.radioButtons[title].exists ? picker.radioButtons[title] : picker.buttons[title]
         XCTAssertTrue(r.waitForExistence(timeout: 10), "\(id) has no segment \(title)")
         r.click()
@@ -41,7 +41,7 @@ nonisolated final class KikuchiOverlayJourney: Journey {
             let header = app.buttons.matching(NSPredicate(format: "label == %@", "Simulation")).firstMatch
             XCTAssertTrue(header.waitForExistence(timeout: 20), "no Simulation section")
             header.click()
-            let picker = waitFor("patterns.overlay", timeout: 20)
+            let picker = inInspector("patterns.overlay", timeout: 20)
             let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: picker)
             XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 30), .completed, "the overlay is not offered on a file with orientations")
             segment("patterns.overlay", "Geometrical")
@@ -56,7 +56,7 @@ nonisolated final class KikuchiOverlayJourney: Journey {
         try step("Min d at 1.5 Å keeps fewer bands") {
             let before = lineCount()
             try requireFrontmost()
-            let field = waitFor("patterns.overlay.minD", timeout: 20)
+            let field = inInspector("patterns.overlay.minD", timeout: 20)
             field.doubleClick()
             app.typeKey("a", modifierFlags: .command)
             field.typeText("1.5\r")
@@ -65,7 +65,7 @@ nonisolated final class KikuchiOverlayJourney: Journey {
         }
         try step("Band width draws the edges of every band at the file's 20 kV") {
             try requireFrontmost()
-            let toggle = waitFor("patterns.overlay.bandWidth", timeout: 20)
+            let toggle = inInspector("patterns.overlay.bandWidth", timeout: 20)
             toggle.click()
             let edges = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 self.element("patterns.pattern.overlay").descendants(matching: .any).matching(identifier: "patterns.overlay.edge").count > 0
