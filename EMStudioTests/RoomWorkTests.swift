@@ -485,6 +485,10 @@ nonisolated final class RoomWorkTests: XCTestCase {
         XCTAssertNil(item.particles.work)
         XCTAssertEqual(item.diffractionHolder.work, saved.holder, "the holder is no page's")
         XCTAssertEqual(item.work, saved)
+        // Mutation: what a room has back answered for by the record, so clearing it did nothing.
+        item.diffractionHolder.restore(nil)
+        XCTAssertNil(item.work?.holder)
+        item.diffractionHolder.setTilts(alphaDeg: 12, betaDeg: -3)
 
         item.particles.setSettings { $0.sigma = 1.5 }
         let work = try XCTUnwrap(item.work)

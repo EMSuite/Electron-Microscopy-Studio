@@ -767,6 +767,7 @@ package final class OpenItem: Identifiable {
         failedFrame = n
         frameFailure = sentence
         frameTask = nil
+        bringBackPictureWork()
         return sentence
     }
 

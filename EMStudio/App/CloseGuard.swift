@@ -189,7 +189,7 @@ extension AppState {
     /// lose work the app does not keep. A demo scan is read again: that is how it starts over.
     func staysOpen(_ url: URL) -> Bool {
         guard let document = ebsd.document, document.url?.standardizedFileURL == url.standardizedFileURL else { return false }
-        let isUnkept = work.store != nil && !work.keeps(.patterns) && !IndexingSession.isDemoScan(document)
+        let isUnkept = !work.keeps(.patterns) && !IndexingSession.isDemoScan(document)
             && (ebsd.work != nil || indexing.work != nil)
         guard indexing.isBusy || isUnkept || whyWorkIsLost(closing: .ebsdDataset) != nil else { return false }
         report(event: "\(document.fileName) is open already and was not read again: "

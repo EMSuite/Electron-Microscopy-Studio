@@ -182,7 +182,11 @@ extension OpenItem {
         if let kept = work.holder, own?.holder == nil { diffractionHolder.restore(kept) }
         if let kept = work.powder, own?.powder == nil { diffractionPowder.restore(kept) }
         if let kept = work.precipitate, own?.precipitate == nil { diffractionVariants.restore(kept) }
-        if work.frame ?? 0 != frame {
+        // They are the rooms' from here on: one cleared while the rest waits stays cleared.
+        workToRestore?.holder = nil
+        workToRestore?.powder = nil
+        workToRestore?.precipitate = nil
+        if work.frame ?? 0 != requestedFrame {
             items.showFrame(self, to: work.frame ?? 0)
             await frameShown()
         }
@@ -198,8 +202,8 @@ extension OpenItem {
     @discardableResult
     func bringBackPictureWork() -> Task<Void, Never>? {
         // Started over, closed, or its pixels sent cold, meanwhile.
-        guard !isBringingBack, workToRestore != nil, let work, let image = session.image, frame == work.frame ?? 0,
-              databarCut == nil || keepsDatabar == work.keepsDatabar ?? false else { return nil }
+        guard !isBringingBack, workToRestore != nil, let work, let image = session.image, frame == work.frame ?? 0, requestedFrame == frame,
+              databarCut == nil || keepsDatabar == work.keepsDatabar ?? false, !isChangingDatabar else { return nil }
         // Each room the person has begun in meanwhile keeps theirs.
         let own = ownWork
         workToRestore = nil
