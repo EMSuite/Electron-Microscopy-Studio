@@ -76,11 +76,11 @@ nonisolated final class KeyboardOnlyJourney: Journey {
             app.typeKey("]", modifierFlags: [.command, .shift])
             waitFor("indexing.room", timeout: 30)
             try runTheVerbHere("Index")
-            let count = element("indexing.map.count")
+            let count = element("nextStep.text")
             let ended = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 guard count.exists else { return false }
                 let text = "\(count.label) \((count.value as? String) ?? "")"
-                return text.contains("indexed") && !text.contains("reached") && !text.contains("stopped")
+                return text.range(of: #"\d+ of \d+ indexed"#, options: .regularExpression) != nil
             }, object: nil)
             XCTAssertEqual(XCTWaiter().wait(for: [ended], timeout: 300), .completed, "Index never finished from the keyboard")
         }

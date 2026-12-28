@@ -4,7 +4,7 @@
 //        why it cannot run yet; once the step has its result, what came out and the step that follows, with a button that goes there.
 //        Every word is on screen, none on hover. What the verb does and what it waits for are the toolbar button's own
 //        (`RoomPrimaryAction`), so the line and the button cannot disagree. No line in a room without a verb, with nothing open, or
-//        while something runs: the toolbar shows the run.
+//        while something runs: the toolbar shows the run. EDS keeps its line then, because it fits again after every change.
 //        A finished step's line is its result's header (#1348): what the numbers cover (the whole scan or a region, `subject`), the
 //        numbers a person came for, and below them every warning in the kit's own words (`warnings`).
 //
@@ -18,7 +18,7 @@ import TEMCore
 import TEMSession
 
 nonisolated struct NextStep: Equatable, Sendable {
-    enum Kind: Sendable { case todo, blocked, done }
+    enum Kind: Sendable { case todo, blocked, running, done }
 
     /// Where the line's button goes.
     enum Destination: Equatable, Sendable {
@@ -70,6 +70,9 @@ nonisolated struct NextStep: Equatable, Sendable {
         }
     }
 
+    /// The line while the numbers of `subject` are being made.
+    static func running(_ text: String, of subject: String) -> NextStep { NextStep(kind: .running, text: text, subject: subject) }
+
     /// The line of a step that has its result.
     static func done(_ result: String, of subject: String? = nil, warnings: [String] = [], next: Destination? = nil) -> NextStep {
         NextStep(kind: .done, text: result, next: next, subject: subject, warnings: warnings)
@@ -78,9 +81,18 @@ nonisolated struct NextStep: Equatable, Sendable {
 
 extension AppState {
     /// The line above the picture for the room shown; nil when there is none.
-    var nextStep: NextStep? {
-        guard let action = RoomPrimaryAction.current(self), let verb = action.title, !action.isRunning else { return nil }
-        return failedStep ?? finishedStep ?? NextStep.line(verb: verb, isEnabled: action.isEnabled, help: action.help)
+    var nextStep: NextStep? { nextStep(locale: .autoupdatingCurrent) }
+
+    /// `nextStep` with the numbers of a result in `locale` (the door's have a decimal point).
+    func nextStep(locale: Locale) -> NextStep? {
+        guard let action = RoomPrimaryAction.current(self), let verb = action.title else { return nil }
+        if action.isRunning {
+            guard navigation.workspaceArea == .edx, !edx.isOpening else { return nil }
+            // The fit on hand is of the region or the elements before: its numbers wait for the new one.
+            if edx.isFitting { return .running("Fitting the spectrum…", of: edx.regionName) }
+            if edx.isChecking { return .running("Checking the fit for lines of other elements…", of: edx.regionName) }
+        }
+        return failedStep ?? finishedStep(locale: locale) ?? NextStep.line(verb: verb, isEnabled: action.isEnabled, help: action.help)
     }
 
     /// The last run of the room shown failed: its own words, until the next run. The verb stays in the toolbar.
@@ -94,7 +106,7 @@ extension AppState {
         case .indexing: indexing.isStale || indexing.result?.method != indexing.method ? nil : indexing.failure
         default: nil
         }
-        return failure.map { NextStep(kind: .blocked, text: $0) }
+        return failure.map { NextStep(kind: .blocked, text: $0, subject: navigation.workspaceArea == .edx ? edx.regionName : nil) }
     }
 
     /// Why the thickness could not be measured on the inputs now.
@@ -105,67 +117,80 @@ extension AppState {
     }
 
     /// The line of the room shown when its result is there and belongs to the settings now; nil otherwise.
-    private var finishedStep: NextStep? {
+    private func finishedStep(locale: Locale) -> NextStep? {
         switch navigation.workspaceArea {
         case .diffraction:
             let step = diffractionStep
-            guard let standing = diffractionStanding(step) else { return nil }
+            guard let standing = diffractionStanding(step, locale: locale) else { return nil }
             // An answer Index itself doubts, or none, is no reason to go on, and has no tick. While the verb cannot run, its reason is
             // the line.
             if step == .index, !standing.isDone, let item = openItems.selected, let outcome = item.diffraction.indexOutcome,
                NextStep.isDoubtful(outcome), !item.diffraction.indexAnswerIsStale,
                let image = item.session.image, item.diffraction.indexBlocker(image: image) == nil {
-                return NextStep(kind: .blocked, text: "\(step.part.title): \(standing.line)", warnings: indexWarnings)
+                return NextStep(kind: .blocked, text: indexText(standing, outcome: outcome, locale: locale),
+                                warnings: ResultHeader.index(outcome, locale: locale))
             }
             guard standing.isDone else { return nil }
-            return .done("\(step.part.title): \(standing.line)", warnings: step == .index ? indexWarnings : [],
-                         next: nextDiffractionStep(after: step).map { .diffraction($0.part) })
+            let next = nextDiffractionStep(after: step).map { NextStep.Destination.diffraction($0.part) }
+            if step == .index, let outcome = openItems.selected?.diffraction.indexOutcome {
+                return .done(indexText(standing, outcome: outcome, locale: locale), warnings: ResultHeader.index(outcome, locale: locale), next: next)
+            }
+            return .done("\(step.part.title): \(standing.line)", next: next)
         case .patterns:
             guard ebsd.processed != nil, ebsd.firstStaleStage == nil else { return nil }
             return .done("The patterns are processed.", next: .room(.indexing))
         case .indexing:
-            guard let result = indexing.result, result.method == indexing.method, result.isComplete, !indexing.isStale else { return nil }
-            // Refine is on and has not run: the verb refines next.
-            if indexing.method == .dictionary, indexing.refinesAfterIndexing, indexing.shownRun?.refinement == nil { return nil }
-            return .done(ResultHeader.indexing(result), of: "Whole scan", warnings: ResultHeader.leftOut(indexing.shownRun?.unusable ?? []),
+            guard let result = indexing.result, indexing.showsFinishedRun else { return nil }
+            return .done(ResultHeader.indexing(result, locale: locale), of: "Whole scan",
+                         warnings: ResultHeader.leftOut(indexing.shownRun?.unusable ?? []),
                          next: indexing.openInMapsRefusal == nil ? .indexingInMaps : nil)
         case .maps:
             guard let analysis = maps.analysis, !maps.analysisIsStale else { return nil }
-            return .done(ResultHeader.maps(analysis, phases: maps.map?.phasesInData.entries.map { ($0.id, $0.phase) } ?? [], counts: maps.phasePointCounts),
-                         of: "Whole map")
+            return .done(ResultHeader.maps(analysis, phases: maps.map?.phasesInData.entries.map { ($0.id, $0.phase) } ?? [],
+                                           counts: maps.phasePointCounts, locale: locale),
+                         of: "Whole map", warnings: [mapsStaleness].compactMap(\.self))
         case .edx:
             guard let fit = edx.fit else { return nil }
             guard edx.intensitiesOnly == nil else {
                 return .done("The line intensities are computed and follow every change. An SEM spectrum gives no composition here.",
                              of: edx.regionName, warnings: fit.warnings)
             }
-            let composition = ResultHeader.composition(fit.rows.map { ($0.element, $0.atomicPercent) })
-            return .done(composition ?? "The lines are fitted.", of: edx.regionName,
-                         warnings: ResultHeader.eds(refusal: fit.abundanceRefusal, caveat: fit.abundanceCaveat, warnings: fit.warnings))
+            let elements = ResultHeader.elements(fit.rows)
+            return .done(ResultHeader.composition(elements, locale: locale) ?? "The lines are fitted.", of: edx.regionName,
+                         warnings: ResultHeader.eds(refusal: fit.abundanceRefusal, caveat: fit.abundanceCaveat, absorption: fit.absorption,
+                                                    elements: elements, warnings: fit.warnings))
         case .eels:
             // Run has nothing left to do; a fit that waits for something is said, the other stages being current.
             guard !eels.canRun else { return nil }
             // Nothing the person can do about a file without a core loss.
             if eels.hasLowLoss, eels.workingCoreLoss == nil { return .done("The low loss is processed. This file holds no core loss to fit.") }
             if let blocker = eels.fitBlocker { return NextStep(kind: .blocked, text: blocker) }
-            guard !eels.isFittingSelectedRegion else { return .done("The region is being fitted.", of: eels.selectedRegionName) }
-            return .done(ResultHeader.composition(ResultHeader.elements(eels.resultRows)) ?? "Every stage is current.",
-                         of: eels.selectedRegionName, warnings: eels.fitNotes)
+            let subject = eels.selectedRegionName
+            // A region's rows from before the last change stay in the panel while they are made again: not the numbers of the line.
+            guard eels.selectedPin == nil || eels.pinRowsFitCurrent else {
+                return eels.isRefreshingRegions ? .running("Fitting the region…", of: subject)
+                    : NextStep(kind: .blocked, text: "This region has no fit yet.", subject: subject)
+            }
+            let rows = eels.resultRows
+            let composition = ResultHeader.composition(ResultHeader.elements(rows), locale: locale)
+            return .done(composition ?? (rows.isEmpty ? "Every stage is current." : "The edges are fitted."), of: subject,
+                         warnings: eels.fitNotes)
         case .image, .fft:
             // The steps are jobs of their own, not a sequence, so none is offered as the next.
             guard let standing = imagingStanding(imagingStep), standing.isDone else { return nil }
             if imagingStep == .particles, let item = openItems.selected, let image = item.session.image, let report = item.particles.report {
                 let scale = ParticleCompute.scale(of: image)
-                return .done("\(imagingStep.title): \(ResultHeader.particles(report.summary, scale: scale))", of: ResultHeader.covers(report),
+                return .done(ResultHeader.particles(report.summary, scale: scale, locale: locale), of: ResultHeader.covers(report),
                              warnings: ResultHeader.particleWarnings(report, scale: scale, notes: image.notes))
             }
             return .done("\(imagingStep.title): \(standing.line)")
         }
     }
 
-    /// What Index's answer says to check, in its own words.
-    private var indexWarnings: [String] {
-        openItems.selected?.diffraction.indexOutcome.map { ResultHeader.index($0) } ?? []
+    /// "Index: Al [001] · 22 of 24 spots explained · misfit 0.07 %".
+    private func indexText(_ standing: DiffractionStep.Standing, outcome: PatternIndexing.Outcome, locale: Locale) -> String {
+        ["\(DiffractionStep.index.part.title): \(standing.line)", ResultHeader.indexFit(outcome, locale: locale)].compactMap(\.self)
+            .joined(separator: " · ")
     }
 
     /// The regions the line's numbers can be switched between, the whole map first (nil its id); empty where there is nothing to switch.
@@ -176,6 +201,15 @@ extension AppState {
         default: []
         }
         return pins.isEmpty ? [] : [NextStep.Subject(id: nil, name: "Whole map")] + pins.map { NextStep.Subject(id: $0.id, name: $0.name) }
+    }
+
+    /// The region the numbers shown are of; nil for the whole map.
+    var nextStepSubjectID: UUID? {
+        switch navigation.workspaceArea {
+        case .edx: edx.selectedPin?.id
+        case .eels: eels.selectedPin?.id
+        default: nil
+        }
     }
 
     /// Shows the numbers of the region `id`, nil for the whole map: the selection a click on the map makes.
@@ -201,5 +235,14 @@ extension AppState {
         case .room(let room): selectWorkspace(room)
         case .indexingInMaps: openIndexingInMaps()
         }
+    }
+}
+
+extension IndexingSession {
+    /// The run on screen is whole and of the settings now, with nothing left for the verb (Refine on and not run is): its count is the line
+    /// above the picture, and the map's header leaves it out.
+    var showsFinishedRun: Bool {
+        guard let result, result.method == method, result.isComplete, !isStale, failure == nil else { return false }
+        return !(method == .dictionary && refinesAfterIndexing && shownRun?.refinement == nil)
     }
 }

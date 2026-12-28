@@ -69,7 +69,7 @@ private struct ImageObjectsPane: View {
     }
 }
 
-/// The counts, sizes and density of the found objects, as the Particles section listed them, above the table.
+/// The counts and the density of the found objects above the table; their sizes are in the line above the picture (#1348).
 struct ImageObjectsSummary: View {
     let report: ParticleReport
     let scale: ParticleScale
@@ -79,14 +79,12 @@ struct ImageObjectsSummary: View {
             Text(ParticleFormat.counts(report.summary))
                 .accessibilityIdentifier("particles.counts")
                 .accessibilityValue(String(report.summary.counted))
-            Text(ParticleFormat.sizes(report.summary, scale: scale)).foregroundStyle(.secondary)
             Text(ParticleFormat.density(report.summary, scale: scale)).foregroundStyle(.secondary)
                 .accessibilityIdentifier("particles.density")
             if let databar = ParticleFormat.databar(report) {
                 Text(databar).foregroundStyle(.secondary)
                     .accessibilityIdentifier("particles.databar")
             }
-            if let note = ParticleFormat.uncalibratedNote(scale) { Text(note).foregroundStyle(.secondary) }
         }
         .font(.callout)
         .fixedSize(horizontal: false, vertical: true)

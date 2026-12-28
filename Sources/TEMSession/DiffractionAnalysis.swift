@@ -685,25 +685,25 @@ package final class DiffractionAnalysis {
     }
 
     /// The header's line for Index's answer, with what changed since: a scale (a ring calibrated, Δq typed), the centre or the spots. The CSV
-    /// and the door read it with a decimal point; the header row draws `indexHeaderLine(locale:)` in the reader's (#1039).
+    /// and the door read it with a decimal point; the header row draws `indexShortLine(locale:)` in the reader's (#1039).
     package var indexLine: String? { indexHeaderLine(locale: UnitDisplay.point) }
 
-    /// `indexLine` with its numbers in `locale`.
-    package func indexHeaderLine(locale: Locale) -> String? { indexHeaderLevels(locale: locale).first }
-
-    /// The header's line at each length, longest first (#1113): the whole line, then without the count of spots explained and the
-    /// solution's number, so a narrow header drops those whole and keeps the place, the verdict's words, the misfit and what changed
-    /// since. Empty before Index answered.
-    package func indexHeaderLevels(locale: Locale) -> [String] {
-        guard let outcome = indexOutcome else { return [] }
+    /// `indexLine` with its numbers in `locale`; nil before Index answered.
+    package func indexHeaderLine(locale: Locale) -> String? {
+        guard let outcome = indexOutcome else { return nil }
         let n = solutions.count
-        var since = ""
-        if indexIsStale { since += " · the scale changed since: Index again" }
-        if indexCentreMoved { since += " · the centre changed since: Index again" }
-        if indexSpotsChanged { since += " · the spots changed since: Index again" }
-        let full = PatternIndexing.header(outcome, locale: locale) + (n > 1 ? " · solution \(solutionIndex + 1) of \(n)" : "") + since
-        let short = PatternIndexing.header(outcome, locale: locale, spotCount: false) + since
-        return short == full ? [full] : [full, short]
+        return PatternIndexing.header(outcome, locale: locale) + (n > 1 ? " · solution \(solutionIndex + 1) of \(n)" : "") + indexChangedSince
+    }
+
+    /// The pattern's own header: the place, the verdict and what changed since (`PatternIndexing.shortHeader`, #1348).
+    package func indexShortLine(locale: Locale) -> String? {
+        indexOutcome.map { PatternIndexing.shortHeader($0, locale: locale) + indexChangedSince }
+    }
+
+    /// What changed since Index answered, each as " · … : Index again"; empty when its answer still fits the pattern.
+    private var indexChangedSince: String {
+        (indexIsStale ? " · the scale changed since: Index again" : "") + (indexCentreMoved ? " · the centre changed since: Index again" : "")
+            + (indexSpotsChanged ? " · the spots changed since: Index again" : "")
     }
 
     /// The zone axis typed: the simulated spots are this zone axis's, no longer Index's orientation.

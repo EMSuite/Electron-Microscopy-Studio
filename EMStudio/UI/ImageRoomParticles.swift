@@ -80,7 +80,8 @@ struct ImageRoomParticlesSection: View {
             } else if !analysis.isComputing {
                 InspectorNote("Choose bright or dark objects and a threshold, then Show Objects in the toolbar.")
             }
-            if let note = ParticleFormat.renderNote(notes: image.notes) { InspectorNote(note).accessibilityIdentifier("particles.renderNote") }
+            // Once objects are found the line above the picture says it.
+            if analysis.report == nil, let note = ParticleFormat.renderNote(notes: image.notes) { InspectorNote(note).accessibilityIdentifier("particles.renderNote") }
         }
         .task(id: PreviewKey(settings: settings, on: analysis.previewsMask, generation: item.session.generation)) {
             guard analysis.previewsMask else { return }

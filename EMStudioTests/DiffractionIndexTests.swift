@@ -318,8 +318,8 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
         XCTAssertNil(outcome(.found, spread: 0.9).wideTilt)
         XCTAssertNotNil(outcome(.found, spread: .nan).wideTilt, "an unknown spread is not a sure tilt")
         let half = PatternIndexing.ScaleHint(factor: 0.5, explained: 18, indexed: 20)
-        XCTAssertEqual(PatternIndexing.header(outcome(.poor, hint: half, offset: 1.24), spotCount: false),
-                       "Ag [001] · found but poor · misfit 0.50 % · the spots are centred 1.2 px off the centre: check the centre"
+        XCTAssertEqual(PatternIndexing.header(outcome(.poor, hint: half, offset: 1.24)),
+                       "Ag [001] · found but poor · 22 of 22 spots explained · misfit 0.50 % · the spots are centred 1.2 px off the centre: check the centre"
                            + " · at half the scale 18 of 20 spots are explained: check the calibration")
         XCTAssertEqual(PatternIndexing.header(outcome(.notFound("No pair matches."), found: false, hint: half)),
                        "Ag · not found: No pair matches. · at half the scale 18 of 20 spots are explained: check the calibration")
@@ -347,11 +347,8 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
         a.remove(weakest.id)
         XCTAssertTrue(a.indexSpotsChanged)
         XCTAssertTrue(try XCTUnwrap(a.indexLine).hasSuffix(" · the spots changed since: Index again"))
-        // The header's shorter line (#1113) drops the spot count whole and keeps what changed since.
-        let levels = a.indexHeaderLevels(locale: UnitDisplay.point)
-        XCTAssertEqual(levels.count, 2, "\(levels)")
-        XCTAssertEqual(levels.first, a.indexLine)
-        let short = levels.last ?? ""
+        // The pattern's own header (#1348) is the place and the verdict and keeps what changed since.
+        let short = try XCTUnwrap(a.indexShortLine(locale: UnitDisplay.point))
         XCTAssertFalse(short.contains("spots explained"), short)
         XCTAssertTrue(short.hasSuffix(" · the spots changed since: Index again"), short)
         await a.index(image: image)?.value

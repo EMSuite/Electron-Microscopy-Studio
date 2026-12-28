@@ -121,8 +121,8 @@ nonisolated final class NextStepTests: XCTestCase {
         let report = try XCTUnwrap(item.particles.report), image = try XCTUnwrap(item.session.image)
         let done = try XCTUnwrap(state.nextStep)
         XCTAssertEqual(done.kind, .done)
-        XCTAssertEqual(done.text, "Particles: " + ResultHeader.particles(report.summary, scale: ParticleCompute.scale(of: image)))
-        XCTAssertTrue(done.text.hasPrefix("Particles: \(report.summary.counted) counted"), done.text)
+        XCTAssertEqual(done.text, ResultHeader.particles(report.summary, scale: ParticleCompute.scale(of: image)))
+        XCTAssertTrue(done.text.hasPrefix("\(report.summary.counted) counted"), done.text)
         XCTAssertEqual(done.subject, "Whole image")
         XCTAssertNil(done.next)
     }

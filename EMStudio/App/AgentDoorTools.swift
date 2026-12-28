@@ -108,7 +108,8 @@ enum MacTEMAgentDoor {
     }
 
     static func window(_ appState: AppState) -> [String: Any] {
-        let selected = appState.openItems.selected, step = appState.nextStep
+        // Numbers with a decimal point, whatever the reader's.
+        let selected = appState.openItems.selected, step = appState.nextStep(locale: UnitDisplay.point)
         return [
             "room": appState.navigation.workspaceArea.title,
             // The Diffraction workspace's part (#1044), whichever room is in front: the one it shows when entered.

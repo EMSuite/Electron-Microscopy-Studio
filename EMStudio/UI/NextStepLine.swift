@@ -2,7 +2,7 @@
 //  NextStepLine.swift
 //  Role: draws `NextStep` above the room's picture (#1347): a symbol, the sentence, and the button that goes to the step after. For a
 //        finished step it is the result's header (#1348): what the numbers cover first (a menu where a region can be chosen), then the
-//        numbers, and every warning below in words; past two, a button shows the rest.
+//        numbers, and every warning below in words; past two, or where one is long, a button shows all of it.
 //
 
 import ShellLayout
@@ -15,9 +15,13 @@ struct NextStepLine: View {
         if let step = appState.nextStep {
             VStack(spacing: 0) {
                 HStack(spacing: 8) {
-                    Image(systemName: symbol(step.kind))
-                        .foregroundStyle(step.kind == .blocked ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-                        .accessibilityHidden(true)
+                    if step.kind == .running {
+                        ProgressView().controlSize(.small).accessibilityHidden(true)
+                    } else {
+                        Image(systemName: symbol(step.kind))
+                            .foregroundStyle(step.kind == .blocked ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                            .accessibilityHidden(true)
+                    }
                     if let subject = step.subject { NextStepSubject(name: subject) }
                     Text(step.text)
                         .font(step.subject == nil ? .callout : .callout.monospacedDigit())
@@ -49,7 +53,7 @@ struct NextStepLine: View {
 
     private func symbol(_ kind: NextStep.Kind) -> String {
         switch kind {
-        case .todo: "arrow.right.circle"
+        case .todo, .running: "arrow.right.circle"
         case .blocked: "exclamationmark.circle"
         case .done: "checkmark.circle"
         }
@@ -67,13 +71,18 @@ private struct NextStepSubject: View {
             Text(name).font(.callout.weight(.semibold)).lineLimit(1).accessibilityIdentifier("nextStep.subject")
         } else {
             Menu {
-                ForEach(choices) { choice in
-                    Button(choice.name) { appState.selectNextStepSubject(choice.id) }
+                Picker("Results of", selection: Binding(get: { appState.nextStepSubjectID }, set: { appState.selectNextStepSubject($0) })) {
+                    ForEach(choices) { choice in Text(choice.name).tag(choice.id) }
                 }
+                .pickerStyle(.inline)
+                .labelsHidden()
             } label: {
-                Text(name).font(.callout.weight(.semibold)).frame(minHeight: LayoutPolicy.touchRowHeight).contentShape(Rectangle())
+                Text(name).font(.callout.weight(.semibold)).lineLimit(1)
+                    .frame(minHeight: LayoutPolicy.touchRowHeight).contentShape(Rectangle())
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .buttonStyle(.borderless)
+            .menuIndicator(.visible)
             .fixedSize()
             .accessibilityLabel("Results of")
             .accessibilityValue(name)
@@ -82,15 +91,16 @@ private struct NextStepSubject: View {
     }
 }
 
-/// The warnings, two of them and a button for the rest.
+/// The warnings: the first two, a long one by its first clause, and a button that shows every one whole.
 private struct NextStepWarnings: View {
     let warnings: [String]
     @State private var showsAll = false
     private static let shown = 2
 
     var body: some View {
+        let brief = warnings.prefix(Self.shown).map(ResultHeader.short)
         VStack(alignment: .leading, spacing: 4) {
-            ForEach(Array((showsAll ? warnings : Array(warnings.prefix(Self.shown))).enumerated()), id: \.offset) { _, warning in
+            ForEach(Array((showsAll ? warnings : brief).enumerated()), id: \.offset) { _, warning in
                 Label {
                     Text(ResultHeader.sentence(warning)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 } icon: {
@@ -99,9 +109,9 @@ private struct NextStepWarnings: View {
                 .font(.callout)
                 .accessibilityIdentifier("nextStep.warning")
             }
-            if warnings.count > Self.shown {
+            if brief != warnings {
                 Button { showsAll.toggle() } label: {
-                    Text(showsAll ? "Show Fewer" : "Show \(warnings.count - Self.shown) More")
+                    Text(showsAll ? "Show Less" : warnings.count > Self.shown ? "Show All \(warnings.count)" : "Show All")
                         .frame(minHeight: LayoutPolicy.touchRowHeight).contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)

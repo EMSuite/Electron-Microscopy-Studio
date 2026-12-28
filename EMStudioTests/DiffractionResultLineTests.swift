@@ -2,7 +2,7 @@
 //  DiffractionResultLineTests.swift
 //  #1113: Index's result keeps its place in the pattern header, and Calibrate on Ring and Index write an Output line. The header's
 //  right end (Index's verdict) is laid out before the readout slot: the scale's summary gives way whole, down to nothing, and the
-//  verdict then drops its spot count whole, keeping the phase, the zone axis, the misfit and its warnings. Each calibration on a ring
+//  verdict is the phase, the zone axis and a word or two (#1348). Each calibration on a ring
 //  and each Index answer that lands is told to the app (`DiffractionAnalysis.onEvent`, through `OpenItems.onDiffractionEvent`), which
 //  writes it as the EBSD rooms write their runs. Red before: the readout's shortest summary was its last level ("300 kV · scale:
 //  typed"), cut with the verdict at half the header ("GaAs · 1,1° from [1…"); the header had no shorter line; no event and no line.
@@ -44,10 +44,12 @@ nonisolated final class DiffractionResultLineTests: XCTestCase {
         XCTAssertEqual(levels.last, "300 kV · scale: typed")
     }
 
-    /// The verdict's shorter line leaves out the spot count and keeps the result: the phase, the zone axis, the misfit, the verdict's words.
-    func testTheVerdictsShorterLineKeepsTheResult() {
-        XCTAssertEqual(PatternIndexing.header(outcome(.found), spotCount: false), "Al · 2.1° from [001] · misfit 0.07 %")
-        XCTAssertEqual(PatternIndexing.header(outcome(.poor), locale: german, spotCount: false), "Al · 2,1° from [001] · found but poor · misfit 0,07 %")
+    /// The pattern's own header is the place and the verdict in a word or two (#1348); how well it fits is in the line above the picture.
+    func testThePatternsHeaderIsThePlaceAndTheVerdict() {
+        XCTAssertEqual(PatternIndexing.shortHeader(outcome(.found)), "Al · 2.1° from [001]")
+        XCTAssertEqual(PatternIndexing.shortHeader(outcome(.poor), locale: german), "Al · 2,1° from [001] · found but poor")
+        XCTAssertEqual(PatternIndexing.shortHeader(outcome(.tied(count: 2))), "Al · 2.1° from [001] · tied: 2 orientations")
+        XCTAssertEqual(PatternIndexing.shortHeader(outcome(.scaleAtLimit)), "Al · 2.1° from [001] · scale at its limit")
         XCTAssertEqual(PatternIndexing.header(outcome(.found)), "Al · 2.1° from [001] · 22 of 24 spots explained · misfit 0.07 %",
                        "the whole line is as before")
     }

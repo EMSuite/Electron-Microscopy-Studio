@@ -132,18 +132,18 @@ extension AppState {
     }
 
     /// Where `step` stands for the document in front; for a step that cannot be entered, its reason. Nil with no document.
-    func diffractionStanding(_ step: DiffractionStep) -> DiffractionStep.Standing? {
+    func diffractionStanding(_ step: DiffractionStep, locale: Locale = .autoupdatingCurrent) -> DiffractionStep.Standing? {
         guard let item = openItems.selected else { return nil }
         if let reason = diffractionPartUnavailableReason(step.part) { return DiffractionStep.Standing(isDone: false, line: reason) }
         let analysis = item.diffraction
         let deltaQ = analysis.calibration(for: item.session.imageOrBlank)?.deltaQ
         switch step {
         case .calibrate:
-            return DiffractionStep.calibrateStanding(deltaQ: deltaQ)
+            return DiffractionStep.calibrateStanding(deltaQ: deltaQ, locale: locale)
         case .index:
             return DiffractionStep.indexStanding(analysis.indexOutcome, isRunning: analysis.isIndexing,
                                                  isStale: analysis.indexAnswerIsStale,
-                                                 hasScale: deltaQ != nil)
+                                                 hasScale: deltaQ != nil, locale: locale)
         case .crystal, .simulate:
             // A diffraction pattern is live: nothing to finish, so no tick; what is simulated. A CBED pattern is computed by its verb.
             guard let phase = analysis.simulatedPhase else { return DiffractionStep.Standing(isDone: false, line: "No phase yet") }
@@ -156,7 +156,7 @@ extension AppState {
             let model = item.thickness
             // The inputs are read only with an answer to hold them against.
             let isCurrent = model.outcome != nil && model.isCurrent(try? item.thicknessInputs.get())
-            return DiffractionStep.thicknessStanding(model.outcome, isRunning: model.isMeasuring, isCurrent: isCurrent)
+            return DiffractionStep.thicknessStanding(model.outcome, isRunning: model.isMeasuring, isCurrent: isCurrent, locale: locale)
         }
     }
 }
