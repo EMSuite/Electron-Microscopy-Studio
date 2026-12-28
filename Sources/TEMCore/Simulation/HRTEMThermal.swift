@@ -45,9 +45,9 @@ package nonisolated struct HRTEMThermal: Sendable, Equatable, Codable {
     }
 
     /// "Si 0.1 Å, O 0.08 Å", by atomic number.
-    package var sigmaText: String {
+    package func sigmaText(locale: Locale = UnitDisplay.point) -> String {
         sigmas.keys.sorted().map { z in
-            "\(Element.symbol(forAtomicNumber: z) ?? "Z \(z)") \(UnitDisplay.number(sigmas[z] ?? 0, digits: 3)) Å"
+            "\(Element.symbol(forAtomicNumber: z) ?? "Z \(z)") \(UnitDisplay.number(sigmas[z] ?? 0, digits: 3, locale: locale)) Å"
         }.joined(separator: ", ")
     }
 }

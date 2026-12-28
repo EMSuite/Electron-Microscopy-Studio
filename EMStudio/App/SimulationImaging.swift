@@ -145,7 +145,8 @@ extension AppState {
         }
     }
 
-    func besideStatus(of simulation: OpenItem) -> BesideStatus {
+    /// The readout of Place Beside. The agent door reads it with a point; the section passes the reader's locale.
+    func besideStatus(of simulation: OpenItem, locale: Locale = UnitDisplay.point) -> BesideStatus {
         guard let beside = simulation.multislice.beside else { return .off }
         guard let measured = besideMeasuredItem(of: simulation)?.session.image else {
             if let link = beside.link, let state = simulation.multislice.besideLinkState {
@@ -157,7 +158,7 @@ extension AppState {
             }
             return .closed(beside.link?.name ?? beside.measured.lastPathComponent, file: nil)
         }
-        guard let scale = HRTEMBeside.sameScaleLine(measured) else { return .uncalibrated }
+        guard let scale = HRTEMBeside.sameScaleLine(measured, locale: locale) else { return .uncalibrated }
         let coarser = simulation.multislice.exitWaves?.nanometresPerPixel.map { HRTEMBeside.isCoarser(measured, than: $0) } ?? false
         return .shown(scale: scale, coarser: coarser)
     }

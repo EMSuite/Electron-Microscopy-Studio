@@ -76,10 +76,11 @@ package nonisolated enum CBEDTilt {
             + "\(n(tiltMrad.y)) mrad along the rows and columns."
     }
 
-    /// "beam tilt 10, 6.53 mrad (x, y)", the method line's part; nil for the zone axis.
-    package static func methodPart(_ tiltMrad: SIMD2<Double>) -> String? {
+    /// "beam tilt 10, 6.53 mrad (x, y)", the method line's part; nil for the zone axis. A semicolon parts the two where the reader's decimal mark is a comma.
+    package static func methodPart(_ tiltMrad: SIMD2<Double>, locale: Locale = UnitDisplay.point) -> String? {
         guard tiltMrad != .zero else { return nil }
-        return "beam tilt \(UnitDisplay.number(tiltMrad.x, digits: 3)), \(UnitDisplay.number(tiltMrad.y, digits: 3)) mrad (x, y)"
+        let parts = [tiltMrad.x, tiltMrad.y].map { UnitDisplay.number($0, digits: 3, locale: locale) }
+        return "beam tilt \(parts.joined(separator: locale.decimalSeparator == "," ? "; " : ", ")) mrad (x, y)"
     }
 
     /// A value to `stepMrad`, with −0 read as 0.
