@@ -16,7 +16,7 @@
       "location" : "https://github.com/EMSuite/EMSuiteUI",
       "state" : {
         "branch" : "integration",
-        "revision" : "4d533c2ae60b7b3c20a35537e69c2ca0c774fb90"
+        "revision" : "b5bf922580e64b7080a8af71eb357c1fb740107c"
       }
     },
     {
@@ -34,7 +34,7 @@
       "location" : "https://github.com/EMSuite/ImagoKit",
       "state" : {
         "branch" : "integration",
-        "revision" : "7e475cf5d5d759dc370833e032a09df0ec79127e"
+        "revision" : "9284470cdd9f181fa38a56dd0741894168531c81"
       }
     },
     {
@@ -43,7 +43,7 @@
       "location" : "https://github.com/EMSuite/SimulatoKit",
       "state" : {
         "branch" : "integration",
-        "revision" : "a8b60d78916a01e127e8e1b02a893181485ef352"
+        "revision" : "8607c436dc6f14dbc26c21732832654dfec726bd"
       }
     },
     {
