@@ -23,7 +23,7 @@ nonisolated final class TableFocusTests: XCTestCase {
         XCTAssertTrue(indexing.contains(".modifier(IndexingKeyedRoom(session: session, followsThePick: false))"), "the Compare maps")
         XCTAssertFalse(indexing.contains(".id(document.fileName) .modifier(IndexingKeyedRoom"), "not on the whole room")
         let maps = try code("EMStudio/UI/MapsRoom.swift")
-        XCTAssertTrue(maps.contains("} readout: { MapsPointerReadout(state: state) } .modifier(MapsKeyedRoom(session: session, patterns: patterns))"),
+        XCTAssertTrue(maps.contains("} readout: { MapsPointerReadout(state: state) } .modifier(MapsKeyedRoom(session: session, patterns: patterns, keyboard: $keyboard))"),
                       "on the map's panel, not on the detail")
         XCTAssertFalse(maps.contains(".id(document.id) .modifier(MapsKeyedRoom"), "not on the whole room")
     }
@@ -49,7 +49,7 @@ nonisolated final class TableFocusTests: XCTestCase {
         XCTAssertTrue(indexing.contains("if PaneKey(key: press.key, modifiers: press.modifiers) == .copy { guard let text = pickedRowText else { return .ignored } SystemPaneTextWriter().write(text) return .handled }"),
                       "⌘C as a key, as FFTKeyedRoom and ImageKeyedRoom take it")
         let pick = try code("EMStudio/UI/SEMMapPick.swift")
-        XCTAssertTrue(pick.contains("named there .onCopyCommand(perform: copy) .focused($focus, equals: .room)"),
+        XCTAssertTrue(pick.contains("named there .onCopyCommand(perform: copy) .focused(focus, equals: .room)"),
                       "the copy on the focusable view itself, as ImageKeyedRoom")
     }
 }

@@ -241,6 +241,16 @@ nonisolated enum MapsKeyKind: Equatable {
 }
 
 nonisolated enum MapsRoomFormat {
+    /// The colour beside the picked point's phase and what it says: the point's own on an IPF map, the phase's on the phase map. None on a
+    /// map whose colours are neither, where an orientation's colour would look like the phase's.
+    static func pointSwatch(_ layer: OrientationMapLayer, orientation: SIMD3<Double>, phase: CrystalPhase) -> (colour: SIMD3<Double>, help: String)? {
+        switch MapsKeyKind.of(layer) {
+        case .ipf(let direction): (orientation, "The point's colour in the IPF-\(direction.rawValue.uppercased()) key")
+        case .phases: (phase.drawnRGB, "The phase's colour on the map")
+        case .grains, .colourBar: nil
+        }
+    }
+
     /// The methods a map figure of `layer` rests on, for the session report (D-SEM-104).
     static func methods(of layer: OrientationMapLayer) -> [SEMMethod] {
         switch layer {
