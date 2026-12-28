@@ -30,6 +30,7 @@ nonisolated final class NextStepTests: XCTestCase {
         XCTAssertFalse(NextStep.isDoubtful(.tied(count: 2)))
         XCTAssertTrue(NextStep.isDoubtful(.poor))
         XCTAssertTrue(NextStep.isDoubtful(.oneRow))
+        XCTAssertTrue(NextStep.isDoubtful(.notFound("too few spots")))
     }
 
     /// Indexing with no phase: the line says why, as the button's help does; nothing open: no line. Mutation: a line of its own words.

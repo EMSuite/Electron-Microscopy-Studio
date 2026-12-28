@@ -466,11 +466,15 @@ package final class OpenItem: Identifiable {
         if saveWaiters.isEmpty { isSaving = false } else { saveWaiters.removeFirst().resume() }
     }
 
-    /// After an adopted session file: a scale set by hand that it carries is the image's before anything reads a length from it.
+    /// After an adopted session file: a scale set by hand that it carries is the image's before anything reads a length from it. A
+    /// particle report made before is dropped, as Set Scale does: its density is per the old scale's area.
     package func takeRestoredScale() {
         guard measurements.handScale != nil else { return }
         session.setHandScale(measurements.handScale)
-        if let scaled = session.image { measurements.refresh(on: scaled) }
+        guard let scaled = session.image else { return }
+        measurements.refresh(on: scaled)
+        particles.reset()
+        summary = ImageSummary(scaled, thumbnail: summary?.thumbnail)
     }
 
     /// Acts on what the sidecar made of a read: restores the marks it holds, or records why it was not used. Only into an

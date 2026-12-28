@@ -93,9 +93,9 @@ extension AppState {
         case .diffraction:
             let step = diffractionStep
             guard let standing = diffractionStanding(step) else { return nil }
-            // An answer Index itself doubts is no reason to go on, and has no tick.
+            // An answer Index itself doubts, or none, is no reason to go on, and has no tick.
             if step == .index, !standing.isDone, let item = openItems.selected, let outcome = item.diffraction.indexOutcome,
-               outcome.orientation != nil, NextStep.isDoubtful(outcome), !item.diffraction.indexAnswerIsStale {
+               NextStep.isDoubtful(outcome), !item.diffraction.indexAnswerIsStale {
                 return NextStep(kind: .blocked, text: "\(step.part.title): \(standing.line)")
             }
             guard standing.isDone else { return nil }
