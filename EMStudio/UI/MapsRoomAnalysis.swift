@@ -367,7 +367,8 @@ extension GrainRow {
 // MARK: The texture figures
 
 /// The pole figures and the IPF-Z density (Pole figures tab), or the ODF's φ₂ sections (ODF tab), of one phase, each in the inferno
-/// colormap from 0 to its largest density (multiples of a random distribution), with that maximum under it.
+/// colormap from 0 to its own largest density (multiples of a random distribution), which stands over it at the right. The figures share
+/// one colour bar, with the phase and how they were made in the words beside or under them (`MapsTextureLayout`).
 struct MapsTextureFigures: View {
     let session: OrientationMapSession
     let odf: Bool
@@ -376,38 +377,40 @@ struct MapsTextureFigures: View {
         Group {
             if let texture = session.texture {
                 let figures = odf ? texture.odfSections : texture.poleFigures + (texture.inversePoleFigure.map { [$0] } ?? [])
-                let selected = session.selectedRows.filter { $0.phaseID == texture.phaseID }.map(\.orientation)
                 let aspect = figures.map { CGFloat($0.raster.height) / CGFloat(max($0.raster.width, 1)) }.max() ?? 1
-                VStack(alignment: .leading, spacing: 0) {
-                    // The tab's own header line (#1060): the phase, when the map has more than one.
-                    MapsTexturePhasePicker(session: session)
-                        .padding(.horizontal, MapsTextureLayout.padding).padding(.top, 6)
-                    // The figures take the pane's size, aspect kept, in as many columns as make them largest; the caption wraps under
-                    // them (#1060: at a fixed 150 pt the strip cut their lower third and the caption mid-word).
-                    GeometryReader { proxy in
-                        let arrangement = MapsTextureLayout.arrangement(count: figures.count, aspect: aspect, in: proxy.size)
-                        ScrollView(.vertical) {
-                            VStack(alignment: .leading, spacing: MapsTextureLayout.spacing) {
-                                Grid(alignment: .topLeading, horizontalSpacing: MapsTextureLayout.spacing, verticalSpacing: MapsTextureLayout.spacing) {
-                                    ForEach(Array(stride(from: 0, to: figures.count, by: arrangement.columns)), id: \.self) { start in
-                                        GridRow {
-                                            ForEach(start..<min(start + arrangement.columns, figures.count), id: \.self) { index in
-                                                MapsTextureFigureCell(figure: figures[index], odf: odf, side: arrangement.side,
-                                                                      markers: MapTexture.poleMarkers(figures[index], orientations: selected))
-                                                    .accessibilityIdentifier("maps.\(odf ? "odf" : "pole").\(index)")
-                                            }
-                                        }
-                                    }
+                let selected = session.selectedRows.filter { $0.phaseID == texture.phaseID }.map(\.orientation)
+                let picksPhase = session.texturePhases.count > 1
+                // The figures take the pane's size, aspect kept, in as many columns as make them largest (#1060: at a fixed 150 pt the
+                // strip cut their lower third and the caption mid-word).
+                GeometryReader { proxy in
+                    let arrangement = MapsTextureLayout.arrangement(count: figures.count, aspect: aspect, picksPhase: picksPhase, in: proxy.size)
+                    switch arrangement.words {
+                    case .beside:
+                        HStack(alignment: .top, spacing: MapsTextureLayout.spacing) {
+                            grid(figures, selected: selected, in: arrangement)
+                            ScrollView(.vertical) {
+                                VStack(alignment: .leading, spacing: MapsTextureLayout.wordsSpacing) {
+                                    MapsTexturePhasePicker(session: session)
+                                    words(texture)
                                 }
-                                Text(verbatim: MapsRoomFormat.textureCaption(texture, odf: odf))
-                                    .font(.caption).foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .accessibilityIdentifier("maps.texture.caption")
                             }
-                            .padding(MapsTextureLayout.padding)
+                            .scrollBounceBehavior(.basedOnSize)
+                            .frame(minWidth: MapsTextureLayout.wordsWidth, maxWidth: 2 * MapsTextureLayout.wordsWidth, alignment: .leading)
                         }
-                        .scrollBounceBehavior(.basedOnSize)
+                    case .under:
+                        VStack(alignment: .leading, spacing: 0) {
+                            // The tab's own header line (#1060): the phase, when the map has more than one.
+                            MapsTexturePhasePicker(session: session)
+                                .padding(.horizontal, MapsTextureLayout.padding).padding(.top, MapsTextureLayout.wordsSpacing)
+                            ScrollView(.vertical) {
+                                VStack(alignment: .leading, spacing: MapsTextureLayout.spacing) {
+                                    grid(figures, selected: selected, in: arrangement)
+                                    words(texture)
+                                }
+                                .padding(MapsTextureLayout.padding)
+                            }
+                            .scrollBounceBehavior(.basedOnSize)
+                        }
                     }
                 }
             } else if session.isTexturing {
@@ -428,19 +431,67 @@ struct MapsTextureFigures: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(odf ? "maps.odf" : "maps.poleFigures")
     }
+
+    private func grid(_ figures: [MapTexture.Figure], selected: [SIMD4<Double>], in arrangement: MapsTextureLayout.Arrangement) -> some View {
+        Grid(alignment: .topLeading, horizontalSpacing: MapsTextureLayout.spacing, verticalSpacing: MapsTextureLayout.spacing) {
+            ForEach(Array(stride(from: 0, to: figures.count, by: arrangement.columns)), id: \.self) { start in
+                GridRow {
+                    ForEach(start..<min(start + arrangement.columns, figures.count), id: \.self) { index in
+                        MapsTextureFigureCell(figure: figures[index], odf: odf, side: arrangement.side,
+                                              markers: MapTexture.poleMarkers(figures[index], orientations: selected))
+                            .accessibilityIdentifier("maps.\(odf ? "odf" : "pole").\(index)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// The scale the figures share and how they were made; the caption wraps.
+    private func words(_ texture: MapTexture) -> some View {
+        VStack(alignment: .leading, spacing: MapsTextureLayout.wordsSpacing) {
+            VStack(spacing: 2) {
+                MapsColourBar().frame(height: LayoutPolicy.mapsColourBarHeight)
+                HStack(spacing: 4) {
+                    Text(verbatim: "0")
+                    Spacer(minLength: 0)
+                    Text("each figure's maximum")
+                }
+                .font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(maxWidth: MapsTextureLayout.wordsWidth)
+            .accessibilityHidden(true)   // each figure says its maximum
+            Text(verbatim: MapsRoomFormat.textureCaption(texture, odf: odf))
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("maps.texture.caption")
+        }
+    }
 }
 
 /// How the Pole figures and ODF tabs fit their figures to the pane (#1060): every figure the same width, aspect kept, in the number of
-/// columns that makes them largest while all of them, each with its title, colour bar and maximum, and the caption under them fit the
-/// pane. Below `minimumSide` they keep that width and the pane scrolls. Pure, so a test pins it.
+/// columns that makes them largest while all of them and their words fit the pane. The words (the phase, the shared scale, how the figures
+/// were made) stand under the figures or in a column at their right, which leaves the whole height of a low, wide pane, the band under the
+/// map, to the figures. Where not even `minimumSide` fits, the figures take the width in as many columns as it holds and the pane scrolls.
+/// Pure, so a test pins it.
 nonisolated enum MapsTextureLayout {
-    /// Between two figures, and around them.
+    enum Words { case under, beside }
+
+    /// Between two figures, and around them when their words stand under them.
     static let spacing: CGFloat = 16
     static let padding: CGFloat = 10
-    /// A figure's lines besides its picture: the title, the colour bar and the maximum, with the gaps between them.
-    static let cellChrome: CGFloat = 16 + 4 + 8 + 4 + 14
-    /// The caption under the figures: three lines of caption text.
-    static let captionReserve: CGFloat = 48
+    /// The line over a figure, with its title and its maximum, and the gap to the picture.
+    static let titleLine: CGFloat = 14
+    static let titleSpacing: CGFloat = 3
+    /// The words under the figures: the colour bar with its line, and three lines of caption.
+    static let wordsReserve: CGFloat = 8 + 2 + 14 + wordsSpacing + 48
+    static let wordsSpacing: CGFloat = 6
+    /// The line with the phase, over figures whose words are under them.
+    static let phaseLine: CGFloat = 22 + wordsSpacing
+    /// The words' column at the figures' right.
+    static let wordsWidth: CGFloat = 160
+    /// The words go beside the figures only for pictures this much larger, so a pane near the limit keeps its arrangement.
+    static let gain: CGFloat = 1.1
     /// A figure narrower than this is not read; the pane scrolls instead.
     static let minimumSide: CGFloat = 64
     /// A figure wider than this gains nothing.
@@ -450,30 +501,53 @@ nonisolated enum MapsTextureLayout {
         let columns: Int
         /// Each figure's width; its picture is `side × aspect` tall.
         let side: CGFloat
+        let words: Words
     }
 
-    /// The largest arrangement of `count` figures, each `aspect` times as tall as wide, that fits `size`.
-    static func arrangement(count: Int, aspect: CGFloat, in size: CGSize) -> Arrangement {
-        guard count > 0 else { return Arrangement(columns: 1, side: minimumSide) }
-        var best = Arrangement(columns: 1, side: 0)
-        for columns in 1...count {
-            let rows = rowCount(count, columns: columns)
-            let byWidth = (size.width - 2 * padding - CGFloat(columns - 1) * spacing) / CGFloat(columns)
-            let pictures = size.height - 2 * padding - captionReserve - spacing - CGFloat(rows - 1) * spacing - CGFloat(rows) * cellChrome
-            let byHeight = pictures / CGFloat(rows) / max(aspect, 0.01)
-            let side = min(byWidth, byHeight, maximumSide)
-            if side > best.side { best = Arrangement(columns: columns, side: side) }
+    /// The largest arrangement of `count` figures, each `aspect` times as tall as wide, that fits `size`; `picksPhase` when the words
+    /// hold the choice of the phase.
+    static func arrangement(count: Int, aspect: CGFloat, picksPhase: Bool = false, in size: CGSize) -> Arrangement {
+        guard count > 0 else { return Arrangement(columns: 1, side: minimumSide, words: .under) }
+        let tall = max(aspect, 0.01)
+        func best(_ words: Words) -> Arrangement {
+            let room = room(words, picksPhase: picksPhase, in: size)
+            return (1...count).reduce(Arrangement(columns: 1, side: 0, words: words)) { best, columns in
+                let rows = CGFloat(rowCount(count, columns: columns))
+                let byWidth = (room.width - CGFloat(columns - 1) * spacing) / CGFloat(columns)
+                let byHeight = ((room.height - (rows - 1) * spacing) / rows - titleLine - titleSpacing) / tall
+                let side = min(byWidth, byHeight, maximumSide)
+                return side > best.side ? Arrangement(columns: columns, side: side, words: words) : best
+            }
         }
-        return best.side >= minimumSide ? best : Arrangement(columns: best.columns, side: minimumSide)
+        let under = best(.under), beside = best(.beside)
+        let larger = beside.side > gain * under.side ? beside : under
+        if larger.side >= minimumSide { return larger }
+        let width = max(size.width - 2 * padding, minimumSide)
+        let columns = min(max(Int((width + spacing) / (minimumSide + spacing)), 1), count)
+        let byWidth = (width - CGFloat(columns - 1) * spacing) / CGFloat(columns)
+        let row = (size.height - 2 * padding - (picksPhase ? phaseLine : 0) - titleLine - titleSpacing) / tall
+        return Arrangement(columns: columns, side: max(min(byWidth, row, maximumSide), minimumSide), words: .under)
     }
 
-    /// The size the figures and the caption take in `arrangement`, padding included.
-    static func contentSize(count: Int, aspect: CGFloat, arrangement: Arrangement) -> CGSize {
-        let rows = rowCount(count, columns: arrangement.columns)
-        let columns = min(arrangement.columns, max(count, 1))
-        return CGSize(width: 2 * padding + CGFloat(columns) * arrangement.side + CGFloat(columns - 1) * spacing,
-                      height: 2 * padding + CGFloat(rows) * (arrangement.side * aspect + cellChrome) + CGFloat(rows - 1) * spacing
-                          + spacing + captionReserve)
+    /// What `size` leaves the figures with their words in their place.
+    private static func room(_ words: Words, picksPhase: Bool, in size: CGSize) -> CGSize {
+        switch words {
+        case .under: CGSize(width: size.width - 2 * padding,
+                            height: size.height - 2 * padding - (picksPhase ? phaseLine : 0) - spacing - wordsReserve)
+        case .beside: CGSize(width: size.width - spacing - wordsWidth, height: size.height)
+        }
+    }
+
+    /// The size the figures and their words take in `arrangement`, padding included.
+    static func contentSize(count: Int, aspect: CGFloat, picksPhase: Bool = false, arrangement: Arrangement) -> CGSize {
+        let rows = CGFloat(rowCount(count, columns: arrangement.columns)), columns = CGFloat(min(arrangement.columns, max(count, 1)))
+        let figures = CGSize(width: columns * arrangement.side + (columns - 1) * spacing,
+                             height: rows * (arrangement.side * aspect + titleLine + titleSpacing) + (rows - 1) * spacing)
+        return switch arrangement.words {
+        case .under: CGSize(width: figures.width + 2 * padding,
+                            height: figures.height + 2 * padding + (picksPhase ? phaseLine : 0) + spacing + wordsReserve)
+        case .beside: CGSize(width: figures.width + spacing + wordsWidth, height: figures.height)
+        }
     }
 
     private static func rowCount(_ count: Int, columns: Int) -> Int { (max(count, 1) + columns - 1) / columns }
@@ -489,9 +563,14 @@ struct MapsTextureFigureCell: View {
 
     var body: some View {
         let aspect = CGFloat(figure.raster.height) / CGFloat(max(figure.raster.width, 1))
-        VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: figure.title).font(.caption).lineLimit(1)
-                .frame(width: side, alignment: .leading)
+        VStack(alignment: .leading, spacing: MapsTextureLayout.titleSpacing) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(verbatim: figure.title).font(.caption).layoutPriority(1)
+                Spacer(minLength: 0)
+                Text(verbatim: "max \(MapsRoomFormat.number(figure.maximum))").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+            .frame(width: side, height: MapsTextureLayout.titleLine)
             if let image = MapsFigure.textureImage(figure.raster) {
                 Image(decorative: image, scale: 1)
                     .resizable()
@@ -516,11 +595,6 @@ struct MapsTextureFigureCell: View {
                         }
                     }
             }
-            MapsColourBar()
-                .frame(width: side, height: LayoutPolicy.mapsColourBarHeight)
-            Text(verbatim: "0 to \(MapsRoomFormat.number(figure.maximum)) MRD").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
-                .lineLimit(1)
-                .frame(width: side, alignment: .leading)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(figure.title), maximum \(MapsRoomFormat.number(figure.maximum)) multiples of random"
