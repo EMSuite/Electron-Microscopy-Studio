@@ -149,8 +149,8 @@ package nonisolated enum EELSFitCompute {
             let leftOut = self.symbols(result).contains { fitOnly.contains($0) }
             return .failure(CompositionRefusal(text: leftOut ? EELSEdgeRow.atomicNeedsTwoQuantified : EELSEdgeRow.atomicNeedsTwo))
         }
-        do { return .success(try result.composition(symbols: symbols)) } catch EELSModelError.symbolNotFitted(let symbol) where symbols.contains(symbol) {
-            // The kit throws this one for an element without an atomic mass too, and these symbols are the fitted edges' own (#1387).
+        do { return .success(try result.composition(symbols: symbols)) } catch EELSCompositionError.noAtomicMass(let symbol) {
+            // Every element with a bundled edge has a mass in the kit (SpectroKit#170), so no choice in the room leads here.
             return .failure(CompositionRefusal(text: EELSEdgeRow.noAtomicMass(symbol, others: symbols.count - 1)))
         } catch {
             return .failure(CompositionRefusal(text: "no composition: \(EELSErrorWords.sentence(for: error))"))
