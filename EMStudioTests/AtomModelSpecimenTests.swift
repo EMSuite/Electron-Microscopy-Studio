@@ -78,7 +78,7 @@ nonisolated final class AtomModelSpecimenTests: XCTestCase {
         XCTAssertEqual(m.closePairCount, 1)
         let notes = m.notes(try m.build(beamAlong: .c).get())
         XCTAssertTrue(notes.contains("1 atom lies outside the cell and is wrapped into it."), notes.joined(separator: "\n"))
-        XCTAssertTrue(notes.contains { $0.hasPrefix("1 pair of atoms is closer than 0.5 Å") }, notes.joined(separator: "\n"))
+        XCTAssertTrue(notes.contains { $0.hasPrefix("1 pair of atoms is closer than \(UnitDisplay.number(0.5)) Å") }, notes.joined(separator: "\n"))
     }
 
     /// Pairs are counted across the cell's faces on wrapped positions: an atom at the far face (fractional 1.0) sits on its twin
@@ -108,7 +108,7 @@ nonisolated final class AtomModelSpecimenTests: XCTestCase {
         }
         XCTAssertEqual(AtomModelSpecimen.Refusal.tooManyAtoms(2_400_000).sentence, "This model has 2 400 000 atoms. The limit is 1 000 000.")
         XCTAssertTrue(AtomModelSpecimen.Refusal.gridTooLarge(nx: 8100, ny: 8100, sampling: 0.05).sentence
-            .hasPrefix("This model needs a grid of 8100 x 8100 at 0.05 Å. The largest is 4096."))
+            .hasPrefix("This model needs a grid of 8100 x 8100 at \(UnitDisplay.number(0.05)) Å. The largest is 4096."))
         XCTAssertEqual(AtomModelSpecimen.grouped(999), "999")
         XCTAssertEqual(AtomModelSpecimen.grouped(1_000_000), "1 000 000")
         // 410 Å across at 0.05 Å is 8200 points: refused before any run.

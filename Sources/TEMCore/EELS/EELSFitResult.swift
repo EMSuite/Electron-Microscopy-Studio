@@ -61,7 +61,7 @@ package nonisolated enum EELSFitResult: Sendable {
         }
     }
 
-    /// The kit's 1 sigma on that intensity (the exact fit's Poisson sigma, MLLS's ordinary least-squares standard error).
+    /// The kit's 1 sigma on that intensity (the exact fit's Poisson sigma, larger where the model misses the data; MLLS's ordinary least-squares standard error).
     package func intensityStd(pixel: Int, edge g: Int) -> Double? {
         switch self {
         case .exactNNLS(let r): r.pixels[pixel][g].intensityStd

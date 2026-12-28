@@ -841,7 +841,7 @@ package final class EELSSession {
         referenceNotice = nil
         guard let core = plot?.core else { referenceNotice = "This file holds no core loss to take a reference from."; return nil }
         guard let reference = EELSReferenceCompute.fromRegion(name: plot?.regionName ?? "Whole map", edge: edge, core: core, windows: windows(for: edge)) else {
-            referenceNotice = "\(EELSFitCompute.title(edge)): the kit has no background fit over this window, so there is no reference to take."
+            referenceNotice = "\(EELSFitCompute.title(edge)): no background could be fitted over this window, so there is no reference to take."
             return nil
         }
         references.append(reference)

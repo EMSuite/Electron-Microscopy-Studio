@@ -71,7 +71,7 @@ nonisolated final class VirtualBSETests: XCTestCase {
 
     /// The north-star scan is the shipped demo file (`DemoDocuments.Shipped.nickelEBSD`, the same bytes the bundle's input names).
     func testTheNorthStarScanMatchesItsBundle() throws {
-        try compare("m1/vbse-nickel-ebsd-large", input: try XCTUnwrap(DemoDocuments.Shipped.nickelEBSD.url, "DemoData/ is not in the bundle"))
+        try compare("m1/vbse-nickel-ebsd-large", input: try XCTUnwrap(DemoDocuments.Shipped.nickelEBSD.testURL, "DemoData/ is not in the bundle"))
     }
 
     /// The bundle's grid, mix tiles and rectangle on its input file (`input`, or the bundle's own) through the Swift port, each array at
