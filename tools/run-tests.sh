@@ -623,11 +623,13 @@ inventory() {
   # mac4DSTEM's two checks of what the bundle redistributes (its run-tests.sh), ported: NOTICE names and hashes each
   # redistributed dylib, no load command names an absolute path, and every file under a bundled folder reference (Licenses/,
   # DemoData/) is tracked, so a clone builds the bundle a release ships. macTEM commits no dylib: the binaries are FormatoKit's
-  # three frameworks, built from the vendored dylibs whose SHA-256 NOTICE states, so those are read from the pinned checkout
+  # three frameworks. FormatoLibSZ and FormatoLibAEC are built from the vendored dylibs whose SHA-256 NOTICE states; libhdf5 is one of
+  # those too up to FormatoKit 0.26, and since EMSuite/FormatoKit#214 the framework itself, committed in the kit's Frameworks folder: NOTICE
+  # then names FormatoLibHDF5 and the hash of its Mac binary. They are read from the pinned checkout
   # `swift package resolve` makes (the inventory job runs it), else the sibling ../FormatoKit during development. No folder,
   # or one without a dylib, fails: the glob over this repo's root that this replaced matched nothing and checked nothing.
   echo "== redistributed binaries (NOTICE names and hashes each)"
-  local dl sum hd="" vendored
+  local dl sum hd="" vendored framework
   for vendored in "$ROOT/.build/checkouts/FormatoKit/tools/xcframework/vendored" "$ROOT/../FormatoKit/tools/xcframework/vendored"; do
     if [[ -d "$vendored" ]]; then hd="$vendored"; break; fi
   done
@@ -635,7 +637,9 @@ inventory() {
   if [[ -z "$hd" ]]; then
     echo "  NOT CHECKED  no FormatoKit checkout (.build/checkouts/FormatoKit or ../FormatoKit); run swift package resolve"; rc=1
   else
-    dylibs=("$hd"/*.dylib(N))
+    framework="${hd:h:h:h}/Frameworks/FormatoLibHDF5.xcframework/macos-arm64/FormatoLibHDF5.framework/Versions/A/FormatoLibHDF5"
+    dylibs=("$hd"/*.dylib(N) "$framework"(N))
+    [[ -f "$framework" || -f "$hd/libhdf5.dylib" ]] || { echo "  NOT CHECKED  no libhdf5 in ${hd:h:h:h}"; rc=1; }
     echo "  reading ${hd#$ROOT/}"
     (( ${#dylibs} )) || { echo "  NOT CHECKED  ${hd#$ROOT/} holds no dylib"; rc=1; }
   fi

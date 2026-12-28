@@ -54,14 +54,24 @@ resolve_mactem_developer_dir
 # The harness links FormatoKit's FormatoLibHDF5 framework (beside it: tools/lib/harness.sh), and FORMATO_HDF5_PATH names that
 # framework's binary, so the kit's loader opens the image the process already holds and `libhdf5 is the named copy` sees one.
 # Each run of a harness names the framework beside THAT harness (a mutant's is its own build's): `harness_hdf5` below.
-# The plain dylibs (FormatoKit's vendored files its three framework binaries are built from; libhdf5 finds libsz and libaec beside
+# The plain dylibs (FormatoKit's vendored files its framework binaries are built from; libhdf5 finds libsz and libaec beside
 # itself) are copied and signed ad hoc for control 41 only, the fallback the named library must not be.
 . "$ROOT/tools/lib/harness.sh"
 FORMATO_KIT="$(mactem_harness_checkout FormatoKit)" || { echo "sidecar-parity: FormatoKit's checkout is not resolved"; exit 65; }
 mkdir -p "$WORK/hdf5"
+# Since EMSuite/FormatoKit#214 the kit commits libhdf5 as the framework alone: its Mac binary, told to load the two plain dylibs, serves as well.
 for lib in libhdf5.dylib libaec.0.dylib libsz.2.dylib; do
-  [[ -f "$FORMATO_KIT/tools/xcframework/vendored/$lib" ]] || { echo "sidecar-parity: $lib is not in FormatoKit's tools/xcframework/vendored"; exit 66; }
-  cp "$FORMATO_KIT/tools/xcframework/vendored/$lib" "$WORK/hdf5/$lib"
+  plain="$FORMATO_KIT/tools/xcframework/vendored/$lib"
+  framework="$FORMATO_KIT/Frameworks/FormatoLibHDF5.xcframework/macos-arm64/FormatoLibHDF5.framework/Versions/A/FormatoLibHDF5"
+  if [[ -f "$plain" ]]; then
+    cp "$plain" "$WORK/hdf5/$lib"
+  elif [[ $lib == libhdf5.dylib && -f "$framework" ]]; then
+    cp "$framework" "$WORK/hdf5/$lib"
+    install_name_tool -change @rpath/FormatoLibSZ.framework/Versions/A/FormatoLibSZ @loader_path/libsz.2.dylib \
+      -change @rpath/FormatoLibAEC.framework/Versions/A/FormatoLibAEC @loader_path/libaec.0.dylib "$WORK/hdf5/$lib" 2> /dev/null
+  else
+    echo "sidecar-parity: $lib is not in FormatoKit's tools/xcframework/vendored or Frameworks"; exit 66
+  fi
   codesign -f -s - "$WORK/hdf5/$lib" > /dev/null 2>&1
   codesign --verify "$WORK/hdf5/$lib"
 done
