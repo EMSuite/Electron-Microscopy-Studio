@@ -57,9 +57,10 @@ package enum ResultsLedger {
         /// stays on screen there and would be listed under the new choices); of what is left, a result counts only when it was made from the
         /// inputs now (`thicknessState`, `fitState`: a map from before Align, a stopped pass or a refused choice, a fit from before an edge was
         /// picked or a window moved, is not), and the regions' rows only when they were made from the same inputs and are not being made again.
+        /// A file with only a core loss has no t/λ (#1385): the map the room computes from it is a number without a meaning.
         @MainActor package static func settled(_ room: EELSSession) -> EELSResults? {
             guard room.hasImage, !room.isBusy, room.failure == nil else { return nil }
-            let thickness = room.thicknessState == .current && room.map != nil
+            let thickness = !room.onlyCoreLoss && room.thicknessState == .current && room.map != nil
             let fit = room.fitState == .current && room.fitRefusal == nil && room.regionModel != nil
             guard thickness || fit else { return nil }
             return EELSResults(map: thickness ? room.map : nil, lambdaSource: EELSRoomFormat.lambdaSource(room.meanFreePath),

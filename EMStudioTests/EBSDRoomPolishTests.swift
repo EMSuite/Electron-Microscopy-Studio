@@ -29,7 +29,8 @@ nonisolated final class EBSDRoomPolishTests: XCTestCase {
         let indexing = try ui("IndexingRoom.swift")
         XCTAssertFalse(indexing.contains("ProgressView(value: session.progress)"), "the map heading's progress bar is the toolbar's")
         XCTAssertFalse(indexing.contains("reached\""), "the map shows no running count")
-        XCTAssertTrue(indexing.contains("guard let result = session.result, !session.isIndexing, !session.isRefining else { return nil }"))
+        // The count of a finished run is the line above the picture (#1348), so the heading leaves it out as well.
+        XCTAssertTrue(indexing.contains("guard let result = session.result, !session.isIndexing, !session.isRefining, !session.showsFinishedRun else { return nil }"))
         let patterns = try ui("PatternsRoom.swift")
         XCTAssertFalse(patterns.contains("ProgressView(value: session.mapProgress)"))
         XCTAssertFalse(patterns.contains("ProgressView(value: session.qualityProgress)"))

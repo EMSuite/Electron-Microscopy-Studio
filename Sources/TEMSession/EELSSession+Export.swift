@@ -18,7 +18,8 @@ import TEMCore
 extension EELSSession {
     // MARK: Export
 
-    package var diagnosticsCSV: String? { map.map { EELSCompute.diagnosticsCSV($0, fileName: fileName) } }
+    /// The thickness map pixel by pixel; nil for a file with only a core loss, whose t/λ and I₀ would be numbers without a meaning (#1385).
+    package var diagnosticsCSV: String? { onlyCoreLoss ? nil : map.map { EELSCompute.diagnosticsCSV($0, fileName: fileName) } }
     /// The results table as the room shows it (the plot's region): nil before a fit.
     package var resultsCSV: String? {
         let rows = resultRows

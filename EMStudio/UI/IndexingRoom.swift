@@ -194,9 +194,10 @@ struct IndexingMapPane: View {
     }
 
     /// "4120 of 4125 indexed" once a run has ended, "stopped at row 12 of 55 · 4100 indexed" after Stop, "failed at …" after a
-    /// failure; nil while a run is in flight, whose progress is the toolbar's busy line alone (#1061), and before any run. The counts never grouped (`IndexingInfoFormat.count`).
+    /// failure; nil while a run is in flight, whose progress is the toolbar's busy line alone (#1061), before any run, and while the line above
+    /// the picture says it (#1348). The counts never grouped (`IndexingInfoFormat.count`).
     private var count: String? {
-        guard let result = session.result, !session.isIndexing, !session.isRefining else { return nil }
+        guard let result = session.result, !session.isIndexing, !session.isRefining, !session.showsFinishedRun else { return nil }
         return IndexingInfoFormat.mapCount(result, stopped: session.wasStopped, failed: session.failure != nil)
     }
 

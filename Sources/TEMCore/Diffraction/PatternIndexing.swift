@@ -578,23 +578,26 @@ package nonisolated enum PatternIndexing {
         "at \(hint.factor > 1 ? "twice" : "half") the scale \(hint.explained) of \(hint.indexed) spots are explained: check the calibration"
     }
 
+    /// What the outcome says to check before it is used: the centre, then the scale; empty for neither.
+    package static func checks(_ o: Outcome, locale: Locale = UnitDisplay.point) -> [String] {
+        [o.centreOffset.map { centreText($0, locale: locale) }, o.scaleHint.map(hintText)].compactMap { $0 }
+    }
+
     /// The header's line: "Al · 2.1° from [001] · 22 of 24 spots explained · misfit 0.07 %", "Al [001] · …" within 0.5° of
     /// the zone axis, the verdict's words before it when it is not a plain find. `locale`: the reader's on screen, the point (the
-    /// default) in the CSV and the door's answer (#1039). `spotCount` false leaves out "22 of 24 spots explained": the header's shorter
-    /// line, which a narrow pattern header shows whole rather than cut (#1113).
-    package static func header(_ o: Outcome, locale: Locale = UnitDisplay.point, spotCount: Bool = true) -> String {
+    /// default) in the CSV and the door's answer (#1039).
+    package static func header(_ o: Outcome, locale: Locale = UnitDisplay.point) -> String {
         var place: String?
         if let uvw = o.zoneAxis, let angle = o.zoneAxisAngle { place = Self.place(phase: o.phase, zoneAxis: uvw, angle: angle, locale: locale) }
         var facts: [String] = []
         if o.orientation != nil {
-            if spotCount { facts.append("\(o.explained) of \(o.indexed) spots explained") }
+            facts.append("\(o.explained) of \(o.indexed) spots explained")
             if let m = o.misfitPercent { facts.append("misfit \(UnitDisplay.fixed(m, places: 2, locale: locale)) %") }
         }
         if let wide = o.wideTilt { facts.append(tiltText(wide, locale: locale)) }
         if o.zoneAxisOnly, o.orientation != nil { facts.append(zoneAxisOnlyNote) }
         // What to check, the same with an orientation or without one.
-        let checks = [o.centreOffset.map { centreText($0, locale: locale) }, o.scaleHint.map(hintText)].compactMap { $0 }
-        let advice = checks.map { " · " + $0 }.joined()
+        let advice = checks(o, locale: locale).map { " · " + $0 }.joined()
         let tail = facts.map { " · " + $0 }.joined() + advice
         switch o.verdict {
         case .found:
@@ -604,16 +607,62 @@ package nonisolated enum PatternIndexing {
         case .tied(let n):
             return "\(place ?? o.phase) · tied: \(n) orientations explain the pattern equally" + tail
         case .scaleAtLimit:
-            let percent = o.scale.map { s -> String in
-                let text = UnitDisplay.fixed(100 * (s - 1), places: 1, locale: locale)
-                return text.hasPrefix("-") ? text : "+" + text
-            } ?? "?"
-            return "\(place ?? o.phase) · scale at its limit (\(percent) %): check the calibration" + tail
+            return "\(place ?? o.phase) · \(scaleLimitText(o, locale: locale))" + tail
         case .oneRow:
-            return "\(o.phase) · one row: the spots lie on one row through the beam, which fixes no zone axis" + advice
+            return "\(o.phase) · one row: \(oneRowText)" + advice
         case .notFound(let why):
             return "\(o.phase) · not found: \(why)" + advice
         }
+    }
+
+    /// The pattern's own header (#1348): the place, the verdict and what to check, each in a word or two, "Al · 2.1° from [001] · found but poor ·
+    /// check the centre". How well the answer fits and the numbers behind the check are in Index's line above the picture.
+    package static func shortHeader(_ o: Outcome, locale: Locale = UnitDisplay.point) -> String {
+        var place = o.phase
+        if let uvw = o.zoneAxis, let angle = o.zoneAxisAngle { place = Self.place(phase: o.phase, zoneAxis: uvw, angle: angle, locale: locale) }
+        let word: String? = switch o.verdict {
+        case .found: tiltWord(o)
+        case .poor: "found but poor"
+        case .tied(let n): "tied: \(n) orientations"
+        case .scaleAtLimit: "scale at its limit"
+        case .oneRow: "one row"
+        case .notFound: "not found"
+        }
+        return [place, word, checkWord(o)].compactMap(\.self).joined(separator: " · ")
+    }
+
+    /// What to check before the answer is used, in a word or two: the scale before the centre; nil for neither.
+    package static func checkWord(_ o: Outcome) -> String? {
+        o.scaleHint != nil ? "check the scale" : o.centreOffset != nil ? "check the centre" : nil
+    }
+
+    /// How well a plain find knows its tilt, in a word or two; nil when it does. "tilt uncertain" (`wideTilt`), or "zone axis only" for clicked spots.
+    package static func tiltWord(_ o: Outcome) -> String? {
+        if o.wideTilt != nil { return "tilt uncertain" }
+        return o.zoneAxisOnly && o.orientation != nil ? "zone axis only" : nil
+    }
+
+    /// Why the answer is no plain find, as a sentence; nil for one.
+    package static func verdictSentence(_ o: Outcome, locale: Locale = UnitDisplay.point) -> String? {
+        switch o.verdict {
+        case .found: nil
+        case .poor: "found but poor: the orientation explains too little of the pattern, or rests on few spots"
+        case .tied(let n): "tied: \(n) orientations explain the pattern equally"
+        case .scaleAtLimit: scaleLimitText(o, locale: locale)
+        case .oneRow: oneRowText
+        case .notFound(let why): why
+        }
+    }
+
+    private static let oneRowText = "the spots lie on one row through the beam, which fixes no zone axis"
+
+    /// "scale at its limit (+3.0 %): check the calibration".
+    private static func scaleLimitText(_ o: Outcome, locale: Locale) -> String {
+        let percent = o.scale.map { s -> String in
+            let text = UnitDisplay.fixed(100 * (s - 1), places: 1, locale: locale)
+            return text.hasPrefix("-") ? text : "+" + text
+        } ?? "?"
+        return "scale at its limit (\(percent) %): check the calibration"
     }
 }
 

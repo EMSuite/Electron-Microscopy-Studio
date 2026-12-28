@@ -318,7 +318,7 @@ sdss_ferrite_austenite.ang (651,687 bytes, md5 0c45548b82445657fbd52d882a27f2fd)
     An EBSD orientation map of a super duplex stainless steel, 100 x 117 points at 1.5 µm, two phases (austenite and
     ferrite) with dot product and image quality, indexed with EMsoft; EBSD data by Jarle Hjelen, NTNU. The file is
     `sdss_ferrite_austenite.ang` of the orix data repository https://github.com/pyxem/orix-data (the file orix 0.15's
-    `data.sdss_ferrite_austenite()` fetches; doi:10.5281/zenodo.3625780), licensed under CC BY 4.0 (text in
+    `data.sdss_ferrite_austenite()` fetches), licensed under CC BY 4.0 (text in
     `Licenses/orix-data-sdss_ferrite_austenite-LICENSE.txt`). macEM reads it with its own port of orix's .ang reader.
 
 twinned_nanowire_frame.hspy (63,113 bytes, md5 247ebdf686bd5ed9a7167edb4a251a58)

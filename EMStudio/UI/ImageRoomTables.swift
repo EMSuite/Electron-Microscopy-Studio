@@ -69,8 +69,10 @@ private struct ImageObjectsPane: View {
     }
 }
 
-/// The counts, sizes and density of the found objects, as the Particles section listed them, above the table.
+/// The counts and the density of the found objects above the table. Their sizes are in the line above the picture (#1348); while it says
+/// something else, they are here with what to know about them.
 struct ImageObjectsSummary: View {
+    @Environment(AppState.self) private var appState
     let report: ParticleReport
     let scale: ParticleScale
 
@@ -79,15 +81,15 @@ struct ImageObjectsSummary: View {
             Text(ParticleFormat.counts(report.summary))
                 .accessibilityIdentifier("particles.counts")
                 .accessibilityValue(String(report.summary.counted))
-            Text(ParticleFormat.sizes(report.summary, scale: scale)).foregroundStyle(.secondary)
+            if !appState.lineSaysParticleSizes {
+                Text(ParticleFormat.sizes(report.summary, scale: scale)).foregroundStyle(.secondary)
+                if let note = ParticleFormat.uncalibratedNote(scale) { Text(note).foregroundStyle(.secondary) }
+            }
             Text(ParticleFormat.density(report.summary, scale: scale)).foregroundStyle(.secondary)
                 .accessibilityIdentifier("particles.density")
             if let databar = ParticleFormat.databar(report) {
                 Text(databar).foregroundStyle(.secondary)
                     .accessibilityIdentifier("particles.databar")
-            }
-            if !scale.isCalibrated {
-                Text("The image is not calibrated (or its pixels are not square): sizes are in pixels.").foregroundStyle(.secondary)
             }
         }
         .font(.callout)
