@@ -210,6 +210,10 @@ nonisolated final class MapDisplayWindowTests: XCTestCase {
         for url in [simulation, DemoDocuments.hrtemURL(of: simulation), DemoDocuments.cbedURL(of: simulation), DemoDocuments.stemURL(of: simulation)] {
             XCTAssertNil(ImagePresentation.openingQuantiles(url: url, notes: []), url.lastPathComponent)
         }
+        // Place Beside: the pair holds the measured image's pixels, so it opens as that image does.
+        let pair = DemoDocuments.hrtemURL(of: simulation)
+        XCTAssertEqual(ImagePresentation.openingQuantiles(url: pair, notes: [], beside: []), 0.005...0.995)
+        XCTAssertNil(ImagePresentation.openingQuantiles(url: pair, notes: [], beside: [PictureImageReader.Note.picture]))
     }
 
     /// The sample walks through every column of a 4096-pixel row: a stride that shares a factor with the width reads the same few

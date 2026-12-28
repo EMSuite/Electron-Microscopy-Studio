@@ -389,13 +389,12 @@ package final class ImagePresentation {
     package nonisolated static let imageQuantiles = OpeningContrast.quantiles
 
     /// The quantiles the file at `url`, whose reader wrote `notes`, opens on. nil, the full range, for a picture whose contrast was
-    /// chosen when it was exported (a render or a photo: clipping it again loses what its author showed) and for an image the app
-    /// computed (it has no outliers, and its range is a result).
-    package nonisolated static func openingQuantiles(url: URL, notes: [String]) -> ClosedRange<Double>? {
-        let isRendered = notes.contains {
-            $0.hasPrefix(TIFFImageReader.Note.render) || $0.hasPrefix(TIFFImageReader.Note.colourRender) || $0 == PictureImageReader.Note.picture
-        }
-        return isRendered || DemoDocuments.isSimulated(url) ? nil : imageQuantiles
+    /// chosen when it was exported (`OpeningContrast.isRendered`) and for an image the app computed (it has no outliers, and its range is a
+    /// result). `beside` holds the notes of the measured image that stands in one picture with a computed one (Place Beside): the pair
+    /// opens as that image does, since its hot pixels are in the picture and would draw both halves dark.
+    package nonisolated static func openingQuantiles(url: URL, notes: [String], beside: [String]? = nil) -> ClosedRange<Double>? {
+        if let beside { return OpeningContrast.isRendered(notes: beside) ? nil : imageQuantiles }
+        return OpeningContrast.isRendered(notes: notes) || DemoDocuments.isSimulated(url) ? nil : imageQuantiles
     }
 
     /// Where the contrast window comes from: the picture's own default, the whole range because the person asked for it, or the person.
