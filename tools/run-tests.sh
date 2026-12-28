@@ -543,8 +543,9 @@ inventory() {
     echo "  every SWIFT_PACKAGE_NAME must be \"\$(SRCROOT:file:lower:c99extidentifier)\", never a literal name"; rc=1
   fi
 
-  echo "== packages: each lower bound is the version both Package.resolved files pin (tools/lib/kit-bounds.sh, #806)"
-  # The kits and MacEMUI by `from:` range in Package.swift, Sparkle by up to next major in the project; the harnesses build the kits
+  echo "== packages: each lower bound or branch commit is what both Package.resolved files pin (tools/lib/kit-bounds.sh, #806)"
+  # The kits and EMSuiteUI by `from:` range or from their `integration` branches in Package.swift, Sparkle by up to next major in the
+  # project; the harnesses build the kits
   # through SwiftPM from Package.resolved. A package update moves the bound with the pin.
   kit_bounds "$ROOT/Package.swift" "$ROOT/Package.resolved" "$ROOT/EMStudio.xcodeproj/project.pbxproj" \
     "$ROOT/EMStudio.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" || rc=1
@@ -671,18 +672,19 @@ inventory() {
     fi
   done
 
-  # Each package the app links, as both Package.resolved files pin it: NOTICE's "(<location>, tag <version>, commit" and the
-  # commit's full hash, so a package update that leaves NOTICE naming the old tag fails here (MacEMUI 0.5.0 after 0.5.1, 2026-11).
+  # Each package the app links, as both Package.resolved files pin it: NOTICE's "(<location>, tag <version>, commit" (on the branch
+  # integration: "branch integration") and the commit's full hash, so a package update that leaves NOTICE naming the old tag fails here (MacEMUI 0.5.0 after 0.5.1, 2026-11).
   echo "== linked packages (NOTICE names each pinned tag and commit)"
-  local resolved loc ver rev pins=0
+  local resolved loc kind ver rev pins=0
   for resolved in "$ROOT/Package.resolved" "$ROOT/EMStudio.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"; do
     [[ -f "$resolved" ]] || { echo "  MISSING   ${resolved#$ROOT/}"; rc=1; continue; }
-    while read -r loc ver rev; do
+    while read -r loc kind ver rev; do
       pins=$(( pins + 1 ))
-      if ! grep -qF "$loc, tag $ver, commit" "$ROOT/NOTICE" || ! grep -qF "$rev" "$ROOT/NOTICE"; then
-        echo "  STALE     ${resolved#$ROOT/} pins ${loc:t} $ver ($rev); NOTICE does not name that tag and commit"; rc=1
+      if ! grep -qF "$loc, $kind $ver, commit" "$ROOT/NOTICE" || ! grep -qF "$rev" "$ROOT/NOTICE"; then
+        echo "  STALE     ${resolved#$ROOT/} pins ${loc:t} $kind $ver ($rev); NOTICE does not name that $kind and commit"; rc=1
       fi
-    done < <(awk -F'"' '/"location"/ { loc = $4 } /"revision"/ { rev = $4 } /"version" *: *"/ { print loc, $4, rev }' "$resolved")
+    done < <(awk -F'"' '/"location"/ { loc = $4; branch = "" } /"branch" *: *"/ { branch = $4 } /"revision"/ { rev = $4 }
+        /"revision"/ && branch != "" { print loc, "branch", branch, rev } /"version" *: *"/ { print loc, "tag", $4, rev }' "$resolved")
   done
   if (( pins == 0 )); then echo "  NOT CHECKED  no pin read from Package.resolved"; rc=1; else echo "  $pins pins checked"; fi
 
