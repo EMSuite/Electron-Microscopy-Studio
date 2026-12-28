@@ -31,8 +31,11 @@ package final class DriftSumModel {
     package init(series: FrameSeries) { self.series = series }
 
     package var isRunning: Bool { stage != nil }
-    /// Whether the sum held is of the settings shown.
-    package var isCurrent: Bool { result?.settings == sumSettings && measurement?.settings == measureSettings }
+    /// Whether the sum held is of the settings shown and of the drift measured last.
+    package var isCurrent: Bool {
+        guard let result, let measurement else { return false }
+        return result.settings == sumSettings && measurement.settings == measureSettings && result.measurement == measurement
+    }
     package var doubted: [DriftSum.Frame] { measurement?.doubted ?? [] }
 
     // MARK: - Settings

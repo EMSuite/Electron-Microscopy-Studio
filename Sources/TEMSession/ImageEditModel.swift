@@ -3,7 +3,7 @@
 //  Role: an image's edits as a screen drives them, on the Mac and the iPad: the list of edits, Undo, Redo, Revert, and the edited image, made
 //        off the main actor. The list changes at once, so a second tap on Turn is never lost; the image follows, and a newer list
 //        stops the work of an older one. Undo applies the list without its last edit to the original, so no earlier image is kept. An
-//        edit that cannot be made (a crop outside the image) leaves the list again, and `failure` says why.
+//        edit that cannot be made (a crop outside the image) leaves the list again, the ones after it stay, and `failure` says why.
 //
 
 import Foundation
@@ -27,6 +27,8 @@ package final class ImageEditModel {
     package private(set) var failure: String?
     @ObservationIgnored private var running: (number: Int, task: Task<Void, Never>)?
     @ObservationIgnored private var runNumber = 0
+    /// The redo list an edit ended, until that edit is made: one that cannot be made gives it back.
+    @ObservationIgnored private var heldRedo: [ImageEdit] = []
 
     package init(_ image: CalibratedImage) {
         original = image
@@ -38,6 +40,7 @@ package final class ImageEditModel {
 
     /// Adds an edit. Returns when the image shows it, or a newer change took over.
     package func add(_ edit: ImageEdit) async {
+        if !undone.isEmpty { heldRedo = undone }
         undone = []
         edits.append(edit)
         await render()
@@ -45,12 +48,14 @@ package final class ImageEditModel {
 
     package func undo() async {
         guard let last = edits.popLast() else { return }
+        heldRedo = []
         undone.append(last)
         await render()
     }
 
     package func redo() async {
         guard let next = undone.popLast() else { return }
+        heldRedo = []
         edits.append(next)
         await render()
     }
@@ -58,6 +63,7 @@ package final class ImageEditModel {
     /// Back to the original; every edit can be redone.
     package func revert() async {
         guard canUndo else { return }
+        heldRedo = []
         undone += edits.reversed()
         edits = []
         await render()
@@ -72,8 +78,8 @@ package final class ImageEditModel {
 
     private nonisolated struct Outcome: Sendable {
         var image: CalibratedImage
-        /// How many edits were made.
-        var made = 0
+        /// The edits made, in order.
+        var made: [ImageEdit] = []
         var error: (any Error)?
     }
 
@@ -93,18 +99,20 @@ package final class ImageEditModel {
                     do {
                         try Task.checkCancellation()
                         outcome.image = try edit.applied(to: outcome.image)
-                        outcome.made += 1
+                        outcome.made.append(edit)
                     } catch {
                         outcome.error = error
-                        break
+                        if error is CancellationError { break }
                     }
                 }
                 return outcome
             }
             guard let self, self.running?.number == number, !(outcome.error is CancellationError) else { return }
             self.image = outcome.image
-            self.shownEdits = Array(wanted.prefix(first + outcome.made))
+            self.shownEdits = wanted.prefix(first) + outcome.made
             self.edits = self.shownEdits
+            if goesOn, outcome.made.isEmpty { self.undone = self.heldRedo + self.undone }
+            self.heldRedo = []
             self.failure = outcome.error.map { ErrorDetail.text($0) }
             self.running = nil
             self.isWorking = false

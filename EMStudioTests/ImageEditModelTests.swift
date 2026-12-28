@@ -57,4 +57,23 @@ final class ImageEditModelTests: XCTestCase {
         XCTAssertNil(model.failure)
         XCTAssertFalse(model.isWorking)
     }
+
+    /// A refused crop takes neither the Turn tapped after it nor the redo list with it.
+    func testARefusedEditTakesNothingWithIt() async throws {
+        let model = ImageEditModel(image)
+        let bad = ImageEdit.crop(row: 0, column: 0, height: 70, width: 2)
+        let crop = Task { await model.add(bad) }, turn = Task { await model.add(.turnRight) }
+        await crop.value
+        await turn.value
+        while model.isWorking { await Task.yield() }
+        XCTAssertEqual(model.edits, [.turnRight])
+        XCTAssertEqual(model.image, try ImageEdit.turnRight.applied(to: image))
+
+        await model.undo()
+        await model.add(bad)
+        XCTAssertNotNil(model.failure)
+        XCTAssertTrue(model.canRedo)
+        await model.redo()
+        XCTAssertEqual(model.edits, [.turnRight])
+    }
 }

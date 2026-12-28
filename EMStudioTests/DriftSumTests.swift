@@ -134,6 +134,137 @@ nonisolated final class DriftSumTests: XCTestCase {
         XCTAssertTrue(try DriftSum.measure(series(planted)).doubted.isEmpty)
     }
 
+    /// The same in series too short for a usual step to show.
+    func testAJumpOutIsDoubtedInAShortSeries() throws {
+        for count in 3...5 {
+            var planted = Array(part.prefix(count))
+            planted[1] = (30, -20)
+            XCTAssertEqual(try DriftSum.measure(series(planted)).doubted.map(\.index), [1], "\(count) frames")
+        }
+    }
+
+    /// `frame` with `edit` made to its counts.
+    private static func changed(_ frame: CalibratedImage, _ edit: (inout [Float]) -> Void) -> CalibratedImage {
+        var pixels = frame.pixels
+        edit(&pixels)
+        return CalibratedImage(width: frame.width, height: frame.height, pixels: pixels, x: frame.x, y: frame.y, fileName: frame.fileName,
+                               source: frame.source, voltage: nil, notes: frame.notes)
+    }
+
+    /// Pixels that are hot in every frame, a hot column and a spike of one frame stay in place and would hold the drift at 0.
+    func testHotPixelsDoNotHoldTheDrift() throws {
+        for (dose, hot) in [(20.0, Float(65535)), (20, 4095), (2, 255)] {
+            let good = series(part, dose: dose, noise: true)
+            let bad = FrameSeries(count: part.count, width: 160, height: 128) { k in
+                Self.changed(try good.frame(k)) { p in
+                    for i in [50 * 160 + 70, 81 * 160 + 33, 20 * 160 + 140] { p[i] = hot }
+                    for r in 0..<128 { p[r * 160 + 100] += hot / 16 }
+                    if k == 4 { p[70 * 160 + 90] = 20000 }
+                }
+            }
+            let m = try DriftSum.measure(bad)
+            assertDrift(m, part, within: 0.6)
+            XCTAssertTrue(m.doubted.isEmpty)
+            // The sum adds them: a camera's defect is not taken out of the data unasked.
+            let sum = try DriftSum.sum(bad, m).image.pixels
+            XCTAssertGreaterThan(sum.max() ?? 0, hot)
+        }
+    }
+
+    func testMediansAreThoseOfNinePixels() {
+        var random = Seeded(state: 3)
+        for (width, height) in [(1, 1), (3, 2), (8, 5), (21, 9)] {
+            let p = (0..<(width * height)).map { _ in Float.random(in: 0..<9, using: &random).rounded() }
+            var expected: [Float] = []
+            for i in p.indices {
+                var near: [Float] = []
+                for r in (i / width - 1)...(i / width + 1) {
+                    for c in (i % width - 1)...(i % width + 1) {
+                        let row = min(max(r, 0), height - 1), column = min(max(c, 0), width - 1)
+                        near.append(p[row * width + column])
+                    }
+                }
+                expected.append(near.sorted()[4])
+            }
+            XCTAssertEqual(OutlierPixels.medians(p, width: width, height: height), expected, "\(width) × \(height)")
+        }
+    }
+
+    /// A perfect lattice of 10 px that drifts by 3 px a frame, more than three periods in all: only the frame before tells the period, and
+    /// the second pass keeps what it told.
+    func testALatticeIsFollowedFromFrameToFrame() throws {
+        let planted = (0..<12).map { (x: 3 * Double($0), y: 0.0) }
+        let s = FrameSeries(count: 12, width: 160, height: 128) { k in
+            Self.frame((0..<(160 * 128)).map { i in
+                let x = Double(i % 160) - 3 * Double(k), y = Double(i / 160)
+                return UInt16(1000 + 300 * cos(2 * .pi * x / 10) + 300 * cos(2 * .pi * y / 10))
+            }, width: 160, height: 128, index: k, of: 12)
+        }
+        assertDrift(try DriftSum.measure(s, settings: .init(reference: .previous)), planted, within: 0.4)
+        assertDrift(try DriftSum.measure(s, settings: .init(reference: .previous, refines: false)), planted, within: 0.4)
+    }
+
+    /// A drift of more than half the frame, which no single registration against the first frame can give.
+    func testALongDriftIsFollowedFromFrameToFrame() throws {
+        let planted = (0..<13).map { (x: 8 * Double($0), y: -Double($0)) }
+        assertDrift(try DriftSum.measure(series(planted), settings: .init(reference: .previous)), planted, within: 0.5)
+    }
+
+    /// An amorphous film (waves of 8 to 20 px in every direction) at one count a pixel: the frame before gives shifts whose errors add up,
+    /// and the second pass takes them out.
+    func testTheSecondPassIsBetter() throws {
+        var random = Seeded(state: 11)
+        let waves = (0..<80).map { _ -> (x: Double, y: Double, phase: Double) in
+            let angle = Double.random(in: 0..<(2 * .pi), using: &random), k = 2 * .pi / Double.random(in: 8..<20, using: &random)
+            return (k * cos(angle), k * sin(angle), Double.random(in: 0..<(2 * .pi), using: &random))
+        }
+        let planted = (0..<12).map { (x: 0.9 * Double($0), y: 0.4 * Double($0)) }
+        let frames = planted.indices.map { k -> CalibratedImage in
+            var noise = Seeded(state: UInt64(k) + 50)
+            let counts = (0..<(160 * 128)).map { i -> UInt16 in
+                let x = Double(i % 160) - planted[k].x, y = Double(i / 160) - planted[k].y
+                var v = 0.0
+                for w in waves { v += cos(w.x * x + w.y * y + w.phase) }
+                return UInt16(noise.poisson(max(0.05, 1 + 0.03 * v)))
+            }
+            return Self.frame(counts, width: 160, height: 128, index: k, of: planted.count)
+        }
+        func error(_ refines: Bool) throws -> Double {
+            let s = FrameSeries(count: planted.count, width: 160, height: 128) { frames[$0] }
+            let m = try DriftSum.measure(s, settings: .init(reference: .previous, refines: refines))
+            // How far the frames lie from each other, which is what blurs a sum: an error all of them share moves it as a whole.
+            func spread(_ off: [Double]) -> Double {
+                let mean = off.reduce(0, +) / Double(off.count)
+                return off.reduce(0) { $0 + ($1 - mean) * ($1 - mean) }
+            }
+            let x = zip(m.frames, planted).map { $0.drift.x - $1.x }, y = zip(m.frames, planted).map { $0.drift.y - $1.y }
+            return (spread(x) + spread(y)).squareRoot()
+        }
+        XCTAssertLessThan(try error(true), try 0.7 * error(false))
+    }
+
+    /// The first frame lost: the others line up with each other, and with it left out they share as much as they would without it.
+    func testABadFirstFrameIsLeftOut() throws {
+        let good = series(part)
+        let s = FrameSeries(count: part.count, width: 160, height: 128) { k in
+            var random = Seeded(state: 5)
+            return k > 0 ? try good.frame(k) : Self.changed(try good.frame(0)) { p in for i in p.indices { p[i] = Float(random.poisson(200)) } }
+        }
+        let m = try DriftSum.measure(s)
+        XCTAssertEqual(m.doubted.map(\.index), [0])
+        let result = try DriftSum.sum(s, m, settings: .init(leftOut: [0]))
+        XCTAssertGreaterThanOrEqual(result.area.width, 150)
+        XCTAssertGreaterThanOrEqual(result.area.height, 122)
+        let whole = try DriftSum.sum(s, m, settings: .init(area: .whole, leftOut: [0]))
+        XCTAssertTrue(whole.image.pixels.allSatisfy(\.isFinite))
+    }
+
+    /// A strip: its short side is not averaged away.
+    func testAStripIsMeasured() throws {
+        let planted: [(x: Double, y: Double)] = [(0, 0), (5, 0)]
+        assertDrift(try DriftSum.measure(series(planted, width: 6000, height: 20)), planted, within: 0.4)
+    }
+
     /// Dead pixels that are not numbers, a flat frame: an answer, never a crash.
     func testBadPixelsAndFlatFrames() throws {
         let good = series(whole)
@@ -200,6 +331,10 @@ nonisolated final class DriftSumTests: XCTestCase {
             XCTAssertEqual([result.image.width, result.image.height], [64, 48])
             XCTAssertTrue(result.image.pixels.allSatisfy { abs($0 - 30) < 1e-3 }, step.rawValue)
         }
+        // On structure, over the whole area too: each pixel is the mean of the frames that show that place.
+        let drifting = series(self.whole), measured = try DriftSum.measure(drifting)
+        let mean = try DriftSum.sum(drifting, measured, settings: .init(area: .whole, value: .mean)).image, first = try drifting.frame(0)
+        XCTAssertLessThan(zip(mean.pixels, first.pixels).map { abs($0 - $1) }.max() ?? .infinity, 2)
         // The frame far away left out, the other two have a common area.
         let two = try DriftSum.sum(s, m, settings: .init(leftOut: [2]))
         XCTAssertEqual(two.framesAdded, [0, 1])

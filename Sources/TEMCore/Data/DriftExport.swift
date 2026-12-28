@@ -13,8 +13,8 @@ import TEMBase
 
 package nonisolated extension DriftSum {
     /// What the shifts are compared with, for the CSV's header.
-    static let validation = "each registration as scikit-image 0.26.0 phase_cross_correlation(normalization=None, upsample_factor=10) on frames "
-        + "smoothed and Hann-windowed; the drift of planted series found again (docs/parity.md)"
+    static let validation = "each registration as scikit-image 0.26.0 phase_cross_correlation(normalization=None) to a tenth of a pixel, on frames "
+        + "without outlier pixels, smoothed and Hann-windowed; the drift of planted series found again (docs/parity.md)"
 
     /// The drift of every frame: frame from 1, the way the specimen went since the first frame (right and down are positive) in pixels and in
     /// the file's unit, the match with the other frames, why the frame is doubted, and whether it is in the sum.
@@ -23,7 +23,9 @@ package nonisolated extension DriftSum {
         var lines = ["\(AppName.writer) drift of an image series", "software: \(source.software)", "file: \(source.fileName)",
                      "reference: \(measurement.settings.reference.words)",
                      "second pass against the mean of the other frames: \(measurement.settings.refines ? "yes" : "no")",
-                     "smoothing: \(CSVText.number(measurement.settings.smoothing)) px", "validation: \(validation)"]
+                     "smoothing: \(CSVText.number(measurement.settings.smoothing)) px",
+                     "compared on: \(measurement.block == 1 ? "single pixels" : "means of \(measurement.block) × \(measurement.block) pixels")",
+                     "validation: \(validation)"]
         lines += source.notes.filter { !$0.hasPrefix("frame ") }.map { "reader note: \($0)" }
         let units = axes.map { $0?.unit ?? "" }
         var columns = ["frame", "drift_x_px", "drift_y_px"]
@@ -42,17 +44,18 @@ package nonisolated extension DriftSum {
         return (lines.map { "# " + CSVText.headerValue($0) } + [columns.joined(separator: ",")] + rows).joined(separator: "\n") + "\n"
     }
 
-    /// The measurement and the sum as two steps of a methods record.
-    static func steps(_ measurement: Measurement, _ result: Result) -> [MethodsRecord.Step] {
-        let settings = measurement.settings
+    /// The measurement a sum was made with, and the sum, as two steps of a methods record.
+    static func steps(_ result: Result) -> [MethodsRecord.Step] {
+        let measurement = result.measurement, settings = measurement.settings
         let added = Set(result.framesAdded), leftOut = measurement.frames.map(\.index).filter { !added.contains($0) }
         return [
             MethodsRecord.Step(
                 name: "Drift measurement",
-                method: "cross-correlation of the smoothed, Hann-windowed frames against \(settings.reference.words)"
+                method: "outlier pixels replaced by their 3 × 3 median, cross-correlation of the smoothed, Hann-windowed frames against \(settings.reference.words)"
                     + (settings.refines ? ", then against the mean of the other aligned frames" : ""),
                 reference: MethodsRecord.Software(name: "scikit-image", version: "0.26.0"),
                 settings: [.init(name: "smoothing", value: .number(settings.smoothing), units: "px"),
+                           .init(name: "side of the averaged blocks", value: .number(Double(measurement.block)), units: "px"),
                            .init(name: "largest drift", value: .number(ExportMethods.significant(measurement.largestDrift, digits: 4)), units: "px")]),
             MethodsRecord.Step(
                 name: result.settings.value == .sum ? "Sum" : "Mean",
@@ -75,6 +78,7 @@ package nonisolated extension DriftSum.Doubt {
     var words: String {
         switch self {
         case .noMatch: "matches the other frames no better than noise"
+        case .weakMatch: "matches the other frames far less than most frames do"
         case .betterUnmoved: "matches the other frames better without its shift"
         case .jumpsOut: "jumps away for this frame alone"
         }
@@ -88,6 +92,7 @@ package nonisolated extension ImageEdit {
     private var method: String {
         switch self {
         case .crop, .turnLeft, .turnRight, .turnAround, .flipHorizontal, .flipVertical: "pixels moved, no value changed"
+        case .rotate(let degrees, _) where degrees.remainder(dividingBy: 90) == 0: "pixels moved, no value changed"
         case .rotate: "linear between pixels, about the image's centre"
         case .bin(let factor, let method): "each \(factor) × \(factor) block \(method == .sum ? "added" : "averaged")"
         case .smooth: "Gaussian filter, the edge pixels repeated outside the image"
@@ -96,6 +101,7 @@ package nonisolated extension ImageEdit {
 
     private var reference: MethodsRecord.Software? {
         switch self {
+        case .rotate(let degrees, _) where degrees.remainder(dividingBy: 90) == 0: nil
         case .rotate, .smooth: MethodsRecord.Software(name: "SciPy", version: "1.18.1")
         case .bin(_, .sum): MethodsRecord.Software(name: "HyperSpy", version: "2.5.0")
         default: nil

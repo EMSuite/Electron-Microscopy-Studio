@@ -9,8 +9,8 @@
 //
 //  THE CALIBRATION goes with the pixels: a quarter turn swaps the axes, a bin of n multiplies the pixel size by n and puts the zero
 //  at the same place in the specimen (HyperSpy's `rebin` offset), a crop keeps every pixel's coordinate (HyperSpy's `isig` offset). A
-//  zero the file states inside or outside the image (a pattern's centre) turns and flips with the pixels; a zero at the first pixel,
-//  what a file without one has, stays at the first pixel. A turn by an angle needs square pixels, and is refused without them.
+//  zero the file states (a pattern's centre, inside the image or cropped out of it) turns and flips with the pixels; a plain image's zero,
+//  its first pixel, stays (`statesZero`). A turn by an angle needs square pixels, and is refused without them.
 //
 //  REFERENCES: NumPy's slices, `rot90`, `fliplr`, `flipud`; HyperSpy's `rebin` (sum) and scikit-image's `block_reduce` (mean);
 //  `scipy.ndimage.rotate(order=1)` and `scipy.ndimage.gaussian_filter` (mode "nearest", scikit-image's `gaussian`) by ImagoKit.
@@ -76,7 +76,7 @@ package nonisolated enum ImageEdit: Sendable, Equatable, Codable {
             case .binFactor: "The bin must be a whole number from 2 to \(ImageEdit.largestBin)."
             case .sigma: "The smoothing must be above 0 and at most \(Int(ImageEdit.largestSigma)) px."
             case .angle: "The angle must be a number from −360 to 360 degrees."
-            case .pixelsNotSquare: "This image's pixels are not square, so turning it by an angle would shear it. Quarter turns work."
+            case .pixelsNotSquare: "The image's two sides have different scales, so turning it by an angle would shear it. Quarter turns work."
             case .nothingLeft: "Nothing would be left of the image."
             }
         }
@@ -169,7 +169,12 @@ package nonisolated enum ImageEdit: Sendable, Equatable, Codable {
             default: return image
             }
         }
-        guard image.x == nil && image.y == nil || image.hasSquarePixels == true else { throw Refusal.pixelsNotSquare }
+        // Two axes without a scale (DigitalMicrograph writes scale 1 and no unit) are as square as two equal ones; float32 headers (MRC) state
+        // equal scales that differ in the eighth digit.
+        let scales = [image.x, image.y].map { $0.flatMap { $0.isCalibrated ? $0 : nil } }
+        if let a = scales[0], let b = scales[1] {
+            guard a.unit == b.unit, abs(a.scale - b.scale) <= 1e-6 * a.scale else { throw Refusal.pixelsNotSquare }
+        } else if scales[0] != nil || scales[1] != nil { throw Refusal.pixelsNotSquare }
         let turned = try ImageResampling.rotate(image.micrograph, degrees: degrees, order: .linear)
         let radians = degrees * .pi / 180
         let h = Double(image.height), w = Double(image.width)
@@ -179,7 +184,7 @@ package nonisolated enum ImageEdit: Sendable, Equatable, Codable {
             return (cos(radians) * r - sin(radians) * c + Double(turned.height - 1) / 2, sin(radians) * r + cos(radians) * c + Double(turned.width - 1) / 2)
         }
         var x = image.x, y = image.y
-        if let ax = x, let ay = y, ax.origin != 0 || ay.origin != 0 {
+        if let ax = x, let ay = y, ax.statesZero || ay.statesZero {
             let zero = moved(row: ay.origin, column: ax.origin)
             x = ax.movedOrigin { _ in zero.column }
             y = ay.movedOrigin { _ in zero.row }
@@ -247,6 +252,10 @@ nonisolated extension AxisCalibration {
         AxisCalibration(scale: scale, unit: unit, origin: moved(origin))
     }
 
-    /// The axis of `count` pixels in the other direction: a stated zero goes with its pixel, a zero at the first pixel stays there.
-    func mirrored(count: Int) -> AxisCalibration { origin == 0 ? self : movedOrigin { Double(count - 1) - $0 } }
+    /// Whether the zero is a place in the specimen or the pattern: inside the image, or outside it on an axis that is not a length (a cropped
+    /// pattern's centre). The zero of a plain image is its first pixel, and a crop or a bin of one moves it to or before that pixel.
+    var statesZero: Bool { origin >= 0.5 || origin <= -0.5 && LengthUnit.nanometres(per: unit) == nil }
+
+    /// The axis of `count` pixels in the other direction: a stated zero goes with its pixel, any other stays.
+    func mirrored(count: Int) -> AxisCalibration { statesZero ? movedOrigin { Double(count - 1) - $0 } : self }
 }

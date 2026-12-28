@@ -61,6 +61,27 @@ final class DriftSumModelTests: XCTestCase {
         XCTAssertTrue(model.isCurrent)
     }
 
+    /// A sum stopped after a new measurement: the image on screen is the old one, and says so.
+    func testAnOldSumIsNotCurrent() async throws {
+        let reads = Reads(), base = series(reads), stopAt = Mutex<(@Sendable () -> Void)?>(nil)
+        let model = DriftSumModel(series: FrameSeries(count: 6, width: 96, height: 80) { k in
+            if reads.count.withLock({ $0 }) == 32 { stopAt.withLock { $0?() } }   // in the second run's sum
+            return try base.frame(k)
+        })
+        await model.run()
+        let old = try XCTUnwrap(model.result)
+        model.changeMeasure { $0.smoothing = 3 }
+        let run = Task { await model.run() }
+        stopAt.withLock { $0 = { Task { @MainActor in model.stop() }; Thread.sleep(forTimeInterval: 0.2) } }
+        await run.value
+        XCTAssertEqual(model.measurement?.settings.smoothing, 3, "the measurement had finished")
+        XCTAssertEqual(model.result, old)
+        XCTAssertFalse(model.isCurrent)
+        XCTAssertEqual(model.result?.measurement.settings.smoothing, 2, "an export still says how this sum was made")
+        await model.run()
+        XCTAssertTrue(model.isCurrent)
+    }
+
     func testADoubtedFrameIsLeftOut() async throws {
         let model = DriftSumModel(series: series(lost: 2))
         await model.run()
@@ -120,7 +141,7 @@ final class DriftSumModelTests: XCTestCase {
         XCTAssertTrue(data[3].hasSuffix(",no"), data[3])
         XCTAssertFalse(lines.contains { $0.contains("frame 1 of 6") })
 
-        let steps = DriftSum.steps(measurement, result) + ImageEdit.steps([.turnLeft, .smooth(sigma: 1)])
+        let steps = DriftSum.steps(result) + ImageEdit.steps([.turnLeft, .smooth(sigma: 1)])
         XCTAssertEqual(steps.map(\.name), ["Drift measurement", "Sum", "Turned 90° left", "Smoothed with a Gaussian of 1 px"])
         XCTAssertEqual(steps[1].settings.last, .init(name: "frames left out", value: .text("3")))
         let record = MethodsRecord(app: .init(name: "app", version: "1.0"), room: "image", exportKind: "image-tiff", kits: [], steps: steps)

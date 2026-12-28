@@ -60,6 +60,13 @@ nonisolated final class ImageEditTests: XCTestCase {
         XCTAssertEqual(try ImageEdit.flipHorizontal.applied(to: image(x: x, y: y)).x?.origin, 4)
         let plain = AxisCalibration(scale: 0.5, unit: "nm")
         XCTAssertEqual(try ImageEdit.flipHorizontal.applied(to: image(x: plain, y: plain)).x, plain, "a zero at the first pixel stays there")
+        // A bin puts a plain image's zero before the first pixel's centre and a crop farther out; a flip leaves it there in either order.
+        for edit in [ImageEdit.bin(factor: 2, method: .sum), .crop(row: 0, column: 4, height: 6, width: 4)] {
+            let after = try ImageEdit.apply([edit, .flipHorizontal], to: image(x: plain, y: plain)).x
+            XCTAssertEqual(after, try edit.applied(to: image(x: plain, y: plain)).x)
+        }
+        // A pattern's centre cropped out of the image is still a place.
+        XCTAssertEqual(try ImageEdit.apply([.crop(row: 0, column: 4, height: 6, width: 4), .flipHorizontal], to: image(x: x, y: y)).x?.origin, 4)
     }
 
     func testCropKeepsEachPixelsPlace() throws {
@@ -117,6 +124,12 @@ nonisolated final class ImageEditTests: XCTestCase {
             XCTAssertEqual($0 as? ImageEdit.Refusal, .pixelsNotSquare)
         }
         XCTAssertNoThrow(try ImageEdit.rotate(degrees: 90, corners: .zero).applied(to: sheared))
+        // DigitalMicrograph's image without a scale, and an MRC header's equal scales after float32.
+        let none = AxisCalibration(scale: 1, unit: "")
+        XCTAssertNoThrow(try ImageEdit.rotate(degrees: 20, corners: .cut).applied(to: image(x: none, y: none)))
+        let rounded = image(x: AxisCalibration(scale: 0.83400005, unit: "Å"), y: AxisCalibration(scale: 0.83399999, unit: "Å"))
+        XCTAssertNoThrow(try ImageEdit.rotate(degrees: 20, corners: .cut).applied(to: rounded))
+        XCTAssertThrowsError(try ImageEdit.rotate(degrees: 20, corners: .cut).applied(to: image(x: AxisCalibration(scale: 1, unit: "nm"), y: none)))
         XCTAssertThrowsError(try ImageEdit.rotate(degrees: .nan, corners: .zero).applied(to: image()))
     }
 
