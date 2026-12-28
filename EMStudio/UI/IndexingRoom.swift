@@ -681,8 +681,7 @@ struct IndexingResultsTable: View {
         VStack(alignment: .leading, spacing: 4) {
             IndexingResultsHeading(session: session)
             LongTable(columns: IndexingTableFormat.columns(method: listed?.method ?? .hough, scoreTitle: listed?.scoreTitle ?? "CI"), rows: listed,
-                      selection: $selection, sort: $sort, identifier: "indexing.results")
-                .onCopyCommand(perform: selection.isEmpty ? nil : { copied() })
+                      selection: $selection, sort: $sort, identifier: "indexing.results", copied: copied)
                 .overlay { IndexingResultsEmpty(session: session) }
                 .accessibilityIdentifier("indexing.results")
         }
@@ -707,12 +706,10 @@ struct IndexingResultsTable: View {
     }
 
     /// ⌘C: the selected rows as TSV, in the table's order (the sort on screen), under the column titles.
-    private func copied() -> [NSItemProvider] {
-        guard let result = listed else { return [] }
+    private func copied() -> String {
+        guard let result = listed else { return "" }
         let picked = result.rows.filter { selection.contains($0.id) }
-        guard !picked.isEmpty else { return [] }
-        let text = IndexingTableFormat.copyText(picked, method: result.method, scoreTitle: result.scoreTitle)
-        return [NSItemProvider(object: text as NSString)]
+        return IndexingTableFormat.copyText(picked, method: result.method, scoreTitle: result.scoreTitle)
     }
 }
 

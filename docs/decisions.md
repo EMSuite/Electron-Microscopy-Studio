@@ -978,7 +978,7 @@ session file, whose format has room for them.
 **What.** The Indexing room's Results are drawn by `LongTable` (`EMStudio/UI/LongTable.swift`), not by SwiftUI's `Table`: it builds the rows in
 view and a few beside them, and asks `IndexingListedRows` for each by its place. Titles sort, a click picks a row, ⌘ and ⇧ extend, the arrows
 step, Home, End and the page keys scroll, ⌘A and ⌘C are the Edit menu's. A point picked on the map brings its row into view. The columns fill
-the pane and are not dragged wider. It names no AppKit view, so the iPad can use it.
+the pane, and a title's edge drags its column. It names no AppKit view, so the iPad can use it.
 
 **Why.** `Table` keeps an entry for each row it is given and takes them out one by one: a second run on 206,250 points held the window for up to
 76 s, and leaving the room for 6 s.

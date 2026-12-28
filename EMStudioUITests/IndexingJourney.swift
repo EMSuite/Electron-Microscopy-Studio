@@ -84,17 +84,17 @@ nonisolated final class IndexingJourney: Journey {
             XCTAssertTrue(line.contains("ni"), line)
         }
         try step("a Results row picks its pattern; the detected bands are drawn over it") {
-            let row = waitFor("indexing.results.row.10", timeout: 30)
+            let row = waitFor("indexing.results.row.3", timeout: 30)
             try requireFrontmost()
             row.click()
-            waitWords("indexing.pattern.title", timeout: 30) { $0.contains("row 0 · col 10") }
+            waitWords("indexing.pattern.title", timeout: 30) { $0.contains("row 0 · col 3 ") }
             waitFor("indexing.pattern.overlay", timeout: 30)
             waitWords("indexing.bands.title", timeout: 30) { $0.contains("matched") }
         }
         try step("a click on the map picks its point and takes the arrows back from the Results table") {
             try requireFrontmost()
             waitFor("indexing.map", timeout: 10).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
-            waitWords("indexing.pattern.title", timeout: 30) { !$0.contains("row 0 · col 10") && Self.position(in: $0) != nil }
+            waitWords("indexing.pattern.title", timeout: 30) { !$0.contains("row 0 · col 3 ") && Self.position(in: $0) != nil }
             let title = words("indexing.pattern.title")
             let picked = try XCTUnwrap(Self.position(in: title), title)
             // ↓, not →: a table that kept the keyboard would move its selection to the next row in scan order (one column on), and

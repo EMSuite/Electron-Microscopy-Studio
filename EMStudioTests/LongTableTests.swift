@@ -6,6 +6,7 @@
 //
 
 import AppKit
+import CoreGraphics
 import SwiftUI
 import XCTest
 @testable import EMStudio
@@ -61,6 +62,12 @@ nonisolated final class LongTableTests: XCTestCase {
         XCTAssertEqual(widths(60), [30, 40])
         XCTAssertEqual(widths(0), [40, 60], "before the table knows its width")
         XCTAssertEqual(widths(100, scale: 2), [60, 80], "with larger text")
+        func dragged(_ widths: [String: CGFloat], in available: CGFloat) -> [CGFloat] {
+            LongTableGeometry.widths(Self.columns, in: available, dragged: widths)
+        }
+        XCTAssertEqual(dragged(["a": 120], in: 300), [120, 180], "a dragged column keeps its width, the other takes the rest")
+        XCTAssertEqual(dragged(["a": 290], in: 300), [290, 40], "at its least the table scrolls sideways")
+        XCTAssertEqual(dragged(["a": 50, "b": 60], in: 300), [50, 60])
     }
 
     /// A click selects one row, ⌘ adds or removes one, ⇧ takes all from the anchor in the order on screen; the arrows step and stop at the ends.
@@ -104,7 +111,7 @@ nonisolated final class LongTableTests: XCTestCase {
     /// 206,250 rows on a hosted view: the table asks for the rows in view and the steps beside them, for the first run's and for the second's.
     @MainActor func testALargeTableAsksForTheRowsInViewOnly() async throws {
         func table(_ rows: Rows) -> LongTable<Rows> {
-            LongTable(columns: Self.columns, rows: rows, selection: .constant([7]), sort: .constant(nil), identifier: "test")
+            LongTable(columns: Self.columns, rows: rows, selection: .constant([7]), sort: .constant(nil), identifier: "test", copied: { "" })
         }
         let first = Rows(Array(0..<206_250)), second = Rows(Array((0..<206_250).reversed()))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
@@ -117,7 +124,7 @@ nonisolated final class LongTableTests: XCTestCase {
             host.layoutSubtreeIfNeeded()
             for _ in 0..<50 where rows.asked.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
             XCTAssertTrue(rows.asked.isSuperset(of: 0..<12), "the rows in view: \(rows.asked.sorted())")
-            XCTAssertLessThan(rows.asked.count, 200)
+            XCTAssertLessThan(rows.asked.max() ?? .max, 96, "nothing further down is built")
         }
     }
 }

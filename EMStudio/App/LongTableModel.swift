@@ -6,6 +6,7 @@
 //        in view and a screen's worth beside them. No AppKit: the same table serves the Mac and the iPad.
 //
 
+import CoreGraphics
 import SwiftUI
 
 /// A column: its title as drawn and copied, the words VoiceOver says for it, and its widths.
@@ -62,13 +63,22 @@ nonisolated enum LongTableGeometry {
         return top < visible.minY ? top : max(bottom - visible.height, 0)
     }
 
-    /// The columns fill the table exactly: wider than ideal in proportion, or between their least and their ideal widths. In less than the
-    /// least widths' sum the table scrolls sideways. `scale` is the text size's.
-    static func widths(_ columns: [LongTableColumn], in available: CGFloat, scale: CGFloat = 1) -> [CGFloat] {
+    /// The columns' widths in a table `available` wide, 0 before that is known. A column dragged to a width keeps it (`dragged`, by title), and the
+    /// others share what is left. `scale` is the text size's.
+    static func widths(_ columns: [LongTableColumn], in available: CGFloat, scale: CGFloat = 1, dragged: [String: CGFloat] = [:]) -> [CGFloat] {
+        let free = columns.filter { dragged[$0.title] == nil }
+        guard available > 0 else { return columns.map { dragged[$0.title] ?? $0.ideal * scale } }
+        let kept = columns.reduce(0) { $0 + (dragged[$1.title] ?? 0) }
+        var shared = share(available - kept, among: free, scale: scale)[...]
+        return columns.map { dragged[$0.title] ?? shared.removeFirst() }
+    }
+
+    /// The columns fill `available` exactly: wider than ideal in proportion, or between their least and their ideal widths. In less than the least
+    /// widths' sum they take those, and the table scrolls sideways.
+    private static func share(_ available: CGFloat, among columns: [LongTableColumn], scale: CGFloat) -> [CGFloat] {
         let least = columns.map { $0.minimum * scale }, ideal = columns.map { $0.ideal * scale }
         let leastSum = least.reduce(0, +), idealSum = ideal.reduce(0, +)
-        guard available > 0, idealSum > 0 else { return ideal }
-        guard available > leastSum else { return least }
+        guard !columns.isEmpty, available > leastSum else { return least }
         var widths = if available >= idealSum {
             ideal.map { ($0 * available / idealSum).rounded(.down) }
         } else {
