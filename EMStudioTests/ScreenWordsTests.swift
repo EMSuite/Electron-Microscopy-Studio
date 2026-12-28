@@ -72,15 +72,11 @@ nonisolated final class ScreenWordsTests: XCTestCase {
 
     // MARK: The app's texts
 
-    /// Every sentence in the app and its models but the agent door's, which speaks to programs. Both lists may only get shorter: a finding that
-    /// is not on them fails, and so does an entry that is no longer found.
+    /// Every sentence in the app and its models but the agent door's, which speaks to programs. None holds a name from the code (#1417); the
+    /// list of files whose texts are written into files may only get shorter.
     func testNoSentenceHoldsANameFromTheCode() throws {
         /// Texts written into files or read by programs, where the name is the right word.
         let written = ["AbTEMScript.swift", "AgentFolder.swift", "DiffractionExport.swift", "EELSDeconvolve.swift", "FFTExport.swift", "LaunchOptions.swift", "ParticleCompute.swift", "PatternPipeline.swift", "ProfileCSV.swift"]
-        /// Still to be said in words, or with the Python package's name beside them.
-        let open = ["DictionaryIndexing.swift: keep_n", "DictionaryIndexing.swift: n_per_iteration", "IndexingRoomInspector.swift: angTol", "IndexingRoomInspector.swift: keep_n",
-                    "IndexingRoomInspector.swift: nband_earlyexit", "IndexingRoomInspector.swift: rhoMaskFrac", "OrientationSimilarityMap.swift: from_n_best",
-                    "OrientationSimilarityMap.swift: keep_n", "OrientationSimilarityMap.swift: n_best", "SessionLineage.swift: next_id"]
         var seen = 0
         var findings: Set<String> = [], inWritten: Set<String> = []
         for folder in ["EMStudio", "Sources"] {
@@ -99,7 +95,7 @@ nonisolated final class ScreenWordsTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(seen, 2000, "the sentences are found at all")
-        XCTAssertEqual(findings.sorted(), open)
+        XCTAssertEqual(findings.sorted(), [], "say it in words, or put the Python package's name in front (\"kikuchipy's keep_n\")")
         XCTAssertEqual(inWritten.sorted(), written)
     }
 
