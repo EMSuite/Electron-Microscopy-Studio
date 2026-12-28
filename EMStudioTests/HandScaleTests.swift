@@ -177,6 +177,7 @@ nonisolated final class HandScaleTests: XCTestCase {
         XCTAssertEqual(again.session.handScale, scale)
         XCTAssertEqual(again.session.image?.x?.unit, "µm")
         XCTAssertNil(again.particles.report, "its density is per the old scale's area")
+        SessionGrants.drop(for: again)
     }
 
     /// The panel's line is the selected distance, else the last one drawn; its preview is the pixel size Apply would set.
