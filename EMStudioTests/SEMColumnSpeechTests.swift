@@ -96,7 +96,8 @@ nonisolated final class SEMColumnSpeechTests: XCTestCase {
         XCTAssertEqual(columns.first { $0.title == "NCC" }?.spoken, "normalised cross-correlation")
         let table = try FFTRoomWiringTests.squeezedUI("LongTable.swift")
         XCTAssertTrue(table.contains(".accessibilityLabel(column.spoken)"), "the titles")
-        XCTAssertTrue(table.contains(".accessibilityLabel(zip(columns, cells).map { \"\\($0.spoken) \\($1)\" }"), "each row's cells")
+        XCTAssertTrue(table.contains(".accessibilityLabel(columns.spoken(cells))"), "each row's cells")
+        XCTAssertEqual(Array(columns.prefix(2)).spoken(["3", "4"]), "Row 3, column 4")
         XCTAssertEqual(SEMColumnSpeech.spoken("NDP"), "normalised dot product")
     }
 

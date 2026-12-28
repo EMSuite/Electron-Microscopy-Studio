@@ -54,7 +54,7 @@ nonisolated enum IndexingTableFormat {
         case "Fit (°)": return by(\.fitKey)
         case "Bands": return by { Double($0.bands) }
         case "PQ": return by(\.patternQualityKey)
-        case "Simulation": return by { Double($0.simulationIndex) }
+        case "Simulation": return by { $0.simulationIndex < 0 ? .infinity : Double($0.simulationIndex) }
         case "OSM": return by(\.similarityKey)
         default: return by { $0.confidence.isFinite ? $0.confidence : .infinity }   // CI, or the dictionary's score under its metric's name
         }

@@ -56,7 +56,7 @@ struct LongTable<Rows: LongTableSource>: View {
     var body: some View {
         let widths = LongTableGeometry.widths(columns, in: scroll.width, scale: scale, dragged: dragged)
         VStack(alignment: .leading, spacing: 0) {
-            LongTableTitles(columns: columns, widths: widths, scroll: scroll, height: rowHeight, sort: $sort, dragged: $dragged)
+            LongTableTitles(columns: columns, widths: widths, scale: scale, scroll: scroll, height: rowHeight, sort: $sort, dragged: $dragged)
             Divider()
             ScrollView([.horizontal, .vertical]) {
                 LongTableRows(rows: rows, columns: columns, widths: widths, scroll: scroll, height: rowHeight, selection: selection, hasKeys: hasKeys,
@@ -170,6 +170,7 @@ private struct EditCommands: ViewModifier {
 private struct LongTableTitles: View {
     let columns: [LongTableColumn]
     let widths: [CGFloat]
+    let scale: CGFloat
     let scroll: LongTableScroll
     let height: CGFloat
     @Binding var sort: LongTableSort?
@@ -202,7 +203,9 @@ private struct LongTableTitles: View {
         .offset(x: -scroll.x)
         // The least width is said: a wide table must not widen its pane.
         .frame(minWidth: .zero, maxWidth: .infinity, alignment: .leading)
+        // The titles beyond the table's edge are neither drawn nor pressed.
         .clipped()
+        .contentShape(Rectangle())
     }
 
     /// The line at a title's right edge: dragged, it makes the column wider or narrower.
@@ -217,7 +220,7 @@ private struct LongTableTitles: View {
                     let column = columns[place]
                     // The columns before it stay as they are, so that the edge follows the pointer.
                     for before in 0..<place { dragged[columns[before].title] = widths[before] }
-                    dragged[column.title] = max((start ?? widths[place]) + drag.translation.width, column.minimum)
+                    dragged[column.title] = max((start ?? widths[place]) + drag.translation.width, column.minimum * scale)
                 })
             #if os(macOS)
             .pointerStyle(.columnResize)

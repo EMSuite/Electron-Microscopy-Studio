@@ -123,6 +123,7 @@ nonisolated final class LongTableTests: XCTestCase {
             host.rootView = table(rows)
             host.layoutSubtreeIfNeeded()
             for _ in 0..<50 where rows.asked.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+            try await Task.sleep(for: .milliseconds(300))   // the scroll view says what is in view a turn later
             XCTAssertTrue(rows.asked.isSuperset(of: 0..<12), "the rows in view: \(rows.asked.sorted())")
             XCTAssertLessThan(rows.asked.max() ?? .max, 96, "nothing further down is built")
         }

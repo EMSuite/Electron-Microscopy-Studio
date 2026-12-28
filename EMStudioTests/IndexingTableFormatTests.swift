@@ -185,6 +185,12 @@ nonisolated final class IndexingTableFormatTests: XCTestCase {
         XCTAssertEqual(order("Bands"), [2, 0, 3, 1])
         XCTAssertEqual(order("Col", ascending: false), [3, 2, 1, 0])
         XCTAssertEqual(order("OSM"), [0, 1, 2, 3], "a dictionary's column")
+        // Phases as the Finder sorts names, 9 before 10; "not indexed" is a word like the others.
+        var phases = [try Self.nickel(), try Self.nickel()]
+        phases[0].name = "Ni 10"; phases[1].name = "Ni 9"
+        var two = IndexingResult(scanRows: 1, scanColumns: 3, phases: phases)
+        two.land([[0, 1, -1].map { phase in var solution = HoughIndexer.Solution(); solution.phase = phase; return solution }], from: 0)
+        XCTAssertEqual(IndexingListedRows(two, by: LongTableSort(title: "Phase")).rows.map(\.id), [1, 0, 2])
         let listed = IndexingListedRows(result, by: LongTableSort(title: "CI"))
         XCTAssertEqual((0..<listed.count).map { listed.place(of: listed.id(at: $0)) }, [0, 1, 2, 3])
         XCTAssertNil(listed.place(of: 4))
