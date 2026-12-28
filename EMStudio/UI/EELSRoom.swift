@@ -1017,6 +1017,7 @@ struct EELSResultsPanel: View {
             if let warning = plot?.thicknessWarning {
                 InspectorWarning(warning)
                     .padding(.horizontal, LayoutPolicy.infobarHorizontalPadding).padding(.bottom, 5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("eels.thicknessWarning")
             }
             Divider()

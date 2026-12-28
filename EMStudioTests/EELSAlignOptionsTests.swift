@@ -302,27 +302,24 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
         let n = planted.channels
         counts.replaceSubrange(3 * n..<4 * n, with: [1, 1] + counts[3 * n..<(4 * n - 2)])
         let image = try LowLossSpectrumImage(nx: planted.nx, ny: planted.ny, channels: n, counts: counts, energyOffsetEV: -11, energyScaleEV: planted.energyScaleEV)
-        let session = EELSSession()
-        await session.bind(LoadedEELS(fileName: "away.dm4", image: image, beamEnergyKeV: nil, convergenceMrad: 0, collectionMrad: 10, origin: "planted")).value
-        session.setAlignSignalRange(fromEV: -10, toEV: -2)
-        await session.align()?.value
-        await session.settled()
-        let alignment = try XCTUnwrap(session.alignment, session.failure ?? "no alignment")
-        XCTAssertGreaterThan(alignment.keptChannels.lowerBound, 0, "Crop cut channels")
-        XCTAssertEqual(session.alignmentNotes, EELSAlignNotes(coarseOnly: .rangeWithoutZero))
-        XCTAssertTrue(session.alignmentReadout?.hasSuffix(" · aligned to whole channels only: the Signal range does not hold 0 eV") ?? false,
-                      session.alignmentReadout ?? "no readout")
-        XCTAssertNil(session.alignmentWarning)
-        for (pixel, centre) in try EELSAlignment.zeroLossPeakCentre(alignment.aligned, signalRangeEV: -3...3).enumerated() {
-            XCTAssertEqual(try XCTUnwrap(centre), 0, accuracy: 1e-9, "pixel \(pixel)")
+        // The kit's window ends before the channel nearest its upper bound: -10 to 0 eV does not hold 0 eV either.
+        for upper in [-2.0, 0] {
+            let session = EELSSession()
+            await session.bind(LoadedEELS(fileName: "away.dm4", image: image, beamEnergyKeV: nil, convergenceMrad: 0, collectionMrad: 10, origin: "planted")).value
+            session.setAlignSignalRange(fromEV: -10, toEV: upper)
+            await session.align()?.value
+            await session.settled()
+            let alignment = try XCTUnwrap(session.alignment, session.failure ?? "no alignment")
+            XCTAssertGreaterThan(alignment.keptChannels.lowerBound, 0, "Crop cut channels")
+            XCTAssertEqual(session.alignmentNotes, EELSAlignNotes(coarseOnly: .rangeWithoutZero))
+            XCTAssertTrue(session.alignmentReadout?.hasSuffix(" · aligned to whole channels only: the Signal range holds no channel at 0 eV") ?? false,
+                          session.alignmentReadout ?? "no readout")
+            XCTAssertNil(session.alignmentWarning)
+            for (pixel, centre) in try EELSAlignment.zeroLossPeakCentre(alignment.aligned, signalRangeEV: -3...3).enumerated() {
+                XCTAssertEqual(try XCTUnwrap(centre), 0, accuracy: 1e-9, "pixel \(pixel), range to \(upper) eV")
+            }
         }
     }
-
-    /// A map with counts in every pixel has no mask, so the kit's call is the one before; the window is the Signal range's, not the whole axis.
-    func testTheMaskIsThePixelsWithoutCountsInTheWindow() throws {
-        func mask(_ image: LowLossSpectrumImage, _ range: ClosedRange<Double>?) -> [Bool]? {
-            EELSAlignNotes.mask(EELSAlignNotes.peaks(image, signalRangeEV: range))
-        }
         let full = try EELSRoomTests.image()
         XCTAssertNil(mask(full, -5...5))
         XCTAssertNil(mask(full, nil))
@@ -356,5 +353,10 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
         XCTAssertEqual(try reason([1080, 5500, 5500], level: 1000), .weakFirstPixel)
         XCTAssertNil(try reason([5400, 5500, 5500], level: 1000))
         XCTAssertEqual(try reason([900, 1400], range: 1...5), .rangeWithoutZero)
+        XCTAssertEqual(try reason([900, 1400], range: -5...0), .rangeWithoutZero)
+        XCTAssertNil(try reason([900, 1400], range: -5...0.25))
+        // Normalised counts: the same peaks, whose square roots say nothing.
+        XCTAssertNil(try reason([0.6, 1, 1]))
+        XCTAssertEqual(try reason([0.01, 1, 1]), .weakFirstPixel)
     }
 }

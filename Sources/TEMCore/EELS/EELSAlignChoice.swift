@@ -1,6 +1,7 @@
 // Align's options in the Processing section: the search window for the zero-loss peak (Signal range) and whether the channels a shift left undefined
 // are dropped (Crop). They are exSpy align_zero_loss_peak's `signal_range` and `crop`, SpectroKit `ZeroLossAlignmentOptions.signalRangeEV` and `.crop`.
-// The kit's other options (calibrate, subpixel, interpolation points) stay at its defaults: the room offers no row for them.
+// The kit's other options (calibrate, subpixel, interpolation points) stay at its defaults, and the room offers no row for them; only the subpixel
+// pass is left out where it cannot work (`EELSAlignNotes.coarseOnly`).
 import Foundation
 import SpectroCore
 import SpectroEELS
@@ -44,7 +45,7 @@ package nonisolated struct EELSAlignNotes: Equatable, Sendable {
         /// It compares every pixel with the first one.
         case weakFirstPixel = "the first pixel's peak is too weak to compare the others with"
         /// It looks in the Signal range as typed, after the coarse pass has put the peak at 0 eV.
-        case rangeWithoutZero = "the Signal range does not hold 0 eV"
+        case rangeWithoutZero = "the Signal range holds no channel at 0 eV"
     }
 
     package init(emptyPixels: Int = 0, cropCutsThePeak: Bool = false, coarseOnly: CoarseOnly? = nil) {
@@ -85,15 +86,17 @@ package nonisolated struct EELSAlignNotes: Equatable, Sendable {
     }
 
     /// Why the kit's subpixel pass must be left out; nil when it can run. A first pixel of noise, or of nothing, moves every other pixel by a
-    /// chance amount: its peak must be a clear one among the map's, and stand out of its own window by five times its counting noise.
-    /// A Signal range without 0 eV holds something else than the peak once the coarse pass has put that at 0 eV.
+    /// chance amount: its peak must be a clear one among the map's, and stand out of its own window by five times its counting noise (which
+    /// says nothing in a map whose brightest peak is 25 or less: its counts are few, or normalised).
+    /// A Signal range without a channel at 0 eV holds something else than the peak once the coarse pass has put that at 0 eV; the kit's window
+    /// ends before the channel nearest its upper bound.
     package static func coarseOnly(_ low: LowLossSpectrumImage, signalRangeEV range: ClosedRange<Double>?, peaks: [Double]) -> CoarseOnly? {
         guard peaks.count > 1, let first = peaks.first else { return nil }
-        if let range, !range.contains(0) { return .rangeWithoutZero }
+        if let range, range.lowerBound > 0 || range.upperBound <= low.energyScaleEV / 2 { return .rangeWithoutZero }
         let window = channels(of: low, in: range)
         let middle = low.storedCounts.withRow(start: window.lowerBound, count: window.count) { $0.sorted()[$0.count / 2] }
-        guard let clear = clearPeak(peaks), first >= clear, first - middle > 5 * first.squareRoot() else { return .weakFirstPixel }
-        return nil
+        guard let clear = clearPeak(peaks), first >= clear else { return .weakFirstPixel }
+        return (peaks.max() ?? 0) > 25 && first - middle <= 5 * first.squareRoot() ? .weakFirstPixel : nil
     }
 
     /// Whether Crop cut the channels up to or into the zero-loss peak: the aligned peak of the pixels that have a clear one lies before the first
