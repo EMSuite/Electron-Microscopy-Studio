@@ -153,9 +153,11 @@ extension AppState {
         guard roomCloseRequest == nil else { return }
         if closesTheScan(target), indexing.isBusy {
             let isKept = work.isKeeping(.patterns), keepsFinished = indexing.isBehindFinishedRun
-            // Where the rows are kept, what else goes is asked for once the run has ended (`closeRoom`).
+            // Where the rows are kept, what else goes is asked for once the run has ended (`closeRoom`); a finished run beside this one goes too
+            // when nothing is kept.
+            let whyNot = work.failures[.patterns].map { CloseGuard.sentence($0.why) } ?? unkeptRun
             roomCloseRequest = .running(target, isKept: isKept, keepsFinished: keepsFinished,
-                                        also: isKept && keepsFinished ? indexing.unkeptBesideRunning : nil)
+                                        also: !isKept ? whyNot : keepsFinished ? indexing.unkeptBesideRunning : nil)
             return
         }
         if let why = whyWorkIsLost(closing: target) {
@@ -191,7 +193,7 @@ extension AppState {
     private var unkeptRun: String? {
         if work.keeps(.patterns) { return indexing.unkeptRun }
         guard work.store != nil, let document = ebsd.document, !IndexingSession.isDemoScan(document),
-              indexing.runs.values.contains(where: { $0.result.rowsDone > 0 }) else { return nil }
+              indexing.runs.values.contains(where: { $0.result.rowsDone > 0 }) || indexing.work?.runs.isEmpty == false else { return nil }
         return "Its indexing is not kept this time: the scan was opened as new, or its kept work is from a newer version of \(AppName.display)."
     }
 

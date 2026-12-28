@@ -368,6 +368,16 @@ nonisolated final class PatternsWorkTests: XCTestCase {
         state.requestCloseDocument(.ebsdDataset)
         XCTAssertTrue(try XCTUnwrap(state.roomCloseRequest).losesWork)
         XCTAssertEqual(windows.unkeptFileNames, ["scan.h5"])
+
+        // Index again: the finished run goes as well, and the question about the run going says so.
+        state.roomCloseRequest = nil
+        _ = state.indexing.index()
+        state.requestCloseDocument(.ebsdDataset)
+        let request = try XCTUnwrap(state.roomCloseRequest)
+        XCTAssertTrue(request.losesWork)
+        XCTAssertTrue(request.question.contains("Its indexing is not kept this time"), request.question)
+        state.closeRoom(request)
+        XCTAssertFalse(state.ebsd.hasDataset)
     }
 
     // MARK: Start Over and a fresh open
