@@ -22,7 +22,9 @@ the master pattern by Lambert projection), `plot_spherical`-style projection of 
 
 ## 2. Where it is drawn
 
-In the live pattern pane's transformed container, over the pattern, in the accent colour, scaled with the zoom:
+In the live pattern pane's transformed container, over the pattern, in the suite's cyan for spots and bands
+(`MarkInk.spot`) with a dark edge and white names, scaled with the zoom; in the Indexing room dotted, beside the detected
+bands (matched solid, unmatched dashed):
 
 - band lines (the full Kikuchi band as its centre line, or as the pair of edge lines when `Band width` is on), labelled
   `{111}` at the pane's edge where the line leaves it;

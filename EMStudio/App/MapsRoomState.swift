@@ -721,7 +721,7 @@ nonisolated enum MapsFigure {
     }
 
     /// An image of premultiplied RGBA bytes (#331: the IPF colour key has no other builder): each pixel a block where it is drawn larger
-    /// (a map, a figure, the Maps room's key), or smoothed with `interpolate` (the Indexing room's key, `IndexingIPFKey.picture`).
+    /// (a map, a figure), or smoothed with `interpolate` (a room's key, `keyPicture`).
     static func cgImage(premultipliedRGBA rgba: [UInt8], width: Int, height: Int, interpolate: Bool = false) -> CGImage? {
         guard width > 0, height > 0, rgba.count == width * height * 4,
               let provider = CGDataProvider(data: Data(rgba) as CFData),
@@ -731,12 +731,12 @@ nonisolated enum MapsFigure {
                        shouldInterpolate: interpolate, intent: .defaultIntent)
     }
 
-    /// The Maps room's key of `key`'s phase as an image, made once per point group and size (#271): the key is a function of the Laue
-    /// group alone, and rebuilding it on every body pass was linear work for nothing.
-    static func keyPicture(_ key: OrientationMapSession.PhaseKey) -> CGImage? {
-        let name = "\(key.pointGroup) \(key.image.width)x\(key.image.height)" as NSString
+    /// The key of a point group as a room draws it (`IPFKeyCell`), smoothed, made once per point group and size (#271): the key is a
+    /// function of the Laue group alone, and rebuilding it on every body pass was linear work for nothing.
+    static func keyPicture(_ key: IPFKeyImage, pointGroup: String) -> CGImage? {
+        let name = "\(pointGroup) \(key.width)x\(key.height)" as NSString
         if let cached = keyPictures.object(forKey: name) { return cached }
-        guard let made = cgImage(key.image) else { return nil }
+        guard let made = cgImage(key, interpolate: true) else { return nil }
         keyPictures.setObject(made, forKey: name)
         return made
     }

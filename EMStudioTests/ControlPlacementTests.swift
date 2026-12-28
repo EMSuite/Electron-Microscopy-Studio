@@ -16,7 +16,8 @@ nonisolated final class ControlPlacementTests: XCTestCase {
         let pane = try ui("MapsRoomAnalysis.swift")
         // The Detail panel's tabs (#1095; the results pane's before).
         let tabs = try XCTUnwrap(pane.components(separatedBy: "SegmentedControl(label: \"Detail\"").dropFirst().first?.components(separatedBy: "maps.results.tabs").first)
-        XCTAssertTrue(tabs.contains(".frame(maxWidth: .infinity)"))
+        XCTAssertTrue(tabs.contains(".frame(maxWidth: arrangement == .below ? LayoutPolicy.mapsBandTabsWidth : .infinity)"),
+                      "the panel's full width; in the band across the whole centre only what the names need")
         XCTAssertFalse(pane.contains("Picker(\"Results\""), "a segmented Picker keeps its own width")
     }
 

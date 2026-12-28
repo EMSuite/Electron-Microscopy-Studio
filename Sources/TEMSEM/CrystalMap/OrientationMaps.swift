@@ -202,17 +202,6 @@ nonisolated extension OrientationMaps {
         return (image, labels)
     }
 
-    /// The labelled corners of `group`'s key and the key's colour at each as a word, without the image: "[001]" red, "[101]" green,
-    /// "[111]" blue for m-3m; none for a group that is not cubic (`keyImage` labels only those).
-    package static func keyCorners(for group: PointGroup) -> [(direction: String, colour: String)] {
-        let key = DirectionColorKeyTSL(group)
-        guard key.symmetry.system == "cubic" else { return [] }
-        return key.sector.vertices.compactMap { vertex in
-            guard let text = directionLabel(vertex), let rgb = key.color(of: [vertex]).first else { return nil }
-            return (text, colourWord(rgb))
-        }
-    }
-
     /// The nearest of eight plain colour words to `rgb` (components in [0, 1]): red, green, blue, yellow, cyan, magenta, white, black.
     package static func colourWord(_ rgb: SIMD3<Double>) -> String {
         let named: [(String, SIMD3<Double>)] = [

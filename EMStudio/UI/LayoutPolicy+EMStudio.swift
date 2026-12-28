@@ -46,18 +46,23 @@ extension LayoutPolicy {
     static let diffractionTableHeaderHeight: CGFloat = 28
     /// The colour dot before a region's name in the Table tab.
     static let regionSwatchSize: CGFloat = 9
-    /// The Indexing room's IPF colour key in the map pane's footer: legible beside the scale bar, small enough not to hide the map.
+    /// The Indexing room's IPF colour key beside its map: with the bands of its corner names it fills the strip that `MapKeyPlacement`
+    /// keeps for it.
     static let indexingKeyHeight: CGFloat = 56
-    /// The Maps room's colour key in a figure: one phase's key image this wide (its own aspect sets the height); in the Detail panel
-    /// (#1089) `mapsDetailKeyWidth`, so two phases' keys with their corner labels sit side by side in the panel at its default width.
+    /// The Maps room's colour key in a figure: one phase's key image this wide (its own aspect sets the height), and no wider in the band
+    /// under the map; in the Detail panel (#1089) `mapsDetailKeyWidth`, so two phases' keys with their corner labels sit side by side in the
+    /// panel at its default width.
     static let mapsKeyWidth: CGFloat = 150
     static let mapsDetailKeyWidth: CGFloat = 120
     /// The margin either side of a colour key for its corner labels ("[001]" sits centred on the left corner and was cut off).
     static let mapsKeyLabelInset: CGFloat = 18
-    /// A phase's colour square in the Maps room's legend and inspector, and the IPF colour swatch on the unit cell.
+    /// A colour's square in a map's key (`MapKeySwatch`).
     static let mapsPhaseSwatchSize: CGFloat = 12
-    /// The picked point in the Maps room's Detail panel (#1089): the pattern or the unit cell this wide and tall.
+    /// The picked point in the Maps room's Detail panel (#1089): the pattern or the unit cell this wide and tall. In the band under a wide
+    /// map it is as high as the band (`MapsBandLayout`).
     static let mapsPointSide: CGFloat = 200
+    /// The Detail's four tabs in the band under a wide map: as wide as their names need, not the whole centre.
+    static let mapsBandTabsWidth: CGFloat = 340
     /// The kinematical master pattern's picture in the Simulation section: wide enough to read its zone axes (rule 4).
     static let overlayMasterPictureWidth: CGFloat = 180
     /// The colour bar under a texture figure, and the boundary and trace line widths on the map (points).
