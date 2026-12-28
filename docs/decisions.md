@@ -984,7 +984,7 @@ misplace 14 or 15 of 15 frames of planted series that the smoothing follows (`do
 dropped unasked, because leaving data out is the microscopist's decision.
 
 The bad pixels are found from nine frames of the series together (the smallest and the largest value of each pixel), which costs up to nine more
-reads. Two rules that looked at one frame failed: in a sparse frame an electron looks like a hot pixel.
+reads, and up to as many again when one of the nine was blanked. Two rules that looked at one frame failed: in a sparse frame an electron looks like a hot pixel.
 
 The place is the highest correlation over the pixels both frames cover, not the peak of the windowed cross-correlation (HyperSpy's): on two public series that peak
 was up to 32 px and up to 208 px off (issue 1407), because a window that stands still over broad contrast pulls it towards no shift, and because on a lattice

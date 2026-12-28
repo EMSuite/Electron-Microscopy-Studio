@@ -620,6 +620,22 @@ nonisolated final class DriftSumTests: XCTestCase {
         }
     }
 
+    /// Three columns that are always hot, more than 2 % of the frame, and one of eight frames blanked: they are found in all eight, not in the
+    /// seven without it.
+    func testABlankFrameDoesNotHideHotColumns() throws {
+        let planted = (0..<8).map { (x: 1.6 * Double($0), y: -0.9 * Double($0)) }, good = film(planted, dose: 100)
+        var random = Seeded(state: 61)
+        let dark = Self.frame((0..<(160 * 128)).map { _ in UInt16(random.poisson(1)) }, width: 160, height: 128, index: 5, of: 8)
+        let m = try DriftSum.measure(FrameSeries(count: 8, width: 160, height: 128) { k in
+            Self.changed(k == 5 ? dark : try good.frame(k)) { p in for r in 0..<128 { for c in [20, 63, 101, 140] { p[r * 160 + c] = 3000 } } }
+        })
+        XCTAssertEqual(m.doubted.map(\.index), [5])
+        for k in 0..<8 where k != 5 {
+            XCTAssertEqual(m.frames[k].drift.x, planted[k].x, accuracy: 1, "frame \(k + 1)")
+            XCTAssertEqual(m.frames[k].drift.y, planted[k].y, accuracy: 1, "frame \(k + 1)")
+        }
+    }
+
     /// Few independent values, by a small frame or a wide smoothing: a close match is still one, noise is still none.
     func testSmallFramesAreNotDoubted() throws {
         let planted: [(x: Double, y: Double)] = [(0, 0), (1, 0), (1, 1), (2, 1), (2, 2)]
