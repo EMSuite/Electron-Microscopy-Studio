@@ -60,8 +60,10 @@ extension ExportSnapshot {
 nonisolated struct EELSExportAvailability: Sendable, Equatable {
     /// Spectrum CSV… and Spectrum MSA…: a spectrum is plotted.
     let spectrum: Bool
-    /// Maps… and Per-pixel CSV…: the thickness map is there.
+    /// Maps…: the maps are there.
     let maps: Bool
+    /// Per-pixel CSV…: the thickness map is there and the file has a low loss to make it from (#1385).
+    let perPixel: Bool
     /// Results CSV…: an edge is fitted.
     let results: Bool
     /// Method JSON…: there is a method to record.
@@ -73,7 +75,8 @@ nonisolated struct EELSExportAvailability: Sendable, Equatable {
     func isEnabled(_ kind: EELSExportKind) -> Bool {
         switch kind {
         case .spectrum, .spectrumMSA, .spectrumPDF, .spectrumSVG: spectrum
-        case .mapsPNG, .mapsPDF, .mapsSVG, .diagnostics: maps
+        case .mapsPNG, .mapsPDF, .mapsSVG: maps
+        case .diagnostics: perPixel
         case .results: results
         case .method: method
         case .regions: regions
@@ -85,15 +88,15 @@ extension ExportSnapshot {
     /// The EELS room's exports are listed only while that room shows a spectrum image: nil in any other room and with none open.
     /// Exhaustive over the rooms on purpose, as `availability` is.
     static func eelsAvailability(area: WorkspaceArea, hasSpectrumImage: Bool, hasSpectrum: Bool, hasThicknessMap: Bool, fittedEdges: Int,
-                                 hasMethodRecord: Bool, regionRows: Int) -> EELSExportAvailability? {
+                                 hasMethodRecord: Bool, regionRows: Int, onlyCoreLoss: Bool = false) -> EELSExportAvailability? {
         let inRoom: Bool
         switch area {
         case .eels: inRoom = true
         case .image, .fft, .diffraction, .edx, .patterns, .indexing, .maps: inRoom = false
         }
         guard inRoom, hasSpectrumImage else { return nil }
-        return EELSExportAvailability(spectrum: hasSpectrum, maps: hasThicknessMap, results: fittedEdges > 0, method: hasMethodRecord,
-                                      regions: regionRows > 0)
+        return EELSExportAvailability(spectrum: hasSpectrum, maps: hasThicknessMap, perPixel: hasThicknessMap && !onlyCoreLoss,
+                                      results: fittedEdges > 0, method: hasMethodRecord, regions: regionRows > 0)
     }
 
     static func eelsAvailability(of appState: AppState) -> EELSExportAvailability? {
@@ -103,7 +106,8 @@ extension ExportSnapshot {
         let session = appState.eels
         return eelsAvailability(area: area, hasSpectrumImage: session.hasImage, hasSpectrum: session.plot != nil,
                                 hasThicknessMap: session.map != nil, fittedEdges: session.resultRows.count,
-                                hasMethodRecord: session.hasMethodRecord, regionRows: session.pinRows.count)
+                                hasMethodRecord: session.hasMethodRecord, regionRows: session.pinRows.count,
+                                onlyCoreLoss: session.onlyCoreLoss)
     }
 }
 

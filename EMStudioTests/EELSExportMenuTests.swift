@@ -18,27 +18,41 @@ nonisolated final class EELSExportMenuTests: XCTestCase {
             ExportSnapshot.eelsAvailability(area: area, hasSpectrumImage: image, hasSpectrum: spectrum, hasThicknessMap: map,
                                             fittedEdges: edges, hasMethodRecord: method, regionRows: regions)
         }
-        XCTAssertEqual(rule(), EELSExportAvailability(spectrum: true, maps: true, results: true, method: true, regions: true))
+        XCTAssertEqual(rule(), EELSExportAvailability(spectrum: true, maps: true, perPixel: true, results: true, method: true, regions: true))
         for area in WorkspaceArea.allCases where area != .eels {
             XCTAssertNil(rule(area: area), "\(area.title) lists no EELS export")
         }
         XCTAssertNil(rule(image: false), "the EELS room with nothing open lists none")
-        XCTAssertEqual(rule(spectrum: false), EELSExportAvailability(spectrum: false, maps: true, results: true, method: true, regions: true))
-        XCTAssertEqual(rule(map: false), EELSExportAvailability(spectrum: true, maps: false, results: true, method: true, regions: true))
-        XCTAssertEqual(rule(edges: 0), EELSExportAvailability(spectrum: true, maps: true, results: false, method: true, regions: true))
-        XCTAssertEqual(rule(method: false), EELSExportAvailability(spectrum: true, maps: true, results: true, method: false, regions: true))
-        XCTAssertEqual(rule(regions: 0), EELSExportAvailability(spectrum: true, maps: true, results: true, method: true, regions: false))
+        XCTAssertEqual(rule(spectrum: false),
+                       EELSExportAvailability(spectrum: false, maps: true, perPixel: true, results: true, method: true, regions: true))
+        XCTAssertEqual(rule(map: false),
+                       EELSExportAvailability(spectrum: true, maps: false, perPixel: false, results: true, method: true, regions: true))
+        XCTAssertEqual(rule(edges: 0),
+                       EELSExportAvailability(spectrum: true, maps: true, perPixel: true, results: false, method: true, regions: true))
+        XCTAssertEqual(rule(method: false),
+                       EELSExportAvailability(spectrum: true, maps: true, perPixel: true, results: true, method: false, regions: true))
+        // A file with only a core loss has its maps and no t/λ to write pixel by pixel (#1385), and the list says why.
+        let coreOnly = ExportSnapshot.eelsAvailability(area: .eels, hasSpectrumImage: true, hasSpectrum: true, hasThicknessMap: true, fittedEdges: 0,
+                                                       hasMethodRecord: true, regionRows: 0, onlyCoreLoss: true)
+        XCTAssertEqual(coreOnly?.maps, true)
+        XCTAssertEqual(RoomExportList.eelsBlocker(.diagnostics, coreOnly), "This file holds no low loss")
+        XCTAssertNil(RoomExportList.eelsBlocker(.mapsPNG, coreOnly))
+        XCTAssertEqual(RoomExportList.eelsBlocker(.diagnostics, rule(map: false)), "Run first")
+        XCTAssertEqual(rule(regions: 0),
+                       EELSExportAvailability(spectrum: true, maps: true, perPixel: true, results: true, method: true, regions: false))
     }
 
     /// Each kind reads its own flag: the spectrum files the spectrum's, the maps and the per-pixel table the thickness map's. Red under:
     /// a kind on another's flag.
     func testEveryKindReadsItsOwnFlag() {
         let flags: [(EELSExportAvailability, Set<EELSExportKind>)] = [
-            (EELSExportAvailability(spectrum: true, maps: false, results: false, method: false, regions: false), [.spectrum, .spectrumMSA, .spectrumPDF, .spectrumSVG]),
-            (EELSExportAvailability(spectrum: false, maps: true, results: false, method: false, regions: false), [.mapsPNG, .mapsPDF, .mapsSVG, .diagnostics]),
-            (EELSExportAvailability(spectrum: false, maps: false, results: true, method: false, regions: false), [.results]),
-            (EELSExportAvailability(spectrum: false, maps: false, results: false, method: true, regions: false), [.method]),
-            (EELSExportAvailability(spectrum: false, maps: false, results: false, method: false, regions: true), [.regions]),
+            (EELSExportAvailability(spectrum: true, maps: false, perPixel: false, results: false, method: false, regions: false),
+             [.spectrum, .spectrumMSA, .spectrumPDF, .spectrumSVG]),
+            (EELSExportAvailability(spectrum: false, maps: true, perPixel: true, results: false, method: false, regions: false),
+             [.mapsPNG, .mapsPDF, .mapsSVG, .diagnostics]),
+            (EELSExportAvailability(spectrum: false, maps: false, perPixel: false, results: true, method: false, regions: false), [.results]),
+            (EELSExportAvailability(spectrum: false, maps: false, perPixel: false, results: false, method: true, regions: false), [.method]),
+            (EELSExportAvailability(spectrum: false, maps: false, perPixel: false, results: false, method: false, regions: true), [.regions]),
         ]
         for (availability, enabled) in flags {
             XCTAssertEqual(Set(EELSExportKind.allCases.filter { availability.isEnabled($0) }), enabled)

@@ -67,11 +67,16 @@ package nonisolated enum CBEDThickness {
             if isPoor {
                 return "The profile does not follow a two-beam profile (residual \(residual) % of the peak). Tilt until only one reflection is strong."
             }
-            let edge = fit.extinctionDistanceAtWindowEdge
-                ? " The extinction distance sits at the edge of its window: other beams are strong, so tilt closer to two beams." : ""
+            let edge = windowEdgeWarning.map { " " + $0 } ?? ""
             let line = fit.fringeLine.map { " The fringe line through the minima gives \(nm($0.thickness)) nm." } ?? ""
             return "Thickness \(nm(fit.thickness)) nm along the beam (\(reflection), extinction distance \(nm(fit.extinctionDistance)) nm, "
                 + "two-beam value \(nm(fit.twoBeamExtinctionDistance)) nm). Residual \(residual) % of the peak." + line + edge
+        }
+
+        /// What the extinction distance at the edge of its window says about the measurement; nil when it lies inside.
+        package var windowEdgeWarning: String? {
+            fit.extinctionDistanceAtWindowEdge
+                ? "The extinction distance sits at the edge of its window: other beams are strong, so tilt closer to two beams." : nil
         }
 
         /// A poor fit's number, said as not reliable: the section shows it greyed under the warning, never as the result (Use in
