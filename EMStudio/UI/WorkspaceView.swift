@@ -1,3 +1,4 @@
+#if os(macOS)
 import ShellHelp
 import ShellLayout
 import SwiftUI
@@ -445,3 +446,4 @@ nonisolated enum InfobarRunPolicy {
 
     static func percent(_ f: Double) -> String { "\(Int((min(max(f, 0), 1) * 100).rounded())) %" }
 }
+#endif // os(macOS) whole file

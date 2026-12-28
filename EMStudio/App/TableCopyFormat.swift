@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  TableCopyFormat.swift
 //  Role: the words of four tables rows are selected in, and ⌘C's text for them (#353): the Image room's object table (Particles), the
@@ -266,3 +267,4 @@ nonisolated enum EELSEdgeTableFormat {
         TableCopyText.text(titles: titles, rows: rows.map { cells($0, locale: locale) })
     }
 }
+#endif // os(macOS) whole file

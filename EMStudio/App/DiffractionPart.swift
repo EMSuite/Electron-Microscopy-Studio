@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  DiffractionPart.swift
 //  Role: the Diffraction workspace's parts (#1044, Paul's design review of 25 Nov 2026): Calibrate, Index, Simulate,
@@ -301,3 +302,4 @@ nonisolated enum DiffractionTable: String, CaseIterable, Sendable {
         }
     }
 }
+#endif // os(macOS) whole file

@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  SEMReportFile.swift
 //  Role: the session report as a file (design export-and-reports §4, D-SEM-103): the context it states about itself (the date, the app
@@ -43,3 +44,4 @@ enum SEMReportFile {
         return "Exported \(name) — \(sections) \(sections == 1 ? "section" : "sections"), \(figures) \(figures == 1 ? "figure" : "figures")"
     }
 }
+#endif // os(macOS) whole file

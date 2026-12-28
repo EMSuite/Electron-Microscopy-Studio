@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  AgentDoorHRTEM.swift
 //  Role: the agent door's tools for a Simulation document's HRTEM image (#899, plan row MA13), beside #846's `new_simulation`
@@ -352,3 +353,4 @@ extension MacTEMAgentDoor {
         return state
     }
 }
+#endif // os(macOS) whole file

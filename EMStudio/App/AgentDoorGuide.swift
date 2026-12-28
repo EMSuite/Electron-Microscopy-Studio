@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  AgentDoorGuide.swift
 //  Role: the agent door's workflow guide (#558, as mac4DSTEM#236): how a person works through a file in macEM's rooms and the checks
@@ -356,3 +357,4 @@ extension MacTEMAgentDoor {
             """
     }
 }
+#endif // os(macOS) whole file

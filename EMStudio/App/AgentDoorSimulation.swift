@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  AgentDoorSimulation.swift
 //  Role: the agent door's tools for the Simulation document and the crystal pane (#846, plan row R8b). `new_simulation` is File >
@@ -121,3 +122,4 @@ extension MacTEMAgentDoor {
         return .refusal(status: 409, message: "The crystal is being drawn; ask get_crystal_view with picture true again.")
     }
 }
+#endif // os(macOS) whole file

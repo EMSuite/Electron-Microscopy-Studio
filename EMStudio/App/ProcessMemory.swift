@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  ProcessMemory.swift
 //  Role: the app's own memory as the kernel counts it (`task_vm_info`): the physical footprint now and its peak since launch, which
@@ -20,3 +21,4 @@ nonisolated enum ProcessMemory {
         return (now, max(now, Int(info.ledger_phys_footprint_peak)))
     }
 }
+#endif // os(macOS) whole file

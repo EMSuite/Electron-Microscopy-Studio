@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  SimulationSpecimenSection.swift
 //  Role: a Simulation document's Specimen section (#893, MA1; the design's inspector order: Phases, …, Simulation, then Specimen):
@@ -152,3 +153,4 @@ struct SimulationSpecimenSection: View {
 }
 
 private let thicknessFormat = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))
+#endif // os(macOS) whole file

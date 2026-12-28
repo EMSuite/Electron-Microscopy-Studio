@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  ImageTable.swift
 //  Role: the Image room's results under the image (#864): the selected line's profile chart and the found objects, as tabs of the
@@ -33,3 +34,4 @@ nonisolated enum ImageTable: String, CaseIterable, Sendable {
     var paneID: ProcessPaneID { ProcessPaneID("image.\(rawValue)") }
 
 }
+#endif // os(macOS) whole file

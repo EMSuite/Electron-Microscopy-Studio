@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  SimulationHRTEMSection.swift
 //  Role: the HRTEM section of the Image room for a Simulation document's image (#894, plan row MA2): Defocus and Thickness, live,
@@ -205,3 +206,4 @@ struct SimulationHRTEMSection: View {
 }
 
 private let defocusFormat = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))
+#endif // os(macOS) whole file

@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  SoftwareUpdate.swift
 //  Role: macEM > Check for Updates… in the website download (#583), on Sparkle 2, the Mac's standard updater for apps
@@ -124,3 +125,4 @@ private struct CheckForUpdatesButton: View {
     }
 }
 #endif
+#endif // os(macOS) whole file

@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  AppWindows.swift
 //  Role: the app's windows, as their states: one `AppState` per window (one file per window, 2026-11-10, as mac4DSTEM has one
@@ -193,3 +194,4 @@ extension AppState {
         return openItems.items.filter { $0.measurements.isDirty }.map { titles[$0.id] ?? $0.url.lastPathComponent }
     }
 }
+#endif // os(macOS) whole file

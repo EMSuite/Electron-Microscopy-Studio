@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  DiffractionUndo.swift
 //  Role: Edit > Undo for removing Diffraction room rings and spots and for clearing the ring calibration (#325, after `MarkUndo` and
@@ -59,3 +60,4 @@ enum DiffractionUndo {
         manager.setActionName(actionName)
     }
 }
+#endif // os(macOS) whole file

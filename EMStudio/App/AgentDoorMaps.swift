@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  AgentDoorMaps.swift
 //  Role: the agent door's tools for the Maps room (#558). `get_maps` reads the room: the map and its source, the phases, the layer, the
@@ -357,3 +358,4 @@ extension MacTEMAgentDoor {
         }
     }
 }
+#endif // os(macOS) whole file

@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  SEMEDSState.swift
 //  Role: the EDS room's SEM additions for one SEM spectrum (an exspy/HyperSpy `.hspy` of signal type EDS_SEM, as the demo TM002): the
@@ -103,3 +104,4 @@ final class SEMEDSState {
         try HyperSpySpectrumFile.read(path: path)
     }
 }
+#endif // os(macOS) whole file

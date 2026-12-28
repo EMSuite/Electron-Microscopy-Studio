@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  AgentDoorDiffractionScience.swift
 //  Role: the agent door's tools for the Diffraction room's 2.4 science (plan row R17, #816): `set_relationship` (the Precipitate
@@ -617,3 +618,4 @@ extension MacTEMAgentDoor {
         return out
     }
 }
+#endif // os(macOS) whole file

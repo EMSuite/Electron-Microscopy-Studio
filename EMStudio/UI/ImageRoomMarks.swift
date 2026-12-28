@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  ImageRoomMarks.swift
 //  Role: the Image room's marks on the image:
@@ -340,3 +341,4 @@ enum MarkMaking {
         measurements.add(ImageMark(kind: .angle, points: [arm.a, arm.vertex, c]), on: image)
     }
 }
+#endif // os(macOS) whole file

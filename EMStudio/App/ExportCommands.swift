@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  ExportCommands.swift
 //  Role: the File menu's export items, in their own `Commands`, so `ImageCommands` and `AppState` stay as they are; the scene adds
@@ -120,3 +121,4 @@ private extension View {
         }
     }
 }
+#endif // os(macOS) whole file

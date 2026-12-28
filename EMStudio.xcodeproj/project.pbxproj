@@ -105,6 +105,15 @@
 			);
 			target = B00000000000000000000001 /* EMStudio */;
 		};
+		1A0000000000000000000104 /* Exceptions for "EMStudio" folder in "EMStudioPad" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				"Info-Direct.plist",
+				Info.plist,
+				macTEM.icon,
+			);
+			target = 1A0000000000000000000001 /* EMStudioPad */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -112,6 +121,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				B00000000000000000000004 /* Exceptions for "EMStudio" folder in "EMStudio" target */,
+				1A0000000000000000000104 /* Exceptions for "EMStudio" folder in "EMStudioPad" target */,
 			);
 			path = EMStudio;
 			sourceTree = "<group>";
@@ -378,6 +388,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				1A0000000000000000000003 /* EMStudioPad */,
+				B00000000000000000000003 /* EMStudio */,
 			);
 			name = EMStudioPad;
 			packageProductDependencies = (
@@ -1200,6 +1211,7 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM;
+				PRODUCT_MODULE_NAME = EMStudio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_PACKAGE_NAME = "$(SRCROOT:file:lower:c99extidentifier)";
 				SDKROOT = iphoneos;
@@ -1232,6 +1244,7 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM;
+				PRODUCT_MODULE_NAME = EMStudio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_PACKAGE_NAME = "$(SRCROOT:file:lower:c99extidentifier)";
 				SDKROOT = iphoneos;
@@ -1264,6 +1277,7 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM;
+				PRODUCT_MODULE_NAME = EMStudio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_PACKAGE_NAME = "$(SRCROOT:file:lower:c99extidentifier)";
 				SDKROOT = iphoneos;

@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  FolderGrants.swift
 //  Role: the sandbox grant for a NORDIF scan's folder, and for a TIA acquisition's (an `.emi` is read with its `.ser` files,
@@ -170,3 +171,4 @@ nonisolated enum FolderGrants {
         return try? folder.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
     }
 }
+#endif // os(macOS) whole file

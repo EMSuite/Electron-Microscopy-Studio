@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  BusyOperation.swift
 //  Role: the name of the work a room is running, for the toolbar's busy line and the Stop button's help. The status line holds
@@ -225,3 +226,4 @@ extension AppState {
         return document?.cbed.isComputing == true ? document : nil
     }
 }
+#endif // os(macOS) whole file

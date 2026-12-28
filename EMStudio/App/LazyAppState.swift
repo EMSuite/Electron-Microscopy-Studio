@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  LazyAppState.swift
 //  Role: a window's `AppState`, built the first time the window asks for it and never again (mac4DSTEM's `LazyAppState`, the same
@@ -28,3 +29,4 @@ final class LazyAppState {
     /// Whether the state has been made yet (a test).
     var isBuilt: Bool { built != nil }
 }
+#endif // os(macOS) whole file

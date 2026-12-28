@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  MenuActionRelay.swift
 //  Role: the actions a menu command can hand to a window that does not exist yet (Open…, an Open Recent
@@ -35,3 +36,4 @@ extension ShellLayout.MenuActionRelay where Action == MenuAction {
         }
     }
 }
+#endif // os(macOS) whole file

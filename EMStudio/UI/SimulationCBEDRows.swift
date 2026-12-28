@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  SimulationCBEDRows.swift
 //  Role: Parallel | Convergent in a Simulation document's Simulation section (#912, plan row MA9). Convergent shows the CBED
@@ -133,3 +134,4 @@ struct SimulationCBEDRows: View {
         }
     }
 }
+#endif // os(macOS) whole file

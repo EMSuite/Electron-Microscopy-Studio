@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  AppState.swift
 //  Role: the window's composition root — the app's one window (ADR 007). It composes the owners, holds the shell's own
@@ -396,3 +397,4 @@ struct HyperSpyCubeWrite {
     let fileName: String
     var fraction = 0.0
 }
+#endif // os(macOS) whole file

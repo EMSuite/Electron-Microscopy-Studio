@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  AgentDoorEELS.swift
 //  Role: the agent door's tools for the EELS room (#558). `get_eels` reads the room: the file and its microscope values, each stage's
@@ -412,3 +413,4 @@ extension MacTEMAgentDoor {
         return nil
     }
 }
+#endif // os(macOS) whole file

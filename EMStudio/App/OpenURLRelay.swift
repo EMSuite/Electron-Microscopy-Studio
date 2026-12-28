@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  OpenURLRelay.swift
 //  Role: rebuilds one ordered batch from a Finder open that SwiftUI and AppKit deliver in pieces. SwiftUI's
@@ -54,3 +55,4 @@ final class OpenURLRelay {
         handler(batch)
     }
 }
+#endif // os(macOS) whole file

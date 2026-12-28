@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  AppState+Open.swift
 //  Role: open files into the window. Which files are open, which is selected and what each holds is
@@ -802,3 +803,4 @@ nonisolated enum OpenBatch {
         return names.dropLast().joined(separator: ", ") + " and " + last
     }
 }
+#endif // os(macOS) whole file

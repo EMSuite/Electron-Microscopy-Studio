@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  DiffractionPowderSection.swift
 //  Role: the Diffraction room's Powder section (plan row R11, #810): the powder pattern of the room's crystal, and of one more phase
@@ -198,3 +199,4 @@ nonisolated enum DiffractionPowderText {
         return parts.joined(separator: ", ")
     }
 }
+#endif // os(macOS) whole file

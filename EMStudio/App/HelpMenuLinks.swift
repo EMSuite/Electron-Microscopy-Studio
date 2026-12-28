@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  HelpMenuLinks.swift
 //  Role: What the Help menu opens (#753, plan row Q13 of 2.3): the app's documentation on the website (first, ⌘?), the tutorials, the
@@ -51,3 +52,4 @@ nonisolated enum HelpMenuLinks {
         return components.url!
     }
 }
+#endif // os(macOS) whole file

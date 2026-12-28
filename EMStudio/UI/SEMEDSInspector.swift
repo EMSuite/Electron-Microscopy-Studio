@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  SEMEDSInspector.swift
 //  Role: the EDS room's Info rows for an SEM spectrum (docs/sem/design/sem-eds-room.md §4, D-SEM-107): "SEM Conditions" (the take-off angle
@@ -110,3 +111,4 @@ struct SEMEDSInfo: View {
         }
     }
 }
+#endif // os(macOS) whole file

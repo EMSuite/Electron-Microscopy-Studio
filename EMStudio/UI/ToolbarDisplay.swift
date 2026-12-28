@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  ToolbarDisplay.swift
 //  Role: what the toolbar's centre shows, built from the window's state as plain values (ShellLayout's `ToolbarDisplayState`): nothing
@@ -90,3 +91,4 @@ enum ToolbarDisplay {
         }
     }
 }
+#endif // os(macOS) whole file

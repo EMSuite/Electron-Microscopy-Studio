@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  RoomFileTransfer.swift
 //  Role: the one export file and the one open and save panels of the rooms that present SwiftUI's panels (#269): Patterns, Indexing,
@@ -88,3 +89,4 @@ private struct RoomExporter: ViewModifier {
         }
     }
 }
+#endif // os(macOS) whole file

@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  AgentDoorAtomModel.swift
 //  Role: the agent door's tools for a Simulation document's atom model (#918, plan row MA17 for MA14's Specimen section) and the
@@ -178,3 +179,4 @@ extension MacTEMAgentDoor {
         }
     }
 }
+#endif // os(macOS) whole file

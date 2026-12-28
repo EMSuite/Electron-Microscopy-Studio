@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  ToolbarExport.swift
 //  Role: the toolbar's Export button (#1048), in the slot beside the verb that `ShellToolbar(documentMenu:)` gives each app: it opens
@@ -31,3 +32,4 @@ extension ToolbarExport {
         return blocker(hasDocument: appState.processAreaHasDocument || hasSession)
     }
 }
+#endif // os(macOS) whole file

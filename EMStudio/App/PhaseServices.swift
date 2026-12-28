@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  PhaseServices.swift
 //  Role: the app's one Materials Project client, key store and phase library (#778, #779). Settings > Materials Project, the Add
@@ -28,3 +29,4 @@ enum PhaseServices {
         isLoaded = true
     }
 }
+#endif // os(macOS) whole file

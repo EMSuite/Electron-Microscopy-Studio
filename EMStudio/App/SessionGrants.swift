@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  SessionGrants.swift
 //  Role: the sandbox grant for a session file. Opening an image grants that file only, so the sidecar beside it is
@@ -67,3 +68,4 @@ nonisolated enum SessionGrants {
         return SessionOpening.outcome(source: source, sidecar: granted, opened: opened, image: image)
     }
 }
+#endif // os(macOS) whole file

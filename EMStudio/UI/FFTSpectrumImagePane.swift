@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  FFTSpectrumImagePane.swift
 //  Role: the FFT room's right pane: the centred power spectrum of the region (or the whole image) drawn
@@ -680,3 +681,4 @@ struct FFTSpectrumImagePane: View {
         }
     }
 }
+#endif // os(macOS) whole file

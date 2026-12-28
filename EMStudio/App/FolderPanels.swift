@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  FolderPanels.swift
 //  Role: the open panel that asks for a NORDIF scan's folder, once: an Open whose `Pattern.dat` has a `Setting.txt` beside it that
@@ -49,3 +50,4 @@ enum FolderPanels {
         }
     }
 }
+#endif // os(macOS) whole file

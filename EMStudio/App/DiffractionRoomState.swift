@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  DiffractionRoomState.swift
 //  Role: the Diffraction room's own state for the window: the status line's readout over the pattern, and which of the room's
@@ -43,3 +44,4 @@ extension DiffractionTable {
     /// The table's tab in the shell's bottom area: "diffraction.readout", "diffraction.spots", "diffraction.peaks".
     nonisolated var paneID: ProcessPaneID { ProcessPaneID("diffraction.\(rawValue)") }
 }
+#endif // os(macOS) whole file

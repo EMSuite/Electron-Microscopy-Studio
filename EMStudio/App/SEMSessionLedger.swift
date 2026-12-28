@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  SEMSessionLedger.swift
 //  Role: the Results room's SEM rows (design export-and-reports §3, D-SEM-103): what the window's SEM rooms hold now and what the session
@@ -406,3 +407,4 @@ enum SEMSessionLedger {
         }
     }
 }
+#endif // os(macOS) whole file

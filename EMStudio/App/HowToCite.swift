@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  HowToCite.swift
 //  Role: Help > How to Cite (#828, plan row RL19 of 2.3): how to cite the app, as text or as BibTeX, each copied with one button, and
@@ -136,3 +137,4 @@ private struct HowToCiteView: View {
         .accessibilityLabel("Copy the citation \(title.lowercased())")
     }
 }
+#endif // os(macOS) whole file

@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  EBSDOverlayLabels.swift
 //  Role: where the EBSD rooms put a label they draw over a picture (#1059): the Indexing room's band families on the pattern and the
@@ -81,3 +82,4 @@ nonisolated enum EBSDOverlayLabels {
 
     private static func norm(_ x: CGFloat, _ y: CGFloat) -> CGFloat { (x * x + y * y).squareRoot() }
 }
+#endif // os(macOS) whole file

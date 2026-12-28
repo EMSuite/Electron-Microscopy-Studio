@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  RelatedFileAccess.swift
 //  Role: read access to the file a picked vendor file is read with, under the App Sandbox (mac4DSTEM's RelatedFileAccess,
@@ -80,3 +81,4 @@ nonisolated final class RelatedFileAccess: NSObject, NSFilePresenter, @unchecked
         }
     }
 }
+#endif // os(macOS) whole file

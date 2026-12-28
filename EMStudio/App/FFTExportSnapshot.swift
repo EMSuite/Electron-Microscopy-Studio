@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  FFTExportSnapshot.swift
 //  Role: what the FFT room's three exports take from the selected file when their panel opens: Export Transform… (a PNG), Export Radial Profile… and Export Spots… (CSVs).
@@ -339,3 +340,4 @@ extension ExportSnapshot {
                                        drawn: [])
     }
 }
+#endif // os(macOS) whole file

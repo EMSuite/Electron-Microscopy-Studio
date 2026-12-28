@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  DiffractionZoneAxisMap.swift
 //  Role: the zone-axis map, a pane beside the pattern (plan row R15, #814; a pane since #921, `DiffractionZoneAxisPane`): the stereographic projection around the beam of the indexed
@@ -261,3 +262,4 @@ struct LegendLine: View {
         .accessibilityHidden(true)
     }
 }
+#endif // os(macOS) whole file

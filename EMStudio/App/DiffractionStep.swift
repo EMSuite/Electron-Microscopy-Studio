@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  DiffractionStep.swift
 //  Role: the Diffraction workspace's steps, the rows under it in the sidebar (#1345, #1312): Calibrate, Index, Thickness for a measured
@@ -150,3 +151,4 @@ extension AppState {
         }
     }
 }
+#endif // os(macOS) whole file

@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  WindowTabbing.swift
 //  Role: a file opened while another is open comes up as a tab of the window in front, as Finder and Safari do (Paul,
@@ -70,3 +71,4 @@ struct WindowTabbing: NSViewRepresentable {
         }
     }
 }
+#endif // os(macOS) whole file

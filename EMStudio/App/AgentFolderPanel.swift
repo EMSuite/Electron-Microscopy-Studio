@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  AgentFolderPanel.swift (in App/, beside ExportPanels: AppKit stays out of UI/, docs/architecture.md)
 //  Settings > Agents > Agent folder > Choose… (#739, as mac4DSTEM's, mac4DSTEM#457 there). AppKit's open panel, because SwiftUI's `.fileImporter` on a Section of
@@ -30,3 +31,4 @@ enum AgentFolderPanel {
         return AgentFolder.bookmark(for: folder)
     }
 }
+#endif // os(macOS) whole file

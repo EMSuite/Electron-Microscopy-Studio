@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  NextStep.swift
 //  Role: the one line above the picture that says what to do next in the room shown (#1347): the verb to press and what it does, or
@@ -100,3 +101,4 @@ extension AppState {
         }
     }
 }
+#endif // os(macOS) whole file

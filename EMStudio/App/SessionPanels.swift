@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  SessionPanels.swift
 //  Role: File > Save to Session and the actions of the Measure tail:
@@ -282,3 +283,4 @@ enum SessionPanels {
         SessionOpening.outcome(source: source, sidecar: url, opened: identity, image: image)
     }
 }
+#endif // os(macOS) whole file

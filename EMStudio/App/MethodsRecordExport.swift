@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  MethodsRecordExport.swift
 //  Role: File > Export Methods Record… and Copy Methods Paragraph (#818, plan row X2): the methods record of what the room on screen
@@ -307,3 +308,4 @@ enum MethodsRecordExport {
         }
     }
 }
+#endif // os(macOS) whole file

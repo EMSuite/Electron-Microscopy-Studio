@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  SEMMapPick.swift
 //  Role: how the maps of the three SEM rooms (Patterns, Indexing with its Compare, Maps) pick a scan point, as mac4DSTEM's real-space
@@ -248,3 +249,4 @@ struct SEMRoomFocus: ViewModifier {
             .environment(\.semRoomKeys, SEMRoomKeys { if focus != .room { focus = .room } })
     }
 }
+#endif // os(macOS) whole file

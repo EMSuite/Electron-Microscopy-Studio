@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  AgentDoorIndex.swift
 //  Role: the agent door's tools for Index in the Diffraction room (#791, plan row R8). `index_pattern` presses Index (the toolbar's
@@ -425,3 +426,4 @@ nonisolated enum DiffractionPicture {
         return out
     }
 }
+#endif // os(macOS) whole file

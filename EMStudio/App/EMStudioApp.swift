@@ -1,3 +1,4 @@
+#if os(macOS)
 // Adapted from mac4DSTEM (mac4DSTEM/App/mac4DSTEMApp.swift).
 import ShellHelp
 import ShellLayout
@@ -442,3 +443,4 @@ struct EMStudioApp: App {
         HowToCiteWindow(windows: windows)
     }
 }
+#endif // os(macOS) whole file

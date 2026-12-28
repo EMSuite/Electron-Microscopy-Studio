@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  NewSimulation.swift
 //  Role: File > New Simulation (⇧⌘N, #788): a diffraction pattern simulated with no measured pattern, the thin slice of the 2.3
@@ -51,3 +52,4 @@ extension AppState {
         selectWorkspace(.diffraction)
     }
 }
+#endif // os(macOS) whole file

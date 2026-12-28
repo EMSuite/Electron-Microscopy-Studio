@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  ImageRoomSession.swift
 //  Role: the tail of the Image room's Measure section: where the marks are kept, said in words — "Not saved", "Restored from …", "Saved at …", why a
@@ -267,3 +268,4 @@ struct ImageRoomSessionTail: View {
         }
     }
 }
+#endif // os(macOS) whole file

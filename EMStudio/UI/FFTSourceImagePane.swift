@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  FFTSourceImagePane.swift
 //  Role: the FFT room's left pane: the file as the Image room draws it with the region transformed
@@ -582,3 +583,4 @@ struct FFTSourceImagePane: View {
         Button("Reset Zoom") { resetZoom() }
     }
 }
+#endif // os(macOS) whole file

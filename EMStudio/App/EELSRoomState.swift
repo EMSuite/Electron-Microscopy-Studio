@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  EELSRoomState.swift
 //  Role: the EELS room's own view state (the import request, the Maps control, the zoom the maps share, the tool, the export in flight, the status line's
@@ -167,3 +168,4 @@ final class EELSRoomState {
         spectrumText = nil
     }
 }
+#endif // os(macOS) whole file

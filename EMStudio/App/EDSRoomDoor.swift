@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  EDSRoomDoor.swift
 //  Role: INTERIM, delete at MacEMUI <next>. The shared EDS room's own Open button reads the picked file itself (MacEMUI's `EDXRoom`
@@ -22,3 +23,4 @@ extension AppState {
         spectrumFiles.edsFiles.insert(url)
     }
 }
+#endif // os(macOS) whole file

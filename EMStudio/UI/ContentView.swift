@@ -1,3 +1,4 @@
+#if os(macOS)
 import ShellLayout
 import SwiftUI
 import UniformTypeIdentifiers
@@ -145,3 +146,4 @@ struct ToolbarExportMenu: View {
         .accessibilityIdentifier("toolbar.export")
     }
 }
+#endif // os(macOS) whole file

@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  PaneDisplaySection.swift
 //  Role: the one Display section of a room with two pictures, the scan map and the pattern (Patterns, Indexing): the room's own display
@@ -65,3 +66,4 @@ extension PaneDisplaySection where Leading == EmptyView {
         self.init(map: map, pattern: pattern, room: room, mapColormapID: mapColormapID, patternColormapID: patternColormapID) { EmptyView() }
     }
 }
+#endif // os(macOS) whole file

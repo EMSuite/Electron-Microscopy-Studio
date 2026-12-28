@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  OverlaySignals.swift
 //  Role: The rooms' overlays never tell two things apart by colour alone (#799, plan row Q9 of 2.3; the shared EDS views did it in
@@ -88,3 +89,4 @@ nonisolated enum OverlaySignal {
     /// The power-law background under a signal window: dashed, dotted when its edge is refused.
     static func eelsBackground(refused: Bool) -> Stroke { Stroke(dash: refused ? [1.5, 2.5] : [4, 3]) }
 }
+#endif // os(macOS) whole file

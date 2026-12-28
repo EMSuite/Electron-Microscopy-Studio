@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  DiffractionPatternTools.swift
 //  Role: the Diffraction room's tools as the strip beside the pattern draws them (#1346, EMSuiteUI's `pictureTools`): their words,
@@ -75,3 +76,4 @@ extension DiffractionViewState.Tool {
         }
     }
 }
+#endif // os(macOS) whole file

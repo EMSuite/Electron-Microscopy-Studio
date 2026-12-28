@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  ImageRoomTables.swift
 //  Role: the Image room's results under the image (#864). The selected line's profile chart and the found
@@ -129,3 +130,4 @@ struct ImageTableOffers: ViewModifier {
         appState.imageRoomTools.offer(table, in: appState.navigation.panels)
     }
 }
+#endif // os(macOS) whole file

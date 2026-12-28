@@ -1,3 +1,4 @@
+#if os(macOS)
 import ShellInspector
 import ShellLayout
 import SwiftUI
@@ -188,3 +189,4 @@ private struct InspectorInfoTab: View {
         }
     }
 }
+#endif // os(macOS) whole file

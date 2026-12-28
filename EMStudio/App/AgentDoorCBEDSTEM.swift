@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  AgentDoorCBEDSTEM.swift
 //  Role: the agent door's tools for release 2.6's simulations and the thickness they feed (#918, plan row MA17), beside MA13's
@@ -505,3 +506,4 @@ extension MacTEMAgentDoor {
     static let noSimulationDocument = AgentToolOutput.refusal(
         status: 404, message: "The window shows no Simulation document or its image or pattern: File > New Simulation opens one.")
 }
+#endif // os(macOS) whole file

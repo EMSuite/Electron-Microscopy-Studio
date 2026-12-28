@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  RunActivity.swift
 //  Role: keeps the Mac working at full speed while a room works. A minutes-long Process, Index, Segment, texture or fit in an
@@ -51,3 +52,4 @@ extension AppState {
         runActivity.hold(working)
     }
 }
+#endif // os(macOS) whole file

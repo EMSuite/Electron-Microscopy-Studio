@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  SEMOverlayStyle.swift
 //  Role: how the SEM rooms stroke a line they draw over a pattern so it reads on any intensity: mac4DSTEM's overlay recipe
@@ -31,3 +32,4 @@ nonisolated enum SEMOverlayStyle {
     static let plateHorizontalPadding: CGFloat = 7
     static let plateVerticalPadding: CGFloat = 3
 }
+#endif // os(macOS) whole file

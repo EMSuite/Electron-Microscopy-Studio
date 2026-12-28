@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  PatternsRoomState.swift
 //  Role: the Patterns room's own view state (the import request, the status line's readout, the export in flight). The room's facts are
@@ -346,3 +347,4 @@ final class PatternsRoomState {
                                       options: ImageExport.Options(scaleBar: false, marks: false)).png
     }
 }
+#endif // os(macOS) whole file

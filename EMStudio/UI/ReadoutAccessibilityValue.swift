@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  ReadoutAccessibilityValue.swift
 //  Role: a pane's accessibility value while the pointer is over it: the room's readout (what the status line shows: the energy and the counts, the
@@ -28,3 +29,4 @@ struct ReadoutAccessibilityValue: ViewModifier {
         content.accessibilityValue(ReadoutSpeech.value(readout: readout(), fallback: fallback))
     }
 }
+#endif // os(macOS) whole file

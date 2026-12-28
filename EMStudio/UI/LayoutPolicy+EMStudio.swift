@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  LayoutPolicy+EMStudio.swift
 //  Role: what is macTEM's of the layout vocabulary: the sidebar's rows and the rooms' fixed sizes.
@@ -81,3 +82,4 @@ extension LayoutPolicy {
     /// The Settings window (`SettingsWindow`): a sidebar of sections beside a grouped form, mac4DSTEM's size.
     static let settingsWindow: (min: CGSize, ideal: CGSize) = (CGSize(width: 560, height: 380), CGSize(width: 660, height: 600))
 }
+#endif // os(macOS) whole file

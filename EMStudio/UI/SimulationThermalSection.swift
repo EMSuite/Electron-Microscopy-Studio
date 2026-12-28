@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  SimulationThermalSection.swift
 //  Role: the Thermal Vibrations section of the Image room for a Simulation document's HRTEM image (#896, plan row MA4): frozen
@@ -125,3 +126,4 @@ struct SimulationThermalSection: View {
 }
 
 private let sigmaFormat = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...3))
+#endif // os(macOS) whole file

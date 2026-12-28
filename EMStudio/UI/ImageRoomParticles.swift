@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  ImageRoomParticles.swift
 //  Role: the Particles view, a section of the Image room's inspector: precipitates on
@@ -407,3 +408,4 @@ final class ParticleRowsMemo {
         return made
     }
 }
+#endif // os(macOS) whole file

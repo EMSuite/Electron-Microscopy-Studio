@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  IndexingRoomInspector.swift
 //  Role: the Indexing room's inspector content, mounted by `WorkspaceInspector`'s Settings and Info switches, in the Image room's order
@@ -687,3 +688,4 @@ struct IndexingRoomInfo: View {
     }
 
 }
+#endif // os(macOS) whole file

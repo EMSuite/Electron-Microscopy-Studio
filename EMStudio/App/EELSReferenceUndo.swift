@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  EELSReferenceUndo.swift
 //  Role: Edit > Undo for removing an EELS reference (#325, after `MarkUndo`, `FFTSpotUndo` and `DiffractionUndo`): the References
@@ -37,3 +38,4 @@ enum EELSReferenceUndo {
         manager.setActionName("Remove Reference")
     }
 }
+#endif // os(macOS) whole file

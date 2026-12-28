@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  RoomRequirementsSection.swift
 //  Role: the Requirements section at the top of a room's Settings tab (mac4DSTEM's `RequirementsSection`, macTEM#396): each thing the
@@ -38,3 +39,4 @@ struct RoomRequirementsSection: View {
         }
     }
 }
+#endif // os(macOS) whole file

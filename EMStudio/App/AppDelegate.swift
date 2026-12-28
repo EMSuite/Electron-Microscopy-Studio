@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  AppDelegate.swift
 //  Role: the three things SwiftUI's scene API cannot do for this app (spike 2026-10-12, E1/E4):
@@ -90,3 +91,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.menu.performActionForItem(at: item.index)
     }
 }
+#endif // os(macOS) whole file

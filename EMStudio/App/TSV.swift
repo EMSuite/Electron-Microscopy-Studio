@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  TSV.swift
 //  Role: one line of the text ⌘C writes for a table's rows: the cells joined by tabs, a tab or a line break inside a cell made a
@@ -17,3 +18,4 @@ nonisolated enum TSV {
             .joined(separator: "\t")
     }
 }
+#endif // os(macOS) whole file

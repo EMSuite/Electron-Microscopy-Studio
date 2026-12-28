@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  RunClock.swift
 //  Role: the clock of the toolbar's busy line for the spectrum rooms' long work (opening a spectrum image, Quantify, the EELS stages):
@@ -32,3 +33,4 @@ extension AppState {
         }
     }
 }
+#endif // os(macOS) whole file

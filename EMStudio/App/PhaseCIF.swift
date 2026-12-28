@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  PhaseCIF.swift
 //  Role: a phase of the library saved as CIF (#821, plan row X5 of 2.4): Save as CIF… in a phase row's context menu and File > Save
@@ -104,3 +105,4 @@ extension PhaseCIF {
         }
     }
 }
+#endif // os(macOS) whole file

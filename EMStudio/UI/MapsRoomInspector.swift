@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  MapsRoomInspector.swift
 //  Role: the Maps room's inspector content, mounted by `WorkspaceInspector`'s Settings and Info switches, in the design's map-room order
@@ -120,3 +121,4 @@ struct MapsRoomInfo: View {
         }
     }
 }
+#endif // os(macOS) whole file

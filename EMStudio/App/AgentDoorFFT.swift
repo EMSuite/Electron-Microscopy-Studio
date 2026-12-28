@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  AgentDoorFFT.swift
 //  Role: the agent door's tools for the FFT room (#558). `get_fft` reads the room for the file shown: the region transformed, what
@@ -494,3 +495,4 @@ extension MacTEMAgentDoor {
         return nil
     }
 }
+#endif // os(macOS) whole file

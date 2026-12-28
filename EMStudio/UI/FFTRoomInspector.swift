@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  FFTRoomInspector.swift
 //  Role: the FFT room's inspector content: Settings, in the order of
@@ -949,3 +950,4 @@ private struct FFTSpotFinderRows: View {
         }
     }
 }
+#endif // os(macOS) whole file

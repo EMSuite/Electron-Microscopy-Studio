@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  CBEDImaging.swift
 //  Role: a Simulation document's CBED pattern in the Diffraction room (#912, plan row MA9). The pattern is an item of its own,
@@ -227,3 +228,4 @@ struct CBEDRunInputs {
 struct CBEDRefusal: Error, Equatable {
     let sentence: String
 }
+#endif // os(macOS) whole file

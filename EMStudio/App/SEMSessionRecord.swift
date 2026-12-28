@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  SEMSessionRecord.swift
 //  Role: what the window's SEM session did that no room keeps (D-SEM-104): every file the Patterns, Indexing and Maps rooms wrote,
@@ -75,3 +76,4 @@ final class SEMSessionRecord {
         lines(of: room).last { $0.text.hasPrefix(prefix) }
     }
 }
+#endif // os(macOS) whole file

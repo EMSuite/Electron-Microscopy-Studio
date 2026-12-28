@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  DiffractionPrecipitateSection.swift
 //  Role: the Diffraction room's Precipitate section (plan row R9, #808): a precipitate in the room's crystal, its relationship as a
@@ -174,3 +175,4 @@ private struct DiffractionRelationshipFields: View {
         commit(PrecipitateRelationship(first: (fp, fm), second: (sp, sm)))
     }
 }
+#endif // os(macOS) whole file

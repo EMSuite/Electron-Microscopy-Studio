@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  IndexingCompareFormat.swift
 //  Role: the words of the Indexing room's Compare (design §3, §6; #230, D-SEM-97): the titles of the two maps and the histogram, the
@@ -123,3 +124,4 @@ nonisolated enum IndexingCompareFormat {
         return "no \(source.title) orientation"
     }
 }
+#endif // os(macOS) whole file

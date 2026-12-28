@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  MapsRoom.swift
 //  Role: the Maps room (docs/sem/design/orientation-maps-room.md §3, §6; brief P3-04): the map (IPF-Z, IPF-X, IPF-Y, Phase or a
@@ -596,3 +597,4 @@ struct MapsColourKey: View {
         }
     }
 }
+#endif // os(macOS) whole file

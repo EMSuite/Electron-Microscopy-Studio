@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  NextStepLine.swift
 //  Role: draws `NextStep` above the room's picture (#1347): a symbol, the sentence, and the button that goes to the step after.
@@ -47,3 +48,4 @@ struct NextStepLine: View {
         }
     }
 }
+#endif // os(macOS) whole file

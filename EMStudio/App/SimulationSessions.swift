@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  SimulationSessions.swift
 //  Role: a Simulation document's session file in the app (#908): File > Save Simulation (⌘S in the Diffraction room) writes the
@@ -160,3 +161,4 @@ extension AppState {
         return (task, refusals)
     }
 }
+#endif // os(macOS) whole file

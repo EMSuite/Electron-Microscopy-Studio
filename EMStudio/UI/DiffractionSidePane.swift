@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  DiffractionSidePane.swift
 //  Role: the pane beside the Diffraction room's pattern (#921): the crystal down the beam (#790) in Index and Simulate, the zone-axis
@@ -252,3 +253,4 @@ nonisolated enum DiffractionPowderPeakFormat {
                            rows: rows.map { row in Column.allCases.map { cell($0, row, table: table, locale: locale) } })
     }
 }
+#endif // os(macOS) whole file

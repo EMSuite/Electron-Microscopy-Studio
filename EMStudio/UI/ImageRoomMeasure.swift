@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  ImageRoomMeasure.swift
 //  Role: the Image room's Measure section (Settings tab, under Display): the list of marks on the open file and, for a
@@ -369,3 +370,4 @@ nonisolated enum MarkFormat {
             + "lowest \(UnitDisplay.number(low, digits: 6, locale: locale)), highest \(UnitDisplay.number(high, digits: 6, locale: locale))"
     }
 }
+#endif // os(macOS) whole file

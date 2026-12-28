@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  ExportPanels.swift
 //  Role: the two save panels of the Image room's export: Export
@@ -614,3 +615,4 @@ enum ExportPanels {
         return spoken
     }
 }
+#endif // os(macOS) whole file

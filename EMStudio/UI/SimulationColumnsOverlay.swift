@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  SimulationColumnsOverlay.swift
 //  Role: the atom columns of a Simulation document's specimen marked on its HRTEM image (#897, plan row MA5): a small ring on each
@@ -33,3 +34,4 @@ struct SimulationColumnsOverlay: View {
         .accessibilityHidden(true)   // the HRTEM section says the columns are marked and how many
     }
 }
+#endif // os(macOS) whole file

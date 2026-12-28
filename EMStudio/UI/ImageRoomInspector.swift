@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  ImageRoomInspector.swift
 //  Role: the Image room's inspector content. Settings, the sections of the step in front (`ImagingStep`, #1345) of `ImageSections.order`: the calibration a distance in this room is
@@ -389,3 +390,4 @@ struct ImageRoomStackSection: View {
         }
     }
 }
+#endif // os(macOS) whole file

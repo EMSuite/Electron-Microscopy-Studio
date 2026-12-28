@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  DiffractionHolderSection.swift
 //  Role: the Diffraction room's Holder section (plan row R16, #815; mockup brief 6 of the 2.4 design), after Index: α and β now
@@ -145,3 +146,4 @@ struct DiffractionHolderSection: View {
         }
     }
 }
+#endif // os(macOS) whole file

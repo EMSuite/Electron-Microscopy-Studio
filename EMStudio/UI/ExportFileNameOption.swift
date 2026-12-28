@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  ExportFileNameOption.swift
 //  Role: the save panels' "Leave out file names" checkbox (#817): an export carries its methods record, which names the source
@@ -40,3 +41,4 @@ struct ExportFileNameAccessory: View {
             .padding(8)
     }
 }
+#endif // os(macOS) whole file

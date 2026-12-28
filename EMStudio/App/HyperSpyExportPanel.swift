@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  HyperSpyExportPanel.swift
 //  Role: File > Export HyperSpy File… (#819, plan row X3) in the Image and Diffraction rooms: the selected file's image, or the
@@ -210,3 +211,4 @@ enum HyperSpyExportPanel {
         }
     }
 }
+#endif // os(macOS) whole file

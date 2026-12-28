@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  TIASpectraRooms.swift
 //  Role: the room of a TIA series of spectra whose .emi does not say EDS or EELS (#906, `TIASpectra.room`): an Open asks once for all
@@ -54,3 +55,4 @@ nonisolated enum TIASpectraRooms {
         return TIASpectra.Room.allCases.indices.contains(index) ? TIASpectra.Room.allCases[index] : nil
     }
 }
+#endif // os(macOS) whole file
