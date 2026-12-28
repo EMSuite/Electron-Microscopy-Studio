@@ -11,7 +11,7 @@ import ImagoCore
 import TEMBase
 
 package nonisolated enum GreyPicture {
-    /// The finite range of the stored pixels, the window every image opens on, as on the Mac; nil when no pixel is finite.
+    /// The finite range of the stored pixels; nil when no pixel is finite.
     package static func range(of image: CalibratedImage) -> ClosedRange<Float>? {
         switch image.stored {
         case .uint8(let v): return v.min().flatMap { low in v.max().map { Float(low)...Float($0) } }
@@ -23,7 +23,13 @@ package nonisolated enum GreyPicture {
         }
     }
 
-    /// The 1st to 99th percentile of the finite pixels (linear between ranks, as numpy's `percentile`), read on at most 65 536 of them,
+    /// The window an image opens on, as on the Mac: Auto's, and the whole range of a picture whose contrast was chosen when it was exported
+    /// or whose pixels leave Auto no span.
+    package static func openingWindow(of image: CalibratedImage) -> ClosedRange<Float>? {
+        (OpeningContrast.isRendered(notes: image.notes) ? nil : autoWindow(of: image)) ?? range(of: image)
+    }
+
+    /// `OpeningContrast.quantiles` of the finite pixels (linear between ranks, as numpy's `percentile`), read on at most 65 536 of them,
     /// evenly strided by an odd step (an even one reads the same few columns of every row): the window Auto sets. Nil when it has no span.
     package static func autoWindow(of image: CalibratedImage) -> ClosedRange<Float>? {
         let step = (image.stored.count + 65_535) / 65_536 | 1
@@ -36,7 +42,7 @@ package nonisolated enum GreyPicture {
             let low = Double(sample[below]), high = Double(sample[above])
             return Float(low + (high - low) * (position - Double(below)))
         }
-        let low = at(0.01), high = at(0.99)
+        let low = at(OpeningContrast.quantiles.lowerBound), high = at(OpeningContrast.quantiles.upperBound)
         return low < high ? low...high : nil
     }
 

@@ -385,9 +385,8 @@ package final class ImagePresentation {
     /// The person asked for the full range, which stays through a new canvas.
     private var asksFullRange = false
 
-    /// What an image opens on: half a percent of its pixels left out at each end. One hot pixel or one dead one took the whole contrast
-    /// before, and the image looked black or flat until its window was set by hand.
-    package nonisolated static let imageQuantiles = 0.005...0.995
+    /// What an image opens on, on the iPad as well (`OpeningContrast`).
+    package nonisolated static let imageQuantiles = OpeningContrast.quantiles
 
     /// The quantiles the file at `url`, whose reader wrote `notes`, opens on. nil, the full range, for a picture whose contrast was
     /// chosen when it was exported (a render or a photo: clipping it again loses what its author showed) and for an image the app
