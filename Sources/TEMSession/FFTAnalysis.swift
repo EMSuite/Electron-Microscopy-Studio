@@ -563,13 +563,16 @@ package final class FFTAnalysis {
     private var leftWith: Made?
     /// The view to come back to when products made again land, instead of the one a new run shows; nil after any choice since.
     private var viewToReturnTo: SourceView?
-    /// How long the person's last filter run took, or a kept one had: only a quick one is made again by itself (`FFTSavedWork.quickSeconds`).
+    /// How long the filter run shown took, or the one it is made again from: with the file opened or its room entered anew, only a quick one is
+    /// made again by itself (`FFTSavedWork.quickSeconds`).
     private var filterSeconds: Double?
     @ObservationIgnored private var filterBegan = ContinuousClock.now
     /// The last filter run and the last strain maps that a change took away, while the room shows the file: an undo, or the same run asked for
     /// again, has them back at once. One of each: older ones are made again, for a list of steps must not keep pictures alive.
     @ObservationIgnored private var keptFilter: FFTFilterProduct?
     @ObservationIgnored private var keptStrain: FFTStrainProduct?
+    /// How long `keptFilter`'s run took.
+    @ObservationIgnored private var keptFilterSeconds: Double?
 
     /// The room's Edit > Undo (`FFTSetupChange`): every control changes the room through it.
     @ObservationIgnored package private(set) lazy var steps = UndoRecorder<FFTAnalysis, FFTSetupChange>(
@@ -704,13 +707,12 @@ package final class FFTAnalysis {
         self.contentVersion = contentVersion
         if changed {
             steps.forget()
-            keptFilter = nil
-            keptStrain = nil
             isOpenFindDue = findsSpotsOnOpen
             dropSpots()
             spectrum = nil
             spectrumFailure = nil
             dropDerivedProducts()
+            forgetKeptResults()                             // after the drop, which keeps what it takes
             leftWith = nil
         }
         if let region, !FFTRegion.isValid(region, width: image.width, height: image.height) {
@@ -732,7 +734,7 @@ package final class FFTAnalysis {
         if let left = leftWith {
             leftWith = nil
             let runsFilter = left.isFiltered && filterIsQuick
-            if runsFilter { runFilter() }
+            if runsFilter { runFilterAgain(tookBefore: filterSeconds) }
             strainIsDue = left.isStrained
             viewToReturnTo = left.isFiltered && !runsFilter ? left.view.withoutFilter : left.view
             runDueStrain()
@@ -780,7 +782,7 @@ package final class FFTAnalysis {
 
     private var made: Made {
         Made(isFiltered: filtered != nil || isFiltering, isStrained: strain != nil || isComputingStrain || strainIsDue,
-             view: viewToReturnTo ?? sourceView)
+             filterSeconds: filtered != nil || isFiltering ? secondsNow : nil, view: viewToReturnTo ?? sourceView)
     }
 
     private var filterIsQuick: Bool { filterSeconds.map { $0 <= FFTSavedWork.quickSeconds } ?? false }
@@ -832,7 +834,7 @@ package final class FFTAnalysis {
                                    wereFoundOnOpen: false, clearedByHand: work.spots?.isEmpty ?? false),
                    finder: work.finder.settings, maskRadius: maskRadius, maskEdge: maskEdge, filterParameters: work.filter.parameters,
                    strainReference: FFTStrainReference(rawValue: work.strainReference) ?? .whole,
-                   made: Made(isFiltered: runsFilter, isStrained: work.isStrained, view: view)))
+                   made: Made(isFiltered: runsFilter, isStrained: work.isStrained, filterSeconds: runsFilter ? work.filterSeconds : nil, view: view)))
         // Nil spots are the ones the room finds itself: it finds them again.
         isOpenFindDue = work.spots == nil && findsSpotsOnOpen && work.region == nil && preprocess.isNone
         if isOpenFindDue, isSpectrumCurrent { findSpots(onOpen: true) }
@@ -1032,37 +1034,39 @@ package final class FFTAnalysis {
             preprocess = new.preprocess
             maskedInverse = nil
             maskFailure = nil
-            if image != nil, let contentVersion {
-                wantedSpectrumKey = FFTSpectrumKey(contentVersion: contentVersion, crop: region, preprocess: preprocess)
-            }
         }
-        if isAnotherTransform || old.spots != new.spots { take(new.spots) }
-        if let filterAgain { show(again: filterAgain) }
+        // Also with the transform as it was: a file reopened (`apply`) has asked for none yet, and its spots wait for it.
+        if image != nil { wantedSpectrumKey = spectrumKey(of: new) }
+        if isAnotherTransform || old.spots != new.spots || old.spots.clearedByHand != new.spots.clearedByHand { take(new.spots) }
+        if let filterAgain { show(again: filterAgain, tookBefore: new.made.filterSeconds) }
         if let strainAgain { show(again: strainAgain) }
         requestSpectrum()
         measureSpotsWaiting()
-        bringBack(new.made, from: old.made, endsResult: results.endsFilter || results.endsStrain)
+        bringBack(new.made, from: old.made,
+                  endsResult: (results.endsFilter && old.made.isFiltered) || (results.endsStrain && old.made.isStrained))
+        runDueStrain()                                      // the spot they waited for may be the one taken away
         reconcileMask()
-        stoppedByUndo = []
-        if wasFiltering, results.endsFilter, !new.made.isFiltered { stoppedByUndo.append(.filter) }
-        if wasMapping, results.endsStrain, !new.made.isStrained { stoppedByUndo.append(.strain) }
+        stoppedByUndo = (wasFiltering && results.endsFilter ? [.filter] : []) + (wasMapping && results.endsStrain ? [.strain] : [])
     }
 
     private func isOf(_ setup: Setup, _ product: FFTFilterProduct) -> Bool {
-        product.key.spectrum.crop == setup.region && product.key.spectrum.preprocess == setup.preprocess
-            && product.key.parameters == setup.filterParameters
+        product.key.spectrum == spectrumKey(of: setup) && product.key.parameters == setup.filterParameters
     }
 
     private func isOf(_ setup: Setup, _ product: FFTStrainProduct) -> Bool {
-        let key = product.key
-        return key.spectrum.crop == setup.region && key.spectrum.preprocess == setup.preprocess && key.reference == setup.strainReference
-            && setup.spots.reflections == [key.g1, key.g2]
+        product.key.spectrum == spectrumKey(of: setup) && product.key.reference == setup.strainReference
+            && setup.spots.reflections == [product.key.g1, product.key.g2]
     }
 
-    private func show(again product: FFTFilterProduct) {
+    private func spectrumKey(of setup: Setup) -> FFTSpectrumKey? {
+        contentVersion.map { FFTSpectrumKey(contentVersion: $0, crop: setup.region, preprocess: setup.preprocess) }
+    }
+
+    private func show(again product: FFTFilterProduct, tookBefore seconds: Double?) {
         if keptFilter?.key == product.key { keptFilter = nil }
         wantedFilterKey = product.key
         filtered = product
+        filterSeconds = seconds
     }
 
     private func show(again product: FFTStrainProduct) {
@@ -1087,13 +1091,14 @@ package final class FFTAnalysis {
     private func bringBack(_ made: Made, from old: Made, endsResult: Bool) {
         guard image != nil else {                           // the room makes them when it shows the file (`show`)
             leftWith = made == Made() ? nil : made
+            if made.isFiltered { filterSeconds = made.filterSeconds }
             sourceView = made.view.isOfARun ? .original : made.view
             return
         }
         let needsFilter = made.isFiltered && filtered == nil && !isFiltering
         let needsStrain = made.isStrained && strain == nil && !isComputingStrain && !strainIsDue
         guard needsFilter || needsStrain || endsResult || made.view != old.view else { return }
-        if needsFilter { runFilter() }
+        if needsFilter { runFilterAgain(tookBefore: made.filterSeconds) }
         if needsStrain {
             strainIsDue = true
             runDueStrain()
@@ -1104,7 +1109,7 @@ package final class FFTAnalysis {
         case .strainXX, .strainYY, .strainXY, .rotation: strain != nil
         case .original, .region, .maskedInverse: true
         }
-        sourceView = isHere ? made.view : .original
+        if isHere { sourceView = made.view } else if made.view != old.view { sourceView = .original }
         viewToReturnTo = isWaiting ? made.view : nil
     }
 
@@ -1161,13 +1166,21 @@ package final class FFTAnalysis {
         if let kept = keptFilter, kept.key == key {
             keptFilter = nil
             filtered = kept
+            filterSeconds = keptFilterSeconds
             isFiltering = false
             sourceView = .absf
             return
         }
         filterBegan = .now
+        filterSeconds = nil
         isFiltering = true
         filterLane.request(key)
+    }
+
+    /// The same for a run made before, which took `seconds`.
+    private func runFilterAgain(tookBefore seconds: Double?) {
+        runFilter()
+        if isFiltering { filterSeconds = seconds }
     }
 
     /// New parameters remove the last run's result.
@@ -1250,8 +1263,7 @@ package final class FFTAnalysis {
         maskFailure = nil
         dropFilterResult()
         dropStrainResult()
-        keptFilter = nil
-        keptStrain = nil
+        forgetKeptResults()
         leftWith = left == Made() ? nil : left
     }
 
@@ -1356,14 +1368,24 @@ package final class FFTAnalysis {
     }
 
     private func dropFilterResult() {
-        keptFilter = filtered ?? keptFilter
+        if let filtered {
+            keptFilter = filtered
+            keptFilterSeconds = filterSeconds
+        }
         filtered = nil
         filterFailure = nil
         wantedFilterKey = nil
         isFiltering = false
         viewToReturnTo = nil
         leftWith?.isFiltered = false
+        leftWith?.filterSeconds = nil
         if sourceView == .absf || sourceView == .wiener { sourceView = .original }
+    }
+
+    /// Results of another picture, or of a room that shows the file no longer.
+    private func forgetKeptResults() {
+        keptFilter = nil
+        keptStrain = nil
     }
 
     private func dropStrainResult() {

@@ -1005,6 +1005,6 @@ An undo that returns to the settings of a finished run shows its result again.
 
 **One filter run and one set of strain maps are kept beside the ones shown.** Going back and forth over one change needs no run. An older result
 is made again by itself, with the running sign of any run: a list of steps that held every picture would fill the memory of a Mac with 4k
-images. An undo ends a run only when it changes what the run reads, and the status line says so.
+images. Back in a room that was left, as in a file reopened, only a filter run of up to 10 s is made again; a longer one waits for Filter. An undo ends a run only when it changes what the run reads, and the status line says so.
 
 **What would reverse it.** Runs so long that people wait for an older one after an undo: more results could then be kept, up to a stated size.

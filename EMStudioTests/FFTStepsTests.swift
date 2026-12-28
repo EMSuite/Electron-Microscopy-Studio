@@ -72,11 +72,13 @@ nonisolated final class FFTStepsTests: XCTestCase {
     }
 
     /// The room on region A, its transform there, with the two lattices' spots measured.
-    @MainActor private func room() async throws -> Room {
+    /// A spot on `slowRow` is measured when `runs` lets go.
+    @MainActor private func room(slowRow: Int? = nil) async throws -> Room {
         let runs = Runs()
         let analysis = FFTAnalysis(compute: FFTCompute(
             spectrum: { _, key in FFTAnalysisTests.fakeSpectrum(key) },
             spot: { _, _, row, col in
+                if row == slowRow { await runs.filter() }
                 do { return .measured(try FFTAnalysisTests.measured(row: row, col: col)) } catch let error as SpotMeasurementError {
                     return .refused(error)
                 } catch { return .measuring }
@@ -348,6 +350,74 @@ nonisolated final class FFTStepsTests: XCTestCase {
         XCTAssertEqual(analysis.strain?.key, first)
     }
 
+    /// The run of another frame is never shown as this one's: it goes with its picture. Red under: the results kept through the change.
+    @MainActor func testAnotherFramesResultsDoNotComeBack() async throws {
+        let room = try await room(), analysis = room.analysis, undo = room.undo
+        try await room.filter()
+        try await room.mapStrain()
+        analysis.show(FFTAnalysisTests.plant(), contentVersion: 2)
+        await room.runs.hold()
+        analysis.runFilter()
+        XCTAssertTrue(analysis.isFiltering)
+        room.act { changeOrder(analysis, undo) }
+        undo.undo()
+        XCTAssertNil(analysis.filtered)
+        XCTAssertTrue(analysis.isFiltering, "it runs on this frame")
+        await room.runs.letGo()
+        try await waitUntil("the filter", seconds: 5) { analysis.filtered != nil }
+        XCTAssertEqual(analysis.filtered?.key.spectrum.contentVersion, 2)
+    }
+
+    /// The time a run took stays with its result: it says whether the room may make the result again by itself. Red under: the last run's kept.
+    @MainActor func testEachResultKeepsItsTime() async throws {
+        let room = try await room(), analysis = room.analysis, undo = room.undo
+        try await room.filter()
+        room.act { analysis.commitRegion(FFTAnalysisTests.regionB, .changeRegion, undoManager: undo) }
+        await room.runs.hold()
+        analysis.runFilter()
+        try await Task.sleep(for: .milliseconds(400))
+        await room.runs.letGo()
+        try await waitUntil("the slow filter", seconds: 5) { analysis.filtered != nil }
+        XCTAssertGreaterThan(try XCTUnwrap(analysis.work?.filterSeconds), 0.35)
+        undo.undo()
+        XCTAssertLessThan(try XCTUnwrap(analysis.work?.filterSeconds), 0.35)
+        undo.redo()
+        XCTAssertGreaterThan(try XCTUnwrap(analysis.work?.filterSeconds), 0.35)
+    }
+
+    /// While a filter runs, the person looks at another picture: an undo that has nothing to do with it leaves that on show.
+    @MainActor func testAnUndoLeavesTheViewWhileARunGoes() async throws {
+        let room = try await room(), analysis = room.analysis, undo = room.undo
+        let other = try XCTUnwrap(FFTStrainReference.allCases.first { $0 != analysis.strainReference })
+        room.act { analysis.steps.perform(.changeStrainReference, in: undo) { $0.setStrainReference(other) } }
+        await room.runs.hold()
+        analysis.runFilter()
+        analysis.setSourceView(.maskedInverse)
+        undo.undo()
+        XCTAssertNotEqual(analysis.strainReference, other)
+        XCTAssertEqual(analysis.sourceView, .maskedInverse)
+        XCTAssertTrue(analysis.isFiltering)
+        XCTAssertEqual(analysis.stoppedByUndo, [])
+        await room.runs.letGo()
+    }
+
+    /// Strain maps of a file reopened wait for its spots; the one added meanwhile, still measuring as it is taken away again, holds them up no
+    /// longer.
+    @MainActor func testStrainMapsOnTheirWayBackDoNotWaitForASpotTakenAway() async throws {
+        let room = try await room(slowRow: 27), analysis = room.analysis, undo = room.undo
+        try await room.mapStrain()
+        let work = try XCTUnwrap(analysis.work)
+        await room.runs.hold()
+        analysis.restore(work)
+        room.act { analysis.measureSpot(row: 27, col: 24, undoManager: undo) }
+        try await waitUntil("the restored spots", seconds: 5) { analysis.spots.prefix(2).allSatisfy { $0.measured != nil } }
+        XCTAssertNil(analysis.strain)
+        undo.undo()
+        XCTAssertEqual(analysis.spots.count, 2)
+        try await waitUntil("the strain maps", seconds: 5) { analysis.strain != nil }
+        await room.runs.letGo()
+    }
+
     /// A region that never had a filter run gets none by an undo, though the one left had.
     @MainActor func testAnUndoStartsNoRunThatWasNeverMade() async throws {
         let room = try await room(), analysis = room.analysis, undo = room.undo
@@ -376,6 +446,20 @@ nonisolated final class FFTStepsTests: XCTestCase {
         XCTAssertEqual(analysis.sourceView, .absf)
         let runs = await room.runs.filters
         XCTAssertEqual(runs, 1)
+    }
+
+    /// Also where an older result takes the place of the run: minutes of work are not ended without a word.
+    @MainActor func testAnUndoThatEndsARunForAnOlderResultSaysSo() async throws {
+        let room = try await room(), analysis = room.analysis, undo = room.undo
+        try await room.filter()
+        room.act { analysis.commitRegion(FFTAnalysisTests.regionB, .changeRegion, undoManager: undo) }
+        await room.runs.hold()
+        analysis.runFilter()
+        undo.undo()
+        XCTAssertEqual(analysis.filtered?.key.spectrum.crop, FFTAnalysisTests.regionA)
+        XCTAssertFalse(analysis.isFiltering)
+        XCTAssertEqual(analysis.stoppedByUndo, [.filter])
+        await room.runs.letGo()
     }
 
     /// The undo of the region the run works on ends it, and says so; the redo has the same run back, not a second one.

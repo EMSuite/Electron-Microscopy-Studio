@@ -132,7 +132,7 @@ nonisolated final class AgentDoorFFTTests: XCTestCase {
             undo.beginUndoGrouping()
             let answer = try await call(name, arguments)
             XCTAssertFalse(answer.refused, answer.text)
-            try await waitUntil("the spots", seconds: 60) { self.spotsSettled(item) }
+            try await waitUntil("the transform and the spots", seconds: 60) { item.fft.isSpectrumCurrent && self.spotsSettled(item) }
             undo.endUndoGrouping()
         }
         try await undoable("set_fft", ["taper": "hann", "strain_reference": "centredQuarter"])

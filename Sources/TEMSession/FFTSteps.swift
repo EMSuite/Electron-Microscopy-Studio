@@ -84,6 +84,8 @@ extension FFTAnalysis {
     package nonisolated struct Made: Equatable {
         package var isFiltered = false
         package var isStrained = false
+        /// How long the filter run took, for a result that is made again.
+        package var filterSeconds: Double?
         package var view = SourceView.original
     }
 
@@ -140,7 +142,10 @@ package nonisolated struct FFTSetupChange: UndoChange {
         new.spots.spots = new.spots.answered(by: state.spots.spots)
         // A result made since stays while what it was made from does; otherwise there is the one that stood there before, or none.
         let results = FFTAnalysis.Results(from: state, to: new)
-        if results.endsFilter { new.made.isFiltered = to.made.isFiltered }
+        if results.endsFilter {
+            new.made.isFiltered = to.made.isFiltered
+            new.made.filterSeconds = to.made.filterSeconds
+        }
         if results.endsStrain { new.made.isStrained = to.made.isStrained }
         // The view goes back where the step changed it (a result it took away was on show) and nobody chose another since.
         if from.made.view != to.made.view, state.made.view == from.made.view { new.made.view = to.made.view }
