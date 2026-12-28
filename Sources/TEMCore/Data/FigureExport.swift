@@ -11,8 +11,8 @@
 //        writer, never a second PNG renderer.
 //
 //        The scale bar is ImagoKit's plan (`ScaleBarMath`, the PNG's length and label), drawn as a white bar on the PNG's
-//        translucent black plate at the bottom left; the marks are the Image room's yellow lines, a profile's band, a spot's
-//        ring, each with its value beside it.
+//        translucent black plate at the bottom left; the marks are the Image room's yellow lines with a tick across each end, a
+//        profile's band, a spot's ring, each with its value beside it.
 //
 
 import Foundation
@@ -31,14 +31,14 @@ package nonisolated enum FigureExport {
         package var isVector: Bool { self != .png }
     }
 
-    /// The marks' yellow, as the Image room draws them (`ImageExport.drawMarks`).
-    package static let markColor = FigureColor(red: 1, green: 0.8, blue: 0)
+    /// The marks' yellow, as the Image room and the PNG draw them (`MarkDrawing.yellow`).
+    package static let markColor = FigureColor(red: MarkDrawing.yellow.red, green: MarkDrawing.yellow.green, blue: MarkDrawing.yellow.blue)
     /// The plate under the scale bar, as the PNG's.
     static let plateColor = FigureColor(gray: 0, alpha: 0.45)
     /// The bar's thickness, the plate's padding and its distance from the picture's edges, in points.
     static let barThickness = 1.5, platePadding = 3.0, plateMargin = 4.0
-    /// The marks' line width and a spot's ring, in points.
-    static let markLineWidth = 0.75, spotRing = 6.0
+    /// The marks' line width, a spot's ring and the tick across a line's end, in points.
+    static let markLineWidth = 0.75, spotRing = 6.0, endTick = 4.0
 
     /// The display's picture, each value through the display's mapping as the PNG maps it: RGB at the image's own pixels.
     package static func raster(_ display: ImageExport.Display) -> FigureRaster? {
@@ -100,10 +100,13 @@ package nonisolated enum FigureExport {
                     let band = [FigurePoint(x: points[0].x + nx, y: points[0].y + ny), FigurePoint(x: points[1].x + nx, y: points[1].y + ny),
                                 FigurePoint(x: points[1].x - nx, y: points[1].y - ny), FigurePoint(x: points[0].x - nx, y: points[0].y - ny)]
                     layers.append(.path(FigurePath(points: band, closed: true, stroke: nil,
-                                                   fill: FigureColor(red: 1, green: 0.8, blue: 0, alpha: 0.18))))
+                                                   fill: FigureColor(red: MarkDrawing.yellow.red, green: MarkDrawing.yellow.green,
+                                                                     blue: MarkDrawing.yellow.blue, alpha: 0.18))))
                 }
-                layers.append(.path(FigurePath(points: points, stroke: markColor, lineWidth: markLineWidth)))
-            case .distance, .angle, .profile:
+                layers += lineLayers(points)
+            case .distance, .profile:
+                layers += lineLayers(points)
+            case .angle:
                 layers.append(.path(FigurePath(points: points, stroke: markColor, lineWidth: markLineWidth)))
             case .ring:
                 layers.append(.path(FigurePath(points: points, closed: true, stroke: markColor, lineWidth: markLineWidth)))
@@ -123,6 +126,14 @@ package nonisolated enum FigureExport {
             layers.append(.text(FigureText(mark.label, at: FigurePoint(x: at.x + 2, y: at.y - 2), color: markColor)))
         }
         return layers
+    }
+
+    /// A distance's or a profile's line, then the tick across each of its ends.
+    private static func lineLayers(_ points: [FigurePoint]) -> [FigureLayer] {
+        let ends = points.map { CGPoint(x: $0.x, y: $0.y) }
+        let ticks = ends.count == 2 ? MarkDrawing.ticks(from: ends[0], to: ends[1], length: endTick) : []
+        let lines = [points] + ticks.map { [FigurePoint(x: $0.0.x, y: $0.0.y), FigurePoint(x: $0.1.x, y: $0.1.y)] }
+        return lines.map { .path(FigurePath(points: $0, stroke: markColor, lineWidth: markLineWidth)) }
     }
 
     /// The bar `plan.lengthPixels` long at the bottom left, its label above it, on the PNG's plate.

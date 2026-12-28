@@ -222,7 +222,8 @@ struct ParticleTableSheet: View {
 
 /// The tinted mask and the objects' ellipses over the image, mapped through the pane's own transform (`MarkGeometry`), so they keep
 /// their stroke at any zoom. The ellipse of an object is its centroid, its major and minor axis lengths and its orientation (ImagoKit's
-/// moments): counted objects solid, edge and small ones dashed and dim, the selected one heavier.
+/// moments): counted objects solid, edge and small ones dashed and a dim white, the selected one heavier and yellow, each over the dark edge
+/// of every mark on a picture. An outline of settings that have changed since is faint.
 struct ParticleOverlay: View {
     let analysis: ParticleAnalysis
     let geometry: MarkGeometry
@@ -244,10 +245,10 @@ struct ParticleOverlay: View {
                 ctx.draw(Image(decorative: tint, scale: 1).interpolation(.none), in: CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y))
             }
             guard let paths else { return }
-            let opacity = current ? 1.0 : 0.4
-            ctx.stroke(paths.other.applying(toPane), with: .color(Color.gray.opacity(opacity)), style: StrokeStyle(lineWidth: 1.25, dash: [3, 3]))
-            ctx.stroke(paths.counted.applying(toPane), with: .color(Color.cyan.opacity(opacity)), style: StrokeStyle(lineWidth: 1.25))
-            ctx.stroke(paths.selected.applying(toPane), with: .color(Color.yellow.opacity(opacity)), style: StrokeStyle(lineWidth: 2.5))
+            ctx.opacity = current ? 1 : 0.4
+            ctx.strokeOnPicture(paths.other.applying(toPane), with: .white.opacity(0.7), width: 1.25, dash: [3, 3])
+            ctx.strokeOnPicture(paths.counted.applying(toPane), with: MarkInk.spot.color, width: 1.25)
+            ctx.strokeOnPicture(paths.selected.applying(toPane), with: MarkInk.measure.color, width: PictureLook.selectedMarkWidth)
         }
         .allowsHitTesting(false)
         .task(id: preview?.version) {
@@ -328,9 +329,7 @@ struct ParticleRegionOverlay: View {
         ZStack {
             Canvas { context, _ in
                 guard let region else { return }
-                let outline = Path(Self.rect(of: region, in: geometry))
-                context.stroke(outline, with: .color(.black.opacity(0.6)), lineWidth: 4)
-                context.stroke(outline, with: .color(.yellow), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                context.strokeOnPicture(Path(Self.rect(of: region, in: geometry)), with: MarkInk.region.color, width: 2, dash: [6, 4])
             }
             .allowsHitTesting(false)
             if drawing {
