@@ -27,7 +27,7 @@ import SpectroEELS
 /// The composition's first-order 1 sigma (see the file header).
 package nonisolated enum EELSCompositionSigma {
     /// The formula in words, for the method JSON and the tooltip.
-    package static let formula = "first-order propagation of each element's 1σ amount (the kit's) to at% and wt%; amounts taken as independent (MLLS amounts, "
+    package static let formula = "first-order propagation of the 1σ of each element's amount to at% and wt%; amounts taken as independent (MLLS amounts, "
         + "and exact-fit edges sharing counts with an earlier signal window, covary: the σ can read low there); cross sections and atomic masses exact"
 
     /// 100 x sigma of f_i = w_i a_i / sum_j w_j a_j for every i; nil when a sigma is missing or not finite, or the sum is not positive.
