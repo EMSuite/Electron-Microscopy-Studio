@@ -24,6 +24,17 @@ nonisolated final class InfoPlistTypesTests: XCTestCase {
         XCTAssertEqual(declared.count, Set(declared).count, "an extension is declared once")
     }
 
+    /// The Open dialog and Finder show the type's name as the file's kind: of an .h5 file it says only that it is HDF5 (#1386). Red before: every
+    /// .h5 file was an "EBSD pattern dataset".
+    func testAnHDF5FileIsNotNamedAfterOneKindOfContent() throws {
+        let bundle = Bundle(for: AppDelegate.self)
+        let types = try XCTUnwrap(bundle.object(forInfoDictionaryKey: "CFBundleDocumentTypes") as? [[String: Any]])
+        for name in ["h5", "hdf5"] {
+            let type = try XCTUnwrap(types.first { ($0["CFBundleTypeExtensions"] as? [String])?.contains(name) == true })
+            XCTAssertEqual(type["CFBundleTypeName"] as? String, "HDF5 file")
+        }
+    }
+
     /// The files read only beside a picked file, never opened on their own (an EDAX map's .ipr, a line scan's .csv), are one
     /// related item type that claims nothing: role and rank None, so macTEM stays out of the Open With menu of every CSV file,
     /// and no extension a room opens. Mutation: the type removed, NSIsRelatedItemType dropped from it, or its role or rank

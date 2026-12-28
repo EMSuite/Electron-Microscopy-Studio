@@ -201,7 +201,7 @@ enum ExportPanels {
         Task.immediate { await presentTextPanel(file, on: window, appState: appState) }
     }
 
-    /// the Results tray's Report…: the SEM session as one PDF or Markdown report
+    /// The Results tray's Report…: the SEM session as one PDF or Markdown report
     /// (D-SEM-103), with the report sheet's choices. The rows and the context are taken when the panel opens; a Markdown report links
     /// the figures from the folder it is written to, so it is set after OK. The rows' numbers are in `ExportSnapshot.labelLocale`, as the
     /// figures' labels are, so the report reads the same on every Mac; the Results tray shows them in the reader's. The report is set

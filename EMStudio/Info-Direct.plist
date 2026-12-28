@@ -177,12 +177,10 @@
 				<string>hspy</string>
 			</array>
 		</dict>
-		<!-- Related items: a vendor scan's pattern file and the map beside it (.up1/.up2 and .ang, .ebsp and .ctf) are read
-		     together by name, and the sandbox grants only the file the person picked. NSIsRelatedItemType lets the app read
-		     the other one (EMStudio/App/RelatedFileAccess.swift); the extensions declared do not change. -->
+		<!-- Any HDF5 file: an EBSD scan, or one the app refuses in words. The name says only what every one of them is (#1386). -->
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>EBSD pattern dataset</string>
+			<string>HDF5 file</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>
@@ -193,6 +191,22 @@
 			<array>
 				<string>h5</string>
 				<string>hdf5</string>
+			</array>
+		</dict>
+		<!-- Related items: a vendor scan's pattern file and the map beside it (.up1/.up2 and .ang, .ebsp and .ctf) are read
+		     together by name, and the sandbox grants only the file the person picked. NSIsRelatedItemType lets the app read
+		     the other one (EMStudio/App/RelatedFileAccess.swift); the extensions declared do not change. -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>EBSD dataset</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>NSIsRelatedItemType</key>
+			<true/>
+			<key>CFBundleTypeExtensions</key>
+			<array>
 				<string>h5oina</string>
 				<string>h5ebsd</string>
 				<string>ebsp</string>

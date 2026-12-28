@@ -910,7 +910,8 @@ file has nothing for says why under its name in the sidebar. A file keeps its ow
 opens on its first step, not on the last file's.
 
 **Why.** In the review of 13 Dec 2026 the next step was silent and the reason a verb was off showed only on hover, which a finger does
-not have. Departure from control-placement §1 (the centre holds data only): the line is one row and says what the data needs.
+not have. Departure from control-placement §1 (the centre holds data only): the line says what the data needs, and since #1348 what the result is: its
+numbers, what they cover and what to know before they are used.
 
 **What would reverse it.** A drive on real data where the line only repeats what the person already knows.
 
