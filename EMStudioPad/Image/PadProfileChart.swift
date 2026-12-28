@@ -15,6 +15,8 @@ struct PadProfileChart: View {
     let page: PadImagePage
     /// The position a finger reads, in the shown unit.
     @State private var read: Double?
+    /// The topmost number stands half above the chart.
+    @ScaledMetric(relativeTo: .caption) private var numberGap = 12.0
 
     private struct Sample: Identifiable {
         let id: Int
@@ -50,6 +52,7 @@ struct PadProfileChart: View {
                         PointMark(x: .value("Position", reading.position), y: .value("Intensity", reading.value))
                     }
                 }
+                .padding(.top, numberGap - 4)
                 .foregroundStyle(.blue)
                 .chartXScale(domain: 0...max(shown.positions.last ?? 1, .leastNonzeroMagnitude))
                 .chartYScale(domain: .automatic(includesZero: false))
