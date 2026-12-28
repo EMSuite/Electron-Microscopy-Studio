@@ -763,7 +763,7 @@ extension AppState {
     /// A room's open of `url`, with the folder granted for it held until the open ends (`FolderGrants`): a TIA series that an .emi
     /// stood for was not picked itself, and the sandbox lets the app read it only inside its folder's grant.
     @discardableResult
-    private func holdingFolder(of url: URL, _ open: (URL) -> Task<Void, Never>) -> Task<Void, Never> {
+    func holdingFolder(of url: URL, _ open: (URL) -> Task<Void, Never>) -> Task<Void, Never> {
         let folder = FolderGrants.hold(forFolderOf: url)
         let opening = open(url)
         if let folder { Task { await opening.value; folder.release() } }

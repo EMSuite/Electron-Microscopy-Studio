@@ -62,6 +62,7 @@ extension AppState {
             // A document made in memory (the demo) has no file to find its work by.
             guard let self, let url, !freshOpens.contains(url) else { return }
             work.follow(.eels, file: url, name: loaded.fileName, section: "eels", read: { [weak eels] in eels?.work },
+                        complete: { [weak eels] saved, _ in eels?.complete(from: saved) },
                         restore: { [weak eels] saved, _ in eels?.restore(saved) })
         }
 
@@ -131,7 +132,14 @@ extension AppState {
         switch request.target {
         case .image: openItems.selected?.startOver()
         case .ebsdDataset, .orientationMap: ebsd.startOver()
-        case .eels: eels.startOver()
+        case .eels:
+            // Aligned cubes are read again from the file, inside its folder's grant; the room says why when it cannot.
+            let reading = holdingFolder(of: URL(fileURLWithPath: eels.filePath)) { _ in eels.startOver() }
+            Task {
+                await reading.value
+                if eels.work == nil { report(event: "Started over on \(request.name)", in: nil) }
+            }
+            return
         case .eds: break
         }
         report(event: "Started over on \(request.name)", in: nil)

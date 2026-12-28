@@ -13,6 +13,9 @@ import TEMCore
 
 /// The defaults are the room as a file opens: a value equal to `FFTSavedWork()` is no work.
 package nonisolated struct FFTSavedWork: Codable, Equatable, Sendable {
+    /// A filter run that took longer than this is not made again by itself.
+    package static let quickSeconds = 10.0
+
     package struct Region: Codable, Equatable, Sendable {
         package var row, column, height, width: Int
         package init(_ crop: PixelCrop) { row = crop.row; column = crop.col; height = crop.height; width = crop.width }
@@ -110,6 +113,8 @@ package nonisolated struct FFTSavedWork: Codable, Equatable, Sendable {
     /// The source pane's view (`FFTAnalysis.SourceView`).
     package var view = FFTAnalysis.SourceView.original.rawValue
     package var isFiltered = false
+    /// How long the filter run took, or had gone on for when the file closed; nil without one.
+    package var filterSeconds: Double?
     package var isStrained = false
 
     package init() {}
@@ -121,7 +126,7 @@ extension FFTSavedWork {
     nonisolated var forAnotherPicture: FFTSavedWork {
         let fresh = FFTSavedWork()
         var work = self
-        work.spots = fresh.spots; work.isFiltered = fresh.isFiltered; work.isStrained = fresh.isStrained; work.view = fresh.view
+        work.spots = fresh.spots; work.isFiltered = fresh.isFiltered; work.filterSeconds = nil; work.isStrained = fresh.isStrained; work.view = fresh.view
         return work
     }
 }

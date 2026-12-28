@@ -1238,6 +1238,13 @@ package final class EELSSession {
         return task
     }
 
+    /// `saved` came after the person's first change: what they have not touched is set from it, and no stage runs again by itself.
+    @discardableResult
+    package func complete(from saved: EELSSavedWork) -> Task<Void, Never> {
+        guard let own = work else { return restore(saved) }
+        return restore(own.filled(from: saved))
+    }
+
     /// The stages `ran` names, in Run's order, until one would take the total past what is quick, is stopped, or does not land.
     private func runAgain(_ ran: [String: Double], thicknessChanged: Bool) async {
         var seconds = 0.0

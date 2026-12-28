@@ -947,17 +947,20 @@ never run unasked.
 
 ## 2026-12-28 — A file opens again with the work done on it (#1378, #1210)
 
-**What.** The app keeps each room's work on a file in its own folder (Application Support, `WorkStore`), one JSON record a room, found again by the
-file's contents (its size and the SHA-256 of its first and last MiB), so a moved or renamed file has it and nothing is written beside the
-data. It is written as it changes, and before a file closes or the app quits; what is done while a file's work is still coming back is
-written too. What a room finds by itself on opening is not work and is not kept, and the frame shown and the Databar switch are kept but
-never replace work done before. A result is made again from its choices when that took up to 10 s (FFT, rings, Index of a pattern, Process, an EELS fit); a longer one waits for Run with its
-choices in place, as only cheap steps run by themselves (13 Dec). An indexing run of a scan is kept whole, bit for bit, as
-bytes beside its record, with a link to each master pattern and the detector it was made on: with the projection centre changed in the
-file since, the run reads as stale. A run is let go only once a newer one of its method has ended with a row, so a quit or a crash on the
-way costs the new one alone. Runs are kept up to 1 GiB in all, those of the files worked on longest ago going first, and one over 512 MiB
-is not kept, which the app says. Close File asks while an indexing run is going, or when not all the work could be kept; Quit ends a run
-as Stop does and keeps its rows. File > Start Over… clears a file's work.
+**What.** The app keeps the work done on a file in the Image, FFT, Particles, Diffraction, EELS, Patterns and Indexing rooms (not yet in EDS
+and Maps) in its own folder (Application Support, `WorkStore`), one JSON record a room, found again by the file's contents (its size and the
+SHA-256 of its first and last MiB), so a moved or renamed file has it and nothing is written beside the data. It is written as it changes,
+and before a file closes or the app quits; what is done while a file's work is still coming back is written too. What a room finds by itself
+on opening is not work and is not kept, and the frame shown and the Databar switch are kept but never replace work done before. A result is
+made again from its choices, as only cheap steps run by themselves (13 Dec): the steps that can be long, a filter run in the FFT room,
+Process and the EELS stages, only when they took up to 10 s the last time, else they wait for their button with the choices in place. The
+others are short on any image: the spectrum, the spots, the rings, Index of a pattern (at most 2 s, docs/performance.md), Show Objects (15
+ms on 512 x 512 px, and its time grows with the pixels) and the strain maps (at most 2048 x 2048 px). An indexing run of a scan is kept
+whole, bit for bit, as bytes beside its record, with a link to each master pattern and the detector it was made on: with the projection
+centre changed in the file since, the run reads as stale. A run is let go only once a newer one of its method has ended with a row, so a
+quit or a crash on the way costs the new one alone. Runs are kept up to 1 GiB in all, those of the files worked on longest ago going first,
+and one over 512 MiB is not kept, which the app says. Close File asks while an indexing run is going, or when not all the work could be
+kept; Quit ends a run as Stop does and keeps its rows. File > Start Over… clears a file's work.
 
 **Why its own folder, not a session file beside the data.** Data folders are often read-only, on a server, or shared, and the sandbox
 asks before the app may write beside a file. The marks' session file stays what it was: the one to share.

@@ -11,6 +11,7 @@ import DiffractoGeometry
 import DiffractoOrientation
 import ImagoCore
 import ImagoFFT
+import ImagoFilters
 import ShellEDXModel
 import SpectroEDX
 import SpectroEELS
@@ -114,6 +115,53 @@ nonisolated final class RoomWorkTests: XCTestCase {
         XCTAssertEqual(again.spots.map { $0.measured?.d }, fft.spots.map { $0.measured?.d })
         XCTAssertEqual(again.sourceView, .wiener)
         XCTAssertFalse(again.spotsWereFoundOnOpen, "the room did not search again")
+    }
+
+    /// A filter run that took long waits for Filter, with its parameters in place. Mutation: started again as the file opens.
+    @MainActor func testALongFilterRunWaits() async throws {
+        let image = FFTAnalysisTests.plant()
+        let fft = FFTAnalysis()
+        fft.setRegion(FFTAnalysisTests.regionA, committed: true)
+        fft.show(image, contentVersion: 1)
+        var parameters = fft.filterParameters
+        parameters.cycles += 1
+        fft.setFilterParameters(parameters)
+        fft.runFilter()
+        try await waitUntil("the filter") { fft.filtered != nil }
+        var work = try XCTUnwrap(fft.work)
+        XCTAssertNotNil(work.filterSeconds)
+        work.filterSeconds = 60
+        let again = FFTAnalysis()
+        again.restore(work)
+        again.show(image, contentVersion: 1)
+        XCTAssertFalse(again.isFiltering)
+        XCTAssertNil(again.filtered)
+        XCTAssertEqual(again.sourceView, .original)
+        XCTAssertEqual(again.filterParameters, parameters)
+        XCTAssertEqual(again.work?.isFiltered, false)
+    }
+
+    /// Start Over from another room, with a filter run and the region on show, leaves nothing for the room to bring back. Mutations: what the
+    /// room was left with made again; the pane still on a region there is none of.
+    @MainActor func testStartOverClearsAnFFTRoomLeft() async throws {
+        let image = FFTAnalysisTests.plant()
+        let fft = FFTAnalysis()
+        fft.setRegion(FFTAnalysisTests.regionA, committed: true)
+        fft.show(image, contentVersion: 1)
+        fft.runFilter()
+        try await waitUntil("the filter") { fft.filtered != nil }
+        fft.release()
+        fft.restore(FFTSavedWork())
+        XCTAssertNil(fft.work)
+        fft.show(image, contentVersion: 1)
+        XCTAssertNil(fft.work)
+        XCTAssertFalse(fft.isFiltering)
+
+        fft.setRegion(FFTAnalysisTests.regionA, committed: true)
+        fft.setSourceView(.region)
+        fft.restore(FFTSavedWork())
+        XCTAssertEqual(fft.sourceView, .original)
+        XCTAssertNil(fft.work)
     }
 
     /// Strain maps wait for their two spots, and the component shown stays. Mutation: the run asked before the spots are measured, which
@@ -392,6 +440,30 @@ nonisolated final class RoomWorkTests: XCTestCase {
         await stopped.restore(work).value
         XCTAssertEqual(stopped.work?.ran, [:])
         XCTAssertEqual(stopped.work?.edges, work.edges)
+    }
+
+    /// A record read after the person's first change fills in what they have not touched, and starts nothing. Mutation: the record dropped, or
+    /// set over their change.
+    @MainActor func testALateEELSRecordIsFilledIn() async throws {
+        let eels = EELSSession()
+        await eels.bind(try plantedEELS()).value
+        eels.setMeanFreePath(.given(nanometres: 110))
+        eels.setConvolveLowLoss(false)
+        for (edge, _) in EELSControlsTests.amounts { eels.toggleEdge(edge) }
+        eels.drawRegion(.rectangle(PixelRect(x0: 0, y0: 0, x1: 1, y1: 1)))
+        var saved = try XCTUnwrap(eels.work)
+        saved.ran = ["align": 1, "fit": 1]
+
+        let late = EELSSession()
+        await late.bind(try plantedEELS()).value
+        late.setMeanFreePath(.given(nanometres: 90))
+        await late.complete(from: saved).value
+        XCTAssertEqual(late.meanFreePath, .given(nanometres: 90))
+        XCTAssertFalse(late.convolveLowLoss)
+        XCTAssertEqual(late.work?.edges, saved.edges)
+        XCTAssertEqual(late.work?.regions, saved.regions)
+        XCTAssertEqual(late.alignState, .notRun)
+        XCTAssertNil(late.model)
     }
 
     /// The window keeps an EELS file's work when it closes and gives it back when it opens; another file starts with the defaults, and

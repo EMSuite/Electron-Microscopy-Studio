@@ -141,3 +141,27 @@ package nonisolated struct EELSSavedWork: FileWork {
 
     package init() {}
 }
+
+extension EELSSavedWork {
+    /// This work with `saved` wherever it is as a file opens. The edges with what belongs to them, and the regions and lines, whose numbers
+    /// run on, are each taken whole or not at all; the stages that had run stay this work's own, since they were made from its choices.
+    nonisolated func filled(from saved: EELSSavedWork) -> EELSSavedWork {
+        let fresh = EELSSavedWork()
+        var work = self
+        func fill<Value: Equatable>(_ field: WritableKeyPath<EELSSavedWork, Value>) {
+            if work[keyPath: field] == fresh[keyPath: field] { work[keyPath: field] = saved[keyPath: field] }
+        }
+        fill(\.threshold); fill(\.meanFreePath); fill(\.align); fill(\.deconvolution); fill(\.zeroLossFWHM)
+        fill(\.beamEnergyKeV); fill(\.convergenceMrad); fill(\.collectionMrad)
+        fill(\.model); fill(\.background); fill(\.convolves); fill(\.fitToEV); fill(\.references)
+        if edges.isEmpty, windows.isEmpty, fitOnly.isEmpty {
+            work.edges = saved.edges; work.windows = saved.windows; work.fitOnly = saved.fitOnly
+        }
+        if regions.isEmpty, lines.isEmpty {
+            work.regions = saved.regions; work.selectedRegion = saved.selectedRegion
+            work.lines = saved.lines; work.selectedLine = saved.selectedLine
+            work.issued = saved.issued
+        }
+        return work
+    }
+}

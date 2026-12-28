@@ -121,16 +121,17 @@ extension IndexingSession {
         "The \(run.refinement == nil ? run.method.title + " run" : "refinement") is too large to keep with the file (\((run.keptBytes ?? 0) / 1_000_000) MB)."
     }
 
-    /// `method` is about to run again: its last ended run stays in the kept work until the new one has ended with a row. Its plans go.
+    /// `method` is about to run again: its last ended run stays in the kept work until the new one has ended with a row. Its plans go. One
+    /// too large to keep is not held beside the new run.
     func setAside(_ method: IndexingMethod) {
-        guard var run = runs[method], run.result.rowsDone > 0 else { return }
+        guard var run = runs[method], run.result.rowsDone > 0, isKept(run) else { return }
         if method == .dictionary { setAsideRefinement() }
         run.houghPlan = nil; run.dictionaryPlans = []
         replacedRuns[method] = run
     }
 
     func setAsideRefinement() {
-        guard var refined = heldRefinement, refined.result.rowsDone > 0 else { return }
+        guard var refined = heldRefinement, refined.result.rowsDone > 0, isKept(refined) else { return }
         refined.dictionaryPlans = []
         replacedRefinement = refined
     }

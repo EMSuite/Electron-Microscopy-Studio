@@ -249,6 +249,19 @@ nonisolated final class PatternsWorkTests: XCTestCase {
         XCTAssertTrue(second.indexing.runs.isEmpty)
     }
 
+    /// A run too large to keep is not held beside the one that takes its place. Mutation: twice the memory on the largest scans.
+    @MainActor func testARunTooLargeToKeepIsNotSetAside() async throws {
+        let folder = try temporaryFolder(), store = WorkStore(folder: folder.appendingPathComponent("Work")), url = try scan(in: folder).scan
+        let state = try await window(url, store)
+        state.indexing.largestKeptRun = 1000
+        await state.indexing.index().value
+        XCTAssertNotNil(state.indexing.unkeptRun)
+        let next = state.indexing.index()
+        XCTAssertNil(state.indexing.unkeptRun)
+        state.indexing.stop()
+        await next.value
+    }
+
     /// A run going whose rows turn out too many to keep: the question said they would be kept, so the close asks again; so does Quit.
     /// Mutation: closed on the first answer.
     @MainActor func testARunThatCannotBeKeptAfterAllIsAskedForAgain() async throws {
