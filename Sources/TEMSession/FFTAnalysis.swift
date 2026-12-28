@@ -634,6 +634,7 @@ package final class FFTAnalysis {
         }
         filterLane.makeJob = { [weak self] key in
             guard let self, let image = self.image else { return nil }
+            filterBegan = .now   // not the wait for a run before it to end
             let compute = self.compute
             return { await Self.attempt { try await compute.filter(image, key) } }
         }
