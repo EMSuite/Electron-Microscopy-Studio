@@ -18,7 +18,8 @@
 //  TWO PASSES. The first registers each frame against the first frame, or against the one before it. The second (`refines`) registers
 //  each frame against the mean of all the OTHER frames as the first pass placed them: less noise than one frame has, and the
 //  frame's own noise is not in it, so it cannot hold the frame where it is. It corrects the first pass's shift by up to 2 px, and moves
-//  the frame elsewhere only where it matches clearly better. When a frame matches nothing (the beam was blanked), it runs again without it.
+//  the frame elsewhere only where it matches clearly better. When a frame matches nothing (the beam was blanked), both run again
+//  without it.
 //
 //  THE WINDOW PULLS: it stays while the specimen moves under it, so a long drift comes out too short, HyperSpy's too (3 % on small
 //  frames). Each registration is therefore done twice, the second time on the frame already moved (`Measured.follow`).
@@ -118,7 +119,7 @@ package nonisolated enum DriftSum {
 
     /// Why a frame's shift is doubted.
     package enum Doubt: String, Sendable, Codable {
-        /// It matches the other frames no better than noise would.
+        /// It matches the other frames no better than noise would. Its place is not measured: it is that of the frame before it.
         case noMatch
         /// It matches the other frames less than half as well as the frames usually do.
         case weakMatch
@@ -216,8 +217,8 @@ package nonisolated enum DriftSum {
 
     // MARK: - Measuring
 
-    /// Every frame's shift onto the first frame. `progress` is told the fraction done after each frame read, and goes back to about a half
-    /// once when a frame is lost and the second pass runs again; a cancelled task stops between two frames.
+    /// Every frame's shift onto the first frame that is not lost. `progress` is told the fraction done after each frame read, and goes back once
+    /// when a frame is lost and the passes run again; a cancelled task stops between two frames.
     package static func measure(_ series: FrameSeries, settings: MeasureSettings = MeasureSettings(),
                                 progress: @Sendable (Double) -> Void = { _ in }) throws -> Measurement {
         guard series.count >= 2 else { throw Refusal.tooFewFrames }
@@ -238,73 +239,71 @@ package nonisolated enum DriftSum {
                                 sigma: settings.smoothing / Double(block), bad: bad)
         let window = try measured.window()
 
-        // First pass: each frame against the first or the one before, added up where it lands. A flat frame (the beam was blanked) has no place:
-        // it stays with the frame before it, and is no reference for the others.
-        var shifts = [PixelShift.zero]
-        shifts.reserveCapacity(series.count)
-        let first = try measured.filtered(series.read(0))
-        var total = ShiftedTotal(width: measured.width, height: measured.height)
-        total.add(first, by: .zero, sign: 1)
-        progress(Double(looked + 1) / reads)
-        var reference = Measured.isFlat(first) ? nil : first
-        for k in 1..<series.count {
-            let frame = try measured.filtered(series.read(k))
-            var shift = settings.reference == .first ? .zero : shifts[k - 1]
-            if !Measured.isFlat(frame) {
-                if let reference {
-                    let step = try measured.follow(reference, frame, window)
-                    shift = PixelShift(row: shift.row + step.row, column: shift.column + step.column)
-                }
-                if reference == nil || settings.reference == .previous { reference = frame }
-            }
-            shifts.append(shift)
-            total.add(frame, by: shift, sign: 1)
-            progress(Double(looked + k + 1) / reads)
-        }
-
-        // Second pass: each frame against the mean of the others.
-        var final = shifts
-        var matches: [(shifted: Double, unmoved: Double, noise: Double)] = []
-        func isLost(_ match: (shifted: Double, unmoved: Double, noise: Double)) -> Bool { !(match.shifted > tanh(noiseSigmas * match.noise)) }
-        // `within`: the frames whose sum `total` is.
-        func pass(within added: [Bool]) throws -> (next: ShiftedTotal, added: [Bool]) {
-            var next = ShiftedTotal(width: measured.width, height: measured.height)
-            matches = []
+        typealias Match = (shifted: Double, unmoved: Double, noise: Double)
+        // Both passes over the frames that are not `lost`; the lost ones are only matched, once the others are placed.
+        func passes(without lost: [Bool]) throws -> (shifts: [PixelShift], matches: [Match]) {
+            // First pass: each frame against the first or the one before, added up where it lands. A flat frame (the beam was blanked) has no
+            // place: it stays with the frame before it, and is no reference for the others.
+            var shifts: [PixelShift] = [], reference: [Float]?
+            var total = ShiftedTotal(width: measured.width, height: measured.height)
             for k in 0..<series.count {
-                let frame = try measured.filtered(series.read(k))
-                if added[k] { total.add(frame, by: shifts[k], sign: -1) }
+                var shift = shifts.last ?? .zero
+                if !lost[k] {
+                    let frame = try measured.filtered(series.read(k))
+                    if !Measured.isFlat(frame) {
+                        if let reference {
+                            let step = try measured.follow(reference, frame, window)
+                            if settings.reference == .first { shift = .zero }
+                            shift = PixelShift(row: shift.row + step.row, column: shift.column + step.column)
+                        }
+                        if reference == nil || settings.reference == .previous { reference = frame }
+                    }
+                    total.add(frame, by: shift, sign: 1)
+                }
+                shifts.append(shift)
+                progress(Double(looked + k + 1) / reads)
+            }
+
+            // Second pass: each frame against the mean of the others.
+            var matches: [Match] = []
+            for k in 0..<series.count {
+                let frame = try measured.filtered(series.read(k)), placed = shifts[k]
+                if !lost[k] { total.add(frame, by: placed, sign: -1) }
                 let others = total.mean()
-                if added[k] { total.add(frame, by: shifts[k], sign: 1) }
-                var match = measured.match(frame, by: shifts[k], with: others)
+                if !lost[k] { total.add(frame, by: placed, sign: 1) }
+                var match = measured.match(frame, by: placed, with: others)
                 if settings.refines {
-                    let near = try measured.remainder(others.image, frame, after: shifts[k], within: largestCorrection) ?? shifts[k]
-                    (final[k], match) = (near, measured.match(frame, by: near, with: others))
+                    let near = try measured.remainder(others.image, frame, after: placed, within: largestCorrection) ?? placed
+                    (shifts[k], match) = (near, measured.match(frame, by: near, with: others))
                     // Another place only when the frame matches clearly better there: on a lattice every period matches alike.
                     let other = try measured.follow(others.image, frame, window), there = measured.match(frame, by: other, with: others)
                     if there.shifted > match.shifted + betterSigmas * match.noise || !match.shifted.isFinite && there.shifted.isFinite {
-                        (final[k], match) = (other, there)
+                        (shifts[k], match) = (other, there)
                     }
                 }
                 matches.append(match)
-                if !isLost(match) { next.add(frame, by: final[k], sign: 1) }
                 progress(Double(looked + series.count + k + 1) / reads)
             }
-            return (next, matches.map { !isLost($0) })
+            return (shifts, matches)
         }
-        let second = try pass(within: [Bool](repeating: true, count: series.count))
-        // A lost frame (blanked, or nothing but noise) led the first pass astray and was in the mean. Once more without it.
-        let kept = second.added.count { $0 }
-        if settings.refines, kept >= 2, kept < series.count {
-            (total, shifts) = (second.next, final)
-            _ = try pass(within: second.added)
+        func isLost(_ match: Match) -> Bool { !(match.shifted > tanh(noiseSigmas * match.noise)) }
+        var (final, matches) = try passes(without: [Bool](repeating: false, count: series.count)), lost = matches.map(isLost)
+        // A lost frame (blanked, or nothing but noise) may have been the reference and was in the mean. Once more without it.
+        if lost.contains(true), lost.count(where: { !$0 }) >= 2 {
+            (final, matches) = try passes(without: lost)
+            lost = matches.map(isLost)
         }
         // A frame that stayed where the others were added cannot match better there.
         let moved = final.map { max(abs($0.row), abs($0.column)) >= 1 }
-        // The first frame is where the shifts count from.
+        // The first frame that is not lost is where the shifts count from. A lost one is put with the last frame before it that is not, or with
+        // that first one.
+        if let first = lost.firstIndex(of: false) {
+            var place = final[first]
+            for k in final.indices { if lost[k] { final[k] = place } else { place = final[k] } }
+        }
         let origin = final[0]
         final = final.map { PixelShift(row: ($0.row - origin.row) * Double(block), column: ($0.column - origin.column) * Double(block)) }
         let found = matches.map(\.shifted).filter(\.isFinite).sorted(), usual = found.isEmpty ? 0 : found[found.count / 2]
-        let lost = matches.map(isLost)
         return Measurement(settings: settings, block: block, frames: final.indices.map { k in
             let match = matches[k]
             let doubt: Doubt? = lost[k] ? .noMatch

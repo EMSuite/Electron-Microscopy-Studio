@@ -9,7 +9,8 @@
 //  every electron looks like a hot pixel.
 //  SPIKES (cosmic rays, X-rays) come from the frame itself. A few pixels far outside its noise are spikes; many are the electrons of a sparse
 //  frame, and then only one far above the usual electron is a spike.
-//  WHAT STAYS: two bad lines side by side or a block of 2 × 3 bad pixels, which are their own median, and bad pixels beyond 2 % of the frame.
+//  WHAT STAYS: two bad lines side by side or a block of 2 × 3 bad pixels, which are their own median, and in a series of
+//  under eight frames bad pixels beyond 2 % of the frame.
 //
 
 package nonisolated enum OutlierPixels {
@@ -112,9 +113,8 @@ package nonisolated struct BadPixels {
     private let height: Int
     private var lowest: [Float] = []
     private var highest: [Float] = []
-    private var brightest = 0.0
-    /// The frames the two maps hold. One with under half the counts of another (the beam was blanked) says nothing about dead pixels and hides
-    /// the ones that are hot in the beam, so it is not among them.
+    /// The frames the two maps hold: all given but the flat ones, which a camera or a program wrote for a frame it lost and which hide every hot
+    /// pixel.
     package private(set) var used: [Int] = []
 
     package init(width: Int, height: Int) {
@@ -124,16 +124,12 @@ package nonisolated struct BadPixels {
 
     /// Takes in frame `index`, all of whose pixels are finite.
     package mutating func add(_ pixels: [Float], index: Int) {
-        let counts = pixels.reduce(0.0) { $0 + Double($1) }
-        if used.isEmpty || (counts > 0 && counts > 2 * brightest) {
-            (lowest, highest, brightest, used) = (pixels, pixels, counts, [index])
-        } else if brightest <= 0 || counts >= brightest / 2 {
-            for i in pixels.indices {
-                lowest[i] = min(lowest[i], pixels[i])
-                highest[i] = max(highest[i], pixels[i])
-            }
-            brightest = max(brightest, counts)
-            used.append(index)
+        if pixels.allSatisfy({ $0 == pixels[0] }) { return }
+        used.append(index)
+        guard used.count > 1 else { return (lowest, highest) = (pixels, pixels) }
+        for i in pixels.indices {
+            lowest[i] = min(lowest[i], pixels[i])
+            highest[i] = max(highest[i], pixels[i])
         }
     }
 
@@ -161,10 +157,15 @@ package nonisolated struct BadPixels {
         return bad.filter { out[$0] > limit }
     }
 
-    /// The noise from the distance that 2 % of the pixels exceed, 2.054 standard deviations, or a line and a half of them where that is more.
+    /// The noise from the distance that 2 % of the pixels exceed, 2.054 standard deviations, or a line and a half of them where that is more. Of
+    /// eight frames or more also from the median distance, which stands more bad pixels than that; of fewer sparse ones it would take the
+    /// electrons that fall on a pixel in all of them.
     private func limit(_ distances: [Float]) -> Float {
         let taken = OutlierPixels.sample(distances, width: width)
         let beyond = Double(taken.count) * max(0.02, 1.5 / Double(min(width, height)))
-        return max(0, OutlierPixels.sigmas * taken[max(0, taken.count - 1 - Int(beyond))] / 2.054)
+        let wide = max(0, taken[max(0, taken.count - 1 - Int(beyond))] / 2.054)
+        guard used.count >= 8 else { return OutlierPixels.sigmas * wide }
+        let some = OutlierPixels.sample(distances.filter { $0 != 0 }.map(abs), width: width)
+        return OutlierPixels.sigmas * min(wide, some.isEmpty ? wide : some[some.count / 2] / 0.6745)
     }
 }

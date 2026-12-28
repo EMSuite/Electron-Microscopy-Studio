@@ -77,7 +77,7 @@ package nonisolated extension DriftSum.Doubt {
     /// Why, for the frame's row and the CSV.
     var words: String {
         switch self {
-        case .noMatch: "matches the other frames no better than noise"
+        case .noMatch: "matches the other frames no better than noise; put where the frame before it is"
         case .weakMatch: "matches the other frames far less than most frames do"
         case .betterUnmoved: "matches the other frames better without its shift"
         case .jumpsOut: "jumps away for this frame alone"

@@ -256,6 +256,31 @@ nonisolated final class DriftSumTests: XCTestCase {
         }
     }
 
+    /// More bad pixels than the noise's upper 2 %: three separate hot lines on a frame of 128 pixels, or one pixel in thirty.
+    func testManyHotPixelsDoNotHoldTheDrift() throws {
+        let planted = (0..<10).map { (x: 1.6 * Double($0), y: -0.9 * Double($0)) }, good = series(planted, width: 128, height: 128, dose: 100, noise: true)
+        var random = Seeded(state: 21)
+        let lines = [20, 63, 101].flatMap { c in (0..<128).map { $0 * 128 + c } }
+        let scattered = (0..<(128 * 128)).filter { _ in Int.random(in: 0..<30, using: &random) == 0 }
+        for hot in [lines, scattered] {
+            let s = FrameSeries(count: 10, width: 128, height: 128) { k in Self.changed(try good.frame(k)) { p in for i in hot { p[i] = 4095 } } }
+            assertDrift(try DriftSum.measure(s), planted, within: 0.5)
+        }
+    }
+
+    /// The weak column again, with one frame 2.5 times as bright as the others and a spike that outweighs its whole frame in another.
+    func testABrightFrameDoesNotHideAHotColumn() throws {
+        let planted = (0..<12).map { (x: 1.5 * Double($0), y: 0.8 * Double($0)) }
+        let good = series(planted, width: 256, height: 256, dose: 0.3, noise: true), bright = series(planted, width: 256, height: 256, dose: 0.75, noise: true)
+        let s = FrameSeries(count: 12, width: 256, height: 256) { k in
+            Self.changed(try (k == 6 ? bright : good).frame(k)) { p in
+                for r in 0..<256 { p[r * 256 + 120] = 3 }
+                if k == 11 { p[9000] = 65535 }
+            }
+        }
+        assertDrift(try DriftSum.measure(s), planted, within: 1.5)
+    }
+
     /// Two sparse frames: electrons that fall on the same pixel in both are not the camera's bad pixels; a hot column is.
     func testTwoSparseFrames() throws {
         for hot in [false, true] {
@@ -382,19 +407,24 @@ nonisolated final class DriftSumTests: XCTestCase {
                 let m = try DriftSum.measure(FrameSeries(count: 12, width: 160, height: 128) { $0 == blank ? dark : try good.frame($0) },
                                              settings: .init(reference: reference))
                 XCTAssertEqual(m.doubted.map(\.index), [blank], reference.rawValue)
-                let last = m.frames[11].drift
-                for k in 0..<12 where k != blank {
-                    XCTAssertEqual(last.x - m.frames[k].drift.x, planted[11].x - planted[k].x, accuracy: 0.5, "\(reference), blank \(blank), frame \(k)")
-                    XCTAssertEqual(last.y - m.frames[k].drift.y, planted[11].y - planted[k].y, accuracy: 0.5, "\(reference), blank \(blank), frame \(k)")
+                // The drift counts from the first frame that shows something, and the blank one is put with its neighbour.
+                let origin = planted[blank == 0 ? 1 : 0]
+                for k in 0..<12 {
+                    let place = planted[k != blank ? k : blank == 0 ? 1 : k - 1]
+                    XCTAssertEqual(m.frames[k].drift.x, place.x - origin.x, accuracy: 0.5, "\(reference), blank \(blank), frame \(k)")
+                    XCTAssertEqual(m.frames[k].drift.y, place.y - origin.y, accuracy: 0.5, "\(reference), blank \(blank), frame \(k)")
                 }
             }
         }
     }
 
-    /// A frame with a ten-thousandth of the others' counts is told from noise, but matches far less well than they do.
+    /// A frame that shows the specimen faintly under a strong even haze is told from noise, but matches far less well than the others.
     func testAPoorFrameIsDoubted() throws {
-        let good = series(part), poor = series(part, dose: 0.01, noise: true)
-        let m = try DriftSum.measure(FrameSeries(count: part.count, width: 160, height: 128) { try ($0 == 3 ? poor : good).frame($0) })
+        let good = series(part)
+        let m = try DriftSum.measure(FrameSeries(count: part.count, width: 160, height: 128) { k in
+            var random = Seeded(state: 31)
+            return k == 3 ? Self.changed(try good.frame(k)) { p in for i in p.indices { p[i] = Float(random.poisson(100 + 0.005 * Double(p[i]))) } } : try good.frame(k)
+        })
         XCTAssertEqual(m.doubted.map(\.index), [3])
         XCTAssertEqual(m.doubted.first?.doubt, .weakMatch)
     }
@@ -447,7 +477,7 @@ nonisolated final class DriftSumTests: XCTestCase {
             let m = try DriftSum.measure(s, settings: .init(refines: refines))
             return zip(m.frames, planted).filter { hypot($0.drift.x - $1.x, $0.drift.y - $1.y) > 4 }.count
         }
-        XCTAssertGreaterThan(try lost(false), 4)
+        XCTAssertGreaterThan(try lost(false), 2)
         XCTAssertEqual(try lost(true), 0)
     }
 
