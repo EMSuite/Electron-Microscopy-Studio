@@ -1,0 +1,60 @@
+//
+//  ImageEditModelTests.swift
+//  Undo, Redo and Revert give the images they name, quick taps are all kept, and an edit that cannot be made says why and leaves the list.
+//
+
+import XCTest
+import TEMCore
+import TEMSession
+
+@MainActor
+final class ImageEditModelTests: XCTestCase {
+    private let image = CalibratedImage(width: 8, height: 6, stored: .uint8((0..<48).map { UInt8($0 * 5) }), x: nil, y: nil, fileName: "a.tif", source: "",
+                                        voltage: nil)
+
+    func testUndoRedoRevert() async throws {
+        let model = ImageEditModel(image)
+        await model.add(.turnLeft)
+        await model.add(.crop(row: 0, column: 0, height: 4, width: 4))
+        let cropped = model.image
+        XCTAssertEqual(cropped, try ImageEdit.apply(model.edits, to: image))
+        await model.undo()
+        XCTAssertEqual(model.image, try ImageEdit.turnLeft.applied(to: image))
+        await model.redo()
+        XCTAssertEqual(model.image, cropped)
+        await model.revert()
+        XCTAssertEqual(model.image, image)
+        XCTAssertFalse(model.canUndo)
+        await model.redo()
+        XCTAssertEqual(model.edits, [.turnLeft], "redo after Revert starts at the first edit")
+        await model.redo()
+        XCTAssertEqual(model.image, cropped)
+        await model.undo()
+        await model.add(.flipHorizontal)
+        XCTAssertFalse(model.canRedo, "a new edit ends the redo list")
+        await model.redo()
+        XCTAssertEqual(model.edits, [.turnLeft, .flipHorizontal])
+    }
+
+    func testQuickTapsAreAllKept() async throws {
+        let model = ImageEditModel(image)
+        let taps = (0..<5).map { _ in Task { await model.add(.turnRight) } }
+        for tap in taps { await tap.value }
+        while model.isWorking { await Task.yield() }
+        XCTAssertEqual(model.edits.count, 5)
+        XCTAssertEqual(model.shownEdits, model.edits)
+        XCTAssertEqual(model.image, try ImageEdit.turnRight.applied(to: image))
+    }
+
+    func testAnEditThatCannotBeMade() async throws {
+        let model = ImageEditModel(image)
+        await model.add(.flipVertical)
+        await model.add(.crop(row: 0, column: 0, height: 7, width: 2))
+        XCTAssertEqual(model.edits, [.flipVertical])
+        XCTAssertEqual(model.image, try ImageEdit.flipVertical.applied(to: image))
+        XCTAssertEqual(model.failure, "The crop reaches outside the image, which is 8 × 6 px.")
+        await model.add(.bin(factor: 2, method: .sum))
+        XCTAssertNil(model.failure)
+        XCTAssertFalse(model.isWorking)
+    }
+}
