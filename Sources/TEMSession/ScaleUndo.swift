@@ -58,8 +58,13 @@ package enum ScaleUndo {
         manager.registerUndo(withTarget: item) { [weak manager] item in
             // The Edit menu calls this on the main thread; the closure type is not actor-isolated, so say so once, here.
             MainActor.assumeIsolated {
-                guard item.measurements.handScale == to, item.session.image != nil,
-                      apply(from, to: item, say: say) == nil else { return }
+                @MainActor func step() -> Bool { item.measurements.handScale == to && apply(from, to: item, say: say) == nil }
+                if item.session.image == nil {
+                    // Out of memory: the step is done as soon as the image is read again.
+                    item.measurements.whenRead { _ in _ = step() }
+                } else if !step() {
+                    return
+                }
                 // Registered while the manager is undoing, it becomes the redo (and, while redoing, the undo).
                 register(in: manager, item: item, from: to, to: from, say: say)
             }

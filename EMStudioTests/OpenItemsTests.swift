@@ -192,6 +192,44 @@ nonisolated final class OpenItemsTests: XCTestCase {
         return (items, a, b, c)
     }
 
+    /// Red under: an undo whose image is out of memory lost (the step's session is the one from before the eviction, and it has no image):
+    /// removed marks, a drawn mark's redo, a moved mark and a scale all come back once the file is read again, in their order.
+    @MainActor func testUndoOfAColdItemIsDoneWhenItsImageIsReadAgain() async throws {
+        let (items, _, b, _) = try await threeWithBCold(FakeReader())
+        items.select(b.id)
+        items.restoreSelected()
+        await items.settled()
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        func step(_ body: () -> Void) { undo.beginUndoGrouping(); body(); undo.endUndoGrouping() }
+        let line = ImageMark(kind: .distance, points: [ImagePoint(x: 0, y: 0), ImagePoint(x: 3, y: 0)])
+        let scale = try XCTUnwrap(HandScale(pixels: 10, length: 20, unit: "nm"))
+        step { MarkUndo.add(line, in: b.measurements, session: b.session, undoManager: undo) }
+        step { ScaleUndo.set(scale, on: b, undoManager: undo) { _ in } }
+        step { MarkUndo.remove([line.id], in: b.measurements, session: b.session, undoManager: undo) }
+
+        items.select(try item(items, Self.a).id)
+        items.restoreSelected()
+        await items.settled()
+        items.budgetBytes = 1
+        XCTAssertEqual(b.residency, .cold, "setup")
+        undo.undo()
+        undo.undo()
+        XCTAssertTrue(undo.canRedo)
+        XCTAssertEqual(b.measurements.marks, [], "nothing to draw them on yet")
+
+        items.select(b.id)
+        items.restoreSelected()
+        await items.settled()
+        XCTAssertEqual(b.measurements.marks, [line])
+        XCTAssertNil(b.measurements.handScale)
+        XCTAssertNil(b.session.handScale)
+        undo.redo()
+        undo.redo()
+        XCTAssertEqual(b.measurements.marks, [])
+        XCTAssertEqual(b.session.handScale, scale)
+    }
+
     /// Waits for the read of `url` to reach its gate; a read that never does ends the test instead of hanging it.
     private func waitUntilHeld(_ fake: FakeReader, _ url: URL) async throws {
         let isHeld = await fake.untilHeld(url)

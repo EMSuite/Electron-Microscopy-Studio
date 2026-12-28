@@ -371,12 +371,42 @@ package final class ImageMeasurements {
         for mark in marks where mark.kind == .profile { profiles[mark.id] = Self.profile(of: mark, on: image) }
     }
 
+    // MARK: What an undo needs
+
+    /// The session whose image the marks are drawn on. `OpenItem` puts a fresh one here when its image goes out of memory; nil where
+    /// marks have no item.
+    @ObservationIgnored package weak var session: ImageSession?
+    /// How many rows the picture has moved down under the marks since it was opened: a databar at the top, put back or left out.
+    @ObservationIgnored package private(set) var rowsMoved = 0
+    @ObservationIgnored private var waiting: [@MainActor (CalibratedImage) -> Void] = []
+
+    /// Keeps an undo's step until the image, which is out of memory, is read again.
+    package func whenRead(_ step: @escaping @MainActor (CalibratedImage) -> Void) { waiting.append(step) }
+
+    /// The image was read again: the steps that waited for it run, in their order.
+    package func runWaiting(on image: CalibratedImage) {
+        let steps = waiting
+        waiting = []
+        for step in steps { step(image) }
+    }
+
+    /// `mark`, noted when the picture had moved by `rows`, at its place on the picture as it is now. Nil when a point of it lies on rows
+    /// that are not shown: it would come back cut short.
+    package func placed(_ mark: ImageMark, since rows: Int, on image: CalibratedImage) -> ImageMark? {
+        var mark = mark
+        let by = Double(rowsMoved - rows)
+        if by != 0 { mark.points = mark.points.map { ImagePoint(x: $0.x, y: $0.y + by) } }
+        // A hair of tolerance: a point on the picture's own edge may have moved there and back.
+        return mark.points.allSatisfy { abs($0.y - Self.clamped($0, to: image).y) < 1e-6 && abs($0.x - Self.clamped($0, to: image).x) < 1e-6 } ? mark : nil
+    }
+
     /// The picture the marks are drawn on was given its databar back, or left without it (#1315): the marks move `rows` down with
     /// their pixels (a databar at the top moves the picture; one at the bottom moves nothing, 0), and `identity` is now the image
     /// they are drawn on, so nothing says that the image differs and a save describes the picture shown. Marks drawn on other pixels
     /// than `old`'s (a file changed on disk) stay marked as such.
     package func pictureChanged(from old: SessionSourceIdentity?, to identity: SessionSourceIdentity?, shiftedBy rows: Int, on image: CalibratedImage) {
         if rows != 0 {
+            rowsMoved += rows
             for i in marks.indices {
                 let before = marks[i]
                 for k in before.points.indices {

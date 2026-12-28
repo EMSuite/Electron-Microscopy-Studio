@@ -5,8 +5,9 @@
 //        `ReplaceUndo` does; a nil manager registers nothing (a test, a harness). The target is the window's `ImageMeasurements`.
 //
 //        Undo puts each mark back with its id, kind, points and width, at its place in the list (`ImageMeasurements.restore`); redo removes
-//        them again. A mark that is back already, or a list of another image (a different file shown since), is left alone: the undo
-//        then does nothing and offers no redo.
+//        them again. A mark that is back already, or one that lies on a databar left out since, is left alone: the undo then does nothing
+//        and offers no redo. An image that went out of memory keeps its marks but no pixels to read a profile from: the step then waits
+//        and is done as soon as the image is read again.
 //
 
 import Foundation
@@ -14,8 +15,7 @@ import TEMCore
 
 @MainActor
 package enum MarkUndo {
-    /// Removes the marks `ids` (in the list's order) and registers the undo that puts them back on the image `session` shows when the undo
-    /// runs. The undo holds the session weakly and never the pixels, so a closed file's image is not kept alive by Edit > Undo (#577).
+    /// Removes the marks `ids` (in the list's order) and registers the undo that puts them back on the image shown when the undo runs.
     /// The action name says what went: "Remove Distance", "Remove Angle", "Remove Profile", or "Remove All Marks".
     package static func remove(_ ids: [ImageMark.ID], in measurements: ImageMeasurements, session: ImageSession?, undoManager: UndoManager?) {
         let removed = measurements.marks.enumerated().filter { ids.contains($0.element.id) }.map { (index: $0.offset, mark: $0.element) }
@@ -24,12 +24,10 @@ package enum MarkUndo {
             for entry in removed { measurements.remove(entry.mark.id) }
         }
         guard let session else { return }
-        register(in: undoManager, measurements: measurements, actionName: actionName(removed.map(\.mark)),
-                 undo: { [weak session] in
-                     guard let image = session?.image else { return false }
-                     return restore(removed, in: measurements, on: image)
-                 },
-                 redo: { removeAgain(removed, in: measurements) })
+        let rows = measurements.rowsMoved
+        register(in: undoManager, measurements: measurements, session: session, actionName: actionName(removed.map(\.mark)),
+                 undo: { restore(removed, since: rows, in: measurements, on: $0) },
+                 redo: { _ in removeAgain(removed, in: measurements) })
     }
 
     /// Draws `mark` on the picture, with Edit > Undo. The record's refusal is returned, and then nothing changed and nothing is registered.
@@ -39,12 +37,10 @@ package enum MarkUndo {
         if let refusal = measurements.add(mark, on: image) { return refusal }
         guard let index = measurements.marks.firstIndex(where: { $0.id == mark.id }) else { return nil }
         let added = [(index: index, mark: measurements.marks[index])]
-        register(in: undoManager, measurements: measurements, actionName: "Add " + mark.kind.rawValue.capitalized,
-                 undo: { removeAgain(added, in: measurements) },
-                 redo: { [weak session] in
-                     guard let image = session?.image else { return false }
-                     return restore(added, in: measurements, on: image)
-                 })
+        let rows = measurements.rowsMoved
+        register(in: undoManager, measurements: measurements, session: session, actionName: "Add " + mark.kind.rawValue.capitalized,
+                 undo: { _ in removeAgain(added, in: measurements) },
+                 redo: { restore(added, since: rows, in: measurements, on: $0) })
         return nil
     }
 
@@ -55,16 +51,24 @@ package enum MarkUndo {
         guard let image = session.image, let before = measurements.mark(mark.id), before != mark else { return true }
         guard put(mark, in: measurements, on: image) else { return false }
         guard let after = measurements.mark(mark.id), after != before else { return true }
-        func step(from: ImageMark, to: ImageMark) -> @MainActor () -> Bool {
-            { [weak session] in
+        let rows = measurements.rowsMoved
+        func step(from: ImageMark, to: ImageMark) -> @MainActor (CalibratedImage) -> Bool {
+            { image in
                 // Not over a later change this undo does not know.
-                guard let image = session?.image, measurements.mark(from.id) == from else { return false }
+                guard let now = measurements.mark(from.id), let from = measurements.placed(from, since: rows, on: image), isSame(now, from),
+                      let to = measurements.placed(to, since: rows, on: image) else { return false }
                 return put(to, in: measurements, on: image)
             }
         }
-        register(in: undoManager, measurements: measurements, actionName: "Change " + mark.kind.rawValue.capitalized,
+        register(in: undoManager, measurements: measurements, session: session, actionName: "Change " + mark.kind.rawValue.capitalized,
                  undo: step(from: after, to: before), redo: step(from: before, to: after))
         return true
+    }
+
+    /// The same mark at the same place, but for the last digits a move there and back costs.
+    private static func isSame(_ a: ImageMark, _ b: ImageMark) -> Bool {
+        a.kind == b.kind && a.width == b.width && a.points.count == b.points.count
+            && zip(a.points, b.points).allSatisfy { abs($0.x - $1.x) < 1e-6 && abs($0.y - $1.y) < 1e-6 }
     }
 
     /// Every end and the width of `mark`, or none of them.
@@ -87,9 +91,11 @@ package enum MarkUndo {
         return "Remove " + kind.rawValue.capitalized
     }
 
-    private static func restore(_ removed: [(index: Int, mark: ImageMark)], in measurements: ImageMeasurements, on image: CalibratedImage) -> Bool {
-        guard removed.allSatisfy({ entry in !measurements.marks.contains { $0.id == entry.mark.id } }) else { return false }
-        for entry in removed.sorted(by: { $0.index < $1.index }) {
+    /// All of them or none.
+    private static func restore(_ removed: [(index: Int, mark: ImageMark)], since rows: Int, in measurements: ImageMeasurements, on image: CalibratedImage) -> Bool {
+        let placed = removed.compactMap { entry in measurements.placed(entry.mark, since: rows, on: image).map { (index: entry.index, mark: $0) } }
+        guard placed.count == removed.count, placed.allSatisfy({ entry in !measurements.marks.contains { $0.id == entry.mark.id } }) else { return false }
+        for entry in placed.sorted(by: { $0.index < $1.index }) {
             guard measurements.restore(entry.mark, at: entry.index, on: image) == nil else { return false }
         }
         return true
@@ -102,15 +108,22 @@ package enum MarkUndo {
         return true
     }
 
-    private static func register(in manager: UndoManager?, measurements: ImageMeasurements, actionName: String,
-                                 undo: @escaping @MainActor () -> Bool, redo: @escaping @MainActor () -> Bool) {
+    /// The step holds the session weakly and never the pixels, so a closed file's image is not kept alive by Edit > Undo (#577).
+    private static func register(in manager: UndoManager?, measurements: ImageMeasurements, session: ImageSession, actionName: String,
+                                 undo: @escaping @MainActor (CalibratedImage) -> Bool, redo: @escaping @MainActor (CalibratedImage) -> Bool) {
         guard let manager else { return }
-        manager.registerUndo(withTarget: measurements) { [weak manager] _ in
+        manager.registerUndo(withTarget: measurements) { [weak manager, weak session] _ in
             // The Edit menu calls this on the main thread; the closure type is not actor-isolated, so say so once, here.
             MainActor.assumeIsolated {
-                guard undo() else { return }
+                // The item's session of now: it gets a fresh one when its image goes out of memory.
+                guard let session = measurements.session ?? session else { return }
+                if let image = session.image {
+                    guard undo(image) else { return }
+                } else {
+                    measurements.whenRead { _ = undo($0) }
+                }
                 // Registered while the manager is undoing, it becomes the redo (and, while redoing, the undo).
-                register(in: manager, measurements: measurements, actionName: actionName, undo: redo, redo: undo)
+                register(in: manager, measurements: measurements, session: session, actionName: actionName, undo: redo, redo: undo)
             }
         }
         manager.setActionName(actionName)
