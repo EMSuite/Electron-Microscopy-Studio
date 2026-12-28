@@ -17,7 +17,7 @@ import XCTest
 
 nonisolated final class MasterPatternMemoryTests: XCTestCase {
     func testTheNickelMasterPatternHoldsOneByteAValue() throws {
-        let url = try XCTUnwrap(DemoDocuments.Shipped.nickelMasterPattern.url)
+        let url = try XCTUnwrap(DemoDocuments.Shipped.nickelMasterPattern.testURL)
         let mp = try EMsoftMasterPatternReader.read(url: url, type: .ebsd, projection: .lambert, hemisphere: .both)
         let side = DemoDocuments.Shipped.nickelMasterPatternSide
         guard case .uint8 = mp.values.storage else { return XCTFail("held as \(mp.values.storage)") }
@@ -29,7 +29,7 @@ nonisolated final class MasterPatternMemoryTests: XCTestCase {
     }
 
     func testARealSizeMasterPatternHoldsItsStoredBytesAndHandsOutOneEnergy() throws {
-        let url = try XCTUnwrap(DemoDocuments.Shipped.nickelMasterPattern.url)
+        let url = try XCTUnwrap(DemoDocuments.Shipped.nickelMasterPattern.testURL)
         var mp = try EMsoftMasterPatternReader.read(url: url, type: .ebsd, projection: .lambert, hemisphere: .both)
         let side = 1001, energies = Array(10 ... 20).map(Double.init), n = side * side
         // Each pattern one level: 10 x hemisphere + energy index, so a wrong pick shows in the value.
