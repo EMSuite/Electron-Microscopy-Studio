@@ -71,6 +71,13 @@ nonisolated final class LengthReadingTests: XCTestCase {
         XCTAssertEqual(GreyPicture.window(1...99, white: 2e6, in: range), 1...1e6)
         XCTAssertLessThan(GreyPicture.window(1...99, black: 200, in: range).lowerBound, 99, "black stays under white")
         XCTAssertGreaterThan(GreyPicture.window(1...99, white: 0, in: range).upperBound, 1)
+        // A finger that pushes Black on against White: the window gets narrow, never empty, and White opens it again.
+        var pushed: ClosedRange<Float> = 0...255
+        for _ in 0..<500 { pushed = GreyPicture.window(pushed, black: 300, in: 0...255) }
+        XCTAssertLessThan(pushed.lowerBound, pushed.upperBound)
+        for _ in 0..<500 { pushed = GreyPicture.window(pushed, white: -5, in: 0...255) }
+        XCTAssertLessThan(pushed.lowerBound, pushed.upperBound)
+        XCTAssertEqual(GreyPicture.window(pushed, black: 10, in: 0...255).lowerBound, 10)
     }
 
     /// Red under: an even step reads the same 32 columns of every row of a 2048 px picture, and fringes of 16 px give one value.

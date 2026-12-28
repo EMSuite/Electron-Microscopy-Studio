@@ -41,11 +41,12 @@ package nonisolated enum GreyPicture {
     }
 
     /// The black or the white edge moved to `value`: inside the file's range, and never past the other edge. The least window is a
-    /// hundredth of the one now set, so a narrow window (Auto beside a hot pixel) stays where it is while an edge moves.
+    /// millionth of the range whatever was set before, so a slider pushed on and on never closes it; one narrower already stays as it is.
     package static func window(_ now: ClosedRange<Float>, black: Double? = nil, white: Double? = nil, in range: ClosedRange<Float>) -> ClosedRange<Float> {
-        let low = Double(now.lowerBound), high = Double(now.upperBound), least = (high - low) / 100
-        if let black { return Float(min(max(black, Double(range.lowerBound)), high - least))...now.upperBound }
-        if let white { return now.lowerBound...Float(max(min(white, Double(range.upperBound)), low + least)) }
+        let low = Double(now.lowerBound), high = Double(now.upperBound)
+        let least = max((Double(range.upperBound) - Double(range.lowerBound)) / 1e6, 16 * Double(max(now.lowerBound.magnitude, now.upperBound.magnitude).ulp))
+        if let black { return Float(min(max(black, Double(range.lowerBound)), max(high - least, low)))...now.upperBound }
+        if let white { return now.lowerBound...Float(max(min(white, Double(range.upperBound)), min(low + least, high))) }
         return now
     }
 

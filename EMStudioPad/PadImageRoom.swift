@@ -29,6 +29,8 @@ struct PadImageRoom: View {
     @State private var panAtStart: CGSize?
     /// True while one finger drags; the system takes it back when the gesture ends or is cancelled.
     @GestureState private var isDragging = false
+    /// The same for a pinch: the system can take the fingers away without an end (a four-finger pinch to the Home Screen).
+    @GestureState private var isPinching = false
     /// A second finger made this drag a pinch: it moves and draws nothing more until both have left.
     @State private var isPinch = false
     /// The pane's width, which decides whether the bars take one row or two.
@@ -206,6 +208,7 @@ struct PadImageRoom: View {
                 .overlay(alignment: .bottomLeading) { scaleBar(geometry) }
                 .overlay { if model.isOpening { opening } }
                 .onChange(of: isDragging) { if !isDragging { endDrag() } }
+                .onChange(of: isPinching) { if !isPinching { endPinch() } }
             }
             if settingScale { scalePanel }
             bar
@@ -245,6 +248,7 @@ struct PadImageRoom: View {
     /// A pinch opens around the fingers: what lies between them stays there.
     private func magnify(_ geometry: PadImageGeometry) -> some Gesture {
         MagnifyGesture()
+            .updating($isPinching) { _, isPinching, _ in isPinching = true }
             .onChanged { value in
                 if zoomAtStart == nil {
                     isPinch = true
@@ -256,10 +260,11 @@ struct PadImageRoom: View {
                 model.setZoom(start * value.magnification)
                 if model.zoom > 1 { model.pan = pan }
             }
-            .onEnded { _ in
-                zoomAtStart = nil
-                if !isDragging { isPinch = false }
-            }
+    }
+
+    private func endPinch() {
+        zoomAtStart = nil
+        if !isDragging { isPinch = false }
     }
 
     @ViewBuilder private func scaleBar(_ geometry: PadImageGeometry) -> some View {
