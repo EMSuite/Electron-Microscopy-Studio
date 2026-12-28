@@ -47,6 +47,7 @@
 import CryptoKit
 import Darwin
 import Foundation
+import MachO
 
 // MARK: - The plan (reference.py's manifest.json)
 

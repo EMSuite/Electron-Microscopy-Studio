@@ -36,7 +36,7 @@ nonisolated final class IndexingStoredBlockTests: XCTestCase {
     }
 
     private func plan(_ access: EBSDMemoryPatterns, _ dataset: EBSDDataset, rotations: [SIMD4<Double>]) throws -> DictionaryIndexingPlan {
-        let url = try XCTUnwrap(DemoDocuments.Shipped.nickelMasterPattern.url, "DemoData/ holds no master pattern")
+        let url = try XCTUnwrap(DemoDocuments.Shipped.nickelMasterPattern.testURL, "DemoData/ holds no master pattern")
         let nickel = IndexingPhase(name: "Ni", spaceGroup: 225, lattice: [3.52, 3.52, 3.52, 90, 90, 90], source: .preset)
         return try DictionaryIndexingPlan(source: IndexingSource(processed: access), phase: nickel, master: IndexingMasterPattern.load(url),
                                           settings: .roomDefault, fileDetector: dataset.detector, beamEnergy: nil, rotations: rotations)
@@ -68,7 +68,7 @@ nonisolated final class IndexingStoredBlockTests: XCTestCase {
     func testDictionaryIndexingOnAStoredBlockIsItsDoublesBitForBit() throws {
         let (access, dataset) = try scan(rows: 2, columns: 3)
         let block = try StoredPatterns(dataType: .uint16, count: 6, pixels: 3600, bytes: access.bytes)
-        let url = try XCTUnwrap(DemoDocuments.Shipped.nickelMasterPattern.url)
+        let url = try XCTUnwrap(DemoDocuments.Shipped.nickelMasterPattern.testURL)
         let master = try IndexingMasterPattern.load(url).master
         let rotations: [SIMD4<Double>] = (0 ..< 12).map { k in
             let a = Double(k) * 0.13

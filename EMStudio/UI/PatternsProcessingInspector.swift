@@ -148,7 +148,7 @@ struct PatternsProcessingSections: View {
                 InspectorValueRow("λ", Self.lambdaText(lambda))
                     .accessibilityIdentifier("patterns.nlpar.lambda")
             }
-            InspectorNote("λ is chosen from the scan's noise (opt_lambda, the median of three). NLPAR needs the neighbours, so it shows on the pattern once Process has run.")
+            InspectorNote("λ is chosen from the scan's noise (PyEBSDIndex opt_lambda, the median of three). NLPAR needs the neighbours, so it shows on the pattern once Process has run.")
         }
     }
 
