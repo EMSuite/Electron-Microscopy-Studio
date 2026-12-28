@@ -189,7 +189,7 @@ package nonisolated enum SessionSidecarFile {
             case .cannotOpen(let detail): "it is not an HDF5 file, or it cannot be opened (\(detail))."
             case .notPermitted(let detail): "macOS does not let \(AppName.display) read it (\(detail))."
             case .hdf5(let operation, let detail): "HDF5 failed while \(operation) (\(detail))."
-            case .foreign: "it is an HDF5 file, but not a \(AppName.display) session file (no \(SessionSidecarFile.identityAttribute))."
+            case .foreign: "it is an HDF5 file, but not a \(AppName.display) session file."
             case .missingAttribute(let name): "its \(name) attribute is missing."
             case .malformedAttribute(let name): "its \(name) attribute is not a single UTF-8 text value of the expected kind."
             case .variableLengthString(let name):

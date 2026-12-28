@@ -50,7 +50,8 @@ nonisolated enum OpenItemRowFormat {
     static func accessibilityLabel(name: String, width: Int, height: Int, x: AxisCalibration?) -> String {
         let pixels = "\(name), \(width) by \(height) pixels"
         guard let sampling = sampling(x) else { return "\(pixels), not calibrated" }
-        return "\(pixels), \(sampling.number) \(UnitWords(sampling.unit).spoken) per pixel"
+        let words = [sampling.number, UnitWords(sampling.unit).spoken, "per pixel"].filter { !$0.isEmpty }.joined(separator: " ")
+        return "\(pixels), \(words)"
     }
 
     /// The file names that more than one open file carries (compared as written: two folders, one name).

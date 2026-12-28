@@ -134,11 +134,11 @@ nonisolated enum ResultsFormat {
     }
 
     /// A length in the file's unit as the Image room shows it: a metre axis in nm, µm or mm (`MarkFormat.shown`), any other unit
-    /// as `UnitDisplay.label` spells it.
+    /// as `UnitWords` spells it.
     static func lengthShown(_ value: Double, unit: String, x: AxisCalibration?, y: AxisCalibration?) -> (value: Double, unit: String) {
         let axes = MarkFormat.shown(x: x, y: y)
         if let shownUnit = axes.unit { return (value * axes.factor, shownUnit) }
-        return (value, UnitDisplay.label(unit))
+        return (value, UnitWords(unit).label)
     }
 
     /// The From column: where the measurement was made.
@@ -188,15 +188,15 @@ nonisolated enum ResultsFormat {
         "region_col": "Region left", "region_row": "Region top", "region_width": "Region width", "region_height": "Region height",
         // Diffraction.
         "qx": "qx", "qy": "qy", "standard": "Standard", "d_listed": "d Listed", "delta_q": "Δq", "wavelength": "Wavelength", "L_px": "Camera length in pixels",
-        "L_mm": "Camera length", "fit_vs_file": "Fit against the file", "family": "Family", "delta": "Δd/d", "odds": "Odds", "verdict": "Verdict",
+        "L_mm": "Camera length", "fit_vs_file": "Δq against the file", "family": "Family", "delta": "Δd/d", "odds": "Odds", "verdict": "Verdict",
         "crystal": "Crystal",
         // EDS and EELS.
         "net": "Net counts", "net_sigma": "Net counts, 1σ", "at": "at%", "at_sigma": "at%, 1σ", "wt": "wt%", "wt_sigma": "wt%, 1σ",
-        "line": "Line", "line_note": "Line note", "caveat": "Note", "region": "Region", "method": "Method",
+        "line": "Line", "line_note": "Line note", "caveat": "Note", "region": "Region", "method": "Method in full",
         "t_over_lambda": "t/λ", "t_over_lambda_q1": "t/λ, lower quartile", "t_over_lambda_q3": "t/λ, upper quartile",
         "pixels": "Pixels", "pixels_total": "Pixels in all", "thickness": "Thickness", "mean_free_path": "Mean free path λ",
         "unavailable": "Without t/λ", "i_total": "I total", "onset": "Onset", "intensity": "I", "intensity_sigma": "I, 1σ",
-        "areal_density": "Areal density", "exponent_r": "Exponent r", "below_detection": "Detection", "exponent_at_bound": "Exponent",
+        "areal_density": "Areal density", "exponent_r": "Exponent r", "below_detection": "Detection", "exponent_at_bound": "Exponent limit",
         "edge": "Edge",
     ]
 
@@ -204,7 +204,8 @@ nonisolated enum ResultsFormat {
     static func field(_ entry: ResultRow.Entry, locale: Locale = .autoupdatingCurrent) -> (name: String, text: String) {
         var text = entry.value.map { UnitDisplay.number($0, digits: 6, locale: locale) } ?? ""
         if let value = entry.value, value.isFinite, !entry.unit.isEmpty {
-            let unit = UnitWords(entry.unit).label
+            // EMSuiteUI has no word for an inverse area; the EELS maps write it this way.
+            let unit = entry.unit == "1/nm²" ? "nm⁻²" : UnitWords(entry.unit).label
             text += unit == "°" || unit.isEmpty ? unit : " \(unit)"
         }
         if !entry.text.isEmpty { text += text.isEmpty ? entry.text : " · \(entry.text)" }
