@@ -138,6 +138,9 @@ final class AppState {
     /// The question up before files with unsaved marks close (`requestClose`, CloseGuard.swift); nil when none is asked.
     var closeRequest: CloseRequest?
 
+    /// The question up before a scan with an indexing run closes (`requestCloseDocument`, CloseGuard.swift); nil when none is asked.
+    var scanCloseRequest: ScanCloseRequest?
+
     /// Bumped by every "Open…" gesture; `ContentView` presents the open panel when it changes.
     private(set) var openImageRequest = 0
 

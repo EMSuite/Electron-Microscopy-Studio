@@ -94,6 +94,14 @@ struct DiffractionRoom: View {
                 }
             }
         }
+        // A computed pattern's centre is known; only a measured one is looked for (#1350). Here, not in the inspector, which may be hidden or
+        // on its Info tab.
+        .task(id: item.session.image.map { [item.id.uuidString, "\($0.width)", "\($0.height)"] }) {
+            guard let image = item.session.image, DiffractionSections.kind(of: item.url) == .measured,
+                  DiffractionSections.notAPattern(item.url) == nil else { return }
+            item.diffraction.bind(image)
+            item.diffraction.findCentreOnOpen(image)
+        }
         // The part: the scene's when the window comes back, else the one the document opens on; another document opens on its own.
         // The part's tables are the bottom area's tabs (`WorkspaceView`): the table the strip under the pattern showed is selected the
         // first time a part asks for it, once the part is settled, and the person's choice of tab rules after that (`DiffractionRoomState.offer`).

@@ -55,6 +55,17 @@ nonisolated final class OxfordEDSOpeningTests: XCTestCase {
         XCTAssertEqual(loaded.sum(mask: nil), [20, 24, 28, 32, 25, 228, 22, 26, 30, 23, 27, 20, 24, 28, 32, 25])
     }
 
+    /// Too large for the Mac: refused before a spectrum is read, in words that say the EBSD part opens (#1375). Red before: read whatever
+    /// its size, with three copies in memory at once.
+    func testASpectrumImageTooLargeForTheMacIsRefusedInWords() throws {
+        let url = Self.fixture("h5oina-eds-spectrum.h5oina")   // 4 x 3 x 32 counts, 1536 bytes
+        XCTAssertNoThrow(try OxfordEDSOpening.open(url: url, physicalMemory: 4 * 1536))
+        XCTAssertThrowsError(try OxfordEDSOpening.open(url: url, physicalMemory: 4 * 1536 - 4)) { error in
+            let text = (error as? EBSDReadError)?.text ?? ""
+            XCTAssertTrue(text.contains("too large") && text.contains("open without it"), text)
+        }
+    }
+
     /// Element maps alone hold no spectrum: refused in words, no spectrum made up from them.
     func testElementMapsAloneAreRefused() {
         let url = Self.fixture("h5oina-eds-maps.h5oina")

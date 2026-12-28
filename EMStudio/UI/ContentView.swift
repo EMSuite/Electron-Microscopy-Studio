@@ -57,6 +57,14 @@ struct ContentView: View {
                 appState.present(error)
             }
         }
+        .alert(ScanCloseRequest.title,
+               isPresented: Binding(get: { appState.scanCloseRequest != nil }, set: { if !$0 { appState.scanCloseRequest = nil } }),
+               presenting: appState.scanCloseRequest) { request in
+            Button("Close File", role: .destructive) { appState.closeScan(request) }
+            Button("Cancel", role: .cancel) {}
+        } message: { request in
+            Text(request.question)
+        }
         .alert(
             appState.errorTitle,
             isPresented: Binding(
