@@ -132,6 +132,29 @@ nonisolated final class IndexingTableFormatTests: XCTestCase {
         XCTAssertNil(IndexingTableFormat.pinTarget(old: [1, 2], new: []))
     }
 
+    /// While a run goes on the table of a small scan fills every twentieth of the scan; a large scan's rows come once its run has ended.
+    /// The table's own body reads nothing of the run, which would hand SwiftUI every row again each time rows land. Red before #1395:
+    /// the body read `session.result`, and a scan of 206,250 points was listed twenty times over.
+    func testALargeScansRowsAreListedOnceItsRunHasEnded() throws {
+        let nickel = try XCTUnwrap(IndexingPhase.presets.first { $0.name == "Ni" })
+        func landed(_ count: Int, rows: Int, columns: Int) -> IndexingResult {
+            var result = IndexingResult(scanRows: rows, scanColumns: columns, phases: [nickel])
+            result.land(Array(repeating: Array(repeating: HoughIndexer.Solution(), count: columns), count: count), from: 0)
+            return result
+        }
+        XCTAssertEqual([1, 2, 7, 55].map { IndexingTableFormat.listedRows(of: landed($0, rows: 55, columns: 75), isRunning: true) }, [0, 2, 6, 54])
+        XCTAssertEqual(IndexingTableFormat.listedRows(of: landed(7, rows: 55, columns: 75), isRunning: false), 7, "stopped at row 7")
+        XCTAssertEqual(IndexingTableFormat.listedRows(of: landed(500, rows: 550, columns: 75), isRunning: true), 0)
+        XCTAssertEqual(IndexingTableFormat.listedRows(of: landed(500, rows: 550, columns: 75), isRunning: false), 500)
+
+        let room = squeezed(try source("EMStudio/UI/IndexingRoom.swift"))
+        let table = try XCTUnwrap(room.components(separatedBy: "struct IndexingResultsTable: View {").last?.components(separatedBy: "private func refresh() async {").first)
+        XCTAssertEqual(table.components(separatedBy: "session.result").count - 1, 1, "only the pick asks the run, in its action")
+        XCTAssertTrue(table.contains("session.result?.hasRow(id) == true else { return }"))
+        for run in ["session.isIndexing", "session.shownRun", "session.progress"] { XCTAssertFalse(table.contains(run), run) }
+        XCTAssertTrue(table.contains(".modifier(FollowsTheRun(session: session, order: sortOrder, refresh: refresh))"))
+    }
+
     /// The table selects several rows, copies them with ⌘C through `IndexingTableFormat` (Copy is off with nothing selected), pins
     /// through `pinTarget`, and its column titles are the copy's.
     func testTheTableCopiesItsSelectionUnderItsOwnTitles() throws {
