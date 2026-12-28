@@ -261,6 +261,8 @@ nonisolated enum AgentDoorCoverage {
         "fft.region.clear": .tool("set_fft"),
         "fft.room": .tool("get_fft_picture"),
         "fft.smoothing": .tool("set_fft"),
+        "fft.source.zoomBadge": .personOnly(zoomReason),
+        "fft.spectrum.zoomBadge": .personOnly(zoomReason),
         "fft.spots.measureAt": .tool("set_fft_spots"),
         "fft.spots.measureAt.measure": .tool("set_fft_spots"),
         "fft.strain.reference": .tool("set_fft"),

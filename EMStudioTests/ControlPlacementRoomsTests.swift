@@ -11,6 +11,18 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
 
     private func ui(_ name: String) throws -> String { try FFTRoomWiringTests.squeezedUI(name) }
 
+    /// Both pictures of the FFT room say their zoom in the footer as the Image room's does (§6), and the badge is the shared one in all
+    /// three. Red under: a pane without it, a hand-made badge, the badge given the committed zoom, which stands still while a pinch lives.
+    func testTheZoomIsSaidOnEveryPictureTheSameWay() throws {
+        for (name, identifier) in [("ImagePane.swift", "image.zoomBadge"), ("FFTSourceImagePane.swift", "fft.source.zoomBadge"),
+                                   ("FFTSpectrumImagePane.swift", "fft.spectrum.zoomBadge")] {
+            let pane = try ui(name)
+            XCTAssertTrue(pane.contains("PictureZoomBadge(zoom: zp.drawZoom, hint: "), name)
+            XCTAssertTrue(pane.contains("identifier: \"\(identifier)\")"), name)
+            XCTAssertFalse(pane.contains("ZoomPan.badgeText("), "\(name): the words are the shared badge's")
+        }
+    }
+
     /// The Image room's tools stand beside its picture and nowhere else, the tool in hand is named above it, and every zoomable picture
     /// has zoom buttons (#1346). Red under: the picker back in the inspector, the strip answering the Image menu's keys, a picture
     /// that only a gesture or the menu zooms.
@@ -140,7 +152,7 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
         let pane = try ui("ImagePane.swift")
         XCTAssertTrue(pane.contains(".zoomPan(zoomModel, box: box, onHover: { phase in hovered(phase, box: box) }) .zoomPanWheel(zoomModel, box: box) .zoomCommandTarget(zoomModel, isTarget: true)"))
         XCTAssertTrue(pane.contains("appState.imageRoomTools.readout = ImageReadout.text(image, at: geometry.imagePoint(atPanePoint: p), particles:"))
-        XCTAssertTrue(pane.contains("} trailing: { zoomBadge }") && pane.contains(".accessibilityIdentifier(\"image.zoomBadge\")"))
+        XCTAssertTrue(pane.contains("} trailing: { zoomBadge }") && pane.contains("identifier: \"image.zoomBadge\")"))
         XCTAssertFalse(pane.contains("Crosshair"), "no crosshair over the picture")
         XCTAssertTrue(try ui("WorkspaceView.swift").contains("case .image: appState.imageRoomTools.readout"))
         let app = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()

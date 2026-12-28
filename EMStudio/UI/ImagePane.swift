@@ -153,18 +153,10 @@ struct ImagePane: View {
         }
     }
 
-    /// The zoom, once it is not 1× (control placement §6, mac4DSTEM's `zoomBadge`).
-    @ViewBuilder
+    /// The zoom, once it is not 1× (control placement §6), on the pictures' plate.
     private var zoomBadge: some View {
-        if let text = ZoomPan.badgeText(zoom: zp.drawZoom), let spoken = ZoomPan.badgeSpoken(zoom: zp.drawZoom) {
-            Text(text)
-                .font(.caption.weight(.semibold).monospacedDigit())
-                .foregroundStyle(Color.accentColor)
-                .fixedSize()
-                .help("\(spoken). Double-click, or View \u{203A} Zoom to Fit, to see the whole image.")
-                .accessibilityLabel(spoken)
-                .accessibilityIdentifier("image.zoomBadge")
-        }
+        PictureZoomBadge(zoom: zp.drawZoom,
+                         hint: "Double-click, or View \u{203A} Zoom to Fit, to see the whole image.", identifier: "image.zoomBadge")
     }
 
     /// The picture the cursor's points are set on: its size and its pixels' version.
