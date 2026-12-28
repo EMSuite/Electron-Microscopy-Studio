@@ -603,7 +603,7 @@ package final class EELSSession {
         fitModel = .exactNNLS; fitOnlyElements = []; modelDeconvolution = nil; fitToEV = nil; fitToNotice = nil; regionQuality = nil
         deconvolutionChoice = .off; deconvolution = nil; deconvolutionSignature = ""; deconvolutionNotice = nil; zeroLossFWHM = nil
         alignChoice = EELSAlignChoice(); alignedWith = nil; alignNotice = nil
-        source = nil; sourceURL = nil; coreOnlyView = nil; alignment = nil; alignmentTile = nil; pickedEdges = []; model = nil; modelComposition = nil; regionModel = nil; regionComposition = nil; modelTiles = []; modelSignature = ""; map = nil; tiles = []; unavailableReasons = []; failure = nil
+        source = nil; sourceURL = nil; coreOnlyView = nil; alignment = nil; alignmentTile = nil; pickedEdges = []; model = nil; modelComposition = nil; regionModel = nil; regionComposition = nil; modelTiles = []; modelSignature = ""; map = nil; mapWarning = nil; tiles = []; unavailableReasons = []; failure = nil
         resetRegions()
     }
 
@@ -1143,9 +1143,9 @@ package final class EELSSession {
                 // The Signal range (±5 eV about 0 by default) cut to the axis, and Crop.
                 var options = choice.kitOptions(for: input)
                 let peaks = EELSAlignNotes.peaks(input, signalRangeEV: options.signalRangeEV), mask = EELSAlignNotes.mask(peaks)
-                // delete at SpectroKit 0.19.0: its subpixel pass correlates every pixel with the first one. Where that has no peak, the coarse
-                // pass alone aligns the map, to a channel.
-                if peaks.count > 1, !EELSAlignNotes.firstPixelHasAPeak(peaks) { options.subpixel = false }
+                // Where the kit's subpixel pass (exSpy's) cannot work, the coarse pass alone aligns the map, to a channel.
+                let coarseOnly = EELSAlignNotes.coarseOnly(input, signalRangeEV: options.signalRangeEV, peaks: peaks)
+                if coarseOnly != nil { options.subpixel = false }
                 let offset = input.energyOffsetEV
                 // Handed over (`consume`): the kit shifts the cube in place. The room still holds its own copy until the result lands, so the pass
                 // holds two cubes at its peak, and one after (`landAlignment`).
@@ -1155,7 +1155,7 @@ package final class EELSSession {
                 })
                 let notes = EELSAlignNotes(emptyPixels: mask?.count(where: \.self) ?? 0,
                                            cropCutsThePeak: EELSAlignNotes.cropCutsThePeak(result, options: options, peaks: peaks, offsetEV: offset),
-                                           subpixelLeftOut: !options.subpixel)
+                                           coarseOnly: coarseOnly)
                 if Task.isCancelled { return }
                 await self?.landAlignment(result, notes: notes, choice: choice, generation: gen)
             } catch is SpectroCancelled {

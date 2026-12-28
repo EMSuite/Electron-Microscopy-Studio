@@ -215,7 +215,7 @@ extension EELSSession {
         plotRun += 1
         plotInterimTask = nil
         guard let low = workingLowLoss else { plot = nil; wholeMapPlot = nil; isPreviewing = false; plottedRegion = nil; return }
-        let run = plotRun, core = shownCoreLoss, map = map, threshold = threshold, deconvolvedLow = shownDeconvolvedLow, answered = shownAnswered
+        let run = plotRun, core = shownCoreLoss, map = map, mapWarning = mapWarning, threshold = threshold, deconvolvedLow = shownDeconvolvedLow, answered = shownAnswered
         let lambda = (try? EELSCompute.source(meanFreePath, beamEnergyKeV: beamEnergyKeV)) ?? nil
         let pin = selectedPin, hasLowLoss = !onlyCoreLoss
         let region = pin?.region ?? .wholeMap, name = selectedRegionName
@@ -232,7 +232,7 @@ extension EELSSession {
             Task.detached(priority: .userInitiated) { [weak self] in
                 guard let given = quickCubes.take() else { return }
                 let low = given.low, core = given.core, deconvolvedLow = given.deconvolvedLow
-                let quick = EELSPlotCompute.make(name: name, region: region, low: low, core: core, map: map, threshold: threshold, meanFreePath: lambda, fit: nil,
+                let quick = EELSPlotCompute.make(name: name, region: region, low: low, core: core, map: map, mapWarning: mapWarning, threshold: threshold, meanFreePath: lambda, fit: nil,
                                                  deconvolvedLow: deconvolvedLow, answered: answered, hasLowLoss: hasLowLoss)
                 if Task.isCancelled { return }
                 await self?.landInterimPlot(quick, region: region, run: run)
@@ -244,9 +244,9 @@ extension EELSSession {
         plotTask = Task.detached(priority: .userInitiated) { [weak self] in
             guard let given = cubes.take() else { return }
             let low = given.low, core = given.core, deconvolvedLow = given.deconvolvedLow
-            let data = EELSPlotCompute.make(name: name, region: region, low: low, core: core, map: map, threshold: threshold, meanFreePath: lambda, fit: fit,
+            let data = EELSPlotCompute.make(name: name, region: region, low: low, core: core, map: map, mapWarning: mapWarning, threshold: threshold, meanFreePath: lambda, fit: fit,
                                             deconvolvedLow: deconvolvedLow, answered: answered, hasLowLoss: hasLowLoss)
-            let whole = pin == nil ? data : EELSPlotCompute.make(name: "Whole map", region: .wholeMap, low: low, core: core, map: map, threshold: threshold,
+            let whole = pin == nil ? data : EELSPlotCompute.make(name: "Whole map", region: .wholeMap, low: low, core: core, map: map, mapWarning: mapWarning, threshold: threshold,
                                                                   meanFreePath: lambda, fit: nil, deconvolvedLow: deconvolvedLow, answered: answered, hasLowLoss: hasLowLoss)
             // The quick spectrum, when there is one, goes up first: it never covers the fitted plot.
             await interim?.value
@@ -271,7 +271,7 @@ extension EELSSession {
             []
         }
         return SettledThickness(stats: stats, meanFreePathNM: map?.meanFreePathNM, source: EELSRoomFormat.lambdaSource(meanFreePath),
-                                warnings: (mapWarning.map { [$0] } ?? []) + gaps)
+                                warnings: (shown.thicknessWarning.map { [$0] } ?? []) + gaps)
     }
 
     /// A region's thickness, for the line above the picture.
@@ -331,7 +331,7 @@ extension EELSSession {
         }
         previewDone = false
         let name = editing.flatMap { id in pins.first { $0.id == id }?.name } ?? "Region \(regionsIssued + 1)"
-        let core = shownCoreLoss, map = map, threshold = threshold, answered = shownAnswered, hasLowLoss = !onlyCoreLoss
+        let core = shownCoreLoss, map = map, mapWarning = mapWarning, threshold = threshold, answered = shownAnswered, hasLowLoss = !onlyCoreLoss
         let lambda = (try? EELSCompute.source(meanFreePath, beamEnergyKeV: beamEnergyKeV)) ?? nil
         let cubes = CubeHandoff((low: low, core: core))
         let task = Task.detached(priority: .userInitiated) { [weak self] in
@@ -339,7 +339,7 @@ extension EELSSession {
             let low = given.low, core = given.core
             var next: EDXRegion? = shape
             while let region = next {
-                let data = EELSPlotCompute.make(name: name, region: region, low: low, core: core, map: map, threshold: threshold, meanFreePath: lambda, fit: nil,
+                let data = EELSPlotCompute.make(name: name, region: region, low: low, core: core, map: map, mapWarning: mapWarning, threshold: threshold, meanFreePath: lambda, fit: nil,
                                                 answered: answered, hasLowLoss: hasLowLoss)
                 next = await self?.landPreview(data, run: committed)
             }

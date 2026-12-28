@@ -244,7 +244,7 @@ extension MacTEMAgentDoor {
         answer["thickness_line"] = EELSRoomFormat.thicknessLine(session.plot?.thickness, lambdaNM: session.map?.meanFreePathNM,
                                                                 lambdaSource: EELSRoomFormat.lambdaSource(session.meanFreePath),
                                                                 onlyCoreLoss: session.onlyCoreLoss, locale: Locale(identifier: "en_US_POSIX"))
-        answer["thickness_warning"] = AgentJSON.orNull(session.mapWarning)
+        answer["thickness_warning"] = AgentJSON.orNull(session.plot?.thicknessWarning)
         answer["methods"] = EELSLiterature.tooltip
         return .json(answer)
     }

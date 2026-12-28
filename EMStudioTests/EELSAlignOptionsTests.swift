@@ -180,9 +180,9 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
                 XCTAssertEqual(try XCTUnwrap(map.pixels[k].tOverLambda), EELSRoomTests.planted(k), accuracy: 1e-9, "pixel \(k), empty \(empty)")
             }
             XCTAssertNil(map.pixels[empty].tOverLambda)
-            XCTAssertEqual(session.alignmentNotes, EELSAlignNotes(emptyPixels: 1, subpixelLeftOut: empty == 0))
+            XCTAssertEqual(session.alignmentNotes, EELSAlignNotes(emptyPixels: 1, coarseOnly: empty == 0 ? .weakFirstPixel : nil))
             let words = " · 1 px without counts in the Signal range not aligned"
-                + (empty == 0 ? " · to a channel only: the first pixel's peak is under a tenth of the bright pixels'" : "")
+                + (empty == 0 ? " · aligned to whole channels only: the first pixel's peak is too weak to compare the others with" : "")
             XCTAssertTrue(session.alignmentReadout?.hasSuffix(words) ?? false,
                           session.alignmentReadout ?? "no readout")
             XCTAssertNil(session.alignmentWarning)
@@ -228,7 +228,7 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
             await session.settled()
             XCTAssertNil(session.alignmentWarning)
             XCTAssertNil(session.settledThickness?.warnings.first { $0.contains("Crop") })
-            XCTAssertEqual(session.alignmentNotes.subpixelLeftOut, stray == 0)
+            XCTAssertEqual(session.alignmentNotes.coarseOnly, stray == 0 ? .weakFirstPixel : nil)
             let map = try XCTUnwrap(session.map)
             for k in 0..<map.pixels.count where k != stray {
                 XCTAssertEqual(try XCTUnwrap(map.pixels[k].tOverLambda), EELSRoomTests.planted(k), accuracy: 0.02, "pixel \(k), stray counts in \(stray)")
@@ -291,9 +291,10 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
         XCTAssertFalse(try cut(noise: [4: 3, 5: 2.9, 6: 2.9, 7: 2.9], darkLevel: 90).said)
     }
 
-    /// The Signal range is typed for the file's axis: with the peak at -6 eV and a range around it, a good alignment has no warning. Red under: the
-    /// aligned axis searched in the file's range, where it holds only background.
-    func testAPeakAwayFromZeroIsNoCutPeak() throws {
+    /// The Signal range is typed for the file's axis: with the peak at -6 eV and a range around it that does not hold 0 eV, the coarse pass alone aligns
+    /// the map, the peak ends at 0 eV and nothing is warned of. Red before: the kit's subpixel pass, and exSpy's, looked in the typed range after the
+    /// peak had moved to 0 eV, and every pixel was shifted by another -2 eV without a word.
+    @MainActor func testASignalRangeWithoutZeroAlignsToTheChannel() async throws {
         let planted = try EELSRoomTests.image()
         var counts = planted.counts
         for k in counts.indices { counts[k] += 1 }
@@ -301,11 +302,20 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
         let n = planted.channels
         counts.replaceSubrange(3 * n..<4 * n, with: [1, 1] + counts[3 * n..<(4 * n - 2)])
         let image = try LowLossSpectrumImage(nx: planted.nx, ny: planted.ny, channels: n, counts: counts, energyOffsetEV: -11, energyScaleEV: planted.energyScaleEV)
-        let options = EELSAlignChoice(signalRangeEV: -10 ... -2).kitOptions(for: image)
-        let result = try EELSAlignment.alignZeroLossPeak(image, options: options)
-        XCTAssertGreaterThan(result.keptChannels.lowerBound, 0, "Crop cut channels")
-        let peaks = EELSAlignNotes.peaks(image, signalRangeEV: options.signalRangeEV)
-        XCTAssertFalse(EELSAlignNotes.cropCutsThePeak(result, options: options, peaks: peaks, offsetEV: -11))
+        let session = EELSSession()
+        await session.bind(LoadedEELS(fileName: "away.dm4", image: image, beamEnergyKeV: nil, convergenceMrad: 0, collectionMrad: 10, origin: "planted")).value
+        session.setAlignSignalRange(fromEV: -10, toEV: -2)
+        await session.align()?.value
+        await session.settled()
+        let alignment = try XCTUnwrap(session.alignment, session.failure ?? "no alignment")
+        XCTAssertGreaterThan(alignment.keptChannels.lowerBound, 0, "Crop cut channels")
+        XCTAssertEqual(session.alignmentNotes, EELSAlignNotes(coarseOnly: .rangeWithoutZero))
+        XCTAssertTrue(session.alignmentReadout?.hasSuffix(" · aligned to whole channels only: the Signal range does not hold 0 eV") ?? false,
+                      session.alignmentReadout ?? "no readout")
+        XCTAssertNil(session.alignmentWarning)
+        for (pixel, centre) in try EELSAlignment.zeroLossPeakCentre(alignment.aligned, signalRangeEV: -3...3).enumerated() {
+            XCTAssertEqual(try XCTUnwrap(centre), 0, accuracy: 1e-9, "pixel \(pixel)")
+        }
     }
 
     /// A map with counts in every pixel has no mask, so the kit's call is the one before; the window is the Signal range's, not the whole axis.
@@ -316,19 +326,35 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
         let full = try EELSRoomTests.image()
         XCTAssertNil(mask(full, -5...5))
         XCTAssertNil(mask(full, nil))
-        XCTAssertTrue(EELSAlignNotes.firstPixelHasAPeak(EELSAlignNotes.peaks(full, signalRangeEV: -5...5)))
         let one = try EELSRoomTests.image(unavailablePixel: 3)
         XCTAssertEqual(mask(one, -5...5), (0..<full.pixelCount).map { $0 == 3 })
         // From 5 to 9 eV the planted map is empty everywhere: channels 20 to 27.
         XCTAssertEqual(mask(full, 5...9), [Bool](repeating: true, count: full.pixelCount))
-        XCTAssertFalse(EELSAlignNotes.firstPixelHasAPeak([Double](repeating: 0, count: 4)))
-        XCTAssertFalse(EELSAlignNotes.firstPixelHasAPeak([2, 1400, 1400, 0]))
-        XCTAssertTrue(EELSAlignNotes.firstPixelHasAPeak([900, 1400, 1400, 0]))
-        // Of two or three pixels the brightest says what a peak is.
-        XCTAssertFalse(EELSAlignNotes.firstPixelHasAPeak([20, 1400]))
-        XCTAssertFalse(EELSAlignNotes.firstPixelHasAPeak([20, 20, 1400]))
+    }
+
+    /// The subpixel pass runs only where the first pixel's peak can be compared with: clear among the map's, and out of its own noise.
+    func testTheSubpixelPassNeedsAFirstPixelWithAPeak() throws {
+        // A 40-channel window over 0 eV, each pixel a flat level with one channel at its peak.
+        func reason(_ peaks: [Double], level: Double = 0, range: ClosedRange<Double>? = -5...5) throws -> EELSAlignNotes.CoarseOnly? {
+            let n = 60
+            let counts = peaks.flatMap { peak in (0..<n).map { $0 == 20 ? peak : min(level, peak) } }
+            let image = try LowLossSpectrumImage(nx: peaks.count, ny: 1, channels: n, counts: counts, energyOffsetEV: -5, energyScaleEV: 0.25)
+            return EELSAlignNotes.coarseOnly(image, signalRangeEV: range, peaks: EELSAlignNotes.peaks(image, signalRangeEV: range))
+        }
+        XCTAssertNil(try reason([900, 1400, 1400, 0]))
+        XCTAssertNil(try reason([5]), "one pixel is compared with none")
+        XCTAssertNil(try reason([900, 1400], range: nil))
         // A dark corner's noise is no peak: a hundredth of the others', and also when most of the map is dark.
-        XCTAssertFalse(EELSAlignNotes.firstPixelHasAPeak([20, 1400, 1400, 1400]))
-        XCTAssertFalse(EELSAlignNotes.firstPixelHasAPeak([Double](repeating: 20, count: 6) + [1400, 1400, 1400, 1400]))
+        for peaks in [[0, 0], [2, 1400, 1400, 0], [20, 1400, 1400, 1400], [Double](repeating: 20, count: 6) + [1400, 1400, 1400, 1400]] {
+            XCTAssertEqual(try reason(peaks), .weakFirstPixel, "\(peaks)")
+        }
+        // Of two or three pixels the brightest says what a peak is.
+        XCTAssertEqual(try reason([20, 1400]), .weakFirstPixel)
+        XCTAssertEqual(try reason([20, 20, 1400]), .weakFirstPixel)
+        // A few counts are noise even where nearly every pixel is as dark; so is a detector's dark level under a pixel without a peak.
+        XCTAssertEqual(try reason([4] + [Double](repeating: 4, count: 20) + [1400]), .weakFirstPixel)
+        XCTAssertEqual(try reason([1080, 5500, 5500], level: 1000), .weakFirstPixel)
+        XCTAssertNil(try reason([5400, 5500, 5500], level: 1000))
+        XCTAssertEqual(try reason([900, 1400], range: 1...5), .rangeWithoutZero)
     }
 }

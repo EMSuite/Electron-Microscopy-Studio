@@ -27,7 +27,7 @@ extension EELSSession {
         let posix = Locale(identifier: "en_US_POSIX")
         let thickness = EELSRoomFormat.thicknessLine(plot.thickness, lambdaNM: map?.meanFreePathNM, lambdaSource: EELSRoomFormat.lambdaSource(meanFreePath),
                                                      onlyCoreLoss: onlyCoreLoss, locale: Locale(identifier: "en_US_POSIX"))
-            + (onlyCoreLoss ? "" : mapWarning.map { " · " + $0 } ?? "")
+            + (plot.thicknessWarning.map { " · " + $0 } ?? "")
         return EELSExports.resultsCSV(rows, fileName: fileName, regionName: plot.regionName, thickness: thickness, method: recordedFitFooter,
                                       deconvolution: modelDeconvolution.map(Self.deconvolutionRecord),
                                       quality: resultQuality.map { EELSRoomFormat.fitQuality($0, locale: posix) })
@@ -60,7 +60,7 @@ extension EELSSession {
         guard let alignment, let with = alignedWith else { return nil }
         return ["method": "zero-loss peak alignment (exSpy align_zero_loss_peak)",
                 "signal_range_low_eV": with.signalRangeEV.lowerBound, "signal_range_high_eV": with.signalRangeEV.upperBound,
-                "crop": with.crop, "subpixel": alignment.shiftEV.count > 1 && !alignmentNotes.subpixelLeftOut, "masked_pixels_without_counts": alignmentNotes.emptyPixels,
+                "crop": with.crop, "subpixel": alignment.shiftEV.count > 1 && alignmentNotes.coarseOnly == nil, "masked_pixels_without_counts": alignmentNotes.emptyPixels,
                 "crop_cuts_the_zero_loss_peak": alignmentNotes.cropCutsThePeak, "channels_kept": alignment.aligned.channels,
                 "offset_after_eV": alignment.aligned.energyOffsetEV, "state": alignState.word]
     }
