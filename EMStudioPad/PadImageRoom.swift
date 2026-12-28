@@ -10,6 +10,7 @@
 
 import SwiftUI
 import TEMBase
+import TEMImages
 import UniformTypeIdentifiers
 
 struct PadImageRoom: View {
@@ -26,6 +27,10 @@ struct PadImageRoom: View {
     @State private var zoomAtStart: CGFloat?
     @State private var settingContrast = false
     @State private var panAtStart: CGSize?
+    /// True while one finger drags; the system takes it back when the gesture ends or is cancelled.
+    @GestureState private var isDragging = false
+    /// A second finger made this drag a pinch: it moves and draws nothing more until both have left.
+    @State private var isPinch = false
     /// The pane's width, which decides whether the bars take one row or two.
     @State private var width: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var textSize
@@ -45,6 +50,8 @@ struct PadImageRoom: View {
                 empty
             }
         }
+        // Only while the length is typed: iPadOS brings the inset of a keyboard that is long gone back when the window grows again.
+        .ignoresSafeArea(.keyboard, edges: lengthHasFocus ? [] : .bottom)
         // The room's name and the file's stay on screen over any picture: the bar keeps its own background (#1323).
         .navigationTitle(model.image == nil ? "Image" : "Image · \(model.name)")
         .navigationBarTitleDisplayMode(.inline)
@@ -84,13 +91,19 @@ struct PadImageRoom: View {
                     .accessibilityIdentifier("pad.image.contrast")
                     .popover(isPresented: $settingContrast) { contrast }
                 // One choice is a button; the menu comes with the second (a scale set by hand can be taken back).
-                if model.scale == nil {
+                if model.scale == nil, model.databar == nil {
                     Button("Set Scale…", systemImage: "ruler") { beginSettingScale() }
                         .accessibilityIdentifier("pad.image.calibration")
                 } else {
                     Menu("Calibration", systemImage: "ruler") {
                         Button("Set Scale…", systemImage: "ruler") { beginSettingScale() }
-                        Button("Use the File's Calibration", systemImage: "arrow.uturn.backward.circle") { model.useFileCalibration() }
+                        if model.scale != nil {
+                            Button("Use the File's Calibration", systemImage: "arrow.uturn.backward.circle") { model.useFileCalibration() }
+                        }
+                        if model.databar != nil {
+                            Toggle("Show Databar", systemImage: "rectangle.bottomthird.inset.filled",
+                                   isOn: Binding { model.showsDatabar } set: { model.setShowsDatabar($0) })
+                        }
                     }
                     .accessibilityIdentifier("pad.image.calibration")
                 }
@@ -109,13 +122,12 @@ struct PadImageRoom: View {
     /// the Mac, and changes no number.
     @ViewBuilder private var contrast: some View {
         if let range = model.range, let window = model.window, range.upperBound > range.lowerBound {
-            let least = (range.upperBound - range.lowerBound) / 1000
             VStack(alignment: .leading, spacing: 16) {
                 contrastRow("Black", value: window.lowerBound, in: range, id: "pad.image.contrast.black") {
-                    model.setWindow(min($0, window.upperBound - least)...window.upperBound)
+                    model.setWindow(GreyPicture.window(window, black: $0, in: range))
                 }
                 contrastRow("White", value: window.upperBound, in: range, id: "pad.image.contrast.white") {
-                    model.setWindow(window.lowerBound...max($0, window.lowerBound + least))
+                    model.setWindow(GreyPicture.window(window, white: $0, in: range))
                 }
                 HStack {
                     Button("Full Range") { model.setWindow(range) }
@@ -136,10 +148,10 @@ struct PadImageRoom: View {
     }
 
     private func contrastRow(_ title: String, value: Float, in range: ClosedRange<Float>, id: String,
-                             set: @escaping (Float) -> Void) -> some View {
+                             set: @escaping (Double) -> Void) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             LabeledContent(title) { Text(UnitDisplay.number(Double(value), digits: 4)).monospacedDigit() }
-            Slider(value: Binding { value } set: { set($0) }, in: range) { Text(title) }
+            Slider(value: Binding { Double(value) } set: { set($0) }, in: Double(range.lowerBound)...Double(range.upperBound)) { Text(title) }
                 .accessibilityValue(UnitDisplay.number(Double(value), digits: 4))
                 .accessibilityIdentifier(id)
         }
@@ -192,15 +204,27 @@ struct PadImageRoom: View {
                 .accessibilityIdentifier("pad.image.picture")
                 // After the picture's own words: a view with a label hides what lies inside it from VoiceOver.
                 .overlay(alignment: .bottomLeading) { scaleBar(geometry) }
+                .overlay { if model.isOpening { opening } }
+                .onChange(of: isDragging) { if !isDragging { endDrag() } }
             }
             if settingScale { scalePanel }
             bar
         }
     }
 
+    /// A second file is being read: the picture on screen stays under a word that says so.
+    private var opening: some View {
+        ProgressView("Opening…")
+            .padding(20)
+            .background(.regularMaterial, in: .rect(cornerRadius: 16))
+            .accessibilityIdentifier("pad.image.opening")
+    }
+
     private func drag(_ geometry: PadImageGeometry) -> some Gesture {
         DragGesture(minimumDistance: 4)
+            .updating($isDragging) { _, dragging, _ in dragging = true }
             .onChanged { value in
+                guard !isPinch else { return }
                 switch tool {
                 case .move:
                     let start = panAtStart ?? model.pan
@@ -210,23 +234,32 @@ struct PadImageRoom: View {
                     model.measure = PadMeasure(start: geometry.pixel(at: value.startLocation), end: geometry.pixel(at: value.location))
                 }
             }
-            .onEnded { _ in
-                panAtStart = nil
-                if tool == .measure { model.record() }
-            }
+    }
+
+    private func endDrag() {
+        panAtStart = nil
+        if zoomAtStart == nil { isPinch = false }
+        if tool == .measure { model.record() }
     }
 
     /// A pinch opens around the fingers: what lies between them stays there.
     private func magnify(_ geometry: PadImageGeometry) -> some Gesture {
         MagnifyGesture()
             .onChanged { value in
+                if zoomAtStart == nil {
+                    isPinch = true
+                    model.dropUnfinished()
+                }
                 let start = zoomAtStart ?? model.zoom
                 zoomAtStart = start
                 let pan = geometry.pan(keeping: value.startLocation, atZoom: min(max(start * value.magnification, 1), 64))
                 model.setZoom(start * value.magnification)
                 if model.zoom > 1 { model.pan = pan }
             }
-            .onEnded { _ in zoomAtStart = nil }
+            .onEnded { _ in
+                zoomAtStart = nil
+                if !isDragging { isPinch = false }
+            }
     }
 
     @ViewBuilder private func scaleBar(_ geometry: PadImageGeometry) -> some View {
@@ -283,6 +316,13 @@ struct PadImageRoom: View {
                 } else {
                     Text("Choose Measure and drag a line over a known length, such as the scale bar in the picture.")
                         .foregroundStyle(.secondary)
+                    // The scale bar of an SEM picture is in the databar, which is left out until it is asked for.
+                    if model.databar != nil, !model.showsDatabar {
+                        Button("Show Databar") { model.setShowsDatabar(true) }
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("pad.image.scale.databar")
+                    }
                 }
             }
             HStack(spacing: 16) {
@@ -292,7 +332,7 @@ struct PadImageRoom: View {
                         .foregroundStyle(preview == nil ? .secondary : .primary)
                 }
                 Spacer(minLength: 12)
-                Button("Cancel") { settingScale = false }
+                Button("Cancel") { closeScale() }
                     .frame(minWidth: 44, minHeight: 44)
                     .accessibilityIdentifier("pad.image.scale.cancel")
                 Button("Apply") { applyScale() }
@@ -309,8 +349,13 @@ struct PadImageRoom: View {
 
     private func applyScale() {
         guard let length = PadScale.typedLength(lengthText), model.setScale(length: length, unit: unit) else { return }
-        settingScale = false
+        closeScale()
+    }
+
+    /// Lets go of the keyboard before its field goes: iPadOS otherwise keeps the keyboard's room free in the next window size.
+    private func closeScale() {
         lengthHasFocus = false
+        settingScale = false
     }
 
     private func beginSettingScale() {
@@ -384,6 +429,12 @@ struct PadImageRoom: View {
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("pad.image.readout")
+            if !model.notes.isEmpty {
+                Text(model.notes.joined(separator: " · "))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("pad.image.notes")
+            }
         }
         .multilineTextAlignment(.center)
     }

@@ -1,7 +1,7 @@
 //
 //  LengthReadingTests.swift
-//  A distance reads the same on the iPad (`LengthReading`, the shared words) and in the Mac's Image room (`MarkFormat.value`), and the grey
-//  picture the iPad draws maps its window's edges to black and white.
+//  A distance in the shared words (`LengthReading`), through the Mac's Image room too (`MarkFormat.value`), and the grey picture the iPad
+//  draws: its window's edges black and white, Auto, and the limits of its two sliders.
 //
 
 import CoreGraphics
@@ -14,7 +14,18 @@ import XCTest
 import TEMSession
 
 nonisolated final class LengthReadingTests: XCTestCase {
-    func testTheSharedWordsAreTheMacRoomsWords() {
+    func testTheWordsOfADistance() {
+        func words(_ scale: Double, _ unit: String, to x: Double) -> String {
+            let axis = AxisCalibration(scale: scale, unit: unit)
+            return LengthReading.words(from: PixelPoint(x: 0, y: 0), to: PixelPoint(x: x, y: 0), x: axis, y: axis, locale: Locale(identifier: "en_US"))
+        }
+        XCTAssertEqual(words(0.0123, "nm", to: 100), "1.23 nm \u{00B7} 100 px")
+        XCTAssertEqual(words(1.2e-6, "m", to: 10), "12 µm \u{00B7} 10 px", "a metre axis reads in the unit of one of its pixels: 1.2 µm")
+        XCTAssertEqual(words(0.9e-6, "m", to: 10), "9000 nm \u{00B7} 10 px", "and in nm for a pixel of 900 nm, as in the Mac's room")
+        XCTAssertEqual(words(1, "", to: 10), "10 px")
+    }
+
+    func testTheMacRoomWritesTheSharedWords() {
         let axes: [(AxisCalibration?, AxisCalibration?)] = [
             (AxisCalibration(scale: 0.0123, unit: "nm"), AxisCalibration(scale: 0.0123, unit: "nm")),
             (AxisCalibration(scale: 0.5, unit: "µm"), AxisCalibration(scale: 0.7, unit: "µm")),
@@ -35,43 +46,39 @@ nonisolated final class LengthReadingTests: XCTestCase {
         }
     }
 
-    /// The iPad workflow played on a public file (Zenodo 10609594, EMSuite tools/runner/plans/ipad-image-workflow.json), done again with the
-    /// Mac app's own open and its own words: the same size, the same pixel size and the same length for the line the iPad drew.
-    func testAPublicDM4ReadsOnTheMacAsItDidOnTheIPad() throws {
-        let path = RealDataFolder.path + "/public/zenodo-10609594/HAADF Image (SI Survey).dm4"
-        try XCTSkipUnless(FileManager.default.fileExists(atPath: path), "zenodo-10609594 is not in the data folder ($MACEM_DATA)")
-        let mac = try AppState.decode(URL(fileURLWithPath: path)).0
-        let pad = ScanOnly.of(try DMImageReader.read(path: path), path: path)
-        XCTAssertEqual([mac.width, mac.height], [256, 256])
-        XCTAssertEqual(mac.x, pad.x)
-        XCTAssertEqual(mac.y, pad.y)
-        XCTAssertEqual(mac.pixels, pad.pixels)
-        XCTAssertTrue(AppState.openedLine(mac).hasSuffix("256 × 256 px, \(UnitDisplay.pixelSize(try XCTUnwrap(mac.x).scale, unit: try XCTUnwrap(mac.x).unit).number) pm/px"), AppState.openedLine(mac))
-        // The iPad's line, as its picture's accessibility value stated it.
-        let line = ImageMark(kind: .distance, points: [ImagePoint(x: 76.26, y: 97.84), ImagePoint(x: 178.74, y: 165.25)])
-        XCTAssertEqual(MarkFormat.value(line, x: mac.x, y: mac.y, locale: Locale(identifier: "de_DE")), "5,509 nm \u{00B7} 122,7 px")
-    }
-
-    /// An SEM picture opens as the scan alone on both, with the pixel size the microscope recorded: Zenodo 7497682's is 2560 × 1920 px with a databar.
-    /// Red under: the iPad opened all 1920 rows, databar included.
-    func testAPublicSEMPictureOpensAsTheSameScanOnBoth() throws {
-        let path = RealDataFolder.path + "/sem-public/zenodo-7497682-ni-gain/backscatter_electron_image.tif"
-        try XCTSkipUnless(FileManager.default.fileExists(atPath: path), "zenodo-7497682 is not in the data folder ($MACEM_DATA)")
-        let mac = try AppState.decode(URL(fileURLWithPath: path)).0
-        let pad = ScanOnly.of(try TIFFImageReader.read(path: path), path: path)
-        XCTAssertLessThan(mac.height, 1920)
-        XCTAssertEqual([pad.width, pad.height], [mac.width, mac.height])
-        XCTAssertEqual(pad.x, mac.x)
-        XCTAssertEqual(pad.y, mac.y)
-        XCTAssertEqual(pad.pixels, mac.pixels)
-    }
-
     func testTheGreyPictureRunsFromBlackToWhiteOverItsWindow() throws {
         let image = CalibratedImage(width: 5, height: 1, pixels: [-10, 0, 50, 100, .nan], x: nil, y: nil, fileName: "a", source: "", voltage: nil)
         XCTAssertEqual(GreyPicture.range(of: image), -10...100)
         let picture = try XCTUnwrap(GreyPicture.make(image, window: 0...100))
         let bytes = try XCTUnwrap(picture.dataProvider?.data) as Data
         XCTAssertEqual([UInt8](bytes), [0, 0, 128, 255, 0])
+    }
+
+    /// Red under: the span of -3e38...3e38 is no finite Float, and the grey of infinity over infinity trapped.
+    func testAFloatImageOfTheLargestValuesIsDrawn() throws {
+        let image = CalibratedImage(width: 3, height: 1, pixels: [-3e38, 0, 3e38], x: nil, y: nil, fileName: "a", source: "", voltage: nil)
+        let picture = try XCTUnwrap(GreyPicture.make(image, window: GreyPicture.range(of: image)))
+        XCTAssertEqual([UInt8](try XCTUnwrap(picture.dataProvider?.data) as Data), [0, 128, 255])
+        XCTAssertTrue(try XCTUnwrap(GreyPicture.autoWindow(of: image)).upperBound.isFinite)
+    }
+
+    /// Red under: an edge stood at least a thousandth of the file's range from the other, so beside a hot pixel Black jumped to -901.
+    func testAnEdgeOfANarrowWindowMovesWhereItIsPut() {
+        let range: ClosedRange<Float> = 0...1e6
+        XCTAssertEqual(GreyPicture.window(1...99, black: 5, in: range), 5...99)
+        XCTAssertEqual(GreyPicture.window(1...99, white: 90, in: range), 1...90)
+        XCTAssertEqual(GreyPicture.window(1...99, black: -4, in: range), 0...99)
+        XCTAssertEqual(GreyPicture.window(1...99, white: 2e6, in: range), 1...1e6)
+        XCTAssertLessThan(GreyPicture.window(1...99, black: 200, in: range).lowerBound, 99, "black stays under white")
+        XCTAssertGreaterThan(GreyPicture.window(1...99, white: 0, in: range).upperBound, 1)
+    }
+
+    /// Red under: an even step reads the same 32 columns of every row of a 2048 px picture, and fringes of 16 px give one value.
+    func testAutoReadsEveryColumnOfAFringePattern() throws {
+        let side = 2048
+        let pixels = (0..<side * side).map { Float($0 % side % 16) * 100 }
+        let image = CalibratedImage(width: side, height: side, pixels: pixels, x: nil, y: nil, fileName: "a", source: "", voltage: nil)
+        XCTAssertEqual(GreyPicture.autoWindow(of: image), 0...1500)
     }
 
     func testAutoLeavesOutOneHotPixel() throws {

@@ -24,41 +24,54 @@ package nonisolated enum GreyPicture {
     }
 
     /// The 1st to 99th percentile of the finite pixels (linear between ranks, as numpy's `percentile`), read on at most 65 536 of them,
-    /// evenly strided: the window Auto sets. Nil when it has no span.
+    /// evenly strided by an odd step (an even one reads the same few columns of every row): the window Auto sets. Nil when it has no span.
     package static func autoWindow(of image: CalibratedImage) -> ClosedRange<Float>? {
-        let step = max(1, image.stored.count / 65_536)
+        let step = (image.stored.count + 65_535) / 65_536 | 1
         var sample = stride(from: 0, to: image.stored.count, by: step).map { image.value(at: $0) }.filter(\.isFinite)
         guard sample.count >= 2 else { return nil }
         sample.sort()
         func at(_ q: Double) -> Float {
             let position = q * Double(sample.count - 1)
             let below = Int(position), above = min(below + 1, sample.count - 1)
-            return sample[below] + (sample[above] - sample[below]) * Float(position - Double(below))
+            let low = Double(sample[below]), high = Double(sample[above])
+            return Float(low + (high - low) * (position - Double(below)))
         }
         let low = at(0.01), high = at(0.99)
         return low < high ? low...high : nil
     }
 
+    /// The black or the white edge moved to `value`: inside the file's range, and never past the other edge. The least window is a
+    /// hundredth of the one now set, so a narrow window (Auto beside a hot pixel) stays where it is while an edge moves.
+    package static func window(_ now: ClosedRange<Float>, black: Double? = nil, white: Double? = nil, in range: ClosedRange<Float>) -> ClosedRange<Float> {
+        let low = Double(now.lowerBound), high = Double(now.upperBound), least = (high - low) / 100
+        if let black { return Float(min(max(black, Double(range.lowerBound)), high - least))...now.upperBound }
+        if let white { return now.lowerBound...Float(max(min(white, Double(range.upperBound)), low + least)) }
+        return now
+    }
+
     /// The picture: `window`'s lower edge black, its upper white, a pixel that is not finite black. Nil when the bytes make no image.
     package static func make(_ image: CalibratedImage, window: ClosedRange<Float>?) -> CGImage? {
-        let low = window?.lowerBound ?? 0
-        let span = window.map { $0.upperBound - $0.lowerBound } ?? 0
+        // Double: the span of a float image that runs from -3e38 to 3e38 is no finite Float, and a grey of it would trap.
+        let low = Double(window?.lowerBound ?? 0), span = Double(window?.upperBound ?? 0) - low
         func grey(_ v: Float) -> UInt8 {
             guard v.isFinite, span > 0 else { return 0 }
-            return UInt8((min(max((v - low) / span, 0), 1) * 255).rounded())
+            return UInt8((min(max((Double(v) - low) / span, 0), 1) * 255).rounded())
         }
-        let bytes: [UInt8]
+        var bytes = Data(count: image.stored.count)   // filled in place: a large picture is held once, not twice
+        func fill(_ grey: (Int) -> UInt8) {
+            bytes.withUnsafeMutableBytes { for i in $0.indices { $0[i] = grey(i) } }
+        }
         switch image.stored {
         case .uint8(let v):
             let table = (0...Int(UInt8.max)).map { grey(Float($0)) }
-            bytes = v.map { table[Int($0)] }
+            fill { table[Int(v[$0])] }
         case .uint16(let v):
             let table = (0...Int(UInt16.max)).map { grey(Float($0)) }
-            bytes = v.map { table[Int($0)] }
+            fill { table[Int(v[$0])] }
         case .float32(let v):
-            bytes = v.map(grey)
+            fill { grey(v[$0]) }
         }
-        guard let provider = CGDataProvider(data: Data(bytes) as CFData) else { return nil }
+        guard let provider = CGDataProvider(data: bytes as CFData) else { return nil }
         return CGImage(width: image.width, height: image.height, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: image.width,
                        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
                        provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)

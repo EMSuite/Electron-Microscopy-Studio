@@ -2,7 +2,7 @@
 //  LengthReading.swift
 //  Role: a distance on an image as the app writes it, for every platform: ImagoKit's `ImageMeasurement.distance` over the axes in force, a
 //        metre axis in the unit one of its pixels reads in (`ScaleBarMath.shown`), four significant digits (`UnitDisplay`). The Mac's Image
-//        room writes the same words through `MarkFormat.value`; `LengthReadingTests` holds the two together.
+//        room writes a distance with it too (`MarkFormat.value`).
 //
 
 import Foundation
