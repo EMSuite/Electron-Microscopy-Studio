@@ -5,8 +5,8 @@
 //        registers them); and the EDS maps as the room's "Maps as PNG…" draws them. Every acting tool runs only while Settings > Agents lets agents run analyses (`acts: true`), goes
 //        through what the window's own control calls, and leaves an Output line that starts "An agent", as mac4DSTEM's do.
 //
-//        ONE SOURCE PER FACT: the room's refusal is `roomUnavailableReason`'s; the maps picture is `EDXMapsFigure.png` of the session's
-//        `figureContent`, the export's own renderer.
+//        ONE SOURCE PER FACT: the room's refusal is `roomUnavailableReason`'s; the maps picture is `EDXMapsFigure.png` of the room's
+//        `mapsContentNow`, the function "Maps as PNG…" draws from.
 //
 
 import Foundation
