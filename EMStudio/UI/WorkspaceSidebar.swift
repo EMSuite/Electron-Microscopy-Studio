@@ -133,7 +133,7 @@ private struct SidebarStepRow: View {
 }
 
 /// What the sidebar selects. A workspace with parts is represented by its selected part (selecting a file, not its folder, is what
-/// highlights in Xcode's navigator, mac4DSTEM's `WorkspaceRoute`); a workspace of one room (Diffraction, Results) is selected in its
+/// highlights in Xcode's navigator, mac4DSTEM's `WorkspaceRoute`); any other room is selected in its
 /// own right. Derived from the navigation seam, never stored beside it.
 nonisolated enum SidebarRoute: Hashable, Sendable {
     case workspace(WorkspaceGroup)

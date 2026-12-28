@@ -82,7 +82,6 @@ nonisolated final class NextStepTests: XCTestCase {
         let analysis = item.diffraction
         analysis.bind(image)   // the room's view binds it on screen
         state.selectDiffractionPart(.index)
-        analysis.typedDeltaQ = 0.008
         analysis.setCrystal(.preset(try XCTUnwrap(StandardCrystals.named("Al"))))
         XCTAssertNil(analysis.indexBlocker(image: image))
         // One spot marked is too few to index.

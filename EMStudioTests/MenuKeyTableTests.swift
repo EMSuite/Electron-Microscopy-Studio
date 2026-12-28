@@ -2,7 +2,7 @@
 //  MenuKeyTableTests.swift
 //  The menu bar's key table (2.3 plan row Q10): no two items that can be in the menu bar at the same time share a key, and every
 //  room's toolbar verb has a menu item with a key. The keys are read from the menu sources as written (`.keyboardShortcut("k",
-//  modifiers: …)`), plus the two derived sets: Go to <workspace> (⌘1…⌘5, `WorkspaceGroup.shortcutDigit`) and the Image room's tools
+//  modifiers: …)`), plus the two derived sets: Go to <workspace> (⌘1…⌘4, `WorkspaceGroup.shortcutDigit`) and the Image room's tools
 //  (⌃⌘1…4, `ImageRoomTools.Tool.shortcutDigit`). The Image room's tools and the EDS room's region tools share ⌃⌘0…4 on purpose: each
 //  set is in the menu bar only in its own room, which the test reads from the source too. Red under: a new item given a key another
 //  item has; a tool key given outside its room; the Run item no longer titled with the room's verb.
