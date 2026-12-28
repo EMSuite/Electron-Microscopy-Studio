@@ -27,11 +27,12 @@ nonisolated final class DiffractionRoomFrameTests: XCTestCase {
         XCTAssertTrue(room.contains("} else { WorkspaceCentre { patternPanel(analysis: analysis, view: view, rows: rows) } }"), "the single-panel form")
         XCTAssertFalse(room.contains("HorizontalPaneSplit("), "no split of the room's own")
         XCTAssertFalse(room.contains("DiffractionHeader(item: item, analysis: analysis, view: view)"), "no header row across the room")
-        XCTAssertTrue(room.contains("CentrePanel(title: \"Pattern\", toolLine: tools.first { $0.id == view.tool }.map { PictureToolLine($0) }) { DiffractionPatternPane(item: item, analysis: analysis, view: view, rows: rows) .modifier(DiffractionZoomCommands(item: item, view: view))"),
+        XCTAssertTrue(room.contains("CentrePanel(title: \"Pattern\", toolLine: tool.flatMap { plan.toolLine($0) }) { DiffractionPatternPane(item: item, analysis: analysis, view: view, rows: rows, key: plan.keyOnPicture) .modifier(DiffractionZoomCommands(item: item, view: view))"),
                       "the pattern's panel: its name, the line of the tool in hand (#1346), the pattern")
-        XCTAssertTrue(room.contains("} controls: { DiffractionHeaderFacts(item: item, analysis: analysis) } readout: { DiffractionHeaderScale(item: item, analysis: analysis) }"),
-                      "its facts at the right, the scale's summary in the readout slot")
-        for id in ["diffraction.scale", "diffraction.index.verdict", "diffraction.simulation.place", "diffraction.view", "diffraction.figureDrag", "diffraction.markKey"] {
+        XCTAssertTrue(room.contains("} controls: { DiffractionHeaderFacts(place: place, plan: plan) } readout: { DiffractionHeaderScale(item: item, analysis: analysis, entries: entries, plan: plan) }"),
+                      "the figure handle at the right, the key and Δq in the readout slot")
+        XCTAssertFalse(room.contains("indexShortLine") || room.contains("indexHeaderLine"), "Index's answer is the line's above the panes")
+        for id in ["diffraction.scale", "diffraction.simulation.place", "diffraction.view", "diffraction.figureDrag", "diffraction.markKey"] {
             XCTAssertTrue(room.contains(".accessibilityIdentifier(\"\(id)\")"), "\(id) kept")
         }
         let side = try ui("DiffractionSidePane.swift")

@@ -318,7 +318,8 @@ not counts") opens with Show Scale Bar off, on screen and in Export Image's scal
 before. That includes an export with a burned-in bar stored as single-channel grey, which nothing tells from counts. The rule is
 `ImagePresentation.startsWithScaleBar(notes:)`, applied once, at the file's first read (`OpenItem.publish`): a file read again
 after it went cold keeps what the person chose. The Image room's Display section says why under Show Scale Bar, which brings the
-bar back; Export Image follows the toggle as before. The bar is not moved to another corner, and nothing looks for a bar in the
+bar back; Export Image follows the toggle as before. The Diffraction room's pattern and its figure follow the same rule and the same
+toggle (#1422). The bar is not moved to another corner, and nothing looks for a bar in the
 pixels. The calibration stays in Calibration and Info, Particles still finds a burned-in bar as objects (#110), and no number,
 calibration or exported pixel of any other file changes. Since #110 the Particles section says so on a render and offers a region to analyse (ImageJ's
 rectangle selection) that leaves the burned-in bar and labels out; with no region its numbers are as before.

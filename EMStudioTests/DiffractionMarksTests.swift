@@ -71,6 +71,8 @@ nonisolated final class DiffractionMarksTests: XCTestCase {
         XCTAssertEqual(DiffractionMarks.labelClearance(strong, at: at, found: []), 4.4, accuracy: 1e-12)
         XCTAssertEqual(DiffractionMarks.labelClearance(strong, at: at, found: [found(104, 100)]), 9.5, accuracy: 1e-12)
         XCTAssertEqual(DiffractionMarks.labelClearance(strong, at: at, found: [found(120, 100)]), 4.4, accuracy: 1e-12, "another spot's ring is not about it")
+        let refused = DiffractionMarks.Found(id: UUID(), point: CGPoint(x: 104, y: 100), isUnexplained: true)
+        XCTAssertEqual(DiffractionMarks.labelClearance(strong, at: at, found: [refused]), 4.4, accuracy: 1e-12, "the ring of a spot Index refused is not its own")
     }
 
     /// The selected row's mark is the heavier one, and Increase Contrast thickens both (#799).

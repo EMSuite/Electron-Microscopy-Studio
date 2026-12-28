@@ -305,6 +305,42 @@ nonisolated final class FigureExportTests: XCTestCase {
         }
     }
 
+    /// Every word of a pattern's figure stands whole inside the picture, beside the others and beside the scale bar's plate: the hkl of spots
+    /// at the edges, the d of two rings close together and of one that leaves the picture. Red before: the hkl of a spot in the top rows was
+    /// cut by the edge, the d of the second ring lay on the first's, the third's stood on the page beside the picture, and the bar's plate
+    /// covered what was at the bottom left.
+    func testNoWordOfAPatternIsCutOrCovered() throws {
+        func ring(_ radius: Double, _ label: String) -> FigureExport.PatternOverlay.Measured {
+            .init(points: (0 ..< 72).map { i in
+                let phi = Double(i) / 72 * 2 * .pi
+                return ImagePoint(x: 256 + radius * cos(phi), y: 128 + radius * sin(phi))
+            }, label: label)
+        }
+        let edges = [(100.0, 3.0), (300, 6), (4, 60), (508, 200), (200, 252), (30, 236), (12, 246), (60, 228)]
+        let simulated = edges.enumerated().map { i, at in
+            ZoneAxisOverlay.Spot(hkl: MillerIndex(i + 1, 1, 0), row: at.1, column: at.0, intensity: 1 - Double(i) / 20, relative: 1 - Double(i) / 20)
+        }
+        let rings = [ring(80, "d 2.355 Å · {111}"), ring(92, "d 2.039 Å · {200}"), ring(270, "d 0.695 Å · {333}")]
+        let found = FigureExport.PatternOverlay.Measured(points: [ImagePoint(x: 40, y: 232)], label: "d 1.442 Å")
+        let overlay = FigureExport.PatternOverlay(centre: ImagePoint(x: 256, y: 128), rings: rings, spots: [found], simulated: simulated, labelMode: .all)
+        let scene = try FigureExport.patternScene(source: source(), display: display(), overlay: overlay, scaleBar: true, labels: true, width: .mm90).scene
+        let texts = scene.layers.compactMap { layer -> String? in if case .text(let text) = layer { text.string } else { nil } }
+        for ring in rings { XCTAssertTrue(texts.contains(ring.label), ring.label) }
+        for spot in simulated.prefix(4) { XCTAssertTrue(texts.contains(spot.label), spot.label) }
+        let plates = scene.layers.compactMap { layer -> HKLLabelPlacement.Box? in
+            guard case .path(let p) = layer, p.fill == FigureExport.plateColor else { return nil }
+            let xs = p.points.map(\.x), ys = p.points.map(\.y)
+            return (low: SIMD2(xs.min() ?? 0, ys.min() ?? 0), high: SIMD2(xs.max() ?? 0, ys.max() ?? 0))
+        }
+        XCTAssertEqual(plates.count, texts.count, "a plate for each word and for the bar")
+        for (plate, word) in zip(plates, texts) {
+            XCTAssertTrue(plate.low.x >= 0 && plate.low.y >= 0 && plate.high.x <= scene.widthPoints && plate.high.y <= scene.heightPoints, "\(word) is cut")
+        }
+        for i in plates.indices {
+            for j in plates.indices where j > i { XCTAssertFalse(HKLLabelPlacement.meet(plates[i], plates[j]), "\(texts[i]) and \(texts[j])") }
+        }
+    }
+
     /// A distance's and a profile's value stand beside the line whatever its direction, inside the picture, as on the screen.
     /// Red before: the value started 2 points right of the middle, 2 above it, so a line rising at 15° ran under 19 of its 27 points.
     func testAValueNeverLiesOnItsLineInAFigure() throws {

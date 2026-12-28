@@ -205,6 +205,10 @@ extension ImageExport {
     /// (`Mark.labelCentre`) keeps clear of it.
     package static func spotReach(_ kind: MarkKind) -> Double { spotRadius(kind) + (kind == .simulatedSpot ? 1 : 1.5) }
 
+    /// A mark's points in the bitmap: an image point (x, y) is drawn at the centre of pixel (row y, column x). The one place that says so:
+    /// the parity harnesses' mutants aim at it (`tools/parity/export-parity`, `tools/parity/fft-export-parity`).
+    private static func bitmapPoints(_ mark: Mark) -> [CGPoint] { mark.points.map { CGPoint(x: $0.x + 0.5, y: $0.y + 0.5) } }
+
     /// Every mark in the unselected style, in order: the profile's band, the black under-stroke and the yellow line with the ticks at
     /// its ends (a spot is a ring), then the value label. A mark that `isDrawn` refuses (a non-finite coordinate, fewer than two points)
     /// is skipped: nothing meaningful to draw.
@@ -221,7 +225,7 @@ extension ImageExport {
         defer { context.restoreGState() }
         for mark in marks {
             guard isDrawn(mark) else { continue }
-            let points = mark.points.map { CGPoint(x: $0.x + 0.5, y: $0.y + 0.5) }
+            let points = bitmapPoints(mark)
 
             if mark.kind == .profile, mark.width > 1, points.count == 2 {
                 let dx = points[1].x - points[0].x, dy = points[1].y - points[0].y
@@ -294,32 +298,44 @@ extension ImageExport {
                     context.strokePath()
                 }
             }
-
-            // The label stands beside its mark: a line's middle, an angle's vertex (`MarkDrawing.labelBox`, the screen's place), above and to the
-            // right of a spot's ring and of a fitted ring's first point; kept inside the image so a mark near an edge still shows its value.
-            // A label its caller has placed stands there, on a plate close to the word.
-            guard mark.kind != .annulus, !mark.label.isEmpty, let text = textLine(mark.label, font: font) else { continue }
-            let size = mark.labelCentre == nil ? CGSize(width: Double(text.boxWidth) + 8 * scale, height: Double(text.boxHeight) + 2 * scale)
-                : CGSize(width: Double(text.boxWidth) + 2 * scale, height: Double(text.boxHeight))
-            let box: CGRect
-            if let centre = mark.labelCentre {
-                box = CGRect(x: centre.x + 0.5 - size.width / 2, y: centre.y + 0.5 - size.height / 2, width: size.width, height: size.height)
-            } else if mark.kind == .distance || mark.kind == .profile || mark.kind == .angle {
-                guard points.count == (mark.kind == .angle ? 3 : 2), let anchor = MarkDrawing.labelAnchor(points) else { continue }
-                box = MarkDrawing.labelBox(of: size, at: anchor.at, away: anchor.away, gap: MarkDrawing.labelGap * scale, margin: 2 * scale,
-                                           in: CGSize(width: width, height: height))
-            } else {
-                let reach = (mark.kind == .ring ? 6 : 10) * scale
-                box = CGRect(x: min(max(points[0].x + reach, 2 * scale), max(Double(width) - size.width - 2 * scale, 2 * scale)),
-                             y: min(max(points[0].y - size.height - reach, 2 * scale), max(Double(height) - size.height - 2 * scale, 2 * scale)),
-                             width: size.width, height: size.height)
-            }
+        }
+        // The words come last, over every line.
+        for mark in marks {
+            guard let text = textLine(mark.label, font: font) else { continue }
+            guard let box = labelBox(mark, text: text, width: width, height: height, overlayScale: u) else { continue }
             let radius = min(4 * scale, box.width / 2, box.height / 2)
             context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: plateOpacity))
             context.addPath(CGPath(roundedRect: box, cornerWidth: radius, cornerHeight: radius, transform: nil))
             context.fillPath()
-            draw(text, in: context, x: box.minX + (size.width - Double(text.boxWidth)) / 2,
-                 baseline: box.minY + (size.height - Double(text.boxHeight)) / 2 + text.ascent)
+            draw(text, in: context, x: box.minX + (box.width - Double(text.boxWidth)) / 2,
+                 baseline: box.minY + (box.height - Double(text.boxHeight)) / 2 + text.ascent)
         }
+    }
+
+    /// The plate of a mark's label in the picture, image pixels, as `drawMarks` draws it; nil for a mark without a word. For a caller that
+    /// places other words around it.
+    package static func labelPlate(_ mark: Mark, width: Int, height: Int) -> CGRect? {
+        let u = ScaleBarMath.overlayScale(width: width, height: height)
+        return textLine(mark.label, font: markFont(overlayScale: u)).flatMap { labelBox(mark, text: $0, width: width, height: height, overlayScale: u) }
+    }
+
+    /// The label stands beside its mark: a line's middle, an angle's vertex (`MarkDrawing.labelBox`, the screen's place), above and to the
+    /// right of a spot's ring and of a fitted ring's first point. A label its caller has placed stands there, on a plate close to the word.
+    /// Kept inside the image in each case, so a mark near an edge still shows its value.
+    private static func labelBox(_ mark: Mark, text: TextLine, width: Int, height: Int, overlayScale u: Int) -> CGRect? {
+        guard isDrawn(mark), mark.kind != .annulus, !mark.label.isEmpty else { return nil }
+        let scale = Double(u), points = bitmapPoints(mark)
+        let isPlaced = mark.labelCentre != nil
+        let size = CGSize(width: Double(text.boxWidth) + (isPlaced ? 2 : 8) * scale, height: Double(text.boxHeight) + (isPlaced ? 0 : 2 * scale))
+        if !isPlaced, mark.kind == .distance || mark.kind == .profile || mark.kind == .angle {
+            guard points.count == (mark.kind == .angle ? 3 : 2), let anchor = MarkDrawing.labelAnchor(points) else { return nil }
+            return MarkDrawing.labelBox(of: size, at: anchor.at, away: anchor.away, gap: MarkDrawing.labelGap * scale, margin: 2 * scale,
+                                        in: CGSize(width: width, height: height))
+        }
+        let reach = (mark.kind == .ring ? 6 : 10) * scale, margin = isPlaced ? 0 : 2 * scale
+        let corner = mark.labelCentre.map { CGPoint(x: $0.x + 0.5 - size.width / 2, y: $0.y + 0.5 - size.height / 2) }
+            ?? CGPoint(x: points[0].x + reach, y: points[0].y - size.height - reach)
+        return CGRect(x: min(max(corner.x, margin), max(Double(width) - size.width - margin, margin)),
+                      y: min(max(corner.y, margin), max(Double(height) - size.height - margin, margin)), width: size.width, height: size.height)
     }
 }

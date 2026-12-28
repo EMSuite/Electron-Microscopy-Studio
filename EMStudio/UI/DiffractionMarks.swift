@@ -57,10 +57,10 @@ nonisolated enum DiffractionMarks {
     /// A variant's diamond in points, middle to corner: 3 for the weakest, 9 for the strongest, by the square root of the intensity.
     static func diamondRadius(relative: Double) -> CGFloat { 3 + 6 * amplitude(relative) }
 
-    /// How far a label keeps from the place of a predicted spot (`HKLLabelPlacement`'s `radius`): past the found ring where one stands
-    /// about it, else past the dot, each with its dark edge.
+    /// How far a label keeps from the place of a predicted spot (`HKLLabelPlacement`'s `radius`): past the ring of the found spot it
+    /// explains, else past the dot, each with its dark edge.
     static func labelClearance(_ spot: ZoneAxisOverlay.Spot, at point: CGPoint, found: [Found]) -> Double {
-        let isRinged = found.contains { hypot($0.point.x - point.x, $0.point.y - point.y) < SpotMark.ringRadius }
+        let isRinged = found.contains { !$0.isUnexplained && hypot($0.point.x - point.x, $0.point.y - point.y) < SpotMark.ringRadius }
         return Double((isRinged ? SpotMark.ringRadius : radius(spot)) + PictureLook.edge)
     }
 

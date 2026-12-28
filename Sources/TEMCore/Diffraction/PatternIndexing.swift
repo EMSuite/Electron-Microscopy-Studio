@@ -615,22 +615,6 @@ package nonisolated enum PatternIndexing {
         }
     }
 
-    /// The pattern's own header (#1348): the place, the verdict and what to check, each in a word or two, "Al · 2.1° from [001] · found but poor ·
-    /// check the centre". How well the answer fits and the numbers behind the check are in Index's line above the picture.
-    package static func shortHeader(_ o: Outcome, locale: Locale = UnitDisplay.point) -> String {
-        var place = o.phase
-        if let uvw = o.zoneAxis, let angle = o.zoneAxisAngle { place = Self.place(phase: o.phase, zoneAxis: uvw, angle: angle, locale: locale) }
-        let word: String? = switch o.verdict {
-        case .found: tiltWord(o)
-        case .poor: "found but poor"
-        case .tied(let n): "tied: \(n) orientations"
-        case .scaleAtLimit: "scale at its limit"
-        case .oneRow: "one row"
-        case .notFound: "not found"
-        }
-        return [place, word, checkWord(o)].compactMap(\.self).joined(separator: " · ")
-    }
-
     /// What to check before the answer is used, in a word or two: the scale before the centre; nil for neither.
     package static func checkWord(_ o: Outcome) -> String? {
         o.scaleHint != nil ? "check the scale" : o.centreOffset != nil ? "check the centre" : nil
