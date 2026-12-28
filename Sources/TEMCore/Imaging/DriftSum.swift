@@ -206,6 +206,8 @@ package nonisolated enum DriftSum {
     /// A frame with a longer side is measured on block means of 2 × 2, 4 × 4, ... pixels that bring it to this.
     package static let measuringSide = 2048
     /// A match below this many standard deviations of noise's own is none: noise's best place among a frame's shifts reaches 4 to 5.
+    /// On Fisher's scale (atanh), on which a correlation's deviation does not shrink towards 1: a frame with room for few independent values
+    /// must match closely, but can.
     static let noiseSigmas = 6.0
     /// How far the second pass corrects a shift of the first, in the pixels compared.
     static let largestCorrection = 2.0
@@ -227,7 +229,8 @@ package nonisolated enum DriftSum {
                                 sigma: settings.smoothing / Double(block))
         let window = try measured.window()
 
-        // First pass: each frame against the first or the one before, added up where it lands.
+        // First pass: each frame against the first or the one before, added up where it lands. A flat frame (the beam was blanked) has no place:
+        // it stays with the frame before it, and is no reference for the others.
         var shifts = [PixelShift.zero]
         shifts.reserveCapacity(series.count)
         let first = try measured.filtered(series.read(0))
@@ -235,16 +238,16 @@ package nonisolated enum DriftSum {
         total.add(first, by: .zero, sign: 1)
         let reads = Double(2 * series.count)
         progress(1 / reads)
-        var reference = first
+        var reference = Measured.isFlat(first) ? nil : first
         for k in 1..<series.count {
             let frame = try measured.filtered(series.read(k))
-            let step = try measured.follow(reference, frame, window)
-            let shift: PixelShift
-            switch settings.reference {
-            case .first: shift = step
-            case .previous:
-                shift = PixelShift(row: shifts[k - 1].row + step.row, column: shifts[k - 1].column + step.column)
-                reference = frame
+            var shift = settings.reference == .first ? .zero : shifts[k - 1]
+            if !Measured.isFlat(frame) {
+                if let reference {
+                    let step = try measured.follow(reference, frame, window)
+                    shift = PixelShift(row: shift.row + step.row, column: shift.column + step.column)
+                }
+                if reference == nil || settings.reference == .previous { reference = frame }
             }
             shifts.append(shift)
             total.add(frame, by: shift, sign: 1)
@@ -279,7 +282,7 @@ package nonisolated enum DriftSum {
         return Measurement(settings: settings, block: block, frames: final.indices.map { k in
             let match = matches[k]
             let moved = max(abs(final[k].row), abs(final[k].column)) >= Double(block)
-            let doubt: Doubt? = !(match.shifted > noiseSigmas * match.noise) ? .noMatch
+            let doubt: Doubt? = !(match.shifted > tanh(noiseSigmas * match.noise)) ? .noMatch
                 : moved && match.shifted <= match.unmoved ? .betterUnmoved
                 : match.shifted < usual / 2 ? .weakMatch
                 : jumpsOut(k, final) ? .jumpsOut : nil
@@ -422,7 +425,10 @@ private nonisolated struct Measured {
         return out
     }
 
-    /// The frame without its bad pixels, on block means, smoothed, its mean taken off. A pixel that is not a number counts as the frame's mean.
+    /// A frame that `filtered` found the same everywhere.
+    static func isFlat(_ filtered: [Float]) -> Bool { filtered.allSatisfy { $0 == 0 } }
+
+    /// The frame without its bad pixels, on block means, smoothed, its mean taken off; all 0 when nothing is in it. A pixel that is not a number counts as the frame's mean.
     func filtered(_ image: CalibratedImage) throws -> [Float] {
         var pixels = image.pixels
         func mean() -> Float {
@@ -437,6 +443,7 @@ private nonisolated struct Measured {
             pixels = try ImageEdit.binned(image.edited(width: image.width, height: image.height, stored: .float32(pixels), x: nil, y: nil),
                                           factor: block, method: .mean).pixels
         }
+        if pixels.allSatisfy({ $0 == pixels[0] }) { return [Float](repeating: 0, count: pixels.count) }
         let level = mean()
         for i in pixels.indices { pixels[i] -= level }
         guard sigma > 0 else { return pixels }

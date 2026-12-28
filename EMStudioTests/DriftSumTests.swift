@@ -171,6 +171,40 @@ nonisolated final class DriftSumTests: XCTestCase {
         }
     }
 
+    /// A hot line at the frame's edge, which has no pixels beyond it to be compared with.
+    func testAHotEdgeDoesNotHoldTheDrift() throws {
+        let good = series(part, dose: 20, noise: true)
+        for hot in [Float(4095), 65535] {
+            for line in [(0..<128).map { $0 * 160 }, (0..<160).map { 127 * 160 + $0 }] {
+                let m = try DriftSum.measure(FrameSeries(count: part.count, width: 160, height: 128) { k in
+                    Self.changed(try good.frame(k)) { p in for i in line { p[i] = hot } }
+                })
+                assertDrift(m, part, within: 0.5)
+                XCTAssertTrue(m.doubted.isEmpty)
+            }
+        }
+    }
+
+    /// One electron on ten or twenty pixels, on a grey ground and on a black one: none of them is a bad pixel, a spike of 200 is.
+    func testSparseFramesKeepTheirElectrons() throws {
+        for (dose, black, within) in [(0.1, false, 1.5), (0.05, false, 2.2), (0.2, true, 1)] {
+            let planted = part, side = 384
+            let frames = planted.indices.map { k -> CalibratedImage in
+                var random = Seeded(state: UInt64(k) + 100)
+                let counts = Self.scene(width: side, height: side, moved: planted[k], dose: dose).map { v in
+                    UInt16(random.poisson(black ? max(0, v - 0.7 * dose) : v))
+                }
+                return Self.frame(counts, width: side, height: side, index: k, of: planted.count)
+            }
+            var pixels = frames[0].pixels
+            XCTAssertEqual(OutlierPixels.replaced(pixels, width: side, height: side), pixels, "\(dose)")
+            pixels[70 * side + 70] = 200
+            XCTAssertLessThan(OutlierPixels.replaced(pixels, width: side, height: side)[70 * side + 70], 2)
+            let m = try DriftSum.measure(FrameSeries(count: planted.count, width: side, height: side) { frames[$0] })
+            assertDrift(m, planted, within: within)
+        }
+    }
+
     func testMediansAreThoseOfNinePixels() {
         var random = Seeded(state: 3)
         for (width, height) in [(1, 1), (3, 2), (8, 5), (21, 9)] {
@@ -180,7 +214,7 @@ nonisolated final class DriftSumTests: XCTestCase {
                 var near: [Float] = []
                 for r in (i / width - 1)...(i / width + 1) {
                     for c in (i % width - 1)...(i % width + 1) {
-                        let row = min(max(r, 0), height - 1), column = min(max(c, 0), width - 1)
+                        let row = height == 1 ? 0 : r < 0 ? 1 : r == height ? height - 2 : r, column = width == 1 ? 0 : c < 0 ? 1 : c == width ? width - 2 : c
                         near.append(p[row * width + column])
                     }
                 }
@@ -210,27 +244,30 @@ nonisolated final class DriftSumTests: XCTestCase {
         assertDrift(try DriftSum.measure(series(planted), settings: .init(reference: .previous)), planted, within: 0.5)
     }
 
-    /// An amorphous film (waves of 8 to 20 px in every direction) at one count a pixel: the frame before gives shifts whose errors add up,
-    /// and the second pass takes them out.
-    func testTheSecondPassIsBetter() throws {
+    /// An amorphous film (waves of 8 to 20 px in every direction), noisy counts.
+    private func film(_ planted: [(x: Double, y: Double)], dose: Double) -> FrameSeries {
         var random = Seeded(state: 11)
         let waves = (0..<80).map { _ -> (x: Double, y: Double, phase: Double) in
             let angle = Double.random(in: 0..<(2 * .pi), using: &random), k = 2 * .pi / Double.random(in: 8..<20, using: &random)
             return (k * cos(angle), k * sin(angle), Double.random(in: 0..<(2 * .pi), using: &random))
         }
-        let planted = (0..<12).map { (x: 0.9 * Double($0), y: 0.4 * Double($0)) }
         let frames = planted.indices.map { k -> CalibratedImage in
             var noise = Seeded(state: UInt64(k) + 50)
             let counts = (0..<(160 * 128)).map { i -> UInt16 in
                 let x = Double(i % 160) - planted[k].x, y = Double(i / 160) - planted[k].y
                 var v = 0.0
                 for w in waves { v += cos(w.x * x + w.y * y + w.phase) }
-                return UInt16(noise.poisson(max(0.05, 1 + 0.03 * v)))
+                return UInt16(noise.poisson(dose * max(0.05, 1 + 0.03 * v)))
             }
             return Self.frame(counts, width: 160, height: 128, index: k, of: planted.count)
         }
+        return FrameSeries(count: planted.count, width: 160, height: 128) { frames[$0] }
+    }
+
+    /// At one count a pixel the frame before gives shifts whose errors add up, and the second pass takes them out.
+    func testTheSecondPassIsBetter() throws {
+        let planted = (0..<12).map { (x: 0.9 * Double($0), y: 0.4 * Double($0)) }, s = film(planted, dose: 1)
         func error(_ refines: Bool) throws -> Double {
-            let s = FrameSeries(count: planted.count, width: 160, height: 128) { frames[$0] }
             let m = try DriftSum.measure(s, settings: .init(reference: .previous, refines: refines))
             // How far the frames lie from each other, which is what blurs a sum: an error all of them share moves it as a whole.
             func spread(_ off: [Double]) -> Double {
@@ -257,6 +294,100 @@ nonisolated final class DriftSumTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(result.area.height, 122)
         let whole = try DriftSum.sum(s, m, settings: .init(area: .whole, leftOut: [0]))
         XCTAssertTrue(whole.image.pixels.allSatisfy(\.isFinite))
+    }
+
+    /// The beam blanked in one frame: it is doubted, and the others lie on each other as if it were not there.
+    func testABlankFrameMisplacesNoOther() throws {
+        let planted = (0..<12).map { (x: 3 * Double($0), y: 1.8 * Double($0)) }, good = series(planted, dose: 20, noise: true)
+        for reference in DriftSum.Reference.allCases {
+            for blank in [0, 5] {
+                let m = try DriftSum.measure(FrameSeries(count: 12, width: 160, height: 128) { k in
+                    k == blank ? Self.frame([UInt16](repeating: 0, count: 160 * 128), width: 160, height: 128, index: k, of: 12) : try good.frame(k)
+                }, settings: .init(reference: reference))
+                XCTAssertEqual(m.doubted.map(\.index), [blank], reference.rawValue)
+                let last = m.frames[11].drift
+                for k in 0..<12 where k != blank {
+                    XCTAssertEqual(last.x - m.frames[k].drift.x, planted[11].x - planted[k].x, accuracy: 0.5, "\(reference), blank \(blank), frame \(k)")
+                    XCTAssertEqual(last.y - m.frames[k].drift.y, planted[11].y - planted[k].y, accuracy: 0.5, "\(reference), blank \(blank), frame \(k)")
+                }
+            }
+        }
+    }
+
+    /// A frame with a ten-thousandth of the others' counts is told from noise, but matches far less well than they do.
+    func testAPoorFrameIsDoubted() throws {
+        let good = series(part), poor = series(part, dose: 0.01, noise: true)
+        let m = try DriftSum.measure(FrameSeries(count: part.count, width: 160, height: 128) { try ($0 == 3 ? poor : good).frame($0) })
+        XCTAssertEqual(m.doubted.map(\.index), [3])
+        XCTAssertEqual(m.doubted.first?.doubt, .weakMatch)
+    }
+
+    /// Dirt that only the first and the last frame show, in two places: against the first frame the last one follows the dirt, and it matches
+    /// the others better where it was.
+    func testAFrameThatFollowsDirtIsDoubted() throws {
+        let good = series((0..<6).map { _ in (0, 0) })
+        let s = FrameSeries(count: 6, width: 160, height: 128) { k in
+            guard k == 0 || k == 5 else { return try good.frame(k) }
+            return Self.changed(try good.frame(k)) { p in
+                for i in p.indices {
+                    let x = Double(i % 160) - (k == 0 ? 70 : 90), y = Double(i / 160) - 64
+                    p[i] += Float(1200 * exp(-(x * x + y * y) / 50))
+                }
+            }
+        }
+        let m = try DriftSum.measure(s, settings: .init(refines: false))
+        XCTAssertGreaterThan(m.frames[5].drift.x, 10)
+        XCTAssertEqual(m.doubted.map(\.index), [5])
+        XCTAssertEqual(m.doubted.first?.doubt, .betterUnmoved)
+    }
+
+    /// A lattice of 16 × 16 px that drifts by two periods: every period matches alike, so the second pass must correct a frame near the
+    /// place the first pass found, not search anew.
+    func testTheSecondPassCorrectsNearTheFirst() throws {
+        let planted = (0..<24).map { (x: 1.5 * Double($0), y: 0.0) }
+        let frames = planted.indices.map { k -> CalibratedImage in
+            var random = Seeded(state: UInt64(k) + 9)
+            return Self.frame((0..<(160 * 128)).map { i in
+                let x = Double(i % 160) - planted[k].x, y = Double(i / 160)
+                return UInt16(random.poisson(20 * (1 + 0.3 * cos(2 * .pi * x / 16) + 0.3 * cos(2 * .pi * y / 16))))
+            }, width: 160, height: 128, index: k, of: planted.count)
+        }
+        func worst(_ refines: Bool) throws -> Double {
+            let m = try DriftSum.measure(FrameSeries(count: planted.count, width: 160, height: 128) { frames[$0] },
+                                         settings: .init(reference: .previous, refines: refines))
+            return zip(m.frames, planted).map { hypot($0.drift.x - $1.x, $0.drift.y - $1.y) }.max() ?? .infinity
+        }
+        let refined = try worst(true), once = try worst(false)
+        XCTAssertLessThan(refined, 0.6 * once)
+        XCTAssertLessThan(refined, 0.2)
+    }
+
+    /// Against one noisy first frame some frames land in the wrong place; the mean of the others puts them right.
+    func testTheSecondPassFindsLostFrames() throws {
+        let planted = (0..<16).map { (x: 0.9 * Double($0), y: 0.4 * Double($0)) }
+        let s = film(planted, dose: 0.4)
+        func lost(_ refines: Bool) throws -> Int {
+            let m = try DriftSum.measure(s, settings: .init(refines: refines))
+            return zip(m.frames, planted).filter { hypot($0.drift.x - $1.x, $0.drift.y - $1.y) > 4 }.count
+        }
+        XCTAssertGreaterThan(try lost(false), 4)
+        XCTAssertEqual(try lost(true), 0)
+    }
+
+    /// Few independent values, by a small frame or a wide smoothing: a close match is still one, noise is still none.
+    func testSmallFramesAreNotDoubted() throws {
+        let planted: [(x: Double, y: Double)] = [(0, 0), (1, 0), (1, 1), (2, 1), (2, 2)]
+        for (side, smoothing) in [(24, 2.0), (256, 20)] {
+            let settings = DriftSum.MeasureSettings(smoothing: smoothing)
+            let m = try DriftSum.measure(series(planted, width: side, height: side, noise: true), settings: settings)
+            XCTAssertTrue(m.doubted.isEmpty, "\(side): \(m.doubted)")
+            let noise = (0..<5).map { k -> CalibratedImage in
+                var random = Seeded(state: UInt64(k))
+                return Self.frame((0..<(side * side)).map { _ in UInt16(random.poisson(4)) }, width: side, height: side, index: k, of: 5)
+            }
+            let none = try DriftSum.measure(FrameSeries(count: 5, width: side, height: side) { noise[$0] }, settings: settings)
+            XCTAssertEqual(none.doubted.count, 5, "\(side)")
+        }
     }
 
     /// A strip: its short side is not averaged away.

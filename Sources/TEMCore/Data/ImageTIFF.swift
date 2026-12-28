@@ -106,6 +106,7 @@ package nonisolated enum ImageTIFF {
     /// The header and every page's directory, up to the first pixel.
     private static func directories(of image: CalibratedImage, count: Int, header: Header) throws -> Data {
         let page = image.width * image.height * image.stored.bytesPerPixel
+        let size = try pixelBytes(page: page, count: count)
         let scale = Scale(image)
         let first = tags(of: image, scale: scale) + firstPageTags(count: count, scale: scale, header: header)
         let other = tags(of: image, scale: scale)
@@ -113,8 +114,7 @@ package nonisolated enum ImageTIFF {
         let firstSize = directory(first, at: 0, strip: 0, next: 0).count, otherSize = directory(other, at: 0, strip: 0, next: 0).count
         let head = 8 + firstSize + (count - 1) * otherSize
         let pixels = (head + 15) / 16 * 16
-        let (size, overflow) = page.multipliedReportingOverflow(by: count)
-        guard !overflow, size <= Int(UInt32.max) - pixels else { throw Refusal.tooLarge(bytes: overflow ? .max : size + pixels) }
+        guard size <= Int(UInt32.max) - pixels else { throw Refusal.tooLarge(bytes: size + pixels) }
         var out = Data([0x49, 0x49, 42, 0, 8, 0, 0, 0])
         for k in 0..<count {
             let at = out.count, size = k == 0 ? firstSize : otherSize
@@ -122,6 +122,13 @@ package nonisolated enum ImageTIFF {
         }
         out.append(Data(count: pixels - out.count))
         return out
+    }
+
+    /// The bytes of `count` pages of `page` bytes, refused when a tag's 32 bits cannot hold them.
+    package static func pixelBytes(page: Int, count: Int) throws -> Int {
+        let (size, overflow) = page.multipliedReportingOverflow(by: count)
+        guard !overflow, size <= Int(UInt32.max) else { throw Refusal.tooLarge(bytes: overflow ? .max : size) }
+        return size
     }
 
     /// One tag: its TIFF type, how many values, and their bytes.

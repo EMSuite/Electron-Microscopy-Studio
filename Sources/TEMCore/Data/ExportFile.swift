@@ -86,11 +86,13 @@ package nonisolated enum ExportFile {
             try write(scratchTo: url) { scratch in
                 try Data().write(to: scratch)
                 let handle = try FileHandle(forWritingTo: scratch)
-                defer { try? handle.close() }
                 do { try fill(handle) } catch {
                     stopped = error
+                    try? handle.close()
                     throw error
                 }
+                // A network volume may report a failed write only here.
+                try handle.close()
             }
         } catch {
             throw stopped.flatMap { $0 is CocoaError ? nil : $0 } ?? error

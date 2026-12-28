@@ -27,7 +27,9 @@ package final class ImageEditModel {
     package private(set) var failure: String?
     @ObservationIgnored private var running: (number: Int, task: Task<Void, Never>)?
     @ObservationIgnored private var runNumber = 0
-    /// The redo list an edit ended, until that edit is made: one that cannot be made gives it back.
+    /// Where in `edits` the ones added since the last image start; nil when there are none.
+    @ObservationIgnored private var firstNew: Int?
+    /// The redo list those edits ended, until one of them is made: when none can be, it comes back.
     @ObservationIgnored private var heldRedo: [ImageEdit] = []
 
     package init(_ image: CalibratedImage) {
@@ -40,7 +42,7 @@ package final class ImageEditModel {
 
     /// Adds an edit. Returns when the image shows it, or a newer change took over.
     package func add(_ edit: ImageEdit) async {
-        if !undone.isEmpty { heldRedo = undone }
+        if firstNew == nil { (firstNew, heldRedo) = (edits.count, undone) }
         undone = []
         edits.append(edit)
         await render()
@@ -48,14 +50,13 @@ package final class ImageEditModel {
 
     package func undo() async {
         guard let last = edits.popLast() else { return }
-        heldRedo = []
         undone.append(last)
+        if edits.count == firstNew { giveRedoBack() }
         await render()
     }
 
     package func redo() async {
         guard let next = undone.popLast() else { return }
-        heldRedo = []
         edits.append(next)
         await render()
     }
@@ -63,10 +64,15 @@ package final class ImageEditModel {
     /// Back to the original; every edit can be redone.
     package func revert() async {
         guard canUndo else { return }
-        heldRedo = []
         undone += edits.reversed()
         edits = []
+        giveRedoBack()
         await render()
+    }
+
+    private func giveRedoBack() {
+        undone = heldRedo + undone
+        (firstNew, heldRedo) = (nil, [])
     }
 
     /// The document closes: nothing of the work lands any more.
@@ -78,8 +84,8 @@ package final class ImageEditModel {
 
     private nonisolated struct Outcome: Sendable {
         var image: CalibratedImage
-        /// The edits made, in order.
-        var made: [ImageEdit] = []
+        /// The places in the list of the edits made, in order.
+        var made: [Int] = []
         var error: (any Error)?
     }
 
@@ -95,11 +101,11 @@ package final class ImageEditModel {
         let task = Task { [weak self] in
             let outcome = await offMainActor {
                 var outcome = Outcome(image: start)
-                for edit in wanted.dropFirst(first) {
+                for k in first..<wanted.count {
                     do {
                         try Task.checkCancellation()
-                        outcome.image = try edit.applied(to: outcome.image)
-                        outcome.made.append(edit)
+                        outcome.image = try wanted[k].applied(to: outcome.image)
+                        outcome.made.append(k)
                     } catch {
                         outcome.error = error
                         if error is CancellationError { break }
@@ -109,10 +115,10 @@ package final class ImageEditModel {
             }
             guard let self, self.running?.number == number, !(outcome.error is CancellationError) else { return }
             self.image = outcome.image
-            self.shownEdits = wanted.prefix(first) + outcome.made
+            self.shownEdits = wanted.prefix(first) + outcome.made.map { wanted[$0] }
             self.edits = self.shownEdits
-            if goesOn, outcome.made.isEmpty { self.undone = self.heldRedo + self.undone }
-            self.heldRedo = []
+            if let new = self.firstNew, !outcome.made.contains(where: { $0 >= new }) { self.giveRedoBack() }
+            (self.firstNew, self.heldRedo) = (nil, [])
             self.failure = outcome.error.map { ErrorDetail.text($0) }
             self.running = nil
             self.isWorking = false

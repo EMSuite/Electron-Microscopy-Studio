@@ -110,6 +110,9 @@ nonisolated final class ImageTIFFTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "old")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), ["series.tif"])
         XCTAssertThrowsError(try ImageTIFF.write(.init(count: 0) { _ in small }, header: header, to: url))
+        // One image of 32768 × 32768 numbers of 4 bytes is past what a tag holds.
+        XCTAssertThrowsError(try ImageTIFF.pixelBytes(page: 32768 * 32768 * 4, count: 1)) { XCTAssertEqual($0 as? ImageTIFF.Refusal, .tooLarge(bytes: 1 << 32)) }
+        XCTAssertEqual(try ImageTIFF.pixelBytes(page: 32768 * 32767 * 4, count: 1), 32768 * 32767 * 4)
         // 300 million frames of 15 pixels: refused before a byte is written.
         XCTAssertThrowsError(try ImageTIFF.write(.init(count: 300_000_000) { _ in small }, header: header, to: url)) {
             guard case ImageTIFF.Refusal.tooLarge = $0 else { return XCTFail("\($0)") }

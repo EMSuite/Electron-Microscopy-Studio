@@ -3,43 +3,44 @@
 //  Role: a camera's hot and dead pixels and single spikes taken out of a frame before it is compared with another. They stay in place while the
 //        specimen moves, so a registration that sees them finds no drift. A pixel is one when it lies more than `sigmas` standard
 //        deviations of the frame's own pixel noise from the median of the 3 × 3 pixels around it, and it becomes that median; every other pixel stays.
-//        A single bad column or row goes too (3 of 9 pixels); a block of 2 × 3 bad pixels or more does not.
+//        A single bad column or row goes too (3 of 9 pixels); two side by side, or a block of 2 × 3 bad pixels, do not.
+//
+//  THE NOISE comes from the median distance, so bad pixels do not raise it while they are the fewer. Pixels that equal their median do not
+//  count: in a frame of 0.05 electrons a pixel nearly all are 0 and equal theirs, and with them every electron would lie outside the noise. Without
+//  them the unit is one electron, and a pixel goes when it holds more than about 12 with nothing around it.
 //
 
 package nonisolated enum OutlierPixels {
-    /// At 8 a frame of Poisson noise loses next to nothing, down to a tenth of a count a pixel.
     package static let sigmas: Float = 8
 
-    /// `pixels` (all finite) with the outliers replaced. The edge pixels are repeated outside the frame.
+    /// `pixels` (all finite) with the outliers replaced.
     package static func replaced(_ pixels: [Float], width: Int, height: Int) -> [Float] {
         let medians = medians(pixels, width: width, height: height)
-        // The noise is the distances' standard deviation without the outliers, which a first, rougher limit from their mean leaves out.
-        func spread(below limit: Float) -> (mean: Float, deviation: Float) {
-            var sum = 0.0, squares = 0.0, count = 0
-            for i in pixels.indices {
-                let d = Double(abs(pixels[i] - medians[i]))
-                if d <= Double(limit) { sum += d; squares += d * d; count += 1 }
-            }
-            return count > 0 ? (Float(sum / Double(count)), Float((squares / Double(count)).squareRoot())) : (0, 0)
-        }
-        // A normal distribution's mean distance is 0.8 standard deviations.
-        let limit = sigmas * spread(below: sigmas * spread(below: .infinity).mean / 0.8).deviation
+        var distances: [Float] = []
+        for i in pixels.indices where pixels[i] != medians[i] { distances.append(abs(pixels[i] - medians[i])) }
+        guard !distances.isEmpty else { return pixels }
+        // 65,536 or more of them, evenly taken, give the median to about 1 %.
+        let every = max(1, distances.count >> 16)
+        let taken = stride(from: 0, to: distances.count, by: every).map { distances[$0] }.sorted()
+        // A normal distribution's median distance is 0.6745 standard deviations.
+        let limit = sigmas * taken[taken.count / 2] / 0.6745
         var out = pixels
         for i in pixels.indices where abs(pixels[i] - medians[i]) > limit { out[i] = medians[i] }
         return out
     }
 
-    /// `scipy.ndimage.median_filter(size=3, mode="nearest")`, eight pixels at a time.
+    /// `scipy.ndimage.median_filter(size=3, mode="mirror")`, eight pixels at a time. Mirrored about the edge pixel, a bad line at the edge is
+    /// 3 of the 9 there as anywhere; with the edge repeated it would be 6 of them and its own median.
     package static func medians(_ pixels: [Float], width: Int, height: Int) -> [Float] {
         typealias Eight = SIMD8<Float>
-        // Three rows, each with its edge pixels repeated, and room for a last read of eight.
+        // Three rows, each with one mirrored pixel at either end, and room for a last read of eight.
         let stride = width + 2 + 8
         var rows = [[Float]](repeating: [Float](repeating: 0, count: stride), count: 3)
         func fill(_ row: inout [Float], from r: Int) {
-            let start = min(max(r, 0), height - 1) * width
+            let inside = height == 1 ? 0 : r < 0 ? 1 : r >= height ? height - 2 : r, start = inside * width
             for c in 0..<width { row[c + 1] = pixels[start + c] }
-            row[0] = row[1]
-            row[width + 1] = row[width]
+            row[0] = row[min(2, width)]
+            row[width + 1] = row[max(width - 1, 1)]
         }
         fill(&rows[0], from: -1)
         fill(&rows[1], from: 0)

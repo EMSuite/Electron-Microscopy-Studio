@@ -76,4 +76,33 @@ final class ImageEditModelTests: XCTestCase {
         await model.redo()
         XCTAssertEqual(model.edits, [.turnRight])
     }
+
+    /// Taps faster than the image: an impossible crop neither ends the redo list nor, undone before it was tried, takes its place.
+    func testQuickTapsKeepTheRedoList() async throws {
+        let bad = ImageEdit.crop(row: 0, column: 0, height: 70, width: 2)
+        func quickly(_ model: ImageEditModel, _ taps: [@MainActor () async -> Void]) async {
+            for task in taps.map({ tap in Task { await tap() } }) { await task.value }
+            while model.isWorking { await Task.yield() }
+        }
+        var model = ImageEditModel(image)
+        await model.add(.flipVertical)
+        await quickly(model, [{ [model] in await model.undo() }, { [model] in await model.add(bad) }])
+        XCTAssertEqual(model.edits, [])
+        XCTAssertEqual(model.undone, [.flipVertical])
+
+        model = ImageEditModel(image)
+        await model.add(.flipVertical)
+        await model.undo()
+        await quickly(model, [{ [model] in await model.add(bad) }, { [model] in await model.undo() }])
+        XCTAssertEqual(model.edits, [])
+        await model.redo()
+        await model.redo()
+        XCTAssertEqual(model.edits, [.flipVertical], "the crop fails again and the flip is still there")
+
+        // Two quick edits of which one can be made end it.
+        await model.undo()
+        await quickly(model, [{ [model] in await model.add(bad) }, { [model] in await model.add(.turnLeft) }])
+        XCTAssertEqual(model.edits, [.turnLeft])
+        XCTAssertFalse(model.canRedo)
+    }
 }
