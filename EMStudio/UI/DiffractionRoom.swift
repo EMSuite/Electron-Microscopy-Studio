@@ -354,7 +354,7 @@ private struct DiffractionPatternPane: View {
                                      },
                                      set: { addSpotAtCursor() })
         }
-        if view.tool == .tilt, analysis.drawnOrientation != nil {
+        if view.tool == .tilt, DiffractionPatternTools.tilts(analysis) {
             keys.tilt = { direction, coarse in tilt(direction, degrees: coarse ? Self.coarseTiltDegrees : Self.fineTiltDegrees) }
         }
         return keys
@@ -525,7 +525,7 @@ private struct DiffractionPatternPane: View {
             .accessibilityAction(named: "Copy Figure") { ExportPanels.copyDiffractionFigure(appState: appState) }
             // The Tilt tool's drag for VoiceOver (#787): one coarse step each way, as ⌥⇧ and an arrow.
             .accessibilityActions {
-                if view.tool == .tilt, analysis.drawnOrientation != nil {
+                if view.tool == .tilt, DiffractionPatternTools.tilts(analysis) {
                     Button("Tilt up") { tilt(.up, degrees: Self.coarseTiltDegrees) }
                     Button("Tilt down") { tilt(.down, degrees: Self.coarseTiltDegrees) }
                     Button("Tilt left") { tilt(.left, degrees: Self.coarseTiltDegrees) }
@@ -575,7 +575,7 @@ private struct DiffractionPatternPane: View {
     /// (`ModifierKeys`: a SwiftUI drag carries no modifier keys).
     private func turnByHand(_ value: DragGesture.Value, layout: DiffractionLayout) {
         if handDrag == nil {
-            guard let base = analysis.drawnOrientation else { return }
+            guard DiffractionPatternTools.tilts(analysis), let base = analysis.drawnOrientation else { return }
             handDrag = (base, ModifierKeys.optionIsDown)
         }
         guard let handDrag else { return }

@@ -1,7 +1,7 @@
 //
 //  DiffractionPatternTools.swift
 //  Role: the Diffraction room's tools as the strip beside the pattern draws them (#1346, EMSuiteUI's `pictureTools`): their words,
-//        symbols, keys and one-line instructions, which a pattern offers (`DiffractionSections.tools`), and why Tilt is off. What a
+//        symbols, keys and one-line instructions, which a pattern offers (`DiffractionSections.tools`), and what Tilt waits for. What a
 //        tool does with the pointer is the pattern pane's (`DiffractionRoom`); the tool in hand is `DiffractionViewState.tool`.
 //
 
@@ -11,15 +11,19 @@ import TEMCore
 import TEMSession
 
 enum DiffractionPatternTools {
-    /// Why Tilt cannot be picked: there is nothing on the pattern to tilt.
-    static let tiltNeedsSpots = "It tilts the simulated spots; index the pattern or show them first."
+    /// The line above the pattern with Tilt in hand while there is nothing on the pattern to tilt. The tool can be picked all the same:
+    /// a dimmed one said why only on hover, which touch does not have (#1375).
+    static let tiltNeedsSpots = "Needs simulated spots to tilt: index the pattern or show them first."
 
     /// The strip beside the pattern of `item`; empty while a Simulation document waits for its phase, when there is no pattern.
     static func shown(for item: OpenItem) -> [PictureTool<DiffractionViewState.Tool>] {
         guard !SimulationEmptyState.isShown(for: item) else { return [] }
         let analysis = item.diffraction
-        return tools(DiffractionSections.kind(of: item.url), tilts: analysis.simulation.isShown && analysis.drawnOrientation != nil)
+        return tools(DiffractionSections.kind(of: item.url), tilts: tilts(analysis))
     }
+
+    /// Whether simulated spots are drawn over the pattern, for Tilt to move.
+    static func tilts(_ analysis: DiffractionAnalysis) -> Bool { analysis.simulation.isShown && analysis.drawnOrientation != nil }
 
     /// The tools of a pattern of `kind`. `tilts`: simulated spots are drawn over it.
     static func tools(_ kind: DiffractionSections.Kind, tilts: Bool) -> [PictureTool<DiffractionViewState.Tool>] {
@@ -35,9 +39,9 @@ enum DiffractionPatternTools {
 
 extension DiffractionViewState.Tool {
     func pictureTool(tilts: Bool) -> PictureTool<Self> {
-        PictureTool(id: self, title: title, systemImage: systemImage, instruction: instruction,
+        PictureTool(id: self, title: title, systemImage: systemImage,
+                    instruction: self == .tilt && !tilts ? DiffractionPatternTools.tiltNeedsSpots : instruction,
                     shortcut: KeyboardShortcut(shortcutKey, modifiers: [.command, .control]),
-                    disabledReason: self == .tilt && !tilts ? DiffractionPatternTools.tiltNeedsSpots : nil,
                     accessibilityIdentifier: "diffraction.tool.\(rawValue)")
     }
 

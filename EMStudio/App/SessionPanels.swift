@@ -266,19 +266,12 @@ enum SessionPanels {
         }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let image = item.session.image, let identity = item.openedIdentity else { return }
         let bookmark = try? SecurityScopedBookmark.make(for: url)
-        let outcome = await read(url, source: item.sessionSource, identity: identity, image: image)
+        guard let (outcome, identity, image) = await item.chosenOutcome(url) else { return }
         if case .needsAccess = outcome { return }
         if case .none = outcome {} else { SessionGrants.store(bookmark, for: item) }
         let adopted = item.adopt(outcome, identity: identity, on: image)
         appState.statusText = SessionFormat.chosenLine(outcome, adopted: adopted, name: expected.lastPathComponent)
             + (adopted ? AppState.sessionSuffix(of: item) : "")
-    }
-
-    @concurrent
-    private static func read(_ url: URL, source: URL, identity: SessionSourceIdentity,
-                             image: CalibratedImage) async -> SidecarOutcome {
-        SessionOpening.outcome(source: source, sidecar: url, opened: identity, image: image)
     }
 }

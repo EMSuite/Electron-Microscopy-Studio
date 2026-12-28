@@ -848,8 +848,8 @@ to do with it. The Measure section keeps the list of marks and the selected prof
 zoom in are buttons on the picture in the Image, FFT, Patterns, Indexing and Maps rooms. The keys stay the Image menu's (⌃⌘1 to ⌃⌘4).
 EDS follows with the shared room in EMSuiteUI.
 
-The Diffraction room's Ring, Spot and Tilt (22 Dec) stand the same way beside the pattern in every part, with ⌃⌘1 to ⌃⌘3; Tilt is off,
-with its reason, while no simulated spots are drawn. The header keeps the scale's short summary, so the tool line has room. The EELS
+The Diffraction room's Ring, Spot and Tilt (22 Dec) stand the same way beside the pattern in every part, with ⌃⌘1 to ⌃⌘3; the line above the
+pattern says what Tilt waits for while no simulated spots are drawn. The header keeps the scale's short summary, so the tool line has room. The EELS
 room's Select, Rectangle, Ellipse, Polygon and Line stand beside its maps, with ⌃⌘0 to ⌃⌘4 as in EDS. In both, Zoom In, Fit and Zoom Out
 stand under the tools and move all maps at once; they cover no map (EMSuiteUI 0.28.0).
 

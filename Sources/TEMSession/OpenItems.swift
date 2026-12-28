@@ -680,6 +680,37 @@ package final class OpenItem: Identifiable {
         if let region = fft.region { fft.setRegion(moved(region), committed: true) }
     }
 
+    // MARK: A session file the person chose
+
+    /// What the session file at `sidecar`, which the person chose for this file, makes of the picture shown, with that picture and its
+    /// identity to adopt it on. Marks saved on the picture with its databar in it are refused by the picture without: the databar is
+    /// then put back, its switch off, as an open does (#1375). Never under marks already drawn, which keep their picture. Nil while no
+    /// picture is shown.
+    package func chosenOutcome(_ sidecar: URL) async -> (outcome: SidecarOutcome, identity: SessionSourceIdentity, image: CalibratedImage)? {
+        guard let image = session.image, let identity = openedIdentity else { return nil }
+        let source = sessionSource
+        let outcome = await Self.outcome(of: sidecar, source: source, opened: identity, image: image)
+        guard case .refused = outcome, databarRowsLeftOut > 0, let cut = databarCut, let scan = session.fileImage,
+              measurements.marks.isEmpty, measurements.lineage.nodes.isEmpty else { return (outcome, identity, image) }
+        let whole = await Self.wholeOutcome(of: sidecar, source: source, scan: scan, cut: cut, byteSize: identity.byteSize)
+        guard case .restored = whole, let turned = setKeepsDatabar(true) else { return (outcome, identity, image) }
+        await turned.value
+        guard databarRowsLeftOut == 0, let shown = session.image, let its = openedIdentity else { return nil }
+        return (whole, its, shown)
+    }
+
+    @concurrent
+    private static func outcome(of sidecar: URL, source: URL, opened: SessionSourceIdentity, image: CalibratedImage) async -> SidecarOutcome {
+        SessionOpening.outcome(source: source, sidecar: sidecar, opened: opened, image: image)
+    }
+
+    /// The outcome for `scan` with its databar back.
+    @concurrent
+    private static func wholeOutcome(of sidecar: URL, source: URL, scan: CalibratedImage, cut: ImageDatabar, byteSize: Int64) async -> SidecarOutcome {
+        let whole = cut.whole(with: scan)
+        return SessionOpening.outcome(source: source, sidecar: sidecar, opened: SessionSourceIdentity.of(whole, fileByteSize: byteSize), image: whole)
+    }
+
     // MARK: The scale set by hand (#1317)
 
     /// Gives the image the pixel size `scale` on both axes (Set Scale: a line of known length): recorded in the file's session,
