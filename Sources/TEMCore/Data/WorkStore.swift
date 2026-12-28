@@ -8,7 +8,8 @@
 //  THE FOLDER: `Work/<fingerprint>/<section>.json`, one file per section (a room, or an image of a file that holds several), so a
 //  section that cannot be read drops only itself. Each is a `WorkEnvelope`: `kind`, `section`, `schema`, the oldest reader that can
 //  read it (`minReaderSchema`) and the work. One written for a newer reader is left as it is and never overwritten: an older build
-//  opens the file without that work and does not destroy it. Large arrays (an indexing run) are files of their own (`saveBlob`).
+//  opens the file without that work and does not destroy it. Large arrays (an indexing run) are files of their own,
+//  `<section>~<name>.bin`, written once, before the record that names them, and removed with the last record that does.
 //
 //  Every write carries an order, and one older than the last of its section is dropped, so a write still on its way off the main actor
 //  never replaces the one made as the file closed.
@@ -41,10 +42,22 @@ package nonisolated protocol FileWork: Codable, Equatable, Sendable {
     static var schema: Int { get }
     /// The oldest reader that can read what this build writes without misreading it.
     static var minReaderSchema: Int { get }
+    /// The large arrays the record refers to, by name. A name stands for its contents: an array that changes takes a new one.
+    var blobs: [String] { get }
 }
 
 extension FileWork {
     package static var minReaderSchema: Int { 1 }
+    package var blobs: [String] { [] }
+}
+
+/// Makes a large array of a record, off the main actor where the write is.
+package typealias WorkBlobMaker = @Sendable () throws -> Data
+
+/// What could not be kept, in a sentence.
+package nonisolated struct WorkStoreRefusal: LocalizedError, Equatable {
+    package let errorDescription: String?
+    package init(_ sentence: String) { errorDescription = sentence }
 }
 
 /// A section's file.
@@ -116,29 +129,60 @@ package nonisolated final class WorkStore: Sendable {
         return .found(envelope.work)
     }
 
-    /// Writes `work` as `section` of the file `key`; dropped when a newer write of the section was made.
-    package func save<Work: FileWork>(_ work: Work, section: String, of key: WorkKey, order: UInt64 = WorkStore.nextOrder()) throws {
-        try write(Self.encoder.encode(WorkEnvelope(section: section, work: work)), to: file(section, "json", of: key), order: order)
+    /// Writes `work` as `section` of the file `key`, and the arrays it names that are not there yet, made by `makers`; dropped when a
+    /// newer write of the section was made. A second write of the section waits for this one, so one made as the app quits returns with
+    /// everything on the disk.
+    package func save<Work: FileWork>(_ work: Work, section: String, of key: WorkKey, order: UInt64 = WorkStore.nextOrder(),
+                                      makers: [String: WorkBlobMaker] = [:]) throws {
+        let record = file(section, "json", of: key)
+        let data = try Self.encoder.encode(WorkEnvelope(section: section, work: work))
+        try written.withLock { written in
+            guard order > written[record.path] ?? 0 else { return }
+            try FileManager.default.createDirectory(at: folder(of: key), withIntermediateDirectories: true)
+            for name in work.blobs {
+                let url = blobFile(name, section: section, of: key)
+                guard !FileManager.default.fileExists(atPath: url.path) else { continue }
+                guard let make = makers[name] else { throw WorkStoreRefusal("A part of it is missing.") }
+                let blob = try make()
+                // More than this would push every other file's work out of the store.
+                guard blob.count <= capacity / 2 else {
+                    throw WorkStoreRefusal("It is too large to keep (\(blob.count / 1_000_000) MB).")
+                }
+                try blob.write(to: url, options: .atomic)
+            }
+            try data.write(to: record, options: .atomic)
+            written[record.path] = order
+            removeBlobs(of: section, of: key, except: work.blobs)
+        }
     }
 
-    /// Removes `section` of the file `key`: the person undid all of it.
+    /// Removes `section` of the file `key` with its arrays: the person undid all of it.
     package func remove(section: String, of key: WorkKey, order: UInt64 = WorkStore.nextOrder()) throws {
-        try remove(file(section, "json", of: key), order: order)
+        let record = file(section, "json", of: key)
+        try written.withLock { written in
+            guard order > written[record.path] ?? 0 else { return }
+            if FileManager.default.fileExists(atPath: record.path) { try FileManager.default.removeItem(at: record) }
+            written[record.path] = order
+            removeBlobs(of: section, of: key, except: [])
+        }
     }
 
-    // MARK: Large arrays
-
-    /// `name` of the file `key`, mapped; nil when there is none.
-    package func blob(_ name: String, of key: WorkKey) -> Data? {
-        try? Data(contentsOf: file(name, "bin", of: key), options: .mappedIfSafe)
+    /// The array `name` of `section` of the file `key`, mapped; nil when there is none.
+    package func blob(_ name: String, section: String, of key: WorkKey) -> Data? {
+        try? Data(contentsOf: blobFile(name, section: section, of: key), options: .mappedIfSafe)
     }
 
-    package func saveBlob(_ data: Data, _ name: String, of key: WorkKey, order: UInt64 = WorkStore.nextOrder()) throws {
-        try write(data, to: file(name, "bin", of: key), order: order)
+    private func blobFile(_ name: String, section: String, of key: WorkKey) -> URL {
+        folder(of: key).appending(path: "\(Self.safe(section))~\(Self.safe(name)).bin", directoryHint: .notDirectory)
     }
 
-    package func removeBlob(_ name: String, of key: WorkKey, order: UInt64 = WorkStore.nextOrder()) throws {
-        try remove(file(name, "bin", of: key), order: order)
+    /// Those a record named before, and one left by a write that was cut off.
+    private func removeBlobs(of section: String, of key: WorkKey, except kept: [String]) {
+        let keep = Set(kept.map { blobFile($0, section: section, of: key).lastPathComponent })
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder(of: key).path)) ?? []
+        where name.hasPrefix("\(Self.safe(section))~") && name.hasSuffix(".bin") && !keep.contains(name) {
+            try? FileManager.default.removeItem(at: folder(of: key).appending(path: name, directoryHint: .notDirectory))
+        }
     }
 
     // MARK: Files
@@ -190,23 +234,6 @@ package nonisolated final class WorkStore: Sendable {
     /// A name as a file name: ASCII letters, digits, "-" and "_" kept, anything else "_".
     private static func safe(_ name: String) -> String {
         String(name.unicodeScalars.map { $0.isASCII && ($0.properties.isAlphabetic || ("0"..."9").contains($0) || $0 == "-" || $0 == "_") ? Character($0) : "_" })
-    }
-
-    private func write(_ data: Data, to url: URL, order: UInt64) throws {
-        try written.withLock { written in
-            guard order > written[url.path] ?? 0 else { return }
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: url, options: .atomic)
-            written[url.path] = order
-        }
-    }
-
-    private func remove(_ url: URL, order: UInt64) throws {
-        try written.withLock { written in
-            guard order > written[url.path] ?? 0 else { return }
-            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
-            written[url.path] = order
-        }
     }
 
     private static var encoder: JSONEncoder {

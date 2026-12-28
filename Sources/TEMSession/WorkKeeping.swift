@@ -42,13 +42,15 @@ package final class WorkKeeping {
     }
 
     /// Begins to keep `section` of the file at `url` for the document `slot`: its saved work is restored, then followed. The returned
-    /// task ends when the room has its work back (or there was none).
+    /// task ends when the room has its work back (or there was none). `maker` gives what makes a large array the work names; `restore`
+    /// takes those it names back from `WorkBlobs`.
     @discardableResult
     package func follow<Work: FileWork>(_ slot: WorkSlot, file url: URL, name: String, section: String, read: @escaping () -> Work?,
-                                        restore: @escaping (Work) async -> Void) -> Task<Void, Never> {
+                                        maker: @escaping (String) -> WorkBlobMaker? = { _ in nil },
+                                        restore: @escaping (Work, WorkBlobs) async -> Void) -> Task<Void, Never> {
         leave(slot)
         guard let store else { return Task {} }
-        let follower = WorkFollower(store: store, section: section, interval: interval, read: read)
+        let follower = WorkFollower(store: store, section: section, interval: interval, read: read, maker: maker)
         follower.onFailure = { [weak self] why in self?.failed(slot, name: name, why) }
         followers[slot] = follower
         return Task { [weak self] in
@@ -63,7 +65,7 @@ package final class WorkKeeping {
                     saved = work
                     // The person was faster than the disk: theirs stays, and replaces the saved one.
                     if read() == nil {
-                        await restore(work)
+                        await restore(work, WorkBlobs(store: store, section: section, key: key))
                         guard followers[slot] === follower else { return }
                         onEvent?("Restored the work on \(name)")
                     }
@@ -111,6 +113,17 @@ package final class WorkKeeping {
     }
 }
 
+/// The large arrays kept with a document's work, to read off the main actor.
+package nonisolated struct WorkBlobs: Sendable {
+    let store: WorkStore
+    let section: String
+    let key: WorkKey
+
+    package init(store: WorkStore, section: String, key: WorkKey) { self.store = store; self.section = section; self.key = key }
+
+    package subscript(name: String) -> Data? { store.blob(name, section: section, of: key) }
+}
+
 /// A follower whatever its work's type.
 private protocol WorkFollowing: AnyObject {
     var hasWork: Bool { get }
@@ -128,6 +141,7 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
     private let section: String
     private let interval: Duration
     private let read: () -> Work?
+    private let maker: (String) -> WorkBlobMaker?
     /// The work as the store holds it, or as the write on its way will leave it.
     private var saved: Work?
     /// The work as last read.
@@ -138,11 +152,13 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
     /// Writes on their way off the main actor.
     private var onTheirWay = 0
 
-    init(store: WorkStore, section: String, interval: Duration, read: @escaping () -> Work?) {
+    init(store: WorkStore, section: String, interval: Duration, read: @escaping () -> Work?,
+         maker: @escaping (String) -> WorkBlobMaker?) {
         self.store = store
         self.section = section
         self.interval = interval
         self.read = read
+        self.maker = maker
     }
 
     var hasWork: Bool { (isFollowing ? read() : nil) != nil || saved != nil }
@@ -175,10 +191,10 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
         writing = nil
         guard isFollowing, let key, latest != saved else { return }
         let work = latest, store = store, section = section, order = WorkStore.nextOrder()
-        let before = saved
+        let before = saved, makers = makers(for: work)
         saved = work
         onTheirWay += 1
-        let failure = await offMainActor { Self.write(work, to: store, section: section, key: key, order: order) }
+        let failure = await offMainActor { Self.write(work, to: store, section: section, key: key, order: order, makers: makers) }
         onTheirWay -= 1
         // Not written: it is asked again with the next change, the next flush or the close.
         if failure != nil, saved == work { saved = before }
@@ -193,7 +209,7 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
         latest = read()
         // Written again while a write of it is on its way: the app could end before that one does.
         guard latest != saved || onTheirWay > 0 else { return }
-        let failure = Self.write(latest, to: store, section: section, key: key, order: WorkStore.nextOrder())
+        let failure = Self.write(latest, to: store, section: section, key: key, order: WorkStore.nextOrder(), makers: makers(for: latest))
         if failure == nil { saved = latest }
         onFailure?(failure)
     }
@@ -203,10 +219,18 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
         isFollowing = false
     }
 
-    private nonisolated static func write(_ work: Work?, to store: WorkStore, section: String, key: WorkKey, order: UInt64) -> String? {
+    /// What makes the arrays `work` names; the store asks only for those it has not yet.
+    private func makers(for work: Work?) -> [String: WorkBlobMaker] {
+        var makers: [String: WorkBlobMaker] = [:]
+        for name in work?.blobs ?? [] { makers[name] = maker(name) }
+        return makers
+    }
+
+    private nonisolated static func write(_ work: Work?, to store: WorkStore, section: String, key: WorkKey, order: UInt64,
+                                          makers: [String: WorkBlobMaker]) -> String? {
         do {
             if let work {
-                try store.save(work, section: section, of: key, order: order)
+                try store.save(work, section: section, of: key, order: order, makers: makers)
             } else {
                 try store.remove(section: section, of: key, order: order)
             }

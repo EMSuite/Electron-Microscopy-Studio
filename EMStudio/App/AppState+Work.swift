@@ -17,7 +17,7 @@ extension AppState {
             let items = openItems
             work.follow(.image(item.id), file: item.url, name: item.session.image?.fileName ?? item.url.lastPathComponent,
                         section: item.workSection, read: { [weak item] in item?.work },
-                        restore: { [weak item, weak items] saved in
+                        restore: { [weak item, weak items] saved, _ in
                 guard let item, let items else { return }
                 await item.restore(saved, in: items)
             })
@@ -29,7 +29,7 @@ extension AppState {
             // A document made in memory (the demo) has no file to find its work by.
             guard let self, let url else { return }
             work.follow(.eels, file: url, name: loaded.fileName, section: "eels", read: { [weak eels] in eels?.work },
-                        restore: { [weak eels] in await eels?.restore($0) })
+                        restore: { [weak eels] saved, _ in await eels?.restore(saved) })
         }
     }
 }

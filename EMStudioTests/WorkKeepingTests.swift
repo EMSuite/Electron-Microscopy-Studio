@@ -52,12 +52,23 @@ nonisolated final class WorkKeepingTests: XCTestCase {
 
     @MainActor private func follow(_ room: Room, _ url: URL, in keeping: WorkKeeping) async {
         await keeping.follow(.eels, file: url, name: url.lastPathComponent, section: "notes", read: { room.work },
-                             restore: { room.text = $0.text; room.number = $0.number }).value
+                             restore: { notes, _ in room.text = notes.text; room.number = notes.number }).value
     }
 
     private func saved(_ url: URL) throws -> Notes? {
         guard case .found(let notes) = store.load(Notes.self, section: "notes", of: try WorkKey(ofFileAt: url)) else { return nil }
         return notes
+    }
+
+    /// A record with large arrays, as the Indexing room's.
+    private struct Scan: FileWork {
+        static let schema = 1
+        var runs: [String]
+        var blobs: [String] { runs }
+    }
+
+    private func files(of key: WorkKey, in store: WorkStore) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: store.folder.appending(path: key.fingerprint).path).sorted()
     }
 
     // MARK: The store
@@ -106,12 +117,43 @@ nonisolated final class WorkKeepingTests: XCTestCase {
         let small = WorkStore(folder: store.folder, capacity: 2500)
         let keys = try (0..<4).map { try WorkKey(ofFileAt: file("\($0).dm4", "\($0)")) }
         for (i, key) in keys.enumerated() {
-            try small.saveBlob(Data(count: 1000), "run", of: key)
-            let path = small.folder.appending(path: key.fingerprint).appending(path: "run.bin").path
-            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: Double(1000 + i))], ofItemAtPath: path)
+            try small.save(Scan(runs: ["a"]), section: "scan", of: key, makers: ["a": { Data(count: 1000) }])
+            for name in try files(of: key, in: small) {
+                let path = small.folder.appending(path: key.fingerprint).appending(path: name).path
+                try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: Double(1000 + i))], ofItemAtPath: path)
+            }
         }
         small.prune(keeping: [keys[0]])
         XCTAssertEqual(keys.map(small.hasWork), [true, false, false, true])
+    }
+
+    /// An array is written once, before the record that names it, and goes with the last record that does; another section's stays.
+    /// Mutation: every array written with every change (a slider would write a whole indexing run); one no record names left behind.
+    func testLargeArraysGoWithTheirRecord() throws {
+        let key = try WorkKey(ofFileAt: file("a.dm4", "one"))
+        try store.save(Scan(runs: ["x"]), section: "other", of: key, makers: ["x": { Data([9]) }])
+        try store.save(Scan(runs: ["a"]), section: "scan", of: key, makers: ["a": { Data([1, 2, 3]) }])
+        XCTAssertEqual(store.blob("a", section: "scan", of: key), Data([1, 2, 3]))
+        try store.save(Scan(runs: ["a", "b"]), section: "scan", of: key,
+                       makers: ["a": { throw WorkStoreRefusal("made twice") }, "b": { Data([4]) }])
+        try store.save(Scan(runs: ["b"]), section: "scan", of: key)
+        XCTAssertNil(store.blob("a", section: "scan", of: key))
+        XCTAssertEqual(store.blob("b", section: "scan", of: key), Data([4]))
+        try store.remove(section: "scan", of: key)
+        XCTAssertEqual(try files(of: key, in: store), ["other.json", "other~x.bin"])
+    }
+
+    /// An array that cannot be made or is too large keeps the last record as it was, and says why. Mutation: the record written without
+    /// its array, so the file reopens naming a run that is not there.
+    func testARecordIsNotWrittenWithoutItsArrays() throws {
+        let small = WorkStore(folder: store.folder, capacity: 100), key = try WorkKey(ofFileAt: file("a.dm4", "one"))
+        try small.save(Scan(runs: []), section: "scan", of: key)
+        XCTAssertThrowsError(try small.save(Scan(runs: ["a"]), section: "scan", of: key))
+        XCTAssertThrowsError(try small.save(Scan(runs: ["a"]), section: "scan", of: key, makers: ["a": { Data(count: 60) }])) {
+            XCTAssertEqual($0 as? WorkStoreRefusal, WorkStoreRefusal("It is too large to keep (0 MB)."))
+        }
+        guard case .found(let kept) = small.load(Scan.self, section: "scan", of: key) else { return XCTFail("the last record") }
+        XCTAssertEqual(kept.runs, [])
     }
 
     // MARK: Following a room
