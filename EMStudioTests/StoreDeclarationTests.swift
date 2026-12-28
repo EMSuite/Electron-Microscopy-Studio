@@ -156,7 +156,7 @@ nonisolated final class StoreDeclarationTests: XCTestCase {
     }
 
     /// The entitlements file holds the App Sandbox, user-selected read-write, app-scope bookmarks, the outgoing connection to the
-    /// Materials Project (`network.client`, #778: only when the person searches or adds a phase) and the agent door's listener
+    /// phase databases (`network.client`, #778: only when the person searches, adds a phase or tests a key) and the agent door's listener
     /// (`network.server`, loopback only, off until Settings > Agents), each on, and no other key of any prefix; and every
     /// configuration signs with that file. The store's privacy answer, the review notes and SECURITY.md name these five.
     /// Mutation: any other key added, a key turned off, or a configuration signed with another entitlements file - red.

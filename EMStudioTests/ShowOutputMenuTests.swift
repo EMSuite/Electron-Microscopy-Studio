@@ -30,12 +30,12 @@ nonisolated final class ShowOutputMenuTests: XCTestCase {
         ]
         for (room, documents) in owners {
             XCTAssertTrue(documents.has(in: room), "\(room) with its document and no image")
-            for imageRoom in [WorkspaceArea.image, .fft, .diffraction, .results] {
+            for imageRoom in [WorkspaceArea.image, .fft, .diffraction] {
                 XCTAssertFalse(documents.has(in: imageRoom), "\(imageRoom) without an image")
             }
         }
         let image = ProcessAreaDocuments(image: true)
-        for room in [WorkspaceArea.image, .fft, .diffraction, .results] { XCTAssertTrue(image.has(in: room), "\(room) with an image") }
+        for room in [WorkspaceArea.image, .fft, .diffraction] { XCTAssertTrue(image.has(in: room), "\(room) with an image") }
         for room in [WorkspaceArea.edx, .eels, .patterns, .indexing, .maps] {
             XCTAssertFalse(image.has(in: room), "\(room): an image is not its document")
         }

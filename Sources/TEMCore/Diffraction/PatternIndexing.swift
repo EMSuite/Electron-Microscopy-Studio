@@ -63,7 +63,8 @@ package nonisolated enum PatternIndexing {
     package enum Verdict: Sendable, Equatable {
         /// One orientation explains the pattern.
         case found
-        /// One orientation, but it explains too little of the pattern or its tilt is spread wide.
+        /// One orientation, but it explains too little of the pattern, or it rests on few spots (`sureSpots`) whose intensities fix the tilt
+        /// poorly. On more spots a poorly fixed tilt is `Outcome.wideTilt` beside a plain find.
         case poor
         /// `count` orientations (2 or more) explain the pattern equally.
         case tied(count: Int)
@@ -111,28 +112,57 @@ package nonisolated enum PatternIndexing {
         package let zoneAxisOnly: Bool
         /// The kit's agreement of the best orientation with the spots (F_β of recall and precision, 0 to 1): its score.
         package let agreement: Double?
+        /// How far the tilt can move before the intensities disagree, radians (the kit's `tiltSpread`); nil without an orientation from
+        /// found spots.
+        package let tiltSpread: Double?
+        /// Twice or half the room's scale explains the pattern this one does not (#1377); nil when it does not, or was not tried.
+        package let scaleHint: ScaleHint?
+        /// How far (px) the spots' own centre lies from the one Index ran about, when they are symmetric about
+        /// another and the answer is no plain find (#1377).
+        package let centreOffset: Double?
+
+        /// `tiltSpread` when it is over the kit's 1° limit: the intensities fix the tilt no better than this, and it can be off by more.
+        package var wideTilt: Double? {
+            tiltSpread.flatMap { $0 <= PatternOrientation.Settings.defaultTiltSpreadLimit ? nil : $0 }
+        }
 
         package init(phase: String, verdict: Verdict, spots: [Spot], explained: Int, indexed: Int, orientation: CrystalOrientation?,
                      alternatives: [CrystalOrientation], zoneAxis: SIMD3<Int>?, zoneAxisAngle: Double?, scale: Double?,
-                     misfitPercent: Double?, zoneAxisOnly: Bool = false, agreement: Double? = nil) {
+                     misfitPercent: Double?, zoneAxisOnly: Bool = false, agreement: Double? = nil, tiltSpread: Double? = nil,
+                     scaleHint: ScaleHint? = nil, centreOffset: Double? = nil) {
             self.phase = phase; self.verdict = verdict; self.spots = spots; self.explained = explained; self.indexed = indexed
             self.orientation = orientation; self.alternatives = alternatives; self.zoneAxis = zoneAxis
             self.zoneAxisAngle = zoneAxisAngle; self.scale = scale; self.misfitPercent = misfitPercent; self.zoneAxisOnly = zoneAxisOnly
-            self.agreement = agreement
+            self.agreement = agreement; self.tiltSpread = tiltSpread; self.scaleHint = scaleHint
+            self.centreOffset = centreOffset
         }
+    }
+
+    /// What Index finds at another scale when the room's explains too little (#1377): said in the header, never applied.
+    package struct ScaleHint: Sendable, Equatable {
+        /// Times the room's scale: 2 or 0.5.
+        package let factor: Double
+        package let explained: Int
+        package let indexed: Int
+        package init(factor: Double, explained: Int, indexed: Int) { self.factor = factor; self.explained = explained; self.indexed = indexed }
     }
 
     // MARK: Finding the spots
 
+    /// The spot finder's margin at the picture's edge, px: py4DSTEM's 20 px (`edgeBoundary`) from 500 px up, 4 % of the shorter side on
+    /// a smaller frame and never under 4 px. 20 px of a 112 px frame leaves 41 % of the picture to search (#1377).
+    package static func edgeMargin(width: Int, height: Int) -> Int { min(20, max(4, min(width, height) / 25)) }
+
     /// The kit's spot finder on the pattern about `centre`, at its defaults (py4DSTEM's `find_Bragg_disks` values, a 10 px
-    /// spacing) but for the direct beam: maxima nearer the centre than half the crystal's shortest reflection (at least 5 px) are
-    /// the beam, not a spot. A pattern of discs (a direct beam of at least `DiscSpots.discRadiusThreshold` px, NBED) is found by its
-    /// discs instead (`DiscSpots.find`, #1153).
+    /// spacing) but for the margin at the edge (`edgeMargin`) and the direct beam: maxima nearer the centre than half the crystal's
+    /// shortest reflection (at least 5 px) are the beam, not a spot. A pattern of discs (a direct beam of at least
+    /// `DiscSpots.discRadiusThreshold` px, NBED) is found by its discs instead (`DiscSpots.find`, #1153).
     package static func findSpots(pattern: DiffractionPattern, centre: DiffractionCentre, shortestG: Double,
                                   calibration: DiffractionCalibration) throws -> [FoundSpot] {
         var settings = PatternSpots.Settings()
         let beam = ZoneAxisOverlay.radius(q: shortestG / 2, calibration: calibration)
         settings.beamExclusionRadius = max(5, beam.isFinite ? beam : 5)
+        settings.edgeBoundary = edgeMargin(width: pattern.width, height: pattern.height)
         let at = SIMD2(centre.row, centre.column)
         // A centre off the pattern is the kit's refusal, before the beam is read there.
         guard at.x.isFinite, at.y.isFinite, at.x >= 0, at.x <= Double(pattern.height - 1), at.y >= 0,
@@ -143,6 +173,33 @@ package nonisolated enum PatternIndexing {
             return try DiscSpots.find(pattern: pattern, centre: at, radius: radius, beamExclusionRadius: settings.beamExclusionRadius)
         }
         return spots
+    }
+
+    /// The fewest pairs of opposite spots that give a centre.
+    package static let centrePairs = 4
+
+    /// The centre the found spots are symmetric about (#1377): g and −g lie opposite each other, so the midpoints of opposite spots meet
+    /// at the beam. The midpoints within reach of `centre` are grouped to `floorPixels`, and the largest group's mean is the centre.
+    /// The reach is 3 px, and never more than a sixth of the nearest spot's distance: other midpoints of a lattice start at half of it, or
+    /// at a quarter along a row with absent reflections, so `indexRefining` keeps a new centre only when it explains more.
+    /// nil with fewer than `centrePairs` pairs or under half the spots in one, or when the centre moves less than a quarter of a pixel.
+    package static func symmetryCentre(of spots: [SIMD2<Double>], about centre: DiffractionCentre) -> DiffractionCentre? {
+        let at = SIMD2(centre.row, centre.column)
+        func length(_ v: SIMD2<Double>) -> Double { (v.x * v.x + v.y * v.y).squareRoot() }
+        guard let nearest = spots.map({ length($0 - at) }).min() else { return nil }
+        let reach = min(3, nearest / 6)
+        var middles: [SIMD2<Double>] = []
+        for (i, a) in spots.enumerated() {
+            for b in spots[(i + 1)...] {
+                let middle = (a + b) / 2
+                if length(middle - at) <= reach { middles.append(middle) }
+            }
+        }
+        let groups = middles.map { m in middles.filter { length($0 - m) <= floorPixels } }
+        guard let best = groups.max(by: { $0.count < $1.count }), best.count >= centrePairs, 4 * best.count >= spots.count else { return nil }
+        let mean = best.reduce(SIMD2(0, 0), +) / Double(best.count)
+        guard length(mean - at) >= 0.25 else { return nil }
+        return DiffractionCentre(row: mean.x, column: mean.y, source: .spots)
     }
 
     /// (qx, qy) of a pixel: its direction from the centre, its length the readout's q of its radius. nil at the centre. With the
@@ -160,6 +217,27 @@ package nonisolated enum PatternIndexing {
 
     // MARK: Indexing
 
+    /// The fewest explained spots on which a wide tilt spread leaves the answer a find. On the kit's planted Index matrix cut to its
+    /// innermost or brightest spots, a wide-spread answer on 3 to 6 spots is mostly wrong; from 8 its zone axis held, from 12 its tilt
+    /// held in 4 of 5.
+    package static let sureSpots = 12
+
+    /// `index`, about the spots' own centre (`symmetryCentre`) when that explains the pattern, or more of it than `centre` does; the
+    /// centre it ran about comes with the answer. `centre` stays when neither explains the pattern, and the answer says how far off it is.
+    package static func indexRefining(marks: [Mark], centre: DiffractionCentre, calibration: DiffractionCalibration,
+                                      indexer: PatternOrientation, phase: String,
+                                      ellipse: RingEllipse? = nil) -> (outcome: Outcome, centre: DiffractionCentre) {
+        func run(_ at: DiffractionCentre) -> Outcome {
+            index(marks: marks, centre: at, calibration: calibration, indexer: indexer, phase: phase, ellipse: ellipse)
+        }
+        guard let refined = symmetryCentre(of: marks.map { SIMD2($0.row, $0.column) }, about: centre) else { return (run(centre), centre) }
+        let least = indexer.solver.settings.minimumAgreement
+        let moved = run(refined)
+        if (moved.agreement ?? 0) >= least { return (moved, refined) }
+        let kept = run(centre)
+        return (kept.agreement ?? 0) >= least || kept.explained >= moved.explained ? (kept, centre) : (moved, refined)
+    }
+
     /// The orientation of the marked spots for one crystal (`indexer` built for its structure and the beam energy). Spots that all
     /// carry the kit's intensities (found ones) give the full orientation (`PatternOrientation.index`, the tilt off the zone axis
     /// from the intensities); a clicked spot among them gives the zone axis and the turn only (`ZoneAxisSolver.solve`, clicked: a
@@ -176,16 +254,23 @@ package nonisolated enum PatternIndexing {
         let clicked = spots.contains { $0.intensity == nil }
         let inReach = spots.indices.filter { spots[$0].qLength <= reach }
         let measured = inReach.map { spots[$0].q }
-        func refused(_ verdict: Verdict) -> Outcome {
+        // Said only from half a pixel, where it starts to cost explained spots, and never beside a plain find.
+        let offset = symmetryCentre(of: spots.map { SIMD2($0.row, $0.column) }, about: centre)
+            .map { hypot($0.row - centre.row, $0.column - centre.column) }.flatMap { $0 >= floorPixels ? $0 : nil }
+        func refused(_ verdict: Verdict, hint: ScaleHint? = nil) -> Outcome {
             Outcome(phase: phase, verdict: verdict, spots: spots, explained: 0, indexed: measured.count, orientation: nil, alternatives: [],
-                    zoneAxis: nil, zoneAxisAngle: nil, scale: nil, misfitPercent: nil, zoneAxisOnly: clicked)
+                    zoneAxis: nil, zoneAxisAngle: nil, scale: nil, misfitPercent: nil, zoneAxisOnly: clicked, scaleHint: hint,
+                    centreOffset: offset)
         }
         func refusal(_ why: ZoneAxisRefusal) -> Verdict { why == .oneRow ? .oneRow : .notFound(why.description) }
-        guard measured.count >= 2 else { return refused(.notFound(ZoneAxisRefusal.tooFewSpots(measured.count).description)) }
+        guard measured.count >= 2 else {
+            return refused(.notFound(ZoneAxisRefusal.tooFewSpots(measured.count).description),
+                           hint: clicked ? nil : scaleHint(spots: spots.map(\.q), solver: indexer.solver))
+        }
 
         // The best orientation, its hkl per spot in reach, its scale, the others the pattern cannot tell from it, and its zone axis.
         let orientation: CrystalOrientation, assignments: [MillerIndex?], scale: Double, agreement: Double, matched: Int
-        let alternatives: [CrystalOrientation], tie: Int?, flagged: Bool
+        let alternatives: [CrystalOrientation], tie: Int?, doubted: Bool, tiltSpread: Double?
         let near: (uvw: SIMD3<Int>, angle: Double)?
         let cell = indexer.solver.structure.cell
         if clicked {
@@ -203,21 +288,25 @@ package nonisolated enum PatternIndexing {
                 tie = nil
                 alternatives = []
             }
-            if case .refused = solution.verdict { flagged = true } else { flagged = false }
+            if case .refused = solution.verdict { doubted = true } else { doubted = false }
+            tiltSpread = nil
             near = best.zoneAxisAngle.isFinite ? (SIMD3(best.zoneAxis.u, best.zoneAxis.v, best.zoneAxis.w), best.zoneAxisAngle) : nil
         } else {
             let intensities = inReach.map { spots[$0].intensity ?? 0 }
             guard let result = indexer.index(spots: measured, intensities: intensities) else {
                 // No start explains two spots: the solver says why (one row, no pair, too little).
-                if case .refused(let why) = indexer.solver.solve(measured).verdict { return refused(refusal(why)) }
-                return refused(.notFound(ZoneAxisRefusal.noCandidate.description))
+                let hint = scaleHint(spots: spots.map(\.q), solver: indexer.solver)
+                if case .refused(let why) = indexer.solver.solve(measured).verdict { return refused(refusal(why), hint: hint) }
+                return refused(.notFound(ZoneAxisRefusal.noCandidate.description), hint: hint)
             }
             let best = result.best
             orientation = best.orientation; assignments = best.positions.assignments; scale = best.scale
             agreement = best.positions.agreement; matched = best.positions.matched
             alternatives = result.alternatives.map { $0.orientation }
             tie = alternatives.isEmpty ? nil : alternatives.count + 1
-            flagged = result.isFlagged()
+            tiltSpread = best.tiltSpread
+            // The kit flags every wide spread; on enough spots it is said beside the verdict (`Outcome.wideTilt`).
+            doubted = result.isFlagged() && matched < sureSpots
             near = best.orientation.nearestZoneAxis(cell: cell)
         }
 
@@ -238,7 +327,7 @@ package nonisolated enum PatternIndexing {
             verdict = .tied(count: tie)
         } else if window > 0, abs(scale - 1) >= window - 1e-3 {
             verdict = .scaleAtLimit
-        } else if flagged || agreement < indexer.solver.settings.minimumAgreement {
+        } else if doubted || agreement < indexer.solver.settings.minimumAgreement {
             verdict = .poor
         } else {
             verdict = .found
@@ -246,7 +335,36 @@ package nonisolated enum PatternIndexing {
         return Outcome(phase: phase, verdict: verdict, spots: spots, explained: matched, indexed: measured.count,
                        orientation: orientation, alternatives: alternatives, zoneAxis: near.map { $0.uvw },
                        zoneAxisAngle: near.map { $0.angle }, scale: scale, misfitPercent: misfit, zoneAxisOnly: clicked,
-                       agreement: agreement)
+                       agreement: agreement, tiltSpread: tiltSpread,
+                       scaleHint: clicked || agreement >= indexer.solver.settings.minimumAgreement ? nil
+                           : scaleHint(spots: spots.map(\.q), solver: indexer.solver),
+                       centreOffset: verdict == .found ? nil : offset)
+    }
+
+    /// The scales tried when the room's explains too little: twice and half, the binning and diameter-for-radius slips.
+    package static let hintFactors = [2.0, 0.5]
+    /// What another scale must reach to be named: this agreement on at least this many spots. On the kit's planted Index matrix (every
+    /// third case of the eight crystals, Δq 0.0267 Å⁻¹/px) it names the right scale for 155 of 160 patterns read at half of it, and a
+    /// scale for 37 of 1120 patterns read as another crystal of the matrix: a hint to check, not a finding.
+    package static let hintAgreement = 0.85
+    package static let hintSpots = 10
+    /// No other scale is tried past this cell volume over the Laue group's order, Å³: the solver's time grows with the reflections it cannot
+    /// fold (a monoclinic 8 Å cell takes most of a minute, a 6 Å one 2.5 s), and Index answers in seconds.
+    package static let hintCell = 60.0
+
+    /// The better of `hintFactors` that explains the found spots; nil when neither does. Positions only (the kit's zone-axis solver):
+    /// the question is the spacing, and half a pixel is the solver's floor at the scale tried too.
+    package static func scaleHint(spots: [SIMD2<Double>], solver: ZoneAxisSolver) -> ScaleHint? {
+        guard solver.structure.cell.volume <= hintCell * Double(solver.structure.laueGroup.order) else { return nil }
+        return hintFactors.compactMap { factor -> (hint: ScaleHint, agreement: Double)? in
+            let read = spots.map { factor * $0 }.filter { ($0.x * $0.x + $0.y * $0.y).squareRoot() <= reach }
+            var settings = solver.settings
+            settings.floor = max(kitFloor, factor * settings.floor)
+            guard read.count >= hintSpots, !Task.isCancelled,
+                  let other = try? ZoneAxisSolver(structure: solver.structure, volts: solver.volts, kMax: reach + 0.1, settings: settings),
+                  let best = other.solve(read).candidates.first, best.agreement >= hintAgreement, best.matched >= hintSpots else { return nil }
+            return (ScaleHint(factor: factor, explained: best.matched, indexed: read.count), best.agreement)
+        }.max { $0.agreement < $1.agreement }?.hint
     }
 
     // MARK: The Spots table (#785)
@@ -445,6 +563,21 @@ package nonisolated enum PatternIndexing {
     /// What the header adds when clicked spots gave the answer.
     package static let zoneAxisOnlyNote = "zone axis only: clicked spots carry no intensities, so the tilt needs Index on found spots"
 
+    /// "tilt uncertain by at least 1.5°": the angle off the zone axis is known no better than this.
+    package static func tiltText(_ spread: Double, locale: Locale = UnitDisplay.point) -> String {
+        spread.isFinite ? "tilt uncertain by at least \(UnitDisplay.fixed(spread * 180 / .pi, places: 1, locale: locale))°" : "tilt uncertain"
+    }
+
+    /// "the spots are centred 1.2 px off the centre: check the centre".
+    package static func centreText(_ offset: Double, locale: Locale = UnitDisplay.point) -> String {
+        "the spots are centred \(UnitDisplay.fixed(offset, places: 1, locale: locale)) px off the centre: check the centre"
+    }
+
+    /// "at twice the scale 20 of 20 spots are explained: check the calibration".
+    package static func hintText(_ hint: ScaleHint) -> String {
+        "at \(hint.factor > 1 ? "twice" : "half") the scale \(hint.explained) of \(hint.indexed) spots are explained: check the calibration"
+    }
+
     /// The header's line: "Al · 2.1° from [001] · 22 of 24 spots explained · misfit 0.07 %", "Al [001] · …" within 0.5° of
     /// the zone axis, the verdict's words before it when it is not a plain find. `locale`: the reader's on screen, the point (the
     /// default) in the CSV and the door's answer (#1039). `spotCount` false leaves out "22 of 24 spots explained": the header's shorter
@@ -457,8 +590,12 @@ package nonisolated enum PatternIndexing {
             if spotCount { facts.append("\(o.explained) of \(o.indexed) spots explained") }
             if let m = o.misfitPercent { facts.append("misfit \(UnitDisplay.fixed(m, places: 2, locale: locale)) %") }
         }
+        if let wide = o.wideTilt { facts.append(tiltText(wide, locale: locale)) }
         if o.zoneAxisOnly, o.orientation != nil { facts.append(zoneAxisOnlyNote) }
-        let tail = facts.isEmpty ? "" : " · " + facts.joined(separator: " · ")
+        // What to check, the same with an orientation or without one.
+        let checks = [o.centreOffset.map { centreText($0, locale: locale) }, o.scaleHint.map(hintText)].compactMap { $0 }
+        let advice = checks.map { " · " + $0 }.joined()
+        let tail = facts.map { " · " + $0 }.joined() + advice
         switch o.verdict {
         case .found:
             return (place ?? o.phase) + tail
@@ -473,9 +610,9 @@ package nonisolated enum PatternIndexing {
             } ?? "?"
             return "\(place ?? o.phase) · scale at its limit (\(percent) %): check the calibration" + tail
         case .oneRow:
-            return "\(o.phase) · one row: the spots lie on one row through the beam, which fixes no zone axis"
+            return "\(o.phase) · one row: the spots lie on one row through the beam, which fixes no zone axis" + advice
         case .notFound(let why):
-            return "\(o.phase) · not found: \(why)"
+            return "\(o.phase) · not found: \(why)" + advice
         }
     }
 }

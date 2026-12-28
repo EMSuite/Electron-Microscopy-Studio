@@ -47,7 +47,7 @@ final class MapsRoomState {
     var histogramKind = MapAnalysis.HistogramKind.kam
     /// The export the save panel is writing, as the session record keeps it once the panel says where (`didWrite`).
     @ObservationIgnored private(set) var pendingRecord: SEMExportedFile?
-    /// Told of every file the room writes (`AppState` keeps it in the session record for the Results room and the report).
+    /// Told of every file the room writes (`AppState` keeps it in the session record for the Results tray and the report).
     @ObservationIgnored var onWritten: ((SEMExportedFile) -> Void)?
 
     /// The save panel wrote the export to `url`: the record goes to the session, and the bytes go (#619).

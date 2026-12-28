@@ -49,7 +49,7 @@ nonisolated final class ToolbarDisplayTests: XCTestCase {
     @MainActor func testAnImageShowsItsFileTheRoomAndItsSize() async {
         let state = AppState(launch: LaunchOptions(arguments: []))
         await state.openDemo(.lattice)?.value
-        for room in [WorkspaceArea.image, .fft, .diffraction, .results] {
+        for room in [WorkspaceArea.image, .fft, .diffraction] {
             state.navigation.workspaceArea = room
             guard case let .idle(file, title, detail, help)? = ToolbarDisplay.state(state) else {
                 return XCTFail("\(room.title): the image's line")

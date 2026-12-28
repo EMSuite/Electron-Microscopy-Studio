@@ -397,6 +397,14 @@ package nonisolated enum ExportMethods {
             default: break
             }
         }
+        // What the kit fits where the method leaves it open (`QuantificationMethod`): exSpy's order, over 0.2 to 20 keV and not its whole axis.
+        if method["background"] as? String == "wholeRangePolynomial6" {
+            if method["polynomialOrder"] == nil { settings.append(MethodsRecord.Quantity(name: "polynomial order", value: .number(6))) }
+            if method["fitToKeV"] == nil {
+                settings.append(MethodsRecord.Quantity(name: "fit range",
+                                                       value: .text("0.2 to 20 keV, or to the axis end or the beam energy where lower")))
+            }
+        }
         if let thickness = method["thickness"] as? [String: Any], let nm = thickness["nanometres"] as? Double, nm.isFinite {
             settings.append(MethodsRecord.Quantity(name: "thickness", value: .number(nm), units: "nm"))
         }
@@ -410,7 +418,7 @@ package nonisolated enum ExportMethods {
     static let methodWords = [
         "leastSquares": "least squares", "poissonMaximumLikelihood": "Poisson maximum likelihood",
         "empiricalWithAlEdge": "an empirical continuum with the Al K-edge step",
-        "wholeRangePolynomial6": "a sixth-order polynomial, as exSpy fits it",
+        "wholeRangePolynomial6": "a polynomial",
     ]
 
     /// A method value in words: its own ("leastSquares" as "least squares"), else a camel-case value split ("fitOnly" as "fit only").

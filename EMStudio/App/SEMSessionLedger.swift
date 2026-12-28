@@ -1,7 +1,7 @@
 //
 //  SEMSessionLedger.swift
-//  Role: the Results room's SEM rows (design export-and-reports §3, D-SEM-103): what the window's SEM rooms hold now and what the session
-//        record kept, as `SEMSessionRow`s in the Results room's order: the pattern dataset and its calibration, the processing run, the
+//  Role: the Results tray's SEM rows (design export-and-reports §3, D-SEM-103): what the window's SEM rooms hold now and what the session
+//        record kept, as `SEMSessionRow`s in the Results tray's order: the pattern dataset and its calibration, the processing run, the
 //        scan maps, each indexing run (the one on screen, then the other method's), the orientation map, its grain statistics and
 //        texture (macTEM#242), the SEM-EDS line intensities and composition, and every file the rooms exported. The session report
 //        sets the same rows (`SEMSessionReport`), so the report says nothing the room does not.
@@ -12,7 +12,7 @@
 //        confidence index (or dictionary score), which the Results CSV holds point by point, and the grains' mean GOS and the points'
 //        mean KAM, which the Grains CSV and the KAM layer hold; nothing else is.
 //
-//        THE NUMBERS are in the locale the caller passes: the reader's in the Results room, `ExportSnapshot.labelLocale` in the session
+//        THE NUMBERS are in the locale the caller passes: the reader's in the Results tray, `ExportSnapshot.labelLocale` in the session
 //        report, so a report reads the same on every Mac, as its times do. The Output lines and an export's settings are quoted as the
 //        room logged them.
 //
@@ -245,7 +245,7 @@ enum SEMSessionLedger {
         let log = record.lines(of: .indexing).filter { line in
             (since.map { line.time >= $0 } ?? true) && IndexingInfoFormat.isLine(line.text, of: result.method, refined: refined != nil)
         }
-        let ended = log.last { $0.text.hasPrefix(refined == nil ? "Indexed " : "Refined ") || $0.text.hasPrefix("Stopped ") }
+        let ended = log.last { $0.text.hasPrefix(refined == nil ? "Indexed " : "Refined ") || $0.text.hasPrefix("Stopped ") || $0.text.hasPrefix("Error: ") }
         return SEMSessionRow(id: id, kind: .indexing, label: refined == nil ? "\(result.method.title) indexing" : "Refined dictionary indexing",
                              value: "\(IndexingInfoFormat.indexed(result, locale: locale)) indexed · \(result.phases.map(\.name).joined(separator: ", "))",
                              source: "Indexing · \(document.fileName)", time: ended?.time, fields: fields, methods: methods, log: log)
