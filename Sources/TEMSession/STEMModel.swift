@@ -55,7 +55,7 @@ package final class STEMModel {
     /// How long Stop waits for the round of positions under way.
     @ObservationIgnored private let stopGrace: Duration
 
-    package init(stopGrace: Duration = .seconds(1)) { self.stopGrace = stopGrace }
+    package init(stopGrace: Duration = .seconds(2)) { self.stopGrace = stopGrace }
 
     /// The band summed for the image, on the rings' edges: the preset's at the run's semiangle (the settings' before a run), or the
     /// custom one.

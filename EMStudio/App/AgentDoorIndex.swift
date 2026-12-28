@@ -336,7 +336,8 @@ extension MacTEMAgentDoor {
         case .success(let spots)?:
             out["spots"] = spots.map { s -> [String: Any] in
                 ["hkl": [s.hkl.h, s.hkl.k, s.hkl.l], "row": AgentJSON.number(s.row), "column": AgentJSON.number(s.column),
-                 "relative": AgentJSON.number(s.relative), "double_diffraction": s.isDoubleDiffraction, "laue_zone": AgentJSON.orNull(s.laueZone)]
+                 "relative": AgentJSON.number(s.relative), "double_diffraction": s.isDoubleDiffraction, "laue_zone": AgentJSON.orNull(s.laueZone),
+                 "off_ewald_sphere": s.isOffSphere]
             }
         case .failure(let why)?:
             out["spots"] = NSNull()

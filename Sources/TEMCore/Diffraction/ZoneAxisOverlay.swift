@@ -199,7 +199,7 @@ package nonisolated enum ZoneAxisOverlay {
     /// The spots of `simulator` at `settings`' zone axis and turn, at `volts`, that land on a `width` × `height` image about
     /// `centre`, strongest first. Throws the kit's refusal (a zone axis with no length in the cell, a voltage).
     ///
-    /// With `dynamical` (#911) the spots are the multislice's zone-axis beams at its thickness instead, each at the place the
+    /// With `dynamical` (#911) the spots are the multislice's beams at its thickness instead, each at the place the
     /// orientation puts its g: a beam the kinematical pattern also has is a spot, one it has not (a forbidden reflection made by
     /// double diffraction) an open ring, and a beam below `DynamicalBeams.drawnFraction` of the strongest is left out.
     package static func spots(simulator: SpotPatternSimulator, settings: Settings, volts: Double, calibration: DiffractionCalibration,

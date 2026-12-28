@@ -33,7 +33,7 @@ nonisolated final class DynamicalSpotsTests: XCTestCase {
         let spots = try DynamicalSpots(exit, built: built)
         let perPeriod = built.slab.sliceThicknesses.count / built.slab.repeats.z
         let kit = try BeamIntensities(exitWaves: exit.waves, of: built.slab, exitPlanes: .afterSlices(exit.planePeriods.map { $0 * perPeriod - 1 }),
-                                      naming: .smallestExcitationError())
+                                      naming: .smallestExcitationError(limit: .infinity))
         XCTAssertEqual(spots.intensities.count, 3)
         XCTAssertEqual(spots.thicknessesNM.count, 3)
         for t in 0 ..< 3 {
@@ -47,6 +47,25 @@ nonisolated final class DynamicalSpotsTests: XCTestCase {
         }
         XCTAssertEqual(spots.specimen, "Si [1 1 0]")
         XCTAssertEqual(spots.beams(at: 9).thicknessNM, spots.thicknessesNM[2], "an index past the last is the thickest")
+    }
+
+    /// Every place of the pattern that has an intensity is a spot, however far its nearest reflection is from the Ewald sphere: Au [0 0 1]'s
+    /// {12 12 0} at 4.16 Å⁻¹ too. Red before: abTEM's default limit (λ g_max) left them out of the pattern and the table. Mutation: that
+    /// limit again.
+    func testNoSpotIsLeftOutForItsDistanceFromTheSphere() throws {
+        let gold = try XCTUnwrap(StandardCrystals.named("Au")).structure
+        let built = try SimulationSpecimen.build(gold, zoneAxis: SIMD3(0, 0, 1), thicknessNM: 2).get()
+        let exit = try HRTEMImage.exitWaves(built, optics: HRTEMOptics(), specimen: "Au [0 0 1]")
+        let spots = try DynamicalSpots(exit, built: built)
+        let perPeriod = built.slab.sliceThicknesses.count / built.slab.repeats.z
+        let zeroOrder = try BeamIntensities(exitWaves: exit.waves, of: built.slab, exitPlanes: .afterSlices(exit.planePeriods.map { $0 * perPeriod - 1 }))
+        let last = try XCTUnwrap(spots.intensities.last)
+        // Down [0 0 1] of a cubic cell a spot's place is its h and k, whatever its l.
+        let places = Dictionary(uniqueKeysWithValues: last.map { ([$0.key.h, $0.key.k], $0.value) })
+        for (beam, value) in zip(zeroOrder.beams, try XCTUnwrap(zeroOrder.intensities.last)) where beam.hkl != .zero {
+            XCTAssertEqual(places[[beam.hkl.x, beam.hkl.y]], value, "\(beam.hkl)")
+        }
+        XCTAssertNotNil(places[[12, 12]], "setup: the pattern reaches it")
     }
 
     /// The zero-order Laue zone of [1 1 0] (h + k = 0 for Si's cubic cell) keeps its names and numbers: a higher-order reflection on the

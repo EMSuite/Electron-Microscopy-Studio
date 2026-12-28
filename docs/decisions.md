@@ -979,7 +979,8 @@ session file, whose format has room for them.
 shows the value of the nearest one computed, as a block, never blended, and the image's notes say how far the run came and that equal
 columns can still differ; the smooth drawing starts when every position has a value (with frozen phonons, after the first configuration).
 A run stopped inside a later configuration says how many positions are the mean of one more. Stop ends the run after the round under way and keeps the
-potential, so Continue goes on at once; a round longer than a second is dropped. The potential is let go when another simulation starts, a
+potential, so Continue goes on at once; a round longer than two seconds is dropped. On the GPU a round is
+about 0.3 s of work on an M5 Pro (`STEMImage.batchBytes`), not the 512 MB of the kit, which hold a third of a usual scan or all of it. The potential is let go when another simulation starts, a
 setting changes or the document closes.
 
 **Why not row by row.** One unit of the crystal is computed and repeated over the image, so row by row leaves an empty stripe in every

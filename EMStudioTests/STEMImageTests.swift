@@ -75,6 +75,54 @@ nonisolated final class STEMImageTests: XCTestCase {
                                      reference: true)
     }
 
+    /// On the GPU a round of positions is short work, so that Stop and the first picture come soon: at the default settings and 10 nm it is a
+    /// small part of the scan, at 50 nm at most two positions, and the run and its plan both use it. Red before: the kit's 512 MB, all 49
+    /// positions of Au [0 0 1] at once, 71 of 204 for Si [1 1 0]. Mutation: the run made without the options; the slices left out.
+    func testARoundOnTheGPUIsAShortPartOfTheScan() throws {
+        let gold = try XCTUnwrap(StandardCrystals.named("Au")).structure
+        let cases = [(gold, SIMD3(0, 0, 1)), (CrystalPresets.aluminum, SIMD3(0, 0, 1)), (CrystalPresets.silicon, SIMD3(0, 0, 1)),
+                     (CrystalPresets.silicon, SIMD3(1, 1, 0))]
+        for (crystal, axis) in cases {
+            for thickness in [10.0, 50] {
+                let built = try SimulationSpecimen.build(crystal, zoneAxis: axis, thicknessNM: thickness, lateralSize: HRTEMThermal.lateralSize).get()
+                let (nx, ny) = try STEMImage.grid(built, settings: STEMSettings(), volts: 200_000)
+                let slices = built.slab.sliceThicknesses.count, positions = try STEMImage.scan(built, settings: STEMSettings(), volts: 200_000).positions.count
+                let round = STEMImage.batchBytes(nx: nx, ny: ny, slices: slices) / (nx * ny * 24)
+                XCTAssertGreaterThanOrEqual(round, 1)
+                XCTAssertLessThanOrEqual(round * nx * ny * slices, 250_000_000, "\(axis), \(thickness) nm")
+                XCTAssertLessThanOrEqual(round * 4, positions, "\(axis), \(thickness) nm: \(round) of \(positions)")
+                if thickness == 50 { XCTAssertLessThanOrEqual(round, 2) }
+            }
+        }
+        XCTAssertEqual(STEMImage.batchBytes(nx: 4096, ny: 4096, slices: 1000), 4096 * 4096 * 24, "never less than one position")
+        XCTAssertEqual(STEMImage.batchBytes(nx: 64, ny: 64, slices: 1), 512 << 20, "never more than the kit's")
+        let built = try SimulationSpecimen.build(CrystalPresets.silicon, zoneAxis: SIMD3(1, 1, 0), thicknessNM: 10, lateralSize: HRTEMThermal.lateralSize).get()
+        let (nx, ny) = try STEMImage.grid(built, settings: STEMSettings(), volts: 200_000)
+        let run = try STEMImage.prepare(built, settings: STEMSettings(), csMM: 1, volts: 200_000, thermal: nil, specimen: "Si [1 1 0]")
+        XCTAssertEqual(run.gpuRoundBytes, STEMImage.batchBytes(nx: nx, ny: ny, slices: built.slab.sliceThicknesses.count))
+    }
+
+    /// What `STEMImage.roundWork` is set from, printed on a Mac with MACTEM_BENCHMARKS=1 (`TEST_RUNNER_MACTEM_BENCHMARKS=1`): the first
+    /// round with its potential, the rounds after it, which Stop waits for, and the whole run.
+    func testTheTimeOfARound() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["MACTEM_BENCHMARKS"] == "1", "a measurement, run by hand")
+        for thickness in [10.0, 50] {
+            let built = try SimulationSpecimen.build(CrystalPresets.silicon, zoneAxis: SIMD3(1, 1, 0), thicknessNM: thickness,
+                                                     lateralSize: HRTEMThermal.lateralSize).get()
+            var scan = try STEMImage.prepare(built, settings: STEMSettings(), csMM: 1, volts: 200_000, thermal: nil, specimen: "Si [1 1 0]")
+            var rounds: [Double] = []
+            let clock = ContinuousClock(), start = clock.now
+            while !scan.isComplete {
+                let before = clock.now
+                scan = try await STEMImage.advance(scan, slice: .zero)
+                rounds.append((clock.now - before) / .seconds(1))
+            }
+            let rest = rounds.dropFirst().sorted()
+            print("STEM timing, Si [1 1 0], \(thickness) nm, Metal \(scan.onMetal), \(scan.positionCount) positions, \(rounds.count) rounds: first "
+                + "\(rounds[0]) s, then median \(rest.isEmpty ? 0 : rest[rest.count / 2]) s, longest \(rest.last ?? 0) s, all \((clock.now - start) / .seconds(1)) s")
+        }
+    }
+
     /// Advances `scan` in slices of `slice` until it is complete.
     private func finish(_ scan: STEMScan, slice: Duration) async throws -> STEMScan {
         var current = scan

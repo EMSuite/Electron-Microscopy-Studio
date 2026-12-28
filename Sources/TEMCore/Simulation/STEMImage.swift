@@ -128,6 +128,9 @@ package nonisolated struct STEMScan: Sendable {
     /// How many positions have a value of their own, counted in the order of `scan`: every one once a configuration is finished. The
     /// others read 0 in `unitImage` and their nearest neighbour's value in `image`.
     package var drawnPositions: Int { run.completedConfigurations > 0 ? run.positionCount : run.completedPositions }
+    /// The memory one round of positions may hold on the GPU (`STEMImage.batchBytes`).
+    // periphery:ignore - read by the tests: the kit's own choice would make Stop wait for seconds
+    package var gpuRoundBytes: Int { run.options.metalBatchBytes }
     /// How far the run has come: "40 of 63 positions", "2 of 10 configurations, 40 of 63 positions".
     package var extentLine: String {
         let total = run.configurationCount
@@ -313,7 +316,8 @@ package nonisolated enum STEMImage {
                                              energy: volts, largestAngle: settings.collectMrad,
                                              sampling: min(box.x / Double(nx), box.y / Double(ny)),
                                              elements: Set(built.slab.structure.atoms.map(\.atomicNumber)).count, potential: .slices,
-                                             illumination: .probes(positions: positions), configurations: configurations)
+                                             illumination: .probes(positions: positions), configurations: configurations,
+                                             batchBytes: batchBytes(nx: nx, ny: ny, slices: built.slab.sliceThicknesses.count))
         do { return try SimulationPlan(request, limits: limits) }
         catch let refusal as SimulationPlanError {
             switch refusal {
@@ -324,6 +328,20 @@ package nonisolated enum STEMImage {
             }
         }
     }
+
+    /// The memory one round of positions may hold on the GPU, which sets how many go at once. The kit pauses between two rounds only, and
+    /// its own 512 MB hold some 70 positions of a usual specimen: a third of a scan or all of it, for seconds. So a round here is about
+    /// `roundWork`, and at least one position.
+    package static func batchBytes(nx: Int, ny: Int, slices: Int) -> Int {
+        let wave = nx * ny * 24
+        let positions = max(1, roundWork / max(1, nx * ny * slices))
+        return min(ExecutionOptions.standard.metalBatchBytes, positions * wave)
+    }
+
+    /// Grid points times slices times positions of one round on the GPU: about 0.3 s on an M5 Pro (SimulatoKit's `docs/benchmarks.md`: 64
+    /// positions of 512² through 10 slices in 176 ms), a second on a Mac with a third of its speed. Smaller rounds would lose more of the
+    /// GPU to starting them.
+    static let roundWork = 250_000_000
 
     /// "Grid 480 × 480, 100 slices, 63 positions, 10 configurations, 1.2 GB." Throws `PlanRefusal` when the run does not fit.
     package static func planLine(_ built: SimulationSpecimen.Built, settings: STEMSettings, volts: Double, configurations: Int) throws -> String {
@@ -359,7 +377,8 @@ package nonisolated enum STEMImage {
         let scan = try Self.scan(built, settings: settings, volts: volts)
         let onMetal = !reference && Multislice.metalIsAvailable
         let ordered = CoarseFirstScan(scan)
-        let run = try STEMRun(probe: probe, potentials: potentials, scan: ordered, detectors: [rings], backend: onMetal ? .metal : .cpu)
+        let run = try STEMRun(probe: probe, potentials: potentials, scan: ordered, detectors: [rings], backend: onMetal ? .metal : .cpu,
+                              options: ExecutionOptions(metalBatchBytes: batchBytes(nx: nx, ny: ny, slices: slab.sliceThicknesses.count)))
         let unit = SIMD2(built.box.x, built.box.y)
         return STEMScan(run: run, rings: rings, scan: ordered, step: SIMD2(unit.x / Double(scan.nx), unit.y / Double(scan.ny)), unit: unit,
                         settings: settings, defocusNM: defocus, volts: volts, csMM: csMM, specimen: specimen,
