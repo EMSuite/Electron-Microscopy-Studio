@@ -67,12 +67,21 @@ require_free_space() {
   done
 }
 
-# The unit tests' host is the app, unsigned and so unsandboxed: it restores the window and split geometry the last
-# unsigned build saved. In mac4DSTEM a saved 915-pt window with a 278-pt sidebar aborted every launch in the
-# constraint loop (2026-09-28) and turned the gate red on unchanged code; macTEM copies that shell, so the gate
-# starts from the default geometry and says which keys it cleared.
+# The unit tests' host is the app, unsigned and so unsandboxed, under an identifier of its own (MACEM_APP_ID[config=Debug] in
+# Config/Version.xcconfig, #1383), so its settings, windows and files are never those of the app installed on this Mac. It restores
+# the window and split geometry the last run saved. In mac4DSTEM a saved 915-pt window with a 278-pt sidebar aborted every launch
+# in the constraint loop (2026-09-28) and turned the gate red on unchanged code; macTEM copies that shell, so the gate
+# starts from the default geometry and says which keys it cleared. It stops before the build when the host has the app's identifier;
+# EMStudioTests/TestHostTests checks the host that ran.
 clear_test_host_geometry() {
-  local domain="$HOME/Library/Preferences/com.mac4dstem.macTEM.plist" key
+  local host domain key
+  host="$(sed -n 's/^MACEM_APP_ID\[config=Debug\] = //p' "$ROOT/Config/Version.xcconfig")"
+  if [[ -z "$host" || "$host" == com.mac4dstem.macTEM ]]; then
+    echo "unit: the test host has no bundle identifier of its own (MACEM_APP_ID[config=Debug] in Config/Version.xcconfig is '$host');" \
+         "a run would change the settings and windows of the app installed on this Mac" >&2
+    return 1
+  fi
+  domain="$HOME/Library/Preferences/$host.plist"
   [[ -f "$domain" ]] || return 0
   defaults export "$domain" - | plutil -p - \
     | sed -n 's/^  "\(NSWindow Frame [^"]*\)" =>.*/\1/p; s/^  "\(NSSplitView Subview Frames [^"]*\)" =>.*/\1/p' \
@@ -136,7 +145,7 @@ reconcile_test_names() {  # <xcresult> <tests dir>
 }
 
 unit_tests() (
-  clear_test_host_geometry
+  clear_test_host_geometry || return 1
   # Never let an unsigned test build replace the app Xcode launches from its normal DerivedData. MACTEM_DERIVED_DATA, when set
   # (a folder outside the tree, such as <gate dir>/dd-unit), reuses a lane's own persistent scratch DerivedData; unset, the build is cold.
   # Tests run in parallel (-parallel-testing-enabled YES), adopted 2026-10-14 after a serial and a parallel run on the
@@ -292,6 +301,7 @@ ui_tests() (
   local -a only
   if (( $# > 0 )); then for journeys in "$@"; do only+=("-only-testing:EMStudioUITests/$journeys"); done; else only=(-only-testing:EMStudioUITests -skip-testing:EMStudioUITests/PerformanceJourney); fi
   # Signed (automatic), unlike the unit gate: the app is launched. Packages still need -O or the demo takes 20 times longer.
+  # MACEM_APP_ID: the journeys drive the app under its own identifier, whose sandbox container two of them read, not the unit tests' (#1383).
   # The runner lives at ONE fixed path, whatever the tree (repo, worktree, scratch mirror) and whatever $TMPDIR: macOS grants Screen Recording
   # (and Accessibility) to EMStudioUITests-Runner.app by where it is, so a runner that moves asks again. The suite's place for both apps' runners is
   # ~/Library/Caches/macEM-ui-tests/<app> (mac4DSTEM's lane uses the same root); MACEM_UI_DERIVED_DATA overrides the folder for this app.
@@ -299,7 +309,8 @@ ui_tests() (
   echo "ui: runner in $dd/Build/Products/Debug/EMStudioUITests-Runner.app (grant Screen Recording to it once)"
   # One UI run at a time on the one screen: macTEM and mac4DSTEM share this lock file, so their runs queue instead of fighting for the window.
   lockf -k -t 1200 "${TMPDIR:-/tmp}/macem-ui-tests.lock" xcodebuild test -project "$ROOT/EMStudio.xcodeproj" -scheme EMStudioUI -configuration Debug -destination 'platform=macOS' \
-    -derivedDataPath "$dd" -resultBundlePath "$result" "${only[@]}" SWIFT_OPTIMIZATION_LEVEL=-O > "$gate/ui.log" 2>&1 && rc=0 || rc=$?
+    -derivedDataPath "$dd" -resultBundlePath "$result" "${only[@]}" SWIFT_OPTIMIZATION_LEVEL=-O \
+    MACEM_APP_ID=com.mac4dstem.macTEM > "$gate/ui.log" 2>&1 && rc=0 || rc=$?
   grep -E "error:|TEST (SUCCEEDED|FAILED)" "$gate/ui.log" | tail -20 || true
   echo "ui: xcodebuild exit $rc"
   if ! xcrun xcresulttool get test-results summary --path "$result" > "$gate/ui-summary.json" 2>/dev/null; then
