@@ -3,7 +3,8 @@
 //  Role: The rooms' overlays never tell two things apart by colour alone (#799, plan row Q9 of 2.3; the shared EDS views did it in
 //        EMSuiteUI#196). Each pair that differed only in hue now also differs by a dash, a width, a shape or a word, and every overlay
 //        line thickens under Increase Contrast (System Settings > Accessibility > Display). By room:
-//        - Imaging: the selected mark is heavier as well as accent-coloured (ImageRoomMarks); profiles and regions are marks.
+//        - Imaging: the selected mark is heavier and has knobs on its ends as well as another colour (ImageRoomMarks); profiles and
+//          regions are marks.
 //        - Diffraction: the ring a calibration runs on is dashed, the fitted rings solid; found spots are rings (dashed where Index
 //          left one unexplained), predicted spots dots (hollow for double diffraction), the centre a cross with a free middle
 //          (`DiffractionMarks`). A precipitate's variants are diamonds (dashed for double diffraction), and the zone-axis map's plane

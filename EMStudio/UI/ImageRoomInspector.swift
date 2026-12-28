@@ -378,13 +378,13 @@ struct ImageRoomStackSection: View {
                         .disabled(at >= stack.frameCount - 1).accessibilityIdentifier("image.stack.next")
                 }
                 Toggle("Same contrast for every frame", isOn: Binding(
-                    get: { item.presentation.windowLow != nil || item.presentation.windowHigh != nil },
+                    get: { item.presentation.contrast == .own },
                     set: { on in if on { item.presentation.holdCurrentRange() } else { item.presentation.resetWindow() } }))
-                    .help("Pin the contrast window at the range of this frame, so a change of brightness between frames shows")
+                    .help("Keep the contrast window of this frame, so a change of brightness between frames shows")
                     .accessibilityIdentifier("image.stack.holdContrast")
-                InspectorNote(item.presentation.windowLow == nil && item.presentation.windowHigh == nil
-                              ? "Each frame is contrast-scaled on its own range. ← and → step through the frames; frames are read one at a time."
-                              : "The contrast window stays at the same values from frame to frame (Reset Range under the histogram releases it).")
+                InspectorNote(item.presentation.contrast == .own
+                              ? "The contrast window stays at the same values from frame to frame (Reset Range under the histogram releases it)."
+                              : "Each frame is contrast-scaled on its own range. ← and → step through the frames; frames are read one at a time.")
             }
         }
     }

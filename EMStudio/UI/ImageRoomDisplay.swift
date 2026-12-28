@@ -1,8 +1,8 @@
 //
 //  ImageRoomDisplay.swift
-//  Role: the Image room's Display section (Settings tab, under Calibration): the colormap, the histogram with the contrast window, the gamma,
-//        Show Scale Bar — each the open file's own (`ImagePresentation`) — and, on a render, why the bar starts hidden. Display only:
-//        nothing here reaches a number.
+//  Role: the Image room's Display section (Settings tab, under Calibration): the colormap, the contrast (Auto or the full range) with the
+//        histogram and its window, the gamma, Show Scale Bar — each the open file's own (`ImagePresentation`) — and, on a render, why the
+//        bar starts hidden. Display only: nothing here reaches a number.
 //
 
 import ShellControls
@@ -75,10 +75,11 @@ struct ImageRoomDisplayRows: View {
                 .accessibilityIdentifier(colormapID)
             }
             if let histogram = presentation.canvas?.histogram {
+                if let quantiles = presentation.defaultQuantiles { contrastRow(quantiles) }
                 IntensityHistogramView(histogram: histogram,
                                        low: edge(\.windowLow, default: histogram.minimum),
                                        high: edge(\.windowHigh, default: histogram.maximum),
-                                       reset: presentation.resetWindow)
+                                       reset: presentation.resetRange)
             } else {
                 InspectorNote("No finite value: there is no histogram.")
             }
@@ -102,6 +103,36 @@ struct ImageRoomDisplayRows: View {
             if isRender { InspectorNote(ImagePresentation.renderScaleBarNote) }
             if databarRows > 0 { SEMDatabarNote(rows: databarRows, edge: databarEdge) }
         }
+    }
+
+    /// Where the contrast window comes from, for a picture that opens without its outliers: Auto, or every value it holds. "Set by Hand" is
+    /// listed only while the histogram's handles or a held stack frame set the window: a state, not a choice.
+    private func contrastRow(_ quantiles: ClosedRange<Double>) -> some View {
+        InspectorRow("Contrast") {
+            Picker("Contrast", selection: Binding(get: { presentation.contrast }, set: { choice in
+                switch choice {
+                case .automatic: presentation.resetWindow()
+                case .fullRange: presentation.showFullRange()
+                case .own: break
+                }
+            })) {
+                Text("Auto").tag(ImagePresentation.Contrast.automatic)
+                Text("Full Range").tag(ImagePresentation.Contrast.fullRange)
+                if presentation.contrast == .own { Text("Set by Hand").tag(ImagePresentation.Contrast.own) }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .fixedSize()
+            .accessibilityIdentifier("display.contrast")
+        }
+        .help(Self.contrastHelp(quantiles))
+    }
+
+    /// What Auto leaves out, said with the picture's own share.
+    nonisolated static func contrastHelp(_ quantiles: ClosedRange<Double>) -> String {
+        let share = (quantiles.lowerBound * 100).formatted(.number.precision(.fractionLength(0...1)))
+        return "Auto leaves out the darkest and the brightest \(share) % of the pixels, so a few hot or dead ones do not take the contrast. "
+            + "Full Range shows every value. The histogram's handles set the window by hand. Display only."
     }
 
     /// A window edge as a value the histogram can drag: the stored edge, else the data's own extreme.

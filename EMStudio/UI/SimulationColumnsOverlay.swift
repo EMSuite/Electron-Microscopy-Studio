@@ -6,6 +6,7 @@
 //        marks; it takes no hits. The HRTEM section's Atom columns switch turns it on.
 //
 
+import ShellControls
 import SwiftUI
 import TEMCore
 
@@ -26,8 +27,8 @@ struct SimulationColumnsOverlay: View {
                 guard bounds.contains(p) else { continue }
                 rings.addEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
             }
-            ctx.stroke(rings, with: .color(.black.opacity(0.6)), lineWidth: 2.5)
-            ctx.stroke(rings, with: .color(.orange), lineWidth: 1.25)
+            // A computed position, as a pattern's predicted spot is: the same cyan, a ring and not a dot, so the column under it stays in sight.
+            ctx.strokeOnPicture(rings, with: SpotMark.predicted.ink.color, width: 1.25)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)   // the HRTEM section says the columns are marked and how many

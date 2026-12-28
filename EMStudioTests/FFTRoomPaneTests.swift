@@ -408,7 +408,48 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
         XCTAssertNil(layer(.wiener))
     }
 
+    /// A strain map is a quantity, so its layer carries a colour bar: symmetric about zero, in the number and the unit its plate says (strain
+    /// in %, the rotation in degrees), in the diverging map whatever the file's is. A picture has none, and neither has a map without a
+    /// range. Red under: the fraction or the radians given unscaled, a one-sided bar, a bar on the file or on a filtered image, "0 to 0".
+    @MainActor func testAStrainMapHasAColourBarInItsPlatesNumberAndUnit() throws {
+        let g = FFTStrainReflection(row: 0, column: 0.2, spot: 1), h = FFTStrainReflection(row: 0.2, column: 0, spot: 2)
+        let spectrum = FFTSpectrumKey(contentVersion: 9, crop: crop), twoDegrees = Float.pi / 90
+        let strain = FFTStrainProduct(key: FFTStrainKey(spectrum: spectrum, g1: g, g2: h, reference: .whole), exx: canvas(1, range: -0.0125...0.0125),
+                                      eyy: canvas(2, range: nil), exy: canvas(3, range: 0...0), rotation: canvas(4, range: -twoDegrees...twoDegrees),
+                                      unmeasured: 0)
+        func layer(_ v: FFTAnalysis.SourceView) -> FFTSourceLayer? {
+            FFTSourceLayer.make(v, original: canvas(0), colormap: .viridis, window: (0.2, 0.8), gamma: 1.7, spectrum: nil, inverse: nil, filtered: nil,
+                                strain: strain)
+        }
+        let exx = try XCTUnwrap(layer(.strainXX)), scale = try XCTUnwrap(exx.scale)
+        XCTAssertEqual(scale.high, 1.25, accuracy: 1e-6)
+        XCTAssertEqual(scale.low, -scale.high, "zero in the middle")
+        XCTAssertEqual(scale.unit, "%")
+        XCTAssertEqual(exx.colormap, .rdbu, "white is no strain")
+        XCTAssertTrue(FFTPaneFormat.strainPlate(.exx, product: strain, locale: en).contains("±1.25 %"), "the plate says the bar's number")
+        let rotation = try XCTUnwrap(layer(.rotation)?.scale)
+        XCTAssertEqual(rotation.high, 2, accuracy: 1e-5)
+        XCTAssertEqual(rotation.unit, "°")
+        XCTAssertNil(layer(.strainYY)?.scale, "no finite pixel, no range")
+        XCTAssertNil(layer(.strainXY)?.scale, "every pixel zero: a bar from 0 to 0 says nothing")
+        XCTAssertNil(layer(.original)?.scale)
+        let filtered = FFTFilterProduct(key: FFTFilterKey(spectrum: spectrum, parameters: .defaults), absf: canvas(5), wiener: canvas(6), n: 4,
+                                        passes: 1, finalDelta: 0)
+        XCTAssertNil(FFTSourceLayer.make(.wiener, original: canvas(0), colormap: .gray, window: (0, 1), gamma: 1, spectrum: nil, inverse: nil,
+                                         filtered: filtered)?.scale, "a filtered image is a picture")
+    }
+
     // MARK: What the panes say
+
+    /// The left pane is named by what it shows: the file is "Image" in the header and for VoiceOver, a product its own name; the View
+    /// menu says "Original" beside the products. Red under: the menu's word in the header, a product called Image.
+    func testTheSourcePaneIsNamedByWhatItShows() {
+        XCTAssertEqual(FFTPaneFormat.paneName(of: .original), "Image")
+        XCTAssertEqual(FFTPaneFormat.title(of: .original), "Original")
+        for view in FFTAnalysis.SourceView.allCases where view != .original {
+            XCTAssertEqual(FFTPaneFormat.paneName(of: view), FFTPaneFormat.title(of: view))
+        }
+    }
 
     /// The spectrum's header names WHAT IT IS OF, in column-then-row order for the corner and width-then-height for the
     /// size; the whole image has no corner. Red under: row and column swapped; the size given as height × width.

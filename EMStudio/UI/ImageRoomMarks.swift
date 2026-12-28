@@ -25,6 +25,7 @@
 //  between the same points makes.
 //
 
+import ShellControls
 import ShellMetal
 import SwiftUI
 import TEMCore
@@ -84,6 +85,8 @@ struct ImageMarksOverlay: View {
     let tool: ImageRoomTools.Tool
     /// The text drawn beside a mark ("12.43 nm"); the Measure section's formatter, also what ⌘C copies.
     let label: (ImageMark) -> String
+    /// The length alone of a profile ("25.1 nm"), at its end while it is selected.
+    let length: (ImageMark) -> String
     /// Where a refused mark, move or width is said (`MarkRefusalText`): never a silent no-op.
     @Environment(AppState.self) private var appState
     /// A press here gives the room's keyed container the keyboard (`ImageKeyedRoom`), for the mark cursor's keys and Escape.
@@ -215,6 +218,8 @@ struct ImageMarksOverlay: View {
         let isSelected: Bool
         /// The value beside it, live while it is drawn or moved; nil while only a first arm exists.
         let text: String?
+        /// A profile's length alone, for the label at its end.
+        var length: String?
     }
 
     /// The marks as they are, with the one being drawn or moved in its live place and its value live too.
@@ -223,13 +228,14 @@ struct ImageMarksOverlay: View {
             var shown = mark
             if case .moving(let id, let index, let to) = live, id == mark.id { shown.points[index] = to }
             return Shown(kind: mark.kind, points: shown.points, width: mark.width, isSelected: mark.id == selection,
-                         text: label(shown))
+                         text: label(shown), length: length(shown))
         }
         switch live {
         case .drawing(let kind, let start, let current):
             let segment = kind == .angle ? ImageMark.Kind.distance : kind
+            let mark = ImageMark(kind: kind, points: [start, current])
             out.append(Shown(kind: segment, points: [start, current], width: 1, isSelected: true,
-                             text: kind == .angle ? nil : label(ImageMark(kind: kind, points: [start, current]))))
+                             text: kind == .angle ? nil : label(mark), length: kind == .profile ? length(mark) : nil))
         default:
             break
         }
@@ -242,51 +248,60 @@ struct ImageMarksOverlay: View {
         return out
     }
 
+    /// The selected mark's ink, the light blue of a drawn selection: with the width and the knobs, never the only difference.
+    private static let selectedInk = MarkInk.region.color
+    /// The knob on each end of the selected mark; a press within `handleRadius` drags it.
+    private static let knobRadius: CGFloat = 5
+
     private func draw(in context: inout GraphicsContext, size: CGSize, marks: [ImageMark], selection: ImageMark.ID?) {
-        for shown in shownMarks(marks, selection: selection) {
-            // Selected: the accent colour AND a heavier stroke, so colour is never the only difference (an accent
-            // colour can be yellow).
-            let colour: Color = shown.isSelected ? .accentColor : .yellow
-            let line = OverlaySignal.width(shown.isSelected ? 2.25 : 1.5, increasedContrast: contrast == .increased)
-            let screen = shown.points.map(geometry.panePoint(of:))
-            if shown.kind == .profile, shown.width > 1, screen.count == 2 {
-                band(context: &context, screen[0], screen[1], width: CGFloat(shown.width) * geometry.pointsPerPixel,
-                     colour: colour)
-            }
-            var path = Path()
-            path.addLines(screen)
-            context.stroke(path, with: .color(.black.opacity(0.6)),
-                           style: StrokeStyle(lineWidth: line + 2, lineCap: .round, lineJoin: .round))
-            context.stroke(path, with: .color(colour), style: StrokeStyle(lineWidth: line, lineCap: .round, lineJoin: .round))
-            for p in screen {
-                let ring = Path(ellipseIn: CGRect(x: p.x - 3, y: p.y - 3, width: 6, height: 6))
-                context.stroke(ring, with: .color(.black.opacity(0.6)), lineWidth: 3)
-                context.stroke(ring, with: .color(colour), lineWidth: 1.5)
-            }
-            // A label only where its anchor is on the pane: one pinned to the edge for a mark out of view would name
-            // a line the reader cannot see (the 2026-10-13 drive, at ×4).
-            if let words = shown.text, !words.isEmpty, let anchor = labelAnchor(screen, kind: shown.kind),
-               CGRect(origin: .zero, size: size).contains(anchor) {
-                let resolved = context.resolve(Text(words).font(.caption.monospacedDigit()).foregroundStyle(.white))
-                let textSize = resolved.measure(in: CGSize(width: 400, height: 40))
-                let w = textSize.width + 8, h = textSize.height + 2
-                // Beside the anchor, kept inside the pane so a mark near an edge still shows its value.
-                let x = min(max(anchor.x + 6, 2), max(size.width - w - 2, 2))
-                let y = min(max(anchor.y - h - 6, 2), max(size.height - h - 2, 2))
-                let box = CGRect(x: x, y: y, width: w, height: h)
-                context.fill(Path(roundedRect: box, cornerRadius: 4), with: .color(.black.opacity(0.65)))
-                context.draw(resolved, at: CGPoint(x: box.midX, y: box.midY))
-            }
-        }
+        let shown = shownMarks(marks, selection: selection)
+        // The selected mark last: no other line crosses its knobs.
+        for mark in shown.filter({ !$0.isSelected }) + shown.filter(\.isSelected) { draw(mark, in: &context, size: size) }
     }
 
-    /// The midpoint of a segment, the vertex of an angle.
-    private func labelAnchor(_ screen: [CGPoint], kind: ImageMark.Kind) -> CGPoint? {
-        switch kind {
-        case .angle: return screen.count == 3 ? screen[1] : nil
-        case .distance, .profile:
-            guard screen.count == 2 else { return nil }
-            return CGPoint(x: (screen[0].x + screen[1].x) / 2, y: (screen[0].y + screen[1].y) / 2)
+    private func draw(_ shown: Shown, in context: inout GraphicsContext, size: CGSize) {
+        let ink = shown.isSelected ? Self.selectedInk : MarkInk.measure.color
+        let screen = shown.points.map(geometry.panePoint(of:))
+        if shown.kind == .profile, shown.width > 1, screen.count == 2 {
+            band(context: &context, screen[0], screen[1], width: CGFloat(shown.width) * geometry.pointsPerPixel, colour: ink)
+        }
+        var path = Path()
+        path.addLines(screen)
+        // A distance and a profile end in a tick, the selected mark in knobs, an angle in its arms.
+        if screen.count == 2, !shown.isSelected {
+            for (from, to) in MarkDrawing.ticks(from: screen[0], to: screen[1], length: MarkDrawing.tick) {
+                path.move(to: from)
+                path.addLine(to: to)
+            }
+        }
+        context.strokeOnPicture(path, with: ink, width: OverlaySignal.width(shown.isSelected ? PictureLook.selectedMarkWidth : PictureLook.markWidth,
+                                                                            increasedContrast: contrast == .increased))
+        if shown.isSelected { screen.forEach { context.knobOnPicture(at: $0, radius: Self.knobRadius, ink: ink) } }
+        drawLabels(of: shown, at: screen, in: &context, size: size)
+    }
+
+    /// The value beside the mark. The selected profile has it at its end and a 0 at its start, as the curve under the picture runs, while
+    /// the two have room.
+    private func drawLabels(of shown: Shown, at screen: [CGPoint], in context: inout GraphicsContext, size: CGSize) {
+        guard let words = shown.text, !words.isEmpty, let middle = MarkDrawing.labelAnchor(screen) else { return }
+        let gap = shown.isSelected ? Self.knobRadius + 4 : MarkDrawing.labelGap
+        func label(_ words: String, at anchor: CGPoint) -> (text: GraphicsContext.ResolvedText, box: CGRect, isInPane: Bool) {
+            let text = context.resolve(Text(words).font(PictureLook.labelFont).foregroundStyle(.white))
+            let measured = text.measure(in: CGSize(width: 400, height: 40))
+            let box = MarkDrawing.labelBox(of: CGSize(width: measured.width + 2 * PictureLook.labelPadding, height: measured.height + 2),
+                                           at: anchor, away: middle.away, gap: gap, margin: 2, in: size)
+            // A label only where its anchor is on the pane: one pinned to the edge for a mark out of view would name a line the reader
+            // cannot see (the 2026-10-13 drive, at ×4).
+            return (text, box, CGRect(origin: .zero, size: size).contains(anchor))
+        }
+        var labels = [label(words, at: middle.at)]
+        if shown.kind == .profile, shown.isSelected, screen.count == 2 {
+            let ends = [label("0", at: screen[0]), label(shown.length ?? words, at: screen[1])]
+            if !ends[0].box.insetBy(dx: -4, dy: -4).intersects(ends[1].box) { labels = ends }
+        }
+        for label in labels where label.isInPane {
+            context.fillLabelPlate(label.box)
+            context.draw(label.text, at: CGPoint(x: label.box.midX, y: label.box.midY))
         }
     }
 
@@ -301,6 +316,17 @@ struct ImageMarksOverlay: View {
                         CGPoint(x: b.x - nx, y: b.y - ny), CGPoint(x: a.x - nx, y: a.y - ny)])
         strip.closeSubpath()
         context.fill(strip, with: .color(colour.opacity(0.18)))
+    }
+}
+
+extension GraphicsContext {
+    /// A round handle on a picture, where a press takes hold of the selected mark's end or of a region's corner: `ink` in a white
+    /// ring, `radius` points from the middle to its rim, on the dark edge every mark has.
+    func knobOnPicture(at p: CGPoint, radius: CGFloat, ink: Color) {
+        func disc(_ r: CGFloat) -> Path { Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)) }
+        fill(disc(radius + PictureLook.edge), with: .color(.black.opacity(PictureLook.edgeOpacity)))
+        fill(disc(radius), with: .color(.white))
+        fill(disc(max(radius - 1.5, 0)), with: .color(ink))
     }
 }
 

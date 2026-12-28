@@ -9,7 +9,8 @@
 //  `ScaleBar` (EMStudio/UI/PaneOverlays.swift) — a label over a 2-pt bar, white on a black 45 % plate with 8-pt side and
 //  5-pt vertical padding and 3 pt between, 4-pt corners, an 8-pt margin bottom-left — and `ImageMarksOverlay.draw`
 //  (EMStudio/UI/ImageRoomMarks.swift) in the UNSELECTED style: black 60 % under-stroke 2 pt wider than the yellow line,
-//  rings of radius 3, a translucent band for a profile's width, a value label in a black 65 % box kept inside the image.
+//  a 10-pt tick across both ends of a distance and a profile, a translucent band for a profile's width, a value label in a black
+//  70 % box beside the line, kept inside the image (`MarkDrawing`: the yellow, the ticks and the label's place, one for both).
 //  One screen point is `u` export pixels (`ScaleBarMath.overlayScale`). The marks are drawn first and the bar after, as on
 //  the screen, where the footer sits above the marks' overlay.
 //
@@ -196,13 +197,14 @@ extension ImageExport {
             && mark.points.allSatisfy { $0.x.isFinite && $0.y.isFinite }
     }
 
-    /// Every mark in the unselected style, in order: the profile's band, the black under-stroke, the yellow line, a ring at
-    /// each point, then the value label. A mark that `isDrawn` refuses (a non-finite coordinate, fewer than two points) is
-    /// skipped: nothing meaningful to draw.
+    /// Every mark in the unselected style, in order: the profile's band, the black under-stroke and the yellow line with the ticks at
+    /// its ends (a spot is a ring), then the value label. A mark that `isDrawn` refuses (a non-finite coordinate, fewer than two points)
+    /// is skipped: nothing meaningful to draw.
     /// An image point (x, y) is drawn at (x + 0.5, y + 0.5): the centre of pixel (row y, column x) is at integers.
     static func drawMarks(_ marks: [Mark], in context: CGContext, width: Int, height: Int, overlayScale u: Int) {
         let scale = Double(u)
-        let yellow = CGColor(srgbRed: 1.0, green: 0.8, blue: 0.0, alpha: 1)
+        let ink = MarkDrawing.yellow
+        let yellow = CGColor(srgbRed: ink.red, green: ink.green, blue: ink.blue, alpha: 1)
         let spotInk = CGColor(srgbRed: Self.spotInk.red, green: Self.spotInk.green, blue: Self.spotInk.blue, alpha: 1)
         let unexplainedInk = CGColor(srgbRed: Self.unexplainedInk.red, green: Self.unexplainedInk.green, blue: Self.unexplainedInk.blue, alpha: 1)
         let underStroke = CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.6)
@@ -219,7 +221,7 @@ extension ImageExport {
                 if length > 0 {
                     let half = Double(mark.width) / 2
                     let nx = -dy / length * half, ny = dx / length * half
-                    context.setFillColor(CGColor(srgbRed: 1.0, green: 0.8, blue: 0.0, alpha: 0.18))
+                    context.setFillColor(CGColor(srgbRed: ink.red, green: ink.green, blue: ink.blue, alpha: 0.18))
                     context.beginPath()
                     context.addLines(between: [CGPoint(x: points[0].x + nx, y: points[0].y + ny),
                                                CGPoint(x: points[1].x + nx, y: points[1].y + ny),
@@ -246,65 +248,65 @@ extension ImageExport {
                     context.strokePath()
                 }
                 context.setLineDash(phase: 0, lengths: [])
+            } else if mark.kind.isSpot {
+                // An FFT spot is one ring of its pane's radius (7 points, `FFTSpotMarkers.ringRadius`); a pattern's spots are drawn as the
+                // Diffraction room draws them: a found one a ring, dashed where Index did not explain it, a predicted one a dot.
+                let isPredicted = mark.kind == .simulatedSpot
+                let radius = (isPredicted ? 2.5 : 7.0) * scale
+                let colour = mark.kind == .unexplainedSpot ? unexplainedInk : mark.kind == .foundSpot || isPredicted ? spotInk : yellow
+                let circle = CGRect(x: points[0].x - radius, y: points[0].y - radius, width: 2 * radius, height: 2 * radius)
+                context.setStrokeColor(underStroke)
+                context.setLineWidth((isPredicted ? 2 : 3) * scale)
+                context.strokeEllipse(in: circle)
+                if isPredicted {
+                    context.setFillColor(colour)
+                    context.fillEllipse(in: circle)
+                } else {
+                    context.setStrokeColor(colour)
+                    context.setLineWidth(1.5 * scale)
+                    context.setLineCap(.butt)
+                    context.setLineDash(phase: 0, lengths: mark.kind == .unexplainedSpot ? [4.2 * scale, 2.5 * scale] : [])
+                    context.strokeEllipse(in: circle)
+                    context.setLineDash(phase: 0, lengths: [])
+                }
             } else {
-                // (A spot has one point: `addLines` makes a lone move-to, which strokes nothing.)
+                // The line and the ticks across its ends as one path, so the edge under them is one edge.
+                let ticks = mark.kind != .angle && points.count == 2
+                    ? MarkDrawing.ticks(from: points[0], to: points[1], length: MarkDrawing.tick * scale) : []
+                context.setLineCap(.butt)
                 for (colour, lineWidth) in [(underStroke, 3.5 * scale), (yellow, 1.5 * scale)] {
                     context.setStrokeColor(colour)
                     context.setLineWidth(lineWidth)
                     context.beginPath()
                     context.addLines(between: points)
-                    context.strokePath()
-                }
-                // An FFT spot is one ring of its pane's radius (7 points, `FFTSpotMarkers.ringRadius`); a pattern's spots are drawn as the
-                // Diffraction room draws them: a found one a ring, dashed where Index did not explain it, a predicted one a dot; the
-                // others have a small ring per point.
-                let isPredicted = mark.kind == .simulatedSpot
-                let radius = (mark.kind.isSpot ? isPredicted ? 2.5 : 7.0 : 3.0) * scale
-                let ink = mark.kind == .unexplainedSpot ? unexplainedInk : mark.kind == .foundSpot || isPredicted ? spotInk : yellow
-                for point in points {
-                    let circle = CGRect(x: point.x - radius, y: point.y - radius, width: 2 * radius, height: 2 * radius)
-                    context.setStrokeColor(underStroke)
-                    context.setLineWidth((isPredicted ? 2 : 3) * scale)
-                    context.strokeEllipse(in: circle)
-                    if isPredicted {
-                        context.setFillColor(ink)
-                        context.fillEllipse(in: circle)
-                    } else {
-                        context.setStrokeColor(ink)
-                        context.setLineWidth(1.5 * scale)
-                        context.setLineCap(.butt)
-                        context.setLineDash(phase: 0, lengths: mark.kind == .unexplainedSpot ? [4.2 * scale, 2.5 * scale] : [])
-                        context.strokeEllipse(in: circle)
-                        context.setLineDash(phase: 0, lengths: [])
+                    for (from, to) in ticks {
+                        context.move(to: from)
+                        context.addLine(to: to)
                     }
+                    context.strokePath()
                 }
             }
 
-            // The label sits beside its anchor: a segment's midpoint, an angle's vertex; kept inside the image so a mark
-            // near an edge still shows its value.
-            let anchor: CGPoint?
-            switch mark.kind {
-            case .angle:
-                anchor = points.count == 3 ? points[1] : nil
-            case .spot, .foundSpot, .unexplainedSpot, .simulatedSpot:
-                anchor = points.count == 1 ? CGPoint(x: points[0].x + 4 * scale, y: points[0].y - 4 * scale) : nil
-            case .ring:
-                anchor = points[0]
-            case .annulus:
-                anchor = nil
-            case .distance, .profile:
-                anchor = points.count == 2 ? CGPoint(x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2) : nil
+            // The label stands beside its mark: a line's middle, an angle's vertex (`MarkDrawing.labelBox`, the screen's place), above and to the
+            // right of a spot's ring and of a fitted ring's first point; kept inside the image so a mark near an edge still shows its value.
+            guard mark.kind != .annulus, !mark.label.isEmpty, let text = textLine(mark.label, font: font) else { continue }
+            let size = CGSize(width: Double(text.boxWidth) + 8 * scale, height: Double(text.boxHeight) + 2 * scale)
+            let box: CGRect
+            if mark.kind == .distance || mark.kind == .profile || mark.kind == .angle {
+                guard points.count == (mark.kind == .angle ? 3 : 2), let anchor = MarkDrawing.labelAnchor(points) else { continue }
+                box = MarkDrawing.labelBox(of: size, at: anchor.at, away: anchor.away, gap: MarkDrawing.labelGap * scale, margin: 2 * scale,
+                                           in: CGSize(width: width, height: height))
+            } else {
+                let reach = (mark.kind == .ring ? 6 : 10) * scale
+                box = CGRect(x: min(max(points[0].x + reach, 2 * scale), max(Double(width) - size.width - 2 * scale, 2 * scale)),
+                             y: min(max(points[0].y - size.height - reach, 2 * scale), max(Double(height) - size.height - 2 * scale, 2 * scale)),
+                             width: size.width, height: size.height)
             }
-            guard let anchor, !mark.label.isEmpty, let text = textLine(mark.label, font: font) else { continue }
-            let boxWidth = Double(text.boxWidth) + 8 * scale, boxHeight = Double(text.boxHeight) + 2 * scale
-            let x = min(max(anchor.x + 6 * scale, 2 * scale), max(Double(width) - boxWidth - 2 * scale, 2 * scale))
-            let y = min(max(anchor.y - boxHeight - 6 * scale, 2 * scale), max(Double(height) - boxHeight - 2 * scale, 2 * scale))
-            let radius = min(4 * scale, boxWidth / 2, boxHeight / 2)
-            context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.65))
-            context.addPath(CGPath(roundedRect: CGRect(x: x, y: y, width: boxWidth, height: boxHeight),
-                                   cornerWidth: radius, cornerHeight: radius, transform: nil))
+            let radius = min(4 * scale, box.width / 2, box.height / 2)
+            context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.7))
+            context.addPath(CGPath(roundedRect: box, cornerWidth: radius, cornerHeight: radius, transform: nil))
             context.fillPath()
-            draw(text, in: context, x: x + 4 * scale, baseline: y + scale + text.ascent)
+            draw(text, in: context, x: box.minX + 4 * scale, baseline: box.minY + scale + text.ascent)
         }
     }
 }

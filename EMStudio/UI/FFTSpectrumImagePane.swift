@@ -86,6 +86,10 @@ nonisolated enum FFTPaneFormat {
         }
     }
 
+    /// The left pane's name in its header and for VoiceOver: what it shows. The file itself is "Image" there; "Original" is the View
+    /// menu's word for it, beside the products made from it.
+    static func paneName(of view: FFTAnalysis.SourceView) -> String { view == .original ? "Image" : title(of: view) }
+
     /// Why `view` cannot be chosen yet, by cause; nil when it can. The Masked Inverse says which of its two causes holds:
     /// no spot measured at all, or measured spots but none In Mask.
     static func unavailableReason(_ view: FFTAnalysis.SourceView, hasSpectrum: Bool, hasMeasuredSpot: Bool,
@@ -173,6 +177,15 @@ nonisolated enum FFTPaneFormat {
         let reference = "reference \(key.reference.title.lowercased())"
         let canvas = product.canvas(component)
         return "Strain (GPA) · \(name) \(extent) · g₁ spot \(key.g1.spot), g₂ spot \(key.g2.spot) · \(reference) · \(canvas.width) × \(canvas.height) px"
+    }
+
+    /// The ends of a strain map's colour bar, the same number as its plate says and in the same units: strain in %, the rotation in
+    /// degrees. nil for a map without a range (no finite pixel, or every one zero).
+    static func strainScale(_ component: FFTStrainProduct.Component, product: FFTStrainProduct) -> FFTSourceLayer.ColourScale? {
+        guard let range = product.canvas(component).rawRange, range.upperBound > range.lowerBound else { return nil }
+        let isRotation = component == .rotation
+        let factor = isRotation ? 180 / Double.pi : 100
+        return FFTSourceLayer.ColourScale(low: Double(range.lowerBound) * factor, high: Double(range.upperBound) * factor, unit: isRotation ? "°" : "%")
     }
 
     // MARK: What is not there
@@ -418,27 +431,24 @@ struct FFTSpectrumMarks: View {
         let path = Path(ellipseIn: CGRect(x: circle.centre.x - circle.radii.width, y: circle.centre.y - circle.radii.height,
                                           width: 2 * circle.radii.width, height: 2 * circle.radii.height))
         // The partner dashed, the spot itself solid: the dash carries the difference, the colour never alone.
-        let dash: [CGFloat] = circle.isPartner ? [4, 3] : []
-        context.stroke(path, with: .color(.black.opacity(0.6)), style: StrokeStyle(lineWidth: 3, dash: dash))
-        context.stroke(path, with: .color(.cyan), style: StrokeStyle(lineWidth: 1.25, dash: dash))
+        context.strokeOnPicture(path, with: MarkInk.region.color, dash: circle.isPartner ? [4, 3] : [])
     }
 
     private func draw(_ marker: FFTSpotMarkers.Marker, in context: inout GraphicsContext, size: CGSize, placed: inout [CGRect]) {
-        let colour: Color = marker.isSelected ? .accentColor : .yellow
-        let line: CGFloat = marker.isSelected ? 2.25 : 1.5
+        // The Image room's inks and widths: a reading is yellow, the selected one light blue and heavier.
+        let ink = marker.isSelected ? MarkInk.region : .measure
         let r = FFTSpotMarkers.ringRadius
         let ring = Path(ellipseIn: CGRect(x: marker.point.x - r, y: marker.point.y - r, width: 2 * r, height: 2 * r))
         // A refused or pending spot is a dashed ring at the bin clicked; a measured one is solid at its centroid.
-        let dash: [CGFloat] = marker.isMeasured ? [] : [3, 2]
-        context.stroke(ring, with: .color(.black.opacity(0.6)), style: StrokeStyle(lineWidth: line + 2, dash: dash))
-        context.stroke(ring, with: .color(colour), style: StrokeStyle(lineWidth: line, dash: dash))
-        let label = context.resolve(Text(verbatim: "\(marker.number)").font(.caption.monospacedDigit().bold()).foregroundStyle(.white))
+        context.strokeOnPicture(ring, with: ink.color, width: marker.isSelected ? PictureLook.selectedMarkWidth : PictureLook.markWidth,
+                                dash: marker.isMeasured ? [] : [3, 2])
+        let label = context.resolve(Text(verbatim: "\(marker.number)").font(PictureLook.labelFont).foregroundStyle(.white))
         let textSize = label.measure(in: CGSize(width: 60, height: 30))
         // The number is placed inside the pane whenever the ring is on it (`labelBox`).
         guard let box = FFTSpotMarkers.labelBox(at: marker.point, textSize: textSize, in: size,
                                                 awayFrom: CGPoint(x: size.width / 2, y: size.height / 2), avoiding: placed) else { return }
         placed.append(box)
-        context.fill(Path(roundedRect: box, cornerRadius: 3), with: .color(.black.opacity(0.65)))
+        context.fillLabelPlate(box)
         context.draw(label, at: CGPoint(x: box.midX, y: box.midY))
     }
 }
@@ -467,11 +477,8 @@ private struct FFTRefusalNote: View {
     var body: some View {
         if let outcome = analysis.spots.last?.outcome, let why = FFTRoomFormat.notMeasured(outcome) {
             Text(why)
-                .font(.caption)
                 .lineLimit(2)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 4))
+                .picturePlate()
                 .allowsHitTesting(false)
         }
     }
@@ -647,7 +654,11 @@ struct FFTSpectrumImagePane: View {
             PaneFooter {
                 FFTSpectrumBar(unitsPerPoint: bar.unitsPerPoint, label: bar.label)
             } trailing: {
-                FFTRefusalNote(analysis: analysis)
+                HStack(alignment: .bottom, spacing: 8) {
+                    PictureZoomBadge(zoom: zp.drawZoom,
+                                     hint: "Double-click, or View \u{203A} Zoom to Fit, to see the whole transform.", identifier: "fft.spectrum.zoomBadge")
+                    FFTRefusalNote(analysis: analysis)
+                }
             }
         }
         .frame(width: box.width, height: box.height)
