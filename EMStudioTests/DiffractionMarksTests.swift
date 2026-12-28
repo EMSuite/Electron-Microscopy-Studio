@@ -10,6 +10,8 @@ import DiffractoCore
 import Foundation
 import ShellControls
 import ShellExport
+import ShellMetal
+import SwiftUI
 import TEMCore
 import TEMSession
 import XCTest
@@ -95,7 +97,7 @@ nonisolated final class DiffractionMarksTests: XCTestCase {
     /// The figures' inks are the screen's: TEMCore draws without SwiftUI, so it repeats the numbers. Mutation: either set changed alone - red.
     func testTheFiguresInksAreTheScreens() {
         for (ink, mark) in [(ImageExport.spotInk, MarkInk.spot), (ImageExport.unexplainedInk, .unexplained)] {
-            let shared = mark.color.resolve(in: .init())
+            let shared = mark.color.resolve(in: EnvironmentValues())
             XCTAssertEqual(ink.red, Double(shared.red), accuracy: 1e-3)
             XCTAssertEqual(ink.green, Double(shared.green), accuracy: 1e-3)
             XCTAssertEqual(ink.blue, Double(shared.blue), accuracy: 1e-3)

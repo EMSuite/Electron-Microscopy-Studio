@@ -49,23 +49,29 @@ package nonisolated enum EELSRegionCompute {
         return zip(shape, answered).map { $0 && $1 }
     }
 
-    /// The row of one pin. `core`, `edges` and `microscope` (all three) switch the edge fit on; `convolve` hands the summed low loss to it.
+    /// The row of one pin. `core`, `edges` and `microscope` (all three) switch the edge fit on; `convolve` hands the summed low loss to it. `hasLowLoss`
+    /// false (`low` is a file's only cube, a core loss): no t/λ, and the row says why (#1385).
     package static func row(pin: EDXPin, low: LowLossSpectrumImage, core: CoreLossSpectrumImage?, edges: [CoreLossEdge], microscope: EELSMicroscope?,
                             convolve: Bool, threshold: EELSThresholdChoice, meanFreePath: MeanFreePathSource?, edgeWindows: [EdgeWindows]? = nil,
                             model: EELSFitModel = .exactNNLS, fitOnly: Set<String> = [], answered: PixelMask? = nil, fitToEV: Double? = nil,
                             references: [[Double]] = [], rawCounts: Bool = true, lowSum given: LowLossSpectrumImage? = nil,
-                            coreSum givenCore: CoreLossSpectrumImage? = nil) -> EELSRegionRow? {
+                            coreSum givenCore: CoreLossSpectrumImage? = nil, hasLowLoss: Bool = true) -> EELSRegionRow? {
         // `lowSum` and `coreSum`: the region's sums of `low` and of `core` (with `answered`) when the caller holds them already.
         guard let lowSum = given ?? summedLowLoss(low, region: pin.region) else { return nil }
         let pixels = pin.region.pixelCount(nx: low.nx, ny: low.ny)
         let t: Double?, tWhy: String?
-        do {
-            let pixel = try EELSCompute.map(image: lowSum, threshold: threshold, meanFreePath: meanFreePath).pixels.first
-            t = pixel?.tOverLambda
-            tWhy = t != nil ? nil : (pixel?.unavailable?.description ?? "the kit gave no t/λ for the summed spectrum")
-        } catch {
+        if !hasLowLoss {
             t = nil
-            tWhy = EELSErrorWords.sentence(for: error)
+            tWhy = EELSRoomFormat.noLowLossLine
+        } else {
+            do {
+                let pixel = try EELSCompute.map(image: lowSum, threshold: threshold, meanFreePath: meanFreePath).pixels.first
+                t = pixel?.tOverLambda
+                tWhy = t != nil ? nil : (pixel?.unavailable?.description ?? "the kit gave no t/λ for the summed spectrum")
+            } catch {
+                t = nil
+                tWhy = EELSErrorWords.sentence(for: error)
+            }
         }
         var edgeRows: [EELSEdgeRow] = []
         var edgesWhy: String?

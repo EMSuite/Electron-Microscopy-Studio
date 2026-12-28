@@ -58,7 +58,8 @@ private struct ResultsTrayHeader: View {
                 .help("Copy the selected rows, or every row when none is selected")
                 .accessibilityIdentifier("results.copy")
             }
-            if ExportSnapshot.availability(of: appState).results {
+            // The file's own measurements: not under the rows of a spectrum image that is no open item.
+            if appState.trayMeasurements.image != nil, ExportSnapshot.availability(of: appState).results {
                 Button("CSV…") { ExportPanels.exportResults(appState: appState) }
                     .help("Save every measurement of this file with its exact numbers")
                     .accessibilityIdentifier("results.csv")

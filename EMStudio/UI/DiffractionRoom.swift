@@ -203,8 +203,8 @@ private struct DiffractionHeaderScale: View {
 }
 
 /// The pattern panel's right end (`CentrePanel`'s controls): Index's verdict, the hand-set orientation, the key of the marks and the
-/// figure handle. It is laid out before the readout slot beside it (#1113): the scale's summary
-/// gives way, whole, before the verdict is shortened, and the verdict drops its spot count, whole, before it is ever cut.
+/// figure handle. It is laid out before the readout slot beside it (#1113): the scale's summary gives way, whole, before the verdict is
+/// shortened. How well the answer fits is in the line above the picture (#1348).
 private struct DiffractionHeaderFacts: View {
     @Environment(AppState.self) private var appState
     let item: OpenItem
@@ -212,24 +212,20 @@ private struct DiffractionHeaderFacts: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            // Index's verdict in words (#783): "Al · 2.1° from [001] · 22 of 24 spots explained · misfit 0.07 %".
-            // At each length (#1113): the whole line, then without the spot count and the solution's number.
-            if let outcome = analysis.indexOutcome, let line = analysis.indexHeaderLine(locale: .autoupdatingCurrent) {
-                let levels = analysis.indexHeaderLevels(locale: .autoupdatingCurrent)
-                ViewThatFits(in: .horizontal) {
-                    ForEach(levels.indices, id: \.self) { i in
-                        Text(levels[i]).lineLimit(1).truncationMode(.tail)
-                    }
-                }
-                .font(.callout.monospacedDigit()).layoutPriority(2)
-                .foregroundStyle(outcome.verdict == .found && outcome.wideTilt == nil && !outcome.zoneAxisOnly && !analysis.indexIsStale
-                                 && !analysis.indexSpotsChanged && !analysis.indexCentreMoved
-                                 ? Color.primary : Color.orange)
-                .help(line)
-                .accessibilityElement(children: .ignore)
-                .accessibilityIdentifier("diffraction.index.verdict")
-                .accessibilityLabel("Index, \(outcome.verdict.word)")
-                .accessibilityValue(line)
+            // Index's place and verdict (#783): "Al · 2.1° from [001] · found but poor". How well it fits and what to check are in the line
+            // above the picture (#1348).
+            if let outcome = analysis.indexOutcome, let line = analysis.indexHeaderLine(locale: .autoupdatingCurrent),
+               let short = analysis.indexShortLine(locale: .autoupdatingCurrent) {
+                Text(short)
+                    .font(.callout.monospacedDigit()).lineLimit(1).truncationMode(.tail).layoutPriority(2)
+                    .foregroundStyle(outcome.verdict == .found && outcome.wideTilt == nil && !outcome.zoneAxisOnly && !analysis.indexIsStale
+                                     && !analysis.indexSpotsChanged && !analysis.indexCentreMoved
+                                     ? Color.primary : Color.orange)
+                    .help(line)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityIdentifier("diffraction.index.verdict")
+                    .accessibilityLabel("Index, \(outcome.verdict.word)")
+                    .accessibilityValue(line)
             }
             // The drawn orientation's nearest zone axis once it was tilted, turned or flipped by hand, or while no Index answer is
             // shown (#787): "Al · 2.1° from [001] · set by hand".
