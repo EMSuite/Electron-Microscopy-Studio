@@ -23,6 +23,7 @@
 //
 
 import XCTest
+import MachO
 import Darwin
 import FormatoHDF5
 import TEMCore
