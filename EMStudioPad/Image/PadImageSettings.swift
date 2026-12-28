@@ -30,10 +30,42 @@ struct PadImageSettings: View {
             PadContrastSection(presentation: page.item.presentation)
             PadFileSection(room: room, page: page)
             if page.measurements.marks.count > 1 { PadMarksSection(page: page, image: image) }
+        } else if let item = room.items.selected {
+            // On its way, or not read again after its memory was needed: the person can still close it.
+            InspectorSection("File") {
+                if let failure = item.readFailure { InspectorWarning(failure) } else { InspectorNote("The image is being read.") }
+                InspectorActionRow {
+                    if item.readFailure != nil {
+                        Button("Try Again") { room.failure = nil; room.items.restoreSelected() }.accessibilityIdentifier("pad.image.retry")
+                    }
+                    PadCloseButton(room: room, item: item)
+                }
+            }
         } else {
             InspectorNote("Open an image to see its settings.")
         }
     }
+}
+
+/// Closes the image, and asks first when marks or a scale would be lost.
+private struct PadCloseButton: View {
+    let room: PadImages
+    let item: OpenItem
+    @State private var isAsking = false
+
+    var body: some View {
+        Button("Close Image") { if item.hasUnsavedWork { isAsking = true } else { room.close(item) } }
+            .accessibilityIdentifier("pad.image.close")
+            .confirmationDialog("Close \(item.url.lastPathComponent)?", isPresented: $isAsking, titleVisibility: .visible) {
+                Button("Close Image", role: .destructive) { room.close(item) }
+            } message: {
+                Text("Its marks and the scale set by hand are not saved.")
+            }
+    }
+}
+
+private extension OpenItem {
+    var hasUnsavedWork: Bool { !measurements.marks.isEmpty || measurements.handScale != nil }
 }
 
 /// The mark in hand: its length, its direction, and a profile's width.
@@ -184,7 +216,6 @@ private struct PadContrastSection: View {
 private struct PadFileSection: View {
     let room: PadImages
     let page: PadImagePage
-    @State private var isAsking = false
 
     var body: some View {
         let item = page.item
@@ -208,18 +239,10 @@ private struct PadFileSection: View {
             if let failure = item.readFailure { InspectorWarning(failure) }
             notes
             InspectorActionRow {
-                Button("Close Image") { if losesWork { isAsking = true } else { room.close(item) } }
-                    .accessibilityIdentifier("pad.image.close")
-                    .confirmationDialog("Close \(item.url.lastPathComponent)?", isPresented: $isAsking, titleVisibility: .visible) {
-                        Button("Close Image", role: .destructive) { room.close(item) }
-                    } message: {
-                        Text("Its marks and the scale set by hand are not saved.")
-                    }
+                PadCloseButton(room: room, item: item)
             }
         }
     }
-
-    private var losesWork: Bool { !page.measurements.marks.isEmpty || page.measurements.handScale != nil }
 
     /// What the reader and the session file beside the image have to say.
     @ViewBuilder private var notes: some View {
@@ -229,7 +252,7 @@ private struct PadFileSection: View {
         }
         if case .refused(let reason) = page.measurements.sidecar { InspectorWarning("The session file beside this image was not used. \(reason)") }
         ForEach(page.measurements.notes.map(\.sentence), id: \.self) { InspectorWarning($0) }
-        if losesWork { InspectorNote("Marks and a scale set by hand stay until the image or the app closes. They are not saved on iPad yet.") }
+        if page.item.hasUnsavedWork { InspectorNote("Marks and a scale set by hand stay until the image or the app closes. They are not saved on iPad yet.") }
     }
 }
 

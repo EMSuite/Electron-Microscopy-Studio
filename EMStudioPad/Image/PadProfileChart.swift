@@ -25,8 +25,12 @@ struct PadProfileChart: View {
     var body: some View {
         if let profile = page.profile, let image = page.image, !profile.samples.isEmpty {
             let shown = MarkFormat.chartPositions(profile, x: image.x, y: image.y)
-            let samples = zip(shown.positions, profile.samples).enumerated().map { Sample(id: $0.offset, position: $0.element.0, value: $0.element.1) }
-            let reading = read.flatMap { at in samples.min { abs($0.position - at) < abs($1.position - at) } }
+            // A line across a picture of 19,000 px has as many samples; the chart is drawn anew with every move of the finger.
+            let samples = MarkFormat.chartedSamples(profile.samples, columns: 600).map { Sample(id: $0, position: shown.positions[$0], value: profile.samples[$0]) }
+            let reading = read.flatMap { at in
+                shown.positions.indices.min { abs(shown.positions[$0] - at) < abs(shown.positions[$1] - at) }
+                    .map { Sample(id: $0, position: shown.positions[$0], value: profile.samples[$0]) }
+            }
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("Intensity").foregroundStyle(.padSecondary)

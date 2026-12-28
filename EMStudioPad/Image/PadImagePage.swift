@@ -18,19 +18,24 @@ import TEMSession
 final class PadImagePage: Identifiable {
     let item: OpenItem
     @ObservationIgnored private weak var room: PadImages?
-    /// The pixel read last with the Value tool.
-    private(set) var probe: CanvasMark?
+    /// The pixel read last with the Value tool, on the picture of that size: the databar's switch moves the pixels under it.
+    private var read: (mark: CanvasMark, size: CGSize)?
     /// Why the last mark or scale was not taken; nil after a step that was.
     private(set) var refusal: String?
     /// The profiles' widths have their own undo: the values a slider runs through are one step.
     @ObservationIgnored private lazy var widths = UndoRecorder<PadImagePage, ListChange<ProfileWidth>>(
-        self, read: { $0.measurements.marks.filter { $0.kind == .profile }.map { ProfileWidth(id: $0.id, width: $0.width) } },
-        write: { page, widths, _ in
-            guard let image = page.image else { return }
-            for entry in widths where page.measurements.mark(entry.id)?.width != entry.width {
-                MarkEdits.setWidth(entry.id, entry.width, on: image, in: page.measurements)
+        self, read: { page in
+            page.waitingWidths ?? page.measurements.marks.filter { $0.kind == .profile }.map { ProfileWidth(id: $0.id, width: $0.width) }
+        }, write: { page, widths, _ in
+            if let image = page.image { return page.put(widths, on: image) }
+            // Out of memory: the widths are set as soon as the image is read again.
+            page.waitingWidths = widths
+            page.measurements.whenRead { [weak page] image in
+                page?.waitingWidths = nil
+                page?.put(widths, on: image)
             }
         })
+    @ObservationIgnored private var waitingWidths: [ProfileWidth]?
     @ObservationIgnored private var held: (size: CGSize, canvas: CanvasModel)?
     /// The kind the line in hand draws.
     @ObservationIgnored private var tool = PadImageTool.pan
@@ -47,6 +52,12 @@ final class PadImagePage: Identifiable {
         let width: Int
     }
 
+    private func put(_ widths: [ProfileWidth], on image: CalibratedImage) {
+        for entry in widths where measurements.mark(entry.id)?.width != entry.width {
+            MarkEdits.setWidth(entry.id, entry.width, on: image, in: measurements)
+        }
+    }
+
     nonisolated var id: UUID { item.id }
 
     var measurements: ImageMeasurements { item.measurements }
@@ -56,7 +67,7 @@ final class PadImagePage: Identifiable {
 
     /// The canvas of the picture shown; another one, with the same zoom, when the picture has changed its size (the databar's switch).
     var canvas: CanvasModel {
-        let size = CGSize(width: item.presentation.canvas?.width ?? 1, height: item.presentation.canvas?.height ?? 1)
+        let size = self.size
         if let held, held.size == size { return held.canvas }
         let canvas = CanvasModel(image: size, tool: tool.shape, zoom: zoom)
         canvas.onChange = { [weak self] in self?.take($0) }
@@ -65,7 +76,15 @@ final class PadImagePage: Identifiable {
         return canvas
     }
 
+    private var size: CGSize { CGSize(width: item.presentation.canvas?.width ?? 1, height: item.presentation.canvas?.height ?? 1) }
+
+    private var probe: CanvasMark? {
+        get { read.flatMap { $0.size == size ? $0.mark : nil } }
+        set { read = newValue.map { ($0, size) } }
+    }
+
     func hold(_ tool: PadImageTool) {
+        if self.tool != tool { refusal = nil }
         self.tool = tool
         canvas.tool = tool.shape
         if tool != .value, probe != nil { probe = nil; show(on: canvas) }
@@ -84,7 +103,9 @@ final class PadImagePage: Identifiable {
     /// A touch on the canvas selected another mark, or none.
     func select(_ id: ImageMark.ID?) {
         let id = measurements.mark(id)?.id
-        if measurements.selection != id { measurements.selection = id }
+        guard measurements.selection != id else { return }
+        measurements.selection = id
+        refusal = nil
     }
 
     // MARK: Steps, each with its undo
@@ -96,6 +117,7 @@ final class PadImagePage: Identifiable {
     /// Runs a step that `MarkUndo` or `ScaleUndo` registers.
     private func step(_ body: () -> Void) {
         let marks = measurements.marks, scale = measurements.handScale
+        refusal = nil
         body()
         if measurements.marks != marks || measurements.handScale != scale { comeBackOnUndo() }
         refresh()
@@ -134,7 +156,8 @@ final class PadImagePage: Identifiable {
             guard let drawn = Self.imageMark(mark, kind: tool.kind) else { break }
             probe = nil
             step {
-                refusal = MarkUndo.add(drawn, in: measurements, session: session, undoManager: undoManager).map { "Not measured: \($0.reason)" }
+                refusal = MarkUndo.add(drawn, in: measurements, session: session, undoManager: undoManager)
+                    .map { MarkRefusalText.refused($0, .added) }
             }
         case .changed(_, let mark) where mark.id == probe?.id:
             probe = mark
@@ -149,12 +172,10 @@ final class PadImagePage: Identifiable {
         refresh()
     }
 
-    private static let recordIsFull = "Not changed: the image's record takes no more steps."
-
     func change(to mark: ImageMark) {
         step {
             let isTaken = MarkUndo.change(to: mark, in: measurements, session: item.session, undoManager: undoManager)
-            refusal = isTaken ? nil : Self.recordIsFull
+            if !isTaken { refusal = MarkRefusalText.refused(nil, .moved) }
         }
     }
 
@@ -162,7 +183,7 @@ final class PadImagePage: Identifiable {
     func setWidth(_ width: Int, of id: ImageMark.ID) {
         guard let image, let mark = measurements.mark(id), mark.width != width else { return }
         widths.nudge(UndoName("Change Width"), in: undoManager) { page in
-            page.refusal = MarkEdits.setWidth(id, width, on: image, in: page.measurements) ? Self.recordIsFull : nil
+            page.refusal = MarkEdits.setWidth(id, width, on: image, in: page.measurements) ? MarkRefusalText.refused(nil, .widthChanged) : nil
         }
         refresh()
     }
@@ -179,7 +200,7 @@ final class PadImagePage: Identifiable {
     @discardableResult
     func set(_ scale: HandScale?) -> Bool {
         step {
-            refusal = ScaleUndo.set(scale, on: item, undoManager: undoManager) { _ in }.map { "The scale was not set: \($0.reason)" }
+            refusal = ScaleUndo.set(scale, on: item, undoManager: undoManager) { _ in }.map { "The scale was not set. \(MarkRefusalText.standing($0))" }
         }
         return refusal == nil
     }
@@ -204,20 +225,20 @@ final class PadImagePage: Identifiable {
     /// "x 96, y 412 · 9744": the pixel under the finger, the Pencil or the pointer, or the one read last.
     var reading: String? {
         guard let image, let point = (canvas.touch.isActive ? canvas.focus : nil) ?? probe?.points.first ?? canvas.focus else { return nil }
-        return ImageReadout.text(image, at: Self.pixel(point, of: image))
+        return ImageReadout.text(image, at: PictureCorner.pixel(at: point, of: image))
     }
 
     /// The value beside a mark on the picture.
     func value(of mark: CanvasMark) -> String? {
         if mark.shape == .spot {
-            return image.flatMap { ImageReadout.text($0, at: Self.pixel(mark.points[0], of: $0))?.components(separatedBy: " \u{00B7} ").last }
+            return image.flatMap { ImageReadout.text($0, at: PictureCorner.pixel(at: mark.points[0], of: $0))?.components(separatedBy: " \u{00B7} ").last }
         }
         return words(mark) { MarkFormat.short($0, x: $1.x, y: $1.y) }
     }
 
     /// A mark as VoiceOver says it.
     func spoken(_ mark: CanvasMark) -> String {
-        if mark.shape == .spot { return "Value, " + (image.flatMap { ImageReadout.text($0, at: Self.pixel(mark.points[0], of: $0)) } ?? "") }
+        if mark.shape == .spot { return "Value, " + (image.flatMap { ImageReadout.text($0, at: PictureCorner.pixel(at: mark.points[0], of: $0)) } ?? "") }
         return words(mark) { MarkFormat.spoken($0, x: $1.x, y: $1.y) } ?? "Mark"
     }
 
@@ -226,25 +247,16 @@ final class PadImagePage: Identifiable {
         return words(measured, image)
     }
 
-    // MARK: Canvas and image points
-
-    // The canvas counts from the first pixel's corner, the image from its centre: half a pixel lies between them.
-    private static func imagePoint(_ point: CGPoint) -> ImagePoint { ImagePoint(x: point.x - 0.5, y: point.y - 0.5) }
-
-    /// The pixel a touch reads. On the picture's own edge, where a finger dragged past it is held, that is the last one.
-    private static func pixel(_ point: CGPoint, of image: CalibratedImage) -> ImagePoint {
-        let point = imagePoint(point)
-        return ImagePoint(x: min(max(point.x, 0), Double(image.width - 1)), y: min(max(point.y, 0), Double(image.height - 1)))
-    }
+    // MARK: Canvas marks and image marks
 
     private static func canvasMark(_ mark: ImageMark) -> CanvasMark {
-        CanvasMark(id: mark.id, shape: mark.kind == .angle ? .angle : .line, points: mark.points.map { CGPoint(x: $0.x + 0.5, y: $0.y + 0.5) })
+        CanvasMark(id: mark.id, shape: mark.kind == .angle ? .angle : .line, points: mark.points.map(PictureCorner.canvasPoint))
     }
 
     /// Nil for an angle that has only one arm yet.
     private static func imageMark(_ mark: CanvasMark, kind: ImageMark.Kind?, width: Int = 1) -> ImageMark? {
         guard let kind, mark.points.count == kind.pointCount else { return nil }
-        return ImageMark(id: mark.id, kind: kind, points: mark.points.map(imagePoint), width: width)
+        return ImageMark(id: mark.id, kind: kind, points: mark.points.map(PictureCorner.imagePoint), width: width)
     }
 }
 

@@ -126,9 +126,10 @@ struct PadImageRoom: View {
         if export.isWriting { return PadSentence(.working(nil), "Writing the export\u{2026}") }
         guard let page = room.page, let image = page.image else {
             guard let item = room.items.selected else { return PadSentence(.empty, "Open an image", detail: "DM, TIFF, MRC, TIA or a picture from Files.") }
+            if let failure = item.readFailure { return Self.check(failure) }
             return PadSentence(.working(nil), item.openStage?.sentence ?? "Opening\u{2026}")
         }
-        if let refusal = page.refusal { return PadSentence(.check, refusal) }
+        if let refusal = page.refusal { return Self.check(refusal) }
         if let entry = room.scaleEntry {
             let hasLine = SetScaleFormat.linePixels(page.measurements) != nil
             return PadSentence(.empty, "Set Scale", detail: SetScaleFormat.hint(hasLine: hasLine, hasLength: entry.length() != nil))
@@ -141,6 +142,12 @@ struct PadImageRoom: View {
         }
         if room.tool == .pan { return PadSentence(.empty, "Pick a tool to measure", detail: "Distance, angle or profile. Two fingers always zoom.") }
         return PadSentence(.empty, room.tool.pictureTool.title, detail: room.tool.pictureTool.instruction)
+    }
+
+    /// What happened, and beside it what to do about it.
+    private static func check(_ text: String) -> PadSentence {
+        guard let end = text.firstRange(of: ". ") else { return PadSentence(.check, text) }
+        return PadSentence(.check, String(text[..<end.lowerBound]), detail: String(text[end.upperBound...]))
     }
 
     private var verb: PadVerb? {
