@@ -71,7 +71,7 @@ nonisolated final class NextStepTests: XCTestCase {
         XCTAssertEqual(state.nextStep?.kind == .done, false, "nothing is indexed yet")
     }
 
-    /// Imaging: Measure has no verb and no line; Particles names its verb, and once counted says the count with no next step.
+    /// Imaging: Measure has no verb and no line; Particles names its verb, and once counted says the count and the sizes (#1348) with no next step.
     /// Mutation: a line in Measure; FFT offered after Particles as if it followed.
     @MainActor func testImagingSaysTheVerbThenTheCount() async throws {
         let state = AppState(launch: LaunchOptions(arguments: []))
@@ -86,8 +86,13 @@ nonisolated final class NextStepTests: XCTestCase {
         XCTAssertEqual(state.nextStep, NextStep.line(verb: try XCTUnwrap(verb.title), isEnabled: verb.isEnabled, help: verb.help))
         RoomPrimaryAction.runActive(state)
         try await waitUntil("the objects to be counted", seconds: 60) { item.particles.report != nil && !item.particles.isComputing }
-        let counted = try XCTUnwrap(item.particles.report).summary.counted
-        XCTAssertEqual(state.nextStep, NextStep(kind: .done, text: "Particles: \(counted) counted"))
+        let report = try XCTUnwrap(item.particles.report), image = try XCTUnwrap(item.session.image)
+        let done = try XCTUnwrap(state.nextStep)
+        XCTAssertEqual(done.kind, .done)
+        XCTAssertEqual(done.text, "Particles: " + ResultHeader.particles(report.summary, scale: ParticleCompute.scale(of: image)))
+        XCTAssertTrue(done.text.hasPrefix("Particles: \(report.summary.counted) counted"), done.text)
+        XCTAssertEqual(done.subject, "Whole image")
+        XCTAssertNil(done.next)
     }
 
     /// A file keeps its own part, and a file never seen opens on its own first one. Mutation: one part for the whole window.

@@ -108,7 +108,7 @@ enum MacTEMAgentDoor {
     }
 
     static func window(_ appState: AppState) -> [String: Any] {
-        let selected = appState.openItems.selected
+        let selected = appState.openItems.selected, step = appState.nextStep
         return [
             "room": appState.navigation.workspaceArea.title,
             // The Diffraction workspace's part (#1044), whichever room is in front: the one it shows when entered.
@@ -116,7 +116,10 @@ enum MacTEMAgentDoor {
             // The Imaging workspace's step (#1345), whichever room is in front.
             "imaging_step": AgentJSON.orNull(selected.map { _ in appState.imagingStep.rawValue }),
             // The line above the picture (#1347): what to do next, or the result and the step after.
-            "next_step": AgentJSON.orNull(appState.nextStep?.text),
+            "next_step": AgentJSON.orNull(step?.text),
+            // The finished step's result: what its numbers cover, and every warning (#1348).
+            "result_covers": AgentJSON.orNull(step?.subject),
+            "result_warnings": step?.warnings ?? [],
             "shown_file": AgentJSON.orNull(selected.map { $0.url.lastPathComponent }),
             "files": appState.openItems.items.map { file($0, shown: $0 === selected) },
             "results": selected.map { appState.resultRows(of: $0).count } ?? 0,

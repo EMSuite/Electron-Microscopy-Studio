@@ -1,6 +1,8 @@
 //
 //  NextStepLine.swift
-//  Role: draws `NextStep` above the room's picture (#1347): a symbol, the sentence, and the button that goes to the step after.
+//  Role: draws `NextStep` above the room's picture (#1347): a symbol, the sentence, and the button that goes to the step after. For a
+//        finished step it is the result's header (#1348): what the numbers cover first (a menu where a region can be chosen), then the
+//        numbers, and every warning below in words; past two, a button shows the rest.
 //
 
 import ShellLayout
@@ -16,22 +18,28 @@ struct NextStepLine: View {
                     Image(systemName: symbol(step.kind))
                         .foregroundStyle(step.kind == .blocked ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
                         .accessibilityHidden(true)
+                    if let subject = step.subject { NextStepSubject(name: subject) }
                     Text(step.text)
-                        .font(.callout)
+                        .font(step.subject == nil ? .callout : .callout.monospacedDigit())
                         .lineLimit(2)
+                        .textSelection(.enabled)
                         .accessibilityIdentifier("nextStep.text")
                     Spacer(minLength: 8)
                     if let next = step.next {
                         Button { appState.movingRoom { appState.go(to: next) } } label: {
-                            Label(next.title, systemImage: "arrow.right")
+                            Label(next.title, systemImage: "arrow.right").frame(minHeight: LayoutPolicy.touchRowHeight).contentShape(Rectangle())
                         }
-                        .controlSize(.large)
+                        .buttonStyle(.borderless)
                         .accessibilityLabel("Next: \(next.title)")
                         .accessibilityIdentifier("nextStep.go")
                     }
                 }
                 .padding(.horizontal, 12)
                 .frame(minHeight: LayoutPolicy.touchRowHeight)
+                if !step.warnings.isEmpty {
+                    // A new result starts closed again.
+                    NextStepWarnings(warnings: step.warnings).id(step.warnings)
+                }
                 Divider()
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -45,5 +53,63 @@ struct NextStepLine: View {
         case .blocked: "exclamationmark.circle"
         case .done: "checkmark.circle"
         }
+    }
+}
+
+/// What the numbers cover: its name, or a menu of the whole map and the regions where there are any.
+private struct NextStepSubject: View {
+    @Environment(AppState.self) private var appState
+    let name: String
+
+    var body: some View {
+        let choices = appState.nextStepSubjects
+        if choices.isEmpty {
+            Text(name).font(.callout.weight(.semibold)).lineLimit(1).accessibilityIdentifier("nextStep.subject")
+        } else {
+            Menu {
+                ForEach(choices) { choice in
+                    Button(choice.name) { appState.selectNextStepSubject(choice.id) }
+                }
+            } label: {
+                Text(name).font(.callout.weight(.semibold)).frame(minHeight: LayoutPolicy.touchRowHeight).contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .accessibilityLabel("Results of")
+            .accessibilityValue(name)
+            .accessibilityIdentifier("nextStep.subjectMenu")
+        }
+    }
+}
+
+/// The warnings, two of them and a button for the rest.
+private struct NextStepWarnings: View {
+    let warnings: [String]
+    @State private var showsAll = false
+    private static let shown = 2
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array((showsAll ? warnings : Array(warnings.prefix(Self.shown))).enumerated()), id: \.offset) { _, warning in
+                Label {
+                    Text(ResultHeader.sentence(warning)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                }
+                .font(.callout)
+                .accessibilityIdentifier("nextStep.warning")
+            }
+            if warnings.count > Self.shown {
+                Button { showsAll.toggle() } label: {
+                    Text(showsAll ? "Show Fewer" : "Show \(warnings.count - Self.shown) More")
+                        .frame(minHeight: LayoutPolicy.touchRowHeight).contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("nextStep.moreWarnings")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
     }
 }

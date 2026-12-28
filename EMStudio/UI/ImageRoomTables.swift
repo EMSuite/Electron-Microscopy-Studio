@@ -86,9 +86,7 @@ struct ImageObjectsSummary: View {
                 Text(databar).foregroundStyle(.secondary)
                     .accessibilityIdentifier("particles.databar")
             }
-            if !scale.isCalibrated {
-                Text("The image is not calibrated (or its pixels are not square): sizes are in pixels.").foregroundStyle(.secondary)
-            }
+            if let note = ParticleFormat.uncalibratedNote(scale) { Text(note).foregroundStyle(.secondary) }
         }
         .font(.callout)
         .fixedSize(horizontal: false, vertical: true)

@@ -578,6 +578,11 @@ package nonisolated enum PatternIndexing {
         "at \(hint.factor > 1 ? "twice" : "half") the scale \(hint.explained) of \(hint.indexed) spots are explained: check the calibration"
     }
 
+    /// What the outcome says to check before it is used: the centre, then the scale; empty for neither.
+    package static func checks(_ o: Outcome, locale: Locale = UnitDisplay.point) -> [String] {
+        [o.centreOffset.map { centreText($0, locale: locale) }, o.scaleHint.map(hintText)].compactMap { $0 }
+    }
+
     /// The header's line: "Al · 2.1° from [001] · 22 of 24 spots explained · misfit 0.07 %", "Al [001] · …" within 0.5° of
     /// the zone axis, the verdict's words before it when it is not a plain find. `locale`: the reader's on screen, the point (the
     /// default) in the CSV and the door's answer (#1039). `spotCount` false leaves out "22 of 24 spots explained": the header's shorter
@@ -593,8 +598,7 @@ package nonisolated enum PatternIndexing {
         if let wide = o.wideTilt { facts.append(tiltText(wide, locale: locale)) }
         if o.zoneAxisOnly, o.orientation != nil { facts.append(zoneAxisOnlyNote) }
         // What to check, the same with an orientation or without one.
-        let checks = [o.centreOffset.map { centreText($0, locale: locale) }, o.scaleHint.map(hintText)].compactMap { $0 }
-        let advice = checks.map { " · " + $0 }.joined()
+        let advice = checks(o, locale: locale).map { " · " + $0 }.joined()
         let tail = facts.map { " · " + $0 }.joined() + advice
         switch o.verdict {
         case .found:

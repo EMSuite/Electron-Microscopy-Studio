@@ -291,7 +291,7 @@ package final class EBSDSession {
 
     /// " · 1 pattern not usable (row r, column c)" or " · n patterns not usable, the first at row r, column c": a pattern no stage
     /// could take (a flat one cannot be rescaled) holds 0 or NaN in the processed scan. Empty when every pattern was usable.
-    package static func unusableWords(_ positions: [EBSDPosition]) -> String {
+    package nonisolated static func unusableWords(_ positions: [EBSDPosition]) -> String {
         guard let first = positions.first else { return "" }
         let at = "row \(first.row), column \(first.column)"
         return positions.count == 1 ? " · 1 pattern not usable (\(at))" : " · \(positions.count) patterns not usable, the first at \(at)"
