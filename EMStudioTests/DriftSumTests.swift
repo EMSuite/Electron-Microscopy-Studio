@@ -93,7 +93,7 @@ nonisolated final class DriftSumTests: XCTestCase {
                 let settings = DriftSum.MeasureSettings(reference: reference, refines: refines)
                 for planted in [whole, part] {
                     let m = try DriftSum.measure(series(planted), settings: settings)
-                    assertDrift(m, planted, within: reference == .first || refines ? 0.15 : 0.4)
+                    assertDrift(m, planted, within: reference == .earlier || refines ? 0.15 : 0.4)
                     XCTAssertEqual(m.frames[0].shift, .zero)
                     XCTAssertTrue(m.doubted.isEmpty, "\(m.doubted)")
                     XCTAssertTrue(m.frames.allSatisfy { ($0.match ?? 0) > 0.95 })
@@ -429,9 +429,8 @@ nonisolated final class DriftSumTests: XCTestCase {
         XCTAssertEqual(m.doubted.first?.doubt, .weakMatch)
     }
 
-    /// Dirt that only the first and the last frame show, in two places: against the first frame the last one follows the dirt, and it matches
-    /// the others better where it was.
-    func testAFrameThatFollowsDirtIsDoubted() throws {
+    /// Dirt that only the first and the last frame show, in two places: the last frame does not follow it.
+    func testDirtDoesNotMoveAFrame() throws {
         let good = series((0..<6).map { _ in (0, 0) })
         let s = FrameSeries(count: 6, width: 160, height: 128) { k in
             guard k == 0 || k == 5 else { return try good.frame(k) }
@@ -442,10 +441,79 @@ nonisolated final class DriftSumTests: XCTestCase {
                 }
             }
         }
-        let m = try DriftSum.measure(s, settings: .init(refines: false))
-        XCTAssertGreaterThan(m.frames[5].drift.x, 10)
-        XCTAssertEqual(m.doubted.map(\.index), [5])
-        XCTAssertEqual(m.doubted.first?.doubt, .betterUnmoved)
+        for refines in [true, false] {
+            assertDrift(try DriftSum.measure(s, settings: .init(refines: refines)), (0..<6).map { _ in (0, 0) }, within: 1.5)
+        }
+    }
+
+    // MARK: - Real series (NOTICE)
+
+    /// The drift found when the window that is looked at moves by `step` a frame over a real series, less the drift found when it stays: `step`
+    /// times the frame's number, in every frame.
+    private func movedWindow(_ name: String, side: Int, step: (x: Int, y: Int), fromRight: Bool = false,
+                             reference: DriftSum.Reference = .earlier) throws -> (errors: [Double], moved: DriftSum.Measurement) {
+        let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/drift/\(name).tif").path
+        let stack = try XCTUnwrap(ImageStackSource.open(path: path))
+        func window(_ step: (x: Int, y: Int)) -> FrameSeries {
+            FrameSeries(count: stack.frameCount, width: side, height: side) { k in
+                try ImageEdit.crop(row: k * step.y, column: k * step.x, height: side, width: side).applied(to: stack.frame(k))
+            }
+        }
+        let still = try DriftSum.measure(window((0, 0)), settings: .init(reference: reference))
+        let moved = try DriftSum.measure(window(step), settings: .init(reference: reference))
+        // The specimen goes against the window.
+        let errors = zip(still.frames, moved.frames).map { a, b in
+            hypot(b.drift.x - a.drift.x + Double(b.index * step.x), b.drift.y - a.drift.y + Double(b.index * step.y))
+        }
+        return (errors, moved)
+    }
+
+    /// Nanocrystals in the TEM, their lattice planes in sight, and a drift of 9.4 px a frame. From the 13th frame on less than a quarter of the
+    /// window still shows what the first one did, and such a frame says that it has no place.
+    func testALongDriftOverRealNanocrystals() throws {
+        for reference in DriftSum.Reference.allCases {
+            let (errors, moved) = try movedWindow("nanocrystals-tem", side: 160, step: (8, 5), reference: reference)
+            XCTAssertLessThan(try XCTUnwrap(errors[..<12].max()), 0.5, "\(reference): \(errors)")
+            XCTAssertEqual(moved.doubted.map(\.index), [12, 13], "\(reference)")
+            XCTAssertTrue(moved.doubted.allSatisfy { $0.doubt == .noMatch })
+            XCTAssertTrue(moved.loose.isEmpty, "\(moved.frames.map(\.spread))")
+        }
+    }
+
+    /// A STEM scan of a hole that the beam widens in graphene: broad dark contrast, few counts. The drift is followed, and every frame says
+    /// that it is held loosely.
+    func testAWideHoleHoldsTheFramesLoosely() throws {
+        let (errors, moved) = try movedWindow("graphene-hole-stem", side: 192, step: (2, 1))
+        XCTAssertLessThan(try XCTUnwrap(errors.max()), 1, "\(errors)")
+        XCTAssertEqual(moved.loose.count, 20)
+        XCTAssertTrue(moved.frames.allSatisfy { $0.spread < 12 }, "\(moved.frames.map(\.spread))")
+    }
+
+    /// The straight edge of a film holds the frames across it, not along it; particles hold them both ways.
+    func testAStraightEdgeHoldsTheFramesLoosely() throws {
+        let frames = (0..<5).map { k -> CalibratedImage in
+            var random = Seeded(state: UInt64(k) + 30)
+            return Self.frame((0..<(128 * 128)).map { i in UInt16(random.poisson(i % 128 < 60 + 2 * k ? 40 : 20)) }, width: 128, height: 128, index: k, of: 5)
+        }
+        let edge = try DriftSum.measure(FrameSeries(count: 5, width: 128, height: 128) { frames[$0] })
+        XCTAssertEqual(edge.loose.count, 5, "\(edge.frames.map(\.spread))")
+        for frame in edge.frames { XCTAssertEqual(frame.drift.x, Double(2 * frame.index), accuracy: 0.5) }
+        XCTAssertTrue(try DriftSum.measure(series(part, dose: 2, noise: true)).loose.isEmpty)
+    }
+
+    /// Lattice planes at half a count a pixel that drift by several periods in all.
+    func testALatticeIsFollowedThroughNoise() throws {
+        let planted = (0..<12).map { k in (x: 2.5 * Double(k), y: 1.5 * Double(k)) }
+        let frames = planted.indices.map { k -> CalibratedImage in
+            var random = Seeded(state: UInt64(k) + 60)
+            let counts = (0..<(192 * 192)).map { i -> UInt16 in
+                let x = Double(i % 192) - planted[k].x, y = Double(i / 192) - planted[k].y
+                return UInt16(random.poisson(0.25 * (2 + cos(2 * .pi * x / 11) + cos(2 * .pi * (0.4 * x + y) / 12))))
+            }
+            return Self.frame(counts, width: 192, height: 192, index: k, of: 12)
+        }
+        let m = try DriftSum.measure(FrameSeries(count: 12, width: 192, height: 192) { frames[$0] })
+        assertDrift(m, planted, within: 1)
     }
 
     /// A lattice of 16 × 16 px that drifts by two periods: every period matches alike, so the second pass must correct a frame near the

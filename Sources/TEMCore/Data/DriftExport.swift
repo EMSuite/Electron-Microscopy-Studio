@@ -13,11 +13,12 @@ import TEMBase
 
 package nonisolated extension DriftSum {
     /// What the shifts are compared with, for the CSV's header.
-    static let validation = "each registration as scikit-image 0.26.0 phase_cross_correlation(normalization=None) to a tenth of a pixel, on frames "
-        + "without the camera's bad pixels and spikes, smoothed and Hann-windowed; the drift of planted series found again (docs/parity.md)"
+    static let validation = "the highest correlation over the pixels both cover, near the peak of scikit-image 0.26.0 "
+        + "phase_cross_correlation(normalization=None), on frames without the camera's bad pixels and spikes, smoothed; "
+        + "the drift of planted and of real series found again (docs/parity.md)"
 
     /// The drift of every frame: frame from 1, the way the specimen went since the first frame (right and down are positive) in pixels and in
-    /// the file's unit, the match with the other frames, why the frame is doubted, and whether it is in the sum.
+    /// the file's unit, the match with the other frames, how far the frame can go before it matches clearly less, why it is doubted, and whether it is in the sum.
     static func csv(_ measurement: Measurement, sum: SumSettings, source: ExportSource) -> String {
         let axes = [source.x, source.y].map { $0.flatMap { $0.isCalibrated ? $0 : nil } }
         var lines = ["\(AppName.writer) drift of an image series", "software: \(source.software)", "file: \(source.fileName)",
@@ -33,12 +34,12 @@ package nonisolated extension DriftSum {
             lines.append("unit of drift_x and drift_y: \(units[0].isEmpty ? "none" : units[0]), \(units[1].isEmpty ? "none" : units[1])")
             columns += ["drift_x", "drift_y"]
         }
-        columns += ["match", "doubt", "in_sum"]
+        columns += ["match", "held_within_px", "doubt", "in_sum"]
         let rows = measurement.frames.map { frame -> String in
             let drift = [frame.drift.x, frame.drift.y]
             var cells = ["\(frame.index + 1)"] + drift.map(CSVText.number)
             if columns.contains("drift_x") { cells += zip(drift, axes).map { v, a in a.map { CSVText.number(v * $0.scale) } ?? "" } }
-            cells += [frame.match.map(CSVText.number) ?? "", CSVText.quoted(frame.doubt?.words ?? ""), sum.leftOut.contains(frame.index) ? "no" : "yes"]
+            cells += [frame.match.map(CSVText.number) ?? "", frame.spread.isFinite ? CSVText.number(frame.spread) : "", CSVText.quoted(frame.doubt?.words ?? ""), sum.leftOut.contains(frame.index) ? "no" : "yes"]
             return cells.joined(separator: ",")
         }
         return (lines.map { "# " + CSVText.headerValue($0) } + [columns.joined(separator: ",")] + rows).joined(separator: "\n") + "\n"
@@ -51,7 +52,7 @@ package nonisolated extension DriftSum {
         return [
             MethodsRecord.Step(
                 name: "Drift measurement",
-                method: "the camera's bad pixels and spikes replaced by their 3 × 3 median, cross-correlation of the smoothed, Hann-windowed frames against \(settings.reference.words)"
+                method: "the camera's bad pixels and spikes replaced by their 3 × 3 median, the highest correlation of the smoothed frames over the pixels both cover, looked for from the peak of their cross-correlation, against \(settings.reference.words)"
                     + (settings.refines ? ", then against the mean of the other aligned frames" : ""),
                 reference: MethodsRecord.Software(name: "scikit-image", version: "0.26.0"),
                 settings: [.init(name: "smoothing", value: .number(settings.smoothing), units: "px"),
@@ -70,16 +71,15 @@ package nonisolated extension DriftSum {
 }
 
 package nonisolated extension DriftSum.Reference {
-    var words: String { self == .first ? "the first frame" : "the frame before" }
+    var words: String { self == .earlier ? "the mean of the frames before it" : "the frame before it" }
 }
 
 package nonisolated extension DriftSum.Doubt {
     /// Why, for the frame's row and the CSV.
     var words: String {
         switch self {
-        case .noMatch: "matches the other frames no better than noise; its place is not measured"
+        case .noMatch: "matches the other frames no better than noise, or shows too little of what they show; its place is not measured"
         case .weakMatch: "matches the other frames far less than most frames do"
-        case .betterUnmoved: "matches the other frames better without its shift"
         case .jumpsOut: "jumps away for this frame alone"
         }
     }

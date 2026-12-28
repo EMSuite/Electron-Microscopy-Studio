@@ -4,34 +4,35 @@
 //        adds the shifted frames. Frames are read one at a time through `FrameSeries` and let go, so a series of any length needs the
 //        memory of a few frames, not of the series.
 //
-//  THE SHIFT is ImagoKit's `PhaseCorrelation.register` (scikit-image's `phase_cross_correlation`) with the settings HyperSpy's
-//  `estimate_shift2D` uses where they matter: the plain cross-correlation, not the phase one, of frames multiplied by a Hann window.
-//  In place of HyperSpy's 3 × 3 median and Sobel filters the frames lose their bad pixels, are smoothed with a Gaussian of 2 px and
-//  lose their mean.
-//  WHY: on planted series (256² frames of particles, a lattice and an amorphous film, 16 frames, known drift) at one count a pixel,
-//  HyperSpy's own filters misplace 14 or 15 of the 15 moved frames; this misplaces none of the particles' and the film's and at most 1 of the
-//  lattice's. At 20 counts a pixel it misplaces none. `docs/parity.md` has the table.
+//  THE SHIFT is where a frame matches the others best: the highest correlation over the pixels both cover, looked for around the peaks of
+//  the cross-correlation HyperSpy's `estimate_shift2D` takes (ImagoKit's `PhaseCorrelation.register`, scikit-image's
+//  `phase_cross_correlation`, of frames multiplied by a Hann window). In place of HyperSpy's 3 × 3 median and Sobel filters the frames lose
+//  their bad pixels, are smoothed with a Gaussian of 2 px and lose their mean.
+//  WHY: on planted series (256² frames of particles, a lattice and an amorphous film, 16 frames, known drift) HyperSpy's own settings
+//  misplace most frames at one count a pixel and fewer; this misplaces none, down to 0.2 counts. `docs/parity.md` has the table.
 //
 //  BAD PIXELS stay where they are while the specimen moves, and one hot pixel can outweigh the image: the camera's, found in nine frames of the
 //  series, and single spikes are compared as the median around them (`OutlierPixels`). The sum adds them as they are.
 //
-//  TWO PASSES. The first registers each frame against the first frame, or against the one before it. The second (`refines`) registers
-//  each frame against the mean of all the OTHER frames as the first pass placed them: less noise than one frame has, and the
-//  frame's own noise is not in it, so it cannot hold the frame where it is. It corrects the first pass's shift by up to 2 px, and moves
-//  the frame elsewhere only where it matches clearly better. When a frame matches nothing (the beam was blanked), both run again
-//  without it.
+//  THE SEARCH. The peak of a cross-correlation is only a first guess: a window that stays while the specimen moves under it pulls the peak
+//  towards no shift, by 3 % for small particles and altogether for one large dark hole, HyperSpy's too. So the place is the one where the two
+//  frames correlate best (Pearson, over the pixels both cover, so no window weighs in): climbed to from the last frame's place, and from the
+//  peak of the cross-correlation. Another place than the nearest is taken only when it matches clearly better (`betterSigmas`): on a lattice
+//  every period matches alike, and the drift goes on where it was.
 //
-//  THE WINDOW PULLS: it stays while the specimen moves under it, so a long drift comes out too short, HyperSpy's too (3 % on small
-//  frames). Each registration is therefore done twice, the second time on the frame already moved (`Measured.follow`).
+//  TWO PASSES. The first places each frame on the mean of the frames before it, or on the one before it. The second (`refines`) places
+//  each frame on the mean of all the OTHERS as the first pass placed them: less noise than one frame has, and the frame's own noise is not
+//  in it, so it cannot hold the frame where it is. When a frame matches nothing (the beam was blanked), both run again without it.
 //
 //  DOUBTS. A frame's match is the correlation (Pearson) of the shifted, smoothed frame with that mean. A frame is doubted when the
 //  match is no better than noise gives (`noiseSigmas` standard deviations of the correlation of smoothed white noise), when it is under
-//  half of the frames' median match, when the frame matches better where it was, or when it alone jumps away and the next one is back.
-//  WHAT IT CANNOT SEE: a periodic lattice shifted by a whole period matches as well as the right place does, and when most
-//  frames are misplaced (a drift of about half the frame against `first`) a poor match is the usual one. `Reference.previous` helps when each
-//  step is under half a period and the frames are not noisy; at low dose its small errors add up and `first` is the better one.
+//  half of the frames' median match, or when it alone jumps away and the next one is back.
+//  A frame's `spread` is how far it can go before its match falls by the noise's one standard deviation. It is large where only broad
+//  contrast (a hole, the edge of a film) or a single straight edge holds the frame, and such a frame's place is `loose`.
+//  WHAT IT CANNOT SEE: a periodic lattice that jumps by a whole period between two frames matches as well as the right place does.
+//  `Reference.previous` is for a specimen that changes, with frames that are not noisy; at low dose its small errors add up.
 //
-//  A frame longer than `measuringSide` is measured on block means, to a tenth of a pixel of the frame all the same.
+//  A frame longer than `measuringSide` is measured on block means, and placed to a part of such a block.
 //
 //  THE SUM. Whole pixels (HyperSpy's default): every pixel of the sum is a sum of counts, none interpolated. Part pixels: linear between
 //  pixels (`ndimage.shift(order=1)`, HyperSpy's default interpolation), which smooths the noise a little. Common area (HyperSpy's
@@ -75,22 +76,21 @@ package nonisolated struct FrameSeries: Sendable {
 package nonisolated enum DriftSum {
     /// What the first pass registers a frame against.
     package enum Reference: String, Sendable, Codable, CaseIterable {
-        /// The first frame of the series.
-        case first
-        /// The frame before it; the shifts add up. For a specimen that changes, and for a lattice that drifts by more than a period in
-        /// all, both with frames that are not noisy.
+        /// The mean of the frames before it, as they were placed.
+        case earlier
+        /// The one frame before it; the shifts add up. For a specimen that changes, with frames that are not noisy.
         case previous
     }
 
     /// How the measured shifts are found. Other settings need a new measurement.
     package struct MeasureSettings: Sendable, Equatable, Codable {
-        package var reference = Reference.first
+        package var reference = Reference.earlier
         /// Whether each frame is registered a second time, against the mean of the others.
         package var refines = true
         /// The Gaussian the frames are smoothed with before they are compared, in pixels of the frame; 0 for none.
         package var smoothing = 2.0
 
-        package init(reference: Reference = .first, refines: Bool = true, smoothing: Double = 2) {
+        package init(reference: Reference = .earlier, refines: Bool = true, smoothing: Double = 2) {
             self.reference = reference
             self.refines = refines
             self.smoothing = smoothing
@@ -119,13 +119,11 @@ package nonisolated enum DriftSum {
 
     /// Why a frame's shift is doubted.
     package enum Doubt: String, Sendable, Codable {
-        /// It matches the other frames no better than noise would. Its place is not measured: it is put with the last
+        /// It matches the other frames no better than noise would, or shows too little of what they show. Its place is not measured: it is put with the last
         /// frame before it that has one, or the first that has one, and left as found when none has.
         case noMatch
         /// It matches the other frames less than half as well as the frames usually do.
         case weakMatch
-        /// It matches the other frames better without the shift.
-        case betterUnmoved
         /// It jumps away from the frame before it, and the frame after it is back.
         case jumpsOut
     }
@@ -139,12 +137,15 @@ package nonisolated enum DriftSum {
         /// The correlation of the shifted frame with the mean of the others, −1 to 1; nil for a series of one frame.
         package let match: Double?
         package let doubt: Doubt?
+        /// How far the frame can go before it matches clearly less, in pixels, the way it is held least. Infinite when nothing holds it.
+        package let spread: Double
 
-        package init(index: Int, shift: PixelShift, match: Double?, doubt: Doubt?) {
+        package init(index: Int, shift: PixelShift, match: Double?, doubt: Doubt?, spread: Double = 0) {
             self.index = index
             self.shift = shift
             self.match = match
             self.doubt = doubt
+            self.spread = spread
         }
 
         /// Where the specimen went since the first frame, in pixels: right and down are positive.
@@ -166,6 +167,8 @@ package nonisolated enum DriftSum {
         }
 
         package var doubted: [Frame] { frames.filter { $0.doubt != nil } }
+        /// The frames whose place is known to a few pixels only. Often all of them, so not a doubt about one.
+        package var loose: [Frame] { frames.filter { $0.doubt != .noMatch && $0.spread > DriftSum.looseSpread * Double(block) } }
         /// The farthest any frame lies from the first, in pixels.
         package var largestDrift: Double { frames.map(\.distance).max() ?? 0 }
     }
@@ -211,10 +214,14 @@ package nonisolated enum DriftSum {
     /// On Fisher's scale (atanh), on which a correlation's deviation does not shrink towards 1: a frame with room for few independent values
     /// must match closely, but can.
     static let noiseSigmas = 6.0
-    /// How far the second pass corrects a shift of the first, in the pixels compared.
-    static let largestCorrection = 2.0
-    /// How much better, in the same measure, a frame must match at another place than near its first shift to be put there.
-    static let betterSigmas = 0.5
+    /// How much better, in the same measure, a frame must match at another place than at the one nearest to where it was looked for. The
+    /// planted lattices and the two real series of `DriftSumTests` come out the same from 1.5 to 3.
+    static let betterSigmas = 2.0
+    /// A frame that can go farther than this, in the pixels compared, before it matches clearly less is loose. The planted particles and
+    /// lattices, from 0.2 counts a pixel on, mostly stay under 2.4, a film's hole under the beam reaches 3.6 to 8.
+    static let looseSpread = 3.0
+    /// The part of the frame that must lie on the frames it is compared with, within the area of the first.
+    static let leastOverlap = 0.25
 
     // MARK: - Measuring
 
@@ -240,26 +247,35 @@ package nonisolated enum DriftSum {
                                 sigma: settings.smoothing / Double(block), bad: bad)
         let window = try measured.window()
 
-        typealias Match = (shifted: Double, unmoved: Double, noise: Double)
-        // Both passes over the frames that are not `lost`; the lost ones are registered once the others are placed, with one pass too.
-        func passes(without lost: [Bool]) throws -> (shifts: [PixelShift], matches: [Match]) {
-            // First pass: each frame against the first or the one before, added up where it lands. A flat frame (the beam was blanked) has no
-            // place: it stays with the frame before it, and is no reference for the others.
-            var shifts: [PixelShift] = [], reference: [Float]?
-            var total = ShiftedTotal(width: measured.width, height: measured.height)
+        typealias Match = (r: Double, noise: Double)
+        // Both passes over the frames that are not `lost`; the lost ones are looked for once the others are placed, with one pass too.
+        func passes(without lost: [Bool]) throws -> (shifts: [PixelShift], spreads: [Double], matches: [Match]) {
+            // First pass: each frame against the ones before it, added up where it lands. A flat frame (the beam was blanked) has no place: it
+            // stays with the frame before it, and is no reference for the others.
+            var shifts: [PixelShift] = [], spreads = [Double](repeating: 0, count: series.count), previous: [Float]?
+            var total = ShiftedTotal(width: measured.width, height: measured.height), added = [Bool](repeating: false, count: series.count)
             for k in 0..<series.count {
                 var shift = shifts.last ?? .zero
                 if !lost[k] {
                     let frame = try measured.filtered(series.read(k))
                     if !Measured.isFlat(frame) {
-                        if let reference {
-                            let step = try measured.follow(reference, frame, window)
-                            if settings.reference == .first { shift = .zero }
-                            shift = PixelShift(row: shift.row + step.row, column: shift.column + step.column)
+                        if let previous {
+                            let last = shift, onMean = settings.reference == .earlier
+                            let place = try onMean ? measured.place(frame, on: total.mean(), from: last, window)
+                                : measured.place(frame, on: Reference2D(image: previous), from: .zero, window)
+                            if let place {
+                                shift = onMean ? place.shift : PixelShift(row: last.row + place.shift.row, column: last.column + place.shift.column)
+                                spreads[k] = place.spread
+                                added[k] = true
+                            }
+                        } else {
+                            added[k] = true
                         }
-                        if reference == nil || settings.reference == .previous { reference = frame }
+                        if added[k] {
+                            previous = frame
+                            total.add(frame, by: shift, sign: 1)
+                        }
                     }
-                    total.add(frame, by: shift, sign: 1)
                 }
                 shifts.append(shift)
                 progress(Double(looked + k + 1) / reads)
@@ -269,33 +285,30 @@ package nonisolated enum DriftSum {
             var matches: [Match] = []
             for k in 0..<series.count {
                 let frame = try measured.filtered(series.read(k)), placed = shifts[k]
-                if !lost[k] { total.add(frame, by: placed, sign: -1) }
+                if added[k] { total.add(frame, by: placed, sign: -1) }
                 let others = total.mean()
-                if !lost[k] { total.add(frame, by: placed, sign: 1) }
+                if added[k] { total.add(frame, by: placed, sign: 1) }
                 var match = measured.match(frame, by: placed, with: others)
-                if settings.refines || lost[k] {
-                    let near = try measured.remainder(others.image, frame, after: placed, within: largestCorrection) ?? placed
-                    (shifts[k], match) = (near, measured.match(frame, by: near, with: others))
-                    // Another place only when the frame matches clearly better there: on a lattice every period matches alike.
-                    let other = try measured.follow(others.image, frame, window), there = measured.match(frame, by: other, with: others)
-                    if there.shifted > match.shifted + betterSigmas * match.noise || !match.shifted.isFinite && there.shifted.isFinite {
-                        (shifts[k], match) = (other, there)
+                if settings.refines || !added[k] {
+                    if let place = try measured.place(frame, on: others, from: placed, window) {
+                        (shifts[k], spreads[k]) = place
+                        match = measured.match(frame, by: place.shift, with: others)
+                    } else {
+                        match.r = .nan
                     }
                 }
                 matches.append(match)
                 progress(Double(looked + series.count + k + 1) / reads)
             }
-            return (shifts, matches)
+            return (shifts, spreads, matches)
         }
-        func isLost(_ match: Match) -> Bool { !(match.shifted > tanh(noiseSigmas * match.noise)) }
-        var (final, matches) = try passes(without: [Bool](repeating: false, count: series.count)), lost = matches.map(isLost)
+        func isLost(_ match: Match) -> Bool { !(match.r > tanh(noiseSigmas * match.noise)) }
+        var (final, spreads, matches) = try passes(without: [Bool](repeating: false, count: series.count)), lost = matches.map(isLost)
         // A lost frame (blanked, or nothing but noise) may have been the reference and was in the mean. Once more without it.
         if lost.contains(true), lost.count(where: { !$0 }) >= 2 {
-            (final, matches) = try passes(without: lost)
+            (final, spreads, matches) = try passes(without: lost)
             lost = matches.map(isLost)
         }
-        // A frame that stayed where the others were added cannot match better there.
-        let moved = final.map { max(abs($0.row), abs($0.column)) >= 1 }
         // The first frame that is not lost is where the shifts count from. A lost one is put with the last frame before it that is not, or with
         // that first one.
         if let first = lost.firstIndex(of: false) {
@@ -304,14 +317,13 @@ package nonisolated enum DriftSum {
         }
         let origin = final[0]
         final = final.map { PixelShift(row: ($0.row - origin.row) * Double(block), column: ($0.column - origin.column) * Double(block)) }
-        let found = matches.map(\.shifted).filter(\.isFinite).sorted(), usual = found.isEmpty ? 0 : found[found.count / 2]
+        let found = matches.map(\.r).filter(\.isFinite).sorted(), usual = found.isEmpty ? 0 : found[found.count / 2]
         return Measurement(settings: settings, block: block, frames: final.indices.map { k in
             let match = matches[k]
             let doubt: Doubt? = lost[k] ? .noMatch
-                : moved[k] && match.shifted <= match.unmoved ? .betterUnmoved
-                : match.shifted < usual / 2 ? .weakMatch
+                : match.r < usual / 2 ? .weakMatch
                 : jumpsOut(k, final, lost: lost) ? .jumpsOut : nil
-            return Frame(index: k, shift: final[k], match: match.shifted.isFinite ? match.shifted : nil, doubt: doubt)
+            return Frame(index: k, shift: final[k], match: match.r.isFinite ? match.r : nil, doubt: doubt, spread: spreads[k] * Double(block))
         })
     }
 
@@ -493,20 +505,28 @@ private nonisolated struct Measured {
         return try Micrograph(width: width, height: height, pixels: out)
     }
 
-    /// The shift of `frame` onto `reference`. The window stays where it is while the specimen moves under it, which pulls the correlation's
-    /// peak towards no shift: by 3 % on 160 × 128 px particles. So the frame is moved by the shift found and registered once more for what
-    /// is left; a remainder too large to be that pull (2 px, or a tenth of the shift) is noise and is not added.
-    func follow(_ reference: [Float], _ frame: [Float], _ window: [Double]) throws -> PixelShift {
-        let found = try register(windowed(reference, window), windowed(frame, window))
-        guard found != .zero else { return found }
-        let length = (found.row * found.row + found.column * found.column).squareRoot()
-        return try remainder(reference, frame, after: found, within: max(DriftSum.largestCorrection, 0.1 * length)) ?? found
+    /// The shift that puts `frame` where it correlates best with `reference`, looked for from `start` on: the nearest such place, or another
+    /// that matches clearly better. And how far from there the match falls by one standard deviation of the noise's. Nil when the match
+    /// still rises where too little of the two overlaps, or when they overlap too little at `start`.
+    func place(_ frame: [Float], on reference: Reference2D, from start: PixelShift, _ window: [Double]) throws -> (shift: PixelShift, spread: Double)? {
+        var found = Matches(frame: frame, reference: reference, width: width, height: height)
+        var best = found.climb(from: start)
+        guard best.match > -1 else { return nil }
+        var guesses = [try registered(reference.image, frame, after: start)]
+        if start != .zero { guesses.append(try register(windowed(reference.image, window), windowed(frame, window))) }
+        for case let guess? in guesses {
+            let other = found.climb(from: guess)
+            if other.match > best.match + DriftSum.betterSigmas * noise(independent: found.overlap(other.row, other.column)) { best = other }
+        }
+        guard let bend = found.leastBend(best.row, best.column) else { return nil }
+        let noise = noise(independent: found.overlap(best.row, best.column))
+        return (found.top(best.row, best.column), bend > 0 ? (2 * noise / bend).squareRoot() : .infinity)
     }
 
-    /// `shift` with what is left of it once the frame is moved by it; nil when that is more than `limit`, or the two hardly overlap. Both
-    /// are compared where they overlap, under a window of that size without their means there: the frame's window would weigh one side of
-    /// a small overlap more and pull the peak that way.
-    func remainder(_ reference: [Float], _ frame: [Float], after shift: PixelShift, within limit: Double) throws -> PixelShift? {
+    /// `shift` with what is left of it once the frame is moved by it, by cross-correlation; nil when the two hardly overlap. Both are compared
+    /// where they overlap, under a window of that size without their means there: the frame's window would weigh one side of a small
+    /// overlap more and pull the peak that way.
+    func registered(_ reference: [Float], _ frame: [Float], after shift: PixelShift) throws -> PixelShift? {
         guard let rows = DriftSum.covers(height, shift.row), let columns = DriftSum.covers(width, shift.column),
               min(rows.count, columns.count) >= DriftSum.smallestSide else { return nil }
         var moved = [Float](repeating: 0, count: frame.count)
@@ -523,33 +543,145 @@ private nonisolated struct Measured {
             return try Micrograph(width: width, height: height, pixels: out)
         }
         let left = try register(overlap(reference), overlap(moved))
-        guard (left.row * left.row + left.column * left.column).squareRoot() <= limit else { return nil }
         return PixelShift(row: shift.row + left.row, column: shift.column + left.column)
     }
 
-    /// To a tenth of a pixel of the frame.
     func register(_ reference: Micrograph, _ moving: Micrograph) throws -> PixelShift {
-        try PhaseCorrelation.register(reference: reference, moving: moving, upsampleFactor: 10 * block, normalization: .unnormalized).shift
+        try PhaseCorrelation.register(reference: reference, moving: moving, normalization: .unnormalized).shift
     }
 
-    /// The correlation of `frame`, shifted and where it was, with the others' mean over the pixels both cover, and the standard deviation
+    /// The correlation of `frame`, shifted, with the others' mean over the pixels both cover, and the standard deviation
     /// that correlation has between two frames of nothing but noise: smoothing by σ leaves one independent value every 2πσ² pixels.
-    func match(_ frame: [Float], by shift: PixelShift, with others: (image: [Float], known: [Bool])) -> (shifted: Double, unmoved: Double, noise: Double) {
-        let shifted = correlation(frame, by: shift, with: others), unmoved = correlation(frame, by: .zero, with: others)
-        let independent = Double(shifted.count) / max(1, 2 * .pi * sigma * sigma)
-        return (shifted.r, unmoved.r, independent > 0 ? 1 / independent.squareRoot() : .infinity)
+    func match(_ frame: [Float], by shift: PixelShift, with others: Reference2D) -> (r: Double, noise: Double) {
+        var sums = PairSums()
+        LinearShift(width: width, height: height, shift: shift).forEach(frame) { i, v in
+            guard others.known[i] > 0 else { return }
+            let u = Double(others.image[i])
+            sums.n += 1; sums.a += v; sums.b += u; sums.aa += v * v; sums.bb += u * u; sums.ab += v * u
+        }
+        return (sums.correlation, noise(independent: Int(sums.n)))
     }
 
-    private func correlation(_ frame: [Float], by shift: PixelShift, with others: (image: [Float], known: [Bool])) -> (r: Double, count: Int) {
-        var n = 0, a = 0.0, b = 0.0, aa = 0.0, bb = 0.0, ab = 0.0
-        LinearShift(width: width, height: height, shift: shift).forEach(frame) { i, v in
-            guard others.known[i] else { return }
-            let u = Double(others.image[i])
-            n += 1; a += v; b += u; aa += v * v; bb += u * u; ab += v * u
+    private func noise(independent pixels: Int) -> Double {
+        let values = Double(pixels) / max(1, 2 * .pi * sigma * sigma)
+        return values > 0 ? 1 / values.squareRoot() : .infinity
+    }
+}
+
+/// What a frame is placed on: 1 in `known` where the image holds a value, 0 in both where it holds none.
+private nonisolated struct Reference2D {
+    let image: [Float]
+    let known: [Float]
+
+    init(image: [Float], known: [Float]? = nil) {
+        self.image = image
+        self.known = known ?? [Float](repeating: 1, count: image.count)
+    }
+}
+
+/// The sums a correlation is made of.
+private nonisolated struct PairSums {
+    var n = 0.0, a = 0.0, b = 0.0, aa = 0.0, bb = 0.0, ab = 0.0
+
+    var correlation: Double {
+        n > 1 ? (ab - a * b / n) / ((aa - a * a / n) * (bb - b * b / n)).squareRoot() : .nan
+    }
+}
+
+/// The correlation of a frame with a reference over the pixels both cover, at shifts of whole pixels: no value is interpolated, which would
+/// smooth the noise and make the places between pixels match better than they do.
+private nonisolated struct Matches {
+    let frame: [Float]
+    let reference: Reference2D
+    let width: Int
+    let height: Int
+    private var seen: [Int: (r: Double, count: Int)] = [:]
+
+    init(frame: [Float], reference: Reference2D, width: Int, height: Int) {
+        self.frame = frame
+        self.reference = reference
+        self.width = width
+        self.height = height
+    }
+
+    /// Up the correlation in steps of 1 and 3 px until no step is better. A match of −1 where too little overlaps.
+    mutating func climb(from start: PixelShift) -> (match: Double, row: Int, column: Int) {
+        let row = Int(max(-Double(height), min(Double(height), start.row.rounded())))
+        let column = Int(max(-Double(width), min(Double(width), start.column.rounded())))
+        var best = (match: at(row, column), row: row, column: column)
+        while true {
+            let here = best
+            for (r, c) in [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1), (-3, 0), (3, 0), (0, -3), (0, 3)] {
+                let there = at(here.row + r, here.column + c)
+                if there > best.match { best = (there, here.row + r, here.column + c) }
+            }
+            if best.row == here.row, best.column == here.column { return best }
         }
-        guard n > 1 else { return (.nan, n) }
-        let count = Double(n)
-        return ((ab - a * b / count) / ((aa - a * a / count) * (bb - b * b / count)).squareRoot(), n)
+    }
+
+    /// The top of the parabolas through the correlations beside a best place.
+    mutating func top(_ row: Int, _ column: Int) -> PixelShift {
+        func offset(_ before: Double, _ here: Double, _ after: Double) -> Double {
+            let bend = before - 2 * here + after
+            return before > -1 && after > -1 && bend < 0 ? max(-0.5, min(0.5, (before - after) / (2 * bend))) : 0
+        }
+        let here = at(row, column)
+        return PixelShift(row: Double(row) + offset(at(row - 1, column), here, at(row + 1, column)),
+                          column: Double(column) + offset(at(row, column - 1), here, at(row, column + 1)))
+    }
+
+    /// How fast the correlation falls from a best place the way it falls least: the smaller curvature of the surface through the places
+    /// 3 px around it. Nil when too little overlaps at one of them.
+    mutating func leastBend(_ row: Int, _ column: Int) -> Double? {
+        var near: [Double] = []
+        for r in [-3, 0, 3] { for c in [-3, 0, 3] { near.append(at(row + r, column + c)) } }
+        guard near.allSatisfy({ $0 > -1 }) else { return nil }
+        let down = (near[1] + near[7] - 2 * near[4]) / 9, across = (near[3] + near[5] - 2 * near[4]) / 9
+        let mixed = (near[0] + near[8] - near[2] - near[6]) / 36
+        return -(down + across) / 2 - ((down - across) * (down - across) / 4 + mixed * mixed).squareRoot()
+    }
+
+    /// How many pixels are compared at a shift looked at before.
+    func overlap(_ row: Int, _ column: Int) -> Int { seen[key(row, column)]?.count ?? 0 }
+
+    private func key(_ row: Int, _ column: Int) -> Int { row * 4 * width + column }
+
+    private mutating func at(_ row: Int, _ column: Int) -> Double {
+        if let known = seen[key(row, column)] { return known.r }
+        let sums = sums(row, column), r = sums.correlation
+        let enough = sums.n >= DriftSum.leastOverlap * Double(width * height)
+        seen[key(row, column)] = (enough && r.isFinite ? r : -1, Int(sums.n))
+        return enough && r.isFinite ? r : -1
+    }
+
+    private func sums(_ down: Int, _ across: Int) -> PairSums {
+        var out = PairSums()
+        let rows = max(0, down)..<max(max(0, down), min(height, height + down))
+        let first = max(0, across), count = max(0, min(width, width + across) - first)
+        guard count > 0 else { return out }
+        frame.withUnsafeBufferPointer { f in reference.image.withUnsafeBufferPointer { g in reference.known.withUnsafeBufferPointer { known in
+            for r in rows {
+                let i = r * width + first, j = (r - down) * width + first - across
+                // Eight pixels at a time; a row's sums in single precision, the frame's in double.
+                var n = SIMD8<Float>(), a = n, b = n, aa = n, bb = n, ab = n, c = 0
+                func add(_ v: SIMD8<Float>, _ u: SIMD8<Float>, _ m: SIMD8<Float>) {
+                    let v = v * m
+                    n += m; a += v; b += u; aa += v * v; bb += u * u; ab += v * u
+                }
+                while c + 8 <= count {
+                    add(SIMD8(UnsafeBufferPointer(rebasing: f[(j + c)..<(j + c + 8)])), SIMD8(UnsafeBufferPointer(rebasing: g[(i + c)..<(i + c + 8)])),
+                        SIMD8(UnsafeBufferPointer(rebasing: known[(i + c)..<(i + c + 8)])))
+                    c += 8
+                }
+                while c < count {
+                    add([f[j + c], 0, 0, 0, 0, 0, 0, 0], [g[i + c], 0, 0, 0, 0, 0, 0, 0], [known[i + c], 0, 0, 0, 0, 0, 0, 0])
+                    c += 1
+                }
+                out.n += Double(n.sum()); out.a += Double(a.sum()); out.b += Double(b.sum())
+                out.aa += Double(aa.sum()); out.bb += Double(bb.sum()); out.ab += Double(ab.sum())
+            }
+        } } }
+        return out
     }
 }
 
@@ -576,13 +708,13 @@ private nonisolated struct ShiftedTotal {
     }
 
     /// The mean of the frames that cover each pixel, 0 (every frame's own mean) where none does.
-    func mean() -> (image: [Float], known: [Bool]) {
-        var image = [Float](repeating: 0, count: sums.count), known = [Bool](repeating: false, count: sums.count)
+    func mean() -> Reference2D {
+        var image = [Float](repeating: 0, count: sums.count), known = image
         for i in sums.indices where counts[i] > 0 {
             image[i] = Float(sums[i] / Double(counts[i]))
-            known[i] = true
+            known[i] = 1
         }
-        return (image, known)
+        return Reference2D(image: image, known: known)
     }
 }
 

@@ -133,7 +133,7 @@ nonisolated final class DriftSumModelTests: XCTestCase {
         let lines = DriftSum.csv(measurement, sum: model.sumSettings, source: source).split(separator: "\n").map(String.init)
         let data = lines.filter { !$0.hasPrefix("#") }
         XCTAssertEqual(data.count, 7)
-        XCTAssertEqual(data[0], "frame,drift_x_px,drift_y_px,drift_x,drift_y,match,doubt,in_sum")
+        XCTAssertEqual(data[0], "frame,drift_x_px,drift_y_px,drift_x,drift_y,match,held_within_px,doubt,in_sum")
         let sixth = data[6].components(separatedBy: ",")
         XCTAssertEqual(try XCTUnwrap(Double(sixth[3])), try XCTUnwrap(Double(sixth[1])) / 2, accuracy: 1e-12)
         XCTAssertEqual(sixth.last, "yes")
