@@ -225,7 +225,7 @@ package nonisolated enum FileRouting {
         case .hyperSpy:
             // Taken above (`HyperSpySpectrumFile.isHyperSpyFile` asks the same sniff); reached only if the file changed in between.
             return FileInventory(refusal: "\(name) is a HyperSpy file \(AppName.display) could not read again: open it once more.")
-        case .empad, .merlinMIB:
+        case .empad, .merlinMIB, .arina, .blockfile, .tvips:
             return FileInventory(refusal: "\(name) is a 4D dataset: \(AppName.display) opens images, spectra and EBSD patterns; open it in 4DSTEM Studio.")
         case .hdf5:
             // Any other HDF5 file, 4D-STEM or not (a plain stack of images, #1386): only what is known is said.

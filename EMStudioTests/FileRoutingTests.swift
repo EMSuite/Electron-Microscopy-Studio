@@ -52,6 +52,13 @@ nonisolated final class FileRoutingTests: XCTestCase {
         let mib = try Self.temp("scan.mib", Data("x".utf8))
         guard let fourD = FileRouting.inventory(path: mib.path).refusal else { return XCTFail("a MIB file is a 4D dataset") }
         XCTAssertTrue(fourD.contains("scan.mib") && fourD.contains("4D dataset") && fourD.contains("4DSTEM Studio"), fourD)
+        // A NanoMEGAS blockfile and the first part of a TVIPS stream are named by their first bytes.
+        for (file, head) in [("scan.blo", Array("IMGBLO".utf8) + [2, 1]), ("scan_000.tvips", [0, 1, 0, 0, 2, 0, 0, 0])] {
+            let url = try Self.temp(file, Data(head))
+            defer { try? FileManager.default.removeItem(at: url) }
+            let why = FileRouting.inventory(path: url.path).refusal
+            XCTAssertEqual(why?.contains("4D dataset"), true, why ?? "\(file) is opened")
+        }
         let unknown = try Self.temp("notes.xyz", Data("hello".utf8))
         XCTAssertEqual(FileRouting.inventory(path: unknown.path).refusal,
                        "notes.xyz is not a format Electron Microscopy Studio opens (or its extension and its first bytes disagree).")
