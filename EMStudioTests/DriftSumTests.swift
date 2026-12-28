@@ -116,6 +116,23 @@ nonisolated final class DriftSumTests: XCTestCase {
         assertDrift(m, planted, within: 0.4)
     }
 
+    /// Every pixel of a series doubled each way: measured on blocks of 2 × 2, which are the pixels of the first, so each frame has moved twice as
+    /// far, and holds twice as loosely, in its own pixels.
+    func testBlocksScaleTheShiftAndTheSpread() throws {
+        let small = series([(0, 0), (6, 3), (11, -4)], width: 1152, height: 32, dose: 5, noise: true)
+        let large = FrameSeries(count: 3, width: 2304, height: 64) { k in
+            let pixels = try small.frame(k).pixels
+            return Self.frame((0..<(2304 * 64)).map { UInt16(pixels[$0 / 2304 / 2 * 1152 + $0 % 2304 / 2]) }, width: 2304, height: 64, index: k, of: 3)
+        }
+        let one = try DriftSum.measure(small, settings: .init(smoothing: 2)), two = try DriftSum.measure(large, settings: .init(smoothing: 4))
+        XCTAssertEqual([one.block, two.block], [1, 2])
+        for (a, b) in zip(one.frames, two.frames) {
+            XCTAssertEqual(b.drift.x, 2 * a.drift.x, accuracy: 0.1)
+            XCTAssertEqual(b.drift.y, 2 * a.drift.y, accuracy: 0.1)
+            XCTAssertEqual(b.spread, 2 * a.spread, accuracy: 0.1 * a.spread)
+        }
+    }
+
     /// Frames of nothing but noise match nothing, and every one is doubted.
     func testNoiseIsDoubted() throws {
         let frames = (0..<6).map { k -> CalibratedImage in
@@ -346,7 +363,7 @@ nonisolated final class DriftSumTests: XCTestCase {
     }
 
     /// An amorphous film (waves of 8 to 20 px in every direction), noisy counts.
-    private func film(_ planted: [(x: Double, y: Double)], dose: Double) -> FrameSeries {
+    private func film(_ planted: [(x: Double, y: Double)], dose: Double, contrast: Double = 0.03) -> FrameSeries {
         var random = Seeded(state: 11)
         let waves = (0..<80).map { _ -> (x: Double, y: Double, phase: Double) in
             let angle = Double.random(in: 0..<(2 * .pi), using: &random), k = 2 * .pi / Double.random(in: 8..<20, using: &random)
@@ -358,7 +375,7 @@ nonisolated final class DriftSumTests: XCTestCase {
                 let x = Double(i % 160) - planted[k].x, y = Double(i / 160) - planted[k].y
                 var v = 0.0
                 for w in waves { v += cos(w.x * x + w.y * y + w.phase) }
-                return UInt16(noise.poisson(dose * max(0.05, 1 + 0.03 * v)))
+                return UInt16(noise.poisson(dose * max(0.05, 1 + contrast * v)))
             }
             return Self.frame(counts, width: 160, height: 128, index: k, of: planted.count)
         }
@@ -631,6 +648,22 @@ nonisolated final class DriftSumTests: XCTestCase {
         })
         XCTAssertEqual(m.doubted.map(\.index), [5])
         for k in 0..<8 where k != 5 {
+            XCTAssertEqual(m.frames[k].drift.x, planted[k].x, accuracy: 1, "frame \(k + 1)")
+            XCTAssertEqual(m.frames[k].drift.y, planted[k].y, accuracy: 1, "frame \(k + 1)")
+        }
+    }
+
+    /// One pixel in 40 reads three times too high, only where the beam is, and one frame is blanked: they are found in the frames without it.
+    func testABlankFrameDoesNotHidePixelsHotInTheBeam() throws {
+        let planted = (0..<9).map { (x: 0.7 * Double($0), y: -0.4 * Double($0)) }, good = film(planted, dose: 100, contrast: 0.01)
+        var random = Seeded(state: 62)
+        let hot = (0..<(160 * 128)).filter { _ in Double.random(in: 0..<1, using: &random) < 0.025 }
+        let dark = Self.frame((0..<(160 * 128)).map { _ in UInt16(random.poisson(1)) }, width: 160, height: 128, index: 4, of: 9)
+        let m = try DriftSum.measure(FrameSeries(count: 9, width: 160, height: 128) { k in
+            k == 4 ? dark : Self.changed(try good.frame(k)) { p in for i in hot { p[i] *= 3 } }
+        })
+        XCTAssertEqual(m.doubted.map(\.index), [4])
+        for k in 0..<9 where k != 4 {
             XCTAssertEqual(m.frames[k].drift.x, planted[k].x, accuracy: 1, "frame \(k + 1)")
             XCTAssertEqual(m.frames[k].drift.y, planted[k].y, accuracy: 1, "frame \(k + 1)")
         }
