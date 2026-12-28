@@ -149,8 +149,8 @@ extension DiffractionRoom {
     }
 
     /// The pattern in the frame's panel: its header names the picture (the file stands in the tab and the window's title), the scale's
-    /// summary is the readout slot's (it gives way first), and Index's verdict, the hand-set orientation, the key of the marks and the
-    /// figure handle sit at its right.
+    /// summary and the key of the marks are the readout slot's (they give way first), and Index's verdict, the hand-set orientation and
+    /// the figure handle sit at its right.
     private func patternPanel(analysis: DiffractionAnalysis, view: DiffractionViewState, rows: [DiffractionReadoutRow]) -> some View {
         let tools = DiffractionPatternTools.shown(for: item)
         return CentrePanel(title: "Pattern", toolLine: tools.first { $0.id == view.tool }.map { PictureToolLine($0) }) {
@@ -171,40 +171,72 @@ extension DiffractionRoom {
 
 // MARK: - Header
 
-/// The pattern panel's readout slot (`CentrePanel`): the fullest summary of the pattern that fits, the least needed parts dropped
-/// first (#1090), never a word cut mid-way, and none at all when Index's verdict at the right needs the room (#1113). The panel sets it
-/// in the caption, secondary, on one line.
+/// The pattern panel's readout slot (`CentrePanel`): the scale's summary and the key of the marks, the fullest of
+/// `DiffractionHeaderReadout.levels` that fits. The least needed goes first (#1090), never a word cut mid-way, and all of it when Index's
+/// verdict at the right needs the room (#1113). The panel sets it in the caption, secondary, on one line. Every level holds both elements,
+/// empty or not, so VoiceOver and the journeys always reach the scale and the key in full.
 private struct DiffractionHeaderScale: View {
     let item: OpenItem
     /// Read from the item, never stored: SwiftUI keeps a view's closures (hover, gestures, commands) after the view is gone, and a stored
     /// image kept its pixels alive after its tab closed (macTEM#574, `ImagePane.image`).
     private var image: CalibratedImage { item.session.image ?? ImagePane.blankImage }
     let analysis: DiffractionAnalysis
+    /// The width the panel's name keeps: "Pattern" in the headline.
+    @ScaledMetric(relativeTo: .headline) private var nameWidth = 52.0
 
     var body: some View {
         let calibration = analysis.calibration(for: image)
         let volts = analysis.volts(for: image)
-        let levels = DiffractionHeaderText.readoutLevels(width: image.width, height: image.height, volts: volts, voltsFromFile: image.voltage != nil,
-                                                         calibration: calibration)
+        let entries = DiffractionLegend.entries(
+            overlayShown: !((try? item.simulatedSpots(image: image)?.get()) ?? []).isEmpty, phase: analysis.crystal.name,
+            hasFound: analysis.spots.contains { $0.row != nil && $0.column != nil },
+            hasUnexplained: analysis.indexSpotRows.contains { $0.hkl == nil })
+        let scale = DiffractionHeaderText.readoutLevels(width: image.width, height: image.height, volts: volts, voltsFromFile: image.voltage != nil,
+                                                        calibration: calibration)
+        let levels = DiffractionHeaderReadout.levels(scale: scale, entries: entries)
         // The whole line is the tooltip's and VoiceOver's; the header shows its short end, beside the tool in hand (#1346).
         let whole = DiffractionHeaderText.levels(width: image.width, height: image.height, volts: volts, voltsFromFile: image.voltage != nil,
                                                  calibration: calibration).first ?? ""
-        ViewThatFits(in: .horizontal) {
-            ForEach(levels.indices, id: \.self) { i in
-                Text(levels[i]).lineLimit(1).truncationMode(.tail)
+        // delete at EMSuiteUI <next> (#1410): its header takes the first of several views that fits and keeps the panel's name itself, so
+        // `HeaderRoom` and `ViewThatFits` go and the `ForEach` stays.
+        HeaderRoom(keeps: nameWidth) {
+            ViewThatFits(in: .horizontal) {
+                ForEach(levels.indices, id: \.self) { i in
+                    HStack(spacing: levels[i].scale.isEmpty || levels[i].key.isEmpty ? 0 : 12) {
+                        Text(levels[i].scale).lineLimit(1)
+                            .help(whole)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(whole)
+                            .accessibilityIdentifier("diffraction.scale")
+                            .accessibilityValue(DiffractionValueFormat.scale(calibration?.deltaQ))
+                        if !entries.isEmpty { DiffractionMarkKey(entries: entries, shown: levels[i].key) }
+                    }
+                }
             }
         }
-        .help(whole)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(whole)
-        .accessibilityIdentifier("diffraction.scale")
-        .accessibilityValue(DiffractionValueFormat.scale(calibration?.deltaQ))
     }
 }
 
-/// The pattern panel's right end (`CentrePanel`'s controls): Index's verdict, the hand-set orientation, the key of the marks and the
-/// figure handle. It is laid out before the readout slot beside it (#1113): the scale's summary gives way, whole, before the verdict is
-/// shortened. How well the answer fits is in the line above the picture (#1348).
+/// Offers its one view `keeps` points less than the header offers, so the panel's name, which the header asks last, is not cut.
+private struct HeaderRoom: Layout {
+    let keeps: CGFloat
+
+    private func offered(_ proposal: ProposedViewSize) -> ProposedViewSize {
+        ProposedViewSize(width: proposal.width.map { max($0 - keeps, 0) }, height: proposal.height)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(offered(proposal)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: offered(proposal))
+    }
+}
+
+/// The pattern panel's right end (`CentrePanel`'s controls): Index's verdict, the hand-set orientation and the figure handle. It is laid
+/// out before the readout slot beside it (#1113): the key and the scale's summary give way, whole, before the verdict is shortened. How
+/// well the answer fits is in the line above the picture (#1348).
 private struct DiffractionHeaderFacts: View {
     @Environment(AppState.self) private var appState
     let item: OpenItem
@@ -237,8 +269,6 @@ private struct DiffractionHeaderFacts: View {
                     .accessibilityLabel("Simulated orientation")
                     .accessibilityValue(line)
             }
-            // What the marks on the pattern are, off the pattern itself; the first to give way.
-            DiffractionMarkKey(item: item, analysis: analysis).layoutPriority(-1)
             // The figure handle (#823): dragged out, the figure as a PDF file; the pattern's own drags are the Ring tool's annulus.
             Image(systemName: "photo.on.rectangle")
                 .foregroundStyle(.secondary)
@@ -253,41 +283,28 @@ private struct DiffractionHeaderFacts: View {
     }
 }
 
-/// The key of the marks on the pattern (#1045): each mark as the pattern draws it beside its word, while predicted spots are drawn. In a
-/// narrow header whole entries go, never half words (`DiffractionLegend.levels`); the tooltip and VoiceOver have them all, in full.
+/// The key of the marks on the pattern (#1045): each mark as the pattern draws it beside its word, while predicted spots are drawn. It shows
+/// the entries the header has room for (`DiffractionHeaderReadout`), never half words; the tooltip and VoiceOver have them all, in full.
 private struct DiffractionMarkKey: View {
-    let item: OpenItem
-    /// Read from the item, never stored: SwiftUI keeps a view's closures (hover, gestures, commands) after the view is gone, and a stored
-    /// image kept its pixels alive after its tab closed (macTEM#574, `ImagePane.image`).
-    private var image: CalibratedImage { item.session.image ?? ImagePane.blankImage }
-    let analysis: DiffractionAnalysis
+    let entries: [DiffractionLegend.Entry]
+    let shown: [DiffractionLegend.Entry]
 
     var body: some View {
-        let entries = DiffractionLegend.entries(
-            overlayShown: !((try? item.simulatedSpots(image: image)?.get()) ?? []).isEmpty, phase: analysis.crystal.name,
-            hasFound: analysis.spots.contains { $0.row != nil && $0.column != nil },
-            hasUnexplained: analysis.indexSpotRows.contains { $0.hkl == nil })
-        if !entries.isEmpty {
-            let levels = DiffractionLegend.levels(entries)
-            ViewThatFits(in: .horizontal) {
-                ForEach(levels.indices, id: \.self) { i in
-                    HStack(spacing: 10) {
-                        ForEach(levels[i], id: \.mark) { entry in
-                            HStack(spacing: 4) {
-                                SpotMarkSample(entry.mark)
-                                Text(entry.text).lineLimit(1).fixedSize()
-                            }
-                        }
-                    }
+        HStack(spacing: 10) {
+            ForEach(shown, id: \.mark) { entry in
+                HStack(spacing: 4) {
+                    SpotMarkSample(entry.mark)
+                    Text(entry.text).lineLimit(1).fixedSize()
                 }
             }
-            .font(.callout).foregroundStyle(.secondary)
-            .help(DiffractionLegend.spoken(entries))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Marks on the pattern")
-            .accessibilityValue(DiffractionLegend.spoken(entries))
-            .accessibilityIdentifier("diffraction.markKey")
+            // No entry left: a view of no width, which the element below still stands on.
+            if shown.isEmpty { Text(verbatim: "") }
         }
+        .help(DiffractionLegend.spoken(entries))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Marks on the pattern")
+        .accessibilityValue(DiffractionLegend.spoken(entries))
+        .accessibilityIdentifier("diffraction.markKey")
     }
 }
 
@@ -317,9 +334,9 @@ nonisolated enum DiffractionHeaderText {
         return all.reduce(into: [String]()) { out, l in if out.last != l { out.append(l) } }
     }
 
-    /// The readout slot's lines (#1113): the two shortest of `levels`, then none; the longer ones would take the tool line's room (#1346)
-    /// and are in the tooltip and the inspector. The slot keeps what the header's right end leaves (Index's verdict comes
-    /// first), so when even the shortest summary does not fit it is left out whole, never cut.
+    /// The scale's lines in the readout slot (#1113): the two shortest of `levels`, then none; the longer ones would take the tool line's
+    /// room (#1346) and are in the tooltip and the inspector. The slot keeps what the header's right end leaves (Index's verdict comes
+    /// first), so when even the shortest summary does not fit it is left out whole, never cut (`DiffractionHeaderReadout`).
     static func readoutLevels(width: Int, height: Int, volts: Double?, voltsFromFile: Bool, calibration: DiffractionCalibration?) -> [String] {
         Array(levels(width: width, height: height, volts: volts, voltsFromFile: voltsFromFile, calibration: calibration).suffix(2)) + [""]
     }

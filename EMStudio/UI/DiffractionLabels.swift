@@ -4,8 +4,8 @@
 //        every found spot carried "d 1,045 Å · (511)+(333)" and every simulated spot its hkl: 52 spots of labels collided across the
 //        picture, and nothing on it said what its marks were. Now the found spots' d labels are drawn for the selected row and the
 //        spot under the pointer only (the table under the pattern lists them all; the rings keep theirs, there are few), the hkl
-//        labels follow the `hkl labels` pop-up (`HKLLabelPlacement`), and the key of the marks stands in the pattern's header while the
-//        predicted spots are drawn. Pure, so the tests read the policy as data.
+//        labels follow the `hkl labels` pop-up (`HKLLabelPlacement`), and the key of the marks stands in the pattern's header, beside the
+//        scale's summary, while the predicted spots are drawn. Pure, so the tests read the policy as data.
 //
 
 import Foundation
@@ -89,6 +89,26 @@ nonisolated enum DiffractionLegend {
 
     /// The whole key in words, one line an entry.
     static func spoken(_ entries: [Entry]) -> String { entries.map(\.spoken).joined(separator: "\n") }
+}
+
+/// The readout slot of the pattern's header: the scale's summary and the key of the marks as one list of alternatives, the longest first; the
+/// header shows the first that fits. One list, because as two views they gave way each by its own rule, and the key left the scale, the
+/// tool's line and the panel's name 41 of 500 points.
+nonisolated enum DiffractionHeaderReadout {
+    nonisolated struct Level: Equatable, Sendable {
+        /// The scale's summary, empty once it has gone.
+        let scale: String
+        /// The key's entries still shown.
+        let key: [DiffractionLegend.Entry]
+    }
+
+    /// The whole summary with the whole key, then the key entry by entry (`DiffractionLegend.levels`), then the summary's shorter forms
+    /// (`scale`, longest first, "" last) without a key. The key goes first: the marks still differ on the pattern, but nothing else there
+    /// says where its scale came from.
+    static func levels(scale: [String], entries: [DiffractionLegend.Entry]) -> [Level] {
+        let whole = scale.first ?? ""
+        return DiffractionLegend.levels(entries).map { Level(scale: whole, key: $0) } + scale.dropFirst().map { Level(scale: $0, key: []) }
+    }
 }
 
 /// The `hkl labels` pop-up's words.

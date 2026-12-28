@@ -171,6 +171,25 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
         XCTAssertEqual(DiffractionLegend.levels(one).map { $0.map(\.mark) }, [[.predicted], []])
     }
 
+    /// The header's readout slot is one list, longest first: the key gives way entry by entry beside the whole summary of the scale, then
+    /// the summary gets shorter, then nothing; no level is longer than the one before it, so the first that fits is the fullest.
+    /// Mutation: the summary gone before the key, a level twice, or no empty one at the end - red.
+    func testTheScaleAndTheKeyGiveWayAsOneList() {
+        let all = DiffractionLegend.entries(overlayShown: true, phase: "Si", hasFound: true, hasUnexplained: true)
+        let scale = ["300 kV · scale: typed · Δq 0.03200 Å⁻¹/px", "300 kV · scale: typed", ""]
+        let levels = DiffractionHeaderReadout.levels(scale: scale, entries: all)
+        XCTAssertEqual(levels.map(\.scale), [scale[0], scale[0], scale[0], scale[0], scale[1], ""])
+        XCTAssertEqual(levels.map { $0.key.map(\.mark) }, [[.found, .unexplained, .predicted], [.unexplained, .predicted], [.unexplained], [], [], []])
+        for (longer, shorter) in zip(levels, levels.dropFirst()) {
+            XCTAssertNotEqual(longer, shorter)
+            XCTAssertGreaterThanOrEqual(longer.scale.count, shorter.scale.count)
+            XCTAssertGreaterThanOrEqual(longer.key.count, shorter.key.count)
+        }
+        // No overlay, no key: the scale's own levels. No scale's words: the key alone, then nothing.
+        XCTAssertEqual(DiffractionHeaderReadout.levels(scale: scale, entries: []), scale.map { DiffractionHeaderReadout.Level(scale: $0, key: []) })
+        XCTAssertEqual(DiffractionHeaderReadout.levels(scale: [""], entries: all).last, DiffractionHeaderReadout.Level(scale: "", key: []))
+    }
+
     // MARK: The room draws them
 
     /// The room's overlays read the policies, not the 60-strongest rule or every row's label. Mutation: `ZoneAxisOverlay.labelled`
@@ -181,8 +200,10 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
         XCTAssertTrue(room.contains("HKLLabelPlacement.place("))
         XCTAssertFalse(room.contains("ZoneAxisOverlay.labelled("))
         XCTAssertTrue(room.contains("if shown.contains(spot.id), let text = labels[spot.id]"))
-        XCTAssertTrue(room.contains("ForEach(levels[i], id: \\.mark) { entry in"), "the key is the header's")
-        XCTAssertTrue(room.contains("DiffractionMarkKey(item: item, analysis: analysis).layoutPriority(-1)"), "and the first to give way")
+        XCTAssertTrue(room.contains("ForEach(shown, id: \\.mark) { entry in"), "the key is the header's")
+        XCTAssertTrue(room.contains("let levels = DiffractionHeaderReadout.levels(scale: scale, entries: entries)"), "in one list with the scale")
+        XCTAssertTrue(room.contains("if !entries.isEmpty { DiffractionMarkKey(entries: entries, shown: levels[i].key) }"),
+                      "at every level, so its words are reachable when it shows none")
         XCTAssertFalse(room.contains("DiffractionLegendChip"), "nothing on the pattern but its marks")
         XCTAssertTrue(room.contains("for mark in [SpotMark.found, .unexplained] {"), "an unexplained spot has the suite's own mark, as the key does")
         XCTAssertEqual(room.components(separatedBy: "ctx.labelsOnPicture { layer in").count - 1, 2, "the d and the hkl keep a dark outline, one layer each")
