@@ -198,29 +198,36 @@ nonisolated final class DiffractionStepsTests: XCTestCase {
         XCTAssertFalse(undo.canUndo)
     }
 
-    /// One event of the app: a manager that groups by event closes its group when the run loop turns.
-    @MainActor private func event(_ undo: UndoManager, _ body: () -> Void) {
-        body()
-        for _ in 0..<100 where undo.groupingLevel > 0 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
-    }
-
-    /// A held arrow key is one step, the drag before it another; the crystal pane and the pattern's ⌥ arrows both count on it.
-    @MainActor func testARunOfArrowKeysIsOneStep() throws {
+    /// A held arrow key is one step, the drag before it another; the crystal pane and the pattern's ⌥ arrows both count on it. The groups
+    /// are the test's own: in the test host the run loop closes none (the app's own events are `DiffractionJourney`'s).
+    @MainActor func testARunOfArrowKeysIsOneStep() async throws {
         let (analysis, _) = try aluminium()
         analysis.setZoneAxis(SIMD3(0, 1, 1))
-        let start = try XCTUnwrap(analysis.drawnOrientation), undo = UndoManager()
+        let start = try XCTUnwrap(analysis.drawnOrientation), undo = manager()
         func turn(_ analysis: DiffractionAnalysis, by angle: Double) { analysis.turnByHand(to: start.rotatedInPlane(by: angle)) }
-        event(undo) {
+        await step(undo) {
             analysis.steps.drag(.turnCrystal, in: undo) { turn($0, by: 0.3) }
             analysis.steps.endDrag()
         }
         let dragged = analysis.drawnOrientation
-        for i in 1...10 { event(undo) { analysis.steps.nudge(.turnCrystal, in: undo) { turn($0, by: 0.3 + Double(i) * 0.01) } } }
+        await step(undo) { analysis.steps.nudge(.turnCrystal, in: undo) { turn($0, by: 0.31) } }
+        // The other nine join the first and register nothing: a manager that groups by event would open a group for anything registered.
+        undo.groupsByEvent = true
+        for i in 2...10 {
+            analysis.steps.nudge(.turnCrystal, in: undo) { turn($0, by: 0.3 + Double(i) * 0.01) }
+            XCTAssertEqual(undo.groupingLevel, 0, "press \(i) is a step of its own")
+        }
+        undo.groupsByEvent = false
+        let turned = analysis.drawnOrientation
+        XCTAssertEqual(turned, start.rotatedInPlane(by: 0.4))
         undo.undo()
         XCTAssertEqual(analysis.drawnOrientation, dragged, "one undo for all ten")
         undo.undo()
         XCTAssertEqual(analysis.drawnOrientation, start)
         XCTAssertFalse(undo.canUndo)
+        undo.redo()
+        undo.redo()
+        XCTAssertEqual(analysis.drawnOrientation, turned, "the redo brings all ten back")
     }
 
     /// The centre a fitted ring found.

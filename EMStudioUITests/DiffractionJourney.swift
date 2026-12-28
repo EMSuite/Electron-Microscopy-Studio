@@ -6,6 +6,8 @@
 //  The annulus is dragged on the pane, from points computed from the pane's frame (the image fills it), never absolute. On the way (control
 //  placement §5–§7): the Display section's colormap and log switch, R · q · d in the status line, the wheel's zoom badge and the double-click
 //  fit, then View > Zoom In and Zoom to Fit from the menu bar (the fit's Stop is the infobar's; the unit tests pin that the header has none).
+//  The second journey tilts the shipped silicon simulation: a drag, ten ⌥ arrow keys, and what one ⌘Z leaves. Only the real app shows
+//  it: there the undo manager makes its groups from real events, which the unit tests' host never does.
 //
 
 import XCTest
@@ -133,6 +135,58 @@ nonisolated final class DiffractionJourney: Journey {
             let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'results.row.'"))
             XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 30), "the table has no rows")
             XCTAssertGreaterThanOrEqual(rows.count, 4, "calibration, two rings and a spot")
+        }
+    }
+
+    /// The degrees in the header's "Si · 5.0° from [001] · set by hand": how far the simulated spots stand from the zone axis, 0 on it.
+    private nonisolated static func tilt(in line: String) -> Double {
+        guard let part = line.components(separatedBy: " · ").first(where: { $0.contains("°") }) else { return 0 }
+        return Journey.number(String(part.prefix { $0 != "°" })) ?? .nan
+    }
+
+    @MainActor private func tilt(where check: @escaping (Double) -> Bool = { _ in true }) -> Double {
+        Self.tilt(in: waitValue("diffraction.simulation.place", timeout: 20) { !$0.isEmpty && check(Self.tilt(in: $0)) })
+    }
+
+    @MainActor func testOneUndoTakesTenArrowKeysBackAndLeavesTheDragBeforeThem() throws {
+        try step("launch with no file and open the silicon simulation") {
+            launch()
+            try openDemoData("Silicon Simulation (CIF)")
+            bringToFront(room: "diffraction", in: "diffraction", timeout: 10)
+            waitFor("diffraction.pane", timeout: 60)
+            XCTAssertEqual(tilt(), 0, "the spots open on the zone axis")
+        }
+        var dragged = 0.0
+        try step("drag the simulated spots 100 points along the columns: about 5°") {
+            waitFor("diffraction.tool.tilt").click()
+            try requireFrontmost()
+            let from = waitFor("diffraction.pane").coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4))
+            from.click(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 100, dy: 0)))
+            dragged = tilt { $0 > 1 }
+            XCTAssertEqual(dragged, 5, accuracy: 1)
+        }
+        try step("ten ⌥→ keys tilt them 1° further") {
+            var slowest = 0.0
+            for _ in 0..<10 {
+                let start = ProcessInfo.processInfo.systemUptime
+                app.typeKey(.rightArrow, modifierFlags: .option)
+                slowest = max(slowest, ProcessInfo.processInfo.systemUptime - start)
+            }
+            XCTAssertEqual(tilt { $0 > dragged + 0.85 }, dragged + 1, accuracy: 0.11)
+            // Keys a second or more apart are steps of their own, so this machine must have pressed them faster.
+            XCTAssertLessThan(slowest, 1, "too slow a machine for one run of keys")
+        }
+        try step("one ⌘Z takes all ten back and leaves the drag, the next takes the drag") {
+            app.typeKey("z", modifierFlags: .command)
+            XCTAssertEqual(tilt { $0 < dragged + 0.85 }, dragged, accuracy: 0.01, "one ⌘Z stands at the end of the drag")
+            app.typeKey("z", modifierFlags: .command)
+            XCTAssertEqual(tilt { $0 < 1 }, 0, "the second ⌘Z stands on the zone axis")
+        }
+        try step("two ⇧⌘Z bring both back") {
+            app.typeKey("z", modifierFlags: [.command, .shift])
+            XCTAssertEqual(tilt { $0 > 1 }, dragged, accuracy: 0.01)
+            app.typeKey("z", modifierFlags: [.command, .shift])
+            XCTAssertEqual(tilt { $0 > dragged + 0.85 }, dragged + 1, accuracy: 0.11)
         }
     }
 }

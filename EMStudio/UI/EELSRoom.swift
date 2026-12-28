@@ -1077,7 +1077,7 @@ struct EELSResultsPanel: View {
                 }.width(min: EELSResultsColumns.edgeMinimum, ideal: EELSResultsColumns.edgeMinimum + 6)
                 TableColumn(EELSColumnSpeech.header("I")) { r in
                     Text(EELSRoomFormat.intensityText(r)).monospacedDigit().lineLimit(1)
-                        .help("± is 1σ from the counts, carried through the background fit (counts taken as Poisson)"
+                        .help(ResultRow.eelsSigmaCaveat
                               + (r.exponent.map { "\nPower-law exponent r under this edge: \(EELSRoomFormat.sig($0, 4))" } ?? ""))
                 }.width(min: EELSResultsColumns.intensityMinimum, ideal: EELSResultsColumns.intensityMinimum + 6)
                 TableColumn(EELSColumnSpeech.header("at%")) { r in
