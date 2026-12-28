@@ -3,8 +3,9 @@
 //  Role: a Simulation document's STEM image (#913, plan row MA10): SimulatoKit's probe (abTEM's `Probe(semiangle_cutoff=…,
 //        defocus=…, Cs=…)`) scanned over one projected unit of the specimen through the slab, with abTEM's `FlexibleAnnularDetector`
 //        (the scattered intensity in 1 mrad rings at every position), so BF, ABF, ADF and HAADF are bands summed after the run
-//        (`ScanMeasurement.integrateRadial`), not four runs. The scan is the kit's resumable `STEMRun`: Stop keeps every finished
-//        configuration and position, and Continue goes on from there. Every number is the kit's.
+//        (`ScanMeasurement.integrateRadial`), not four runs. The scan is the kit's `STEMRun`, which pauses between two rounds of
+//        positions: the image fills about once a second, and Stop and Continue neither lose a position nor build the potential again.
+//        Every number is the kit's.
 //
 //        The box: the slab built at least 20 Å across (the design's default for a probe, so it does not overlap its own copies); the
 //        scan covers one orthogonal unit at its origin, and the image is that unit tiled to the field of view. The sampling is the
@@ -21,6 +22,7 @@ import SimulatoCore
 import SimulatoDetector
 import SimulatoMultislice
 import SimulatoProbe
+import Synchronization
 import TEMBase
 
 /// An annular band of the detector, mrad.
@@ -121,6 +123,12 @@ package nonisolated struct STEMScan: Sendable {
     /// No position has any configuration yet.
     package var isEmpty: Bool { run.completedConfigurations == 0 && run.completedPositions == 0 }
     package var isComplete: Bool { run.isComplete }
+    /// The positions the image has a value for, in the scan's order (row by row): every one once a configuration is finished. The
+    /// others read 0 in `unitImage`; a view draws them as empty, not as dark signal.
+    package var drawnPositions: Int { run.completedConfigurations > 0 ? run.positionCount : run.completedPositions }
+
+    /// Frees the potential a stopped run keeps so that Continue goes on at once; Continue then builds it again.
+    package mutating func releasePreparation() { run.releasePreparation() }
 
     /// The intensity in each ring, the mean over the positions with at least one configuration: the radial plot under the image.
     /// Angles are the rings' centres, mrad.
@@ -129,7 +137,7 @@ package nonisolated struct STEMScan: Sendable {
         let bins = rings.radialBins
         let width = (rings.outer - rings.inner) / Double(bins)
         let positions = m.values.count / max(bins, 1)
-        let filled = run.completedConfigurations > 0 ? positions : run.completedPositions
+        let filled = min(drawnPositions, positions)
         var sum = [Double](repeating: 0, count: bins)
         for p in 0 ..< filled { for b in 0 ..< bins { sum[b] += m.values[p * bins + b] } }
         let n = Double(max(filled, 1))
@@ -188,14 +196,12 @@ package nonisolated enum STEMImage {
     /// The design's chip.
     package static let notQuantitative = "Not quantitative: high-angle contrast needs thermal vibrations."
 
-    /// The longest slice the run is advanced in, once a slice has made progress.
-    package static let longestSlice = Duration.seconds(10)
-
-    /// The next slice after one of `slice`: doubled when it finished nothing (a configuration's potential still being built, so a
-    /// slow start is never cut off), else grown towards `longestSlice` and never shortened, since every resume sets its
-    /// configuration up again.
-    package static func nextSlice(after slice: Duration, progressed: Bool) -> Duration {
-        progressed ? max(slice, min(slice * 2, longestSlice)) : slice * 2
+    /// Asks a run going on another thread to stop at the end of its round of positions.
+    package final class StopRequest: Sendable {
+        private let requested = Atomic(false)
+        package init() {}
+        package var isRequested: Bool { requested.load(ordering: .relaxed) }
+        package func request() { requested.store(true, ordering: .relaxed) }
     }
 
     /// Why the probe wraps onto its own copies in the box: its geometric cone through the specimen (2tα) plus its own width
@@ -331,27 +337,26 @@ package nonisolated enum STEMImage {
                         thicknessNM: built.slabBox.z / 10, thermal: thermal, onMetal: onMetal)
     }
 
-    /// Runs `scan` off the calling actor for about `slice`, then hands it back with every finished position kept (the kit's run
-    /// stops after its current round of positions, and continues from there when called again); the caller draws the image and
-    /// calls again until `isComplete`. A cancel of the calling task stops it the same way: the scan returned keeps what was done
-    /// (Stop keeps finished configurations), and the caller reads `Task.isCancelled`. Throws the kit's errors, never
-    /// `CancellationError`. `progress` gets the fraction of the whole run done, when the kit reports one.
-    package static func advance(_ scan: STEMScan, slice: Duration = .seconds(1),
+    /// Runs `scan` off the calling actor for about `slice`, or until `stop` is requested, then hands it back paused: every finished
+    /// position kept, and the potential of the configuration under way with it, so the next call goes on at once. At least one round
+    /// of positions is finished, however long its potential takes to build. The caller draws the image and calls again until
+    /// `isComplete`. A cancel of the calling task ends the run sooner: the round under way is dropped and the potential freed, the
+    /// positions finished before stay, and the caller reads `Task.isCancelled`. Throws the kit's errors, never `CancellationError`.
+    /// `progress` gets the fraction of the whole run done, when the kit reports one.
+    package static func advance(_ scan: STEMScan, slice: Duration = .seconds(1), stop: StopRequest? = nil,
                                 progress: (@Sendable (Double?) -> Void)? = nil) async throws -> STEMScan {
         let report: SimulationProgressHandler? = progress.map { handler -> SimulationProgressHandler in
             { (step: SimulationProgress) in handler(step.fraction) }
         }
         let worker = Task.detached { () -> (STEMScan, (any Error)?) in
             var running = scan
-            do { _ = try running.run.run(progress: report); return (running, nil) }
-            catch { return (running, error) }
-        }
-        let timer = Task.detached {
-            try? await Task.sleep(for: slice)
-            worker.cancel()
+            let deadline = ContinuousClock.now + slice
+            do {
+                try running.run.advance(pausingWhen: { _ in stop?.isRequested == true || ContinuousClock.now >= deadline }, progress: report)
+                return (running, nil)
+            } catch { return (running, error) }
         }
         let (advanced, error) = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
-        timer.cancel()
         if let error, !(error is CancellationError) { throw error }
         return advanced
     }

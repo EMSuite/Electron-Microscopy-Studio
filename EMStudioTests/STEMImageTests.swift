@@ -13,6 +13,7 @@ import DiffractoCore
 import ImagoCore
 import SimulatoCore
 import SimulatoProbe
+import Synchronization
 import TEMCore
 import TEMSession
 
@@ -73,24 +74,99 @@ nonisolated final class STEMImageTests: XCTestCase {
                                      reference: true)
     }
 
-    /// Advances `scan` from slices of `slice`, grown as the model grows them (`STEMImage.nextSlice`), until it is complete.
+    /// Advances `scan` in slices of `slice` until it is complete.
     private func finish(_ scan: STEMScan, slice: Duration) async throws -> STEMScan {
-        var current = scan, step = slice
-        while !current.isComplete {
-            let before = (current.completedConfigurations, current.completedPositions)
-            current = try await STEMImage.advance(current, slice: step)
-            step = STEMImage.nextSlice(after: step, progressed: before != (current.completedConfigurations, current.completedPositions))
-        }
+        var current = scan
+        while !current.isComplete { current = try await STEMImage.advance(current, slice: slice) }
         return current
     }
 
-    /// A slice that made progress is never shortened and grows to ten seconds; one that made none doubles past it. Mutation: the
-    /// slice reset to one second after progress (every resume sets its configuration up again).
-    func testTheSliceGrowsAndNeverResets() {
-        XCTAssertEqual(STEMImage.nextSlice(after: .seconds(1), progressed: true), .seconds(2))
-        XCTAssertEqual(STEMImage.nextSlice(after: .seconds(8), progressed: true), .seconds(10))
-        XCTAssertEqual(STEMImage.nextSlice(after: .seconds(16), progressed: true), .seconds(16))
-        XCTAssertEqual(STEMImage.nextSlice(after: .seconds(16), progressed: false), .seconds(32))
+    /// Counts how often a run builds its potential: the kit reports no fraction while it does.
+    private final class Preparations: Sendable {
+        private let count = Mutex(0)
+        var value: Int { count.withLock { $0 } }
+        func note(_ fraction: Double?) { if fraction == nil { count.withLock { $0 += 1 } } }
+    }
+
+    /// Stop and Continue go on with what is in memory: a run handed back after every round of positions builds its potential once,
+    /// and again only after `releasePreparation`. The shortest slice finishes a round, so a run always comes forward. Red before: a
+    /// slice ended in a cancel, which threw the potential away, so each slice built it again. Mutation: `advance` ending in a cancel;
+    /// `releasePreparation` freeing nothing.
+    func testAStoppedRunKeepsItsPotential() async throws {
+        let preparations = Preparations()
+        var scan = try smallScan()
+        var rounds = 0
+        while !scan.isComplete {
+            let before = scan.drawnPositions
+            scan = try await STEMImage.advance(scan, slice: .zero) { preparations.note($0) }
+            XCTAssertGreaterThan(scan.drawnPositions, before, "every slice finishes a round")
+            rounds += 1
+        }
+        XCTAssertGreaterThan(rounds, 1, "setup: the run was handed back on its way")
+        XCTAssertEqual(preparations.value, 1, "one potential for \(rounds) slices")
+
+        let again = Preparations()
+        var freed = try await STEMImage.advance(try smallScan(), slice: .zero) { again.note($0) }
+        freed.releasePreparation()
+        freed = try await STEMImage.advance(freed, slice: .zero) { again.note($0) }
+        XCTAssertEqual(again.value, 2, "a freed potential is built again")
+    }
+
+    /// Stop ends a run after its round of positions, not at the end of its slice. Mutation: the request not asked (the run completes).
+    func testStopEndsTheRunAfterItsRound() async throws {
+        let stop = STEMImage.StopRequest()
+        stop.request()
+        let scan = try await STEMImage.advance(try smallScan(), slice: .seconds(600), stop: stop)
+        XCTAssertFalse(scan.isComplete)
+        XCTAssertGreaterThan(scan.drawnPositions, 0, "the round under way is kept")
+    }
+
+    /// The model's Stop and Continue: the image fills slice by slice, Stop leaves the run held and the Mac free, and Continue ends at
+    /// the image of a run that was never stopped. Mutation: Stop dropping the scan; Continue preparing a new one.
+    @MainActor func testStopAndContinueInTheModel() async throws {
+        let whole = try await finish(try smallScan(), slice: .seconds(600))
+        let model = STEMModel()
+        let key = model.key(source: "Si", zoneAxis: SIMD3(1, 1, 0), thicknessNM: 2, maximumStrain: 0.001, volts: 200_000, csMM: 0, thermal: nil)
+        let fresh = try smallScan()
+        var drawn: [Int] = []
+        await model.simulate(key, slice: .zero, prepare: { fresh }) {
+            drawn.append(model.scan?.drawnPositions ?? 0)
+            if drawn.count == 2 { model.stop() }
+        }
+        XCTAssertFalse(model.isRunning)
+        XCTAssertNil(model.failure)
+        XCTAssertNil(SimulationGate.shared.owner, "the Mac is free")
+        XCTAssertTrue(model.holds(key))
+        XCTAssertEqual(drawn.count, 2, "nothing lands after Stop")
+        XCTAssertEqual(drawn, drawn.sorted(), "the image fills")
+        XCTAssertGreaterThan(drawn[1], 0)
+        XCTAssertEqual(model.scan?.isComplete, false)
+        struct PreparedTwice: Error {}
+        await model.simulate(key, slice: .zero, prepare: { throw PreparedTwice() })
+        XCTAssertNil(model.failure, "Continue goes on with the run held")
+        let scan = try XCTUnwrap(model.scan)
+        XCTAssertTrue(scan.isComplete)
+        XCTAssertEqual(scan.drawnPositions, scan.positionCount)
+        let band = STEMBand(inner: 0, outer: 100)
+        XCTAssertEqual(try scan.unitImage(band: band).values, try whole.unitImage(band: band).values)
+    }
+
+    /// What a stopped run keeps in memory goes when another document's simulation starts, and stays for its own Continue. Mutation:
+    /// freed at every start; never freed.
+    @MainActor func testAnotherSimulationFreesWhatAStoppedOneKeeps() {
+        let gate = SimulationGate.shared, a = STEMModel(), b = STEMModel()
+        var freed = 0
+        XCTAssertTrue(gate.acquire(ObjectIdentifier(a)))
+        gate.release(ObjectIdentifier(a)) { freed += 1 }
+        XCTAssertTrue(gate.acquire(ObjectIdentifier(a)), "Continue")
+        XCTAssertEqual(freed, 0)
+        gate.release(ObjectIdentifier(a)) { freed += 1 }
+        XCTAssertTrue(gate.acquire(ObjectIdentifier(b)))
+        XCTAssertEqual(freed, 1)
+        gate.release(ObjectIdentifier(b))
+        XCTAssertTrue(gate.acquire(ObjectIdentifier(a)))
+        XCTAssertEqual(freed, 1, "freed once")
+        gate.release(ObjectIdentifier(a))
     }
 
     /// The band stated is the band summed: edges snap to whole rings (BF at 15 mrad is 0 to 7.5, summed 0 to 8), and a preset still
@@ -177,7 +253,6 @@ nonisolated final class STEMImageTests: XCTestCase {
         XCTAssertEqual(fresh.positionsDone, 0)
         let count = fresh.positionCount
         XCTAssertGreaterThan(count, 1)
-        // Stop, Continue, ...: slices grown as the model grows them, so a slice shorter than a resume's setup cannot loop forever.
         let sliced = try await finish(fresh, slice: .milliseconds(20))
         XCTAssertTrue(sliced.isComplete)
         XCTAssertEqual(sliced.completedPositions, 0, "the kit's own count restarts when the last configuration ends")

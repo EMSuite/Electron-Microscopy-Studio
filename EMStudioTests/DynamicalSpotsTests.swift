@@ -32,7 +32,8 @@ nonisolated final class DynamicalSpotsTests: XCTestCase {
         let (built, exit) = try silicon()
         let spots = try DynamicalSpots(exit, built: built)
         let perPeriod = built.slab.sliceThicknesses.count / built.slab.repeats.z
-        let kit = try BeamIntensities(exitWaves: exit.waves, of: built.slab, exitPlanes: .afterSlices(exit.planePeriods.map { $0 * perPeriod - 1 }))
+        let kit = try BeamIntensities(exitWaves: exit.waves, of: built.slab, exitPlanes: .afterSlices(exit.planePeriods.map { $0 * perPeriod - 1 }),
+                                      naming: .smallestExcitationError())
         XCTAssertEqual(spots.intensities.count, 3)
         XCTAssertEqual(spots.thicknessesNM.count, 3)
         for t in 0 ..< 3 {
@@ -48,12 +49,24 @@ nonisolated final class DynamicalSpotsTests: XCTestCase {
         XCTAssertEqual(spots.beams(at: 9).thicknessNM, spots.thicknessesNM[2], "an index past the last is the thickest")
     }
 
-    /// Every beam is in the zero-order Laue zone of [1 1 0] (h + k = 0 for Si's cubic cell), and the forbidden 002 has intensity once
-    /// the wave has crossed a period: the double diffraction kinematical theory leaves out. Mutation: a beam outside the zone kept.
+    /// The zero-order Laue zone of [1 1 0] (h + k = 0 for Si's cubic cell) keeps its names and numbers: a higher-order reflection on the
+    /// same pixel is nearer the Ewald sphere only past |g| = √(H / λ) = 3.2 Å⁻¹ (H = 2 / a√2). The forbidden 002 has intensity once
+    /// the wave has crossed a period: the double diffraction kinematical theory leaves out. Mutation: a pixel named by the first
+    /// reflection found on it.
     func testSilicons002HasDynamicalIntensity() throws {
         let (built, exit) = try silicon()
         let spots = try DynamicalSpots(exit, built: built)
-        for hkl in spots.intensities[2].keys { XCTAssertEqual(hkl.h + hkl.k, 0, "\(hkl) is not in [1 1 0]") }
+        let perPeriod = built.slab.sliceThicknesses.count / built.slab.repeats.z
+        let zeroOrder = try BeamIntensities(exitWaves: exit.waves, of: built.slab, exitPlanes: .afterSlices(exit.planePeriods.map { $0 * perPeriod - 1 }))
+        var kept = 0
+        for (beam, value) in zip(zeroOrder.beams, zeroOrder.intensities[2]) where beam.hkl != .zero {
+            let hkl = MillerIndex(beam.hkl.x, beam.hkl.y, beam.hkl.z)
+            guard CrystalPresets.silicon.cell.gLength(hkl) < 3.1 else { continue }
+            XCTAssertEqual(hkl.h + hkl.k, 0)
+            XCTAssertEqual(spots.intensities[2][hkl], value, "\(hkl)")
+            kept += 1
+        }
+        XCTAssertGreaterThan(kept, 100)
         let i002 = try XCTUnwrap(spots.intensities[2][MillerIndex(0, 0, 2)])
         let i111 = try XCTUnwrap(spots.intensities[2][MillerIndex(1, -1, 1)])
         // 4.5e-6 at the last stored thickness on the first Mac run: double diffraction is weak this thin (it grows about as t⁴), far
@@ -85,6 +98,8 @@ nonisolated final class DynamicalSpotsTests: XCTestCase {
         for row in spots001.intensities { for hkl in row.keys { XCTAssertTrue(isFCC(hkl), "\(hkl) is no fcc reflection") } }
         XCTAssertNotNil(spots001.intensities[0][MillerIndex(8, 0, 0)])
         XCTAssertNotNil(spots001.intensities[0][MillerIndex(2, 2, 0)])
+        XCTAssertNotNil(spots001.intensities[0][MillerIndex(1, -21, 1)], "the ring's spots carry their own hkl")
+        XCTAssertNil(spots001.intensities[0][MillerIndex(1, -21, -1)], "the Ewald sphere cuts the zones toward the source")
 
         let (built110, exit110) = try silicon()
         let spots110 = try DynamicalSpots(exit110, built: built110)

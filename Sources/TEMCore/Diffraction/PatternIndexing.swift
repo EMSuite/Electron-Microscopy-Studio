@@ -471,7 +471,7 @@ package nonisolated enum PatternIndexing {
         }
         // The kinematical spots, then the forbidden beams a dynamical pattern gives (#1157, the dashed rings with an intensity),
         // named "<phase> · double diffraction" as Index names them. Kinematical double diffraction's rings have no intensity and
-        // stay out (#907).
+        // stay out (#907). A reflection of an outer ring says so: "<phase> · first-order Laue zone".
         let kinematic = spots.filter { !$0.isDoubleDiffraction }.sorted(by: strongestFirst)
         let added = spots.filter { $0.isDoubleDiffraction && $0.intensity > 0 }.sorted(by: strongestFirst)
         return (kinematic + added).enumerated().map { i, spot in
@@ -480,7 +480,8 @@ package nonisolated enum PatternIndexing {
             return SpotRow(id: simulatedID(spot.hkl), number: i + 1, hkl: spot.hkl, radiusPx: r,
                            radiusMM: lambda.isFinite && cameraLengthMM > 0 ? lambda * cameraLengthMM * q : nil,
                            q: q, d: q > 0 ? 1 / q : .infinity, dExpected: nil, deltaPercent: nil,
-                           phase: spot.isDoubleDiffraction ? phase + doubleDiffractionPhase : phase)
+                           phase: phase + (LaueZones.name(ofOrder: spot.laueZone).map { " · \($0)" } ?? "")
+                               + (spot.isDoubleDiffraction ? doubleDiffractionPhase : ""))
         }
     }
 

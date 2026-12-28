@@ -3,8 +3,9 @@
 //  Role: a Simulation document's STEM image (#913, plan row MA10): the STEM settings, the detector band (a preset or custom, moved
 //        after the run with no new run), and the run: prepared from the document's specimen (at least 20 Å across), optics' Cs and
 //        thermal vibrations, advanced off the main actor a slice at a time so the image fills as it is computed, holding this Mac's
-//        one simulation (`SimulationGate`) while it goes. Stop keeps every finished configuration and position; Simulate again
-//        continues the same run while its settings are unchanged. The numbers are `STEMImage`'s.
+//        one simulation (`SimulationGate`) while it goes. Stop keeps every finished configuration and position, and the potential
+//        in memory until another simulation needs the room or a setting changes; Continue goes on with the same run at once. The
+//        numbers are `STEMImage`'s.
 //
 
 import Foundation
@@ -26,7 +27,7 @@ package final class STEMModel {
     /// Why the last run gave no image, in the kit's or the plan's words.
     package private(set) var failure: String?
     @ObservationIgnored private var scanKey: RunKey?
-    @ObservationIgnored private var running: (number: Int, task: Task<Void, Never>)?
+    @ObservationIgnored private var running: (number: Int, task: Task<Void, Never>, stop: STEMImage.StopRequest)?
     @ObservationIgnored private var runNumber = 0
 
     /// What a run is of: the specimen, the optics' Cs and voltage, the vibrations and the settings. Another key needs a new run.
@@ -82,6 +83,8 @@ package final class STEMModel {
         guard valid else { return false }
         // The collection angle is whole rings, so every band edge is a ring edge.
         new.collectMrad = (new.collectMrad / STEMSettings.ringMrad).rounded() * STEMSettings.ringMrad
+        // A stopped run of other settings is not continued: its potential goes, its image stays.
+        if new != settings { releasePreparation() }
         settings = new
         return true
     }
@@ -137,7 +140,8 @@ package final class STEMModel {
     /// Simulate (and Continue): prepares a run of `key` with `prepare` unless the one held is of it, then advances it off the main
     /// actor a slice at a time until it is complete, calling `landed` after each slice so the image fills. Returns when the run
     /// ends (done, stopped or failed); nothing while another document's run holds this Mac.
-    package func simulate(_ key: RunKey, prepare: @escaping @Sendable () throws -> STEMScan, landed: @escaping () -> Void = {}) async {
+    package func simulate(_ key: RunKey, slice: Duration = .seconds(1), prepare: @escaping @Sendable () throws -> STEMScan,
+                          landed: @escaping () -> Void = {}) async {
         guard !isRunning else { return }
         guard SimulationGate.shared.acquire(ObjectIdentifier(self)) else {
             failure = SimulationGate.busySentence
@@ -149,6 +153,7 @@ package final class STEMModel {
         progress = nil
         failure = nil
         let held = holds(key) ? scan : nil
+        let stop = STEMImage.StopRequest()
         let report: @Sendable (Double?) -> Void = { [weak self] fraction in
             guard let fraction else { return }
             Task { @MainActor in if self?.running?.number == number { self?.progress = fraction } }
@@ -163,28 +168,39 @@ package final class STEMModel {
                     self.scanKey = key
                     landed()
                 }
-                // Every resume sets its configuration up again, so a slice grows (`STEMImage.nextSlice`) rather than resetting.
-                var slice = Duration.seconds(1)
-                while !current.isComplete, !Task.isCancelled {
-                    let before = (current.completedConfigurations, current.completedPositions)
-                    current = try await STEMImage.advance(current, slice: slice, progress: report)
+                while !current.isComplete, !stop.isRequested, !Task.isCancelled {
+                    current = try await STEMImage.advance(current, slice: slice, stop: stop, progress: report)
                     guard let self, self.running?.number == number else { return }
                     self.scan = current
                     landed()
-                    slice = STEMImage.nextSlice(after: slice,
-                                                progressed: before != (current.completedConfigurations, current.completedPositions))
                 }
                 self?.end(number, failure: nil)
             } catch {
                 self?.end(number, failure: ErrorDetail.text(error))
             }
         }
-        running = (number, task)
+        running = (number, task, stop)
         await task.value
     }
 
-    /// Stop: the run going ends after its current round of positions; what it finished stays, and Simulate continues it.
-    package func stop() { running?.task.cancel() }
+    /// Stop: the run going ends after its current round of positions, and Continue goes on from there at once. A round that takes
+    /// longer than `stopGrace` (a thick specimen on a large grid, or a potential still being built) is dropped, so Stop never hangs:
+    /// what was finished before it stays, and Continue builds the potential again.
+    package func stop() {
+        guard let running else { return }
+        running.stop.request()
+        Task {
+            try? await Task.sleep(for: Self.stopGrace)
+            running.task.cancel()
+        }
+    }
+
+    /// How long Stop waits for the round of positions under way.
+    package nonisolated static let stopGrace = Duration.seconds(1)
+
+    /// Frees the potential a stopped run keeps (up to some GB for a thick specimen). The image and every finished position stay, and
+    /// Continue builds it again. Called when another simulation starts; a memory warning may call it too.
+    package func releasePreparation() { scan?.releasePreparation() }
 
     /// The document closes: the run ends now and this Mac's one simulation is free at once (the task's own end would never run
     /// once the model is gone).
@@ -193,6 +209,7 @@ package final class STEMModel {
         running = nil
         isRunning = false
         progress = nil
+        releasePreparation()
         SimulationGate.shared.release(ObjectIdentifier(self))
     }
 
@@ -202,7 +219,7 @@ package final class STEMModel {
         isRunning = false
         progress = nil
         self.failure = failure
-        SimulationGate.shared.release(ObjectIdentifier(self))
+        SimulationGate.shared.release(ObjectIdentifier(self)) { [weak self] in self?.releasePreparation() }
     }
 
     /// The image of the band now, or nil before a run; the kit's refusal of the band as the failure.

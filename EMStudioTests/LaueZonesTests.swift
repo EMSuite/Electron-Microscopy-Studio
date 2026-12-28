@@ -1,0 +1,142 @@
+//
+//  LaueZonesTests.swift
+//  The Laue zones of a simulated pattern: the order a reflection lies in counts the planes that hold reflections, the rings lie where
+//  the Ewald sphere cuts those planes, and the spots of the first ring carry their own hkl on the pattern and in the Spots table, the
+//  same in the kinematic and the dynamical pattern. The naming itself is SimulatoKit's, pinned to abTEM 1.0.10. Red before: a dynamical
+//  pattern had no spot on the ring, and nothing told a ring's spot from another.
+//
+//  At 200 kV λ = 0.0250793 Å. Si a = 5.4309 Å: along [1 1 1] the planes are 1 / (a√3) = 0.10631 Å⁻¹ apart, so the first ring is at
+//  √(H (2 / λ − H)) = 2.910 Å⁻¹; along [0 0 1] H = 1 / a gives 3.827 Å⁻¹.
+//
+
+import XCTest
+import DiffractoCore
+import DiffractoScattering
+import SimulatoCore
+import SimulatoMultislice
+import TEMCore
+import TEMSession
+
+nonisolated final class LaueZonesTests: XCTestCase {
+    private let silicon = CrystalPresets.silicon
+
+    private func ring(_ zoneAxis: SIMD3<Int>, order: Int = 1) throws -> Double {
+        try XCTUnwrap(try XCTUnwrap(LaueZones(silicon, zoneAxis: zoneAxis)).radius(order: order, volts: 200_000))
+    }
+
+    /// The radii by hand. Mutation: the planes of [1 1 0] counted without the centring (2.29 Å⁻¹ for its first ring).
+    func testTheRingsLieWhereTheEwaldSphereCutsThePlanes() throws {
+        func byHand(_ h: Double) -> Double { (h * (2 / 0.0250793 - h)).squareRoot() }
+        XCTAssertEqual(try ring(SIMD3(1, 1, 1)), byHand(1 / (5.4309 * 3.0.squareRoot())), accuracy: 2e-4)
+        XCTAssertEqual(try ring(SIMD3(0, 0, 1)), byHand(1 / 5.4309), accuracy: 2e-4)
+        XCTAssertEqual(try ring(SIMD3(0, 0, 1), order: 2), byHand(2 / 5.4309), accuracy: 2e-4)
+        XCTAssertEqual(try ring(SIMD3(1, 1, 0)), byHand(2 / (5.4309 * 2.0.squareRoot())), accuracy: 2e-4)
+        let zones = try XCTUnwrap(LaueZones(silicon, zoneAxis: SIMD3(0, 0, 1)))
+        XCTAssertNil(zones.radius(order: 0, volts: 200_000))
+        XCTAssertNil(zones.radius(order: 10_000, volts: 200_000), "past the sphere")
+    }
+
+    /// Silicon has no reflection with h + k odd, so [1 1 0]'s first-order zone is h + k = 2; along [0 0 1] and [1 1 1] it is the first
+    /// plane, and an axis typed as [2 2 0] is [1 1 0]. Mutation: the order as h u + k v + l w.
+    func testTheOrderCountsThePlanesThatHoldReflections() throws {
+        let zones = try XCTUnwrap(LaueZones(silicon, zoneAxis: SIMD3(2, 2, 0)))
+        XCTAssertEqual(zones.zoneAxis, SIMD3(1, 1, 0))
+        XCTAssertEqual(zones.firstPlane, 2)
+        XCTAssertEqual(zones.order(of: MillerIndex(1, 1, 1)), 1)
+        XCTAssertEqual(zones.order(of: MillerIndex(1, -1, 1)), 0)
+        XCTAssertEqual(zones.order(of: MillerIndex(-2, -2, 0)), -2)
+        XCTAssertEqual(try XCTUnwrap(LaueZones(silicon, zoneAxis: SIMD3(1, 1, 1))).firstPlane, 1)
+        XCTAssertEqual(try XCTUnwrap(LaueZones(silicon, zoneAxis: SIMD3(1, 1, 2))).firstPlane, 2)
+        XCTAssertNil(LaueZones(silicon, zoneAxis: .zero))
+    }
+
+    func testTheZonesAreNamedInWords() {
+        XCTAssertNil(LaueZones.name(ofOrder: 0))
+        XCTAssertEqual(LaueZones.name(ofOrder: 1), "first-order Laue zone")
+        XCTAssertEqual(LaueZones.name(ofOrder: 4), "4th-order Laue zone")
+        XCTAssertEqual(LaueZones.name(ofOrder: 12), "12th-order Laue zone")
+        XCTAssertEqual(LaueZones.name(ofOrder: 21), "21st-order Laue zone")
+        XCTAssertEqual(LaueZones.name(ofOrder: -1), "−1st-order Laue zone")
+    }
+
+    /// The app's order is the kit's plane over the first plane, for every beam of the run. Mutation: another sign of the zone axis.
+    func testTheOrderIsTheKits() throws {
+        for axis in [SIMD3(0, 0, 1), SIMD3(1, 1, 0)] {
+            let built = try SimulationSpecimen.build(silicon, zoneAxis: axis, thicknessNM: 1).get()
+            let exit = try HRTEMImage.exitWaves(built, optics: HRTEMOptics(), specimen: "Si")
+            let perPeriod = built.slab.sliceThicknesses.count / built.slab.repeats.z
+            let kit = try BeamIntensities(exitWaves: exit.waves, of: built.slab,
+                                          exitPlanes: .afterSlices(exit.planePeriods.map { $0 * perPeriod - 1 }), naming: .smallestExcitationError())
+            let zones = try XCTUnwrap(LaueZones(silicon, zoneAxis: axis))
+            for beam in kit.beams {
+                XCTAssertEqual(zones.order(of: MillerIndex(beam.hkl.x, beam.hkl.y, beam.hkl.z)) * zones.firstPlane, beam.laueZone, "\(beam.hkl)")
+            }
+            XCTAssertTrue(kit.beams.contains { $0.laueZone == zones.firstPlane })
+        }
+    }
+
+    /// Si [1 1 1] on a pattern that holds the first ring: the dynamical spots at the ring are first-order reflections at 2.91 Å⁻¹, the
+    /// kinematic pattern names the same places by the same hkl, and the table says which zone. Mutation: the ring's spots left out
+    /// (as before); the other sign of l.
+    @MainActor func testTheFirstRingCarriesItsOwnHKL() throws {
+        let axis = SIMD3(1, 1, 1)
+        let analysis = DiffractionAnalysis()
+        let image = CalibratedImage(width: 512, height: 512, pixels: [Float](repeating: 1, count: 512 * 512), x: nil, y: nil,
+                                    fileName: "blank", source: "test", voltage: 200_000)
+        analysis.bind(image)
+        analysis.typedDeltaQ = 0.0125
+        analysis.simulation.isShown = true
+        analysis.simulation.zoneAxis = axis
+        analysis.setCrystal(.preset(try XCTUnwrap(StandardCrystals.named("Si"))))
+        let built = try SimulationSpecimen.build(silicon, zoneAxis: axis, thicknessNM: 5).get()
+        let exit = try HRTEMImage.exitWaves(built, optics: HRTEMOptics(), specimen: "Si [1 1 1]")
+        let beams = try DynamicalSpots(exit, built: built).beams(at: 99)
+
+        let first = try XCTUnwrap(analysis.laueZoneRings(image: image).first)
+        XCTAssertEqual(first.order, 1)
+        XCTAssertEqual(first.q, 2.910, accuracy: 1e-3)
+        XCTAssertEqual(first.radiusPixels, first.q / 0.0125, accuracy: 1e-9)
+        XCTAssertTrue(first.isOnPattern)
+        XCTAssertNil(first.outsideSentence)
+        XCTAssertEqual(first.label, "First-order zone, 2.91 Å⁻¹")
+
+        let kinematic = try XCTUnwrap(analysis.simulatedSpots(image: image)).get().filter { $0.laueZone == 1 }
+        let dynamical = try XCTUnwrap(analysis.simulatedSpots(image: image, dynamical: beams)).get().filter { $0.laueZone == 1 }
+        XCTAssertGreaterThan(kinematic.count, 6)
+        XCTAssertGreaterThan(dynamical.count, 6)
+        let strongest = try XCTUnwrap(dynamical.first)
+        XCTAssertEqual(strongest.hkl.h + strongest.hkl.k + strongest.hkl.l, 1)
+        XCTAssertEqual(hypot(strongest.row - 256, strongest.column - 256), first.radiusPixels, accuracy: 0.05 / 0.0125, "on the ring")
+        for spot in dynamical {
+            guard let twin = kinematic.first(where: { hypot($0.row - spot.row, $0.column - spot.column) < 1 }) else { continue }
+            XCTAssertEqual(twin.hkl, spot.hkl, "one name in both patterns")
+        }
+        XCTAssertTrue(dynamical.contains { spot in kinematic.contains { $0.hkl == spot.hkl } }, "setup: the patterns share spots of the ring")
+
+        let rows = analysis.simulatedSpotRows(image: image, dynamical: beams)
+        let row = try XCTUnwrap(rows.first { $0.hkl == strongest.hkl })
+        XCTAssertEqual(row.phase, "\(analysis.crystal.name) · first-order Laue zone")
+        XCTAssertEqual(rows.first { $0.hkl == MillerIndex(2, -2, 0) }?.phase, analysis.crystal.name)
+        for spot in dynamical where rows.first(where: { $0.hkl == spot.hkl })?.phase.contains("first-order") != true { XCTFail("\(spot.hkl)") }
+    }
+
+    /// A pattern too small for the first ring says where it starts, and a tilted pattern has no ring about its centre. Mutation: an empty
+    /// list for the small pattern (nothing said); the ring kept on a tilt.
+    @MainActor func testARingOutsideThePatternIsSaid() throws {
+        let analysis = DiffractionAnalysis()
+        let image = CalibratedImage(width: 256, height: 256, pixels: [Float](repeating: 1, count: 256 * 256), x: nil, y: nil,
+                                    fileName: "blank", source: "test", voltage: 200_000)
+        analysis.bind(image)
+        analysis.typedDeltaQ = 0.01
+        analysis.simulation.isShown = true
+        analysis.simulation.zoneAxis = SIMD3(0, 0, 1)
+        analysis.setCrystal(.preset(try XCTUnwrap(StandardCrystals.named("Si"))))
+        let rings = analysis.laueZoneRings(image: image)
+        XCTAssertEqual(rings.count, 1)
+        XCTAssertEqual(rings.first?.isOnPattern, false)
+        XCTAssertEqual(rings.first?.outsideSentence, "The first-order Laue zone starts at 3.83 Å⁻¹, outside this pattern.")
+        let drawn = try XCTUnwrap(analysis.drawnOrientation)
+        analysis.turnByHand(to: drawn.tilted(by: SIMD2(0.01, 0)))
+        XCTAssertTrue(analysis.laueZoneRings(image: image).isEmpty)
+    }
+}

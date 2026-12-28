@@ -677,7 +677,7 @@ package final class SimulationModel {
         cancelRun()
         computeFailure = nil
         let id = ObjectIdentifier(self)
-        SimulationGate.shared.owner = id
+        _ = SimulationGate.shared.acquire(id)
         let total = thermal.configurations
         thermalProgress = ThermalProgress(configuration: start.configurations.count + 1, configurations: total)
         let task = Task { [weak self] in
@@ -713,7 +713,7 @@ package final class SimulationModel {
                 }
                 if case .failure = made { break }
             }
-            if SimulationGate.shared.owner == id { SimulationGate.shared.owner = nil }
+            SimulationGate.shared.release(id)
             self?.endSimulation()
         }
         thermalTask = task
@@ -838,20 +838,27 @@ extension DiffractionAnalysis {
 @Observable package final class SimulationGate {
     package static let shared = SimulationGate()
     /// The model whose run goes; nil when none does.
-    package fileprivate(set) var owner: ObjectIdentifier?
+    package private(set) var owner: ObjectIdentifier?
+    /// What a stopped run keeps in memory for Continue, and how to free it.
+    @ObservationIgnored private var kept: (owner: ObjectIdentifier, free: () -> Void)?
 
     /// The sentence for a run another document's run keeps waiting.
     package static let busySentence = "Another document is simulating; this one can run when it ends."
 
-    /// Takes this Mac's one simulation for `id`; false while another holds it (the same `id` may take it again).
+    /// Takes this Mac's one simulation for `id`; false while another holds it (the same `id` may take it again). What another
+    /// document's stopped run kept in memory is freed: the plan of a run counts on the whole budget.
     package func acquire(_ id: ObjectIdentifier) -> Bool {
         guard owner == nil || owner == id else { return false }
+        if let kept, kept.owner != id { kept.free() }
+        kept = nil
         owner = id
         return true
     }
 
-    /// Gives it back, when `id` holds it.
-    package func release(_ id: ObjectIdentifier) {
-        if owner == id { owner = nil }
+    /// Gives it back, when `id` holds it; `free` frees what its run keeps in memory for Continue, once another one starts.
+    package func release(_ id: ObjectIdentifier, keeping free: (() -> Void)? = nil) {
+        guard owner == id else { return }
+        owner = nil
+        kept = free.map { (id, $0) }
     }
 }
