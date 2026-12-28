@@ -46,15 +46,20 @@ nonisolated final class FixtureReadTests: XCTestCase {
     }
 
     private func fixtureURL() throws -> URL {
-        // Fixtures/ is copied flat into the test bundle's Resources: this works signed and sandboxed too.
-        try XCTUnwrap(Bundle(for: FixtureReadTests.self).url(forResource: "planted-2d", withExtension: "dm4"),
-                      "planted-2d.dm4 is not in the test bundle")
+        try fixture("planted-2d", "dm4")
+    }
+
+    /// The app host copies Fixtures/ flat into the test bundle's Resources, which works signed and sandboxed too; the package's
+    /// tests read it beside this source.
+    private func fixture(_ name: String, _ ext: String) throws -> URL {
+        if let url = Bundle(for: FixtureReadTests.self).url(forResource: name, withExtension: ext) { return url }
+        let beside = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/\(name).\(ext)")
+        return try XCTUnwrap(FileManager.default.fileExists(atPath: beside.path) ? beside : nil,
+                             "\(name).\(ext) is in neither the test bundle nor Fixtures/")
     }
 
     private func truth() throws -> Truth {
-        let url = try XCTUnwrap(
-            Bundle(for: FixtureReadTests.self).url(forResource: "planted-2d.truth", withExtension: "json"),
-            "planted-2d.truth.json is not in the test bundle")
+        let url = try fixture("planted-2d.truth", "json")
         return try JSONDecoder().decode(Truth.self, from: Data(contentsOf: url))
     }
 

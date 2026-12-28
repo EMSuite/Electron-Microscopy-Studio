@@ -74,12 +74,7 @@ package nonisolated struct LinkedFileSystem: Sendable {
     /// The app's: security-scoped bookmarks (read-write first, read-only as the fallback), resolved without interface and without
     /// mounting, the scope held for the one read.
     package static let securityScoped = LinkedFileSystem(
-        resolve: { data in
-            var stale = false
-            let url = try URL(resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI, .withoutMounting],
-                              relativeTo: nil, bookmarkDataIsStale: &stale)
-            return (url, stale)
-        },
+        resolve: { try SecurityScopedBookmark.resolve($0) },
         makeBookmark: { url in
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
