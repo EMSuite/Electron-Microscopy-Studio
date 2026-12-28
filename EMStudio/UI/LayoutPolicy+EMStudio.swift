@@ -39,7 +39,7 @@ extension LayoutPolicy {
     /// A long table's rows and titles (`LongTable`) at the system table's row height, taller with larger text; the space either side of a cell, and
     /// what of a title's right edge drags its column wider.
     static let longTableRowHeight: CGFloat = 24
-    static let longTableCellInset: CGFloat = 6
+    static let longTableCellInset: CGFloat = 5
     static let longTableEdgeWidth: CGFloat = 10
     /// The HRTEM defocus by thickness table sheet's least height, with its readable width (rule 4).
     static let hrtemTableMinimumHeight: CGFloat = 480

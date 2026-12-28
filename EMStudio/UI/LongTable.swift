@@ -15,7 +15,7 @@ struct LongTable<Rows: LongTableSource>: View {
     let rows: Rows?
     @Binding var selection: Set<Int>
     @Binding var sort: LongTableSort?
-    /// The rows' accessibility identifiers are this and the row's place: "indexing.results.row.10".
+    /// The room's name: a row's accessibility identifier is "indexing.results.row.10", with its place.
     let identifier: String
     /// The selected rows as text, for Copy.
     let copied: () -> String
@@ -77,7 +77,7 @@ struct LongTable<Rows: LongTableSource>: View {
         .focusEffectDisabled()
         .onKeyPress(phases: [.down, .repeat]) { pressed($0) }
         // On the focusable view itself: around the focus modifier they are never asked (`SEMRoomFocus`).
-        .modifier(EditCommands(copy: selection.isEmpty ? nil : copied, selectAll: (rows?.count ?? 0) > 0 ? selectAll : nil))
+        .modifier(EditCommands(copy: selection.isEmpty ? nil : copied, selectAll: (rows?.count ?? 0) > 0 ? { selectAll() } : nil))
         .focused($hasKeys)
         .onChange(of: scroll.asked) { _, place in
             guard let place else { return }
@@ -97,6 +97,8 @@ struct LongTable<Rows: LongTableSource>: View {
             awaited = nil
             if selection == [id] { show(place) }
         }
+        // Another text size makes other rows the ones in view.
+        .onChange(of: rowHeight) { scroll.moved(to: scroll.visible, rowHeight: rowHeight) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\((rows?.count ?? 0).formatted()) rows")
     }
@@ -119,7 +121,10 @@ struct LongTable<Rows: LongTableSource>: View {
         #if os(macOS)
         // ⌘C as a key too, as the rooms' containers take it (PaneKeys, "the key path of ⌘C").
         if PaneKey(key: press.key, modifiers: press.modifiers) == .copy, !selection.isEmpty {
-            SystemPaneTextWriter().write(copied())
+            // Nothing for a picked row not listed yet: the clipboard keeps what it holds.
+            let text = copied()
+            guard !text.isEmpty else { return .ignored }
+            SystemPaneTextWriter().write(text)
             return .handled
         }
         #endif
@@ -129,6 +134,7 @@ struct LongTable<Rows: LongTableSource>: View {
             if let place = LongTablePicking.stepped(from: cursor.flatMap(rows.place), down: press.key == .downArrow, count: rows.count) {
                 pick(place, holding: press.modifiers.intersection(.shift))
                 show(place)
+                AccessibilityNotification.Announcement(columns.spoken(rows.cells(at: place))).post()
             }
             return .handled
         default:
@@ -152,7 +158,7 @@ private struct EditCommands: ViewModifier {
     func body(content: Content) -> some View {
         #if os(macOS)
         content
-            .onCopyCommand(perform: copy.map { text in { [NSItemProvider(object: text() as NSString)] } })
+            .onCopyCommand(perform: copy.map { copied in { [copied()].filter { !$0.isEmpty }.map { NSItemProvider(object: $0 as NSString) } } })
             .onSelectAllCommand(perform: selectAll)
         #else
         content
@@ -168,8 +174,8 @@ private struct LongTableTitles: View {
     let height: CGFloat
     @Binding var sort: LongTableSort?
     @Binding var dragged: [String: CGFloat]
-    /// The width the column being dragged had when the drag began.
-    @State private var start: CGFloat?
+    /// The width the column being dragged had when the drag began; nothing again when the drag ends or is cancelled.
+    @GestureState private var start: CGFloat?
 
     var body: some View {
         HStack(spacing: 0) {
@@ -190,28 +196,29 @@ private struct LongTableTitles: View {
                 .accessibilityLabel(column.spoken)
                 .accessibilityValue(sort?.title == column.title ? (sort?.ascending == true ? "rising order" : "falling order") : "")
                 .accessibilityHint("Sorts the rows by this column")
-                .overlay(alignment: .trailing) { edge(of: column, width: widths[at]) }
+                .overlay(alignment: .trailing) { edge(at: at) }
             }
         }
         .offset(x: -scroll.x)
         // The least width is said: a wide table must not widen its pane.
-        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .frame(minWidth: .zero, maxWidth: .infinity, alignment: .leading)
         .clipped()
     }
 
     /// The line at a title's right edge: dragged, it makes the column wider or narrower.
-    private func edge(of column: LongTableColumn, width: CGFloat) -> some View {
+    private func edge(at place: Int) -> some View {
         Divider()
             .padding(.vertical, LayoutPolicy.longTableCellInset)
             .frame(width: LayoutPolicy.longTableEdgeWidth, alignment: .trailing)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .updating($start) { _, start, _ in start = start ?? widths[place] }
                 .onChanged { drag in
-                    let from = start ?? width
-                    start = from
-                    dragged[column.title] = max(from + drag.translation.width, column.minimum)
-                }
-                .onEnded { _ in start = nil })
+                    let column = columns[place]
+                    // The columns before it stay as they are, so that the edge follows the pointer.
+                    for before in 0..<place { dragged[columns[before].title] = widths[before] }
+                    dragged[column.title] = max((start ?? widths[place]) + drag.translation.width, column.minimum)
+                })
             #if os(macOS)
             .pointerStyle(.columnResize)
             #endif
@@ -237,7 +244,7 @@ private struct LongTableRows<Rows: LongTableSource>: View {
                 ForEach(built, id: \.self) { place in
                     LongTableRow(rows: rows, place: place, columns: columns, widths: widths, height: height,
                                  isSelected: selection.contains(rows.id(at: place)), hasKeys: hasKeys, scroll: scroll)
-                        .accessibilityIdentifier("\(identifier).row.\(place)")
+                        .accessibilityIdentifier("\(identifier).results.row.\(place)")
                 }
             }
         }
@@ -267,7 +274,7 @@ private struct LongTableRow<Rows: LongTableSource>: View {
         }
         .background { shade }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(zip(columns, cells).map { "\($0.spoken) \($1)" }.joined(separator: ", "))
+        .accessibilityLabel(columns.spoken(cells))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { scroll.asked = place }
     }

@@ -126,5 +126,6 @@ nonisolated final class LongTableTests: XCTestCase {
             XCTAssertTrue(rows.asked.isSuperset(of: 0..<12), "the rows in view: \(rows.asked.sorted())")
             XCTAssertLessThan(rows.asked.max() ?? .max, 96, "nothing further down is built")
         }
+        XCTAssertLessThan(second.asked.max() ?? .max, 48, "by then the table knows how much is in view")
     }
 }

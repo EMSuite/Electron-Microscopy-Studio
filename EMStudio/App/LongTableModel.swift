@@ -40,6 +40,11 @@ nonisolated protocol LongTableSource: AnyObject, Sendable {
     func cells(at place: Int) -> [String]
 }
 
+extension [LongTableColumn] {
+    /// A row's cells for VoiceOver, each after its column's words.
+    nonisolated func spoken(_ cells: [String]) -> String { zip(self, cells).map { "\($0.spoken) \($1)" }.joined(separator: ", ") }
+}
+
 /// Which rows a scroll position needs, where one must scroll to, and how wide the columns are.
 nonisolated enum LongTableGeometry {
     /// The rows are built in steps of this many, so that most of a scroll changes nothing.

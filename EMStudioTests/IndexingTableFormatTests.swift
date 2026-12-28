@@ -158,7 +158,7 @@ nonisolated final class IndexingTableFormatTests: XCTestCase {
     @MainActor func testTheTableCopiesItsSelectionUnderItsOwnTitles() throws {
         let room = squeezed(try source("EMStudio/UI/IndexingRoom.swift"))
         XCTAssertTrue(room.contains("@State private var selection: Set<IndexingResult.Row.ID> = []"))
-        XCTAssertTrue(room.contains("identifier: \"indexing.results\", copied: copied)"))
+        XCTAssertTrue(room.contains("identifier: \"indexing\", copied: copied)"))
         XCTAssertTrue(squeezed(try source("EMStudio/UI/LongTable.swift")).contains("EditCommands(copy: selection.isEmpty ? nil : copied,"))
         XCTAssertTrue(room.contains("IndexingTableFormat.copyText(picked, method: result.method, scoreTitle: result.scoreTitle)"))
         XCTAssertTrue(room.contains("IndexingTableFormat.pinTarget(old: old, new: new)"))

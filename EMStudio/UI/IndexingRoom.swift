@@ -681,7 +681,7 @@ struct IndexingResultsTable: View {
         VStack(alignment: .leading, spacing: 4) {
             IndexingResultsHeading(session: session)
             LongTable(columns: IndexingTableFormat.columns(method: listed?.method ?? .hough, scoreTitle: listed?.scoreTitle ?? "CI"), rows: listed,
-                      selection: $selection, sort: $sort, identifier: "indexing.results", copied: copied)
+                      selection: $selection, sort: $sort, identifier: "indexing", copied: copied)
                 .overlay { IndexingResultsEmpty(session: session) }
                 .accessibilityIdentifier("indexing.results")
         }

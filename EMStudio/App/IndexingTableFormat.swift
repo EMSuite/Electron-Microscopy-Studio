@@ -36,22 +36,28 @@ nonisolated enum IndexingTableFormat {
     /// stay in map order; the points without a value come after the others in rising order.
     static func sorted(_ rows: [IndexingResult.Row], by sort: LongTableSort?, method: IndexingMethod, scoreTitle: String) -> [IndexingResult.Row] {
         guard let sort, titles(method: method, scoreTitle: scoreTitle).contains(sort.title) else { return rows }
-        let order: SortOrder = sort.ascending ? .forward : .reverse
-        let key: KeyPathComparator<IndexingResult.Row> = switch sort.title {
-        case "Row": KeyPathComparator(\.row, order: order)
-        case "Col": KeyPathComparator(\.column, order: order)
-        case "Phase": KeyPathComparator(\.phase, order: order)
-        case "φ₁ (°)": KeyPathComparator(\.phi1Key, order: order)
-        case "Φ (°)": KeyPathComparator(\.capitalPhiKey, order: order)
-        case "φ₂ (°)": KeyPathComparator(\.phi2Key, order: order)
-        case "Fit (°)": KeyPathComparator(\.fitKey, order: order)
-        case "Bands": KeyPathComparator(\.bands, order: order)
-        case "PQ": KeyPathComparator(\.patternQualityKey, order: order)
-        case "Simulation": KeyPathComparator(\.simulationIndex, order: order)
-        case "OSM": KeyPathComparator(\.similarityKey, order: order)
-        default: KeyPathComparator(\.confidence, order: order)   // CI, or the dictionary's score under its metric's name
+        /// The keys are sorted, not the rows: a row is large, and a run lists them anew every twentieth of the scan.
+        func by(_ key: (IndexingResult.Row) -> Double) -> [IndexingResult.Row] {
+            let keys = rows.map(key)
+            return rows.indices.sorted { a, b in keys[a] == keys[b] ? a < b : (keys[a] < keys[b]) == sort.ascending }.map { rows[$0] }
         }
-        return rows.sorted(using: key)
+        switch sort.title {
+        case "Row": return by { Double($0.row) }
+        case "Col": return by { Double($0.column) }
+        case "Phase":
+            let names = Set(rows.map(\.phase)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            let places = Dictionary(uniqueKeysWithValues: names.enumerated().map { ($1, Double($0)) })
+            return by { places[$0.phase] ?? 0 }
+        case "φ₁ (°)": return by(\.phi1Key)
+        case "Φ (°)": return by(\.capitalPhiKey)
+        case "φ₂ (°)": return by(\.phi2Key)
+        case "Fit (°)": return by(\.fitKey)
+        case "Bands": return by { Double($0.bands) }
+        case "PQ": return by(\.patternQualityKey)
+        case "Simulation": return by { Double($0.simulationIndex) }
+        case "OSM": return by(\.similarityKey)
+        default: return by { $0.confidence.isFinite ? $0.confidence : .infinity }   // CI, or the dictionary's score under its metric's name
+        }
     }
 
     /// An angle (or any value shown to a fixed number of decimals): "12,3"; `UnitDisplay.noValue` where there is none (NaN).
