@@ -36,7 +36,7 @@ extension ExportSnapshot {
         let inRoom: Bool
         switch area {
         case .edx: inRoom = true
-        case .image, .fft, .diffraction, .results, .eels, .patterns, .indexing, .maps: inRoom = false
+        case .image, .fft, .diffraction, .eels, .patterns, .indexing, .maps: inRoom = false
         }
         guard inRoom, hasSpectrumImage else { return nil }
         return EDSExportAvailability(spectrum: spectrumChannels > 0, maps: shownMaps > 0, results: hasFit && !fitRunning,
@@ -89,7 +89,7 @@ extension ExportSnapshot {
         let inRoom: Bool
         switch area {
         case .eels: inRoom = true
-        case .image, .fft, .diffraction, .results, .edx, .patterns, .indexing, .maps: inRoom = false
+        case .image, .fft, .diffraction, .edx, .patterns, .indexing, .maps: inRoom = false
         }
         guard inRoom, hasSpectrumImage else { return nil }
         return EELSExportAvailability(spectrum: hasSpectrum, maps: hasThicknessMap, results: fittedEdges > 0, method: hasMethodRecord,
@@ -137,7 +137,7 @@ extension ExportSnapshot {
         let inRoom: Bool
         switch area {
         case .patterns: inRoom = true
-        case .image, .fft, .diffraction, .results, .edx, .eels, .indexing, .maps: inRoom = false
+        case .image, .fft, .diffraction, .edx, .eels, .indexing, .maps: inRoom = false
         }
         guard inRoom, hasDataset else { return nil }
         return PatternsExportAvailability(map: mapLanded, overlay: overlayOn && canOverlay)
@@ -168,7 +168,7 @@ extension ExportSnapshot {
         let inRoom: Bool
         switch area {
         case .indexing: inRoom = true
-        case .image, .fft, .diffraction, .results, .edx, .eels, .patterns, .maps: inRoom = false
+        case .image, .fft, .diffraction, .edx, .eels, .patterns, .maps: inRoom = false
         }
         guard inRoom, hasDataset else { return nil }
         return IndexingExportAvailability(indexed: reachedPoints > 0)
@@ -231,7 +231,7 @@ extension ExportSnapshot {
         let inRoom: Bool
         switch area {
         case .maps: inRoom = true
-        case .image, .fft, .diffraction, .results, .edx, .eels, .patterns, .indexing: inRoom = false
+        case .image, .fft, .diffraction, .edx, .eels, .patterns, .indexing: inRoom = false
         }
         guard inRoom, hasMap else { return nil }
         return MapsExportAvailability(map: hasPicture, grains: isSegmented, texture: hasTexture)

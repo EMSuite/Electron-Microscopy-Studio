@@ -1,6 +1,6 @@
 //
 //  SEMSessionRow.swift
-//  Role: one product of the window's SEM session as the Results room lists it and the session report sets it: the pattern dataset
+//  Role: one product of the window's SEM session as the Results tray lists it and the session report sets it: the pattern dataset
 //        opened, the processing run that landed, the virtual and quality maps, each indexing run, the orientation map on screen, the
 //        SEM-EDS composition, each file a SEM room exported. A value: built by `SEMSessionLedger` (TEMSession) from what the rooms hold
 //        and what the session record kept, never stored by the room and never recomputed (design export-and-reports §3, §4;
@@ -39,11 +39,11 @@ package nonisolated struct SEMLogLine: Sendable, Equatable {
 }
 
 package nonisolated struct SEMSessionRow: Sendable, Equatable, Identifiable {
-    /// What a row is; the Results room groups by it in this order, the report puts each in its section.
+    /// What a row is; the Results tray groups by it in this order, the report puts each in its section.
     package enum Kind: String, Sendable, Equatable, CaseIterable {
         case dataset, processing, scanMaps, indexing, orientationMap, grains, texture, composition, export
 
-        /// The group's title in the Results room.
+        /// The group's title in the Results tray.
         package var title: String {
             switch self {
             case .dataset: "SEM data"
@@ -58,7 +58,7 @@ package nonisolated struct SEMSessionRow: Sendable, Equatable, Identifiable {
             }
         }
 
-        /// The room that made the row and where it is changed (the Results room changes nothing).
+        /// The room that made the row and where it is changed (the Results tray changes nothing).
         package var room: String {
             switch self {
             case .dataset, .processing, .scanMaps: "Patterns"
@@ -83,7 +83,7 @@ package nonisolated struct SEMSessionRow: Sendable, Equatable, Identifiable {
     package let time: Date?
     /// Its parameters and numbers in the room's words (the Info tab, the report's tables).
     package let fields: [SEMSessionField]
-    /// The methods that made it, in order (the Method column names the first; the report cites them all).
+    /// The methods that made it, in order (the Info tab names the first; the report cites them all).
     package let methods: [SEMMethod]
     /// The file it was read from (a dataset, a map) or written to (an export).
     package let file: URL?
@@ -107,6 +107,6 @@ package nonisolated struct SEMSessionRow: Sendable, Equatable, Identifiable {
         self.log = log
     }
 
-    /// The Method column: the first method's short name, or what an export is.
+    /// The first method's short name, or what an export is.
     package var methodTitle: String { methods.first?.title ?? (kind == .export ? "Export" : "Read") }
 }

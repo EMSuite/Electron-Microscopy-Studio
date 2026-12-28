@@ -2,7 +2,7 @@
 //  DiffractionJourney.swift
 //  The Diffraction room on the planted Au pattern (`DemoDocuments.diffractionPattern`: centre (256, 256), Δq 0.0125 Å⁻¹/px, {111} at R 33.98,
 //  {200} at 39.24, {220} as six spots at R 55.48): calibrate on the {111} ring, fit the {200} ring, click a {220} spot, export the readout, and
-//  find the rows in the Results room. Ends on the {220} d-spacing (planted 1.4419 Å) read from the spot's row.
+//  find the rows in the Results tray. Ends on the {220} d-spacing (planted 1.4419 Å) read from the spot's row.
 //  The annulus is dragged on the pane, from points computed from the pane's frame (the image fills it), never absolute. On the way (control
 //  placement §5–§7): the Display section's colormap and log switch, R · q · d in the status line, the wheel's zoom badge and the double-click
 //  fit, then View > Zoom In and Zoom to Fit from the menu bar (the fit's Stop is the infobar's; the unit tests pin that the header has none).
@@ -113,9 +113,8 @@ nonisolated final class DiffractionJourney: Journey {
             let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS[c] 'exported' OR value CONTAINS[c] 'exported'"), object: bar)
             XCTAssertEqual(XCTWaiter().wait(for: [done], timeout: 30), .completed, "status bar: \(bar.label)")
         }
-        try step("the Results room lists the calibration, the rings and the spot") {
-            waitFor("workspace.results").click()
-            waitFor("results.table", timeout: 30)
+        try step("the Results tray lists the calibration, the rings and the spot") {
+            showResults()
             let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'results.row.'"))
             XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 30), "the table has no rows")
             XCTAssertGreaterThanOrEqual(rows.count, 4, "calibration, two rings and a spot")

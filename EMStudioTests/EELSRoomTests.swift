@@ -201,7 +201,7 @@ nonisolated final class EELSRoomTests: XCTestCase {
         XCTAssertEqual(state.navigation.workspaceArea, .eels)
         XCTAssertFalse(state.eels.hasImage)
         let image = ExportSnapshot.availability(hasImage: true, area: .eels, isLoading: false, profileHasSamples: true, resultRows: 3)
-        XCTAssertEqual(image, ExportAvailability(image: false, profile: false, results: false))
+        XCTAssertEqual(image, ExportAvailability(image: false, profile: false, results: true), "the results are the tray's, which every room has (#1313)")
     }
 
     @MainActor func testTheExportKindsNameTheirFiles() {

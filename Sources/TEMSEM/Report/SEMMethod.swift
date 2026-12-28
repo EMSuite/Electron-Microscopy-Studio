@@ -1,7 +1,7 @@
 //
 //  SEMMethod.swift
-//  Role: the methods of the SEM rooms as the session report cites them and the Results room's Info tab names them: a short title (the
-//        Method column), one sentence on what the method does here, its literature, and the reference package the parity tests hold
+//  Role: the methods of the SEM rooms as the session report cites them and the Results tray's Info tab names them: a short
+//        title, one sentence on what the method does here, its literature, and the reference package the parity tests hold
 //        it to (`tools/parity/sem`, docs/parity.md). The EELS room's `EELSLiterature` pattern for the SEM program (design
 //        export-and-reports §4, item 6; D-SEM-103).
 //
@@ -23,7 +23,7 @@ package nonisolated enum SEMMethod: String, Sendable, Equatable, CaseIterable, I
 
     package var id: String { rawValue }
 
-    /// The Method column's words.
+    /// The method's name in a few words.
     package var title: String {
         switch self {
         case .patternReading: "Pattern file reader"
@@ -250,14 +250,15 @@ package nonisolated enum SEMReferenceVersions {
     ]
 
     /// The Swift packages the app is built with, name and version, as `Package.resolved` pins them (a unit test holds the two equal, so
-    /// a kit update changes this list in the same pull request). The report's Versions section lists them.
+    /// a kit update changes this list in the same pull request); "integration 1a2b3c4d" for a kit taken from that branch at that commit. The
+    /// report's Versions section lists them.
     package static let builtWith: [SEMSessionField] = [
-        SEMSessionField("FormatoKit", "0.26.1"),
-        SEMSessionField("ImagoKit", "0.13.1"),
-        SEMSessionField("DiffractoKit", "0.28.0"),
-        SEMSessionField("SpectroKit", "0.18.1"),
-        SEMSessionField("SimulatoKit", "0.8.1"),
-        SEMSessionField("EMSuiteUI", "0.28.0"),
+        SEMSessionField("FormatoKit", "integration aa1f9ace"),
+        SEMSessionField("ImagoKit", "integration 7e475cf5"),
+        SEMSessionField("DiffractoKit", "integration a6a11af5"),
+        SEMSessionField("SpectroKit", "integration fe3be13b"),
+        SEMSessionField("SimulatoKit", "integration a8b60d78"),
+        SEMSessionField("EMSuiteUI", "integration 4d533c2a"),
     ]
 
     /// "kikuchipy 0.13.1"; the bare name when the package is not pinned.

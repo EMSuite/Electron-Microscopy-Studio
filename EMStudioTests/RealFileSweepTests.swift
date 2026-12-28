@@ -85,7 +85,7 @@ nonisolated final class RealFileSweepTests: XCTestCase {
         case .patterns, .indexing: state.ebsd.dataset != nil
         case .edx: state.edx.source != nil
         case .eels: state.eels.source != nil
-        case .image, .fft, .diffraction, .results: state.hasImage
+        case .image, .fft, .diffraction: state.hasImage
         }
         return (area.rawValue, holds)
     }

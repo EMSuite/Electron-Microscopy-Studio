@@ -40,7 +40,8 @@ MacEMUI                        the window shell, controls, the Metal image view 
                                the shared EDS room
 ```
 
-`Package.swift` takes each kit by version range (`from:`); `Package.resolved` holds the versions built.
+`Package.swift` takes each kit by version range (`from:`), and `Package.resolved` holds the versions built. On the branch `integration`
+it takes the kits' own `integration` branches, and `Package.resolved` holds the commits built.
 
 Each layer knows nothing above it, and that is a module boundary: `Package.swift` builds `Sources/TEMBase`, `Sources/TEMImages`,
 `Sources/TEMSEM`, `Sources/TEMCore` and `Sources/TEMSession` as SwiftPM targets, the app target links TEMCore and TEMSession as
@@ -124,7 +125,8 @@ two fixtures may not share a name.
 
 ## The kits, and what came from mac4DSTEM
 
-**The kits are imported by version range, never copied** (`Package.swift` states the ranges, `Package.resolved` the versions built):
+**The kits are imported as packages, never copied** (`Package.swift` states the version ranges, `Package.resolved` the versions built; on the
+branch `integration` they are the kits' `integration` branches and the commits built):
 
 | Kit | What the app takes |
 |---|---|
@@ -174,7 +176,7 @@ as `ebsd`, `indexing` and `maps`, each with a view-state type in `EMStudio/App/`
 `MapsRoomState`) that holds only what the centre and the inspector share, and wires them in `init`: every dataset the
 Patterns room binds starts the Indexing room over on it and gives the Maps room its crystal map (`ebsd.onBind`), and closing
 it ends the Indexing room's work and drops the dataset's maps from the Maps room (a map opened on its own stays).
-`SEMSessionRecord` keeps every file the rooms wrote and every line they logged; `SEMSessionLedger` sets the Results room's
+`SEMSessionRecord` keeps every file the rooms wrote and every line they logged; `SEMSessionLedger` sets the Results tray's
 SEM rows from the rooms and that record, and the session report is set from those rows (D-SEM-103, D-SEM-104). An SEM
 image stays in the Image room, which reads the vendor's record (`SEMImageMetadata`) beside FormatoKit's and cuts the
 databar off (`ImageDatabar`: the record's rows, or found from the pixels of any image, #1315; `SEMImageSettings` shows it as a
@@ -197,7 +199,8 @@ FormatoKit's sniff decides, since the sniff knows none of these formats (an h5eb
   an orientation map for the Maps room (`EBSDH5Reader.readOxfordMap`, #513).
 
 `AppState.open(urls:)` then opens the batch's first pattern dataset in `EBSDSession` and its first lone map in
-`OrientationMapSession`, and lands in the richest room: Patterns, then Maps, EDS, EELS, Image (`FileInventory.Landing`). A
+`OrientationMapSession`, and lands in the richest room: Patterns, then Maps, EDS, EELS, Image (`FileInventory.Landing`); an
+image that says it is a diffraction pattern lands in Diffraction (`DiffractionPatternFile`: its axis or the microscope's mode, never its pixels). A
 dataset's own crystal map reaches the Maps room through the Patterns room, an Indexing run through `Open in Maps`.
 
 **Metal in TEMSEM.** Two numeric ports carry a float32 Metal path beside their float64 CPU reference (D16); they are the

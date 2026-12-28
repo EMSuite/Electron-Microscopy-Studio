@@ -1,24 +1,12 @@
-# The iPad app, built and launched: the EMStudioPad target on an iPad Simulator of GitHub's runner.
+# The iPad app, built and launched on a Simulator of GitHub's runner, by hand.
 #
-# WHY: the iPad target shares the Xcode project with the Mac app and nothing on the Mac builds it. Without this job an
-# edit that breaks it merges green.
-#
-# WHAT RUNS: `xcodebuild build` of the EMStudioPad scheme for the iOS Simulator, unsigned; then the app is installed and
-# launched on the first available iPad Simulator and must still be running after ten seconds. A screenshot of the
-# launched app is kept as an artifact. No tests yet: the target is a shell with no logic of its own.
-#
-# WHEN: a pull request that touches the iPad sources, the Xcode project or this file, and by hand. Not a required check
-# (a workflow with a paths filter reports nothing outside its paths, and would hold those pull requests for good).
+# On a pull request the unit job of ci.yml does the same (tools/lib/ipad-app.sh), so the Mac app and the iPad app share one macOS job. This
+# workflow is for a branch without a pull request, or when only the iPad app is of interest.
 #
 # XCODE: 26.6, as ci.yml (DEVELOPER_DIR below), never the image's default.
 name: iPad
 
 on:
-  pull_request:
-    paths:
-      - 'EMStudioPad/**'
-      - 'EMStudio.xcodeproj/**'
-      - '.github/workflows/ipad.yml'
   workflow_dispatch:
 
 permissions:
@@ -43,34 +31,8 @@ jobs:
           sw_vers
           xcodebuild -version
           xcrun simctl list devices available | grep -i ipad || true
-      - name: Build for the iOS Simulator
-        run: |
-          set -o pipefail
-          xcodebuild build \
-            -project EMStudio.xcodeproj \
-            -scheme EMStudioPad \
-            -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/pad-derived" \
-            -skipPackagePluginValidation \
-            CODE_SIGNING_ALLOWED=NO \
-            | tail -n 200
-      - name: Launch on an iPad Simulator
-        run: |
-          set -euo pipefail
-          app="$RUNNER_TEMP/pad-derived/Build/Products/Debug-iphonesimulator/EMStudioPad.app"
-          test -d "$app"
-          device=$(xcrun simctl list devices available | grep -i 'ipad' | head -n 1 | grep -oE '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}')
-          test -n "$device"
-          xcrun simctl boot "$device"
-          xcrun simctl bootstatus "$device" -b
-          xcrun simctl install "$device" "$app"
-          xcrun simctl launch "$device" com.mac4dstem.macTEM
-          sleep 10
-          # Still running: `launchctl list` in the Simulator names the app's process while it lives.
-          xcrun simctl spawn "$device" launchctl list | grep com.mac4dstem.macTEM
-          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/ipad-launch.png"
-          xcrun simctl shutdown "$device"
+      - name: Build, launch, still running
+        run: tools/lib/ipad-app.sh "$RUNNER_TEMP/pad-derived" "$RUNNER_TEMP/ipad-launch.png"
       - name: Keep the screenshot
         if: always()
         uses: actions/upload-artifact@v7

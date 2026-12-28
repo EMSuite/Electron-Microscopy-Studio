@@ -1,7 +1,7 @@
 // swift-tools-version: 6.2
 // SPDX-License-Identifier: GPL-3.0-only
 // TEMCore and TEMSession, the app's two library products, over TEMSEM (the SEM program, #849) and TEMBase below both
-// (`tools/run-tests.sh core` builds them standalone: the layering gate). Kits and MacEMUI by version range (Package.resolved holds the versions built). No UI below the app: TEMCore takes only ShellEDXModel (the shared EDS room's model) and ShellExport (figures and the methods record) from MacEMUI, neither with SwiftUI.
+// (`tools/run-tests.sh core` builds them standalone: the layering gate). Kits and EMSuiteUI from their `integration` branches here, by version range on a release (Package.resolved holds what is built). No UI below the app: TEMCore takes only ShellEDXModel (the shared EDS room's model) and ShellExport (figures and the methods record) from MacEMUI, neither with SwiftUI.
 import PackageDescription
 
 let package = Package(
@@ -15,15 +15,15 @@ let package = Package(
         .library(name: "TEMSession", targets: ["TEMSession"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/EMSuite/FormatoKit", from: "0.26.1"),
-        .package(url: "https://github.com/EMSuite/DiffractoKit", from: "0.28.0"),
-        .package(url: "https://github.com/EMSuite/ImagoKit", from: "0.13.1"),
-        .package(url: "https://github.com/EMSuite/SpectroKit", from: "0.18.1"),
+        .package(url: "https://github.com/EMSuite/FormatoKit", branch: "integration"),
+        .package(url: "https://github.com/EMSuite/DiffractoKit", branch: "integration"),
+        .package(url: "https://github.com/EMSuite/ImagoKit", branch: "integration"),
+        .package(url: "https://github.com/EMSuite/SpectroKit", branch: "integration"),
         // The window shell, controls and Metal image view both apps share. TEMSession takes ShellMetal (MetalEngine, ColormapKind); TEMCore and
         // TEMSession take ShellEDXModel (the shared EDS room; the EELS room reuses its regions and pins).
-        .package(url: "https://github.com/EMSuite/EMSuiteUI", from: "0.28.0"),
+        .package(url: "https://github.com/EMSuite/EMSuiteUI", branch: "integration"),
         // The Simulation document's specimen and HRTEM image (2.5): the slab builder, the multislice and the transfer function.
-        .package(url: "https://github.com/EMSuite/SimulatoKit", from: "0.8.1"),
+        .package(url: "https://github.com/EMSuite/SimulatoKit", branch: "integration"),
     ],
     targets: [
         // Below TEMCore and TEMSEM: what both use (the app name, the calibrated image and its stored pixels, unit display, text

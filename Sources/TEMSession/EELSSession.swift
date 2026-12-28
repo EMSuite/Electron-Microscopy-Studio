@@ -155,7 +155,7 @@ package final class EELSSession {
     /// The summed core loss of each visible region, on the working core loss's axis (the plot's `core`), drawn over the selected region's spectrum.
     package internal(set) var pinCoreSpectra: [EDXPin.ID: [Double]] = [:]
     package internal(set) var pinRows: [EELSRegionRow] = []
-    /// True while the regions' rows are being summed and fitted again: `pinRows` still holds the previous ones (the Results room lists none meanwhile).
+    /// True while the regions' rows are being summed and fitted again: `pinRows` still holds the previous ones (the Results tray lists none meanwhile).
     package internal(set) var isRefreshingRegions = false
     /// Whether the running refresh of the regions' rows fits their edges: edges picked, a core loss to fit of the scan's size and the microscope, as
     /// `EELSRegionCompute.row` needs them, taken when the refresh starts. Without them a refresh sums the regions and works out t/λ only.

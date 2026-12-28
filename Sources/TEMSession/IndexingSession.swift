@@ -120,11 +120,15 @@ package final class IndexingSession {
     package var lastRunSeconds: Double? { shownRun?.seconds }
     /// The run on screen was stopped: its indexed rows stay, the rest of the map shows the navigator.
     package var wasStopped: Bool { shownRun?.wasStopped ?? false }
+    /// Why the run on screen failed; nil when it did not.
+    package var failure: String? { shownRun?.failure }
     /// The run on screen's dictionary plans, one per phase in its result's order: each master pattern, orientations, detector and
     /// energy (Info, the method record, Best match). Empty without one.
     package var dictionaryPlans: [DictionaryIndexingPlan] { shownRun?.dictionaryPlans ?? [] }
     /// The run on screen's Hough libraries, for the Bands table's families, the .ang and the method record.
     private var runPlan: IndexingPlan? { shownRun?.houghPlan }
+    /// The patterns the run in flight could not use, collected as it reads (a new one for each run).
+    @ObservationIgnored var runUnusable = UnusablePatterns()
 
     // MARK: The pictures
 
@@ -745,6 +749,8 @@ package final class IndexingSession {
         runGeneration += 1
         let run = runGeneration
         let overlap = runOverlap
+        let unusable = UnusablePatterns()
+        runUnusable = unusable
         runs[.hough] = IndexingRun(id: run, result: IndexingResult(scanRows: rows, scanColumns: columns, phases: inputs.phases), inputs: inputs,
                                    source: source.kind, projectionCenter: IndexingPlan.meanProjectionCenter(detector))
         isIndexing = true; runningMethod = .hough; progress = 0; chunksDone = 0; chunksTotal = 0
@@ -766,7 +772,7 @@ package final class IndexingSession {
                 await self?.landPlan(plan, probe: built, key: key, run: run)
                 for row in 0..<rows {
                     try Task.checkCancellation()
-                    let solutions = try await plan.indexRow(row)
+                    let solutions = try await plan.indexRow(row, unusable: unusable)
                     await self?.landRow(solutions, row: row, run: run)
                 }
                 await self?.finish(seconds: Date().timeIntervalSince(started), failure: nil, run: run)
@@ -811,6 +817,8 @@ package final class IndexingSession {
         runGeneration += 1
         let run = runGeneration
         let overlap = runOverlap
+        let unusable = UnusablePatterns()
+        runUnusable = unusable
         runs[.dictionary] = IndexingRun(id: run, result: IndexingResult(scanRows: rows, scanColumns: columns, phases: inputs.phases,
                                                                         metric: settings.metric),
                                         inputs: inputs, source: source.kind, projectionCenter: IndexingPlan.meanProjectionCenter(detector))
@@ -852,7 +860,7 @@ package final class IndexingSession {
                 for (k, block) in first.blocks.enumerated() {
                     try Task.checkCancellation()
                     // Read once, matched against every phase's dictionary.
-                    let experimental = try await first.readBlock(block)
+                    let experimental = try await first.readBlock(block, unusable: unusable)
                     var matched: [DictionaryIndexing.Result] = []
                     for (i, plan) in plans.enumerated() {
                         let offset = before
@@ -891,9 +899,11 @@ package final class IndexingSession {
         chunkPhase = nil
         if refining {
             refinedRun?.wasStopped = true
+            refinedRun?.unusable = runUnusable.positions
             if let r = refinedRun?.result { onEvent?("Stopped refinement at row \(r.rowsDone) of \(r.scanRows); the refined rows stay") }
         } else if let stopped {
             runs[stopped]?.wasStopped = true
+            runs[stopped]?.unusable = runUnusable.positions
             if let result = runs[stopped]?.result {
                 if result.method == .dictionary {
                     onEvent?("Stopped dictionary indexing after \(chunksDone) of \(chunksTotal) chunks; \(result.rowsDone) of \(result.scanRows) rows were indexed and stay")
@@ -962,6 +972,8 @@ package final class IndexingSession {
         if let row = patternPosition?.row, rows.contains(row) { showBestMatch() }
     }
 
+    /// Ends the run in flight by itself: complete, or with why it failed, which the run keeps (its title, count, state and Compare say
+    /// so, #1255) and the window alerts, as every other room's failure. The patterns no processing stage could take are named.
     func finish(seconds: Double, failure: String?, run: Int) {
         guard run == runGeneration, isIndexing else { return }
         let before = shownRun?.id
@@ -975,12 +987,29 @@ package final class IndexingSession {
         // started below as the Dictionary stage ends reads them through its own copy of the plan, taken as it starts, and lets go
         // of them when it ends.
         defer { releasePatterns(ofRefinement: refined, method: finished) }
+        let unusable = runUnusable.positions
+        if refined {
+            refinedRun?.failure = failure
+            refinedRun?.unusable = unusable
+        } else if let finished {
+            runs[finished]?.failure = failure
+            runs[finished]?.unusable = unusable
+        }
         let shownChanged = shownRun?.id != before
         if let failure {
-            onEvent?("Error: \(failure)")
-            if shownChanged { shownResultChanged() } else { refreshComparison() }
+            let ended = refined ? refinedRun : finished.flatMap { runs[$0] }
+            let what = refined ? "Refinement" : "\(finished?.title ?? "") indexing"
+            onEvent?("Error: \(what) failed at row \(ended?.result.rowsDone ?? 0) of \(ended?.result.scanRows ?? 0): \(failure)")
+            if shownChanged {
+                shownResultChanged()
+            } else {
+                refreshBandRows()
+                refreshComparison()
+            }
+            onFailure?(IndexingRefusal(failure))
             return
         }
+        let left = EBSDSession.unusableWords(unusable)
         progress = 1
         if chunksTotal > 0 { chunksDone = chunksTotal }
         if refined, let r = refinedRun {
@@ -990,7 +1019,7 @@ package final class IndexingSession {
                 " · mean \(base?.scoreTitle ?? "NCC") \(SessionEventFormat.fixed($0.before, 3)) → NCC \(SessionEventFormat.fixed($0.after, 3))"
             } ?? ""
             onEvent?("Refined \(r.result.indexedCount) of \(r.result.pointCount) patterns (\(r.refinement?.settings.target.noun ?? "")) in "
-                + "\(SessionEventFormat.fixed(seconds, 1)) s" + change)
+                + "\(SessionEventFormat.fixed(seconds, 1)) s" + change + left)
         } else if let finished {
             runs[finished]?.seconds = seconds
             if let result = runs[finished]?.result {
@@ -998,7 +1027,7 @@ package final class IndexingSession {
                 let byPhase = result.method == .dictionary && result.phases.count > 1
                     ? " (" + zip(result.phases, result.countsByPhase).map { "\($0.name) \($1)" }.joined(separator: " · ") + ")" : ""
                 onEvent?("Indexed \(result.indexedCount) of \(result.pointCount) patterns with \(result.method.title) in \(SessionEventFormat.fixed(seconds, 1)) s"
-                    + byPhase)
+                    + byPhase + left)
             }
         }
         // Index → Refine (design §3): the stage starts in this turn, so the verb never goes idle between them (and Stop reaches it);
@@ -1312,7 +1341,7 @@ package final class IndexingSession {
         guard openInMapsRefusal == nil, let run = shownRun, let document = patterns.document, let map = try crystalMap() else { return nil }
         return OrientationMapSession.Document(fileName: document.fileName, url: document.url, map: map,
                                               source: .indexing(run: run.id, method: run.method),
-                                              format: "Indexing room · \(run.title)")
+                                              format: "Indexing room · \(run.title)" + (run.endWord.map { " · \($0)" } ?? ""))
     }
 
     /// What the Maps room says of run `run` of `method` it shows: nil while it is that method's last run and its inputs stand; else that
