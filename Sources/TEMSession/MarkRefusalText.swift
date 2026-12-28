@@ -1,6 +1,6 @@
 //
 //  MarkRefusalText.swift
-//  Role: the sentences for a mark, a move or a width that the session record cannot take, on the Mac and on iPad.
+//  Role: the sentences for a mark, a move, a width or a scale that the session record cannot take, on the Mac and on iPad.
 //
 
 import Foundation
@@ -11,13 +11,14 @@ import TEMCore
 /// every sentence. Never a silent no-op: the gesture's caller shows `refused`, and the Measure tail shows `standing`
 /// while the next mark would be refused.
 package nonisolated enum MarkRefusalText {
-    package enum Action: Equatable { case added, moved, widthChanged }
+    package enum Action: Equatable { case added, moved, widthChanged, scaleSet }
 
     private static func opening(_ action: Action) -> String {
         switch action {
         case .added: "The mark was not added."
         case .moved: "The mark was not moved."
         case .widthChanged: "The width was not changed."
+        case .scaleSet: "The scale was not set."
         }
     }
 

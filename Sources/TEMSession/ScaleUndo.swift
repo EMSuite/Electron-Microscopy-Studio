@@ -59,12 +59,9 @@ package enum ScaleUndo {
             // The Edit menu calls this on the main thread; the closure type is not actor-isolated, so say so once, here.
             MainActor.assumeIsolated {
                 @MainActor func step() -> Bool { item.measurements.handScale == to && apply(from, to: item, say: say) == nil }
-                if item.session.image == nil {
-                    // Out of memory: the step is done as soon as the image is read again.
-                    item.measurements.whenRead { _ in _ = step() }
-                } else if !step() {
-                    return
-                }
+                // Out of memory: the step is done as soon as the image is read again.
+                let isDone = item.session.image == nil ? item.measurements.whenRead { _ in _ = step() } : step()
+                guard isDone else { return }
                 // Registered while the manager is undoing, it becomes the redo (and, while redoing, the undo).
                 register(in: manager, item: item, from: to, to: from, say: say)
             }

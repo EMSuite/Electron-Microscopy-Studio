@@ -5,9 +5,10 @@
 //        `ReplaceUndo` does; a nil manager registers nothing (a test, a harness). The target is the window's `ImageMeasurements`.
 //
 //        Undo puts each mark back with its id, kind, points and width, at its place in the list (`ImageMeasurements.restore`); redo removes
-//        them again. A mark that is back already, or one that lies on a databar left out since, is left alone: the undo then does nothing
-//        and offers no redo. An image that went out of memory keeps its marks but no pixels to read a profile from: the step then waits
-//        and is done as soon as the image is read again.
+//        them again. A mark that is back already, or one that reaches into a databar left out since, is left out, and a note says so; an undo
+//        with nothing to do offers no redo. An image that went out of memory keeps its marks but no pixels to read a profile from: the step
+//        then waits and is done as soon as the image is read again. Its redo is offered at once, so when the step finds nothing to do after
+//        all (the file is another by then), that redo does nothing either.
 //
 
 import Foundation
@@ -91,10 +92,12 @@ package enum MarkUndo {
         return "Remove " + kind.rawValue.capitalized
     }
 
-    /// All of them or none.
+    /// Those that fit the picture shown. False when none came back.
     private static func restore(_ removed: [(index: Int, mark: ImageMark)], since rows: Int, in measurements: ImageMeasurements, on image: CalibratedImage) -> Bool {
         let placed = removed.compactMap { entry in measurements.placed(entry.mark, since: rows, on: image).map { (index: entry.index, mark: $0) } }
-        guard placed.count == removed.count, placed.allSatisfy({ entry in !measurements.marks.contains { $0.id == entry.mark.id } }) else { return false }
+            .filter { entry in !measurements.marks.contains { $0.id == entry.mark.id } }
+        measurements.noteNotBroughtBack(removed.count { entry in measurements.placed(entry.mark, since: rows, on: image) == nil })
+        guard !placed.isEmpty else { return false }
         for entry in placed.sorted(by: { $0.index < $1.index }) {
             guard measurements.restore(entry.mark, at: entry.index, on: image) == nil else { return false }
         }
@@ -102,8 +105,8 @@ package enum MarkUndo {
     }
 
     private static func removeAgain(_ removed: [(index: Int, mark: ImageMark)], in measurements: ImageMeasurements) -> Bool {
-        let ids = Set(removed.map(\.mark.id))
-        guard ids.isSubset(of: Set(measurements.marks.map(\.id))) else { return false }
+        let ids = removed.map(\.mark.id).filter { measurements.mark($0) != nil }
+        guard !ids.isEmpty else { return false }
         for id in ids { measurements.remove(id) }
         return true
     }
@@ -117,11 +120,8 @@ package enum MarkUndo {
             MainActor.assumeIsolated {
                 // The item's session of now: it gets a fresh one when its image goes out of memory.
                 guard let session = measurements.session ?? session else { return }
-                if let image = session.image {
-                    guard undo(image) else { return }
-                } else {
-                    measurements.whenRead { _ = undo($0) }
-                }
+                let isDone = if let image = session.image { undo(image) } else { measurements.whenRead { _ = undo($0) } }
+                guard isDone else { return }
                 // Registered while the manager is undoing, it becomes the redo (and, while redoing, the undo).
                 register(in: manager, measurements: measurements, session: session, actionName: actionName, undo: redo, redo: undo)
             }

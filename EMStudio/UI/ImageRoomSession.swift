@@ -126,6 +126,8 @@ enum SessionFormat {
             case .calibrationDiffers:
                 tail.lines.append(.init(kind: .warning(symbol: "exclamationmark.triangle.fill"), text:
                     "The image's calibration differs from when the marks were measured."))
+            case .notBroughtBack:
+                tail.lines.append(.init(kind: .warning(symbol: "exclamationmark.triangle.fill"), text: note.sentence))
             }
         }
         if let refusal = input.recording {

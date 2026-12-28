@@ -104,12 +104,17 @@ package final class ImageMeasurements {
         case renamed(from: String)
         /// A restored mark was measured with other scales or units than the file has now.
         case calibrationDiffers
+        /// An undo left this many marks out: a part of each lies on rows that are not shown (the databar's).
+        case notBroughtBack(Int)
 
         package var sentence: String {
             switch self {
             case .pixelsDiffer: "The image differs from when the marks were drawn."
             case .renamed(let name): "The marks were saved for “\(name)”."
             case .calibrationDiffers: "The image's calibration differs from when the marks were measured."
+            case .notBroughtBack(let count):
+                count == 1 ? "1 mark was not brought back: it reaches beyond the picture shown."
+                    : "\(count) marks were not brought back: they reach beyond the picture shown."
             }
         }
     }
@@ -379,15 +384,37 @@ package final class ImageMeasurements {
     /// How many rows the picture has moved down under the marks since it was opened: a databar at the top, put back or left out.
     @ObservationIgnored package private(set) var rowsMoved = 0
     @ObservationIgnored private var waiting: [@MainActor (CalibratedImage) -> Void] = []
+    @ObservationIgnored private var isClosed = false
 
-    /// Keeps an undo's step until the image, which is out of memory, is read again.
-    package func whenRead(_ step: @escaping @MainActor (CalibratedImage) -> Void) { waiting.append(step) }
+    /// Keeps an undo's step until the image, which is out of memory, is read again. False when it will not be: the file is closed, or the
+    /// marks belong to none.
+    package func whenRead(_ step: @escaping @MainActor (CalibratedImage) -> Void) -> Bool {
+        guard session != nil, !isClosed else { return false }
+        waiting.append(step)
+        return true
+    }
 
-    /// The image was read again: the steps that waited for it run, in their order.
-    package func runWaiting(on image: CalibratedImage) {
+    /// The image was read again: the steps that waited for it run, in their order, each on the image as the one before left it (a scale
+    /// gives it other axes).
+    package func runWaiting() {
         let steps = waiting
         waiting = []
-        for step in steps { step(image) }
+        for step in steps {
+            guard let image = session?.image else { return }
+            step(image)
+        }
+    }
+
+    /// The file closes: nothing waits for its image any more.
+    package func close() {
+        isClosed = true
+        waiting = []
+    }
+
+    /// Says how many marks an undo could not bring back; 0 takes an earlier such note away.
+    package func noteNotBroughtBack(_ count: Int) {
+        notes.removeAll { if case .notBroughtBack = $0 { true } else { false } }
+        if count > 0 { notes.append(.notBroughtBack(count)) }
     }
 
     /// `mark`, noted when the picture had moved by `rows`, at its place on the picture as it is now. Nil when a point of it lies on rows

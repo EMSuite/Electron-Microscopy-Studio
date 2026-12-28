@@ -24,18 +24,15 @@ final class PadImagePage: Identifiable {
     private(set) var refusal: String?
     /// The profiles' widths have their own undo: the values a slider runs through are one step.
     @ObservationIgnored private lazy var widths = UndoRecorder<PadImagePage, ListChange<ProfileWidth>>(
-        self, read: { page in
-            page.waitingWidths ?? page.measurements.marks.filter { $0.kind == .profile }.map { ProfileWidth(id: $0.id, width: $0.width) }
-        }, write: { page, widths, _ in
+        self, read: { $0.widthsNow() }, write: { page, widths, _ in
+            page.knownWidths = widths
             if let image = page.image { return page.put(widths, on: image) }
             // Out of memory: the widths are set as soon as the image is read again.
-            page.waitingWidths = widths
-            page.measurements.whenRead { [weak page] image in
-                page?.waitingWidths = nil
-                page?.put(widths, on: image)
-            }
+            _ = page.measurements.whenRead { [weak page] in page?.put(widths, on: $0) }
         })
-    @ObservationIgnored private var waitingWidths: [ProfileWidth]?
+    /// The width of every profile there was, a deleted one's too: while the image is out of memory, the undo that brings a profile back may
+    /// still wait when the undo of its width comes.
+    @ObservationIgnored private var knownWidths: [ProfileWidth] = []
     @ObservationIgnored private var held: (size: CGSize, canvas: CanvasModel)?
     /// The kind the line in hand draws.
     @ObservationIgnored private var tool = PadImageTool.pan
@@ -50,6 +47,15 @@ final class PadImagePage: Identifiable {
     private nonisolated struct ProfileWidth: Identifiable, Equatable {
         let id: ImageMark.ID
         let width: Int
+    }
+
+    private func widthsNow() -> [ProfileWidth] {
+        guard image != nil else { return knownWidths }
+        for mark in measurements.marks where mark.kind == .profile {
+            let entry = ProfileWidth(id: mark.id, width: mark.width)
+            if let index = knownWidths.firstIndex(where: { $0.id == mark.id }) { knownWidths[index] = entry } else { knownWidths.append(entry) }
+        }
+        return knownWidths
     }
 
     private func put(_ widths: [ProfileWidth], on image: CalibratedImage) {
@@ -87,7 +93,7 @@ final class PadImagePage: Identifiable {
         if self.tool != tool { refusal = nil }
         self.tool = tool
         canvas.tool = tool.shape
-        if tool != .value, probe != nil { probe = nil; show(on: canvas) }
+        if tool != .value, read != nil { read = nil; show(on: canvas) }
     }
 
     /// The canvas shows the item's marks and its selection again.
@@ -200,7 +206,7 @@ final class PadImagePage: Identifiable {
     @discardableResult
     func set(_ scale: HandScale?) -> Bool {
         step {
-            refusal = ScaleUndo.set(scale, on: item, undoManager: undoManager) { _ in }.map { "The scale was not set. \(MarkRefusalText.standing($0))" }
+            refusal = ScaleUndo.set(scale, on: item, undoManager: undoManager) { _ in }.map { MarkRefusalText.refused($0, .scaleSet) }
         }
         return refusal == nil
     }

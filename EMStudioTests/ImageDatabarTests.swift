@@ -178,6 +178,29 @@ nonisolated final class ImageDatabarTests: XCTestCase {
         await item.setKeepsDatabar(false)?.value
         undo.undo()
         XCTAssertEqual(item.measurements.marks, [])
+        XCTAssertEqual(item.measurements.notes, [.notBroughtBack(1)])
+        XCTAssertFalse(undo.canRedo)
+    }
+
+    /// Red under: Remove All (what the app asks for before it leaves the databar out) with an undo that brings back all marks or none.
+    @MainActor func testUndoOfRemoveAllBringsBackWhatFits() async throws {
+        let item = try await opened(try file())
+        await item.setKeepsDatabar(true)?.value
+        let image = try XCTUnwrap(item.session.image)
+        let onScan = ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 20), ImagePoint(x: 60, y: 40)])
+        XCTAssertNil(item.measurements.add(onScan, on: image))
+        XCTAssertNil(item.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 170), ImagePoint(x: 60, y: 170)]), on: image))
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        undo.beginUndoGrouping()
+        MarkUndo.remove(item.measurements.marks.map(\.id), in: item.measurements, session: item.session, undoManager: undo)
+        undo.endUndoGrouping()
+        await item.setKeepsDatabar(false)?.value
+        undo.undo()
+        XCTAssertEqual(item.measurements.marks, [onScan])
+        XCTAssertEqual(item.measurements.notes.map(\.sentence), ["1 mark was not brought back: it reaches beyond the picture shown."])
+        undo.redo()
+        XCTAssertEqual(item.measurements.marks, [])
     }
 
     /// Marks saved with the databar in the picture (as every version before did) open on that picture, the switch off; red under an

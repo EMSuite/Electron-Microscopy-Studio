@@ -230,6 +230,57 @@ nonisolated final class OpenItemsTests: XCTestCase {
         XCTAssertEqual(b.session.handScale, scale)
     }
 
+    /// Red under: every waiting step given the image as it was when the read ended. The scale's undo gives it other axes, and a profile that
+    /// comes back after it was then measured in the scale just taken back.
+    @MainActor func testAProfileThatWaitedIsMeasuredInTheScaleOfNow() async throws {
+        let (items, _, b, _) = try await threeWithBCold(FakeReader())
+        items.select(b.id)
+        items.restoreSelected()
+        await items.settled()
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        func step(_ body: () -> Void) { undo.beginUndoGrouping(); body(); undo.endUndoGrouping() }
+        let line = ImageMark(kind: .profile, points: [ImagePoint(x: 0, y: 0), ImagePoint(x: 3, y: 0)])
+        XCTAssertNil(b.measurements.add(line, on: try XCTUnwrap(b.session.image)))
+        let drawn = try XCTUnwrap(b.measurements.profiles[line.id])
+        step { MarkUndo.remove([line.id], in: b.measurements, session: b.session, undoManager: undo) }
+        step { ScaleUndo.set(HandScale(pixels: 10, length: 20, unit: "nm"), on: b, undoManager: undo) { _ in } }
+
+        items.select(try item(items, Self.a).id)
+        items.restoreSelected()
+        await items.settled()
+        items.budgetBytes = 1
+        XCTAssertEqual(b.residency, .cold, "setup")
+        undo.undo()
+        undo.undo()
+        items.select(b.id)
+        items.restoreSelected()
+        await items.settled()
+        let back = try XCTUnwrap(b.measurements.profiles[line.id])
+        XCTAssertEqual(back.positions, drawn.positions)
+        XCTAssertEqual(back.isPhysical, drawn.isPhysical)
+    }
+
+    /// Red under: an undo for a file that is closed waiting for a read that never comes, with a Redo that does nothing.
+    @MainActor func testUndoOfAClosedFileWaitsForNothing() async throws {
+        let (items, _, b, _) = try await threeWithBCold(FakeReader())
+        items.select(b.id)
+        items.restoreSelected()
+        await items.settled()
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        let session = b.session
+        undo.beginUndoGrouping()
+        MarkUndo.add(ImageMark(kind: .distance, points: [ImagePoint(x: 0, y: 0), ImagePoint(x: 3, y: 0)]), in: b.measurements, session: session,
+                     undoManager: undo)
+        undo.endUndoGrouping()
+        items.close(b.id)
+        undo.undo()
+        XCTAssertNil(session.image)
+        XCTAssertFalse(undo.canRedo)
+        XCTAssertEqual(b.measurements.marks.count, 1)
+    }
+
     /// Waits for the read of `url` to reach its gate; a read that never does ends the test instead of hanging it.
     private func waitUntilHeld(_ fake: FakeReader, _ url: URL) async throws {
         let isHeld = await fake.untilHeld(url)

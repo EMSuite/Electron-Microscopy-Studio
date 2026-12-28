@@ -590,7 +590,7 @@ package final class OpenItem: Identifiable {
         readFailure = nil
         residency = .resident
         // An undo that came while the image was out of memory.
-        measurements.runWaiting(on: session.image ?? opened.image)
+        measurements.runWaiting()
     }
 
     /// A re-read ended without pixels (failed, or dropped by the selection leaving): back to cold, saying why if it failed.
@@ -1176,6 +1176,7 @@ package final class OpenItems {
         item.multislice.stop()   // a frozen-phonon run ends with its document (#896), freeing the one-run gate
         item.cbed.stop()         // and a CBED run (#912)
         item.stem.close()        // and a STEM scan (#913)
+        item.measurements.close()
         item.releasePixels()
         queue.removeAll { $0 === item }
         guard let index = items.firstIndex(where: { $0 === item }) else { return }
