@@ -1,7 +1,6 @@
 //
 //  ResultsExportSnapshot.swift
-//  Role: what Export Results… takes from the selected file when its panel opens: every finished measurement as `ResultRow`s (`ResultsLedger`, ALL groups: the Show switches
-//        filter the table, not the file), the file's source as the file states it, the session sentence, the name and the
+//  Role: what Export Results… takes from the selected file when its panel opens: every finished measurement as `ResultRow`s (`ResultsLedger`, ALL groups), the file's source as the file states it, the session sentence, the name and the
 //        words. As `ExportSnapshot` does for the other rooms: a Sendable value taken once; the write that follows runs off the
 //        main actor on it, through the one hand-over `write(to:)` that the panel only calls.
 //
@@ -32,7 +31,7 @@ nonisolated struct ExportResultsSnapshot: Sendable {
 }
 
 extension SessionTailInput {
-    /// The tail's input from the file's own owners: one place, for the Image room's tail and for the Results room's sentence.
+    /// The tail's input from the file's own owners: one place, for the Image room's tail and for the results CSV's header.
     /// A demo image made in memory can never be saved (its read gives no identity and there is no folder to keep a session
     /// file in); every file read from disk, an image stack's too, can.
     init(item: OpenItem) {
@@ -47,13 +46,8 @@ extension SessionTailInput {
 }
 
 extension ExportSnapshot {
-    /// The sentence that says where the file's marks are kept: the first line of the Image room's tail, else the Results
-    /// room's own words for a file with no mark. A saved time on the reader's clock, as the tail writes it (the Results room's header).
-    static func sessionSentence(of item: OpenItem) -> String {
-        ResultsFormat.session(firstLine: SessionFormat.tail(SessionTailInput(item: item)).lines.first?.text)
-    }
-
-    /// The same sentence for the results CSV's `session:` header: a saved time in ISO 8601 in `timeZone` with its offset ("Saved at
+    /// Where the file's marks are kept, for the results CSV's `session:` header: the first line of the Image room's tail, else its own words
+    /// for a file with no mark; a saved time in ISO 8601 in `timeZone` with its offset ("Saved at
     /// 2026-11-10T14:03:00+01:00 to …"), so the header names the day and reads the same in every locale, where the reader's clock
     /// wrote "2:03 PM" in one and "14:03" in another.
     static func sessionHeader(_ input: SessionTailInput, timeZone: TimeZone = .current) -> String {

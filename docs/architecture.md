@@ -173,7 +173,7 @@ as `ebsd`, `indexing` and `maps`, each with a view-state type in `EMStudio/App/`
 `MapsRoomState`) that holds only what the centre and the inspector share, and wires them in `init`: every dataset the
 Patterns room binds starts the Indexing room over on it and gives the Maps room its crystal map (`ebsd.onBind`), and closing
 it ends the Indexing room's work and drops the dataset's maps from the Maps room (a map opened on its own stays).
-`SEMSessionRecord` keeps every file the rooms wrote and every line they logged; `SEMSessionLedger` sets the Results room's
+`SEMSessionRecord` keeps every file the rooms wrote and every line they logged; `SEMSessionLedger` sets the Results tray's
 SEM rows from the rooms and that record, and the session report is set from those rows (D-SEM-103, D-SEM-104). An SEM
 image stays in the Image room, which reads the vendor's record (`SEMImageMetadata`) beside FormatoKit's and cuts the
 databar off (`ImageDatabar`: the record's rows, or found from the pixels of any image, #1315; `SEMImageSettings` shows it as a

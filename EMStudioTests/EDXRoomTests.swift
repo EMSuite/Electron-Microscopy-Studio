@@ -79,9 +79,9 @@ nonisolated final class EDXRoomTests: XCTestCase {
     /// The rooms list in the order the work goes (Paul 2026-10-22): looking (Prepare, Image, FFT), the spectra (EDS, EELS), then Diffraction and Results; the keys follow
     /// the list. Red under: EDS and EELS after Results.
     @MainActor func testTheRoomsListInTheOrderTheWorkGoes() {
-        XCTAssertEqual(WorkspaceArea.allCases.map(\.title), ["Image", "FFT", "EDS", "EELS", "Diffraction", "Patterns", "Indexing", "Maps", "Results"])
-        XCTAssertEqual(WorkspaceGroup.allCases.map(\.title), ["Imaging", "Diffraction", "EBSD", "Spectroscopy", "Results"])
-        XCTAssertEqual(WorkspaceGroup.allCases.map(\.shortcutDigit), ["1", "2", "3", "4", "5"])
+        XCTAssertEqual(WorkspaceArea.allCases.map(\.title), ["Image", "FFT", "EDS", "EELS", "Diffraction", "Patterns", "Indexing", "Maps"])
+        XCTAssertEqual(WorkspaceGroup.allCases.map(\.title), ["Imaging", "Diffraction", "EBSD", "Spectroscopy"])
+        XCTAssertEqual(WorkspaceGroup.allCases.map(\.shortcutDigit), ["1", "2", "3", "4"])
     }
 
     /// The spectrum rooms follow the selected file: a file that opened into the EDS room is reopened there when its row is selected while another file

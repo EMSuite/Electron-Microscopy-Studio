@@ -1,6 +1,6 @@
 //
 //  SEMMethod.swift
-//  Role: the methods of the SEM rooms as the session report cites them and the Results room's Info tab names them: a short title (the
+//  Role: the methods of the SEM rooms as the session report cites them and the Results tray's Info tab names them: a short title (the
 //        Method column), one sentence on what the method does here, its literature, and the reference package the parity tests hold
 //        it to (`tools/parity/sem`, docs/parity.md). The EELS room's `EELSLiterature` pattern for the SEM program (design
 //        export-and-reports §4, item 6; D-SEM-103).

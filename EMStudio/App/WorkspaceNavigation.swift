@@ -4,6 +4,8 @@
 // Added (P3-04, 2026-11-07, D-SEM-80): `maps` after Indexing (⌘8), Results keeps ⌘9.
 // Changed (2026-11-10, Paul): the rooms are grouped into five workspaces (`WorkspaceGroup`) as mac4DSTEM's are; ⌘1…⌘5 go to the
 // workspaces, and a room is reached as a part under its workspace.
+// Changed (#1313, Paul 2026-12-10): Results is no room and no workspace any more: it is a tab of the bottom area in every room (`ResultsTray`),
+// and ⌘5 opens and shuts it.
 // Added (2026-11-08): `DocumentTarget`, the document the room shows, which File > Close (⌘W) and Show in Finder act on.
 import Foundation
 import ShellEDXModel
@@ -12,8 +14,8 @@ import SpectroCore
 import SwiftUI
 import TEMSession
 
-/// macTEM's nine rooms, in the order the work goes: the image, its transform, the spectrum images, the diffraction pattern, the EBSD
-/// scan with its indexing and maps, the numbers. Prepare (calibration, stacks and alignment) was listed unbuilt until 1.0 and is gone
+/// The app's eight rooms, in the order the work goes: the image, its transform, the spectrum images, the diffraction pattern, the EBSD
+/// scan with its indexing and maps. Prepare (calibration, stacks and alignment) was listed unbuilt until 1.0 and is gone
 /// (the owner, 2026-10-23).
 nonisolated enum WorkspaceArea: String, CaseIterable, Identifiable, Sendable, WorkspaceRoom {
     case image
@@ -24,7 +26,6 @@ nonisolated enum WorkspaceArea: String, CaseIterable, Identifiable, Sendable, Wo
     case patterns
     case indexing
     case maps
-    case results
 
     var id: String { rawValue }
 
@@ -33,7 +34,6 @@ nonisolated enum WorkspaceArea: String, CaseIterable, Identifiable, Sendable, Wo
         case .image: "Image"
         case .fft: "FFT"
         case .diffraction: "Diffraction"
-        case .results: "Results"
         case .edx: "EDS"
         case .eels: "EELS"
         case .patterns: "Patterns"
@@ -47,7 +47,6 @@ nonisolated enum WorkspaceArea: String, CaseIterable, Identifiable, Sendable, Wo
         case .image: "The calibrated image: contrast, distances, angles and profiles"
         case .fft: "Fourier transform, live FFT on a region, radial profile"
         case .diffraction: "Camera length, d-spacings, indexing and zone axis"
-        case .results: "Review and export the numbers"
         case .edx: "Spectrum images: elements, maps, spectrum and composition"
         case .eels: "EELS spectrum images: thickness (t/λ) maps, core-loss edges and composition"
         case .patterns: "EBSD and TKD patterns: the scan, its mean-intensity map and the live pattern"
@@ -61,7 +60,6 @@ nonisolated enum WorkspaceArea: String, CaseIterable, Identifiable, Sendable, Wo
         case .image: "photo"
         case .fft: "circle.grid.3x3"
         case .diffraction: "circle.dotted"
-        case .results: "square.grid.2x2"
         case .edx: "waveform.path.ecg"
         case .eels: "chart.xyaxis.line"
         case .patterns: "square.grid.3x3.square"
@@ -80,7 +78,6 @@ nonisolated enum WorkspaceArea: String, CaseIterable, Identifiable, Sendable, Wo
         case .edx, .eels: .spectroscopy
         case .diffraction: .diffraction
         case .patterns, .indexing, .maps: .ebsd
-        case .results: .results
         }
     }
 
@@ -99,17 +96,16 @@ nonisolated enum WorkspaceArea: String, CaseIterable, Identifiable, Sendable, Wo
 }
 
 /// The sidebar's workspaces, in mac4DSTEM's shape (its Crystal Maps lists Strain, Orientation and Phase mapping under it): one row per
-/// technique, ⌘1…⌘5 in list order, and the one in front lists its parts (the rooms, `WorkspaceArea`) in a section of its own. A
-/// workspace of one room (Diffraction, Results) is that room, as mac4DSTEM's Prepare is. The rooms keep their content and their
+/// technique, ⌘1…⌘4 in list order, and the one in front lists its parts (the rooms, `WorkspaceArea`) in a section of its own. A
+/// workspace of one room (Diffraction) is that room, as mac4DSTEM's Prepare is. The rooms keep their content and their
 /// identifiers (`workspace.<room>`); the workspaces only group them. Order: looking, then the spectra, then diffraction (Paul,
-/// 2026-10-22), then the SEM work, Results last. Paul, 2026-11-10: "isnt this all part of ebsd" (Patterns, Indexing, Maps).
+/// 2026-10-22), then the SEM work. Paul, 2026-11-10: "isnt this all part of ebsd" (Patterns, Indexing, Maps).
 nonisolated enum WorkspaceGroup: String, CaseIterable, Identifiable, Sendable, WorkspaceRoom {
-    // The order of the sidebar and of ⌘1…⌘5 (Paul, 2026-11-11): the images, then the diffraction kinds, then the spectra.
+    // The order of the sidebar and of ⌘1…⌘4 (Paul, 2026-11-11): the images, then the diffraction kinds, then the spectra.
     case imaging
     case diffraction
     case ebsd
     case spectroscopy
-    case results
 
     var id: String { rawValue }
 
@@ -119,7 +115,6 @@ nonisolated enum WorkspaceGroup: String, CaseIterable, Identifiable, Sendable, W
         case .spectroscopy: "Spectroscopy"
         case .diffraction: "Diffraction"
         case .ebsd: "EBSD"
-        case .results: "Results"
         }
     }
 
@@ -129,7 +124,6 @@ nonisolated enum WorkspaceGroup: String, CaseIterable, Identifiable, Sendable, W
         case .spectroscopy: "EDS and EELS spectra and spectrum images"
         case .diffraction: WorkspaceArea.diffraction.subtitle
         case .ebsd: "EBSD and TKD: patterns, indexing and orientation maps"
-        case .results: WorkspaceArea.results.subtitle
         }
     }
 
@@ -139,7 +133,6 @@ nonisolated enum WorkspaceGroup: String, CaseIterable, Identifiable, Sendable, W
         case .spectroscopy: "waveform.path.ecg"
         case .diffraction: WorkspaceArea.diffraction.systemImage
         case .ebsd: "square.grid.3x3.square"
-        case .results: WorkspaceArea.results.systemImage
         }
     }
 
@@ -149,7 +142,7 @@ nonisolated enum WorkspaceGroup: String, CaseIterable, Identifiable, Sendable, W
     /// Whether the sidebar lists the parts under it: a workspace of one room is that room.
     var hasParts: Bool { parts.count > 1 }
 
-    /// The Go to <workspace> shortcut, ⌘1…⌘5 in list order. Derived, so the menu and the list cannot disagree.
+    /// The Go to <workspace> shortcut, ⌘1…⌘4 in list order. Derived, so the menu and the list cannot disagree.
     var shortcutDigit: Character { Character(String((Self.allCases.firstIndex(of: self) ?? 0) + 1)) }
 }
 
@@ -173,11 +166,20 @@ final class WorkspaceNavigation {
     /// The step chosen in the Image room, with the file it was chosen for (#1345). Read through `AppState.imageRoomStep`.
     var imagingChoice: ImagingChoice?
 
+    /// How often a row of the sidebar's Simulation section showed another tab (#1311). The selection here did not move, so the list is
+    /// rebuilt on this and drops the highlight the press left on that row.
+    var simulationTabsShown = 0
+
     /// The room each workspace was last in, so Go to EBSD comes back to Maps when Maps was where the person left it.
     @ObservationIgnored private(set) var lastRoom: [WorkspaceGroup: WorkspaceArea] = [:]
 
-    /// The panes: the process area (Output), the sidebar and the inspector.
-    let panels = PanelNavigation()
+    /// The panes: the process area (the tables, Results and Output), the sidebar and the inspector. The area opens on Results until a tab
+    /// is chosen.
+    let panels: PanelNavigation = {
+        let panels = PanelNavigation()
+        panels.selectedProcessPane = ResultsTrayState.paneID
+        return panels
+    }()
 }
 
 /// The document the room shows, which File > Close (⌘W) and Show in Finder act on: the selected image in the image rooms, the
@@ -195,7 +197,7 @@ nonisolated enum DocumentTarget: Equatable, Sendable {
     static func of(area: WorkspaceArea, hasImage: Bool, hasDataset: Bool, hasMap: Bool, hasEDS: Bool,
                    hasEELS: Bool) -> DocumentTarget? {
         switch area {
-        case .image, .fft, .diffraction, .results: return hasImage ? .image : nil
+        case .image, .fft, .diffraction: return hasImage ? .image : nil
         case .patterns, .indexing: return hasDataset ? .ebsdDataset : nil
         case .maps: return hasMap ? .orientationMap : nil
         case .edx: return hasEDS ? .eds : nil

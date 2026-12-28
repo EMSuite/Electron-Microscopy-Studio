@@ -1030,7 +1030,7 @@ package final class DiffractionAnalysis {
         DiffractionExport.text(rows: readout(image: image), header: exportHeader(image: image))
     }
 
-    /// The Results room's rows: one calibration row when a standard fit set the scale, one row per ring and spot.
+    /// The Results tray's rows: one calibration row when a standard fit set the scale, one row per ring and spot.
     package func resultRows(image: CalibratedImage) -> [ResultRow] {
         var out: [ResultRow] = []
         if let calibration = ringCalibration, case .ringFit(let standard, let family) = calibration.source, let ring = calibration.ring {

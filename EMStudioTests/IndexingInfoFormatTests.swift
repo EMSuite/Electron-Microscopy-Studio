@@ -1,7 +1,7 @@
 //
 //  IndexingInfoFormatTests.swift
 //  The Indexing room's Info words that no test named (`IndexingInfoFormat`, #341): the dash a run without a dictionary shows,
-//  which Output lines belong to a method's run (the Results room groups them under it), a run's time at three significant
+//  which Output lines belong to a method's run (the Results tray groups them under it), a run's time at three significant
 //  digits, and a count never grouped. The method, the indexed count and the projection centre are pinned in SEMSessionLedgerTests
 //  and ProjectionCentreWordsTests, the singular "1 point" in CountWordsTests.
 //  The room writes its numbers one way (#272): the counts on screen as the report writes them, the projection centre of the Calibration

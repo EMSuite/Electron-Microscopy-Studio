@@ -701,18 +701,40 @@ extension AppState {
     /// The EDS room's finished fit, when it is `item`'s file's (`edsFitBelongs`) and settled: while a region, pick or setting change is
     /// being fitted again the old fit would be shown under the new region's name, so nothing is listed until it lands.
     func edsResults(for item: OpenItem) -> ResultsLedger.EDSResults? {
-        guard let fit = edx.fit, !edx.isRefreshing, !edx.isFitting,
-              SpectrumFiles.edsFitBelongs(to: item.url, edsFiles: spectrumFiles.edsFiles, edsFile: edx.fileName, edsPath: edx.source?.metadata.filePath ?? "",
-                                 edsOpening: edx.isOpening)
-        else { return nil }
+        edsRoomHolds(item) ? settledEDSResults : nil
+    }
+
+    private var settledEDSResults: ResultsLedger.EDSResults? {
+        guard let fit = edx.fit, !edx.isRefreshing, !edx.isFitting, !edx.isOpening else { return nil }
         return ResultsLedger.EDSResults(regionName: edx.regionName, fit: fit)
+    }
+
+    private func edsRoomHolds(_ item: OpenItem) -> Bool {
+        SpectrumFiles.edsFitBelongs(to: item.url, edsFiles: spectrumFiles.edsFiles, edsFile: edx.fileName, edsPath: edx.source?.metadata.filePath ?? "",
+                                    edsOpening: edx.isOpening)
+    }
+
+    private func eelsRoomHolds(_ item: OpenItem) -> Bool {
+        SpectrumFiles.eelsResultsBelong(to: item.url, eelsFiles: spectrumFiles.eelsFiles, eelsFile: eels.fileName, eelsPath: eels.filePath,
+                                        eelsOpening: eels.isOpening)
     }
 
     /// The EELS room's settled results (`ResultsLedger.EELSResults.settled`), when they are `item`'s file's (`eelsResultsBelong`).
     func eelsResults(for item: OpenItem) -> ResultsLedger.EELSResults? {
-        guard SpectrumFiles.eelsResultsBelong(to: item.url, eelsFiles: spectrumFiles.eelsFiles, eelsFile: eels.fileName, eelsPath: eels.filePath, eelsOpening: eels.isOpening)
-        else { return nil }
-        return .settled(eels)
+        eelsRoomHolds(item) ? .settled(eels) : nil
+    }
+
+    /// The measurements the Results tray lists, with the image their lengths are of. In the EDS or EELS room with a file that is not the
+    /// selected image's (a spectrum image with no picture is no open item) they are that room's numbers; with nothing selected, both rooms'.
+    /// An SEM spectrum's are left to `SEMSessionLedger`, which lists them.
+    var trayMeasurements: (rows: [ResultRow], image: CalibratedImage?) {
+        let eds = semEDS.isSEMSpectrum ? nil : settledEDSResults, eels = ResultsLedger.EELSResults.settled(self.eels)
+        guard let item = openItems.selected else { return (ResultsLedger.rows(eds: eds, eels: eels), nil) }
+        switch navigation.workspaceArea {
+        case .edx where edx.hasImage && !edx.isOpening && !edsRoomHolds(item): return (ResultsLedger.rows(eds: eds, eels: nil), nil)
+        case .eels where self.eels.hasImage && !self.eels.isOpening && !eelsRoomHolds(item): return (ResultsLedger.rows(eds: nil, eels: eels), nil)
+        default: return (resultRows(of: item), item.session.image)
+        }
     }
 
     /// Every finished result of `item`: its own owners' and, when the EDS or EELS room holds its file, the room's numbers.

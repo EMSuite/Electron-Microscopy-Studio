@@ -79,8 +79,6 @@ extension AppState {
             // The steps are jobs of their own, not a sequence, so none is offered as the next.
             guard let standing = imagingStanding(imagingStep), standing.isDone else { return nil }
             return .done("\(imagingStep.title): \(standing.line)")
-        case .results:
-            return nil
         }
     }
 

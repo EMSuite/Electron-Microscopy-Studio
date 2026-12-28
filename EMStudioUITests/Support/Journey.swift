@@ -175,6 +175,13 @@ nonisolated class Journey: XCTestCase {
         if part.waitForExistence(timeout: 5), part.isEnabled { part.click() }
     }
 
+    /// Opens the Results tray (⌘5) unless it is open already, and waits for its table.
+    @MainActor
+    func showResults(timeout: TimeInterval = 30) {
+        if !element("results.tray").exists { app.typeKey("5", modifierFlags: .command) }
+        waitFor("results.table", timeout: timeout)
+    }
+
     /// Shows the inspector when the launch left it hidden, and waits for a control of the room that is entered (an identifier of it). The
     /// inspector comes back on the tab the last launch left (MacEMUI keeps it in the app's defaults, so a run after an Info step starts on
     /// Info), and a room's controls are on Settings: Settings is chosen when the control is still not there. The key is pressed only when

@@ -503,11 +503,10 @@ private struct DiffractionSimulationSection: View {
         InspectorSection("Simulation") {
             if DemoDocuments.isSimulation(item.url) {
                 dynamicalRows(item.multislice)
-                SimulationCBEDRows(item: item)
             } else if let simulation = appState.simulationDocument(ofCBED: item) {
                 // The CBED pattern's own item: its document's rows (the settings, the plan, the slider, the failure); the run is this
                 // pattern's toolbar Simulate (#1047).
-                SimulationCBEDRows(item: simulation, opensPattern: false)
+                SimulationCBEDRows(item: simulation)
             }
             if appState.simulationDocument(ofCBED: item)?.multislice.atomModel != nil {
                 // An atom model's pattern: no reflections to draw or label (#953).
@@ -554,7 +553,7 @@ private struct DiffractionSimulationSection: View {
     }
 
     /// Kinematic | Dynamical and, for Dynamical, the thickness of the stored exit waves; the run is the HRTEM image's own
-    /// (`AppState.computeHRTEMImage`'s multislice, without the image), started here when Dynamical is on.
+    /// (`AppState.computeHRTEMImage`'s multislice, without the image), started by the room when Dynamical is on (`DiffractionRoom`).
     @ViewBuilder
     private func dynamicalRows(_ model: SimulationModel) -> some View {
         let crystal = analysis.simulatedPhase
@@ -565,12 +564,6 @@ private struct DiffractionSimulationSection: View {
                         selection: Binding(get: { model.isDynamical }, set: { model.setDynamical($0) }))
             .disabled(model.atomModel != nil)
             .accessibilityIdentifier("diffraction.simulation.dynamical")
-        .task(id: item.dynamicalRunKey) {
-            guard model.isDynamical, model.atomModel == nil else { return }
-            model.adoptVoltage(kV: analysis.typedBeamKV)
-            await model.updateExitWaves(crystal: crystal, zoneAxis: zoneAxis)
-            appState.refreshHRTEMImage(of: item)
-        }
         if model.atomModel != nil { InspectorNote(SimulationModel.modelDynamicalSentence) }
         if model.isDynamical {
             if let waves = model.exitWaves, waves.waves.count > 1, let index = model.shownThicknessIndex,

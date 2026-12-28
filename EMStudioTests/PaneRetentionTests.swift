@@ -30,7 +30,7 @@ nonisolated final class PaneRetentionTests: XCTestCase {
     /// Every room's panes, the same rule (macTEM#574): the FFT, Results and Diffraction rooms stored the image too.
     func testNoRoomPaneStoresPixels() throws {
         let views = [("FFTRoom", "EMStudio/UI/FFTRoom.swift"), ("FFTSourceImagePane", "EMStudio/UI/FFTSourceImagePane.swift"),
-                     ("ResultsRoom", "EMStudio/UI/ResultsRoom.swift"), ("ResultsTable", "EMStudio/UI/ResultsRoom.swift"),
+                     ("ResultsTrayTable", "EMStudio/UI/ResultsTray.swift"), ("MeasurementInfo", "EMStudio/UI/ResultsTrayInfo.swift"),
                      ("DiffractionRoom", "EMStudio/UI/DiffractionRoom.swift"), ("DiffractionHeaderScale", "EMStudio/UI/DiffractionRoom.swift"),
                      ("DiffractionHeaderFacts", "EMStudio/UI/DiffractionRoom.swift"), ("DiffractionTableContent", "EMStudio/UI/DiffractionRoom.swift"),
                      ("DiffractionPatternPane", "EMStudio/UI/DiffractionRoom.swift"), ("DiffractionZoomCommands", "EMStudio/UI/DiffractionRoom.swift")]

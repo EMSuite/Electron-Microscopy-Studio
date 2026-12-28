@@ -60,14 +60,15 @@ extension MacTEMAgentDoor {
 
             1. Look. `list_windows` names the windows; `get_window` says the room, the open files with their size, calibration and \
             voltage, the status line and any error. `get_image` draws the shown image as Export Figure… draws its PNG; `get_results` gives \
-            the finished numbers as Export Results… writes them; `get_session` gives the SEM session's rows as the Results room's \
+            the finished numbers as Export Results… writes them; `get_session` gives the SEM session's rows as the Results tray's \
             session table lists them; `get_methods_record` gives the room's methods record and paragraph as Export Methods Record… and \
             Copy Methods Paragraph give them; `get_log` gives the Output lines.
             2. Open. `list_agent_folder` lists the Agent folder the person chose in Settings > Agents; `open_file` opens one of its \
             files as File > Open does, in the room that fits it. Files elsewhere stay the person's to open. `open_demo` opens one of \
             the shipped demo documents in its room, as Help > Open Demo Data does, for trying a room.
             3. Move. `select_room` moves the window to a room, as the room bar does; a room the window's files do not fill is refused \
-            with the reason the room bar gives. `set_imaging_step` and `set_diffraction_part` show a step of those two workspaces.
+            with the reason the room bar gives. `set_imaging_step` and `set_diffraction_part` show a step of those two workspaces; \
+            `set_simulation_step` shows a step of a simulation (Crystal, Diffraction, HRTEM, CBED, STEM), in its own tab where it has one.
             4. Work the room. Topic eds for the EDS room, patterns for the EBSD Patterns room, indexing for the Indexing room, maps \
             for the Maps room, eels for the EELS room, image for the Image room (marks and particles), fft for the FFT room, diffraction for the Diffraction room. The other rooms' controls are the person's for now: look at their result with the get tools and ask the person to set and \
             run them.

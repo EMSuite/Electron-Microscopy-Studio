@@ -79,14 +79,20 @@ enum ToolbarDisplay {
             }
             guard !appState.imageSession.isLoading, let image = appState.imageSession.image else { return nil }
             // The Diffraction workspace names its part (#1044), "file · Diffraction · Index", and Imaging its step (#1345).
-            let title = switch room {
-            case .diffraction: DiffractionPart.toolbarRoom(appState.diffractionPart)
-            case .image: appState.imageRoomStep.toolbarRoom
-            default: room.title
-            }
+            // A simulation's step is named as the sidebar names it (#1311).
+            let title = appState.simulationStep?.toolbarRoom ?? roomTitle(room, appState: appState)
             // A file of several images names the one shown: "DF4 · 512 × 512 px".
             let detector = appState.openItems.selected?.part.map { "\($0.name) · " } ?? ""
             return .idle(file: image.fileName, room: title, detail: "\(detector)\(image.width) × \(image.height) px", help: nil)
+        }
+    }
+
+    /// The room's name with the part or step it shows.
+    private static func roomTitle(_ room: WorkspaceArea, appState: AppState) -> String {
+        switch room {
+        case .diffraction: DiffractionPart.toolbarRoom(appState.diffractionPart)
+        case .image: appState.imageRoomStep.toolbarRoom
+        default: room.title
         }
     }
 }

@@ -48,7 +48,6 @@ nonisolated enum AgentDoorCoverage {
     static let feedbackReason = "the person's own report to the author, sent from their own mail app or browser"
     /// Link Anyway (#824): names the file the person picked with Locate… although its contents differ, which only they can vouch for.
     static let linkAnywayReason = "links a file the person picked with Locate… whose contents differ; only the person can say it is the same data"
-    static let resultsFilterReason = "filters what the person's results table shows; get_results gives every row whatever the filter"
 
     static let controls: [String: Reach] = [
         "\\(room).display.target": .personOnly(displayTargetReason),
@@ -145,7 +144,6 @@ nonisolated enum AgentDoorCoverage {
         "diffraction.simulation.cbed.method": .tool("read_cbed"),
         "diffraction.simulation.cbed.plan": .tool("read_cbed"),
         "diffraction.simulation.cbed.semiangle": .tool("set_cbed"),
-        "diffraction.simulation.cbed.show": .tool("run_cbed"),
         "diffraction.simulation.cbed.thickness": .tool("set_cbed"),
         "diffraction.simulation.cbed.thicknessValue": .tool("read_cbed"),
         "diffraction.simulation.cbed.tilt": .tool("read_cbed"),
@@ -497,20 +495,22 @@ nonisolated enum AgentDoorCoverage {
         "requirement.\\(item.id).action": .tool("select_room"),
         "requirement.\\(item.id).hint": .seen,
         "requirements": .seen,
+        "results.copy": .tool("get_results"),
+        "results.csv": .tool("get_results"),
         "results.header": .tool("get_results"),
+        "results.line": .personOnly(layoutReason),
+        "results.line.table": .personOnly(layoutReason),
+        "results.report": .tool("get_session"),
         "results.report.author": .personOnly(exportReason),
+        "results.report.cancel": .personOnly(exportReason),
         "results.report.export": .personOnly(exportReason),
         "results.report.format": .personOnly(exportReason),
         "results.report.include.\\(section.rawValue)": .personOnly(exportReason),
         "results.report.title": .personOnly(exportReason),
-        "results.room": .tool("get_results"),
         "results.row.\\(row.id)": .tool("get_results"),
-        "results.session.header": .tool("get_session"),
         "results.session.reveal": .personOnly(finderReason),
-        "results.session.row.\\(row.id)": .tool("get_session"),
-        "results.session.table": .tool("get_session"),
-        "results.show.\\(group.rawValue)": .personOnly(resultsFilterReason),
         "results.table": .tool("get_results"),
+        "results.tray": .tool("get_results"),
         "settings.agents": .personOnly(agentsReason),
         "settings.agents.folder.choose": .personOnly(agentsReason),
         "settings.agents.folder.remove": .personOnly(agentsReason),
@@ -557,12 +557,10 @@ nonisolated enum AgentDoorCoverage {
         "simulation.record.copyParagraph": .tool("get_methods_record"),
         "simulation.specimen.beamAxis": .tool("set_atom_model"),
         "simulation.specimen.box": .tool("read_simulation"),
-        "simulation.specimen.hrtem": .tool("run_simulation"),
         "simulation.specimen.modelThickness": .tool("read_atom_model"),
         "simulation.specimen.openModel": .tool("set_atom_model"),
         "simulation.specimen.source": .tool("set_atom_model"),
         "simulation.specimen.thickness": .tool("set_simulation"),
-        "simulation.specimen.stem": .tool("run_stem"),
         "simulation.specimen.useAnyway": .tool("set_simulation"),
         "simulation.stem.bandRefusal": .tool("read_stem"),
         "simulation.stem.collect": .tool("set_stem"),
@@ -607,9 +605,10 @@ nonisolated enum AgentDoorCoverage {
         "workspace.\\(room.id)": .tool("select_room"),
         "diffraction.part.\\(part.rawValue)": .tool("set_diffraction_part"),
         "imaging.step.\\(step.rawValue)": .tool("set_imaging_step"),
+        "simulation.step.\\(step.rawValue)": .tool("set_simulation_step"),
     ]
 
-    /// The Diffraction workspace's six parts (#1044), the sidebar's steps and the views beside the pattern (#1345): each reached by
+    /// The Diffraction workspace's seven parts (#1044), the sidebar's steps and the views beside the pattern (#1345): each reached by
     /// set_diffraction_part, which goes through the rows' own `selectDiffractionPart`; get_window says the part shown.
     static let diffractionParts: [String: Reach] = Dictionary(uniqueKeysWithValues: DiffractionPart.allCases.map {
         ($0.identifier, Reach.tool("set_diffraction_part"))
@@ -667,7 +666,8 @@ nonisolated enum AgentDoorCoverage {
         // View
         #"appState?.navigation.panels.sidebarIsVisible == true ? "Hide Sidebar" : "Show Sidebar""#: .personOnly(layoutReason),
         #"appState?.navigation.panels.inspectorIsVisible == true ? "Hide Inspector" : "Show Inspector""#: .personOnly(layoutReason),
-        #"appState?.navigation.panels.showProcessArea == true ? "Hide Output" : "Show Output""#: .personOnly(layoutReason),
+        #"appState?.showsProcessPane(ResultsTrayState.paneID) == true ? "Hide Results" : "Show Results""#: .personOnly(layoutReason),
+        #"appState?.showsProcessPane(.output) == true ? "Hide Output" : "Show Output""#: .personOnly(layoutReason),
         #"diffractionView?.showsCrystal == true ? "Hide Crystal" : "Show Crystal""#: .personOnly(layoutReason),
         // Image: the measuring tools.
         "tool.title": .tool("set_image_room"),

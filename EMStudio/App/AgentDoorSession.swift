@@ -1,6 +1,6 @@
 //
 //  AgentDoorSession.swift
-//  Role: the agent door's look at the Results room's SEM session (#558): `get_session` gives the rows the session table shows
+//  Role: the agent door's look at the Results tray's SEM session (#558): `get_session` gives the rows the session table shows
 //        (`SEMSessionLedger.rows`: the EBSD dataset, the processing run, the scan maps, the indexing run, the orientation map, grains,
 //        texture, the SEM-EDS lines and every file the SEM rooms wrote), each with the fields its Info shows, its methods and the
 //        Output lines it logged; and an SEM spectrum's conditions as the EDS room's SEM Conditions section words them (the take-off
@@ -17,7 +17,7 @@ import TEMCore
 extension MacTEMAgentDoor {
     static let sessionTools: [AgentTool] = [
         AgentTool(name: "get_session", title: "SEM session",
-                  summary: "The Results room's SEM session table: every SEM result of the window (the EBSD dataset, the processing run, the scan "
+                  summary: "The Results tray's SEM session table: every SEM result of the window (the EBSD dataset, the processing run, the scan "
                       + "maps, the indexing run, the orientation map, grains, texture, the SEM-EDS line intensities, every file the SEM rooms "
                       + "wrote), each with its group, value, source, time, the fields its Info shows, the methods that made it and the Output "
                       + "lines it logged; and an SEM spectrum's conditions as the EDS room's SEM Conditions section lists them (with the "

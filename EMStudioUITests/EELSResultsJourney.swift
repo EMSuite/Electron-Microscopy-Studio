@@ -1,6 +1,6 @@
 //
 //  EELSResultsJourney.swift
-//  The Results room lists what the EELS room computed on a real GMS STEM spectrum image (data/eels, the 145 file): after Run with C, N and O
+//  The Results tray lists what the EELS room computed on a real GMS STEM spectrum image (data/eels, the 145 file): after Run with C, N and O
 //  picked, the thickness row of the whole map and one row per fitted edge. Opt-in like `EELSRealFileJourney`: skipped unless MACTEM_REAL_DATA=1
 //  reaches the runner and the file exists under the data folder. It only reads the file; point MACEM_DATA at a copy to keep the owner's folder
 //  untouched:
@@ -36,7 +36,7 @@ nonisolated final class EELSResultsJourney: Journey {
             .map { !$0.label.isEmpty ? $0.label : (($0.value as? String) ?? "") }.filter { !$0.isEmpty }
     }
 
-    @MainActor func testTheEELSRoomsThicknessAndEdgesAreListedInTheResultsRoom() throws {
+    @MainActor func testTheEELSRoomsThicknessAndEdgesAreListedInTheResultsTray() throws {
         try step("launch with --open on the 145 file; the t/λ map is up") {
             launch(["--open", Self.file145])
             _ = app.windows.firstMatch.waitForExistence(timeout: 200)
@@ -58,11 +58,8 @@ nonisolated final class EELSResultsJourney: Journey {
             XCTAssertEqual(XCTWaiter().wait(for: [fitted], timeout: 1500), .completed, "the pipeline reads \"\(pipeline())\"")
             XCTAssertTrue(element("toolbar.display.idle").waitForExistence(timeout: 900), "the room did not come back to idle")
         }
-        try step("the Results room lists the thickness and the C, N and O edges") {
-            let results = waitFor("workspace.results", timeout: 60)
-            XCTAssertTrue(results.isEnabled, "the Results room is not available for the file")
-            results.click()
-            waitFor("results.table", timeout: 60)
+        try step("the Results tray lists the thickness and the C, N and O edges") {
+            showResults(timeout: 60)
             let thickness = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'results.row.eels:thickness:whole'")).firstMatch
             XCTAssertTrue(thickness.waitForExistence(timeout: 60), "no EELS thickness row")
             for edge in ["C-K1", "N-K1", "O-K1"] {
