@@ -205,6 +205,10 @@ extension ImageExport {
     /// (`Mark.labelCentre`) keeps clear of it.
     package static func spotReach(_ kind: MarkKind) -> Double { spotRadius(kind) + (kind == .simulatedSpot ? 1 : 1.5) }
 
+    /// A mark's points in the bitmap: an image point (x, y) is drawn at the centre of pixel (row y, column x). The one place that says so:
+    /// the parity harnesses' mutants aim at it (`tools/parity/export-parity`, `tools/parity/fft-export-parity`).
+    private static func bitmapPoints(_ mark: Mark) -> [CGPoint] { mark.points.map { CGPoint(x: $0.x + 0.5, y: $0.y + 0.5) } }
+
     /// Every mark in the unselected style, in order: the profile's band, the black under-stroke and the yellow line with the ticks at
     /// its ends (a spot is a ring), then the value label. A mark that `isDrawn` refuses (a non-finite coordinate, fewer than two points)
     /// is skipped: nothing meaningful to draw.
@@ -221,7 +225,7 @@ extension ImageExport {
         defer { context.restoreGState() }
         for mark in marks {
             guard isDrawn(mark) else { continue }
-            let points = mark.points.map { CGPoint(x: $0.x + 0.5, y: $0.y + 0.5) }
+            let points = bitmapPoints(mark)
 
             if mark.kind == .profile, mark.width > 1, points.count == 2 {
                 let dx = points[1].x - points[0].x, dy = points[1].y - points[0].y
@@ -297,7 +301,8 @@ extension ImageExport {
         }
         // The words come last, over every line.
         for mark in marks {
-            guard let text = textLine(mark.label, font: font), let box = labelBox(mark, text: text, width: width, height: height, overlayScale: u) else { continue }
+            guard let text = textLine(mark.label, font: font) else { continue }
+            guard let box = labelBox(mark, text: text, width: width, height: height, overlayScale: u) else { continue }
             let radius = min(4 * scale, box.width / 2, box.height / 2)
             context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: plateOpacity))
             context.addPath(CGPath(roundedRect: box, cornerWidth: radius, cornerHeight: radius, transform: nil))
@@ -319,7 +324,7 @@ extension ImageExport {
     /// Kept inside the image in each case, so a mark near an edge still shows its value.
     private static func labelBox(_ mark: Mark, text: TextLine, width: Int, height: Int, overlayScale u: Int) -> CGRect? {
         guard isDrawn(mark), mark.kind != .annulus, !mark.label.isEmpty else { return nil }
-        let scale = Double(u), points = mark.points.map { CGPoint(x: $0.x + 0.5, y: $0.y + 0.5) }
+        let scale = Double(u), points = bitmapPoints(mark)
         let isPlaced = mark.labelCentre != nil
         let size = CGSize(width: Double(text.boxWidth) + (isPlaced ? 2 : 8) * scale, height: Double(text.boxHeight) + (isPlaced ? 0 : 2 * scale))
         if !isPlaced, mark.kind == .distance || mark.kind == .profile || mark.kind == .angle {
