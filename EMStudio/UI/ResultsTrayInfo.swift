@@ -38,12 +38,16 @@ private struct MeasurementInfo: View {
         InspectorValueRow("From", ResultsFormat.source(row, imageWidth: image?.width ?? 0, imageHeight: image?.height ?? 0))
         InspectorValueRow("Record", ResultsFormat.record(row))
         InspectorValueRow("Method", ResultsFormat.badge(row))
-        InspectorNote(ResultsFormat.validation(row))
+        InspectorNote(ResultsFormat.validation(row)).textSelection(.enabled)
         ForEach(Array(row.entries.enumerated()), id: \.offset) { _, entry in
-            let field = ResultsFormat.field(entry)
-            InspectorValueRow(field.name, field.text, mono: true)
+            if let note = ResultsFormat.note(entry) {
+                InspectorNote(note).textSelection(.enabled)
+            } else {
+                let field = ResultsFormat.field(entry, in: row, x: image?.x, y: image?.y)
+                InspectorValueRow(field.name, field.text)
+            }
         }
-        InspectorNote("Remove it in \(ResultsFormat.owner(row.group)).")
+        InspectorNote(ResultsFormat.ownerNote(row))
     }
 }
 

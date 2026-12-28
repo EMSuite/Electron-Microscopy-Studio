@@ -57,12 +57,13 @@ nonisolated final class ScreenWordsTests: XCTestCase {
         XCTAssertEqual(ResultsFormat.field(.init("new_quantity_nm", 1), locale: Self.en).name, "New quantity (nm)", "a name added later is no code name either")
     }
 
-    /// The number of a field is the one it always was, in the reader's decimal mark; its unit is spelled as in the rooms.
+    /// A field's number is in the reader's decimal mark, four significant digits where nothing is known of the quantity; its unit is spelled as in the rooms.
     func testAFieldKeepsItsNumber() {
         for (unit, label) in ["nm": " nm", "px": " px", "deg": "°", "1/Å": " Å⁻¹", "1/Å/px": " Å⁻¹/px", "1/nm²": " nm⁻²", "at%": " at%", "": ""] {
             for value in [0.0125, 12.43, 1.0 / 3, 4.318e7, -2.5] {
                 for locale in [Self.en, Self.de] {
-                    XCTAssertEqual(ResultsFormat.field(.init("v", value, unit: unit), locale: locale).text, UnitDisplay.number(value, digits: 6, locale: locale) + label)
+                    XCTAssertEqual(ResultsFormat.field(.init("v", value, unit: unit), locale: locale).text,
+                                   UnitDisplay.number(value, digits: value == value.rounded() ? 15 : 4, locale: locale) + label)
                 }
             }
         }

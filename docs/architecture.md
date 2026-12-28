@@ -274,6 +274,9 @@ shows the notes as they are.
 chunks, the methods record) and names what it could not use; `--absent` looks for a name that "Leave out file names" should have left out, and
 `--shown` for the texts the screen showed. `ExportedTablesTests` writes such a folder.
 
+In the Results tray a quantity has the digits its uncertainty supports: with a 1σ beside it, σ to two significant digits and the value to the same
+place, else as many as its room shows (`ResultsFormat.digits`). A file keeps every digit.
+
 Which of the two each writer uses:
 
 | File | Written by | Its numbers and dates |

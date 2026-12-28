@@ -11,6 +11,7 @@
 //
 
 import ImagoCore
+import ImagoFFT
 import Foundation
 import ShellControls
 import TEMCore
@@ -99,38 +100,42 @@ nonisolated enum ResultsFormat {
         return text
     }
 
-    /// An EELS edge row: "34.5 at% · 30.1 wt% · I 4.318e7 ± 2.1e5" when the fit gave a composition (the room's at% and I cells), else I and why
-    /// there is no at%; an edge at or under 3σ reads "below detection" in place of its at%, never a bare number.
+    /// An EELS edge row: "34.50 ± 0.31 at% · 30.10 ± 0.28 wt% · I 4.318e7 ± 2.1e5" when the fit gave a composition (the room's cells), else I
+    /// and why there is no at%; an edge at or under 3σ reads "below detection" in place of its at%, never a bare number.
     static func eelsEdgeValue(_ row: ResultRow, locale: Locale = .autoupdatingCurrent) -> String {
         var intensity: String?
         if let i = row.entry("intensity")?.value {
             intensity = "I " + EELSRoomFormat.scientific(i, 4, locale: locale)
                 + (row.entry("intensity_sigma")?.value.map { " ± " + EELSRoomFormat.scientific($0, 2, locale: locale) } ?? "")
         }
-        if row.entry("below_detection") != nil { return ([intensity].compactMap { $0 } + ["below detection"]).joined(separator: " · ") }
+        if let detection = row.entry("below_detection") {
+            let words = detection.text == EELSEdgeRow.notDetectedWords ? "not detected" : "below detection"
+            return ([intensity].compactMap { $0 } + [words]).joined(separator: " · ")
+        }
         var parts: [String] = []
-        if let at = row.entry("at")?.value { parts.append("\(EELSRoomFormat.fixed(at, 1, locale: locale)) at%") }
-        if let wt = row.entry("wt")?.value { parts.append("\(EELSRoomFormat.fixed(wt, 1, locale: locale)) wt%") }
+        for name in ["at", "wt"] {
+            guard let value = row.entry(name)?.value else { continue }
+            parts.append("\(EELSRoomFormat.percent(value, row.entry(name + "_sigma")?.value, locale: locale)) \(name)%")
+        }
         if let intensity { parts.append(intensity) }
         if row.entry("at")?.value == nil, let why = row.entry("at")?.text, !why.isEmpty { parts.append("at%: \(why)") }
         return parts.isEmpty ? "—" : parts.joined(separator: " · ")
     }
 
-    /// An EDS row: "12.3 ± 0.4 at% · 10.1 ± 0.3 wt%" when the fit gave a composition, else its net counts and why there is no at%,
+    /// An EDS row: "12.34 ± 0.42 at% · 10.12 ± 0.31 wt%" when the fit gave a composition, else its net counts and why there is no at%,
     /// "net 7242 ± 122 counts · at%: <the fit's reason>"; a row held at the fit's bound says so in the kit's words, never as a number.
     static func edsValue(_ row: ResultRow, locale: Locale = .autoupdatingCurrent) -> String {
         if let net = row.entry("net"), net.text == ResultRow.edsAtBound { return "Not detected: " + net.text }
-        func percent(_ name: String) -> String? {
-            guard let value = row.entry(name)?.value else { return nil }
-            let sigma = row.entry(name + "_sigma")?.value.map { " ± \(UnitDisplay.number($0, digits: 2, locale: locale))" } ?? ""
-            return "\(UnitDisplay.number(value, digits: 3, locale: locale))\(sigma) \(name)%"
+        func measured(_ name: String) -> String? {
+            guard let entry = row.entry(name), let value = entry.value else { return nil }
+            let sigma = row.entry(name + "_sigma").flatMap { sigma in sigma.value.map { " ± " + number($0, digits(sigma, in: row), locale: locale) } }
+            return number(value, digits(entry, in: row), locale: locale) + (sigma ?? "")
         }
-        let parts = [percent("at"), percent("wt")].compactMap { $0 }
+        let parts = ["at", "wt"].compactMap { name in measured(name).map { "\($0) \(name)%" } }
         if !parts.isEmpty { return parts.joined(separator: " · ") }
-        guard let net = row.entry("net")?.value else { return "—" }
-        let sigma = row.entry("net_sigma")?.value.map { " ± \(UnitDisplay.number($0, digits: 3, locale: locale))" } ?? ""
+        guard let net = measured("net") else { return "—" }
         let why = row.entry("at")?.text ?? ""
-        return "net \(UnitDisplay.number(net, digits: 4, locale: locale))\(sigma) counts" + (why.isEmpty ? "" : " · at%: \(why)")
+        return "net \(net) counts" + (why.isEmpty ? "" : " · at%: \(why)")
     }
 
     /// A length in the file's unit as the Image room shows it: a metre axis in nm, µm or mm (`MarkFormat.shown`), any other unit
@@ -167,8 +172,27 @@ nonisolated enum ResultsFormat {
     /// The Method: the method's name, the same for every file.
     static func badge(_ row: ResultRow) -> String { row.product.badge }
 
-    /// The Info field under it: the producer's own sentence.
-    static func validation(_ row: ResultRow) -> String { row.product.validation }
+    /// The Info field under it: the producer's own sentence, without the path of the check in the repository, which the CSV keeps.
+    static func validation(_ row: ResultRow) -> String { sentence(row.product.validation.replacing(" (tools/parity/profile-parity)", with: "")) }
+
+    /// `text` with a capital where it starts with a word: "the spot centroid" but not "at%", "d", "t/λ" or "±".
+    static func sentence(_ text: String) -> String {
+        let first = text.prefix { !$0.isWhitespace }
+        guard first.count > 1, first.allSatisfy({ $0.isLetter || $0 == "-" }) else { return text }
+        return text.prefix(1).uppercased() + text.dropFirst()
+    }
+
+    /// The Info tab's last line: where the row goes away. A mark, a spot and a ring are removed where they were made, a drawn EELS region's rows
+    /// with the region, a scale with the room's Clear; what a room computed for the whole map is only replaced.
+    static func ownerNote(_ row: ResultRow) -> String {
+        let room = owner(row.group)
+        switch row.group {
+        case .marks, .spots, .rings: return "Remove it in \(room)."
+        case .calibration: return "Remove it with Clear in \(room)."
+        case .eelsThickness where !row.id.contains(":whole"), .eelsEdges where !row.id.contains(":whole"): return "Remove it with its region in \(room)."
+        case .eds, .eelsThickness, .eelsEdges: return "Computed in \(room); the next result there replaces it."
+        }
+    }
 
     /// One sentence for VoiceOver: "Distance 1, 12.43 nm, 50.02 pixels, <badge>, recorded as s7".
     static func spoken(_ row: ResultRow, value: String, badge: String) -> String {
@@ -187,11 +211,12 @@ nonisolated enum ResultsFormat {
         "centroid_col": "Peak column", "centroid_row": "Peak row", "click_col": "Clicked column", "click_row": "Clicked row",
         "region_col": "Region left", "region_row": "Region top", "region_width": "Region width", "region_height": "Region height",
         // Diffraction.
-        "qx": "qx", "qy": "qy", "standard": "Standard", "d_listed": "d Listed", "delta_q": "Δq", "wavelength": "Wavelength", "L_px": "Camera length in pixels",
+        "qx": "qx", "qy": "qy", "standard": "Standard", "d_listed": "Listed d", "delta_q": "Δq", "wavelength": "Wavelength", "L_px": "Camera length in pixels",
         "L_mm": "Camera length", "fit_vs_file": "Δq against the file", "family": "Family", "delta": "Δd/d", "odds": "Odds", "verdict": "Verdict",
         "crystal": "Crystal",
         // EDS and EELS.
-        "net": "Net counts", "net_sigma": "Net counts, 1σ", "at": "at%", "at_sigma": "at%, 1σ", "wt": "wt%", "wt_sigma": "wt%, 1σ",
+        "net": "Net counts", "net_sigma": "Net counts, 1σ", "at": "Atomic percent", "at_sigma": "Atomic percent, 1σ", "wt": "Weight percent",
+        "wt_sigma": "Weight percent, 1σ",
         "line": "Line", "line_note": "Line note", "caveat": "Note", "region": "Region", "method": "Method in full",
         "t_over_lambda": "t/λ", "t_over_lambda_q1": "t/λ, lower quartile", "t_over_lambda_q3": "t/λ, upper quartile",
         "pixels": "Pixels", "pixels_total": "Pixels in all", "thickness": "Thickness", "mean_free_path": "Mean free path λ",
@@ -200,16 +225,78 @@ nonisolated enum ResultsFormat {
         "edge": "Edge",
     ]
 
-    /// One entry of a row as a field: its name in words and "value unit", up to 6 significant digits.
-    static func field(_ entry: ResultRow.Entry, locale: Locale = .autoupdatingCurrent) -> (name: String, text: String) {
-        var text = entry.value.map { UnitDisplay.number($0, digits: 6, locale: locale) } ?? ""
+    /// How far a quantity is shown.
+    enum Digits: Equatable {
+        case places(Int)
+        /// Significant digits; a very large or small number as the EELS room writes it, "4.318e7".
+        case scientific(Int)
+        case significant(Int)
+    }
+
+    /// The digits of each quantity whose uncertainty is not in the row: as many as its room shows, for the method knows no more. A peak in a
+    /// spectrum is good to about a tenth of a bin. Any other quantity has four significant digits, a whole number all of its own.
+    /// The CSV has every digit.
+    static let fieldDigits: [String: Digits] = [
+        "angle": .places(1), "x1": .places(1), "y1": .places(1), "x2": .places(1), "y2": .places(1), "x3": .places(1), "y3": .places(1),
+        "centroid_col": .places(1), "centroid_row": .places(1),
+        "L_px": .places(0), "L_mm": .places(1), "R": .places(2), "delta": .places(2), "fit_vs_file": .places(2), "d": .significant(5), "q": .significant(5), "d_listed": .significant(5),
+        "delta_q": .significant(5), "wavelength": .significant(5), "at": .places(1), "wt": .places(1), "t_over_lambda": .places(3),
+        "t_over_lambda_q1": .places(3), "t_over_lambda_q3": .places(3), "thickness": .significant(3), "intensity": .scientific(4),
+        "intensity_sigma": .scientific(2), "i_total": .scientific(4), "areal_density": .scientific(3), "exponent_r": .significant(3), "onset": .significant(5),
+    ]
+
+    /// The digits of `entry` in `row`: with a 1σ beside it, σ to two significant digits and the value to the same decimal place, as the EDS and
+    /// EELS rooms do, but never fewer for a small σ; an FFT spot's four, as in the FFT room (its d is good to some 0.3 %); else `fieldDigits`.
+    static func digits(_ entry: ResultRow.Entry, in row: ResultRow?) -> Digits {
+        let quantity = entry.name.hasSuffix("_sigma") ? String(entry.name.dropLast(6)) : entry.name
+        if let value = entry.value, value != 0, value.isFinite, let sigma = row?.entry(quantity + "_sigma")?.value, sigma.isFinite, sigma > 0 {
+            let last = Int(floor(log10(sigma))) - 1
+            guard case .scientific? = fieldDigits[quantity] else { return .places(max(0, min(-last, 9))) }
+            return .scientific(max(1, Int(floor(log10(abs(value)))) - last + 1))
+        }
+        if row?.product == .spot, ["d", "q", "qx", "qy"].contains(entry.name) { return .significant(4) }
+        return fieldDigits[entry.name] ?? (entry.value.map { $0 == $0.rounded() } == true ? .places(0) : .significant(4))
+    }
+
+    static func number(_ value: Double, _ digits: Digits, locale: Locale) -> String {
+        guard value.isFinite else { return UnitDisplay.noValue }
+        return switch digits {
+        case .places(let n): UnitDisplay.fixed(value, places: n, locale: locale)
+        case .scientific(let n): EELSRoomFormat.scientific(value, n, locale: locale)
+        case .significant(let n): UnitDisplay.number(value, digits: n, locale: locale)
+        }
+    }
+
+    /// An entry's number in the unit its room shows it in: a file in metres has its lengths in nm or µm and its spots in nm and nm⁻¹, as in Value above.
+    static func shown(_ value: Double, of entry: ResultRow.Entry, in row: ResultRow?, x: AxisCalibration?, y: AxisCalibration?) -> (value: Double, unit: String) {
+        if entry.name == "length" { return lengthShown(value, unit: entry.unit, x: x, y: y) }
+        if row?.product == .spot, let length = row?.entry("d")?.unit {
+            if entry.name == "d" { let shown = FFTUnits.length(value, unit: length); return (shown.value, UnitWords(shown.label).label) }
+            if ["q", "qx", "qy"].contains(entry.name) { let shown = FFTUnits.reciprocal(value, realUnit: length); return (shown.value, UnitWords(shown.label).label) }
+        }
+        // EMSuiteUI has no word for an inverse area; the EELS maps write it this way.
+        return (value, entry.unit == "1/nm²" ? "nm⁻²" : UnitWords(entry.unit).label)
+    }
+
+    /// One entry of a row as a field: its name in words and "value unit", with the digits the measurement supports (`digits`). `x`, `y`: the
+    /// file's axes, which decide the unit of a length as in `value`.
+    static func field(_ entry: ResultRow.Entry, in row: ResultRow? = nil, x: AxisCalibration? = nil, y: AxisCalibration? = nil,
+                      locale: Locale = .autoupdatingCurrent) -> (name: String, text: String) {
+        var text = entry.value.map { number(shown($0, of: entry, in: row, x: x, y: y).value, digits(entry, in: row), locale: locale) } ?? ""
         if let value = entry.value, value.isFinite, !entry.unit.isEmpty {
-            // EMSuiteUI has no word for an inverse area; the EELS maps write it this way.
-            let unit = entry.unit == "1/nm²" ? "nm⁻²" : UnitWords(entry.unit).label
+            let unit = shown(value, of: entry, in: row, x: x, y: y).unit
             text += unit == "°" || unit.isEmpty ? unit : " \(unit)"
         }
         if !entry.text.isEmpty { text += text.isEmpty ? entry.text : " · \(entry.text)" }
         return (fieldTitles[entry.name] ?? CodeNames.words(entry.name), text.isEmpty ? "—" : text)
+    }
+
+    /// A field that is a sentence, for a note over the section's whole width: "Method in full: …", a caveat or a reason without a title,
+    /// which it names itself. Nil for a value.
+    static func note(_ entry: ResultRow.Entry) -> String? {
+        guard entry.value == nil, entry.text.count > 40 else { return nil }
+        let untitled = ["caveat", "below_detection", "exponent_at_bound", "at", "wt"].contains(entry.name)
+        return untitled ? sentence(entry.text) : "\(fieldTitles[entry.name] ?? CodeNames.words(entry.name)): \(entry.text)"
     }
 
     // MARK: The header and the states
