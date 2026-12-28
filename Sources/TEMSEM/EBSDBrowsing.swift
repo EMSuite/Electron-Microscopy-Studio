@@ -129,7 +129,8 @@ package nonisolated enum EBSDBrowsing {
 
     /// The Calibration section (design §4): the geometry the file states, in its own words; a value the file lacks says so. The numbers
     /// are in `locale`: the reader's on screen, the one fixed locale of the session report in the report.
-    package static func calibrationRows(_ dataset: EBSDDataset, locale: Locale = .autoupdatingCurrent) -> [Row] {
+    /// `phases` are the file map's where the caller holds them (`EBSDSession.Document.crystalMap`): without them the map's points are gone over (#1395).
+    package static func calibrationRows(_ dataset: EBSDDataset, phases: PhaseList? = nil, locale: Locale = .autoupdatingCurrent) -> [Row] {
         let unit = unitLabel(dataset.scanUnit)
         let detector = dataset.detector
         let n = { (v: Double) in UnitDisplay.number(v, locale: locale) }
@@ -155,7 +156,7 @@ package nonisolated enum EBSDBrowsing {
         }
         if detector.assumed.contains(.pixelSize) { rows.append(Row("Detector pixel", "\(n(detector.pixelSize)) µm" + assumed(.pixelSize))) }
         rows.append(Row("Convention", "Bruker"))
-        if let phases = dataset.map?.phaseList() {
+        if let phases = phases ?? dataset.map?.phaseList() {
             for (id, phase) in phases.entries where id != PhaseList.notIndexedID {
                 var words = phase.name
                 // In ångström whatever unit the file stores (kikuchipy and orix store nm: Ni read "0.3524 Å", the 2.6.1 walk).
@@ -168,7 +169,8 @@ package nonisolated enum EBSDBrowsing {
 
     /// The Info tab (design §5): what the file is, then one "Note" row for each sentence its reader left in `notes` (a short pattern
     /// file, a map beside it left out, a background that could not be read). The numbers in `locale`, never grouped.
-    package static func infoRows(_ dataset: EBSDDataset, fileName: String, locale: Locale = .autoupdatingCurrent) -> [Row] {
+    /// `phases` are the file map's where the caller holds them (`EBSDSession.Document.crystalMap`): without them the map's points are gone over (#1395).
+    package static func infoRows(_ dataset: EBSDDataset, fileName: String, phases: PhaseList? = nil, locale: Locale = .autoupdatingCurrent) -> [Row] {
         let n = { (v: Double) in UnitDisplay.number(v, locale: locale) }
         var rows = [
             Row("File", fileName),
@@ -181,7 +183,7 @@ package nonisolated enum EBSDBrowsing {
         if let mag = dataset.sem.magnification { rows.append(Row("Magnification", "\(n(mag))×")) }
         if let wd = dataset.sem.workingDistanceMM { rows.append(Row("Working distance", "\(n(wd)) mm")) }
         rows.append(Row("Static background", dataset.staticBackground == nil ? "None in the file" : "In the file"))
-        rows.append(Row("Indexed", dataset.map?.phaseList().map { phases in
+        rows.append(Row("Indexed", (phases ?? dataset.map?.phaseList()).map { phases in
             UnitDisplay.count(phases.ids.filter { $0 != PhaseList.notIndexedID }.count, "phase", "phases") + " in the file"
         } ?? "Not in the file"))
         rows += dataset.notes.map { Row("Note", $0) }

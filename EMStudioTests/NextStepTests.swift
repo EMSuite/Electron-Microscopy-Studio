@@ -83,7 +83,6 @@ nonisolated final class NextStepTests: XCTestCase {
         let analysis = item.diffraction
         analysis.bind(image)   // the room's view binds it on screen
         state.selectDiffractionPart(.index)
-        analysis.typedDeltaQ = 0.008
         analysis.setCrystal(.preset(try XCTUnwrap(StandardCrystals.named("Al"))))
         XCTAssertNil(analysis.indexBlocker(image: image))
         // One spot marked is too few to index.
@@ -103,7 +102,8 @@ nonisolated final class NextStepTests: XCTestCase {
         XCTAssertEqual(state.nextStep, NextStep(kind: .blocked, text: "The CIF names no atoms."))
     }
 
-    /// Imaging: Measure has no verb and no line; Particles names its verb, and once counted says the count with no next step.
+    /// Imaging: Measure has no verb and no line; Particles names its verb, and once counted says the count and the sizes (#1348) with no
+    /// next step.
     /// Mutation: a line in Measure; FFT offered after Particles as if it followed.
     @MainActor func testImagingSaysTheVerbThenTheCount() async throws {
         let state = AppState(launch: LaunchOptions(arguments: []))
@@ -118,8 +118,13 @@ nonisolated final class NextStepTests: XCTestCase {
         XCTAssertEqual(state.nextStep, NextStep.line(verb: try XCTUnwrap(verb.title), isEnabled: verb.isEnabled, help: verb.help))
         RoomPrimaryAction.runActive(state)
         try await waitUntil("the objects to be counted", seconds: 60) { item.particles.report != nil && !item.particles.isComputing }
-        let counted = try XCTUnwrap(item.particles.report).summary.counted
-        XCTAssertEqual(state.nextStep, NextStep(kind: .done, text: "Particles: \(counted) counted"))
+        let report = try XCTUnwrap(item.particles.report), image = try XCTUnwrap(item.session.image)
+        let done = try XCTUnwrap(state.nextStep)
+        XCTAssertEqual(done.kind, .done)
+        XCTAssertEqual(done.text, ResultHeader.particles(report.summary, scale: ParticleCompute.scale(of: image)))
+        XCTAssertTrue(done.text.hasPrefix("\(report.summary.counted) counted"), done.text)
+        XCTAssertEqual(done.subject, "Whole image")
+        XCTAssertNil(done.next)
     }
 
     /// A file keeps its own part, and a file never seen opens on its own first one. Mutation: one part for the whole window.

@@ -133,7 +133,7 @@ package final class EELSSession {
     @ObservationIgnored package internal(set) var plotInterimTask: Task<Void, Never>?
     @ObservationIgnored var plotRun = 0
     /// The `plotRun` whose plot (with the model, where there is a fit) is on screen.
-    @ObservationIgnored var plotLandedRun = 0
+    var plotLandedRun = 0
     /// The plot is being drawn again (after a fit, a new selection, a threshold): what is on screen, and what Spectrum CSV would
     /// write, is the previous plot or the quick spectrum without the model (#1196).
     package var isPlotPending: Bool { workingLowLoss != nil && plotLandedRun != plotRun }
@@ -196,6 +196,8 @@ package final class EELSSession {
     @ObservationIgnored package var onBind: ((LoadedEELS, URL?) -> Void)?
     /// Called on the main actor once Align's pass is in flight and before it can land (tests stop the Run there, #556).
     @ObservationIgnored package var onAlignStarted: (() -> Void)?
+    /// Awaited before a finished search for the empty stretches lands: a test makes the search slow.
+    @ObservationIgnored package var beforeDeadStretchesLand: (@Sendable () async -> Void)?
 
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var passTask: Task<Void, Never>?
@@ -878,10 +880,11 @@ package final class EELSSession {
         deadTask?.cancel()
         guard let core = workingCoreLoss else { coreDeadStretches = []; return }
         let cubes = CubeHandoff(core)
-        deadTask = Task.detached(priority: .utility) { [weak self] in
+        deadTask = Task.detached(priority: .utility) { [weak self, beforeDeadStretchesLand] in
             guard let core = cubes.take() else { return }
             let sums = EELSDeadStretch.channelSums(of: core)
             let stretches = EELSDeadStretch.stretches(counts: sums, origin: core.energyOffsetEV, step: core.energyScaleEV)
+            await beforeDeadStretchesLand?()
             if Task.isCancelled { return }
             await self?.landDeadStretches(stretches, for: core.energyOffsetEV)
         }
@@ -1055,10 +1058,14 @@ package final class EELSSession {
     }
 
     /// What the fit on screen says about its own numbers, the results footer's notes: the rows on screen (the selected region's or the whole map's),
-    /// the picked edges refused before the fit, and the pixels the fit's deconvolution left unanswered.
+    /// the picked edges refused before the fit, and the pixels of that region or map the fit's deconvolution left unanswered.
     package var fitNotes: [String] {
         guard model != nil else { return [] }
-        return EELSRoomFormat.fitNotes(rows: resultRows, refusals: refusals.map(\.reason), unanswered: modelDeconvolution?.unavailable)
+        let unanswered = modelDeconvolution.map { d in
+            guard let region = selectedPin?.region, let image = source?.image else { return d.unavailable }
+            return EELSDeconvolveCompute.unanswered(d.unavailable, in: region, nx: image.nx, ny: image.ny)
+        }
+        return EELSRoomFormat.fitNotes(rows: resultRows, refusals: refusals.map(\.reason), unanswered: unanswered)
     }
 
     /// The edge fit as the method JSON records it: the model, the kit's method and its reference, the fit-only elements and the deconvolution it fitted.
@@ -1174,6 +1181,7 @@ package final class EELSSession {
             if self.runs(.thickness), self.thicknessState != .current { await self.refresh()?.value }
             guard !Task.isCancelled, self.failure == nil else { return }
             if self.deconvolveState != .current { await self.deconvolve()?.value }
+            await self.deadTask?.value   // which edges can be fitted: the search began with Align's result and may still be on its way
             guard !Task.isCancelled, self.failure == nil else { return }
             if self.fitState != .current, self.fitBlocker == nil { await self.fit()?.value }
         }

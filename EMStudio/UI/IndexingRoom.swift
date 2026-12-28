@@ -73,11 +73,7 @@ struct IndexingRoom: View {
                         PaneSplit(storageKey: "indexing.tablesSplit", resizeLabel: "Resize the results and the bands", leadingName: "Results") {
                             IndexingResultsTable(session: session, dataset: document.dataset)
                         } trailing: {
-                            if (session.result?.method ?? session.method) == .dictionary {
-                                IndexingBestMatchPane(session: session)
-                            } else {
-                                IndexingBandsTable(session: session)
-                            }
+                            IndexingBesideTheResults(session: session)
                         }
                     }
                 }
@@ -143,8 +139,10 @@ private struct IndexingKeyedRoom: ViewModifier {
             .onChange(of: session.patterns.pinned) { if followsThePick { session.showPattern() } }
     }
 
+    /// One point's row, never a search of the scan's: this body runs at every pick and at every landing (#1256, #1395).
     private var pickedRow: IndexingResult.Row? {
-        session.result?.rows.first { $0.position == session.patterns.pinned }
+        guard let result = session.result, session.patterns.pinned.isInside(rows: result.scanRows, columns: result.scanColumns) else { return nil }
+        return result.row(at: session.patterns.pinned.index(columns: result.scanColumns))
     }
 
     /// The picked point's Results row as the table copies it (header and row), nil before a run reaches the point.
@@ -194,9 +192,10 @@ struct IndexingMapPane: View {
     }
 
     /// "4120 of 4125 indexed" once a run has ended, "stopped at row 12 of 55 · 4100 indexed" after Stop, "failed at …" after a
-    /// failure; nil while a run is in flight, whose progress is the toolbar's busy line alone (#1061), and before any run. The counts never grouped (`IndexingInfoFormat.count`).
+    /// failure; nil while a run is in flight, whose progress is the toolbar's busy line alone (#1061), before any run, and while the line above
+    /// the picture says it (#1348). The counts never grouped (`IndexingInfoFormat.count`).
     private var count: String? {
-        guard let result = session.result, !session.isIndexing, !session.isRefining else { return nil }
+        guard let result = session.result, !session.isIndexing, !session.isRefining, !session.showsFinishedRun else { return nil }
         return IndexingInfoFormat.mapCount(result, stopped: session.wasStopped, failed: session.failure != nil)
     }
 
@@ -589,13 +588,78 @@ private struct DetectedBandsOverlay: View {
 
 // MARK: - The tables
 
+/// Beside the Results: the best match of a dictionary run, the bands of a Hough run. A view of its own, so that the room's body, which
+/// lays out every pane, does not run each time a run lands rows (#1395).
+private struct IndexingBesideTheResults: View {
+    let session: IndexingSession
+
+    var body: some View {
+        if (session.result?.method ?? session.method) == .dictionary {
+            IndexingBestMatchPane(session: session)
+        } else {
+            IndexingBandsTable(session: session)
+        }
+    }
+}
+
+/// "Results · Dictionary · Refined": the run on screen named as the map's title names it (`IndexingInfoFormat.resultsHeading`); its
+/// phases and PC are the secondary line (`resultsDetail`, #1061: in one heading they ran to "PC (0,4…").
+private struct IndexingResultsHeading: View {
+    let session: IndexingSession
+
+    private var header: String {
+        guard let result = session.result else { return "Results" }
+        return IndexingInfoFormat.resultsHeading(run: session.shownRun?.title ?? result.method.title)
+    }
+
+    private var detail: String? {
+        session.result.map { IndexingInfoFormat.resultsDetail($0, projectionCentre: session.resultProjectionCenter) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(header)
+                .font(.headline).lineLimit(1)
+                .frame(height: LayoutPolicy.paneHeaderHeight)
+                .accessibilityIdentifier("indexing.results.title")
+            if let detail {
+                Text(detail)
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    .help(detail)
+                    .accessibilityIdentifier("indexing.results.detail")
+            }
+        }
+    }
+}
+
+/// What the empty Results table says: how it fills, or that a large scan's rows come when its run ends.
+private struct IndexingResultsEmpty: View {
+    let session: IndexingSession
+
+    var body: some View {
+        if let words {
+            Text(words).foregroundStyle(.secondary).allowsHitTesting(false)
+        }
+    }
+
+    private var words: String? {
+        guard let result = session.result else { return "Index fills this table, one row per scan point" }
+        guard session.isIndexing, result.pointCount > IndexingTableFormat.largeScan else { return nil }
+        return "The rows of a scan this large are listed when the run ends"
+    }
+}
+
 /// One row per point reached (design §3, the Results tab): sortable by any column; a row clicked picks its pattern, and the picked
 /// point's row is selected; ⌘C copies the selected rows (⌘A: all) as TSV in the table's order (`IndexingTableFormat`, D-SEM-96). The
-/// rows are rebuilt as the run lands them, every twentieth of the scan and once at its end.
+/// rows are rebuilt as the run lands them, every twentieth of the scan and once at its end; a large scan's once at its end
+/// (`IndexingTableFormat.listedRows`). The body reads nothing of the run: SwiftUI would go over every row each time rows land (#1395).
+/// What follows the run is in the heading, the empty table's words and `FollowsTheRun`.
 struct IndexingResultsTable: View {
     let session: IndexingSession
     let dataset: EBSDDataset
     @State private var rows: [IndexingResult.Row] = []
+    /// The run the rows are of, as its columns and the copied text need it.
+    @State private var listed: Listed?
     @State private var selection: Set<IndexingResult.Row.ID> = []
     @State private var sortOrder = [KeyPathComparator(\IndexingResult.Row.id)]
     @FocusState private var tableFocused: Bool
@@ -611,63 +675,22 @@ struct IndexingResultsTable: View {
         })
     }
 
-    /// What the rows are of: the run (its id, so the Refine switch's swap of a Dictionary run and its refinement, alike in every other
-    /// field, rebuilds them; its rows done, and whether it still runs).
-    private struct Key: Equatable {
-        var run: Int?
-        var rowsDone: Int
-        var points: Int
-        var running: Bool
-        var phases: [String]
-        var method: IndexingMethod
-    }
-
-    private var key: Key? {
-        guard let result = session.result else { return nil }
-        let stride = max(result.scanRows / 20, 1)
-        let landed = session.isIndexing ? result.rowsDone - result.rowsDone % stride : result.rowsDone
-        return Key(run: session.shownRun?.id, rowsDone: landed, points: result.pointCount, running: session.isIndexing,
-                   phases: result.phases.map(\.name), method: result.method)
-    }
-
-    /// "Results · Dictionary · Refined": the run on screen named as the map's title names it (`IndexingInfoFormat.resultsHeading`); its
-    /// phases and PC are the secondary line (`resultsDetail`, #1061: in one heading they ran to "PC (0,4…").
-    private var header: String {
-        guard let result = session.result else { return "Results" }
-        return IndexingInfoFormat.resultsHeading(run: session.shownRun?.title ?? result.method.title)
-    }
-
-    private var detail: String? {
-        session.result.map { IndexingInfoFormat.resultsDetail($0, projectionCentre: session.resultProjectionCenter) }
+    private struct Listed {
+        let method: IndexingMethod
+        let scoreTitle: String
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(header)
-                    .font(.headline).lineLimit(1)
-                    .frame(height: LayoutPolicy.paneHeaderHeight)
-                    .accessibilityIdentifier("indexing.results.title")
-                if let detail {
-                    Text(detail)
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                        .help(detail)
-                        .accessibilityIdentifier("indexing.results.detail")
-                }
-            }
+            IndexingResultsHeading(session: session)
             table
             .focused($tableFocused)
             .onCopyCommand(perform: selection.isEmpty ? nil : { copied() })
-            .overlay {
-                if session.result == nil {
-                    Text("Index fills this table, one row per scan point").foregroundStyle(.secondary).allowsHitTesting(false)
-                }
-            }
+            .overlay { IndexingResultsEmpty(session: session) }
             .accessibilityIdentifier("indexing.results")
         }
         .padding(8)
-        // The rows of every point reached, built and sorted off the main actor as the run lands them or the order changes (#623).
-        .task(id: RowsRequest(key: key, order: sortOrder)) { await refresh() }
+        .modifier(FollowsTheRun(session: session, order: sortOrder, refresh: refresh))
         .onChange(of: selection) { _, picked in
             if personPicked, !picked.isEmpty { tableFocused = true }   // as the EELS edges table (294de6a)
             personPicked = false
@@ -679,13 +702,13 @@ struct IndexingResultsTable: View {
             guard position != session.patterns.pinned else { return }
             session.pin(position)
         }
-        .modifier(SelectsThePickedRow(patterns: session.patterns, columns: dataset.scanColumns, result: session.result, selection: $selection))
+        .modifier(SelectsThePickedRow(session: session, columns: dataset.scanColumns, selection: $selection))
     }
 
     /// A Hough result's columns (CI, fit, matched bands, pattern quality) or a dictionary result's (the score, the simulation index, the
     /// orientation similarity).
     @ViewBuilder private var table: some View {
-        if let result = session.result, result.method == .dictionary {
+        if let result = listed, result.method == .dictionary {
             Table(rows, selection: picks, sortOrder: $sortOrder) {
                 TableColumn("Row", value: \.row) { Text(verbatim: "\($0.row)").monospacedDigit() }
                     .width(min: LayoutPolicy.ebsdIndexColumn.min, ideal: LayoutPolicy.ebsdIndexColumn.ideal)
@@ -746,6 +769,53 @@ struct IndexingResultsTable: View {
         }
     }
 
+    private func refresh() async {
+        guard let result = session.result else { rows = []; listed = nil; return }
+        let run = Listed(method: result.method, scoreTitle: result.scoreTitle)
+        guard IndexingTableFormat.listedRows(of: result, isRunning: session.isIndexing) > 0 else { rows = []; listed = run; return }
+        // The comparators and the run are Sendable values, copied for the sort.
+        let order = sortOrder
+        let made = await offMainActor { result.rows.sorted(using: order) }
+        guard !Task.isCancelled else { return }
+        rows = made
+        listed = run
+    }
+
+    /// ⌘C: the selected rows as TSV, in the table's order (the sort on screen), under the column titles.
+    private func copied() -> [NSItemProvider] {
+        guard let result = listed else { return [] }
+        let picked = rows.filter { selection.contains($0.id) }
+        guard !picked.isEmpty else { return [] }
+        let text = IndexingTableFormat.copyText(picked, method: result.method, scoreTitle: result.scoreTitle)
+        return [NSItemProvider(object: text as NSString)]
+    }
+}
+
+/// Makes the Results rows again as the run lands them or the order changes, built and sorted off the main actor (#623). This modifier
+/// alone reads the run, so the table's body does not run at every landing.
+private struct FollowsTheRun: ViewModifier {
+    let session: IndexingSession
+    let order: [KeyPathComparator<IndexingResult.Row>]
+    let refresh: @MainActor () async -> Void
+
+    /// What the rows are of: the run (its id, so the Refine switch's swap of a Dictionary run and its refinement, alike in every other
+    /// field, rebuilds them; its rows done, and whether it still runs).
+    private struct Key: Equatable {
+        var run: Int?
+        var rowsDone: Int
+        var points: Int
+        var running: Bool
+        var phases: [String]
+        var method: IndexingMethod
+    }
+
+    private var key: Key? {
+        guard let result = session.result else { return nil }
+        let landed = IndexingTableFormat.listedRows(of: result, isRunning: session.isIndexing)
+        return Key(run: session.shownRun?.id, rowsDone: landed, points: result.pointCount, running: session.isIndexing,
+                   phases: result.phases.map(\.name), method: result.method)
+    }
+
     /// What the rows are made from: the run as it has landed and the order on screen.
     private struct RowsRequest: Equatable {
         let key: Key?
@@ -755,22 +825,8 @@ struct IndexingResultsTable: View {
         static func == (a: Self, b: Self) -> Bool { a.key == b.key && a.order == b.order }
     }
 
-    private func refresh() async {
-        guard let result = session.result else { rows = []; return }
-        // The comparators and the run are Sendable values, copied for the sort.
-        let order = sortOrder
-        let made = await offMainActor { result.rows.sorted(using: order) }
-        guard !Task.isCancelled else { return }
-        rows = made
-    }
-
-    /// ⌘C: the selected rows as TSV, in the table's order (the sort on screen), under the column titles.
-    private func copied() -> [NSItemProvider] {
-        guard let result = session.result else { return [] }
-        let picked = rows.filter { selection.contains($0.id) }
-        guard !picked.isEmpty else { return [] }
-        let text = IndexingTableFormat.copyText(picked, method: result.method, scoreTitle: result.scoreTitle)
-        return [NSItemProvider(object: text as NSString)]
+    func body(content: Content) -> some View {
+        content.task(id: RowsRequest(key: key, order: order)) { await refresh() }
     }
 }
 
@@ -778,20 +834,21 @@ struct IndexingResultsTable: View {
 /// selection leaves it. A drag streams picks, and each would walk the rows and redraw the table: this modifier alone reads the pick, so
 /// the table's body does not run at the drag's rate, and the walk waits until the pick has rested for `rest`.
 private struct SelectsThePickedRow: ViewModifier {
-    let patterns: EBSDSession
+    /// The room, not its result: for a view that held the result every landing copied the scan's solutions, and SwiftUI compared them
+    /// one by one with the last (#1395).
+    let session: IndexingSession
     let columns: Int
-    /// The run on screen: whether the picked point has a row, without a search of the rows (#623).
-    let result: IndexingResult?
     @Binding var selection: Set<IndexingResult.Row.ID>
 
     static let rest = Duration.milliseconds(120)
 
     func body(content: Content) -> some View {
-        content.task(id: patterns.pinned) {
+        content.task(id: session.patterns.pinned) {
             guard (try? await Task.sleep(for: Self.rest)) != nil else { return }   // cancelled: the pick moved on
-            let pinned = patterns.pinned
+            let pinned = session.patterns.pinned
             let id = pinned.row * columns + pinned.column
-            if !selection.contains(id), result?.hasRow(id) == true { selection = [id] }
+            // Whether the picked point has a row, without a search of the rows (#623).
+            if !selection.contains(id), session.result?.hasRow(id) == true { selection = [id] }
         }
     }
 }

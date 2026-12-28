@@ -6,6 +6,8 @@
 //  files are read from `References/` when they are there (and the test says it skipped when not): nothing of them is copied.
 //
 
+import FormatoCore
+import FormatoHDF5
 import XCTest
 import SpectroCore
 import TEMCore
@@ -55,6 +57,19 @@ nonisolated final class FileRoutingTests: XCTestCase {
                        "notes.xyz is not a format Electron Microscopy Studio opens (or its extension and its first bytes disagree).")
         let liar = try Self.temp("fake.dm4", Data("this is not a DM file".utf8))
         XCTAssertNotNil(FileRouting.inventory(path: liar.path).refusal, "bytes that disagree with the extension are refused")
+    }
+
+    /// A plain stack of images in HDF5 is refused for what is known of it, and 4DSTEM Studio is named only for a file with 4D-STEM data (#1386).
+    /// Red before: "a 4D dataset or an HDF5 file that is neither … open it in 4DSTEM Studio", which does not open it either.
+    func testAPlainHDF5StackIsNotCalled4DSTEMData() throws {
+        let url = try Self.temp("placeholder.txt", Data()).deletingLastPathComponent().appendingPathComponent("frames.h5")
+        try HDF5NewFile.write(to: url) {
+            try $0.writeDataset("frames", FormatoArray(dataType: .uint16, shape: [3, 8, 8], bytes: Data(count: 3 * 8 * 8 * 2)))
+        }
+        let why = try XCTUnwrap(FileRouting.inventory(path: url.path).refusal)
+        XCTAssertTrue(why.hasPrefix("frames.h5 is an HDF5 file with a layout Electron Microscopy Studio does not know."), why)
+        XCTAssertFalse(why.contains("4D dataset"), why)
+        XCTAssertTrue(why.hasSuffix("If this one holds 4D-STEM data, open it in 4DSTEM Studio."), why)
     }
 
     /// A file that cannot be read at all is refused for what happened, never for its format: one gone from where it was, and one macTEM

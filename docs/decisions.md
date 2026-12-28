@@ -910,7 +910,8 @@ file has nothing for says why under its name in the sidebar. A file keeps its ow
 opens on its first step, not on the last file's.
 
 **Why.** In the review of 13 Dec 2026 the next step was silent and the reason a verb was off showed only on hover, which a finger does
-not have. Departure from control-placement §1 (the centre holds data only): the line is one row and says what the data needs.
+not have. Departure from control-placement §1 (the centre holds data only): the line says what the data needs, and since #1348 what the result is: its
+numbers, what they cover and what to know before they are used.
 
 **What would reverse it.** A drive on real data where the line only repeats what the person already knows.
 
@@ -949,9 +950,11 @@ never run unasked.
 
 **What.** Index matches as before. Where that match's agreement (F_β) is under 0.95 and a spot is left over, it matches again with a stretch of
 the detector up to 8 % and a floor of 1 px (15 % of the radius of a disc). The second answer stands when it explains more spots. It reads "found"
-only where the first match alone found the same orientation and the second knows no other, and otherwise "possible". Where the first match
-found another orientation, both are listed as tied. The header names the stretch and how far it puts d off; none is looked for once a
-ring's ellipse is calibrated. A scale at its limit and a poor agreement are said before a tie.
+only where the first match alone found the same orientation and the second knows no other. Otherwise it reads "possible", or "found but poor"
+on fewer than 12 spots. Where the second match knows another orientation beside the first one's find, or prefers one, they are listed as tied, so
+some answers that read "found" before are now tied. A second match that is itself unsure leaves a find as it was. The line above the picture
+names the stretch and how far it puts d off; none is looked for once a ring's ellipse is calibrated, and there is no second match where twice or
+half the scale explains the spots. A scale at its limit and a poor agreement are said before a tie.
 
 **Why.** A detector's stretch of 4 to 5 % left the public MgO and zirconium patterns mostly unexplained. More room also fits wrong
 crystals: when such answers could read "found" at a high agreement, 97 of 2800 planted patterns read as a wrong crystal did, against 45 before. With

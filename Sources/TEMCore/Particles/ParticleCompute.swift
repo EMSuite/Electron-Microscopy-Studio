@@ -394,6 +394,11 @@ package nonisolated enum ParticleFormat {
         return s.total == 0 ? "No objects above the threshold." : "No object is counted: all are below the minimum area."
     }
 
+    /// Why the sizes are in pixels; nil for a calibrated image.
+    package static func uncalibratedNote(_ scale: ParticleScale) -> String? {
+        scale.isCalibrated ? nil : "The image is not calibrated (or its pixels are not square): sizes are in pixels."
+    }
+
     /// The note for an image that is a render (a TIFF of the screen, #110): its burnt-in labels and scale bar are pixels and are found as
     /// objects. nil for any other image.
     package static func renderNote(notes: [String]) -> String? {
