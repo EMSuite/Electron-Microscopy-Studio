@@ -184,7 +184,7 @@ private struct MeasureMarkRow: View {
 // MARK: - The selected profile
 
 /// The selected mark's profile, when it is one: the width it averages over. Its chart is the Profile tab under the image and its CSV
-/// the Export section's (#864).
+/// in the toolbar's Export (#1349).
 private struct MeasureProfileDetail: View {
     @Environment(AppState.self) private var appState
     let session: ImageSession

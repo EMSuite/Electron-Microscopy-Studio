@@ -372,14 +372,13 @@ nonisolated final class ResultsWiringTests: XCTestCase {
         XCTAssertFalse(inspector.contains("case .prepare, .diffraction, .results:"), "the room is no longer a placeholder")
     }
 
-    /// File > Export Results… is ⇧⌥⌘E, is disabled by the rule, calls the one entry point; no other menu item takes the key. The room's own
-    /// Export button is ControlPlacementRoomsTests', and what the entry point does is testExportResultsWritesOnlyInTheRoomAndOnlyWithARow's
-    /// and testExportResultsTakesTheEELSRoomsRowsOfTheFileOnScreen's. Red under: the key changed to a taken one; the `.disabled` dropped;
+    /// File > Export Results… is ⇧⌥⌘E, is disabled by the rule, calls the one entry point; no other menu item takes the key. What the entry point does is testExportResultsWritesOnlyInTheRoomAndOnlyWithARow's
+    /// and testExportResultsTakesTheEELSRoomsRowsOfTheFileOnScreen's. Red under: the key changed to a taken one;
     /// the item calling the Image room's export.
     func testExportResultsIsOnItsKeyAndNoOtherItemHasIt() throws {
         let commands = squeezed(try source("EMStudio/App/ExportCommands.swift"))
-        XCTAssertTrue(commands.contains("Button(\"Export Results…\") { if let appState { ExportPanels.exportResults(appState: appState) } } "
-                                        + ".keyboardShortcut(\"e\", modifiers: [.command, .option, .shift]) .disabled(availability?.results != true)"))
+        XCTAssertTrue(commands.contains("case .results: self.keyboardShortcut(\"e\", modifiers: [.command, .option, .shift])"))
+        XCTAssertTrue(squeezed(try source("EMStudio/App/RoomExportList.swift")).contains("case .results: ExportPanels.exportResults(appState: appState)"))
         // No other item of the app has ⇧⌥⌘E, whatever order its modifiers are written in.
         let root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
         var holders: [String] = []

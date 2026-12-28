@@ -34,7 +34,7 @@ nonisolated final class DiffractionPatternToolsTests: XCTestCase {
 
     /// The EELS room's strip: the shared region tools in their order, each with the EDS room's key. Red under: a tool or a key swapped.
     @MainActor func testTheEELSMapsShowTheRegionTools() {
-        let tools = RegionTool.allCases.map { $0.eelsPictureTool }
+        let tools = RegionTool.allCases.map { $0.pictureTool(room: "eels") }
         XCTAssertEqual(tools.map { $0.title }, ["Select", "Rectangle", "Ellipse", "Polygon", "Line"])
         let keys: [KeyEquivalent] = ["0", "1", "2", "3", "4"]
         XCTAssertEqual(tools.map { $0.shortcut }, keys.map { KeyboardShortcut($0, modifiers: [.command, .control]) })

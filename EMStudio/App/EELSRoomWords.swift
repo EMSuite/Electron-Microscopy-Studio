@@ -1,9 +1,9 @@
 //
 //  EELSRoomWords.swift
 //  Role: the EELS room's words and rules that its view state shares with its views, in App beside that state (`EELSRoomState`), which exports
-//        with both: what the Export section writes (`EELSExportKind`: each export's title, file type and the tail of its file name) and the colour
+//        with both: what the room exports (`EELSExportKind`: each export's title, file type and the tail of its file name) and the colour
 //        mix (`EELSMixComposition`: which maps are in it, a click that puts one in or takes it out, the maps its popover lists and the layers it is
-//        drawn from). The inspector's buttons and the File menu (`ExportCommands`, over `EELSExportAvailability.menuKinds`) list the exports;
+//        drawn from). `RoomExportList` lists the exports;
 //        the maps block draws the mix (`EELSRoom.swift`). No view and no session; the mix's colours until the person changes them are
 //        `EELSTileStyle`'s (`UI/EELSRoomLayout.swift`).
 //
@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 import ShellSpectroscopy
 import TEMCore
 
-/// What the EELS room's Export section writes, as the EDS room's (the owner's drive, 2026-10-23): the results, the spectrum, the regions, the maps as one PNG, the
+/// What the EELS room exports, as the EDS room's (the owner's drive, 2026-10-23): the results, the spectrum, the regions, the maps as one PNG, the
 /// per-pixel thickness and the method.
 nonisolated enum EELSExportKind: String, CaseIterable, Identifiable {
     case results, spectrum, spectrumMSA, regions, mapsPNG, diagnostics, method

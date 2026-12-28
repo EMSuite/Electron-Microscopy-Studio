@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 import TEMCore
 import TEMSession
 
-/// What the Indexing room's Export section writes (design §4): the map on screen as a PNG (an orientation or phase layer one pixel per
+/// What the Indexing room exports (design §4): the map on screen as a PNG (an orientation or phase layer one pixel per
 /// point; a scalar layer as the pane draws it, with its colormap, window and scale bar, D-SEM-96), the results as CSV, the orientations as EDAX
 /// .ang and Oxford .ctf (the run's crystal map: Hough's, D-SEM-81, or the dictionary's, D-SEM-92), the run's method as JSON.
 nonisolated enum IndexingExportKind: String, CaseIterable, Identifiable {

@@ -86,8 +86,7 @@ nonisolated final class EDXRealFileJourney: Journey {
     }
 
     @MainActor func chooseTool(_ index: Int) {
-        showSettings(waitingFor: "edx.tool")
-        element("edx.tool").radioButtons.element(boundBy: index).click()
+        waitFor("edx.tool.\(["pointer", "rectangle", "ellipse", "polygon", "line"][index])", timeout: 20).click()
     }
 
     /// Runs Quantify and waits for the composition table.
@@ -302,12 +301,9 @@ nonisolated final class EDXRealFileJourney: Journey {
     @MainActor func test10_ExportsWriteFiles() throws {
         try step("launch, Quantify") { openReal(); waitForRoomContent(); quantify() }
         let bar = element("status.bar")
-        for (id, name) in [("edx.export.results", "Results CSV"), ("edx.export.mapsPNG", "Maps")] {
+        for name in ["Export Results CSV…", "Export Maps…"] {
             try step("press \(name)") {
-                showSettings(waitingFor: id)
-                let button = element(id)
-                XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: button)], timeout: 60), .completed, "\(name) stayed disabled")
-                button.click()
+                export(name, timeout: 60)
                 let exported = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.text(bar).hasPrefix("Exported ") }, object: nil)
                 XCTAssertEqual(XCTWaiter().wait(for: [exported], timeout: 30), .completed, "\(name): status line \"\(text(bar))\"")
                 attach("status after \(name)", text(bar))

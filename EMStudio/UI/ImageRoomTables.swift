@@ -1,11 +1,10 @@
 //
 //  ImageRoomTables.swift
-//  Role: the Image room's results under the image and its one Export section (#864). The selected line's profile chart and the found
+//  Role: the Image room's results under the image (#864). The selected line's profile chart and the found
 //        objects (their counts and table) are tabs of the shell's bottom area beside Output (`ImageTable`), as the Diffraction and
 //        Maps rooms' tables are: results sit beside the data, never in an inspector section (control placement §1). What the room
-//        takes home is one Export section, last and closed, with plain buttons (§4): Figure…, Profile CSV… and Particles CSV….
-//        Presentation only: the chart is `MeasureProfileChart`, the table `ParticleTableSheet`, the files `ExportPanels`'s and
-//        `ParticleExport`'s.
+//        exports is in the toolbar's Export (#1349). Presentation only: the chart is `MeasureProfileChart`, the table
+//        `ParticleTableSheet`.
 //
 
 import ImagoCore
@@ -13,7 +12,6 @@ import ShellControls
 import ShellInspector
 import ShellLayout
 import SwiftUI
-import UniformTypeIdentifiers
 import TEMCore
 import TEMSession
 
@@ -129,67 +127,5 @@ struct ImageTableOffers: ViewModifier {
     private func offer(_ table: ImageTable) {
         guard appState.navigation.workspaceArea == .image else { return }
         appState.imageRoomTools.offer(table, in: appState.navigation.panels)
-    }
-}
-
-// MARK: - Export
-
-/// The Image room's exports, one section, last and closed (control placement §2, §4): the figure (File > Export Figure…), the selected
-/// profile's samples (File > Export Profile…) and the found objects as CSV, each dimmed with its reason as help.
-struct ImageRoomExportSection: View {
-    let item: OpenItem
-    @Environment(AppState.self) private var appState
-    /// The objects' CSV the save panel writes: made when Particles CSV… is pressed and dropped when the panel is done.
-    @State private var exportDocument: RoomExportFile?
-
-    private var image: CalibratedImage { item.session.imageOrBlank }
-
-    var body: some View {
-        let available = ExportSnapshot.availability(of: appState)
-        let loading = appState.imageSession.isLoading
-        let report = item.particles.report
-        InspectorSection("Export", startsExpanded: false) {
-            InspectorActionRow {
-                Button("Figure…") { ExportPanels.exportImage(appState: appState) }
-                    .disabled(!available.image)
-                    .help("The image with its marks and scale bar, as a PDF, SVG or PNG figure (File > Export Figure…)")
-                    .accessibilityIdentifier("image.export.figure")
-                Button("Profile CSV…") { ExportPanels.exportProfile(appState: appState) }
-                    .disabled(!available.profile || loading)
-                    .help(available.profile ? "The selected line profile's samples as a CSV file (File > Export Profile…)"
-                          : "Select a profile line with samples first")
-                    .accessibilityIdentifier("export.profileButton")
-            }
-            InspectorActionRow {
-                Button("Particles CSV…") { exportParticles() }
-                    .disabled(report == nil)
-                    .help(report == nil ? "Show Objects in the Particles step first" : "Each found object with its size, shape and note, as a CSV file")
-                    .accessibilityIdentifier("particles.export")
-            }
-        }
-        .fileExporter(isPresented: Binding(get: { exportDocument != nil }, set: { if !$0 { exportDocument = nil } }),
-                      document: exportDocument,
-                      contentType: .commaSeparatedText,
-                      defaultFilename: ParticleExport.baseName(of: image.fileName)) { result in
-            switch result {
-            case .success(let url): appState.statusText = "Exported \(url.lastPathComponent)"
-            case .failure(let error): appState.present(error)
-            }
-        }
-    }
-
-    /// `--export-dir` (a UI journey) writes without a panel, as the Diffraction readout does; otherwise the save panel, for the CSV
-    /// as it is at this press (the one place it is built).
-    private func exportParticles() {
-        guard let report = item.particles.report else { return }
-        let text = ExportSnapshot.particlesCSV(report, image: image, openItems: appState.openItems)
-        guard let directory = appState.exportDirectory else {
-            exportDocument = RoomExportFile(text: text)
-            return
-        }
-        do {
-            let url = try ParticleExport.write(text, imageFileName: image.fileName, into: directory)
-            appState.statusText = "Exported \(url.lastPathComponent)"
-        } catch { appState.present(error) }
     }
 }

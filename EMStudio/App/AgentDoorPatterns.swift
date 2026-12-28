@@ -2,7 +2,7 @@
 //  AgentDoorPatterns.swift
 //  Role: the agent door's tools for the toolbar verb and the Patterns room (#558). `run_room` and `stop_run` press what ⌘R and ⌘. press
 //        (`RoomPrimaryAction`): Quantify, Run, Process, Index or Segment, and Stop. The Patterns room's tools read the room
-//        (`get_patterns`), draw its two panes as its Export section does (`get_patterns_picture`), pick a scan position as a click on the
+//        (`get_patterns`), draw its two panes as its exports do (`get_patterns_picture`), pick a scan position as a click on the
 //        map does, and set the Virtual images and Processing sections through the session calls their controls make (`EBSDSession`).
 //        Every acting tool leaves an Output line that starts "An agent", and says so when a change moved a setting it was not given.
 //
@@ -68,7 +68,7 @@ extension MacTEMAgentDoor {
             return patterns(appState)
         },
         AgentTool(name: "get_patterns_picture", title: "Patterns room picture",
-                  summary: "One of the Patterns room's panes as its Export section draws it: which map (the scan map on screen: mean, BSE, "
+                  summary: "One of the Patterns room's panes as its export draws it: which map (the scan map on screen: mean, BSE, "
                       + "a tile, the colour mix or a quality map, one pixel per scan point) or pattern (the pattern on screen, raw or "
                       + "processed, one pixel per detector pixel), in the pane's colormap and contrast. A small picture is enlarged by a "
                       + "whole factor without smoothing.",

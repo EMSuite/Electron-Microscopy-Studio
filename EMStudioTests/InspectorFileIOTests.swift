@@ -2,11 +2,10 @@
 //  InspectorFileIOTests.swift
 //  The file reads and writes of the Particles section and the Diffraction inspector live in the app layer, not in the views (#282):
 //  the CSV written into `--export-dir` keeps its name and its bytes, a CIF is read into the kit's crystal, the two view files touch
-//  no file, and the Image room's Export section builds the objects' CSV when Particles CSV… is pressed, not in its body. The export-folder write goes
-//  through `ExportFile.write`, as the File menu's exports do (#269): any bytes as given, and a folder where the file goes refused
+//  no file. The export-folder write goes through `ExportFile.write`, as the File menu's exports do (#269): any bytes as given, and a folder where the file goes refused
 //  in that writer's words and kept.
 //  Red before the change: no `ExportDirectoryFile`, no `DiffractionReadoutExport`; the views called `FileManager`, `Data(contentsOf:)`
-//  and `write(to:)`, and the section's `fileExporter` built the whole CSV on every body evaluation. Red before the
+//  and `write(to:)`. Red before the
 //  `ExportFile.write` change: the export folder took only text, and a folder where the file goes was the system's own sentence,
 //  not `ExportFile`'s refusal.
 //
@@ -28,10 +27,10 @@ nonisolated final class InspectorFileIOTests: XCTestCase {
         let dir = scratch()
         defer { try? FileManager.default.removeItem(at: dir) }
         let text = "# unit: \u{00B5}m, \u{00C5}\r\nlabel,counted\n1,1\n"
-        let particles = try ParticleExport.write(text, imageFileName: "Camera Ceta 1305.tif", into: dir.appendingPathComponent("a"))
+        let particles = try ExportDirectoryFile.write(text, named: ParticleExport.baseName(of: "Camera Ceta 1305.tif") + ".csv", into: dir.appendingPathComponent("a"))
         XCTAssertEqual(particles.lastPathComponent, "Camera Ceta 1305 particles.csv")
         XCTAssertEqual(try Data(contentsOf: particles), Data(text.utf8))
-        let readout = try DiffractionReadoutExport.write(text, imageFileName: "Au rings.dm4", into: dir.appendingPathComponent("b"))
+        let readout = try ExportDirectoryFile.write(text, named: DiffractionReadoutExport.baseName(of: "Au rings.dm4") + ".csv", into: dir.appendingPathComponent("b"))
         XCTAssertEqual(readout.lastPathComponent, "Au rings diffraction.csv")
         XCTAssertEqual(try Data(contentsOf: readout), Data(text.utf8))
         let plain = try ExportDirectoryFile.write("x", named: "note.txt", into: dir)
@@ -65,7 +64,7 @@ nonisolated final class InspectorFileIOTests: XCTestCase {
         let folder = dir.appendingPathComponent("Au rings diffraction.csv", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data("keep".utf8).write(to: folder.appendingPathComponent("inside.txt"))
-        XCTAssertThrowsError(try DiffractionReadoutExport.write("a,b\n", imageFileName: "Au rings.dm4", into: dir)) { error in
+        XCTAssertThrowsError(try ExportDirectoryFile.write("a,b\n", named: "Au rings diffraction.csv", into: dir)) { error in
             XCTAssertEqual(error as? ExportFile.Failure, .writeFailed("\u{201C}Au rings diffraction.csv\u{201D} is a folder."))
             XCTAssertEqual(error.localizedDescription, "The file could not be written. \u{201C}Au rings diffraction.csv\u{201D} is a folder.")
         }
@@ -117,24 +116,5 @@ nonisolated final class InspectorFileIOTests: XCTestCase {
                 XCTAssertFalse(text.contains(call), "\(name) calls \(call)")
             }
         }
-        let inspector = try FFTRoomWiringTests.squeezedUI("DiffractionRoomInspector.swift")
-        XCTAssertTrue(inspector.contains(": DiffractionReadoutExport.write(text, imageFileName: fileName, into: directory)"))
-        XCTAssertTrue(inspector.contains("defaultFilename: exportName) { result in"))
-    }
-
-    /// The Image room's Export section makes the objects' CSV document when Particles CSV… is pressed and drops it when the panel is
-    /// done; the body builds none (#864 moved it there from the Particles section). Red under: the document built in the
-    /// `fileExporter` call again (the whole CSV on every body evaluation).
-    func testTheParticlesCSVIsBuiltWhenExportIsPressed() throws {
-        let section = try FFTRoomWiringTests.squeezedUI("ImageRoomTables.swift")
-        XCTAssertTrue(section.contains("@State private var exportDocument: RoomExportFile?"))
-        XCTAssertTrue(section.contains(
-            ".fileExporter(isPresented: Binding(get: { exportDocument != nil }, set: { if !$0 { exportDocument = nil } }), "
-                + "document: exportDocument, contentType: .commaSeparatedText, defaultFilename: ParticleExport.baseName(of: image.fileName)) { result in"))
-        XCTAssertFalse(section.contains("document: RoomExportFile("), "no document made in the body")
-        XCTAssertTrue(section.contains("let text = ExportSnapshot.particlesCSV(report, image: image, openItems: appState.openItems) "
-            + "guard let directory = appState.exportDirectory else { exportDocument = RoomExportFile(text: text) return }"))
-        XCTAssertEqual(section.components(separatedBy: "ExportSnapshot.particlesCSV(").count - 1, 1, "the CSV is built in one place, the export")
-        XCTAssertFalse(try FFTRoomWiringTests.squeezedUI("ImageRoomParticles.swift").contains("fileExporter"), "no export left in Particles")
     }
 }

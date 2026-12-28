@@ -774,6 +774,9 @@ inventory() {
     parent="${${id%.*}//./\\.}"; grand="${${id%.*.*}//./\\.}"
     if grep -rqE 'accessibilityIdentifier(\(|: )"'"$parent$interpolation"'"\)' "${where[@]}"; then continue; fi
     if grep -rqE 'accessibilityIdentifier(\(|: )"'"$grand$interpolation"'\.'"${id##*.}"'"\)' "${where[@]}"; then continue; fi
+    # A control two rooms share has the room as its first interpolation (EMSuiteUI's region tools): "eels.tool.line" by
+    # `"\(…).tool.\(…)"`, the parts between the room and the last one written out.
+    if [[ "$parent" == *.* ]] && grep -rqE 'accessibilityIdentifier(\(|: )"\\\([^"]*\)\.'"${parent#*.}$interpolation"'"\)' "${where[@]}"; then continue; fi
     echo "  MISSING   identifier $id is used by a UI journey and no source declares it"; rc=1
   done
   # No identifier read is a check that did not run (the journeys moved, or the pattern no longer fits them), not a pass.

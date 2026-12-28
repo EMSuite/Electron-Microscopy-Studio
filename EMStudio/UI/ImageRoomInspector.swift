@@ -20,7 +20,7 @@ import TEMCore
 import TEMSession
 
 /// The room's Settings: the sections of the step the sidebar shows (`ImagingStep.mainSections`, #1345), what it needs rarely behind More
-/// Settings, and Export last.
+/// Settings.
 struct ImageRoomSettings: View {
     let session: ImageSession
     private var image: CalibratedImage { session.imageOrBlank }
@@ -47,7 +47,6 @@ struct ImageRoomSettings: View {
                 }
             }
         }
-        self.section(.export, item: item)
     }
 
     /// One section of `ImageSections.order`.
@@ -92,9 +91,6 @@ struct ImageRoomSettings: View {
         case .lineage:
             // The record of those marks: collapsed, drawn only when there is something to show.
             if let item { ImageRoomLineageSection(item: item) }
-        case .export:
-            // What the room takes home, last and closed (control placement §4, #864).
-            if let item { ImageRoomExportSection(item: item) }
         }
     }
 }

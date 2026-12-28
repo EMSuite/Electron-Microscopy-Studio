@@ -29,25 +29,16 @@ nonisolated enum ExportDirectoryFile {
     }
 }
 
-/// Where Particles CSV… writes when the launch gave `--export-dir`: "<image name> particles.csv" in that folder.
+/// The name Particles CSV… offers: "<image name> particles".
 nonisolated enum ParticleExport {
     static func baseName(of imageFileName: String) -> String { (imageFileName as NSString).deletingPathExtension + " particles" }
-
-    static func write(_ text: String, imageFileName: String, into directory: URL) throws -> URL {
-        try ExportDirectoryFile.write(text, named: baseName(of: imageFileName) + ".csv", into: directory)
-    }
 }
 
-/// The Diffraction readout's CSV: "<image name> diffraction", the name the save panel offers, and with `--export-dir`
-/// "<image name> diffraction.csv" in that folder.
+/// The name the Diffraction readout's CSV offers: "<image name> diffraction".
 nonisolated enum DiffractionReadoutExport {
     static func baseName(of imageFileName: String) -> String { (imageFileName as NSString).deletingPathExtension + " diffraction" }
     /// The Spots CSV's name (#785): "<image> spots".
     static func spotsBaseName(of imageFileName: String) -> String { (imageFileName as NSString).deletingPathExtension + " spots" }
-
-    static func write(_ text: String, imageFileName: String, into directory: URL) throws -> URL {
-        try ExportDirectoryFile.write(text, named: baseName(of: imageFileName) + ".csv", into: directory)
-    }
 }
 
 /// Opens a CIF off the main actor inside the file's security scope (the kit's refusals in its words, its 5 MB cap).

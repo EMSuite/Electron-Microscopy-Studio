@@ -44,7 +44,7 @@ extension MacTEMAgentDoor {
             case .item(let item):
                 guard let image = item.session.image else { return noIndexPattern }
                 if call.arguments["csv"] == "true" {
-                    // A Simulation document's Export Spots CSV… writes its simulated spots (#907), as the section's button does.
+                    // A Simulation document's Export Spots CSV… writes its simulated spots (#907), as the room's Export does.
                     return .json(["csv": ExportSnapshot.diffractionSpotsCSV(item.diffraction, image: image, openItems: appState.openItems,
                                                                             simulation: DemoDocuments.isSimulation(item.url))])
                 }
@@ -183,7 +183,7 @@ extension MacTEMAgentDoor {
             }
         },
         said(AgentTool(name: "save_diffraction", title: "Save diffraction file",
-                       summary: "Writes into the Agent folder what the Diffraction room's Export section writes, the same text: which "
+                       summary: "Writes into the Agent folder what the Diffraction room's Export writes, the same text: which "
                            + "spots_csv (Export Spots CSV…: Index's spots, or a Simulation document's simulated spots with R in px and "
                            + "mm), readout_csv (Export Readout CSV…), or png (the pattern with its marked and simulated spots, at its "
                            + "own size, as get_diffraction_picture draws it). file names it, relative to the Agent folder (the "
@@ -209,7 +209,7 @@ extension MacTEMAgentDoor {
         }),
     ]
 
-    /// `save_diffraction`: the Export section's file, written into the Agent folder; refused where the section's button is off.
+    /// `save_diffraction`: Export's file, written into the Agent folder; refused where the item is off.
     static func saveDiffraction(_ which: String, file: String?, item: OpenItem, image: CalibratedImage, openItems: OpenItems) -> Written {
         let analysis = item.diffraction
         let simulation = DemoDocuments.isSimulation(item.url)

@@ -146,7 +146,7 @@ enum ExportPanels {
         Task.immediate { await presentProfilePanel(snapshot, on: window, appState: appState) }
     }
 
-    /// File > Export Transform… (⌥⌘E) and the inspector's Export menu, Transform as PNG…: the spectrum on screen as a PNG.
+    /// File > Export Transform… (⌥⌘E): the spectrum on screen as a PNG.
     static func exportTransform(appState: AppState) {
         guard ExportSnapshot.fftAvailability(of: appState).transform,
               let snapshot = ExportSnapshot.transformSnapshot(in: appState.openItems) else { return }
@@ -158,7 +158,7 @@ enum ExportPanels {
         Task.immediate { await presentTransformPanel(snapshot, on: window, appState: appState) }
     }
 
-    /// File > Export Radial Profile… and the inspector's Export menu, Radial Profile as CSV…: the profile's bins as a CSV.
+    /// File > Export Radial Profile…: the profile's bins as a CSV.
     static func exportRadialProfile(appState: AppState) {
         guard ExportSnapshot.fftAvailability(of: appState).profile,
               let snapshot = ExportSnapshot.radialProfileSnapshot(in: appState.openItems) else { return }
@@ -166,7 +166,7 @@ enum ExportPanels {
         Task.immediate { await presentRadialProfilePanel(snapshot, on: window, appState: appState) }
     }
 
-    /// File > Export Spots… and the inspector's Export menu, Spots as CSV…: the measured spots as a CSV.
+    /// File > Export Spots…: the measured spots as a CSV.
     static func exportSpots(appState: AppState) {
         guard ExportSnapshot.fftAvailability(of: appState).spots,
               let snapshot = ExportSnapshot.spotsSnapshot(in: appState.openItems) else { return }
@@ -174,7 +174,7 @@ enum ExportPanels {
         Task.immediate { await presentSpotsPanel(snapshot, on: window, appState: appState) }
     }
 
-    /// File > Export Results… (⇧⌥⌘E) and the Results inspector's Export menu: every finished measurement of the file as one CSV.
+    /// File > Export Results… (⇧⌥⌘E): every finished measurement of the file as one CSV.
     static func exportResults(appState: AppState) {
         guard ExportSnapshot.availability(of: appState).results,
               let snapshot = ExportSnapshot.resultsSnapshot(in: appState) else { return }
@@ -185,6 +185,20 @@ enum ExportPanels {
         }
         guard let window = hostWindowOrBeep(for: appState) else { return }
         Task.immediate { await presentResultsPanel(snapshot, on: window, appState: appState) }
+    }
+
+    /// A table made as text when its item is chosen (`RoomExportList.textFile`): into the launch's `--export-dir` without a panel (a UI
+    /// journey cannot drive one), else where the save panel says.
+    static func exportText(_ file: ExportTextFile, appState: AppState) {
+        if let directory = appState.exportDirectory {
+            do {
+                let url = try ExportDirectoryFile.write(file.text, named: file.fileName, into: directory)
+                appState.statusText = "Exported \(url.lastPathComponent)"
+            } catch { appState.present(error) }
+            return
+        }
+        guard let window = hostWindowOrBeep(for: appState) else { return }
+        Task.immediate { await presentTextPanel(file, on: window, appState: appState) }
     }
 
     /// File > Export Session Report… and the Results inspector's Export Report…: the SEM session as one PDF or Markdown report
@@ -537,6 +551,20 @@ enum ExportPanels {
         do {
             try await snapshot.write(to: url, leaveOutFileNames: fileNames.leaveOut)
             report(ExportSnapshot.spotsDoneLine(name: name, spots: snapshot.rows.count), in: appState)
+        } catch {
+            appState.present(error)
+        }
+    }
+
+    private static func presentTextPanel(_ file: ExportTextFile, on window: NSWindow, appState: AppState) async {
+        let panel = savePanel(type: file.type, name: file.fileName, directory: defaultFolder(for: file.source), message: file.message)
+        guard await present(panel, on: window) == .OK, let url = panel.url else { return }
+        // Counted as the other exports are (#625).
+        appState.exportsWriting += 1
+        defer { appState.exportsWriting -= 1 }
+        do {
+            try ExportFile.write(Data(file.text.utf8), to: url)
+            report("Exported \(url.lastPathComponent)", in: appState)
         } catch {
             appState.present(error)
         }

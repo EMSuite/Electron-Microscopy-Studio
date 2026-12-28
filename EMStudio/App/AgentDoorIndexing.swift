@@ -4,10 +4,10 @@
 //        the run on screen with its counts and means, the picked point's solution and detected bands, Refine and Compare.
 //        `get_indexing_picture` draws the map, the pattern and the best match as the panes show them; `set_indexing` and
 //        `set_indexing_phase` set the Display, Method, Hough, Dictionary and Refine sections and the Phases list through the session calls
-//        their controls make (`IndexingSession`); `open_in_maps` is the Export section's Open in Maps. Index itself is `run_room`, the
+//        their controls make (`IndexingSession`); `open_in_maps` is the inspector's Open in Maps. Index itself is `run_room`, the
 //        toolbar verb, and a position is picked with `select_scan_position`, which follows the room shown.
 //
-//        ONE SOURCE PER FACT: the map picture is the Export section's Map PNG (`IndexingRoomState.input`'s two cases: a scalar layer
+//        ONE SOURCE PER FACT: the map picture is the export's Map PNG (`IndexingRoomState.input`'s two cases: a scalar layer
 //        through `PatternsRoomState.mapPNG`, a pointwise one through `.mixPNG`); the pattern and best match go through
 //        `PatternsRoomState.patternPNG` from the panes' own canvases. The run's state is Info's sentence (`IndexingInfoFormat.state`).
 //

@@ -1,11 +1,9 @@
 //
 //  RoomExports.swift
-//  Role: the File menu's exports of the rooms that hold a document of their own: when a room's items are listed, which of them
-//        are enabled, and the call each makes. A room's items are in the menu only while that room shows its document (the rule is
-//        nil anywhere else), as mac4DSTEM lists its Spectroscopy exports, and each is enabled by the rule of its button in the room's
-//        inspector. An item goes through the room state's own export, the call that button makes, so the menu and the inspector
-//        write the same file through the room's own save panel, or into a UI journey's export folder. The rules are pure functions,
-//        pinned without a window; `ExportCommands` draws the items.
+//  Role: the exports of the rooms that hold a document of their own: which of a room's files can be written now, and the call each
+//        makes. The rule is nil anywhere but in the room with its document open. The rules are pure functions, pinned without a window;
+//        `RoomExportList` lists the files, says why one is off, and calls `RoomExports`, which writes through the room's own save panel
+//        or into a UI journey's export folder.
 //
 //        The rooms: EDS (the shared room's `EDXRoomState.export`), EELS (`EELSRoomState.export`), Patterns
 //        (`PatternsRoomState.export`), Indexing (`IndexingRoomState.export`) and Maps (`MapsRoomState`'s four calls, one a file).
@@ -18,7 +16,7 @@ import TEMSession
 
 // MARK: - EDS
 
-/// Which of the EDS room's File-menu exports are enabled, by the rules of the room's own Export buttons (the shared room's inspector).
+/// Which of the EDS room's exports can be written now.
 nonisolated struct EDSExportAvailability: Sendable, Equatable {
     /// Export Spectrum CSV…: the shown spectrum has channels.
     let spectrum: Bool
@@ -58,7 +56,7 @@ extension ExportSnapshot {
 
 // MARK: - EELS
 
-/// Which of the EELS room's File-menu exports are enabled, by the rules of the room's own Export buttons (`EELSExportSection`).
+/// Which of the EELS room's exports can be written now.
 nonisolated struct EELSExportAvailability: Sendable, Equatable {
     /// Spectrum CSV… and Spectrum MSA…: a spectrum is plotted.
     let spectrum: Bool
@@ -70,10 +68,6 @@ nonisolated struct EELSExportAvailability: Sendable, Equatable {
     let method: Bool
     /// Regions CSV…: a kept region has its row.
     let regions: Bool
-
-    /// The menu's items in order: the EDS room's five where the EELS room has them, the `.msa` after the CSV, the per-pixel table last.
-    static let menuKinds: [EELSExportKind] = [.spectrum, .spectrumMSA, .spectrumPDF, .spectrumSVG, .mapsPNG, .mapsPDF, .mapsSVG, .results, .method,
-                                              .regions, .diagnostics]
 
     /// Whether the item of `kind` is enabled.
     func isEnabled(_ kind: EELSExportKind) -> Bool {
@@ -115,10 +109,10 @@ extension ExportSnapshot {
 
 // MARK: - Patterns
 
-/// Which of the Patterns room's File-menu exports are enabled. The menu follows the facts that change when the person does something
+/// Which of the Patterns room's exports can be written now. The list follows the facts that change when the person does something
 /// to the room, never the pattern under the pointer (the menu would be made again at every scan point the pointer passes): where
-/// the room's own button also asks for a pattern or an overlay at that point, the item stays enabled and the room's export says in
-/// the status line what is missing, as it does for its button.
+/// a file also needs a pattern or an overlay at that point, the item stays enabled and the room's export says in the status line what is
+/// missing.
 nonisolated struct PatternsExportAvailability: Sendable, Equatable {
     /// Map PNG…: the map has landed.
     let map: Bool
@@ -161,7 +155,7 @@ extension ExportSnapshot {
 
 // MARK: - Indexing
 
-/// Whether the Indexing room's File-menu exports are enabled, by the one rule of the room's own Export buttons (`IndexingExportSection`).
+/// Whether the Indexing room's exports can be written now.
 nonisolated struct IndexingExportAvailability: Sendable, Equatable {
     /// All five (the map, the results, the .ang, the .ctf and the method): the run on screen has reached a point.
     let indexed: Bool
@@ -191,13 +185,13 @@ extension ExportSnapshot {
 
 // MARK: - Maps
 
-/// The Maps room's six files, named as the room's Export buttons are (`MapsExportSection`); the room state has one call for each.
+/// The Maps room's six files; the room state has one call for each.
 nonisolated enum MapsExportKind: String, CaseIterable, Identifiable, Sendable {
     case map, mapPDF, mapSVG, grains, histogram, texture
 
     var id: String { rawValue }
 
-    /// The inspector button's title.
+    /// The file's name in the list.
     var title: String {
         switch self {
         case .map: "Map PNG…"
@@ -210,7 +204,7 @@ nonisolated enum MapsExportKind: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Which of the Maps room's File-menu exports are enabled, by the rules of the room's own Export buttons (`MapsExportSection`).
+/// Which of the Maps room's exports can be written now.
 nonisolated struct MapsExportAvailability: Sendable, Equatable {
     /// Map PNG…: the map's picture has landed.
     let map: Bool
@@ -255,7 +249,7 @@ extension ExportSnapshot {
 
 // MARK: - The calls
 
-/// What a room's File-menu export does: the room state's own export, as the room's inspector button calls it.
+/// What a room's export does: the room state's own export.
 enum RoomExports {
     /// The EDS room's: the bytes of `kind` to the room's save panel, or into a UI journey's export folder, with the room's line in
     /// the status line. The returned task ends when the bytes are made and handed over (a test awaits it).

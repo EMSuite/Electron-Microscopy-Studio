@@ -236,8 +236,8 @@ are NumPy, SciPy, scikit-image and kikuchipy. Its own notices are in its NOTICE.
 EMSuiteUI (a Swift package the app is built with)
 ================================================================================
 
-The app links EMSuiteUI (https://github.com/EMSuite/EMSuiteUI, tag 0.26.0, commit
-eb91d06e932c6947d54996f5d463ca8f79cc0243), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only: the window shell, the
+The app links EMSuiteUI (https://github.com/EMSuite/EMSuiteUI, tag 0.28.0, commit
+07523bcc899ee27da9da7876926145c5370e4dc3), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only: the window shell, the
 inspector, the controls, the Metal image view, the EDS room, the agent door, the phase library and its Materials Project
 client macEM shares with mac4DSTEM.
 
