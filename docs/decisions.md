@@ -972,3 +972,17 @@ asks before the app may write beside a file. The marks' session file stays what 
 
 **What would reverse it.** People who need the work to travel with the data to another Mac: the records can then be exported into the
 session file, whose format has room for them.
+
+## 2026-12-28 — Undo in the Diffraction room covers every change, and Index's answer comes back (#1408)
+
+**What.** Each change a person makes in the Diffraction room, and each agent call, is one named step in Edit > Undo: the centre, the
+calibration, the phase, the tolerances, the rings and spots, Index, its solutions, and the simulated spots typed, flipped, tilted or dragged. A
+step holds what it changed as values. Undoing another phase brings back Index's answer with its verdict and the crystal it was made with,
+and redoing Index does not calculate again. How the pattern is looked at is not a step: the zoom, the hkl labels, the simulated spots shown or hidden, the ring tool's annulus.
+
+**A step looks only at the parts it changed.** It runs while those are as it left them, so the beam found meanwhile, or a setting changed another
+way, neither blocks it nor is lost. An undo stops a ring fit or an Index that is running only when it changes what that run reads.
+
+**Start Over is not a step.** It asks first, and clears the steps with the work, as do another image and the work of an earlier opening on its way back.
+
+**What would reverse it.** Steps whose values grow to megabytes: the answer would then have to be calculated again from its choices, as a file's work is.

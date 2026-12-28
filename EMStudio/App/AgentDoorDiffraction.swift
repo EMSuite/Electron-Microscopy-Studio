@@ -11,13 +11,14 @@
 //
 //        ONE SOURCE PER FACT: the readout is `DiffractionAnalysis.readout`, the rows the room and the Results tray show; the CSV is
 //        `exportText`, what the export writes. Every change goes through the analysis' intents as the controls' do, removals through
-//        `DiffractionUndo`. The room binds the pattern when its inspector appears (`DiffractionRoomSettings`); a tool does the same.
+//        `DiffractionAnalysis.steps`. The room binds the pattern when its inspector appears (`DiffractionRoomSettings`); a tool does the same.
 //
 
 import DiffractoCore
 import DiffractoGeometry
 import Foundation
 import ShellAgentDoor
+import ShellUndo
 import TEMCore
 import TEMSession
 
@@ -266,18 +267,21 @@ extension MacTEMAgentDoor {
                 + "View > Show Crystal.")
         }
 
-        if let row = number("centre_row"), let column = number("centre_column") { analysis.setCentre(row: row, column: column) }
-        if let n = a["use_ring_centre"].flatMap(Int.init) { analysis.useCentre(ofRing: analysis.rings[n - 1].id) }
-        if a["standard"] != nil { analysis.setStandard(standard) }
-        if let f = a["family"].flatMap(Int.init) { analysis.familyIndex = f }
-        if a["clear_calibration"] == "true" { DiffractionUndo.clearCalibration(in: analysis, undoManager: undoManager) }
-        if let dq = number("delta_q") { analysis.typedDeltaQ = dq }
-        if let kv = number("beam_kv") { analysis.typedBeamKV = kv }
-        if let camera = a["camera"] { analysis.pitchMM = CameraPitches.all.first { $0.name == camera }?.pitchMM }
-        if let pitch = number("pixel_pitch") { analysis.pitchMM = pitch }
-        if let name = a["crystal"], let s = StandardCrystals.named(name) { analysis.setCrystal(.preset(s)) }
-        if let k = number("k_max") { analysis.setKMax(k) }
-        if let t = number("tolerance") { analysis.setTolerance(percent: t) }
+        // One call is one undo; the fits below are their own, as they land later.
+        analysis.steps.perform(a["clear_calibration"] == "true" ? .clearCalibration : .changePatternSettings, in: undoManager) { analysis in
+            if let row = number("centre_row"), let column = number("centre_column") { analysis.setCentre(row: row, column: column) }
+            if let n = a["use_ring_centre"].flatMap(Int.init) { analysis.useCentre(ofRing: analysis.rings[n - 1].id) }
+            if a["standard"] != nil { analysis.setStandard(standard) }
+            if let f = a["family"].flatMap(Int.init) { analysis.familyIndex = f }
+            if a["clear_calibration"] == "true" { analysis.clearCalibration() }
+            if let dq = number("delta_q") { analysis.typedDeltaQ = dq }
+            if let kv = number("beam_kv") { analysis.typedBeamKV = kv }
+            if let camera = a["camera"] { analysis.pitchMM = CameraPitches.all.first { $0.name == camera }?.pitchMM }
+            if let pitch = number("pixel_pitch") { analysis.pitchMM = pitch }
+            if let name = a["crystal"], let s = StandardCrystals.named(name) { analysis.setCrystal(.preset(s)) }
+            if let k = number("k_max") { analysis.setKMax(k) }
+            if let t = number("tolerance") { analysis.setTolerance(percent: t) }
+        }
         if a["inner"] != nil || a["outer"] != nil { view.setAnnulus(inner: inner, outer: outer) }
         if let tool = a["tool"].flatMap(DiffractionViewState.Tool.init(rawValue:)) { view.tool = tool }
         if let log = a["log"] { view.useLog = log == "true" }
@@ -287,9 +291,10 @@ extension MacTEMAgentDoor {
             guard families.indices.contains(analysis.familyIndex) else {
                 return .refusal(status: 409, message: "The standard lists no ring to calibrate on.")
             }
-            analysis.fitRing(image: image, inner: view.annulusInner, outer: view.annulusOuter, calibrateOn: families[analysis.familyIndex].family)
+            analysis.fitRing(image: image, inner: view.annulusInner, outer: view.annulusOuter, calibrateOn: families[analysis.familyIndex].family,
+                             undoManager: undoManager)
         } else if a["fit_ring"] == "true" {
-            analysis.fitRing(image: image, inner: view.annulusInner, outer: view.annulusOuter)
+            analysis.fitRing(image: image, inner: view.annulusInner, outer: view.annulusOuter, undoManager: undoManager)
         }
         return nil
     }
@@ -336,13 +341,15 @@ extension MacTEMAgentDoor {
             }
         }
 
-        if let spotAt { analysis.addSpot(image: image, row: spotAt.row, column: spotAt.column) }
+        if let spotAt {
+            analysis.steps.perform(.addSpot, in: undoManager) { $0.addSpot(image: image, row: spotAt.row, column: spotAt.column) }
+        }
         if let selectID { view.selection = selectID }
         if let removeIDs {
             if removeIDs.isEmpty {
-                DiffractionUndo.removeAll(in: analysis, undoManager: undoManager)
+                analysis.steps.perform(.removeAllMarks, in: undoManager) { $0.removeAll() }
             } else {
-                for id in removeIDs { DiffractionUndo.remove(id, in: analysis, undoManager: undoManager) }
+                for id in removeIDs { analysis.remove(id, undoManager: undoManager) }
             }
             if let selection = view.selection, !analysis.rings.contains(where: { $0.id == selection }),
                !analysis.spots.contains(where: { $0.id == selection }) {

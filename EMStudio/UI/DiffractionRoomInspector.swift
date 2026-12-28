@@ -9,6 +9,7 @@
 import ShellControls
 import ShellInspector
 import ShellPhaseLibrary
+import ShellUndo
 import SwiftUI
 import TEMCore
 import TEMSession
@@ -127,6 +128,7 @@ private let qFormat = FloatingPointFormatStyle<Double>.number.precision(.fractio
 private struct DiffractionCentreSection: View {
     let analysis: DiffractionAnalysis
     let view: DiffractionViewState
+    @Environment(\.undoManager) private var undoManager
 
     private static func sourceNote(_ source: DiffractionCentre.Source) -> String {
         switch source {
@@ -142,18 +144,24 @@ private struct DiffractionCentreSection: View {
         InspectorSection("Centre") {
             if let centre = analysis.centre {
                 InspectorRow("Row") {
-                    OptionalNumericField(title: "Centre row", value: centre.row, format: pixelFormat, unit: "px") { analysis.setCentre(row: $0, column: centre.column) }
+                    OptionalNumericField(title: "Centre row", value: centre.row, format: pixelFormat, unit: "px") { row in
+                        analysis.steps.perform(.changeCentre, in: undoManager) { $0.setCentre(row: row, column: centre.column) }
+                    }
                 }
                 InspectorRow("Column") {
-                    OptionalNumericField(title: "Centre column", value: centre.column, format: pixelFormat, unit: "px") { analysis.setCentre(row: centre.row, column: $0) }
+                    OptionalNumericField(title: "Centre column", value: centre.column, format: pixelFormat, unit: "px") { column in
+                        analysis.steps.perform(.changeCentre, in: undoManager) { $0.setCentre(row: centre.row, column: column) }
+                    }
                 }
                 InspectorNote(Self.sourceNote(centre.source))
                 InspectorActionRow {
-                    Button("Use Ring's Centre") { if let id = view.selection { analysis.useCentre(ofRing: id) } }
+                    Button("Use Ring's Centre") {
+                        if let id = view.selection { analysis.steps.perform(.useRingsCentre, in: undoManager) { $0.useCentre(ofRing: id) } }
+                    }
                         .disabled(!(analysis.rings.first { $0.id == view.selection }?.fit?.fit != nil))
                         .help("Take the selected ring's fitted centre as the pattern's")
                         .accessibilityIdentifier("diffraction.centre.useRing")
-                    Button("Reset") { analysis.useImageCentre() }
+                    Button("Reset") { analysis.steps.perform(.resetCentre, in: undoManager) { $0.useImageCentre() } }
                         .disabled(centre.source == .fileCentre)
                         .help("Take the image's middle as the pattern's centre")
                         .accessibilityIdentifier("diffraction.centre.reset")
@@ -177,11 +185,12 @@ enum DiffractionRingCalibration {
 
     /// Fits the ring in the annulus and calibrates against the picked family of the standard, after the pending edits commit.
     @MainActor
-    static func run(_ analysis: DiffractionAnalysis, view: DiffractionViewState, image: CalibratedImage) {
+    static func run(_ analysis: DiffractionAnalysis, view: DiffractionViewState, image: CalibratedImage, undoManager: UndoManager?) {
         PendingEdits.run {
             let families = analysis.standardFamilies()
             guard families.indices.contains(analysis.familyIndex) else { return }
-            analysis.fitRing(image: image, inner: view.annulusInner, outer: view.annulusOuter, calibrateOn: families[analysis.familyIndex].family)
+            analysis.fitRing(image: image, inner: view.annulusInner, outer: view.annulusOuter, calibrateOn: families[analysis.familyIndex].family,
+                             undoManager: undoManager)
         }
     }
 }
@@ -203,23 +212,30 @@ private struct DiffractionCalibrationSection: View {
                 InspectorNote("The fit's Δq is \(Num.signed(fit, 2)) % from the file's axis.")
             }
             InspectorRow("Standard") {
-                Picker("Standard", selection: Binding(get: { analysis.standard.name }, set: { name in if let s = StandardCrystals.named(name) { analysis.setStandard(s) } })) {
+                Picker("Standard", selection: Binding(get: { analysis.standard.name }, set: { name in
+                    if let standard = StandardCrystals.named(name) { analysis.steps.perform(.changeStandard, in: undoManager) { $0.setStandard(standard) } }
+                })) {
                     ForEach(StandardCrystals.all, id: \.name) { Text($0.name).tag($0.name) }
                 }
                 .labelsHidden().fixedSize().accessibilityIdentifier("diffraction.standard")
             }
             InspectorRow("Ring") {
-                Picker("Family", selection: Binding(get: { analysis.familyIndex }, set: { analysis.familyIndex = $0 })) {
+                Picker("Family", selection: Binding(get: { analysis.familyIndex }, set: { index in
+                    analysis.steps.perform(.changeStandardRing, in: undoManager) { $0.familyIndex = index }
+                })) {
                     ForEach(families.indices, id: \.self) { Text("\(families[$0].name) · \(Num.fixed(families[$0].d, 3)) Å").tag($0) }
                 }
                 .labelsHidden().fixedSize().accessibilityIdentifier("diffraction.family")
             }
             InspectorActionRow {
-                Button("Calibrate on Ring") { DiffractionRingCalibration.run(analysis, view: view, image: image) }
+                Button("Calibrate on Ring") { DiffractionRingCalibration.run(analysis, view: view, image: image, undoManager: undoManager) }
                     .disabled(analysis.isFitting || ringBlocker != nil)
                     .help(ringBlocker ?? DiffractionRingCalibration.help)
                     .accessibilityIdentifier("diffraction.calibrate")
-                if analysis.ringCalibrationExists { Button("Clear") { DiffractionUndo.clearCalibration(in: analysis, undoManager: undoManager) }.accessibilityIdentifier("diffraction.calibration.clear") }
+                if analysis.ringCalibrationExists {
+                    Button("Clear") { analysis.steps.perform(.clearCalibration, in: undoManager) { $0.clearCalibration() } }
+                        .accessibilityIdentifier("diffraction.calibration.clear")
+                }
             }
             if let ring = calibration?.ring {
                 if let l = ring.lengthPixels { InspectorValueRow("L", "\(Num.fixed(l, 0)) px") }
@@ -228,23 +244,34 @@ private struct DiffractionCalibrationSection: View {
             }
             if analysis.fileDeltaQ(image) == nil {
                 InspectorRow("Δq typed") {
-                    OptionalNumericField(title: "Typed delta q", value: analysis.typedDeltaQ, format: qFormat, unit: "Å⁻¹/px") { analysis.typedDeltaQ = $0 }
+                    OptionalNumericField(title: "Typed delta q", value: analysis.typedDeltaQ, format: qFormat, unit: "Å⁻¹/px") { deltaQ in
+                        analysis.steps.perform(.changeDeltaQ, in: undoManager) { $0.typedDeltaQ = deltaQ }
+                    }
                 }
             }
             InspectorRow("Beam") {
                 if let v = image.voltage { Text("\(Num.sig(v / 1000, 4)) kV (file)").foregroundStyle(.secondary) }
-                else { OptionalNumericField(title: "Beam energy", value: analysis.typedBeamKV, format: pixelFormat, unit: "kV") { analysis.typedBeamKV = $0 } }
+                else {
+                    OptionalNumericField(title: "Beam energy", value: analysis.typedBeamKV, format: pixelFormat, unit: "kV") { kV in
+                        analysis.steps.perform(.changeVoltage, in: undoManager) { $0.typedBeamKV = kV }
+                    }
+                }
             }
             InspectorRow("Camera") {
                 Picker("Camera", selection: Binding(get: { analysis.pitchMM.flatMap { p in CameraPitches.all.first { $0.pitchMM == p }?.name } ?? "" },
-                                                    set: { name in analysis.pitchMM = CameraPitches.all.first { $0.name == name }?.pitchMM })) {
+                                                    set: { name in
+                                                        let pitch = CameraPitches.all.first { $0.name == name }?.pitchMM
+                                                        analysis.steps.perform(.changeCamera, in: undoManager) { $0.pitchMM = pitch }
+                                                    })) {
                     Text("Pitch not stated").tag("")
                     ForEach(CameraPitches.all, id: \.name) { Text($0.name).tag($0.name) }
                 }
                 .labelsHidden().fixedSize().accessibilityIdentifier("diffraction.camera")
             }
             InspectorRow("Pixel pitch") {
-                OptionalNumericField(title: "Pixel pitch", value: analysis.pitchMM, format: FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...4)), unit: "mm") { analysis.pitchMM = $0 }
+                OptionalNumericField(title: "Pixel pitch", value: analysis.pitchMM, format: FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...4)), unit: "mm") { pitch in
+                    analysis.steps.perform(.changePixelPitch, in: undoManager) { $0.pitchMM = pitch }
+                }
             }
             if let why = analysis.failure { InspectorWarning(why) }
         }
@@ -256,19 +283,20 @@ private struct DiffractionCalibrationSection: View {
 /// R in mm in the Spots table and its CSV (R = λ L |g|).
 private struct DiffractionMicroscopeSection: View {
     let analysis: DiffractionAnalysis
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         InspectorSection("Microscope") {
             InspectorRow("Voltage") {
                 OptionalNumericField(title: "Voltage", value: analysis.typedBeamKV, format: pixelFormat, unit: "kV") { kV in
-                    if kV.isFinite, kV > 0 { analysis.typedBeamKV = kV }
+                    if kV.isFinite, kV > 0 { analysis.steps.perform(.changeVoltage, in: undoManager) { $0.typedBeamKV = kV } }
                 }
                 .help("The accelerating voltage: it sets the wavelength of the simulated pattern")
                 .accessibilityIdentifier("diffraction.microscope.voltage")
             }
             InspectorRow("Camera length") {
-                OptionalNumericField(title: "Camera length", value: analysis.cameraLengthMM, format: pixelFormat, unit: "mm") {
-                    analysis.setCameraLength(mm: $0)
+                OptionalNumericField(title: "Camera length", value: analysis.cameraLengthMM, format: pixelFormat, unit: "mm") { length in
+                    analysis.steps.perform(.changeCameraLength, in: undoManager) { $0.setCameraLength(mm: length) }
                 }
                 .help("The distance a spot's R in mm is measured at: R = λ L |g| (\(UnitDisplay.number(DiffractionAnalysis.cameraLengthRangeMM.lowerBound, digits: 3)) to \(UnitDisplay.number(DiffractionAnalysis.cameraLengthRangeMM.upperBound, digits: 6)) mm)")
                 .accessibilityIdentifier("diffraction.microscope.cameraLength")
@@ -286,6 +314,7 @@ private struct DiffractionPhasesSection: View {
     let item: OpenItem
     let analysis: DiffractionAnalysis
     @State private var findingPhases = false
+    @Environment(\.undoManager) private var undoManager
     private var library: PhaseLibrary { PhaseServices.library }
 
     var body: some View {
@@ -309,11 +338,15 @@ private struct DiffractionPhasesSection: View {
             }
             if let why = analysis.crystalFailure { InspectorWarning(why) }
             InspectorRow("q max") {
-                OptionalNumericField(title: "q max", value: analysis.kMax, format: pixelFormat, unit: "Å⁻¹") { analysis.setKMax($0) }
+                OptionalNumericField(title: "q max", value: analysis.kMax, format: pixelFormat, unit: "Å⁻¹") { qMax in
+                    analysis.steps.perform(.changeQMax, in: undoManager) { $0.setKMax(qMax) }
+                }
                     .help("The reflections listed for indexing, out to this q (no 2π)")
             }
             InspectorRow("Tolerance") {
-                OptionalNumericField(title: "Indexing tolerance", value: analysis.tolerancePercent, format: pixelFormat, unit: "% of q") { analysis.setTolerance(percent: $0) }
+                OptionalNumericField(title: "Indexing tolerance", value: analysis.tolerancePercent, format: pixelFormat, unit: "% of q") { percent in
+                    analysis.steps.perform(.changeTolerance, in: undoManager) { $0.setTolerance(percent: percent) }
+                }
             }
         }
         .task { await PhaseServices.loadLibrary() }
@@ -337,7 +370,7 @@ private struct DiffractionPhaseRow: View {
                 Image(systemName: style.marker.systemImage)
                     .foregroundStyle(colour.color)
                     .accessibilityLabel("\(colour.name) \(style.marker.spoken) marker")
-                Toggle(isOn: Binding(get: { shown }, set: { DiffractionPhases.set(phase, shown: $0, in: analysis) })) {
+                Toggle(isOn: Binding(get: { shown }, set: { DiffractionPhases.set(phase, shown: $0, in: analysis, undoManager: appState.undoManager) })) {
                     Text(phase.name).lineLimit(1)
                 }
                 .toggleStyle(.checkbox)
@@ -361,7 +394,7 @@ private struct DiffractionPhaseRow: View {
                 HStack(spacing: 6) {
                     Label("Changed in your library since it was shown here.", systemImage: "arrow.triangle.2.circlepath")
                         .font(.caption).foregroundStyle(.secondary)
-                    Button("Update from Library") { DiffractionPhases.set(phase, shown: true, in: analysis) }
+                    Button("Update from Library") { DiffractionPhases.set(phase, shown: true, in: analysis, undoManager: appState.undoManager) }
                         .help("Use the library's copy of this phase; Index and the readout start again")
                         .accessibilityIdentifier("diffraction.phases.update.\(phase.id)")
                 }
@@ -393,8 +426,8 @@ private struct DiffractionIndexSection: View {
             let solutions = analysis.solutions.count
             InspectorRow("Solution") {
                 Stepper(solutions > 1 ? "\(analysis.solutionIndex + 1) of \(solutions)" : (solutions == 1 ? "1 of 1" : "None"),
-                        onIncrement: { analysis.selectSolution(analysis.solutionIndex + 1) },
-                        onDecrement: { analysis.selectSolution(analysis.solutionIndex - 1) })
+                        onIncrement: { selectSolution(analysis.solutionIndex + 1) },
+                        onDecrement: { selectSolution(analysis.solutionIndex - 1) })
                     .monospacedDigit()
                     .disabled(solutions < 2)
                     .help("Steps through the orientations Index cannot tell apart (at most five), the best first")
@@ -404,17 +437,19 @@ private struct DiffractionIndexSection: View {
             }
             // The section's two actions in one row of buttons (control placement §3), not buttons in label rows.
             InspectorActionRow {
-                Button("Flip 180°") { analysis.flip() }
+                Button("Flip 180°") { analysis.steps.perform(.flip, in: undoManager) { $0.flip() } }
                     .disabled(!settings.isShown || analysis.drawnOrientation == nil)
                     .help("Turns the simulated spots 180° about the beam: the look-alike a centrosymmetric pattern cannot tell apart")
                     .accessibilityIdentifier("diffraction.index.flip")
-                Button("Remove Spots") { DiffractionUndo.removeSpots(in: analysis, undoManager: undoManager) }
+                Button("Remove Spots") { analysis.steps.perform(.removeSpots, in: undoManager) { $0.removeSpots() } }
                     .disabled(analysis.spots.isEmpty)
                     .help("Removes every spot, found or clicked, and keeps the rings and their scale: Index then finds the spots again")
                     .accessibilityIdentifier("diffraction.index.removeSpots")
             }
             InspectorRow("Fit scale") {
-                Toggle("Fit scale", isOn: Binding(get: { analysis.fitScale }, set: { analysis.fitScale = $0 }))
+                Toggle("Fit scale", isOn: Binding(get: { analysis.fitScale }, set: { isOn in
+                    analysis.steps.perform(.changeFitScale, in: undoManager) { $0.fitScale = isOn }
+                }))
                     .toggleStyle(.switch).labelsHidden()
                     .help("Index fits the scale within ±3 % of the room's; off, it holds the room's scale. Read when Index runs.")
                     .accessibilityIdentifier("diffraction.index.fitScale")
@@ -423,6 +458,11 @@ private struct DiffractionIndexSection: View {
                                                     blocker: appState.openItems.selected?.session.image.flatMap { analysis.indexBlocker(image: $0) }))
         }
     }
+
+    /// Steps made one right after the other are one undo.
+    private func selectSolution(_ index: Int) {
+        analysis.steps.nudge(.changeSolution, in: undoManager) { $0.selectSolution(index) }
+    }
 }
 
 /// The zone axis and its in-plane turn the simulated spots are drawn at: the Index section's first rows, and a Simulation document's
@@ -430,6 +470,7 @@ private struct DiffractionIndexSection: View {
 /// and the last one stays.
 private struct DiffractionOrientationRows: View {
     let analysis: DiffractionAnalysis
+    @Environment(\.undoManager) private var undoManager
     @State private var draft: String?
     @State private var refused: String?
     @FocusState private var editing: Bool
@@ -448,7 +489,9 @@ private struct DiffractionOrientationRows: View {
         }
         if let refused { InspectorWarning(refused) }
         InspectorRow("In-plane rotation") {
-            OptionalNumericField(title: "In-plane rotation", value: settings.inPlaneDegrees, format: pixelFormat, unit: "°") { analysis.setTurn(degrees: $0) }
+            OptionalNumericField(title: "In-plane rotation", value: settings.inPlaneDegrees, format: pixelFormat, unit: "°") { degrees in
+                analysis.steps.perform(.changeRotation, in: undoManager) { $0.setTurn(degrees: degrees) }
+            }
                 .help("The pattern's turn about the beam, counter-clockwise from down the rows toward along the columns")
                 .accessibilityIdentifier("diffraction.simulation.turn")
         }
@@ -457,7 +500,7 @@ private struct DiffractionOrientationRows: View {
     private func commit() {
         guard let text = draft else { return }
         if let uvw = ZoneAxisText.parse(text) {
-            analysis.setZoneAxis(uvw)
+            analysis.steps.perform(.changeZoneAxis, in: undoManager) { $0.setZoneAxis(uvw) }
             refused = nil
             draft = nil
         } else {
@@ -495,6 +538,7 @@ private struct DiffractionSimulationSection: View {
     private var image: CalibratedImage { item.session.imageOrBlank }
     private var analysis: DiffractionAnalysis { item.diffraction }
     @Environment(AppState.self) private var appState
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         let settings = analysis.simulation
@@ -527,13 +571,17 @@ private struct DiffractionSimulationSection: View {
                     .accessibilityIdentifier("diffraction.simulation.labels")
                 }
                 InspectorRow("Double diffraction") {
-                    Toggle("Double diffraction", isOn: Binding(get: { analysis.simulation.doubleDiffraction }, set: { analysis.simulation.doubleDiffraction = $0 }))
+                    Toggle("Double diffraction", isOn: Binding(get: { analysis.simulation.doubleDiffraction }, set: { isOn in
+                        analysis.steps.perform(.changeDoubleDiffraction, in: undoManager) { $0.simulation.doubleDiffraction = isOn }
+                    }))
                         .toggleStyle(.switch).labelsHidden()
                         .help("Also draws, as dashed rings, the spots a twice-diffracted beam adds (g₁ + g₂) where the crystal forbids a reflection, such as 002 in silicon down [1 1 0]")
                         .accessibilityIdentifier("diffraction.simulation.doubleDiffraction")
                 }
                 InspectorRow("Excitation error") {
-                    OptionalNumericField(title: "Excitation error", value: settings.excitationError, format: excitationFormat, unit: "Å⁻¹") { analysis.setExcitationError($0) }
+                    OptionalNumericField(title: "Excitation error", value: settings.excitationError, format: excitationFormat, unit: "Å⁻¹") { sigma in
+                        analysis.steps.perform(.changeExcitationError, in: undoManager) { $0.setExcitationError(sigma) }
+                    }
                         .help("σ of the excitation envelope; spots whose excitation error is up to three times this are kept (0.02 Å⁻¹ by default, as py4DSTEM; 0.001 to 1)")
                         .accessibilityIdentifier("diffraction.simulation.excitationError")
                 }
@@ -663,7 +711,7 @@ private struct DiffractionRingsSection: View {
                     OptionalNumericField(title: "Outer radius", value: view.annulusOuter, format: pixelFormat, unit: "px") { view.setAnnulus(inner: view.annulusInner, outer: $0) }
                 }
                 InspectorActionRow {
-                    Button("Fit Ring") { PendingEdits.run { analysis.fitRing(image: image, inner: view.annulusInner, outer: view.annulusOuter) } }
+                    Button("Fit Ring") { PendingEdits.run { analysis.fitRing(image: image, inner: view.annulusInner, outer: view.annulusOuter, undoManager: undoManager) } }
                         .disabled(analysis.isFitting).accessibilityIdentifier("diffraction.fitRing")
                     removeButton
                 }
@@ -672,13 +720,14 @@ private struct DiffractionRingsSection: View {
                 InspectorActionRow { removeButton }
             }
             InspectorActionRow {
-                Button("Remove All") { DiffractionUndo.removeAll(in: analysis, undoManager: undoManager) }.disabled(analysis.rings.isEmpty && analysis.spots.isEmpty)
+                Button("Remove All") { analysis.steps.perform(.removeAllMarks, in: undoManager) { $0.removeAll() } }
+                    .disabled(analysis.rings.isEmpty && analysis.spots.isEmpty)
             }
         }
     }
 
     private var removeButton: some View {
-        Button("Remove") { if let id = view.selection { DiffractionUndo.remove(id, in: analysis, undoManager: undoManager); view.selection = nil } }.disabled(view.selection == nil).accessibilityIdentifier("diffraction.remove")
+        Button("Remove") { if let id = view.selection { analysis.remove(id, undoManager: undoManager); view.selection = nil } }.disabled(view.selection == nil).accessibilityIdentifier("diffraction.remove")
     }
 }
 

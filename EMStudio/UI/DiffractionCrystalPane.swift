@@ -13,6 +13,7 @@
 
 import ShellCrystal
 import ShellLayout
+import ShellUndo
 import SwiftUI
 import DiffractoCore
 import TEMCore
@@ -24,6 +25,7 @@ struct DiffractionCrystalPane: View {
     var showsUnitCell = true
     /// A Simulation document's slab (#897); nil draws the phase's unit cell.
     var slab: SlabDrawing.Drawn?
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         Group {
@@ -35,7 +37,10 @@ struct DiffractionCrystalPane: View {
                             accessibilityLabel: slab.map { "\(label). \($0.caption)" } ?? label,
                             onOrientationChange: { change in
                                 // The crystal turned by hand: the simulated spots turn with it.
-                                if let turned = CrystalPaneModel.orientation(view: change.orientation) { analysis.turnByHand(to: turned) }
+                                if let turned = CrystalPaneModel.orientation(view: change.orientation) {
+                                    analysis.steps.drag(.turnCrystal, in: undoManager) { $0.turnByHand(to: turned) }
+                                }
+                                if change.isFinal { analysis.steps.endDrag() }
                             })
                 .overlay(alignment: .bottom) {
                     if let slab {

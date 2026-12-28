@@ -31,6 +31,7 @@ import ShellControls
 import ShellLayout
 import ShellMetal
 import ShellSpectroscopy
+import ShellUndo
 import SwiftUI
 import ImagoCore
 import TEMCore
@@ -128,6 +129,10 @@ struct DiffractionRoom: View {
         }
         // The ring or spot just added is the selected row.
         .onChange(of: analysis.lastAdded) { if let id = analysis.lastAdded { view.selection = id } }
+        // One that an undo took away is not.
+        .onChange(of: analysis.rings.map(\.id) + analysis.spots.map(\.id)) { _, ids in
+            if let id = view.selection, !ids.contains(id) { view.selection = nil }
+        }
         // The room's display canvas (the pattern, log or linear, 4 B/px) goes when the room does; the task above builds it again on
         // return, keeping the window. 12 Nov: the room held 1.4 GB more than the Image room on the 187 MP alite image for as long as it was open.
         .onDisappear { view.presentation.releaseCanvas() }
@@ -339,6 +344,9 @@ private struct DiffractionPatternPane: View {
     let view: DiffractionViewState
     let rows: [DiffractionReadoutRow]
     @Environment(AppState.self) private var appState
+    @Environment(\.undoManager) private var undoManager
+    /// A drag on the pattern is going on; false again also when the system ends it, which `onEnded` is not told.
+    @GestureState private var isDragging = false
     @State private var drag: (start: CGPoint, end: CGPoint)?
     /// A Tilt-tool drag in flight (#787): the orientation it started from, and whether ⌥ was down at its start (it turns, not tilts).
     @State private var handDrag: (base: CrystalOrientation, turns: Bool)?
@@ -378,14 +386,16 @@ private struct DiffractionPatternPane: View {
     private static let fineTiltDegrees = 0.1
     private static let coarseTiltDegrees = 1.0
 
-    /// Tilts the simulated spots as a drag that way would: ↑ and ↓ up and down the rows, ← and → along the columns.
+    /// Tilts the simulated spots as a drag that way would: ↑ and ↓ up and down the rows, ← and → along the columns. A run of steps is one undo.
     private func tilt(_ direction: MoveCommandDirection, degrees: Double) {
-        switch direction {
-        case .up: analysis.tilt(down: -degrees, across: 0)
-        case .down: analysis.tilt(down: degrees, across: 0)
-        case .left: analysis.tilt(down: 0, across: -degrees)
-        case .right: analysis.tilt(down: 0, across: degrees)
-        @unknown default: break
+        analysis.steps.nudge(.tiltSpots, in: undoManager) { analysis in
+            switch direction {
+            case .up: analysis.tilt(down: -degrees, across: 0)
+            case .down: analysis.tilt(down: degrees, across: 0)
+            case .left: analysis.tilt(down: 0, across: -degrees)
+            case .right: analysis.tilt(down: 0, across: degrees)
+            @unknown default: break
+            }
         }
     }
 
@@ -396,7 +406,7 @@ private struct DiffractionPatternPane: View {
 
     private func addSpotAtCursor() {
         let actions = spotActions
-        let spot = actions.addSpotHere(spotCursor)
+        let spot = actions.addSpotHere(spotCursor, undoManager: undoManager)
         showSpotCursor()
         AccessibilityNotification.Announcement(actions.announcement(for: spot)).post()
     }
@@ -474,6 +484,7 @@ private struct DiffractionPatternPane: View {
             .clipped()
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .local)
+                .updating($isDragging) { _, isOn, _ in isOn = true }
                 .onChanged { value in
                     switch view.tool {
                     case .ring: drag = (value.startLocation, value.location)
@@ -482,10 +493,12 @@ private struct DiffractionPatternPane: View {
                     }
                 }
                 .onEnded { value in
-                    defer { drag = nil; handDrag = nil }
+                    defer { drag = nil; handDrag = nil; analysis.steps.endDrag() }
                     guard view.tool == .ring, let radii = radii(from: value.startLocation, to: value.location, layout: layout) else { return }
                     view.setAnnulus(inner: radii.0, outer: radii.1)
                 })
+            .onChange(of: isDragging) { if !isDragging { drag = nil; handDrag = nil } }
+            .endsUndoDrag(of: analysis.steps, whenNoLonger: isDragging)
             .simultaneousGesture(MagnifyGesture()
                 .onChanged { v in
                     let start = pinchStart ?? half
@@ -525,7 +538,7 @@ private struct DiffractionPatternPane: View {
             .onTapGesture(coordinateSpace: .local) { p in
                 guard SpotCursorActions.addsSpots(view) else { return }
                 let q = layout.pixel(at: p)
-                analysis.addSpot(image: image, row: q.row, column: q.column)
+                analysis.steps.perform(.addSpot, in: undoManager) { $0.addSpot(image: image, row: q.row, column: q.column) }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityIdentifier("diffraction.pane")
@@ -598,10 +611,11 @@ private struct DiffractionPatternPane: View {
             let centre = layout.point(column: c.column, row: c.row)
             func offset(_ p: CGPoint) -> SIMD2<Double> { SIMD2(Double(p.y - centre.y), Double(p.x - centre.x)) }
             if let o = ZoneAxisOverlay.turned(handDrag.base, start: offset(value.startLocation), now: offset(value.location)) {
-                analysis.turnByHand(to: o)
+                analysis.steps.drag(.tiltSpots, in: undoManager) { $0.turnByHand(to: o) }
             }
         } else {
-            analysis.turnByHand(to: ZoneAxisOverlay.tilted(handDrag.base, drag: SIMD2(Double(value.translation.height), Double(value.translation.width))))
+            let tilted = ZoneAxisOverlay.tilted(handDrag.base, drag: SIMD2(Double(value.translation.height), Double(value.translation.width)))
+            analysis.steps.drag(.tiltSpots, in: undoManager) { $0.turnByHand(to: tilted) }
         }
     }
 
@@ -663,9 +677,9 @@ struct SpotCursorActions {
     /// "Add spot here": the click's `addSpot` on the cursor's pixel, at its centre, where a click on that pixel's centre reads
     /// (`DiffractionLayout.pixel(at:)`). The spot it listed.
     @discardableResult
-    func addSpotHere(_ cursor: MarkCursor.Pixel?) -> MeasuredSpot? {
+    func addSpotHere(_ cursor: MarkCursor.Pixel?, undoManager: UndoManager? = nil) -> MeasuredSpot? {
         let p = pixel(cursor)
-        analysis.addSpot(image: image, row: Double(p.y), column: Double(p.x))
+        analysis.steps.perform(.addSpot, in: undoManager) { $0.addSpot(image: image, row: Double(p.y), column: Double(p.x)) }
         return analysis.spots.last
     }
 
@@ -1118,7 +1132,7 @@ private struct DiffractionReadoutTable: View {
                     .accessibilityValue(row.verdictWords)
             }.width(min: 70, ideal: 90)
         }
-        .onDeleteCommand { if let id = view.selection { DiffractionUndo.remove(id, in: analysis, undoManager: undoManager); view.selection = nil } }
+        .onDeleteCommand { if let id = view.selection { analysis.remove(id, undoManager: undoManager); view.selection = nil } }
         // ⌘C and Edit > Copy: the selected ring or spot; dimmed with no row selected.
         .onCopyCommand(perform: rows.contains(where: { $0.id == selected }) ? { copied(selected) } : nil)
         .overlay {

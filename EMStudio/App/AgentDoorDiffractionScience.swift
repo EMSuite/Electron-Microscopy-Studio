@@ -122,7 +122,7 @@ extension MacTEMAgentDoor {
                     }
                 }
                 let candidates = DiffractionPhaseCandidate.all(for: item, appState: appState, elementsText: elementsText)
-                if let refusal = applyFindPhases(a, to: item, image: image, candidates: candidates) { return refusal }
+                if let refusal = applyFindPhases(a, to: item, image: image, candidates: candidates, undoManager: appState.undoManager) { return refusal }
                 search.elementsText = elementsText
                 if a["stop_search"] == "true" { search.stop() }
                 if a["search_materials_project"] == "true" { search.run() }
@@ -458,7 +458,7 @@ extension MacTEMAgentDoor {
     // MARK: find_phases
 
     static func applyFindPhases(_ a: [String: String], to item: OpenItem, image: CalibratedImage,
-                                candidates: [DiffractionPhaseCandidate]) -> AgentToolOutput? {
+                                candidates: [DiffractionPhaseCandidate], undoManager: UndoManager?) -> AgentToolOutput? {
         let finder = item.diffractionPhases
         var chosen: DiffractionPhaseCandidate?
         if let name = a["use"] {
@@ -474,7 +474,7 @@ extension MacTEMAgentDoor {
         }
         if let fit = a["fit_scale"] { finder.fitScale = fit == "true" }
         if a["rank"] == "true" { finder.run(analysis: item.diffraction, image: image, candidates: candidates.map(\.candidate)) }
-        if let chosen { item.diffraction.setCrystal(chosen.crystal) }
+        if let chosen { item.diffraction.show(chosen.crystal, undoManager: undoManager) }
         return nil
     }
 

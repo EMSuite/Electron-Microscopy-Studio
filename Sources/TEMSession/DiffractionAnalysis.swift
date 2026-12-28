@@ -17,6 +17,7 @@ import DiffractoCore
 import DiffractoScattering
 import DiffractoGeometry
 import DiffractoOrientation
+import ShellUndo
 import TEMCore
 
 /// A phase of the person's library (#779), as the room uses it: its id, its name and its structure, with the structure's
@@ -175,13 +176,13 @@ package final class DiffractionAnalysis {
     /// The overlay's orientation was dragged, turned or flipped by hand since Index or a typed zone axis set it: the header names its
     /// nearest zone axis (`orientationLine`).
     package private(set) var isTurnedByHand = false
-    private struct IndexScaleKey: Equatable {
+    package nonisolated struct IndexScaleKey: Equatable {
         var ring: DiffractionCalibration?
         var typed: Double?
         /// The calibrating ring's ellipse: Index's q of a spot follows it (#1231).
         var ellipse: RingEllipse?
         // Written out: Periphery reads a synthesized == as never reading the fields.
-        static func == (a: IndexScaleKey, b: IndexScaleKey) -> Bool { a.ring == b.ring && a.typed == b.typed && a.ellipse == b.ellipse }
+        package static func == (a: IndexScaleKey, b: IndexScaleKey) -> Bool { a.ring == b.ring && a.typed == b.typed && a.ellipse == b.ellipse }
     }
     private var scaleKey: IndexScaleKey { IndexScaleKey(ring: ringCalibration, typed: typedDeltaQ, ellipse: calibratingEllipse) }
     @ObservationIgnored private var listCache: (key: String, list: KinematicReflectionList?, failure: String?)?
@@ -205,6 +206,13 @@ package final class DiffractionAnalysis {
     /// The search is running: the centre is still the image's middle and may move.
     package private(set) var isFindingCentre = false
 
+    /// The room's Edit > Undo (`DiffractionStep`): every control changes the room through it.
+    @ObservationIgnored package private(set) lazy var steps =
+        UndoRecorder<DiffractionAnalysis, DiffractionStep>(self, read: { $0.setup }, write: { analysis, setup, _ in analysis.take(setup) })
+    /// The window's undo manager for the ring fit and the Index in flight, whose answers land later; nil for one nobody asked for (`restore`).
+    @ObservationIgnored private weak var fitUndo: UndoManager?
+    @ObservationIgnored private weak var indexUndo: UndoManager?
+
     package init() {}
 
     // MARK: Binding to the image
@@ -213,6 +221,7 @@ package final class DiffractionAnalysis {
     package func bind(_ image: CalibratedImage) {
         guard boundSize?.0 != image.width || boundSize?.1 != image.height else { return }
         boundSize = (image.width, image.height)
+        steps.forget()
         centre = .imageCentre(width: image.width, height: image.height)
         centreSearched = false
         centreSearch += 1
@@ -305,6 +314,7 @@ package final class DiffractionAnalysis {
         restoreTask?.cancel(); restoreTask = nil
         restoring = nil
         stop()
+        steps.forget()
         setStandard(StandardCrystals.all[0])
         clearCrystal()
         dropIndex()
@@ -321,6 +331,7 @@ package final class DiffractionAnalysis {
 
     /// Everything of `work` but Index's answer.
     private func set(_ work: DiffractionSavedWork, fits: [(ring: MeasuredRing, calibration: DiffractionCalibration?)]) {
+        steps.forget()
         if let centre = work.centre?.centre { self.centre = centre }
         // The crystal first: a standard chosen as the specimen becomes the calibration's too, which may have been changed since.
         if let crystal = work.crystal?.crystal { setCrystal(crystal) } else { clearCrystal() }
@@ -483,9 +494,7 @@ package final class DiffractionAnalysis {
 
     /// Another crystal: Index's answer and orientation were the old crystal's.
     private func dropIndex() {
-        indexTask?.cancel(); indexTask = nil
-        indexGeneration += 1
-        isIndexing = false
+        stopIndex()
         indexOutcome = nil
         simulation.indexed = nil
         simulation.scale = 1
@@ -536,7 +545,8 @@ package final class DiffractionAnalysis {
     /// a ring already fitted in this very annulus about this centre is taken as it is (#1114): no second fit and no second row, and nil
     /// is returned, as nothing runs.
     @discardableResult
-    package func fitRing(image: CalibratedImage, inner: Double, outer: Double, calibrateOn family: ReflectionFamily? = nil) -> Task<Void, Never>? {
+    package func fitRing(image: CalibratedImage, inner: Double, outer: Double, calibrateOn family: ReflectionFamily? = nil,
+                         undoManager: UndoManager? = nil) -> Task<Void, Never>? {
         guard let centre, inner.isFinite, outer.isFinite, outer > inner, inner > 0 else { return nil }
         let volts = volts(for: image), pitch = pitchMM, fileQ = fileDeltaQ(image)
         let standardName = standard.name
@@ -544,7 +554,9 @@ package final class DiffractionAnalysis {
             stopFit()
             failure = nil
             let answer = Self.ringScale(of: fit, family: family, standard: standardName, volts: volts, pitch: pitch)
-            if let scale = answer.calibration { take(scale, family: family, fromRing: fitted.id) }
+            if let scale = answer.calibration {
+                steps.perform(.calibrateOnRing, in: undoManager) { $0.take(scale, family: family, fromRing: fitted.id) }
+            }
             if let refusal = answer.refusal { failure = refusal }
             onEvent?(calibrationEvent(standard: standardName, refusal: answer.refusal, fileDeltaQ: fileQ))
             return nil
@@ -554,6 +566,7 @@ package final class DiffractionAnalysis {
         fitTask?.cancel()
         failure = nil
         isFitting = true
+        fitUndo = undoManager
         let task = Task.detached(priority: .userInitiated) { [weak self] in
             // A uint8 or uint16 image's Float32 copy is made here, off the main actor (#928).
             let pattern = DiffractionCompute.pattern(of: image)
@@ -581,9 +594,11 @@ package final class DiffractionAnalysis {
             refusal = "no ring was fitted"
         }
         let ring = MeasuredRing(innerRadius: inner, outerRadius: outer, fit: result.fit, refusal: refusal, isCalibrating: false)
-        rings.append(ring)
         ringCentres[ring.id] = centre
-        if let family, let scale { take(scale, family: family, fromRing: ring.id) }
+        steps.perform(family == nil ? .fitRing : .calibrateOnRing, in: fitUndo) { analysis in
+            analysis.rings.append(ring)
+            if let family, let scale { analysis.take(scale, family: family, fromRing: ring.id) }
+        }
         lastAdded = ring.id
         if let refusal { failure = refusal }
         if family != nil { onEvent?(calibrationEvent(standard: name, refusal: refusal, fileDeltaQ: fileDeltaQ)) }
@@ -632,6 +647,10 @@ package final class DiffractionAnalysis {
     /// Stop (⌘.): the ring fit and Index in flight.
     package func stop() {
         stopFit()
+        stopIndex()
+    }
+
+    private func stopIndex() {
         indexTask?.cancel(); indexTask = nil
         indexGeneration += 1
         isIndexing = false
@@ -664,13 +683,14 @@ package final class DiffractionAnalysis {
     /// runs drops the answer of the one in flight. A centre nobody chose (the image's middle, the beam found on opening) with no ring
     /// fitted about it is refined on opposite spots found (#1377) where that explains more, and lands with the answer; a typed one or a ring's is never moved.
     @discardableResult
-    package func index(image: CalibratedImage) -> Task<Void, Never>? {
+    package func index(image: CalibratedImage, undoManager: UndoManager? = nil) -> Task<Void, Never>? {
         guard indexBlocker(image: image) == nil, let centre, let calibration = calibration(for: image), let volts = volts(for: image)
         else { return nil }
         indexTask?.cancel()
         indexGeneration += 1
         let gen = indexGeneration
         isIndexing = true
+        indexUndo = undoManager
         failure = nil
         let started = scaleKey, startedSpots = spots
         let marked = spots.compactMap { s in
@@ -733,6 +753,13 @@ package final class DiffractionAnalysis {
         // The scale or the spots changed while Index ran (a ring fit landed, Δq typed, a spot clicked or removed): its answer was
         // measured under the old ones.
         guard started == scaleKey, startedSpots == spots else { return }
+        steps.perform(.index, in: indexUndo) { $0.takeIndex(outcome, found: found, scale: started, volts: volts, centre: ranAt) }
+        onEvent?(.indexed(outcome, solutions: solutions.count))
+    }
+
+    /// Index's answer, with the spots it found and the centre it refined.
+    private func takeIndex(_ outcome: PatternIndexing.Outcome, found: [PatternIndexing.Mark]?, scale started: IndexScaleKey, volts: Double,
+                           centre ranAt: DiffractionCentre) {
         if let found {
             // The found spots become ordinary marks, each at the kit's centre, with its intensity.
             spots = found.map { MeasuredSpot(id: $0.id, clickRow: $0.row, clickColumn: $0.column, row: $0.row, column: $0.column, radius: nil,
@@ -747,7 +774,6 @@ package final class DiffractionAnalysis {
         indexedSpots = spots.map(\.id)
         indexCentre = ranAt
         solutionIndex = 0
-        onEvent?(.indexed(outcome, solutions: solutions.count))
         guard let orientation = outcome.orientation else { return }
         isTurnedByHand = false
         simulation.indexed = orientation
@@ -976,26 +1002,105 @@ package final class DiffractionAnalysis {
         rings = []; spots = []; lastAdded = nil; clearCalibration(); failure = nil
     }
 
-    /// The rings, the spots and the scale a ring set, as one value: what Edit > Undo of a removal puts back (#325). A typed scale, the
-    /// centre and the crystal are not marks and are never touched by it.
-    package nonisolated struct Marks: Equatable, Sendable {
+    // MARK: Undo
+
+    /// Everything a person sets, marks or finds here, as one value: what Edit > Undo puts back (`DiffractionStep`). How the pattern is
+    /// looked at is not in it (the hkl labels, the selection, the zoom), nor what runs.
+    package nonisolated struct Setup {
+        /// The scale a ring set, and its family.
+        package struct Scale: Equatable {
+            var calibration: DiffractionCalibration?
+            var family: String?
+        }
+
+        /// Index's answer with all it was measured from, so one brought back still says what changed since.
+        package struct Answer: Equatable {
+            var outcome: PatternIndexing.Outcome?
+            var volts: Double?
+            var scale: IndexScaleKey?
+            var spots: [UUID]
+            var centre: DiffractionCentre?
+            var solution: Int
+        }
+
+        /// The simulated spots: every setting but the labels and whether they are shown, which `overlay` holds at their defaults.
+        package struct Overlay: Equatable {
+            var settings: ZoneAxisOverlay.Settings
+            var isTurnedByHand: Bool
+        }
+
+        package var centre: DiffractionCentre?
+        package var crystal: DiffractionCrystal
+        package var isCrystalChosen: Bool
+        package var standard: StandardCrystal
+        package var familyIndex: Int
+        package var kMax: Double
+        package var tolerancePercent: Double
+        package var scale: Scale
+        package var typedDeltaQ: Double?
+        package var typedBeamKV: Double?
+        package var pitchMM: Double?
+        package var cameraLengthMM: Double
         package var rings: [MeasuredRing]
         package var spots: [MeasuredSpot]
-        package var ringCalibration: DiffractionCalibration?
-        package var calibratedFamily: String?
+        package var fitScale: Bool
+        package var answer: Answer
+        package var overlay: Overlay
+        package var isOverlayShown: Bool
     }
 
-    package var marks: Marks {
-        Marks(rings: rings, spots: spots, ringCalibration: ringCalibration, calibratedFamily: calibratedFamily)
+    package var setup: Setup {
+        var settings = simulation
+        settings.isShown = false
+        settings.labelMode = .strongest
+        return Setup(centre: centre, crystal: crystal, isCrystalChosen: isCrystalChosen, standard: standard, familyIndex: familyIndex, kMax: kMax,
+                     tolerancePercent: tolerancePercent, scale: Setup.Scale(calibration: ringCalibration, family: calibratedFamily),
+                     typedDeltaQ: typedDeltaQ, typedBeamKV: typedBeamKV, pitchMM: pitchMM, cameraLengthMM: cameraLengthMM, rings: rings, spots: spots,
+                     fitScale: fitScale,
+                     answer: Setup.Answer(outcome: indexOutcome, volts: indexVolts, scale: indexScaleKey, spots: indexedSpots, centre: indexCentre,
+                                          solution: solutionIndex),
+                     overlay: Setup.Overlay(settings: settings, isTurnedByHand: isTurnedByHand), isOverlayShown: simulation.isShown)
     }
 
-    /// Puts `marks` back as they were, ids and the ring's scale with them; a fit still running is stopped (its ring would land on marks it
-    /// was not asked for).
-    package func restore(_ marks: Marks) {
-        stopFit()
-        rings = marks.rings; spots = marks.spots
-        ringCalibration = marks.ringCalibration; calibratedFamily = marks.calibratedFamily
-        lastAdded = nil; failure = nil
+    /// Puts `setup` back. A ring fit or an Index still running is stopped only where what it reads or writes changes: its answer would be
+    /// about something else.
+    private func take(_ setup: Setup) {
+        let now = self.setup
+        let isRescaled = setup.centre != now.centre || setup.scale != now.scale
+        if isRescaled || setup.rings != now.rings { stopFit() }
+        if isRescaled || setup.spots != now.spots || setup.crystal != now.crystal || setup.isCrystalChosen != now.isCrystalChosen
+            || setup.typedDeltaQ != now.typedDeltaQ || setup.typedBeamKV != now.typedBeamKV || setup.answer != now.answer { stopIndex() }
+        if setup.crystal != now.crystal { cifRefusal = nil }
+        lastAdded = nil
+        failure = nil
+
+        centre = setup.centre
+        crystal = setup.crystal
+        isCrystalChosen = setup.isCrystalChosen
+        standard = setup.standard
+        familyIndex = setup.familyIndex
+        kMax = setup.kMax
+        tolerancePercent = setup.tolerancePercent
+        ringCalibration = setup.scale.calibration
+        calibratedFamily = setup.scale.family
+        typedDeltaQ = setup.typedDeltaQ
+        typedBeamKV = setup.typedBeamKV
+        pitchMM = setup.pitchMM
+        cameraLengthMM = setup.cameraLengthMM
+        rings = setup.rings
+        spots = setup.spots
+        fitScale = setup.fitScale
+        indexOutcome = setup.answer.outcome
+        indexVolts = setup.answer.volts
+        indexScaleKey = setup.answer.scale
+        indexedSpots = setup.answer.spots
+        indexCentre = setup.answer.centre
+        solutionIndex = setup.answer.solution
+        var settings = setup.overlay.settings
+        settings.isShown = setup.isOverlayShown
+        settings.labelMode = simulation.labelMode
+        simulation = settings
+        isTurnedByHand = setup.overlay.isTurnedByHand
     }
 
     // MARK: The simulated spots

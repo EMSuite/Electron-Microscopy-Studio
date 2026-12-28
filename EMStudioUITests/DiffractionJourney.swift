@@ -1,7 +1,7 @@
 //
 //  DiffractionJourney.swift
 //  The Diffraction room on the planted Au pattern (`DemoDocuments.diffractionPattern`: centre (256, 256), Δq 0.0125 Å⁻¹/px, {111} at R 33.98,
-//  {200} at 39.24, {220} as six spots at R 55.48): calibrate on the {111} ring, fit the {200} ring, click a {220} spot, export the readout, and
+//  {200} at 39.24, {220} as six spots at R 55.48): calibrate on the {111} ring, fit the {200} ring, click a {220} spot, undo and redo both, export the readout, and
 //  find the rows in the Results tray. Ends on the {220} d-spacing (planted 1.4419 Å) read from the spot's row.
 //  The annulus is dragged on the pane, from points computed from the pane's frame (the image fills it), never absolute. On the way (control
 //  placement §5–§7): the Display section's colormap and log switch, R · q · d in the status line, the wheel's zoom badge and the double-click
@@ -105,6 +105,27 @@ nonisolated final class DiffractionJourney: Journey {
             at(r, r).click()
             let family = waitValue("diffraction.row.spot1.family", timeout: 60) { !$0.isEmpty }
             XCTAssertEqual(family, "{220}")
+            XCTAssertEqual(d(of: "spot1"), 1.4419, accuracy: 3e-3)
+        }
+        try step("⌘Z takes the spot and then the {200} ring back, ⇧⌘Z brings both again, and the Edit menu names them") {
+            // The menu is opened to read it: its Undo and Redo take their names as it opens.
+            func editMenuNames(_ title: String) {
+                app.menuBars.menuBarItems["Edit"].click()
+                XCTAssertTrue(app.menuBars.menuItems[title].firstMatch.waitForExistence(timeout: 10), "the Edit menu has no \(title)")
+                app.typeKey(.escape, modifierFlags: [])
+            }
+            editMenuNames("Undo Add Spot")
+            app.typeKey("z", modifierFlags: .command)
+            waitGone("diffraction.row.spot1.family")
+            // The ring landed after its click, and is a step all the same.
+            editMenuNames("Undo Fit Ring")
+            app.typeKey("z", modifierFlags: .command)
+            waitGone("diffraction.row.ring2.family")
+            let scale = waitValue("diffraction.scale") { !$0.isEmpty }
+            XCTAssertLessThan(Journey.number(scale) ?? 1, 0.01255, "the {111} ring and its scale stay: \(scale)")
+            app.typeKey("z", modifierFlags: [.command, .shift])
+            XCTAssertEqual(d(of: "ring2"), 2.0391, accuracy: 4e-3)
+            app.typeKey("z", modifierFlags: [.command, .shift])
             XCTAssertEqual(d(of: "spot1"), 1.4419, accuracy: 3e-3)
         }
         try step("export the readout") {
