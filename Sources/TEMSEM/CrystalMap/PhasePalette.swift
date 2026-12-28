@@ -9,12 +9,14 @@ import DiffractoOrientation
 ///
 /// orix names a phase's colour after matplotlib's Tableau list ("tab:blue"). Those names are in the files and `PhaseList` hands them out
 /// as orix does, a parity fact that stays as it is. Tableau's red and green, though, are nearly one colour to a red-green colour-blind
-/// reader, so what is drawn for a name is the colour of the palette both apps share (Okabe and Ito, 2008). Only the drawing changes: the
-/// stored name, the kit's `colorRGB` and `phaseColors` are orix's.
+/// reader, so what is drawn for a name is the colour of the palette both apps share (Okabe and Ito, 2008). That palette has seven hues, and
+/// Tableau's olive and cyan look like its yellow and sky blue; the ninth and tenth phase take a dark brown and an indigo from Tol's
+/// qualitative set, which red-, green- and blue-blind readers tell from the other eight. Only the drawing changes: the stored name, the
+/// kit's `colorRGB` and `phaseColors` are orix's.
 package nonisolated enum PhasePalette {
     private static let hex: [String: UInt32] = [
         "tab:blue": 0x0072B2, "tab:orange": 0xE69F00, "tab:green": 0x009E73, "tab:red": 0xD55E00,
-        "tab:purple": 0xCC79A7, "tab:brown": 0xF0E442, "tab:pink": 0x56B4E9,
+        "tab:purple": 0xCC79A7, "tab:brown": 0xF0E442, "tab:pink": 0x56B4E9, "tab:olive": 0x661100, "tab:cyan": 0x332288,
     ]
 
     /// The colour drawn for the colour name `name`, 0...1 per channel; nil for a name the palette leaves as it is (white for the points
