@@ -742,6 +742,9 @@ package final class FFTAnalysis {
         return work == FFTSavedWork() ? nil : work
     }
 
+    /// How many spots the room has, those still to come back included: the sidebar counts them before the room is opened.
+    package var spotCount: Int { workToRestore?.spots?.count ?? spots.count }
+
     private var currentWork: FFTSavedWork {
         var work = FFTSavedWork()
         work.region = region.map(FFTSavedWork.Region.init)

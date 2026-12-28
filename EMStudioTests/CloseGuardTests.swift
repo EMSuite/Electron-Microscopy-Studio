@@ -55,6 +55,8 @@ nonisolated final class CloseGuardTests: XCTestCase {
         XCTAssertEqual(CloseGuard.question(dirtyFiles: ["scan.dm4"], busyRooms: []),
                        "The marks on “scan.dm4” are not saved to its session file.")
         XCTAssertEqual(CloseGuard.question(dirtyFiles: [], busyRooms: ["Indexing"]), "Indexing is still working.")
+        XCTAssertEqual(CloseGuard.question(dirtyFiles: [], busyRooms: ["Indexing"], keepsRows: true),
+                       "Indexing is still working. The rows indexed so far are kept.")
         XCTAssertEqual(CloseGuard.question(dirtyFiles: [], unkept: ["scan.h5"], busyRooms: []), "The work on “scan.h5” could not be kept.")
         XCTAssertEqual(CloseGuard.question(dirtyFiles: ["a.dm4", "b.dm4"], busyRooms: ["Indexing", "Maps"]),
                        "The marks on “a.dm4” and “b.dm4” are not saved to their session files. Indexing and Maps are still working.")

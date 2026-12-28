@@ -52,8 +52,10 @@ nonisolated final class RoomWorkTests: XCTestCase {
     /// settings stand. Mutation: the spots of frame 1 measured on frame 6.
     @MainActor func testSpotsStayWithTheirPicture() async throws {
         let fft = FFTAnalysis()
+        fft.setRegion(FFTAnalysisTests.regionA, committed: true)
         fft.show(FFTAnalysisTests.plant(), contentVersion: 1)
         fft.setMask(radius: 6, edge: 2)
+        try await waitUntil("the transform") { fft.isSpectrumCurrent }   // a click before it is ignored
         fft.measureSpot(row: 37, col: 40)
         try await waitUntil("the spot") { fft.spots.first?.measured != nil }
         let work = try XCTUnwrap(fft.work(on: 1))
@@ -91,6 +93,7 @@ nonisolated final class RoomWorkTests: XCTestCase {
         let fft = FFTAnalysis()
         fft.setRegion(FFTAnalysisTests.regionA, committed: true)
         fft.show(image, contentVersion: 1)
+        try await waitUntil("the transform") { fft.isSpectrumCurrent }
         fft.measureSpot(row: 37, col: 40)
         fft.measureSpot(row: 29, col: 44)
         fft.setMask(radius: 6, edge: 2)
@@ -106,6 +109,7 @@ nonisolated final class RoomWorkTests: XCTestCase {
         again.findsSpotsOnOpen = true
         again.restore(work)
         XCTAssertEqual(again.work, work, "kept while the room has not shown the file yet")
+        XCTAssertEqual(again.spotCount, 2, "and counted")
         again.show(image, contentVersion: 1)
         XCTAssertEqual(again.work, work, "and while its products are made")
         try await waitUntil("the restored room") { again.filtered != nil && again.spots.count == 2 && again.spots.allSatisfy { $0.measured != nil } }
@@ -177,6 +181,7 @@ nonisolated final class RoomWorkTests: XCTestCase {
         let fft = FFTAnalysis()
         fft.setRegion(FFTAnalysisTests.regionA, committed: true)
         fft.show(image, contentVersion: 1)
+        try await waitUntil("the transform") { fft.isSpectrumCurrent }
         fft.measureSpot(row: 37, col: 40)
         fft.measureSpot(row: 29, col: 44)
         try await waitUntil("the spots") { fft.spots.count == 2 && fft.spots.allSatisfy { $0.measured != nil } }
@@ -490,7 +495,8 @@ nonisolated final class RoomWorkTests: XCTestCase {
 
         let second = AppState(workStore: store)
         await second.eels.open(url: url).value
-        try await waitUntil("the work is back") { second.eels.alignState == .current && second.eels.thicknessState == .current }
+        // The planted file's five channels are too few for a thickness map, before Align and after it.
+        try await waitUntil("the work is back") { second.eels.alignState == .current && second.work.restoring.isEmpty }
         XCTAssertEqual(second.eels.meanFreePath, .given(nanometres: 90))
         await second.eels.startOver().value
         XCTAssertNil(second.eels.work)

@@ -197,7 +197,7 @@ extension AppState {
             return ImagingStep.particlesStanding(counted: analysis.report?.summary.counted, isRunning: analysis.isComputing,
                                                  isCurrent: analysis.isCurrent, failed: analysis.failure != nil)
         case .fft:
-            return ImagingStep.fftStanding(spots: item.fft.spots.count, isRunning: item.fft.isFindingSpots)
+            return ImagingStep.fftStanding(spots: item.fft.spotCount, isRunning: item.fft.isFindingSpots)
         }
     }
 

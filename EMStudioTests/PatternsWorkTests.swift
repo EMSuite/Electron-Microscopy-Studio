@@ -110,7 +110,9 @@ nonisolated final class PatternsWorkTests: XCTestCase {
         let bytes = try Data(contentsOf: files.master)
         try FileManager.default.removeItem(at: files.master)
         let without = try await window(files.scan, store)
-        XCTAssertEqual(without.indexing.shownRun?.result.solutions, refined.result.solutions)
+        // As text: a refined point has no fit and no pattern quality, and NaN equals nothing.
+        let solutions = refined.result.solutions.map { "\($0)" }
+        XCTAssertEqual(without.indexing.shownRun?.result.solutions.map { "\($0)" }, solutions)
         XCTAssertTrue(without.indexing.dictionaryPlans.isEmpty)
         XCTAssertEqual(without.indexing.work?.masters.count, 1)
         without.ebsd.close()
@@ -119,7 +121,7 @@ nonisolated final class PatternsWorkTests: XCTestCase {
         let second = try await window(files.scan, store)
         try await waitUntil("the dictionary is back", seconds: 60) { !second.indexing.dictionaryPlans.isEmpty }
         XCTAssertEqual(second.indexing.runs[.dictionary]?.result.dictionary, run.result.dictionary)
-        XCTAssertEqual(second.indexing.heldRefinement?.result.solutions, refined.result.solutions)
+        XCTAssertEqual(second.indexing.heldRefinement?.result.solutions.map { "\($0)" }, solutions)
         XCTAssertEqual(second.indexing.refinementScores?.before, scores.before)
         XCTAssertEqual(second.indexing.refinementScores?.after, scores.after)
         XCTAssertFalse(second.indexing.isStale)
@@ -300,12 +302,14 @@ nonisolated final class PatternsWorkTests: XCTestCase {
         windows.freshOpens.insert(url)
         await state.open(urls: [url])?.value
         try await waitUntil("the scan", seconds: 90) { state.ebsd.hasDataset && !state.ebsd.isBusy }
-        state.ebsd.editPipeline { $0.binning = 3 }
+        state.ebsd.editPipeline { $0.binning = 4 }
         await state.open(urls: [url])?.value
-        XCTAssertEqual(state.ebsd.pipeline.binning, 3)
+        XCTAssertEqual(state.ebsd.pipeline.binning, 4)
         XCTAssertFalse(state.work.keeps(.patterns))
 
+        state.ebsd.editPipeline { $0.binning = 1 }
         await state.indexing.index().value
+        XCTAssertEqual(state.indexing.runs[.hough]?.result.isComplete, true, state.indexing.refusal ?? "")
         state.requestCloseDocument(.ebsdDataset)
         XCTAssertTrue(try XCTUnwrap(state.roomCloseRequest).losesWork)
         XCTAssertEqual(windows.unkeptFileNames, ["scan.h5"])

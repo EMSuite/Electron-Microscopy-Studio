@@ -28,8 +28,8 @@ nonisolated enum CloseGuard {
 
     /// What a close or a quit would lose, or nil when nothing would (the file or the app then closes without asking): the files
     /// whose marks are not saved to their session file, by name, those whose work the app could not keep (#1378), then the rooms
-    /// still working.
-    static func question(dirtyFiles: [String], unkept: [String] = [], busyRooms: [String]) -> String? {
+    /// still working, with what `keepsRows` says of an indexing run among them: its rows so far are kept with the scan.
+    static func question(dirtyFiles: [String], unkept: [String] = [], busyRooms: [String], keepsRows: Bool = false) -> String? {
         var sentences: [String] = []
         if !dirtyFiles.isEmpty {
             let files = list(dirtyFiles.map { "“\($0)”" })
@@ -40,7 +40,8 @@ nonisolated enum CloseGuard {
             sentences.append("The work on \(list(unkept.map { "“\($0)”" })) could not be kept.")
         }
         if !busyRooms.isEmpty {
-            sentences.append("\(list(busyRooms)) \(busyRooms.count == 1 ? "is" : "are") still working.")
+            sentences.append("\(list(busyRooms)) \(busyRooms.count == 1 ? "is" : "are") still working."
+                + (keepsRows ? " The rows indexed so far are kept." : ""))
         }
         return sentences.isEmpty ? nil : sentences.joined(separator: " ")
     }
@@ -210,8 +211,12 @@ extension AppState {
     /// What quitting would lose (`AppDelegate`): every open file with unsaved marks, those whose work could not be kept, and every
     /// room still working; nil when nothing.
     var quitQuestion: String? {
-        CloseGuard.question(dirtyFiles: unsavedFiles(openItems.items), unkept: unkeptFileNames, busyRooms: busyRooms)
+        CloseGuard.question(dirtyFiles: unsavedFiles(openItems.items), unkept: unkeptFileNames, busyRooms: busyRooms,
+                            keepsRows: keepsRowsAtQuit)
     }
+
+    /// An indexing run is going whose rows quitting keeps.
+    var keepsRowsAtQuit: Bool { indexing.isBusy && work.keeps(.patterns) }
 
     /// The names of the open files whose work could not be kept, or not all of it.
     var unkeptFileNames: [String] {
