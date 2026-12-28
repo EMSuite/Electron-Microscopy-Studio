@@ -58,6 +58,14 @@ The references are the harness bundles `m1/read-sem-tiff-*` (`tools/parity/sem/e
 **Counts change** with the default split and with the databar left out: an image counted before #1315 gives other numbers unless Split
 touching particles is off and the Databar switch is off. The CSV and the methods record name both.
 
+## Atom columns
+
+| Function | Reference | Test | Tolerance | State |
+|---|---|---|---|---|
+| `ColumnCompute.find`, `.distances`, `.strain`: the order of ImagoKit's calls | Atomap 0.4.2 (M. Nord et al., Adv. Struct. Chem. Imaging 3, 9 (2017)) as its tutorial uses it: the brightest pixels, a centre of mass, a 2D Gaussian in 0.4 of the distance to the nearest column. The numbers against Atomap are ImagoKit's (`docs/parity.md` there, `ImagoColumns`) | `ColumnComputeTests`: planted lattices | positions 0.02 px, distances 0.01 px, a planted strain of 3 % to 0.3 %, a turn of 0.03 rad to 0.004 rad | live; no screen yet |
+| `ColumnReport.scatter`, "positions repeat to": how far a column lies from the middle of its two neighbours in the row | none: Atomap reports no uncertainty | `ColumnScatter`'s tests in ImagoKit | there | live. Known limits: a real alternation from column to column counts as scatter; a jitter that moves whole rows is seen only in part |
+| Pieces of a broken row left out of the row distances | none: Atomap takes the pieces as rows of their own | `testABrokenRowIsNotTwoRows` | exact | live: rows nearer than a quarter of the nearest-neighbour distance, along directions with a step under 1.9 of it |
+
 ## Pattern processing
 
 Methods: kikuchipy's static and dynamic background correction, described with its processing pipeline in Ånes et al. (2020),
