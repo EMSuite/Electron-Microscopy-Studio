@@ -36,7 +36,7 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
 
     private func place(_ spots: [ZoneAxisOverlay.Spot], _ mode: HKLLabelMode) -> [HKLLabelPlacement.Placed] {
         HKLLabelPlacement.place(spots, mode: mode, point: { SIMD2($0.column, $0.row) },
-                                radius: { Double(DiffractionMarks.radius($0)) }, beam: SIMD2(0, 0))
+                                radius: { Double(DiffractionMarks.radius($0)) }, beam: SIMD2(0, 0), picture: nil)
     }
 
     private func assertNoOverprint(_ placed: [HKLLabelPlacement.Placed], file: StaticString = #filePath, line: UInt = #line) {
@@ -70,14 +70,14 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
     }
 
     /// No label crosses the ring of a found spot, though the ring stands off the predicted places (#1030's rule for the predicted spots'
-    /// own marks). Here a found spot sits where each label's first place would be; the label goes to a free corner.
+    /// own marks). Here a found spot sits above each prediction, where the label's first place would be; the label goes to another.
     /// Mutation: `found` ignored by the placement - red.
     func testNoLabelCrossesAFoundRing() {
         let spots = lattice(count: 24, spacing: 60)
         let radius = Double(SpotMark.ringRadius + PictureLook.edge)
-        let found = spots.map { (centre: SIMD2($0.column + 24, $0.row + 6), radius: radius) }
+        let found = spots.map { HKLLabelPlacement.FoundRing(centre: SIMD2($0.column, $0.row - 14), radius: radius, isExplained: true) }
         let placed = HKLLabelPlacement.place(spots, mode: .all, point: { SIMD2($0.column, $0.row) },
-                                             radius: { Double(DiffractionMarks.radius($0)) }, beam: SIMD2(0, 0), found: found)
+                                             radius: { Double(DiffractionMarks.radius($0)) }, beam: SIMD2(0, 0), found: found, picture: nil)
         XCTAssertGreaterThan(placed.count, 12, "there is room on the other side")
         for label in placed.dropFirst() {
             for ring in found {
@@ -110,9 +110,9 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
         for spacing in [22.0, 26, 30, 34, 38] {
             let spots = net(spacing)
             // Each found spot a little beside its prediction, as measured ones are.
-            let found = spots.map { (centre: SIMD2($0.column + 0.8, $0.row), radius: clearance) }
+            let found = spots.map { HKLLabelPlacement.FoundRing(centre: SIMD2($0.column + 0.8, $0.row), radius: clearance, isExplained: true) }
             let placed = HKLLabelPlacement.place(spots, mode: .strongest, point: { SIMD2($0.column, $0.row) }, radius: { _ in clearance },
-                                                 beam: SIMD2(0, 0), found: found)
+                                                 beam: SIMD2(0, 0), found: found, picture: nil)
             let ranks = placed.compactMap { label in spots.firstIndex { $0 == label.spot } }
             XCTAssertLessThan(ranks.max() ?? 0, HKLLabelPlacement.strongestTried, "\(spacing) points: never the rim")
             guard spacing >= 30 else { continue }
@@ -140,10 +140,73 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
         XCTAssertEqual(below.middle.x, 100, accuracy: 1e-9)
         XCTAssertGreaterThan(below.low.y, 100)
 
-        let ring = (centre: SIMD2(103.0, 100), radius: 9.5)
+        let ring = HKLLabelPlacement.FoundRing(centre: SIMD2(103.0, 100), radius: 9.5, isExplained: true)
         let ringed = try XCTUnwrap(HKLLabelPlacement.place([one], mode: .strongest, point: { SIMD2($0.column, $0.row) }, radius: { _ in 9.5 }, beam: nil,
-                                                           found: [ring]).first)
+                                                           found: [ring], picture: nil).first)
         XCTAssertEqual(ringed.middle.x, 103, accuracy: 1e-9)
+    }
+
+    /// A found spot that Index refused carries no name: a prediction beside it is not its index, and the name over its ring would say so, the
+    /// strongest one's too. Red before: the name stood centred over the refused spot.
+    func testNoNameStandsOverASpotIndexRefused() {
+        func spot(_ h: Int, column: Double, relative: Double) -> ZoneAxisOverlay.Spot {
+            ZoneAxisOverlay.Spot(hkl: MillerIndex(h, 0, 0), row: 100, column: column, intensity: relative, relative: relative)
+        }
+        let explained = spot(2, column: 100, relative: 0.5), refused = spot(4, column: 200, relative: 1)
+        func names(refusedIsExplained: Bool) -> [ZoneAxisOverlay.Spot] {
+            HKLLabelPlacement.place([explained, refused], mode: .all, point: { SIMD2($0.column, $0.row) },
+                                    radius: { Double(DiffractionMarks.radius($0)) }, beam: nil,
+                                    found: [.init(centre: SIMD2(100, 100), radius: 9.5, isExplained: true),
+                                            .init(centre: SIMD2(201, 100), radius: 9.5, isExplained: refusedIsExplained)], picture: nil).map(\.spot)
+        }
+        XCTAssertEqual(names(refusedIsExplained: false), [explained], "no name over the refused spot")
+        XCTAssertEqual(names(refusedIsExplained: true), [refused, explained], "explained, it has one")
+    }
+
+    /// Every label stands whole inside the picture, also those of the spots at its edges, and a spot outside it is not named: the names on a
+    /// zoomed pattern are those of the spots in view. Red before: the name of a spot at the top edge was cut by it, and 16 brighter spots
+    /// out of view left the ones in view without a name.
+    func testEveryLabelStandsInsideThePicture() {
+        let size = SIMD2(400.0, 300.0)
+        func spot(_ i: Int, _ column: Double, _ row: Double, relative: Double) -> ZoneAxisOverlay.Spot {
+            ZoneAxisOverlay.Spot(hkl: MillerIndex(i, 1, 0), row: row, column: column, intensity: relative, relative: relative)
+        }
+        let edges = [spot(1, 200, 4, relative: 0.9), spot(2, 3, 150, relative: 0.8), spot(3, 397, 150, relative: 0.7), spot(4, 200, 296, relative: 0.6),
+                     spot(5, 2, 2, relative: 0.5), spot(6, 398, 298, relative: 0.4)]
+        let outside = (0 ..< 30).map { spot(10 + $0, 500 + 40 * Double($0), 150, relative: 1) }
+        let placed = HKLLabelPlacement.place(outside + edges, mode: .strongest, point: { SIMD2($0.column, $0.row) }, radius: { _ in 4 }, beam: nil,
+                                             picture: size)
+        XCTAssertEqual(Set(placed.map(\.spot.label)), Set(edges.map(\.label)))
+        for label in placed {
+            XCTAssertTrue(label.low.x >= 0 && label.low.y >= 0 && label.high.x <= size.x && label.high.y <= size.y, "\(label.spot.label) is cut")
+        }
+        // The strongest is named even in a picture with no room: its box is moved in.
+        let tight = HKLLabelPlacement.place([edges[4]], mode: .strongest, point: { SIMD2($0.column, $0.row) }, radius: { _ in 4 }, beam: SIMD2(12, 8),
+                                            picture: SIMD2(30, 16))
+        XCTAssertEqual(tight.first?.low, SIMD2(HKLLabelPlacement.edgeMargin, HKLLabelPlacement.edgeMargin))
+    }
+
+    /// The names keep off the annulus' line while they have another place; where they have none they still show, for the line stops at them.
+    /// Red before: "224" and "004" were struck through by it.
+    func testANameKeepsOffTheAnnulus() throws {
+        let one = ZoneAxisOverlay.Spot(hkl: MillerIndex(2, 2, 4), row: 100, column: 200, intensity: 1, relative: 1)
+        func name(_ circles: [HKLLabelPlacement.Circle]) throws -> HKLLabelPlacement.Placed {
+            try XCTUnwrap(HKLLabelPlacement.place([one], mode: .strongest, point: { SIMD2($0.column, $0.row) }, radius: { _ in 4 }, beam: nil,
+                                                  circles: circles, picture: nil).first)
+        }
+        let free = try name([])
+        // A line through the first place, above the spot.
+        let circle = HKLLabelPlacement.Circle(centre: SIMD2(200, 300), radius: 300 - free.middle.y)
+        XCTAssertTrue(HKLLabelPlacement.crosses((free.low, free.high), circle))
+        let moved = try name([circle])
+        XCTAssertNotEqual(moved, free)
+        XCTAssertFalse(HKLLabelPlacement.crosses((moved.low, moved.high), circle), "beside the line")
+        // Lines everywhere: the name stands at its first place.
+        let everywhere = (0 ..< 60).map { HKLLabelPlacement.Circle(centre: SIMD2(200, 300), radius: 140 + 2 * Double($0)) }
+        XCTAssertEqual(try name(everywhere), free)
+        // A circle around the box or far from it does not cross it.
+        XCTAssertFalse(HKLLabelPlacement.crosses((free.low, free.high), .init(centre: free.middle, radius: 60)))
+        XCTAssertFalse(HKLLabelPlacement.crosses((free.low, free.high), .init(centre: SIMD2(200, 300), radius: 50)))
     }
 
     /// The labels are placed from the brightest down whatever order the spots come in.
@@ -220,33 +283,87 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
         XCTAssertEqual(DiffractionLegend.unexplained(in: [row(explained, MillerIndex(1, 1, 1)), row(unexplained, nil)]), [unexplained])
     }
 
-    /// A narrow header drops whole entries: "found" first, the phase next, "unexplained" last, then the key is gone; never half a word.
-    /// Mutation: an entry cut, "unexplained" dropped before the phase, or a key that never gives way - red.
-    func testTheKeyGivesWayWholeEntriesAtATime() {
-        let all = DiffractionLegend.entries(overlayShown: true, phase: "Si", hasFound: true, hasUnexplained: true)
-        XCTAssertEqual(DiffractionLegend.levels(all).map { $0.map(\.mark) },
-                       [[.found, .unexplained, .predicted], [.unexplained, .predicted], [.unexplained], []])
+    /// In a narrow header the phase's name gives way to a shorter word, then "found" goes; every other mark is named in each form, never by
+    /// half a word. Mutation: an entry cut, "unexplained" dropped, or an empty form - red.
+    func testTheKeysShorterFormsNameTheMarks() {
+        let long = DiffractionLegend.entries(overlayShown: true, phase: "gallium arsenide", hasFound: true, hasUnexplained: true)
+        XCTAssertEqual(DiffractionLegend.forms(long).map { $0.map(\.text) },
+                       [["found", "unexplained", "gallium arsenide"], ["found", "unexplained", "predicted"], ["unexplained", "predicted"]])
+        XCTAssertTrue(DiffractionLegend.forms(long)[1][2].spoken.contains("gallium arsenide"), "the tooltip keeps the phase")
+        let short = DiffractionLegend.entries(overlayShown: true, phase: "Si", hasFound: true, hasUnexplained: false)
+        XCTAssertEqual(DiffractionLegend.forms(short).map { $0.map(\.text) }, [["found", "Si"], ["Si"]], "a short name is no longer than the word for it")
         let one = DiffractionLegend.entries(overlayShown: true, phase: "Si", hasFound: false, hasUnexplained: false)
-        XCTAssertEqual(DiffractionLegend.levels(one).map { $0.map(\.mark) }, [[.predicted], []])
+        XCTAssertEqual(DiffractionLegend.forms(one).map { $0.map(\.text) }, [["Si"]])
     }
 
-    /// The header's readout slot is one list, longest first: the key gives way entry by entry beside the whole summary of the scale, then
-    /// the summary gets shorter, then nothing; no level is longer than the one before it, so the first that fits is the fullest.
-    /// Mutation: the summary gone before the key, a level twice, or no empty one at the end - red.
-    func testTheScaleAndTheKeyGiveWayAsOneList() {
-        let all = DiffractionLegend.entries(overlayShown: true, phase: "Si", hasFound: true, hasUnexplained: true)
-        let scale = ["300 kV · scale: typed · Δq 0.03200 Å⁻¹/px", "300 kV · scale: typed", ""]
-        let levels = DiffractionHeaderReadout.levels(scale: scale, entries: all)
-        XCTAssertEqual(levels.map(\.scale), [scale[0], scale[0], scale[0], scale[0], scale[1], ""])
-        XCTAssertEqual(levels.map { $0.key.map(\.mark) }, [[.found, .unexplained, .predicted], [.unexplained, .predicted], [.unexplained], [], [], []])
-        for (longer, shorter) in zip(levels, levels.dropFirst()) {
-            XCTAssertNotEqual(longer, shorter)
-            XCTAssertGreaterThanOrEqual(longer.scale.count, shorter.scale.count)
-            XCTAssertGreaterThanOrEqual(longer.key.count, shorter.key.count)
+    // MARK: The header
+
+    private static let tool = (name: "Ring tool", hint: "Drag from the inner to the outer edge of a ring.")
+
+    private func plan(_ width: CGFloat, phase: String = "gallium arsenide", place: String? = nil, hasKey: Bool = true) -> DiffractionHeaderPlan {
+        DiffractionHeaderPlan(width: width,
+                              entries: DiffractionLegend.entries(overlayShown: hasKey, phase: phase, hasFound: true, hasUnexplained: true),
+                              place: place, scale: "Δq 0,02833 Å⁻¹/px", tool: Self.tool)
+    }
+
+    /// The parts go in one order as the panel gets narrower: the hint, the tool's name, Δq, then the key's longer forms; the key is somewhere
+    /// at every width. Red before: at 585 points the panel's name was cut to "F", the hint to "Drag…", and the key was gone.
+    func testThePatternsHeaderKeepsTheKeyBeforeTheScaleAndTheTool() {
+        let wide = plan(1100)
+        XCTAssertEqual(wide.key.count, 3)
+        XCTAssertTrue(wide.showsScale)
+        XCTAssertEqual(wide.tool, .withHint)
+        XCTAssertEqual(plan(.infinity), wide, "before the panel has a width")
+
+        // From 560 points the key stands whole, for a phase with a long name too.
+        for phase in ["Si", "gallium arsenide", "yttria-stabilised zirconia (cubic)"] {
+            for width in stride(from: 560.0, through: 1100, by: 20) {
+                XCTAssertEqual(plan(width, phase: phase).key.map(\.text), ["found", "unexplained", phase], "\(phase) at \(width)")
+            }
         }
-        // No overlay, no key: the scale's own levels. No scale's words: the key alone, then nothing.
-        XCTAssertEqual(DiffractionHeaderReadout.levels(scale: scale, entries: []), scale.map { DiffractionHeaderReadout.Level(scale: $0, key: []) })
-        XCTAssertEqual(DiffractionHeaderReadout.levels(scale: [""], entries: all).last, DiffractionHeaderReadout.Level(scale: "", key: []))
+        XCTAssertTrue(plan(585).showsScale, "the width of the picture that showed the fault")
+
+        var last = wide
+        for width in stride(from: 1100.0, through: 160, by: -4) {
+            let now = plan(width)
+            XCTAssertNotEqual(now.key.isEmpty, now.keyOnPicture.isEmpty, "the key is in one place at \(width)")
+            XCTAssertLessThanOrEqual(now.key.count, last.key.count)
+            if now.tool != .hidden { XCTAssertTrue(now.showsScale, "the tool goes before Δq") }
+            if now.showsScale { XCTAssertFalse(now.key.isEmpty, "Δq goes before the key") }
+            if !last.showsScale { XCTAssertFalse(now.showsScale) }
+            last = now
+        }
+        XCTAssertEqual(last.keyOnPicture.map(\.text), ["found", "unexplained", "gallium arsenide"], "whole, on the picture")
+        XCTAssertFalse(last.showsScale)
+    }
+
+    /// An orientation set by hand goes before Δq and after the key; without predicted spots there is no key, in the header or on the picture.
+    func testTheHeadersOtherParts() {
+        let place = "Al · 2.1° from [001] · set by hand"
+        XCTAssertTrue(plan(900, place: place).showsPlace)
+        for width in stride(from: 900.0, through: 160, by: -20) where plan(width, place: place).showsPlace {
+            XCTAssertFalse(plan(width, place: place).key.isEmpty, "\(width)")
+        }
+        XCTAssertFalse(plan(900).showsPlace)
+        let bare = plan(300, hasKey: false)
+        XCTAssertTrue(bare.key.isEmpty && bare.keyOnPicture.isEmpty)
+        XCTAssertTrue(bare.showsScale)
+    }
+
+    /// The names keep clear of the key's plate on the picture. Mutation: the plate not among the boxes that stand already - red.
+    func testNoNameUnderTheKeyOnThePicture() {
+        let entries = DiffractionLegend.entries(overlayShown: true, phase: "gallium arsenide", hasFound: true, hasUnexplained: true)
+        let plate = DiffractionHeaderPlan.keyPlate(entries)
+        XCTAssertEqual(plate.origin, CGPoint(x: DiffractionHeaderPlan.keyMargin, y: DiffractionHeaderPlan.keyMargin))
+        XCTAssertGreaterThan(plate.width, 100)
+        XCTAssertLessThan(plate.width, 200)
+        let box: HKLLabelPlacement.Box = (low: SIMD2(plate.minX, plate.minY), high: SIMD2(plate.maxX, plate.maxY))
+        let spots = lattice(count: 80, spacing: 30)
+        let names = HKLLabelPlacement.place(spots, mode: .all, point: { SIMD2($0.column + 130, $0.row + 130) },
+                                            radius: { Double(DiffractionMarks.radius($0)) }, beam: SIMD2(130, 130), taken: [box],
+                                            picture: SIMD2(260, 260))
+        XCTAssertGreaterThan(names.count, 20)
+        for name in names { XCTAssertFalse(HKLLabelPlacement.meet((name.low, name.high), box), name.spot.label) }
     }
 
     // MARK: The room draws them
@@ -259,11 +376,10 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
         XCTAssertTrue(room.contains("HKLLabelPlacement.place("))
         XCTAssertFalse(room.contains("ZoneAxisOverlay.labelled("))
         XCTAssertTrue(room.contains("if shown.contains(spot.id), let text = labels[spot.id]"))
-        XCTAssertTrue(room.contains("ForEach(shown, id: \\.mark) { entry in"), "the key is the header's")
-        XCTAssertTrue(room.contains("let levels = DiffractionHeaderReadout.levels(scale: scale, entries: entries)"), "in one list with the scale")
-        XCTAssertTrue(room.contains("if !entries.isEmpty { DiffractionMarkKey(entries: entries, shown: levels[i].key) }"),
-                      "at every level, so its words are reachable when it shows none")
-        XCTAssertFalse(room.contains("DiffractionLegendChip"), "nothing on the pattern but its marks")
+        XCTAssertTrue(room.contains("if !entries.isEmpty, plan.keyOnPicture.isEmpty { DiffractionMarkKey(entries: entries, shown: plan.key) }"),
+                      "the key is the header's")
+        XCTAssertTrue(room.contains("if !key.isEmpty { DiffractionKeyPlate(entries: key).padding(DiffractionHeaderPlan.keyMargin) }"),
+                      "and the picture's where the header has no room")
         XCTAssertTrue(room.contains("for mark in [SpotMark.found, .unexplained] {"), "an unexplained spot has the suite's own mark, as the key does")
         XCTAssertEqual(room.components(separatedBy: "ctx.labelsOnPicture { layer in").count - 1, 2, "the d and the hkl keep a dark outline, one layer each")
     }

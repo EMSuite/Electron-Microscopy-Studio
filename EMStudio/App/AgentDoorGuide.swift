@@ -339,8 +339,8 @@ extension MacTEMAgentDoor {
             variants in the crystal from the two parallel pairs a paper states: nothing is set until you give a precipitate (a \
             library phase, a standard or an open crystal) and both pairs, or an example; a warning says when an example's paper \
             names another matrix.
-            8. Look. `get_diffraction_figure` draws the figure Export Figure… writes: the pattern with its marks, labels, scale \
-            bar, legend and spot table.
+            8. Look. `get_diffraction_figure` draws the figure Export Figure… writes: the pattern with its marks and the labels there \
+            is room for, the legend and the spot table, and the scale bar while the room shows it.
 
             What to check:
             - fit_versus_file_percent compares the ring's Δq with the file's axis: a few % says the file's camera length is off; \

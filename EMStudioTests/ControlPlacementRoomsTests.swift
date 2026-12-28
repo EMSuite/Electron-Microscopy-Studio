@@ -55,7 +55,7 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
     func testDiffractionToolsStandBesideThePattern() throws {
         let room = try ui("DiffractionRoom.swift")
         XCTAssertTrue(room.contains(".pictureTools(tools, selection: Binding(get: { view.tool }, set: { view.tool = $0 }))"))
-        XCTAssertTrue(room.contains("toolLine: tools.first { $0.id == view.tool }.map { PictureToolLine($0) }"))
+        XCTAssertTrue(room.contains("toolLine: tool.flatMap { plan.toolLine($0) }"))
         XCTAssertTrue(room.contains(".pictureZoomControl(model)"))
         let source = try ui("DiffractionRoomInspector.swift")
         XCTAssertFalse(source.contains("InspectorSection(\"Tools\")") || source.contains("diffraction.tool"), "no second place for the tools")

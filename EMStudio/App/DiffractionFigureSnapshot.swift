@@ -76,7 +76,7 @@ nonisolated struct DiffractionFigureSnapshot: Sendable {
         var record = methods
         record?.exportKind = "diffraction-figure-\(kind)"
         var drawn = ["the pattern as displayed (log, window, gamma and colormap)", "the measured rings and spots", "the simulated spots"]
-        if labels { drawn.append("the d of each ring and spot and the hkl of the simulated spots") }
+        if labels { drawn.append("the d of the rings, and the hkl of the simulated spots and the d of the spots where there is room") }
         if scaleBar { drawn.append("the scale bar") }
         if legend, hasLegend { drawn.append("the legend") }
         if table, !self.table.isEmpty { drawn.append("the spot table") }

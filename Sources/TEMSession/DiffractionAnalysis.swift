@@ -831,8 +831,8 @@ package final class DiffractionAnalysis {
         return ranAt.row != centre.row || ranAt.column != centre.column
     }
 
-    /// The header's line for Index's answer, with what changed since: a scale (a ring calibrated, Δq typed), the centre or the spots. The CSV
-    /// and the door read it with a decimal point; the header row draws `indexShortLine(locale:)` in the reader's (#1039).
+    /// The line for Index's answer, with what changed since: a scale (a ring calibrated, Δq typed), the centre or the spots. The CSV and the
+    /// door read it with a decimal point (#1039).
     package var indexLine: String? { indexHeaderLine(locale: UnitDisplay.point) }
 
     /// `indexLine` with its numbers in `locale`; nil before Index answered.
@@ -843,11 +843,6 @@ package final class DiffractionAnalysis {
 
     /// Which solution is shown, " · solution 2 of 3"; empty for the only one.
     private var solutionText: String { solutions.count > 1 ? " · solution \(solutionIndex + 1) of \(solutions.count)" : "" }
-
-    /// The pattern's own header: the place, the verdict, what to check, the solution shown and what changed since (`PatternIndexing.shortHeader`, #1348).
-    package func indexShortLine(locale: Locale) -> String? {
-        indexOutcome.map { PatternIndexing.shortHeader($0, locale: locale) + solutionText + indexChangedSince }
-    }
 
     /// What changed since Index answered, each as " · … : Index again"; empty when its answer still fits the pattern.
     private var indexChangedSince: String {

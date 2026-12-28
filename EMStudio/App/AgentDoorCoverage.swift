@@ -105,7 +105,6 @@ nonisolated enum AgentDoorCoverage {
         "diffraction.index.flip": .tool("set_zone_axis"),
         "diffraction.index.removeSpots": .tool("index_pattern"),
         "diffraction.index.solution": .tool("set_zone_axis"),
-        "diffraction.index.verdict": .tool("get_spot_table"),
         "diffraction.pane": .tool("get_image"),
         "diffraction.empty.addPhase": .tool("add_phase"),
         "diffraction.phases.add": .tool("add_phase"),
