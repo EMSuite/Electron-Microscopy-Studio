@@ -371,6 +371,8 @@ package final class OpenItem: Identifiable {
     @ObservationIgnored fileprivate var frameTask: Task<Void, Never>?
     /// Opaque to every view, and re-made by every read: a renewed one is no news, so it is not observed.
     @ObservationIgnored package fileprivate(set) var bookmark: Data?
+    /// The work of an earlier opening on its way back (`restore(_:in:)`, #1378): the item's `work` until the image has it.
+    package var workToRestore: ImageWork?
     /// Why the last read failed, for a row that cannot show its image; nil after a read that succeeded.
     package fileprivate(set) var readFailure: String?
 
@@ -746,6 +748,9 @@ package final class OpenItem: Identifiable {
         }
     }
 
+    /// Returns when the last frame asked for is shown, or failed.
+    package func frameShown() async { await frameTask?.value }
+
     fileprivate func closeStack() {
         frameTask?.cancel()
         frameTask = nil
@@ -827,6 +832,11 @@ package final class OpenItems {
     /// Told of each Diffraction room result that lands on an item (#1113): a calibration on a ring, an Index answer
     /// (`DiffractionAnalysis.onEvent`). The app writes it as an Output line.
     @ObservationIgnored package var onDiffractionEvent: (@MainActor (OpenItem, DiffractionEvent) -> Void)?
+
+    /// Told when an item's first read has answered: the app then gives the image the work kept from its last opening (#1378).
+    @ObservationIgnored package var onFirstRead: ((OpenItem) -> Void)?
+    /// Told before an item is closed, while it still holds everything.
+    @ObservationIgnored package var onClose: ((OpenItem) -> Void)?
 
     @ObservationIgnored private let identify: (URL) -> FileIdentity
     @ObservationIgnored private let reader: ImageReader
@@ -1080,7 +1090,14 @@ package final class OpenItems {
             // The file may be where its bookmark resolved to, not where it was opened: the item follows it.
             // (Outside a live scope the file system may not answer for the identifier; the path then decides.)
             let movedTo = opened.url == item.url ? nil : identify(opened.url)
+            let first = !item.hasBeenRead
             item.publish(opened, movedTo: movedTo)
+            if first {
+                onFirstRead?(item)
+            } else if let work = item.workToRestore {
+                // It went cold before its work was back.
+                Task { [weak self] in if let self { await item.restore(work, in: self) } }
+            }
             evictToBudget()
         case .failure(let error):
             if item.hasBeenRead {
@@ -1101,6 +1118,7 @@ package final class OpenItems {
     }
 
     private func remove(_ item: OpenItem, selectionPreferred: OpenItem.ID?) {
+        onClose?(item)
         item.cancelRead()
         item.closeStack()
         item.multislice.stop()   // a frozen-phonon run ends with its document (#896), freeing the one-run gate

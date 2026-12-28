@@ -70,6 +70,7 @@ final class AppWindows {
 
     /// A window closed: parked when closing it would lose something (`AppState.quitQuestion`), released otherwise.
     func withdraw(_ state: AppState) {
+        state.work.flush()
         onScreen.removeAll { $0 === state }
         state.windows = nil
         state.showWindow = nil
@@ -165,6 +166,11 @@ final class AppWindows {
     func launchOptionsForNewWindow(_ launch: LaunchOptions = LaunchOptions()) -> LaunchOptions {
         defer { launchDocumentsTaken = true }
         return launchDocumentsTaken ? launch.withoutDocuments : launch
+    }
+
+    /// Writes the work on every open file now (#1378): the app is about to quit.
+    func flushWork() {
+        for state in onScreen + parked { state.work.flush() }
     }
 
     /// What quitting would lose, over every window open or parked; nil when nothing.

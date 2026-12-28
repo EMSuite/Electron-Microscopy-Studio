@@ -61,12 +61,12 @@ private struct ImageWindow: View {
     /// The window's undo manager, handed to the state so the agent door's removals can be undone (#1268).
     @Environment(\.undoManager) private var undoManager
 
-    init(menuRelay: MenuActionRelay, windows: AppWindows, recents: RecentFiles, lastSession: LastSession) {
+    init(menuRelay: MenuActionRelay, windows: AppWindows, recents: RecentFiles, lastSession: LastSession, workStore: WorkStore?) {
         self.menuRelay = menuRelay
         self.windows = windows
         _holder = State(initialValue: LazyAppState {
             windows.stateForNewWindow {
-                AppState(launch: windows.launchOptionsForNewWindow(), recents: recents, lastSession: lastSession)
+                AppState(launch: windows.launchOptionsForNewWindow(), recents: recents, lastSession: lastSession, workStore: workStore)
             }
         })
     }
@@ -383,6 +383,13 @@ struct EMStudioApp: App {
     @State private var softwareUpdate = SoftwareUpdate()
     #endif
     private static let isUITesting = LaunchOptions().isUITesting
+    /// The work kept for each file (#1378), one store for every window; none for a UI-testing launch, whose files open as new. Brought
+    /// within its capacity once per launch.
+    private static let workStore: WorkStore? = {
+        guard !isUITesting, let store = WorkStore.standard() else { return nil }
+        Task { await offMainActor { store.prune() } }
+        return store
+    }()
 
     /// What Report a Problem names: the support page, the project's address and repository, and which build this is.
     static var helpLinks: HelpLinks {
@@ -400,7 +407,7 @@ struct EMStudioApp: App {
 
     var body: some Scene {
         WindowGroup(AppName.display, id: "image") {
-            ImageWindow(menuRelay: menuRelay, windows: windows, recents: recents, lastSession: lastSession)
+            ImageWindow(menuRelay: menuRelay, windows: windows, recents: recents, lastSession: lastSession, workStore: Self.workStore)
         }
             .handlesExternalEvents(matching: ["*"])
             .defaultLaunchBehavior(.presented)

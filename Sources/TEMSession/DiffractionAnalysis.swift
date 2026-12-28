@@ -259,7 +259,7 @@ package final class DiffractionAnalysis {
     @discardableResult
     package func restore(_ work: DiffractionSavedWork, on image: CalibratedImage) -> Task<Void, Never> {
         bind(image)
-        centreSearched = true
+        if work.centre != nil { centreSearched = true }
         stop()
         restoring = work
         restoreTask?.cancel()
@@ -292,11 +292,31 @@ package final class DiffractionAnalysis {
         return task
     }
 
+    /// The room as the pattern opened: nothing chosen, typed, fitted or found, and the beam looked for again.
+    package func startOver(on image: CalibratedImage?) {
+        restoreTask?.cancel(); restoreTask = nil
+        restoring = nil
+        stop()
+        setStandard(StandardCrystals.all[0])
+        clearCrystal()
+        dropIndex()
+        rings = []; ringCentres = [:]; ringCalibration = nil; calibratedFamily = nil
+        spots = []; lastAdded = nil; failure = nil
+        tolerancePercent = 1
+        typedDeltaQ = nil; typedBeamKV = nil; pitchMM = nil
+        fitScale = true
+        simulation = ZoneAxisOverlay.Settings()
+        boundSize = nil
+        centre = nil
+        if let image { bind(image); findCentreOnOpen(image) }
+    }
+
     /// Everything of `work` but Index's answer.
     private func set(_ work: DiffractionSavedWork, fits: [(ring: MeasuredRing, calibration: DiffractionCalibration?)]) {
         if let centre = work.centre?.centre { self.centre = centre }
+        // The crystal first: a standard chosen as the specimen becomes the calibration's too, which may have been changed since.
+        if let crystal = work.crystal?.crystal { setCrystal(crystal) } else { clearCrystal() }
         if let standard = StandardCrystals.named(work.standard) { setStandard(standard) }
-        if let crystal = work.crystal?.crystal { setCrystal(crystal) }
         familyIndex = work.familyIndex
         if let kMax = work.kMax { setKMax(kMax) }
         setTolerance(percent: work.tolerancePercent)

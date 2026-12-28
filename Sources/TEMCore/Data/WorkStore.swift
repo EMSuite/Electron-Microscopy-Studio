@@ -148,18 +148,6 @@ package nonisolated final class WorkStore: Sendable {
         !((try? FileManager.default.contentsOfDirectory(atPath: folder(of: key).path)) ?? []).isEmpty
     }
 
-    /// Forgets the file `key`: everything kept for it goes, and a write still on its way for it is dropped.
-    package func forget(_ key: WorkKey, order: UInt64 = WorkStore.nextOrder()) throws {
-        let directory = folder(of: key)
-        try written.withLock { written in
-            let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-            for path in names.map({ directory.appending(path: $0).path }) + written.keys.filter({ $0.hasPrefix(directory.path + "/") }) {
-                written[path] = max(written[path] ?? 0, order)
-            }
-            if !names.isEmpty { try FileManager.default.removeItem(at: directory) }
-        }
-    }
-
     /// Brings the store within its capacity: the files whose work was written longest ago go first, never one of `open`.
     package func prune(keeping open: Set<WorkKey> = []) {
         let manager = FileManager.default

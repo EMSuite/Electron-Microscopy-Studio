@@ -90,29 +90,10 @@ package final class WorkKeeping {
         for follower in followers.values { follower.flush() }
     }
 
-    /// Forgets the work on `slot`'s file and stops following it; the caller opens the file afresh.
-    package func forget(_ slot: WorkSlot) throws {
-        guard let key = followers[slot]?.key else { return }
-        // Every section of the file: a file in two rooms (an image with its spectra) starts over in both.
-        for (other, follower) in followers where follower.key == key {
-            follower.cancel()
-            followers[other] = nil
-            failures[other] = nil
-        }
-        try store?.forget(key)
-    }
-
     /// Whether anything is kept, or would be, for the document `slot`.
     package func hasWork(_ slot: WorkSlot) -> Bool {
         guard let follower = followers[slot] else { return false }
         return follower.hasWork
-    }
-
-    /// The least recently worked on files go when the store is over its capacity; the open ones stay.
-    package func prune() {
-        guard let store else { return }
-        let open = Set(followers.values.compactMap(\.key))
-        Task { await offMainActor { store.prune(keeping: open) } }
     }
 
     private func failed(_ slot: WorkSlot, name: String, _ why: String?) {
@@ -132,16 +113,14 @@ package final class WorkKeeping {
 
 /// A follower whatever its work's type.
 private protocol WorkFollowing: AnyObject {
-    var key: WorkKey? { get }
     var hasWork: Bool { get }
     func flush()
     func finish()
-    func cancel()
 }
 
 /// Follows one document's work and writes it.
 private final class WorkFollower<Work: FileWork>: WorkFollowing {
-    private(set) var key: WorkKey?
+    private var key: WorkKey?
     /// Told why a write failed, and nil when one succeeded.
     var onFailure: ((String?) -> Void)?
 
@@ -221,13 +200,7 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
 
     func finish() {
         flush()
-        cancel()
-    }
-
-    func cancel() {
         isFollowing = false
-        writing?.cancel()
-        writing = nil
     }
 
     private nonisolated static func write(_ work: Work?, to store: WorkStore, section: String, key: WorkKey, order: UInt64) -> String? {

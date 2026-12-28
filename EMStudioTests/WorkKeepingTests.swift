@@ -72,7 +72,7 @@ nonisolated final class WorkKeepingTests: XCTestCase {
         XCTAssertEqual(try saved(moved), Notes(text: "mine", number: .infinity))
         XCTAssertNil(try saved(other))
         XCTAssertTrue(store.hasWork(of: key))
-        try store.forget(key)
+        try store.remove(section: "notes", of: key)
         XCTAssertFalse(store.hasWork(of: key))
         XCTAssertNil(try saved(moved))
     }
@@ -84,9 +84,9 @@ nonisolated final class WorkKeepingTests: XCTestCase {
         try store.save(Notes(text: "late"), section: "notes", of: key, order: late)
         try store.save(Notes(text: "early"), section: "notes", of: key, order: early)
         XCTAssertEqual(try saved(url)?.text, "late")
-        let beforeForgetting = WorkStore.nextOrder()
-        try store.forget(key)
-        try store.save(Notes(text: "on its way"), section: "notes", of: key, order: beforeForgetting)
+        let beforeRemoving = WorkStore.nextOrder()
+        try store.remove(section: "notes", of: key)
+        try store.save(Notes(text: "on its way"), section: "notes", of: key, order: beforeRemoving)
         XCTAssertNil(try saved(url))
     }
 
@@ -180,17 +180,6 @@ nonisolated final class WorkKeepingTests: XCTestCase {
         keeping.leave(.eels)
         guard case .found(let later) = store.load(LaterNotes.self, section: "notes", of: key) else { return XCTFail("the newer record") }
         XCTAssertEqual(later.text, "later")
-    }
-
-    /// Start Over: mutation: the follower left running, so the forgotten work is written again on close.
-    @MainActor func testForgottenWorkDoesNotComeBack() async throws {
-        let url = try file("a.dm4", "one"), room = Room(), keeping = WorkKeeping(store: store)
-        await follow(room, url, in: keeping)
-        room.text = "wrong turn"
-        keeping.flush()
-        try keeping.forget(.eels)
-        keeping.leave(.eels)
-        XCTAssertNil(try saved(url))
     }
 
     /// Mutation: a failed write swallowed, so Close File does not ask.

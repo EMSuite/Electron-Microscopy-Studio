@@ -41,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// working, over every window (`AppWindows.quitQuestion`): Quit (destructive) or Cancel (Esc). A UI-testing launch quits without asking: a journey's teardown ends the
     /// app, and a modal question would hold it.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        Self.windows?.flushWork()
         guard let windows = Self.windows, !LaunchOptions().isUITesting, let question = windows.quitQuestion else {
             Self.windows?.isTerminating = true
             return .terminateNow

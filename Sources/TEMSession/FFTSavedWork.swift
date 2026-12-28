@@ -107,7 +107,8 @@ package nonisolated struct FFTSavedWork: Codable, Equatable, Sendable {
     package var strainReference = FFTStrainReference.whole.rawValue
     package var windowLow: Float?
     package var windowHigh: Float?
-    package var showsMaskedInverse = false
+    /// The source pane's view (`FFTAnalysis.SourceView`).
+    package var view = FFTAnalysis.SourceView.original.rawValue
     package var isFiltered = false
     package var isStrained = false
 
