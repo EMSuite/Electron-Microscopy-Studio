@@ -8,8 +8,8 @@
 //        `MaskedInverseFFT`, `HRTEMFilter`; the room's region, bin and unit rules are ImagoFFT's `FFTRegion`, `SpectrumBin`, `FFTUnits`; `FFTMask` is ImagoFFT's); this owner asks for them and
 //        publishes what it is answered, by the live-update rule R2.
 //
-//        NOT SAVED: the session sidecar is not built, so the room's state lives with its open file and goes when
-//        it closes, as the marks do.
+//        SAVED: the region, the spots and the settings are kept with the file's work (`FFTWork`, `WorkKeeping`) and come back when it
+//        opens again; the products are made again from them.
 //
 //  R2, THE LANES: five kinds of work — the spectrum (with its profile and display), a spot, the masked inverse, the
 //  filters, the strain maps — each a lane that runs at most one job. A request while its job runs replaces the lane's pending key (the
@@ -470,6 +470,13 @@ package final class FFTAnalysis {
     @ObservationIgnored private var isOpenFindDue = false
     /// The spots listed are the ones found when the file opened.
     package private(set) var spotsWereFoundOnOpen = false
+    /// The spots the search on open listed, while it is the last thing that made the list: a list that still is these, all in the mask,
+    /// is not the person's work (`work`).
+    private var foundOnOpen: [FFTSpot.ID] = []
+    /// The person removed every spot: the empty list is their work, so the room does not search again when the file reopens.
+    private var clearedByHand = false
+    /// The work of an earlier opening, until the room first shows the file (`restore(_:)`).
+    private var workToRestore: FFTSavedWork?
     /// The spectrum's display window in its displayed values; nil is the default window's edge.
     package var spectrumWindowLow: Float?
     package var spectrumWindowHigh: Float?
@@ -538,6 +545,8 @@ package final class FFTAnalysis {
     @ObservationIgnored private var wantedFilterKey: FFTFilterKey?
     @ObservationIgnored private let strainCompute: FFTStrainWork.Compute
     @ObservationIgnored private var wantedStrainKey: FFTStrainKey?
+    /// A restored file had strain maps: they are asked for once its spots are measured.
+    private var strainIsDue = false
 
     @ObservationIgnored private let spectrumLane = Lane<FFTSpectrumKey, FFTSpectrumProduct>()
     @ObservationIgnored private let maskLane = Lane<FFTMaskKey, FFTMaskedInverseProduct>()
@@ -668,10 +677,80 @@ package final class FFTAnalysis {
                 dropDerivedProducts()
             }
         }
+        if let work = workToRestore {
+            workToRestore = nil
+            apply(work)
+        }
         wantedSpectrumKey = FFTSpectrumKey(contentVersion: contentVersion, crop: region, preprocess: preprocess)
         requestSpectrum()
         measureSpotsWaiting()
         reconcileMask()
+    }
+
+    // MARK: The work kept with the file (#1378)
+
+    /// What the person did here, nil when it is nothing: the settings as the room starts, no region, and no spot but the ones it found
+    /// itself. The work still to be restored until the room has shown the file.
+    package var work: FFTSavedWork? {
+        if let workToRestore { return workToRestore }
+        var work = FFTSavedWork()
+        work.region = region.map(FFTSavedWork.Region.init)
+        work.preprocess = FFTSavedWork.Preprocess(preprocess)
+        work.finder = FFTSavedWork.Finder(spotFinder)
+        if spots.isEmpty ? clearedByHand : (spots.map(\.id) != foundOnOpen || !spots.allSatisfy(\.inMask)) {
+            work.spots = spots.map(FFTSavedWork.Spot.init)
+        }
+        work.maskRadius = maskRadius
+        work.maskEdge = maskEdge
+        work.filter = FFTSavedWork.Filter(filterParameters)
+        work.strainReference = strainReference.rawValue
+        work.windowLow = spectrumWindowLow
+        work.windowHigh = spectrumWindowHigh
+        work.showsMaskedInverse = sourceView == .maskedInverse
+        work.isFiltered = filtered != nil || isFiltering
+        work.isStrained = strain != nil || isComputingStrain || strainIsDue
+        return work == FFTSavedWork() ? nil : work
+    }
+
+    /// Takes the work of an earlier opening: set at once when the room shows the file, else when it first does.
+    package func restore(_ work: FFTSavedWork) {
+        if image == nil { workToRestore = work } else { apply(work) }
+    }
+
+    /// Sets the room to `work`: its spots are measured again on the same bins of the same pixels, and the masked inverse, the filter run
+    /// and the strain maps it had are asked for again, as an undo asks for them (`restore(_ step:)`).
+    private func apply(_ work: FFTSavedWork) {
+        guard let contentVersion else { return }
+        isOpenFindDue = false
+        findRun?.cancel()
+        isFindingSpots = false
+        spotFinder = work.finder.settings
+        setMask(radius: work.maskRadius, edge: work.maskEdge)
+        filterParameters = work.filter.parameters
+        strainReference = FFTStrainReference(rawValue: work.strainReference) ?? .whole
+        spectrumWindowLow = work.windowLow
+        spectrumWindowHigh = work.windowHigh
+        preprocess = work.preprocess.settings
+        let key = FFTSpectrumKey(contentVersion: contentVersion, crop: work.region?.crop, preprocess: preprocess)
+        let kept = (work.spots ?? []).map {
+            FFTSpot(number: $0.number, row: $0.row, col: $0.column, spectrumKey: key, inMask: $0.inMask, contrast: $0.contrast)
+        }
+        let step = RegionStep(region: work.region?.crop, spots: kept, selection: nil, showedMaskedInverse: work.showsMaskedInverse,
+                              hadFilter: work.isFiltered, hadStrain: false, contentVersion: contentVersion, preprocess: preprocess)
+        guard restore(step) else { return }
+        clearedByHand = work.spots?.isEmpty ?? false
+        // Nil spots are the ones the room finds itself: it finds them again.
+        isOpenFindDue = work.spots == nil && findsSpotsOnOpen && work.region == nil && preprocess.isNone
+        if isOpenFindDue, isSpectrumCurrent { findSpots(onOpen: true) }
+        strainIsDue = work.isStrained
+        runDueStrain()
+    }
+
+    /// A restored strain run waits for its two reflections to be measured again.
+    private func runDueStrain() {
+        guard strainIsDue, !spots.contains(where: { if case .measuring = $0.outcome { true } else { false } }) else { return }
+        strainIsDue = false
+        if strainReflections != nil { runStrain() }
     }
 
     /// A region drag's sample (`committed` false: the spectrum follows, live), or a committed region (a drag's end, a
@@ -759,6 +838,7 @@ package final class FFTAnalysis {
                 if onOpen {
                     selection = nil
                     spotsWereFoundOnOpen = !peaks.isEmpty
+                    foundOnOpen = spots.map(\.id)
                 }
             case .failure(let error):
                 findSpotsFailure = (error as? LocalizedError)?.errorDescription ?? "The finder could not run: \(error)"
@@ -787,12 +867,14 @@ package final class FFTAnalysis {
     package func removeSpot(_ id: FFTSpot.ID) {
         guard spots.contains(where: { $0.id == id }) else { return }
         remove(spotWithID: id)
+        clearedByHand = spots.isEmpty
         reconcileMask()
         reconcileStrain()
     }
 
     package func removeAllSpots() {
         dropSpots()
+        clearedByHand = true
         reconcileMask()
         reconcileStrain()
     }
@@ -1051,6 +1133,7 @@ package final class FFTAnalysis {
                     remove(spotWithID: id)
                 }
                 reconcileMask()
+                runDueStrain()
             }
         }
         runNextSpot()
@@ -1076,6 +1159,9 @@ package final class FFTAnalysis {
     private func dropSpots() {
         findSpotsFailure = nil
         spotsWereFoundOnOpen = false
+        foundOnOpen = []
+        clearedByHand = false
+        strainIsDue = false
         spots = []
         selection = nil
         spotQueue = []
