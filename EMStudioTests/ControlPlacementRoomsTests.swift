@@ -71,7 +71,7 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
         // The order is the part's (#1044, `DiffractionPart.mainSections`, then those behind More Settings, #1345, from `DiffractionSections`, #1043).
         XCTAssertTrue(source.contains("ForEach(DiffractionPart.mainSections(part, kind: kind), id: \\.self) { section in self.section(section, kind: kind, part: part, analysis: analysis, view: view) } if !more.isEmpty {"))
         XCTAssertEqual(Array(DiffractionSections.order(.measured).prefix(4)), [.centre, .calibration, .display, .phases])
-        XCTAssertTrue(source.contains("ImageRoomDisplaySection(presentation: view.presentation, colormapID: \"diffraction.colormap\", logID: \"diffraction.log\", log: Binding(get: { view.useLog }, set: { view.useLog = $0 }), startsExpanded: startsExpanded)"))
+        XCTAssertTrue(source.contains("ImageRoomDisplaySection(presentation: view.presentation, colormapID: \"diffraction.colormap\", logID: \"diffraction.log\", log: Binding(get: { view.useLog }, set: { view.useLog = $0 }), isRender: isRender, startsExpanded: startsExpanded)"))
         XCTAssertFalse(source.contains("InspectorRow(\"View\")") || source.contains(".controlSize(.small)"))
         let display = try ui("ImageRoomDisplay.swift")
         XCTAssertTrue(display.contains(".accessibilityIdentifier(logID)") && display.contains(".accessibilityIdentifier(colormapID)"))

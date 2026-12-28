@@ -276,10 +276,14 @@ nonisolated final class FFTExportSnapshotTests: XCTestCase {
                                                    width: .mm90, format: .svg)
         guard case .raster(let picture, _) = try XCTUnwrap(made.scene.layers.first) else { return XCTFail("the picture first") }
         XCTAssertEqual(picture.width, transform.display.width)
-        let rings = made.scene.layers.reduce(0) { count, layer in
-            if case .markers(let markers) = layer { count + markers.centers.count } else { count }
+        // A ring in the marks' ink for each measured spot, and one dark edge under it that keeps it readable on a bright bin.
+        func rings(_ ink: FigureColor) -> Int {
+            made.scene.layers.reduce(0) { count, layer in
+                if case .markers(let markers) = layer, markers.stroke == ink { count + markers.centers.count } else { count }
+            }
         }
-        XCTAssertEqual(rings, transform.marks.count)
+        XCTAssertEqual(rings(FigureExport.markColor), transform.marks.count)
+        XCTAssertEqual(rings(FigureExport.edgeColor), transform.marks.count)
         XCTAssertEqual(made.scene.widthMM, 90)
         let svg = try String(contentsOf: url, encoding: .utf8)
         XCTAssertTrue(svg.contains("<text"), "the labels are text")

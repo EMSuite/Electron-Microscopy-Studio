@@ -15,6 +15,7 @@
 //        tick across each end, a profile's band, a spot's ring, each with its value beside it (`MarkDrawing`: the screen's place).
 //
 
+import CoreGraphics
 import Foundation
 import ImagoCore
 import ShellExport

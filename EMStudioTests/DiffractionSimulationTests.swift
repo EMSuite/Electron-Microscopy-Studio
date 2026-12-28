@@ -322,7 +322,9 @@ nonisolated final class DiffractionSimulationTests: XCTestCase {
         for (i, a) in placed.enumerated() {
             for b in placed[(i + 1)...] { XCTAssertFalse(HKLLabelPlacement.meet((a.low, a.high), (b.low, b.high))) }
         }
-        XCTAssertEqual(HKLLabelPlacement.estimatedLabelSize("1̄11"), SIMD2(23.75, 14), "three characters at 11 pt semibold, the bar on its digit")
+        // The words are 11 pt semibold. A digit is under 7 points wide with a bar riding on it, and the ink, bar to foot, is 9.4 points high
+        // about the middle of the line, so two labels whose boxes touch still have air between their words.
+        XCTAssertEqual(HKLLabelPlacement.estimatedLabelSize("1̄11"), SIMD2(21.75, 12), "three digits, the bar on its digit")
     }
 
     @MainActor func testTheFitScaleIsOnByDefault() {
