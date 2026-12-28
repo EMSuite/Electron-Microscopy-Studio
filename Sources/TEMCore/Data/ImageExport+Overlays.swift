@@ -201,6 +201,29 @@ extension ImageExport {
     /// The radius of a spot's ring, and of a predicted spot's dot, in points.
     private static func spotRadius(_ kind: MarkKind) -> Double { kind == .simulatedSpot ? 2.5 : 7 }
 
+    /// The rings and the numbers of an FFT's spots (`.spot`) in the picture, by their index in `marks`: a radius in points, and the number's
+    /// plate with its line in image pixels, placed as the FFT room places them (`SpotNumberPlacement`). The zero frequency is the middle.
+    private static func fftSpots(_ marks: [Mark], font: CTFont, width: Int, height: Int, overlayScale u: Int)
+        -> [Int: (radius: Double, number: SpotNumberPlacement.Placed?)] {
+        let scale = Double(u), spots = marks.indices.filter { marks[$0].kind == .spot && isDrawn(marks[$0]) }
+        let points = spots.map { i -> SIMD2<Double> in
+            let at = bitmapPoints(marks[i])[0]
+            return SIMD2(Double(at.x), Double(at.y)) / scale
+        }
+        let sizes = spots.map { i -> SIMD2<Double> in
+            textLine(marks[i].label, font: font).map { SIMD2(Double($0.boxWidth) + 4 * scale, Double($0.boxHeight)) / scale } ?? .zero
+        }
+        let radii = SpotNumberPlacement.radii(points), bounds = SIMD2(Double(width), Double(height)) / scale
+        let placed = SpotNumberPlacement.place(points, radii: radii, sizes: sizes, centre: bounds / 2, in: bounds)
+        return Dictionary(uniqueKeysWithValues: spots.indices.map { k in
+            let number = placed[k].map { at in
+                SpotNumberPlacement.Placed(low: at.low * scale, high: at.high * scale,
+                                           line: at.line.map { SpotNumberPlacement.Line(from: $0.from * scale, to: $0.to * scale) })
+            }
+            return (spots[k], (radius: radii[k], number: number))
+        })
+    }
+
     /// How far a spot's mark reaches from its middle, in points: its radius and what its dark edge adds. A label placed among the marks
     /// (`Mark.labelCentre`) keeps clear of it.
     package static func spotReach(_ kind: MarkKind) -> Double { spotRadius(kind) + (kind == .simulatedSpot ? 1 : 1.5) }
@@ -223,7 +246,8 @@ extension ImageExport {
         let font = markFont(overlayScale: u)
         context.saveGState()
         defer { context.restoreGState() }
-        for mark in marks {
+        let spots = fftSpots(marks, font: font, width: width, height: height, overlayScale: u)
+        for (index, mark) in marks.enumerated() {
             guard isDrawn(mark) else { continue }
             let points = bitmapPoints(mark)
 
@@ -261,10 +285,10 @@ extension ImageExport {
                 }
                 context.setLineDash(phase: 0, lengths: [])
             } else if mark.kind.isSpot {
-                // An FFT spot is one ring of its pane's radius (7 points, `FFTSpotMarkers.ringRadius`); a pattern's spots are drawn as the
+                // An FFT's spot is a ring as in its room, smaller where another stands close; a pattern's spots are drawn as the
                 // Diffraction room draws them: a found one a ring, dashed where Index did not explain it, a predicted one a dot.
                 let isPredicted = mark.kind == .simulatedSpot
-                let radius = spotRadius(mark.kind) * scale
+                let radius = (spots[index]?.radius ?? spotRadius(mark.kind)) * scale
                 let colour = mark.kind == .unexplainedSpot ? unexplainedInk : mark.kind == .foundSpot || isPredicted ? spotInk : yellow
                 let circle = CGRect(x: points[0].x - radius, y: points[0].y - radius, width: 2 * radius, height: 2 * radius)
                 context.setStrokeColor(underStroke)
@@ -280,6 +304,13 @@ extension ImageExport {
                     context.setLineDash(phase: 0, lengths: mark.kind == .unexplainedSpot ? [4.2 * scale, 2.5 * scale] : [])
                     context.strokeEllipse(in: circle)
                     context.setLineDash(phase: 0, lengths: [])
+                }
+                if let line = spots[index]?.number?.line {
+                    for (colour, lineWidth) in [(underStroke, 2.5 * scale), (yellow, scale)] {
+                        context.setStrokeColor(colour)
+                        context.setLineWidth(lineWidth)
+                        context.strokeLineSegments(between: [CGPoint(x: line.from.x, y: line.from.y), CGPoint(x: line.to.x, y: line.to.y)])
+                    }
                 }
             } else {
                 // The line and the ticks across its ends as one path, so the edge under them is one edge.
@@ -300,9 +331,10 @@ extension ImageExport {
             }
         }
         // The words come last, over every line.
-        for mark in marks {
+        for (index, mark) in marks.enumerated() {
             guard let text = textLine(mark.label, font: font) else { continue }
-            guard let box = labelBox(mark, text: text, width: width, height: height, overlayScale: u) else { continue }
+            let plate = spots[index]?.number.map { CGRect(x: $0.low.x, y: $0.low.y, width: $0.high.x - $0.low.x, height: $0.high.y - $0.low.y) }
+            guard let box = plate ?? labelBox(mark, text: text, width: width, height: height, overlayScale: u) else { continue }
             let radius = min(4 * scale, box.width / 2, box.height / 2)
             context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: plateOpacity))
             context.addPath(CGPath(roundedRect: box, cornerWidth: radius, cornerHeight: radius, transform: nil))

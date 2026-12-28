@@ -137,11 +137,28 @@ package nonisolated enum FigureExport {
     static func markLayers(_ marks: [ImageExport.Mark], pointsPerPixel k: Double, picture: CGSize, typeSize: Double) -> [FigureLayer] {
         func point(_ p: ImagePoint) -> FigurePoint { FigurePoint(x: (p.x + 0.5) * k, y: (p.y + 0.5) * k) }
         var layers: [FigureLayer] = [], words: [FigureLayer] = []
+        // An FFT's rings and numbers as its room places them (`SpotNumberPlacement`), at the figure's ring size.
+        let spots = marks.filter { $0.kind == .spot && ImageExport.isDrawn($0) }.map { mark -> (at: SIMD2<Double>, size: SIMD2<Double>) in
+            let at = point(mark.points[0]), size = plateSize(mark.label, typeSize: typeSize)
+            return (SIMD2(at.x, at.y), SIMD2(size.width, size.height))
+        }
+        let zoom = SpotNumberPlacement.largestRadius / (spotRing / 2), bounds = SIMD2(Double(picture.width), Double(picture.height))
+        let radii = SpotNumberPlacement.radii(spots.map { $0.at * zoom }).map { $0 / zoom }
+        let numbers = SpotNumberPlacement.place(spots.map(\.at), radii: radii, sizes: spots.map(\.size), centre: bounds / 2, in: bounds)
+        var next = 0
         for mark in marks where ImageExport.isDrawn(mark) {
             let points = mark.points.map(point)
+            var plate: CGRect?
             switch mark.kind {
             case .spot:
-                layers += edged([FigureMarkers(shape: .circle, centers: points, size: spotRing, stroke: markColor, lineWidth: markLineWidth)])
+                let radius = radii[next], number = numbers[next]
+                next += 1
+                layers += edged([FigureMarkers(shape: .circle, centers: points, size: 2 * radius, stroke: markColor, lineWidth: markLineWidth)])
+                if let line = number?.line {
+                    layers += edged([FigurePath(points: [FigurePoint(x: line.from.x, y: line.from.y), FigurePoint(x: line.to.x, y: line.to.y)],
+                                                stroke: markColor, lineWidth: 0.5)])
+                }
+                plate = number.map { CGRect(x: $0.low.x, y: $0.low.y, width: $0.high.x - $0.low.x, height: $0.high.y - $0.low.y) }
             case .foundSpot, .unexplainedSpot:
                 layers += edged([FigureMarkers(shape: .circle, centers: points, size: spotRing,
                                                stroke: mark.kind == .foundSpot ? spotColor : unexplainedColor, lineWidth: markLineWidth)])
@@ -169,7 +186,8 @@ package nonisolated enum FigureExport {
                 layers += edged([FigurePath(points: points, closed: true, stroke: FigureColor(red: 1, green: 1, blue: 1, alpha: 0.8), lineWidth: markLineWidth)])
             }
             guard !mark.label.isEmpty else { continue }
-            words += wordLayers(mark.label, on: valuePlate(mark, at: points, picture: picture, typeSize: typeSize), typeSize: typeSize, color: markColor)
+            words += wordLayers(mark.label, on: plate ?? valuePlate(mark, at: points, picture: picture, typeSize: typeSize), typeSize: typeSize,
+                                color: markColor)
         }
         return layers + words
     }
