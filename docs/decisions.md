@@ -971,3 +971,25 @@ asks before the app may write beside a file. The marks' session file stays what 
 
 **What would reverse it.** People who need the work to travel with the data to another Mac: the records can then be exported into the
 session file, whose format has room for them.
+
+## 2026-12-28 — The EBSD rooms in the shared look: the larger map, its key beside it, one set of marks
+
+**What.** Maps draws its map with the Detail in a band under it, or beside it as before, whichever gives the larger map at the dividers'
+first places (`MapArrangement`); the arrangement on screen stays until the other one is 10 % larger, so dragging a window's edge does not
+flicker, and each has a divider of its own. The band has no title, its tabs name what it shows, and the pattern, its words and the colour
+key are as high as the band. In Maps, Indexing and Compare one view draws the IPF key with its corner names (`IPFKeyCell`); keys, phase
+legends, colour bars and "not indexed" with its number stand on the ground under or beside the map (`MapWithKey`), in a place kept before
+a run, so neither Index nor another layer moves the map. The picked point is a cross, white on a map in colours and yellow on a gray one.
+Detected bands that match are cyan and solid, unmatched ones orange and dashed, the simulation cyan (dotted in Indexing), and "Pattern with
+overlay" exports the same inks. EBSD patterns open on their 0.5th to 99.5th percentile; maps of quantities stay at the 1st to 99th. Phases
+drawn in matplotlib's Tableau colours appear in the suite's palette in the map, its legend, the exported figure and the Indexing room
+(`PhasePalette`).
+
+**Why.** The walk of 28 Dec 2026: a scan wider than high stood small in the left half of the window beside a mostly empty panel, the
+indexing legend covered the map's corner, and each room drew its own circles, labels and zoom text. The stored colour names stay orix's
+(`tab:blue` and so on), so a file written here still opens there with the same names; only the drawing changes, because Tableau's
+red and green are one colour to many readers.
+
+**Grain and phase boundaries keep no dark edge**: at one map pixel a grain it would cover the grain.
+
+**What would reverse it.** A drive in which the band's pictures are too small to read a pattern; then the pattern gets a larger share.

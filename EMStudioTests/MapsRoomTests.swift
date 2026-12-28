@@ -39,8 +39,11 @@ nonisolated final class MapsRoomTests: XCTestCase {
             SEMAssertParity(flat(try XCTUnwrap(raster.rgb)), try ref.array(name), shape: [100, 117, 3])
             XCTAssertTrue(raster.inData.allSatisfy { $0 })
         }
-        let phase = OrientationMaps.raster(.phase, of: map)
-        SEMAssertParity(flat(try XCTUnwrap(phase.rgb)), try ref.array("phase_image"), shape: [100, 117, 3])
+        // The phase map's colours are orix's by name (the parity fact); what the raster draws for a name is the shared palette.
+        SEMAssertParity(flat(OrientationMaps.image(OrientationMaps.phaseColors(map), of: map)), try ref.array("phase_image"), shape: [100, 117, 3])
+        let phase = try XCTUnwrap(OrientationMaps.raster(.phase, of: map).rgb)
+        XCTAssertEqual(phase, OrientationMaps.image(map.phaseIDs.map { map.phases[id: $0]?.drawnRGB ?? .zero }, of: map))
+        XCTAssertEqual(Set(phase.map { [$0.x, $0.y, $0.z] }), Set(["tab:blue", "tab:orange"].compactMap(PhasePalette.drawn).map { [$0.x, $0.y, $0.z] }))
         // The bundle's IPF-Z is F6's numbers (m3/ipf-sdss-ferrite-austenite), the same colours point by point.
         let f6 = try SEMParityReference.load("m3/ipf-sdss-ferrite-austenite")
         SEMAssertParity(flat(OrientationMaps.ipfColors(map, direction: Vector3.z)), try f6.array("ipf_z_rgb"))
@@ -175,7 +178,7 @@ nonisolated final class MapsRoomTests: XCTestCase {
         SEMAssertParity(flat(try XCTUnwrap(session.raster?.rgb)), try ref.array("ipf_z_image"))
         XCTAssertEqual(session.rasterRGBA?.count, 100 * 117 * 4)
         await session.setLayer(.phase).value
-        SEMAssertParity(flat(try XCTUnwrap(session.raster?.rgb)), try ref.array("phase_image"))
+        XCTAssertEqual(session.raster?.rgb, OrientationMaps.raster(.phase, of: try XCTUnwrap(session.map)).rgb)
         await session.setLayer(.property("iq")).value
         XCTAssertNil(session.rasterRGBA)
         XCTAssertEqual(session.propertyPresentation.canvas?.width, 117)

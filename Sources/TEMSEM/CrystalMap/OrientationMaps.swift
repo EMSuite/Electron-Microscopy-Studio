@@ -114,7 +114,15 @@ nonisolated extension OrientationMaps {
         [.ipf(.z), .ipf(.x), .ipf(.y), .phase] + map.propertyNames.filter { $0 != "phase_id" }.map { .property($0) }
     }
 
-    /// The picture of `layer`: an IPF or phase map as orix's plot draws it, or a property's values (NaN where no point is in data).
+    /// Each point in data in its phase's drawn colour (`PhasePalette`), as the kit's `phaseColors` gives orix's.
+    static func drawnPhaseColors(_ map: CrystalMap) -> [SIMD3<Double>] {
+        var byID: [Int: SIMD3<Double>] = [:]
+        for (id, phase) in map.phases.entries { byID[id] = phase.drawnRGB }
+        return map.phaseIDs.map { byID[$0] ?? .zero }
+    }
+
+    /// The picture of `layer`: an IPF map as orix's plot draws it, a phase map in the drawn phase colours, or a property's values (NaN
+    /// where no point is in data).
     package static func raster(_ layer: OrientationMapLayer, of map: CrystalMap) -> OrientationMapRaster {
         let (rows, columns) = gridShape(map)
         let inData = pointIndexGrid(map).map { $0 >= 0 }
@@ -122,7 +130,7 @@ nonisolated extension OrientationMaps {
         case .ipf(let direction):
             return OrientationMapRaster(rows: rows, columns: columns, rgb: image(ipfColors(map, direction: direction.vector), of: map), values: nil, inData: inData)
         case .phase:
-            return OrientationMapRaster(rows: rows, columns: columns, rgb: image(phaseColors(map), of: map), values: nil, inData: inData)
+            return OrientationMapRaster(rows: rows, columns: columns, rgb: image(drawnPhaseColors(map), of: map), values: nil, inData: inData)
         case .property(let name):
             let values = map.mapData(named: name, fill: .nan) ?? [Double](repeating: .nan, count: rows * columns)
             return OrientationMapRaster(rows: rows, columns: columns, rgb: nil, values: values, inData: inData)

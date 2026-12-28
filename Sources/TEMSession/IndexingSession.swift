@@ -174,8 +174,12 @@ package final class IndexingSession {
         presentation.defaultQuantiles = 0.01...0.99
         return presentation
     }()
-    /// The pattern as it is indexed (through the pipeline), drawn with its own contrast.
-    package let patternPresentation = ImagePresentation()
+    /// The pattern as it is indexed (through the pipeline), drawn with its own contrast, on the window the Patterns room opens a pattern on.
+    package let patternPresentation: ImagePresentation = {
+        let presentation = ImagePresentation()
+        presentation.defaultQuantiles = EBSDSession.patternQuantiles
+        return presentation
+    }()
     /// The position of the pattern on screen (the picked position is the Patterns room's, `patterns.pinned`).
     package private(set) var patternPosition: EBSDPosition?
     /// The detected bands of the pattern on screen, with what the run matched them to.

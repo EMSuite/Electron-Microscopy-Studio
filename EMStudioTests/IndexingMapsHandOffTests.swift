@@ -256,7 +256,7 @@ nonisolated final class IndexingMapsHandOffTests: XCTestCase {
         let info = Dictionary(MapsRoomFormat.infoRows(run).map { ($0.label, $0.value) }, uniquingKeysWith: { first, _ in first })
         XCTAssertEqual(info["Source"], "The Indexing room's Hough run on the pattern file")
         XCTAssertEqual(info["Format"], "Indexing room · Hough")
-        XCTAssertEqual(info["Phase colours"], "The Indexing room's phase colours (orix's names)")
+        XCTAssertEqual(info["Phase colours"], "The Indexing room's, by orix's names, drawn in colours that colour-blind readers tell apart (Okabe and Ito)")
         XCTAssertEqual(info["Euler angles"], "Bunge (φ₁, Φ, φ₂), lab to crystal, from the run's rotations as orix converts them")
     }
 

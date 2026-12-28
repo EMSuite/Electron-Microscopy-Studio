@@ -654,7 +654,7 @@ struct MapsColourKey: View {
         return VStack(alignment: .leading, spacing: 3) {
             ForEach(map?.phasesInData.entries ?? [], id: \.id) { entry in
                 let rgb = entry.phase.colorRGB ?? .zero
-                MapKeyRow(colour: rgb,
+                MapKeyRow(colour: PhasePalette.drawn(entry.phase.color) ?? rgb,
                           text: "\(MapsRoomFormat.phaseName(entry.phase, id: entry.id)) · "
                               + MapsRoomFormat.phasePoints(entry.phase, count: counts[entry.id] ?? 0,
                                                            of: entry.id == PhaseList.notIndexedID ? nil : indexed, missing: UnitDisplay.noValue))

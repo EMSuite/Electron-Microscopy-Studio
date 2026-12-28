@@ -668,8 +668,8 @@ nonisolated enum MapsRoomFormat {
 
     private static func infoPhaseColours(_ source: OrientationMapSession.Document.Source) -> String {
         switch source {
-        case .mapFile, .patterns: "orix's phase list (matplotlib Tableau colours)"
-        case .indexing: "The Indexing room's phase colours (orix's names)"
+        case .mapFile, .patterns: "By the names of orix's phase list, drawn in colours that colour-blind readers tell apart (Okabe and Ito)"
+        case .indexing: "The Indexing room's, by orix's names, drawn in colours that colour-blind readers tell apart (Okabe and Ito)"
         }
     }
 }
@@ -859,7 +859,7 @@ nonisolated enum MapsFigure {
         case .phase:
             let ids = map.phaseIDs
             for (id, phase) in map.phasesInData.entries {
-                let rgb = phase.colorRGB ?? .zero
+                let rgb = phase.drawnRGB
                 ctx.setFillColor(CGColor(srgbRed: rgb.x, green: rgb.y, blue: rgb.z, alpha: 1))
                 ctx.fill(CGRect(x: x, y: y, width: 16, height: 16))
                 ctx.setStrokeColor(CGColor(gray: 0, alpha: 0.4))

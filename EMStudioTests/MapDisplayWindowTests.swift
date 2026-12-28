@@ -3,7 +3,7 @@
 //  The SEM maps open on their 1st to 99th percentile (control placement §11; drive 2026-11-08, where a few outliers drew the Ni mean,
 //  ADP and KAM maps almost all white or black): `DisplayWindow.quantileWindow` reads numpy's linear percentiles from a canvas, and an
 //  `ImagePresentation` with `defaultQuantiles` takes each new canvas's window until the person sets one, and returns to it on Reset Range.
-//  The image rooms keep the full range.
+//  A pattern opens on its 0.5th to 99.5th percentile; the image rooms keep the full range.
 //
 
 import XCTest
@@ -55,13 +55,18 @@ nonisolated final class MapDisplayWindowTests: XCTestCase {
         XCTAssertNil(image.windowLow)
     }
 
-    /// The three SEM map presentations open on their percentiles; the patterns and the image rooms do not.
+    /// The three SEM map presentations open on their percentiles; a pattern, in both rooms that show one, leaves out half a percent at each
+    /// end, in gray; the image rooms leave out nothing. Mutation: the full range back for a pattern (one hot pixel darkened its bands).
     @MainActor func testTheSEMMapsOptIn() {
         let state = AppState(launch: LaunchOptions(arguments: []))
         XCTAssertEqual(state.ebsd.mapPresentation.defaultQuantiles, 0.01...0.99)
         XCTAssertEqual(state.maps.propertyPresentation.defaultQuantiles, 0.01...0.99)
         XCTAssertEqual(state.indexing.mapPresentation.defaultQuantiles, 0.01...0.99)
-        XCTAssertNil(state.ebsd.patternPresentation.defaultQuantiles)
+        for pattern in [state.ebsd.patternPresentation, state.indexing.patternPresentation] {
+            XCTAssertEqual(pattern.defaultQuantiles, 0.005...0.995)
+            XCTAssertEqual(pattern.colormap, .gray)
+        }
+        XCTAssertEqual(state.ebsd.mapPresentation.colormap, .gray, "a pattern-quality map opens in gray")
         XCTAssertNil(ImagePresentation().defaultQuantiles)
     }
 }
