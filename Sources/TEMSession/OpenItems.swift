@@ -471,9 +471,10 @@ package final class OpenItem: Identifiable {
     package func takeRestoredScale() {
         guard measurements.handScale != nil else { return }
         session.setHandScale(measurements.handScale)
+        // Also without pixels: the item can go cold while a chosen file is read.
+        particles.reset()
         guard let scaled = session.image else { return }
         measurements.refresh(on: scaled)
-        particles.reset()
         summary = ImageSummary(scaled, thumbnail: summary?.thumbnail)
     }
 
