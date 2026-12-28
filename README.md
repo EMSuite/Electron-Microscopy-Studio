@@ -135,7 +135,7 @@ through the agent door: Settings > Agents, off by default. What it can reach is 
 ## Privacy
 
 No telemetry, no account. The app connects to one other service on its own: the
-[Materials Project](https://materialsproject.org), and only when you search for a phase or add one. It sends the
+[Materials Project](https://materialsproject.org), and only when you search for a phase, open or add one, or test an API key. It sends the
 elements or formula you type (or that Find Phases takes from the EDS room when you press Search), or the entry's id, and your own API key if you saved one in Settings > Materials Project
 (the key is optional and stays in your login keychain). A phase once added works offline. The website download also
 fetches its update feed. Details are in [`SECURITY.md`](SECURITY.md).
