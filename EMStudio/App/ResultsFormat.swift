@@ -12,6 +12,7 @@
 
 import ImagoCore
 import Foundation
+import ShellControls
 import TEMCore
 
 nonisolated enum ResultsFormat {
@@ -70,7 +71,7 @@ nonisolated enum ResultsFormat {
             return FFTRoomFormat.spotValue(d: dv, q: q, unit: d.unit, locale: locale)
         case .calibration:
             guard let dq = row.entry("delta_q")?.value else { return "—" }
-            return "Δq \(UnitDisplay.number(dq, digits: 5, locale: locale)) 1/Å per px"
+            return "Δq \(UnitDisplay.number(dq, digits: 5, locale: locale)) Å⁻¹/px"
         case .ring:
             guard let d = row.entry("d")?.value else { return "—" }
             let family = row.entry("family")?.text ?? ""
@@ -177,14 +178,37 @@ nonisolated enum ResultsFormat {
 
     // MARK: Info
 
-    /// One entry of a row as a field: its name as the CSV has it and "value unit", up to 6 significant digits.
+    /// A quantity's name as the rooms write it, for the name the CSV has. The CSV keeps its own (`ResultRow.Entry.name`).
+    static let fieldTitles: [String: String] = [
+        // Marks: the points in the image's pixels.
+        "length": "Length", "length_px": "Length in pixels", "width": "Width", "angle": "Angle",
+        "x1": "x₁", "y1": "y₁", "x2": "x₂", "y2": "y₂", "x3": "x₃", "y3": "y₃",
+        // FFT spots.
+        "centroid_col": "Peak column", "centroid_row": "Peak row", "click_col": "Clicked column", "click_row": "Clicked row",
+        "region_col": "Region left", "region_row": "Region top", "region_width": "Region width", "region_height": "Region height",
+        // Diffraction.
+        "qx": "qx", "qy": "qy", "standard": "Standard", "d_listed": "d Listed", "delta_q": "Δq", "wavelength": "Wavelength", "L_px": "Camera length in pixels",
+        "L_mm": "Camera length", "fit_vs_file": "Fit against the file", "family": "Family", "delta": "Δd/d", "odds": "Odds", "verdict": "Verdict",
+        "crystal": "Crystal",
+        // EDS and EELS.
+        "net": "Net counts", "net_sigma": "Net counts, 1σ", "at": "at%", "at_sigma": "at%, 1σ", "wt": "wt%", "wt_sigma": "wt%, 1σ",
+        "line": "Line", "line_note": "Line note", "caveat": "Note", "region": "Region", "method": "Method",
+        "t_over_lambda": "t/λ", "t_over_lambda_q1": "t/λ, lower quartile", "t_over_lambda_q3": "t/λ, upper quartile",
+        "pixels": "Pixels", "pixels_total": "Pixels in all", "thickness": "Thickness", "mean_free_path": "Mean free path λ",
+        "unavailable": "Without t/λ", "i_total": "I total", "onset": "Onset", "intensity": "I", "intensity_sigma": "I, 1σ",
+        "areal_density": "Areal density", "exponent_r": "Exponent r", "below_detection": "Detection", "exponent_at_bound": "Exponent",
+        "edge": "Edge",
+    ]
+
+    /// One entry of a row as a field: its name in words and "value unit", up to 6 significant digits.
     static func field(_ entry: ResultRow.Entry, locale: Locale = .autoupdatingCurrent) -> (name: String, text: String) {
         var text = entry.value.map { UnitDisplay.number($0, digits: 6, locale: locale) } ?? ""
         if let value = entry.value, value.isFinite, !entry.unit.isEmpty {
-            text += entry.unit == "deg" ? "°" : " \(UnitDisplay.label(entry.unit))"
+            let unit = UnitWords(entry.unit).label
+            text += unit == "°" || unit.isEmpty ? unit : " \(unit)"
         }
         if !entry.text.isEmpty { text += text.isEmpty ? entry.text : " · \(entry.text)" }
-        return (entry.name, text.isEmpty ? "—" : text)
+        return (fieldTitles[entry.name] ?? CodeNames.words(entry.name), text.isEmpty ? "—" : text)
     }
 
     // MARK: The header and the states

@@ -516,7 +516,8 @@ nonisolated final class ExportSnapshotTests: XCTestCase {
             Case(x: Self.axis(0.1, "A"), y: Self.axis(0.1, "A"), unit: "\u{00C5}", factor: 1, note: "an A file is shown as Å"),
             Case(x: Self.axis(0.1, "angstrom"), y: Self.axis(0.1, "angstrom"), unit: "\u{00C5}", factor: 1, note: "angstrom"),
             Case(x: Self.axis(2, "1/nm"), y: Self.axis(2, "1/nm"), unit: "nm\u{207B}\u{00B9}", factor: 1, note: "reciprocal"),
-            Case(x: Self.axis(0.5, "um"), y: Self.axis(0.5, "um"), unit: nil, factor: 1, note: "an unrecognised spelling is shown as written"),
+            Case(x: Self.axis(0.5, "um"), y: Self.axis(0.5, "um"), unit: "\u{00B5}m", factor: 1, note: "a um file is shown as µm"),
+            Case(x: Self.axis(0.5, "furlong"), y: Self.axis(0.5, "furlong"), unit: nil, factor: 1, note: "an unrecognised spelling is shown as written"),
             Case(x: Self.axis(0.5, "nm"), y: Self.axis(0.8, "\u{00B5}m"), unit: nil, factor: 1, note: "two units: pixels"),
             Case(x: nil, y: nil, unit: nil, factor: 1, note: "not calibrated: pixels"),
         ]

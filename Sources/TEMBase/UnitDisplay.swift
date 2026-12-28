@@ -12,10 +12,21 @@ import ImagoCore
 package nonisolated enum UnitDisplay {
     /// The label a stored unit is SHOWN with. A file or a restored session keeps the spelling it was written with ("A^-1",
     /// "1/nm"); live calibration writes the canonical one ("Å⁻¹"), so the same scale read two ways on screen (drives 2A/2B,
-    /// 2026-09-30). A spelling nobody recognises is shown as it is rather than guessed.
+    /// 2026-09-30), and "um", "micron" and "µm" are one unit. A spelling nobody recognises is shown as it is rather than guessed.
+    /// The same label as EMSuiteUI's `UnitWords`, which this module cannot import; `ScreenWordsTests` holds the two together.
     package static func label(_ unit: String?) -> String {
         if ["px", "pix", "[pix]", "[px]", "pixel", "pixels"].contains(LengthUnit.normalized(unit)) { return "px" }
-        return LengthUnit.canonicalReciprocalUnit(unit) ?? LengthUnit.canonicalRealUnit(unit) ?? unit ?? ""
+        return LengthUnit.canonicalReciprocalUnit(unit) ?? LengthUnit.canonicalRealUnit(unit) ?? largeLength(unit) ?? unit ?? ""
+    }
+
+    /// The lengths above a nanometre, which ImagoKit's `canonicalRealUnit` does not read.
+    private static func largeLength(_ unit: String?) -> String? {
+        switch unit.flatMap({ LengthUnit.nanometres(per: $0) }) {
+        case 1e9: "m"
+        case 1e6: "mm"
+        case 1e3: "µm"
+        default: nil
+        }
     }
 
     /// A reciprocal-space sampling in the one unit the app shows for a pattern: Å⁻¹ per pixel (the Diffraction room's unit; a 1/nm axis is

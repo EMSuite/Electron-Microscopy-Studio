@@ -6,6 +6,7 @@
 //        bar is the list of open files, as in Finder and Safari.
 //
 
+import ShellControls
 import ShellLayout
 import ShellMetal
 import SwiftUI
@@ -49,20 +50,7 @@ nonisolated enum OpenItemRowFormat {
     static func accessibilityLabel(name: String, width: Int, height: Int, x: AxisCalibration?) -> String {
         let pixels = "\(name), \(width) by \(height) pixels"
         guard let sampling = sampling(x) else { return "\(pixels), not calibrated" }
-        return "\(pixels), \(sampling.number) \(spokenUnit(sampling.unit)) per pixel"
-    }
-
-    /// A unit as VoiceOver should say it; a unit with no entry is spoken as written.
-    static func spokenUnit(_ label: String) -> String {
-        switch label {
-        case "nm": "nanometres"
-        case "µm": "micrometres"
-        case "mm": "millimetres"
-        case "Å": "ångströms"
-        case "nm⁻¹": "inverse nanometres"
-        case "Å⁻¹": "inverse ångströms"
-        default: label
-        }
+        return "\(pixels), \(sampling.number) \(UnitWords(sampling.unit).spoken) per pixel"
     }
 
     /// The file names that more than one open file carries (compared as written: two folders, one name).

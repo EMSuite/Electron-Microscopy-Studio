@@ -183,7 +183,7 @@ nonisolated final class ResultsFormatTests: XCTestCase {
         XCTAssertEqual(field(.init("outcome", nil, text: "not measured")).text, "not measured")
         XCTAssertEqual(field(.init("nothing", nil)).text, "—")
         XCTAssertEqual(field(.init("v", .nan, unit: "px")).text, "—", "a number that is not one has no unit")
-        XCTAssertEqual(field(.init("width", 12.5, unit: "px")).name, "width")
+        XCTAssertEqual(field(.init("width", 12.5, unit: "px")).name, "Width")
     }
 
     // MARK: The header and the states

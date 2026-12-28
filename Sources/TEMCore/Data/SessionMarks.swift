@@ -257,8 +257,8 @@ package nonisolated enum SessionRestore {
 
         package var reason: String {
             switch self {
-            case .missingSource: "the sidecar has no \(SessionSidecarFile.sourceAttribute): which image it describes is not recorded"
-            case .missingLineage: "the sidecar has no \(SessionSidecarFile.lineageAttribute)"
+            case .missingSource: "the session file has no \(SessionSidecarFile.sourceAttribute): which image it describes is not recorded"
+            case .missingLineage: "the session file has no \(SessionSidecarFile.lineageAttribute)"
             case .identity(let refusal): refusal.reason
             case .otherImage(let sentence): sentence
             case .lineage(let refusal): refusal.reason
