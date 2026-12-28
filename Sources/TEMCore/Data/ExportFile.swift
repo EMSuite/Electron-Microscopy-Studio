@@ -75,6 +75,29 @@ package nonisolated enum ExportFile {
     /// path. Never an atomic write next to `url`. A folder at `url` is refused and left as it was. Throws
     /// `Failure.writeFailed` with the system's reason.
     package static func write(_ data: Data, to url: URL) throws {
+        try write(scratchTo: url) { try data.write(to: $0) }
+    }
+
+    /// The same for an export written piece by piece (a series of frames): `fill` writes the scratch file through a handle, and only a
+    /// `fill` that returns reaches `url`. What `fill` throws comes out as it is, so a cancelled export is told from a failed one.
+    package static func write(to url: URL, fill: (FileHandle) throws -> Void) throws {
+        var stopped: (any Error)?
+        do {
+            try write(scratchTo: url) { scratch in
+                try Data().write(to: scratch)
+                let handle = try FileHandle(forWritingTo: scratch)
+                defer { try? handle.close() }
+                do { try fill(handle) } catch {
+                    stopped = error
+                    throw error
+                }
+            }
+        } catch {
+            throw stopped.flatMap { $0 is CocoaError ? nil : $0 } ?? error
+        }
+    }
+
+    private static func write(scratchTo url: URL, _ fill: (URL) throws -> Void) throws {
         let fileManager = FileManager.default
         var isFolder: ObjCBool = false
         if fileManager.fileExists(atPath: url.path, isDirectory: &isFolder), isFolder.boolValue {
@@ -86,7 +109,7 @@ package nonisolated enum ExportFile {
             defer { try? fileManager.removeItem(at: directory) }
             let name = url.lastPathComponent.isEmpty ? "export" : url.lastPathComponent
             let scratch = directory.appendingPathComponent(name)
-            try data.write(to: scratch)
+            try fill(scratch)
             if fileManager.fileExists(atPath: url.path) {
                 _ = try fileManager.replaceItemAt(url, withItemAt: scratch)
             } else {
