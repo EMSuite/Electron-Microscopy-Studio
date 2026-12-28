@@ -11,6 +11,18 @@ import Foundation
 import TEMCore
 
 nonisolated enum IndexingTableFormat {
+    /// The points up to which the Results table fills while the run goes on. The table takes all its rows anew each time, so a larger
+    /// scan's are given once, when its run has ended (#1395).
+    static let largeScan = 20_000
+
+    /// How many scan rows of `result` the Results table lists: all that have landed once the run has ended. While it goes on every
+    /// twentieth of the scan, and none of a scan larger than `largeScan`.
+    static func listedRows(of result: IndexingResult, isRunning: Bool) -> Int {
+        guard isRunning else { return result.rowsDone }
+        guard result.pointCount <= largeScan else { return 0 }
+        return result.rowsDone - result.rowsDone % max(result.scanRows / 20, 1)
+    }
+
     /// An angle (or any value shown to a fixed number of decimals): "12,3"; `UnitDisplay.noValue` where there is none (NaN).
     static func angle(_ v: Double, digits: Int = 1, locale: Locale = .autoupdatingCurrent) -> String {
         UnitDisplay.fixed(v, places: digits, locale: locale)
