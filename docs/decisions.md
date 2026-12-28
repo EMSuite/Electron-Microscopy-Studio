@@ -984,3 +984,22 @@ the pane, and a title's edge drags its column. It names no AppKit view, so the i
 76 s, and leaving the room for 6 s.
 
 **What would reverse it.** A `Table` that takes its rows by place. The other tables of the app are short and stay `Table`s.
+
+## 2026-12-28 — Saving and exporting is walked through the save panel once a week (#1442)
+
+**Decided.** `SaveExportJourney` runs every Sunday on GitHub's Mac, on `main`; the other journeys stay by hand (2026-11-10).
+
+**Why.** The other journeys write with `--export-dir`, past the save panel and the access macOS gives with it, so nothing showed that a
+person can save. The panel is the system's and can change with macOS while our code stays the same: a pull request would not notice.
+
+**What would reverse it.** A panel that cannot be driven on GitHub's Mac: then the release walk presses it.
+
+## 2026-12-28 — The unit tests' host has an identifier of its own (#1383)
+
+**Decided.** The Debug configuration builds the app as `com.mac4dstem.macTEM.testhost` (`MACEM_APP_ID` in `Config/Version.xcconfig`). Develop
+and Release keep `com.mac4dstem.macTEM`, and `tools/release.sh` checks it as `tools/release-store.sh` does. The UI journeys keep the app's.
+
+**Why.** macOS keeps settings, saved windows and Application Support under the identifier, so a test run on a person's Mac changed those of
+their own copy. A setting on the command line would miss ⌘U; defaults of its own would leave AppKit's window keys behind.
+
+**What would reverse it.** Nothing planned.
