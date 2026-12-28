@@ -239,6 +239,28 @@ nonisolated final class PatternsWorkTests: XCTestCase {
         XCTAssertEqual(second.indexing.runs[.hough]?.result.rowsDone, rows)
     }
 
+    /// Two windows index at the quit, the demo scan in one of them: its rows are lost, so the question promises nothing; the person's own rows
+    /// are kept all the same. Mutation: the promise made as soon as one run is kept.
+    @MainActor func testQuitPromisesNothingWhileADemoRunGoesToo() async throws {
+        let folder = try temporaryFolder(), store = WorkStore(folder: folder.appendingPathComponent("Work")), url = try scan(in: folder).scan
+        let windows = AppWindows(), own = try await window(url, store)
+        let demo = try await window(try XCTUnwrap(DemoDocuments.Shipped.nickelEBSD.url, "DemoData/ is not in the bundle"), store)
+        windows.enroll(own); windows.enroll(demo)
+        _ = own.indexing.index()
+        try await waitUntil("a row", seconds: 20) { own.indexing.result?.rowsDone ?? 0 > 0 }
+        XCTAssertTrue(try XCTUnwrap(windows.quitQuestion).contains("The rows indexed so far are kept."))
+        _ = demo.indexing.index()
+        let question = try XCTUnwrap(windows.quitQuestion)
+        XCTAssertTrue(question.contains("still working"), question)
+        XCTAssertFalse(question.contains("kept"), question)
+        windows.endRunsAndKeepWork()
+        XCTAssertFalse(own.indexing.isBusy || demo.indexing.isBusy)
+        let rows = try XCTUnwrap(own.indexing.result?.rowsDone)
+        let again = try await window(url, store)
+        XCTAssertEqual(again.indexing.runs[.hough]?.result.rowsDone, rows)
+        XCTAssertFalse(demo.work.keeps(.patterns))
+    }
+
     /// A run made on another projection centre than the scan's now (it was corrected in the file, whose fingerprint may not tell) is stale,
     /// and states the centre it was made on. Mutation: the scan's centre taken for the run's.
     @MainActor func testARunOfAnotherDetectorIsStale() async throws {

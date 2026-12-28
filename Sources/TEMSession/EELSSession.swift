@@ -198,6 +198,8 @@ package final class EELSSession {
     @ObservationIgnored package var onBind: ((LoadedEELS, URL?) -> Void)?
     /// Called on the main actor once Align's pass is in flight and before it can land (tests stop the Run there, #556).
     @ObservationIgnored package var onAlignStarted: (() -> Void)?
+    /// Awaited before a finished search for the empty stretches lands: a test makes the search slow.
+    @ObservationIgnored package var beforeDeadStretchesLand: (@Sendable () async -> Void)?
 
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var passTask: Task<Void, Never>?
@@ -884,10 +886,11 @@ package final class EELSSession {
         deadTask?.cancel()
         guard let core = workingCoreLoss else { coreDeadStretches = []; return }
         let cubes = CubeHandoff(core)
-        deadTask = Task.detached(priority: .utility) { [weak self] in
+        deadTask = Task.detached(priority: .utility) { [weak self, beforeDeadStretchesLand] in
             guard let core = cubes.take() else { return }
             let sums = EELSDeadStretch.channelSums(of: core)
             let stretches = EELSDeadStretch.stretches(counts: sums, origin: core.energyOffsetEV, step: core.energyScaleEV)
+            await beforeDeadStretchesLand?()
             if Task.isCancelled { return }
             await self?.landDeadStretches(stretches, for: core.energyOffsetEV)
         }
@@ -1192,6 +1195,7 @@ package final class EELSSession {
             if self.runs(.thickness), self.thicknessState != .current { await self.refresh()?.value }
             guard !Task.isCancelled, self.failure == nil else { return }
             if self.deconvolveState != .current { await self.deconvolve()?.value }
+            await self.deadTask?.value   // which edges can be fitted: the search began with Align's result and may still be on its way
             guard !Task.isCancelled, self.failure == nil else { return }
             if self.fitState != .current, self.fitBlocker == nil { await self.fit()?.value }
         }
