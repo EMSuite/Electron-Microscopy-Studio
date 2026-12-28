@@ -681,8 +681,8 @@ struct MapsSlipSection: View {
                 .help("The uniaxial load the Schmid factors are for, along a sample axis")
                 .accessibilityIdentifier("maps.slip.load")
             }
-            if let map = session.map {
-                ForEach(MapsRoomFormat.indexedPhases(map), id: \.id) { entry in
+            if let document = session.document {
+                ForEach(MapsRoomFormat.indexedPhases(document), id: \.id) { entry in
                     InspectorRow(MapsRoomFormat.phaseName(entry.phase, id: entry.id)) {
                         Picker("Slip systems of \(entry.phase.name)",
                                selection: Binding(get: { session.slipFiles[entry.id] }, set: { session.setSlipFile($0, phaseID: entry.id) })) {
