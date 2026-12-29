@@ -7,8 +7,8 @@
 //        The panel, the names left out on request and the write off the main actor are as every export's.
 //
 
-import AppKit
 import ShellExport
+import SwiftUI
 import TEMCore
 import TEMSession
 import UniformTypeIdentifiers
@@ -58,7 +58,7 @@ enum ImageTIFFExport {
             }
         }
         guard let window = ExportPanels.hostWindow(for: appState) else {
-            NSSound.beep()
+            PanelDoor.beep()
             return nil
         }
         let fileNames = ExportPanels.rememberedFileNameChoice()
