@@ -796,7 +796,7 @@ nonisolated final class RoomWorkTests: XCTestCase {
 
     /// A demo opens the same way each time, whatever was done on it: shipped, written to the temporary folder, or made in memory. Red before:
     /// the spot pattern came back with the work done on it, so a reference measurement on it could start on an earlier one's.
-    /// A demo takes no session file either.
+    /// What the app sets as a demo opens (the spot pattern's crystal) is there each time. A demo takes no session file either.
     @MainActor func testADemoKeepsNoWork() async throws {
         let pattern = try XCTUnwrap(DemoDocuments.Shipped.nanowirePattern.url, "DemoData/ is not in the bundle")
         for url in [pattern, try DemoDocuments.stackFile(), DemoDocuments.latticeURL] {
@@ -808,12 +808,13 @@ nonisolated final class RoomWorkTests: XCTestCase {
                 await state.openItems.settled()
                 XCTAssertTrue(state.work.restoring.isEmpty)
                 let item = try XCTUnwrap(state.openItems.selected)
-                XCTAssertNil(item.work, url.path)
+                XCTAssertNil(item.work?.holder, url.path)
                 item.diffractionHolder.setTilts(alphaDeg: 12, betaDeg: -3)
-                XCTAssertNotNil(item.work)
+                XCTAssertNotNil(item.work?.holder)
                 XCTAssertFalse(item.canTakeASave, url.path)
                 XCTAssertFalse(SessionTailInput(item: item).canEverSave)
                 state.openItems.close(item.id)
+                XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: store.folder.path), [], url.path)
             }
         }
         for shipped in DemoDocuments.Shipped.all { XCTAssertTrue(DemoDocuments.isAnyDemo(try XCTUnwrap(shipped.url)), shipped.relativePath) }
