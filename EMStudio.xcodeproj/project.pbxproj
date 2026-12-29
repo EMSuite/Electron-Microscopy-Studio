@@ -170,7 +170,8 @@
 				ExportSnapshotTests.swift,
 				FFTExportSnapshotTests.swift,
 				FFTRoomPaneTests.swift,
-				FFTRoomWiringTests.swift,
+				FigureAndTableReadBackTests.swift,
+				GuardedXMLTests.swift,
 				InfoPlistTypesTests.swift,
 				LaunchWindowTests.swift,
 				LongTableTests.swift,
@@ -180,11 +181,13 @@
 				QuitQuestionTests.swift,
 				RealFileSweepTests.swift,
 				ResultsWiringTests.swift,
+				RoomExportReadBackTests.swift,
 				RoomMemoryTests.swift,
 				SessionPanelsTests.swift,
 				SheetWindowTests.swift,
 				TSVCopyTests.swift,
 				TestHostTests.swift,
+				WrittenFile.swift,
 			);
 			target = 1B0000000000000000000001 /* EMStudioPadTests */;
 		};
