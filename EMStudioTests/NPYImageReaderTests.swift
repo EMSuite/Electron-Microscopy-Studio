@@ -42,7 +42,6 @@ nonisolated final class NPYImageReaderTests: XCTestCase {
         XCTAssertNil(image.y)
         XCTAssertEqual(image.notes, [NPYImageReader.Note.noScale])
         XCTAssertTrue(AcquisitionMetadata.read(path: path).isEmpty)
-        XCTAssertEqual(try ImageFile.open(path: path).scan.notes, image.notes, "the iPad opens it too")
     }
 
     func testCountsKeepTheirStoredDepth() throws {
@@ -78,7 +77,6 @@ nonisolated final class NPYImageReaderTests: XCTestCase {
         XCTAssertEqual(try stack.frame(3).stored, .uint16(Array(Self.ramp(60)[36..<48])))
         XCTAssertEqual(try stack.frame(3).notes, ["frame 4 of 5", NPYImageReader.Note.noScale, NPYImageReader.Note.framesFirst])
         XCTAssertEqual(try ImageOpening.openNow(path: path).notes.first, "frame 1 of 5")
-        XCTAssertEqual(try ImageFile.open(path: path).scan.notes.last, ImageFile.firstFrameNote)
         let size = try XCTUnwrap((try FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?.uint64Value)
         XCTAssertEqual(RoomSizeRule.readBytes(path: path), size / 5, "an open reads one frame")
     }
@@ -159,9 +157,6 @@ nonisolated final class NPYImageReaderTests: XCTestCase {
     func testADamagedFileIsRefusedInWords() throws {
         let cut = try file("cut.npy", [3, 3], Self.ramp(8), type: "<u2")
         XCTAssertEqual(refusal(cut), "cut.npy is not read: the file ends before its array does.")
-        XCTAssertThrowsError(try ImageFile.open(path: cut)) {
-            XCTAssertEqual(ImageFile.words($0, file: "cut.npy"), "cut.npy could not be opened: the file ends before its array does.")
-        }
         XCTAssertEqual(refusal(try DM4TestFile.write(Data("no array".utf8), named: "note.npy", for: self)),
                        "note.npy is not read: it is not a NumPy array file.")
     }

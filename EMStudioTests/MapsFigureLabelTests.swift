@@ -11,6 +11,7 @@ import Foundation
 import TEMCore
 import XCTest
 @testable import EMStudio
+import TEMSession
 
 nonisolated final class MapsFigureLabelTests: XCTestCase {
     private static let posix = Locale(identifier: "en_US_POSIX")
