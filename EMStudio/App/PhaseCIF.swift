@@ -13,7 +13,6 @@
 //  menu reach one save panel on the asking window, as File > Export Spots… does (`ExportPanels`), and `UI/` imports no AppKit.
 //
 
-import AppKit
 import DiffractoCore
 import Foundation
 import ShellPhaseLibrary
@@ -81,7 +80,7 @@ extension PhaseCIF {
     /// or an export still writing beeps, as the other exports do.
     @MainActor static func save(_ phase: Phase, appState: AppState) {
         guard appState.exportsWriting == 0, let window = ExportPanels.hostWindow(for: appState) else {
-            NSSound.beep()
+            PanelDoor.beep()
             return
         }
         let outcome: CIFExport.Outcome

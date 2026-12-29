@@ -21,12 +21,11 @@
 //  `CommandGroup(replacing: .pasteboard)` would take Copy from the inspector's text fields (a focused scene value outlives the
 //  room's focus), and a focused value may not hold closures (swiftui-specialist, environment.md).
 //
-//  APPKIT is used here for `NSPasteboard` only (the key path of ⌘C; the menu path hands the system an `NSItemProvider`). The
+//  THE PASTEBOARD is written through `PasteboardDoor` on the key path of ⌘C (the menu path hands the system an `NSItemProvider`). The
 //  writer below is the app's one way onto the pasteboard: the error alert's Copy Details writes through it too.
 //
 
 import SwiftUI
-import AppKit
 import TEMCore
 import TEMSession
 
@@ -218,9 +217,7 @@ protocol PaneTextWriter {
 
 struct SystemPaneTextWriter: PaneTextWriter {
     func write(_ text: String) {
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
+        PasteboardDoor.copy(text)
     }
 }
 

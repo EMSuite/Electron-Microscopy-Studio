@@ -9,7 +9,7 @@
 //  the Open cannot wait on. It reuses the session panels' `sheetButton` and export's `hostWindow` as a caller.
 //
 
-import AppKit
+import Foundation
 import Synchronization
 import TEMCore
 
@@ -42,10 +42,10 @@ nonisolated enum TIASpectraRooms {
     @MainActor
     static func ask(names: [String], appState: AppState) async -> TIASpectra.Room? {
         guard let window = ExportPanels.hostWindow(for: appState) else {
-            NSSound.beep()
+            PanelDoor.beep()
             return nil
         }
-        let alert = NSAlert()
+        let alert = QuestionSheet()
         alert.messageText = TIASpectra.askTitle(names: names)
         alert.informativeText = TIASpectra.askDetail
         for room in TIASpectra.Room.allCases { alert.addButton(withTitle: room.rawValue) }

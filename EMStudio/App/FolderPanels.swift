@@ -11,7 +11,7 @@
 //  export's `present` and `hostWindow` (`ExportPanels`) as a caller, as the session panel does.
 //
 
-import AppKit
+import Foundation
 
 @MainActor
 enum FolderPanels {
@@ -19,11 +19,11 @@ enum FolderPanels {
     /// the window has a sheet up already (a beep, as for a refused action).
     static func askForFolder(of file: URL, appState: AppState) async -> URL? {
         guard let window = ExportPanels.hostWindow(for: appState) else {
-            NSSound.beep()
+            PanelDoor.beep()
             return nil
         }
         let rule = FolderRule(file: file)
-        let panel = NSOpenPanel()
+        let panel = OpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
@@ -38,7 +38,7 @@ enum FolderPanels {
     }
 
     /// Holds the panel to the scan's folder or one around it (`FolderGrants.panelRefusal`).
-    private final class FolderRule: NSObject, NSOpenSavePanelDelegate {
+    private final class FolderRule: NSObject, PanelRules {
         let file: URL
         init(file: URL) { self.file = file }
 
