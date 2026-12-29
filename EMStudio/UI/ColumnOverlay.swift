@@ -31,7 +31,7 @@ struct ColumnOverlay: View {
 
     private var marks: some View {
         let paths = analysis.picture.map { memo.paths($0) }
-        let selected = analysis.showsPreview ? nil : analysis.selected.flatMap { analysis.report?.column($0) }
+        let selected = analysis.showsPreview || analysis.show != .columns ? nil : analysis.selected.flatMap { analysis.report?.column($0) }
         // The columns of settings that moved on since: still there, and quiet.
         let opacity = analysis.showsPreview || analysis.isCurrent ? 1.0 : 0.4
         let geometry = geometry
@@ -52,12 +52,14 @@ struct ColumnOverlay: View {
             }
             .allowsHitTesting(false)
             .overlay(alignment: .topLeading) {
-                // Inside the box, where the box leaves room for it.
-                Text("Reference, 0 %").foregroundStyle(MarkInk.measure.color)
-                    .pictureLabelPlate()
-                    .fixedSize()
-                    .offset(x: max(box.minX, 0) + 6, y: max(box.minY, 0) + 6)
-                    .allowsHitTesting(false)
+                // At the box's own corner and only while that is in sight: elsewhere the words would name columns that are not in it.
+                if box.minX >= 0, box.minY >= 0 {
+                    Text(verbatim: "Reference, 0" + (analysis.component == .rotation ? "°" : " %")).foregroundStyle(MarkInk.measure.color)
+                        .pictureLabelPlate()
+                        .fixedSize()
+                        .offset(x: box.minX + 6, y: box.minY + 6)
+                        .allowsHitTesting(false)
+                }
             }
         }
     }
@@ -75,31 +77,8 @@ struct ColumnOverlay: View {
                 .simultaneousGesture(SpatialTapGesture().onEnded { add(at: $0.location) })
                 .pointerStyle(.rectSelection)
         case .reference:
-            Color.clear.contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 2)
-                    .updating($drawn) { value, drawn, _ in drawn = crop(value) }
-                    .onEnded { value in
-                        // Once, at the end: each new reference is another calculation.
-                        if let region = crop(value) { analysis.setReference(region) }
-                        analysis.setTool(.select)
-                    })
-                .pointerStyle(.rectSelection)
-                .overlay {
-                    if let drawn {
-                        let box = ParticleRegionOverlay.rect(of: drawn, in: geometry)
-                        Canvas { context, _ in context.strokeOnPicture(Path(box), with: MarkInk.measure.color, dash: [6, 4]) }
-                            .allowsHitTesting(false)
-                    }
-                }
+            ColumnReferenceDrag(analysis: analysis, geometry: geometry)
         }
-    }
-
-    /// The reference while it is drawn: gone with a cancelled drag.
-    @GestureState private var drawn: PixelCrop?
-
-    private func crop(_ value: DragGesture.Value) -> PixelCrop? {
-        ParticleRegion.drawn(from: geometry.imagePoint(atPanePoint: value.startLocation), to: geometry.imagePoint(atPanePoint: value.location),
-                             width: geometry.imageWidth, height: geometry.imageHeight)
     }
 
     private func select(at place: CGPoint) {
@@ -109,6 +88,9 @@ struct ColumnOverlay: View {
 
     private func add(at place: CGPoint) {
         let point = geometry.imagePoint(atPanePoint: place)
+        // A press on a column that is there means that one: the second press of a double click, above all.
+        let reach = min(ColumnPicture.reach / Double(geometry.pointsPerPixel), (analysis.picture?.spacing ?? 0) / 4)
+        if let there = analysis.column(near: point.x, point.y, within: reach) { return analysis.select(there) }
         analysis.add(x: point.x, y: point.y, undoIn: undoManager)
     }
 
@@ -165,6 +147,35 @@ struct ColumnOverlay: View {
     }
 }
 
+/// The drag that draws the reference. A view of its own, so a move of the pointer redraws the box and not the marks.
+private struct ColumnReferenceDrag: View {
+    let analysis: ColumnAnalysis
+    let geometry: MarkGeometry
+    /// Gone with a cancelled drag.
+    @GestureState private var drawn: PixelCrop?
+
+    var body: some View {
+        let box = drawn.map { ParticleRegionOverlay.rect(of: $0, in: geometry) }
+        Canvas { context, _ in
+            if let box { context.strokeOnPicture(Path(box), with: MarkInk.measure.color, dash: [6, 4]) }
+        }
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 2)
+            .updating($drawn) { value, drawn, _ in drawn = crop(value) }
+            .onEnded { value in
+                // Once, at the end: each new reference is another calculation.
+                if let region = crop(value) { analysis.setReference(region) }
+                analysis.setTool(.select)
+            })
+        .pointerStyle(.rectSelection)
+    }
+
+    private func crop(_ value: DragGesture.Value) -> PixelCrop? {
+        ParticleRegion.drawn(from: geometry.imagePoint(atPanePoint: value.startLocation), to: geometry.imagePoint(atPanePoint: value.location),
+                             width: geometry.imageWidth, height: geometry.imageHeight)
+    }
+}
+
 /// The colours' key over the picture's corner: the distances' or the strain's scale.
 struct ColumnColourKey: View {
     let analysis: ColumnAnalysis
@@ -209,7 +220,7 @@ final class ColumnPathMemo {
     /// A line; one with both ends at one place gets a length no eye sees, because a path of no length is not drawn.
     private static func add(_ line: ColumnPicture.Line, to path: inout Path) {
         path.move(to: CGPoint(x: line.from.x, y: line.from.y))
-        path.addLine(to: CGPoint(x: line.from == line.to ? line.to.x + 0.001 : line.to.x, y: line.to.y))
+        path.addLine(to: CGPoint(x: line.from == line.to ? line.to.x + 0.02 : line.to.x, y: line.to.y))
     }
 
     static func add(_ ellipse: ColumnPicture.Ellipse, to path: inout Path) {

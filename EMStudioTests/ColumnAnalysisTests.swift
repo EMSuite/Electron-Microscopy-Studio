@@ -117,6 +117,18 @@ nonisolated final class ColumnAnalysisTests: XCTestCase {
         XCTAssertNil(model.picture)
     }
 
+    @MainActor func testAFailureGoesWithTheSettingsItWasOf() async {
+        let model = model()
+        model.setSettings { $0.separation = 200 }
+        model.find()
+        await model.settled()
+        XCTAssertNotNil(model.failure)
+        model.setSettings { $0.separation = 200 }
+        XCTAssertNotNil(model.failure, "nothing changed")
+        model.setSettings { $0.separation = 6 }
+        XCTAssertNil(model.failure)
+    }
+
     @MainActor func testAToolIsInHandOnlyWhereItHasAUse() async {
         let model = model()
         model.setTool(.add)

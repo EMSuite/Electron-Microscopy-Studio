@@ -153,7 +153,7 @@ nonisolated final class ColumnPictureTests: XCTestCase {
         let chart = ColumnChart(distances, in: report)
         let rows = ColumnFormat.rowMeans(distances, in: report)
         XCTAssertEqual(chart.points.count, rows.count)
-        XCTAssertEqual(chart.points.first?.x, 0)
+        XCTAssertEqual(try XCTUnwrap(chart.points.first).x, 0, accuracy: 1e-9)
         for (point, row) in zip(chart.points, rows) {
             XCTAssertEqual(point.y, row.mean * PlantedColumns.scale, accuracy: 1e-12)
             XCTAssertGreaterThan(try XCTUnwrap(point.error), 0)
@@ -164,6 +164,59 @@ nonisolated final class ColumnPictureTests: XCTestCase {
         XCTAssertTrue(strain.marksZero)
         XCTAssertFalse(strain.points.isEmpty)
         XCTAssertEqual(strain.yTitle, "εyy (%), mean of each row")
+    }
+
+    /// The right half is wider. Whichever way the rows run, what is on the right of the image is on the right of the chart, or, for flat rows, what is
+    /// at the top is on the left.
+    func testAChartRunsAsTheImageDoes() throws {
+        let (_, report) = try report(stretch: 0.03)
+        let left = PixelCrop(row: 0, col: 0, height: 224, width: 110)
+        var steep = 0
+        for index in report.directions.indices {
+            let v = report.directions[index].vector, map = try ColumnCompute.strain(report, reference: left, rows: index)
+            let chart = ColumnChart(map, .exx, in: report)
+            XCTAssertEqual(chart.points.map(\.x), chart.points.map(\.x).sorted())
+            XCTAssertGreaterThan(try XCTUnwrap(chart.points.first).x, -0.02)
+            let isSteep = abs(v.y) > abs(v.x)
+            XCTAssertEqual(chart.xTitle, "Across the rows, from the \(isSteep ? "left" : "top") (nm)")
+            if isSteep, abs(v.y) > 3 * abs(v.x) {
+                steep += 1
+                XCTAssertLessThan(try XCTUnwrap(chart.points.first).y, 0.5, "the left is the reference")
+                XCTAssertGreaterThan(try XCTUnwrap(chart.points.last).y, 2.5, "the right is stretched")
+            }
+        }
+        XCTAssertGreaterThan(steep, 0, "a steep direction was looked at")
+    }
+
+    /// Flat rows on a lattice whose lower part is stretched downwards.
+    func testAFlatChartRunsFromTheTop() throws {
+        var points: [ColumnPosition] = []
+        for row in 0..<16 {
+            let y = row < 8 ? 12 + 14 * Double(row) : 12 + 14 * 7 + 14.7 * Double(row - 7)
+            for column in 0..<15 where 12 + 16 * column < 245 { points.append(ColumnPosition(x: 12.3 + 16 * Double(column), y: y)) }
+        }
+        let image = PlantedColumns.image(PlantedColumns.pixels(points, width: 256, height: 250), width: 256, height: 250)
+        let report = try ColumnCompute.find(image, settings: ColumnSettings())
+        let flat = try XCTUnwrap(report.directions.firstIndex { abs(ColumnFormat.angle($0)) < 5 })
+        let chart = ColumnChart(try ColumnCompute.distances(report, kind: .rowToRow, direction: flat), in: report)
+        XCTAssertEqual(try XCTUnwrap(chart.points.first).y, 14 * PlantedColumns.scale, accuracy: 0.05 * PlantedColumns.scale)
+        XCTAssertEqual(try XCTUnwrap(chart.points.last).y, 14.7 * PlantedColumns.scale, accuracy: 0.05 * PlantedColumns.scale)
+    }
+
+    func testAnAxisHasOneNumberOfDecimals() {
+        let here = Locale(identifier: "en_US")
+        XCTAssertEqual([0.22, 0.225, 0.23].map { ColumnChart.axisText($0, over: 0.015, locale: here) }, ["0.220", "0.225", "0.230"])
+        XCTAssertEqual([-1, 0, 1].map { ColumnChart.axisText($0, over: 3, locale: here) }, ["−1.0", "0.0", "1.0"])
+        XCTAssertEqual(ColumnChart.axisText(3000, over: 3000, locale: here), "3000")
+    }
+
+    func testRowsAreSortedByTheirNumbers() {
+        let scale = ParticleScale(perPixel: 1, unit: "px")
+        let rows = [3.0, 1, 2, 1].enumerated().map { index, x in
+            ColumnRow(FoundColumn(id: index + 1, column: AtomColumn(x: x, y: 0, volume: 1, origin: .gaussian), isAdded: false, nearest: nil), scale: scale)
+        }
+        XCTAssertEqual(ColumnRow.sorted(rows, by: \.x, descending: false).map(\.id), [2, 4, 3, 1])
+        XCTAssertEqual(ColumnRow.sorted(rows, by: \.x, descending: true).map(\.id), [1, 3, 2, 4])
     }
 
     func testTheTableShowsATenthOfAPixelAndADashWhereThereIsNone() {

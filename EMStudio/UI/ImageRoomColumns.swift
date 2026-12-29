@@ -209,13 +209,20 @@ struct ImageRoomColumnDetailsSection: View {
             AdjustmentSlider("Weakest column", help: "A peak below this part of the brightest pixel is no column",
                              value: Binding(get: { weakest * 100 },
                                             set: { new in if abs(new / 100 - weakest) > 1e-6 { analysis.setSettings { $0.weakest = new / 100 } } }),
-                             in: 0...100, format: .number.precision(.fractionLength(0)), unit: "%")
+                             in: 0...100, format: .number.precision(.fractionLength(1)), unit: "%")
                 .accessibilityIdentifier("columns.weakest")
+            if settings.weakest != nil {
+                InspectorActionRow {
+                    Button("Read from Image") { analysis.setSettings { $0.weakest = nil } }
+                        .help("Take the level the reading of the image gives, 2 % mostly")
+                        .accessibilityIdentifier("columns.readWeakest")
+                }
+            }
             InspectorSwitchRow("Level the background", help: "Subtracts the image's own blur before the search, for a wedge. The fit is of the image itself.",
                                isOn: Binding(get: { settings.levelsBackground }, set: { new in analysis.setSettings { $0.levelsBackground = new } }))
                 .accessibilityIdentifier("columns.levelsBackground")
             AdjustmentSlider("Fitted circle", help: "The radius of the pixels a column is fitted in, as a part of the distance to its nearest neighbour",
-                             value: Binding(get: { settings.fitRadius }, set: { new in analysis.setSettings { $0.fitRadius = new } }),
+                             value: Binding(get: { settings.fitRadius }, set: { new in if abs(new - settings.fitRadius) > 1e-6 { analysis.setSettings { $0.fitRadius = new } } }),
                              in: ColumnSettings.fitRadii, step: 0.05, unit: "of the nearest", defaultValue: ColumnSettings().fitRadius)
                 .accessibilityIdentifier("columns.fitRadius")
         }

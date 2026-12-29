@@ -24,6 +24,9 @@ struct ColumnTablePane: View {
                 ColumnTable(analysis: analysis, report: report, scale: image.scale)
             } else if let chart = analysis.chart {
                 ColumnChartView(chart: chart, isCurve: analysis.showsPreview)
+                if !chart.note.isEmpty {
+                    Text(chart.note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             } else {
                 Spacer(minLength: 0)
             }
@@ -43,6 +46,9 @@ private struct ColumnResultWords: View {
             if let words = analysis.words() {
                 Text(words.title).accessibilityIdentifier("columns.result")
                 if !words.detail.isEmpty { Text(words.detail).foregroundStyle(.secondary) }
+            }
+            if let failure = analysis.viewFailure {
+                Label { Text(failure) } icon: { Image(systemName: "xmark.octagon.fill").foregroundStyle(.orange) }
             }
             if let report = analysis.report, !analysis.showsPreview {
                 ForEach(ColumnFormat.warnings(report, notes: notes), id: \.self) { warning in
@@ -101,11 +107,21 @@ final class ColumnRowsMemo {
 
     func rows(_ rows: @autoclosure () -> [ColumnRow], of report: ColumnReport, sortOrder: [KeyPathComparator<ColumnRow>]) -> [ColumnRow] {
         if self.report === report, order == sortOrder { return made }
-        made = rows().sorted(using: sortOrder)
+        made = Self.sorted(rows(), sortOrder)
         self.report = report
         order = sortOrder
         builds += 1
         return made
+    }
+
+    private static func sorted(_ rows: [ColumnRow], _ order: [KeyPathComparator<ColumnRow>]) -> [ColumnRow] {
+        guard let first = order.first else { return rows }
+        let numbers: [(path: PartialKeyPath<ColumnRow>, value: (ColumnRow) -> Double)] = [
+            (\ColumnRow.id, { Double($0.id) }), (\ColumnRow.x, { $0.x }), (\ColumnRow.y, { $0.y }), (\ColumnRow.majorOrder, { $0.majorOrder }),
+            (\ColumnRow.minorOrder, { $0.minorOrder }), (\ColumnRow.nearestOrder, { $0.nearestOrder }),
+        ]
+        guard let number = numbers.first(where: { $0.path == first.keyPath }) else { return rows.sorted(using: order) }
+        return ColumnRow.sorted(rows, by: number.value, descending: first.order == .reverse)
     }
 }
 
@@ -116,12 +132,12 @@ private struct ColumnChartView: View {
     /// The curve of a search's settings: a line without points.
     let isCurve: Bool
 
-    private var numberedAxis: some AxisContent {
+    private func numberedAxis(over span: Double) -> some AxisContent {
         AxisMarks { value in
             AxisGridLine()
             AxisTick()
             AxisValueLabel {
-                if let number = value.as(Double.self) { Text(UnitDisplay.number(number)) }
+                if let number = value.as(Double.self) { Text(ColumnChart.axisText(number, over: span)) }
             }
         }
     }
@@ -137,8 +153,8 @@ private struct ColumnChartView: View {
             if let chosen = chart.chosen { choice(chosen, xTitle) }
         }
         .chartYScale(domain: .automatic(includesZero: isCurve || chart.marksZero))
-        .chartXAxis { numberedAxis }
-        .chartYAxis { numberedAxis }
+        .chartXAxis { numberedAxis(over: ColumnChart.span(chart.points.map(\.x))) }
+        .chartYAxis { numberedAxis(over: ColumnChart.span(chart.points.map(\.y))) }
         .chartXAxisLabel(xTitle, alignment: .center)
         .chartYAxisLabel(yTitle)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

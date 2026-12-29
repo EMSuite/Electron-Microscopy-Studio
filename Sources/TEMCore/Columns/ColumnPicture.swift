@@ -172,6 +172,8 @@ package nonisolated struct ColumnChart: Equatable, Sendable {
     package let chosen: Double?
     /// A line at zero belongs in it: strain.
     package let marksZero: Bool
+    /// What the bars are and what is in the numbers, for the line below the chart.
+    package let note: String
 
     /// How many columns there are against the smallest distance: a person picks one where the curve is flat. The reading
     /// counts in one inner part of the image for all of them, so there are fewer than a search finds.
@@ -183,32 +185,70 @@ package nonisolated struct ColumnChart: Equatable, Sendable {
         yTitle = "Columns away from the edges"
         chosen = preview.search.map { Double($0.separation) * scale.perPixel }
         marksZero = false
+        note = ""
     }
 
     package init(_ distances: ColumnDistances, in report: ColumnReport) {
-        let scale = report.scale
-        points = Self.points(ColumnFormat.rowMeans(distances, in: report), across: scale.perPixel, by: scale.perPixel)
-        xTitle = "Across the rows (\(scale.unit))"
+        let across = Across(report, direction: distances.direction), scale = report.scale
+        points = across.points(ColumnFormat.rowMeans(distances, in: report), by: scale.perPixel)
+        xTitle = across.title
         yTitle = "\(distances.kind.title) (\(scale.unit)), mean of each row"
         chosen = nil
         marksZero = false
+        note = "Bars: the error of each row's mean. An error of the image's scale and distortion of the scan are part of every distance."
     }
 
     package init(_ map: ColumnStrainMap, _ component: ColumnStrainMap.Component, in report: ColumnReport) {
+        let across = Across(report, direction: map.direction)
         let rows = map.rows(component).filter { $0.count >= 3 }.map { (position: $0.position, mean: $0.mean, error: $0.standardError) }
-        points = Self.points(rows, across: report.scale.perPixel, by: ColumnFormat.factor(component))
-        xTitle = "Across the rows (\(report.scale.unit))"
+        points = across.points(rows, by: ColumnFormat.factor(component))
+        xTitle = across.title
         yTitle = "\(component.title) (\(ColumnFormat.unit(component))), mean of each row"
         chosen = nil
         marksZero = true
+        note = "Bars: the error of each row's mean. Distortion of the scan is part of the strain."
     }
 
-    private static func points(_ rows: [(position: Double, mean: Double, error: Double)], across: Double, by factor: Double) -> [Point] {
-        let first = rows.first?.position ?? 0
-        return rows.enumerated().map { index, row in
-            Point(id: index, x: (row.position - first) * across, y: row.mean * factor, error: row.error.isFinite ? row.error * factor : nil)
+    /// Where a row lies on the chart: from the left of the image to the right where the rows are steep, from the top down where they are flat, so
+    /// that a layer is on the same side in both. The kit counts from one end or the other, as the direction happens to point.
+    private struct Across {
+        let title: String
+        private let perPixel: Double
+        /// From the first row to the last in pixels, where the kit counts the other way round; nil where it counts as the chart does.
+        private let end: Double?
+
+        init(_ report: ColumnReport, direction: Int) {
+            let v = report.directions[direction].vector, length = hypot(v.x, v.y)
+            // The way the kit's positions grow, at right angles to the rows.
+            let way = (x: -v.y / length, y: v.x / length)
+            let isSteep = abs(v.y) > abs(v.x)
+            title = "Across the rows, from the \(isSteep ? "left" : "top") (\(report.scale.unit))"
+            perPixel = report.scale.perPixel
+            if (isSteep ? way.x : way.y) < 0 {
+                let along = report.columns.map { $0.column.x * way.x + $0.column.y * way.y }
+                end = (along.max() ?? 0) - (along.min() ?? 0)
+            } else {
+                end = nil
+            }
+        }
+
+        func points(_ rows: [(position: Double, mean: Double, error: Double)], by factor: Double) -> [Point] {
+            let ordered = end == nil ? rows : rows.reversed()
+            return ordered.enumerated().map { index, row in
+                Point(id: index, x: (end.map { $0 - row.position } ?? row.position) * perPixel, y: row.mean * factor, error: row.error.isFinite ? row.error * factor : nil)
+            }
         }
     }
+
+    /// A number at an axis: all of one axis have the same decimals, enough to tell its ticks apart.
+    package static func axisText(_ value: Double, over span: Double, locale: Locale = UnitDisplay.reader) -> String {
+        guard span > 0, span.isFinite else { return UnitDisplay.number(value, locale: locale) }
+        let places = min(max(-Int(floor(log10(span / 5))), 0), 6)
+        return UnitDisplay.fixed(value, places: places, locale: locale).replacingOccurrences(of: "-", with: "−")
+    }
+
+    /// How far the chosen numbers reach, for `axisText`.
+    package static func span(_ values: [Double]) -> Double { (values.max() ?? 0) - (values.min() ?? 0) }
 }
 
 /// A column as the table shows it, lengths in the image's unit.
@@ -238,6 +278,14 @@ package nonisolated struct ColumnRow: Equatable, Hashable, Sendable, Identifiabl
     package var majorOrder: Double { major ?? -1 }
     package var minorOrder: Double { minor ?? -1 }
     package var nearestOrder: Double { nearest ?? -1 }
+
+    /// The rows by one of their numbers, equal ones as they were. By plain numbers: comparing key paths takes a second for a hundred thousand rows.
+    package static func sorted(_ rows: [ColumnRow], by value: (ColumnRow) -> Double, descending: Bool) -> [ColumnRow] {
+        let keys = rows.map(value)
+        let order = descending ? rows.indices.sorted { keys[$0] != keys[$1] ? keys[$0] > keys[$1] : $0 < $1 }
+            : rows.indices.sorted { keys[$0] != keys[$1] ? keys[$0] < keys[$1] : $0 < $1 }
+        return order.map { rows[$0] }
+    }
 }
 
 /// The table's titles and cells, the same on screen and copied.

@@ -119,6 +119,8 @@ package final class ColumnAnalysis {
         s.fitRadius = s.fitRadius.isFinite ? min(max(s.fitRadius, ColumnSettings.fitRadii.lowerBound), ColumnSettings.fitRadii.upperBound) : ColumnSettings().fitRadius
         guard s != settings else { return }
         settings = s
+        // It was of the settings before.
+        failure = nil
     }
 
     /// The points a search with the settings now would start from.
