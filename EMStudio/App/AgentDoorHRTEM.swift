@@ -19,6 +19,7 @@ import DiffractoCore
 import Foundation
 import ShellAgentDoor
 import ShellPhaseLibrary
+import ShellUndo
 import TEMCore
 import TEMSession
 
@@ -215,17 +216,19 @@ extension MacTEMAgentDoor {
         }
 
         // Then apply, as the controls do.
-        if let phase { analysis.setCrystal(DiffractionPhases.crystal(for: phase)) }
-        if let zoneAxis { analysis.setZoneAxis(zoneAxis) }
+        analysis.steps.perform(.changeSimulation, in: appState.undoManager) { analysis in
+            if let phase { analysis.setCrystal(DiffractionPhases.crystal(for: phase)) }
+            if let zoneAxis { analysis.setZoneAxis(zoneAxis) }
+            // The document's voltage, as the Diffraction room's Microscope section types it, even when the optics already hold it.
+            if number("voltage_kv") != nil { analysis.typedBeamKV = optics.volts / 1000 }
+            if let mm = number("camera_length_mm") { analysis.setCameraLength(mm: mm) }
+        }
         if let nm = number("thickness_nm") { model.setThickness(nm: nm) }
         if arguments["build_with_strain"] == "true", let crystal, case .failure(let refusal) = model.specimen(crystal: crystal, zoneAxis: axis),
            let strain = refusal.acceptableStrain {
             model.acceptStrain(strain, crystal: crystal, zoneAxis: axis)
         }
         if optics != model.optics { model.changeOptics { $0 = optics } }
-        // The document's voltage, as the Diffraction room's Microscope section types it, even when the optics already hold it.
-        if number("voltage_kv") != nil { analysis.typedBeamKV = optics.volts / 1000 }
-        if let mm = number("camera_length_mm") { analysis.setCameraLength(mm: mm) }
         if let nm = number("defocus_nm") { model.setDefocus(nm: nm) }
         if arguments["scherzer"] == "true" { model.useScherzerDefocus() }
         if let index = arguments["thickness_index"].flatMap(Int.init) { model.setThicknessIndex(index) }
@@ -322,7 +325,7 @@ extension MacTEMAgentDoor {
             state["method"] = HRTEMImage.methodLine(waves, thicknessIndex: index, defocusNM: model.effectiveDefocusNM, optics: optics)
         }
         if let thermal = model.thermal {
-            var phonons: [String: Any] = ["sigma": thermal.sigmaText, "configurations": thermal.configurations,
+            var phonons: [String: Any] = ["sigma": thermal.sigmaText(), "configurations": thermal.configurations,
                                           "averaged": model.exitWaves?.thermal != nil ? model.exitWaves?.configurations.count ?? 0 : 0,
                                           "can_continue": model.canContinue(crystal: crystal, zoneAxis: zoneAxis)]
             switch model.thermalPlanLine(crystal: crystal, zoneAxis: zoneAxis) {

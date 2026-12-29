@@ -948,22 +948,22 @@ never run unasked.
 
 ## 2026-12-28 — A file opens again with the work done on it (#1378, #1210)
 
-**What.** The app keeps the work done on a file in the Image, FFT, Particles, Diffraction, EELS, Patterns and Indexing rooms (not yet in EDS
-and Maps) in its own folder (Application Support, `WorkStore`), one JSON record a room, found again by the file's contents (its size and the
+**What.** The app keeps the work done on a file in the Image, FFT, Particles, Diffraction, EDS, EELS, Patterns and Indexing rooms (not yet
+in Maps) in its own folder (Application Support, `WorkStore`), one JSON record a room, found again by the file's contents (its size and the
 SHA-256 of its first and last MiB), so a moved or renamed file has it and nothing is written beside the data. It is written as it changes,
 and before a file closes or the app quits; what is done while a file's work is still coming back is written too. What a room finds by itself
 on opening is not work and is not kept, and the frame shown and the Databar switch are kept but never replace work done before. A result is
 made again from its choices, as only cheap steps run by themselves (13 Dec): the steps that can be long, a filter run in the FFT room,
-Process and the EELS stages, only when they took up to 10 s the last time, else they wait for their button with the choices in place. The
-others are short on any image: the spectrum, the spots, the rings, Index of a pattern (at most 2 s, docs/performance.md), Show Objects (15
-ms on 512 x 512 px, and its time grows with the pixels) and the strain maps (at most 2048 x 2048 px). An indexing run of a scan is kept
-whole, bit for bit, as bytes beside its record, with a link to each master pattern and the detector it was made on: with the projection
-centre changed in the file since, the run reads as stale. A run is let go only once a newer one of its method has ended with a row, so a
-quit or a crash on the way costs the new one alone; a finished run is let go only for another finished one, and closing a scan with newer
-rows on screen that stopped before the end asks first. Runs are kept up to 1 GiB in all, those of the files worked on longest ago going
-first, and one over 512 MiB is not kept, which the app says. Close File asks while an indexing run is going, or when not all the work could
-be kept; Quit ends a run as Stop does and keeps its rows, unless a finished run is kept in their place. File > Start Over… clears a file's
-work.
+Process, the EELS stages, and Quantify and the composition maps of EDS, only when they took up to 10 s the last time, else they wait for
+their button with the choices in place. The others are short on any image: the spectrum, the spots, the rings, Index of a pattern (at most 2
+s, docs/performance.md), Show Objects (15 ms on 512 x 512 px, and its time grows with the pixels) and the strain maps (at most 2048 x 2048
+px). An indexing run of a scan is kept whole, bit for bit, as bytes beside its record, with a link to each master pattern and the detector
+it was made on: with the projection centre changed in the file since, the run reads as stale. A run is let go only once a newer one of its
+method has ended with a row, so a quit or a crash on the way costs the new one alone; a finished run is let go only for another finished
+one, and closing a scan with newer rows on screen that stopped before the end asks first. Runs are kept up to 1 GiB in all, those of the
+files worked on longest ago going first, and one over 512 MiB is not kept, which the app says. Close File asks while an indexing run is
+going, or when not all the work could be kept; Quit ends a run as Stop does and keeps its rows, unless a finished run is kept in their
+place. Both say so before it happens. File > Start Over… clears a file's work.
 
 **Why its own folder, not a session file beside the data.** Data folders are often read-only, on a server, or shared, and the sandbox
 asks before the app may write beside a file. The marks' session file stays what it was: the one to share.
@@ -972,6 +972,27 @@ asks before the app may write beside a file. The marks' session file stays what 
 
 **What would reverse it.** People who need the work to travel with the data to another Mac: the records can then be exported into the
 session file, whose format has room for them.
+
+## 2026-12-28 — Undo in the Diffraction room covers every change, and Index's answer comes back (#1408)
+
+**What.** Each change a person makes in the Diffraction room, and the settings of one agent call, is one named step in Edit > Undo (a ring fit or
+an Index the call starts is a step of its own when its answer lands): the centre, the
+calibration, the phase, the tolerances, the rings and spots, Index, its solutions, the simulated spots typed, flipped, tilted or dragged, and
+the Holder, Precipitate and Powder sections. A step holds what it changed as values. Undoing another phase brings back Index's answer with its verdict and the crystal it was made with,
+and redoing Index does not calculate again. How the pattern is looked at is not a step: the zoom, the hkl labels, the simulated spots or the variants shown or
+hidden, the ring tool's annulus, the zone axis picked in the tilt plan. Nor is Fit scale in
+Find Phases, a setting of that search.
+
+**A step looks only at the parts it changed.** It runs while those are as it left them, so the beam found meanwhile, or a setting changed another
+way, neither blocks it nor is lost. An undo stops a ring fit or an Index that is running only when it changes what that run reads
+or writes, and the status line says that it stopped.
+
+**An undo is seen.** A window has one Edit > Undo for all its files. A step of a file, a room or a part that is not on screen brings it in front;
+one that no longer fits changes nothing, and the status line says so (`DiffractionUndoShown.swift`).
+
+**Start Over is not a step.** It asks first, and clears the steps with the work, as do another image and the work of an earlier opening on its way back.
+
+**What would reverse it.** Steps whose values grow to megabytes: the answer would then have to be calculated again from its choices, as a file's work is.
 
 ## 2026-12-28 — The scan's results have a table of our own (#1416)
 

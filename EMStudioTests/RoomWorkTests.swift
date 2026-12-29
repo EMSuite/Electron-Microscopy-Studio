@@ -510,6 +510,141 @@ nonisolated final class RoomWorkTests: XCTestCase {
         XCTAssertNil(third.eels.work)
     }
 
+    // MARK: EDS
+
+    /// A window with the spectrum at `url` in its EDS room, its kept work back, the SEM additions made as the window makes them.
+    @MainActor private func edsWindow(_ url: URL, _ store: WorkStore) async throws -> AppState {
+        let state = AppState(launch: LaunchOptions(arguments: []), workStore: store)
+        await state.edx.open(url: url).value
+        await state.addSEMToEDS()
+        await state.edx.settled()
+        XCTAssertTrue(state.work.restoring.isEmpty)
+        return state
+    }
+
+    /// A spectrum opened by the room's own Open button comes back with its elements and Quantify; only looked at it leaves no record, and
+    /// Start Over opens it as new. Mutations: Auto ID's picks kept as work; the record looked for only by the app's Open.
+    @MainActor func testTheEDSRoomComesBack() async throws {
+        let folder = try temporaryFolder(), store = WorkStore(folder: folder.appendingPathComponent("Work"))
+        let url = folder.appendingPathComponent("spectrum.msa")
+        try FileManager.default.copyItem(at: try DemoDocuments.spectrumFile(), to: url)
+        let first = try await edsWindow(url, store)
+        XCTAssertNil(first.edsWork)
+        XCTAssertFalse(first.work.hasWork(.eds))
+        first.edx.toggle("Cu")
+        await first.edx.quantify()?.value
+        await first.edx.settled()
+        let work = try reread(EDSSavedWork(room: try XCTUnwrap(first.edsWork), hasFileElements: false))
+        first.edx.close()
+
+        let second = try await edsWindow(url, store)
+        XCTAssertEqual(second.edsWork, work.room)
+        XCTAssertTrue(second.edx.picks.contains { $0.symbol == "Cu" })
+        XCTAssertNotNil(second.edx.fit)
+        second.navigation.workspaceArea = .edx
+        XCTAssertTrue(second.canStartOver)
+        second.requestStartOver()
+        second.startOver(try XCTUnwrap(second.startOverRequest))
+        await second.edx.settled()
+        XCTAssertNil(second.edsWork)
+        XCTAssertFalse(second.canStartOver)
+        second.edx.close()
+
+        let third = try await edsWindow(url, store)
+        XCTAssertNil(third.edsWork)
+        XCTAssertFalse(third.edx.picks.contains { $0.symbol == "Cu" })
+    }
+
+    /// The elements an SEM file names are picked by the app: no work of the person's, and one taken out stays out when the file opens
+    /// again. Mutation: the picks kept as work.
+    @MainActor func testAnElementTakenOutOfAnSEMSpectrumStaysOut() async throws {
+        let folder = try temporaryFolder(), store = WorkStore(folder: folder.appendingPathComponent("Work"))
+        let url = folder.appendingPathComponent("sem.hspy")   // a copy: the shipped spectrum itself keeps no work
+        try FileManager.default.copyItem(at: try XCTUnwrap(DemoDocuments.Shipped.semEDSSpectrum.url), to: url)
+        let first = try await edsWindow(url, store)
+        XCTAssertEqual(Set(first.edx.picks.map(\.symbol)), ["Al", "C", "Cu", "Mn", "Zr"])
+        XCTAssertNil(first.edsWork)
+        first.edx.toggle("Zr")
+        first.edx.close()
+
+        let second = try await edsWindow(url, store)
+        XCTAssertEqual(Set(second.edx.picks.map(\.symbol)), ["Al", "C", "Cu", "Mn"])
+        XCTAssertEqual(second.edx.intensitiesOnly, SEMEDSState.intensitiesOnlyReason)
+        second.navigation.workspaceArea = .edx
+        second.requestStartOver()
+        second.startOver(try XCTUnwrap(second.startOverRequest))
+        try await waitUntil("the file's elements") { second.edx.picks.contains { $0.symbol == "Zr" } }
+        await second.edx.settled()
+        XCTAssertNil(second.edsWork)
+    }
+
+    /// An element added before the app has picked the file's own does not keep those away, and is the person's work. Mutation: the file's
+    /// elements left out once anything was done.
+    @MainActor func testAnEarlyClickKeepsTheFilesElements() async throws {
+        let folder = try temporaryFolder(), store = WorkStore(folder: folder.appendingPathComponent("Work"))
+        let url = folder.appendingPathComponent("sem.hspy")
+        try FileManager.default.copyItem(at: try XCTUnwrap(DemoDocuments.Shipped.semEDSSpectrum.url), to: url)
+        let state = AppState(launch: LaunchOptions(arguments: []), workStore: store)
+        await state.edx.open(url: url).value
+        state.edx.toggle("Ag")
+        await state.addSEMToEDS()
+        XCTAssertTrue(Set(state.edx.picks.map(\.symbol)).isSuperset(of: ["Ag", "Al", "C", "Cu", "Mn", "Zr"]))
+        XCTAssertNotNil(state.edsWork)
+    }
+
+    /// An SEM file closed after a click but before the app had picked the file's own elements shows them when it opens again. Mutation:
+    /// the kept work taken as complete.
+    @MainActor func testAnSEMFileClosedEarlyShowsItsElementsNextTime() async throws {
+        let folder = try temporaryFolder(), store = WorkStore(folder: folder.appendingPathComponent("Work"))
+        let url = folder.appendingPathComponent("sem.hspy")
+        try FileManager.default.copyItem(at: try XCTUnwrap(DemoDocuments.Shipped.semEDSSpectrum.url), to: url)
+        let first = AppState(launch: LaunchOptions(arguments: []), workStore: store)
+        await first.edx.open(url: url).value
+        await first.edsRestore?.value
+        first.edx.toggle("Ag")
+        first.edx.close()
+
+        let second = try await edsWindow(url, store)
+        XCTAssertTrue(Set(second.edx.picks.map(\.symbol)).isSuperset(of: ["Ag", "Al", "C", "Cu", "Mn", "Zr"]))
+    }
+
+    /// An element clicked before the kept work has been read is added to it. Mutation: the click taking the place of the kept elements.
+    @MainActor func testAClickBeforeTheEDSWorkIsReadIsAddedToIt() async throws {
+        let folder = try temporaryFolder(), store = WorkStore(folder: folder.appendingPathComponent("Work"))
+        let url = folder.appendingPathComponent("spectrum.msa")
+        try FileManager.default.copyItem(at: try DemoDocuments.spectrumFile(), to: url)
+        let first = try await edsWindow(url, store)
+        first.edx.toggle("Ag")
+        first.edx.close()
+
+        let second = AppState(launch: LaunchOptions(arguments: []), workStore: store)
+        let toggled = second.edx.onBind
+        second.edx.onBind = { [weak edx = second.edx] source in
+            toggled?(source)
+            edx?.toggle("Au")   // the record is still being read
+        }
+        await second.edx.open(url: url).value
+        await second.addSEMToEDS()
+        await second.edx.settled()
+        XCTAssertTrue(Set(second.edx.picks.map(\.symbol)).isSuperset(of: ["Ag", "Au"]))
+    }
+
+    /// A file opened as new stays so while one of its images is open: a room that lets go of it meanwhile does not bring its kept work back.
+    /// Mutation: the first image closed ended it.
+    @MainActor func testAFileOpenedAsNewStaysSoWhileItIsOpen() async throws {
+        let url = try XCTUnwrap(Bundle(for: RoomWorkTests.self).url(forResource: "velox-detectors", withExtension: "emd"))
+        let state = AppState(launch: LaunchOptions(arguments: []), workStore: WorkStore(folder: try temporaryFolder()))
+        state.freshOpens.insert(url)
+        await state.open(urls: [url])?.value
+        let items = state.openItems.items
+        XCTAssertGreaterThan(items.count, 1)
+        for item in items {
+            XCTAssertTrue(state.freshOpens.contains(url))
+            state.openItems.close(item.id)
+        }
+        XCTAssertFalse(state.freshOpens.contains(url))
+    }
+
     // MARK: A file
 
     /// A stack closed on its third page with particle settings opens there again in a new window; Start Over opens it as new. Mutation:

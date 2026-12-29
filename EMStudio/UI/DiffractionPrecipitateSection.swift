@@ -12,6 +12,7 @@
 import ShellInspector
 import ShellLayout
 import ShellPhaseLibrary
+import ShellUndo
 import SwiftUI
 import DiffractoCore
 import TEMCore
@@ -20,6 +21,7 @@ import TEMSession
 struct DiffractionPrecipitateSection: View {
     let item: OpenItem
     @Environment(AppState.self) private var appState
+    @Environment(\.undoManager) private var undoManager
 
     /// The added spots whose strongest route the section lists; the overlay draws up to the cap.
     private static let listedRoutes = 8
@@ -38,7 +40,10 @@ struct DiffractionPrecipitateSection: View {
             }
             InspectorRow("Precipitate") {
                 Picker("Precipitate", selection: Binding(get: { variants.precipitate?.name ?? "" },
-                                                         set: { name in variants.setPrecipitate(options.first { $0.name == name }) })) {
+                                                         set: { name in
+                                                             let new = options.first { $0.name == name }
+                                                             change(.changePrecipitate) { $0.setPrecipitate(new) }
+                                                         })) {
                     Text("None").tag("")
                     ForEach(options, id: \.name) { Text($0.name).tag($0.name) }
                 }
@@ -47,12 +52,15 @@ struct DiffractionPrecipitateSection: View {
                 .accessibilityIdentifier("diffraction.precipitate.phase")
             }
             InspectorRow("Double diffraction") {
-                Toggle("Double diffraction", isOn: Binding(get: { variants.doubleDiffraction }, set: { variants.doubleDiffraction = $0 }))
+                Toggle("Double diffraction", isOn: Binding(get: { variants.doubleDiffraction },
+                                                             set: { on in change(.changeDoubleDiffraction) { $0.doubleDiffraction = on } }))
                     .toggleStyle(.switch).labelsHidden()
                     .help("Also draws, as dashed pink diamonds, the spots a beam diffracted by one crystal and again by another adds (g₁ + g₂ between the matrix and a variant)")
                     .accessibilityIdentifier("diffraction.precipitate.doubleDiffraction")
             }
-            DiffractionRelationshipFields(relationship: variants.relationship, matrix: analysis.crystal.name) { variants.setRelationship($0) }
+            DiffractionRelationshipFields(relationship: variants.relationship, matrix: analysis.crystal.name) { new in
+                change(.changeRelationship) { $0.setRelationship(new) }
+            }
             switch result {
             case nil:
                 if variants.inputs(analysis: analysis, image: item.session.imageOrBlank) == nil {
@@ -77,7 +85,8 @@ struct DiffractionPrecipitateSection: View {
                 }
                 ForEach(set.rows) { row in
                     InspectorRow("Variant \(row.number)") {
-                        Toggle(row.label, isOn: Binding(get: { !variants.hidden.contains(row.id) }, set: { variants.setHidden(row.id, !$0) }))
+                        Toggle(row.label, isOn: Binding(get: { !variants.hidden.contains(row.id) },
+                                                       set: { shows in change(shows ? .showVariant : .hideVariant) { $0.setHidden(row.id, !shows) } }))
                             .toggleStyle(.checkbox)
                             .help("Group \(row.group + 1): variants of one group predict the same spots in this view")
                             .accessibilityIdentifier("diffraction.precipitate.variant\(row.number)")
@@ -88,6 +97,10 @@ struct DiffractionPrecipitateSection: View {
         .task(id: variants.inputs(analysis: analysis, image: item.session.imageOrBlank)) {
             if let inputs = variants.inputs(analysis: analysis, image: item.session.imageOrBlank) { await variants.place(inputs) }
         }
+    }
+
+    private func change(_ name: UndoName, _ body: (DiffractionVariants) -> Void) {
+        item.diffractionVariants.steps.perform(name, in: undoManager, body)
     }
 
     /// The library's phases, the standards and the crystals of the other open patterns, the matrix left out; the chosen one stays
