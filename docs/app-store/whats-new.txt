@@ -1,7 +1,6 @@
-- EDS: the energy axis is refined from 0.6 keV up, so strong carbon and oxygen lines no longer tilt the gain.
-- Diffraction: unexplained spots are drawn dashed, and exported figures place labels as the room shows them.
-- Simulation documents show the Dynamical beams and keep their hkl labels setting.
-- Add Phase writes formulas as GaAs and names each match's space group.
-- Image: the profile chart and the objects table sit under the image, and the exports are one Export section.
-- The Results room's divider drags, the Output log stays closed until you open it, and histograms read min, mean and max.
-- Find Spots ranks real reflections above streaks through the centre, Auto ID marks an element whose Kα lies past the fit as fit only, and the map figure's IPF key labels sit clear of the key.
+This update corrects directions that the EBSD Maps room has drawn wrong since version 2.0.0.
+
+- Slip traces and the unit cell of a picked point were mirrored on the map. They now lie on it as they do in the sample.
+- Hexagonal metals such as titanium, magnesium, zinc and zirconium. On Oxford maps, [10-10] and [2-1-10] had changed places in the IPF colours, the colour key and the pole figures. On EDAX and EMsoft maps, and on maps indexed in the app, the traces of prism and pyramidal planes were 30° off and the Schmid factors of single planes were wrong.
+
+If you used any of these, please make those figures and tables again. For cubic metals the colours, pole figures, trace angles and Schmid factors were right. Grains, misorientations, KAM and GOS were right for every material.

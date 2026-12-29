@@ -3,6 +3,14 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). App versions are tagged with a `v`
 (`v1.0.0`); release-please writes each new entry above the older ones from the merged pull requests' titles.
 
+## [2.6.2](https://github.com/EMSuite/Electron-Microscopy-Studio/compare/v2.6.1...v2.6.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* hexagonal metals are named and drawn on their own crystal axes: slip on EDAX, EMsoft and the app's own maps, colours, pole figures and unit cell on Oxford maps ([#1505](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1505))
+* slip traces and the unit cell lie on the EBSD map as the sample does, no longer mirrored ([#1497](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1497))
+
 ## [2.6.1](https://github.com/EMSuite/Electron-Microscopy-Studio/compare/v2.6.0...v2.6.1) (2026-12-02)
 
 
