@@ -453,13 +453,16 @@ package nonisolated enum DemoDocuments {
     }
 
     /// An EDAX map of `rows` x 2000 points (`--demo-large-map`): enough lines that reading them takes seconds, so a journey can press Stop.
-    /// Written off the main actor, a row at a time.
+    /// Written off the main actor, a row at a time, under another name until it is whole; kept, and not written again.
     @concurrent
     package static func largeMapFile(rows: Int) async throws -> URL {
         let columns = 2000
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(writtenFolders[0])
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent("large-scan.ang")
+        let url = dir.appendingPathComponent(rows == 1000 ? "large-scan.ang" : "large-scan \(rows) rows.ang")
+        if FileManager.default.fileExists(atPath: url.path) { return url }
+        let part = dir.appendingPathComponent("large-scan-\(UUID().uuidString).part")
+        defer { try? FileManager.default.removeItem(at: part) }
         let head = """
         # TEM_PIXperUM 1.000000
         # x-star 0.5
@@ -484,8 +487,8 @@ package nonisolated enum DemoDocuments {
         #
 
         """
-        try Data(head.utf8).write(to: url)
-        let handle = try FileHandle(forWritingTo: url)
+        try Data(head.utf8).write(to: part)
+        let handle = try FileHandle(forWritingTo: part)
         defer { try? handle.close() }
         try handle.seekToEnd()
         let starts = (0..<columns).map { "  1.00000   0.50000   2.00000  \(Double($0) / 10)  " }
@@ -493,6 +496,8 @@ package nonisolated enum DemoDocuments {
             let end = "\(Double(row) / 10)  100.0  0.900  1  1  0.500\n"
             try handle.write(contentsOf: Data(starts.map { $0 + end }.joined().utf8))
         }
+        // Another launch may have been quicker: its file is the same.
+        do { try FileManager.default.moveItem(at: part, to: url) } catch CocoaError.fileWriteFileExists {}
         return url
     }
 

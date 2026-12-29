@@ -228,6 +228,6 @@ nonisolated final class RoomStatesTests: XCTestCase {
         let column = try source("EMStudio/UI/WorkspaceView.swift")
         let panel = try XCTUnwrap(column.range(of: ".problemPanel(")).lowerBound
         XCTAssertGreaterThan(panel, try XCTUnwrap(column.range(of: ".modifier(ResultsTrayHost())")).lowerBound, "outside the canvas")
-        XCTAssertTrue(column.contains("topInset: LayoutPolicy.steadyRowHeight + 8 + LayoutPolicy.paneHeaderHeight"), "clear of the scale bar and the zoom")
+        XCTAssertTrue(column.contains("topInset: LayoutPolicy.steadyRowHeight + 8 + LayoutPolicy.paneHeaderHeight"), "at the head, below the next step and the pane's header; RoomStatesJourney measures it against the zoom")
     }
 }

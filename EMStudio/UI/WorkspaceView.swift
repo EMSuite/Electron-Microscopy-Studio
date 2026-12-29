@@ -43,6 +43,7 @@ struct WorkspaceView: View {
             .modifier(ResultsTrayHost())
             // Over the whole column: over the canvas alone it was gone while a table fills the column. At its head, because a picture has its
             // scale bar, zoom buttons and colour key at its foot; clear of the next step's line and the pane's header under it.
+            // (A stopped Index's count under that header is the one line it touches, until it is closed.)
             .problemPanel(Binding(get: { appState.panelProblem }, set: { if $0 == nil { appState.errorMessage = nil } }),
                           topInset: LayoutPolicy.steadyRowHeight + 8 + LayoutPolicy.paneHeaderHeight, actions: appState.problemActions)
             .onChange(of: processTabs.map(\.id), initial: true) { _, tabs in appState.resultsTray.tabs = tabs }
