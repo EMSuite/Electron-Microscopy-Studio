@@ -130,7 +130,7 @@ package nonisolated enum FigureExport {
     }
 
     /// `word` centred on its plate.
-    static func wordLayers(_ word: String, on plate: CGRect, typeSize: Double, color: FigureColor) -> [FigureLayer] {
+    package static func wordLayers(_ word: String, on plate: CGRect, typeSize: Double, color: FigureColor) -> [FigureLayer] {
         [.path(.rectangle(FigureRect(x: plate.minX, y: plate.minY, width: plate.width, height: plate.height), fill: plateColor)),
          // Helvetica stands 0.72 em tall on its baseline, 0.93 with the ring of an "Å", and hangs 0.21 below it.
          .text(FigureText(word, at: FigurePoint(x: plate.midX - wordWidth(word, typeSize: typeSize) / 2, y: plate.maxY - 0.24 * typeSize), color: color))]
