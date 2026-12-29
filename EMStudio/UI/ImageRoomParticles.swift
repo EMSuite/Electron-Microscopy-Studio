@@ -20,9 +20,11 @@ import TEMCore
 import TEMSession
 import ShellEDXModel
 import ShellSpectroscopy
+import ShellUndo
 
 struct ImageRoomParticlesSection: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.undoManager) private var undoManager
     let item: OpenItem
     private var image: CalibratedImage { item.session.imageOrBlank }
     let rawRange: ClosedRange<Float>?
@@ -40,10 +42,10 @@ struct ImageRoomParticlesSection: View {
                 InspectorActionRow { Button("Hide Objects") { analysis.hideObjects() } }
             }
             SegmentedPicker(label: "Objects", items: ParticleSettings.Polarity.allCases.map { ($0, .title($0.title)) },
-                            selection: Binding(get: { settings.polarity }, set: { new in analysis.setSettings { $0.polarity = new } }))
+                            selection: Binding(get: { settings.polarity }, set: { new in analysis.change(new == .bright ? .chooseBrightObjects : .chooseDarkObjects, undoManager: undoManager) { $0.polarity = new } }))
                 .accessibilityIdentifier("particles.polarity")
             SegmentedPicker(label: "Threshold", items: ParticleSettings.Method.allCases.map { ($0, .title($0.title)) },
-                            selection: Binding(get: { settings.method }, set: { new in analysis.setSettings { $0.method = new } }))
+                            selection: Binding(get: { settings.method }, set: { new in analysis.change(.changeThresholdMethod, undoManager: undoManager) { $0.method = new } }))
                 .accessibilityIdentifier("particles.method")
             if settings.method == .otsu {
                 InspectorNote(analysis.report.map { $0.settings.method == .otsu && analysis.isCurrent
@@ -51,8 +53,7 @@ struct ImageRoomParticlesSection: View {
                     ?? "Otsu's level is found with the objects.")
             } else if let range = rawRange, range.upperBound > range.lowerBound {
                 AdjustmentSlider("Level",
-                                 value: Binding(get: { Double(range.lowerBound) + settings.thresholdFraction * Double(range.upperBound - range.lowerBound) },
-                                                set: { v in analysis.setSettings { $0.thresholdFraction = (v - Double(range.lowerBound)) / Double(range.upperBound - range.lowerBound) } }),
+                                 value: level(in: range),
                                  in: Double(range.lowerBound)...Double(range.upperBound),
                                  format: .number.precision(.significantDigits(1...5)), unit: "intensity")
                     .accessibilityIdentifier("particles.threshold")
@@ -60,7 +61,7 @@ struct ImageRoomParticlesSection: View {
                 InspectorWarning("The image has no range to threshold (constant or no finite value).")
             }
             InspectorRow("Minimum area") {
-                Stepper(value: Binding(get: { settings.minimumArea }, set: { new in analysis.setSettings { $0.minimumArea = new } }), in: 1...100_000) {
+                Stepper(value: Binding(get: { settings.minimumArea }, set: { new in analysis.adjust(.changeMinimumArea, undoManager: undoManager) { $0.minimumArea = new } }), in: 1...100_000) {
                     Text(verbatim: "\(settings.minimumArea) px²").monospacedDigit()
                 }
                 // The stepper's label is its value on screen ("12 px²"), which VoiceOver took for its name: named and valued here.
@@ -90,10 +91,18 @@ struct ImageRoomParticlesSection: View {
             if !Task.isCancelled { analysis.updatePreview(image: image) }
         }
     }
+
+    /// The Level slider's value: the settings hold it as a fraction of the image's raw range.
+    private func level(in range: ClosedRange<Float>) -> Binding<Double> {
+        let analysis = item.particles, low = Double(range.lowerBound), span = Double(range.upperBound - range.lowerBound)
+        return Binding(get: { low + analysis.settings.thresholdFraction * span },
+                       set: { new in analysis.adjust(.changeLevel, undoManager: undoManager) { $0.thresholdFraction = (new - low) / span } })
+    }
 }
 
 /// How the threshold's mask becomes objects, behind the step's More Settings (#1345): the smoothing before it and which pixels touch.
 struct ImageRoomParticleDetailsSection: View {
+    @Environment(\.undoManager) private var undoManager
     let analysis: ParticleAnalysis
 
     var body: some View {
@@ -101,12 +110,12 @@ struct ImageRoomParticleDetailsSection: View {
         InspectorSection("Smoothing and Connectivity") {
             InspectorRow("Smoothing σ") {
                 OptionalNumericField(title: "Smoothing sigma", value: settings.sigma, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...4)),
-                                     unit: "px", prompt: "0") { v in analysis.setSettings { $0.sigma = v } }
+                                     unit: "px", prompt: "0") { v in analysis.change(.changeSmoothing, undoManager: undoManager) { $0.sigma = v } }
                     .accessibilityIdentifier("particles.sigma")
             }
             SegmentedPicker(label: "Connectivity",
                             items: [(Segmentation.Connectivity.four, .title("4-connected")), (.eight, .title("8-connected"))],
-                            selection: Binding(get: { settings.connectivity }, set: { new in analysis.setSettings { $0.connectivity = new } }))
+                            selection: Binding(get: { settings.connectivity }, set: { new in analysis.change(.changeConnectivity, undoManager: undoManager) { $0.connectivity = new } }))
                 .accessibilityIdentifier("particles.connectivity")
         }
     }
@@ -114,19 +123,20 @@ struct ImageRoomParticleDetailsSection: View {
 
 /// What counts as one object (#1315): the split of touching particles with its one setting, and the edge particles.
 private struct ParticleSeparationRows: View {
+    @Environment(\.undoManager) private var undoManager
     let analysis: ParticleAnalysis
 
     var body: some View {
         let settings = analysis.settings
         InspectorRow("Split touching particles") {
             Toggle("Split touching particles", isOn: Binding(get: { settings.splitsTouching },
-                                                             set: { new in analysis.setSettings { $0.splitsTouching = new } }))
+                                                             set: { new in analysis.change(new ? .splitTouchingParticles : .joinTouchingParticles, undoManager: undoManager) { $0.splitsTouching = new } }))
                 .labelsHidden().toggleStyle(.switch)
                 .accessibilityIdentifier("particles.split")
         }
         if settings.splitsTouching {
             InspectorRow("Centre distance") {
-                Stepper(value: Binding(get: { settings.minimumCentreDistance }, set: { new in analysis.setSettings { $0.minimumCentreDistance = new } }),
+                Stepper(value: Binding(get: { settings.minimumCentreDistance }, set: { new in analysis.adjust(.changeCentreDistance, undoManager: undoManager) { $0.minimumCentreDistance = new } }),
                         in: 1...ParticleAnalysis.largestCentreDistance) {
                     Text(verbatim: "\(settings.minimumCentreDistance) px").monospacedDigit()
                 }
@@ -139,7 +149,7 @@ private struct ParticleSeparationRows: View {
         }
         InspectorRow("Leave out edge particles") {
             Toggle("Leave out edge particles", isOn: Binding(get: { settings.leavesOutEdge },
-                                                             set: { new in analysis.setSettings { $0.leavesOutEdge = new } }))
+                                                             set: { new in analysis.change(new ? .leaveOutEdgeParticles : .keepEdgeParticles, undoManager: undoManager) { $0.leavesOutEdge = new } }))
                 .labelsHidden().toggleStyle(.switch)
                 .accessibilityIdentifier("particles.leaveOutEdge")
         }
@@ -292,6 +302,7 @@ struct ParticleOverlay: View {
 /// The section's Region rows: where the region is ("Whole image" without one), Draw Region (the next drag on the image draws it, as
 /// ImageJ's rectangle selection) and Whole Image (clears it). The drag itself is `ParticleRegionOverlay`'s.
 struct ParticleRegionRows: View {
+    @Environment(\.undoManager) private var undoManager
     let analysis: ParticleAnalysis
     /// The image's size only, never the image: a view holds no file's pixels (PixelOwnershipTests).
     let imageWidth: Int
@@ -308,7 +319,7 @@ struct ParticleRegionRows: View {
             Button(drawing ? "Cancel Drawing" : "Draw Region") { analysis.setDrawingRegion(!drawing) }
                 .help("Drag a rectangle on the image: only its pixels are analysed, and an object cut by its border is an edge object")
                 .accessibilityIdentifier("particles.drawRegion")
-            Button("Whole Image") { analysis.setRegion(nil); analysis.setDrawingRegion(false) }
+            Button("Whole Image") { analysis.useWholeImage(undoManager: undoManager) }
                 .disabled(region == nil)
                 .help(region == nil ? "the whole image is analysed" : "Analyse the whole image again")
                 .accessibilityIdentifier("particles.wholeImage")
@@ -324,6 +335,9 @@ struct ParticleRegionOverlay: View {
     /// Whether the step shown is the region's: in another one the drag is that step's tool's.
     let takesDrag: Bool
     let geometry: MarkGeometry
+    @Environment(\.undoManager) private var undoManager
+    /// True while the finger is down, also for a drag the system cancels, which never ends.
+    @GestureState private var isDragging = false
 
     var body: some View {
         let region = ParticleRegion.clamped(analysis.settings.region, width: geometry.imageWidth, height: geometry.imageHeight)
@@ -337,21 +351,33 @@ struct ParticleRegionOverlay: View {
             if drawing {
                 Color.clear
                     .contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 2)
-                        .onChanged { draw($0) }
-                        .onEnded { draw($0); analysis.setDrawingRegion(false) })
+                    .gesture(regionDrag)
                     .pointerStyle(.rectSelection)
             }
         }
+        .endsUndoDrag(of: analysis.steps, whenNoLonger: isDragging)
+        .id(ObjectIdentifier(analysis))   // another file selected in mid-drag: this one goes, and ends the drag it began
         .accessibilityHidden(true)   // the section's Region row says where it is, and its buttons draw and clear it
     }
 
+    private var regionDrag: some Gesture {
+        DragGesture(minimumDistance: 2)
+            .updating($isDragging) { _, flag, _ in flag = true }
+            .onChanged { draw($0) }
+            .onEnded { value in
+                draw(value)
+                analysis.setDrawingRegion(false)
+            }
+    }
+
     private func draw(_ value: DragGesture.Value) {
-        guard let crop = ParticleRegion.drawn(from: geometry.imagePoint(atPanePoint: value.startLocation),
+        // Off in mid-drag, by an agent's call or another step: the samples still coming draw nothing.
+        guard analysis.isDrawingRegion,
+              let crop = ParticleRegion.drawn(from: geometry.imagePoint(atPanePoint: value.startLocation),
                                               to: geometry.imagePoint(atPanePoint: value.location),
                                               width: geometry.imageWidth, height: geometry.imageHeight),
               crop != analysis.settings.region else { return }
-        analysis.setRegion(crop)
+        analysis.dragRegion(to: crop, undoManager: undoManager)
     }
 
     /// The region's outline in pane points: the edges of its pixels.
