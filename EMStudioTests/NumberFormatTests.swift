@@ -117,7 +117,7 @@ nonisolated final class NumberFormatTests: XCTestCase {
     /// Where λ comes from is written into the CSV and the methods record, so it has a point unless a view asks for the reader's (#1432). Red
     /// before: it took the Mac's region everywhere, "2,7 g/cm³" in a file from a German Mac.
     func testTheSourceOfTheMeanFreePathHasAPointInFiles() {
-        let choice = EELSMeanFreePathChoice.iakoubovskii(density: 2.7, convergenceMrad: 0, collectionMrad: 10)
+        let choice = EELSMeanFreePathChoice.iakoubovskii(density: 2.7)
         UnitDisplay.$asked.withValue(de) {
             XCTAssertEqual(EELSRoomFormat.lambdaSource(choice), "Iakoubovskii, 2.7 g/cm³")
             XCTAssertEqual(EELSRoomFormat.lambdaSource(choice, locale: UnitDisplay.reader), "Iakoubovskii, 2,7 g/cm³")

@@ -1115,7 +1115,7 @@ person can save. The panel is the system's and can change with macOS while our c
 
 **Decided.** The Debug configuration builds the app as `com.mac4dstem.macTEM.testhost` (`MACEM_APP_ID` in `Config/Version.xcconfig`). Develop
 and Release keep `com.mac4dstem.macTEM`, and `tools/release.sh` checks it as `tools/release-store.sh` does. The UI journeys keep the app's
-when `tools/run-tests.sh ui` runs them; ⌘U on that scheme in Xcode does not.
+when `tools/run-tests.sh ui` runs them; ⌘U on the `EMStudioUI` scheme in Xcode does not.
 
 **Why.** macOS keeps settings, saved windows and Application Support under the identifier, so a test run on a person's Mac changed those of
 their own copy. A setting on the command line would miss ⌘U; defaults of its own would leave AppKit's window keys behind.
@@ -1146,6 +1146,27 @@ and not the one beside it, so there a picture opened from Files has no scale unt
 
 **What would reverse it.** A GMS file with an axis in eV and no signal that is not EELS, or a text file that passes the checks and is for
 another picture.
+
+## 2026-12-29 — An EELS thickness in nm needs numbers somebody stated, and Align says where it looked (#1467, #1461)
+
+**What.** t/λ needs nothing and stands at once. A thickness in nm appears when its numbers are there: the λ typed, or for the estimated λ
+(Iakoubovskii) the density, the beam energy and both angles, typed or the file's. The room names the missing ones and fills in none: it no
+longer starts at 2.7 g/cm³ or at a λ of 100 nm.
+
+Align looks for the zero-loss peak in the Signal range, ±5 eV at first. A typed range is the one searched, unless it holds no channel of the
+axis. Where the axis starts above 0 eV and ±5 eV holds no peak of its own, Align looks within 5 eV of the map's highest point, and a warning
+beside t/λ names that energy, since it can be a plasmon. exSpy searches the whole axis there; a thick pixel would then be lined up by its
+plasmon. Where the axis holds 0 eV but the highest point lies outside the range, and the range has no peak of its own, Align runs as asked
+and a warning names that place; the range is not widened by itself. The subpixel pass compares with the first pixel that has a clear peak
+(exSpy: with the first pixel); with a range away from 0 eV it is left out, and the readout says so.
+
+**Limit.** This is for a low loss with a core loss beside it. A file of one cube that starts above 0 eV stays a core loss without Align or t/λ:
+nothing in it says whether its axis is off or its zero-loss peak was never recorded.
+
+**Why.** A density nobody typed made a thickness that is wrong by tens of percent for gold and looked measured. A peak outside the range was
+lined up by its background without a word. Widening the range unasked would take a plasmon for the peak in a file that holds no zero-loss peak.
+
+**What would reverse it.** A phase or an element list the room can take the density from: then it is stated, with its source.
 
 ## 2026-12-29 — Words and new tables leave the picture where it is (#1397)
 
