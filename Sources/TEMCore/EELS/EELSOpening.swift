@@ -17,13 +17,24 @@ import TEMBase
 
 /// One EELS cube of a file before its role is known: its energy window decides (a window that holds 0 eV is a low loss, one that starts above
 /// it a core loss).
-private nonisolated struct EELSCube {
+package nonisolated struct EELSCube {
     let nx: Int, ny: Int, channels: Int
     /// At the file's own precision: a GMS float32 cube stays four bytes a count (macTEM#571; SpectroKit `EELSCounts`).
     let counts: EELSCounts
     let offsetEV: Double, scaleEV: Double
-    let origin: String
+    package let origin: String
     var holdsZeroLoss: Bool { offsetEV <= 0 && offsetEV + scaleEV * Double(channels - 1) >= 0 }
+
+    package init(nx: Int, ny: Int, channels: Int, counts: EELSCounts, offsetEV: Double, scaleEV: Double, origin: String) {
+        self.nx = nx; self.ny = ny; self.channels = channels; self.counts = counts; self.offsetEV = offsetEV; self.scaleEV = scaleEV; self.origin = origin
+    }
+
+    /// The low loss of a file's cubes: the first that holds 0 eV. With none (an axis a few eV off, or core losses alone) the lowest in energy of the
+    /// first one's scan, whichever is stored first. Nil without a cube.
+    package static func lowLoss(of cubes: [EELSCube]) -> EELSCube? {
+        guard let first = cubes.first else { return nil }
+        return cubes.first(where: \.holdsZeroLoss) ?? cubes.filter { $0.nx == first.nx && $0.ny == first.ny }.min { $0.offsetEV < $1.offsetEV }
+    }
 }
 
 /// A low-loss spectrum image with what its file says about the instrument.
@@ -257,7 +268,7 @@ package enum EELSOpening {
         default:
             throw EELSOpeningError.notEELS(name)
         }
-        let low = cubes.first(where: \.holdsZeroLoss) ?? cubes[0]
+        guard let low = EELSCube.lowLoss(of: cubes) else { throw EELSOpeningError.notEELS(name) }
         let core = cubes.first(where: { !$0.holdsZeroLoss && $0.offsetEV > 0 && $0.nx == low.nx && $0.ny == low.ny && $0.origin != low.origin })
         let image = try LowLossSpectrumImage(nx: low.nx, ny: low.ny, channels: low.channels, storedCounts: low.counts, energyOffsetEV: low.offsetEV, energyScaleEV: low.scaleEV)
         let coreImage = try core.map { try CoreLossSpectrumImage(nx: $0.nx, ny: $0.ny, channels: $0.channels, storedCounts: $0.counts, energyOffsetEV: $0.offsetEV, energyScaleEV: $0.scaleEV) }

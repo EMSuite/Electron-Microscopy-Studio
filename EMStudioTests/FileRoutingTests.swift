@@ -114,7 +114,7 @@ nonisolated final class FileRoutingTests: XCTestCase {
         let marked = FileRouting.damagedHDF5Words(name: "a.h5", detail: "file is already open for write (may use <h5clear file> to clear file consistency flags)")
         XCTAssertTrue(marked.hasPrefix("a.h5 is still being written, or the program that wrote it stopped before closing it."), marked)
         let volume = FileRouting.damagedHDF5Words(name: "a.h5", detail: "unable to lock file, errno = 45, error message = 'Operation not supported'")
-        XCTAssertEqual(volume, "a.h5 cannot be locked where it lies, and an HDF5 file is read only under a lock. Copy it to this Mac and open the copy.")
+        XCTAssertEqual(volume, "a.h5 cannot be locked where it lies, and HDF5 opens no file it cannot lock. Copy it to this Mac and open the copy.")
     }
 
     /// The master file of a DECTRIS ARINA scan is an HDF5 file the kit knows by its detector group: named as a scan, not as an unknown layout.

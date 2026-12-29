@@ -262,17 +262,17 @@ package nonisolated enum FileRouting {
         }
     }
 
-    /// The sentence for what HDF5 says (`detail`, its error stack) of a file it does not open. It has two answers for a file being written: the
-    /// lock another program holds, and the mark a writer of the newer file format sets and takes back on closing, which a crash leaves behind.
+    /// The sentence for what HDF5 says (`detail`, its innermost error) of a file it does not open. It has two answers for a file being written:
+    /// the lock another program holds, and the mark a writer of the newer file format sets and takes back on closing, which a crash leaves behind.
     package static func damagedHDF5Words(name: String, detail: String) -> String {
         if detail.contains("already open for write") {
             return "\(name) is still being written, or the program that wrote it stopped before closing it. Open it once that program has closed "
-                + "it. After a crash, HDF5's own tool h5clear can free the file."
+                + "it. After a crash, HDF5's own tool frees the file: h5clear -s."
         }
         if detail.contains("unable to lock") {
             return detail.contains("temporarily unavailable")
                 ? "\(name) is still being written by another program. Open it once that has closed it."
-                : "\(name) cannot be locked where it lies, and an HDF5 file is read only under a lock. Copy it to this Mac and open the copy."
+                : "\(name) cannot be locked where it lies, and HDF5 opens no file it cannot lock. Copy it to this Mac and open the copy."
         }
         return "\(name) is damaged or not complete: it begins as an HDF5 file and cannot be opened as one. A copy or an acquisition that "
             + "stopped early leaves such a file; copy it again from where it was recorded."

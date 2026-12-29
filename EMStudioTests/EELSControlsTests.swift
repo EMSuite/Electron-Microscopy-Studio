@@ -450,11 +450,12 @@ nonisolated final class EELSControlsTests: XCTestCase {
     /// own. A low loss whose axis is a few eV off stays one. Red before: a t/λ made from the first core loss.
     @MainActor func testAFileOfTwoCoreLossesHasNoThickness() async throws {
         let planted = try Self.core()
-        func loaded(startingAt offset: Double) throws -> LoadedEELS {
+        func loaded(startingAt offset: Double, secondAt: Double? = nil) throws -> LoadedEELS {
             let first = try LowLossSpectrumImage(nx: planted.nx, ny: planted.ny, channels: planted.channels, storedCounts: planted.storedCounts,
                                                  energyOffsetEV: offset, energyScaleEV: planted.energyScaleEV)
-            let second = try CoreLossSpectrumImage(nx: planted.nx, ny: planted.ny, channels: planted.channels, storedCounts: planted.storedCounts,
-                                                   energyOffsetEV: planted.energyOffsetEV + 700, energyScaleEV: planted.energyScaleEV)
+            let counts = secondAt == nil ? planted.storedCounts : EELSCounts(planted.storedCounts.doubles.map { 2 * $0 })
+            let second = try CoreLossSpectrumImage(nx: planted.nx, ny: planted.ny, channels: planted.channels, storedCounts: counts,
+                                                   energyOffsetEV: secondAt ?? planted.energyOffsetEV + 700, energyScaleEV: planted.energyScaleEV)
             return LoadedEELS(fileName: "two-core-losses.dm4", image: first, beamEnergyKeV: 200, convergenceMrad: 0, collectionMrad: 10,
                               origin: "planted", coreLoss: second, coreLossOrigin: "planted, second")
         }
@@ -471,8 +472,28 @@ nonisolated final class EELSControlsTests: XCTestCase {
         XCTAssertEqual(rows.count { $0.hasPrefix("core_loss,") }, planted.channels)
         XCTAssertFalse(rows.contains { $0.hasPrefix("low_loss") })
 
+        // Two exposures of one core loss start at the same energy: both are written.
+        await session.bind(try loaded(startingAt: planted.energyOffsetEV, secondAt: planted.energyOffsetEV)).value
+        await session.settled()
+        let exposures = try XCTUnwrap(session.spectrumCSV).split(separator: "\n")
+        XCTAssertEqual(exposures.count { $0.hasPrefix("core_loss_first,") }, planted.channels)
+
         await session.bind(try loaded(startingAt: 4)).value
         await session.settled()
         XCTAssertFalse(session.onlyCoreLoss, "a low loss that needs calibrating")
+    }
+
+    /// Which of a file's cubes is the low loss goes by energy, not by which is stored first. Red before: with no cube over 0 eV the first stored was
+    /// taken, so a core loss stored first got a t/λ.
+    func testTheLowLossIsTheLowerCubeWhicheverIsStoredFirst() {
+        func cube(_ name: String, from offset: Double, side: Int = 2) -> EELSCube {
+            EELSCube(nx: side, ny: side, channels: 4, counts: EELSCounts([Double](repeating: 1, count: side * side * 4)), offsetEV: offset, scaleEV: 1, origin: name)
+        }
+        let core = cube("core", from: 400), shifted = cube("low, 4 eV off", from: 4), low = cube("low", from: -2)
+        XCTAssertEqual(EELSCube.lowLoss(of: [core, shifted])?.origin, "low, 4 eV off")
+        XCTAssertEqual(EELSCube.lowLoss(of: [shifted, core])?.origin, "low, 4 eV off")
+        XCTAssertEqual(EELSCube.lowLoss(of: [core, shifted, low])?.origin, "low", "the one that holds 0 eV")
+        XCTAssertEqual(EELSCube.lowLoss(of: [core, cube("one spectrum", from: 4, side: 1)])?.origin, "core", "of the first one's scan")
+        XCTAssertNil(EELSCube.lowLoss(of: []))
     }
 }

@@ -237,8 +237,7 @@ package final class EELSSession {
     /// both start far from 0 eV; a low loss that only needs calibrating starts near it, and Align is what calibrates it.
     package var onlyCoreLoss: Bool {
         guard let source, !hasLowLoss else { return false }
-        guard let second = source.coreLoss else { return true }
-        return min(source.image.energyOffsetEV, second.energyOffsetEV) > Self.lowLossStartsBelowEV
+        return source.coreLoss == nil || source.image.energyOffsetEV > Self.lowLossStartsBelowEV
     }
     /// No energy axis of a low loss is off by this much. Limit: of two core losses, one that starts below it (Li K at 55 eV with its background)
     /// is still taken for a low loss.
