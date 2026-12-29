@@ -83,7 +83,7 @@ package nonisolated enum EBSDBrowsing {
     /// The status line over the map (control placement §7): "row 12 · col 40 · mean 118.3", then the shown virtual image's value
     /// ("· r2 c1 12034", never grouped) when the map is not the mean; the numbers in `locale`.
     package static func mapReadout(_ position: EBSDPosition, mean: Float?, map: (label: String, value: Float)? = nil,
-                                   locale: Locale = .autoupdatingCurrent) -> String {
+                                   locale: Locale = UnitDisplay.reader) -> String {
         var text = "row \(position.row) · col \(position.column)"
         if let mean { text += " · mean \(UnitDisplay.number(Double(mean), digits: 4, locale: locale))" }
         if let map { text += " · \(map.label) \(UnitDisplay.number(Double(map.value), digits: 6, locale: locale))" }
@@ -93,7 +93,7 @@ package nonisolated enum EBSDBrowsing {
     /// The status line over the pattern: the detector pixel and its stored value, "x 10, y 20 · 143", the value in `locale`. On a
     /// binned processed pattern the value is the binned pixel's that holds the detector pixel, and the line says so:
     /// "x 40, y 30 · 143 · binned 2×" (#1247).
-    package static func patternReadout(x: Int, y: Int, value: Float, binning: Int = 1, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func patternReadout(x: Int, y: Int, value: Float, binning: Int = 1, locale: Locale = UnitDisplay.reader) -> String {
         "x \(x), y \(y) · \(UnitDisplay.number(Double(value), digits: 5, locale: locale))" + (binning > 1 ? " · binned \(binning)×" : "")
     }
 
@@ -130,7 +130,7 @@ package nonisolated enum EBSDBrowsing {
     /// The Calibration section (design §4): the geometry the file states, in its own words; a value the file lacks says so. The numbers
     /// are in `locale`: the reader's on screen, the one fixed locale of the session report in the report.
     /// `phases` are the file map's where the caller holds them (`EBSDSession.Document.crystalMap`): without them the map's points are gone over (#1395).
-    package static func calibrationRows(_ dataset: EBSDDataset, phases: PhaseList? = nil, locale: Locale = .autoupdatingCurrent) -> [Row] {
+    package static func calibrationRows(_ dataset: EBSDDataset, phases: PhaseList? = nil, locale: Locale = UnitDisplay.reader) -> [Row] {
         let unit = unitLabel(dataset.scanUnit)
         let detector = dataset.detector
         let n = { (v: Double) in UnitDisplay.number(v, locale: locale) }
@@ -170,7 +170,7 @@ package nonisolated enum EBSDBrowsing {
     /// The Info tab (design §5): what the file is, then one "Note" row for each sentence its reader left in `notes` (a short pattern
     /// file, a map beside it left out, a background that could not be read). The numbers in `locale`, never grouped.
     /// `phases` are the file map's where the caller holds them (`EBSDSession.Document.crystalMap`): without them the map's points are gone over (#1395).
-    package static func infoRows(_ dataset: EBSDDataset, fileName: String, phases: PhaseList? = nil, locale: Locale = .autoupdatingCurrent) -> [Row] {
+    package static func infoRows(_ dataset: EBSDDataset, fileName: String, phases: PhaseList? = nil, locale: Locale = UnitDisplay.reader) -> [Row] {
         let n = { (v: Double) in UnitDisplay.number(v, locale: locale) }
         var rows = [
             Row("File", fileName),

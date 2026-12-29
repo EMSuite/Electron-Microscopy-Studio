@@ -79,7 +79,7 @@ nonisolated enum DiffractionStep: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// Calibrate: the scale in use.
-    static func calibrateStanding(deltaQ: Double?, locale: Locale = .autoupdatingCurrent) -> Standing {
+    static func calibrateStanding(deltaQ: Double?, locale: Locale = UnitDisplay.reader) -> Standing {
         guard let deltaQ else { return Standing(isDone: false, line: "No scale yet") }
         return Standing(isDone: true, line: "\(Num.fixed(deltaQ, 5, locale: locale)) Å⁻¹/px")
     }
@@ -87,7 +87,7 @@ nonisolated enum DiffractionStep: String, CaseIterable, Identifiable, Sendable {
     /// Index: the zone axis and, when it is no plain find, the verdict in a word. Done with an orientation that still fits the pattern's
     /// scale, centre and spots (`isStale` false) and that Index does not doubt itself (`NextStep.isDoubtful`, #1375).
     static func indexStanding(_ outcome: PatternIndexing.Outcome?, isRunning: Bool, isStale: Bool, hasScale: Bool,
-                              locale: Locale = .autoupdatingCurrent) -> Standing {
+                              locale: Locale = UnitDisplay.reader) -> Standing {
         if isRunning { return Standing(isDone: false, line: "Indexing…") }
         guard let outcome else { return Standing(isDone: false, line: hasScale ? "Not indexed yet" : "Needs the scale first") }
         if isStale { return Standing(isDone: false, line: "Pattern changed: index again") }
@@ -110,7 +110,7 @@ nonisolated enum DiffractionStep: String, CaseIterable, Identifiable, Sendable {
 
     /// Thickness: the measured value, or in a few words why there is none. `isCurrent` false: measured on other inputs.
     static func thicknessStanding(_ outcome: Result<CBEDThickness.Measurement, CBEDThickness.Refusal>?, isRunning: Bool, isCurrent: Bool,
-                                  locale: Locale = .autoupdatingCurrent) -> Standing {
+                                  locale: Locale = UnitDisplay.reader) -> Standing {
         if isRunning { return Standing(isDone: false, line: "Measuring…") }
         guard let outcome else { return Standing(isDone: false, line: "Not measured yet") }
         guard case .success(let measurement) = outcome else { return Standing(isDone: false, line: "Could not be measured") }
@@ -131,7 +131,7 @@ extension AppState {
     }
 
     /// Where `step` stands for the document in front; for a step that cannot be entered, its reason. Nil with no document.
-    func diffractionStanding(_ step: DiffractionStep, locale: Locale = .autoupdatingCurrent) -> DiffractionStep.Standing? {
+    func diffractionStanding(_ step: DiffractionStep, locale: Locale = UnitDisplay.reader) -> DiffractionStep.Standing? {
         guard let item = openItems.selected else { return nil }
         if let reason = diffractionPartUnavailableReason(step.part) { return DiffractionStep.Standing(isDone: false, line: reason) }
         let analysis = item.diffraction

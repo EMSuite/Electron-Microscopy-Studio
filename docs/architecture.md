@@ -254,8 +254,12 @@ how a number and a time are written, and that depends on where they go (#302).
   which writes through `UnitDisplay` (`Sources/TEMBase/UnitDisplay.swift`): printf's digits, so the screen shows
   the last digit the CSV writes, with the locale's decimal mark, no grouping separator and no exponent. The EELS room's
   `EELSRoomFormat` (`Sources/TEMCore/EELS/EELSRoomChassis.swift`) writes the reader's mark without grouping as well.
-  These helpers take a `locale` that defaults to `.autoupdatingCurrent`: right for a view, wrong for a file. A count in
-  a sentence ("4,125 of 4,125 indexed") and a clock time are the reader's too.
+  These helpers take a `locale` that defaults to `UnitDisplay.reader`, the Mac's region: right for a view, wrong for a file.
+  A count in a sentence ("4,125 of 4,125 indexed") and a clock time are the reader's too.
+- **To an agent: a decimal point.** A tool of the agent door runs inside `MacTEMAgentDoor.answering`, which sets
+  `UnitDisplay.asked` to `en_US_POSIX`, so `reader` is that for every text the tool calls, and the Mac's region again when it
+  has answered. A text the window stores and the door only hands on (Output, a notice, a run's refusal) keeps the mark it was
+  written with. A new `locale` parameter therefore defaults to `UnitDisplay.reader`, never to `.autoupdatingCurrent`.
 - **In every file the app writes: `en_US_POSIX`.** A decimal point, no grouping, and dates that do not depend on the
   Mac's region, so a figure, a table and a report made on a German Mac read as those made on an American one, and a
   script reads either. A writer never calls a display helper at its default. It passes `ExportSnapshot.labelLocale`
@@ -274,6 +278,9 @@ shows the notes as they are.
 `tools/lib/check_exports.py` reads exported files, from the Mac app or the iPad app, as a script would (CSV, `.xy`, the PNGs' text
 chunks, the methods record) and names what it could not use; `--absent` looks for a name that "Leave out file names" should have left out, and
 `--shown` for the texts the screen showed. `ExportedTablesTests` writes such a folder.
+
+In the Results tray a quantity has the digits its uncertainty supports: with a 1σ beside it, σ to two significant digits and the value to the same
+place, else as many as its room shows (`ResultsFormat.digits`). A file keeps every digit.
 
 Which of the two each writer uses:
 
@@ -303,7 +310,8 @@ with `NumberFormatTests` for the spots CSV's note). `ProfileCSVTests` holds `Str
 new writer comes with its own.
 
 The session report quotes two things as the room wrote them at the time, in the reader's locale: the Output lines, and
-the settings a room recorded with an exported file.
+the settings a room recorded with an exported file. A line an agent's call wrote, or a `Task` it started, has a point
+instead.
 
 ## Requirements, build, test
 

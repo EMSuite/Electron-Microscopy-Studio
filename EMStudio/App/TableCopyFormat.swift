@@ -39,20 +39,20 @@ nonisolated enum ParticleTableFormat {
     }
 
     /// The long axis' angle, one decimal.
-    static func angle(_ row: ParticleRow, locale: Locale = .autoupdatingCurrent) -> String { Num.fixed(row.angle, 1, locale: locale) }
+    static func angle(_ row: ParticleRow, locale: Locale = UnitDisplay.reader) -> String { Num.fixed(row.angle, 1, locale: locale) }
 
     /// "counted", or why the object is not ("edge").
     static func note(_ row: ParticleRow) -> String { row.note.isEmpty ? "counted" : row.note }
 
     /// A row's cells in `titles` order: the object's number as it is (never grouped), then length, width and area to three
     /// significant digits (`ParticleFormat.number`), the angle and the note.
-    static func cells(_ row: ParticleRow, locale: Locale = .autoupdatingCurrent) -> [String] {
+    static func cells(_ row: ParticleRow, locale: Locale = UnitDisplay.reader) -> [String] {
         ["\(row.id)", ParticleFormat.number(row.length, locale: locale), ParticleFormat.number(row.width, locale: locale),
          angle(row, locale: locale), ParticleFormat.number(row.area, locale: locale), note(row)]
     }
 
     /// ⌘C's text for `rows` (in the order given: the table's); "" for no rows.
-    static func copyText(_ rows: [ParticleRow], unit: String, locale: Locale = .autoupdatingCurrent) -> String {
+    static func copyText(_ rows: [ParticleRow], unit: String, locale: Locale = UnitDisplay.reader) -> String {
         TableCopyText.text(titles: titles(unit: unit), rows: rows.map { cells($0, locale: locale) })
     }
 }
@@ -111,7 +111,7 @@ nonisolated enum DiffractionReadoutFormat {
     /// One cell as the table shows it: "Ring 1 ●" (the ● marks the ring that sets the scale), R to two decimals, q to five, d and the
     /// listed d to four, the family, its listed Σ|F|² of 100 (kinematic, as diffsims lists it: outer rings read strong against a
     /// measured profile, DiffractoKit#223), Δd/d with its sign, the odds and the verdict; a dash where there is no value.
-    static func cell(_ column: Column, _ row: DiffractionReadoutRow, locale: Locale = .autoupdatingCurrent) -> String {
+    static func cell(_ column: Column, _ row: DiffractionReadoutRow, locale: Locale = UnitDisplay.reader) -> String {
         switch column {
         case .name: return "\(spokenName(row))\(row.isCalibrating ? " ●" : "")"
         case .radius: return row.radiusPx.map { Num.fixed($0, 2, locale: locale) } ?? UnitDisplay.noValue
@@ -127,12 +127,12 @@ nonisolated enum DiffractionReadoutFormat {
     }
 
     /// A row's cells in the table's order.
-    static func cells(_ row: DiffractionReadoutRow, locale: Locale = .autoupdatingCurrent) -> [String] {
+    static func cells(_ row: DiffractionReadoutRow, locale: Locale = UnitDisplay.reader) -> [String] {
         Column.allCases.map { cell($0, row, locale: locale) }
     }
 
     /// ⌘C's text for `rows` (in the order given: the table's); "" for no rows.
-    static func copyText(_ rows: [DiffractionReadoutRow], locale: Locale = .autoupdatingCurrent) -> String {
+    static func copyText(_ rows: [DiffractionReadoutRow], locale: Locale = UnitDisplay.reader) -> String {
         TableCopyText.text(titles: Column.allCases.map(\.copiedTitle), rows: rows.map { cells($0, locale: locale) })
     }
 }
@@ -183,7 +183,7 @@ nonisolated enum DiffractionSpotFormat {
 
     /// One cell as the table shows it: the spot's number, the hkl with its bars, R to two decimals (mm to three), q to five, d and the expected d
     /// to four, Δd/d with its sign, the phase, the dynamical intensity to three (#911); a dash where there is no value.
-    static func cell(_ column: Column, _ row: PatternIndexing.SpotRow, locale: Locale = .autoupdatingCurrent) -> String {
+    static func cell(_ column: Column, _ row: PatternIndexing.SpotRow, locale: Locale = UnitDisplay.reader) -> String {
         switch column {
         case .spot: return "\(row.number)"
         case .hkl: return row.hkl == nil ? UnitDisplay.noValue : row.hklText
@@ -222,19 +222,19 @@ nonisolated enum GrainTableFormat {
     static func schmidByGrain(_ slip: [GrainSlip]) -> [Int: Double] { GrainSlip.maximumSchmidByGrain(slip) }
 
     /// The grain's largest Schmid factor (`schmidByGrain`), three decimals; a dash for a grain the systems leave out.
-    static func schmid(_ row: GrainRow, byGrain: [Int: Double], locale: Locale = .autoupdatingCurrent) -> String {
+    static func schmid(_ row: GrainRow, byGrain: [Int: Double], locale: Locale = UnitDisplay.reader) -> String {
         MapsRoomFormat.fraction(byGrain[row.id] ?? .nan, locale: locale)
     }
 
     /// A grain's cells in `titles` order: its number, phase, points and neighbours as they are (never grouped), the diameter at the
     /// table's `places` decimals (`MapsRoomFormat.lengthPlaces`), the mean orientation's Euler angles to one decimal, GOS to two, the
     /// largest Schmid factor to three.
-    static func cells(_ row: GrainRow, slip: [GrainSlip], places: Int = 2, locale: Locale = .autoupdatingCurrent) -> [String] {
+    static func cells(_ row: GrainRow, slip: [GrainSlip], places: Int = 2, locale: Locale = UnitDisplay.reader) -> [String] {
         cells(row, schmidByGrain: schmidByGrain(slip), places: places, locale: locale)
     }
 
     /// The same, with the Schmid factors already by grain (`schmidByGrain`, made once for a whole copy).
-    static func cells(_ row: GrainRow, schmidByGrain byGrain: [Int: Double], places: Int = 2, locale: Locale = .autoupdatingCurrent) -> [String] {
+    static func cells(_ row: GrainRow, schmidByGrain byGrain: [Int: Double], places: Int = 2, locale: Locale = UnitDisplay.reader) -> [String] {
         ["\(row.id)", row.phaseName, "\(row.points)", MapsRoomFormat.length(row.diameter, places: places, locale: locale),
          MapsRoomFormat.angle(row.euler.x, locale: locale), MapsRoomFormat.angle(row.euler.y, locale: locale),
          MapsRoomFormat.angle(row.euler.z, locale: locale), MapsRoomFormat.angle(row.gosDegrees, digits: 2, locale: locale),
@@ -243,7 +243,7 @@ nonisolated enum GrainTableFormat {
 
     /// ⌘C's text for `rows` (in the order given: the table's); "" for no rows.
     static func copyText(_ rows: [GrainRow], unit: String, slip: [GrainSlip], places: Int = 2,
-                         locale: Locale = .autoupdatingCurrent) -> String {
+                         locale: Locale = UnitDisplay.reader) -> String {
         let byGrain = schmidByGrain(slip)
         return TableCopyText.text(titles: titles(unit: unit), rows: rows.map { cells($0, schmidByGrain: byGrain, places: places, locale: locale) })
     }
@@ -256,13 +256,13 @@ nonisolated enum EELSEdgeTableFormat {
 
     /// An edge's cells in `titles` order: its title, then I, at% and wt% with their 1σ as the table draws them (`EELSRoomFormat`'s
     /// intensity, atomic and weight texts, a dash where there is no value).
-    static func cells(_ row: EELSEdgeRow, locale: Locale = .autoupdatingCurrent) -> [String] {
+    static func cells(_ row: EELSEdgeRow, locale: Locale = UnitDisplay.reader) -> [String] {
         [row.title, EELSRoomFormat.intensityText(row, locale: locale), EELSRoomFormat.atomicText(row, locale: locale),
          EELSRoomFormat.weightText(row, locale: locale)]
     }
 
     /// ⌘C's text for `rows` (in the order given: the table's); "" for no rows.
-    static func copyText(_ rows: [EELSEdgeRow], locale: Locale = .autoupdatingCurrent) -> String {
+    static func copyText(_ rows: [EELSEdgeRow], locale: Locale = UnitDisplay.reader) -> String {
         TableCopyText.text(titles: titles, rows: rows.map { cells($0, locale: locale) })
     }
 }
