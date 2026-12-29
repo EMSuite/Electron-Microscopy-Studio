@@ -221,7 +221,7 @@ nonisolated enum ResultsFormat {
         "wt_sigma": "Weight percent, 1σ",
         "line": "Line", "line_note": "Line note", "caveat": "Note", "region": "Region", "method": "Method in full",
         "t_over_lambda": "t/λ", "t_over_lambda_q1": "t/λ, lower quartile", "t_over_lambda_q3": "t/λ, upper quartile",
-        "pixels": "Pixels", "pixels_total": "Pixels in all", "thickness": "Thickness", "mean_free_path": "Mean free path λ",
+        "pixels": "Pixels", "pixels_total": "Pixels in all", "thickness": "Thickness", "mean_free_path": "Mean free path λ", "angular_correction": "Angular correction",
         "unavailable": "Without t/λ", "i_total": "I total", "onset": "Onset", "intensity": "I", "intensity_sigma": "I, 1σ",
         "areal_density": "Areal density", "exponent_r": "Exponent r", "below_detection": "Detection", "exponent_at_bound": "Exponent limit",
         "edge": "Edge",
