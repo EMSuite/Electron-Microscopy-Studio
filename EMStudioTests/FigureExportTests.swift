@@ -453,7 +453,7 @@ nonisolated final class FigureExportTests: XCTestCase {
     /// The plate holds the whole of its word: the ring of an "Å" at the top, the tail of a bracket below. Red before: in a dense pattern the
     /// plate of the word over it cut the ring off.
     func testAPlateHoldsTheRingOfItsAngstrom() throws {
-        let font = try XCTUnwrap(NSFont(name: "Helvetica", size: 7))
+        let font = try XCTUnwrap(DrawnFont(name: "Helvetica", size: 7))
         for word in ["d 1.638 \u{C5}", "d 1.638 A\u{030A}", "{220}", "113"] {
             let plate = CGRect(origin: CGPoint(x: 10, y: 20), size: FigureExport.plateSize(word, typeSize: 7))
             let layers = FigureExport.wordLayers(word, on: plate, typeSize: 7, color: .white)
