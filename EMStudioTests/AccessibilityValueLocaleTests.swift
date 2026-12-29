@@ -7,6 +7,7 @@
 //  writes a point in every locale, and the three journeys parsed the values with `Double(_:)`, which reads only a point.
 //
 
+import TEMSession
 import XCTest
 @testable import EMStudio
 

@@ -111,6 +111,13 @@ package nonisolated struct FFTSpot: Sendable, Identifiable {
         if case .measured(let m) = outcome { return m }
         return nil
     }
+
+    /// The same spot, to be measured again.
+    fileprivate var unanswered: FFTSpot {
+        var spot = self
+        spot.outcome = .measuring
+        return spot
+    }
 }
 
 // MARK: - The angle between spots
@@ -491,6 +498,8 @@ package final class FFTAnalysis {
 
     /// The rows and columns of the picture last shown.
     @ObservationIgnored private var pictureSize = (rows: 0, columns: 0)
+    /// Its scale: the spots' spacings are in it, and a scale set by hand changes it with the same pixels.
+    @ObservationIgnored private var pictureAxes = PictureAxes()
     /// The spots listed are the ones found when the file opened.
     package private(set) var spotsWereFoundOnOpen = false
     /// The spots the search on open listed, while it is the last thing that made the list: a list that still is these, all in the mask,
@@ -717,13 +726,23 @@ package final class FFTAnalysis {
 
     // MARK: Intents
 
+    /// What the room shows now, nil when it shows nothing. Another image or another scale of the same pixels is to be shown anew.
+    package var shown: Shown? {
+        guard image != nil, let contentVersion else { return nil }
+        return Shown(contentVersion: contentVersion, axes: pictureAxes)
+    }
+
     /// The room shows this file — it appeared, or the file was read again: a region that no longer fits is cleared, the
-    /// spots and products go when `contentVersion` differs from the last one shown, and the spectrum is asked for.
+    /// spots and products go when `contentVersion` differs from the last one shown, and the spectrum is asked for. The same pixels in
+    /// another scale (Set Scale) keep their spots, which are measured again.
     package func show(_ image: CalibratedImage, contentVersion: Int) {
         self.image = image
         pictureSize = (image.height, image.width)
         let changed = contentVersion != self.contentVersion
         self.contentVersion = contentVersion
+        let axes = PictureAxes(x: image.x, y: image.y), isRescaled = axes != pictureAxes
+        pictureAxes = axes
+        if isRescaled, !changed { measureInNewScale() }
         if changed {
             steps.forget()
             openFind = findsSpotsOnOpen ? .due : .none
@@ -855,7 +874,7 @@ package final class FFTAnalysis {
         take(Setup(region: work.region?.crop, preprocess: work.preprocess.settings,
                    spots: SpotList(spots: kept, selection: nil, lastNumber: kept.map(\.number).max() ?? 0, foundOnOpen: [], foundOnOpenWith: nil,
                                    wereFoundOnOpen: false, clearedByHand: work.spots?.isEmpty ?? false, isFindDue: false,
-                                   pictureRows: pictureSize.rows, pictureColumns: pictureSize.columns),
+                                   pictureRows: pictureSize.rows, pictureColumns: pictureSize.columns, axes: pictureAxes),
                    finder: work.finder.settings, maskRadius: maskRadius, maskEdge: maskEdge, filterParameters: work.filter.parameters,
                    strainReference: FFTStrainReference(rawValue: work.strainReference) ?? .whole,
                    made: Made(isFiltered: runsFilter, isStrained: work.isStrained, filterSeconds: runsFilter ? work.filterSeconds : nil, view: view)))
@@ -937,7 +956,7 @@ package final class FFTAnalysis {
     /// lane). Replaces the spots already there; a spectrum not yet current finds none. The finder scans the whole spectrum, so it runs
     /// off the main actor (#623); its peaks land only on the spectrum they were found on, and a newer Find Spots supersedes it.
     /// One step of Edit > Undo on `undoManager`, made when the peaks land.
-    /// `onOpen`: the search the room runs by itself when a file opens; it leaves spots put on the transform meanwhile alone, and selects none.
+    /// `onOpen`: the search the room runs by itself when a file opens; it leaves spots put on the transform meanwhile alone. Either selects none.
     @discardableResult
     package func findSpots(onOpen: Bool = false, undoManager: UndoManager? = nil) -> Task<Void, Never> {
         openFind = .none
@@ -960,7 +979,6 @@ package final class FFTAnalysis {
             case .success(let peaks):
                 if onOpen { list(peaks) } else { steps.perform(.findSpots, in: undoManager) { $0.list(peaks) } }
                 if onOpen {
-                    selection = nil
                     spotsWereFoundOnOpen = !peaks.isEmpty
                     foundOnOpen = spots.map(\.id)
                     foundOnOpenWith = FFTSavedWork.Finder(spotFinder)
@@ -982,6 +1000,7 @@ package final class FFTAnalysis {
         reconcileStrain()
         if peaks.isEmpty { findSpotsFailure = "No spot stands out of the transform: lower the threshold or the minimum distance." }
         for p in peaks { measureSpot(row: p.row, col: p.column, contrast: p.contrast) }
+        selection = nil                                     // the last measured is the weakest, often noise
     }
 
     /// A click on the spectrum shown (or Measure at…): a new spot at that bin, measured off the main actor. A click on
@@ -1044,7 +1063,7 @@ package final class FFTAnalysis {
         return Setup(region: committedRegion, preprocess: preprocess,
                      spots: SpotList(spots: spots, selection: selection, lastNumber: lastSpotNumber, foundOnOpen: foundOnOpen,
                                      foundOnOpenWith: foundOnOpenWith, wereFoundOnOpen: spotsWereFoundOnOpen, clearedByHand: clearedByHand, isFindDue: openFind != .none,
-                                     pictureRows: pictureSize.rows, pictureColumns: pictureSize.columns),
+                                     pictureRows: pictureSize.rows, pictureColumns: pictureSize.columns, axes: pictureAxes),
                      finder: spotFinder, maskRadius: maskRadius, maskEdge: maskEdge, filterParameters: filterParameters,
                      strainReference: strainReference, made: made)
     }
@@ -1126,7 +1145,7 @@ package final class FFTAnalysis {
     private func take(_ list: SpotList) {
         openFind = list.isFindDue ? .due : .none
         findSpotsFailure = nil
-        spots = list.spots
+        spots = list.axes == pictureAxes ? list.spots : list.spots.map(\.unanswered)
         lastSpotNumber = list.lastNumber
         if !spots.contains(where: { $0.id == selection }) { selection = spots.first { $0.id == list.selection }?.id }
         foundOnOpen = list.foundOnOpen
@@ -1376,6 +1395,22 @@ package final class FFTAnalysis {
             }
         }
         runNextSpot()
+    }
+
+    /// The transform and the answers in the old scale go; the answers still running are dropped when they land. A search still running has
+    /// lost its transform: the room's own is made again, the person's says so.
+    private func measureInNewScale() {
+        if isFindingSpots {
+            if openFind != .running { findSpotsFailure = "The scale changed during the search. Find the spots again." }
+            stopFinding()
+        }
+        spectrumLane.invalidate()
+        spectrum = nil
+        spotTask?.cancel()
+        spotGeneration += 1
+        spotQueue = []
+        spotRunning = nil
+        spots = spots.map(\.unanswered)
     }
 
     /// The room is shown again: spots whose answer was lost with a `release` are asked again.

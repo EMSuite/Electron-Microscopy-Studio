@@ -37,6 +37,8 @@ final class PadImagePage: Identifiable {
     /// The kind the line in hand draws.
     @ObservationIgnored private var tool = PadImageTool.pan
     @ObservationIgnored private let zoom = PaneZoomModel()
+    /// The same image in the FFT step.
+    @ObservationIgnored private(set) lazy var fft = PadFFTPage(item: item, window: { [weak self] in self?.undoManager }, comeBack: { [weak self] in self?.comeBack(to: .fft) })
 
     init(item: OpenItem, room: PadImages) {
         self.item = item
@@ -147,9 +149,10 @@ final class PadImagePage: Identifiable {
         }
     }
 
-    private func comeBack() {
+    private func comeBack(to step: PadImageStep = .measure) {
         refusal = nil
         room?.show(id)
+        room?.step = step
         refresh()
     }
 
@@ -176,6 +179,7 @@ final class PadImagePage: Identifiable {
     /// Takes the image's steps off the window's list. For an image that closes.
     func forgetSteps() {
         widths.forget()
+        item.fft.steps.forget()
         undoManager?.removeAllActions(withTarget: measurements)
         undoManager?.removeAllActions(withTarget: item)
         undoManager?.removeAllActions(withTarget: self)

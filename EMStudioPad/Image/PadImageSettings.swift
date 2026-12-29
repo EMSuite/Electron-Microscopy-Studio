@@ -47,21 +47,25 @@ struct PadImageSettings: View {
     }
 }
 
-/// Closes the image, and asks first when marks or a scale would be lost.
+/// Closes the image, and asks first when marks, a scale or the work in FFT would be lost.
 private struct PadCloseButton: View {
     let room: PadImages
     let item: OpenItem
     @State private var isAsking = false
 
     var body: some View {
-        Button("Close Image") { if item.hasWork, room.work.losesMarks(of: item) { isAsking = true } else { room.close(item) } }
+        Button("Close Image") { if losesMarks || item.fft.work != nil { isAsking = true } else { room.close(item) } }
             .accessibilityIdentifier("pad.image.close")
             .confirmationDialog("Close \(item.url.lastPathComponent)?", isPresented: $isAsking, titleVisibility: .visible) {
                 Button("Close Image", role: .destructive) { room.close(item) }
             } message: {
-                Text("Its marks and the scale set by hand could not be kept and are lost.")
+                Text(losesMarks ? item.fft.work == nil ? "Its marks and the scale set by hand could not be kept and are lost."
+                        : "Its marks, the scale set by hand and the work in FFT could not be kept and are lost."
+                    : "The work in FFT is not kept on iPad yet and is lost.")
             }
     }
+
+    private var losesMarks: Bool { item.hasWork && room.work.losesMarks(of: item) }
 }
 
 private extension OpenItem {
@@ -261,6 +265,7 @@ private struct PadFileSection: View {
         } else if page.item.hasWork, page.measurements.isDirty {
             InspectorNote("Marks and a scale set by hand are kept in the app and come back when the image opens again.")
         }
+        if page.item.fft.work != nil { InspectorNote("The work in FFT stays until the image or the app closes. It is not kept on iPad yet.") }
         if page.item.leavesKeptMarks {
             InspectorNote("Marks kept for this file earlier do not fit this picture. They stay as they are.")
         }
