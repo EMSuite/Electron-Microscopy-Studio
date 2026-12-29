@@ -95,7 +95,7 @@ struct ImagePane: View {
                         DatabarStrip(strip: strip)
                             .frame(width: split.strip.width, height: split.strip.height)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: LayoutPolicy.pictureAlignment)
                 } else {
                     content(in: geometry.size)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -109,6 +109,7 @@ struct ImagePane: View {
         }
         .padding(8)
         .clipped()
+        .background(PictureStage(), ignoresSafeAreaEdges: [])
         // The one keyed container of the room: Delete, ⌘C, Escape, Edit > Copy / Delete, a stack's frame keys and the mark cursor's
         // ⌥-arrows and Return (`PaneKeys.swift`). Escape drops an unfinished angle and a point the cursor holds.
         .modifier(ImageKeyedRoom(item: item, items: appState.openItems, cursor: cursor, basis: markCursorBasis))
@@ -379,6 +380,7 @@ struct ImagePane: View {
             .zoomPan(zoomModel, box: box, onHover: { phase in hovered(phase, box: box) })
             .zoomPanWheel(zoomModel, box: box)
             .zoomCommandTarget(zoomModel, isTarget: true)
+            .zoomKeepsScale(zoomModel, box: box)
 
             PaneFooter {
                 // Hidden, never re-measured: the toggle removes the bar only (the calibration stays in the
@@ -394,8 +396,6 @@ struct ImagePane: View {
             }
         }
         .frame(width: box.width, height: box.height)
-        // Centred, as Preview centres a photo (mac4DSTEM measured top-pinning to leave dead space below).
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("image.view")
         .accessibilityLabel("Image")
@@ -404,6 +404,8 @@ struct ImagePane: View {
         // While a tool is chosen the hint also names the element whose actions set the points (the twin).
         .accessibilityHint(MarkCursor.paneHint(ZoomPan.accessibilityHint, kind: appState.imageRoomTools.tool.markKind))
         .zoomPanAccessibilityActions(zoomModel, box: box)
+        // From the top of the pane: a bar or a table that opens under the picture takes the free space there and moves nothing (#1397).
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: LayoutPolicy.pictureAlignment)
     }
 }
 

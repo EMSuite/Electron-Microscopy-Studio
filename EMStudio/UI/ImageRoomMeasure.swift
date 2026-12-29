@@ -55,7 +55,7 @@ extension ImageRoomTools.Tool {
         case .pan: "Drag to pan; drag a mark's end to move it."
         case .distance: "Drag from one point to the other."
         case .angle: "Drag the first arm to the vertex, then click the third point."
-        case .profile: "Drag a line to plot the intensity along it."
+        case .profile: "Drag a line; the Profile tab under the picture plots it."
         }
     }
 }

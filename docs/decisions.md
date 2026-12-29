@@ -1233,7 +1233,8 @@ another, and it leaves the EELS signal on the maps it computes, so the axes deci
 writes the unit in words, and its pixels are then in that unit.
 
 **On iPad** a stack opens on its first frame and says that the others are not shown yet (since the Image room of the shared open, it has them all, with a slider). iPadOS gives an app the file picked
-and not the one beside it, so there a picture opened from Files has no scale until its text file can be reached.
+and not the one beside it, and does not say whether there is one. A picture opened from Files without a scale therefore names the text file that
+may hold it, and opens with the scale from its folder in the library (#1460). That sentence is not a note of the image, which exports carry.
 
 **What would reverse it.** A GMS file with an axis in eV and no signal that is not EELS, or a text file that passes the checks and is for
 another picture.
@@ -1305,6 +1306,19 @@ boundaries tell up from left but not up from down: that part follows kikuchipy's
 with an acquisition surface or a scan rotation other than zero is not corrected.
 
 **What would reverse it.** A map of a known crystal whose drawn cell is a half turn off.
+
+## 2026-12-29 — Pictures hang from the top of their pane, on a quiet ground (#1397)
+
+**What.** A fitted picture in the Image, FFT, Diffraction, Patterns, Indexing and Maps rooms stands at the top of its pane, in the middle of
+its width, with its colour key or its words right under it (`LayoutPolicy.pictureAlignment`). The free space is at the pane's foot, where the
+bottom area opens. A zoomed picture keeps its scale while its pane changes size (`zoomKeepsScale`), in Maps also when the Detail changes
+its place. The Diffraction pattern's zoom is its own (a half-side about the beam) and still counts from the pane. The ground behind the
+pictures is `PictureStage`. For VoiceOver a picture's element is as large as the picture, not as its pane.
+
+**Why.** Centred, a picture moved up by half of what its pane lost each time the bottom area opened, under the pointer of the person
+measuring on it. Preview's centred photo has no table that opens beneath it.
+
+**What would reverse it.** People who take the free ground under a wide picture for a fault in a window they never open a table in.
 
 ## 2026-12-29 — FFT on iPad is the Mac's transform with a box for a finger (#1509)
 

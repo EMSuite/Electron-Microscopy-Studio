@@ -80,6 +80,28 @@ nonisolated final class MarkKeepingTests: XCTestCase {
         close(second)
     }
 
+    /// A scale set by hand that comes back answers the sentence about a text file the app may not read (#1460). Mutation: the sentence taken
+    /// from the file's own calibration.
+    @MainActor func testAScaleThatCameBackLeavesNoWordAboutTheTextFile() async throws {
+        XCTAssertNotEqual(geteuid(), 0, "root reads a mode-000 file; run this as a user")
+        let (planted, store) = try planted()
+        let url = planted.deletingLastPathComponent().appendingPathComponent("steel.tif")
+        try DatabarPicture.tiff([Float](repeating: 7, count: DatabarPicture.width * DatabarPicture.scanRows)).write(to: url)
+        let text = url.deletingPathExtension().appendingPathExtension("txt")
+        try Data("PixelSize=9.9".utf8).write(to: text)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: text.path)
+        let (state, item) = try await open(url, store)
+        XCTAssertNotNil(ImageInfoFormat.closedScaleFile(item.closedScaleFile, image: try XCTUnwrap(item.session.image)), "setup: it has no scale")
+        XCTAssertNil(item.setScale(try XCTUnwrap(HandScale(pixels: 4, length: 10, unit: "nm"))))
+        state.work.flush()
+        close(state)
+
+        let (second, again) = try await open(url, store)
+        XCTAssertEqual(again.closedScaleFile, "steel.txt", "setup: still closed")
+        XCTAssertNil(ImageInfoFormat.closedScaleFile(again.closedScaleFile, image: try XCTUnwrap(again.session.image)))
+        close(second)
+    }
+
     /// Mutation: the record left behind after Save to Session; the changes made since not going on from the file, so the next save asks.
     @MainActor func testASavedFileAndTheChangesSince() async throws {
         let (url, store) = try planted()

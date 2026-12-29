@@ -266,6 +266,9 @@ private struct PadFileSection: View {
     /// What the reader and the session file beside the image have to say.
     @ViewBuilder private var notes: some View {
         ForEach(page.image?.notes ?? [], id: \.self) { InspectorNote($0) }
+        if let image = page.image, let closed = ImageInfoFormat.closedScaleFile(page.item.closedScaleFile, image: image) {
+            InspectorNote(closed + " Close the picture and open it from its folder in the library, or use Set Scale.").accessibilityIdentifier("pad.image.scale-file")
+        }
         if page.item.sidecarNeedsAccess {
             InspectorWarning("A session file with marks or a scale is beside this image, and the app may not read it. Close it, then open it from its folder in the library.")
         }
