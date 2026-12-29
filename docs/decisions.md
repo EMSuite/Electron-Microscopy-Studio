@@ -261,7 +261,7 @@ a question without an AppKit window delegate.
 ## 2026-11-10 — One file per window: a second opened file comes up as a tab
 
 **What.** A file opened while the window holds one already (the panel, a drop, Finder, Open Recent, Reopen Last Session, a
-room's own Open) opens in a window of its own, which the system shows as a tab of the window in front; of a batch, an empty
+room's own Open) opens in a window of its own, which the system shows as a tab of the window that asked for it (#1496); of a batch, an empty
 window takes the first file and each other file gets its tab (`OpenBatch.perWindow`, `AppWindows.openInTabs`). A file that a
 window holds already comes forward there and is not read twice. Each tab carries its window's title, the file's name. The
 last-session record covers every window on screen. Close reads "Close File" in every room (#1349). Windows prefer tabs
