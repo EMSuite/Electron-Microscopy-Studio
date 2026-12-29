@@ -422,8 +422,9 @@ final class AppState {
     /// A failed read: a file that did not open has left the list; one that could not be read again stays, and the problem is its own.
     private func presentReadFailure(of url: URL, _ error: any Error) {
         present(FileOpenFailure(error, url: url))
-        guard problem != nil else { return }
-        problemItem = openItems.items.first { $0.url == url && $0.readFailure != nil }?.id
+        // Only the selected image is read again. Two images of one file have one address, so the list is not searched for it.
+        guard problem != nil, let item = openItems.selected, item.url == url, item.readFailure != nil else { return }
+        problemItem = item.id
     }
 
     func show(_ problem: Problem, message: String, file: URL? = nil) {
