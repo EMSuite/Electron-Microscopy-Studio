@@ -254,6 +254,8 @@ nonisolated final class DiffractionStepsTests: XCTestCase {
         await step(undo) { analysis.steps.perform(.changeSolution, in: undo) { $0.selectSolution(1) } }
         XCTAssertEqual(undo.undoActionName, "Change Solution")
         XCTAssertNotEqual(analysis.drawnOrientation, drawn)
+        XCTAssertEqual(analysis.simulation.scale, analysis.solutions[1].scale, "at its own scale and stretch (#1393)")
+        XCTAssertEqual(analysis.simulation.stretch, analysis.solutions[1].stretch)
         undo.undo()
         XCTAssertEqual(analysis.solutionIndex, 0)
         XCTAssertEqual(analysis.drawnOrientation, drawn)

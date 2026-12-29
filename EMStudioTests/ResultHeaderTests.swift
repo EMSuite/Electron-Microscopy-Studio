@@ -190,6 +190,9 @@ nonisolated final class ResultHeaderTests: XCTestCase {
         XCTAssertEqual(PatternIndexing.shortHeader(outcome(.possible)), "MgO [001] · possible")
         XCTAssertEqual(ResultHeader.index(outcome(.tied(count: 2)), locale: Self.en),
                        ["tied: 2 orientations explain the pattern equally", "the spots fit only loosely"])
+        XCTAssertEqual(ResultHeader.index(outcome(.unsure(count: 2)), locale: Self.en),
+                       ["unsure between 2 orientations: a looser match explains more spots with another one than the strict match", "the spots fit only loosely"])
+        XCTAssertEqual(PatternIndexing.shortHeader(outcome(.unsure(count: 2))), "MgO [001] · unsure: 2 orientations")
     }
 
     /// A pattern that was left out is said, and nothing when none was.

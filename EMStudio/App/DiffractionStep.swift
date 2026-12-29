@@ -101,6 +101,7 @@ nonisolated enum DiffractionStep: String, CaseIterable, Identifiable, Sendable {
         case .poor: "poor"
         case .possible: "possible"
         case .tied(let count): "\(count) tied"
+        case .unsure(let count): "unsure between \(count)"
         case .scaleAtLimit: "check the scale"
         case .oneRow: "only one row of spots"
         case .notFound: "not found"

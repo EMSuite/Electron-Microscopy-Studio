@@ -57,6 +57,11 @@ nonisolated final class IndexStretchTests: XCTestCase {
         sites: [AtomSite(z: 56, fractional: SIMD3(0, 0, 0)), AtomSite(z: 22, fractional: SIMD3(0.5, 0.5, 0.5)), AtomSite(z: 8, fractional: SIMD3(0.5, 0.5, 0)),
                 AtomSite(z: 8, fractional: SIMD3(0.5, 0, 0.5)), AtomSite(z: 8, fractional: SIMD3(0, 0.5, 0.5))], conventional: false))
 
+    /// Body-centred tetragonal, c/a 1.52: a face-centred cell 8 % off a cube.
+    private static let indium = Crystal(name: "In", structure: CrystalStructure.detectingSymmetry(
+        cell: UnitCell(a: 3.2523, b: 3.2523, c: 4.9461, alphaDeg: 90, betaDeg: 90, gammaDeg: 90),
+        sites: [AtomSite(z: 49, fractional: SIMD3(0, 0, 0)), AtomSite(z: 49, fractional: SIMD3(0.5, 0.5, 0.5))], conventional: false))
+
     private static let strontiumTitanate = Crystal(name: "SrTiO3", structure: CrystalStructure.detectingSymmetry(
         cell: UnitCell(a: 3.905, b: 3.905, c: 3.905, alphaDeg: 90, betaDeg: 90, gammaDeg: 90),
         sites: [AtomSite(z: 38, fractional: SIMD3(0, 0, 0)), AtomSite(z: 22, fractional: SIMD3(0.5, 0.5, 0.5)), AtomSite(z: 8, fractional: SIMD3(0.5, 0.5, 0)),
@@ -194,6 +199,61 @@ nonisolated final class IndexStretchTests: XCTestCase {
         }
     }
 
+    /// Where the strict match has a find and the room, reading more spots, another orientation, Index says so and lists both. Mutations: any answer of
+    /// the room confirms the find; no second match from an agreement of 0.7.
+    func testTwoMatchesThatDisagreeAreUnsure() throws {
+        var disagreements = 0
+        for (crystal, zone, tilt) in [(Self.indium, SIMD3(1, 0, 0), SIMD2(1.6, -1.0)), (Self.indium, SIMD3(1, 0, 0), Self.slightly),
+                                      (Self.gold, SIMD3(0, 1, 1), Self.slightly), (Self.silicon, SIMD3(0, 1, 1), Self.slightly)] {
+            let marks = try self.marks(crystal, zone: zone, ratio: 1.034, count: 21, tilt: tilt)
+            let before = try index(marks, as: crystal, withRoom: false), after = try index(marks, as: crystal)
+            let words = "\(crystal.name): \(PatternIndexing.header(before)) | \(PatternIndexing.header(after))"
+            let solver = try indexer(crystal, floorPixels: 1).solver, find = try XCTUnwrap(before.orientation, words)
+            func isFind(_ o: CrystalOrientation) -> Bool { solver.angle(between: o, and: find, includingHalfTurn: false) <= PatternIndexing.sameOrientation }
+            guard before.verdict == .found, after.explained > before.explained, !isFind(try XCTUnwrap(after.orientation, words)) else { continue }
+            disagreements += 1
+            XCTAssertNotEqual(after.verdict, .found, words)
+            XCTAssertTrue(after.needsRoom, words)
+            XCTAssertEqual(after.alternatives.count { isFind($0.orientation) }, 1, words)
+            XCTAssertTrue(PatternIndexing.header(after).contains(" · unsure between \(after.alternatives.count + 1) orientations: "), words)
+        }
+        XCTAssertGreaterThanOrEqual(disagreements, 2, "the patterns are to have such cases")
+    }
+
+    /// The room stands only where it explains more spots: iron explains 8 of gold's 16 with it and without it. Mutation: it stands with as many.
+    func testARoomThatExplainsNoMoreChangesNothing() throws {
+        let marks = try self.marks(Self.gold, zone: SIMD3(0, 1, 1), count: 16)
+        let before = try index(marks, as: Self.iron, withRoom: false)
+        XCTAssertLessThan(before.explained, before.indexed)
+        XCTAssertNil(before.scaleHint, "the second match is tried")
+        XCTAssertEqual(try index(marks, as: Self.iron), before, PatternIndexing.header(before))
+    }
+
+    /// Each orientation listed is drawn with the stretch it explains the spots at. Red before: all were drawn with the first one's, and the second of an
+    /// indium pattern met 6 of its 29 spots though it was said to explain them equally.
+    func testEverySolutionIsDrawnOntoTheSpots() throws {
+        var fewest = 1.0
+        for (zone, count, tilt) in [(SIMD3(1, 0, 0), 29, Self.slightly), (SIMD3(1, 0, 0), 40, SIMD2(1.6, -1.0)), (SIMD3(1, 1, 1), 21, SIMD2(1.6, -1.0))] {
+            let marks = try self.marks(Self.indium, zone: zone, ratio: 1.058, count: count, tilt: tilt)
+            let o = try index(marks, as: Self.indium), solutions = PatternIndexing.solutions(o)
+            XCTAssertGreaterThan(solutions.count, 1, PatternIndexing.header(o))
+            func share(_ solution: PatternIndexing.Solution, stretch: PatternStretch?) throws -> Double {
+                var settings = ZoneAxisOverlay.Settings()
+                settings.indexed = solution.orientation
+                settings.scale = solution.scale
+                settings.stretch = stretch
+                let drawn = try ZoneAxisOverlay.spots(simulator: SpotPatternSimulator(structure: Self.indium.structure, kMax: 1.4), settings: settings, volts: 200_000,
+                                                      calibration: Self.calibration, centre: Self.centre, width: 113, height: 113)
+                return Double(marks.count { m in drawn.contains { hypot($0.row - m.row, $0.column - m.column) < 1 } }) / Double(marks.count)
+            }
+            for (n, solution) in solutions.enumerated() {
+                XCTAssertGreaterThan(try share(solution, stretch: solution.stretch), 0.85, "solution \(n + 1) of \(PatternIndexing.header(o))")
+                fewest = min(fewest, try share(solution, stretch: o.stretch))
+            }
+        }
+        XCTAssertLessThan(fewest, 0.5, "the patterns are to have an orientation that needs a stretch of its own")
+    }
+
     // MARK: The rule by itself (`settled`, `chosen`), on answers written here
 
     /// Orientations far from each other, told apart by their number.
@@ -201,15 +261,17 @@ nonisolated final class IndexStretchTests: XCTestCase {
         try! CrystalOrientation(zoneAxis: $0, inPlaneAngle: 0.3, cell: gold.structure.cell)
     }
 
-    private func match(_ shown: Int, others: [Int] = [], _ verdict: PatternIndexing.Verdict, explained: Int = 20) -> PatternIndexing.Match {
-        PatternIndexing.Match(orientation: Self.orientations[shown], others: others.map { Self.orientations[$0] }, verdict: verdict, explained: explained)
+    /// `placed`: the scale each solution carries, to tell the strict match's from the room's.
+    private func match(_ shown: Int, others: [Int] = [], _ verdict: PatternIndexing.Verdict, explained: Int = 20, placed: Double = 1) -> PatternIndexing.Match {
+        func solution(_ n: Int) -> PatternIndexing.Solution { PatternIndexing.Solution(orientation: Self.orientations[n], scale: placed) }
+        return PatternIndexing.Match(shown: solution(shown), others: others.map(solution), verdict: verdict, explained: explained)
     }
 
     /// Whether the room's answer is shown, the verdict, the numbers of the others listed and whether it needs the room.
     private func settled(_ strict: PatternIndexing.Match?, _ roomy: PatternIndexing.Match?) throws
         -> (showsRoomy: Bool, verdict: PatternIndexing.Verdict, others: [Int], needsRoom: Bool) {
         let s = try XCTUnwrap(PatternIndexing.settled(strict: strict, roomy: roomy) { $0 == $1 })
-        return (s.showsRoomy, s.verdict, try s.alternatives.map { o in try XCTUnwrap(Self.orientations.firstIndex(of: o)) }, s.needsRoom)
+        return (s.showsRoomy, s.verdict, try s.alternatives.map { o in try XCTUnwrap(Self.orientations.firstIndex(of: o.orientation)) }, s.needsRoom)
     }
 
     func testAFindTheRoomConfirmsStaysAFind() throws {
@@ -218,29 +280,43 @@ nonisolated final class IndexStretchTests: XCTestCase {
         XCTAssertNil(PatternIndexing.settled(strict: nil, roomy: nil) { $0 == $1 })
     }
 
-    /// The room reads more spots: what it cannot tell from the find, or prefers to it, makes a tie, and the find is always among those listed.
-    func testAFindTheRoomDoubtsIsATie() throws {
+    /// The room reads more spots. What it cannot tell from the find makes a tie; where it prefers another orientation and does not list the find, the
+    /// two do not explain the pattern equally, and the answer is unsure. The find is always among those listed.
+    func testAFindTheRoomDoubtsIsNoFind() throws {
         XCTAssertTrue(try settled(match(0, .found), match(0, others: [1, 2], .tied(count: 3))) == (true, .tied(count: 3), [1, 2], true), "the find among others")
-        XCTAssertTrue(try settled(match(0, .found), match(1, .found)) == (true, .tied(count: 2), [0], true), "another one alone")
         XCTAssertTrue(try settled(match(0, .found), match(1, others: [2, 0, 3], .tied(count: 4))) == (true, .tied(count: 4), [0, 2, 3], true),
                       "the find comes first among the others, once")
-        XCTAssertTrue(try settled(match(0, .found), match(1, others: [2], .tied(count: 2))) == (true, .tied(count: 3), [0, 2], true))
+        XCTAssertTrue(try settled(match(0, .found), match(1, .found)) == (true, .unsure(count: 2), [0], true), "another one alone")
+        XCTAssertTrue(try settled(match(0, .found), match(1, others: [2], .tied(count: 2))) == (true, .unsure(count: 3), [0, 2], true))
     }
 
-    /// What the room finds itself unsure of (little explained, a scale at its limit) leaves the find as it was.
-    func testAnUnsureRoomLeavesTheFindAsItWas() throws {
+    /// What the room finds itself unsure of (little explained, a scale at its limit) leaves a find or a tie as it was. Red before: a tie gave way to it.
+    func testAnUnsureRoomChangesNothing() throws {
         for unsure in [PatternIndexing.Verdict.poor, .scaleAtLimit] {
-            for shown in [0, 1] { XCTAssertTrue(try settled(match(0, .found), match(shown, unsure)) == (false, .found, [], false)) }
+            for shown in [0, 1, 3] {
+                XCTAssertTrue(try settled(match(0, .found), match(shown, unsure)) == (false, .found, [], false))
+                XCTAssertTrue(try settled(match(0, others: [1], .tied(count: 2)), match(shown, unsure)) == (false, .tied(count: 2), [1], false))
+            }
         }
     }
 
     /// The strict match's own tie stands when the room adds spots to it, whichever of the equal orientations comes first: the others are listed, not
-    /// the one shown again. A room that shows none of them is an answer of its own.
+    /// the one shown again. A room that shows none of them leaves them listed.
     func testATieStandsWhicheverComesFirst() throws {
         let tie = match(0, others: [1, 2], .tied(count: 3))
         XCTAssertTrue(try settled(tie, match(0, .found)) == (true, .tied(count: 3), [1, 2], false))
         XCTAssertTrue(try settled(tie, match(1, others: [0], .tied(count: 2))) == (true, .tied(count: 3), [0, 2], false))
-        XCTAssertTrue(try settled(tie, match(3, .found)) == (true, .possible, [], true))
+        XCTAssertTrue(try settled(tie, match(1, others: [3], .tied(count: 2))) == (true, .tied(count: 4), [0, 2, 3], true), "one more that only the room knows")
+        XCTAssertTrue(try settled(tie, match(3, .found)) == (true, .unsure(count: 4), [0, 1, 2], true))
+        XCTAssertTrue(try settled(tie, match(3, others: [1], .tied(count: 2))) == (true, .tied(count: 4), [0, 1, 2], true))
+    }
+
+    /// Each orientation listed keeps the scale and stretch it explains the spots at: the room's where the room lists it, else the strict match's.
+    func testEachSolutionIsPlacedByTheMatchThatGaveIt() throws {
+        let s = try XCTUnwrap(PatternIndexing.settled(strict: match(0, others: [1], .tied(count: 2), placed: 1.01),
+                                                      roomy: match(3, others: [1, 2], .tied(count: 3), placed: 0.99)) { $0 == $1 })
+        XCTAssertEqual(s.alternatives.map(\.orientation), [0, 1, 2].map { Self.orientations[$0] })
+        XCTAssertEqual(s.alternatives.map(\.scale), [1.01, 0.99, 0.99])
     }
 
     /// What only the room gives is never "found": "possible" on enough spots, poor on few, and its own words where it has doubts itself.

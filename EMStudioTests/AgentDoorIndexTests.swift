@@ -218,7 +218,7 @@ nonisolated final class AgentDoorIndexTests: XCTestCase {
         if !analysis.solutions.isEmpty {
             let first = try await call("set_zone_axis", ["solution": 1])
             XCTAssertFalse(first.refused, first.text)
-            XCTAssertEqual(analysis.drawnOrientation, analysis.solutions.first)
+            XCTAssertEqual(analysis.drawnOrientation, analysis.solutions.first?.orientation)
             XCTAssertFalse(analysis.isTurnedByHand)
         }
         let beyond = try await call("set_zone_axis", ["solution": 9])

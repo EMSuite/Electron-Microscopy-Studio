@@ -318,6 +318,17 @@ nonisolated final class RoomWorkTests: XCTestCase {
         XCTAssertNotNil(third.indexOutcome, "Index's answer is under it")
         XCTAssertEqual(third.work, turned)
 
+        // Turned by hand from a typed zone axis: drawn at |g| before and after, not at the scale and stretch of Index's answer (#1393).
+        analysis.setZoneAxis(SIMD3(0, 0, 1))
+        analysis.flip()
+        XCTAssertNotEqual(try XCTUnwrap(analysis.indexOutcome?.scale), 1)
+        let fourth = DiffractionAnalysis()
+        await fourth.restore(try reread(XCTUnwrap(analysis.work)), on: image).value
+        XCTAssertTrue(fourth.isTurnedByHand)
+        XCTAssertNotNil(fourth.indexOutcome)
+        XCTAssertEqual(fourth.simulation.scale, 1)
+        XCTAssertNil(fourth.simulation.stretch)
+
         // A spot taken off since: the answer was to other spots, so it is not made again unasked.
         analysis.remove(try XCTUnwrap(analysis.spots.last?.id))
         XCTAssertTrue(analysis.indexSpotsChanged)

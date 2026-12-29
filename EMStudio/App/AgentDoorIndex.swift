@@ -30,9 +30,9 @@ extension MacTEMAgentDoor {
     static let indexTools: [AgentTool] = [
         AgentTool(name: "get_spot_table", title: "Diffraction spot table",
                   summary: "Index's answer for the pattern shown and the Spots table: indexing (true while it runs), the verdict (found, "
-                      + "found but poor, possible, tied, one row, not found, scale at its limit) and its whole line (fit, misfit and what to check), the "
-                      + "solutions (at most five, the best first, then those the pattern cannot tell from it: zone axis, degrees off it, orix "
-                      + "quaternion), the score, the fitted scale (measured |q| over |g|), the misfit, spots explained, tilt_uncertain_degrees "
+                      + "found but poor, possible, tied, unsure, one row, not found, scale at its limit) and its whole line (fit, misfit and what to check), the "
+                      + "solutions (at most five, the best first, then those the pattern cannot tell from it or, with unsure, those a stricter match "
+                      + "gives instead: zone axis, degrees off it, orix quaternion, and the scale and stretch each is drawn with), the score, the fitted scale (measured |q| over |g|), the misfit, spots explained, tilt_uncertain_degrees "
                       + "(the tilt off the zone axis is uncertain by at least this; null when it is sure to 1° or no tilt was measured), scale_hint "
                       + "(twice or half the scale explains the spots: check the calibration), centre_off_px (the spots are symmetric "
                       + "about a point that far from the centre: check it), stretch (the detector stretches the pattern and the answer has it "
@@ -277,12 +277,13 @@ extension MacTEMAgentDoor {
         if let o = analysis.indexOutcome {
             let cell = crystal.structure.cell
             // The solutions the Solution stepper and set_zone_axis solution n step through (at most five), so n here is n there.
-            let solutions: [[String: Any]] = ([o.orientation].compactMap { $0 } + o.alternatives).prefix(PatternIndexing.solutionLimit).map { orientation in
-                let near = orientation.nearestZoneAxis(cell: cell)
-                let q = orientation.orixQuaternion
+            let solutions: [[String: Any]] = PatternIndexing.solutions(o).map { solution in
+                let near = solution.orientation.nearestZoneAxis(cell: cell)
+                let q = solution.orientation.orixQuaternion
                 return ["zone_axis": AgentJSON.orNull(near.map { [$0.uvw.x, $0.uvw.y, $0.uvw.z] }),
                         "degrees_off_zone_axis": AgentJSON.number(near.map { $0.angle * 180 / .pi }),
-                        "orix_quaternion": [q.x, q.y, q.z, q.w].map { AgentJSON.number($0) }]
+                        "orix_quaternion": [q.x, q.y, q.z, q.w].map { AgentJSON.number($0) },
+                        "scale": AgentJSON.number(solution.scale), "stretch": stretchFacts(solution.stretch)]
             }
             var refusal: Any = NSNull()
             if case .notFound(let why) = o.verdict { refusal = why }

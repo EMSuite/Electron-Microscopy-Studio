@@ -145,6 +145,7 @@ nonisolated final class DiffractionPartTests: XCTestCase {
         XCTAssertEqual(index(outcome(.tied(count: 2), angle: 0.3)), .init(isDone: true, line: "Al [001], 2 tied"))
         // An answer only a stretch or a looser match gives has no tick, tied or not (#1393).
         XCTAssertEqual(index(outcome(.possible, angle: 2.1, room: true)), .init(isDone: false, line: "Al · 2.1° from [001], possible"))
+        XCTAssertEqual(index(outcome(.unsure(count: 2), angle: 2.1, room: true)), .init(isDone: false, line: "Al · 2.1° from [001], unsure between 2"))
         XCTAssertEqual(index(outcome(.tied(count: 2), angle: 0.3, room: true)), .init(isDone: false, line: "Al [001], 2 tied"))
         // What Index found to check stands in for the verdict's word (#1377). Red before: "2 tied" at half the right scale.
         let twice = PatternIndexing.ScaleHint(factor: 2, explained: 20, indexed: 20)

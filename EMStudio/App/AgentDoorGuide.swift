@@ -348,7 +348,7 @@ extension MacTEMAgentDoor {
             - A ring with a refusal has no radius: move the annulus so it holds the whole ring and nothing else.
             - A verdict other than accepted is not an index: report it in the verdict's own words.
             - Calibrating on a ring indexes that ring by construction: it does not test the scale. A second ring or spot does.
-            - Index's verdict other than found is not an orientation: possible, tied, found but poor, scale at its limit (check the \
+            - Index's verdict other than found is not an orientation: possible, tied, unsure, found but poor, scale at its limit (check the \
             calibration), zone axis only (no tilt) and spots or scale changed since (Index again) each say what to do next; act \
             on it before reading the orientation, and look at `get_diffraction_picture` before reporting it. A found answer with \
             tilt_uncertain_degrees has its nearest zone axis; its tilt is uncertain by at least that much: say so with it. scale_hint and \

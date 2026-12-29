@@ -951,8 +951,11 @@ never run unasked.
 **What.** Index matches as before. Where that match's agreement (F_β) is under 0.95 and a spot is left over, it matches again with a stretch of
 the detector up to 8 % and a floor of 1 px (15 % of the radius of a disc). The second answer stands when it explains more spots. It reads "found"
 only where the first match alone found the same orientation and the second knows no other. Otherwise it reads "possible", or "found but poor"
-on fewer than 12 spots. Where the second match knows another orientation beside the first one's find, or prefers one, they are listed as tied, so
-some answers that read "found" before are now tied. A second match that is itself unsure leaves a find as it was. The line above the picture
+on fewer than 12 spots. Where the second match cannot tell the first one's find from another orientation, both are tied; where it explains more
+spots with another orientation and does not list the find, the answer is "unsure" and lists both. So some answers that read "found" before no
+longer do. A tie of the first match stays one when the second shows any of its orientations, and is listed under "unsure" when it shows none. A
+second match that is itself unsure (poor, its scale at the limit) leaves a find or a tie as it was. Every orientation listed is drawn with the scale
+and the stretch it explains the spots at. The line above the picture
 names the stretch and how far it puts d off; none is looked for once a ring's ellipse is calibrated, and there is no second match where twice or
 half the scale explains the spots. A scale at its limit and a poor agreement are said before a tie.
 

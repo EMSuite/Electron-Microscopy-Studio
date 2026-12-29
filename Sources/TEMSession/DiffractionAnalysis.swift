@@ -304,6 +304,10 @@ package final class DiffractionAnalysis {
             // The overlay as it was left: at Index's orientation, at one turned by hand, or at the zone axis typed since.
             if let orientation = work.simulation.orientation {
                 turnByHand(to: orientation)
+                if work.simulation.isPlaced == false {
+                    simulation.scale = 1
+                    simulation.stretch = nil
+                }
             } else if !work.simulation.followsIndex {
                 setZoneAxis(work.simulation.axis)
                 setTurn(degrees: work.simulation.turnDegrees)
@@ -912,19 +916,19 @@ package final class DiffractionAnalysis {
 
     // MARK: Solutions, Flip and turning by hand (#787)
 
-    /// Index's solutions the Index section steps through: the best, then those the pattern cannot tell from it (at most five).
-    package var solutions: [CrystalOrientation] { indexOutcome.map(PatternIndexing.solutions) ?? [] }
+    /// Index's solutions the Index section steps through: the best, then the others it lists (at most five).
+    package var solutions: [PatternIndexing.Solution] { indexOutcome.map(PatternIndexing.solutions) ?? [] }
 
-    /// Draws Index's solution `index` (0 the best) at Index's fitted scale; out of range does nothing.
+    /// Draws Index's solution `index` (0 the best) at the scale and stretch it explains the spots at; out of range does nothing.
     package func selectSolution(_ index: Int) {
         let all = solutions
         guard all.indices.contains(index) else { return }
         solutionIndex = index
         isTurnedByHand = false
-        simulation.indexed = all[index]
-        simulation.scale = indexOutcome?.scale ?? 1
-        simulation.stretch = indexOutcome?.stretch
-        if let near = all[index].nearestZoneAxis(cell: crystal.structure.cell) { simulation.zoneAxis = near.uvw }
+        simulation.indexed = all[index].orientation
+        simulation.scale = all[index].scale
+        simulation.stretch = all[index].stretch
+        if let near = all[index].orientation.nearestZoneAxis(cell: crystal.structure.cell) { simulation.zoneAxis = near.uvw }
         simulation.isShown = true
     }
 

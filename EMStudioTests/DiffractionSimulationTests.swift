@@ -282,14 +282,14 @@ nonisolated final class DiffractionSimulationTests: XCTestCase {
         let o = try CrystalOrientation(zoneAxis: SIMD3(0, 0, 1), cell: try XCTUnwrap(StandardCrystals.named("Al")).structure.cell)
         func outcome(_ alternatives: Int, found: Bool = true) -> PatternIndexing.Outcome {
             PatternIndexing.Outcome(phase: "Al", verdict: .tied(count: alternatives + 1), spots: [], explained: 0, indexed: 0,
-                                    orientation: found ? o : nil, alternatives: Array(repeating: o.rotatedInPlane(by: 1), count: alternatives),
+                                    orientation: found ? o : nil, alternatives: Array(repeating: .init(orientation: o.rotatedInPlane(by: 1)), count: alternatives),
                                     zoneAxis: nil, zoneAxisAngle: nil, scale: 1, misfitPercent: nil)
         }
         XCTAssertEqual(PatternIndexing.solutions(outcome(0)).count, 1)
         XCTAssertEqual(PatternIndexing.solutions(outcome(2)).count, 3)
         XCTAssertEqual(PatternIndexing.solutions(outcome(7)).count, 5, "at most five")
         XCTAssertEqual(PatternIndexing.solutions(outcome(2, found: false)).count, 0)
-        XCTAssertEqual(PatternIndexing.solutions(outcome(2)).first, o, "the best first")
+        XCTAssertEqual(PatternIndexing.solutions(outcome(2)).first?.orientation, o, "the best first")
     }
 
     /// A label is drawn only where it clears every stronger spot's label and every other ring (#1030): strongest first, a label on a

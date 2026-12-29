@@ -85,7 +85,7 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
         let indexer = try PatternIndexerCache.shared.indexer(key: "Al||200000.0") {
             try PatternOrientation(structure: al.structure, volts: 200_000, kMax: PatternIndexing.reach)
         }
-        let off = ([best] + o.alternatives).map { indexer.solver.angle(between: $0, and: truth, includingHalfTurn: false) }
+        let off = ([best] + o.alternatives.map(\.orientation)).map { indexer.solver.angle(between: $0, and: truth, includingHalfTurn: false) }
         XCTAssertLessThan(off.min() ?? .infinity, 0.5 * .pi / 180, "\(PatternIndexing.header(o)); off \(off.map { $0 * 180 / .pi })°")
         if off[0] > 0.5 * .pi / 180 { XCTAssertTrue(o.verdict != .found || o.wideTilt != nil, "a best answer off the truth is flagged") }
         XCTAssertEqual(o.zoneAxis.map { [abs($0.x), abs($0.y), abs($0.z)].sorted() }, [0, 1, 1], "the nearest zone axis is ⟨011⟩")
@@ -156,7 +156,7 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(o.scale), 1, accuracy: 1e-9, "the scale is held")
         XCTAssertNotEqual(o.verdict, .scaleAtLimit)
         XCTAssertEqual(a.solutionIndex, 0)
-        XCTAssertEqual(a.solutions.first, o.orientation)
+        XCTAssertEqual(a.solutions.first?.orientation, o.orientation)
         XCTAssertFalse(a.isTurnedByHand)
     }
 

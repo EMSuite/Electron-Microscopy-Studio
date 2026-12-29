@@ -75,6 +75,9 @@ package nonisolated enum PatternIndexing {
         case possible
         /// `count` orientations (2 or more) explain the pattern equally.
         case tied(count: Int)
+        /// `count` orientations (2 or more) that do not: Index's own match gives one, and the one with more room explains more spots with
+        /// another. The latter comes first.
+        case unsure(count: Int)
         /// The spots lie on one row through the beam.
         case oneRow
         /// No orientation; the kit's sentence.
@@ -89,11 +92,25 @@ package nonisolated enum PatternIndexing {
             case .poor: "found but poor"
             case .possible: "possible"
             case .tied: "tied"
+            case .unsure: "unsure"
             case .oneRow: "one row"
             case .notFound: "not found"
             case .scaleAtLimit: "scale at its limit"
             }
         }
+    }
+
+    /// One orientation Index lists, with the scale and the stretch it explains the spots at: another one needs its own.
+    package struct Solution: Sendable, Equatable {
+        package let orientation: CrystalOrientation
+        /// The measured |q| over the predicted |g|.
+        package let scale: Double
+        package let stretch: PatternStretch?
+        package init(orientation: CrystalOrientation, scale: Double = 1, stretch: PatternStretch? = nil) {
+            self.orientation = orientation; self.scale = scale; self.stretch = stretch
+        }
+
+        fileprivate init(_ found: IndexedOrientation) { self.init(orientation: found.orientation, scale: found.scale, stretch: found.stretch) }
     }
 
     /// Index's answer for one crystal.
@@ -107,8 +124,8 @@ package nonisolated enum PatternIndexing {
         package let indexed: Int
         /// The best orientation; nil when not found or one row.
         package let orientation: CrystalOrientation?
-        /// The other orientations the pattern cannot tell from the best.
-        package let alternatives: [CrystalOrientation]
+        /// The other orientations: those the pattern cannot tell from the best, and with `.unsure` those the best does not agree with.
+        package let alternatives: [Solution]
         /// The low-index zone axis nearest the beam (|u|, |v|, |w| ≤ 3) and the angle to it, radians.
         package let zoneAxis: SIMD3<Int>?
         package let zoneAxisAngle: Double?
@@ -141,7 +158,7 @@ package nonisolated enum PatternIndexing {
         }
 
         package init(phase: String, verdict: Verdict, spots: [Spot], explained: Int, indexed: Int, orientation: CrystalOrientation?,
-                     alternatives: [CrystalOrientation], zoneAxis: SIMD3<Int>?, zoneAxisAngle: Double?, scale: Double?,
+                     alternatives: [Solution], zoneAxis: SIMD3<Int>?, zoneAxisAngle: Double?, scale: Double?,
                      misfitPercent: Double?, zoneAxisOnly: Bool = false, agreement: Double? = nil, tiltSpread: Double? = nil,
                      scaleHint: ScaleHint? = nil, centreOffset: Double? = nil, stretch: PatternStretch? = nil, needsRoom: Bool = false) {
             self.phase = phase; self.verdict = verdict; self.spots = spots; self.explained = explained; self.indexed = indexed
@@ -299,7 +316,7 @@ package nonisolated enum PatternIndexing {
 
         // The best orientation, its hkl per spot in reach, its scale, the others the pattern cannot tell from it, and its zone axis.
         let orientation: CrystalOrientation, assignments: [MillerIndex?], scale: Double, agreement: Double, matched: Int
-        let alternatives: [CrystalOrientation], tiltSpread: Double?, verdict: Verdict
+        let alternatives: [Solution], tiltSpread: Double?, verdict: Verdict
         let hint: ScaleHint?, stretch: PatternStretch?, needsRoom: Bool
         let near: (uvw: SIMD3<Int>, angle: Double)?
         let cell = indexer.solver.structure.cell
@@ -314,7 +331,7 @@ package nonisolated enum PatternIndexing {
             var tied = 1, isRefused = false
             if case .tie(let count) = solution.verdict { tied = count }
             if case .refused = solution.verdict { isRefused = true }
-            alternatives = solution.candidates.dropFirst().prefix(tied - 1).map { $0.orientation }
+            alternatives = solution.candidates.dropFirst().prefix(tied - 1).map { Solution(orientation: $0.orientation, scale: $0.scale) }
             verdict = Self.verdict(count: tied, scale: scale, isDoubted: isRefused, agreement: agreement, solver: indexer.solver)
             hint = nil; stretch = nil; needsRoom = false
             tiltSpread = nil
@@ -339,7 +356,7 @@ package nonisolated enum PatternIndexing {
             }
             let best = result.best
             needsRoom = answer.needsRoom; verdict = answer.verdict; alternatives = answer.alternatives
-            stretch = result.stretch
+            stretch = best.stretch
             orientation = best.orientation; assignments = best.positions.assignments; scale = best.scale
             agreement = best.positions.agreement; matched = best.positions.matched
             tiltSpread = best.tiltSpread
@@ -380,54 +397,62 @@ package nonisolated enum PatternIndexing {
         return isDoubted ? .poor : .found
     }
 
-    /// What `settled` needs of a match: its orientation, the others that explain the pattern equally, its own verdict and its explained spots.
+    /// What `settled` needs of a match: the solution it shows, the others that explain the pattern equally, its own verdict and its explained spots.
     package struct Match {
-        package let orientation: CrystalOrientation
-        package let others: [CrystalOrientation]
+        package let shown: Solution
+        package let others: [Solution]
         package let verdict: Verdict
         package let explained: Int
 
-        package init(orientation: CrystalOrientation, others: [CrystalOrientation], verdict: Verdict, explained: Int) {
-            self.orientation = orientation; self.others = others; self.verdict = verdict; self.explained = explained
+        /// An answer of its own: one orientation, or several that explain the pattern equally.
+        fileprivate var isAnswer: Bool {
+            switch verdict {
+            case .found, .tied: true
+            default: false
+            }
+        }
+
+        package init(shown: Solution, others: [Solution], verdict: Verdict, explained: Int) {
+            self.shown = shown; self.others = others; self.verdict = verdict; self.explained = explained
         }
 
         fileprivate init(_ result: PatternOrientationResult, solver: ZoneAxisSolver) {
-            self.init(orientation: result.best.orientation, others: result.alternatives.map(\.orientation),
+            self.init(shown: Solution(result.best), others: result.alternatives.map { Solution($0) },
                       verdict: PatternIndexing.verdict(of: result, solver: solver), explained: result.best.positions.matched)
         }
     }
 
     /// Which match is Index's answer, the strict one or the one with more room (nil: none explains more spots), and what may be said of it: the
-    /// strict match's own words where it gave the same orientation by itself, "possible" or a tie where only the room does. `isSame`: two
-    /// orientations are one answer (`sameOrientation`, under the crystal's symmetry). Nil without a match.
+    /// strict match's own words where it gave the same orientation by itself, "possible" where only the room gives one, and where the two differ
+    /// every orientation of both. `isSame`: two orientations are one answer (`sameOrientation`, under the crystal's symmetry). Nil without a match.
     package static func settled(strict: Match?, roomy: Match?, isSame: (CrystalOrientation, CrystalOrientation) -> Bool)
-        -> (showsRoomy: Bool, verdict: Verdict, alternatives: [CrystalOrientation], needsRoom: Bool)? {
+        -> (showsRoomy: Bool, verdict: Verdict, alternatives: [Solution], needsRoom: Bool)? {
         guard let roomy else { return strict.map { (false, $0.verdict, $0.others, false) } }
-        switch strict?.verdict {
-        case .found?:
-            guard let find = strict?.orientation else { break }
-            let isConfirmed = isSame(find, roomy.orientation)
-            switch roomy.verdict {
-            case .found where isConfirmed:
-                return (true, .found, [], false)
-            case .found, .tied:
-                // The room, which reads more of the spots, cannot tell the find from another orientation or prefers one: neither is sure, so
-                // both are listed, the find first among the others.
-                let all = isConfirmed ? roomy.others : [find] + roomy.others.filter { !isSame($0, find) }
-                return (true, .tied(count: all.count + 1), all, true)
-            default:
-                // A room without an answer (little explained, the scale at its limit, an unsure tilt on few spots) changes nothing.
-                return (false, .found, [], false)
-            }
-        case .tied(let count)?:
-            // Which of equal orientations comes first is chance: any of them shown is the strict match's tie.
-            let tied = strict.map { [$0.orientation] + $0.others } ?? []
-            if let shown = tied.firstIndex(where: { isSame($0, roomy.orientation) }) {
-                return (true, .tied(count: count), tied.enumerated().filter { $0.offset != shown }.map(\.element), false)
-            }
-        default: break
+        guard let strict, strict.isAnswer else {
+            // Only the room gives an answer: never a find.
+            return (true, roomy.verdict == .found ? (roomy.explained >= sureSpots ? .possible : .poor) : roomy.verdict, roomy.others, true)
         }
-        return (true, roomy.verdict == .found ? (roomy.explained >= sureSpots ? .possible : .poor) : roomy.verdict, roomy.others, true)
+        // A room without an answer (little explained, the scale at its limit, an unsure tilt on few spots) changes nothing.
+        guard roomy.isAnswer else { return (false, strict.verdict, strict.others, false) }
+        func same(_ a: Solution, _ b: Solution) -> Bool { isSame(a.orientation, b.orientation) }
+        // The strict match's orientations first, each as the room places it where the room lists it too, then what the room adds. Which of
+        // equal orientations comes first is chance: the one the room shows is dropped from the list wherever it stands.
+        var listed = [strict.shown] + strict.others
+        let isConfirmed: Bool
+        if let shown = listed.firstIndex(where: { same($0, roomy.shown) }) {
+            listed.remove(at: shown)
+            isConfirmed = true
+        } else {
+            isConfirmed = false
+        }
+        let known = [strict.shown] + strict.others
+        let added = roomy.others.filter { other in !known.contains { same($0, other) } }
+        let others = listed.map { one in roomy.others.first { same($0, one) } ?? one } + added
+        // Neither match is sure where the room shows an orientation the strict one does not know. It cannot tell the two apart when it lists
+        // one of the strict match's beside its own; else they do not explain the pattern equally.
+        let isTie = isConfirmed || added.count < roomy.others.count
+        let count = others.count + 1
+        return (true, count == 1 ? strict.verdict : isTie ? .tied(count: count) : .unsure(count: count), others, !isConfirmed || !added.isEmpty)
     }
 
     /// `roomier`'s answer when it explains more spots than `strict`.
@@ -674,10 +699,10 @@ package nonisolated enum PatternIndexing {
     /// The most solutions the Index section steps through.
     package static let solutionLimit = 5
 
-    /// The orientations a person can step through: the best, then the ones the pattern cannot tell from it, at most five.
-    package static func solutions(_ o: Outcome) -> [CrystalOrientation] {
+    /// The orientations a person can step through: the best, then the others Index lists, at most five.
+    package static func solutions(_ o: Outcome) -> [Solution] {
         guard let best = o.orientation else { return [] }
-        return Array(([best] + o.alternatives).prefix(solutionLimit))
+        return Array(([Solution(orientation: best, scale: o.scale ?? 1, stretch: o.stretch)] + o.alternatives).prefix(solutionLimit))
     }
 
     // MARK: Words
@@ -715,7 +740,7 @@ package nonisolated enum PatternIndexing {
                 + "\(UnitDisplay.fixed(off, places: 1, locale: locale)) %"
         }
         switch o.verdict {
-        case .possible, .tied: return o.needsRoom ? "the spots fit only loosely" : nil
+        case .possible, .tied, .unsure: return o.needsRoom ? "the spots fit only loosely" : nil
         default: return nil
         }
     }
@@ -756,6 +781,8 @@ package nonisolated enum PatternIndexing {
             return "\(place ?? o.phase) · found but poor" + tail
         case .tied(let n):
             return "\(place ?? o.phase) · tied: \(n) orientations explain the pattern equally" + tail
+        case .unsure(let n):
+            return "\(place ?? o.phase) · \(unsureText(n))" + tail
         case .scaleAtLimit:
             return "\(place ?? o.phase) · \(scaleLimitText(o, locale: locale))" + tail
         case .oneRow:
@@ -775,6 +802,7 @@ package nonisolated enum PatternIndexing {
         case .poor: "found but poor"
         case .possible: "possible"
         case .tied(let n): "tied: \(n) orientations"
+        case .unsure(let n): "unsure: \(n) orientations"
         case .scaleAtLimit: "scale at its limit"
         case .oneRow: "one row"
         case .notFound: "not found"
@@ -800,10 +828,15 @@ package nonisolated enum PatternIndexing {
         case .poor: "found but poor: the orientation explains too little of the pattern, or rests on few spots"
         case .possible: "possible: a wrong crystal can fit this well too; confirm it with a second pattern"
         case .tied(let n): "tied: \(n) orientations explain the pattern equally"
+        case .unsure(let n): unsureText(n)
         case .scaleAtLimit: scaleLimitText(o, locale: locale)
         case .oneRow: oneRowText
         case .notFound(let why): why
         }
+    }
+
+    private static func unsureText(_ count: Int) -> String {
+        "unsure between \(count) orientations: a looser match explains more spots with another one than the strict match"
     }
 
     private static let oneRowText = "the spots lie on one row through the beam, which fixes no zone axis"

@@ -430,7 +430,7 @@ private struct DiffractionIndexSection: View {
                         onDecrement: { selectSolution(analysis.solutionIndex - 1) })
                     .monospacedDigit()
                     .disabled(solutions < 2)
-                    .help("Steps through the orientations Index cannot tell apart (at most five), the best first")
+                    .help("Steps through the orientations Index lists (at most five), the best first")
                     .accessibilityLabel("Solution")
                     .accessibilityValue(solutions > 0 ? "\(analysis.solutionIndex + 1) of \(solutions)" : "none")
                     .accessibilityIdentifier("diffraction.index.solution")
