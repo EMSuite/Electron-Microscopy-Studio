@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). App
 
 ### Bug Fixes
 
-* on EBSD maps of hexagonal metals the directions in the basal plane are right: IPF colours and pole figures on Oxford maps, slip traces and Schmid factors on EDAX and EMsoft maps and on maps indexed in the app ([#1505](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1505))
+* on EBSD maps of hexagonal crystals the directions in the basal plane are right: IPF colours and pole figures on Oxford maps, slip traces and Schmid factors on EDAX and EMsoft maps and on maps indexed in the app ([#1505](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1505))
 * slip traces lie on the EBSD map as they do in the sample, no longer mirrored ([#1497](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1497))
 
 ## [2.6.1](https://github.com/EMSuite/Electron-Microscopy-Studio/compare/v2.6.0...v2.6.1) (2026-12-02)
