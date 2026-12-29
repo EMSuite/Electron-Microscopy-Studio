@@ -237,7 +237,7 @@ extension AppState {
             for url in unsure { TIASpectraRooms.remember(room, for: url) }
         }
         windows.openInTabs(looked.filter { ($0.inventory.refusal == nil && (!$0.inventory.asksForSpectraRoom || answered != nil))
-                                            || $0.asksForFolder }.map(\.url))
+                                            || $0.asksForFolder }.map(\.url), from: self)
         for file in looked where !file.asksForFolder && file.inventory.refusal != nil { freshOpens.remove(file.url) }
         return looked.compactMap { $0.asksForFolder ? nil : $0.inventory.refusal }
     }
