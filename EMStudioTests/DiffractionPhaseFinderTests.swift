@@ -120,20 +120,24 @@ nonisolated final class DiffractionPhaseFinderTests: XCTestCase {
         analysis.addSpot(image: image, row: 256, column: 256 + 55.5)
         guard case .spots(let spots, _)? = DiffractionPhaseFinder.pattern(analysis: analysis, image: image) else { return XCTFail("the ring hides the spots") }
         XCTAssertEqual(spots.count, 2)
+        // Calibrated again on a slightly other annulus: two fits of the one ring, and still nothing but the standard's.
+        try await calibrate(analysis, on: image, inner: 30, outer: 36)
+        XCTAssertEqual(analysis.rings.count, 2)
+        guard case .spots? = DiffractionPhaseFinder.pattern(analysis: analysis, image: image) else { return XCTFail("a second fit of the ring hides the spots") }
         // With the calibration cleared the ring is a measured ring as any other.
         analysis.clearCalibration()
         guard case .rings? = DiffractionPhaseFinder.pattern(analysis: analysis, image: image) else { return XCTFail("a cleared calibration's ring is evidence") }
         try await calibrate(analysis, on: image)
         await analysis.fitRing(image: image, inner: 37, outer: 42)?.value
-        XCTAssertEqual(analysis.rings.count, 2)
-        guard case .rings(let rings)? = DiffractionPhaseFinder.pattern(analysis: analysis, image: image) else { return XCTFail("two rings are a pattern") }
-        XCTAssertEqual(rings.count, 2)
+        XCTAssertEqual(analysis.rings.count, 3)
+        guard case .rings(let rings)? = DiffractionPhaseFinder.pattern(analysis: analysis, image: image) else { return XCTFail("another ring is evidence") }
+        XCTAssertEqual(rings.count, 3)
     }
 
     /// Calibrates on the demo's Au {111} ring.
-    @MainActor private func calibrate(_ analysis: DiffractionAnalysis, on image: CalibratedImage) async throws {
+    @MainActor private func calibrate(_ analysis: DiffractionAnalysis, on image: CalibratedImage, inner: Double = 29, outer: Double = 37) async throws {
         let family = try XCTUnwrap(analysis.standardFamilies().first { $0.name == "{111}" })
-        await analysis.fitRing(image: image, inner: 29, outer: 37, calibrateOn: family.family)?.value
+        await analysis.fitRing(image: image, inner: inner, outer: outer, calibrateOn: family.family)?.value
         XCTAssertTrue(analysis.ringCalibrationExists, analysis.failure ?? "no calibration")
     }
 

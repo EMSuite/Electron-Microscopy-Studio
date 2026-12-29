@@ -40,11 +40,15 @@ package final class DiffractionPhaseFinder {
     package func setFitScale(_ on: Bool) { chosenFitScale = on }
 
     /// What Find Phases reads: the measured rings' q, or with no ring measured the marked spots' (qx, qy) at the beam energy. The ring the
-    /// scale is calibrated on tells nothing of the phase, for its q is the standard's by construction: with no other ring, two marked
-    /// spots or more are read instead of it, until the calibration is cleared. nil without a scale, or with nothing measured.
+    /// scale is calibrated on tells nothing of the phase, for its q is the standard's by construction, and neither does a second fit of
+    /// it (within 1 %, the kit's ring window): with no other ring, two marked spots or more are read instead, until the calibration is cleared. nil without a scale, or with nothing measured.
     package static func pattern(analysis: DiffractionAnalysis, image: CalibratedImage) -> PhaseFindingPattern? {
         let measured = analysis.readout(image: image).filter { $0.kind == .ring && $0.q != nil }, rings = measured.compactMap(\.q)
-        let isOnlyTheStandards = analysis.ringCalibrationExists && measured.allSatisfy(\.isCalibrating)
+        let standard = analysis.ringCalibrationExists ? analysis.rings.first(where: \.isCalibrating)?.radius : nil
+        let isOnlyTheStandards = measured.allSatisfy { row in
+            guard let standard, let radius = row.radiusPx else { return false }
+            return abs(radius - standard) <= 0.01 * standard
+        }
         if let spots = spots(analysis: analysis, image: image), rings.isEmpty || (isOnlyTheStandards && spots.count > 1) { return spots }
         return rings.isEmpty ? nil : .rings(rings)
     }
@@ -60,11 +64,11 @@ package final class DiffractionPhaseFinder {
         return spots.isEmpty ? nil : .spots(spots, volts: volts)
     }
 
-    /// What the sheet and the door say of a ranking that no longer holds: the rings, the spots or their scale changed since, or Fit scale did. nil before a
+    /// What the sheet and the door say of a ranking that no longer holds: the rings, the spots, their scale or the beam energy changed since, or Fit scale did. nil before a
     /// run and while the ranking is current.
     package func staleSentence(analysis: DiffractionAnalysis, image: CalibratedImage) -> String? {
         guard let result else { return nil }
-        if result.pattern != Self.pattern(analysis: analysis, image: image) { return "The rings, the spots or their scale changed since this ranking: rank again." }
+        if result.pattern != Self.pattern(analysis: analysis, image: image) { return "The rings, the spots, their scale or the beam energy changed since this ranking: rank again." }
         return result.fitScale == fitsScale(analysis: analysis, image: image) ? nil : "Fit scale changed since this ranking: rank again."
     }
 

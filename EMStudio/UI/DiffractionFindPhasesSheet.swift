@@ -92,7 +92,7 @@ struct DiffractionFindPhasesSheet: View {
             }
             HStack {
                 Toggle("Fit scale", isOn: Binding(get: { fitsScale }, set: { finder.setFitScale($0) }))
-                    .help("On, each phase may move the scale by about 3 %. Off, the room's calibration holds, which tells two phases with nearly equal lattices apart. It is off at first on a pattern you calibrated on a standard.")
+                    .help("On, each phase may move the scale by about 3 %. Off, the room's calibration holds, which tells two phases with nearly equal lattices apart while the scale is right to about half a percent. It is off at first on a pattern you calibrated on a standard.")
                     .accessibilityIdentifier("diffraction.findPhases.fitScale")
                 if let scale = PhaseFinding.scaleSentence(fitScale: fitsScale, calibration: item.diffraction.calibration(for: image)) {
                     Text(scale).font(.callout).foregroundStyle(.secondary)

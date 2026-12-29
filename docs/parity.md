@@ -586,8 +586,8 @@ scale it is given. Counted on Linux with the kit's `PhaseFinder` (DiffractoKit#3
 So holding the scale is the better choice only where it is right to about half a percent: Fit scale starts off on a pattern calibrated on
 a standard's ring, and on where the scale is typed or the file's. A free scale leaves more ties: the true phase stood alone on 243 of the
 312 spot patterns, on 297 with the right scale held. A ring calibration is not always that good either: on a frame of 100 pixels with
-broad rings (1.5 px) the fitted radii were off by a median of 0.5 and 0.7 % (rings of 29 and 25 px radius), so on such a pattern turn Fit
-scale on and compare.
+broad rings (standard deviation 1.5 px, 1000 counts) the fitted radii were off by a median of 0.5 and 0.7 % (rings of 29 and 25 px radius),
+so on such a pattern turn Fit scale on and compare.
 
 ## HRTEM simulation (2.5)
 
