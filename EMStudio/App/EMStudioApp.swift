@@ -98,7 +98,7 @@ private struct ImageWindow: View {
                     appState.launchFilesForTabs = []
                 }
             }
-            // New windows join the front window's tabs (`WindowTabbing`, AppKit). The tab's title is the window's (`AppState.windowTitle`).
+            // A window opened for a file joins the tabs of the one that asked (`WindowTabbing`, AppKit). The tab's title is the window's (`AppState.windowTitle`).
             .background(WindowTabbing(state: appState, windows: windows))
             .onChange(of: undoManager.map(ObjectIdentifier.init)) { appState.undoManager = undoManager }
             .onDisappear {
