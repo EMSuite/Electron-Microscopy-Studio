@@ -244,8 +244,8 @@ histogram. Its references are NumPy, SciPy and scikit-image; none of their code 
 EMSuiteUI (a Swift package the app is built with)
 ================================================================================
 
-The app links EMSuiteUI (https://github.com/EMSuite/EMSuiteUI, tag 0.22.1, commit
-7b356df4e47d3b0aea06f14e6cc1daf6967c7b63), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only: the window shell, the
+The app links EMSuiteUI (https://github.com/EMSuite/EMSuiteUI, tag 0.22.1 with the mend of the
+element maps, commit 3a120675b8aca95852119efc88f5578bf6e28ad0), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only: the window shell, the
 inspector, the controls, the Metal image view, the EDS room, the agent door, the phase library and its Materials Project
 client macEM shares with mac4DSTEM.
 
