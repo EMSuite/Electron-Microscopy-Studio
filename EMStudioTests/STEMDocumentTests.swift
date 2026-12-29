@@ -216,6 +216,7 @@ nonisolated final class STEMDocumentTests: XCTestCase {
     @MainActor func testThePictureOfAnEarlierRingIsNotNamedForTheNewOne() async throws {
         let document = document()
         await document.simulate {}
+        XCTAssertNotNil(document.picture(name: "Si"), "the picture on screen")
         document.stem.changeSettings { $0.collectMrad = 200 }
         XCTAssertTrue(document.stem.setBand(STEMBand(inner: 60, outer: 200)))
         XCTAssertNil(document.picture(name: "Si"))
