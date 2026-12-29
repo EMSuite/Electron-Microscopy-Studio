@@ -65,7 +65,7 @@ No file at hand? Help > Open Demo Data opens generated TEM documents and three p
 
 A file opens again with the work you did on it: the FFT, diffraction, particle, EDS, EELS and EBSD settings, and whole indexing
 runs. The app keeps this itself, by the file's contents, so a file that was moved or renamed has it too and nothing is
-written beside your data. File > Start Over… clears it. The Maps room does not keep its work yet.
+written beside your data. File > Start Over… clears it, except for marks. The Maps room does not keep its work yet.
 
 The rooms:
 
