@@ -149,6 +149,9 @@ nonisolated final class FileRoutingTests: XCTestCase {
         XCTAssertEqual(FileInventory(image: true, edsSpectrumImage: true, eelsSpectrumImage: true).landing, .eds)
         XCTAssertEqual(FileInventory(singleSpectrum: true).landing, .eds)
         XCTAssertNil(FileInventory(refusal: "no").landing)
+        XCTAssertEqual(FileInventory(image: true, edsSpectrumImage: true, eelsSpectrumImage: true, ebsdPatterns: true, orientationMap: true).landings,
+                       [.patterns, .maps, .eds, .eels, .image])
+        XCTAssertEqual(FileInventory(refusal: "no").landings, [])
         XCTAssertGreaterThan(FileInventory.Landing.eds.richness, FileInventory.Landing.eels.richness)
         XCTAssertGreaterThan(FileInventory.Landing.eels.richness, FileInventory.Landing.image.richness)
     }

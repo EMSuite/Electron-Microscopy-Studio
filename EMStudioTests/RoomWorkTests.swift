@@ -512,6 +512,8 @@ nonisolated final class RoomWorkTests: XCTestCase {
         first.eels.setMeanFreePath(.given(nanometres: 90))
         await first.eels.align()?.value
         XCTAssertEqual(first.eels.alignState, .current, first.eels.failure ?? "not aligned")
+        // Closed before its record is open, a file's work is asked about (`WorkKeeping.flush`), not kept: Align here takes less than that.
+        try await waitUntil("the record looked for") { first.work.restoring.isEmpty }
         first.eels.close()
         XCTAssertNil(first.eels.work)
 

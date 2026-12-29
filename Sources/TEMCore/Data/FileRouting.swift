@@ -70,12 +70,12 @@ package nonisolated struct FileInventory: Equatable, Sendable {
         package var richness: Int { switch self { case .patterns: 5; case .maps: 4; case .eds: 3; case .eels: 2; case .image: 1 } }
     }
 
-    package var landing: Landing? {
-        if ebsdPatterns { return .patterns }
-        if orientationMap { return .maps }
-        if edsSpectrumImage || singleSpectrum { return .eds }
-        if eelsSpectrumImage { return .eels }
-        return image ? .image : nil
+    package var landing: Landing? { landings.first }
+
+    /// Every kind of data the file holds, the richest first: an app without the first's room takes the next.
+    package var landings: [Landing] {
+        [(ebsdPatterns, Landing.patterns), (orientationMap, .maps), (opensInEDS, .eds), (eelsSpectrumImage, .eels), (image, .image)]
+            .compactMap { $0.0 ? $0.1 : nil }
     }
 
     /// Opens in the EDS room: a spectrum cube, or one spectrum as a one-pixel cube.

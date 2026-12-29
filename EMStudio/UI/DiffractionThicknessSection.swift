@@ -10,6 +10,7 @@
 
 import Charts
 import ShellInspector
+import ShellUndo
 import SwiftUI
 import TEMCore
 import TEMSession
@@ -17,6 +18,7 @@ import TEMSession
 struct DiffractionThicknessSection: View {
     let item: OpenItem
     @Environment(AppState.self) private var appState
+    @Environment(\.undoManager) private var undoManager
     private static let chartHeight: CGFloat = 120
     static let measureHelp = "Fits the two-beam intensity across the diffracted disc (Kelly et al. 1975): tilt so one reflection is strong"
 
@@ -70,7 +72,9 @@ struct DiffractionThicknessSection: View {
             InspectorNote(refusal).accessibilityIdentifier("diffraction.thickness.useInSimulationRefusal")
         } else if let nm = m.thicknessNM, !m.isPoor, let simulation = appState.thicknessSimulation(of: item) {
             InspectorActionRow {
-                Button("Use in Simulation") { simulation.multislice.setThickness(nm: nm) }
+                Button("Use in Simulation") {
+                    simulation.multislice.steps.perform(.changeThickness, in: undoManager) { $0.setThickness(nm: nm) }
+                }
                     .help("Sets the Simulation document's specimen thickness to \(UnitDisplay.number(nm, digits: 3)) nm")
                     .accessibilityIdentifier("diffraction.thickness.useInSimulation")
             }

@@ -1144,6 +1144,28 @@ picture, or leaving it out again, clears the steps, for their regions would lie 
 
 **What would reverse it.** Objects that take minutes to find: more sets could then be kept, up to a stated size.
 
+## 2026-12-29 — Undo in a simulation covers every setting, and a finished run comes back with them (#1408)
+
+**What.** Every control of the steps Crystal, Diffraction, HRTEM, CBED and STEM is a named step in Edit > Undo; positions of the Defocus slider
+less than a second apart are one. Simulate, the stored thickness shown, the ringed atom columns and opening the measured image again are not
+steps: they take nothing away that a person set. The CBED step in the sidebar is one where it switches a parallel beam to a convergent one.
+
+**Four lists of settings, by where their controls are:** the specimen, the microscope of the HRTEM image, CBED and STEM. Each picture has a
+tab of its own, and a tab its own Edit > Undo; a list used from two tabs forgets the steps of the first, so ⇧⌘Z after an undo that brought
+another tab in front belongs to the tab the undo was pressed in. The voltage is the document's, so its step sets the pattern and the image
+alike. The settings of one agent call are one undo, whichever lists they are in.
+
+**The run shown before is kept beside the one shown,** one each for HRTEM with frozen phonons, CBED and STEM, so Frozen phonons switched off by
+mistake costs one ⌘Z and not the run. It is shown when its settings are back by an undo or a redo; typed back, at the latest by Simulate.
+It is as large as the run shown: HRTEM's exit waves, about 256 MiB for most, the CBED patterns, or a STEM scan without its potential. For older
+runs, and settings never run, the picture shown stays until the next Simulate.
+
+**An undo ends a frozen-phonon run only when it changes what the run works from,** and the status line says so; the configurations that landed
+come back with a redo, for Continue. A smaller number of configurations ends the run there. A CBED or STEM run goes on to its end; settings
+undone meanwhile then have their earlier picture again, and a redo has the new one.
+
+**What would reverse it.** Runs so long that people compare more than two: more could then be kept, up to a stated size.
+
 ## 2026-12-28 — The scan's results have a table of our own (#1416)
 
 **What.** The Indexing room's Results are drawn by `LongTable` (`EMStudio/UI/LongTable.swift`), not by SwiftUI's `Table`: it builds the rows in
@@ -1359,3 +1381,25 @@ wider than the distance between a ring and its bin, so a touch near a ring means
 **Not yet.** The masked inverse, strain, the HRTEM filters, the radial profile's chart (its CSV can be exported) and the comparison with a phase.
 
 **What would reverse it.** People who draw a box first every time. Then the step opens with the centred square.
+
+## 2026-12-29 — A typed comma is a decimal sign (#1308)
+
+**What.** In Set Scale, on Mac and iPad, "1,5" is one and a half in every region; a comma parts thousands only before three digits and where
+the decimal sign is the point ("1,500").
+
+**Why.** "1,5" used to be read as 1 where the decimal sign is the point, and the pixel size came out a third too small without a word.
+
+**What would reverse it.** Nothing planned.
+
+## 2026-12-29 — On iPad the room follows the file (#1302)
+
+**What.** The iPad app has one window and no list of rooms. A file opens in the room of its data, found by the Mac app's routing
+(`FileRouting`), and that room is on screen until another file opens, or an undo changes a file of another room. A file with several kinds of
+data goes to the richest one that has a room on iPad; one without any is refused with a sentence that says the Mac app opens it. A room is a
+class that conforms to `PadRoom`, with its screen, its exports and its open files in its own folder, and one line in `PadRooms.all`. The window
+(`PadWindow`) has what they share: the library, the undo manager, dropped files and an export on its way to Files.
+
+**Why.** The design has the steps of one kind of data in the top row and no place for eight rooms. The rooms are written side by side, and each
+used to need the same three files.
+
+**What would reverse it.** People who open a file in two rooms at once, an image and its spectra. Then the window needs a way to choose between them.

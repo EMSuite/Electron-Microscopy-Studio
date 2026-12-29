@@ -7,29 +7,32 @@ import SwiftUI
 import TEMCore
 import TEMSession
 
-extension PadImageExport {
+extension PadExport {
     /// In the shape it has on screen, also where the image is not square: there is no panel that could offer one pixel for a bin instead.
     func transform(in items: OpenItems) {
         guard let snapshot = ExportSnapshot.transformSnapshot(in: items) else { return }
         let options = ExportSnapshot.options(scaleBar: snapshot.defaults.scaleBar, marks: snapshot.defaults.marks, offersMarks: snapshot.defaults.offersMarks)
-        write(snapshot.defaultName, "png") { _ = try await snapshot.write(to: $0, options: options, asShown: snapshot.offersAsShown) }
+        let leavesOutNames = Self.leavesOutFileNames
+        write(snapshot.defaultName, "png") { _ = try await snapshot.write(to: $0, options: options, asShown: snapshot.offersAsShown, leaveOutFileNames: leavesOutNames); return nil }
     }
 
     func spots(in items: OpenItems) {
         guard let snapshot = ExportSnapshot.spotsSnapshot(in: items) else { return }
-        write(snapshot.defaultName, "csv") { try await snapshot.write(to: $0) }
+        let leavesOutNames = Self.leavesOutFileNames
+        write(snapshot.defaultName, "csv") { try await snapshot.write(to: $0, leaveOutFileNames: leavesOutNames); return nil }
     }
 
     func radialProfile(in items: OpenItems) {
         guard let snapshot = ExportSnapshot.radialProfileSnapshot(in: items) else { return }
-        write(snapshot.defaultName, "csv") { try await snapshot.write(to: $0) }
+        let leavesOutNames = Self.leavesOutFileNames
+        write(snapshot.defaultName, "csv") { try await snapshot.write(to: $0, leaveOutFileNames: leavesOutNames); return nil }
     }
 }
 
 struct PadFFTExportMenu: View {
     let page: PadFFTPage
     let items: OpenItems
-    let export: PadImageExport
+    let export: PadExport
 
     var body: some View {
         let analysis = page.analysis

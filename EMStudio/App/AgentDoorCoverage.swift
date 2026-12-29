@@ -39,6 +39,8 @@ nonisolated enum AgentDoorCoverage {
     /// Opens a file the person picks in the open panel. An agent opens the files of its Agent folder with open_file and the shipped
     /// demo documents with open_demo instead.
     static let openReason = "opens a file the person picks in the open panel; the agent uses open_file (its Agent folder) or open_demo"
+    /// The iPad's own form of the save and open panels (`PanelSheetOnPad`); the Mac's are the system's and have no row.
+    static let panelOnPadReason = "the iPad's save and open panel, where the person names a file or picks one; the agent uses the get tools and open_file"
     static let openCloseReason = "opens or closes the window's files, which stay the person's; the agent uses open_file (its Agent folder) or open_demo"
     static let goBackReason = "lets go of marks in the person's window for the session file's, which cannot be undone"
     static let startOverReason = "clears the work kept with the person's file; open_file with fresh opens a file as new and leaves that work alone"
@@ -486,6 +488,11 @@ nonisolated enum AgentDoorCoverage {
         "maps.texture.phase": .tool("set_maps"),
         "maps.texture.phaseInspector": .tool("set_maps"),
         "menu.copyMethodsParagraph": .tool("get_methods_record"),
+        "panel.cancel": .personOnly(panelOnPadReason),
+        "panel.confirm": .personOnly(panelOnPadReason),
+        "panel.folder": .personOnly(panelOnPadReason),
+        "panel.name": .personOnly(panelOnPadReason),
+        "panel.refusal": .personOnly(panelOnPadReason),
         "particles.centreDistance": .tool("set_particles"),
         "particles.connectivity": .tool("set_particles"),
         "particles.counts": .tool("get_image_room"),

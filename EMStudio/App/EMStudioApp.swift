@@ -97,13 +97,7 @@ private struct ImageWindow: View {
             .onChange(of: menuRelay.requestCount) {
                 if let action = menuRelay.take() { MenuActionRelay.run(action, in: appState) }
             }
-            // A close of files with unsaved marks waits for the answer (`AppState.requestClose`), asked as a sheet here.
-            .onChange(of: appState.closeRequest) { _, request in
-                if let request { SessionPanels.askToClose(request, appState: appState) }
-            }
-            .onChange(of: appState.roomCloseRequest) { _, request in
-                if let request { SessionPanels.askToCloseRoom(request, appState: appState) }
-            }
+            .asksBeforeClosing(appState)
             // File > Reopen Last Session's record follows what the window holds: a file opened or closed, a room's document read in or
             // closed, the selection and the room (`AppState.recordLastSession`, which saves only a changed record).
             .onChange(of: appState.lastSessionState) { appState.recordLastSession() }

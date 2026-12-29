@@ -1,15 +1,15 @@
 //
 //  PanelDoor.swift
-//  Role: the save and open panels, the window they are a sheet on, and the beep of a refused action, under names both systems have. On
-//        the Mac each name is AppKit's own type, so nothing changes there. On iPad each is a stand-in that holds what it is told and
-//        answers Cancel (docs/ipad-doors.tsv); no window can host a panel yet, so every caller ends where it ends today when the Mac's
-//        window has a sheet up already.
+//  Role: the save and open panels, the window they are a sheet on, and the word on a refused action, under names both systems have. This
+//        is the Mac's side: each name is AppKit's own type. The iPad's side is `PanelDoorOnPad`.
+//
+//  The files `PanelDoor`, `PanelDoorOnPad`, `PanelSheetOnPad`, `QuestionDoor` and `RefusalNoteOnPad` know nothing of this app, so
+//  that they can move to EMSuiteUI for 4DSTEM Studio as they are.
 //
 
-import SwiftUI
-import UniformTypeIdentifiers
 #if os(macOS)
 import AppKit
+import SwiftUI
 
 typealias PanelWindow = NSWindow
 typealias SavePanel = NSSavePanel
@@ -17,14 +17,16 @@ typealias OpenPanel = NSOpenPanel
 typealias PanelAnswer = NSApplication.ModalResponse
 typealias PanelRules = NSOpenSavePanelDelegate
 typealias PanelAccessory<Content: View> = NSHostingView<Content>
+/// How a panel lays its options out: in one row under the name.
+typealias PanelOptionsLayout = HStackLayout
 
 @MainActor
 enum PanelDoor {
     /// The window a panel goes to when the asking state has none of its own.
     static var mainWindow: PanelWindow? { NSApp.mainWindow }
 
-    /// An action refused, as AppKit says it.
-    static func beep() { NSSound.beep() }
+    /// An action refused, as AppKit says it: a beep. `why` is the sentence the iPad shows, which has no beep.
+    static func refuse(_ why: String) { NSSound.beep() }
 
     /// `content` as a view a panel can hold: its fitting size set as its frame once, so it never changes height after the panel is up.
     static func accessory<Content: View>(_ content: Content) -> PanelAccessory<Content> {
@@ -53,56 +55,5 @@ enum PanelDoor {
             panel.begin { continuation.resume(returning: $0) }
         }
     }
-}
-#else
-
-/// The window a panel would be a sheet on. Nothing makes one on iPad yet.
-@MainActor
-final class PanelWindow {
-    var attachedSheet: PanelWindow?
-}
-
-nonisolated enum PanelAnswer { case OK, cancel }
-
-@MainActor
-protocol PanelRules: AnyObject {
-    func panel(_ sender: Any, validate url: URL) throws
-}
-
-@MainActor
-final class PanelAccessory<Content: View> {
-    var rootView: Content
-    init(rootView: Content) { self.rootView = rootView }
-}
-
-/// What a save panel is told, kept for the iPad's own way to ask.
-@MainActor
-class SavePanel {
-    var url: URL?
-    var allowedContentTypes: [UTType] = []
-    var nameFieldStringValue = ""
-    var nameFieldLabel = ""
-    var prompt = ""
-    var message = ""
-    var directoryURL: URL?
-    var canCreateDirectories = true
-    var isExtensionHidden = false
-    var accessoryView: AnyObject?
-    weak var delegate: (any PanelRules)?
-}
-
-final class OpenPanel: SavePanel {
-    var canChooseFiles = true
-    var canChooseDirectories = false
-    var allowsMultipleSelection = false
-}
-
-@MainActor
-enum PanelDoor {
-    static var mainWindow: PanelWindow? { nil }
-    static func beep() {}
-    static func accessory<Content: View>(_ content: Content) -> PanelAccessory<Content> { PanelAccessory(rootView: content) }
-    static func present(_ panel: SavePanel, on window: PanelWindow) async -> PanelAnswer { .cancel }
-    static func present(_ panel: OpenPanel) async -> PanelAnswer { .cancel }
 }
 #endif

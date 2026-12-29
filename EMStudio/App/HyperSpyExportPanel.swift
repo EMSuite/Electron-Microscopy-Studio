@@ -171,7 +171,7 @@ enum HyperSpyExportPanel {
             }
         }
         guard let window = ExportPanels.hostWindow(for: appState), appState.exportsWriting == 0 else {
-            PanelDoor.beep()
+            PanelDoor.refuse(ExportPanels.whyNoPanel(for: appState))
             return nil
         }
         let fileNames = ExportPanels.rememberedFileNameChoice()

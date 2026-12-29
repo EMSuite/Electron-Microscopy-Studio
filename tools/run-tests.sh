@@ -105,12 +105,21 @@ executed_tests_from_json() {
 # the top-level type declared before it in its file. A helper type or a top-level func named test… is attributed
 # to the wrong name on purpose: it then fails the reconciliation instead of being counted. A name is everything up to
 # its parenthesis, not [[:alnum:]_]: awk matches bytes, and a letter such as Å is two (testÅngström ran but was not
-# declared, 2026-10-12).
+# declared, 2026-10-12). What stands under `#if os(iOS)` or `#if !os(macOS)`, or after the #else of `#if os(macOS)`, is no test of the
+# Mac app: the iPad's test target runs it (tools/lib/ipad-app.sh).
 declared_tests() {  # <tests dir>
   local -a files=("$1"/**/*.swift(N.))
   (( ${#files} )) || return 0
   awk '
-    FNR == 1 { type = "(file scope)" }
+    FNR == 1 { type = "(file scope)"; depth = 0; pad = 0 }
+    /^[[:space:]]*#if[[:space:]]/ {
+      condition = $0; sub(/^[[:space:]]*#if[[:space:]]+/, "", condition); sub(/[[:space:]]*(\/\/.*)?$/, "", condition)
+      depth++; mac[depth] = (condition == "os(macOS)")
+      if (!pad && (condition == "os(iOS)" || condition == "!os(macOS)")) pad = depth
+      next }
+    /^[[:space:]]*#else/ { if (pad == depth) pad = 0; else if (!pad && mac[depth]) pad = depth; next }
+    /^[[:space:]]*#endif/ { if (pad == depth) pad = 0; if (depth) depth--; next }
+    pad { next }
     /^(@[[:alnum:]_]+(\([^)]*\))?[[:space:]]+|(public|package|internal|fileprivate|private|open|final|nonisolated)[[:space:]]+)*(class|extension|struct|enum|actor)[[:space:]]+[[:alpha:]_]/ {
       match($0, /(class|extension|struct|enum|actor)[[:space:]]+[[:alnum:]_]+/)
       type = substr($0, RSTART, RLENGTH); sub(/^[[:alpha:]]+[[:space:]]+/, "", type) }

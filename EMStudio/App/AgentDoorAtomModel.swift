@@ -15,6 +15,7 @@
 
 import Foundation
 import ShellAgentDoor
+import ShellUndo
 import TEMCore
 import TEMSession
 
@@ -97,13 +98,13 @@ extension MacTEMAgentDoor {
         }
 
         if a["source"] == "Phase" {
-            model.useAtomModel(nil)
+            model.steps.perform(.usePhase, in: appState.undoManager) { $0.useAtomModel(nil) }
             AtomModelReads.forget(simulation)
         }
         if let file {
             AtomModelReads.read(file, into: simulation, beamAxis: axis, appState: appState)
         } else if let axis {
-            model.setBeamAxis(axis)
+            model.steps.perform(.changeBeamDirection, in: appState.undoManager) { $0.setBeamAxis(axis) }
         }
         return .json(atomModelState(simulation))
     }
@@ -169,8 +170,10 @@ extension MacTEMAgentDoor {
             reading.remove(key)
             switch read {
             case .success(let atomModel):
-                model.useAtomModel(atomModel)
-                if let beamAxis { model.setBeamAxis(beamAxis) }
+                model.steps.perform(.openAtomModel, in: appState.undoManager) { model in
+                    model.useAtomModel(atomModel)
+                    if let beamAxis { model.setBeamAxis(beamAxis) }
+                }
             case .failure(let refusal):
                 refusals[key] = refusal.sentence
                 appState.statusText = refusal.sentence

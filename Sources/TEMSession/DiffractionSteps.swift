@@ -18,16 +18,7 @@ import TEMCore
 package nonisolated struct DiffractionSetupChange: UndoChange {
     package typealias State = DiffractionAnalysis.Setup
 
-    /// One part a step takes back as a whole.
-    private struct Part {
-        let isSame: (State, State) -> Bool
-        let take: (inout State, State) -> Void
-
-        init<Value: Equatable>(_ path: WritableKeyPath<State, Value>) {
-            isSame = { $0[keyPath: path] == $1[keyPath: path] }
-            take = { $0[keyPath: path] = $1[keyPath: path] }
-        }
-    }
+    private typealias Part = SetupPart<State>
 
     private static var parts: [Part] {
         [Part(\.centre), Part(\.crystal), Part(\.isCrystalChosen), Part(\.standard), Part(\.familyIndex), Part(\.kMax), Part(\.tolerancePercent),
