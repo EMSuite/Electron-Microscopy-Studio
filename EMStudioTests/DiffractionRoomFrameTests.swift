@@ -75,9 +75,9 @@ nonisolated final class DiffractionRoomFrameTests: XCTestCase {
         XCTAssertTrue(DiffractionTable.allCases.allSatisfy { !$0.systemImage.isEmpty })
     }
 
-    /// A fresh window (the area shut, Output selected) selects the part's table with the area open, as the strip showed it; once
-    /// the person picks another tab (Output) or shuts the area, a second offer of that table leaves their choice. Another table is
-    /// selected once too. Mutation: `offer` selecting a table every time it is asked, or never, or not opening a shut area.
+    /// A fresh window (the area shut, Output selected) selects the part's table and marks the area's toggle, and the picture keeps its
+    /// height; once the person picks another tab (Output) or shuts the area, a second offer of that table leaves their choice. Another table
+    /// is selected once too. Mutation: `offer` selecting a table every time it is asked, or never, or opening a shut area (#1397).
     @MainActor func testTheStripsTableIsSelectedOnceAndThePersonsChoiceWins() {
         let state = DiffractionRoomState()
         let panels = PanelNavigation()
@@ -89,7 +89,8 @@ nonisolated final class DiffractionRoomFrameTests: XCTestCase {
 
         state.offer(.readout, in: panels)
         XCTAssertEqual(panels.selectedProcessPane, DiffractionTable.readout.paneID, "the strip's table is the tab shown")
-        XCTAssertTrue(panels.showProcessArea, "the area opens with it")
+        XCTAssertFalse(panels.showProcessArea, "a shut area stays shut")
+        XCTAssertEqual(panels.waitingProcessPane, DiffractionTable.readout.paneID, "and its toggle says that something waits")
 
         panels.selectProcessPane(.output)
         state.offer(.readout, in: panels)
@@ -98,7 +99,8 @@ nonisolated final class DiffractionRoomFrameTests: XCTestCase {
         panels.showProcessArea = false
         state.offer(.spots, in: panels)
         XCTAssertEqual(panels.selectedProcessPane, DiffractionTable.spots.paneID, "Index answered: the Spots table is selected once")
-        XCTAssertTrue(panels.showProcessArea)
+        panels.showProcessArea = true
+        XCTAssertEqual(panels.selectedProcessPane, DiffractionTable.spots.paneID, "the area the person opens shows it")
         panels.showProcessArea = false
         state.offer(.spots, in: panels)
         XCTAssertFalse(panels.showProcessArea, "the area the person shut stays shut")

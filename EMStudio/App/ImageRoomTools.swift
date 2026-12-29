@@ -104,11 +104,11 @@ final class ImageRoomTools {
     /// The tabs under the image this window has selected on its own (`offer`), each once.
     private(set) var offeredTables: Set<ImageTable> = []
 
-    /// Selects `table`'s tab in the bottom area the first time the window is asked to, and opens the area if it was shut, as the
-    /// Diffraction room does (`DiffractionRoomState.offer`). Asked again, it leaves the area as the person left it.
+    /// Selects `table`'s tab in the bottom area the first time the window is asked to; a shut area stays shut and its toggle gets a dot, as
+    /// in the Diffraction room (`DiffractionRoomState.offer`). Asked again, it leaves the area as the person left it.
     func offer(_ table: ImageTable?, in panels: PanelNavigation) {
         guard let table, !offeredTables.contains(table) else { return }
         offeredTables.insert(table)
-        panels.selectProcessPane(table.paneID)
+        panels.offerProcessPane(table.paneID)
     }
 }
