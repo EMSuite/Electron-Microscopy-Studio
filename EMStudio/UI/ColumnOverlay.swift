@@ -17,7 +17,7 @@ struct ColumnOverlay: View {
     let analysis: ColumnAnalysis
     let geometry: MarkGeometry
     /// The image's (`ColumnImage.generation`): another image has other points under the same settings.
-    var generation = 0
+    let generation: Int
     @Environment(\.undoManager) private var undoManager
     @State private var memo = ColumnPathMemo()
     @State private var presses = RepeatedPress()

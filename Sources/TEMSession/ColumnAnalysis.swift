@@ -102,6 +102,36 @@ package final class ColumnAnalysis {
     /// The columns are those of the settings now.
     package var isCurrent: Bool { report?.settings == settings }
 
+    // MARK: What is of the settings now
+
+    /// The distances of the kind and direction asked for; nil while they are being measured, or where they can't be.
+    package var currentDistances: ColumnDistances? {
+        distances.flatMap { $0.kind == distanceKind && $0.direction == direction ? $0 : nil }
+    }
+
+    /// The strain against the reference and along the direction asked for; nil while it is being made, or where it can't be.
+    package var currentStrain: ColumnStrainMap? {
+        guard let report, let strain, !ColumnCompute.isBeside(reference, report) else { return nil }
+        let wanted = ParticleRegion.clamped(reference, width: report.width, height: report.height)
+        return strain.reference == wanted && strain.direction == direction ? strain : nil
+    }
+
+    /// The start points of the settings now; nil while they are being read from the image.
+    package var currentPreview: ColumnPreview? { preview.flatMap { $0.settings == settings ? $0 : nil } }
+
+    /// The distances or the strain shown are still to come. The ones before may stand on the picture until then.
+    package var isMeasuring: Bool {
+        guard report != nil, viewFailure == nil else { return false }
+        return switch show {
+        case .columns: false
+        case .distances: currentDistances == nil
+        case .strain: currentStrain == nil
+        }
+    }
+
+    /// The start points are being read from the image. For whoever asks; no view is told when it ends.
+    package var isPreparing: Bool { previewTask != nil }
+
     // MARK: Settings
 
     /// The smallest distance in use, in pixels: the one set, else the image's own reading. Nil where the image gives none.
@@ -129,6 +159,7 @@ package final class ColumnAnalysis {
         guard let image = image() else { return nil }
         // Also when the preview is there already: one for settings that were tried in between may still be on its way.
         previewTask?.cancel()
+        previewTask = nil
         previewGeneration += 1
         guard preview?.settings != settings else { return nil }
         let generation = previewGeneration, settings = settings, earlier = preview
@@ -143,6 +174,7 @@ package final class ColumnAnalysis {
 
     private func land(_ result: Result<ColumnPreview, any Error>, generation: Int) {
         guard generation == previewGeneration else { return }
+        previewTask = nil
         switch result {
         case .success(let new): preview = new
         case .failure(let error):
@@ -384,11 +416,10 @@ package final class ColumnAnalysis {
         switch show {
         case .columns: return nil
         case .distances:
-            if let distances, distances.kind == kind, distances.direction == direction { return nil }
+            if currentDistances != nil { return nil }
             make = { (try ColumnCompute.distances(report, kind: kind, direction: direction), nil) }
         case .strain:
-            let wanted = ParticleRegion.clamped(reference, width: report.width, height: report.height)
-            if let strain, strain.reference == wanted, strain.direction == direction, !ColumnCompute.isBeside(reference, report) { return nil }
+            if currentStrain != nil { return nil }
             make = { (nil, try ColumnCompute.strain(report, reference: reference, rows: direction)) }
         }
         let task = Task.detached(priority: .userInitiated) { [weak self] in

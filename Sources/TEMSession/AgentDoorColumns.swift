@@ -35,48 +35,56 @@ package nonisolated enum ColumnDoor {
 
     // MARK: Reading
 
-    /// The step as it stands. Lengths are in `unit`, those named `_px` in pixels.
-    @MainActor package static func state(_ analysis: ColumnAnalysis, notes: [String] = []) -> [String: Any] {
+    /// The step as it stands. Lengths are in `unit`, those named `_px` and every box in pixels. What is still to come is null and `computing` true:
+    /// nothing here is of settings left meanwhile but the columns found with them and their `line`; then `result` says `current` false. `notes` are the image's own.
+    @MainActor package static func state(_ analysis: ColumnAnalysis, notes: [String]) -> [String: Any] {
         let s = analysis.settings
+        let search = analysis.currentPreview?.search ?? (analysis.isCurrent ? analysis.report?.search : nil)
+        let isWaiting = analysis.isMeasuring || analysis.report == nil && analysis.currentPreview == nil
         var answer: [String: Any] = [
             "polarity": s.polarity.rawValue,
-            "separation": orNull(analysis.separation), "separation_from_image": s.separation == nil,
-            "weakest": number(analysis.weakest), "weakest_from_image": s.weakest == nil,
+            "separation_px": orNull(s.separation ?? search?.separation), "separation_from_image": s.separation == nil,
+            "weakest": number(s.weakest ?? search?.relativeThreshold), "weakest_from_image": s.weakest == nil,
             "level_background": s.levelsBackground, "fit_radius": number(s.fitRadius),
             "show": analysis.show.rawValue, "distances": distanceNames[analysis.distanceKind] ?? "", "direction": analysis.direction + 1,
             "strain": analysis.component.rawValue, "reference": box(analysis.reference),
-            "computing": analysis.isComputing, "failure": orNull(analysis.failure), "change_failure": orNull(analysis.changeFailure),
+            "computing": analysis.isComputing || analysis.isPreparing || analysis.isMeasuring, "failure": orNull(analysis.failure), "change_failure": orNull(analysis.changeFailure),
             "view_failure": orNull(analysis.viewFailure), "selected": orNull(analysis.selected),
-            "start_points": orNull(analysis.preview?.points.count),
-            "line": words(analysis.words()),
+            "start_points": orNull(analysis.currentPreview?.points.count),
+            "line": isWaiting ? NSNull() : words(analysis.words()),
             "result": NSNull(),
         ]
         guard let report = analysis.report else { return answer }
         let scale = report.scale
         func length(_ pixels: Double?) -> Any { number(pixels.map { $0 * scale.perPixel }) }
+        func uncertainty(_ pixels: Double?) -> Any { length(pixels.map { max($0, ColumnFormat.leastUncertainty) }) }
         var result: [String: Any] = [
             "current": analysis.isCurrent, "sound": ColumnFormat.isSound(report), "warnings": ColumnFormat.warnings(report, notes: notes),
             "unit": scale.unit, "columns": report.columns.count, "failed_fits": report.failedFits, "changes_by_hand": report.edits.count,
             "separation_px": report.search.separation,
-            "position_uncertainty": length(report.scatter?.position), "headline": ColumnFormat.headline(report),
+            "position_uncertainty": uncertainty(report.scatter?.position), "headline": ColumnFormat.headline(report),
             "directions": report.directions.enumerated().map { index, d in
                 ["number": index + 1, "step": length(d.length), "angle_degrees": number(ColumnFormat.angle(d))]
             },
             "distances": NSNull(), "strain": NSNull(),
         ]
-        if let d = analysis.distances {
+        if let d = analysis.currentDistances {
             result["distances"] = [
                 "kind": distanceNames[d.kind] ?? "", "direction": d.direction + 1, "count": d.links.count, "left_out": d.omitted,
-                "mean": length(d.mean), "deviation": length(d.deviation), "one_uncertainty": length(report.uncertainty(of: d.kind, direction: d.direction)),
+                "mean": length(d.mean), "deviation": length(d.deviation), "one_uncertainty": uncertainty(report.uncertainty(of: d.kind, direction: d.direction)),
                 "line": words(ColumnFormat.distances(d, in: report)),
             ] as [String: Any]
         }
-        if let map = analysis.strain {
+        if let map = analysis.currentStrain {
             // As on screen and in the CSV: x to the right, y down, a rotation clockwise.
-            var parts: [String: Any] = ["reference": box(map.reference), "reference_columns": map.referenceCount, "count": map.values.count]
+            var parts: [String: Any] = [
+                "reference": box(map.reference), "reference_columns": map.referenceCount, "count": map.values.count, "direction": map.direction + 1,
+            ]
+            // Only in a reference that is unstrained is the spread a column's own uncertainty.
+            let spread = map.reference == nil ? "spread_with_real_differences" : "one_uncertainty"
             for component in ColumnStrainMap.Component.allCases {
                 parts[component.rawValue] = [
-                    "unit": ColumnFormat.unit(component), "one_uncertainty": number(map.scatter(component).map { $0 * ColumnFormat.factor(component) }),
+                    "unit": ColumnFormat.unit(component), spread: number(map.scatter(component).map { $0 * ColumnFormat.factor(component) }),
                     "line": words(ColumnFormat.strain(map, component)),
                 ]
             }
@@ -98,10 +106,10 @@ package nonisolated enum ColumnDoor {
             switch Table(rawValue: kind) {
             case .columns: return .success(["csv": ColumnFormat.csv(report, fileName: fileName), "current": analysis.isCurrent])
             case .distances:
-                guard let distances = analysis.distances else { return .failure(notShown("distances", analysis)) }
+                guard let distances = analysis.currentDistances else { return .failure(missing(.distances, analysis)) }
                 return .success(["csv": ColumnFormat.csv(distances, in: report, fileName: fileName), "current": analysis.isCurrent])
             case .strain:
-                guard let strain = analysis.strain else { return .failure(notShown("strain", analysis)) }
+                guard let strain = analysis.currentStrain else { return .failure(missing(.strain, analysis)) }
                 return .success(["csv": ColumnFormat.csv(strain, in: report, fileName: fileName), "current": analysis.isCurrent])
             case nil: return .failure(Refusal(status: 400, message: "csv is columns, distances or strain."))
             }
@@ -121,9 +129,11 @@ package nonisolated enum ColumnDoor {
         ])
     }
 
-    @MainActor private static func notShown(_ what: String, _ analysis: ColumnAnalysis) -> Refusal {
-        let next = "There is no table of the \(what) yet: set_atom_columns with show \(what), then ask again when get_atom_columns has it."
-        return Refusal(status: 409, message: analysis.viewFailure ?? next)
+    /// Why there is no table of the distances or the strain asked for now.
+    @MainActor private static func missing(_ what: ColumnAnalysis.Show, _ analysis: ColumnAnalysis) -> Refusal {
+        let name = what.rawValue
+        if analysis.show != what { return Refusal(status: 409, message: "Show the \(name) first: set_atom_columns with show \(name).") }
+        return Refusal(status: 409, message: analysis.viewFailure ?? "That table is still being made. Ask again when get_atom_columns says computing false.")
     }
 
     // MARK: Acting
@@ -135,10 +145,11 @@ package nonisolated enum ColumnDoor {
         func whole(_ key: String) -> Int? { a[key].flatMap(Int.init) }
         // Every check first.
         if on("find"), on("stop") { return Refusal(status: 400, message: "find and stop do not go together.") }
-        let pairs = [("separation", "separation_from_image"), ("weakest", "weakest_from_image"), ("reference", "whole_image")]
+        let pairs = [("separation_px", "separation_from_image"), ("weakest", "weakest_from_image"), ("reference", "whole_image")]
         for (value, automatic) in pairs where a[value] != nil && on(automatic) {
             return Refusal(status: 400, message: "\(value) and \(automatic) do not go together.")
         }
+        if on("find") || a["add"] != nil, analysis.image() == nil { return Refusal(status: 409, message: "The image's pixels are not there yet.") }
         var region: PixelCrop?
         if let words = a["reference"] {
             guard let box = numbers(words, count: 4), let crop = crop(box) else {
@@ -170,7 +181,7 @@ package nonisolated enum ColumnDoor {
         if on("stop") { analysis.stop() }
         analysis.setSettings { s in
             if let v = a["polarity"].flatMap(ColumnSettings.Polarity.init) { s.polarity = v }
-            if let v = whole("separation") { s.separation = v }
+            if let v = whole("separation_px") { s.separation = v }
             if on("separation_from_image") { s.separation = nil }
             if let v = a["weakest"].flatMap(Double.init) { s.weakest = v }
             if on("weakest_from_image") { s.weakest = nil }
@@ -185,9 +196,8 @@ package nonisolated enum ColumnDoor {
         if let id = whole("select") { analysis.select(id == 0 ? nil : id) }
         if let id = whole("delete") { analysis.delete(id, undoIn: manager) }
         if let place { analysis.add(x: place.x, y: place.y, undoIn: manager) }
-        // Before the search: it reads the same points.
-        analysis.updatePreview()
-        if on("find") { analysis.find() }
+        // A search reads the start points itself.
+        if on("find") { analysis.find() } else { analysis.updatePreview() }
         return nil
     }
 

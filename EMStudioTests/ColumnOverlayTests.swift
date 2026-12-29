@@ -34,7 +34,7 @@ nonisolated final class ColumnOverlayTests: XCTestCase {
     /// The overlay over a white picture, as red, green and blue of every point.
     @MainActor private func drawn(_ model: ColumnAnalysis) throws -> (_ x: Double, _ y: Double) -> [Int] {
         let width = Self.width * Self.zoom, height = Self.height * Self.zoom
-        let view = ColumnOverlay(analysis: model, geometry: Self.geometry)
+        let view = ColumnOverlay(analysis: model, geometry: Self.geometry, generation: 0)
             .background(Color.white)
             .frame(width: CGFloat(width), height: CGFloat(height))
         let renderer = ImageRenderer(content: view)

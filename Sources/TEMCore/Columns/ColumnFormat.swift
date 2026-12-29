@@ -27,10 +27,12 @@ package nonisolated enum ColumnFormat {
         return UnitDisplay.fixed(value, places: digits - 1 - exponent, locale: locale)
     }
 
-    /// An uncertainty with the digits it deserves, in the unit that makes it readable: "6 pm", "1.4 pm", "0.5 px". Never under a hundredth of a
-    /// pixel, which is what a fit of a perfect image is good to.
+    /// No uncertainty is given smaller, in pixels: it is what a fit of a perfect image is good to.
+    package static let leastUncertainty = 0.01
+
+    /// An uncertainty with the digits it deserves, in the unit that makes it readable: "6 pm", "1.4 pm", "0.5 px".
     package static func uncertainty(_ pixels: Double, scale: ParticleScale, locale: Locale = UnitDisplay.reader) -> String {
-        let value = rounded(max(pixels, 0.01) * scale.perPixel)
+        let value = rounded(max(pixels, leastUncertainty) * scale.perPixel)
         guard scale.isCalibrated else { return "\(UnitDisplay.number(value, digits: 2, locale: locale)) px" }
         let shown = UnitDisplay.pixelSize(value, unit: scale.unit, locale: locale)
         return "\(shown.number) \(shown.unit)"
