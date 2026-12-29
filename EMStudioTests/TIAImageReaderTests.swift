@@ -17,6 +17,7 @@ import Darwin
 import FormatoCore
 import ImagoCore
 import TEMCore
+import TEMSession
 @testable import EMStudio
 
 nonisolated final class TIAImageReaderTests: XCTestCase {

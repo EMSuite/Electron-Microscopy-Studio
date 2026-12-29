@@ -17,7 +17,7 @@ nonisolated struct EmptyRoom: Equatable {
     let drawing: StateDrawing
 
     static let eels = EmptyRoom(title: "No EELS spectrum image open",
-                                text: "Open a spectrum image, a line scan or a spectrum that holds an EELS signal: GMS .dm3 or .dm4, Velox .emd, TIA .ser, HyperSpy .hspy or .msa.",
+                                text: "Open a spectrum image, a line scan or a spectrum that holds an EELS signal: GMS .dm3 or .dm4, Velox .emd, TIA .ser, HyperSpy .hspy or .zspy, or .msa.",
                                 action: "Open EELS Spectrum Image…", drawing: .spectrum)
     static let patterns = EmptyRoom(title: "No EBSD dataset open",
                                     text: "Open an h5ebsd pattern file (kikuchipy, Bruker, EDAX or Oxford H5OINA), or try the demo dataset from the Help menu.",

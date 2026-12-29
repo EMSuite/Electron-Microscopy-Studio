@@ -102,16 +102,62 @@ nonisolated final class EELSRoomTests: XCTestCase {
         let thickness = try XCTUnwrap(session.tiles.first { $0.id == "thickness" })
         for k in 0..<(Self.nx * Self.ny) { XCTAssertEqual(thickness.values[k], try XCTUnwrap(plain.pixels[k].tOverLambda) * 100, accuracy: 1e-9) }
 
-        session.setMeanFreePath(.iakoubovskii(density: 2.7, convergenceMrad: 0, collectionMrad: 10))
+        session.setMeanFreePath(.iakoubovskii(density: 2.7))
         XCTAssertEqual(session.failure, EELSRoomRefusal.needsBeamEnergy.errorDescription)
         XCTAssertNotNil(session.map, "the previous map stays")
-        session.setBeamEnergy(200)
+        session.setBeamEnergy(200); session.setConvergence(0); session.setCollection(10)
         await session.settled()
         XCTAssertNil(session.failure)
         let direct = try EELSThickness.logRatio(Self.image(), threshold: .fixed(2.5),
                                                 meanFreePath: .iakoubovskii(density: 2.7, beamEnergyKeV: 200, convergenceMrad: 0, collectionMrad: 10))
         XCTAssertEqual(session.map?.pixels, direct.pixels, "the room's map is the kit's, to the bit")
-        XCTAssertNotNil(session.map?.angularCorrection)
+        // The correction for the angles belongs to the thickness in nm, not to t/λ, and the room says so. Red under: "t/λ includes …".
+        let map = try XCTUnwrap(session.map), factor = try XCTUnwrap(map.angularCorrection), lambda = try XCTUnwrap(map.meanFreePathNM)
+        XCTAssertEqual(map.pixels.map(\.tOverLambda), plain.pixels.map(\.tOverLambda))
+        XCTAssertGreaterThan(abs(factor - 1), 0.01)
+        XCTAssertEqual(try XCTUnwrap(map.pixels[0].thicknessNM), try XCTUnwrap(map.pixels[0].tOverLambda) * factor * lambda, accuracy: 1e-9)
+        XCTAssertTrue(EELSRoomFormat.angularCorrectionNote(factor).hasSuffix("; t/λ does not."))
+    }
+
+    /// No thickness in nm stands on a number nobody typed (#1467): the estimate and the typed λ start empty and say what they need, t/λ stays the plain
+    /// one meanwhile, and an angle of the microscope typed later makes the map again. Red under: a density of 2.7 g/cm³ or a λ of 100 nm of the room's
+    /// own; angles taken as 0; a map kept from the angle before.
+    @MainActor func testThereIsNoThicknessInNanometresBeforeItsNumbersAreTyped() async throws {
+        let session = EELSSession()
+        await session.bind(LoadedEELS(fileName: "planted.dm4", image: try Self.image(), beamEnergyKeV: 200, convergenceMrad: nil, collectionMrad: nil,
+                                      origin: "planted")).value
+        session.setThreshold(.fixed(2.5))
+        await session.settled()
+        let plain = try XCTUnwrap(session.map).pixels.map(\.tOverLambda)
+        session.setMeanFreePath(.iakoubovskii(density: nil))
+        await session.settled()
+        XCTAssertNil(session.failure)
+        XCTAssertNil(session.map?.meanFreePathNM); XCTAssertNil(session.map?.angularCorrection)
+        XCTAssertEqual(session.map?.pixels.map(\.tOverLambda), plain, "t/λ needs none of them")
+        XCTAssertEqual(session.lambdaNeeds, "λ and t in nm need the density of your sample, the convergence angle (0 for a parallel beam) and the collection angle.")
+        XCTAssertFalse(session.mapsAvailability.hasLambda)
+
+        session.setMeanFreePath(.iakoubovskii(density: 19.3)); session.setConvergence(0)
+        await session.settled()
+        XCTAssertNil(session.map?.meanFreePathNM)
+        XCTAssertEqual(session.lambdaNeeds, "λ and t in nm need the collection angle.")
+        session.setCollection(10)
+        await session.settled()
+        XCTAssertNil(session.lambdaNeeds)
+        let narrow = try XCTUnwrap(session.map)
+        XCTAssertNotNil(narrow.meanFreePathNM)
+        session.setCollection(20)
+        XCTAssertEqual(session.thicknessState, .stale)
+        await session.settled()
+        XCTAssertEqual(session.thicknessState, .current)
+        XCTAssertNotEqual(try XCTUnwrap(session.map?.angularCorrection), try XCTUnwrap(narrow.angularCorrection), accuracy: 1e-6)
+
+        session.setMeanFreePath(.given(nanometres: nil))
+        await session.settled()
+        XCTAssertNil(session.map?.meanFreePathNM)
+        XCTAssertEqual(session.lambdaNeeds, "t in nm needs the mean free path of your sample.")
+        session.setMeanFreePath(.none)
+        XCTAssertNil(session.lambdaNeeds)
     }
 
     /// A pixel the kit cannot answer is hatched (NaN), counted by reason in the tile footer and the diagnostics, and the others stand.
@@ -422,7 +468,7 @@ nonisolated final class EELSRoomTests: XCTestCase {
         XCTAssertEqual(EELSRoomFormat.thicknessLine(nil, lambdaNM: nil, lambdaSource: nil, locale: en), "t/λ not available · λ not set · t needs λ")
         XCTAssertEqual(EELSRoomFormat.lambdaSource(.none), nil)
         XCTAssertEqual(EELSRoomFormat.lambdaSource(.given(nanometres: 100)), "given")
-        XCTAssertEqual(EELSRoomFormat.lambdaSource(.iakoubovskii(density: 2.7, convergenceMrad: 0, collectionMrad: 10)), "Iakoubovskii, 2.7 g/cm³")
+        XCTAssertEqual(EELSRoomFormat.lambdaSource(.iakoubovskii(density: 2.7)), "Iakoubovskii, 2.7 g/cm³")
         XCTAssertEqual(EELSRoomFormat.valueSource(typed: 300, file: 200), "typed")
         XCTAssertEqual(EELSRoomFormat.valueSource(typed: nil, file: 200), "from the file")
         XCTAssertEqual(EELSRoomFormat.valueSource(typed: nil, file: nil), "not set")
@@ -943,7 +989,7 @@ nonisolated final class EELSRoomTests: XCTestCase {
         let session = try await openRoom(beam: 200)
         XCTAssertNil(session.lambdaEstimateBlocker)
         XCTAssertFalse(session.mapsAvailability.hasLambda, "no λ yet: t is off")
-        session.setMeanFreePath(.iakoubovskii(density: 2.7, convergenceMrad: 0, collectionMrad: 10))
+        session.setMeanFreePath(.iakoubovskii(density: 2.7)); session.setConvergence(0); session.setCollection(10)
         await session.settled()
         let nm = try XCTUnwrap(session.map?.meanFreePathNM, "the estimate gives t a value")
         XCTAssertTrue(session.mapsAvailability.hasLambda); XCTAssertNil(session.mapsAvailability.disabledReason(.thickness))

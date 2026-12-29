@@ -5,7 +5,7 @@
 //        reached, a scalar layer through the Map Display's colormap, window and gamma; the picked position's marker; the layer's
 //        legend in the footer beside the scale bar: the IPF key, the Euler key's ranges, the phases or the colour bar, D-SEM-96) and the
 //        pattern pane on the right (the pattern at the picked position as the indexer sees it, with its detected bands: the ones the
-//        solution matched solid green and labelled with their family, the others dashed orange). Under them the Results table (one row per point reached; a single row selected picks the pattern, ⌘C copies the
+//        solution matched solid light blue and labelled with their family, the others dashed orange). Under them the Results table (one row per point reached; a single row selected picks the pattern, ⌘C copies the
 //        selected rows as TSV) beside, for a Hough result, the Bands table of the pattern on screen (pyEBSDindex's band list: ρ, θ,
 //        peak, width, the family and the fit) or, for a dictionary result, the Best match pane (the point's best orientation simulated
 //        from the master pattern, its score). While `Display › Compare` is on, Compare takes the tables' place: two results side by
@@ -61,11 +61,7 @@ struct IndexingRoom: View {
                         IndexingComparePane(session: session, state: state, dataset: document.dataset)
                             .modifier(IndexingKeyedRoom(session: session, followsThePick: false))
                     } else {
-                        PaneSplit(storageKey: "indexing.tablesSplit", resizeLabel: "Resize the results and the bands", leadingName: "Results") {
-                            IndexingResultsTable(session: session, dataset: document.dataset)
-                        } trailing: {
-                            IndexingBesideTheResults(session: session)
-                        }
+                        IndexingTables(session: session, dataset: document.dataset)
                     }
                 }
                 .id(document.fileName)
@@ -155,9 +151,14 @@ struct IndexingMapPane: View {
     var body: some View {
         VStack(spacing: 6) {
             header
-            GeometryReader { geometry in
-                content(in: geometry.size)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // The key stands on the ground, never on the map, and its place is there before a run and the same for every layer, so neither
+            // Index nor another layer moves the map.
+            MapWithKey(aspect: CGFloat(dataset.scanColumns) / CGFloat(dataset.scanRows), slot: .orientation) {
+                GeometryReader { geometry in
+                    content(in: geometry.size)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                if session.result != nil { IndexingLegend(session: session) }
             }
         }
         .padding(8)
@@ -238,6 +239,7 @@ struct IndexingMapPane: View {
                     SEMMapScrubLayer(geometry: geometry, zoomModel: zoomModel) { session.pin($0) }
                 }
                 SEMScanMarker(position: session.patterns.pinned, geometry: geometry, isHandle: mode == .panAndGrab, identifier: "indexing.map.marker",
+                              onColours: session.result != nil && !session.showsScalarMap,
                               pick: { session.pin($0) }, step: { session.step($0) })
             }
             .frame(width: box.width, height: box.height)
@@ -265,13 +267,7 @@ struct IndexingMapPane: View {
                     .opacity(hidden ? 0 : 1)
                     .accessibilityHidden(hidden)
             } trailing: {
-                HStack(alignment: .bottom, spacing: 8) {
-                    if session.result != nil { IndexingLegend(session: session) }
-                    if let text = ZoomPan.badgeText(zoom: zp.drawZoom), let spoken = ZoomPan.badgeSpoken(zoom: zp.drawZoom) {
-                        Text(text).font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(Color.accentColor).fixedSize()
-                            .accessibilityLabel(spoken)
-                    }
-                }
+                PictureZoomBadge(zoom: zp.drawZoom, hint: SEMMapPointer.zoomHint, identifier: "indexing.map.zoomBadge")
             }
         }
         .frame(width: box.width, height: box.height)
@@ -298,122 +294,146 @@ struct IndexingMapPane: View {
 
 // MARK: - The legend
 
-/// The map's key in the footer (design §3, D-SEM-96): the IPF colour key of each point group for an IPF layer, the Euler key's angle
-/// ranges for Euler, the phases' colours for the Phase layer, the colour bar of the Map Display's colormap and window for a scalar
-/// layer, with what its grey stands for.
+/// The map's key on the ground beside it (`MapWithKey`; design §3, D-SEM-96): the IPF colour key of each point group for an IPF layer, the
+/// Euler key's angle ranges for Euler, the phases' colours for the Phase layer, each with the black points no solution was found for; the
+/// colour bar of the Map Display's colormap and window for a scalar layer, with what its grey stands for.
 private struct IndexingLegend: View {
     let session: IndexingSession
 
     var body: some View {
-        if session.showsScalarMap, let result = session.result {
-            scalarKey(result)
-        } else {
-            pointwiseKey
-                .padding(4)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4))
-                .accessibilityIdentifier("indexing.map.legend")
+        Group {
+            if let result = session.result {
+                if session.showsScalarMap { scalarKey(result) } else { pointwiseKey(result) }
+            }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("indexing.map.legend")
     }
 
-    /// The colour bar (ShellControls', on its own plate) over the window's two ends in the layer's raw values, and the masked grey's
-    /// words.
     @ViewBuilder private func scalarKey(_ result: IndexingResult) -> some View {
-        let presentation = session.mapPresentation
-        if let range = presentation.canvas?.rawRange {
-            let span = Double(range.upperBound - range.lowerBound)
-            let fractions = presentation.displayFractions
-            let masked = session.mapMaskedWords
-            VStack(alignment: .trailing, spacing: 3) {
-                Colorbar(colormap: presentation.colormap, low: Double(range.lowerBound) + Double(fractions.low) * span,
-                         high: Double(range.lowerBound) + Double(fractions.high) * span, unitLabel: result.scalarTitle(session.layer),
-                         gamma: Float(presentation.gamma))
-                    .allowsHitTesting(false)
-                if let masked {
+        let title = result.scalarTitle(session.layer)
+        if session.mapPresentation.canvas?.rawRange == nil {
+            Text(verbatim: "\(title): no point has a value").font(.caption2).foregroundStyle(.secondary)
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                MapQuantityBar(presentation: session.mapPresentation, unitLabel: title)
+                if let masked = session.mapMaskedWords {
                     Text(masked)
                         .font(.caption2).foregroundStyle(.secondary)
-                        .padding(4)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4))
                         .accessibilityLabel(masked.replacingOccurrences(of: "grey:", with: "grey marks points"))
                 }
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("indexing.map.legend")
-        } else {
-            Text("\(result.scalarTitle(session.layer)): no point has a value")
-                .font(.caption2).foregroundStyle(.secondary)
-                .padding(4)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4))
-                .accessibilityIdentifier("indexing.map.legend")
         }
     }
 
-    @ViewBuilder private var pointwiseKey: some View {
-        let phases = session.result?.phases ?? []
-        let groups = phases.compactMap(\.pointGroupName).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        Group {
-            if session.layer.direction != nil {
-                IndexingIPFKey(session: session, layer: session.layer, groups: groups)
-            } else if session.layer == .euler {
-                // orix's Euler key has no picture: each angle's range in its channel, per point group.
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(groups, id: \.self) { name in
-                        if let group = PointGroup.named(name) {
-                            let words = IndexingColorKey.eulerWords(group)
-                            Text(verbatim: groups.count > 1 ? "Euler · \(name) · \(words)" : "Euler · \(words)")
-                                .font(.caption2.monospacedDigit())
-                        }
+    @ViewBuilder private func pointwiseKey(_ result: IndexingResult) -> some View {
+        let groups = result.phases.compactMap(\.pointGroupName).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        let notIndexed = result.reachedCount - result.indexedCount
+        if session.layer.direction != nil {
+            IndexingIPFKey(session: session, layer: session.layer, groups: groups, notIndexed: notIndexed)
+        } else if session.layer == .euler {
+            // orix's Euler key has no picture: each angle's range in its channel, per point group.
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(groups, id: \.self) { name in
+                    if let group = PointGroup.named(name) {
+                        let words = IndexingColorKey.eulerWords(group)
+                        Text(verbatim: groups.count > 1 ? "Euler · \(name) · \(words)" : "Euler · \(words)")
+                            .font(.caption2.monospacedDigit())
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .accessibilityElement(children: .combine)
-            } else if session.layer == .phase {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(phases) { phase in
-                        HStack(spacing: 4) {
-                            Circle().fill(Color(red: phase.colorRGB.x, green: phase.colorRGB.y, blue: phase.colorRGB.z))
-                                .frame(width: LayoutPolicy.regionSwatchSize, height: LayoutPolicy.regionSwatchSize)
-                            Text(phase.name).font(.caption2)
-                        }
-                    }
-                    HStack(spacing: 4) {
-                        Circle().fill(Color.black).overlay(Circle().stroke(Color.secondary, lineWidth: 0.5))
-                            .frame(width: LayoutPolicy.regionSwatchSize, height: LayoutPolicy.regionSwatchSize)
-                        Text("not indexed").font(.caption2)
-                    }
-                }
-                .accessibilityElement(children: .combine)
+                if notIndexed > 0 { MapKeyRow.notIndexed(notIndexed) }
             }
+        } else if session.layer == .phase {
+            // One column while the strip under the map holds it, else two.
+            let phases = result.phases, half = (phases.count + 1) / 2
+            ViewThatFits(in: .vertical) {
+                phaseRows(phases[...], notIndexed: notIndexed)
+                HStack(alignment: .top, spacing: 16) {
+                    phaseRows(phases.prefix(half), notIndexed: 0)
+                    phaseRows(phases.dropFirst(half), notIndexed: notIndexed)
+                }
+            }
+        }
+    }
+
+    private func phaseRows(_ phases: ArraySlice<IndexingPhase>, notIndexed: Int) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(phases) { phase in MapKeyRow(colour: phase.colorRGB, text: phase.name) }
+            if notIndexed > 0 { MapKeyRow.notIndexed(notIndexed) }
         }
     }
 }
 
-/// The IPF colour key of each of `groups` (orix point group names) on IPF layer `layer`, side by side, each named when there are
-/// several: the indexed map's legend and Compare's.
+/// The sizes of the indexed map's IPF keys in the strip under a map (`MapKeyPlacement.Slot.orientation`).
+enum IndexingKeyLayout {
+    /// Between two keys, and over the line of the points not indexed.
+    static let gap: CGFloat = 12
+    static let lineSpacing: CGFloat = 4
+    /// That line's height: a swatch and its words.
+    static let line: CGFloat = 14
+    /// A key's height, without its corners' names, when the strip holds that line too.
+    static let narrowHeight = MapKeyPlacement.Slot.orientation.strip - 2 * MapsKeyLayout.band - lineSpacing - line
+}
+
+/// The IPF colour key of each of `groups` (orix point group names) on IPF layer `layer`, each with its corners' directions and named when
+/// there are several, and what the black points are. In the strip under a map: one row, and where the map is too narrow for it smaller keys
+/// with the points not indexed on a line of their own. In the column beside a map: over each other, smaller where one is too wide for the
+/// column. The indexed map's key and Compare's.
 struct IndexingIPFKey: View {
     let session: IndexingSession
     let layer: IndexingLayer
     let groups: [String]
-
-    /// A key's picture: its premultiplied RGBA through `MapsFigure.cgImage`, the key's one builder (#331), smoothed, since the legend
-    /// draws it larger.
-    nonisolated static func picture(_ key: IPFKeyImage) -> CGImage? { MapsFigure.cgImage(key, interpolate: true) }
+    let notIndexed: Int
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 6) {
-            ForEach(groups, id: \.self) { name in
-                if let key = session.keyImages[name], let image = Self.picture(key) {
-                    VStack(spacing: 2) {
-                        Image(decorative: image, scale: 1).resizable().interpolation(.medium).aspectRatio(contentMode: .fit)
-                            .frame(height: LayoutPolicy.indexingKeyHeight)
-                        Text(groups.count > 1 ? "\(layer.title) · \(name)" : layer.title)
-                            .font(.caption2).foregroundStyle(.secondary)
-                    }
+        ViewThatFits(in: [.horizontal, .vertical]) {
+            HStack(alignment: .center, spacing: IndexingKeyLayout.gap) {
+                notIndexedRow
+                keys(height: LayoutPolicy.indexingKeyHeight)
+            }
+            // Before the strip's one row of smaller keys, which is too wide for a column: over each other, at their full size or, when one of
+            // them is a wide sector (6/mmm), all at the strip's smaller size. A strip is too low for either.
+            column(keyHeight: LayoutPolicy.indexingKeyHeight)
+            column(keyHeight: IndexingKeyLayout.narrowHeight)
+            narrowStrip
+            // More point groups than a narrow strip holds: they scroll, none is cut off.
+            ScrollView(.horizontal) { narrowStrip }
+        }
+    }
+
+    private func column(keyHeight: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: IndexingKeyLayout.lineSpacing) {
+            keys(height: keyHeight)
+            notIndexedRow
+        }
+    }
+
+    private var narrowStrip: some View {
+        VStack(alignment: .leading, spacing: IndexingKeyLayout.lineSpacing) {
+            HStack(alignment: .center, spacing: IndexingKeyLayout.gap) { keys(height: IndexingKeyLayout.narrowHeight) }
+            notIndexedRow
+        }
+    }
+
+    @ViewBuilder private var notIndexedRow: some View {
+        if notIndexed > 0 { MapKeyRow.notIndexed(notIndexed) }
+    }
+
+    private func keys(height: CGFloat) -> some View {
+        ForEach(groups, id: \.self) { name in
+            if let key = session.keyImages[name] {
+                let labels = session.keyLabels[name] ?? []
+                HStack(spacing: 2) {
+                    if groups.count > 1 { Text(verbatim: name).font(.caption2).foregroundStyle(.secondary) }
+                    IPFKeyCell(image: key, labels: labels, pointGroup: name,
+                               width: height * CGFloat(key.width) / CGFloat(max(key.height, 1)))
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(IPFKeySpeech.label(title: "\(layer.title) colour key of point group \(name)",
+                                                       corners: labels.map { ($0.text, $0.colour) }))
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(groups.map { name in
-            IPFKeySpeech.label(title: "\(layer.title) colour key of point group \(name)", corners: session.keyCorners[name] ?? [])
-        }.joined(separator: "; "))
     }
 }
 
@@ -480,7 +500,8 @@ struct IndexedPatternPane: View {
                 }
                 // The Kikuchi simulation of the run's solution here, under the detected bands (IndexingSimulationOverlay.swift).
                 if case .success(let overlay)? = session.simulationOverlay {
-                    KikuchiOverlayLayer(pattern: overlay, settings: session.patterns.overlaySettings, geometry: geometry, size: box, ids: .indexing)
+                    KikuchiOverlayLayer(pattern: overlay, settings: session.patterns.overlaySettings, geometry: geometry, size: box, ids: .indexing,
+                                        isDotted: true)
                 }
                 if session.showsDetectedBands, !session.detectedBands.isEmpty {
                     DetectedBandsOverlay(bands: session.detectedBands, geometry: geometry)
@@ -500,10 +521,7 @@ struct IndexedPatternPane: View {
                     .opacity(presentation.showsScaleBar ? 1 : 0)
                     .accessibilityHidden(!presentation.showsScaleBar)
             } trailing: {
-                if let text = ZoomPan.badgeText(zoom: zp.drawZoom), let spoken = ZoomPan.badgeSpoken(zoom: zp.drawZoom) {
-                    Text(text).font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(Color.accentColor).fixedSize()
-                        .accessibilityLabel(spoken)
-                }
+                PictureZoomBadge(zoom: zp.drawZoom, hint: SEMMapPointer.zoomHint, identifier: "indexing.pattern.zoomBadge")
             }
         }
         .frame(width: box.width, height: box.height)
@@ -518,10 +536,10 @@ struct IndexedPatternPane: View {
     }
 }
 
-/// The detected bands' centre lines through the pane's geometry (they keep their place at any zoom): a band the solution matched solid
-/// green with its family on a dark plate, one it did not dashed orange. Stroked as mac4DSTEM strokes its overlays (`SEMOverlayStyle`):
-/// every band's solid dark track first, then the lines on top, so a dashed line reads on an unbroken track and no track cuts a line
-/// where two bands cross.
+/// The detected bands' centre lines through the pane's geometry (they keep their place at any zoom), in the inks of the Diffraction room's
+/// spots: a band the solution matched solid in `MarkInk.spot` with its family on a label plate, one it did not dashed in
+/// `MarkInk.unexplained`, so the two differ by more than colour. Stroked through `SEMOverlayStyle`: every band's solid dark track first,
+/// then the lines on top, so a dashed line reads on an unbroken track and no track cuts a line where two bands cross.
 private struct DetectedBandsOverlay: View {
     let bands: [IndexedBand]
     let geometry: MarkGeometry
@@ -542,22 +560,21 @@ private struct DetectedBandsOverlay: View {
         ZStack {
             path(false).stroke(Color.black.opacity(SEMOverlayStyle.haloOpacity), style: SEMOverlayStyle.halo)
             path(true).stroke(Color.black.opacity(SEMOverlayStyle.haloOpacity), style: SEMOverlayStyle.halo)
-            path(false).stroke(Color.orange.opacity(SEMOverlayStyle.lineOpacity), style: SEMOverlayStyle.line(dashed: true))
-            path(true).stroke(Color.green.opacity(SEMOverlayStyle.lineOpacity), style: SEMOverlayStyle.line(dashed: false))
+            path(false).stroke(MarkInk.unexplained.color, style: SEMOverlayStyle.line(dashed: true))
+            path(true).stroke(MarkInk.spot.color, style: SEMOverlayStyle.line(dashed: false))
             // The families on their dark plates, placed from the strongest band down so no plate covers another (#1059): a band
             // whose label finds no free spot on its line is left unlabelled (the Bands table names it).
             Canvas { context, size in
                 let labelled = bands.filter { $0.isMatched && $0.start != nil && $0.end != nil }.sorted { $0.id < $1.id }
                 let words = labelled.map { band in
-                    context.resolve(Text(band.family ?? "").font(.caption2.weight(.semibold).monospacedDigit()).foregroundStyle(Color.green))
+                    context.resolve(Text(band.family ?? "").font(PictureLook.labelFont.monospacedDigit()).foregroundStyle(.white))
                 }
                 let measured = words.map { $0.measure(in: CGSize(width: 200, height: 40)) }
                 let plates = measured.map { CGSize(width: $0.width + 2 * SEMOverlayStyle.plateHorizontalPadding,
                                                    height: $0.height + 2 * SEMOverlayStyle.plateVerticalPadding) }
                 let spots = labelled.map { band in EBSDOverlayLabels.bandSpots(from: point(band.start ?? .zero), to: point(band.end ?? .zero)) }
                 for placed in EBSDOverlayLabels.place(sizes: plates, spots: spots, in: CGRect(origin: .zero, size: size)) {
-                    context.fill(Path(roundedRect: placed.frame, cornerRadius: placed.frame.height / 2),
-                                 with: .color(Color.black.opacity(SEMOverlayStyle.plateOpacity)))   // science: a label plate on the pattern
+                    context.fillLabelPlate(placed.frame)
                     context.draw(words[placed.index], at: CGPoint(x: placed.frame.midX, y: placed.frame.midY))
                 }
             }
@@ -570,6 +587,23 @@ private struct DetectedBandsOverlay: View {
 }
 
 // MARK: - The tables
+
+/// The Results and what stands beside them, each as wide as its columns need until the divider is dragged.
+private struct IndexingTables: View {
+    let session: IndexingSession
+    let dataset: EBSDDataset
+
+    var body: some View {
+        GeometryReader { room in
+            PaneSplit(storageKey: "indexing.tablesSplit", resizeLabel: "Resize the results and the bands", leadingName: "Results",
+                      defaultFraction: EBSDColumnWidth.resultsShare(in: room.size.width)) {
+                IndexingResultsTable(session: session, dataset: dataset)
+            } trailing: {
+                IndexingBesideTheResults(session: session)
+            }
+        }
+    }
+}
 
 /// Beside the Results: the best match of a dictionary run, the bands of a Hough run. A view of its own, so that the room's body, which
 /// lays out every pane, does not run each time a run lands rows (#1395).
@@ -663,12 +697,13 @@ struct IndexingResultsTable: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             IndexingResultsHeading(session: session)
-            LongTable(columns: IndexingTableFormat.columns(method: listed?.method ?? .hough, scoreTitle: listed?.scoreTitle ?? "CI"), rows: listed,
-                      selection: $selection, sort: $sort, identifier: "indexing", copied: copied)
+            LongTable(columns: IndexingTableFormat.columns(method: listed?.method ?? .hough, scoreTitle: listed?.scoreTitle ?? "CI",
+                                                           scan: (dataset.scanRows, dataset.scanColumns)),
+                      rows: listed, selection: $selection, sort: $sort, identifier: "indexing", copied: copied)
                 .overlay { IndexingResultsEmpty(session: session) }
                 .accessibilityIdentifier("indexing.results")
         }
-        .padding(8)
+        .padding(EBSDColumnWidth.margin)
         .modifier(FollowsTheRun(session: session, sort: sort, refresh: refresh))
         .onChange(of: selection) { old, new in
             // A row's id is its point's index in map order: its position without a search of the rows (#623).
@@ -862,32 +897,30 @@ struct IndexingBandsTable: View {
     }
 
     var body: some View {
+        // The strongest band's, for the whole column.
+        let places = IndexingTableFormat.peakPlaces(session.detectedBands)
         VStack(alignment: .leading, spacing: 4) {
             Text(header)
                 .font(.headline).lineLimit(1)
                 .frame(height: LayoutPolicy.paneHeaderHeight)
                 .accessibilityIdentifier("indexing.bands.title")
             Table(session.detectedBands, selection: $selection) {
-                TableColumn(SEMColumnSpeech.header("#")) { Text(verbatim: "\($0.id)").monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdIndexColumn.min, ideal: LayoutPolicy.ebsdIndexColumn.ideal)
-                TableColumn(SEMColumnSpeech.header("ρ (px)")) { Text(IndexingTableFormat.angle($0.rho, digits: 2)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn(SEMColumnSpeech.header("θ (°)")) { Text(IndexingTableFormat.angle($0.thetaDegrees, digits: 2)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn("Peak") { Text(IndexingTableFormat.number($0.peak)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn("Width") { Text(IndexingTableFormat.number($0.width)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
-                TableColumn("Family") { Text(IndexingTableFormat.bandFamily($0.family, isValid: $0.isValid)) }
-                    .width(min: LayoutPolicy.ebsdFamilyColumn.min, ideal: LayoutPolicy.ebsdFamilyColumn.ideal)
+                TableColumn(SEMColumnSpeech.header("#")) { Text(verbatim: "\($0.id)").monospacedDigit() }.sized(.rank)
+                TableColumn(SEMColumnSpeech.header("ρ (px)")) { Text(IndexingTableFormat.bandPlace($0.rho, of: $0)).monospacedDigit() }
+                    .sized(.signedPixels)
+                TableColumn(SEMColumnSpeech.header("θ (°)")) { Text(IndexingTableFormat.bandPlace($0.thetaDegrees, of: $0)).monospacedDigit() }
+                    .sized(.fourFigures)
+                TableColumn("Peak") { Text(IndexingTableFormat.bandPeak($0, places: places)).monospacedDigit() }.sized(.peak)
+                TableColumn("Width") { Text(IndexingTableFormat.bandWidth($0)).monospacedDigit() }.sized(.bandWidth)
+                TableColumn("Family") { Text(IndexingTableFormat.bandFamily($0.family, isValid: $0.isValid)) }.sized(.family)
                 TableColumn(SEMColumnSpeech.header("Fit (°)")) { Text(IndexingTableFormat.bandFit($0.fitDegrees)).monospacedDigit() }
-                    .width(min: LayoutPolicy.ebsdNumberColumn.min, ideal: LayoutPolicy.ebsdNumberColumn.ideal)
+                    .sized(.bandFit)
             }
             .focused($tableFocused)
             .onCopyCommand(perform: selection.isEmpty ? nil : { copiedBands() })
             .accessibilityIdentifier("indexing.bands")
         }
-        .padding(8)
+        .padding(EBSDColumnWidth.margin)
         .onChange(of: session.detectedBands) { selection = [] }
         // Only the person writes this selection (new bands clear it), so a selection takes the keyboard, as the EELS edges table (#353).
         .onChange(of: selection) { _, picked in if !picked.isEmpty { tableFocused = true } }
@@ -897,6 +930,7 @@ struct IndexingBandsTable: View {
     private func copiedBands() -> [NSItemProvider] {
         let picked = session.detectedBands.filter { selection.contains($0.id) }
         guard !picked.isEmpty else { return [] }
-        return [NSItemProvider(object: IndexingTableFormat.bandsCopyText(picked) as NSString)]
+        let places = IndexingTableFormat.peakPlaces(session.detectedBands)
+        return [NSItemProvider(object: IndexingTableFormat.bandsCopyText(picked, peakPlaces: places) as NSString)]
     }
 }

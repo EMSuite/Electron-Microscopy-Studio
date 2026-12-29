@@ -46,7 +46,7 @@ extension FocusedValues {
 
 /// A window, one of several (one file per window, 2026-11-10, as mac4DSTEM's dataset windows): each has its own `AppState`, made on
 /// the first read in `body` and never again (`LazyAppState`). The app knows its windows through `AppWindows`: which is in front (a
-/// Finder open goes there), what quitting would lose over all of them, and a window closed with marks not saved, whose state is
+/// Finder open goes there), what quitting would lose over all of them, and a window closed with marks the app could not keep, whose state is
 /// parked there and shown again by the next window, so closing a window loses nothing (the single window's promise, ADR 007).
 private struct ImageWindow: View {
     /// A File-menu action asked for while no window was focused (`MenuActionRelay`).
@@ -98,7 +98,7 @@ private struct ImageWindow: View {
                     appState.launchFilesForTabs = []
                 }
             }
-            // New windows join the front window's tabs (`WindowTabbing`, AppKit). The tab's title is the window's (`AppState.windowTitle`).
+            // A window opened for a file joins the tabs of the one that asked (`WindowTabbing`, AppKit). The tab's title is the window's (`AppState.windowTitle`).
             .background(WindowTabbing(state: appState, windows: windows))
             .onChange(of: undoManager.map(ObjectIdentifier.init)) { appState.undoManager = undoManager }
             .onDisappear {

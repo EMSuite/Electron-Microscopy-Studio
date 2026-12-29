@@ -108,7 +108,7 @@ struct EELSRoom: View {
     @Environment(AppState.self) private var appState
     @State private var showImporter = false
 
-    private var importTypes: [UTType] { EELSOpening.readableExtensions.compactMap { UTType(filenameExtension: $0) } }
+    private var importTypes: [UTType] { UTType.openable(EELSOpening.readableExtensions) }
 
     var body: some View {
         let session = appState.eels

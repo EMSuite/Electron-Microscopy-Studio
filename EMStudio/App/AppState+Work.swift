@@ -41,6 +41,10 @@ extension AppState {
         work.onEvent = { [weak self] in self?.report(event: $0, in: nil) }
         // A file read with its folder (a TIA series, a NORDIF scan) is reached through the folder's grant alone.
         work.holdFolder = { url in FolderGrants.hold(forFolderOf: url).map { folder in { folder.release() } } }
+        openItems.marksStore = { [weak self] item in
+            guard let self, !freshOpens.contains(item.url) else { return nil }
+            return work.store
+        }
         openItems.onFirstRead = { [weak self] item in
             guard let self, item.keepsWork, !freshOpens.contains(item.url) else { return }
             // Also what comes later than the person's first click is brought back: each room they have begun in keeps theirs.
@@ -50,9 +54,14 @@ extension AppState {
             }
             work.follow(.image(item.id), file: item.url, name: item.session.image?.fileName ?? item.url.lastPathComponent,
                         section: item.workSection, read: { [weak item] in item?.work }, complete: restore, restore: restore)
+            work.followMarks(of: item)
+        }
+        openItems.onReread = { [weak self] item in
+            self?.work.followMarksAgain(of: item)
         }
         openItems.onClose = { [weak self] item in
             self?.work.leave(.image(item.id))
+            self?.work.leaveMarks(of: item)
             self?.letGoOfFresh(item.url, closing: item)
         }
 

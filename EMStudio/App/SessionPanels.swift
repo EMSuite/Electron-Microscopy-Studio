@@ -99,7 +99,7 @@ enum SessionPanels {
             return
         }
         guard failure?.offersReplace == true, let window = ExportPanels.hostWindow(for: appState) else {
-            appState.present(error)
+            tell(error, item: item, target: target(), appState: appState)
             return
         }
         let name = item.sessionFileName ?? "the session file"
@@ -111,8 +111,24 @@ enum SessionPanels {
             finish(try await SessionSaving.replaceAndSave(item, to: target()), item: item, appState: appState)
         } catch {
             if (error as? SessionSaving.Failure)?.dropsGrant == true { SessionGrants.drop(for: item) }
-            appState.present(error)
+            tell(error, item: item, target: target(), appState: appState)
         }
+    }
+
+    /// Says why the session file was not written, and that the marks are not lost when the app keeps them (#1378).
+    static func tell(_ error: any Error, item: OpenItem, target: SessionSaving.Target, appState: AppState) {
+        appState.present(error)
+        var text = ErrorDetail.text(error)
+        // Denied at the place just chosen in the panel: choosing it again would not help, the folder has to let the app write.
+        if case .url = target, let failure = error as? SessionSaving.Failure, failure.isDenied {
+            text = "Could not save \(item.sessionFileName ?? "the session file"). The folder of the image does not allow writing. "
+                + "Change that in Finder with Get Info, then save again."
+        }
+        if appState.work.keepsMarks(of: item) {
+            text += " The marks are kept in \(AppName.display) and come back when the image opens again."
+        }
+        appState.errorMessage = text
+        appState.statusText = "Error: " + text
     }
 
     /// The image was read again with other pixels: the alert says so and offers Save Anyway (the marks are then written
@@ -278,9 +294,39 @@ enum SessionPanels {
         try? SessionSidecarFile.sidecarURL(forSource: item.sessionSource)
     }
 
+    /// Go Back to Session File…: asks, then shows the marks and the scale the session file holds now in place of those in the window.
+    static func goBack(_ item: OpenItem, undoManager: UndoManager?, appState: AppState) {
+        guard let window = ExportPanels.hostWindow(for: appState) else { NSSound.beep(); return }
+        let name = item.sessionFileName ?? "the session file"
+        Task.immediate {
+            guard await confirm(title: SessionFormat.goBackTitle(name: name), detail: SessionFormat.goBackDetail, action: "Go Back", on: window)
+            else { return }
+            // An undo from before would put marks back into another record.
+            guard await goBack(item, name: name, appState: appState) else { return }
+            undoManager?.removeAllActions(withTarget: item.measurements)
+            undoManager?.removeAllActions(withTarget: item)
+        }
+    }
+
+    /// The same, once it is answered.
+    @discardableResult
+    static func goBack(_ item: OpenItem, name: String, appState: AppState) async -> Bool {
+        let (wentBack, outcome) = await item.goBackToSessionFile()
+        guard wentBack else {
+            appState.errorMessage = switch outcome {
+            case .none, .needsAccess: SessionFormat.chosenLine(outcome, adopted: false, name: name) + " The marks in this window are unchanged."
+            case .restored(let file) where !file.lineage.isReadOnly: "The picture or its marks changed while \(name) was read. Go back again."
+            case .refused, .restored, .kept: "The marks in \(name) could not be shown on this picture. The marks in this window are unchanged."
+            }
+            return false
+        }
+        appState.statusText = SessionFormat.chosenLine(outcome, adopted: true, name: name)
+        return true
+    }
+
     /// The user chose `url` in the file importer to restore the marks of `item`: bookmarked, then read and decided as at
-    /// open, and adopted when the file holds marks that fit (only into an empty lineage).
-    static func restoreChosen(_ url: URL, into item: OpenItem, appState: AppState) async {
+    /// open, and adopted when the file holds marks that fit. Marks drawn or kept here stay: Save and Go Back then know the file.
+    static func restoreChosen(_ url: URL, into item: OpenItem, undoManager: UndoManager? = nil, appState: AppState) async {
         guard let expected = expectedSidecar(of: item),
               SessionSaving.panelRefusal(chosen: url, expected: expected) == nil else {
             appState.errorMessage = "Choose “\(expectedSidecar(of: item)?.lastPathComponent ?? "the session file")”, "
@@ -293,9 +339,27 @@ enum SessionPanels {
         guard let (outcome, identity, image) = await item.chosenOutcome(url) else { return }
         if case .needsAccess = outcome { return }
         if case .none = outcome {} else { SessionGrants.store(bookmark, for: item) }
-        let adopted = item.adopt(outcome, identity: identity, on: image)
-        if adopted { item.takeRestoredScale() }
-        appState.statusText = SessionFormat.chosenLine(outcome, adopted: adopted, name: expected.lastPathComponent)
-            + (adopted ? AppState.sessionSuffix(of: item) : "")
+        let name = expected.lastPathComponent
+        // The databar's switch turned while the file was read: its marks would land on the other picture.
+        guard item.openedIdentity == identity else {
+            appState.statusText = SessionFormat.changedLine(name: name)
+            return
+        }
+        var adopted = item.adopt(outcome, identity: identity, on: image)
+        if adopted {
+            item.takeRestoredScale()
+        } else if item.measurements.lineage.liveNodes.isEmpty, item.measurements.kept == nil, item.goBack(to: outcome) {
+            // Every mark drawn here was removed again: their steps go, as an undo would put them into the file's record.
+            undoManager?.removeAllActions(withTarget: item.measurements)
+            undoManager?.removeAllActions(withTarget: item)
+            adopted = true
+        } else if await item.meet(outcome, at: url, identity: identity, on: image) {
+            appState.statusText = SessionFormat.metLine(name: name)
+            return
+        } else if item.sidecarNeedsAccess {
+            appState.statusText = SessionFormat.changedLine(name: name)
+            return
+        }
+        appState.statusText = SessionFormat.chosenLine(outcome, adopted: adopted, name: name) + (adopted ? AppState.sessionSuffix(of: item) : "")
     }
 }

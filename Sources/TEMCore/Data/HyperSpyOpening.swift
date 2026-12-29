@@ -1,7 +1,7 @@
 //
 //  HyperSpyOpening.swift
-//  Role: what a HyperSpy file (`.hspy`, layouts 1.2 to 3.3) opens as, through FormatoKit's reader (`HSPYReader`, pinned exact to
-//        RosettaSciIO 0.14.0; #820, plan row X4). Each experiment of the file goes to its room, as a Velox file's images and streams do:
+//  Role: what a HyperSpy file (`.hspy`, layouts 1.2 to 3.3, or `.zspy`, the same tree as a Zarr store: a folder or a zip) opens as,
+//        through FormatoKit's reader (`HSPYReader`, pinned exact to RosettaSciIO 0.14.0; #820, plan row X4). Each experiment of the file goes to its room, as a Velox file's images and streams do:
 //        a two-dimensional signal (Signal2D, pyxem's ElectronDiffraction2D) to the Image room, an EELS spectrum or spectrum image to
 //        the EELS room, an EDS spectrum image (EDS_SEM, EDS_TEM) or a single spectrum to the EDS room. The files the app's own
 //        Export as HyperSpy File… writes (#819) open again with their counts, type and axes as written.
@@ -83,6 +83,18 @@ package nonisolated enum HyperSpyOpening {
     static func title(of experiment: HSPYExperiment, path: String) -> String {
         if !experiment.title.isEmpty, experiment.title != "__unnamed__" { return experiment.title }
         return experiment.name == "__unnamed__" ? ((path as NSString).lastPathComponent as NSString).deletingPathExtension : experiment.name
+    }
+
+    /// The bytes the rooms read from the `.zspy` store at `path`, its blocks unpacked (the first image, the EELS signals, the first EDS
+    /// cube); nil for any other file. A store is mostly a folder, whose own size says nothing, and HyperSpy packs its blocks unless told
+    /// otherwise; a block that is missing counts too, since it is read as zeros.
+    package static func storeBytes(path: String) -> UInt64? {
+        guard (path as NSString).pathExtension.lowercased() == "zspy", let experiments = try? experiments(path: path) else { return nil }
+        let found = contents(of: experiments), read = Set(Array(found.images.prefix(1)) + found.eels + Array(found.edsSpectrumImages.prefix(1)))
+        let bytes = experiments.filter { read.contains($0.name) }.reduce(0.0) { sum, experiment in
+            sum + experiment.shape.reduce(Double(experiment.dataType?.byteSize ?? 0)) { $0 * Double($1) }
+        }
+        return UInt64(min(bytes, 1e18))
     }
 
     // MARK: - An image

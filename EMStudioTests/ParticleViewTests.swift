@@ -9,6 +9,7 @@ import XCTest
 import ImagoCore
 import TEMCore
 @testable import EMStudio
+import TEMSession
 
 nonisolated final class ParticleViewTests: XCTestCase {
 

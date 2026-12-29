@@ -149,7 +149,7 @@ extension AppState {
     /// tests' `regions` launch, and where no other window can be opened.
     func demoGoesToATab(_ demo: DemoDocument, windowWasTaken: Bool, regions: Bool) -> Bool {
         guard windowWasTaken, !regions, let windows else { return false }
-        return windows.openDemoInTab(demo)
+        return windows.openDemoInTab(demo, from: self)
     }
 
     /// Whether the demo that opened `url` (nil: one generated into this window's room) is shown in this window: a file goes to a tab
