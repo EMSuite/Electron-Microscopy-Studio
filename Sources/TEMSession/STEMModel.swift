@@ -73,8 +73,14 @@ package final class STEMModel {
     package var collectedMrad: Double { scan?.settings.collectMrad ?? settings.collectMrad }
 
     /// Why the band gives no image: it runs past the angles collected (a preset after Collect to was lowered). Nil when it fits.
-    package var bandRefusal: String? {
-        let band = band, collected = collectedMrad
+    package var bandRefusal: String? { refusal(of: band, collected: collectedMrad) }
+
+    /// The same for a new run of the settings now, whatever run is held: its preset's band and its angles are the settings'.
+    package var nextBandRefusal: String? {
+        refusal(of: detector?.band(semiangleMrad: settings.semiangleMrad).snapped() ?? customBand, collected: settings.collectMrad)
+    }
+
+    private func refusal(of band: STEMBand, collected: Double) -> String? {
         guard band.outer > collected else { return nil }
         func n(_ v: Double) -> String { UnitDisplay.number(v, digits: 3) }
         return "\(detector?.title ?? "The band") runs to \(n(band.outer)) mrad, past the \(n(collected)) mrad collected: choose a band "

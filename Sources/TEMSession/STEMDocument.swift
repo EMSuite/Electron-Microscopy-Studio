@@ -114,6 +114,7 @@ package nonisolated struct STEMReport: Equatable, Sendable {
     }
 
     package static let noRing = "No image for this ring"
+    package static let ringNeedsNewRun = "The image was computed for smaller angles. The settings now reach the ring: compute a new one."
     package static let coarseBrightness = "Brightness is not final: equal columns can still look different."
     package static let moreVibrations = "Every column is there. Each further vibration makes the brightness more exact."
     package static let otherSettings = "The settings changed since this image was computed."
@@ -146,8 +147,10 @@ extension STEMDocument {
         var refusal: String?
         if case .failure(let why) = run { refusal = why.sentence }
         refusal = refusal ?? stem.blocker
-        // The settings now would collect too little for the ring: said before the run, not after it.
-        if stem.scan == nil { refusal = refusal ?? stem.bandRefusal }
+        // A new run would collect too little for the ring: said before it, not after it, and the image there stays.
+        let isHeld = isCurrent && stem.scan?.isEmpty == false
+        let ring = isHeld ? stem.bandRefusal : stem.nextBandRefusal
+        if !isHeld { refusal = refusal ?? ring }
         // Of these settings only: with others the next run may well go through.
         if let failure = stem.failure, let key, stem.failedKey == key {
             // What the run had finished before the error stays, and it can go on from there.
@@ -161,8 +164,8 @@ extension STEMDocument {
                               verb: .compute, verbRefusal: refusal)
         }
         let verb: STEMReport.Verb? = !isCurrent ? .compute : scan.isComplete ? nil : .resume
-        if let band = stem.bandRefusal {
-            return STEMReport(status: .check, title: STEMReport.noRing, detail: band, verb: verb, verbRefusal: refusal)
+        if stem.bandRefusal != nil {
+            return STEMReport(status: .check, title: STEMReport.noRing, detail: ring ?? STEMReport.ringNeedsNewRun, verb: verb, verbRefusal: refusal)
         }
         if !isCurrent {
             return STEMReport(status: .check, title: title(of: scan, stopped: true), detail: [STEMReport.otherSettings, refusal].compactMap(\.self).joined(separator: " "),
