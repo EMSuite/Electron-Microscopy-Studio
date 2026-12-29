@@ -128,8 +128,13 @@ nonisolated final class ImageDatabarTests: XCTestCase {
         await item.setKeepsDatabar(true)?.value
         let image = try XCTUnwrap(item.session.image)
         XCTAssertNil(item.databarRefusal)
-        item.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 170), ImagePoint(x: 60, y: 170)]), on: image)
+        XCTAssertEqual(item.rowsBesideDatabar, 0..<160, "Auto contrast reads the picture, not the databar's black")
+        item.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 20), ImagePoint(x: 60, y: 20)]), on: image)
+        XCTAssertEqual(item.marksOnDatabar, [])
+        let mark = ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 170), ImagePoint(x: 60, y: 170)])
+        item.measurements.add(mark, on: image)
         XCTAssertNotNil(item.databarRefusal)
+        XCTAssertEqual(item.marksOnDatabar, [mark.id], "only this one has to go")
     }
 
     /// A databar at the top moves the picture down when it is put back: the marks and the region stay on their pixels, and the marks
@@ -139,7 +144,9 @@ nonisolated final class ImageDatabarTests: XCTestCase {
         let image = try XCTUnwrap(item.session.image)
         item.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 20), ImagePoint(x: 60, y: 40)]), on: image)
         item.particles.setRegion(PixelCrop(row: 5, col: 6, height: 70, width: 80))
+        XCTAssertNil(item.rowsBesideDatabar, "the picture is shown without it")
         await item.setKeepsDatabar(true)?.value
+        XCTAssertEqual(item.rowsBesideDatabar, 30..<190)
         XCTAssertEqual(item.measurements.marks.first?.points, [ImagePoint(x: 10, y: 50), ImagePoint(x: 60, y: 70)])
         XCTAssertEqual(item.particles.settings.region, PixelCrop(row: 35, col: 6, height: 70, width: 80))
         XCTAssertNoThrow(try item.measurements.saveRequest(opened: try XCTUnwrap(item.openedIdentity)))

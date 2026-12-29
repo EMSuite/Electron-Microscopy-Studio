@@ -187,7 +187,8 @@ struct ImageRoomSetScale: View {
                 InspectorValueRow("Pixel size", SetScaleFormat.preview(scale))
             }
             // One sentence: what to do next, or which line counts.
-            InspectorNote(SetScaleFormat.hint(hasLine: pixels != nil, hasLength: entry.length() != nil))
+            InspectorNote(SetScaleFormat.hint(hasLine: pixels != nil, hasLength: entry.length() != nil, usesSelection: SetScaleFormat.usesSelection(item.measurements),
+                                              hidesDatabar: item.databarCut != nil && !item.keepsDatabar))
             InspectorActionRow {
                 Button("Cancel") { tools.scaleEntry = nil }
                     .accessibilityIdentifier("image.scale.cancel")

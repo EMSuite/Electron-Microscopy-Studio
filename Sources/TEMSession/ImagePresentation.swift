@@ -273,16 +273,22 @@ package nonisolated enum DisplayWindow {
 
     /// The `quantiles` (fractions, linear between ranks as numpy's `percentile` does) of the canvas's finite pixels, in raw values: the
     /// default window of a map that opens on its 1st to 99th percentile (control placement §11). Read from the normalised pixels on at
-    /// most `sampleCap` of them, evenly strided (a display default, never a number). Nil with fewer than two finite pixels or no span.
-    package static func quantileWindow(of canvas: CanvasPixels, _ quantiles: ClosedRange<Double>, sampleCap: Int = 1 << 16) -> ClosedRange<Float>? {
-        let count = canvas.count
+    /// most `sampleCap` of them, evenly strided (a display default, never a number) and from every column, so that a picture's fringes or a
+    /// detector's columns do not decide it. `rows` leaves the others out. Nil with fewer than two finite pixels or no span.
+    package static func quantileWindow(of canvas: CanvasPixels, _ quantiles: ClosedRange<Double>, rows: Range<Int>? = nil,
+                                       sampleCap: Int = 1 << 16) -> ClosedRange<Float>? {
+        let first = (rows?.lowerBound ?? 0) * canvas.width
+        let count = min(canvas.count, (rows?.upperBound ?? canvas.height) * canvas.width) - first
         guard let raw = canvas.rawRange, raw.upperBound > raw.lowerBound, count > 0 else { return nil }
-        let stride = max(1, count / max(sampleCap, 2))
+        func commonDivisor(_ a: Int, _ b: Int) -> Int { b == 0 ? a : commonDivisor(b, a % b) }
+        var stride = max(1, count / max(sampleCap, 2))
+        // A stride that shares a divisor with the width comes back to the same few columns.
+        while canvas.width > 1, stride > 1, commonDivisor(stride, canvas.width) > 1 { stride += 1 }
         var sample: [Float] = []
         sample.reserveCapacity(count / stride + 1)
         var i = 0
         while i < count {
-            let v = canvas.normalizedValue(at: i)
+            let v = canvas.normalizedValue(at: first + i)
             if v.isFinite, v >= 0, v <= 1 { sample.append(v) }
             i += stride
         }
@@ -364,6 +370,15 @@ package final class ImagePresentation {
     package func resetWindow() {
         windowLow = defaultWindow?.lowerBound
         windowHigh = defaultWindow?.upperBound
+    }
+
+    /// Auto: the window from the 1st to the 99th percentile of the picture shown, so that a few extreme pixels do not decide its greys.
+    /// Display only. `rows` are the picture's own, without a databar shown with it. False, and nothing changed, for a picture of one value.
+    @discardableResult package func showMostValues(rows: Range<Int>? = nil) -> Bool {
+        guard let canvas, let window = DisplayWindow.quantileWindow(of: canvas, 0.01...0.99, rows: rows) else { return false }
+        windowLow = window.lowerBound
+        windowHigh = window.upperBound
+        return true
     }
 
     package init() {}

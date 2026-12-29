@@ -1064,3 +1064,14 @@ when `tools/run-tests.sh ui` runs them; ⌘U on that scheme in Xcode does not.
 their own copy. A setting on the command line would miss ⌘U; defaults of its own would leave AppKit's window keys behind.
 
 **What would reverse it.** Nothing planned.
+
+## 2026-12-29 — Auto contrast is a press, and a typed comma is a decimal sign (#1308)
+
+**Decided.** An image opens on its full range on iPad as on the Mac. Auto, in the iPad's Contrast, sets the window from the 1st to the 99th
+percentile, without the rows of a databar shown. In Set Scale, on both, "1,5" is one and a half in every region; a comma parts thousands only
+before three digits and where the decimal sign is the point ("1,500").
+
+**Why.** Two apps that open one file in different greys look like two results; no number reads the window. "1,5" used to be read as 1 where the
+decimal sign is the point, and the pixel size came out a third too small without a word.
+
+**What would reverse it.** A decision to open images on their percentiles, then in both apps at once.

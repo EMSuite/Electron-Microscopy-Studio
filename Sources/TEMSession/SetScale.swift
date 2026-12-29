@@ -15,14 +15,19 @@ package nonisolated struct ScaleEntry: Equatable {
     package var text: String
     package var unit: String
 
-    /// The typed length, or nil while the text is not a number: a comma is read in the reader's locale, a point as written.
+    /// The typed length, or nil while the text is not a number. A comma is a decimal sign like a point: an iPad's number pad has only one of
+    /// them, a keyboard both. Of the two together the last one is it; a comma alone parts thousands only before three digits ("1,500") and
+    /// where the reader's own decimal sign is the point.
     package func length(locale: Locale = .autoupdatingCurrent) -> Double? {
         let typed = text.trimmingCharacters(in: .whitespaces)
         guard !typed.isEmpty else { return nil }
-        if typed.contains(","), let value = try? FloatingPointFormatStyle<Double>.number.locale(locale).parseStrategy.parse(typed) {
-            return value
+        guard let comma = typed.lastIndex(of: ",") else { return Double(typed) }
+        let isDecimal = if let point = typed.lastIndex(of: ".") {
+            point < comma
+        } else {
+            locale.decimalSeparator == "," || typed.wholeMatch(of: /[1-9]\d{0,2}(,\d{3})+/) == nil
         }
-        return Double(typed)
+        return Double(isDecimal ? typed.replacing(".", with: "").replacing(",", with: ".") : typed.replacing(",", with: ""))
     }
 
     /// Where the last unit Set Scale applied is kept, so the next Set Scale on an image without a calibration starts in it.
@@ -63,10 +68,18 @@ package enum SetScaleFormat {
         return "\(size.number) \(size.unit)/px"
     }
 
-    /// The panel's one sentence: what is still missing, or which line counts.
-    package static func hint(hasLine: Bool, hasLength: Bool) -> String {
-        if !hasLine { return "Drag a line on the image over a known length, such as the scale bar in the picture." }
-        if !hasLength { return "Type the length the selected line spans. Drag a new line to replace it." }
-        return "Uses the selected line; drag a new one to replace it."
+    /// Whether the line Set Scale uses is the selected mark; else it is the last distance drawn.
+    package static func usesSelection(_ measurements: ImageMeasurements) -> Bool { measurements.mark(measurements.selection)?.kind == .distance }
+
+    /// The panel's one sentence: what is still missing, or which line counts. `hidesDatabar`: the file has a databar, where a microscope
+    /// draws its scale bar, and the picture is shown without it.
+    package static func hint(hasLine: Bool, hasLength: Bool, usesSelection: Bool = true, hidesDatabar: Bool = false) -> String {
+        if !hasLine {
+            return hidesDatabar ? "Drag a line on the image over a known length. For the scale bar in the databar, show the databar first."
+                : "Drag a line on the image over a known length, such as the scale bar in the picture."
+        }
+        let line = usesSelection ? "the selected line" : "the last distance drawn"
+        if !hasLength { return "Type the length \(line) spans. Drag a new line to replace it." }
+        return "Uses \(line); drag a new one to replace it."
     }
 }

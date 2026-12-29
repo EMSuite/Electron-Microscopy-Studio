@@ -27,6 +27,25 @@ nonisolated final class MapDisplayWindowTests: XCTestCase {
         XCTAssertNil(DisplayWindow.quantileWindow(of: Self.canvas([.nan, 3]), 0.01...0.99), "one finite pixel has no window")
     }
 
+    /// Every eighth column of the picture is dark. Red before: with a stride of 64 only dark columns were read.
+    @MainActor func testAutoReadsEveryColumn() throws {
+        let presentation = ImagePresentation()
+        XCTAssertFalse(presentation.showMostValues(), "no picture")
+        let row: [Float] = [0, 101, 102, 103, 104, 105, 106, 107]
+        let side = 2048
+        presentation.show(CanvasPixels.make(width: side, height: side, pixels: (0..<side * side).map { row[$0 % 8] }))
+        XCTAssertTrue(presentation.showMostValues())
+        XCTAssertEqual(try XCTUnwrap(presentation.windowLow), 0, accuracy: 1e-3)
+        XCTAssertEqual(try XCTUnwrap(presentation.windowHigh), 107, accuracy: 1e-3)
+        presentation.resetWindow()
+        XCTAssertNil(presentation.windowHigh, "Reset Range is still the full range")
+
+        // A black databar in the last two rows of eight. Red under: the databar's black taken for the picture's darkest grey.
+        let withDatabar = CanvasPixels.make(width: 8, height: 8, pixels: (0..<64).map { $0 < 48 ? row[$0 % 8] + 10 : 0 })
+        XCTAssertEqual(try XCTUnwrap(DisplayWindow.quantileWindow(of: withDatabar, 0.01...0.99, rows: 0..<6)).lowerBound, 10, accuracy: 1e-3)
+        XCTAssertEqual(try XCTUnwrap(DisplayWindow.quantileWindow(of: withDatabar, 0.01...0.99)).lowerBound, 0, accuracy: 1e-3)
+    }
+
     /// A map presentation opens on its canvas's quantile window, follows a new canvas while untouched, keeps the person's window, and
     /// Reset Range returns to the quantile window; a plain presentation keeps the full range. Mutation: `show` ignores the quantiles, or
     /// overwrites a window the person set.

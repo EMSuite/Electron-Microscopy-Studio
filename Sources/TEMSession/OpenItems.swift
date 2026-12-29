@@ -685,9 +685,19 @@ package final class OpenItem: Identifiable {
 
     /// Why the databar cannot be left out now, as a sentence; nil when it can. A mark drawn on it has no place without it.
     package var databarRefusal: String? {
-        guard pictureHoldsDatabar, let cut = databarCut, let height = session.image?.height else { return nil }
-        let marked = measurements.marks.contains { mark in mark.points.contains { cut.holds(y: $0.y, height: height) } }
-        return marked ? "A mark is drawn on the databar: remove it first, then leave the databar out." : nil
+        marksOnDatabar.isEmpty ? nil : "A mark is drawn on the databar: remove it first, then leave the databar out."
+    }
+
+    /// The rows of the picture shown that are not its databar; nil when it shows none.
+    package var rowsBesideDatabar: Range<Int>? {
+        guard pictureHoldsDatabar, let cut = databarCut, let height = session.image?.height, cut.strip.height < height else { return nil }
+        return cut.edge == .top ? cut.strip.height..<height : 0..<(height - cut.strip.height)
+    }
+
+    /// The marks with a point on the databar shown.
+    package var marksOnDatabar: [ImageMark.ID] {
+        guard pictureHoldsDatabar, let cut = databarCut, let height = session.image?.height else { return [] }
+        return measurements.marks.filter { mark in mark.points.contains { cut.holds(y: $0.y, height: height) } }.map(\.id)
     }
 
     /// The Databar switch: the picture with its databar (`keeps`), or without it. The other picture, its canvas and its identity are
