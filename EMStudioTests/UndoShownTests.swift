@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import FormatoCore
 import ImagoCore
 import ImagoFFT
 import ShellUndo
