@@ -37,11 +37,12 @@ and under the one in front its rooms. What the file holds decides the room it op
 
 - **TEM**: DigitalMicrograph (.dm3, .dm4: images, and image stacks one frame at a time), Velox (.emd: every detector image, a DPC image as its two parts, a frame series one frame at a time), TIA (.ser with its .emi), TIFF and MRC images (a stack saved by Fiji or ImageJ keeps its scale); EDS spectrum images from Velox and GMS,
   EELS spectrum images, line scans and single spectra from GMS, TIA spectra and spectrum images in the EDS or EELS room, and single .msa spectra.
-- **HyperSpy**: a .hspy or .zspy file's images, EELS and EDS spectrum images and spectra, each in its room (several in one file
-  open together, as a Velox file's do), read with FormatoKit's reader. A .zspy opens as the folder HyperSpy writes or packed in one zip.
+- **HyperSpy**: a .hspy or .zspy file's images and image series (one image at a time), its EELS and EDS spectra, line scans and
+  spectrum images, each in its room (several in one file open together, as a Velox file's do), read with FormatoKit's reader. A .zspy opens as the folder HyperSpy writes or packed in one zip.
 - **NumPy arrays**: a .npy file of two dimensions as an image, of three as an image series, one frame at a time. Two equal
   dimensions side by side are the image and the third its frames (20 × 512 × 512, or 512 × 512 × 20); of any other three the frames
-  are the first, or the last in an array in Fortran order, as MATLAB's are, and the image says how they were taken. The file states no
+  are the first, or the last in an array in Fortran order, as MATLAB's are (unless its first dimension is 4 or less), and the image
+  says how they were taken. The file states no
   scale, so it is typed or fitted. A 4D-STEM scan in a .npy file opens in 4DSTEM Studio.
 - **Pictures**: a pattern or image saved as PNG or JPEG (from a paper or a camera export) opens as a picture, not counts;
   its scale is typed or fitted to a ring of a known phase.

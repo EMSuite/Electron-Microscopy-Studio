@@ -10,6 +10,7 @@ import ImagoCore
 import SpectroCore
 import SpectroEELS
 import TEMCore
+import TEMSession
 import XCTest
 
 nonisolated final class HyperSpyStoreTests: XCTestCase {
@@ -30,6 +31,8 @@ nonisolated final class HyperSpyStoreTests: XCTestCase {
         var axes: [(size: Int, scale: Double, offset: Double, units: String)]
         /// The shape the file states, when it is another than the values written.
         var claims: [Int]?
+        /// A block for each step of the first axis, as HyperSpy writes a long series; else one for the signal.
+        var isInBlocks = false
         var count: Int { axes.reduce(1) { $0 * $1.size } }
     }
 
@@ -57,10 +60,14 @@ nonisolated final class HyperSpyStoreTests: XCTestCase {
             try write(at + "metadata/General/.zattrs", ["title": signal.title])
             try write(at + "metadata/Signal/.zattrs", ["signal_type": signal.type])
             try write(at + "metadata/Acquisition_instrument/TEM/.zattrs", ["beam_energy": 200])
-            try write(at + "data/.zarray", ["zarr_format": 2, "shape": shape, "chunks": shape, "dtype": "<u2",
+            let blocks = signal.isInBlocks ? shape[0] : 1, chunk = [shape[0] / blocks] + shape.dropFirst()
+            try write(at + "data/.zarray", ["zarr_format": 2, "shape": shape, "chunks": chunk, "dtype": "<u2",
                                             "compressor": NSNull(), "filters": NSNull(), "fill_value": 0, "order": "C"])
-            let values = (0..<signal.count).map { UInt16($0).littleEndian }
-            try values.withUnsafeBytes { Data($0) }.write(to: store.appendingPathComponent(at + "data/" + shape.map { _ in "0" }.joined(separator: ".")))
+            for block in 0..<blocks {
+                let size = signal.count / blocks, values = (block * size..<(block + 1) * size).map { UInt16($0).littleEndian }
+                let name = ([block] + shape.dropFirst().map { _ in 0 }).map(String.init).joined(separator: ".")
+                try values.withUnsafeBytes { Data($0) }.write(to: store.appendingPathComponent(at + "data/" + name))
+            }
         }
         // Every folder that is no array is a group.
         for path in [""] + (try FileManager.default.subpathsOfDirectory(atPath: store.path)) {
@@ -128,11 +135,87 @@ nonisolated final class HyperSpyStoreTests: XCTestCase {
         XCTAssertEqual(RoomSizeRule.readBytes(path: packed.path), UInt64(1536 * 2 + 768 * 4))
     }
 
+    /// An image series, an EELS line scan and an EDS line scan in one store (#1529): each in its room, the series an image at a time, a line
+    /// scan as one row. Red before: the store opened in no room.
+    func testAStoreOfASeriesAndTwoLineScansOpens() throws {
+        let series = Signal(title: "series", navigates: 1, axes: [(3, 2, -2, "s"), (2, 0.5, 0, "nm"), (4, 0.5, 0, "nm")])
+        let eels = Signal(title: "interface", type: "EELS", navigates: 1, axes: [(3, 2, 0, "nm"), (4, 0.25, -5, "eV")])
+        let eds = Signal(title: "profile", type: "EDS_TEM", navigates: 1, axes: [(3, 4, 0, "nm"), (8, 10, -100, "eV")])
+        let url = try write("run.zspy", [series, eels, eds])
+        XCTAssertEqual(FileRouting.inventory(path: url.path), FileInventory(image: true, edsSpectrumImage: true, eelsSpectrumImage: true))
+        XCTAssertEqual(RoomSizeRule.readBytes(path: url.path), UInt64((8 + 12 + 24) * 2), "an open reads one image of the series")
+
+        let stack = try XCTUnwrap(ImageStackSource.openHyperSpy(path: url.path))
+        XCTAssertEqual([stack.frameCount, stack.width, stack.height], [3, 4, 2])
+        XCTAssertEqual(try stack.frame(2).stored, .uint16((16..<24).map(UInt16.init)))
+        XCTAssertEqual(try stack.frame(2).notes, ["frame 3 of 3, axis 0 2 s"])
+        let line = try EELSOpening.open(url: url)
+        XCTAssertEqual([line.image.ny, line.image.nx, line.image.channels], [1, 3, 4])
+        XCTAssertEqual(line.scanPixelSize, 2)
+        let profile = try EDXOpening.open(url: url)
+        XCTAssertEqual([profile.ny, profile.nx, profile.channels], [1, 3, 8])
+        XCTAssertEqual(profile.metadata.scanPixelSize, 4)
+    }
+
+    /// One image of a series is read without the others: here the last one's block is cut short.
+    /// Mutation: the whole series read for one frame - red.
+    func testAFrameIsReadWithoutTheOthers() throws {
+        var series = Signal(title: "series", navigates: 1, axes: [(3, 2, 0, "s"), (2, 0.5, 0, "nm"), (4, 0.5, 0, "nm")])
+        series.isInBlocks = true
+        let url = try write("long.zspy", [series]), last = url.appendingPathComponent("Experiments/series/data/2.0.0")
+        try Data(contentsOf: last).prefix(3).write(to: last)
+        let stack = try XCTUnwrap(ImageStackSource.openHyperSpy(path: url.path))
+        XCTAssertEqual(try stack.frame(1).stored, .uint16((8..<16).map(UInt16.init)))
+        XCTAssertThrowsError(try stack.frame(2))
+    }
+
+    /// A folder states no size of its own; a session file and the methods record say what its files hold.
+    /// Mutation: the folder's own size taken - red.
+    func testASeriesInAFolderHasTheSizeOfItsFiles() async throws {
+        let series = Signal(title: "series", navigates: 1, axes: [(3, 2, 0, "s"), (2, 0.5, 0, "nm"), (4, 0.5, 0, "nm")])
+        let url = try write("sized.zspy", [series])
+        let opened = try await ImageFileReading.read(ReadRequest(url: url, bookmark: nil))
+        XCTAssertEqual(opened.stack?.frameCount, 3)
+        let size = try XCTUnwrap(LinkedFile.byteCount(ofFileAt: url))
+        XCTAssertGreaterThan(size, 48)
+        XCTAssertEqual(opened.identity?.byteSize, Int64(size))
+    }
+
+    /// Files whose rooms open one experiment: an image before a series, a map before a line scan, wherever they stand in the file, and an
+    /// EELS signal without an energy axis in eV is passed over. So a file that opened before these kinds did opens on the same one.
+    /// Mutation: the first of the file taken, or the whole file refused for one axis in keV - red.
+    func testAnImageAndAMapComeBeforeASeriesAndALineScan() throws {
+        var map = Self.eds, eels = Self.eels
+        map.title = "whole map"; eels.title = "whole core loss"
+        let url = try write("several.zspy", [
+            Signal(title: "frames", navigates: 1, axes: [(3, 2, 0, "s"), (2, 0.5, 0, "nm"), (4, 0.5, 0, "nm")]), Self.image,
+            Signal(title: "line", type: "EDS_TEM", navigates: 1, axes: [(5, 4, 0, "nm"), (8, 10, -100, "eV")]), map,
+            Signal(title: "core loss", type: "EELS", navigates: 1, axes: [(3, 2, 0, "nm"), (4, 0.25, 0, "keV")]), eels,
+        ])
+        XCTAssertNil(ImageStackSource.openHyperSpy(path: url.path))
+        XCTAssertEqual(try ImageOpening.openNow(path: url.path).source, "HyperSpy experiment survey")
+        let eds = try EDXOpening.open(url: url)
+        XCTAssertEqual([eds.ny, eds.nx, eds.channels], [2, 3, 8])
+        let opened = try EELSOpening.open(url: url)
+        XCTAssertEqual([opened.image.ny, opened.image.nx, opened.image.channels], [2, 3, 4])
+        XCTAssertNil(opened.coreLoss)
+        let alone = try write("kev.zspy", [Signal(title: "core loss", type: "EELS", navigates: 1, axes: [(3, 2, 0, "nm"), (4, 0.25, 0, "keV")])])
+        XCTAssertThrowsError(try EELSOpening.open(url: alone)) { XCTAssertTrue($0.localizedDescription.contains("\"keV\", not eV"), "\($0)") }
+    }
+
     /// Mutation: a scan refused without the app that opens it, or a folder of another kind read as a store - red.
     func testWhatNoRoomOpensIsRefusedInWords() throws {
         let scan = Signal(title: "scan", navigates: 2, axes: [(2, 1, 0, "nm"), (2, 1, 0, "nm"), (3, 1, 0, "nm"), (3, 1, 0, "nm")])
         let refusal = FileRouting.inventory(path: try write("scan.zspy", [scan]).path).refusal ?? ""
         XCTAssertTrue(refusal.hasPrefix("scan.zspy holds a 4-dimensional signal (a 4D-STEM or EBSD dataset)"), refusal)
+        // HyperSpy's `sum(-1)` of a spectrum image keeps both scan axes.
+        let sum = Signal(title: "sum", type: "EELS", navigates: 2, axes: [(2, 1, 0, "nm"), (3, 1, 0, "nm")])
+        let said = FileRouting.inventory(path: try write("sum.zspy", [sum]).path).refusal ?? ""
+        XCTAssertTrue(said.hasPrefix("sum.zspy holds one value for each point of a scan, which no room of "), said)
+        XCTAssertTrue(said.hasSuffix(" from HyperSpy files. In HyperSpy, as_signal2D((0, 1)) makes it an image."), said)
+        let typed = Signal(title: "typed", type: "EELS", navigates: 1, axes: [(3, 2, 0, "eV"), (2, 0.5, 0, "nm"), (4, 0.5, 0, "nm")])
+        let words = FileRouting.inventory(path: try write("typed.zspy", [typed]).path).refusal ?? ""
+        XCTAssertTrue(words.hasPrefix("typed.zspy holds an image series of the signal type EELS, which no room of "), words)
         XCTAssertTrue(refusal.hasSuffix("Open a 4D-STEM file in 4DSTEM Studio."), refusal)
 
         let empty = folder.appendingPathComponent("empty.zspy")

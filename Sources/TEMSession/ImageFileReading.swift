@@ -41,7 +41,7 @@ package nonisolated enum ImageFileReading {
         request.stage(.reading)
         // The session file's name and grant: the file's, or this image's own in a file of several.
         let sessionSource = request.part?.sessionSource(of: url) ?? url
-        // A multi-page TIFF, a DigitalMicrograph image stack, a NumPy array of images or a Velox frame series opens as a stack read on demand: its
+        // A multi-page TIFF, a DigitalMicrograph image stack, a NumPy array of images, a Velox frame series or a HyperSpy image series opens as a stack read on demand: its
         // first frame now, the others one at a time later, with the sandbox scope held for the source's life (it is read long after this open).
         if request.bookmark == nil, let stack = try stack(at: url, part: request.part) {
             // An SEM vendor record calibrates a stack's frames (a Zeiss series); the databar is not cut from a stack.
@@ -52,7 +52,7 @@ package nonisolated enum ImageFileReading {
             let canvas = canvas(for: first)
             // The stack's identity (its first frame's pixels, the stack as the object, so a mark drawn on any frame is the stack's
             // and restores with it) and what the sidecar beside it makes of it, as for a single image. Inside the live scope.
-            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+            let size = byteCount(of: url)
             let identity = stack.identity(firstFrame: first, fileByteSize: size)
             let kept = request.keptMarks?.marks(ofFileAt: url)
             let sidecar = SessionGrants.outcome(source: sessionSource, opened: identity, image: first).with(kept, opened: identity, image: first) {
@@ -70,7 +70,7 @@ package nonisolated enum ImageFileReading {
         request.stage(.preparing)
         // The display copy and its thumbnail, and the identity of the pixels just read (what saved marks describe), side by side:
         // each passes over every pixel, and on a 19433 × 19320 SEM TIFF each is seconds (macEM#562).
-        let size = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? LinkedFile.byteCount(ofFileAt: url) ?? 0)   // a .zspy folder states none
+        let size = byteCount(of: url)
         let kept = request.bookmark == nil ? request.keptMarks?.marks(ofFileAt: url) : nil
         // Marks saved on the picture with its databar in it (by a version that did not find the databar, or with the switch off) belong
         // to that picture: the file opens on it, its Databar switch off.
@@ -106,12 +106,18 @@ package nonisolated enum ImageFileReading {
                            closedScaleFile: closedScaleFile)
     }
 
-    /// The frames of the file at `url` when it is a stack read on demand (a multi-page TIFF, a DigitalMicrograph image stack, a NumPy array of images; the
-    /// image `part` names of a Velox file, a frame series), with its sandbox scope held; nil for a single image.
+    /// The size of the file at `url`; of a `.zspy` folder, which states none, the size of its files.
+    private static func byteCount(of url: URL) -> Int64 {
+        Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? LinkedFile.byteCount(ofFileAt: url) ?? 0)
+    }
+
+    /// The frames of the file at `url` when it is a stack read on demand (a multi-page TIFF, a DigitalMicrograph image stack, a NumPy array of images,
+    /// a HyperSpy image series; the image `part` names of a Velox file, a frame series), with its sandbox scope held; nil for a single image.
     private static func stack(at url: URL, part: VeloxImagePart?) throws -> ImageStackSource? {
         switch url.pathExtension.lowercased() {
         case "tif", "tiff", "dm3", "dm4", "npy": try ImageStackSource.open(path: url.path, hold: ScopeHold(url: url))
         case "emd": ImageStackSource.openVelox(path: url.path, image: part?.id, hold: ScopeHold(url: url))
+        case "hspy", "zspy", "h5", "hdf5": ImageStackSource.openHyperSpy(path: url.path, hold: ScopeHold(url: url))
         default: nil
         }
     }

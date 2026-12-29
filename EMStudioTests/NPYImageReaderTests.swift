@@ -10,6 +10,7 @@ import ImagoCore
 import TEMBase
 import TEMCore
 import TEMImages
+import TEMSession
 import XCTest
 
 nonisolated final class NPYImageReaderTests: XCTestCase {
@@ -79,6 +80,14 @@ nonisolated final class NPYImageReaderTests: XCTestCase {
         XCTAssertEqual(try ImageOpening.openNow(path: path).notes.first, "frame 1 of 5")
         let size = try XCTUnwrap((try FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?.uint64Value)
         XCTAssertEqual(RoomSizeRule.readBytes(path: path), size / 5, "an open reads one frame")
+    }
+
+    /// Through the open both apps share: the first frame with the series behind it. Mutation: "npy" left out of `ImageFileReading.stack` - red.
+    func testTheSharedOpenFindsTheSeries() async throws {
+        let url = URL(fileURLWithPath: try file("series.npy", [5, 2, 6], Self.ramp(60), type: "<u2"))
+        let opened = try await ImageFileReading.read(ReadRequest(url: url, bookmark: nil))
+        XCTAssertEqual(opened.stack?.frameCount, 5)
+        XCTAssertEqual(opened.image.stored, .uint16(Self.ramp(12)))
     }
 
     /// A series from MATLAB, in Fortran order: the frames are the last dimension, and frame 2 is NumPy's `a[:, :, 1]`, six rows of two, as

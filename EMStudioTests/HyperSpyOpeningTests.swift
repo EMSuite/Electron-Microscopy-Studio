@@ -3,7 +3,8 @@
 //  Opening a HyperSpy file through FormatoKit's reader (#820, plan row X4; `HyperSpyOpening`): the files Export as HyperSpy File…
 //  writes (#819) open again with equal counts, type and axes (an image in the Image room, a pattern in Å⁻¹, an EELS cube in the EELS
 //  room, an EDS cube in the EDS room), and a file of several experiments sends each to its room, as a Velox file's image and streams
-//  go. Fixture: tools/parity/sem-readers/make_hspy_two_experiments_fixture.py.
+//  go. Fixture: tools/parity/sem-readers/make_hspy_two_experiments_fixture.py. An image series, an EELS line scan and an EDS line scan
+//  open too (#1529), from files HyperSpy itself saved (make_hspy_series_fixtures.py there).
 //  Red before: the app's own reader opened a file of one spectrum only and refused every other HyperSpy file.
 //
 
@@ -13,7 +14,9 @@ import Foundation
 import ImagoCore
 import SpectroCore
 import SpectroEELS
+import TEMBase
 import TEMCore
+import TEMSession
 import XCTest
 
 nonisolated final class HyperSpyOpeningTests: XCTestCase {
@@ -133,5 +136,95 @@ nonisolated final class HyperSpyOpeningTests: XCTestCase {
         XCTAssertEqual(eels.image.energyOffsetEV, -1)
         XCTAssertEqual(eels.image.storedCounts.doubles, (0..<20).map { 0.5 * Double($0) })
         XCTAssertEqual(eels.beamEnergyKeV, 200)
+    }
+
+    private func fixture(_ name: String) -> URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/hspy/\(name).hspy")
+    }
+
+    /// A tilt series saved by HyperSpy opens in the Image room, one image read at a time, each with its scale, its number and its tilt.
+    /// Red before: refused as "a 3-dimensional signal (a spectrum image or an image stack)". Mutation: the frame's index not used, or x and y
+    /// swapped - red.
+    func testAnImageSeriesOpensOneImageAtATime() throws {
+        let url = fixture("hyperspy-series")
+        XCTAssertEqual(FileRouting.inventory(path: url.path), FileInventory(image: true))
+        let stack = try XCTUnwrap(ImageStackSource.openHyperSpy(path: url.path))
+        XCTAssertEqual([stack.frameCount, stack.height, stack.width], [4, 6, 5])
+        XCTAssertEqual(stack.framesRead, 0)
+        XCTAssertEqual(stack.x, AxisCalibration(scale: 0.5, unit: "nm", origin: 2))
+        XCTAssertEqual(stack.y, AxisCalibration(scale: 0.5, unit: "nm", origin: 0))
+        let third = try stack.frame(2)
+        XCTAssertEqual(stack.framesRead, 1)
+        XCTAssertEqual(third.stored, .uint16((60..<90).map(UInt16.init)))
+        XCTAssertEqual([third.height, third.width], [6, 5])
+        XCTAssertEqual(third.x, stack.x)
+        XCTAssertEqual(third.voltage, 200_000)
+        XCTAssertEqual(third.source, "HyperSpy experiment tilt series")
+        XCTAssertEqual(third.notes, ["frame 3 of 4, tilt 20 deg"])
+        XCTAssertThrowsError(try stack.frame(4))
+        // Read as one image it is the first of the series, and says so.
+        let first = try ImageOpening.openNow(path: url.path)
+        XCTAssertEqual(first.stored, .uint16((0..<30).map(UInt16.init)))
+        XCTAssertEqual(first.notes, ["frame 1 of 4, tilt -20 deg"])
+    }
+
+    /// Through the open both apps share: the first image with the series behind it; a single image has none.
+    /// Mutation: HyperSpy's extensions left out of `ImageFileReading.stack` - red.
+    func testTheSharedOpenFindsTheSeries() async throws {
+        let opened = try await ImageFileReading.read(ReadRequest(url: fixture("hyperspy-series"), bookmark: nil))
+        XCTAssertEqual(opened.stack?.frameCount, 4)
+        XCTAssertEqual(opened.image.stored, .uint16((0..<30).map(UInt16.init)))
+        XCTAssertNil(ImageStackSource.openHyperSpy(path: fixture("hyperspy-image-and-eels").path), "one image is no series")
+        XCTAssertNil(ImageStackSource.openHyperSpy(path: fixture("hyperspy-eels-line").path), "nor is a line scan")
+    }
+
+    /// An EELS line scan saved by HyperSpy opens in the EELS room as one row of pixels, with its step. Red before: refused as "a
+    /// 2-dimensional signal (an image or a line scan)". Mutation: the row taken for a column, or the step read from the energy axis - red.
+    func testAnEELSLineScanOpensAsOneRow() throws {
+        let url = fixture("hyperspy-eels-line")
+        XCTAssertEqual(FileRouting.inventory(path: url.path), FileInventory(eelsSpectrumImage: true))
+        let eels = try EELSOpening.open(url: url)
+        XCTAssertEqual([eels.image.ny, eels.image.nx, eels.image.channels], [1, 7, 12])
+        XCTAssertEqual(eels.image.storedCounts.doubles, (0..<84).map { 0.5 * Double($0) })
+        XCTAssertEqual(eels.image.energyOffsetEV, -1)
+        XCTAssertEqual(eels.image.energyScaleEV, 0.25)
+        XCTAssertEqual(eels.scanPixelSize, 2)
+        XCTAssertEqual(eels.scanPixelUnit, "nm")
+        XCTAssertEqual(eels.beamEnergyKeV, 300)
+    }
+
+    /// An EDS line scan saved by HyperSpy opens in the EDS room as one row of pixels, with its step. Red before: as above.
+    func testAnEDSLineScanOpensAsOneRow() throws {
+        let url = fixture("hyperspy-eds-line")
+        XCTAssertEqual(FileRouting.inventory(path: url.path), FileInventory(edsSpectrumImage: true))
+        let eds = try EDXOpening.open(url: url)
+        XCTAssertEqual([eds.ny, eds.nx, eds.channels], [1, 5, 9])
+        XCTAssertEqual(eds.image.sum(mask: nil), (0..<9).map { c in (0..<5).reduce(UInt64(0)) { $0 + UInt64(3 * ($1 * 9 + c)) } })
+        XCTAssertEqual(eds.energyAxis.offset, -0.02, accuracy: 1e-12)
+        XCTAssertEqual(eds.energyAxis.scale, 0.01, accuracy: 1e-12)
+        XCTAssertEqual(eds.metadata.scanPixelSize, 4)
+        XCTAssertEqual(eds.metadata.scanPixelUnit, "nm")
+        XCTAssertEqual(eds.metadata.beamEnergyKeV, 200)
+    }
+
+    /// What no room takes is refused by what its axes and its type say it is, not as something the app opens: spectra over a scan that are
+    /// neither EELS nor EDS, a volume.
+    /// Mutation: named by the number of its dimensions ("an image or a line scan") - red.
+    func testWhatNoRoomTakesIsRefusedByWhatItIs() throws {
+        func refusal(_ name: String, type: String, navigates: [Bool]) throws -> String {
+            let sizes = navigates.map { $0 ? 2 : 4 }, count = sizes.reduce(1, *)
+            let data = try FormatoArray(dataType: .uint8, shape: sizes, bytes: Data(count: count))
+            let axes = zip(sizes, navigates).map { FormatoAxis(name: "a", size: $0, scale: 1, offset: 0, units: "nm", navigate: $1) }
+            let url = folder.appendingPathComponent("\(name).hspy")
+            try HSPYWriter.write(FormatoSignal(title: name, signalType: type, axes: axes, metadata: FormatoMetadata(), data: data), kind: .generic,
+                                 options: Self.options, to: url)
+            return FileRouting.inventory(path: url.path).refusal ?? "opened"
+        }
+        let line = try refusal("line", type: "", navigates: [true, false]), map = try refusal("map", type: "", navigates: [true, true, false])
+        XCTAssertTrue(line.hasPrefix("line.hspy holds a line scan without a signal type, which no room of "), line)
+        XCTAssertTrue(map.hasPrefix("map.hspy holds a spectrum image without a signal type, which no room of "), map)
+        XCTAssertTrue(map.hasSuffix("opens: it opens images, image series, and EELS and EDS spectra, line scans and spectrum images from HyperSpy files."), map)
+        let volume = try refusal("volume", type: "", navigates: [false, false, false])
+        XCTAssertTrue(volume.hasPrefix("volume.hspy holds a 3-dimensional signal without a scan axis, which no room of "), volume)
     }
 }
