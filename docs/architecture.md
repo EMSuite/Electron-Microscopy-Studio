@@ -116,6 +116,7 @@ EBSD patterns, orientation maps and SEM-EDS files take their own path into their
 | What TEMCore and TEMSEM share (`AppName`, `CalibratedImage`, `StoredPixels`, `UnitDisplay`, `CheckedConversion`, `ScanRowWork`, `ErrorDetail`) | `Sources/TEMBase/` |
 | The work kept with each file: the store (`WorkStore`, TEMCore), what follows the rooms and writes it (`WorkKeeping`), each room's record (`…SavedWork`, `ImageWork`, `PatternsWork`), wired in `AppState+Work.swift` | `Sources/TEMCore/Data/`, `Sources/TEMSession/`, `EMStudio/App/` |
 | Session owners (`@Observable`), no SwiftUI, the SEM rooms' `EBSDSession`, `IndexingSession` and `OrientationMapSession` among them | `Sources/TEMSession/` |
+| What the agent door reads of the Atom Columns step and does with it (`AgentDoorColumns.swift`), beside the owner so that both apps' doors say the same | `Sources/TEMSession/` |
 | Unit tests; committed fixtures (≤ 1 MiB) in `Fixtures/` | `EMStudioTests/` |
 | Reference harnesses, the SEM reference bundles, their fixtures and scripts | `tools/parity/<name>/`, each folder in one array of `tools/run-tests.sh`; the gate and release scripts in `tools/`, their libraries in `tools/lib/` |
 | Docs | `docs/` |
