@@ -79,7 +79,8 @@ struct ImagePane: View {
     static let blankImage = CalibratedImage(width: 1, height: 1, pixels: [0], x: nil, y: nil, fileName: "", source: "", voltage: nil)
     static let blankCanvas = CanvasPixels(width: 1, height: 1, normalized: [0], contentVersion: 0, rawRange: nil)
 
-    var body: some View {
+    /// The header and the picture with its tools, on the pictures' ground.
+    private var picturePane: some View {
         VStack(spacing: 6) {
             header
             GeometryReader { geometry in
@@ -104,12 +105,20 @@ struct ImagePane: View {
             }
             // The tools stand beside the picture, never on it (#1346). Their keys are the Image menu's, so the strip answers none.
             .pictureTools(ImageRoomTools.Tool.allCases.map { $0.pictureTool }, selection: toolInHand, answersShortcuts: false)
-            // A Simulation document's HRTEM image: its transfer function in a strip under the picture (#921); nothing for another image.
-            HRTEMTransferStrip(item: item)
         }
         .padding(8)
         .clipped()
         .background(PictureStage(), ignoresSafeAreaEdges: [])
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            picturePane
+            // A Simulation document's HRTEM image: its transfer function in a strip under the picture (#921), on the window's ground as
+            // every chart; nothing for another image.
+            HRTEMTransferStrip(item: item)
+        }
+        .clipped()
         // The one keyed container of the room: Delete, ⌘C, Escape, Edit > Copy / Delete, a stack's frame keys and the mark cursor's
         // ⌥-arrows and Return (`PaneKeys.swift`). Escape drops an unfinished angle and a point the cursor holds.
         .modifier(ImageKeyedRoom(item: item, items: appState.openItems, cursor: cursor, basis: markCursorBasis))

@@ -30,6 +30,7 @@ struct IndexingComparePane: View {
     var body: some View {
         PaneSplit(storageKey: "indexing.compareSplit", resizeLabel: "Resize the compared maps and the histogram", leadingName: "Compared maps") {
             IndexingCompareMaps(session: session, state: state, dataset: dataset)
+                .background(PictureStage(), ignoresSafeAreaEdges: [])
         } trailing: {
             IndexingCompareHistogram(session: session, state: state)
         }

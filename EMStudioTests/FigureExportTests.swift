@@ -279,6 +279,23 @@ nonisolated final class FigureExportTests: XCTestCase {
         XCTAssertFalse(plain.scene.layers.contains { if case .legend = $0 { true } else if case .table = $0 { true } else { false } })
     }
 
+    /// The table of a pattern without a phase has the numbers and the d, no column of blanks (#1502). Mutation: the header, the widths or
+    /// the anchors left whole over the shorter rows.
+    func testTheTableLeavesOutAColumnWithoutAValue() throws {
+        let spots = [(300.0, "d 2.039 Å"), (340.0, "d 1.442 Å")].map { x, label in
+            FigureExport.PatternOverlay.Measured(points: [ImagePoint(x: x, y: 100)], label: label)
+        }
+        let overlay = FigureExport.PatternOverlay(centre: nil, rings: [], spots: spots, simulated: [], labelMode: .all)
+        let made = try FigureExport.patternScene(source: source(), display: display(), overlay: overlay, scaleBar: false, labels: true, width: .mm90,
+                                                 extras: FigureExport.PatternExtras(legend: false, table: [["1", "", "2.039", "", ""], ["2", "", "1.442", "", ""]]))
+        let table = try XCTUnwrap(made.scene.layers.compactMap { layer -> FigureTable? in if case .table(let t) = layer { t } else { nil } }.first)
+        XCTAssertEqual(table.header, ["#", "d (Å)"])
+        XCTAssertEqual(table.rows, [["1", "2.039"], ["2", "1.442"]])
+        let widths = FigureExport.tableColumnWidths(typeSize: made.scene.style.typeSize)
+        XCTAssertEqual(table.columnWidths, [widths[0], widths[2]])
+        XCTAssertEqual(table.anchors, [.start, .end])
+    }
+
     /// The legend lists what is drawn: a prediction that lies on its found spot has no dot, so no "Predicted spot"; one that Index did not
     /// take for the spot it is near has. Red before: the entry came with every simulated pattern.
     func testTheLegendNamesAPredictionOnlyWhereItsDotIsDrawn() throws {
@@ -427,6 +444,25 @@ nonisolated final class FigureExportTests: XCTestCase {
         // The upper right of the first is free, but nearer to the second.
         let pair = [Measured(points: [ImagePoint(x: 200, y: 100)], label: "d 1.111 Å"), Measured(points: [ImagePoint(x: 226, y: 105.5)], label: "d 1.222 Å")]
         XCTAssertEqual(try figureWords(pair, [], .all, table: []).count, 2)
+        // Its own prediction, off the middle of its ring, is no neighbour: at the picture's edge every place is nearer to the dot, or as near.
+        let atEdge = Measured(points: [ImagePoint(x: 5, y: 128)], label: "d 1.333 Å")
+        let own = ZoneAxisOverlay.Spot(hkl: MillerIndex(1, 1, 3), row: 128, column: 8, intensity: 1, relative: 1)
+        XCTAssertEqual(try figureWords([atEdge], [own], .off, table: []), ["d 1.333 Å"])
+    }
+
+    /// The plate holds the whole of its word: the ring of an "Å" at the top, the tail of a bracket below. Red before: in a dense pattern the
+    /// plate of the word over it cut the ring off.
+    func testAPlateHoldsTheRingOfItsAngstrom() throws {
+        let font = try XCTUnwrap(NSFont(name: "Helvetica", size: 7))
+        for word in ["d 1.638 \u{C5}", "d 1.638 A\u{030A}", "{220}", "113"] {
+            let plate = CGRect(origin: CGPoint(x: 10, y: 20), size: FigureExport.plateSize(word, typeSize: 7))
+            let layers = FigureExport.wordLayers(word, on: plate, typeSize: 7, color: .white)
+            guard case .text(let text) = layers[1] else { return XCTFail("no word on its plate") }
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: word, attributes: [.font: font]))
+            let ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+            XCTAssertGreaterThanOrEqual(text.origin.y - ink.maxY, plate.minY, word)
+            XCTAssertLessThanOrEqual(text.origin.y - ink.minY, plate.maxY, word)
+        }
     }
 
     /// A plate is as wide as its word and a point at each side: the width is Helvetica's own, an index's bar rides on its digit. Red before:

@@ -160,15 +160,17 @@ package nonisolated enum MarkFormat {
         return (profile.positions, profile.isPhysical ? UnitDisplay.label(profile.unit) : "px")
     }
 
-    /// Which of a long profile's samples a chart needs to look the same: the lowest and the highest of every stretch, and both ends, at most
-    /// two a column. All of them when there are no more.
+    /// Which of a long profile's samples a chart needs to look the same: the lowest and the highest of every stretch, and both ends: two a
+    /// column. All of them when there are no more. A pixel without a value is neither low nor high; one a column stays as a third, where the
+    /// curve breaks.
     package static func chartedSamples(_ values: [Double], columns: Int) -> [Int] {
         guard columns > 0, values.count > 2 * columns + 2 else { return Array(values.indices) }
         var kept = [0]
         for column in 0..<columns {
             let stretch = (column * values.count / columns)..<((column + 1) * values.count / columns)
-            guard let low = stretch.min(by: { values[$0] < values[$1] }), let high = stretch.max(by: { values[$0] < values[$1] }) else { continue }
-            for index in [min(low, high), max(low, high)] where index > kept[kept.count - 1] { kept.append(index) }
+            let found = stretch.filter { values[$0].isFinite }
+            let places = [found.min { values[$0] < values[$1] }, found.max { values[$0] < values[$1] }, stretch.first { !values[$0].isFinite }]
+            for index in places.compactMap(\.self).sorted() where index > kept[kept.count - 1] { kept.append(index) }
         }
         if kept.last != values.count - 1 { kept.append(values.count - 1) }
         return kept
