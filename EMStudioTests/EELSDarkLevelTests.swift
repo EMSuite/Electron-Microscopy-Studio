@@ -1,4 +1,5 @@
 import Foundation
+import SpectroEDX
 import SpectroEELS
 @testable import EMStudio
 import TEMCore
