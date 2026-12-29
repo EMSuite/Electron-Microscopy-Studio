@@ -585,7 +585,7 @@ struct MapsColourKey: View {
         VStack(alignment: .leading, spacing: 4) {
             switch MapsKeyKind.of(session.layer) {
             case .ipf(let direction):
-                if session.keys.isEmpty, session.hasMap {
+                if session.hasNoColourKey {
                     Text("No indexed phase with a point group: no colour key").font(.caption).foregroundStyle(.secondary)
                 }
                 if room != nil {
