@@ -174,8 +174,12 @@ package final class IndexingSession {
         presentation.defaultQuantiles = 0.01...0.99
         return presentation
     }()
-    /// The pattern as it is indexed (through the pipeline), drawn with its own contrast.
-    package let patternPresentation = ImagePresentation()
+    /// The pattern as it is indexed (through the pipeline), drawn with its own contrast, on the window the Patterns room opens a pattern on.
+    package let patternPresentation: ImagePresentation = {
+        let presentation = ImagePresentation()
+        presentation.defaultQuantiles = EBSDSession.patternQuantiles
+        return presentation
+    }()
     /// The position of the pattern on screen (the picked position is the Patterns room's, `patterns.pinned`).
     package private(set) var patternPosition: EBSDPosition?
     /// The detected bands of the pattern on screen, with what the run matched them to.
@@ -186,15 +190,16 @@ package final class IndexingSession {
     package private(set) var patternFailure: String?
     /// The IPF colour key of each point group in the phases, by orix name, once made.
     package private(set) var keyImages: [String: IPFKeyImage] = [:]
-    /// Each key's labelled corners and its colour at each, by point group name, for VoiceOver (`OrientationMaps.keyCorners`, #298).
-    package private(set) var keyCorners: [String: [(direction: String, colour: String)]] = [:]
+    /// Each key's corners by point group name: the crystal direction, its place in the key's image, and the key's colour there as a word for
+    /// VoiceOver (#298).
+    package private(set) var keyLabels: [String: [OrientationMaps.KeyLabel]] = [:]
     /// A dictionary run's best match at the pattern pane's point: the simulated pattern of its orientation on the run's detector.
     package let bestMatchPresentation = ImagePresentation()
     /// The point the best match on screen is of; nil when there is none (no dictionary result there).
     package private(set) var bestMatchPosition: EBSDPosition?
     package private(set) var bestMatchFailure: String?
 
-    /// The infobar's line for an event and the alert for a failure (the window's `AppState` wires them).
+    /// The infobar's line for an event and the window's panel for a failure (the window's `AppState` wires them).
     package var onEvent: ((String) -> Void)?
     package var onFailure: ((any Error) -> Void)?
 
@@ -492,7 +497,7 @@ package final class IndexingSession {
                 self.masterTasks[id] = nil
                 self.isLoadingMaster = !self.masterTasks.isEmpty
                 guard !quietly else { return }
-                // The line is for the Output pane and the session record; the alert that follows is what VoiceOver reads, so the window
+                // The line is for the Output pane and the session record; the panel that follows is what VoiceOver reads, so the window
                 // does not speak this line as well (the app's `SessionEventSpeech.alertedPrefix` is how it starts).
                 self.onEvent?("Master pattern: " + ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription))
                 self.onFailure?(FileOpenFailure(error))
@@ -1327,21 +1332,20 @@ package final class IndexingSession {
         Task { [weak self] in
             let made = await Self.makeKeys(names)
             self?.keyImages.merge(made.images) { kept, _ in kept }
-            self?.keyCorners.merge(made.corners) { kept, _ in kept }
+            self?.keyLabels.merge(made.labels) { kept, _ in kept }
         }
     }
 
     @concurrent
     nonisolated private static func makeKeys(_ names: [String]) async
-        -> (images: [String: IPFKeyImage], corners: [String: [(direction: String, colour: String)]]) {
+        -> (images: [String: IPFKeyImage], labels: [String: [OrientationMaps.KeyLabel]]) {
         var images: [String: IPFKeyImage] = [:]
-        var corners: [String: [(direction: String, colour: String)]] = [:]
+        var labels: [String: [OrientationMaps.KeyLabel]] = [:]
         for name in names {
             guard let group = PointGroup.named(name) else { continue }
-            images[name] = IndexingColorKey.image(group)
-            corners[name] = OrientationMaps.keyCorners(for: group)
+            (images[name], labels[name]) = OrientationMaps.keyImage(for: group)
         }
-        return (images, corners)
+        return (images, labels)
     }
 
     // MARK: - The best match

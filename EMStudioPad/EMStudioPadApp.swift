@@ -7,11 +7,13 @@
 
 import ShellLibrary
 import SwiftUI
+import TEMSession
 
 @main
 struct EMStudioPadApp: App {
     @State private var images: PadImages
     @State private var library: LibraryModel
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         let images = PadImages()
@@ -23,5 +25,7 @@ struct EMStudioPadApp: App {
         WindowGroup {
             PadImageRoom(room: images, library: library)
         }
+        // iPadOS may end an app in the background without another word.
+        .onChange(of: scenePhase) { if scenePhase != .active { images.work.flush() } }
     }
 }

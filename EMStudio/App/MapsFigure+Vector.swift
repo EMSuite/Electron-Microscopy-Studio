@@ -2,9 +2,9 @@
 //  MapsFigure+Vector.swift
 //  Role: the Maps room's map as a vector figure (#902, plan row X10): the map's picture at one pixel per point, the boundaries the
 //        pane shows as lines over it, a vector scale bar on a plate at its bottom left and the key below (EMSuiteUI's
-//        `FigurePlot.map`): a box per phase with its count, a colour ramp with the layer's range for a property or derived layer, and
-//        for an IPF layer each phase's colour key as a picture with its corner labels as text. Written as PDF or SVG through
-//        ShellExport's `FigureRenderer`, with the room's methods record. The PNG stays `MapsFigure.png`.
+//        `FigurePlot.map`): a box per phase with its share of all points, a colour ramp with the layer's range for a property or
+//        derived layer, and for an IPF layer each phase's colour key as a picture with its corner labels as text. Written as PDF or SVG
+//        through ShellExport's `FigureRenderer`, with the room's methods record. The PNG stays `MapsFigure.png`.
 //
 
 import DiffractoOrientation
@@ -49,19 +49,16 @@ nonisolated extension MapsFigure {
                                      metadata: FigureMetadata(title: input.fileName, creator: software, methodsRecord: methodsRecord))
     }
 
-    /// The key below the map: phases by colour with their counts, a property's ramp, the grains' sentence; nil for an IPF layer,
+    /// The key below the map: phases by colour with their shares of the map, a property's ramp, the grains' sentence; nil for an IPF layer,
     /// whose keys are pictures (`appendIPFKeys`).
     static func key(_ input: MapInput) -> FigurePlot.MapKey? {
         switch input.layer {
         case .ipf:
             return nil
         case .phase:
-            let ids = input.map.phaseIDs
             return .entries(input.map.phasesInData.entries.map { id, phase in
-                let rgb = phase.colorRGB ?? .zero
-                let count = ids.reduce(0) { $0 + ($1 == id ? 1 : 0) }
-                return FigureLegend.Entry("\(MapsRoomFormat.phaseName(phase, id: id)) · \(count)",
-                                          swatch: .box(FigureColor(red: rgb.x, green: rgb.y, blue: rgb.z)))
+                let rgb = phase.drawnRGB
+                return FigureLegend.Entry(phaseLabel(phase, id: id, in: input.map), swatch: .box(FigureColor(red: rgb.x, green: rgb.y, blue: rgb.z)))
             })
         case .derived(.grains):
             return .entries([FigureLegend.Entry("\(UnitDisplay.count(input.grainCount ?? 0, "grain", "grains")), each its own colour",

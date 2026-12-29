@@ -9,7 +9,7 @@ import ShellSpectroscopy
 
 /// The app's window: a SwiftUI-only shell. The skeleton (the split view, the inspector, where the toolbar is declared, the
 /// width at which the sidebar steps aside, the scene-stored panel intent, the launch flags and the drop outline) is ShellLayout's
-/// `ShellWindow` (suite task 8, MacEMUI); this file adds what is the app's: the importer, the alert, the open and drop
+/// `ShellWindow` (suite task 8, MacEMUI); this file adds what is the app's: the importer, the open and drop
 /// handlers, the toolbar's content and the selection-rests re-read.
 ///
 /// **The shape** is Xcode's: left, navigation (the rooms and the open files); centre, the science, the infobar and the
@@ -18,9 +18,7 @@ struct ContentView: View {
     @Environment(AppState.self) private var appState
     @State private var showImporter = false
 
-    private var imageTypes: [UTType] {
-        FileRouting.openableExtensions.compactMap { UTType(filenameExtension: $0) }
-    }
+    private var imageTypes: [UTType] { UTType.openable(FileRouting.openableExtensions) }
 
     var body: some View {
         ShellWindow(
@@ -65,29 +63,6 @@ struct ContentView: View {
         } message: { request in
             Text(request.detail)
         }
-        .alert(
-            appState.errorTitle,
-            isPresented: Binding(
-                get: { appState.errorMessage != nil },
-                set: { if !$0 { appState.errorMessage = nil } }
-            )
-        ) {
-            // Through the app's one pasteboard writer (PaneKeys.swift), as a pane's ⌘C. OK is the default and the cancel; Copy
-            // Details the plain button (`ErrorAlertAction`, #1038).
-            errorAlertButton(.copyDetails)
-            errorAlertButton(.ok)
-        } message: {
-            Text(appState.errorMessage ?? "")
-        }
-    }
-
-    /// One of the error alert's buttons as `ErrorAlertAction` says: its role (Esc) and its shortcut (Return) (#1038).
-    private func errorAlertButton(_ action: ErrorAlertAction) -> some View {
-        Button(action.title, role: action.isCancel ? ButtonRole.cancel : nil) {
-            if action == .copyDetails { SystemPaneTextWriter().write(appState.errorMessage ?? "") }
-            appState.errorMessage = nil
-        }
-        .keyboardShortcut(action.isDefault ? KeyboardShortcut.defaultAction : nil)
     }
 
     /// The arrangement (alignment design M2): the file, the room and the size as a DISPLAY in the centre, never a button; at the
@@ -100,11 +75,11 @@ struct ContentView: View {
             documentMenu: { ToolbarExportMenu() })
     }
 
-    /// Opens the dropped files macTEM reads; every dropped file it does not read is refused by name in one alert, a line each, and
+    /// Opens the dropped files macTEM reads; every dropped file it does not read is refused by name in one message, a line each, and
     /// what macTEM opens is said once after them (`FileRouting.dropped`). With files to open the lines go to the Open, which shows
-    /// them once with the files its routing refuses, after any folder it asks for (`AppState.open(urls:refused:)`): an alert raised
+    /// them once with the files its routing refuses, after any folder it asks for (`AppState.open(urls:refused:)`): a message raised
     /// here first lost its lines to the Open's, and kept the folder panel of a NORDIF scan from showing. With none to open the
-    /// alert is raised here.
+    /// message is raised here.
     private func openDropped(_ urls: [URL]) -> Bool {
         let drop = FileRouting.dropped(urls)
         guard !drop.accepted.isEmpty else {

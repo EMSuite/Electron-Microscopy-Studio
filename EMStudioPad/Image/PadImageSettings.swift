@@ -47,25 +47,40 @@ struct PadImageSettings: View {
     }
 }
 
-/// Closes the image, and asks first when marks or a scale would be lost.
+/// Closes the image, and asks first when marks, a scale or the work in FFT would be lost.
 private struct PadCloseButton: View {
     let room: PadImages
     let item: OpenItem
     @State private var isAsking = false
+    /// Found once at the press: it looks at the disk.
+    @State private var loss: String?
 
     var body: some View {
-        Button("Close Image") { if item.hasUnsavedWork { isAsking = true } else { room.close(item) } }
+        Button("Close Image") {
+            loss = lost
+            if loss == nil { room.close(item) } else { isAsking = true }
+        }
             .accessibilityIdentifier("pad.image.close")
             .confirmationDialog("Close \(item.url.lastPathComponent)?", isPresented: $isAsking, titleVisibility: .visible) {
                 Button("Close Image", role: .destructive) { room.close(item) }
             } message: {
-                Text("Its marks, the scale set by hand and the work in FFT are not saved.")
+                Text(loss ?? "")
             }
+    }
+
+    /// What goes with the image; nil when nothing does. Marks and a scale are kept in the app, unless that failed; the work in FFT is not kept yet.
+    private var lost: String? {
+        switch (item.hasWork && room.work.losesMarks(of: item), item.fft.work != nil) {
+        case (true, true): "Its marks and the scale set by hand could not be kept and are lost, and so is the work in FFT, which is not saved yet."
+        case (true, false): "Its marks and the scale set by hand could not be kept and are lost."
+        case (false, true): "The work in FFT is not saved yet and is lost."
+        case (false, false): nil
+        }
     }
 }
 
 private extension OpenItem {
-    var hasUnsavedWork: Bool { !measurements.marks.isEmpty || measurements.handScale != nil || fft.work != nil }
+    var hasWork: Bool { !measurements.marks.isEmpty || measurements.handScale != nil }
 }
 
 /// The mark in hand: its length, its direction, and a profile's width.
@@ -194,7 +209,7 @@ private struct PadContrastSection: View {
                                statistics: HistogramStatistics(minimum: histogram.minimum, maximum: histogram.maximum, mean: Float(histogram.mean)),
                                rangeLo: edge(\.windowLow, at: 0, from: histogram.minimum, span: span),
                                rangeHi: edge(\.windowHigh, at: 1, from: histogram.minimum, span: span),
-                               reset: presentation.resetWindow)
+                               reset: presentation.resetRange)
                     .accessibilityIdentifier("pad.image.histogram")
             } else {
                 InspectorNote("No finite value: there is no histogram.")
@@ -233,16 +248,20 @@ private struct PadFileSection: View {
                                  unit: "of \(stack.frameCount)")
                     .accessibilityIdentifier("pad.image.frame")
                 InspectorSwitchRow("Same contrast for every frame", isOn: Binding(
-                    get: { item.presentation.windowLow != nil || item.presentation.windowHigh != nil },
-                    set: { $0 ? item.presentation.holdCurrentRange() : item.presentation.resetWindow() }))
+                    get: { item.presentation.contrast == .own },
+                    set: { $0 ? item.presentation.holdCurrentRange() : item.presentation.releaseRange() }))
             }
             if let failure = item.readFailure { InspectorWarning(failure) }
             notes
             InspectorActionRow {
+                if item.canGoBack { PadGoBackButton(page: page) }
                 PadCloseButton(room: room, item: item)
             }
         }
     }
+
+    /// Closing would lose marks or a scale: they are not in the session file, and the app could not keep them.
+    private var losesWork: Bool { page.item.hasWork && page.measurements.isDirty && !room.work.keepsMarks(of: page.item) }
 
     /// What the reader and the session file beside the image have to say.
     @ViewBuilder private var notes: some View {
@@ -252,7 +271,34 @@ private struct PadFileSection: View {
         }
         if case .refused(let reason) = page.measurements.sidecar { InspectorWarning("The session file beside this image was not used. \(reason)") }
         ForEach(page.measurements.notes.map(\.sentence), id: \.self) { InspectorWarning($0) }
-        if page.item.hasUnsavedWork { InspectorNote("Marks, a scale set by hand and the work in FFT stay until the image or the app closes. They are not saved on iPad yet.") }
+        if losesWork {
+            InspectorWarning("Marks and a scale set by hand could not be kept: they go when the image or the app closes.")
+        } else if page.item.hasWork, page.measurements.isDirty {
+            InspectorNote("Marks and a scale set by hand are kept in the app and come back when the image opens again.")
+        }
+        if page.item.fft.work != nil { InspectorNote("The work in FFT stays until the image or the app closes. It is not saved on iPad yet.") }
+        if page.item.leavesKeptMarks {
+            InspectorNote("Marks kept for this file earlier do not fit this picture. They stay as they are.")
+        }
+        if page.item.canGoBack, !page.measurements.notes.contains(.sessionFileDiffers) {
+            InspectorNote("The marks were changed. The session file beside the image still has its own.")
+        }
+    }
+}
+
+/// Shows the session file's marks again, once it is confirmed.
+private struct PadGoBackButton: View {
+    let page: PadImagePage
+    @State private var isAsking = false
+
+    var body: some View {
+        Button("Go Back to Session File…") { isAsking = true }
+            .accessibilityIdentifier("pad.image.goBack")
+            .confirmationDialog("Go back to the marks in the session file?", isPresented: $isAsking, titleVisibility: .visible) {
+                Button("Go Back", role: .destructive) { Task { await page.goBackToSessionFile() } }
+            } message: {
+                Text("The marks and the scale here are replaced by those of the session file. This cannot be undone.")
+            }
     }
 }
 

@@ -232,13 +232,13 @@ extension MacTEMAgentDoor {
                  "status": FFTRoomFormat.filterStatus(n: $0.n, passes: $0.passes, finalDelta: $0.finalDelta, locale: fftPoint)] as [String: Any]
             }),
         ] as [String: Any]
-        answer["strain"] = strain(analysis)
+        answer["strain"] = strain(analysis, whole: item.presentation.drawsEveryValue)
         return answer
     }
 
-    /// The Strain section as the room shows it, with each map's drawn range (± the 99th percentile of its magnitudes, the plates'):
-    /// strain in %, rotation in degrees, clockwise positive on screen.
-    private static func strain(_ analysis: FFTAnalysis) -> [String: Any] {
+    /// The Strain section as the room shows it, with the range each map is drawn over (± the number: strain in %, rotation in degrees,
+    /// clockwise positive on screen) and the share of its points beyond it; every value with `whole` (Contrast on Full Range).
+    private static func strain(_ analysis: FFTAnalysis, whole: Bool) -> [String: Any] {
         let reflections = analysis.strainReflections
         return [
             "reference": analysis.strainReference.rawValue,
@@ -246,14 +246,20 @@ extension MacTEMAgentDoor {
             "computing": analysis.isComputingStrain, "failure": AgentJSON.orNull(analysis.strainFailure),
             "validation": strainValidationNote,
             "last_run": AgentJSON.orNull(analysis.strain.map { product -> [String: Any] in
-                func largest(_ c: FFTStrainProduct.Component, _ scale: Double) -> Any {
-                    AgentJSON.number(product.canvas(c).rawRange.map { Double($0.upperBound) * scale })
+                func reach(_ c: FFTStrainProduct.Component, _ scale: Double) -> Any {
+                    AgentJSON.number(product.range(c, whole: whole).map { Double($0.extent) * scale })
+                }
+                func beyond(_ c: FFTStrainProduct.Component) -> Any {
+                    AgentJSON.number(product.range(c, whole: whole).map { $0.beyond * 100 })
                 }
                 return [
                     "spots": [product.key.g1.spot, product.key.g2.spot],
                     "g1": [product.key.g1.row, product.key.g1.column], "g2": [product.key.g2.row, product.key.g2.column],
-                    "exx_range_percent": largest(.exx, 100), "eyy_range_percent": largest(.eyy, 100),
-                    "exy_range_percent": largest(.exy, 100), "rotation_range_degrees_clockwise": largest(.rotation, 180 / .pi),
+                    "full_range": whole,
+                    "exx_range_percent": reach(.exx, 100), "eyy_range_percent": reach(.eyy, 100),
+                    "exy_range_percent": reach(.exy, 100), "rotation_range_degrees_clockwise": reach(.rotation, 180 / .pi),
+                    "exx_beyond_percent": beyond(.exx), "eyy_beyond_percent": beyond(.eyy),
+                    "exy_beyond_percent": beyond(.exy), "rotation_beyond_percent": beyond(.rotation),
                     "pixels_without_phase": product.unmeasured, "status": FFTRoomFormat.strainStatus(product),
                 ]
             }),
@@ -313,8 +319,9 @@ extension MacTEMAgentDoor {
                 guard let canvas = item.presentation.canvas,
                       let layer = FFTSourceLayer.make(analysis.sourceView, original: canvas, colormap: item.presentation.colormap,
                                                       window: item.presentation.displayFractions, gamma: Float(item.presentation.gamma),
-                                                      spectrum: analysis.spectrum, inverse: analysis.maskedInverse, filtered: analysis.filtered,
-                                                      strain: analysis.strain) else {
+                                                      quantiles: item.presentation.derivedQuantiles,
+                                                      everyValue: item.presentation.drawsEveryValue, spectrum: analysis.spectrum,
+                                                      inverse: analysis.maskedInverse, filtered: analysis.filtered, strain: analysis.strain) else {
                     return .refusal(status: 404, message: "The \(analysis.sourceView.rawValue) view has nothing to show yet; get_fft says what is computing.")
                 }
                 let shown = layer.canvas, values = shown.normalized   // one Float copy for the picture and its display (#928)
@@ -324,7 +331,7 @@ extension MacTEMAgentDoor {
                 let display = ImageExport.Display(normalized: values, width: shown.width, height: shown.height,
                                                   low: layer.window.low, high: layer.window.high, gamma: Double(layer.gamma),
                                                   lut: Colormaps.lutRGBA(layer.colormap), colormap: layer.colormap.rawValue,
-                                                  rawRange: shown.rawRange)
+                                                  windowLow: layer.rawWindow?.low, windowHigh: layer.rawWindow?.high, rawRange: shown.rawRange)
                 rendered = try ImageExport.render(source: ExportSource(image: picture, software: ExportSnapshot.provenance()), display: display,
                                                   marks: [], options: ImageExport.Options(scaleBar: true, marks: false))
             } else {

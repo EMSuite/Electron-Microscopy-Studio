@@ -6,11 +6,12 @@
 import ShellUndo
 
 extension OpenItem {
-    /// The models of an item that have steps of their own: the FFT room's one, and the Diffraction room's four.
-    package enum StepModel { case fft, diffraction, holder, precipitate, powder }
+    /// The models of an item that have steps of their own: the Particles view's and the FFT room's one, and the Diffraction room's four.
+    package enum StepModel { case particles, fft, diffraction, holder, precipitate, powder }
 
     /// Tells `body` of each step undone or redone in any of them.
     func tellSteps(_ body: @escaping (OpenItem, StepModel, UndoOutcome) -> Void) {
+        particles.steps.onOutcome = { [weak self] _, outcome in if let self { body(self, .particles, outcome) } }
         fft.steps.onOutcome = { [weak self] _, outcome in if let self { body(self, .fft, outcome) } }
         diffraction.steps.onOutcome = { [weak self] _, outcome in if let self { body(self, .diffraction, outcome) } }
         diffractionHolder.steps.onOutcome = { [weak self] _, outcome in if let self { body(self, .holder, outcome) } }
@@ -21,6 +22,7 @@ extension OpenItem {
     /// The item closes while its window stays: something may still hold its models, and Edit > Undo must not offer their steps, nor one of an
     /// answer still on its way.
     func forgetSteps() {
+        particles.steps.forget()
         fft.stopFinding()
         fft.steps.forget()
         diffraction.stop()

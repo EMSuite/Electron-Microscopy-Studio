@@ -848,6 +848,16 @@ nonisolated final class FFTStepsTests: XCTestCase {
         XCTAssertEqual(analysis.work?.spots?.count, ids.count)
     }
 
+    /// The region that is there already, asked for again right after opening (an agent's `whole_image`), leaves the search on open going.
+    @MainActor func testTheSameRegionAgainKeepsTheSearchOnOpen() async throws {
+        let analysis = FFTAnalysis()
+        analysis.findsSpotsOnOpen = true
+        analysis.show(FFTAnalysisTests.plant(width: 64, height: 64), contentVersion: 1)
+        analysis.commitRegion(nil, .clearRegion, undoManager: nil)
+        try await waitUntil("the spots found on open", seconds: 10) { analysis.spotsWereFoundOnOpen }
+        XCTAssertFalse(analysis.spots.isEmpty)
+    }
+
     /// Start Over in mid-drag: what the drag began from is gone for good, also when that region is typed again.
     @MainActor func testStartOverInMidDragBringsNothingBack() async throws {
         let room = try await room(), analysis = room.analysis, undo = room.undo

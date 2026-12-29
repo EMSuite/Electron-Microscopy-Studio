@@ -37,14 +37,18 @@ and under the one in front its rooms. What the file holds decides the room it op
 
 - **TEM**: DigitalMicrograph (.dm3, .dm4: images, and image stacks one frame at a time), Velox (.emd: every detector image, a DPC image as its two parts, a frame series one frame at a time), TIA (.ser with its .emi), TIFF and MRC images (a stack saved by Fiji or ImageJ keeps its scale); EDS spectrum images from Velox and GMS,
   EELS spectrum images, line scans and single spectra from GMS, TIA spectra and spectrum images in the EDS or EELS room, and single .msa spectra.
-- **HyperSpy**: a .hspy file's images, EELS and EDS spectrum images and spectra, each in its room (several in one file
-  open together, as a Velox file's do), read with FormatoKit's reader.
+- **HyperSpy**: a .hspy or .zspy file's images, EELS and EDS spectrum images and spectra, each in its room (several in one file
+  open together, as a Velox file's do), read with FormatoKit's reader. A .zspy opens as the folder HyperSpy writes or packed in one zip.
+- **NumPy arrays**: a .npy file of two dimensions as an image, of three as an image series, one frame at a time. Two equal
+  dimensions side by side are the image and the third its frames (20 × 512 × 512, or 512 × 512 × 20); of any other three the frames
+  are the first, or the last in an array in Fortran order, as MATLAB's are, and the image says how they were taken. The file states no
+  scale, so it is typed or fitted. A 4D-STEM scan in a .npy file opens in 4DSTEM Studio.
 - **Pictures**: a pattern or image saved as PNG or JPEG (from a paper or a camera export) opens as a picture, not counts;
   its scale is typed or fitted to a ring of a known phase.
 - **SEM images**: TIFF from Thermo Fisher (FEI), Zeiss and Tescan, read with the microscope's settings, JEOL .img
   and .map files, and BMP or TIFF from a Hitachi or JEOL SEM, whose scale is in the text file saved with it.
 - **SEM-EDS**: Bruker .bcf and .spx, EDAX .spd, .lsd and .spc, JEOL .pts, .eds and .asw, Oxford Instruments .h5oina
-  (AZtec), and an SEM spectrum in a HyperSpy .hspy file.
+  (AZtec), and an SEM spectrum in a HyperSpy .hspy or .zspy file.
 - **EBSD and TKD patterns**: h5ebsd from kikuchipy, Bruker, EDAX and Oxford Instruments (.h5oina), EDAX .up1 and .up2,
   Oxford .ebsp and NORDIF Pattern.dat.
 - **Orientation maps**: .ang, .ctf, Oxford .h5oina saved without patterns (AZtec's map export), and .h5 maps from orix, Bruker
@@ -65,12 +69,12 @@ No file at hand? Help > Open Demo Data opens generated TEM documents and three p
 
 A file opens again with the work you did on it: the FFT, diffraction, particle, EDS, EELS and EBSD settings, and whole indexing
 runs. The app keeps this itself, by the file's contents, so a file that was moved or renamed has it too and nothing is
-written beside your data. File > Start Over… clears it. The Maps room does not keep its work yet.
+written beside your data. File > Start Over… clears it, except for marks. The Maps room does not keep its work yet.
 
 The rooms:
 
 - **Image**: calibration (the file's, or Set Scale: a line over a known length gives the pixel size), colormap, contrast and gamma; distances, angles, line profiles and particles (in the whole image or a region; touching ones are split); image stacks.
-  Your marks are saved in a session file next to the image. An SEM TIFF shows the microscope's settings. A databar is
+  Your marks are kept when you close the file; Save to Session writes them to a file next to the image, to share. An SEM TIFF shows the microscope's settings. A databar is
   found on any image and left out of every measurement; a switch puts it back, and Settings > Images shows it under the picture.
 - **FFT**: the transform of the image or a region, spots and their d-spacings, the radial profile, a masked inverse,
   ABSF and Wiener filters, and strain maps by geometric phase analysis (checked on planted fields only). The transform
@@ -102,7 +106,7 @@ The rooms:
   Its Specimen section builds the phase along that axis into the slab a simulation computes, with its box, atoms and strain,
   and the HRTEM step opens the slab's HRTEM image in the Image room, with Defocus and Thickness that redraw it live, the Uncorrected and Cs Corrected optics, an objective aperture, the transfer function strip, a defocus by thickness table that exports as a PNG, and frozen phonons (σ per element, Simulate, Stop and Continue, with the run's plan, progress and convergence); the crystal pane shows the slab with its box and size, and Atom columns rings the slab's projected columns on the image, and Place Beside, which shows it beside an open measured image or inset in it at the measured image's nanometres per pixel, one picture that exports with one scale bar; the measured image is kept as a link to its file (name, size and fingerprint, never a path), found again where it moved, or named as not connected with Locate…. Export abTEM Script… writes the image's run as a Python script for abTEM 1.0.10, to rerun or change it there. The Specimen section's Source also takes an atom model built elsewhere (CIF, XYZ or POSCAR, up to a million atoms, from atomsk, ASE or VASP), with the beam along its c, a or b.
   Kinematic or Dynamical switches the spots to the multislice's beams at a thickness slider's thickness, with the reflections
-  the crystal forbids as open rings and each spot's dynamical intensity in the Spots table. Spots of the outer Laue zones carry
+  the crystal forbids as hollow dots and each spot's dynamical intensity in the Spots table. Spots of the outer Laue zones carry
   their own hkl and the zone's name, and Settings > Images can draw each zone's ring. The CBED step turns the beam into a
   probe and opens its convergent-beam pattern in the Diffraction room, where Simulate computes it, the semiangle set by Fit Discs to keep the
   discs apart, a pattern stored about every 2 nm to the largest thickness for the thickness slider, and the box the angular step

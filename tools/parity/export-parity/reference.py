@@ -19,7 +19,8 @@ images it opened); `check` reads all of it back with Pillow 12.3.0, numpy 2.5.4 
   P4  PNG: W x H, RGB (colour type 2, 8 bit), the sRGB tag, valid chunks; and, without overlays, every channel equal to
       numpy's recomputation of the shader's mapping (round half up) from the canvas, window, gamma and LUT, 0 levels.
   P5  marks: on a black plant, the yellow-weighted centroid across a horizontal, a vertical and a 30 degree stroke lies
-      within 0.15 export px of the line through the points' pixel centres; each ring's centre likewise.
+      within 0.15 export px of the line through the points' pixel centres; a spot's ring likewise about its point, and the
+      tick across each end of a distance about that end, as far to one side of the line as to the other.
   P6  the overlays touch only their own footprint: outside the plate's and the marks' grown boxes the export equals the
       overlay-free one bit for bit; with an option off, its footprint is untouched.
   R-P1 the Results room's CSV: every value re-reads bit-equal to the Double in memory (nan, +-0, +-inf, the smallest
@@ -28,7 +29,7 @@ images it opened); `check` reads all of it back with Pillow 12.3.0, numpy 2.5.4 
       line per product present, each the producer's constant (R-P2's reference side: no sentence claims "validated").
   P5-band, P7 (added by a review): a profile's band is its width across, centred on the line (the red channel equals 46 x the
       share of each pixel the rectangle covers); an angle's two arms are strokes of their own; the label beside a mark and
-      the bar's label equal the same string drawn upright by the harness, at the registered place, within 2 levels.
+      the bar's label equal the same string drawn upright by the harness, at the place the rule gives (label_place), within 2 levels.
 
 The reference is pinned: Pillow 12.3.0, numpy 2.5.4, ncempy 1.16 (the sha256 of its dm.py) and the Python minor the lock was
 verified on, all equal to tools/lib/references-lock.txt; a different one is refused, never compared against.
@@ -475,7 +476,8 @@ def plant(dm4, truth_path, rsciio, out):
     render("planted2d", "planted2d", "gray", "gray", 1.0, "left_out", ["plain", "bar"], u=1)
     render("stem", "stem", "gray", "gray", 1.0, "left_out", ["plain", "bar"], u=1)
 
-    # -- P5: black plants, strokes and rings; coordinates are image points (x column, y row, centres at integers).
+    # -- P5: black plants, strokes and rings; coordinates are image points (x column, y row, centres at integers). A distance has a
+    # tick across each end and no ring, so the rings are spots': without a number, and so far apart that each has the full 7 points.
     def strokes(scale):
         c30 = math.cos(math.radians(30.0))
         a = (60.4 * scale, 300.2 * scale)
@@ -490,10 +492,10 @@ def plant(dm4, truth_path, rsciio, out):
     for plant_name, side, scale in (("p5-u1", 512, 1), ("p5-u2", 1024, 2)):
         add(plant_name, np.zeros((side, side), np.float32), None, None, plant_name + ".tif", "")
         ms = [mark("distance", [p, q], "") for _, p, q in strokes(scale)]
-        ms += [mark("distance", [(x * scale, y * scale)] * 2, "") for x, y in ring_points]
+        ms += [mark("spot", [(x * scale, y * scale)], "") for x, y in ring_points]
         render(plant_name, plant_name, "gray", "gray", 1.0, None, ["marks"], ms, u=scale)
         p5[plant_name] = {"strokes": [{"name": n, "p0": list(p), "p1": list(q)} for n, p, q in strokes(scale)],
-                          "rings": [[x * scale, y * scale] for x, y in ring_points]}
+                          "ticks": True, "rings": [[x * scale, y * scale] for x, y in ring_points]}
     for r in renders:
         if r["name"] in p5:
             r["p5"] = p5[r["name"]]
@@ -514,12 +516,13 @@ def plant(dm4, truth_path, rsciio, out):
         ms = [mark("profile", [p, q], "", width=wd) for _, p, q, wd in bands] + [mark("angle", [arm_a, arm_v, arm_c], "")]
         render(plant_name, plant_name, "gray", "gray", 1.0, None, ["marks"], ms, u=scale)
         p5x[plant_name] = {"strokes": [{"name": "angle-arm-1", "p0": list(arm_a), "p1": list(arm_v)},
-                                       {"name": "angle-arm-2", "p0": list(arm_v), "p1": list(arm_c)}], "rings": []}
+                                       {"name": "angle-arm-2", "p0": list(arm_v), "p1": list(arm_c)}], "ticks": False, "rings": []}
         renders[-1]["p5"] = p5x[plant_name]
         renders[-1]["p5b"] = [{"name": n, "p0": list(p), "p1": list(q), "width": wd} for n, p, q, wd in bands]
 
     # -- GATE B R1: P7 (the label drawn beside a mark, and the scale bar's, against the same string drawn UPRIGHT in a plain
-    # CoreGraphics context by the harness). Anchors chosen so the label boxes sit on whole pixels.
+    # CoreGraphics context by the harness). Anchors chosen so the label boxes sit on whole rows, and on whole columns or half-way
+    # between two (a label is centred on its mark, so by the parity of its width): the harness draws both.
     p7_marks = {
         "p7-u1": [mark("distance", [(100.0, 120.5), (251.0, 120.5)], "75.3 nm"),
                   mark("profile", [(100.0, 250.5), (251.0, 250.5)], "12.5 nm", width=5),
@@ -826,7 +829,7 @@ def check_p3(rep, stats, r, img, arr, meta, rendered):
             or plan["lengthPixels"] != sb["length_px"]:
         bad.append(f"the plan the harness got back ({plan!r}) differs from the metadata")
     # -- the pixels: the label's length against the white run, within one export pixel
-    x0, top, hp = 16 * u, h - 15 * u, 2 * u
+    x0, top, hp = 16 * u, h - 16 * u, 3 * u
     region_top = h - h // 3 - 1
     region = arr[region_top:, :w // 2 + 1]
     white = (region == 255).all(axis=2)
@@ -910,13 +913,16 @@ def check_p5(rep, stats, r, arr):
                   f"yellow-weighted centroid {peak:.4f} px from the line through the pixel centres (band 0.15) over "
                   f"{len(offsets)} cross-sections; {len(thin)} cross-sections whose weight is not 1.5 u / cos of a stroke")
     stats["p5_stroke"] = max(stats.get("p5_stroke", 0.0), worst)
+    if r["p5"]["ticks"]:
+        for s in r["p5"]["strokes"]:
+            check_ticks(rep, stats, name, u, weight, s)
     worst = 0.0
     for k, (cx, cy) in enumerate(r["p5"]["rings"]):
-        half = int(math.ceil(4.5 * u)) + 3
+        half = int(math.ceil(7.75 * u)) + 3
         xi, yi = int(round(cx)), int(round(cy))
         sub = weight[yi - half:yi + half + 1, xi - half:xi + half + 1]
         total = sub.sum()
-        if total <= 0.5 * 2 * math.pi * 3 * u * 1.5 * u:
+        if total <= 0.5 * 2 * math.pi * 7 * u * 1.5 * u:
             rep.check(False, f"P5-ring/{name}/{k}", f"no ring near ({cx}, {cy}): yellow weight {total:.2f}")
             continue
         xs = np.arange(xi - half, xi + half + 1)
@@ -927,6 +933,31 @@ def check_p5(rep, stats, r, arr):
         worst = max(worst, err)
         rep.check(err <= 0.15, f"P5-ring/{name}/{k}", f"ring centre ({gx:.3f}, {gy:.3f}) vs the point ({cx}, {cy}): {err:.3f} px (band 0.15)")
     stats["p5_ring"] = max(stats.get("p5_ring", 0.0), worst)
+
+
+def check_ticks(rep, stats, name, u, weight, stroke):
+    """P5-tick: across each end of a distance stands a tick 10 u long and as thick as the line, centred on the end. Read beside the line
+    (from 0.75 u + 1 px off it), on either side: the yellow weight is that of a stroke 1.5 u wide out to 5 u, within 30 %, and its
+    centroid along the line lies on the end, within 0.15 px."""
+    (x0, y0), (x1, y1) = stroke["p0"], stroke["p1"]
+    length = math.hypot(x1 - x0, y1 - y0)
+    ax, ay = (x1 - x0) / length, (y1 - y0) / length
+    reach, near = 5 * u, 0.75 * u + 1
+    bad, worst = [], 0.0
+    for end, (px, py) in (("first", (x0, y0)), ("second", (x1, y1))):
+        box = reach + 3
+        jj, ii = np.mgrid[int(py - box):int(py + box) + 2, int(px - box):int(px + box) + 2]
+        along, across = (ii - px) * ax + (jj - py) * ay, (jj - py) * ax - (ii - px) * ay
+        cut = weight[jj, ii] * (np.abs(along) <= near) * (np.abs(across) <= reach + 1)
+        for side, beside in (("left", across < -near), ("right", across > near)):
+            total = float(cut[beside].sum())
+            share = total / ((reach - near) * 1.5 * u)
+            off = float((cut * along)[beside].sum()) / total if total > 0 else 9.0
+            worst = max(worst, abs(off))
+            if not (0.7 <= share <= 1.3 and abs(off) <= 0.15):
+                bad.append(f"{end} end, {side}: {share:.2f} of a tick's weight, {off:.3f} px along the line from the end")
+    rep.check(not bad, f"P5-tick/{name}/{stroke['name']}", "; ".join(bad))
+    stats["p5_tick"] = max(stats.get("p5_tick", 0.0), worst)
 
 
 def check_p5_band(rep, stats, r, arr):
@@ -970,30 +1001,46 @@ def check_p5_band(rep, stats, r, arr):
         stats["p5_band"] = max(stats.get("p5_band", 0.0), worst)
 
 
+def label_place(mark, bw, bh, u, w, h):
+    """The top left corner of a mark's label box, bw x bh, by the rule: it leaves the middle of a line on one side (above a line flatter
+    than 45 degrees, to the right of a steeper one) and the vertex of an angle on the outside of its arms; the side or corner that
+    comes nearest stands 7 u off; and the box stays 2 u inside the image."""
+    pts = np.array([(p["x"] + 0.5, p["y"] + 0.5) for p in mark["points"]])
+    if mark["kind"] == "angle":
+        at = pts[1]
+        out = -sum(arm / np.hypot(*arm) for arm in (pts[0] - at, pts[2] - at))
+    else:
+        at, (dx, dy) = pts.mean(axis=0), pts[1] - pts[0]
+        out = np.array((dy, -dx) if (dy if abs(dy) > abs(dx) else dx) > 0 else (-dy, dx))
+    out = out / np.hypot(*out)
+    size = np.array((bw, bh), np.float64)
+    corner = at + out * (np.abs(out) @ size / 2 + 7 * u) - size / 2
+    return tuple(float(min(max(c, 2 * u), max(side - s - 2 * u, 2 * u))) for c, s, side in zip(corner, size, (w, h)))
+
+
 def check_p7(rep, stats, r, img, shots, out):
     """P7-label: the text beside a mark and the scale bar's label equal, pixel for pixel (within 2 levels), the same string drawn
-    upright by the harness in a plain CoreGraphics context (no flip), at the place the registration puts them."""
+    upright by the harness in a plain CoreGraphics context (no flip), at the place the rule puts them. The plates are black on black."""
     u, w, h = r["u"], img["width"], img["height"]
     info = json.load(open(os.path.join(out, f"{r['name']}.labels.json"), encoding="utf-8"))
 
-    def bitmap(entry):
-        return np.fromfile(os.path.join(out, entry["rgb"]), dtype=np.uint8).reshape(entry["boxHeight"], entry["boxWidth"], 3).astype(np.int16)
+    def bitmap(entry, half=False):
+        drawn = np.fromfile(os.path.join(out, entry["rgbHalf" if half else "rgb"]), dtype=np.uint8)
+        return drawn.reshape(entry["boxHeight"], entry["boxWidth"] + half, 3).astype(np.int16)
     worst = 0
     labelled = [m for m in r["marks"] if m["label"]]
     for k, (m, entry) in enumerate(zip(labelled, info["marks"])):
-        pts = [(p["x"] + 0.5, p["y"] + 0.5) for p in m["points"]]
-        ax, ay = pts[1] if m["kind"] == "angle" else ((pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2)
         bw, bh = entry["boxWidth"], entry["boxHeight"]
-        x = min(max(ax + 6 * u, 2 * u), max(w - bw - 2 * u, 2 * u))
-        y = min(max(ay - bh - 6 * u, 2 * u), max(h - bh - 2 * u, 2 * u))
-        xi, yi = int(round(x)), int(round(y))
-        crop = shots["marks"][yi:yi + bh, xi:xi + bw].astype(np.int16)
-        diff = int(np.abs(crop - bitmap(entry)).max()) if crop.shape == (bh, bw, 3) else 999
+        x, y = label_place(m, bw, bh, u, w, h)
+        xi, yi = int(math.floor(x + 1e-9)), int(round(y))
+        half = abs(x - xi - 0.5) < 1e-9
+        crop = shots["marks"][yi:yi + bh, xi:xi + bw + half].astype(np.int16)
+        diff = int(np.abs(crop - bitmap(entry, half)).max()) if crop.shape == (bh, bw + half, 3) else 999
         worst = max(worst, diff)
-        rep.check(abs(x - xi) < 1e-9 and abs(y - yi) < 1e-9 and diff <= 2, f"P7-label/{r['name']}/mark-{k}",
+        rep.check((half or abs(x - xi) < 1e-9) and abs(y - yi) < 1e-9 and diff <= 2, f"P7-label/{r['name']}/mark-{k}",
                   f"label {m['label']!r}: the box at ({x}, {y}) differs from the string drawn upright by up to {diff} levels (band 2)")
     bar = info["bar"]
-    top = h - 15 * u
+    top = h - 16 * u
     bw, bh = bar["boxWidth"], bar["boxHeight"]
     x0, y = 16 * u, top - 3 * u - bh
     crop = shots["bar"][y:y + bh, x0:x0 + bw].astype(np.int16)
@@ -1004,13 +1051,18 @@ def check_p7(rep, stats, r, img, shots, out):
 
 
 def mark_boxes(mark, u, w, h):
+    """Where a mark may draw, grown by 3 px: round its points by a tick's half length and the dark edge (or a profile's half width), and
+    round its label. The label's size is not known here, only its bounds, and each side of its box moves one way with the size, so the
+    box round the four extreme sizes holds the one drawn."""
     pts = [(p["x"] + 0.5, p["y"] + 0.5) for p in mark["points"]]
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-    grow = max(4.5 * u, 1.75 * u + 0.5, mark["width"] / 2 if mark["kind"] == "profile" else 0) + 3
+    grow = max(5 * u + 1.75 * u, mark["width"] / 2 if mark["kind"] == "profile" else 0) + 3
     boxes = [(min(xs) - grow, min(ys) - grow, max(xs) + grow, max(ys) + grow)]
     if mark["label"]:
-        ax, ay = pts[1] if mark["kind"] == "angle" else ((pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2)
-        boxes.append((ax + 6 * u - 3, ay - 18 * u - 6 * u - 3, ax + 6 * u + 7.5 * u * len(mark["label"]) + 8 * u + 6 + 3, ay - 6 * u + 3))
+        sizes = [(bw, bh) for bw in (8 * u, 7.5 * u * len(mark["label"]) + 8 * u + 6) for bh in (2 * u, 20 * u)]
+        places = [label_place(mark, bw, bh, u, w, h) for bw, bh in sizes]
+        boxes.append((min(x for x, _ in places) - 3, min(y for _, y in places) - 3,
+                      max(x + bw for (x, _), (bw, _) in zip(places, sizes)) + 3, max(y + bh for (_, y), (_, bh) in zip(places, sizes)) + 3))
     return [(max(0, int(math.floor(a))), max(0, int(math.floor(b))), min(w, int(math.ceil(c))), min(h, int(math.ceil(d))))
             for a, b, c, d in boxes]
 
@@ -1019,7 +1071,7 @@ def plate_box(r, w, h):
     u, expect = r["u"], r["bar"]
     m = 8 * u
     wide = max(8 * u * len(expect["label"]), expect["drawn"]) + 16 * u
-    tall = 16 * u + 15 * u
+    tall = 16 * u + 16 * u
     return (max(0, m - 3), max(0, h - m - tall - 3), min(w, m + wide + 3), min(h, h - m + 3))
 
 
@@ -1052,7 +1104,7 @@ def check_p6(rep, stats, r, img, plain, shots):
         rep.check(not differing(plain, barred, ~plate_mask).any(), f"P6-footprint/{name}/bar-only-outside-plate",
                   f"{int(differing(plain, barred, ~plate_mask).sum())} pixels outside the plate's box differ with the bar alone")
         drawn = int(differing(plain, barred, plate_mask).sum())
-        rep.check(drawn >= r["bar"]["drawn"] * 2 * r["u"], f"P6-footprint/{name}/bar-drawn", f"only {drawn} pixels changed in the plate's box")
+        rep.check(drawn >= r["bar"]["drawn"] * 3 * r["u"], f"P6-footprint/{name}/bar-drawn", f"only {drawn} pixels changed in the plate's box")
     if barred is not None and r["marks"]:
         rep.check(not differing(plain, barred, marks_mask).any(), f"P6-footprint/{name}/bar-only-marks-untouched",
                   f"{int(differing(plain, barred, marks_mask).sum())} pixels in the marks' boxes differ with the marks option off")
@@ -1550,6 +1602,7 @@ def run_check(planted, out, only, variants):
     ok("P4-pixels", f"{stats.get('p4_pixels', 0):,} pixels, largest difference {stats.get('p4_worst', 0)} levels")
     ok("P5-stroke", f"yellow-weighted centroids within {stats.get('p5_stroke', 0.0):.3f} px of the lines (band 0.15)")
     ok("P5-ring", f"ring centres within {stats.get('p5_ring', 0.0):.3f} px of their points (band 0.15)")
+    ok("P5-tick", f"ticks within {stats.get('p5_tick', 0.0):.3f} px of the ends they stand on (band 0.15), as long on one side as on the other")
     ok("P5-band", f"bands equal 46 x the covered share of each pixel within {stats.get('p5_band', 0.0):.1f} levels (band 12)")
     ok("P7-label", f"labels equal the string drawn upright within {stats.get('p7_worst', 0)} levels (band 2)")
     ok("P6-footprint", f"{stats.get('p6', 0)} cases: nothing outside the footprints changed, options off leave theirs untouched")

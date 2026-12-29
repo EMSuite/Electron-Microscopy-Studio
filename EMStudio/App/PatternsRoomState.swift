@@ -256,7 +256,7 @@ final class PatternsRoomState {
             let overlay = session.overlaySettings
             let drawsSimulation = kind == .overlayPNG && overlay.kinematical && session.canDrawBandWidth
             // The Simulation section's words: Overlay, Blend (two decimals, as its slider), Min d, Band width, in one locale.
-            fields = [position, SEMSessionField("Overlay", drawsSimulation ? "Kinematical" : "Geometrical")]
+            fields = [position, SEMSessionField("Overlay", drawsSimulation ? "Kinematic" : "Geometric")]
             if drawsSimulation { fields.append(SEMSessionField("Blend", Num.fixed(overlay.blend, 2))) }
             fields.append(SEMSessionField("Min d", "\(UnitDisplay.number(overlay.minDSpacing)) Å"))
             fields.append(SEMSessionField("Band width", overlay.bandWidth && session.canDrawBandWidth ? "On" : "Off"))

@@ -217,6 +217,32 @@ nonisolated class Journey: XCTestCase {
         waitFor(id, timeout: 20)
     }
 
+    /// The inspector's control `id`, clear of the window's upper and lower edge. A control that the system brings into sight by itself can
+    /// stand half under the edge, where a click lands outside it: the inspector is scrolled, whichever way the wheel's sign runs.
+    @MainActor
+    @discardableResult
+    func inInspector(_ id: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let control = waitFor(id, timeout: timeout, file: file, line: line)
+        let window = app.windows.firstMatch.frame
+        let column = app.scrollViews.containing(.any, identifier: id).firstMatch
+        guard column.exists else { return control }
+        var down: CGFloat = -120
+        var hasTurned = false
+        for _ in 0..<30 {
+            let isBelow = control.frame.maxY > window.maxY - 60
+            guard isBelow || control.frame.minY < window.minY + 130 else { break }
+            let before = control.frame.minY
+            column.scroll(byDeltaX: 0, deltaY: isBelow ? down : -down)
+            let moved = control.frame.minY - before
+            if moved == 0 || (moved > 0) == isBelow {
+                if hasTurned { break }   // the end of the column
+                hasTurned = true
+                down = -down
+            }
+        }
+        return control
+    }
+
     /// Chooses the Distance tool and drags a mark across the middle of the image (the one drag the suite allows itself: taken from the
     /// element's frame, never absolute), and returns the value the first mark's row reads, "0,0123 nm · 49 px".
     @MainActor

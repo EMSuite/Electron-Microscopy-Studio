@@ -6,7 +6,7 @@
 //        parity `m6/geometrical-simulation-nickel`) fed with the solution's rotation and phase instead of the file's: the run's mean
 //        projection centre (a refinement's refined PC at the point, D-SEM-109), the dataset's detector angles at the indexed
 //        pattern's shape (binned when the pipeline bins). What is drawn
-//        (Min d, Band width, Zone axes, Labels, Kinematical and Blend) is the Patterns room's Simulation section, one set of settings
+//        (Min d, Band width, Zone axes, Labels, Kinematic and Blend) is the Patterns room's Simulation section, one set of settings
 //        for both panes. Bands and kinematical master patterns are made once per phase and spacing; the last overlay is kept. A
 //        master pattern is made off the main actor (`KikuchiOverlay.kinematicalMaster`): the lines draw at once, and the simulation
 //        joins them when the master lands (`overlayMastersLanded`), the same numbers as when the pane waited for it.
