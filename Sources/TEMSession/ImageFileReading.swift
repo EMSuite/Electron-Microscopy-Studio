@@ -93,13 +93,17 @@ package nonisolated enum ImageFileReading {
                 return SessionGrants.outcome(source: sessionSource, opened: SessionSourceIdentity.of(other, fileByteSize: size), image: other)
             }, file: { SessionGrants.contents(source: sessionSource) }) : SidecarOutcome.none
         try Task.checkCancellation()
+        // Another maker's record in the file: its scale is in no text file.
+        let hasRecord = sem != nil || !metadata.isEmpty
+        let closedScaleFile = image.x?.isCalibrated == true || hasRecord ? nil : SEMTextFile.closed(beside: url)
         // Nil when none can be made: the item then keeps its pixels for its life (`OpenItems`' memory rule).
         let bookmark = try? SecurityScopedBookmark.make(for: url)
         return OpenedImage(image: image, canvas: canvas, metadata: metadata, url: url,
                            thumbnail: thumbnail, bookmark: bookmark, identity: identity, sidecar: sidecar,
                            hasGrant: SessionGrants.bookmark(forSource: sessionSource) != nil, sem: sem,
                            databar: keepsDatabar ? nil : cut.map { Self.canvas(for: $0.strip) }, databarCut: cut, keepsDatabar: keepsDatabar,
-                           leavesKeptMarks: kept.map { $0.restored(on: identity, x: image.x, y: image.y) == nil } ?? false)
+                           leavesKeptMarks: kept.map { $0.restored(on: identity, x: image.x, y: image.y) == nil } ?? false,
+                           closedScaleFile: closedScaleFile)
     }
 
     /// The size of the file at `url`; of a `.zspy` folder, which states none, the size of its files.

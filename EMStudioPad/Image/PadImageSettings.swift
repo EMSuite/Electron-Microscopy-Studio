@@ -47,20 +47,35 @@ struct PadImageSettings: View {
     }
 }
 
-/// Closes the image, and asks first when marks or a scale would be lost.
+/// Closes the image, and asks first when marks, a scale or the work in FFT would be lost.
 private struct PadCloseButton: View {
     let room: PadImages
     let item: OpenItem
     @State private var isAsking = false
+    /// Found once at the press: it looks at the disk.
+    @State private var loss: String?
 
     var body: some View {
-        Button("Close Image") { if item.hasWork, room.work.losesMarks(of: item) { isAsking = true } else { room.close(item) } }
+        Button("Close Image") {
+            loss = lost
+            if loss == nil { room.close(item) } else { isAsking = true }
+        }
             .accessibilityIdentifier("pad.image.close")
             .confirmationDialog("Close \(item.url.lastPathComponent)?", isPresented: $isAsking, titleVisibility: .visible) {
                 Button("Close Image", role: .destructive) { room.close(item) }
             } message: {
-                Text("Its marks and the scale set by hand could not be kept and are lost.")
+                Text(loss ?? "")
             }
+    }
+
+    /// What goes with the image; nil when nothing does. Marks and a scale are kept in the app, unless that failed; the work in FFT is not kept yet.
+    private var lost: String? {
+        switch (item.hasWork && room.work.losesMarks(of: item), item.fft.work != nil) {
+        case (true, true): "Its marks and the scale set by hand could not be kept and are lost, and so is the work in FFT, which is not saved yet."
+        case (true, false): "Its marks and the scale set by hand could not be kept and are lost."
+        case (false, true): "The work in FFT is not saved yet and is lost."
+        case (false, false): nil
+        }
     }
 }
 
@@ -251,6 +266,9 @@ private struct PadFileSection: View {
     /// What the reader and the session file beside the image have to say.
     @ViewBuilder private var notes: some View {
         ForEach(page.image?.notes ?? [], id: \.self) { InspectorNote($0) }
+        if let image = page.image, let closed = ImageInfoFormat.closedScaleFile(page.item.closedScaleFile, image: image) {
+            InspectorNote(closed + " Close the picture and open it from its folder in the library, or use Set Scale.").accessibilityIdentifier("pad.image.scale-file")
+        }
         if page.item.sidecarNeedsAccess {
             InspectorWarning("A session file with marks or a scale is beside this image, and the app may not read it. Close it, then open it from its folder in the library.")
         }
@@ -261,6 +279,7 @@ private struct PadFileSection: View {
         } else if page.item.hasWork, page.measurements.isDirty {
             InspectorNote("Marks and a scale set by hand are kept in the app and come back when the image opens again.")
         }
+        if page.item.fft.work != nil { InspectorNote("The work in FFT stays until the image or the app closes. It is not saved on iPad yet.") }
         if page.item.leavesKeptMarks {
             InspectorNote("Marks kept for this file earlier do not fit this picture. They stay as they are.")
         }

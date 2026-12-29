@@ -112,6 +112,12 @@ package nonisolated enum FFTSpotFinder {
         /// How far the peak stands out as a point (`contrast`, display units): a sharp reflection does, a broad hump (a non-periodic
         /// feature's low-frequency power) and a streak through the centre (the image edges' transform) do not.
         package let contrast: Float
+
+        package init(row: Int, column: Int, contrast: Float) {
+            self.row = row
+            self.column = column
+            self.contrast = contrast
+        }
     }
 
     /// The ring a peak's contrast is taken against, in bins: from `minDistance` to twice it, outside a reflection's own skirt. The

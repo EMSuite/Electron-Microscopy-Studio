@@ -2,8 +2,7 @@
 //  MapArrangement.swift
 //  Role: where an EBSD map and what belongs beside it stand, so that the map is as large as the space allows. `MapArrangement`: the Maps
 //        room's detail in a band under a wide map, or beside a high one. `MapKeyPlacement` and `MapWithKey`: a map's colour key on the
-//        ground under the map or at its right, never on the map. `ZoomPan.follow` keeps the place looked at when the map's box changes. All
-//        pure, so tests hold them.
+//        ground under the map or at its right, never on the map. All pure, so tests hold them.
 //
 
 import ShellControls
@@ -62,26 +61,6 @@ nonisolated enum MapArrangement: Equatable, Sendable {
     }
 }
 
-// MARK: - The place looked at
-
-nonisolated extension ZoomPan {
-    /// The picture's box changed from `old` to `box`: the point in the middle of the pane stays there. The offset is in screen points, so
-    /// it changes in the box's proportion, through the pan's own clamp.
-    mutating func follow(box old: CGSize, to box: CGSize) {
-        guard old.width > 0, old.height > 0, box.width > 0, box.height > 0, old != box else { return }
-        offset = Self.clampedOffset(CGSize(width: offset.width * box.width / old.width, height: offset.height * box.height / old.height),
-                                    zoom: zoom, in: box)
-    }
-
-    /// The same from the last box that had a size, which `placed` keeps: a layout on its way passes through a box without one, and
-    /// remembering that one lost the place.
-    mutating func follow(from placed: inout CGSize, to box: CGSize) {
-        guard box.width > 0, box.height > 0 else { return }
-        follow(box: placed, to: box)
-        placed = box
-    }
-}
-
 // MARK: - The keyboard across a change of the arrangement
 
 /// Whether the map keeps the arrow keys when the arrangement changes. The change takes the old panel away and the keyboard with it, and
@@ -131,7 +110,7 @@ nonisolated enum MapKeyPlacement {
 
     static let gap: CGFloat = 8
 
-    /// The map's and the key's frames in a pane of `pane` points; the two stand together in its middle.
+    /// The map's and the key's frames in a pane of `pane` points; the two hang together from its top, in the middle of its width.
     ///
     /// - Parameters:
     ///   - aspect: The map's width over its height.
@@ -144,11 +123,11 @@ nonisolated enum MapKeyPlacement {
         let over = map(width: pane.width, height: pane.height - slot.under)
         let left = map(width: pane.width - slot.right, height: pane.height)
         if over.width * over.height >= left.width * left.height {
-            let origin = CGPoint(x: (pane.width - over.width) / 2, y: max((pane.height - over.height - slot.under) / 2, 0))
+            let origin = CGPoint(x: (pane.width - over.width) / 2, y: 0)
             return (CGRect(origin: origin, size: over),
                     CGRect(x: origin.x, y: origin.y + over.height + slot.under - slot.strip, width: over.width, height: slot.strip), true)
         }
-        let origin = CGPoint(x: max((pane.width - left.width - slot.right) / 2, 0), y: (pane.height - left.height) / 2)
+        let origin = CGPoint(x: max((pane.width - left.width - slot.right) / 2, 0), y: 0)
         return (CGRect(origin: origin, size: left),
                 CGRect(x: origin.x + left.width + slot.right - slot.column, y: origin.y, width: slot.column, height: left.height), false)
     }

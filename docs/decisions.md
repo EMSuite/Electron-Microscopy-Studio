@@ -1233,7 +1233,8 @@ another, and it leaves the EELS signal on the maps it computes, so the axes deci
 writes the unit in words, and its pixels are then in that unit.
 
 **On iPad** a stack opens on its first frame and says that the others are not shown yet (since the Image room of the shared open, it has them all, with a slider). iPadOS gives an app the file picked
-and not the one beside it, so there a picture opened from Files has no scale until its text file can be reached.
+and not the one beside it, and does not say whether there is one. A picture opened from Files without a scale therefore names the text file that
+may hold it, and opens with the scale from its folder in the library (#1460). That sentence is not a note of the image, which exports carry.
 
 **What would reverse it.** A GMS file with an axis in eV and no signal that is not EELS, or a text file that passes the checks and is for
 another picture.
@@ -1305,3 +1306,34 @@ boundaries tell up from left but not up from down: that part follows kikuchipy's
 with an acquisition surface or a scan rotation other than zero is not corrected.
 
 **What would reverse it.** A map of a known crystal whose drawn cell is a half turn off.
+
+## 2026-12-29 — Pictures hang from the top of their pane, on a quiet ground (#1397)
+
+**What.** A fitted picture in the Image, FFT, Diffraction, Patterns, Indexing and Maps rooms stands at the top of its pane, in the middle of
+its width, with its colour key or its words right under it (`LayoutPolicy.pictureAlignment`). The free space is at the pane's foot, where the
+bottom area opens. A zoomed picture keeps its scale while its pane changes size (`zoomKeepsScale`), in Maps also when the Detail changes
+its place. The Diffraction pattern's zoom is its own (a half-side about the beam) and still counts from the pane. The ground behind the
+pictures is `PictureStage`. For VoiceOver a picture's element is as large as the picture, not as its pane.
+
+**Why.** Centred, a picture moved up by half of what its pane lost each time the bottom area opened, under the pointer of the person
+measuring on it. Preview's centred photo has no table that opens beneath it.
+
+**What would reverse it.** People who take the free ground under a wide picture for a fault in a window they never open a table in.
+
+## 2026-12-29 — FFT on iPad is the Mac's transform with a box for a finger (#1509)
+
+**What.** The iPad's Image workspace has the FFT step: the image with its box beside the transform, the spots as a list below. The transform, the
+finder, the measured spacing, the refusals, the undo steps and the three exports are the Mac app's (`FFTAnalysis`, `FFTSteps`, `FFTRoomFormat`,
+`ExportSnapshot`). New is what turns touches into them: `FFTBoxGesture` makes a drawn, moved or resized box the region that is transformed,
+and `FFTSpectrumPicture` makes a touch on the transform a bin. The step opens on the whole image with its strongest spots found, as on the Mac.
+A touch within 14 pt of a ring, or of the place across the centre, selects that spot; any other touch measures there. The angle is the Mac's, to the first measured spot, not from the horizontal as in the design's
+picture. A scale set by hand measures the spots again on the same bins, on the Mac too: they kept the spacings of the old scale before. So does the undo of one
+while the FFT is shown. Find Spots selects no spot: the last it lists is the weakest, and its spacing stood as the answer.
+
+**Why.** The same image and the same box have to give the same spacing on both. `PadFFTTwinTests` checks it from outside, as the Image room's
+test does: the Mac app transforms the region an iPad CSV names, finds and measures the same spots and writes the same CSV. A finger is
+wider than the distance between a ring and its bin, so a touch near a ring means the ring.
+
+**Not yet.** The masked inverse, strain, the HRTEM filters, the radial profile's chart (its CSV can be exported) and the comparison with a phase.
+
+**What would reverse it.** People who draw a box first every time. Then the step opens with the centred square.
