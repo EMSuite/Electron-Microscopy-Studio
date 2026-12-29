@@ -1381,8 +1381,10 @@ picture. A scale set by hand measures the spots again on the same bins, on the M
 while the FFT is shown. Find Spots selects no spot: the last it lists is the weakest, and its spacing stood as the answer.
 
 **Why.** The same image and the same box have to give the same spacing on both. `PadFFTTwinTests` checks it from outside, as the Image room's
-test does: the Mac app transforms the region an iPad CSV names, finds and measures the same spots and writes the same CSV. A finger is
-wider than the distance between a ring and its bin, so a touch near a ring means the ring.
+test does: the Mac app transforms the region an iPad CSV names, finds and measures the same spots and writes the same CSV. Words, bins and
+flags are equal; measured numbers agree to 1e-7, the transform comes from the system, which is another build on iPad (seen: spacings
+up to 2e-9 apart in a box of 224 px, three other files equal to the last digit). A finger is wider than the distance between a ring and its bin, so a
+touch near a ring means the ring.
 
 **Not yet.** The masked inverse, strain, the HRTEM filters, the radial profile's chart (its CSV can be exported) and the comparison with a phase.
 
