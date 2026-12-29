@@ -62,34 +62,16 @@ final class ImageRoomTools {
     /// Set Scale… while it is open (#1317): the known length as typed so far and its unit. Nil when the panel is closed.
     var scaleEntry: ScaleEntry?
 
-    /// What Set Scale's panel holds before Apply. The length is the text as typed, read on every change, so Apply follows the
-    /// typing without Return (#1322).
-    struct ScaleEntry: Equatable {
-        var text: String
-        var unit: String
-
-        /// The typed length, or nil while the text is not a number: a comma is read in the reader's locale, a point as written.
-        func length(locale: Locale = .autoupdatingCurrent) -> Double? {
-            let typed = text.trimmingCharacters(in: .whitespaces)
-            guard !typed.isEmpty else { return nil }
-            if typed.contains(","), let value = try? FloatingPointFormatStyle<Double>.number.locale(locale).parseStrategy.parse(typed) {
-                return value
-            }
-            return Double(typed)
-        }
-    }
+    typealias ScaleEntry = TEMSession.ScaleEntry
 
     /// Where the last unit Set Scale applied is kept, so the next Set Scale on an image without a calibration starts in it.
-    static let scaleUnitKey = "image.scale.unit"
+    static let scaleUnitKey = ScaleEntry.unitKey
 
     /// Opens Set Scale: the panel shows and the Distance tool is on, so the next drag draws the line. The unit starts as the
     /// image's own when it is one Set Scale offers, else the last one applied, else nm. A distance already drawn is selected, so
     /// the line the panel uses is the one marked on the picture.
     func beginSettingScale(imageUnit: String?, measurements: ImageMeasurements? = nil, defaults: UserDefaults = .standard) {
-        let known: [Double: String] = [1e-3: "pm", 1: "nm", 1e3: "µm", 1e6: "mm"]
-        let last = defaults.string(forKey: Self.scaleUnitKey).flatMap { HandScale.units.contains($0) ? $0 : nil }
-        let unit = imageUnit.flatMap { LengthUnit.nanometres(per: $0) }.flatMap { known[$0] } ?? last ?? "nm"
-        scaleEntry = ScaleEntry(text: "", unit: unit)
+        scaleEntry = ScaleEntry(imageUnit: imageUnit, defaults: defaults)
         tool = .distance
         if let measurements, measurements.mark(measurements.selection)?.kind != .distance,
            let line = measurements.marks.last(where: { $0.kind == .distance }) {
@@ -104,11 +86,11 @@ final class ImageRoomTools {
     /// The tabs under the image this window has selected on its own (`offer`), each once.
     private(set) var offeredTables: Set<ImageTable> = []
 
-    /// Selects `table`'s tab in the bottom area the first time the window is asked to, and opens the area if it was shut, as the
-    /// Diffraction room does (`DiffractionRoomState.offer`). Asked again, it leaves the area as the person left it.
+    /// Selects `table`'s tab in the bottom area the first time the window is asked to; a shut area stays shut and its toggle gets a dot, as
+    /// in the Diffraction room (`DiffractionRoomState.offer`). Asked again, it leaves the area as the person left it.
     func offer(_ table: ImageTable?, in panels: PanelNavigation) {
         guard let table, !offeredTables.contains(table) else { return }
         offeredTables.insert(table)
-        panels.selectProcessPane(table.paneID)
+        panels.offerProcessPane(table.paneID)
     }
 }

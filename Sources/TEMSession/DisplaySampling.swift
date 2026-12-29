@@ -11,13 +11,13 @@ import ImagoCore
 import Foundation
 import TEMCore
 
-nonisolated enum DisplaySampling {
+package nonisolated enum DisplaySampling {
     /// The spellings of the metre a file writes ("m" in Velox XML and FEI INI text).
-    static func isMetres(_ unit: String) -> Bool { LengthUnit.nanometres(per: unit) == 1e9 }
+    package static func isMetres(_ unit: String) -> Bool { LengthUnit.nanometres(per: unit) == 1e9 }
 
     /// The unit a length of `metres` reads in: nm below 1 µm, µm below 1 mm, mm above (ImagoKit's `ScaleBarMath.shown` on a
     /// 1 m/px axis: its scale is the factor, its unit the label).
-    static func unit(forMetres metres: Double) -> (perMetre: Double, label: String) {
+    package static func unit(forMetres metres: Double) -> (perMetre: Double, label: String) {
         if metres == 0 { return (1e9, "nm") }
         let metre = ScaleBarMath.shown(AxisCalibration(scale: 1, unit: "m"), reference: abs(metres))
         return metre.isCalibrated && metre.unit != "m" ? (metre.scale, metre.unit) : (1e3, "mm")
@@ -25,7 +25,7 @@ nonisolated enum DisplaySampling {
 
     /// A sampling row's axis: a metre axis in the unit its own pixel reads in (`ScaleBarMath.shown`, which rescales a metre
     /// axis into the unit a length of `reference` metres reads in and leaves any other axis unchanged).
-    static func perPixel(_ axis: AxisCalibration?) -> AxisCalibration? {
+    package static func perPixel(_ axis: AxisCalibration?) -> AxisCalibration? {
         axis.map { ScaleBarMath.shown($0, reference: $0.scale) }
     }
 }

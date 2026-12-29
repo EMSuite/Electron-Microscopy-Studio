@@ -202,7 +202,7 @@ enum RoomPrimaryAction {
             isRunning: analysis.isFindingSpots,
             operationName: analysis.isFindingSpots ? "Finding the spots…" : nil,
             stop: nil,
-            run: { PendingEdits.run { FFTRegionUndo.findSpots(in: analysis, undoManager: appState.undoManager) } })
+            run: { PendingEdits.run { analysis.findSpots(undoManager: appState.undoManager) } })
     }
 
     /// The Calibrate part's verb: Calibrate on Ring, the Calibration section's own call (`DiffractionRingCalibration`); off with what it

@@ -7,7 +7,7 @@
       "location" : "https://github.com/EMSuite/DiffractoKit",
       "state" : {
         "branch" : "integration",
-        "revision" : "a9bfa1af1533a485dcca711389a7a1e0e692b446"
+        "revision" : "f9aa2eccaba294c748539ad3266e5796bf2ba212"
       }
     },
     {
@@ -16,7 +16,7 @@
       "location" : "https://github.com/EMSuite/EMSuiteUI",
       "state" : {
         "branch" : "integration",
-        "revision" : "794a98895ff81136686bb485b0e2a9a886ad2389"
+        "revision" : "d535e953adc148ccfecbe1792457571e61381546"
       }
     },
     {
@@ -25,7 +25,7 @@
       "location" : "https://github.com/EMSuite/FormatoKit",
       "state" : {
         "branch" : "integration",
-        "revision" : "1d8eeb2d8491cca5794a7164020e48aa793071c4"
+        "revision" : "22d0aa38e4df3ca0c85d9ff614931e716b909f4a"
       }
     },
     {
@@ -34,7 +34,7 @@
       "location" : "https://github.com/EMSuite/ImagoKit",
       "state" : {
         "branch" : "integration",
-        "revision" : "c520a54553c6a3ec747f331bc870dc5576bbf564"
+        "revision" : "bebeb9fda1faca7160eaae874d9a29e9c1d0bb3d"
       }
     },
     {
@@ -43,7 +43,7 @@
       "location" : "https://github.com/EMSuite/SimulatoKit",
       "state" : {
         "branch" : "integration",
-        "revision" : "90d33e636a0deb8d231248f661ed92b87b47d221"
+        "revision" : "939fb4660e353f856f68810feb5f70caae4cf938"
       }
     },
     {
@@ -52,7 +52,7 @@
       "location" : "https://github.com/EMSuite/SpectroKit",
       "state" : {
         "branch" : "integration",
-        "revision" : "61792f2f53d8cdadf929fb7e19a51f5db936639f"
+        "revision" : "0f6742ee4fc4979775d9b08e8522380be9c203db"
       }
     }
   ],
