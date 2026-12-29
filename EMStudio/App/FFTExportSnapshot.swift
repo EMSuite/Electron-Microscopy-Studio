@@ -187,7 +187,7 @@ extension ExportSnapshot {
     }
 
     nonisolated static func transformMessage(crop: PixelCrop?, imageWidth: Int, imageHeight: Int, width: Int, height: Int,
-                                             spacingX: Double, spacingY: Double, locale: Locale = .autoupdatingCurrent) -> String {
+                                             spacingX: Double, spacingY: Double, locale: Locale = UnitDisplay.reader) -> String {
         let of = crop == nil ? "the whole image" : FFTRoomFormat.transformed(crop, imageWidth: imageWidth, imageHeight: imageHeight)
         return "Transform of \(of), \(width) × \(height) bins, log₁₀|F|² in the window shown."
             + aspectSentence(width: width, height: height, spacingX: spacingX, spacingY: spacingY, locale: locale)
@@ -196,7 +196,7 @@ extension ExportSnapshot {
     /// The PNG, PDF and SVG draw one square pixel per bin (width : height); the room draws the box at width·Δq_x : height·Δq_y. When the two
     /// differ the panel says so, in words (the file is not resampled), the ratios to three significant digits in `locale`. Empty when they agree.
     nonisolated static func aspectSentence(width: Int, height: Int, spacingX: Double, spacingY: Double,
-                                           locale: Locale = .autoupdatingCurrent) -> String {
+                                           locale: Locale = UnitDisplay.reader) -> String {
         guard width > 0, height > 0, spacingX > 0, spacingY > 0 else { return "" }
         let file = Double(width) / Double(height)
         let room = (Double(width) * spacingX) / (Double(height) * spacingY)

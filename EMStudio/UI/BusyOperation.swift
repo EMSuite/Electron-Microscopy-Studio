@@ -138,7 +138,7 @@ enum BusyOperation {
     /// against several phases, the dictionary matching named (D-SEM-98). The counts are written as the map's count line writes them,
     /// never grouped (`IndexingInfoFormat.count`): the toolbar read "2.340 of 4.125" in German beside the map's "2340 of 4125".
     @MainActor
-    static func indexingLine(_ session: IndexingSession, dataset: EBSDDataset, locale: Locale = .autoupdatingCurrent) -> String {
+    static func indexingLine(_ session: IndexingSession, dataset: EBSDDataset, locale: Locale = UnitDisplay.reader) -> String {
         let done = IndexingInfoFormat.count((session.result?.rowsDone ?? 0) * dataset.scanColumns, locale: locale)
         let total = IndexingInfoFormat.count(dataset.patternCount, locale: locale)
         if session.isRefining, let target = session.refinedRun?.refinement?.settings.target {   // "Refine · Orientation · 450 of 4125"

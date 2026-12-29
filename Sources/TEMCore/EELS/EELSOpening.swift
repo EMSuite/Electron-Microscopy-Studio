@@ -29,11 +29,16 @@ package nonisolated struct EELSCube {
         self.nx = nx; self.ny = ny; self.channels = channels; self.counts = counts; self.offsetEV = offsetEV; self.scaleEV = scaleEV; self.origin = origin
     }
 
-    /// The low loss of a file's cubes: the first that holds 0 eV. With none (an axis a few eV off, or core losses alone) the lowest in energy of the
-    /// first one's scan, whichever is stored first. Nil without a cube.
+    /// A cube that starts above 0 eV and no further than this is a low loss whose axis needs calibrating; one further up is a core loss. Limit: a core
+    /// loss that starts below it (Li K at 55 eV with its background) is taken for a low loss where another cube lies above it.
+    package static let lowLossStartsBelowEV = 50.0
+
+    /// The low loss of a file's cubes: the first that holds 0 eV, else the lowest of the first one's scan that starts a few eV above it, whichever is
+    /// stored first; in a file of core losses alone the first stored. Nil without a cube.
     package static func lowLoss(of cubes: [EELSCube]) -> EELSCube? {
         guard let first = cubes.first else { return nil }
-        return cubes.first(where: \.holdsZeroLoss) ?? cubes.filter { $0.nx == first.nx && $0.ny == first.ny }.min { $0.offsetEV < $1.offsetEV }
+        let shifted = cubes.filter { $0.nx == first.nx && $0.ny == first.ny && (0...lowLossStartsBelowEV).contains($0.offsetEV) }
+        return cubes.first(where: \.holdsZeroLoss) ?? shifted.min { $0.offsetEV < $1.offsetEV } ?? first
     }
 }
 
@@ -132,7 +137,7 @@ package enum EELSOpening {
     /// The refusal of `name` when its `cubes` EELS cubes, `bytes` once read (`estimatedBytes`, summed over the cubes), take more than `memoryShare`
     /// of a Mac of `physicalMemory` bytes; nil when the file is read. One sentence: what the file holds, what it would take and what the Mac has.
     package static func memoryRefusal(name: String, cubes: Int, bytes: Double, physicalMemory: UInt64,
-                                      locale: Locale = .autoupdatingCurrent) -> EELSOpeningError? {
+                                      locale: Locale = UnitDisplay.reader) -> EELSOpeningError? {
         let memory = Double(physicalMemory)
         guard bytes > memory * memoryShare else { return nil }
         let gb = 1_073_741_824.0

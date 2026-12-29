@@ -166,6 +166,16 @@ nonisolated final class EELSSingleSpectrumOpeningTests: XCTestCase {
         XCTAssertEqual(loaded.coreLossOrigin, "GMS DM4 object 1 (EELS spectrum)")
     }
 
+    /// The same with the low loss's axis 4 eV too high, so that no window holds 0 eV, and the core loss stored first. Red before: the core loss was
+    /// taken for the low loss, and got a t/λ.
+    func testALowLossThatNeedsCalibratingIsFoundBehindTheCoreLoss() throws {
+        let low = try Self.lowSpectrum()
+        let shifted = PlantedDM4.object(name: "EELS Spectrum", dims: [low.count], calibrations: [(-8, 0.5, "eV")], counts: low, tags: PlantedDM4.eelsTags())
+        let loaded = try EELSOpening.open(url: try Self.temp("shifted.dm4", PlantedDM4.file([try Self.coreObject(), shifted])))
+        XCTAssertEqual(loaded.image.energyOffsetEV, 4, accuracy: 1e-12)
+        XCTAssertEqual(try XCTUnwrap(loaded.coreLoss).energyOffsetEV, 200, accuracy: 1e-12)
+    }
+
     /// The room opened on the file is in its single-spectrum state, and its thickness and its fit run: t/λ is the planted 0.5 and the fit finds the
     /// planted composition (C 44.4, N 22.2, O 33.3 at%). Red under: the file refused; a 1 x 1 file not in the single-spectrum state.
     @MainActor func testThicknessAndTheFitRunOnASingleSpectrum() async throws {

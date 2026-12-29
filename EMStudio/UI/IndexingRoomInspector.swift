@@ -361,7 +361,7 @@ private struct IndexingDictionarySection: View {
                 OptionalNumericField(title: "Matches kept", value: Double(settings.keep), format: Num.wholeField, prompt: "\(defaults.keep)") { v in
                     session.editDictionarySettings { $0.keep = TypedWholeNumber.value(v) }
                 }
-                .help("The best matches kept per pattern, best first (keep_n); the map shows the best")
+                .help("The best matches kept per pattern, best first (kikuchipy's keep_n); the map shows the best")
                 .accessibilityIdentifier("indexing.dictionary.keep")
             }
             SegmentedPicker(label: "Signal mask", items: DictionaryIndexingSettings.SignalMask.allCases.map { mask in
@@ -442,7 +442,7 @@ private struct IndexingHoughSection: View {
                 OptionalNumericField(title: "Bands", value: Double(settings.bands), format: Num.wholeField, prompt: "\(defaults.bands)") { v in
                     session.editSettings { $0.bands = TypedWholeNumber.value(v) }
                 }
-                .help("The number of bands detected in each pattern (nBands)")
+                .help("The number of bands detected in each pattern (PyEBSDIndex's nBands)")
                 .accessibilityIdentifier("indexing.hough.bands")
             }
             InspectorRow("ρ mask") {
@@ -450,42 +450,42 @@ private struct IndexingHoughSection: View {
                                      prompt: "\(Int(defaults.rhoMaskFraction * 100))") { v in
                     session.editSettings { $0.rhoMaskFraction = v / 100 }
                 }
-                .help("The fraction of the Radon transform's ρ range at each edge where no band is taken (rhoMaskFrac)")
+                .help("The fraction of the Radon transform's ρ range at each edge where no band is taken (PyEBSDIndex's rhoMaskFrac)")
                 .accessibilityIdentifier("indexing.hough.rhoMask")
             }
             InspectorRow("ρ bins") {
                 OptionalNumericField(title: "Rho bins", value: Double(settings.rhoBins), format: Num.wholeField, prompt: "\(defaults.rhoBins)") { v in
                     session.editSettings { $0.rhoBins = TypedWholeNumber.value(v) }
                 }
-                .help("The Radon transform's bins across the pattern's distance from its centre (nRho)")
+                .help("The Radon transform's bins across the pattern's distance from its centre (PyEBSDIndex's nRho)")
                 .accessibilityIdentifier("indexing.hough.rhoBins")
             }
             InspectorRow("θ bins") {
                 OptionalNumericField(title: "Theta bins", value: Double(settings.thetaBins), format: Num.wholeField, prompt: "\(defaults.thetaBins)") { v in
                     session.editSettings { $0.thetaBins = TypedWholeNumber.value(v) }
                 }
-                .help("The Radon transform's bins over 180° of band angle (nTheta)")
+                .help("The Radon transform's bins over 180° of band angle (PyEBSDIndex's nTheta)")
                 .accessibilityIdentifier("indexing.hough.thetaBins")
             }
             InspectorRow("ρ width") {
                 OptionalNumericField(title: "Rho sigma", value: settings.rhoSigma, format: Num.decimalField, unit: "bins", prompt: "\(Int(defaults.rhoSigma))") { v in
                     session.editSettings { $0.rhoSigma = v }
                 }
-                .help("The band-shaped kernel's width across ρ, in Radon bins (rSigma)")
+                .help("The band-shaped kernel's width across ρ, in Radon bins (PyEBSDIndex's rSigma)")
                 .accessibilityIdentifier("indexing.hough.rhoSigma")
             }
             InspectorRow("θ width") {
                 OptionalNumericField(title: "Theta sigma", value: settings.thetaSigma, format: Num.decimalField, unit: "bins", prompt: "\(Int(defaults.thetaSigma))") { v in
                     session.editSettings { $0.thetaSigma = v }
                 }
-                .help("The band-shaped kernel's width along θ, in Radon bins (tSigma)")
+                .help("The band-shaped kernel's width along θ, in Radon bins (PyEBSDIndex's tSigma)")
                 .accessibilityIdentifier("indexing.hough.thetaSigma")
             }
             InspectorRow("Tolerance") {
                 OptionalNumericField(title: "Vote tolerance", value: settings.angleTolerance, format: Num.decimalField, unit: "°", prompt: "\(Int(defaults.angleTolerance))") { v in
                     session.editSettings { $0.angleTolerance = v }
                 }
-                .help("How far an interband angle may be from a reflector pair's to vote for it (angTol)")
+                .help("How far an interband angle may be from a reflector pair's to vote for it (PyEBSDIndex's angTol)")
                 .accessibilityIdentifier("indexing.hough.tolerance")
             }
             InspectorRow("Early exit") {
@@ -493,7 +493,7 @@ private struct IndexingHoughSection: View {
                                      prompt: "\(defaults.earlyExitBands)") { v in
                     session.editSettings { $0.earlyExitBands = TypedWholeNumber.value(v) }
                 }
-                .help("A pattern stops voting once this many bands agree on one orientation (nband_earlyexit)")
+                .help("A pattern stops voting once this many bands agree on one orientation (PyEBSDIndex's nband_earlyexit)")
                 .accessibilityIdentifier("indexing.hough.earlyExit")
             }
             InspectorActionRow {

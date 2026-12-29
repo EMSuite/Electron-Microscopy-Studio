@@ -477,14 +477,15 @@ nonisolated final class EELSControlsTests: XCTestCase {
         await session.settled()
         let exposures = try XCTUnwrap(session.spectrumCSV).split(separator: "\n")
         XCTAssertEqual(exposures.count { $0.hasPrefix("core_loss_first,") }, planted.channels)
+        XCTAssertEqual(exposures.count { $0.hasPrefix("core_loss,") }, planted.channels)
 
         await session.bind(try loaded(startingAt: 4)).value
         await session.settled()
         XCTAssertFalse(session.onlyCoreLoss, "a low loss that needs calibrating")
+        XCTAssertEqual(session.convolveNeedsZeroLoss, "Convolve is off until Align has put the zero-loss peak at 0 eV.")
     }
 
-    /// Which of a file's cubes is the low loss goes by energy, not by which is stored first. Red before: with no cube over 0 eV the first stored was
-    /// taken, so a core loss stored first got a t/λ.
+    /// Which of a file's cubes is the low loss goes by energy, not by which is stored first; core losses alone keep the order of the file.
     func testTheLowLossIsTheLowerCubeWhicheverIsStoredFirst() {
         func cube(_ name: String, from offset: Double, side: Int = 2) -> EELSCube {
             EELSCube(nx: side, ny: side, channels: 4, counts: EELSCounts([Double](repeating: 1, count: side * side * 4)), offsetEV: offset, scaleEV: 1, origin: name)
@@ -494,6 +495,8 @@ nonisolated final class EELSControlsTests: XCTestCase {
         XCTAssertEqual(EELSCube.lowLoss(of: [shifted, core])?.origin, "low, 4 eV off")
         XCTAssertEqual(EELSCube.lowLoss(of: [core, shifted, low])?.origin, "low", "the one that holds 0 eV")
         XCTAssertEqual(EELSCube.lowLoss(of: [core, cube("one spectrum", from: 4, side: 1)])?.origin, "core", "of the first one's scan")
+        XCTAssertEqual(EELSCube.lowLoss(of: [cube("higher", from: 700), core])?.origin, "higher", "no low loss among them")
+        XCTAssertEqual(EELSCube.lowLoss(of: [core, cube("ends below 0", from: -50)])?.origin, "core")
         XCTAssertNil(EELSCube.lowLoss(of: []))
     }
 }

@@ -187,7 +187,7 @@ struct DiffractionPowderChart: View {
 /// The words of a peak line. Pure.
 nonisolated enum DiffractionPowderText {
     /// "Al 111  d 2.338 Å  38.51°  100 ◆", or "… ⧉ Au" for a peak another phase overlaps.
-    static func line(_ row: PowderRow, table: PowderTable, locale: Locale = .autoupdatingCurrent) -> String {
+    static func line(_ row: PowderRow, table: PowderTable, locale: Locale = UnitDisplay.reader) -> String {
         var parts = ["\(row.phase) \(row.hkl)", "d \(Num.fixed(row.d, 3, locale: locale)) Å", table.positionText(row.position, locale: locale),
                      Num.fixed(row.intensity, 0, locale: locale)]
         if row.isDiagnostic { parts.append("◆") }

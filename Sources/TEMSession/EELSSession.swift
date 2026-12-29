@@ -237,11 +237,8 @@ package final class EELSSession {
     /// both start far from 0 eV; a low loss that only needs calibrating starts near it, and Align is what calibrates it.
     package var onlyCoreLoss: Bool {
         guard let source, !hasLowLoss else { return false }
-        return source.coreLoss == nil || source.image.energyOffsetEV > Self.lowLossStartsBelowEV
+        return source.coreLoss == nil || source.image.energyOffsetEV > EELSCube.lowLossStartsBelowEV
     }
-    /// No energy axis of a low loss is off by this much. Limit: of two core losses, one that starts below it (Li K at 55 eV with its background)
-    /// is still taken for a low loss.
-    private static let lowLossStartsBelowEV = 50.0
     package var selectedPin: EDXPin? { selectedPinID.flatMap { id in pins.first { $0.id == id } } }
     /// The name of what the results panel's rows belong to (`resultRows`): the selected region, else the whole map ("Spectrum" for a file of one pixel). The
     /// results header says it, not the plot's name, which is a drag's shape while one runs (the 2026-11-11 drive read "Results · Selection").
@@ -345,6 +342,11 @@ package final class EELSSession {
     /// the kit. The demo pairs a 0.25 eV low loss with a 1 eV core loss, and its fit was refused at the defaults (walk 2026-11-26).
     package var effectiveConvolve: Bool {
         convolveLowLoss && !deconvolutionChoice.feedsTheFit && hasLowLoss && workingLowLoss != nil && convolveBlocker == nil
+    }
+    /// Why Convolve waits for a zero-loss peak at 0 eV: the file has no low loss, or Align has still to put its axis right. Nil once there is one.
+    package var convolveNeedsZeroLoss: String? {
+        if hasLowLoss { return nil }
+        return onlyCoreLoss ? "No low loss in this file: Convolve is off." : "Convolve is off until Align has put the zero-loss peak at 0 eV."
     }
     /// Why the low loss cannot be convolved with this core loss (their dispersions differ); nil when it can, or when there is nothing to convolve.
     package var convolveBlocker: String? {
