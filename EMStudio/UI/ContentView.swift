@@ -18,9 +18,7 @@ struct ContentView: View {
     @Environment(AppState.self) private var appState
     @State private var showImporter = false
 
-    private var imageTypes: [UTType] {
-        FileRouting.openableExtensions.compactMap { UTType(filenameExtension: $0) }
-    }
+    private var imageTypes: [UTType] { UTType.openable(FileRouting.openableExtensions) }
 
     var body: some View {
         ShellWindow(
