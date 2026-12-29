@@ -143,8 +143,7 @@ extension AppState {
 
     /// What the person did in the EDS room; nil while it only holds the elements an SEM file names, which the app picked.
     var edsWork: EDXWork? {
-        let work = edx.work
-        return work == semEDS.workAtOpen ? nil : work
+        edx.work.flatMap { semEDS.isAsOpened($0) ? nil : $0 }
     }
 
     private var edsSavedWork: EDSSavedWork? {
