@@ -34,7 +34,7 @@ private struct MeasurementInfo: View {
 
     var body: some View {
         InspectorValueRow("Result", row.label)
-        InspectorValueRow("Value", ResultsFormat.value(row, x: image?.x, y: image?.y))
+        InspectorValueRow("Value", ResultsFormat.unbroken(ResultsFormat.value(row, x: image?.x, y: image?.y)))
         InspectorValueRow("From", ResultsFormat.source(row, imageWidth: image?.width ?? 0, imageHeight: image?.height ?? 0))
         InspectorValueRow("Record", ResultsFormat.record(row))
         InspectorValueRow("Method", ResultsFormat.badge(row))

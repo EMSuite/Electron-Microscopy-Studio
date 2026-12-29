@@ -219,7 +219,7 @@ nonisolated final class ResultsFormatTests: XCTestCase {
         XCTAssertEqual(text("delta", -0.31, "%"), "-0.31 %")
         XCTAssertEqual(text("delta", 0.001, "%"), "0.00 %")
         let bound = ResultRow(id: "b", product: .edsComposition, label: "b", entries: [.init("net", 0, unit: "counts", text: ResultRow.edsAtBound), .init("at", 0, unit: "at%")])
-        XCTAssertEqual(ResultsFormat.listed(bound).map(\.name), ["net"], "not detected is no 0 at%")
+        XCTAssertEqual(ResultsFormat.listed(bound).map(\.name), ["net", "net"], "its value and why, not detected is no 0 at%")
         XCTAssertEqual(text("intensity", 0, sigma: 2.1e-5), "0", "as in Value, no row of zeros")
         XCTAssertEqual(text("i_total", 2_637_954, "counts"), "2637954 counts", "a count stays whole, as in the EELS room's table")
         XCTAssertEqual(text("net", 72_424.4, "counts"), "72424 counts")
@@ -237,6 +237,46 @@ nonisolated final class ResultsFormatTests: XCTestCase {
         XCTAssertEqual(ResultsFormat.edsValue(row, locale: Self.en), "73.29 ± 0.42 at%", "Value and the field below it agree")
         let exact = ResultRow(id: "r", product: .edsComposition, label: "r", entries: [.init("at", 73.2949, unit: "at%"), .init("at_sigma", 0, unit: "at%")])
         XCTAssertEqual(ResultsFormat.edsValue(exact, locale: Self.en), "73.29 at%", "a σ of zero is none")
+    }
+
+    /// What the pictures of 29 December showed: "0,2351 nm" with "up to 0.3 %" in one row, "not detected" twice, a 1σ away from its value, an I
+    /// alone at a line's end, "I -3 ± 1" over "-3,0" and "1,0".
+    func testARowSaysEachThingOnceAndInOneWay() {
+        let de = Locale(identifier: "de_DE"), neighbour = "another peak above 10 % of the spot's power within 3 bins: d may be off by up to 0.3 %"
+        let spot = ResultRow(id: "s", product: .spot, label: "Spot 1", entries: [.init("d", 0.2351449, unit: "nm", text: neighbour), .init("q", 4.252697, unit: "1/nm")])
+        let d = ResultsFormat.listed(spot)
+        XCTAssertEqual(d.map(\.name), ["d", "d", "q"])
+        XCTAssertEqual(ResultsFormat.field(d[0], in: spot, locale: de).text, "0,2351 nm")
+        XCTAssertEqual(ResultsFormat.note(d[1], locale: de), "Another peak above 10 % of the spot's power within 3 bins: d may be off by up to 0,3 %")
+        XCTAssertEqual(ResultsFormat.note(.init("method", nil, text: "Window 0.5 to 1.25 eV, exSpy 0.3.2, tables v1.5.0, 20.5 mrad."), locale: de),
+                       "Method in full: Window 0,5 to 1,25 eV, exSpy 0.3.2, tables v1.5.0, 20,5 mrad.")
+        XCTAssertEqual(ResultsFormat.field(.init("region", nil, text: "Grain 1.2"), locale: de).text, "Grain 1.2", "a name")
+
+        let bound = ResultRow(id: "b", product: .edsComposition, label: "Cu", entries: [.init("net", 0, unit: "counts", text: ResultRow.edsAtBound), .init("net_sigma", 12, unit: "counts")])
+        let net = ResultsFormat.listed(bound)
+        XCTAssertEqual(ResultsFormat.edsValue(bound, locale: de), "not detected")
+        XCTAssertEqual(net.map { ResultsFormat.note($0, locale: de) ?? ResultsFormat.field($0, in: bound, locale: de).text },
+                       ["0 counts", "12 counts", "Held at 0 by the fit's non-negativity bound; its 1σ is the scale of an upper limit"])
+        XCTAssertEqual(bound.entry("net")?.text, ResultRow.edsAtBound, "the CSV keeps the kit's words")
+
+        func edge(_ i: Double, _ s: Double?) -> ResultRow {
+            ResultRow(id: "e", product: .eelsEdge, label: "e", entries: [.init("intensity", i), .init("intensity_sigma", s), .init("at", 34.512, unit: "at%"),
+                                                                       .init("exponent_r", 3.1), .init("at_sigma", 0.314, unit: "at%")])
+        }
+        XCTAssertEqual(ResultsFormat.listed(edge(1, 1)).map(\.name), ["intensity", "intensity_sigma", "at", "at_sigma", "exponent_r"])
+        XCTAssertEqual(ResultsFormat.unbroken(ResultsFormat.eelsEdgeValue(edge(4.318e7, 2.1e5), locale: Self.en)),
+                       "34.51\u{00A0}±\u{00A0}0.31\u{00A0}at% · I\u{00A0}4.318e7\u{00A0}±\u{00A0}2.1e5")
+        XCTAssertEqual(ResultsFormat.unbroken("The fit has no answer for this edge, 3 of 5"), "The fit has no answer for this edge, 3 of 5")
+        // Value, its fields and the EELS room's cell agree, with the digits σ supports.
+        for (i, s, value, sigma) in [(-3, 1, "-3.0", "1.0"), (4.318e7, 2.1e6, "4.32e7", "2.1e6"), (4.318e7, 2.1e2, "4.318e7", "210"), (1234, 56, "1234", "56"),
+                                     (4.31789e7, 2.1e2, "4.3179e7", "210"), (0.5, 0.0005, "0.50000", "0.00050"), (12345.678, 0.012, "12345.678", "0.012"),
+                                     (12.345678, 0.00012, "12.346", "1.2e-4"), (50, 2e6, "50", "2e6"), (0, 2.1e-5, "0", "2.1e-5"), (0.01, 0.9, "0.01", "0.90")] {
+            let row = edge(i, s)
+            XCTAssertEqual(ResultsFormat.field(row.entries[0], in: row, locale: Self.en).text, value)
+            XCTAssertEqual(ResultsFormat.field(row.entries[1], in: row, locale: Self.en).text, sigma)
+            XCTAssertTrue(ResultsFormat.eelsEdgeValue(row, locale: Self.en).hasSuffix("I \(value) ± \(sigma)"), ResultsFormat.eelsEdgeValue(row, locale: Self.en))
+        }
+        XCTAssertTrue(ResultsFormat.eelsEdgeValue(edge(4.31789e7, 0), locale: Self.en).hasSuffix("I 4.318e7"), "a σ of zero is none")
     }
 
     /// A file in metres reads in nm in the fields too, as in Value above them. Red before: "0.0000000446179 m".

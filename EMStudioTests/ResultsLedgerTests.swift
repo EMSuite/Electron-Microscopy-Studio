@@ -304,7 +304,8 @@ nonisolated final class ResultsLedgerTests: XCTestCase {
         bound.atBound = true
         let held = ResultRow.edsComposition(id: "b", row: bound, regionName: "Whole map", abundanceRefusal: nil)
         XCTAssertEqual(held.entry("net")?.value, 0)
-        XCTAssertEqual(ResultsFormat.edsValue(held), "Not detected: " + ResultRow.edsAtBound)
+        XCTAssertEqual(ResultsFormat.edsValue(held), "not detected")
+        XCTAssertEqual(held.entry("net")?.text, ResultRow.edsAtBound, "the CSV keeps the kit's words")
         let plain = kitRow("Mg", net: 900, sigma: 30)
         let noAt = ResultRow.edsComposition(id: "n", row: plain, regionName: "Whole map", abundanceRefusal: "at% needs two quantified elements")
         XCTAssertTrue(ResultsFormat.edsValue(noAt, locale: Locale(identifier: "en_US")).hasSuffix(" · at%: at% needs two quantified elements"))
