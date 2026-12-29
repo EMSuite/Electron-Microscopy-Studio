@@ -104,7 +104,7 @@ nonisolated final class PhaseFindingTests: XCTestCase {
         let result = try PhaseFinding.rank(.rings([0.37, 0.53, 0.71, 0.89, 1.07, 1.13]), candidates: Self.candidates, fitScale: false)
         let best = result.rows.map(\.explained).max() ?? 0
         if 2 * best < 6 {
-            XCTAssertEqual(result.weakSentence, "No candidate explains more than \(best) of 6 rings.")
+            XCTAssertEqual(result.weakSentence, "No candidate explains more than \(best) of 6 rings. If the scale may be off, turn on Fit scale.")
         } else {
             XCTAssertNil(result.weakSentence)
         }
@@ -127,6 +127,78 @@ nonisolated final class PhaseFindingTests: XCTestCase {
         XCTAssertNil(al.strongMissing)
         XCTAssertNotNil(al.zoneAxis)
         XCTAssertTrue(result.sentence(for: al).hasPrefix("Al explains \(al.explained) of \(spots.count) spots at ["))
+    }
+
+    /// Gallium arsenide, zinc blende: silicon's lattice 4 % larger, with the 002 spots silicon's structure forbids.
+    private static let galliumArsenide: CrystalStructure = {
+        let fcc: [SIMD3<Double>] = [[0, 0, 0], [0.5, 0.5, 0], [0.5, 0, 0.5], [0, 0.5, 0.5]]
+        let quarter = SIMD3(repeating: 0.25)
+        let gallium = fcc.map { AtomSite(z: 31, fractional: $0) }
+        let arsenic = fcc.map { AtomSite(z: 33, fractional: $0 + quarter) }
+        return CrystalPresets.structure(a: 5.6533, b: 5.6533, c: 5.6533, sites: gallium + arsenic)
+    }()
+
+    /// #1406: silicon down [1 1 0] with the forbidden 002 and 222 spots double diffraction adds in every real foil. They count for
+    /// silicon, and the sentence says how many. GaAs, which allows them, is a tie with the scale free and out with it held. Red before:
+    /// GaAs stood alone with the scale free, and no row said double diffraction. Mutation: the count left out of the row - red.
+    func testSpotsOfDoubleDiffractionCountForTheirPhase() throws {
+        let volts = 200_000.0
+        let candidates = [PhaseCandidate(name: "GaAs", structure: Self.galliumArsenide, source: .myPhases),
+                          PhaseCandidate(name: "Si", structure: CrystalPresets.silicon, source: .myPhases)]
+        let o = try CrystalOrientation(zoneAxis: SIMD3(1, 1, 0), inPlaneAngle: 0.4, cell: CrystalPresets.silicon.cell)
+        let simulator = try SpotPatternSimulator(structure: CrystalPresets.silicon, kMax: 1.2)
+        let foil = try DoubleDiffraction.spots(simulator: simulator, orientation: o, volts: volts)
+        let strongest = try XCTUnwrap(foil.patterns[0].spots.map(\.intensity).max())
+        let allowed = foil.patterns[0].spots.filter { $0.intensity >= 1e-3 * strongest }.map(\.position)
+        let forbidden = foil.added.map(\.position)
+        XCTAssertGreaterThan(forbidden.count, 5)
+        for fit in [true, false] {
+            let result = try PhaseFinding.rank(.spots(allowed + forbidden, volts: volts), candidates: candidates, fitScale: fit)
+            let first = result.rows[0]
+            XCTAssertEqual(first.name, "Si", "fit scale \(fit)")
+            XCTAssertEqual(first.explained, allowed.count)
+            XCTAssertEqual(first.doubleDiffraction, forbidden.count)
+            let words = "Si explains \(allowed.count) of \(allowed.count + forbidden.count) spots and \(forbidden.count) more by double diffraction at ["
+            XCTAssertTrue(result.sentence(for: first).hasPrefix(words), result.sentence(for: first))
+            XCTAssertEqual(result.isTied(first), fit, "GaAs ties only while the scale is free")
+        }
+    }
+
+    /// #1446: spots are read to half a pixel of the pattern, as Index reads them. Aluminium's spots each moved by 0.35 px of a coarse
+    /// camera (0.0283 Å⁻¹ per pixel), the scale held: all are explained. Red before, and without the pattern's scale: under half were.
+    func testSpotsAreReadToHalfAPixel() throws {
+        let volts = 200_000.0, deltaQ = 0.0283
+        let o = try CrystalOrientation(zoneAxis: SIMD3(0, 1, 1), inPlaneAngle: 0.3, cell: CrystalPresets.aluminum.cell)
+        let pattern = try SpotPattern.simulate(CrystalPresets.aluminum, orientation: o, volts: volts, kMax: 1.2)
+        let strongest = try XCTUnwrap(pattern.spots.map(\.intensity).max())
+        // Each spot in a direction of its own, a turn of 2.4 rad further than the last: no shift, turn or scale takes them back.
+        let spots = pattern.spots.filter { $0.intensity >= 1e-3 * strongest }.enumerated().map { i, s in
+            s.position + 0.35 * deltaQ * SIMD2(cos(2.4 * Double(i)), sin(2.4 * Double(i)))
+        }
+        let candidates = [PhaseCandidate(name: "Al", structure: CrystalPresets.aluminum, source: .myPhases)]
+        let read = try PhaseFinding.rank(.spots(spots, volts: volts), candidates: candidates, fitScale: false, deltaQ: deltaQ)
+        XCTAssertEqual(read.rows[0].explained, spots.count)
+        XCTAssertNil(read.weakSentence)
+        let kitsFloor = try PhaseFinding.rank(.spots(spots, volts: volts), candidates: candidates, fitScale: false)
+        XCTAssertLessThan(2 * kitsFloor.rows[0].explained, spots.count, "the kit's floor, 0.14 px here, loses them")
+        XCTAssertEqual(kitsFloor.weakSentence?.hasSuffix("If the scale may be off, turn on Fit scale."), true)
+    }
+
+    /// #1406: Fit scale starts off where the person set the scale, on where the file states it; the words beside it say which scale holds.
+    /// Mutation: `fitsScale` true for a ring or a typed scale - red.
+    func testFitScaleStartsWhereTheScaleComesFrom() {
+        let ring = DiffractionCalibration(source: .ringFit(standard: "Au", family: "{111}"), deltaQ: 0.01, ring: nil)
+        let typed = DiffractionCalibration(source: .typed, deltaQ: 0.01, ring: nil)
+        let file = DiffractionCalibration(source: .fileAxis, deltaQ: 0.01, ring: nil)
+        XCTAssertFalse(PhaseFinding.fitsScale(ring))
+        XCTAssertFalse(PhaseFinding.fitsScale(typed))
+        XCTAssertTrue(PhaseFinding.fitsScale(file))
+        XCTAssertTrue(PhaseFinding.fitsScale(nil))
+        XCTAssertEqual(PhaseFinding.scaleSentence(fitScale: false, calibration: ring), "Holds the scale calibrated on Au {111}")
+        XCTAssertEqual(PhaseFinding.scaleSentence(fitScale: false, calibration: typed), "Holds the scale you typed")
+        XCTAssertEqual(PhaseFinding.scaleSentence(fitScale: false, calibration: file), "Holds the file's scale")
+        XCTAssertEqual(PhaseFinding.scaleSentence(fitScale: true, calibration: ring), "Each phase may move the scale by about 3 %")
+        XCTAssertNil(PhaseFinding.scaleSentence(fitScale: true, calibration: nil))
     }
 
     /// The kit's refusals: no ring, one spot.

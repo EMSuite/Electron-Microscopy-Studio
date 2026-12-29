@@ -7,9 +7,14 @@
 //        for that phase, and the order and the ties are the kit's rule. It says "explains", never "is".
 //        Pure and nonisolated: the sheet and the door call the same `PhaseFinding.rank`, off the main actor.
 //
-//        The design (EMSuite docs/design/diffraction-indexing.md, B6): Index's tolerance and scale window (3 %) by default; Fit
-//        scale off holds the room's calibration (scale window 0), which is how a user with a trusted calibration tells two
-//        phases with nearly equal lattices apart.
+//        The design (EMSuite docs/design/diffraction-indexing.md, B6): Index's tolerance and scale window (3 %); Fit scale off holds
+//        the room's calibration (scale window 0), which is how a user with a trusted calibration tells two phases with nearly equal
+//        lattices apart. So it starts off where the person set the scale, and on where the file states it (#1406): on 312 simulated
+//        spot patterns whose true phase was missing from the list, a wrong phase stood alone at an agreement of 0.85 or more on 91
+//        with the scale free and on 22 with it held (DiffractoKit docs/parity.md P65).
+//        Spots are read as Index reads them, to half a pixel of the pattern (`PatternIndexing.solverSettings`, #1446). Rings keep the
+//        kit's window: a ring's radius is a fit around the whole ring, good to a few hundredths to a sixth of a pixel on planted rings, and
+//        half a pixel would be 2 to 3 % of |q| on a frame of 100 pixels, wider than they need.
 //
 
 import Foundation
@@ -79,6 +84,8 @@ package nonisolated struct PhaseFindingRow: Sendable, Equatable, Identifiable {
     package let source: PhaseSource
     /// Measured rings or spots the candidate explains, of `measured`.
     package let explained: Int
+    /// Spots: further ones that only double diffraction within the candidate's own crystal explains; they count for it. 0 for rings.
+    package let doubleDiffraction: Int
     package let measured: Int
     /// Rings: the candidate's strong rings inside the measured range that were not seen, of `strongExpected`. nil for spots.
     package let strongMissing: Int?
@@ -96,11 +103,12 @@ package nonisolated struct PhaseFindingRow: Sendable, Equatable, Identifiable {
     /// The kit could not score this candidate, and why.
     package let refusal: String?
 
-    package init(id: Int, name: String, formula: String, spaceGroup: String, source: PhaseSource, explained: Int, measured: Int,
-                 strongMissing: Int?, strongExpected: Int?, misfitPercent: Double?, rmsDistance: Double?, scale: Double,
+    package init(id: Int, name: String, formula: String, spaceGroup: String, source: PhaseSource, explained: Int,
+                 doubleDiffraction: Int = 0, measured: Int, strongMissing: Int?, strongExpected: Int?, misfitPercent: Double?, rmsDistance: Double?, scale: Double,
                  zoneAxis: ZoneAxis?, tie: Int, refusal: String?) {
         self.id = id; self.name = name; self.formula = formula; self.spaceGroup = spaceGroup; self.source = source
-        self.explained = explained; self.measured = measured; self.strongMissing = strongMissing; self.strongExpected = strongExpected
+        self.explained = explained; self.doubleDiffraction = doubleDiffraction; self.measured = measured
+        self.strongMissing = strongMissing; self.strongExpected = strongExpected
         self.misfitPercent = misfitPercent; self.rmsDistance = rmsDistance; self.scale = scale; self.zoneAxis = zoneAxis
         self.tie = tie; self.refusal = refusal
     }
@@ -135,10 +143,12 @@ package nonisolated struct PhaseFindingResult: Sendable, Equatable {
     }
 
     /// The selected row's sentence: "Mg2Si explains 8 of 9 rings; 1 of its strong rings was not seen; misfit 0.4 %", or for spots
-    /// "Al explains 12 of 14 spots at [0 1 1]; rms distance 0.004 Å⁻¹". A refused candidate gives the kit's reason.
+    /// "Si explains 30 of 40 spots and 10 more by double diffraction at [1 1 0]; rms distance 0.004 Å⁻¹". A refused candidate gives
+    /// the kit's reason.
     package func sentence(for row: PhaseFindingRow) -> String {
         if let refusal = row.refusal { return "\(row.name) could not be ranked: \(refusal)" }
         var text = "\(row.name) explains \(row.explained) of \(row.measured) \(pattern.noun)"
+        if row.doubleDiffraction > 0 { text += " and \(row.doubleDiffraction) more by double diffraction" }
         if let missing = row.strongMissing, let expected = row.strongExpected {
             if expected == 0 {
                 text += "; none of its strong rings falls in the measured range"
@@ -174,11 +184,13 @@ package nonisolated struct PhaseFindingResult: Sendable, Equatable {
         return text
     }
 
-    /// When even the best candidate explains under half: "No candidate explains more than 3 of 9 rings". nil otherwise.
+    /// When even the best candidate explains under half: "No candidate explains more than 3 of 9 rings." With the scale held it may be the
+    /// scale that is wrong, so the sentence says what to try. nil otherwise.
     package var weakSentence: String? {
-        let best = rows.filter { $0.refusal == nil }.map(\.explained).max() ?? 0
+        let best = rows.filter { $0.refusal == nil }.map { $0.explained + $0.doubleDiffraction }.max() ?? 0
         guard pattern.count > 0, 2 * best < pattern.count else { return nil }
-        return "No candidate explains more than \(best) of \(pattern.count) \(pattern.noun)."
+        let text = "No candidate explains more than \(best) of \(pattern.count) \(pattern.noun)."
+        return fitScale ? text : text + " If the scale may be off, turn on Fit scale."
     }
 
     /// Said whenever Materials Project phases are among the candidates.
@@ -207,16 +219,28 @@ package nonisolated enum PhaseFinding {
         return s
     }
 
-    /// The solver's settings; Fit scale off holds the calibration (window 0).
-    package static func solverSettings(fitScale: Bool) -> ZoneAxisSolver.Settings {
-        var s = ZoneAxisSolver.Settings()
-        if !fitScale { s.scaleWindow = 0 }
-        return s
+    /// Whether Fit scale starts on: not where the person set the scale, by calibrating on a standard's ring or typing Δq (#1406).
+    package static func fitsScale(_ calibration: DiffractionCalibration?) -> Bool {
+        switch calibration?.source {
+        case .ringFit, .typed: false
+        case .fileAxis, nil: true
+        }
     }
 
-    /// Ranks `candidates` against `pattern` with the kit's rule. Throws the kit's error for a pattern it cannot rank (no ring, one
-    /// spot).
-    package static func rank(_ pattern: PhaseFindingPattern, candidates: [PhaseCandidate], fitScale: Bool = true,
+    /// Which scale the ranking uses, as the sheet says it beside Fit scale: "Holds the scale calibrated on Au {111}". nil without a scale.
+    package static func scaleSentence(fitScale: Bool, calibration: DiffractionCalibration?) -> String? {
+        guard let calibration else { return nil }
+        if fitScale { return "Each phase may move the scale by about \(Int((100 * PatternIndexing.scaleWindow).rounded())) %" }
+        switch calibration.source {
+        case .ringFit(let standard, let family): return "Holds the scale calibrated on \(standard) \(family)"
+        case .typed: return "Holds the scale you typed"
+        case .fileAxis: return "Holds the file's scale"
+        }
+    }
+
+    /// Ranks `candidates` against `pattern` with the kit's rule; `deltaQ` is the pattern's scale (Å⁻¹ per pixel), to half a pixel of which
+    /// spots are read. Throws the kit's error for a pattern it cannot rank (no ring, one spot).
+    package static func rank(_ pattern: PhaseFindingPattern, candidates: [PhaseCandidate], fitScale: Bool = true, deltaQ: Double? = nil,
                              reach: Double = PatternIndexing.reach) throws(PhaseFinderError) -> PhaseFindingResult {
         let structures = candidates.map(\.structure)
         var rows: [PhaseFindingRow] = []
@@ -230,22 +254,24 @@ package nonisolated enum PhaseFinding {
             }
         case .spots(let spots, let volts):
             let scores = try PhaseFinder.rank(spots: spots, candidates: structures, volts: volts, kMax: reach,
-                                              solverSettings: solverSettings(fitScale: fitScale))
+                                              solverSettings: PatternIndexing.solverSettings(fitScale: fitScale, deltaQ: deltaQ))
             rows = scores.map { s in
-                row(candidates[s.candidate], id: s.candidate, explained: s.explained, measured: s.measured, strongMissing: nil,
-                    strongExpected: nil, misfitPercent: nil, rmsDistance: s.best == nil ? nil : s.rmsDistance, scale: s.scale,
+                row(candidates[s.candidate], id: s.candidate, explained: s.explained, doubleDiffraction: s.doubleDiffraction,
+                    measured: s.measured, strongMissing: nil, strongExpected: nil, misfitPercent: nil, rmsDistance: s.best == nil ? nil : s.rmsDistance, scale: s.scale,
                     zoneAxis: s.best?.zoneAxis, tie: s.tie, refusal: s.refusal)
             }
         }
         return PhaseFindingResult(pattern: pattern, fitScale: fitScale, rows: rows)
     }
 
-    private static func row(_ c: PhaseCandidate, id: Int, explained: Int, measured: Int, strongMissing: Int?, strongExpected: Int?,
+    private static func row(_ c: PhaseCandidate, id: Int, explained: Int, doubleDiffraction: Int = 0, measured: Int,
+                            strongMissing: Int?, strongExpected: Int?,
                             misfitPercent: Double?, rmsDistance: Double?, scale: Double, zoneAxis: ZoneAxis?,
                             tie: Int, refusal: String?) -> PhaseFindingRow {
         PhaseFindingRow(id: id, name: c.name, formula: c.formula ?? c.structure.formula,
                         spaceGroup: c.spaceGroup ?? c.structure.spaceGroupType?.internationalSymbol ?? "", source: c.source,
-                        explained: explained, measured: measured, strongMissing: strongMissing, strongExpected: strongExpected,
+                        explained: explained, doubleDiffraction: doubleDiffraction, measured: measured,
+                        strongMissing: strongMissing, strongExpected: strongExpected,
                         misfitPercent: misfitPercent, rmsDistance: rmsDistance, scale: scale, zoneAxis: zoneAxis,
                         tie: tie, refusal: refusal)
     }

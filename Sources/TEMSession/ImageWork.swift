@@ -225,7 +225,7 @@ extension OpenItem {
         diffractionHolder.restore(nil)
         diffractionPowder.restore(ImageWork.Powder())
         diffractionVariants.restore(ImageWork.Precipitate())
-        diffractionPhases.stop()
+        diffractionPhases.startOver()
     }
 }
 

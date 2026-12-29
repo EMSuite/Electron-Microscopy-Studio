@@ -208,6 +208,15 @@ nonisolated final class AgentDoorDiffractionScienceTests: XCTestCase {
         XCTAssertFalse(calibrate.refused, calibrate.text)
         try await waitUntil("the ring fit to land", seconds: 60) { !item.diffraction.isFitting && !item.diffraction.rings.isEmpty }
 
+        // #1406: calibrated on a standard, the scale is held; an agent can let it free and hold it again.
+        let held = try json(try await call("find_phases").text)
+        XCTAssertEqual(held["fit_scale"] as? Bool, false)
+        XCTAssertEqual(held["scale_sentence"] as? String, "Holds the scale calibrated on Au {111}")
+        let free = try json(try await call("find_phases", ["fit_scale": true]).text)
+        XCTAssertEqual(free["fit_scale"] as? Bool, true)
+        XCTAssertEqual(free["scale_sentence"] as? String, "Each phase may move the scale by about 3 %")
+        _ = try await call("find_phases", ["fit_scale": false])
+
         let ranked = try await call("find_phases", ["rank": true])
         XCTAssertFalse(ranked.refused, ranked.text)
         try await waitUntil("the ranking to land", seconds: 60) { !item.diffractionPhases.isRunning && item.diffractionPhases.result != nil }
@@ -217,6 +226,7 @@ nonisolated final class AgentDoorDiffractionScienceTests: XCTestCase {
         let au = try XCTUnwrap(rows.first { $0["name"] as? String == "Au" })
         XCTAssertEqual(au["explains"] as? Int, 1)
         XCTAssertEqual(au["measured"] as? Int, 1)
+        XCTAssertEqual(au["explains_by_double_diffraction"] as? Int, 0, "rings: none")
         let used = try await call("find_phases", ["use": "Au"])
         XCTAssertFalse(used.refused, used.text)
         XCTAssertEqual(item.diffraction.crystal.name, "Au")

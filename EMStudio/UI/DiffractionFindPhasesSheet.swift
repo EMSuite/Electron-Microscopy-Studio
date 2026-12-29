@@ -83,6 +83,7 @@ struct DiffractionFindPhasesSheet: View {
         let candidates = DiffractionPhaseCandidate.all(for: item, appState: appState)
         let mpCount = candidates.filter { $0.source == .materialsProject }.count
         let blocker = DiffractionPhaseFinder.blocker(analysis: item.diffraction, image: image)
+        let fitsScale = finder.fitsScale(analysis: item.diffraction, image: image)
         VStack(alignment: .leading, spacing: 12) {
             Text("Find Phases").font(.title3.weight(.semibold))
             materialsProject(myPhases: candidates.count - mpCount, materialsProject: mpCount)
@@ -90,9 +91,12 @@ struct DiffractionFindPhasesSheet: View {
                 Text(leftOut).font(.callout).foregroundStyle(.secondary)
             }
             HStack {
-                Toggle("Fit scale", isOn: Binding(get: { finder.fitScale }, set: { finder.fitScale = $0 }))
-                    .help("On, each phase takes the scale that suits it, within 3 %. Off, the room's calibration holds, which tells two phases with nearly equal lattices apart.")
+                Toggle("Fit scale", isOn: Binding(get: { fitsScale }, set: { finder.setFitScale($0) }))
+                    .help("On, each phase takes the scale that suits it, within 3 %. Off, the room's calibration holds, which tells two phases with nearly equal lattices apart. It is off at first when you calibrated on a standard or typed Δq.")
                     .accessibilityIdentifier("diffraction.findPhases.fitScale")
+                if let scale = PhaseFinding.scaleSentence(fitScale: fitsScale, calibration: item.diffraction.calibration(for: image)) {
+                    Text(scale).font(.callout).foregroundStyle(.secondary)
+                }
                 Spacer()
                 if finder.isRunning {
                     ProgressView().controlSize(.small)
@@ -101,7 +105,7 @@ struct DiffractionFindPhasesSheet: View {
                 }
                 Button("Rank") { finder.run(analysis: item.diffraction, image: image, candidates: candidates.map(\.candidate)) }
                     .disabled(blocker != nil || finder.isRunning)
-                    .help(blocker ?? "Ranks \(candidates.count) phases, My Phases and the Materials Project's candidates, by how many of the measured rings (or the marked spots) each explains")
+                    .help(blocker ?? "Ranks \(candidates.count) phases, My Phases and the Materials Project's candidates, by how many of the measured rings (or the marked spots) each explains. Spots that double diffraction within a phase's own crystal reaches count for it.")
                     .accessibilityIdentifier("diffraction.findPhases.rank")
             }
             if let blocker { Label(blocker, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary) }
@@ -212,7 +216,7 @@ struct DiffractionPhaseTable: View {
             TableColumn("Formula") { row in Text(row.formula) }.width(min: 50, ideal: 70)
             TableColumn("Space Group") { row in Text(row.spaceGroup) }.width(min: 60, ideal: 80)
             TableColumn("Explains") { row in Text(DiffractionPhaseText.explains(row)).monospacedDigit() }
-                .width(min: 70, ideal: 90)
+                .width(min: 90, ideal: 100)
             TableColumn("Strong Not Seen") { row in Text(DiffractionPhaseText.strongMissing(row)).monospacedDigit() }
                 .width(min: 60, ideal: 80)
             TableColumn("Misfit") { row in Text(DiffractionPhaseText.misfit(row)).monospacedDigit() }.width(min: 50, ideal: 60)
@@ -226,9 +230,10 @@ struct DiffractionPhaseTable: View {
 
 /// The cells of the candidate table. Pure.
 nonisolated enum DiffractionPhaseText {
-    /// "8 of 9"; a dash for a refused candidate.
+    /// "8 of 9"; "30 + 10 of 40" with ten more by double diffraction; a dash for a refused candidate.
     static func explains(_ row: PhaseFindingRow) -> String {
-        row.refusal == nil ? "\(row.explained) of \(row.measured)" : UnitDisplay.noValue
+        guard row.refusal == nil else { return UnitDisplay.noValue }
+        return "\(row.explained)\(row.doubleDiffraction > 0 ? " + \(row.doubleDiffraction)" : "") of \(row.measured)"
     }
 
     /// "1 of 4" for rings; a dash for spots or a refused candidate.

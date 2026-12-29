@@ -86,8 +86,9 @@ extension MacTEMAgentDoor {
                            + "searching until it lands; ask again), stop_search stops it. fit_scale; rank true ranks My Phases (the room's crystal, the library, "
                            + "the standards, the open crystals) and the Materials Project's candidates against the measured rings (or the "
                            + "marked spots) and answers at once (running true until it lands); use a phase's name makes it the room's "
-                           + "crystal as Use Phase does. Answers the rows in the ranking's order (explains, strong rings not seen, misfit, "
-                           + "scale, tie, source), each row's sentence, the ties and the notes, how many candidates came from each source "
+                           + "crystal as Use Phase does. Answers the rows in the ranking's order (explains, spots double "
+                           + "diffraction explains besides, strong rings not seen, misfit, scale, tie, source), each row's sentence, the ties and "
+                           + "the notes, how many candidates came from each source "
                            + "and which search limits applied, never a verdict the sheet does not show.",
                        input: .window,
                        parameters: [
@@ -95,7 +96,8 @@ extension MacTEMAgentDoor {
                            AgentParameter("elements_from_eds", .boolean, summary: "Take the elements from the EDS room's quantified elements."),
                            AgentParameter("search_materials_project", .boolean, summary: "Search the Materials Project for the elements now."),
                            AgentParameter("stop_search", .boolean, summary: "Stop the Materials Project search in flight, as its Stop does."),
-                           AgentParameter("fit_scale", .boolean, summary: "Each phase takes its own scale (true) or the calibration holds."),
+                           AgentParameter("fit_scale", .boolean, summary: "Each phase takes its own scale (true) or the calibration holds. Unset, it is "
+                               + "false on a pattern calibrated on a standard or with Δq typed, true on the file's scale."),
                            AgentParameter("rank", .boolean, summary: "Rank the candidates now."),
                            AgentParameter("use", .text, summary: "A ranked phase to make the room's crystal."),
                        ], acts: true) { call in
@@ -483,7 +485,7 @@ extension MacTEMAgentDoor {
         if a["rank"] == "true", let why = DiffractionPhaseFinder.blocker(analysis: item.diffraction, image: image) {
             return .refusal(status: 409, message: why + ".")
         }
-        if let fit = a["fit_scale"] { finder.fitScale = fit == "true" }
+        if let fit = a["fit_scale"] { finder.setFitScale(fit == "true") }
         if a["rank"] == "true" { finder.run(analysis: item.diffraction, image: image, candidates: candidates.map(\.candidate)) }
         if let chosen { item.diffraction.show(chosen.crystal, undoManager: undoManager) }
         return nil
@@ -521,8 +523,11 @@ extension MacTEMAgentDoor {
 
     static func phases(_ item: OpenItem, image: CalibratedImage) -> [String: Any] {
         let finder = item.diffractionPhases
+        let fitsScale = finder.fitsScale(analysis: item.diffraction, image: image)
         var out: [String: Any] = [
-            "fit_scale": finder.fitScale, "running": finder.isRunning, "crystal": item.diffraction.crystal.name,
+            "fit_scale": fitsScale,
+            "scale_sentence": AgentJSON.orNull(PhaseFinding.scaleSentence(fitScale: fitsScale, calibration: item.diffraction.calibration(for: image))),
+            "running": finder.isRunning, "crystal": item.diffraction.crystal.name,
             "blocker": AgentJSON.orNull(DiffractionPhaseFinder.blocker(analysis: item.diffraction, image: image)),
             "refusal": AgentJSON.orNull(finder.refusal),
         ]
@@ -534,7 +539,8 @@ extension MacTEMAgentDoor {
         }
         out["pattern"] = "\(result.pattern.count) \(result.pattern.noun)"
         out["rows"] = result.rows.map { r -> [String: Any] in
-            ["name": r.name, "formula": r.formula, "space_group": r.spaceGroup, "explains": r.explained, "measured": r.measured,
+            ["name": r.name, "formula": r.formula, "space_group": r.spaceGroup, "explains": r.explained,
+             "explains_by_double_diffraction": r.doubleDiffraction, "measured": r.measured,
              "strong_not_seen": AgentJSON.orNull(r.strongMissing), "strong_expected": AgentJSON.orNull(r.strongExpected),
              "misfit_percent": AgentJSON.number(r.misfitPercent), "rms_distance_per_angstrom": AgentJSON.number(r.rmsDistance),
              "scale": AgentJSON.number(r.scale), "tie": r.tie + 1, "tied": result.isTied(r),

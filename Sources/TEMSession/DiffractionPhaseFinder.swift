@@ -3,7 +3,8 @@
 //  Role: Find Phases for one open pattern (plan row R13, #812): which candidate phases explain the room's measured rings (or, with
 //        no ring measured, its marked spots), ranked by the kit (`PhaseFinding.rank` over `PhaseFinder`), off the main actor.
 //        Fit scale on lets each phase take the scale that suits it within Index's window (3 %); off holds the room's
-//        calibration, which tells two phases with nearly equal lattices apart. A newer run, Stop, or a changed pattern drops the
+//        calibration, which tells two phases with nearly equal lattices apart. It starts off where the person set the scale
+//        (`PhaseFinding.fitsScale`), until they choose. A newer run, Stop, or a changed pattern drops the
 //        answer of the one in flight. Until My Phases (A2) lands, the candidates are the room's standards and the open crystals.
 //
 
@@ -16,8 +17,8 @@ import TEMCore
 
 @Observable
 package final class DiffractionPhaseFinder {
-    /// Each phase takes its own scale (on), or the room's calibration holds (off).
-    package var fitScale = true
+    /// Fit scale as the person or an agent set it for this pattern; nil while it follows where the scale comes from.
+    package private(set) var chosenFitScale: Bool?
     /// The last ranking, nil before the first run.
     package private(set) var result: PhaseFindingResult?
     /// Why the last run gave no ranking, in the kit's words.
@@ -28,6 +29,14 @@ package final class DiffractionPhaseFinder {
     @ObservationIgnored private var generation = 0
 
     package init() {}
+
+    /// Each phase takes its own scale (true), or the room's calibration holds.
+    package func fitsScale(analysis: DiffractionAnalysis, image: CalibratedImage) -> Bool {
+        chosenFitScale ?? PhaseFinding.fitsScale(analysis.calibration(for: image))
+    }
+
+    /// The Fit scale switch: the choice stays for this pattern, whatever its scale is later.
+    package func setFitScale(_ on: Bool) { chosenFitScale = on }
 
     /// What Find Phases reads: the measured rings' q, or with no ring measured the marked spots' (qx, qy) at the beam energy.
     /// nil without a scale, or with nothing measured.
@@ -65,12 +74,12 @@ package final class DiffractionPhaseFinder {
         guard let pattern = Self.pattern(analysis: analysis, image: image), !candidates.isEmpty else { return nil }
         task?.cancel()
         generation += 1
-        let gen = generation, fit = fitScale
+        let gen = generation, fit = fitsScale(analysis: analysis, image: image), deltaQ = analysis.calibration(for: image)?.deltaQ
         isRunning = true
         let task = Task.detached(priority: .userInitiated) { [weak self] in
             let outcome: Result<PhaseFindingResult, PhaseFinderError>
             do throws(PhaseFinderError) {
-                outcome = .success(try PhaseFinding.rank(pattern, candidates: candidates, fitScale: fit))
+                outcome = .success(try PhaseFinding.rank(pattern, candidates: candidates, fitScale: fit, deltaQ: deltaQ))
             } catch {
                 outcome = .failure(error)
             }
@@ -85,6 +94,12 @@ package final class DiffractionPhaseFinder {
         task?.cancel(); task = nil
         generation += 1
         isRunning = false
+    }
+
+    /// As the pattern opened: no run in flight, and Fit scale follows the scale again.
+    package func startOver() {
+        stop()
+        chosenFitScale = nil
     }
 
     private func land(_ outcome: Result<PhaseFindingResult, PhaseFinderError>, generation gen: Int) {
