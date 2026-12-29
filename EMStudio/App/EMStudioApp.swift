@@ -98,7 +98,7 @@ private struct ImageWindow: View {
                     appState.launchFilesForTabs = []
                 }
             }
-            // New windows join the front window's tabs (`WindowTabbing`, AppKit). The tab's title is the window's (`AppState.windowTitle`).
+            // A window opened for a file joins the tabs of the one that asked (`WindowTabbing`, AppKit). The tab's title is the window's (`AppState.windowTitle`).
             .background(WindowTabbing(state: appState, windows: windows))
             .onChange(of: undoManager.map(ObjectIdentifier.init)) { appState.undoManager = undoManager }
             .onDisappear {
@@ -109,7 +109,10 @@ private struct ImageWindow: View {
             // Info.plist declares CFBundleDocumentTypes, which puts macTEM in Finder's "Open With" — this is
             // the handler that requires. It gets only the FIRST file of a multi-file open; `AppDelegate` gets
             // the rest, and the relay rebuilds the batch.
-            .onOpenURL { OpenURLRelay.shared.add([$0]) }
+            .onOpenURL {
+                windows.openArrived(in: appState)
+                OpenURLRelay.shared.add([$0])
+            }
             .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
             // The minimum sits ABOVE ContentView: `WindowFillingLayout` answers a finite proposal with itself.
             .frame(minWidth: LayoutPolicy.datasetWindowMinimumSize.width,

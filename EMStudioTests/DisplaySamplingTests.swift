@@ -11,6 +11,7 @@
 import ImagoCore
 import XCTest
 import TEMCore
+import TEMSession
 @testable import EMStudio
 
 nonisolated final class DisplaySamplingTests: XCTestCase {
