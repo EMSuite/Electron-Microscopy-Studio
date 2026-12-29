@@ -281,7 +281,7 @@ package nonisolated struct EELSOneAxis: Equatable, Sendable {
         }
         if core.lowerBound <= low.lowerBound || core.upperBound <= low.upperBound {
             // The core loss starts before the low loss or ends inside it: one axis over both, nothing to cut.
-            segments = [Segment(energy: low.lowerBound...max(low.upperBound, core.upperBound), x: 0...width)]
+            segments = [Segment(energy: Self.domain(low: low, core: core), x: 0...width)]
             gap = nil; gapEnergy = nil; lowShown = nil; coreShown = nil
             return
         }
@@ -312,9 +312,9 @@ package nonisolated struct EELSOneAxis: Equatable, Sendable {
         return c.map { ($0, nil) }
     }
 
-    /// Every energy the spectrum can show: the low loss's start to the later of the two ends.
+    /// Every energy the spectrum can show: the earlier of the two starts (of two core losses the higher may be stored first) to the later of the two ends.
     package static func domain(low: ClosedRange<Double>, core: ClosedRange<Double>?) -> ClosedRange<Double> {
-        low.lowerBound...max(low.upperBound, core?.upperBound ?? low.upperBound)
+        min(low.lowerBound, core?.lowerBound ?? low.lowerBound)...max(low.upperBound, core?.upperBound ?? low.upperBound)
     }
 
     /// The gap's one label, "skips 300–800 eV"; nil without a gap.

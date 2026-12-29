@@ -498,5 +498,14 @@ nonisolated final class EELSControlsTests: XCTestCase {
         XCTAssertEqual(EELSCube.lowLoss(of: [cube("higher", from: 700), core])?.origin, "higher", "no low loss among them")
         XCTAssertEqual(EELSCube.lowLoss(of: [core, cube("ends below 0", from: -50)])?.origin, "core")
         XCTAssertNil(EELSCube.lowLoss(of: []))
+
+        // A spectrum image, a line scan and a spectrum of one file: the image is shown, and its own low loss is found.
+        func scan(_ name: String, _ nx: Int, _ ny: Int, from offset: Double) -> EELSCube {
+            EELSCube(nx: nx, ny: ny, channels: 4, counts: EELSCounts([Double](repeating: 1, count: nx * ny * 4)), offsetEV: offset, scaleEV: 1, origin: name)
+        }
+        let line = scan("line, holds 0 eV", 5, 1, from: -2), point = scan("spectrum, holds 0 eV", 1, 1, from: -2)
+        XCTAssertEqual(EELSCube.lowLoss(of: [point, line, core, shifted])?.origin, "low, 4 eV off")
+        XCTAssertEqual(EELSCube.lowLoss(of: [line, core])?.origin, "core", "the image has no low loss, and the line's is not of its scan")
+        XCTAssertEqual(EELSCube.lowLoss(of: [point, scan("line, core", 5, 1, from: 400), scan("line, 4 eV off", 5, 1, from: 4)])?.origin, "line, 4 eV off")
     }
 }

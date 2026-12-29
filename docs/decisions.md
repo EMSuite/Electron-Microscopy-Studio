@@ -1025,3 +1025,28 @@ when `tools/run-tests.sh ui` runs them; ⌘U on that scheme in Xcode does not.
 their own copy. A setting on the command line would miss ⌘U; defaults of its own would leave AppKit's window keys behind.
 
 **What would reverse it.** Nothing planned.
+
+## 2026-12-28 — What a DigitalMicrograph file opens as, and scales that are not the picture's own (#1424, #535, #536)
+
+**What.** A .dm3 or .dm4 opens on its first image, as before. Only in a file without one does the Image room open the first map GMS computed
+from EELS spectra (a thickness map, say), then the first image stack, a frame at a time. The EELS room opens GMS line scans and
+single spectra beside spectrum images, from .dm3 as well as .dm4: an object the file names EELS, or, in a file that names none and holds no
+X-ray spectra, a line scan or spectrum with an axis in eV and no signal of its own. A line scan is one row of positions with the file's step.
+The room holds one of a file's EELS objects (and its core loss): a spectrum image before a line scan, a line scan before one spectrum.
+Among several of the same scan the low loss goes by energy, not by the order in the file: the one that holds 0 eV, else the lowest that starts
+below 50 eV and waits for Align.
+
+A picture whose scale is not in it takes it from the text file a Hitachi or JEOL SEM saves beside it, when that file is for a picture of this
+size and its numbers agree with each other (FormatoKit's `SEMSidecar`); the Info tab says the scale came from there. TIFF takes it too, as
+the same microscopes save both, but only a TIFF that states no scale itself. A Fiji or ImageJ TIFF whose unit is written as nm, pm, Å or
+µm has that scale.
+
+**Why.** An image first, so no file that opened before opens on something else. GMS writes no signal on a spectrum copied out of
+another, and it leaves the EELS signal on the maps it computes, so the axes decide. RosettaSciIO reads an ImageJ scale only in microns, but Fiji
+writes the unit in words, and its pixels are then in that unit.
+
+**On iPad** a stack opens on its first frame and says that the others are not shown yet. iPadOS gives an app the file picked
+and not the one beside it, so there a picture opened from Files has no scale until its text file can be reached.
+
+**What would reverse it.** A GMS file with an axis in eV and no signal that is not EELS, or a text file that passes the checks and is for
+another picture.
