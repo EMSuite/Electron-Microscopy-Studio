@@ -1,6 +1,6 @@
 //
 //  EELSSpokenLabelsTests.swift
-//  The EELS room's small controls as VoiceOver meets them: a spinner or an opening bar says what is running, a reference row that selects on a click
+//  The EELS room's small controls as VoiceOver meets them: a spinner says what is running, a reference row that selects on a click
 //  is a button. Pinned at the source next to each control, in the rooms' existing style (`FFTRoomWiringTests.squeezedUI`), and as words where the
 //  words are a pure function.
 //
@@ -13,7 +13,7 @@ nonisolated final class EELSSpokenLabelsTests: XCTestCase {
 
     private func ui(_ name: String) throws -> String { try FFTRoomWiringTests.squeezedUI(name) }
 
-    /// Each spinner says what runs, the opening bar says what opens, and a reference row is a button with the click as its action. Red under: an
+    /// Each spinner says what runs, and a reference row is a button with the click as its action. Red under: an
     /// unlabelled progress indicator beside a text; a row VoiceOver meets as plain text and cannot press.
     func testSpinnersSayWhatRunsAndAReferenceRowIsAButton() throws {
         XCTAssertEqual(EELSStage.spinnerLabel(.fit), "Fitting")
@@ -24,9 +24,7 @@ nonisolated final class EELSSpokenLabelsTests: XCTestCase {
         for stage in EELSStage.allCases { XCTAssertFalse(EELSStage.spinnerLabel(stage).isEmpty, stage.title) }
 
         let room = try ui("EELSRoom.swift")
-        XCTAssertTrue(room.contains("ProgressView().progressViewStyle(.linear).frame(maxWidth: EDXLayout.openingBarWidth) .accessibilityLabel(\"Opening spectrum image\")"),
-                      "the opening bar")
-        XCTAssertTrue(room.contains("ProgressView().controlSize(.regular).accessibilityLabel(\"Mapping the thickness\")"), "the maps block's spinner")
+        XCTAssertTrue(room.contains("FirstMapScreen(session: session)"), "the maps block says what the first pass makes")
         XCTAssertTrue(room.contains("if session.isComputing { ProgressView().controlSize(.small).accessibilityLabel(EELSStage.spinnerLabel(session.computingStage)) }"),
                       "the results header's spinner")
 

@@ -352,7 +352,7 @@ instead. If renders without a bar of their own turn out to be the common case, r
 **What.** Before its format is asked, a file is opened once for reading (`FileRouting.accessRefusal`): one that is gone is
 refused as "no longer where it was", one macTEM may not read as "macTEM was not given access to … open it with File > Open…,
 drop it on the window or open it from the Finder". A file of a batch that would get a tab of its own is looked at first
-(`tabsChecked`): a refused one is named in the alert of the window it came from and gets no tab.
+(`tabsChecked`): a refused one is named in the message of the window it came from and gets no tab.
 
 **Why.** Driven 2026-11-11: a Ceta TIFF and a Velox EMD given by path at launch (`--open`, which the sandbox does not grant)
 were refused as "not a format macTEM opens", the sniff having read no bytes, and each left an empty tab. Preview opens no
@@ -1293,6 +1293,19 @@ missed. The second warning is one press further away than it was; the button say
 
 **What would reverse it.** People who do not find their table. Then the line above the picture names it with a button; the area still does
 not open by itself.
+
+## 2026-12-29 — An error is part of the window, not an alert
+
+**What.** A file that did not open, a failed export or a refused mark stands as a panel at the foot of the window (EMSuiteUI's `problemPanel`): what
+did not happen, why in one sentence, the ways out that fit the cause, and Copy Details with the system's codes. It stays until it is closed or
+answered, and the next Open takes it away. Where the centre has nothing else to show (a file that can't be read again, a first EELS map that was
+refused) the same words fill it. An open the person stopped says nothing. Questions that need an answer first (Start Over, closing files with
+unsaved marks) stay alerts.
+
+**Why.** The alert held the whole window for a file that did not open, over data that was still good, and OK was its only answer. HIG, Alerts:
+"Avoid using an alert merely to provide information."
+
+**What would reverse it.** People missing the panel, or an error after which nothing in the window may be used.
 
 ## 2026-12-29 — A map knows how the sample lies on it (#1497)
 
