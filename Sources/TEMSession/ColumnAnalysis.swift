@@ -79,6 +79,8 @@ package final class ColumnAnalysis {
     @ObservationIgnored private var adding: Task<Void, Never>?
     /// The settings of the search under way; nil while only the changes by hand are made again, or nothing runs.
     @ObservationIgnored private var searching: ColumnSettings?
+    /// What was last drawn, so that a view's body makes it once and not at each zoom.
+    @ObservationIgnored private let drawn = Drawn()
     /// The columns were found in an earlier session and are to be found again once the pixels are there.
     @ObservationIgnored private var awaitsPixels = false
 
@@ -376,6 +378,33 @@ package final class ColumnAnalysis {
         }
     }
 
+    // MARK: What is drawn
+
+    /// Whether the picture shows the points a search would start from: before the first one, and while a setting is moved after it.
+    package var showsPreview: Bool { report == nil || (show == .columns && !isCurrent && preview?.settings == settings) }
+
+    /// The marks on the image; nil while there is nothing to mark or it is still being made.
+    package var picture: ColumnPicture? {
+        if showsPreview { return preview.map { one in drawn.picture(of: one) { ColumnPicture(one) } } }
+        guard let report else { return nil }
+        switch show {
+        case .columns: return drawn.picture(of: report) { ColumnPicture(report) }
+        case .distances: return distances.map { one in drawn.picture(of: one) { ColumnPicture(one, in: report) } }
+        case .strain: return strain.map { one in drawn.picture(of: one, component) { ColumnPicture(one, component, in: report) } }
+        }
+    }
+
+    /// The step's chart: the reading of the smallest distance until there are distances or a strain to show.
+    package var chart: ColumnChart? {
+        if let report, show == .distances { return distances.map { one in drawn.chart(of: one) { ColumnChart(one, in: report) } } }
+        if let report, show == .strain { return strain.map { one in drawn.chart(of: one, component) { ColumnChart(one, component, in: report) } } }
+        guard let preview, let image = image() else { return nil }
+        return drawn.chart(of: preview) { ColumnChart(preview, scale: ColumnCompute.scale(of: image)) }
+    }
+
+    /// The table's rows, in the columns' own order.
+    package var rows: [ColumnRow] { report.map { one in drawn.rows(of: one) { ColumnRow.rows(one) } } ?? [] }
+
     // MARK: The file
 
     /// The image changed (another frame, another reading of the file, another scale): everything found belongs to the old one. The settings stay.
@@ -385,6 +414,7 @@ package final class ColumnAnalysis {
         viewTask?.cancel(); viewGeneration += 1
         report = nil; distances = nil; strain = nil; awaitsPixels = false
         failure = nil; changeFailure = nil; viewFailure = nil; selected = nil; edits = []; reference = nil; direction = 0
+        drawn.forget()
     }
 
     /// The image's pixels go (the file is closed or put aside): what is being computed stops and lands nothing. What was found stays, and `refresh` goes on.
@@ -405,6 +435,36 @@ package final class ColumnAnalysis {
         } while isComputing
         await viewTask?.value
     }
+}
+
+/// The last picture, chart and rows with what they were made of, which is held so that its identity is its own.
+private final class Drawn {
+    private var picture: (source: AnyObject, component: ColumnStrainMap.Component?, made: ColumnPicture)?
+    private var chart: (source: AnyObject, component: ColumnStrainMap.Component?, made: ColumnChart)?
+    private var rows: (source: AnyObject, made: [ColumnRow])?
+
+    func picture(of source: AnyObject, _ component: ColumnStrainMap.Component? = nil, make: () -> ColumnPicture) -> ColumnPicture {
+        if let picture, picture.source === source, picture.component == component { return picture.made }
+        let made = make()
+        picture = (source, component, made)
+        return made
+    }
+
+    func chart(of source: AnyObject, _ component: ColumnStrainMap.Component? = nil, make: () -> ColumnChart) -> ColumnChart {
+        if let chart, chart.source === source, chart.component == component { return chart.made }
+        let made = make()
+        chart = (source, component, made)
+        return made
+    }
+
+    func rows(of source: AnyObject, make: () -> [ColumnRow]) -> [ColumnRow] {
+        if let rows, rows.source === source { return rows.made }
+        let made = make()
+        rows = (source, made)
+        return made
+    }
+
+    func forget() { picture = nil; chart = nil; rows = nil }
 }
 
 /// The step's work as it is kept with the file: the settings, the changes made by hand and what was shown. The columns are found again. Every field may be

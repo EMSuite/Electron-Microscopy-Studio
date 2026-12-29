@@ -1,0 +1,221 @@
+//
+//  ColumnPicture.swift
+//  Role: what the Atom Columns step draws on the picture and in its chart, and the rows of its table, as plain values: the Mac's and the iPad's
+//        views draw the same marks in the same colours, and a test holds them. Places are image pixels, a pixel's middle at a whole number.
+//        Marks of one colour are one group, so a thousand of them cost a few strokes and not a thousand.
+//
+
+import Foundation
+import ImagoColumns
+import ImagoCore
+import TEMBase
+
+/// What a colour scale spans: white in the middle, the diverging map to both sides.
+package nonisolated struct ColumnRange: Equatable, Sendable {
+    package let middle: Double
+    package let reach: Double
+    package let unit: String
+
+    package init(middle: Double, reach: Double, unit: String) { self.middle = middle; self.reach = reach; self.unit = unit }
+
+    package var low: Double { middle - reach }
+    package var high: Double { middle + reach }
+
+    /// The least of 1, 1.5, 2, 3, 5 and 7.5 times a power of ten that is not under `value`: ends of a scale a person can read.
+    package static func readable(_ value: Double) -> Double {
+        guard value.isFinite, value > 0 else { return 1 }
+        let power = pow(10, floor(log10(value)))
+        let factor = [1, 1.5, 2, 3, 5, 7.5].first { $0 * power >= value * (1 - 1e-9) } ?? 10
+        return factor * power
+    }
+}
+
+/// The marks of one view of the step. Made once for a result and drawn at any zoom.
+package nonisolated final class ColumnPicture: Sendable {
+    package struct Line: Equatable, Sendable {
+        package let from: ColumnPosition
+        package let to: ColumnPosition
+    }
+
+    /// Lines of one colour: `shade` counts along the diverging map from 0 to `shades` − 1.
+    package struct Group: Sendable {
+        package let shade: Int
+        package let lines: [Line]
+    }
+
+    package struct Ellipse: Equatable, Sendable {
+        package let centre: ColumnPosition
+        /// Half the axes: twice the Gaussian's two widths.
+        package let major: Double, minor: Double
+        /// The larger axis, in radians counter-clockwise from the right as the image is seen.
+        package let angle: Double
+    }
+
+    /// An odd number, so there is a white one in the middle.
+    package static let shades = 65
+
+    /// Columns without a colour of their own: the points a search starts from, or the fitted positions.
+    package let dots: [ColumnPosition]
+    package let ellipses: [Ellipse]
+    /// Columns whose fit failed: there is a centre of mass and no width.
+    package let failed: [ColumnPosition]
+    package let groups: [Group]
+    package let range: ColumnRange?
+    /// The width of a coloured mark in image pixels: a line's, or a disc's diameter where a line's two ends are one place.
+    package let markWidth: Double
+    /// The usual distance to the nearest column in pixels; the ellipses are drawn once it is wide enough on screen.
+    package let spacing: Double
+
+    private init(dots: [ColumnPosition] = [], ellipses: [Ellipse] = [], failed: [ColumnPosition] = [], groups: [Group] = [], range: ColumnRange? = nil,
+                 markWidth: Double = 0, spacing: Double = 0) {
+        self.dots = dots; self.ellipses = ellipses; self.failed = failed; self.groups = groups; self.range = range
+        self.markWidth = markWidth; self.spacing = spacing
+    }
+
+    /// The points a search would start from.
+    package convenience init(_ preview: ColumnPreview) { self.init(dots: preview.points) }
+
+    /// The fitted columns.
+    package convenience init(_ report: ColumnReport) {
+        let fitted = report.columns.filter(\.isFitted)
+        self.init(dots: fitted.map(\.column.position), ellipses: fitted.map { Self.ellipse($0.column) },
+                  failed: report.columns.filter { !$0.isFitted }.map(\.column.position), spacing: Self.spacing(report))
+    }
+
+    /// The distances, each a line shortened at both ends so it touches no other, coloured by its length around the mean.
+    package convenience init(_ distances: ColumnDistances, in report: ColumnReport) {
+        let scale = report.scale.perPixel, spacing = Self.spacing(report)
+        // Two standard deviations: one odd distance does not take the colour from all others.
+        let reach = ColumnRange.readable(max(2 * distances.deviation, 1e-3 * distances.mean) * scale)
+        let range = ColumnRange(middle: distances.mean * scale, reach: reach, unit: report.scale.unit)
+        let lines = distances.links.map { link in
+            (value: link.length * scale, line: Self.shortened(from: link.from, to: link.to))
+        }
+        self.init(groups: Self.grouped(lines, range), range: range, markWidth: 0.3 * min(spacing, distances.mean), spacing: spacing)
+    }
+
+    /// The strain or rotation: a disc on every column that has one, white where it is as the reference.
+    package convenience init(_ map: ColumnStrainMap, _ component: ColumnStrainMap.Component, in report: ColumnReport) {
+        let factor = ColumnFormat.factor(component), spacing = Self.spacing(report)
+        let values = map.values.map { value in
+            (value: factor * ColumnStrainMap.value(component, of: value), line: Self.dot(at: report.columns[value.column].column.position))
+        }
+        let sorted = values.map { abs($0.value) }.sorted()
+        let reach = sorted.isEmpty ? 1 : ColumnRange.readable(max(sorted[(sorted.count - 1) * 49 / 50], 0.01))
+        let range = ColumnRange(middle: 0, reach: reach, unit: ColumnFormat.unit(component))
+        self.init(groups: Self.grouped(values, range), range: range, markWidth: 0.7 * spacing, spacing: spacing)
+    }
+
+    package static func ellipse(_ column: AtomColumn) -> Ellipse {
+        Ellipse(centre: column.position, major: 2 * column.majorSigma, minor: 2 * column.minorSigma, angle: column.majorAxisAngle)
+    }
+
+    private static func dot(at place: ColumnPosition) -> Line { Line(from: place, to: place) }
+
+    private static func shortened(from a: ColumnPosition, to b: ColumnPosition) -> Line {
+        let dx = 0.22 * (b.x - a.x), dy = 0.22 * (b.y - a.y)
+        return Line(from: ColumnPosition(x: a.x + dx, y: a.y + dy), to: ColumnPosition(x: b.x - dx, y: b.y - dy))
+    }
+
+    private static func spacing(_ report: ColumnReport) -> Double {
+        let sorted = report.columns.compactMap(\.nearest).sorted()
+        return sorted.isEmpty ? 0 : sorted[sorted.count / 2]
+    }
+
+    /// The shade of a value; one beyond the scale has the scale's end.
+    package static func shade(_ value: Double, _ range: ColumnRange) -> Int {
+        let along = (value - range.low) / (2 * range.reach) * Double(shades - 1)
+        return along.isFinite ? Int(min(max(along, 0), Double(shades - 1)).rounded()) : shades / 2
+    }
+
+    private static func grouped(_ marks: [(value: Double, line: Line)], _ range: ColumnRange) -> [Group] {
+        var lines = [[Line]](repeating: [], count: shades)
+        for mark in marks where mark.value.isFinite { lines[shade(mark.value, range)].append(mark.line) }
+        return lines.indices.filter { !lines[$0].isEmpty }.map { Group(shade: $0, lines: lines[$0]) }
+    }
+}
+
+/// The step's chart: a curve before the search, the means of the rows after it.
+package nonisolated struct ColumnChart: Equatable, Sendable {
+    package struct Point: Equatable, Sendable, Identifiable {
+        package let id: Int
+        package let x: Double
+        package let y: Double
+        /// What `y` is good to, one standard deviation; nil where it is a count.
+        package let error: Double?
+    }
+
+    package let points: [Point]
+    package let xTitle: String
+    package let yTitle: String
+    /// The place on x that is chosen: the smallest distance a search uses.
+    package let chosen: Double?
+    /// A line at zero belongs in it: strain.
+    package let marksZero: Bool
+
+    /// How many columns there are against the smallest distance: a person picks one where the curve is flat. The reading
+    /// counts in one inner part of the image for all of them, so there are fewer than a search finds.
+    package init(_ preview: ColumnPreview, scale: ParticleScale) {
+        points = zip(preview.reading.separations, preview.reading.counts).enumerated().map { index, pair in
+            Point(id: index, x: Double(pair.0) * scale.perPixel, y: Double(pair.1), error: nil)
+        }
+        xTitle = "Smallest distance (\(scale.unit))"
+        yTitle = "Columns away from the edges"
+        chosen = preview.search.map { Double($0.separation) * scale.perPixel }
+        marksZero = false
+    }
+
+    package init(_ distances: ColumnDistances, in report: ColumnReport) {
+        let scale = report.scale
+        points = Self.points(ColumnFormat.rowMeans(distances, in: report), across: scale.perPixel, by: scale.perPixel)
+        xTitle = "Across the rows (\(scale.unit))"
+        yTitle = "\(distances.kind.title) (\(scale.unit)), mean of each row"
+        chosen = nil
+        marksZero = false
+    }
+
+    package init(_ map: ColumnStrainMap, _ component: ColumnStrainMap.Component, in report: ColumnReport) {
+        let rows = map.rows(component).filter { $0.count >= 3 }.map { (position: $0.position, mean: $0.mean, error: $0.standardError) }
+        points = Self.points(rows, across: report.scale.perPixel, by: ColumnFormat.factor(component))
+        xTitle = "Across the rows (\(report.scale.unit))"
+        yTitle = "\(component.title) (\(ColumnFormat.unit(component))), mean of each row"
+        chosen = nil
+        marksZero = true
+    }
+
+    private static func points(_ rows: [(position: Double, mean: Double, error: Double)], across: Double, by factor: Double) -> [Point] {
+        let first = rows.first?.position ?? 0
+        return rows.enumerated().map { index, row in
+            Point(id: index, x: (row.position - first) * across, y: row.mean * factor, error: row.error.isFinite ? row.error * factor : nil)
+        }
+    }
+}
+
+/// A column as the table shows it, lengths in the image's unit.
+package nonisolated struct ColumnRow: Equatable, Hashable, Sendable, Identifiable {
+    package let id: Int
+    package let x: Double
+    package let y: Double
+    /// The two widths of the Gaussian, one standard deviation; nil where the fit failed.
+    package let major: Double?
+    package let minor: Double?
+    package let nearest: Double?
+    package let note: String
+
+    package init(_ column: FoundColumn, scale: ParticleScale) {
+        id = column.id
+        x = column.column.x * scale.perPixel
+        y = column.column.y * scale.perPixel
+        major = column.isFitted ? column.column.majorSigma * scale.perPixel : nil
+        minor = column.isFitted ? column.column.minorSigma * scale.perPixel : nil
+        nearest = column.nearest.map { $0 * scale.perPixel }
+        note = [column.isAdded ? "added" : nil, column.isFitted ? nil : "fit failed"].compactMap(\.self).joined(separator: ", ")
+    }
+
+    package static func rows(_ report: ColumnReport) -> [ColumnRow] { report.columns.map { ColumnRow($0, scale: report.scale) } }
+
+    // For a table's sorting, which wants a value for every row.
+    package var majorOrder: Double { major ?? -1 }
+    package var minorOrder: Double { minor ?? -1 }
+    package var nearestOrder: Double { nearest ?? -1 }
+}

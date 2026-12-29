@@ -290,7 +290,7 @@ package nonisolated enum ColumnCompute {
     }
 
     /// `ParticleCompute.scale`, for axes that differ by less than a thousandth too.
-    static func scale(of image: CalibratedImage) -> ParticleScale {
+    package static func scale(of image: CalibratedImage) -> ParticleScale {
         ParticleCompute.scale(of: isNearlySquare(image) && image.hasSquarePixels == false ? image.withAxes(x: image.x, y: image.x) : image)
     }
 

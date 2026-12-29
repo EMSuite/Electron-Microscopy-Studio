@@ -67,6 +67,47 @@ nonisolated final class ColumnAnalysisTests: XCTestCase {
         XCTAssertEqual(model.preview?.search?.separation, 5)
     }
 
+    /// The points of a search are drawn before it and while a setting is moved after it; a view that asks twice gets the same marks.
+    @MainActor func testThePictureFollowsWhatIsShown() async throws {
+        let model = model()
+        XCTAssertNil(model.picture)
+        XCTAssertNil(model.chart)
+        model.updatePreview()
+        await model.settled()
+        XCTAssertTrue(model.showsPreview)
+        let before = try XCTUnwrap(model.picture)
+        XCTAssertTrue(before.ellipses.isEmpty)
+        XCTAssertTrue(before === model.picture)
+        XCTAssertEqual(model.chart?.xTitle, "Smallest distance (nm)")
+        XCTAssertTrue(model.rows.isEmpty)
+        model.find()
+        await model.settled()
+        XCTAssertFalse(model.showsPreview)
+        let columns = try XCTUnwrap(model.picture)
+        XCTAssertEqual(columns.ellipses.count, model.report?.columns.count)
+        XCTAssertEqual(model.rows.map(\.id), model.report?.columns.map(\.id))
+        model.setShow(.distances)
+        await model.settled()
+        XCTAssertEqual(model.picture?.range?.unit, "nm")
+        XCTAssertEqual(model.chart?.marksZero, false)
+        model.setShow(.strain)
+        await model.settled()
+        XCTAssertEqual(model.picture?.range?.unit, "%")
+        model.setStrain(.rotation)
+        XCTAssertEqual(model.picture?.range?.unit, "°")
+        XCTAssertEqual(model.chart?.marksZero, true)
+        model.setShow(.columns)
+        XCTAssertEqual(model.picture?.ellipses.count, columns.ellipses.count)
+        model.setSettings { $0.separation = 5 }
+        XCTAssertFalse(model.showsPreview, "the columns stay until the points of the new setting are there")
+        model.updatePreview()
+        await model.settled()
+        XCTAssertTrue(model.showsPreview)
+        XCTAssertEqual(model.picture?.ellipses.count, 0)
+        model.reset()
+        XCTAssertNil(model.picture)
+    }
+
     @MainActor func testDeletingAndAddingCanBeUndone() async throws {
         let model = model(), manager = manager()
         model.find()
