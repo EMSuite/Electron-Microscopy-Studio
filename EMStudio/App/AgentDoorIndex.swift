@@ -153,7 +153,8 @@ extension MacTEMAgentDoor {
                            + "spots g₁ + g₂ adds where the crystal forbids a reflection, drawn dashed) and excitation_error (σ in Å⁻¹, "
                            + "0.02 by default; spots up to 3σ are kept; 0.001 to 1). Answers with the "
                            + "simulation: the zone axis, the turn, whether Index's orientation is drawn and the stretch it is drawn with, and the spots on the pattern "
-                           + "(hkl, row, column, relative intensity) or why there are none.",
+                           + "(hkl, row, column, relative intensity, laue_zone, off_ewald_sphere) or why there are none, and laue_zone_rings, the "
+                           + "radius of each outer Laue zone's ring in Å⁻¹ and whether it is on the pattern.",
                        input: .window,
                        parameters: [
                            AgentParameter("overlay", .boolean, summary: "Show the simulated spots."),
@@ -324,7 +325,15 @@ extension MacTEMAgentDoor {
         ["spot": r.number, "hkl": AgentJSON.orNull(r.hkl.map { [$0.h, $0.k, $0.l] }), "r_px": AgentJSON.number(r.radiusPx),
          "r_mm": AgentJSON.number(r.radiusMM), "q_per_angstrom": AgentJSON.number(r.q), "d_angstroms": AgentJSON.number(r.d),
          "d_expected_angstroms": AgentJSON.number(r.dExpected), "delta_percent": AgentJSON.number(r.deltaPercent),
-         "phase": r.phase, "dynamical_percent": AgentJSON.number(r.dynamicalPercent)]
+         "phase": r.phase, "laue_zone": AgentJSON.orNull(r.laueZone), "dynamical_percent": AgentJSON.number(r.dynamicalPercent)]
+    }
+
+    /// The rings of a Simulation document's outer Laue zones, on the pattern or, the first-order one, outside it.
+    static func laueZoneRings(of item: OpenItem, image: CalibratedImage) -> [[String: Any]] {
+        item.laueZoneRings(image: image).map {
+            ["order": $0.order, "q_per_angstrom": $0.q, "radius_px": $0.radiusPixels, "on_pattern": $0.isOnPattern,
+             "sentence": $0.sentence()]
+        }
     }
 
     /// A stretch of the detector: long axis over short, and the long axis from down the rows toward along the columns.
@@ -344,13 +353,15 @@ extension MacTEMAgentDoor {
             "set_by_hand": analysis.isTurnedByHand, "place": AgentJSON.orNull(analysis.orientationLine),
         ]
         guard let image = item.session.image else { return out }
+        out["laue_zone_rings"] = laueZoneRings(of: item, image: image)
         switch analysis.simulatedSpots(image: image) {
         case nil:
             out["spots"] = NSNull()
         case .success(let spots)?:
             out["spots"] = spots.map { s -> [String: Any] in
                 ["hkl": [s.hkl.h, s.hkl.k, s.hkl.l], "row": AgentJSON.number(s.row), "column": AgentJSON.number(s.column),
-                 "relative": AgentJSON.number(s.relative), "double_diffraction": s.isDoubleDiffraction]
+                 "relative": AgentJSON.number(s.relative), "double_diffraction": s.isDoubleDiffraction, "laue_zone": AgentJSON.orNull(s.laueZone),
+                 "off_ewald_sphere": s.isOffSphere]
             }
         case .failure(let why)?:
             out["spots"] = NSNull()

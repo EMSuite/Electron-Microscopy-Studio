@@ -26,6 +26,23 @@ nonisolated final class SimulationStepTests: XCTestCase {
         XCTAssertEqual(SimulationStep.cbedStanding(isRunning: false, hasPattern: false, isCurrent: false).line, "Not simulated yet")
     }
 
+    /// Open simulations are told apart by what they simulate and by which one they are. Red before: "Simulation 1", "STEM of Simulation 1".
+    /// Mutation: the phase left out; the number left out (two of one crystal read the same).
+    func testTheTitleOfASimulation() {
+        let first = DemoDocuments.simulationURL(1), second = DemoDocuments.simulationURL(2)
+        func title(_ url: URL, _ source: String? = "Si [1 1 0]", savedAs: String? = nil) -> String {
+            DemoDocuments.simulationTitle(url, source: source, savedAs: savedAs)
+        }
+        XCTAssertEqual(title(first), "Si [1 1 0], Simulation 1")
+        XCTAssertEqual(title(DemoDocuments.stemURL(of: first)), "STEM of Si [1 1 0], Simulation 1")
+        XCTAssertEqual(title(DemoDocuments.cbedURL(of: first)), "CBED of Si [1 1 0], Simulation 1")
+        XCTAssertEqual(title(DemoDocuments.hrtemURL(of: first)), "HRTEM of Si [1 1 0], Simulation 1")
+        XCTAssertEqual(title(first, nil), "Simulation 1", "no phase yet")
+        XCTAssertEqual(title(DemoDocuments.stemURL(of: first), savedAs: "gate oxide"), "STEM of Si [1 1 0], gate oxide")
+        XCTAssertEqual(Set([title(first), title(second), title(first, "MgO [0 0 1]"), title(DemoDocuments.stemURL(of: second)),
+                            title(DemoDocuments.hrtemURL(of: second))]).count, 5)
+    }
+
     /// One simulation walked through its steps in one window. Mutation: a step entered without a phase; the row of another step
     /// selected; Crystal or Simulate listed twice; CBED or STEM computed by choosing the step.
     @MainActor func testASimulationThroughItsSteps() async throws {
@@ -40,8 +57,11 @@ nonisolated final class SimulationStepTests: XCTestCase {
         XCTAssertNil(state.selectSimulationStep(.stem))
         XCTAssertEqual(state.openItems.items.count, 1, "nothing opened without a phase")
 
+        XCTAssertEqual(state.windowTitle, simulation.url.lastPathComponent, "no phase to name yet")
         Self.setSilicon(simulation)
         XCTAssertEqual(state.simulationStanding(.crystal)?.isDone, true)
+        XCTAssertTrue(state.windowTitle.hasPrefix("Si ["), state.windowTitle)
+        XCTAssertTrue(state.windowTitle.hasSuffix(", \(simulation.url.lastPathComponent)"), state.windowTitle)
         state.sidebarRoute.wrappedValue = .simulationStep(.diffraction)
         XCTAssertEqual(state.diffractionPart, .simulate)
         XCTAssertEqual(state.simulationStep, .diffraction)
@@ -57,6 +77,7 @@ nonisolated final class SimulationStepTests: XCTestCase {
         await state.selectSimulationStep(.stem)?.value
         XCTAssertEqual(state.navigation.workspaceArea, .image)
         XCTAssertEqual(state.sidebarRoute.wrappedValue, .simulationStep(.stem))
+        XCTAssertTrue(state.windowTitle.hasPrefix("STEM of Si ["), state.windowTitle)
         XCTAssertEqual(state.listedImagingSteps, [.measure, .particles, .fft])
         XCTAssertFalse(simulation.stem.isRunning)
         XCTAssertNil(simulation.stem.scan)

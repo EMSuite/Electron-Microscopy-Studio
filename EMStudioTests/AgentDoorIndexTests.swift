@@ -130,6 +130,7 @@ nonisolated final class AgentDoorIndexTests: XCTestCase {
         for key in ["tilt_uncertain_degrees", "scale_hint", "centre_off_px", "stretch"] { XCTAssertTrue(answer[key] is NSNull, "\(key): nothing to check") }
         let rows = try XCTUnwrap(table["rows"] as? [[String: Any]])
         XCTAssertEqual(rows.map { $0["spot"] as? Int }, [1, 2, 3, 4, 5, 6])
+        XCTAssertTrue(rows.allSatisfy { $0["laue_zone"] is NSNull }, "nobody works out the zone of a measured spot")
         for row in rows {
             let hkl = try XCTUnwrap(row["hkl"] as? [Int], "\(row)")
             XCTAssertEqual(hkl.map(abs).sorted(), [0, 2, 2], "\(row)")

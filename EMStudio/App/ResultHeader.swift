@@ -24,7 +24,7 @@ nonisolated enum ResultHeader {
 
     /// "Al 48.1 ± 1.2 · Cu 30.2 ± 0.9 at%", the largest first, each with its 1σ as the results table writes it, past the fourth "and 2 more";
     /// an element not detected or without an at% is left out (the warnings of `eds` and the EELS fit's notes name it). Nil when none has an at%.
-    static func composition(_ elements: [Element], locale: Locale = .autoupdatingCurrent) -> String? {
+    static func composition(_ elements: [Element], locale: Locale = UnitDisplay.reader) -> String? {
         let known = elements.compactMap { e in e.isDetected ? e.atomicPercent.flatMap { $0.isFinite ? (e.symbol, $0, e.sigma) : nil } : nil }
             .sorted { $0.1 > $1.1 }
         guard !known.isEmpty else { return nil }
@@ -69,7 +69,7 @@ nonisolated enum ResultHeader {
 
     /// The line of an EELS edge fit: the composition; without one, that no picked edge was detected, or that the fit has no number (`refusal`:
     /// why the region's own fit was refused), which is no finished step.
-    static func edges(_ rows: [EELSEdgeRow], refusal: String?, notes: [String], of subject: String, locale: Locale = .autoupdatingCurrent) -> NextStep {
+    static func edges(_ rows: [EELSEdgeRow], refusal: String?, notes: [String], of subject: String, locale: Locale = UnitDisplay.reader) -> NextStep {
         if rows.isEmpty, let refusal {
             return NextStep(kind: .blocked, text: "The edges could not be fitted here. \(refusal)", subject: subject, warnings: notes)
         }
@@ -85,7 +85,7 @@ nonisolated enum ResultHeader {
 
     /// The line of a file with a low loss alone: its thickness (`thickness` nil while the numbers are being made), which is no finished step
     /// where no pixel has a t/λ.
-    static func eelsThickness(_ thickness: EELSSession.SettledThickness?, of subject: String, locale: Locale = .autoupdatingCurrent) -> NextStep {
+    static func eelsThickness(_ thickness: EELSSession.SettledThickness?, of subject: String, locale: Locale = UnitDisplay.reader) -> NextStep {
         let noCore = "This file holds no core loss to fit."
         guard let thickness else { return .done("The low loss is processed. " + noCore, of: subject) }
         guard thickness.stats != nil else {
@@ -97,7 +97,7 @@ nonisolated enum ResultHeader {
     // MARK: Particles
 
     /// "97 counted · median length 18.2 nm · mean length 19.6 nm · mean width 5.9 nm"; with no size, the count alone.
-    static func particles(_ summary: ParticleSummary, scale: ParticleScale, locale: Locale = .autoupdatingCurrent) -> String {
+    static func particles(_ summary: ParticleSummary, scale: ParticleScale, locale: Locale = UnitDisplay.reader) -> String {
         let counted = "\(summary.counted) counted"
         return summary.medianLengthPx == nil ? counted : counted + " · " + ParticleFormat.sizes(summary, scale: scale, locale: locale)
     }
@@ -119,7 +119,7 @@ nonisolated enum ResultHeader {
     // MARK: EBSD
 
     /// "4120 of 4125 indexed · mean CI 0.62 · mean fit 0.84°".
-    static func indexing(_ result: IndexingResult, locale: Locale = .autoupdatingCurrent) -> String {
+    static func indexing(_ result: IndexingResult, locale: Locale = UnitDisplay.reader) -> String {
         IndexingInfoFormat.mapCount(result, stopped: false, locale: locale)
     }
 
@@ -132,13 +132,13 @@ nonisolated enum ResultHeader {
     /// "102 grains · mean ECD 3.14 µm · ASTM 14.2 · 5 points not indexed · Ferrite 92.4 %, Austenite 7.6 % of indexed points": the shares with
     /// two phases or more, and last, being the longest.
     static func maps(_ analysis: MapAnalysis, phases: [(id: Int, phase: CrystalPhase)], counts: [Int: Int],
-                     locale: Locale = .autoupdatingCurrent) -> String {
+                     locale: Locale = UnitDisplay.reader) -> String {
         [MapsRoomFormat.grainSummary(analysis, locale: locale), notIndexed(counts), shares(phases, counts: counts, locale: locale)]
             .compactMap(\.self).joined(separator: " · ")
     }
 
     /// Each phase's share of the indexed points, the largest first, past the third "and 2 more"; nil for a single phase.
-    static func shares(_ phases: [(id: Int, phase: CrystalPhase)], counts: [Int: Int], locale: Locale = .autoupdatingCurrent) -> String? {
+    static func shares(_ phases: [(id: Int, phase: CrystalPhase)], counts: [Int: Int], locale: Locale = UnitDisplay.reader) -> String? {
         let indexed = MapsRoomFormat.indexedPoints(counts)
         let present = phases.filter { $0.id != PhaseList.notIndexedID && (counts[$0.id] ?? 0) > 0 }
             .sorted { (counts[$0.id] ?? 0) > (counts[$1.id] ?? 0) }
@@ -166,7 +166,7 @@ nonisolated enum ResultHeader {
 
     /// What Index's answer says about itself: its verdict when it is no plain find, the stretch or looser match it needs, what to check (the
     /// centre, the scale), how well the tilt is known, clicked spots.
-    static func index(_ outcome: PatternIndexing.Outcome, locale: Locale = .autoupdatingCurrent) -> [String] {
+    static func index(_ outcome: PatternIndexing.Outcome, locale: Locale = UnitDisplay.reader) -> [String] {
         let tilt = outcome.wideTilt.map { PatternIndexing.tiltText($0, locale: locale) }
         let clicked = outcome.zoneAxisOnly && outcome.orientation != nil ? PatternIndexing.zoneAxisOnlyNote : nil
         return [PatternIndexing.verdictSentence(outcome, locale: locale), PatternIndexing.roomText(outcome, locale: locale)].compactMap(\.self)
@@ -175,7 +175,7 @@ nonisolated enum ResultHeader {
     }
 
     /// How well Index's answer fits: "22 of 24 spots explained · misfit 0.07 %"; nil without an orientation.
-    static func indexFit(_ outcome: PatternIndexing.Outcome, locale: Locale = .autoupdatingCurrent) -> String? {
+    static func indexFit(_ outcome: PatternIndexing.Outcome, locale: Locale = UnitDisplay.reader) -> String? {
         guard outcome.orientation != nil else { return nil }
         let misfit = outcome.misfitPercent.map { "misfit \(UnitDisplay.fixed($0, places: 2, locale: locale)) %" }
         return ["\(outcome.explained) of \(outcome.indexed) spots explained", misfit].compactMap(\.self).joined(separator: " · ")

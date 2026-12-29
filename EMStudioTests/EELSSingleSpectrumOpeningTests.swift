@@ -2,7 +2,7 @@
 //  EELSSingleSpectrumOpeningTests.swift
 //  The EELS room opens a single spectrum: a GMS spectrum saved alone (an EELS object of dimensions [energy], what a spectrum picker saves) or an
 //  EMSA/MSA file of signal type ELS opens as a 1 x 1 spectrum image, so the room shows its single-spectrum state, and its thickness and its fit run.
-//  A line scan ([x, energy]) and a file with no EELS are refused in a sentence.
+//  A file with no EELS is refused in a sentence. Line scans: EELSLineScanOpeningTests.
 //
 //  THE TRUTH: the planted low loss of `EELSRoomTests` (its pixel 0: I_0 = 2000 counts at 0 eV, t/λ = 0.5) and the planted core loss of
 //  `EELSControlsTests` (its pixel 0: C K, N K and O K in the amounts 2 : 1 : 1.5 on a power law), each written as a one-dimensional GMS object
@@ -238,21 +238,13 @@ nonisolated final class EELSSingleSpectrumOpeningTests: XCTestCase {
 
     // MARK: Refusals
 
-    /// A line scan ([x, energy]) and a file with no EELS are refused in a sentence that says what the room opens. Red under: the kit's
-    /// "has dimensions [4, 256]" shown as it is.
-    func testALineScanAndAFileWithoutEELSAreRefusedInASentence() throws {
+    /// A spectrum whose axis is not in eV and a file with no EELS are refused in a sentence that names the file.
+    func testAnotherAxisAndAFileWithoutEELSAreRefusedInASentence() throws {
         let low = try Self.lowSpectrum()
-        let line = PlantedDM4.object(name: "EELS Line", dims: [4, low.count], calibrations: [(0, 2, "nm"), (10, 0.5, "eV")],
-                                     counts: (0..<4).flatMap { _ in low }, tags: PlantedDM4.eelsTags())
-        let lineURL = try Self.temp("line.dm4", PlantedDM4.file([line]))
-        XCTAssertThrowsError(try EELSOpening.open(url: lineURL)) {
-            XCTAssertEqual(($0 as? LocalizedError)?.errorDescription,
-                           "line.dm4 holds an EELS line scan (4 positions of 256 channels): the EELS room opens a spectrum image [x, y, energy] or a single spectrum.")
-        }
-
         let notInEV = PlantedDM4.object(name: "EELS Spectrum", dims: [low.count], calibrations: [(10, 0.5, "nm")], counts: low, tags: PlantedDM4.eelsTags())
         XCTAssertThrowsError(try EELSOpening.open(url: try Self.temp("nm.dm4", PlantedDM4.file([notInEV])))) {
-            XCTAssertEqual(($0 as? LocalizedError)?.errorDescription, "nm.dm4: the energy axis of the EELS spectrum is in \"nm\", not eV.")
+            let sentence = $0.localizedDescription
+            XCTAssertTrue(sentence.hasPrefix("nm.dm4 is not read: ") && sentence.contains("no axis in eV (units: 'nm')"), sentence)
         }
 
         let xray = PlantedDM4.object(name: "Spectrum", dims: [low.count], calibrations: [(0, 0.01, "keV")], counts: low,

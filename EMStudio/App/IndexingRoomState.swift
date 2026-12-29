@@ -222,41 +222,41 @@ enum IndexingInfoFormat {
     }
 
     /// A count as the room writes it: "4125", never grouped, as `Num` writes a whole number (and the SEM-EDS rows their counts).
-    nonisolated static func count(_ n: Int, locale: Locale = .autoupdatingCurrent) -> String { Num.fixed(Double(n), 0, locale: locale) }
+    nonisolated static func count(_ n: Int, locale: Locale = UnitDisplay.reader) -> String { Num.fixed(Double(n), 0, locale: locale) }
 
     /// "4125 of 4125".
-    nonisolated static func indexed(_ result: IndexingResult, locale: Locale = .autoupdatingCurrent) -> String {
+    nonisolated static func indexed(_ result: IndexingResult, locale: Locale = UnitDisplay.reader) -> String {
         "\(count(result.indexedCount, locale: locale)) of \(count(result.pointCount, locale: locale))"
     }
 
     /// "3812 points", "1 point".
-    nonisolated static func points(_ n: Int, locale: Locale = .autoupdatingCurrent) -> String {
+    nonisolated static func points(_ n: Int, locale: Locale = UnitDisplay.reader) -> String {
         "\(count(n, locale: locale)) \(UnitDisplay.noun(n, "point", "points"))"
     }
 
     /// "(0.4215, 0.2163, 0.5323) · mean of the file's"; "(0,4215; 0,2163; 0,5323) · …" where the decimal mark is a comma.
     /// "(0.4215, 0.2163, 0.5323) · mean of the file's"; with `assumed`, the file states none and the centre is kikuchipy's default
     /// (macEM#612), which the row says instead.
-    nonisolated static func projectionCentre(_ pc: SIMD3<Double>, assumed: Bool = false, locale: Locale = .autoupdatingCurrent) -> String {
+    nonisolated static func projectionCentre(_ pc: SIMD3<Double>, assumed: Bool = false, locale: Locale = UnitDisplay.reader) -> String {
         triple(pc, locale: locale) + (assumed ? " · assumed (the file states none)" : " · mean of the file's")
     }
 
     /// The Calibration section's PC help, its count never grouped: "The mean of the file's 4125 projection centres, …" (a Bruker
     /// h5ebsd file holds one per pattern); "The file's projection centre, …" for one. A `String`, so `.help` does not take it as a
     /// localized key, which groups an interpolated count ("4.125" in German).
-    nonisolated static func projectionCentreHelp(count n: Int, locale: Locale = .autoupdatingCurrent) -> String {
+    nonisolated static func projectionCentreHelp(count n: Int, locale: Locale = UnitDisplay.reader) -> String {
         n > 1 ? "The mean of the file's \(count(n, locale: locale)) projection centres, Bruker convention (kikuchipy's pc_average)"
               : "The file's projection centre, Bruker convention"
     }
 
     /// The detected bands' spoken value: "6 of 9 matched", the counts never grouped.
-    nonisolated static func matchedBands(_ matched: Int, of total: Int, locale: Locale = .autoupdatingCurrent) -> String {
+    nonisolated static func matchedBands(_ matched: Int, of total: Int, locale: Locale = UnitDisplay.reader) -> String {
         "\(count(matched, locale: locale)) of \(count(total, locale: locale)) matched"
     }
 
     /// The Calibration section's tilts in the Patterns room's words (`EBSDBrowsing.calibrationRows`): "Sample tilt 70°", "Detector
     /// tilt 0°".
-    nonisolated static func tiltRows(_ detector: EBSDDetectorGeometry, locale: Locale = .autoupdatingCurrent) -> [EBSDBrowsing.Row] {
+    nonisolated static func tiltRows(_ detector: EBSDDetectorGeometry, locale: Locale = UnitDisplay.reader) -> [EBSDBrowsing.Row] {
         [EBSDBrowsing.Row("Sample tilt", "\(UnitDisplay.number(detector.sampleTilt, locale: locale))°"
                           + (detector.assumed.contains(.sampleTilt) ? " · assumed" : "")),
          EBSDBrowsing.Row("Detector tilt", "\(UnitDisplay.number(detector.tilt, locale: locale))°")]
@@ -269,14 +269,14 @@ enum IndexingInfoFormat {
     /// The line under the Results heading: the run's phases and its PC as the Calibration row writes it, "ni · PC (0.4215, 0.2163,
     /// 0.5323)". The count of indexed points is the map's line, once the run has ended.
     nonisolated static func resultsDetail(_ result: IndexingResult, projectionCentre pc: SIMD3<Double>?,
-                                          locale: Locale = .autoupdatingCurrent) -> String {
+                                          locale: Locale = UnitDisplay.reader) -> String {
         let phases = result.phases.map(\.name).joined(separator: ", ")
         return pc.map { phases + " · PC " + triple($0, locale: locale) } ?? phases
     }
 
     /// The line under the indexed map's heading once a run has ended: "4120 of 4125 indexed", or after Stop "stopped at row 12 of 55 ·
     /// 4100 indexed"; after a failure "failed at row …" (#1255); the counts never grouped. The run's quality follows (`means`, #1348).
-    nonisolated static func mapCount(_ result: IndexingResult, stopped: Bool, failed: Bool = false, locale: Locale = .autoupdatingCurrent) -> String {
+    nonisolated static func mapCount(_ result: IndexingResult, stopped: Bool, failed: Bool = false, locale: Locale = UnitDisplay.reader) -> String {
         let counted = stopped || failed
             ? "\(failed ? "failed" : "stopped") at row \(result.rowsDone) of \(result.scanRows) · \(count(result.indexedCount, locale: locale)) indexed"
             : "\(indexed(result, locale: locale)) indexed"
@@ -284,14 +284,14 @@ enum IndexingInfoFormat {
     }
 
     /// The whole run's quality over its indexed points: "mean CI 0.62", and for Hough "mean fit 0.84°"; the score by its metric's name.
-    nonisolated static func means(_ result: IndexingResult, locale: Locale = .autoupdatingCurrent) -> [String] {
+    nonisolated static func means(_ result: IndexingResult, locale: Locale = UnitDisplay.reader) -> [String] {
         [result.meanScore.map { "mean \(result.scoreTitle) \(UnitDisplay.fixed($0, places: 2, locale: locale))" },
          result.meanFitDegrees.map { "mean fit \(UnitDisplay.fixed($0, places: 2, locale: locale))°" }].compactMap(\.self)
     }
 
     /// The Dictionary section's size row: "11935 patterns at 4°"; with several phases one count each, "11935 + 11935 patterns at 4°".
     /// `sizes` nil while they are counted ("Counting at 4°" when they can be) or when they cannot be (`UnitDisplay.noValue`).
-    nonisolated static func dictionarySize(_ sizes: [Int]?, resolution: Double, countable: Bool, locale: Locale = .autoupdatingCurrent) -> String {
+    nonisolated static func dictionarySize(_ sizes: [Int]?, resolution: Double, countable: Bool, locale: Locale = UnitDisplay.reader) -> String {
         let at = "\(UnitDisplay.number(resolution, locale: locale))°"
         guard let sizes else { return countable ? "Counting at \(at)" : UnitDisplay.noValue }
         return "\(sizes.map { count($0, locale: locale) }.joined(separator: " + ")) patterns at \(at)"
@@ -300,7 +300,7 @@ enum IndexingInfoFormat {
     /// The Dictionary section's Chunk row, as the run would cut the work now: "2000 patterns · 6 chunks", "· over 2 dictionaries" with
     /// several phases on, "per block · 3 blocks" when the scan is read in blocks; `UnitDisplay.noValue` before the dictionaries are counted.
     nonisolated static func chunking(_ cut: (size: Int, chunks: Int, blocks: Int)?, dictionaries: Int,
-                                     locale: Locale = .autoupdatingCurrent) -> String {
+                                     locale: Locale = UnitDisplay.reader) -> String {
         guard let cut, cut.size > 0 else { return UnitDisplay.noValue }
         let over = dictionaries > 1 ? " over \(dictionaries) dictionaries" : ""
         let chunks = "\(count(cut.size, locale: locale)) patterns · \(UnitDisplay.count(cut.chunks, "chunk", "chunks"))\(over)"
@@ -311,7 +311,7 @@ enum IndexingInfoFormat {
     nonisolated static func master(_ plan: DictionaryIndexingPlan) -> String { "\(plan.master.fileName) · \(plan.master.summary)" }
 
     /// "10000 patterns at 4° · NCC · keep 20".
-    nonisolated static func dictionary(_ plan: DictionaryIndexingPlan, locale: Locale = .autoupdatingCurrent) -> String {
+    nonisolated static func dictionary(_ plan: DictionaryIndexingPlan, locale: Locale = UnitDisplay.reader) -> String {
         "\(count(plan.rotations.count, locale: locale)) patterns at \(UnitDisplay.number(plan.settings.resolution, locale: locale))° · \(plan.settings.metric.title) · keep \(min(plan.settings.keep, plan.rotations.count))"
     }
 
@@ -320,7 +320,7 @@ enum IndexingInfoFormat {
 
     /// The dictionaries of a run: one plan's as `dictionary(_:)`; several, each phase's size: "10000 + 10000 patterns at 4° · NCC ·
     /// keep 5"; `UnitDisplay.noValue` for none.
-    nonisolated static func dictionaries(_ plans: [DictionaryIndexingPlan], locale: Locale = .autoupdatingCurrent) -> String {
+    nonisolated static func dictionaries(_ plans: [DictionaryIndexingPlan], locale: Locale = UnitDisplay.reader) -> String {
         guard let first = plans.first else { return UnitDisplay.noValue }
         guard plans.count > 1 else { return dictionary(first, locale: locale) }
         let sizes = plans.map { count($0.rotations.count, locale: locale) }.joined(separator: " + ")
@@ -329,7 +329,7 @@ enum IndexingInfoFormat {
     }
 
     /// "1.234 s".
-    nonisolated static func time(_ seconds: Double, locale: Locale = .autoupdatingCurrent) -> String {
+    nonisolated static func time(_ seconds: Double, locale: Locale = UnitDisplay.reader) -> String {
         "\(UnitDisplay.number(seconds, digits: 3, locale: locale)) s"
     }
 
@@ -338,7 +338,7 @@ enum IndexingInfoFormat {
     /// "NCC 0.200 → 0.361": three places on both sides, so the two scores line up (three significant digits wrote "0,2 → 0,361"), as the
     /// Results table writes a score (`IndexingTableFormat.fraction`).
     nonisolated static func refinementScores(_ s: (before: Double, after: Double, metric: String),
-                                             locale: Locale = .autoupdatingCurrent) -> String {
+                                             locale: Locale = UnitDisplay.reader) -> String {
         let n = { (v: Double) in IndexingTableFormat.fraction(v, locale: locale) }
         return s.metric == "NCC" ? "NCC \(n(s.before)) → \(n(s.after))" : "\(s.metric) \(n(s.before)) → NCC \(n(s.after))"
     }
@@ -346,7 +346,7 @@ enum IndexingInfoFormat {
     /// A PC triple (Bruker) at four significant digits, as the Calibration row, the Results header and the Refine section's mean and
     /// standard deviation write it: "(0.4214, 0.2142, 0.5013)"; "(0,4214; 0,2142; 0,5013)" where the decimal mark is a comma, as the
     /// Patterns room writes it (`UnitDisplay.triple`).
-    nonisolated static func triple(_ v: SIMD3<Double>, locale: Locale = .autoupdatingCurrent) -> String {
+    nonisolated static func triple(_ v: SIMD3<Double>, locale: Locale = UnitDisplay.reader) -> String {
         UnitDisplay.triple(v, digits: 4, locale: locale)
     }
 

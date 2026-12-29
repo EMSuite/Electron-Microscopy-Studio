@@ -94,14 +94,15 @@ final class AppState {
     /// the rules that read it (TEMSession).
     let spectrumFiles = SpectrumFiles()
 
-    /// The window's title: the file of the room that is shown (the spectrum image in the EDX and EELS rooms, the image elsewhere).
+    /// The window's title: the file of the room that is shown (the spectrum image in the EDX and EELS rooms, the image elsewhere); a
+    /// simulation's says what is simulated.
     var windowTitle: String {
         let name: String? = switch navigation.workspaceArea {
         case .edx: edx.fileName
         case .eels: eels.fileName
         case .patterns, .indexing: ebsd.fileName
         case .maps: maps.fileName
-        default: imageSession.image?.fileName
+        default: simulationTitle ?? imageSession.image?.fileName
         }
         if let name, !name.isEmpty { return name }
         return imageSession.image?.fileName ?? AppName.display

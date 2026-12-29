@@ -24,8 +24,14 @@ import TEMSession
 
 @MainActor
 enum SimulationSessions {
-    /// The session file each Simulation document saves to, by item: the one it was reopened from or last saved to.
-    private static var files: [OpenItem.ID: URL] = [:]
+    /// The session file each Simulation document saves to, by item: the one it was reopened from or last saved to. Observed, so the
+    /// window's title and the menu item follow a save.
+    @Observable @MainActor
+    final class Files {
+        fileprivate var byItem: [OpenItem.ID: URL] = [:]
+    }
+
+    private static let files = Files()
     /// Read and waiting for their document to land, by the document's URL.
     private static var pending: [URL: (session: SimulationSessionFile, file: URL)] = [:]
 
@@ -47,7 +53,7 @@ enum SimulationSessions {
     }
 
     /// The file `item` saves to, if it has one.
-    static func file(of item: OpenItem) -> URL? { files[item.id] }
+    static func file(of item: OpenItem) -> URL? { files.byItem[item.id] }
 
     // MARK: Saving
 
@@ -61,7 +67,7 @@ enum SimulationSessions {
     }
 
     private static func run(_ item: OpenItem, appState: AppState) async {
-        if let url = files[item.id], (try? write(item, to: url)) != nil {
+        if let url = files.byItem[item.id], (try? write(item, to: url)) != nil {
             finish(url, appState: appState)
             return
         }
@@ -70,7 +76,7 @@ enum SimulationSessions {
             return
         }
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = files[item.id]?.deletingPathExtension().lastPathComponent ?? item.url.lastPathComponent
+        panel.nameFieldStringValue = files.byItem[item.id]?.deletingPathExtension().lastPathComponent ?? item.url.lastPathComponent
         panel.allowedContentTypes = [contentType]
         panel.prompt = "Save"
         panel.message = saveMessage
@@ -97,7 +103,7 @@ enum SimulationSessions {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         try data.write(to: url, options: .atomic)
-        files[item.id] = url
+        files.byItem[item.id] = url
     }
 
     private static func finish(_ url: URL, appState: AppState) {
@@ -136,7 +142,7 @@ enum SimulationSessions {
         guard let reopened = pending.removeValue(forKey: item.url) else { return }
         if let image = item.session.image { item.diffraction.bind(image) }
         reopened.session.apply(toDocument: item)
-        files[item.id] = reopened.file
+        files.byItem[item.id] = reopened.file
     }
 }
 

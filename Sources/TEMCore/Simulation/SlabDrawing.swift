@@ -50,7 +50,7 @@ package nonisolated enum SlabDrawing {
             func nm(_ angstrom: Double) -> String { UnitDisplay.number(angstrom / 10, digits: 3) }
             let size = "Slab \(nm(box.x)) × \(nm(box.y)) × \(nm(box.z)) nm"
             guard isCapped else { return "\(size), \(UnitDisplay.count(total, "atom", "atoms"))" }
-            return "\(size): \(atoms.count.formatted()) of \(total.formatted()) atoms drawn, the first \(nm(drawnDepth)) nm"
+            return "\(size): \(atoms.count.formatted(.number.locale(UnitDisplay.reader))) of \(total.formatted(.number.locale(UnitDisplay.reader))) atoms drawn, the first \(nm(drawnDepth)) nm"
         }
     }
 

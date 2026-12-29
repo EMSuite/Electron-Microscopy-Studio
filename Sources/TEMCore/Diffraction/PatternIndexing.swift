@@ -486,9 +486,12 @@ package nonisolated enum PatternIndexing {
         /// A Simulation document's dynamical intensity of the spot's hkl at the shown thickness, percent of the incident beam
         /// (#911); nil with Dynamical off, for an unexplained spot or an hkl that is not a zone-axis beam.
         package private(set) var dynamicalPercent: Double?
+        /// The Laue zone of a simulated spot (`ZoneAxisOverlay.Spot.laueZone`); nil on a measured pattern, whose zones nobody works out.
+        package let laueZone: Int?
 
         package init(id: UUID, number: Int, hkl: MillerIndex?, radiusPx: Double, radiusMM: Double? = nil, q: Double, d: Double,
-                     dExpected: Double?, deltaPercent: Double?, phase: String) {
+                     dExpected: Double?, deltaPercent: Double?, phase: String, laueZone: Int? = nil) {
+            self.laueZone = laueZone
             self.id = id; self.number = number; self.hkl = hkl; self.radiusPx = radiusPx; self.radiusMM = radiusMM; self.q = q; self.d = d
             self.dExpected = dExpected; self.deltaPercent = deltaPercent; self.phase = phase
         }
@@ -562,16 +565,19 @@ package nonisolated enum PatternIndexing {
     /// The rows of a Simulation document's spots (#907): every kinematic spot drawn, strongest first, then the forbidden beams of
     /// a dynamical pattern (#1157; kinematical double diffraction's added spots have no intensity and are left out), R from the
     /// pattern's centre, q = R Δq, d = 1 / q, and R in mm = λ L |g| on a detector at camera length L. A simulated spot is its own
-    /// reflection, so it has no expected d and no misfit.
+    /// reflection, so it has no misfit, and in the zero-order zone no expected d either. A reflection of an outer zone has a part of its g
+    /// along the beam, which its place does not show: its row, and every row where the zone is not known, gives the d of its hkl in `cell` as
+    /// the expected one.
     package static func simulatedRows(_ spots: [ZoneAxisOverlay.Spot], centreRow: Double, centreColumn: Double, deltaQ: Double,
-                                      volts: Double, cameraLengthMM: Double, phase: String) -> [SpotRow] {
+                                      volts: Double, cameraLengthMM: Double, phase: String, cell: UnitCell) -> [SpotRow] {
         let lambda = RingCalibration.wavelengthAngstroms(volts: volts)
         func strongestFirst(_ a: ZoneAxisOverlay.Spot, _ b: ZoneAxisOverlay.Spot) -> Bool {
             a.intensity != b.intensity ? a.intensity > b.intensity : (a.hkl.h, a.hkl.k, a.hkl.l) < (b.hkl.h, b.hkl.k, b.hkl.l)
         }
         // The kinematical spots, then the forbidden beams a dynamical pattern gives (#1157, the dashed rings with an intensity),
         // named "<phase> · double diffraction" as Index names them. Kinematical double diffraction's rings have no intensity and
-        // stay out (#907).
+        // stay out (#907). A reflection of an outer zone says so, "<phase> · first-order Laue zone", and, well off
+        // the sphere, "…, off the Ewald sphere".
         let kinematic = spots.filter { !$0.isDoubleDiffraction }.sorted(by: strongestFirst)
         let added = spots.filter { $0.isDoubleDiffraction && $0.intensity > 0 }.sorted(by: strongestFirst)
         return (kinematic + added).enumerated().map { i, spot in
@@ -579,8 +585,10 @@ package nonisolated enum PatternIndexing {
             let q = r * deltaQ
             return SpotRow(id: simulatedID(spot.hkl), number: i + 1, hkl: spot.hkl, radiusPx: r,
                            radiusMM: lambda.isFinite && cameraLengthMM > 0 ? lambda * cameraLengthMM * q : nil,
-                           q: q, d: q > 0 ? 1 / q : .infinity, dExpected: nil, deltaPercent: nil,
-                           phase: spot.isDoubleDiffraction ? phase + doubleDiffractionPhase : phase)
+                           q: q, d: q > 0 ? 1 / q : .infinity, dExpected: spot.laueZone == 0 ? nil : cell.d(spot.hkl), deltaPercent: nil,
+                           phase: phase + (spot.laueZone.flatMap(LaueZones.name(ofOrder:)).map { " · \($0)" } ?? "")
+                               + (spot.isOffSphere ? ", off the Ewald sphere" : "")
+                               + (spot.isDoubleDiffraction ? doubleDiffractionPhase : ""), laueZone: spot.laueZone)
         }
     }
 

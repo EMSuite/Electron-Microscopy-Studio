@@ -85,14 +85,24 @@ nonisolated final class AcquisitionMetadataReadTests: XCTestCase {
     }
 
     /// Mutation: `read(path:)` falling back to `objects.first` when the open's rule picks no object (red: it would
-    /// describe the stack's tags).
+    /// describe the profile's tags).
     func testAFileTheOpenRefusesReadsEmpty() throws {
+        let nm = DM4TestFile.Axis(origin: 0, scale: 0.5, units: "nm")
+        let profile = Plant.withTags(DM4TestFile.object(name: "Profile", dims: [12], axes: [nm]),
+                                     Plant.imageTags(voltage: 200_000, magnification: 50_000), format: nil)
+        let refused = try DM4TestFile.write(DM4TestFile.file([profile]), named: "profile.dm4", for: self)
+        XCTAssertThrowsError(try ImageOpening.openNow(path: refused), "a profile is no image: the open refuses it")
+        XCTAssertTrue(AcquisitionMetadata.read(path: refused).isEmpty, "nothing is shown, so nothing is described")
+    }
+
+    /// Red before (#536): a file with a stack alone was refused, so nothing described it.
+    func testAStackTheOpenShowsIsDescribed() throws {
         let nm = DM4TestFile.Axis(origin: 0, scale: 0.5, units: "nm")
         let stack = Plant.withTags(DM4TestFile.object(name: "Stack", dims: [4, 3, 2], axes: [nm, nm, nm]),
                                    Plant.imageTags(voltage: 200_000, magnification: 50_000), format: nil)
         let path = try DM4TestFile.write(DM4TestFile.file([stack]), named: "stack.dm4", for: self)
-        XCTAssertThrowsError(try ImageOpening.openNow(path: path), "a [4, 3, 2] stack is no 2D image: the open refuses it")
-        XCTAssertTrue(AcquisitionMetadata.read(path: path).isEmpty, "nothing is shown, so nothing is described")
+        XCTAssertEqual(try ImageOpening.openNow(path: path).source, "ImageList.1 · Stack")
+        XCTAssertEqual(AcquisitionMetadata.read(path: path).highTensionKV?.value, 200, "the stack is shown, so it is described")
     }
 
     /// The GMS stack builder keeps the source image's tags under `source.Tags at creation.`; the walker's keys are
@@ -135,6 +145,9 @@ nonisolated final class AcquisitionMetadataReadTests: XCTestCase {
                 let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "velox-haadf-last", withExtension: "emd"),
                                         "velox-haadf-last.emd is not in the test bundle")
                 plant = try Data(contentsOf: url)
+            case "bmp":
+                // The record is in the text file beside it, not in the bitmap: BMPImageReaderTests reads one.
+                continue
             case "png", "jpg", "jpeg":
                 // A picture (#792) carries no acquisition: decided, no metadata reader. A PNG with text chunks reads empty.
                 let path = try DM4TestFile.write(PicturePlant.png(grey8: [0, 255, 7, 9], width: 2, height: 2), named: "scan." + ext, for: self)

@@ -208,13 +208,13 @@ package nonisolated struct SessionLineage: Sendable, Equatable {
             case .tooManyNodes(let count):
                 "the lineage has \(count) nodes, over the \(SessionLineage.maximumNodes)-node cap"
             case .badNextID(let nextID):
-                "next_id \(nextID) is outside 1…\(SessionLineage.maximumNextID)"
+                "the number for the next node, \(nextID), is outside 1…\(SessionLineage.maximumNextID)"
             case .badID(let id):
                 "the node id \"\(id)\" is not s followed by a number from 1 to \(SessionLineage.maximumNextID)"
             case .duplicateID(let id):
                 "the node id \(id) appears twice"
             case .idNotBelowNextID(let id, let nextID):
-                "the node id \(id) is not below next_id \(nextID)"
+                "the node id \(id) is not below \(nextID), the number for the next node"
             case .danglingInput(let step, let from):
                 "node \(from) consumes \(step), which is not a node"
             case .cycle:

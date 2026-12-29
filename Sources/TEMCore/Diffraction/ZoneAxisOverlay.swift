@@ -102,8 +102,15 @@ package nonisolated enum ZoneAxisOverlay {
         /// no intensity (kinematical theory gives none) and is drawn as an open ring. In a dynamical pattern (#911) it is a beam the
         /// multislice gives where the kinematical pattern has none, with its intensity, drawn the same way.
         package let isDoubleDiffraction: Bool
+        /// The order of the Laue zone the spot's reflection lies in (`LaueZones`): 0 for the zero-order zone, 1 for the first ring out;
+        /// nil where the beam runs more than 5° off the zone axis set, so that no zone is known.
+        package let laueZone: Int?
+        /// A reflection of an outer Laue zone well off the Ewald sphere (`LaueZones.isOffSphere`).
+        package let isOffSphere: Bool
         package var label: String { ZoneAxisText.label(hkl) }
-        package init(hkl: MillerIndex, row: Double, column: Double, intensity: Double, relative: Double, isDoubleDiffraction: Bool = false) {
+        package init(hkl: MillerIndex, row: Double, column: Double, intensity: Double, relative: Double, isDoubleDiffraction: Bool = false,
+                     laueZone: Int? = nil, isOffSphere: Bool = false) {
+            self.laueZone = laueZone; self.isOffSphere = isOffSphere
             self.hkl = hkl; self.row = row; self.column = column; self.intensity = intensity; self.relative = relative
             self.isDoubleDiffraction = isDoubleDiffraction
         }
@@ -196,7 +203,7 @@ package nonisolated enum ZoneAxisOverlay {
     /// The spots of `simulator` at `settings`' zone axis and turn, at `volts`, that land on a `width` × `height` image about
     /// `centre`, strongest first. Throws the kit's refusal (a zone axis with no length in the cell, a voltage).
     ///
-    /// With `dynamical` (#911) the spots are the multislice's zone-axis beams at its thickness instead, each at the place the
+    /// With `dynamical` (#911) the spots are the multislice's beams at its thickness instead, each at the place the
     /// orientation puts its g: a beam the kinematical pattern also has is a spot, one it has not (a forbidden reflection made by
     /// double diffraction) an open ring, and a beam below `DynamicalBeams.drawnFraction` of the strongest is left out.
     package static func spots(simulator: SpotPatternSimulator, settings: Settings, volts: Double, calibration: DiffractionCalibration,
@@ -205,6 +212,12 @@ package nonisolated enum ZoneAxisOverlay {
         let orientation = try settings.orientation(cell: simulator.structure.cell)
         let scale = settings.scale.isFinite && settings.scale > 0 ? settings.scale : 1
         let pattern = try simulator.pattern(orientation: orientation, volts: volts, settings: settings.patternSettings)
+        let zones = LaueZones(simulator.structure, zoneAxis: settings.zoneAxis, beam: orientation)
+        func zone(_ hkl: MillerIndex) -> Int? { zones?.order(of: hkl) }
+        func isOffSphere(_ hkl: MillerIndex) -> Bool {
+            guard let zones else { return false }
+            return zones.isOffSphere(order: zones.order(of: hkl), lab: orientation.labCoordinates(of: simulator.structure.cell.gVector(hkl)), volts: volts)
+        }
         /// The pixel of (qx, qy) Å⁻¹ at the scale, nil off the image.
         let stretch = ellipse == nil ? settings.stretch?.applying : nil
         func pixel(_ flat: SIMD2<Double>) -> (row: Double, column: Double)? {
@@ -235,7 +248,7 @@ package nonisolated enum ZoneAxisOverlay {
             let strongest = placed.map(\.intensity).max() ?? 1
             return placed.sorted { $0.intensity != $1.intensity ? $0.intensity > $1.intensity : $0.hkl < $1.hkl }.map {
                 Spot(hkl: $0.hkl, row: $0.row, column: $0.column, intensity: $0.intensity,
-                     relative: strongest > 0 ? $0.intensity / strongest : 0, isDoubleDiffraction: forbidden($0.hkl))
+                     relative: strongest > 0 ? $0.intensity / strongest : 0, isDoubleDiffraction: forbidden($0.hkl), laueZone: zone($0.hkl), isOffSphere: isOffSphere($0.hkl))
             }
         }
         var placed: [(MillerIndex, Double, Double, Double)] = []
@@ -245,13 +258,17 @@ package nonisolated enum ZoneAxisOverlay {
         }
         let strongest = placed.map(\.3).max() ?? 1
         var out = placed.sorted { $0.3 != $1.3 ? $0.3 > $1.3 : $0.0 < $1.0 }
-            .map { Spot(hkl: $0.0, row: $0.1, column: $0.2, intensity: $0.3, relative: strongest > 0 ? $0.3 / strongest : 0) }
+            .map {
+                Spot(hkl: $0.0, row: $0.1, column: $0.2, intensity: $0.3, relative: strongest > 0 ? $0.3 / strongest : 0, laueZone: zone($0.0),
+                     isOffSphere: isOffSphere($0.0))
+            }
         if settings.doubleDiffraction {
             // The kit's added spots of this one crystal (every route within it, so each has its hkl), after the kinematical ones.
             let added = try DoubleDiffraction.spots(simulator: simulator, orientation: orientation, volts: volts, settings: settings.patternSettings).added
             out += added.compactMap { s in
                 guard let hkl = s.hkl, let p = pixel(s.position) else { return nil }
-                return Spot(hkl: hkl, row: p.row, column: p.column, intensity: 0, relative: 0, isDoubleDiffraction: true)
+                return Spot(hkl: hkl, row: p.row, column: p.column, intensity: 0, relative: 0, isDoubleDiffraction: true, laueZone: zone(hkl),
+                            isOffSphere: isOffSphere(hkl))
             }.sorted { $0.hkl < $1.hkl }
         }
         return out

@@ -35,14 +35,14 @@ carry over either way.
 Open a file and work through the sidebar. It lists four workspaces, Imaging, Diffraction, EBSD and Spectroscopy,
 and under the one in front its rooms. What the file holds decides the room it opens in. Electron Microscopy Studio reads:
 
-- **TEM**: DigitalMicrograph (.dm3, .dm4), Velox (.emd: every detector image, a DPC image as its two parts, a frame series one frame at a time), TIA (.ser with its .emi), TIFF and MRC images; EDS spectrum images from Velox and GMS,
-  EELS spectrum images from GMS, TIA spectra and spectrum images in the EDS or EELS room, and single .msa spectra.
+- **TEM**: DigitalMicrograph (.dm3, .dm4: images, and image stacks one frame at a time), Velox (.emd: every detector image, a DPC image as its two parts, a frame series one frame at a time), TIA (.ser with its .emi), TIFF and MRC images (a stack saved by Fiji or ImageJ keeps its scale); EDS spectrum images from Velox and GMS,
+  EELS spectrum images, line scans and single spectra from GMS, TIA spectra and spectrum images in the EDS or EELS room, and single .msa spectra.
 - **HyperSpy**: a .hspy file's images, EELS and EDS spectrum images and spectra, each in its room (several in one file
   open together, as a Velox file's do), read with FormatoKit's reader.
 - **Pictures**: a pattern or image saved as PNG or JPEG (from a paper or a camera export) opens as a picture, not counts;
   its scale is typed or fitted to a ring of a known phase.
-- **SEM images**: TIFF from Thermo Fisher (FEI), Zeiss and Tescan, read with the microscope's settings, and JEOL .img
-  and .map files.
+- **SEM images**: TIFF from Thermo Fisher (FEI), Zeiss and Tescan, read with the microscope's settings, JEOL .img
+  and .map files, and BMP or TIFF from a Hitachi or JEOL SEM, whose scale is in the text file saved with it.
 - **SEM-EDS**: Bruker .bcf and .spx, EDAX .spd, .lsd and .spc, JEOL .pts, .eds and .asw, Oxford Instruments .h5oina
   (AZtec), and an SEM spectrum in a HyperSpy .hspy file.
 - **EBSD and TKD patterns**: h5ebsd from kikuchipy, Bruker, EDAX and Oxford Instruments (.h5oina), EDAX .up1 and .up2,
@@ -57,7 +57,7 @@ scale bar and what the file's header says (Quick Look), without opening the app.
 TKD patterns are read and indexed as EBSD patterns are; no TKD dataset has been checked in the app yet.
 
 Some files are read together with a file of the same name beside them, so keep them in one folder: an EDAX .spd or
-.lsd with its .spc, an EDAX .up1 or .up2 with its .ang, and an Oxford .ebsp with its .ctf. A NORDIF Pattern.dat is read
+.lsd with its .spc, an EDAX .up1 or .up2 with its .ang, an Oxford .ebsp with its .ctf, and a Hitachi or JEOL SEM picture with its .txt. A NORDIF Pattern.dat is read
 with the Setting.txt in its folder: the first time, the app asks for that folder. A JEOL .asw project needs the files it
 names; the sandboxed app is not given those yet, so it may not open.
 
@@ -102,15 +102,17 @@ The rooms:
   Its Specimen section builds the phase along that axis into the slab a simulation computes, with its box, atoms and strain,
   and the HRTEM step opens the slab's HRTEM image in the Image room, with Defocus and Thickness that redraw it live, the Uncorrected and Cs Corrected optics, an objective aperture, the transfer function strip, a defocus by thickness table that exports as a PNG, and frozen phonons (σ per element, Simulate, Stop and Continue, with the run's plan, progress and convergence); the crystal pane shows the slab with its box and size, and Atom columns rings the slab's projected columns on the image, and Place Beside, which shows it beside an open measured image or inset in it at the measured image's nanometres per pixel, one picture that exports with one scale bar; the measured image is kept as a link to its file (name, size and fingerprint, never a path), found again where it moved, or named as not connected with Locate…. Export abTEM Script… writes the image's run as a Python script for abTEM 1.0.10, to rerun or change it there. The Specimen section's Source also takes an atom model built elsewhere (CIF, XYZ or POSCAR, up to a million atoms, from atomsk, ASE or VASP), with the beam along its c, a or b.
   Kinematic or Dynamical switches the spots to the multislice's beams at a thickness slider's thickness, with the reflections
-  the crystal forbids as open rings and each spot's dynamical intensity in the Spots table. The CBED step turns the beam into a
+  the crystal forbids as open rings and each spot's dynamical intensity in the Spots table. Spots of the outer Laue zones carry
+  their own hkl and the zone's name, and Settings > Images can draw each zone's ring. The CBED step turns the beam into a
   probe and opens its convergent-beam pattern in the Diffraction room, where Simulate computes it, the semiangle set by Fit Discs to keep the
   discs apart, a pattern stored about every 2 nm to the largest thickness for the thickness slider, and the box the angular step
   needs named before the run; a tilt set by hand with the Tilt tool is the run's beam tilt, so a pattern tilted to one strong
   reflection is two-beam. Measure Thickness reads a two-beam CBED pattern's diffracted disc, measured or simulated, and fits its
   fringes for the specimen thickness (Kelly et al. 1975), with the profile, the fitted curve and Use in Simulation.
   The STEM step opens the slab's STEM image in the Image room: Simulate scans the probe over one projected unit, the image
-  filling as it is computed, with or without frozen phonons, and Stop and Continue keep what is done; BF, ABF, ADF and HAADF are
-  bands on the scattered intensity against angle, moved after the run with no new run, and the scan step starts at Nyquist.
+  there in blocks early in the run and sharper to its end, with or without frozen phonons, and Continue goes on where Stop
+  ended, at once while the potential is in memory; BF, ABF, ADF and HAADF are bands on the scattered intensity against angle,
+  moved after the run with no new run, and the scan step starts at Nyquist.
 - **Patterns**: the EBSD or TKD scan beside the live pattern, with mean intensity, virtual BSE, image quality and
   average dot product maps. Remove the static and dynamic backgrounds, rescale or normalise, equalise, filter, bin,
   average neighbouring patterns and denoise with NLPAR. Draw the Kikuchi bands of the file's stored orientations over
