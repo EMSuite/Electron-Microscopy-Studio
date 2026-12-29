@@ -12,6 +12,7 @@ import Charts
 import ShellInspector
 import ShellLayout
 import ShellPhaseLibrary
+import ShellUndo
 import SwiftUI
 import DiffractoCore
 import DiffractoScattering
@@ -21,6 +22,7 @@ import TEMSession
 struct DiffractionPowderSection: View {
     let item: OpenItem
     @Environment(AppState.self) private var appState
+    @Environment(\.undoManager) private var undoManager
 
     private static let degrees = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))
     private static let reach = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...3))
@@ -32,7 +34,7 @@ struct DiffractionPowderSection: View {
         let table = Self.table(of: item, openItems: appState.openItems)
         InspectorSection("Powder", startsExpanded: false) {
             InspectorRow("Pattern") {
-                Picker("Pattern", selection: Binding(get: { settings.kind }, set: { powder.setKind($0) })) {
+                Picker("Pattern", selection: Binding(get: { settings.kind }, set: { kind in change { $0.setKind(kind) } })) {
                     Text("Electron rings").tag(PowderKind.rings)
                     Text("X-ray").tag(PowderKind.xray)
                 }
@@ -43,7 +45,7 @@ struct DiffractionPowderSection: View {
             if settings.kind == .xray {
                 InspectorRow("Radiation") {
                     Picker("Radiation", selection: Binding(get: { settings.radiation.name ?? "" },
-                                                           set: { name in if let line = XRayRadiation.named(name) { powder.setRadiation(line) } })) {
+                                                           set: { name in if let line = XRayRadiation.named(name) { change { $0.setRadiation(line) } } })) {
                         ForEach(XRayRadiation.pymatgenLines, id: \.self) { line in
                             Text(PowderTable.radiationName(line)).tag(line.name ?? "")
                         }
@@ -53,21 +55,21 @@ struct DiffractionPowderSection: View {
                     .accessibilityIdentifier("diffraction.powder.radiation")
                 }
                 InspectorRow("2θ from") {
-                    OptionalNumericField(title: "Two theta from", value: settings.twoThetaFrom, format: Self.degrees, unit: "°") {
-                        powder.setTwoTheta(from: $0, to: settings.twoThetaTo)
+                    OptionalNumericField(title: "Two theta from", value: settings.twoThetaFrom, format: Self.degrees, unit: "°") { from in
+                        change { $0.setTwoTheta(from: from, to: settings.twoThetaTo) }
                     }
                     .accessibilityIdentifier("diffraction.powder.from")
                 }
                 InspectorRow("2θ to") {
-                    OptionalNumericField(title: "Two theta to", value: settings.twoThetaTo, format: Self.degrees, unit: "°") {
-                        powder.setTwoTheta(from: settings.twoThetaFrom, to: $0)
+                    OptionalNumericField(title: "Two theta to", value: settings.twoThetaTo, format: Self.degrees, unit: "°") { to in
+                        change { $0.setTwoTheta(from: settings.twoThetaFrom, to: to) }
                     }
                     .accessibilityIdentifier("diffraction.powder.to")
                 }
             } else {
                 InspectorRow("q max") {
-                    OptionalNumericField(title: "Rings to q max", value: settings.ringReach, format: Self.reach, unit: "Å⁻¹") {
-                        powder.setReach($0)
+                    OptionalNumericField(title: "Rings to q max", value: settings.ringReach, format: Self.reach, unit: "Å⁻¹") { reach in
+                        change { $0.setReach(reach) }
                     }
                     .help("The rings out to this q (no 2π), 0.2 to 4 Å⁻¹")
                     .accessibilityIdentifier("diffraction.powder.reach")
@@ -75,7 +77,7 @@ struct DiffractionPowderSection: View {
             }
             InspectorRow("Compare with") {
                 Picker("Compare with", selection: Binding(get: { powder.compareWith ?? "" },
-                                                          set: { powder.setCompareWith($0.isEmpty ? nil : $0) })) {
+                                                          set: { name in change(.changeComparedPhase) { $0.setCompareWith(name.isEmpty ? nil : name) } })) {
                     Text("None").tag("")
                     ForEach(others, id: \.name) { Text($0.name).tag($0.name) }
                 }
@@ -85,7 +87,7 @@ struct DiffractionPowderSection: View {
             }
             if table.phases.count > 1 {
                 InspectorRow("Mark overlaps") {
-                    Toggle("Mark overlaps", isOn: Binding(get: { settings.markOverlaps }, set: { powder.setMarkOverlaps($0) }))
+                    Toggle("Mark overlaps", isOn: Binding(get: { settings.markOverlaps }, set: { on in change { $0.setMarkOverlaps(on) } }))
                         .toggleStyle(.switch).labelsHidden()
                         .help("Marks the peaks one phase shares with the other, and each phase's strongest peak that no other phase has")
                         .accessibilityIdentifier("diffraction.powder.markOverlaps")
@@ -98,6 +100,10 @@ struct DiffractionPowderSection: View {
             }
             InspectorNote("A line pattern for planning and comparison: no instrument profile, no texture, no absorption, no thermal motion.")
         }
+    }
+
+    private func change(_ name: UndoName = .changePowderPattern, _ body: (DiffractionPowder) -> Void) {
+        item.diffractionPowder.steps.perform(name, in: undoManager, body)
     }
 
     /// The powder pattern the section draws and Export writes: the room's crystal and the phase it is compared with; none

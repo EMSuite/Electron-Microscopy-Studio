@@ -974,6 +974,27 @@ asks before the app may write beside a file. The marks' session file stays what 
 **What would reverse it.** People who need the work to travel with the data to another Mac: the records can then be exported into the
 session file, whose format has room for them.
 
+## 2026-12-28 — Undo in the Diffraction room covers every change, and Index's answer comes back (#1408)
+
+**What.** Each change a person makes in the Diffraction room, and the settings of one agent call, is one named step in Edit > Undo (a ring fit or
+an Index the call starts is a step of its own when its answer lands): the centre, the
+calibration, the phase, the tolerances, the rings and spots, Index, its solutions, the simulated spots typed, flipped, tilted or dragged, and
+the Holder, Precipitate and Powder sections. A step holds what it changed as values. Undoing another phase brings back Index's answer with its verdict and the crystal it was made with,
+and redoing Index does not calculate again. How the pattern is looked at is not a step: the zoom, the hkl labels, the simulated spots or the variants shown or
+hidden, the ring tool's annulus, the zone axis picked in the tilt plan. Nor is Fit scale in
+Find Phases, a setting of that search.
+
+**A step looks only at the parts it changed.** It runs while those are as it left them, so the beam found meanwhile, or a setting changed another
+way, neither blocks it nor is lost. An undo stops a ring fit or an Index that is running only when it changes what that run reads
+or writes, and the status line says that it stopped.
+
+**An undo is seen.** A window has one Edit > Undo for all its files. A step of a file, a room or a part that is not on screen brings it in front;
+one that no longer fits changes nothing, and the status line says so (`DiffractionUndoShown.swift`).
+
+**Start Over is not a step.** It asks first, and clears the steps with the work, as do another image and the work of an earlier opening on its way back.
+
+**What would reverse it.** Steps whose values grow to megabytes: the answer would then have to be calculated again from its choices, as a file's work is.
+
 ## 2026-12-28 — The scan's results have a table of our own (#1416)
 
 **What.** The Indexing room's Results are drawn by `LongTable` (`EMStudio/UI/LongTable.swift`), not by SwiftUI's `Table`: it builds the rows in
@@ -1043,3 +1064,23 @@ states it.
 
 **What would reverse it.** Images whose few extreme pixels are the finding, such as single bright atoms on a dark support: then their kind
 opens on its full range, as a render does.
+
+## 2026-12-28 — Saving and exporting is walked through the save panel once a week (#1442)
+
+**Decided.** `SaveExportJourney` runs every Sunday on GitHub's Mac, on `main`; the other journeys stay by hand (2026-11-10).
+
+**Why.** The other journeys write with `--export-dir`, past the save panel and the access macOS gives with it, so nothing showed that a
+person can save. The panel is the system's and can change with macOS while our code stays the same: a pull request would not notice.
+
+**What would reverse it.** A panel that cannot be driven on GitHub's Mac: then the release walk presses it.
+
+## 2026-12-28 — The unit tests' host has an identifier of its own (#1383)
+
+**Decided.** The Debug configuration builds the app as `com.mac4dstem.macTEM.testhost` (`MACEM_APP_ID` in `Config/Version.xcconfig`). Develop
+and Release keep `com.mac4dstem.macTEM`, and `tools/release.sh` checks it as `tools/release-store.sh` does. The UI journeys keep the app's
+when `tools/run-tests.sh ui` runs them; ⌘U on that scheme in Xcode does not.
+
+**Why.** macOS keeps settings, saved windows and Application Support under the identifier, so a test run on a person's Mac changed those of
+their own copy. A setting on the command line would miss ⌘U; defaults of its own would leave AppKit's window keys behind.
+
+**What would reverse it.** Nothing planned.

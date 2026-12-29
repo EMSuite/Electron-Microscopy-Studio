@@ -12,6 +12,7 @@ import FormatoCore
 import ImagoCore
 import DiffractoCore
 import DiffractoGeometry
+import ShellUndo
 import TEMCore
 
 @Observable
@@ -41,6 +42,13 @@ package final class DiffractionHolder {
         }
     }
 
+    /// Edit > Undo for the holder. The picked zone axis is a selection, as a selected row of a table is, and no step.
+    @ObservationIgnored package private(set) lazy var steps =
+        UndoRecorder<DiffractionHolder, ValueChange<HolderSettings>>(self, read: { $0.settings }, write: { holder, settings, _ in
+            holder.settings = settings
+            holder.calibrationRefusal = nil
+        })
+
     package init() {}
 
     /// The file's stage tilts, both α and β or nothing, read when the item publishes a read of its file (`OpenItem`). Read once:
@@ -48,6 +56,7 @@ package final class DiffractionHolder {
     package func bindStage(_ metadata: AcquisitionMetadata) {
         guard !stageRead, let alpha = metadata.stageTiltAlphaDeg?.value, let beta = metadata.stageTiltBetaDeg?.value else { return }
         stageRead = true
+        steps.forget()
         settings.readStage(alphaDeg: alpha, betaDeg: beta)
         opening = HolderSettings()
         opening.readStage(alphaDeg: alpha, betaDeg: beta)
@@ -58,6 +67,7 @@ package final class DiffractionHolder {
 
     /// Sets the settings kept with the file; nil goes back to them as it opened.
     package func restore(_ work: HolderSettings?) {
+        steps.forget()
         settings = work ?? opening
         if work != nil { stageRead = true }
         calibrationRefusal = nil

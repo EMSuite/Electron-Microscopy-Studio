@@ -29,6 +29,9 @@ tools/run-tests.sh core         # the package's targets build alone, with no war
 tools/run-tests.sh inventory    # repository checks (notices, large files, harness list, UI identifiers)
 ```
 
+The unit tests run inside the app, built under an identifier of its own (`MACEM_APP_ID` for Debug in `Config/Version.xcconfig`),
+so a run, ⌘U included, leaves the settings, windows and files of the app installed on your Mac alone.
+
 Everything under `tools/` finds its own toolchain through `tools/lib/developer-dir.sh`: an explicit `DEVELOPER_DIR`
 wins, then `xcode-select`, then any Xcode in `/Applications`.
 

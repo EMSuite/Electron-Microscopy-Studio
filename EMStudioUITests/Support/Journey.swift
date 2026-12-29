@@ -161,6 +161,14 @@ nonisolated class Journey: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: timeout), .completed, "\(id) is still there", file: file, line: line)
     }
 
+    /// The Edit menu names what the next undo or redo does. The menu is opened to read it: Undo and Redo take their names as it opens.
+    @MainActor
+    func editMenuOffers(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
+        app.menuBars.menuBarItems["Edit"].click()
+        XCTAssertTrue(app.menuBars.menuItems[title].firstMatch.waitForExistence(timeout: 10), "the Edit menu has no \(title)", file: file, line: line)
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
     /// Brings a room to the front when an open did not: the room's own row when the sidebar lists it, else its workspace's row. The
     /// sidebar lists Imaging, Spectroscopy, Diffraction and EBSD, and a part's row (Image, FFT,
     /// EDS, EELS, Patterns, Indexing, Maps) only while its workspace is in front; a workspace's row goes to the room it was last in, or

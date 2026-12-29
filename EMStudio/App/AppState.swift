@@ -126,6 +126,8 @@ final class AppState {
         didSet { if recordsStatus { activityLog.record(statusText) } }
     }
     @ObservationIgnored private var recordsStatus = true
+    /// The file the last undo wrote a line about, until the window has followed to it or to another (`selectionDidChange`).
+    @ObservationIgnored var undoneItem: OpenItem.ID?
 
     /// An agent's step (#1090): the infobar names the tool in words ("An agent used Diffraction room settings."), and the Output
     /// line keeps what it was given, so the record still reads as the call ("… (calibrate true; inner 37)").
@@ -237,9 +239,8 @@ final class AppState {
         // A stack frame that could not be read: the status line, Output and VoiceOver say which and why (the slider is back on the frame shown).
         openItems.onFrameFailure = { [weak self] in self?.report(event: $0, in: nil) }
         // A Diffraction room result (#1113): Calibrate on Ring and Index leave their line in Output, as the EBSD rooms' runs do.
-        openItems.onDiffractionEvent = { [weak self] item, event in
-            self?.report(event: DiffractionEventLine.line(event, fileName: item.session.image?.fileName ?? item.url.lastPathComponent), in: nil)
-        }
+        openItems.onDiffractionEvent = { [weak self] item, event in self?.report(event, on: item) }
+        openItems.onDiffractionStep = { [weak self] item, model, outcome in self?.showDiffractionStep(of: item, in: model, outcome) }
         // Every session's event line: the infobar, the SEM rooms' session record, and VoiceOver for a line that ends something.
         edx.onEvent = { [weak self] in self?.report(event: $0, in: nil) }
         edx.onFailure = { [weak self] in self?.present($0) }

@@ -32,6 +32,7 @@ import ShellControls
 import ShellLayout
 import ShellMetal
 import ShellSpectroscopy
+import ShellUndo
 import SwiftUI
 import ImagoCore
 import TEMCore
@@ -129,6 +130,10 @@ struct DiffractionRoom: View {
         }
         // The ring or spot just added is the selected row.
         .onChange(of: analysis.lastAdded) { if let id = analysis.lastAdded { view.selection = id } }
+        // One that an undo took away is not.
+        .onChange(of: Self.markIDs(analysis)) { _, ids in
+            if let id = view.selection, !ids.contains(id) { view.selection = nil }
+        }
         // The room's display canvas (the pattern, log or linear, 4 B/px) goes when the room does; the task above builds it again on
         // return, keeping the window. 12 Nov: the room held 1.4 GB more than the Image room on the 187 MP alite image for as long as it was open.
         .onDisappear { view.presentation.releaseCanvas() }
@@ -138,6 +143,11 @@ struct DiffractionRoom: View {
 }
 
 extension DiffractionRoom {
+    private static func markIDs(_ analysis: DiffractionAnalysis) -> [UUID] {
+        let rings = analysis.rings.map(\.id), spots = analysis.spots.map(\.id)
+        return rings + spots
+    }
+
     /// The part's spots can be listed: a Simulation document's, or Index's once it answers (the strip showed its Spots table then).
     private static func hasSpots(_ item: OpenItem) -> Bool {
         DemoDocuments.isSimulation(item.url) || item.diffraction.indexOutcome != nil
@@ -173,10 +183,11 @@ private struct DiffractionPatternPanel: View {
     var body: some View {
         let tools = DiffractionPatternTools.shown(for: item)
         let tool = tools.first { $0.id == view.tool }
+        let simulated = (try? item.simulatedSpots(image: image)?.get()) ?? []
         let entries = DiffractionLegend.entries(
-            overlayShown: !((try? item.simulatedSpots(image: image)?.get()) ?? []).isEmpty, phase: analysis.crystal.name,
+            overlayShown: !simulated.isEmpty, phase: analysis.crystal.name,
             hasFound: analysis.spots.contains { $0.row != nil && $0.column != nil },
-            hasUnexplained: analysis.indexSpotRows.contains { $0.hkl == nil })
+            hasUnexplained: analysis.indexSpotRows.contains { $0.hkl == nil }, hasDoubleDiffraction: simulated.contains(where: \.isDoubleDiffraction))
         // The drawn orientation's nearest zone axis once it was tilted, turned or flipped by hand, or while no Index answer is shown (#787):
         // "Al · 2.1° from [001] · set by hand".
         let place: String? = if !SimulationEmptyState.isShown(for: item), let line = analysis.orientationHeaderLine(locale: .autoupdatingCurrent) { line } else { nil }
@@ -277,9 +288,9 @@ private struct DiffractionMarkKey: View {
 
     var body: some View {
         HStack(spacing: DiffractionHeaderPlan.entrySpacing) {
-            ForEach(shown, id: \.mark) { entry in
+            ForEach(shown, id: \.spoken) { entry in
                 HStack(spacing: DiffractionHeaderPlan.markSpacing) {
-                    SpotMarkSample(entry.mark)
+                    DiffractionMarkSample(entry: entry)
                     Text(entry.text).lineLimit(1).fixedSize()
                 }
             }
@@ -289,14 +300,32 @@ private struct DiffractionMarkKey: View {
     }
 }
 
+/// A mark as the pattern draws it, beside its word in the key: the suite's, or the hollow dot of a spot that double diffraction adds.
+private struct DiffractionMarkSample: View {
+    let entry: DiffractionLegend.Entry
+
+    var body: some View {
+        if entry.isHollow {
+            Canvas { context, size in
+                context.drawHollowDots([SizedMark(point: CGPoint(x: size.width / 2, y: size.height / 2), radius: 3.4)], increasedContrast: false)
+            }
+            .frame(width: SpotMarkSample.side, height: SpotMarkSample.side)
+            .pictureMarks()
+            .accessibilityHidden(true)
+        } else {
+            SpotMarkSample(entry.mark)
+        }
+    }
+}
+
 /// The key on the picture, on the suite's plate, where the header has no room for it.
 private struct DiffractionKeyPlate: View {
     let entries: [DiffractionLegend.Entry]
 
     var body: some View {
         PictureKey {
-            ForEach(entries, id: \.mark) { entry in
-                PictureKeyRow(entry.text) { SpotMarkSample(entry.mark) }
+            ForEach(entries, id: \.spoken) { entry in
+                PictureKeyRow(entry.text) { DiffractionMarkSample(entry: entry) }
             }
         }
         .fixedSize()
@@ -396,6 +425,9 @@ private struct DiffractionPatternPane: View {
     /// The marks' key where it stands on the picture; empty while the header has it.
     let key: [DiffractionLegend.Entry]
     @Environment(AppState.self) private var appState
+    @Environment(\.undoManager) private var undoManager
+    /// A drag on the pattern is going on; false again also when the system ends it, which `onEnded` is not told.
+    @GestureState private var isDragging = false
     @State private var drag: (start: CGPoint, end: CGPoint)?
     /// A Tilt-tool drag in flight (#787): the orientation it started from, and whether ⌥ was down at its start (it turns, not tilts).
     @State private var handDrag: (base: CrystalOrientation, turns: Bool)?
@@ -435,14 +467,16 @@ private struct DiffractionPatternPane: View {
     private static let fineTiltDegrees = 0.1
     private static let coarseTiltDegrees = 1.0
 
-    /// Tilts the simulated spots as a drag that way would: ↑ and ↓ up and down the rows, ← and → along the columns.
+    /// Tilts the simulated spots as a drag that way would: ↑ and ↓ up and down the rows, ← and → along the columns. A run of steps is one undo.
     private func tilt(_ direction: MoveCommandDirection, degrees: Double) {
-        switch direction {
-        case .up: analysis.tilt(down: -degrees, across: 0)
-        case .down: analysis.tilt(down: degrees, across: 0)
-        case .left: analysis.tilt(down: 0, across: -degrees)
-        case .right: analysis.tilt(down: 0, across: degrees)
-        @unknown default: break
+        analysis.steps.nudge(.tiltSpots, in: undoManager) { analysis in
+            switch direction {
+            case .up: analysis.tilt(down: -degrees, across: 0)
+            case .down: analysis.tilt(down: degrees, across: 0)
+            case .left: analysis.tilt(down: 0, across: -degrees)
+            case .right: analysis.tilt(down: 0, across: degrees)
+            @unknown default: break
+            }
         }
     }
 
@@ -453,7 +487,7 @@ private struct DiffractionPatternPane: View {
 
     private func addSpotAtCursor() {
         let actions = spotActions
-        let spot = actions.addSpotHere(spotCursor)
+        let spot = actions.addSpotHere(spotCursor, undoManager: undoManager)
         showSpotCursor()
         AccessibilityNotification.Announcement(actions.announcement(for: spot)).post()
     }
@@ -464,90 +498,158 @@ private struct DiffractionPatternPane: View {
         appState.diffractionRoom.readout = spotActions.spokenValue(spotCursor)
     }
 
+    // The pane is in pieces, each its own expression: in one chain the compiler ran out of time (Xcode 26.6).
     var body: some View {
         GeometryReader { geo in
             let box = LayoutPolicy.fitted(in: geo.size, aspect: CGFloat(image.width) / CGFloat(image.height))
             let centre = analysis.centre ?? .imageCentre(width: image.width, height: image.height)
             let half = liveHalf ?? view.viewHalfSide(for: image)
             let layout = DiffractionLayout(box: box, width: image.width, height: image.height, centre: centre, halfSide: half)
-            // The found spots where they stand on screen: their rings, and what the predicted spots' dots and labels keep clear of.
-            let found = DiffractionMarks.found(analysis.spots, unexplained: DiffractionLegend.unexplained(in: analysis.indexSpotRows)) {
-                layout.point(column: $0, row: $1)
+            let pattern = ZStack { layers(box: box, half: half, layout: layout) }.frame(width: box.width, height: box.height)
+            furnished(spoken(answering(pattern, half: half, layout: layout), layout: layout), half: half, layout: layout)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        // No margin: the pattern is fitted to the pane's whole width and height, centred (#1046).
+        // The pattern's keyboard: a stack's frames, and the spot cursor's keys in the Spot tool.
+        .modifier(DiffractionKeyedPane(keys: patternKeys))
+        // The pane going (another file, another room) leaves the readout naming a point of a pattern that is not shown: it goes until the
+        // pointer moves (the status line and VoiceOver read it).
+        .onDisappear { appState.diffractionRoom.readout = nil }
+    }
+
+    /// The pattern, and what is drawn on it.
+    @ViewBuilder
+    private func layers(box: CGSize, half: Double, layout: DiffractionLayout) -> some View {
+        // The found spots where they stand on screen: their rings, and what the predicted spots' dots and labels keep clear of.
+        let found = DiffractionMarks.found(analysis.spots, unexplained: DiffractionLegend.unexplained(in: analysis.indexSpotRows)) {
+            layout.point(column: $0, row: $1)
+        }
+        Color.black
+        if let canvas = view.presentation.canvas {
+            let display = view.presentation
+            MetalImageView(pixels: canvas.values, width: canvas.width, height: canvas.height, contentVersion: canvas.contentVersion,
+                           colormap: display.colormap, displayLo: display.displayFractions.low, displayHi: display.displayFractions.high,
+                           gamma: Float(display.gamma), pixelScale: canvas.scale, nativePixels: canvas.metalNative,
+                           transfer: canvas.transfer)
+                .displayTransform(MetalDisplayTransform(paneSize: box, imageBox: box, zoom: layout.zoom, offset: layout.offset))
+                .allowsHitTesting(false)
+        }
+        // The simulated spots of the typed zone axis (#782), under the measured marks; redrawn whenever the zone axis, its turn,
+        // the crystal, the centre or the scale changes (`DiffractionAnalysis.simulatedSpots`), and a Simulation document's Dynamical
+        // beams at its thickness (#911).
+        // The Ring tool's annulus lies under them: its line stops where a name has no other place.
+        SimulatedSpotsOverlay(spots: (try? item.simulatedSpots(image: image)?.get()) ?? [], labelMode: analysis.simulation.labelMode,
+                              beam: analysis.centre.map { layout.point(column: $0.column, row: $0.row) }, found: found, layout: layout,
+                              view: view, drag: drag.flatMap { radii(from: $0.start, to: $0.end, layout: layout) },
+                              showsAnnulus: DiffractionViewState.drawsAnnulus(url: item.url),
+                              taken: standingWords(half: half, found: found, layout: layout))
+            .allowsHitTesting(false)
+        // The shown variants of a precipitate (#808), pink diamonds, under the measured marks; placed off the main actor, the last
+        // placement drawn until the next lands.
+        if item.diffractionVariants.isShown {
+            let variants = item.diffractionVariants
+            Group {
+                if case .success(let set)? = variants.variants(analysis: analysis, image: image) {
+                    VariantSpotsOverlay(pixels: variants.pixels(of: set, analysis: analysis, image: image), layout: layout)
+                    if case .success(let added)? = variants.addedSpots(analysis: analysis, image: image) {
+                        VariantSpotsOverlay(pixels: variants.pixels(of: added, analysis: analysis, image: image), layout: layout,
+                                            dashed: true)
+                    }
+                }
             }
-            ZStack {
-                Color.black
-                if let canvas = view.presentation.canvas {
-                    let display = view.presentation
-                    MetalImageView(pixels: canvas.values, width: canvas.width, height: canvas.height, contentVersion: canvas.contentVersion,
-                                   colormap: display.colormap, displayLo: display.displayFractions.low, displayHi: display.displayFractions.high,
-                                   gamma: Float(display.gamma), pixelScale: canvas.scale, nativePixels: canvas.metalNative,
-                                   transfer: canvas.transfer)
-                        .displayTransform(MetalDisplayTransform(paneSize: box, imageBox: box, zoom: layout.zoom, offset: layout.offset))
+            .allowsHitTesting(false)
+            .task(id: variants.inputs(analysis: analysis, image: image)) {
+                if let inputs = variants.inputs(analysis: analysis, image: image) { await variants.place(inputs) }
+            }
+        }
+        DiffractionOverlay(analysis: analysis, view: view, rows: rows, found: found, layout: layout, pointer: lastHover)
+            .allowsHitTesting(false)
+        // The spot cursor, for the eyes, once a key or an action has moved it.
+        if spotCursorShown, SpotCursorActions.addsSpots(view) {
+            let pixel = spotActions.pixel(spotCursor)
+            MarkCursorMarker(cursor: layout.point(column: Double(pixel.x), row: Double(pixel.y)), held: nil)
+        }
+    }
+
+    /// The scale bar's units a point; nil while the pattern has no scale, and while the bar is off or an empty state covers the pattern.
+    private func barUnitsPerPoint(_ layout: DiffractionLayout) -> Double? {
+        guard view.presentation.showsScaleBar, !SimulationEmptyState.isShown(for: item) else { return nil }
+        return DiffractionScaleBar.unitsPerPoint(deltaQ: analysis.calibration(for: image)?.deltaQ, pointsPerPixel: layout.pointsPerPixel)
+    }
+
+    /// The zoom against the pattern's own extent.
+    private func zoom(half: Double) -> CGFloat { CGFloat(view.fitHalfSide(for: image) / half) }
+
+    /// The plates of the words that stand on the pattern wherever the spots lie, which the names of the spots keep clear of: the key, the
+    /// scale bar, the zoom badge, each fitted ring's d and the selected spot's. The spot under the pointer has its d over what is there.
+    private func standingWords(half: Double, found: [DiffractionMarks.Found], layout: DiffractionLayout) -> [CGRect] {
+        var plates: [CGRect] = []
+        if !key.isEmpty { plates.append(DiffractionHeaderPlan.keyPlate(key)) }
+        if let perPoint = barUnitsPerPoint(layout) {
+            plates.append(PicturePlates.scaleBar(unitsPerPoint: perPoint, unit: DiffractionScaleBar.unit, in: layout.box))
+        }
+        if let badge = ZoomPan.badgeText(zoom: zoom(half: half)) { plates.append(PicturePlates.zoomBadge(badge, in: layout.box)) }
+        let words = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, DiffractionMarkLabels.word(for: $0)) })
+        for ring in analysis.rings {
+            guard let word = words[ring.id], let first = ring.ellipse.flatMap({ RingOverlay.polyline($0).first }) else { continue }
+            plates.append(DiffractionMarkLabels.plate(of: word, beside: layout.point(column: first.x, row: first.y),
+                                                      offset: DiffractionMarkLabels.ringOffset, within: layout.box.width))
+        }
+        if let selected = found.first(where: { $0.id == view.selection }), let word = words[selected.id] {
+            plates.append(DiffractionMarkLabels.plate(of: word, beside: selected.point, offset: DiffractionMarkLabels.spotOffset,
+                                                      within: layout.box.width))
+        }
+        return plates.filter { !$0.isEmpty }
+    }
+
+    /// `pattern` with what stands over it: how much of it the pane shows, for VoiceOver, the marks' key, the scale bar and the zoom.
+    private func furnished(_ pattern: some View, half: Double, layout: DiffractionLayout) -> some View {
+        pattern
+            // How much of the pattern the pane shows about its centre, for VoiceOver and for the journeys, which map their drags by the
+            // half-side to three decimals. The eyes have the scale bar and the zoom badge.
+            .overlay(alignment: .topLeading) {
+                Color.clear
+                    .frame(width: MarkCursor.elementSide, height: MarkCursor.elementSide)
+                    .allowsHitTesting(false)
+                    .accessibilityElement()
+                    .accessibilityLabel("View ±\(Num.fixed(half, 0)) px")
+                    .accessibilityIdentifier("diffraction.view")
+                    .accessibilityValue(DiffractionValueFormat.halfSide(half))
+            }
+            // The key of the marks, where the header has no room for it. The names of the spots keep clear of it.
+            .overlay(alignment: .topLeading) {
+                if !key.isEmpty { DiffractionKeyPlate(entries: key).padding(DiffractionHeaderPlan.keyMargin) }
+            }
+            // The scale bar, bottom left as in the Image room, in the room's reciprocal unit; none while the pattern has no scale.
+            .overlay {
+                if let perPoint = barUnitsPerPoint(layout) {
+                    PaneFooter { ScaleBar(unitsPerPoint: perPoint, unitLabel: DiffractionScaleBar.unit) } trailing: { EmptyView() }
                         .allowsHitTesting(false)
                 }
-                // The simulated spots of the typed zone axis (#782), under the measured marks; redrawn whenever the zone axis, its turn,
-                // the crystal, the centre or the scale changes (`DiffractionAnalysis.simulatedSpots`), and a Simulation document's Dynamical
-                // beams at its thickness (#911).
-                // The Ring tool's annulus lies under them: its line stops where a name has no other place.
-                SimulatedSpotsOverlay(spots: (try? item.simulatedSpots(image: image)?.get()) ?? [], labelMode: analysis.simulation.labelMode,
-                                      beam: analysis.centre.map { layout.point(column: $0.column, row: $0.row) }, found: found, layout: layout,
-                                      view: view, drag: drag.flatMap { radii(from: $0.start, to: $0.end, layout: layout) },
-                                      showsAnnulus: DiffractionViewState.drawsAnnulus(url: item.url),
-                                      key: key.isEmpty ? nil : DiffractionHeaderPlan.keyPlate(key))
-                    .allowsHitTesting(false)
-                // The shown variants of a precipitate (#808), pink diamonds, under the measured marks; placed off the main actor, the last
-                // placement drawn until the next lands.
-                if item.diffractionVariants.isShown {
-                    let variants = item.diffractionVariants
-                    Group {
-                        if case .success(let set)? = variants.variants(analysis: analysis, image: image) {
-                            VariantSpotsOverlay(pixels: variants.pixels(of: set, analysis: analysis, image: image), layout: layout)
-                            if case .success(let added)? = variants.addedSpots(analysis: analysis, image: image) {
-                                VariantSpotsOverlay(pixels: variants.pixels(of: added, analysis: analysis, image: image), layout: layout,
-                                                    dashed: true)
-                            }
-                        }
-                    }
-                    .allowsHitTesting(false)
-                    .task(id: variants.inputs(analysis: analysis, image: image)) {
-                        if let inputs = variants.inputs(analysis: analysis, image: image) { await variants.place(inputs) }
-                    }
-                }
-                DiffractionOverlay(analysis: analysis, view: view, rows: rows, found: found, layout: layout, pointer: lastHover)
-                    .allowsHitTesting(false)
-                // The spot cursor, for the eyes, once a key or an action has moved it.
-                if spotCursorShown, SpotCursorActions.addsSpots(view) {
-                    let pixel = spotActions.pixel(spotCursor)
-                    MarkCursorMarker(cursor: layout.point(column: Double(pixel.x), row: Double(pixel.y)), held: nil)
-                }
             }
-            .frame(width: box.width, height: box.height)
+            // The zoom against the pattern's own extent, once it is not 1× (§6); the zoom buttons have the bottom corner.
+            .overlay(alignment: .topTrailing) {
+                PictureZoomBadge(zoom: zoom(half: half), hint: "Fit, or a double-click with the Ring tool, shows the whole pattern again.",
+                                 identifier: "diffraction.zoomBadge")
+                    .padding(PicturePlates.badgeMargin)
+            }
+            // A Simulation document with no phase shown (#907): the empty state covers the pattern, where Cancel in Add Phase leaves it.
+            .overlay {
+                if SimulationEmptyState.isShown(for: item) { SimulationEmptyStateView(item: item) }
+            }
+    }
+
+    // MARK: The pointer
+
+    /// `pattern` with its gestures, the wheel, the hover and the click.
+    private func answering(_ pattern: some View, half: Double, layout: DiffractionLayout) -> some View {
+        pattern
             .clipped()
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .local)
-                .onChanged { value in
-                    switch view.tool {
-                    case .ring: drag = (value.startLocation, value.location)
-                    case .tilt: turnByHand(value, layout: layout)
-                    case .spot: break
-                    }
-                }
-                .onEnded { value in
-                    defer { drag = nil; handDrag = nil }
-                    guard view.tool == .ring, let radii = radii(from: value.startLocation, to: value.location, layout: layout) else { return }
-                    view.setAnnulus(inner: radii.0, outer: radii.1)
-                })
-            .simultaneousGesture(MagnifyGesture()
-                .onChanged { v in
-                    let start = pinchStart ?? half
-                    if pinchStart == nil { pinchStart = start }
-                    liveHalf = min(max(start / v.magnification, 8), Double(min(image.width, image.height)) / 2)
-                }
-                .onEnded { _ in
-                    if let liveHalf { view.zoomHalfSide = liveHalf }
-                    liveHalf = nil
-                    pinchStart = nil
-                })
+            .gesture(toolDrag(layout: layout))
+            .onChange(of: isDragging) { if !isDragging { drag = nil; handDrag = nil } }
+            .endsUndoDrag(of: analysis.steps, whenNoLonger: isDragging)
+            .simultaneousGesture(pinch(half: half))
             // The wheel zooms about the pattern's centre (the view is centred on it); the application-wide monitor stays gone.
             // DEPARTURE from control-placement §6 (#629): the pattern has its own zoom, not the shared container, because the view is
             // centred on the beam (rings and spots are read about it), so a zoom about the pointer or a pan would move what is measured
@@ -557,33 +659,75 @@ private struct DiffractionPatternPane: View {
                 view.zoom(by: Double(ScrollZoom.factor(delta: event.delta, isPrecise: event.isPrecise)), image: image)
             }
             .simultaneousGesture(TapGesture(count: 2).onEnded { view.fitView() }, isEnabled: view.tool == .ring)
-            .onContinuousHover { phase in
-                switch phase {
-                case .active(let p):
-                    guard p != lastHover else { return }
-                    lastHover = p
-                    // The pointer is back over the pattern: the cursor's square goes and the readout is the pointer's again.
-                    if spotCursorShown { spotCursorShown = false }
-                    let q = layout.pixel(at: p)
-                    appState.diffractionRoom.readout = DiffractionReadoutText.text(column: q.column, row: q.row, centre: analysis.centre,
-                                                                                    calibration: analysis.calibration(for: image),
-                                                                                    ellipse: analysis.calibratingEllipse)
-                case .ended:
-                    lastHover = nil
-                    appState.diffractionRoom.readout = nil
+            .onContinuousHover { hovered($0, layout: layout) }
+            .onTapGesture(coordinateSpace: .local) { clicked(at: $0, layout: layout) }
+    }
+
+    private func toolDrag(layout: DiffractionLayout) -> some Gesture {
+        DragGesture(minimumDistance: 1, coordinateSpace: .local)
+            .updating($isDragging) { _, isOn, _ in isOn = true }
+            .onChanged { value in
+                switch view.tool {
+                case .ring: drag = (value.startLocation, value.location)
+                case .tilt: turnByHand(value, layout: layout)
+                case .spot: break
                 }
             }
-            .onTapGesture(coordinateSpace: .local) { p in
-                guard SpotCursorActions.addsSpots(view) else { return }
-                let q = layout.pixel(at: p)
-                analysis.addSpot(image: image, row: q.row, column: q.column)
+            .onEnded { value in
+                defer { drag = nil; handDrag = nil; analysis.steps.endDrag() }
+                guard view.tool == .ring, let radii = radii(from: value.startLocation, to: value.location, layout: layout) else { return }
+                view.setAnnulus(inner: radii.0, outer: radii.1)
             }
+    }
+
+    private func pinch(half: Double) -> some Gesture {
+        MagnifyGesture()
+            .onChanged { v in
+                let start = pinchStart ?? half
+                if pinchStart == nil { pinchStart = start }
+                liveHalf = min(max(start / v.magnification, 8), Double(min(image.width, image.height)) / 2)
+            }
+            .onEnded { _ in
+                if let liveHalf { view.zoomHalfSide = liveHalf }
+                liveHalf = nil
+                pinchStart = nil
+            }
+    }
+
+    private func hovered(_ phase: HoverPhase, layout: DiffractionLayout) {
+        switch phase {
+        case .active(let p):
+            guard p != lastHover else { return }
+            lastHover = p
+            // The pointer is back over the pattern: the cursor's square goes and the readout is the pointer's again.
+            if spotCursorShown { spotCursorShown = false }
+            let q = layout.pixel(at: p)
+            appState.diffractionRoom.readout = DiffractionReadoutText.text(column: q.column, row: q.row, centre: analysis.centre,
+                                                                            calibration: analysis.calibration(for: image),
+                                                                            ellipse: analysis.calibratingEllipse)
+        case .ended:
+            lastHover = nil
+            appState.diffractionRoom.readout = nil
+        }
+    }
+
+    private func clicked(at p: CGPoint, layout: DiffractionLayout) {
+        guard SpotCursorActions.addsSpots(view) else { return }
+        let q = layout.pixel(at: p)
+        analysis.steps.perform(.addSpot, in: undoManager) { $0.addSpot(image: image, row: q.row, column: q.column) }
+    }
+
+    // MARK: VoiceOver and the menu
+
+    /// `pattern` as VoiceOver reads and works it, with the context menu.
+    private func spoken(_ pattern: some View, layout: DiffractionLayout) -> some View {
+        pattern
             .accessibilityElement(children: .ignore)
             .accessibilityIdentifier("diffraction.pane")
             .accessibilityLabel("Diffraction pattern")
             // q and d under the pointer, as the status line reads them; else the pattern's size, rings and spots. This pane is the readout's one writer.
             .modifier(ReadoutAccessibilityValue(readout: { appState.diffractionRoom.readout },
-                                                fallback: "\(image.width) by \(image.height) pixels, \(UnitDisplay.count(analysis.rings.count, "ring", "rings")), \(UnitDisplay.count(analysis.spots.count, "spot", "spots"))" + DiffractionSimulationText.spoken(item.simulatedSpots(image: image), zoneAxis: analysis.simulation.zoneAxis) + DiffractionIndexText.spoken(analysis.indexHeaderLine(locale: .autoupdatingCurrent), rows: analysis.indexSpotRows.count)))
+                                                fallback: spokenPattern))
             .accessibilityAction(named: "Zoom in") { view.zoom(by: 2, image: image) }
             .accessibilityAction(named: "Zoom out") { view.zoom(by: 0.5, image: image) }
             .accessibilityAction(named: "Reset zoom") { view.fitView() }
@@ -607,48 +751,15 @@ private struct DiffractionPatternPane: View {
                                               place: { spotCursor = spotActions.centre(); showSpotCursor() },
                                               move: { step, fine in moveSpotCursor(step, fine: fine) },
                                               add: { addSpotAtCursor() }))
-            // How much of the pattern the pane shows about its centre, for VoiceOver and for the journeys, which map their drags by the
-            // half-side to three decimals. The eyes have the scale bar and the zoom badge.
-            .overlay(alignment: .topLeading) {
-                Color.clear
-                    .frame(width: MarkCursor.elementSide, height: MarkCursor.elementSide)
-                    .allowsHitTesting(false)
-                    .accessibilityElement()
-                    .accessibilityLabel("View ±\(Num.fixed(half, 0)) px")
-                    .accessibilityIdentifier("diffraction.view")
-                    .accessibilityValue(DiffractionValueFormat.halfSide(half))
-            }
-            // The key of the marks, where the header has no room for it. The names of the spots keep clear of it.
-            .overlay(alignment: .topLeading) {
-                if !key.isEmpty { DiffractionKeyPlate(entries: key).padding(DiffractionHeaderPlan.keyMargin) }
-            }
-            // The scale bar, bottom left as in the Image room, in the room's reciprocal unit; none while the pattern has no scale.
-            .overlay {
-                if view.presentation.showsScaleBar, !SimulationEmptyState.isShown(for: item),
-                   let perPoint = DiffractionScaleBar.unitsPerPoint(deltaQ: analysis.calibration(for: image)?.deltaQ,
-                                                                    pointsPerPixel: layout.pointsPerPixel) {
-                    PaneFooter { ScaleBar(unitsPerPoint: perPoint, unitLabel: DiffractionScaleBar.unit) } trailing: { EmptyView() }
-                        .allowsHitTesting(false)
-                }
-            }
-            .overlay(alignment: .topTrailing) {
-                // The zoom against the pattern's own extent, once it is not 1× (§6); the zoom buttons have the bottom corner.
-                PictureZoomBadge(zoom: CGFloat(view.fitHalfSide(for: image) / half),
-                                 hint: "Fit, or a double-click with the Ring tool, shows the whole pattern again.", identifier: "diffraction.zoomBadge")
-                    .padding(6)
-            }
-            // A Simulation document with no phase shown (#907): the empty state covers the pattern, where Cancel in Add Phase leaves it.
-            .overlay {
-                if SimulationEmptyState.isShown(for: item) { SimulationEmptyStateView(item: item) }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        // No margin: the pattern is fitted to the pane's whole width and height, centred (#1046).
-        // The pattern's keyboard: a stack's frames, and the spot cursor's keys in the Spot tool.
-        .modifier(DiffractionKeyedPane(keys: patternKeys))
-        // The pane going (another file, another room) leaves the readout naming a point of a pattern that is not shown: it goes until the
-        // pointer moves (the status line and VoiceOver read it).
-        .onDisappear { appState.diffractionRoom.readout = nil }
+    }
+
+    /// The pattern's size, rings and spots, the simulated spots and Index's answer.
+    private var spokenPattern: String {
+        let size = "\(image.width) by \(image.height) pixels"
+        let rings = UnitDisplay.count(analysis.rings.count, "ring", "rings"), spots = UnitDisplay.count(analysis.spots.count, "spot", "spots")
+        let simulated = DiffractionSimulationText.spoken(item.simulatedSpots(image: image), zoneAxis: analysis.simulation.zoneAxis)
+        let indexed = DiffractionIndexText.spoken(analysis.indexHeaderLine(locale: .autoupdatingCurrent), rows: analysis.indexSpotRows.count)
+        return "\(size), \(rings), \(spots)" + simulated + indexed
     }
 
     /// The Tilt tool's drag (#787): the simulated spots tilt with the drag, or turn about the beam with the pointer on an ⌥ drag, from
@@ -665,10 +776,11 @@ private struct DiffractionPatternPane: View {
             let centre = layout.point(column: c.column, row: c.row)
             func offset(_ p: CGPoint) -> SIMD2<Double> { SIMD2(Double(p.y - centre.y), Double(p.x - centre.x)) }
             if let o = ZoneAxisOverlay.turned(handDrag.base, start: offset(value.startLocation), now: offset(value.location)) {
-                analysis.turnByHand(to: o)
+                analysis.steps.drag(.changeRotation, in: undoManager) { $0.turnByHand(to: o) }
             }
         } else {
-            analysis.turnByHand(to: ZoneAxisOverlay.tilted(handDrag.base, drag: SIMD2(Double(value.translation.height), Double(value.translation.width))))
+            let tilted = ZoneAxisOverlay.tilted(handDrag.base, drag: SIMD2(Double(value.translation.height), Double(value.translation.width)))
+            analysis.steps.drag(.tiltSpots, in: undoManager) { $0.turnByHand(to: tilted) }
         }
     }
 
@@ -730,9 +842,9 @@ struct SpotCursorActions {
     /// "Add spot here": the click's `addSpot` on the cursor's pixel, at its centre, where a click on that pixel's centre reads
     /// (`DiffractionLayout.pixel(at:)`). The spot it listed.
     @discardableResult
-    func addSpotHere(_ cursor: MarkCursor.Pixel?) -> MeasuredSpot? {
+    func addSpotHere(_ cursor: MarkCursor.Pixel?, undoManager: UndoManager? = nil) -> MeasuredSpot? {
         let p = pixel(cursor)
-        analysis.addSpot(image: image, row: Double(p.y), column: Double(p.x))
+        analysis.steps.perform(.addSpot, in: undoManager) { $0.addSpot(image: image, row: Double(p.y), column: Double(p.x)) }
         return analysis.spots.last
     }
 
@@ -902,7 +1014,7 @@ private struct DiffractionOverlay: View {
         let high = contrast == .increased
         let rings = analysis.rings
         let selection = view.selection
-        let labels = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, label(for: $0)) })
+        let labels = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, DiffractionMarkLabels.word(for: $0)) })
         // A found spot's d label only on the selected row and under the pointer (#1045); every ring keeps its own.
         let shown = DiffractionMarkLabels.labelled(
             rings: rings.map(\.id), spots: found.map { ($0.id, SIMD2(Double($0.point.x), Double($0.point.y))) },
@@ -939,20 +1051,14 @@ private struct DiffractionOverlay: View {
             }
             ctx.labelsOnPicture { layer in
                 for word in words where !word.text.isEmpty {
-                    let label = Text(word.text).font(DiffractionMarks.labelFont).foregroundStyle(.white)
-                    let place = DiffractionMarkLabels.beside(word.at, width: layer.resolve(label).measure(in: size).width, within: size.width,
+                    let place = DiffractionMarkLabels.beside(word.at, width: DiffractionMarkLabels.width(of: word.text), within: size.width,
                                                              offset: word.offset)
-                    layer.draw(label, at: place.point, anchor: place.anchor)
+                    layer.draw(Text(word.text).font(DiffractionMarks.labelFont).foregroundStyle(.white), at: place.point, anchor: place.anchor)
                 }
             }
         }
         .pictureMarks()
         .accessibilityHidden(true)
-    }
-
-    private func label(for row: DiffractionReadoutRow) -> String {
-        guard let d = row.d else { return "" }
-        return "d \(Num.fixed(d, 3)) Å" + (row.family.map { " · \($0)" } ?? "")
     }
 }
 
@@ -975,8 +1081,8 @@ private struct SimulatedSpotsOverlay: View {
     let drag: (Double, Double)?
     /// The Ring tool's annulus is drawn: never on a simulated pattern (#1149).
     let showsAnnulus: Bool
-    /// The plate of the marks' key on the pattern: no label under it.
-    let key: CGRect?
+    /// The plates of the words that stand on the pattern already: no label under one.
+    let taken: [CGRect]
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
@@ -1000,7 +1106,7 @@ private struct SimulatedSpotsOverlay: View {
             circles: beam.map { c in
                 set.map { HKLLabelPlacement.Circle(centre: SIMD2(Double(c.x), Double(c.y)), radius: $0 * Double(layout.pointsPerPixel)) }
             } ?? [],
-            taken: key.map { [(low: SIMD2(Double($0.minX), Double($0.minY)), high: SIMD2(Double($0.maxX), Double($0.maxY)))] } ?? [],
+            taken: taken.map { (low: SIMD2(Double($0.minX), Double($0.minY)), high: SIMD2(Double($0.maxX), Double($0.maxY))) },
             picture: SIMD2(Double(layout.box.width), Double(layout.box.height)))
         let drawn = spots.filter { DiffractionMarks.showsDot(at: layout.point(column: $0.column, row: $0.row), found: found) }
         Canvas { ctx, _ in
@@ -1164,7 +1270,7 @@ private struct DiffractionReadoutTable: View {
                     .accessibilityValue(row.verdictWords)
             }.width(min: 70, ideal: 90)
         }
-        .onDeleteCommand { if let id = view.selection { DiffractionUndo.remove(id, in: analysis, undoManager: undoManager); view.selection = nil } }
+        .onDeleteCommand(perform: removeSelected)
         // ⌘C and Edit > Copy: the selected ring or spot; dimmed with no row selected.
         .onCopyCommand(perform: rows.contains(where: { $0.id == selected }) ? { copied(selected) } : nil)
         .overlay {
@@ -1181,6 +1287,12 @@ private struct DiffractionReadoutTable: View {
     /// A column's header: the title as drawn, with the column's words as what VoiceOver calls it.
     private func header(_ column: Column) -> Text {
         Text(column.title).accessibilityLabel(column.spoken)
+    }
+
+    private func removeSelected() {
+        guard let id = view.selection else { return }
+        analysis.remove(id, undoManager: undoManager)
+        view.selection = nil
     }
 
     /// What ⌘C hands the system: the selected row as the table shows it (`DiffractionReadoutFormat.copyText`), nothing when none is.
