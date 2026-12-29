@@ -633,4 +633,29 @@ nonisolated final class ImageExportRenderTests: XCTestCase {
         XCTAssertTrue(offJSON["marks"] is NSNull)
         XCTAssertNil(offJSON["marks_skipped"])
     }
+
+    /// A spot without a word is its ring alone: beyond the ring the picture is the one without the spot. Red before: an empty black plate
+    /// beside it.
+    func testASpotWithoutAWordIsItsRingAlone() throws {
+        let w = 128, h = 96, column = 60, row = 40
+        func pixels(marks: [ImageExport.Mark]) throws -> [UInt8] {
+            // White, so that a black plate shows.
+            let white = display(w, h, normalized: [Float](repeating: 1, count: w * h))
+            let rendered = try ImageExport.render(source: source(w, h), display: white, marks: marks,
+                                                  options: ImageExport.Options(scaleBar: false, marks: !marks.isEmpty))
+            return try XCTUnwrap(Self.decode(rendered.png)).rgb
+        }
+        let plain = try pixels(marks: [])
+        func changedBeyondTheRing(label: String) throws -> Int {
+            let spot = ImageExport.Mark(kind: .spot, points: [ImagePoint(x: Double(column), y: Double(row))], width: 1, label: label)
+            let rgb = try pixels(marks: [spot])
+            XCTAssertNotEqual(rgb, plain, "the ring is drawn")
+            return (0..<w * h).count { at in
+                let away = hypot(Double(at % w - column), Double(at / w - row))
+                return away > 10 && rgb[3 * at] != plain[3 * at]
+            }
+        }
+        XCTAssertEqual(try changedBeyondTheRing(label: ""), 0)
+        XCTAssertGreaterThan(try changedBeyondTheRing(label: "1"), 0, "a number has its plate")
+    }
 }
