@@ -47,6 +47,7 @@ nonisolated final class ParticlesRealFileJourney: Journey {
             show.click()
         }
         try step("counts") {
+            showBottomArea()
             let counted = waitValue("particles.counts", timeout: 180) { !$0.isEmpty }
             attach("counted", counted)
             attach("counts line", text(element("particles.counts")))

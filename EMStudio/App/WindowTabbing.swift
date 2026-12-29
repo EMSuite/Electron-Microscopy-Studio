@@ -5,7 +5,8 @@
 //        (`NSWindow.addTabbedWindow`, `tabbingMode`); without them a new window is a tab only for someone whose System Settings
 //        say "Prefer tabs: Always". File > New Window stays a window of its own, as Safari's. The same place hands
 //        the window's state a way to bring its window forward (`AppState.showWindow`), for a file opened again that another
-//        window holds. An empty view that draws nothing; the window stays SwiftUI's.
+//        window holds, and to close it (`AppState.closeWindow`), for a window SwiftUI brought up beside an empty one. An empty view
+//        that draws nothing; the window stays SwiftUI's.
 //
 
 import AppKit
@@ -45,7 +46,12 @@ struct WindowTabbing: NSViewRepresentable {
             super.viewDidMoveToWindow()
             guard let window else { return }
             window.tabbingMode = .preferred
-            state?.showWindow = { [weak window] in window?.makeKeyAndOrderFront(nil) }
+            state?.showWindow = { [weak window] in
+                guard let window else { return }
+                if window.isMiniaturized { window.deminiaturize(nil) }
+                window.makeKeyAndOrderFront(nil)
+            }
+            state?.closeWindow = { [weak window] in window?.close() }
             state?.sheetWindow = { [weak window] in window }
             if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
             closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) {
