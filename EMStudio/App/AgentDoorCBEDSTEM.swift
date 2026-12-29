@@ -438,7 +438,7 @@ extension MacTEMAgentDoor {
                        summary: "The STEM image's toolbar Stop: ends the shown Simulation document's STEM run after its current positions, "
                            + "at most about two seconds later; what is finished stays, and run_stem continues from there at once, or "
                            + "builds the potential again when it is no longer in memory (the round took longer than that, another "
-                           + "simulation ran, a setting changed). The positions "
+                           + "simulation ran, a setting was changed and put back). With a setting changed run_stem starts a new image. The positions "
                            + "come coarse first; one not yet reached shows its nearest neighbour's value, as the image's notes say.",
                        input: .window, acts: true) { call in
             guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }

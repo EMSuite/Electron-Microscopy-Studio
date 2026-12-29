@@ -27,9 +27,11 @@ package final class STEMModel {
     package private(set) var progress: Double?
     /// Why the last run gave no image, in the kit's or the plan's words.
     package private(set) var failure: String?
+    /// The run that `failure` is of; nil when there was none, or another document's run was in the way.
+    package private(set) var failedKey: RunKey?
+    /// A new run is being prepared, so `scan` is still the one before.
+    package private(set) var isPreparing = false
     @ObservationIgnored private var scanKey: RunKey?
-    /// The settings the failure is about.
-    @ObservationIgnored private var failureKey: RunKey?
     @ObservationIgnored private var running: (number: Int, task: Task<Void, Never>, stop: STEMImage.StopRequest)?
     @ObservationIgnored private var runNumber = 0
     /// Counts the runs shown, and the one whose image was drawn last: a band that gives no image leaves the last one only while it is of the
@@ -174,7 +176,6 @@ package final class STEMModel {
         }
         guard SimulationGate.shared.acquire(ObjectIdentifier(self)) else {
             failure = SimulationGate.busySentence
-            failureKey = key
             return
         }
         runNumber += 1
@@ -182,8 +183,9 @@ package final class STEMModel {
         isRunning = true
         progress = nil
         failure = nil
-        failureKey = key
+        failedKey = nil
         let held = holds(key) ? scan : nil
+        isPreparing = held == nil
         // The potential of another run would lie beside the new one's.
         if held == nil { releasePreparation() }
         let stop = STEMImage.StopRequest()
@@ -201,6 +203,7 @@ package final class STEMModel {
                     self.scan = current
                     self.scanKey = key
                     self.scanNumber += 1
+                    self.isPreparing = false
                     landed()
                 }
                 while !current.isComplete, !stop.isRequested, !Task.isCancelled {
@@ -211,7 +214,10 @@ package final class STEMModel {
                 }
                 self?.end(number, failure: nil)
             } catch {
-                self?.end(number, failure: ErrorDetail.text(error))
+                // After Stop the round under way is given up anyway: iPadOS refuses the GPU to an app that went out of sight meanwhile. An
+                // error that stays comes back with Continue.
+                self?.end(number, failure: stop.isRequested ? nil : ErrorDetail.text(error), of: key)
+                self?.releasePreparation()
             }
         }
         running = (number, task, stop)
@@ -232,7 +238,7 @@ package final class STEMModel {
     /// first. A failure of other settings goes.
     @discardableResult
     package func takeKept(_ key: RunKey) -> Bool {
-        if failureKey != key { failure = nil }
+        if let failedKey, failedKey != key { failure = nil }
         guard let run = kept, run.key == key, scanKey != key, !isRunning else { return false }
         kept = nil
         keepScan()
@@ -280,18 +286,21 @@ package final class STEMModel {
         running?.task.cancel()
         running = nil
         isRunning = false
+        isPreparing = false
         progress = nil
         kept = nil
         releasePreparation()
         SimulationGate.shared.release(ObjectIdentifier(self))
     }
 
-    private func end(_ number: Int, failure: String?) {
+    private func end(_ number: Int, failure: String?, of key: RunKey? = nil) {
         guard running?.number == number else { return }
         running = nil
         isRunning = false
+        isPreparing = false
         progress = nil
         self.failure = failure
+        failedKey = failure == nil ? nil : key
         // Only a run paused after a round has a potential to go on with; a finished, failed or cancelled one keeps nothing.
         if failure == nil, !Task.isCancelled, let scan, !scan.isComplete, !scan.isEmpty { keepsPotential = true } else { releasePreparation() }
         SimulationGate.shared.release(ObjectIdentifier(self)) { [weak self] in self?.releasePreparation() }

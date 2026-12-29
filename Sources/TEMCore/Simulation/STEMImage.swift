@@ -167,6 +167,13 @@ package nonisolated struct STEMScan: Sendable {
         return try RealField(nx: computed.nx, ny: computed.ny, values: scan.onGrid(computed.values), samplingX: step.x, samplingY: step.y)
     }
 
+    /// The least and the most of the beam that `band` collects at any position, as parts of 1; nil while a position has no value of its own,
+    /// and for a band beyond the rings.
+    package func beamShare(band: STEMBand) -> ClosedRange<Double>? {
+        guard drawnPositions == positionCount, let values = try? unitImage(band: band).values, let low = values.min(), let high = values.max() else { return nil }
+        return low ... high
+    }
+
     /// The image of `band` tiled to `fieldOfViewNM`, as an image of the app: rows down lab x, calibrated in nm, the method line in
     /// its notes. A position not yet reached takes the value of the nearest one computed, never a blend, so the whole image is there in
     /// blocks early in the run and sharpens; one with none near is NaN, which the canvas masks. The first passes are coarser than the
@@ -277,6 +284,12 @@ package nonisolated enum STEMImage {
         }
         let (nx, ny) = squareScan(extent: extent, step: step)
         return try GridScan(start: .zero, end: extent, nx: nx, ny: ny)
+    }
+
+    /// How many positions the scan of `built` has.
+    package static func positionCount(_ built: SimulationSpecimen.Built, settings: STEMSettings, volts: Double) throws -> Int {
+        let scan = try scan(built, settings: settings, volts: volts)
+        return scan.nx * scan.ny
     }
 
     /// The positions of a scan of `extent` (Å) at `step` (Å) whose two steps agree (#1232). abTEM takes each axis on its own,
