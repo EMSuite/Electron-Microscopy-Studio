@@ -287,8 +287,22 @@ nonisolated final class WorkKeepingTests: XCTestCase {
         XCTAssertEqual(keeping.failures[.eels]?.name, "a.dm4")
     }
 
+    /// Work done before the file's record is read cannot be written yet, and a close asks for it; once it is read nothing is asked.
+    /// Mutation: the work gone without a word.
+    @MainActor func testWorkBeforeTheRecordIsReadIsNamed() async throws {
+        let url = try file("a.dm4", "one"), room = Room(), keeping = WorkKeeping(store: store)
+        let reading = keeping.follow(.eels, file: url, name: "a.dm4", section: "notes", read: { room.work }) { _, _ in nil }
+        room.text = "mine"
+        keeping.flush()
+        XCTAssertNotNil(keeping.failures[.eels])
+        await reading.value
+        XCTAssertNil(keeping.failures[.eels])
+        keeping.flush()
+        XCTAssertEqual(try saved(url), Notes(text: "mine"))
+    }
+
     /// A file closed before its record was read keeps what was done on it, whatever the disk or the machine takes for that read: nothing here
-    /// lets it run before the close. Red before: the work gone without a word. Mutation: `writeEarly` not asked.
+    /// lets it run before the close. Red before: the work gone without a word. Mutation: `writeUnread` not asked.
     @MainActor func testWorkOfAFileClosedBeforeItsRecordIsReadIsKept() async throws {
         let url = try file("a.dm4", "one"), room = Room(), keeping = WorkKeeping(store: store)
         let reading = keeping.follow(.eels, file: url, name: "a.dm4", section: "notes", read: { room.work }) { _, _ in nil }
@@ -298,59 +312,40 @@ nonisolated final class WorkKeepingTests: XCTestCase {
         XCTAssertEqual(try saved(url), Notes(text: "mine"))
         await reading.value
         XCTAssertEqual(try saved(url), Notes(text: "mine"))
+        XCTAssertEqual(room.text, "", "nothing comes back into a room that was left")
         await follow(room, url, in: keeping)
         XCTAssertEqual(room.text, "mine")
     }
 
-    /// The same file with work in its record: the two are joined where the room can, also when it is written twice; where it cannot, the record
-    /// stays and the close is told. Mutations: the record written over; the second write joined with the first one or with nothing.
-    @MainActor func testWorkBeforeTheRecordIsReadIsJoinedWithIt() async throws {
+    /// The same with work in the file's record: joined where the room can; else the record stays, and that is said. Nothing done leaves it
+    /// as it is without a word. Mutations: the record written over; the refusal swallowed; an untouched room taken for work removed.
+    @MainActor func testWorkClosedBeforeItsRecordIsReadIsJoinedWithIt() async throws {
         let url = try file("a.dm4", "one"), key = try WorkKey(ofFileAt: url), room = Room(), keeping = WorkKeeping(store: store)
-        try store.save(Notes(text: "old", number: 3), section: "notes", of: key)
-        let alone = keeping.follow(.eels, file: url, name: "a.dm4", section: "notes", read: { room.work }) { _, _ in nil }
+        let old = Notes(text: "old", number: 3)
+        var lines: [String] = []
+        keeping.onEvent = { lines.append($0) }
+        try store.save(old, section: "notes", of: key)
+
+        var reading = keeping.follow(.eels, file: url, name: "a.dm4", section: "notes", read: { room.work }) { _, _ in nil }
+        keeping.leave(.eels)
+        await reading.value
+        XCTAssertEqual(try saved(url), old)
+        XCTAssertEqual(lines, [])
+
+        reading = keeping.follow(.eels, file: url, name: "a.dm4", section: "notes", read: { room.work }) { _, _ in nil }
         room.text = "mine"
-        keeping.flush()
-        XCTAssertNotNil(keeping.failures[.eels])
-        XCTAssertEqual(try saved(url), Notes(text: "old", number: 3))
-        await alone.value
-        XCTAssertNil(keeping.failures[.eels])
         keeping.leave(.eels)
+        await reading.value
+        XCTAssertEqual(try saved(url), old)
+        XCTAssertEqual(lines, ["The work on a.dm4 could not be kept: The file already has kept work, which stays as it is."])
+        XCTAssertTrue(keeping.failures.isEmpty)
 
-        try store.save(Notes(text: "old", number: 3), section: "notes", of: key)
-        let joining = keeping.follow(.eels, file: url, name: "a.dm4", section: "notes", read: { room.work },
-                                     joined: { Notes(text: $0.text, number: $0.number ?? $1.number) }) { _, _ in nil }
-        room.number = 5
-        keeping.flush()
-        XCTAssertNil(keeping.failures[.eels])
-        XCTAssertEqual(try saved(url), Notes(text: "mine", number: 5))
-        room.text = "mine again"; room.number = nil
+        reading = keeping.follow(.eels, file: url, name: "a.dm4", section: "notes", read: { room.work },
+                                 joined: { Notes(text: $0.text, number: $0.number ?? $1.number) }) { _, _ in nil }
         keeping.leave(.eels)
-        XCTAssertEqual(try saved(url), Notes(text: "mine again", number: 3))
-        await joining.value
-    }
-
-    /// Written while the record was looked for, the work is written on as it changes, also by a document that yields: the record is its own.
-    /// Mutation: the follower begun on what the first read found, where that read came before the early write.
-    @MainActor func testWorkWrittenEarlyIsWrittenOn() async throws {
-        for (yields, readsFirst) in [(false, false), (false, true), (true, false), (true, true)] {
-            let url = try file("\(yields)\(readsFirst).dm4", "\(yields)\(readsFirst)"), room = Room(), keeping = WorkKeeping(store: store, interval: .seconds(60))
-            let reading = keeping.follow(.eels, file: url, name: "a.dm4", section: "notes", yields: yields, read: { room.work }) { _, _ in nil }
-            if readsFirst {
-                await Task.yield()   // the read begins, and ends while the main actor is held here
-                usleep(200_000)
-            }
-            room.text = "mine"
-            keeping.flush()
-            XCTAssertEqual(try saved(url), Notes(text: "mine"))
-            await reading.value
-            room.text = "mine again"
-            keeping.flush()
-            XCTAssertNil(keeping.failures[.eels])
-            XCTAssertEqual(try saved(url), Notes(text: "mine again"))
-            room.text = ""
-            keeping.leave(.eels)
-            XCTAssertNil(try saved(url))
-        }
+        await reading.value
+        XCTAssertEqual(try saved(url), Notes(text: "mine", number: 3))
+        XCTAssertEqual(lines.count, 1)
     }
 
     /// What only says what is looked at does not take the record's place. Mutation: `replacesSaved` not asked, so an image opened with its
