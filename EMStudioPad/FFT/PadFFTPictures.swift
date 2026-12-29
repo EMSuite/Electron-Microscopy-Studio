@@ -31,6 +31,7 @@ struct PadFFTImagePicture: View {
             if presentation.showsScaleBar, let image = page.image {
                 let sampling = ImageScaleBar.sampling(image)
                 PadPictureScaleBar(perPixel: sampling.perPixel, unit: sampling.label, pixels: image.width, width: context.fit.width, zoom: canvas.zoom)
+                    .padding(.bottom, page.item.databarHeight(in: context.fit))
             }
         }
         .onChange(of: canvas.touch.live) { page.follow($1) }

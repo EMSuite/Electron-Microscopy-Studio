@@ -31,7 +31,7 @@ struct PadImagePicture: View {
             if presentation.showsScaleBar, let image = page.image {
                 let sampling = ImageScaleBar.sampling(image)
                 PadPictureScaleBar(perPixel: sampling.perPixel, unit: sampling.label, pixels: image.width, width: context.fit.width, zoom: canvas.zoom)
-                    .padding(.bottom, databarHeight(in: context.fit))
+                    .padding(.bottom, page.item.databarHeight(in: context.fit))
             }
         }
         .onChange(of: canvas.selection) { page.select($1) }
@@ -40,10 +40,12 @@ struct PadImagePicture: View {
         .playsCanvasSeries(on: canvas)
         #endif
     }
+}
 
-    /// The height of a databar shown under the picture: the scale bar stands above its words.
-    private func databarHeight(in fit: CGRect) -> CGFloat {
-        guard page.item.keepsDatabar, let cut = page.item.databarCut, cut.edge == .bottom, let height = page.image?.height, height > 0 else { return 0 }
+extension OpenItem {
+    /// The height of a databar shown at the bottom of the picture, which lies in `fit`: the scale bar stands above its words.
+    func databarHeight(in fit: CGRect) -> CGFloat {
+        guard keepsDatabar, let cut = databarCut, cut.edge == .bottom, let height = session.image?.height, height > 0 else { return 0 }
         return fit.height * CGFloat(cut.strip.height) / CGFloat(height)
     }
 }

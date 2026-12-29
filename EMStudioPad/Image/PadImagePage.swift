@@ -256,7 +256,7 @@ final class PadImagePage: Identifiable {
 
     /// What to do about a session file with marks or a scale beside the image that are not shown; nil without one.
     var leftOutMarks: String? {
-        if item.sidecarNeedsAccess { return "Close the image, then open it from its folder in the library." }
+        if item.sidecarNeedsAccess { return "The iPad cannot read their session file yet." }
         if case .refused = measurements.sidecar { return "Their session file could not be used. The settings say why." }
         return nil
     }

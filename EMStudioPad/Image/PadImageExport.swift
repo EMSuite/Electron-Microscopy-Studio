@@ -73,12 +73,15 @@ final class PadImageExport {
         write(snapshot.defaultName, choices.format.rawValue) { url in
             guard choices.format.isVector else {
                 let made = try await snapshot.write(to: url, options: options, leaveOutFileNames: leavesOutNames)
-                return made.barLeftOut ? "Without the scale bar: the image is too small for it." : nil
+                return made.barLeftOut ? Self.withoutBar : nil
             }
             let made = try await snapshot.writeFigure(to: url, options: options, width: choices.width, format: choices.format, leaveOutFileNames: leavesOutNames)
-            return made.barLeftOut ? "Without the scale bar: the image has no scale." : nil
+            return made.barLeftOut ? Self.withoutBar : nil
         }
     }
+
+    /// An image without a scale has its bar in pixels: only a small picture goes without.
+    private nonisolated static let withoutBar = "Without the scale bar: the picture is too small for it."
 
     func profile(of item: OpenItem) {
         guard let snapshot = ExportSnapshot.profileSnapshot(of: item) else { return }
@@ -86,7 +89,7 @@ final class PadImageExport {
         write(snapshot.defaultName, "csv") { try await snapshot.write(to: $0, leaveOutFileNames: leavesOutNames); return nil }
     }
 
-    /// Every distance, angle and profile of the image as one table, as the Mac's Export Results writes it.
+    /// Every distance, angle and profile of the image, and the spots found in its FFT, as one table, as the Mac's Export Results writes it.
     func measurements(of item: OpenItem) {
         guard let snapshot = ExportSnapshot.resultsSnapshot(of: item) else { return }
         let leavesOutNames = Self.leavesOutFileNames

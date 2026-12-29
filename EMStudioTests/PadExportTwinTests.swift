@@ -2,7 +2,7 @@
 //  PadExportTwinTests.swift
 //  The iPad's CSV exports against the Mac app: the marks, the pixel size set by hand and the databar's switch are read back from each file the
 //  iPad app wrote, the Mac app opens the same image by its own open, measures the same marks and writes its own CSV, and the two agree line
-//  by line, every number to the last digit. Opt-in: $EMS_PAD_EXPORTS is a folder of CSVs the iPad app wrote (tools/runner), profiles and
+//  by line, every number to the last digit. Not compared: FFT spots in a table, frames of a stack, files without the image's name. Opt-in: $EMS_PAD_EXPORTS is a folder of CSVs the iPad app wrote (tools/runner), profiles and
 //  tables of all measurements; the images they name are found below $MACEM_DATA.
 //
 
@@ -71,7 +71,7 @@ nonisolated final class PadExportTwinTests: XCTestCase {
         let files = try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: folder), includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "csv" }
             .map { (lines: try lines(of: $0), name: $0.lastPathComponent) }
-            .filter { file in file.lines.contains { $0.hasPrefix("# session: ") } == isResults }
+            .filter { file in file.lines.contains { $0.hasPrefix(isResults ? "# session: " : "# start: ") } }
         XCTAssertFalse(files.isEmpty, "no \(isResults ? "table of measurements" : "profile") in \(folder)")
         return files
     }
@@ -84,8 +84,9 @@ nonisolated final class PadExportTwinTests: XCTestCase {
 
     /// Without the methods record, which names the app's build and the time, and with one sentence for every scale set by hand: it rounds the
     /// line it came from, so the scale itself is taken from the header, where it is exact.
+    /// A table's last cell goes too: a mark's node is numbered in the order of the steps, Set Scale's and those undone among them.
     private func comparable(_ lines: [String]) -> [String] {
-        lines.filter { !$0.hasPrefix("# methods") }.map { $0.replacing(/set by hand from a line of .+? px = .+? [pnµm]m\b/, with: "set by hand") }
+        lines.filter { !$0.hasPrefix("# methods") }.map { $0.hasPrefix("marks,") ? String($0[..<($0.lastIndex(of: ",") ?? $0.endIndex)]) : $0 }.map { $0.replacing(/set by hand from a line of .+? px = .+? [pnµm]m\b/, with: "set by hand") }
     }
 
     /// The image the file names, opened by the Mac app, with the databar and the scale it was measured with on iPad.
