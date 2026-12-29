@@ -623,6 +623,94 @@ nonisolated final class FFTStepsTests: XCTestCase {
         await room.runs.letGo()
     }
 
+    /// A file reopened, its spots still being measured: only removing one of the maps' two spots ends the maps on their way, and its undo has
+    /// them again, of the same two. The list is g, −g, h, −h, as Find Spots has it, so the two are the first and the third.
+    @MainActor func testASpotRemovedWhileAReopenedFileIsMeasuredTakesTheMapsOnlyIfTheyAreOfIt() async throws {
+        for removed in [[0], [1], [2], [3], [0, 1, 2, 3]] {
+            let room = try await room(), analysis = room.analysis, undo = room.undo
+            analysis.removeSpot(try XCTUnwrap(analysis.spots.last).id)
+            for (row, col) in [(27, 24), (29, 44), (35, 20)] { analysis.measureSpot(row: row, col: col) }
+            try await room.waitForAnswers()
+            try await room.mapStrain()
+            let key = try XCTUnwrap(analysis.strain).key
+            XCTAssertEqual([key.g1.spot, key.g2.spot], [analysis.spots[0].number, analysis.spots[2].number])
+            analysis.restore(try XCTUnwrap(analysis.work))
+            let isOfTheMaps = removed.contains(0) || removed.contains(2)
+            room.act { analysis.remove(removed.map { analysis.spots[$0].id }, undoManager: undo) }
+            XCTAssertEqual(analysis.work?.isStrained, !isOfTheMaps, "removed \(removed)")
+            try await room.waitForAnswers()
+            if isOfTheMaps {
+                XCTAssertNil(analysis.strain, "removed \(removed): no maps of two other spots")
+            } else {
+                try await waitUntil("the strain maps, removed \(removed)", seconds: 5) { analysis.strain != nil }
+                XCTAssertEqual(analysis.strain?.key, key)
+            }
+            undo.undo()
+            XCTAssertEqual(analysis.work?.isStrained, true)
+            try await waitUntil("the strain maps, undone \(removed)", seconds: 5) { analysis.strain != nil }
+            XCTAssertEqual(analysis.strain?.key, key)
+            XCTAssertEqual(analysis.sourceView, .strainXX)
+        }
+    }
+
+    /// Find Spots after every spot was removed, and none found: nothing changed, so there is no step.
+    @MainActor func testFindingNoSpotWhereNoneIsLeftIsNoStep() async throws {
+        let analysis = FFTAnalysis(), undo = UndoManager()
+        undo.groupsByEvent = false
+        analysis.show(FFTAnalysisTests.flat(width: 64, height: 64), contentVersion: 1)
+        try await waitUntil("the spectrum", seconds: 5) { analysis.isSpectrumCurrent }
+        analysis.removeAllSpots()
+        // No grouping on purpose: nothing may be registered.
+        await analysis.findSpots(undoManager: undo).value
+        XCTAssertNotNil(analysis.findSpotsFailure)
+        XCTAssertFalse(undo.canUndo)
+        XCTAssertEqual(analysis.work?.spots, [])
+    }
+
+    /// A change taken back before the first transform is there: the file has its spots found on open after all, and the change can be made again.
+    @MainActor func testAChangeUndoneBeforeTheFirstTransformLeavesTheSpotsFoundOnOpen() async throws {
+        for drags in [false, true] {
+            let analysis = FFTAnalysis(), undo = UndoManager()
+            undo.groupsByEvent = false
+            analysis.findsSpotsOnOpen = true
+            analysis.show(FFTAnalysisTests.plant(width: 64, height: 64), contentVersion: 1)
+            XCTAssertFalse(analysis.isSpectrumCurrent)
+            if drags {
+                analysis.dragRegion(to: PixelCrop(row: 0, col: 0, height: 32, width: 32), undoManager: undo)
+                analysis.steps.cancelDrag()
+                analysis.steps.endDrag()
+            } else {
+                undo.beginUndoGrouping()
+                analysis.setPreprocess(FFTPreprocess(window: .hann), .changeWindow, undoManager: undo)
+                undo.endUndoGrouping()
+                undo.undo()
+            }
+            try await waitUntil("the spots found on open", seconds: 10) { analysis.spotsWereFoundOnOpen }
+            XCTAssertNil(analysis.work)
+            guard !drags else { continue }
+            let found = analysis.spots.map(\.id)
+            undo.redo()
+            XCTAssertEqual(analysis.preprocess.window, .hann)
+            XCTAssertTrue(analysis.spots.isEmpty, "they belong to the transform without the window")
+            undo.undo()
+            XCTAssertEqual(analysis.spots.map(\.id), found)
+            XCTAssertNil(analysis.work)
+        }
+    }
+
+    /// Start Over in mid-drag: what the drag began from is gone for good, also when that region is typed again.
+    @MainActor func testStartOverInMidDragBringsNothingBack() async throws {
+        let room = try await room(), analysis = room.analysis, undo = room.undo
+        analysis.setMask(radius: 6, edge: 2)
+        analysis.dragRegion(to: FFTAnalysisTests.regionB, undoManager: undo)
+        analysis.restore(FFTSavedWork())
+        analysis.steps.endDrag()
+        XCTAssertNil(analysis.region)
+        room.act { analysis.commitRegion(FFTAnalysisTests.regionA, .changeRegion, undoManager: undo) }
+        XCTAssertTrue(analysis.spots.isEmpty)
+        XCTAssertEqual(analysis.maskRadius, FFTMask.defaultRadius)
+    }
+
     /// Every spot removed by hand stays removed after the undo of something else, also when the file is opened again.
     @MainActor func testSpotsRemovedByHandStayRemovedAfterAnotherUndo() async throws {
         let analysis = FFTAnalysis(), undo = UndoManager()

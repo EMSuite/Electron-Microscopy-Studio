@@ -1008,7 +1008,7 @@ is made again by itself, with the running sign of any run: a list of steps that 
 images. Back in a room that was left, as in a file reopened, only a filter run of up to 10 s is made again; a longer one waits for Filter. An undo ends a run only when it changes what the run reads, and the status line says so.
 
 **A drag of the region that ends where it began changes nothing.** Its samples take the results away while the region is elsewhere; back at the start they
-return, for a drag that changed nothing is no step and could not be undone.
+return, for a drag that changed nothing is no step and could not be undone. A filter run still going starts again.
 
 **What would reverse it.** Runs so long that people wait for an older one after an undo: more results could then be kept, up to a stated size.
 

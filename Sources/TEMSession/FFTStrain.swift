@@ -43,9 +43,12 @@ package nonisolated struct FFTStrainReflection: Sendable, Equatable {
     /// partner or a higher order of g₁ (Find Spots lists them side by side) is passed over. At an angle is the kit's own bound,
     /// |sin| ≥ 0.02. A spot at the centre (no frequency) is no reflection and is passed over too. Nil when there are not two such.
     package static func firstTwo(of spots: [FFTSpot], on key: FFTSpectrumKey) -> (FFTStrainReflection, FFTStrainReflection)? {
-        let measured = spots.filter { $0.spectrumKey == key }.compactMap { spot in
-            spot.measured.map { FFTStrainReflection($0, spot: spot.number) }
-        }.filter { $0.row != 0 || $0.column != 0 }
+        firstTwo(of: spots.filter { $0.spectrumKey == key }.compactMap { spot in spot.measured.map { FFTStrainReflection($0, spot: spot.number) } })
+    }
+
+    /// The same two of `all`, the places of spots in the list's order.
+    static func firstTwo(of all: [FFTStrainReflection]) -> (FFTStrainReflection, FFTStrainReflection)? {
+        let measured = all.filter { $0.row != 0 || $0.column != 0 }
         guard let g1 = measured.first else { return nil }
         let n1 = (g1.row * g1.row + g1.column * g1.column).squareRoot()
         let g2 = measured.dropFirst().first { g in

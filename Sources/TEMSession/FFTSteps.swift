@@ -39,11 +39,8 @@ extension FFTAnalysis {
         /// What the strain maps read: their two reflections are the first two at an angle of the list.
         fileprivate func readsSameForStrain(as other: Setup) -> Bool {
             guard region == other.region, preprocess == other.preprocess, strainReference == other.strainReference else { return false }
-            return switch (spots.reflections, other.spots.reflections) {
-            case (nil, nil): true
-            case (let a?, let b?): a == b
-            default: false
-            }
+            if let reflections = spots.reflections, let others = other.spots.reflections { return reflections == others }
+            return spots.strainPair == other.spots.strainPair
         }
     }
 
@@ -59,14 +56,36 @@ extension FFTAnalysis {
         package var foundOnOpenWith: FFTSavedWork.Finder?
         package var wereFoundOnOpen: Bool
         package var clearedByHand: Bool
+        /// The picture's rows and columns: the size of a transform without a region.
+        package var pictureRows: Int
+        package var pictureColumns: Int
 
         package static func == (a: SpotList, b: SpotList) -> Bool {
             a.clearedByHand == b.clearedByHand && a.spots.elementsEqual(b.spots) { $0.id == $1.id && $0.inMask == $1.inMask }
         }
 
+        private var isMeasuring: Bool { spots.contains { if case .measuring = $0.outcome { true } else { false } } }
+
+        /// The two reflections of the strain maps; nil while a spot is still measured, for it may be one of them.
         var reflections: [FFTStrainReflection]? {
-            guard let key = spots.first?.spectrumKey, let two = FFTStrainReflection.firstTwo(of: spots, on: key) else { return nil }
+            guard !isMeasuring, let key = spots.first?.spectrumKey, let two = FFTStrainReflection.firstTwo(of: spots, on: key) else { return nil }
             return [two.0, two.1]
+        }
+
+        /// The spots of those two, known before they are measured: until then the bin clicked says where a spot is.
+        var strainPair: [FFTSpot.ID]? {
+            let places = spots.enumerated().compactMap { index, spot -> FFTStrainReflection? in
+                switch spot.outcome {
+                case .measured(let measurement): return FFTStrainReflection(measurement, spot: index)
+                case .measuring:
+                    let rows = spot.spectrumKey.crop?.height ?? pictureRows, columns = spot.spectrumKey.crop?.width ?? pictureColumns
+                    guard rows > 0, columns > 0 else { return nil }
+                    return FFTStrainReflection(row: Double(spot.row - rows / 2) / Double(rows),
+                                               column: Double(spot.col - columns / 2) / Double(columns), spot: index)
+                case .refused: return nil
+                }
+            }
+            return FFTStrainReflection.firstTwo(of: places).map { [spots[$0.0.spot].id, spots[$0.1.spot].id] }
         }
 
         /// The list with the answers `now` has for the spots that had none.
@@ -140,6 +159,8 @@ package nonisolated struct FFTSetupChange: UndoChange {
             guard part.isSame(state, from) else { return nil }
             part.take(&new, to)
         }
+        // On another transform the list is the step's: spots the room found by itself since belong to the transform left.
+        if state.region != new.region || state.preprocess != new.preprocess { new.spots = to.spots }
         new.spots.spots = new.spots.answered(by: state.spots.spots)
         // A result made since stays while what it was made from does; otherwise there is the one that stood there before, or none.
         let results = FFTAnalysis.Results(from: state, to: new)
