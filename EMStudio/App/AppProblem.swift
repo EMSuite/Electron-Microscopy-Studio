@@ -27,19 +27,19 @@ extension Problem {
 }
 
 extension AppState {
-    /// Whether the centre itself says `problem`: the selected image could not be read again and has no picture (`UnreadableScreen`). The
-    /// panel would say it twice; a problem with anything else still shows.
-    var centreSaysTheProblem: Bool {
-        guard [.image, .fft, .diffraction].contains(navigation.workspaceArea), let item = openItems.selected, item.readFailure != nil,
-              item.session.image == nil || item.presentation.canvas == nil else { return false }
-        return problemFile == item.url
+    /// The problem the panel shows. One about an image of the list that could not be read again is that image's: nothing while another is
+    /// selected or it is closed, and nothing where the centre says it itself (`UnreadableScreen`).
+    var panelProblem: Problem? {
+        guard let problemItem else { return problem }
+        guard let item = openItems.selected, item.id == problemItem else { return nil }
+        let centreSaysIt = [.image, .fft, .diffraction].contains(navigation.workspaceArea) && item.readFailure != nil
+            && (item.session.image == nil || item.presentation.canvas == nil)
+        return centreSaysIt ? nil : problem
     }
 
-    /// The selection has moved: a file in the list that could not be read again says so when it is selected, and is read again then, so
-    /// its message does not follow the person to another picture.
-    func dropProblemOfAnotherFile() {
-        guard let file = problemFile, openItems.items.contains(where: { $0.url == file && $0.readFailure != nil }) else { return }
-        errorMessage = nil
+    /// The selection has moved on from an image that could not be read again: it is read again when it is next selected, and says so then.
+    func dropProblemOfAnotherItem() {
+        if let problemItem, problemItem != openItems.selectedID { errorMessage = nil }
     }
 
     /// What the panel's buttons do. Try Again and Show in Finder need the file, so a problem without one does not offer them.

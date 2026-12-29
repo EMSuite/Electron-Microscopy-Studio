@@ -32,7 +32,7 @@
 //  THE WRITE: the snapshot is taken when the panel opens; after OK the render and the write run in TEMCore's
 //  `@concurrent` entry points, reached only through the snapshot's own `write(to:)` (the one hand-over, which a test calls;
 //  a 4096² PNG maps 16 M pixels and encodes about 50 MB), so the main actor only presents and reports: "Exporting scan.png…", then "Exported scan.png — 1024 × 1024 px" (also announced to VoiceOver: nothing else
-//  in macTEM announces the infobar), or the app's alert. The panel grants the chosen file, not its folder: TEMCore writes
+//  in macTEM announces the infobar), or the window's panel. The panel grants the chosen file, not its folder: TEMCore writes
 //  through the destination's item-replacement directory (`ExportFile.write`), never an atomic write beside it.
 //
 

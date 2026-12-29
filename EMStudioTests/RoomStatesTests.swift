@@ -138,25 +138,34 @@ nonisolated final class RoomStatesTests: XCTestCase {
         state.openItems.restoreSelected()
         await state.openItems.settled()
         XCTAssertNotNil(a.readFailure)
-        XCTAssertEqual(state.problemFile, a.url)
-        XCTAssertTrue(state.centreSaysTheProblem)
+        XCTAssertNotNil(state.errorMessage, "the agent door reads it")
+        XCTAssertNil(state.panelProblem, "the centre says it")
         state.navigation.workspaceArea = .eels
-        XCTAssertFalse(state.centreSaysTheProblem, "another room's centre says nothing of it")
+        XCTAssertNotNil(state.panelProblem, "another room's centre says nothing of it")
         state.navigation.workspaceArea = .image
 
         state.presentRefusals(["c.txt is a .txt file."])
-        XCTAssertFalse(state.centreSaysTheProblem, "the panel shows what the centre does not say")
+        XCTAssertNotNil(state.panelProblem, "the panel shows what the centre does not say")
         state.openItems.select(b.id)
         state.selectionDidChange()
-        XCTAssertNotNil(state.problem, "a message about no file of the list stays")
+        XCTAssertNotNil(state.panelProblem, "a message about no image of the list stays")
 
         state.openItems.select(a.id)
         state.openItems.restoreSelected()
         await state.openItems.settled()
-        XCTAssertEqual(state.problemFile, a.url)
+        XCTAssertNotNil(state.problem)
         state.openItems.select(b.id)
+        XCTAssertNil(state.panelProblem, "a's message does not stand over b, not for a moment")
         state.selectionDidChange()
-        XCTAssertNil(state.problem, "a's message does not stand over b")
+        XCTAssertNil(state.errorMessage)
+
+        // Closed with ⌘W instead of the screen's own button: the message goes with the image.
+        state.openItems.select(a.id)
+        state.openItems.restoreSelected()
+        await state.openItems.settled()
+        XCTAssertNotNil(state.problem)
+        state.openItems.closeSelected()
+        XCTAssertNil(state.panelProblem)
     }
 
     /// An open the person stopped is no error.

@@ -146,6 +146,7 @@ final class AppState {
     var errorMessage: String? {
         didSet {
             problemFile = nil
+            problemItem = nil
             problem = errorMessage.map { Problem(title: ErrorDetail.genericTitle, reason: $0) }
         }
     }
@@ -154,6 +155,8 @@ final class AppState {
     private(set) var problem: Problem?
     /// The file it is about, for Try Again and Show in Finder.
     private(set) var problemFile: URL?
+    /// The image of the list it is about, when that one could not be read again.
+    private(set) var problemItem: OpenItem.ID?
 
     /// The question up before files with unsaved marks close (`requestClose`, CloseGuard.swift); nil when none is asked.
     var closeRequest: CloseRequest?
@@ -243,7 +246,7 @@ final class AppState {
             self?.spectrumRoomsFollowSelection()
             self?.recordLastSession()
         }
-        openItems.onReadFailure = { [weak self] url, error in self?.present(FileOpenFailure(error, url: url)) }
+        openItems.onReadFailure = { [weak self] url, error in self?.presentReadFailure(of: url, error) }
         // A stack frame that could not be read: the status line, Output and VoiceOver say which and why (the slider is back on the frame shown).
         openItems.onFrameFailure = { [weak self] in self?.report(event: $0, in: nil) }
         // A Diffraction room result (#1113): Calibrate on Ring and Index leave their line in Output, as the EBSD rooms' runs do.
@@ -414,6 +417,13 @@ final class AppState {
         guard let problem = Problem(shown: error) else { return }
         show(problem, message: ErrorDetail.text(error), file: (error as? FileOpenFailure)?.url)
         statusText = "Error: \(ErrorDetail.text(error))"
+    }
+
+    /// A failed read: a file that did not open has left the list; one that could not be read again stays, and the problem is its own.
+    private func presentReadFailure(of url: URL, _ error: any Error) {
+        present(FileOpenFailure(error, url: url))
+        guard problem != nil else { return }
+        problemItem = openItems.items.first { $0.url == url && $0.readFailure != nil }?.id
     }
 
     func show(_ problem: Problem, message: String, file: URL? = nil) {

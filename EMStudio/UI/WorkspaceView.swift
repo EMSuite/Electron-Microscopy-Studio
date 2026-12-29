@@ -42,7 +42,7 @@ struct WorkspaceView: View {
             glance: { glanceSlot })
             .modifier(ResultsTrayHost())
             // Over the whole column, above the status line: over the canvas alone it was gone while a table fills the column.
-            .problemPanel(Binding(get: { appState.centreSaysTheProblem ? nil : appState.problem }, set: { if $0 == nil { appState.errorMessage = nil } }),
+            .problemPanel(Binding(get: { appState.panelProblem }, set: { if $0 == nil { appState.errorMessage = nil } }),
                           bottomInset: LayoutPolicy.statusStripHeight, actions: appState.problemActions)
             .onChange(of: processTabs.map(\.id), initial: true) { _, tabs in appState.resultsTray.tabs = tabs }
             // The SEM rows of the EDS room (SEM conditions, exspy's line windows) follow the EDS room's file, and an SEM spectrum gets its
@@ -220,7 +220,7 @@ struct WorkspaceView: View {
                 appState.errorMessage = nil
                 appState.openItems.restoreSelected()
             },
-            .showInFiles: { DatasetLocationActions.reveal(url: item.url) },
+            .chooseFile: { appState.requestOpenImage() },
             .close: {
                 appState.errorMessage = nil
                 appState.requestClose([item.id])

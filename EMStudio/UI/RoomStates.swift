@@ -107,7 +107,7 @@ struct UnreadableScreen: View {
     }
 
     nonisolated static func problem(name: String, failure: String) -> Problem {
-        Problem(title: "Can't read \(name)", reason: failure, waysOut: [.tryAgain, .showInFiles, .close])
+        Problem(title: "Can't read \(name)", reason: failure, waysOut: [.tryAgain, .chooseFile, .close])
     }
 
     var body: some View {
