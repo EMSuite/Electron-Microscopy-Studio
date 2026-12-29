@@ -85,19 +85,23 @@ extension AppState {
 
     /// Whether the room shown keeps the line's place, with words in it or not: the step on screen has a verb. A run, a fit or a result
     /// changes the words, never this, so the picture under the line stays where it is (#1397). Only a person changes it, by another step or
-    /// by Frozen phonons, which gives an HRTEM image its verb. In the Image room a simulation that runs lends its Stop to the other steps;
-    /// no line comes with it.
+    /// by Frozen phonons, which gives an HRTEM image its verb. In the Image room a run elsewhere lends its Stop to the other steps; no line
+    /// comes with it. Measure has a line for an image series, and for the sum of one, whose own line needs no verb (#1382).
     var keepsNextStepPlace: Bool {
+        if madeSumLine(locale: .autoupdatingCurrent) != nil { return true }
         guard RoomPrimaryAction.current(self)?.title != nil else { return false }
-        return navigation.workspaceArea != .image || imageRoomStep == .simulate || imageRoomStep == .particles
+        guard navigation.workspaceArea == .image else { return true }
+        return switch imageRoomStep {
+        case .simulate, .particles: true
+        case .measure: openItems.selected?.series != nil
+        case .fft: false
+        }
     }
 
     /// `nextStep` with the numbers of a result in `locale` (the door's have a decimal point).
     func nextStep(locale: Locale) -> NextStep? {
-        // A sum has no verb of its own in Measure, and what to doubt about it is said in every room that measures on it.
         guard let line = madeSumLine(locale: locale) else { return roomStep(locale: locale) }
-        if navigation.workspaceArea == .image, imagingStep == .measure { return line }
-        guard !line.warnings.isEmpty else { return roomStep(locale: locale) }
+        if isMeasuringOnImage { return line }
         guard var step = roomStep(locale: locale) else { return line }
         step.warnings += line.warnings
         return step
@@ -244,12 +248,16 @@ extension AppState {
         }
     }
 
-    /// The line of a series' sum on screen: how many frames, how far they drifted, and what to doubt. Its lengths are the
-    /// series' own, whatever the sum was binned to since.
+    /// The line of a series' sum on screen: how many frames, how far they drifted, and what to doubt; nil where nothing of it is said. A sum
+    /// has no verb of its own in Measure, and what to doubt about it is said in every room that measures on it. Its lengths are the series'
+    /// own, whatever the sum was binned to since.
     private func madeSumLine(locale: Locale) -> NextStep? {
         guard [.image, .fft, .diffraction].contains(navigation.workspaceArea), let made = openItems.selected?.made, let sum = made.sum else { return nil }
-        return ResultHeader.sum(sum, x: made.edits.original.x, y: made.edits.original.y, locale: locale)
+        let line = ResultHeader.sum(sum, x: made.edits.original.x, y: made.edits.original.y, locale: locale)
+        return isMeasuringOnImage || !line.warnings.isEmpty ? line : nil
     }
+
+    private var isMeasuringOnImage: Bool { navigation.workspaceArea == .image && imageRoomStep == .measure }
 
     /// "Index: Al [001] · 22 of 24 spots explained · misfit 0.07 %".
     private func indexText(_ standing: DiffractionStep.Standing, outcome: PatternIndexing.Outcome, locale: Locale) -> String {
