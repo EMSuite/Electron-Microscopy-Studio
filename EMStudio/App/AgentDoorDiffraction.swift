@@ -43,8 +43,9 @@ extension MacTEMAgentDoor {
         },
         AgentTool(name: "get_diffraction_figure", title: "Diffraction figure",
                   summary: "The pattern on screen as Export Figure… draws it at its defaults (Edit > Copy Figure copies the same): 90 mm "
-                      + "wide with the d of the rings, the hkl of the spots and the d of the spots without one, where there is room, the legend "
-                      + "and the spot table, and the scale bar in Å⁻¹ while the room shows it (at first not on a render), as PNG at 300 dpi.",
+                      + "wide with the d of the rings, the hkl of the spots (its d for a spot whose hkl is not its alone, and for every spot "
+                      + "with hkl labels None), where there is room, the legend and the spot table, and the scale bar in Å⁻¹ while the room "
+                      + "shows it (at first not on a render), as PNG at 300 dpi.",
                   input: .window) { call in
             guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
             switch diffractionItem(appState) {

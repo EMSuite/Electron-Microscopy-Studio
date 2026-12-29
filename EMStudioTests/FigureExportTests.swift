@@ -336,8 +336,9 @@ nonisolated final class FigureExportTests: XCTestCase {
     }
 
     /// Each found spot of a pattern has its hkl once and its d beside it, each word nearest to the spot it names; over the spot table, which
-    /// lists every d, the hkl alone, and a spot without one its d, the only way to its row. With the mode None no hkl. Red before: "113" over
-    /// a ring and "d 1.706 Å · 113" under it, some between two rings.
+    /// lists every d, the hkl alone. A spot whose hkl does not find its row has its d there too: without one, with a family that other spots
+    /// share (found, not indexed), and with the mode None, which writes no hkl. Red before: "113" over a ring and "d 1.706 Å · 113" under it,
+    /// some between two rings.
     func testEveryWordOfAPatternNamesOneSpotOnce() throws {
         typealias Measured = FigureExport.PatternOverlay.Measured
         func figureWords(_ spots: [Measured], _ simulated: [ZoneAxisOverlay.Spot], _ mode: HKLLabelMode, table: [[String]]) throws -> [String] {
@@ -375,9 +376,15 @@ nonisolated final class FigureExportTests: XCTestCase {
                 XCTAssertEqual(Set(words).count, words.count, "\(mode): each once")
                 XCTAssertEqual(names.count, mode == .off ? 0 : 44, "\(mode): every ring its hkl")
                 XCTAssertTrue(words.contains("d 2.144 Å"), "\(mode): the unexplained spot's")
-                if table.isEmpty { XCTAssertGreaterThan(spacings, 30, "\(mode)") } else { XCTAssertEqual(spacings, 1, "\(mode): the table has the others") }
+                let isListed = !table.isEmpty && mode != .off
+                if isListed { XCTAssertEqual(spacings, 1, "\(mode): the table has the others") } else { XCTAssertGreaterThan(spacings, 30, "\(mode)") }
             }
         }
+        let family = [(48.0, 0.0), (0, 48), (-48, 0), (0, -48)].enumerated().map { i, at in
+            Measured(points: [ImagePoint(x: 256 + at.0, y: 128 + at.1)], label: "d 2.04\(i) Å", family: "{200}")
+        }
+        let words = try figureWords(family, [], .strongest, table: [["1", "{200}", "2.040", "2.039", "0.05"]])
+        XCTAssertEqual(words.filter { $0.hasPrefix("d ") }.count, 4, "the table has four rows of {200}: \(words)")
         // The upper right of the first is free, but nearer to the second.
         let pair = [Measured(points: [ImagePoint(x: 200, y: 100)], label: "d 1.111 Å"), Measured(points: [ImagePoint(x: 226, y: 105.5)], label: "d 1.222 Å")]
         XCTAssertEqual(try figureWords(pair, [], .all, table: []).count, 2)
@@ -397,7 +404,8 @@ nonisolated final class FigureExportTests: XCTestCase {
     }
 
     /// Every word of a pattern's figure stands whole inside the picture, beside the others and beside the scale bar's plate: the hkl of spots
-    /// at the edges, the d of two rings close together and of one that leaves the picture. Red before: the hkl of a spot in the top rows was
+    /// at the edges, the d of two rings close together, of one that leaves the picture and of a spot beside the centre, whose cross is drawn
+    /// over the words. Red before: the hkl of a spot in the top rows was
     /// cut by the edge, the d of the second ring lay on the first's, the third's stood on the page beside the picture, and the bar's plate
     /// covered what was at the bottom left.
     func testNoWordOfAPatternIsCutOrCovered() throws {
@@ -412,8 +420,8 @@ nonisolated final class FigureExportTests: XCTestCase {
             ZoneAxisOverlay.Spot(hkl: MillerIndex(i + 1, 1, 0), row: at.1, column: at.0, intensity: 1 - Double(i) / 20, relative: 1 - Double(i) / 20)
         }
         let rings = [ring(80, "d 2.355 Å · {111}"), ring(92, "d 2.039 Å · {200}"), ring(270, "d 0.695 Å · {333}")]
-        let found = FigureExport.PatternOverlay.Measured(points: [ImagePoint(x: 40, y: 232)], label: "d 1.442 Å")
-        let overlay = FigureExport.PatternOverlay(centre: ImagePoint(x: 256, y: 128), rings: rings, spots: [found], simulated: simulated, labelMode: .all)
+        let found = [ImagePoint(x: 40, y: 232), ImagePoint(x: 236, y: 134)].map { FigureExport.PatternOverlay.Measured(points: [$0], label: "d 1.442 Å") }
+        let overlay = FigureExport.PatternOverlay(centre: ImagePoint(x: 256, y: 128), rings: rings, spots: found, simulated: simulated, labelMode: .all)
         let scene = try FigureExport.patternScene(source: source(), display: display(), overlay: overlay, scaleBar: true, labels: true, width: .mm90).scene
         let texts = scene.layers.compactMap { layer -> String? in if case .text(let text) = layer { text.string } else { nil } }
         for ring in rings { XCTAssertTrue(texts.contains(ring.label), ring.label) }
@@ -426,6 +434,8 @@ nonisolated final class FigureExportTests: XCTestCase {
         XCTAssertEqual(plates.count, texts.count, "a plate for each word and for the bar")
         for (plate, word) in zip(plates, texts) {
             XCTAssertTrue(plate.low.x >= 0 && plate.low.y >= 0 && plate.high.x <= scene.widthPoints && plate.high.y <= scene.heightPoints, "\(word) is cut")
+            let centre = SIMD2(256.5, 128.5) * (scene.widthPoints / Double(Self.w))
+            XCTAssertGreaterThan(HKLLabelPlacement.distance(plate, centre), 4, "\(word) under the centre's cross")
         }
         for i in plates.indices {
             for j in plates.indices where j > i { XCTAssertFalse(HKLLabelPlacement.meet(plates[i], plates[j]), "\(texts[i]) and \(texts[j])") }

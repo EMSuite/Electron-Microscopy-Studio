@@ -39,7 +39,7 @@ package nonisolated enum FigureExport {
     /// The bar's thickness, the plate's padding and its distance from the picture's edges, in points.
     static let barThickness = 1.5, platePadding = 3.0, plateMargin = 4.0
     /// The marks' line width, a spot's ring and the tick across a line's end, in points.
-    static let markLineWidth = 0.75, spotRing = 6.0, endTick = 4.0
+    static let markLineWidth = 0.75, spotRing = 6.0, endTick = 4.0, centreCross = 8.0
     /// The dark edge under a mark, and how far it shows on each side of it, in points.
     package static let edgeColor = FigureColor(gray: 0, alpha: 0.6)
     static let markEdge = 0.5
@@ -417,7 +417,7 @@ package nonisolated enum FigureExport {
                                    picture: SIMD2(made.scene.widthPoints, height), pointsPerPixel: k, typeSize: typeSize, point: point)
         }
         if let centre = overlay.centre {
-            layers += edged([FigureMarkers(shape: .plus, centers: [point(centre)], size: 8, stroke: .white, lineWidth: markLineWidth)])
+            layers += edged([FigureMarkers(shape: .plus, centers: [point(centre)], size: centreCross, stroke: .white, lineWidth: markLineWidth)])
         }
         if scaleBar {
             if let plan {
@@ -434,13 +434,18 @@ package nonisolated enum FigureExport {
     /// The words on a pattern, white on their plates, each whole inside the picture and none over another, over a spot's mark or over the
     /// scale bar's plate `bar`: each ring's d; the hkl of the predictions where the room's placement (#1053) puts them in the figure's points
     /// and type size, the mode's spots, strongest first; then the hkl of each other found spot (none with the mode None) and the d of the
-    /// spots, where there is room. With the spot table under the picture (`hasTable`) only a spot without an hkl has its d on the picture.
+    /// spots, where there is room. With the spot table under the picture (`hasTable`) a spot whose hkl finds its row has no d.
     private static func patternWords(_ overlay: PatternOverlay, spots: [PatternOverlay.Measured], hasTable: Bool, bar: FigureRect?,
                                      picture: SIMD2<Double>, pointsPerPixel k: Double, typeSize: Double,
                                      point: (ImagePoint) -> FigurePoint) -> [FigureLayer] {
         func vector(_ p: ImagePoint) -> SIMD2<Double> { let q = point(p); return SIMD2(q.x, q.y) }
         var layers: [FigureLayer] = []
+        // The bar and the centre's cross are drawn over the words.
         var taken: [HKLLabelPlacement.Box] = bar.map { [box($0)] } ?? []
+        if let centre = overlay.centre.map(vector) {
+            let half = SIMD2<Double>(repeating: centreCross / 2 + markEdge)
+            taken.append((low: centre - half, high: centre + half))
+        }
         func write(_ word: String, in box: HKLLabelPlacement.Box) {
             let size = box.high - box.low
             layers += wordLayers(word, on: CGRect(x: box.low.x, y: box.low.y, width: size.x, height: size.y), typeSize: typeSize, color: .white)
@@ -493,10 +498,13 @@ package nonisolated enum FigureExport {
             let isNamed = placed.contains { !HKLLabelPlacement.clears((place(of: $0.spot), place(of: $0.spot)), rings[i].centre, reach) }
             if let hkl = spot.family, !isNamed { write(hkl, at: i, beside: false) }
         }
-        // The spot table lists every d, and an hkl finds its row; a spot without one is found by its d.
-        for (i, spot) in spots.enumerated() where !spot.label.isEmpty && !(hasTable && spot.family != nil) {
-            write(spot.label, at: i, beside: true)
+        // The spot table lists every d, and an indexed spot's hkl finds its row. A family stands at several spots, and a spot can be without
+        // either: their d finds it.
+        let count = Dictionary(spots.compactMap(\.family).map { ($0, 1) }, uniquingKeysWith: +)
+        func findsItsRow(_ spot: PatternOverlay.Measured) -> Bool {
+            hasTable && overlay.labelMode != .off && spot.family.map { count[$0] == 1 } ?? false
         }
+        for (i, spot) in spots.enumerated() where !spot.label.isEmpty && !findsItsRow(spot) { write(spot.label, at: i, beside: true) }
         return layers
     }
 

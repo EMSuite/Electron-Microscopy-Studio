@@ -556,8 +556,8 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
                 beside: "Strain εxx", "2048 × 2048", in: width)
         }
         XCTAssertEqual(words(.exx, in: 334), ["29 % beyond the bar"])
-        XCTAssertEqual(words(.rotation, in: 334), ["29 % beyond the bar"])
-        XCTAssertEqual(words(.rotation, in: 480), ["29 % beyond the bar", "clockwise is positive"])
+        XCTAssertEqual(words(.rotation, in: 334), ["clockwise is positive"], "without its sign a rotation can't be read")
+        XCTAssertEqual(words(.rotation, in: 480), ["clockwise is positive", "29 % beyond the bar"])
         XCTAssertEqual(words(.exx, in: 220), [], "only the size")
         XCTAssertEqual(FFTPaneFormat.strainHeaderWords(.exx, range: FFTStrainRange(extent: 0.1, beyond: 0)), [])
     }

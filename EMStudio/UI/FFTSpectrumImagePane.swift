@@ -159,10 +159,10 @@ nonisolated enum FFTPaneFormat {
         return [beyond, "GPA: g₁ spot \(key.g1.spot), g₂ spot \(key.g2.spot) · reference \(key.reference.title.lowercased())\(sign)"].compactMap(\.self)
     }
 
-    /// What the header says of them where they have no room under the picture: what reading the map needs; the spots and the reference stand
-    /// in the inspector's Strain section.
+    /// What the header says of them where they have no room under the picture, first what no reader can do without: the rotation's sign. The
+    /// spots and the reference stand in the inspector's Strain section, and the bar's help says all of them.
     static func strainHeaderWords(_ component: FFTStrainProduct.Component, range: FFTStrainRange?, locale: Locale = UnitDisplay.reader) -> [String] {
-        [shareBeyond(range, locale: locale).map { "\($0) beyond the bar" }, component == .rotation ? rotationSign : nil].compactMap(\.self)
+        [component == .rotation ? rotationSign : nil, shareBeyond(range, locale: locale).map { "\($0) beyond the bar" }].compactMap(\.self)
     }
 
     private static let rotationSign = "clockwise is positive"

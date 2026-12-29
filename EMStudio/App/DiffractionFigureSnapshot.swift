@@ -78,8 +78,10 @@ nonisolated struct DiffractionFigureSnapshot: Sendable {
         var drawn = ["the pattern as displayed (log, window, gamma and colormap)", "the measured rings and spots", "the simulated spots"]
         let hasTable = table && !self.table.isEmpty
         if labels {
-            drawn.append(hasTable ? "the d of the rings, the hkl of the spots and the d of the spots without one, where there is room"
-                : "the d of the rings, and the hkl and the d of the spots, where there is room")
+            let words = if overlay.labelMode == .off { "the d of the rings and of the spots" }
+            else if hasTable { "the d of the rings, the hkl of the spots and the d of those whose hkl is not the only one of its kind" }
+            else { "the d of the rings, and the hkl and the d of the spots" }
+            drawn.append(words + ", where there is room")
         }
         if scaleBar { drawn.append("the scale bar") }
         if legend, hasLegend { drawn.append("the legend") }

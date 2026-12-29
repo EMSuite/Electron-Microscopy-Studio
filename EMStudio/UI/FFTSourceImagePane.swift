@@ -697,7 +697,7 @@ struct FFTSourceImagePane: View {
             }
         }
         .frame(width: ground.frame.width, height: ground.frame.height, alignment: .topLeading)
-        .help(layer.scale == nil ? "" : FFTPaneFormat.strainRangeHelp)
+        .help(layer.scale == nil ? "" : ((layer.words ?? []) + [FFTPaneFormat.strainRangeHelp]).joined(separator: "\n"))
         .offset(x: ground.frame.minX, y: ground.frame.minY)
     }
 
