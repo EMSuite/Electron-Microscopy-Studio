@@ -544,7 +544,8 @@ private struct DiffractionCrystalViewSection: View {
 
     var body: some View {
         let polyhedraAreOn = view.crystalAppearance.style == .polyhedra
-        let noPolyhedra = DiffractionCrystalScenes.noPolyhedra(item, chosen: polyhedraAreOn)
+        // Not asked while the pane is hidden: it lays out the cell, and the control is dimmed anyway.
+        let noPolyhedra = view.showsCrystal ? DiffractionCrystalScenes.noPolyhedra(item, chosen: polyhedraAreOn) : nil
         InspectorSection("Crystal View") {
             InspectorRow("Style") {
                 CrystalStylePicker(selection: $view.crystalAppearance.style, noPolyhedra: noPolyhedra)
@@ -554,7 +555,7 @@ private struct DiffractionCrystalViewSection: View {
             }
             // In sight only where the pane does not draw the chosen style: every metal has none, and nobody asked there. Else the
             // control's help says why Polyhedra is dimmed.
-            if view.showsCrystal, polyhedraAreOn, let noPolyhedra { InspectorNote(noPolyhedra) }
+            if polyhedraAreOn, let noPolyhedra { InspectorNote(noPolyhedra) }
             InspectorRow("Unit cell") {
                 Toggle("Unit cell", isOn: Binding(get: { view.showsUnitCell }, set: { view.showsUnitCell = $0 }))
                     .toggleStyle(.switch).labelsHidden()
