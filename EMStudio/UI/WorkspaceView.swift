@@ -36,13 +36,14 @@ struct WorkspaceView: View {
                     // What to do next in this room, on screen (#1347).
                     NextStepLine()
                     content.frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .problemPanel(Binding(get: { appState.centreSaysTheProblem ? nil : appState.problem }, set: { if $0 == nil { appState.errorMessage = nil } }),
-                                      actions: appState.problemActions)
                 }
             },
             run: { runSlot },
             glance: { glanceSlot })
             .modifier(ResultsTrayHost())
+            // Over the whole column, above the status line: over the canvas alone it was gone while a table fills the column.
+            .problemPanel(Binding(get: { appState.centreSaysTheProblem ? nil : appState.problem }, set: { if $0 == nil { appState.errorMessage = nil } }),
+                          bottomInset: LayoutPolicy.statusStripHeight, actions: appState.problemActions)
             .onChange(of: processTabs.map(\.id), initial: true) { _, tabs in appState.resultsTray.tabs = tabs }
             // The SEM rows of the EDS room (SEM conditions, exspy's line windows) follow the EDS room's file, and an SEM spectrum gets its
             // elements picked in the room so the room's own Quantify serves it (D-SEM-107). The load hangs here, on a view that is always
@@ -225,7 +226,7 @@ struct WorkspaceView: View {
                 appState.requestClose([item.id])
             },
         ])
-        .id(failure)
+        .id([item.id.uuidString, failure])
     }
 }
 

@@ -194,7 +194,7 @@ package final class IndexingSession {
     package private(set) var bestMatchPosition: EBSDPosition?
     package private(set) var bestMatchFailure: String?
 
-    /// The infobar's line for an event and the alert for a failure (the window's `AppState` wires them).
+    /// The infobar's line for an event and the window's panel for a failure (the window's `AppState` wires them).
     package var onEvent: ((String) -> Void)?
     package var onFailure: ((any Error) -> Void)?
 
@@ -492,7 +492,7 @@ package final class IndexingSession {
                 self.masterTasks[id] = nil
                 self.isLoadingMaster = !self.masterTasks.isEmpty
                 guard !quietly else { return }
-                // The line is for the Output pane and the session record; the alert that follows is what VoiceOver reads, so the window
+                // The line is for the Output pane and the session record; the panel that follows is what VoiceOver reads, so the window
                 // does not speak this line as well (the app's `SessionEventSpeech.alertedPrefix` is how it starts).
                 self.onEvent?("Master pattern: " + ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription))
                 self.onFailure?(FileOpenFailure(error))

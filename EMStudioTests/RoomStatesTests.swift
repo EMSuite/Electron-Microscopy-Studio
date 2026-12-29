@@ -140,9 +140,9 @@ nonisolated final class RoomStatesTests: XCTestCase {
         XCTAssertNotNil(a.readFailure)
         XCTAssertEqual(state.problemFile, a.url)
         XCTAssertTrue(state.centreSaysTheProblem)
-        state.selectWorkspace(.eels)
+        state.navigation.workspaceArea = .eels
         XCTAssertFalse(state.centreSaysTheProblem, "another room's centre says nothing of it")
-        state.selectWorkspace(.image)
+        state.navigation.workspaceArea = .image
 
         state.presentRefusals(["c.txt is a .txt file."])
         XCTAssertFalse(state.centreSaysTheProblem, "the panel shows what the centre does not say")
@@ -178,9 +178,11 @@ nonisolated final class RoomStatesTests: XCTestCase {
         XCTAssertNil(state.problem)
     }
 
-    /// The window has no error alert, and the panel stands over the science, not over the status line and the tables.
+    /// The window has no error alert, and the panel hangs on the whole column, so a table that fills it does not hide the error.
     func testTheWindowShowsErrorsInAPanel() throws {
         XCTAssertFalse(try source("EMStudio/UI/ContentView.swift").contains("errorMessage"))
-        XCTAssertTrue(try source("EMStudio/UI/WorkspaceView.swift").contains(".problemPanel("))
+        let column = try source("EMStudio/UI/WorkspaceView.swift")
+        let panel = try XCTUnwrap(column.range(of: ".problemPanel(")).lowerBound
+        XCTAssertGreaterThan(panel, try XCTUnwrap(column.range(of: ".modifier(ResultsTrayHost())")).lowerBound, "outside the canvas")
     }
 }

@@ -2,7 +2,7 @@
 //  SpokenControlNameTests.swift
 //  Controls VoiceOver could not name (#297): the Particles section's Minimum area stepper, whose label is its value on screen
 //  ("12 px²", so the control was called by its value), the FFT source pane's filtering spinner, which had a tooltip and no label, and
-//  three spinners with neither: the one beside "Opening image" and the FFT spectrum pane's two (its header's and the computing state's).
+//  two spinners with neither: the FFT spectrum pane's (its header's and the computing state's).
 //  Nothing drawn changes, so the lines are read as text, and the stepper's spoken value is the pure count it is written with.
 //  Red before the change: none of these controls carried an accessibility label.
 //

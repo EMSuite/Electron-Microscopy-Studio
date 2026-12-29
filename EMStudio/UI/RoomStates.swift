@@ -6,6 +6,7 @@
 
 import ShellStates
 import SwiftUI
+import TEMCore
 import TEMSession
 
 /// A room's words while it has no file, and the drawing of what will stand in it.
@@ -121,30 +122,34 @@ struct FirstMapScreen: View {
     /// What the first map shows: a file with only a core loss has no thickness, its map is the total counts.
     nonisolated static func subject(onlyCoreLoss: Bool) -> String { onlyCoreLoss ? "total counts" : "thickness" }
 
+    /// Any stage may have been the one refused, so the button says what it does, not "Try Again".
+    nonisolated static let makeTheMap = "Make the Map"
+
     var body: some View {
         let subject = Self.subject(onlyCoreLoss: session.onlyCoreLoss)
         if let failure = session.failure {
-            NoMapScreen(title: "The \(subject) could not be mapped", failure: failure) { session.mapAgain() }
+            NoMapScreen(failure: failure) { session.mapAgain() }
                 .id(failure)
         } else if session.isComputing {
-            LoadingScreen("Mapping the \(subject)", drawing: .map) { session.stop() }
+            LoadingScreen(session.computingStage == .thickness ? "Mapping the \(subject)" : EELSStage.spinnerLabel(session.computingStage),
+                          drawing: .map) { session.stop() }
         } else {
             EmptyScreen("No map yet", text: "Mapping the \(subject) was stopped.", drawing: .map,
-                        action: StateAction("Make the Map", isNextStep: false) { session.mapAgain() })
+                        action: StateAction(Self.makeTheMap, isNextStep: false) { session.mapAgain() })
         }
     }
 }
 
 private struct NoMapScreen: View {
     @State private var problem: Problem
-    private let tryAgain: () -> Void
+    private let makeMap: () -> Void
 
-    init(title: String, failure: String, tryAgain: @escaping () -> Void) {
-        _problem = State(initialValue: Problem(title: title, reason: failure, waysOut: [.tryAgain]))
-        self.tryAgain = tryAgain
+    init(failure: String, makeMap: @escaping () -> Void) {
+        _problem = State(initialValue: Problem(title: "No map yet", reason: failure, waysOut: [.other(FirstMapScreen.makeTheMap)]))
+        self.makeMap = makeMap
     }
 
     var body: some View {
-        ProblemScreen(problem, actions: [.tryAgain: tryAgain])
+        ProblemScreen(problem, actions: [.other(FirstMapScreen.makeTheMap): makeMap])
     }
 }

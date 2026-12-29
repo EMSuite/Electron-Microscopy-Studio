@@ -384,7 +384,7 @@ package final class EBSDSession {
         return presentation
     }()
 
-    /// The infobar's line for an event ("Opening…", "Opened…") and the alert for a failure (the window's `AppState` wires them).
+    /// The infobar's line for an event ("Opening…", "Opened…") and the window's panel for a failure (the window's `AppState` wires them).
     package var onEvent: ((String) -> Void)?
     package var onFailure: ((any Error) -> Void)?
     /// A dataset was bound, and one was closed: the Indexing room starts over on the dataset (`IndexingSession`), and the Maps room
@@ -811,7 +811,7 @@ package final class EBSDSession {
         qualityProgress = f
     }
 
-    /// A failed Process or quality pass: on the status line, and in the alert the other rooms show a failed pass in (#628), where it
+    /// A failed Process or quality pass: on the status line, and in the panel the other rooms show a failed pass in (#628), where it
     /// is not missed. A stopped pass never reaches here (its run or generation is no longer the newest).
     private func surface(_ failure: any Error) {
         onEvent?("Error: \(ErrorDetail.text(failure))")

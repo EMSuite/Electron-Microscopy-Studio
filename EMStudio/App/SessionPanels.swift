@@ -2,7 +2,7 @@
 //  SessionPanels.swift
 //  Role: File > Save to Session and the actions of the Measure tail:
 //        the first save's panel, the later saves
-//        through the stored grant, the refusal alert, the infobar event, Show in Finder, and restoring from a session
+//        through the stored grant, the refusal's message, the infobar event, Show in Finder, and restoring from a session
 //        file the user chose; and the question before a file with unsaved marks closes (`askToClose`; the rule is
 //        `CloseGuard`'s), whose Save to Session saves here. What is saved and restored is TEMSession's (`SessionSaving`,
 //        `SessionOpening`, `OpenItem.adopt`); the bookmarks are `SessionGrants`'; nothing is written here.
@@ -88,7 +88,7 @@ enum SessionPanels {
         }
     }
 
-    /// A save that failed: the alert; for a file another app changed, the alert offers Replace (a destructive choice that
+    /// A save that failed: the window's panel; for a file another app changed, an alert offers Replace (a destructive choice that
     /// names what is lost) and Cancel, and Replace saves over it once.
     private static func failed(_ error: any Error, item: OpenItem, target: () -> SessionSaving.Target,
                                appState: AppState) async {
@@ -132,8 +132,8 @@ enum SessionPanels {
         }
     }
 
-    /// WHY APPKIT: SwiftUI's alert cannot be raised from here, `ContentView`'s alert (the shell, frozen) has no second
-    /// choice, and `NSAlert` gives the destructive role and the sheet. True when the user chose Replace.
+    /// WHY APPKIT: SwiftUI's alert cannot be raised from here, the window's panel asks nothing, and `NSAlert` gives the destructive role
+    /// and the sheet. True when the user chose Replace.
     private static func confirmReplace(name: String, on window: NSWindow) async -> Bool {
         await confirm(title: SessionFormat.replaceTitle(name: name), detail: SessionFormat.replaceDetail,
                       action: "Replace", on: window)
@@ -256,7 +256,7 @@ enum SessionPanels {
 
     // MARK: A mark the record would not take
 
-    /// Says why a mark, a move or a width was not recorded: the alert, the infobar and an announcement. A
+    /// Says why a mark, a move or a width was not recorded: the window's panel, the infobar and an announcement. A
     /// nil refusal on `.added` is a mark that was taken, and says nothing.
     static func markRefused(_ refusal: SessionLineage.Refusal?, _ action: MarkRefusalText.Action, appState: AppState) {
         if action == .added, refusal == nil { return }
