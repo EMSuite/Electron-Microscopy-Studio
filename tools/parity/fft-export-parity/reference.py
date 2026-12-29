@@ -20,8 +20,8 @@ in M checks" (exit 1) or "fft-export-parity: all passed — ..." (exit 0). The c
        the DC bin is the masked grey.
   F-4  the reciprocal bar (on black): label, drawn length, and the longest run of exact white times the step in nm^-1 equals the
        label within one export pixel; the bar measures x.
-  F-5  the spots' rings (on black): the yellow-weighted centroid of each ring within 0.15 export px of its centroid (+1/2), and its
-       mean radius 7u within 3/4 px.
+  F-5  the spots' rings (on black): the centre of the circle through each ring's yellow within 0.15 export px of its spot's centroid
+       (+1/2), and its radius within 3/4 px of the rule's: half the way to the nearest other spot, 4 to 7 points of u px.
   F-6  the full export names the spots it drew.
 """
 import csv
@@ -103,9 +103,9 @@ CASES = [
     dict(name="whole", w=256, h=200, x=(5e-11, "m"), y=(8e-11, "m"), crop=None, window=(None, None),
          spots=[(20, 12, 8.0), (35, -18, 5.0)], extra_clicks=[("centre", None)], in_mask=[True, False, False],
          mask=(3.0, 2.0)),
-    # a region of an anisotropic nm image, an explicit window.
+    # a region of an anisotropic nm image, an explicit window; the second and third spots stand 10 bins apart, so their rings are smaller.
     dict(name="region", w=256, h=200, x=(0.05, "nm"), y=(0.08, "nm"), crop=(8, 16, 160, 192), window=(-6.0, 1.0),
-         spots=[(14, -10, 8.0), (-30, 22, 5.0)], extra_clicks=[("corner", None)], in_mask=[True, True, False],
+         spots=[(14, -10, 8.0), (-30, 22, 5.0), (-22, 16, 5.0)], extra_clicks=[("corner", None)], in_mask=[True, True, False, False],
          mask=(5.0, 1.0)),
 ]
 
@@ -213,6 +213,45 @@ def grey_levels(canvas, low, high):
     return table[inverse].reshape(canvas.shape + (3,))
 
 
+def ring_radii(centres, u):
+    """The radius of every spot's ring in export px: half the way to the nearest other spot, but 4 to 7 points."""
+    radii = []
+    for k, (x, y) in enumerate(centres):
+        others = [math.hypot(x - a, y - b) / u for i, (a, b) in enumerate(centres) if i != k]
+        radii.append(u * min(max(min(others, default=math.inf) / 2, 4.0), 7.0))
+    return radii
+
+
+def read_ring(yellow, k, centres, radii, u):
+    """The circle through spot k's ring, (x, y, radius): least squares over the pixels the ring can reach (within its stroke, 1.5 u, and
+    a pixel of its circle), each weighed by its yellow. Another ring's pixels are left out, and so is the strip of the thin line that
+    may leave the ring for the spot's number (yellow just outside the ring gives it away): an arc places a circle as well as the whole
+    of it. None where no yellow is left."""
+    (ex, ey), r, near = centres[k], radii[k], 0.75 * u + 1
+    box = r + near + 3 * u + 1
+    x0, y0 = int(max(0, math.floor(ex - box))), int(max(0, math.floor(ey - box)))
+    sub = yellow[y0:int(math.ceil(ey + box)) + 1, x0:int(math.ceil(ex + box)) + 1]
+    yy, xx = np.mgrid[y0:y0 + sub.shape[0], x0:x0 + sub.shape[1]]
+    dx, dy = xx + 0.5 - ex, yy + 0.5 - ey
+    rho = np.hypot(dx, dy)
+    free = np.ones(sub.shape, bool)
+    for i, (a, b) in enumerate(centres):
+        if i != k:
+            free &= np.abs(np.hypot(xx + 0.5 - a, yy + 0.5 - b) - radii[i]) > near
+    line = np.where(free & (rho > r + near) & (rho <= r + near + 3 * u), sub, 0.0)
+    lx, ly = float((line * dx).sum()), float((line * dy).sum())
+    if math.hypot(lx, ly) > 0:
+        free &= (np.abs(dx * ly - dy * lx) / math.hypot(lx, ly) > 1.25 * u + 1) | (dx * lx + dy * ly < 0)
+    on = free & (np.abs(rho - r) <= near) & (sub > 0)
+    if np.count_nonzero(on) < 3:
+        return None
+    # a ring whose centre is off by (a, b) lies a cos + b sin further out in each direction
+    root = np.sqrt(sub[on])
+    terms = np.stack([np.ones(root.shape), dx[on] / rho[on], dy[on] / rho[on]], axis=1)
+    (radius, a, b), *_ = np.linalg.lstsq(terms * root[:, None], rho[on] * root, rcond=None)
+    return ex + float(a), ey + float(b), float(radius)
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 
 class Report:
@@ -226,6 +265,25 @@ class Report:
         if not condition:
             self.failures += 1
             print(f"  FAIL  {name}: {detail}")
+
+
+def check_rings(rep, stats, n, rings, spots, u):
+    R, B = rings[:, :, 0], rings[:, :, 2]
+    yellow = np.where((R > 100) & (B < 0.5 * R), R, 0).astype(np.float64)
+    rep.ok(f"F-5-rings/{n}/drawn", yellow.sum() > 0, "no ring is drawn")
+    centres = [(s["centroidCol"] + 0.5, s["centroidRow"] + 0.5) for s in spots]
+    radii = ring_radii(centres, u)
+    for k, s in enumerate(spots):
+        (ex, ey), read = centres[k], read_ring(yellow, k, centres, radii, u)
+        if read is None:
+            rep.ok(f"F-5-rings/{n}/spot{s['number']}", False, f"no yellow within a stroke of a circle of {radii[k]:.3f} px")
+            continue
+        cx, cy, radius = read
+        err = math.hypot(cx - ex, cy - ey)
+        stats["ring_centre"] = max(stats["ring_centre"], err)
+        stats["ring_radius"] = max(stats["ring_radius"], abs(radius - radii[k]))
+        rep.ok(f"F-5-rings/{n}/spot{s['number']}/centre", err <= 0.15, f"centre ({cx:.3f}, {cy:.3f}) vs ({ex:.3f}, {ey:.3f})")
+        rep.ok(f"F-5-rings/{n}/spot{s['number']}/radius", abs(radius - radii[k]) <= 0.75, f"radius {radius:.3f} vs {radii[k]:.3f}")
 
 
 def read_csv(path):
@@ -464,27 +522,7 @@ def check(planted, out, only):
 
         # ---- F-5, the rings (on black)
         rings = np.asarray(Image.open(os.path.join(out, f"{n}.rings.png")), dtype=np.int32)
-        R, G, B = rings[:, :, 0], rings[:, :, 1], rings[:, :, 2]
-        yellow = np.where((R > 100) & (B < 0.5 * R), R, 0).astype(np.float64)
-        rep.ok(f"F-5-rings/{n}/drawn", yellow.sum() > 0, "no ring is drawn")
-        for s in spots["spots"]:
-            ex, ey = s["centroidCol"] + 0.5, s["centroidRow"] + 0.5
-            half = 7 * u_ + 3
-            x0, x1 = int(max(0, math.floor(ex - half))), int(min(W, math.ceil(ex + half)))
-            y0, y1 = int(max(0, math.floor(ey - half))), int(min(H, math.ceil(ey + half)))
-            wgt = yellow[y0:y1, x0:x1]
-            yy, xx = np.mgrid[y0:y1, x0:x1]
-            tot = wgt.sum()
-            if tot == 0:
-                rep.ok(f"F-5-rings/{n}/spot{s['number']}", False, "no yellow in the ring's box")
-                continue
-            cx, cy = (wgt * (xx + 0.5)).sum() / tot, (wgt * (yy + 0.5)).sum() / tot
-            err = math.hypot(cx - ex, cy - ey)
-            radius = (wgt * np.hypot(xx + 0.5 - ex, yy + 0.5 - ey)).sum() / tot
-            stats["ring_centroid"] = max(stats["ring_centroid"], err)
-            stats["ring_radius"] = max(stats["ring_radius"], abs(radius - 7 * u_))
-            rep.ok(f"F-5-rings/{n}/spot{s['number']}/centre", err <= 0.15, f"centroid ({cx:.3f}, {cy:.3f}) vs ({ex:.3f}, {ey:.3f})")
-            rep.ok(f"F-5-rings/{n}/spot{s['number']}/radius", abs(radius - 7 * u_) <= 0.75, f"mean radius {radius:.3f} vs {7 * u_}")
+        check_rings(rep, stats, n, rings, spots["spots"], u_)
 
         # ---- F-6, the full export
         full = json.loads(Image.open(os.path.join(out, f"{n}.full.png")).text["Description"])
@@ -500,7 +538,7 @@ def check(planted, out, only):
     print(f"ok  F-2 spots: |q| within {stats['q_rel']:.2g} relative of the planted lattice, every cell bit-equal")
     print(f"ok  F-3 transform: pixels equal the shader's mapping exactly; within {stats['grey_diff']} level of numpy's own transform")
     print(f"ok  F-4 bar: the white run within {stats['bar_run']:.3g} px of its label's length")
-    print(f"ok  F-5 rings: centroid within {stats['ring_centroid']:.3g} px, mean radius within {stats['ring_radius']:.3g} px of 7u")
+    print(f"ok  F-5 rings: centre within {stats['ring_centre']:.3g} px, radius within {stats['ring_radius']:.3g} px of half the way to the next spot")
     print(f"fft-export-parity: all passed — {rep.checks} checks ({versions})")
 
 
