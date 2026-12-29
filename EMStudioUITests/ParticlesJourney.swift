@@ -19,6 +19,7 @@ nonisolated final class ParticlesJourney: Journey {
             waitFor("workspace.primaryAction").click()
         }
         try step("five objects are counted") {
+            showBottomArea()
             let counted = waitValue("particles.counts", timeout: 60) { !$0.isEmpty }
             XCTAssertEqual(counted, "5", "counted objects")
         }
@@ -84,6 +85,7 @@ nonisolated final class ParticlesJourney: Journey {
             waitFor("imaging.step.particles", timeout: 30).click()
             showInspector(waitingFor: "particles.polarity")
             waitFor("workspace.primaryAction").click()
+            showBottomArea()
             _ = waitValue("particles.counts", timeout: 60) { !$0.isEmpty }
         }
         try step("the size line has a comma") {
