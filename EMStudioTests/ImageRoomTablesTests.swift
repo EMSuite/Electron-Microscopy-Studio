@@ -23,8 +23,8 @@ nonisolated final class ImageRoomTablesTests: XCTestCase {
         XCTAssertTrue(Set(ids).isDisjoint(with: DiffractionTable.allCases.map(\.paneID) + MapsTable.allCases.map(\.paneID)))
     }
 
-    /// The window selects a tab the first time it has something to show and opens the area; after that the person's choice wins.
-    /// Mutation: `offer` selecting every time, never, or leaving a shut area shut.
+    /// The window selects a tab the first time it has something to show and marks the shut area's toggle; after that the person's choice
+    /// wins. Mutation: `offer` selecting every time, never, or opening a shut area (#1397).
     @MainActor func testATabIsSelectedOnceAndThePersonsChoiceWins() {
         let tools = ImageRoomTools()
         let panels = PanelNavigation()
@@ -34,7 +34,8 @@ nonisolated final class ImageRoomTablesTests: XCTestCase {
 
         tools.offer(.profile, in: panels)
         XCTAssertEqual(panels.selectedProcessPane, ImageTable.profile.paneID)
-        XCTAssertTrue(panels.showProcessArea, "the area opens with it")
+        XCTAssertFalse(panels.showProcessArea, "a shut area stays shut")
+        XCTAssertEqual(panels.waitingProcessPane, ImageTable.profile.paneID, "and its toggle says that something waits")
         panels.selectProcessPane(.output)
         tools.offer(.profile, in: panels)
         XCTAssertEqual(panels.selectedProcessPane, .output, "the person chose Output: a second offer leaves it")
@@ -42,6 +43,8 @@ nonisolated final class ImageRoomTablesTests: XCTestCase {
         panels.showProcessArea = false
         tools.offer(.objects, in: panels)
         XCTAssertEqual(panels.selectedProcessPane, ImageTable.objects.paneID, "objects found: the Objects tab is selected once")
+        panels.showProcessArea = true
+        XCTAssertEqual(panels.selectedProcessPane, ImageTable.objects.paneID, "the area the person opens shows it")
         panels.showProcessArea = false
         tools.offer(.objects, in: panels)
         XCTAssertFalse(panels.showProcessArea, "the area the person shut stays shut")
