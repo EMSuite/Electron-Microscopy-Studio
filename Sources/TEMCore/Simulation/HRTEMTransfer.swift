@@ -85,12 +85,12 @@ extension HRTEMImage {
     package static let tableCellFieldNM = 2.0
 
     /// The table's description for its exported PNG: the method line at the first cell's settings, then the defocus columns and
-    /// the thickness rows, so a reader of the figure has every setting.
+    /// the thickness rows, so a reader of the figure has every setting. Written into a file only: its numbers have a point.
     package static func tableDescription(_ table: Table, exit: HRTEMExitWaves, optics: HRTEMOptics) -> String {
-        func list(_ v: [Double]) -> String { v.map { UnitDisplay.number($0, digits: 4) }.joined(separator: ", ") }
+        func list(_ v: [Double]) -> String { v.map { UnitDisplay.number($0, digits: 4, locale: UnitDisplay.point) }.joined(separator: ", ") }
         let line = methodLine(exit, thicknessIndex: table.thicknessIndices.first ?? 0, defocusNM: table.defocusNM.first ?? 0, optics: optics)
         return "HRTEM defocus by thickness table · columns: defocus \(list(table.defocusNM)) nm · rows: thickness "
-            + "\(list(table.thicknessNM)) nm · each cell \(UnitDisplay.number(tableCellFieldNM, digits: 3)) nm wide · \(line)"
+            + "\(list(table.thicknessNM)) nm · each cell \(UnitDisplay.number(tableCellFieldNM, digits: 3, locale: UnitDisplay.point)) nm wide · \(line)"
     }
 
     /// The table's columns and rows allowed by the brief: 3 to 9.

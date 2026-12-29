@@ -61,9 +61,10 @@ package nonisolated struct HRTEMBeside: Sendable, Equatable {
     }
 
     /// The readout: "Both at 0.0182 nm per pixel." (two numbers when the measured pixels are not square); nil when uncalibrated.
-    package static func sameScaleLine(_ measured: CalibratedImage) -> String? {
+    /// The combined image's notes quote it with a point; a view passes the reader's locale.
+    package static func sameScaleLine(_ measured: CalibratedImage, locale: Locale = UnitDisplay.point) -> String? {
         guard let scale = nanometresPerPixel(measured) else { return nil }
-        let x = UnitDisplay.number(scale.x, digits: 3), y = UnitDisplay.number(scale.y, digits: 3)
+        let x = UnitDisplay.number(scale.x, digits: 3, locale: locale), y = UnitDisplay.number(scale.y, digits: 3, locale: locale)
         return x == y ? "Both at \(x) nm per pixel." : "Both at \(x) × \(y) nm per pixel."
     }
 
@@ -127,9 +128,9 @@ package nonisolated struct HRTEMBeside: Sendable, Equatable {
             }
         }
         var notes = simulated.notes + ["\(layout == .beside ? "beside" : "inset in") \(measured.fileName), "
-                                       + "rotated \(UnitDisplay.number(rotationDegrees, digits: 4))°"]
+                                       + "rotated \(UnitDisplay.number(rotationDegrees, digits: 4, locale: UnitDisplay.point))°"]
         if let line = Self.sameScaleLine(measured) { notes.append(line) }
-        if let volts = measured.voltage { notes.append("measured at \(UnitDisplay.number(volts / 1000, digits: 4)) kV") }
+        if let volts = measured.voltage { notes.append("measured at \(UnitDisplay.number(volts / 1000, digits: 4, locale: UnitDisplay.point)) kV") }
         return CalibratedImage(width: outWidth, height: height, pixels: out,
                                x: AxisCalibration(scale: scale.x, unit: "nm"), y: AxisCalibration(scale: scale.y, unit: "nm"),
                                fileName: simulated.fileName, source: simulated.source, voltage: simulated.voltage, notes: notes)

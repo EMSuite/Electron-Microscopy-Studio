@@ -88,8 +88,9 @@ package final class WorkKeeping {
                     saved = work
                     let blobs = WorkBlobs(store: store, section: section, key: key)
                     if !(read()?.replacesSaved ?? false) {
-                        coming = restore(work, blobs)
+                        // Said first: a room that cannot use all of it says so.
                         onEvent?("Restored the work on \(name)")
+                        coming = restore(work, blobs)
                     } else {
                         coming = complete(work, blobs)
                     }
@@ -297,7 +298,7 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
             }
             return nil
         } catch {
-            return ErrorDetail.text(error)
+            return store.why(error)
         }
     }
 }

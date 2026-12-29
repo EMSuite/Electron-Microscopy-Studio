@@ -593,7 +593,7 @@ private struct DiffractionSimulationSection: View {
                 }
             }
             if let beams = item.dynamicalBeams {
-                InspectorNote(beams.methodLine).accessibilityIdentifier("diffraction.simulation.method")
+                InspectorNote(beams.methodLine(locale: .autoupdatingCurrent)).accessibilityIdentifier("diffraction.simulation.method")
             }
             if settings.isShown, let offAxis = item.dynamicalOffAxis { InspectorWarning(offAxis) }
         }
