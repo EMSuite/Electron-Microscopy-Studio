@@ -211,6 +211,11 @@ nonisolated final class ResultsFormatTests: XCTestCase {
         XCTAssertEqual(text("intensity", 4.31789e7, sigma: 2.0963e5, Locale(identifier: "de_DE")), "4,318e7")
         XCTAssertEqual(text("intensity", 2.04, sigma: 1.03), "2")
         XCTAssertEqual(text("intensity", 0, sigma: 2.1e-5), "0", "as in Value, no row of zeros")
+        XCTAssertEqual(text("i_total", 2_637_954, "counts"), "2637954 counts", "a count stays whole, as in the EELS room's table")
+        XCTAssertEqual(text("net", 72_424.4, "counts"), "72424 counts")
+        let path = ResultRow.Entry("mean_free_path", 112.34, unit: "nm", text: "Iakoubovskii, 2.27 g/cm³")
+        XCTAssertEqual(ResultsFormat.field(path, locale: Locale(identifier: "de_DE")).text, "112,3 nm · Iakoubovskii, 2,27 g/cm³", "one decimal mark")
+        XCTAssertEqual(ResultsFormat.field(path, locale: Self.en).text, "112.3 nm · Iakoubovskii, 2.27 g/cm³")
         XCTAssertEqual(text("pixels", 1_048_576, "px"), "1048576 px")
         XCTAssertEqual(text("L_px", 12345.678, "px"), "12346 px")
         XCTAssertEqual(text("L_mm", 1234.56, "mm"), "1234.6 mm")
@@ -220,6 +225,8 @@ nonisolated final class ResultsFormatTests: XCTestCase {
         XCTAssertEqual(ResultsFormat.field(sigma, in: row, locale: Self.en).text, "0.42 at%")
         XCTAssertEqual(ResultsFormat.field(sigma, in: row, locale: Self.en).name, "Atomic percent, 1σ")
         XCTAssertEqual(ResultsFormat.edsValue(row, locale: Self.en), "73.29 ± 0.42 at%", "Value and the field below it agree")
+        let exact = ResultRow(id: "r", product: .edsComposition, label: "r", entries: [.init("at", 73.2949, unit: "at%"), .init("at_sigma", 0, unit: "at%")])
+        XCTAssertEqual(ResultsFormat.edsValue(exact, locale: Self.en), "73.3 at%", "a σ of zero is none")
     }
 
     /// A file in metres reads in nm in the fields too, as in Value above them. Red before: "0.0000000446179 m".

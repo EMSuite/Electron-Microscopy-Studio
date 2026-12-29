@@ -128,7 +128,9 @@ nonisolated enum ResultsFormat {
         if let net = row.entry("net"), net.text == ResultRow.edsAtBound { return "Not detected: " + net.text }
         func measured(_ name: String) -> String? {
             guard let entry = row.entry(name), let value = entry.value else { return nil }
-            let sigma = row.entry(name + "_sigma").flatMap { sigma in sigma.value.map { " ± " + number($0, digits(sigma, in: row), locale: locale) } }
+            let sigma = row.entry(name + "_sigma").flatMap { sigma in
+                sigma.value.flatMap { $0 == 0 ? nil : " ± " + number($0, digits(sigma, in: row), locale: locale) }
+            }
             return number(value, digits(entry, in: row), locale: locale) + (sigma ?? "")
         }
         let parts = ["at", "wt"].compactMap { name in measured(name).map { "\($0) \(name)%" } }
@@ -242,7 +244,7 @@ nonisolated enum ResultsFormat {
         "L_px": .places(0), "L_mm": .places(1), "R": .places(2), "delta": .places(2), "fit_vs_file": .places(2), "d": .significant(5), "q": .significant(5), "d_listed": .significant(5),
         "delta_q": .significant(5), "wavelength": .significant(5), "at": .places(1), "wt": .places(1), "t_over_lambda": .places(3),
         "t_over_lambda_q1": .places(3), "t_over_lambda_q3": .places(3), "thickness": .significant(3), "intensity": .scientific(4),
-        "intensity_sigma": .scientific(2), "i_total": .scientific(4), "areal_density": .scientific(3), "exponent_r": .significant(3), "onset": .significant(5),
+        "intensity_sigma": .scientific(2), "i_total": .places(0), "net": .places(0), "areal_density": .scientific(3), "exponent_r": .significant(3), "onset": .significant(5),
     ]
 
     /// The digits of `entry` in `row`: with a 1σ beside it, σ to two significant digits and the value to the same decimal place, never
@@ -287,7 +289,9 @@ nonisolated enum ResultsFormat {
             let unit = shown(value, of: entry, in: row, x: x, y: y).unit
             text += unit == "°" || unit.isEmpty ? unit : " \(unit)"
         }
-        if !entry.text.isEmpty { text += text.isEmpty ? entry.text : " · \(entry.text)" }
+        // λ's source holds the density ("Iakoubovskii, 2.27 g/cm³"), written with a point for the CSV that shares the row.
+        let words = entry.name == "mean_free_path" ? entry.text.replacing(/(\d)\.(\d)/) { "\($0.1)\(locale.decimalSeparator ?? ".")\($0.2)" } : entry.text
+        if !words.isEmpty { text += text.isEmpty ? words : " · \(words)" }
         return (fieldTitles[entry.name] ?? CodeNames.words(entry.name), text.isEmpty ? "—" : text)
     }
 
