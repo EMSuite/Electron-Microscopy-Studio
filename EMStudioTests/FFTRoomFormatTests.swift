@@ -1,6 +1,6 @@
 //
 //  FFTRoomFormatTests.swift
-//  Pins what the FFT room's inspector READS as (`FFTRoomFormat`, EMStudio/UI/FFTRoomFormat.swift):
+//  Pins what the FFT room's inspector READS as (`FFTRoomFormat`, Sources/TEMSession/FFTRoomFormat.swift):
 //  what is transformed, the typed Left/Top/Size, Δq and the Nyquist frequency,
 //  a spot's d and |q| in the shown units with the design's refusals, notes and accuracy rule, the radial chart's bins and
 //  its readout (an interval of |q|, never a d), the mask count, the filters' seven parameters against the core's own ranges,

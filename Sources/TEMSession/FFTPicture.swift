@@ -111,3 +111,11 @@ package nonisolated struct FFTSpectrumPicture: Equatable, Sendable {
     /// Where a place in the transform is drawn: a spot's centroid lies between bins.
     package func point(row: Double, column: Double) -> CGPoint { CGPoint(x: column + 0.5, y: (row + 0.5) * binHeight) }
 }
+
+extension FFTSpectrumProduct {
+    /// The display window as the shader and the exports take it: the owner's edges, else the product's default, as fractions of the
+    /// canvas's range; with neither, the full range.
+    package nonisolated func displayWindow(low: Float?, high: Float?) -> (low: Float, high: Float) {
+        DisplayWindow.fractions(low: low ?? defaultWindow?.low, high: high ?? defaultWindow?.high, rawRange: canvas.rawRange)
+    }
+}
