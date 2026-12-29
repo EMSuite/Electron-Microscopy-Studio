@@ -278,7 +278,8 @@ private struct PadFileSection: View {
             InspectorNote(closed + " Close the picture and open it from its folder in the library, or use Set Scale.").accessibilityIdentifier("pad.image.scale-file")
         }
         if page.item.sidecarNeedsAccess {
-            InspectorWarning("A session file with marks or a scale is beside this image. The iPad cannot read it yet.")
+            InspectorWarning("A session file with marks or a scale is beside this image, but the app may not read it. Close the image, then open it "
+                + "from its folder in the library.")
         }
         if case .refused(let reason) = page.measurements.sidecar { InspectorWarning("The session file beside this image was not used. \(reason)") }
         ForEach(page.measurements.notes.map(\.sentence), id: \.self) { InspectorWarning($0) }

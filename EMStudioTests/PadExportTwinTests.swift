@@ -2,7 +2,7 @@
 //  PadExportTwinTests.swift
 //  The iPad's CSV exports against the Mac app: the marks, the pixel size set by hand and the databar's switch are read back from each file the
 //  iPad app wrote, the Mac app opens the same image by its own open, measures the same marks and writes its own CSV, and the two agree line
-//  by line, every number to the last digit. Not compared: FFT spots in a table, frames of a stack, files without the image's name. Opt-in: $EMS_PAD_EXPORTS is a folder of CSVs the iPad app wrote (tools/runner), profiles and
+//  by line, every number to the last digit. Not for this folder: tables with FFT spots, frames of a stack, files without the image's name. Opt-in: $EMS_PAD_EXPORTS is a folder of CSVs the iPad app wrote (tools/runner), profiles and
 //  tables of all measurements; the images they name are found below $MACEM_DATA.
 //
 
