@@ -58,11 +58,12 @@ extension EELSSession {
     /// which a file of the stored counts does not hold. nil before Align.
     private var alignmentRecord: [String: Any]? {
         guard let alignment, let with = alignedWith else { return nil }
+        let searched = alignmentNotes.takenForPeakEV.map { EELSAlignChoice.around($0) } ?? with.signalRangeEV
         return ["method": "zero-loss peak alignment (exSpy align_zero_loss_peak)",
-                "signal_range_low_eV": with.signalRangeEV.lowerBound, "signal_range_high_eV": with.signalRangeEV.upperBound,
+                "signal_range_low_eV": searched.lowerBound, "signal_range_high_eV": searched.upperBound,
                 "crop": with.crop, "subpixel": alignment.shiftEV.count > 1 && alignmentNotes.coarseOnly == nil, "masked_pixels_without_counts": alignmentNotes.emptyPixels,
                 "crop_cuts_the_zero_loss_peak": alignmentNotes.cropCutsThePeak, "peak_outside_signal_range": alignmentNotes.peakOutsideEV != nil,
-                "whole_axis_searched": alignmentNotes.searchedWholeAxis, "taken_for_zero_loss_peak_eV": alignmentNotes.takenForPeakEV.map { $0 as Any } ?? NSNull(),
+                "taken_for_zero_loss_peak_eV": alignmentNotes.takenForPeakEV.map { $0 as Any } ?? NSNull(),
                 "channels_kept": alignment.aligned.channels,
                 "offset_after_eV": alignment.aligned.energyOffsetEV, "state": alignState.word]
     }

@@ -482,9 +482,9 @@ extension EELSRoomFormat {
         }
     }
 
-    /// The estimate's factor on t/λ, for the room's λ rows: with the estimate chosen every t/λ is multiplied by it, as exSpy does.
+    /// The estimate's factor for the two angles, for the room's λ rows: the thickness in nm is t/λ × factor × λ, as in exSpy; t/λ itself stays as measured.
     package static func angularCorrectionNote(_ factor: Double) -> String {
-        "t/λ includes Iakoubovskii's correction for the two angles, × \(sig(factor, 3))."
+        "The thickness in nm includes Iakoubovskii's correction for the two angles, × \(sig(factor, 3)); t/λ does not."
     }
 
     /// Where a value comes from: the file, typed, or nowhere.

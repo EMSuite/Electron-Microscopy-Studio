@@ -111,7 +111,12 @@ nonisolated final class EELSRoomTests: XCTestCase {
         let direct = try EELSThickness.logRatio(Self.image(), threshold: .fixed(2.5),
                                                 meanFreePath: .iakoubovskii(density: 2.7, beamEnergyKeV: 200, convergenceMrad: 0, collectionMrad: 10))
         XCTAssertEqual(session.map?.pixels, direct.pixels, "the room's map is the kit's, to the bit")
-        XCTAssertNotNil(session.map?.angularCorrection)
+        // The correction for the angles belongs to the thickness in nm, not to t/λ, and the room says so. Red under: "t/λ includes …".
+        let map = try XCTUnwrap(session.map), factor = try XCTUnwrap(map.angularCorrection), lambda = try XCTUnwrap(map.meanFreePathNM)
+        XCTAssertEqual(map.pixels.map(\.tOverLambda), plain.pixels.map(\.tOverLambda))
+        XCTAssertGreaterThan(abs(factor - 1), 0.01)
+        XCTAssertEqual(try XCTUnwrap(map.pixels[0].thicknessNM), try XCTUnwrap(map.pixels[0].tOverLambda) * factor * lambda, accuracy: 1e-9)
+        XCTAssertTrue(EELSRoomFormat.angularCorrectionNote(factor).hasSuffix("; t/λ does not."))
     }
 
     /// No thickness in nm stands on a number nobody typed (#1467): the estimate and the typed λ start empty and say what they need, t/λ stays the plain

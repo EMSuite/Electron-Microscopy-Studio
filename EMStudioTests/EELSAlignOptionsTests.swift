@@ -36,16 +36,16 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
         XCTAssertEqual(a.alsoAligned.map(\.energyOffsetEV), b.alsoAligned.map(\.energyOffsetEV), what, file: file, line: line)
     }
 
-    /// The default choice gives the kit what the room gave it before: ±5 eV cut to the axis, Crop on. A window that misses the axis leaves the kit's whole axis.
+    /// The default choice gives the kit what the room gave it before: ±5 eV cut to the axis, Crop on. A window that misses the axis leaves none.
     /// Red under: no `EELSAlignChoice`.
     func testTheDefaultChoiceIsTodaysOptions() throws {
         let choice = EELSAlignChoice()
         XCTAssertEqual(choice.signalRangeEV, -5...5)
         XCTAssertTrue(choice.crop)
         let shifted = try EELSOpeningTests.shiftedImage()
-        XCTAssertEqual(choice.kitOptions(for: shifted), Self.todaysOptions(shifted))
+        XCTAssertEqual(choice.search(in: shifted).options, Self.todaysOptions(shifted))
         XCTAssertEqual(choice.kitOptions(axisLowEV: -2, axisHighEV: 100).signalRangeEV, -2...5, "cut to the axis")
-        XCTAssertNil(choice.kitOptions(axisLowEV: 10, axisHighEV: 100).signalRangeEV, "a window off the axis: the whole axis, as before")
+        XCTAssertNil(choice.kitOptions(axisLowEV: 10, axisHighEV: 100).signalRangeEV, "a window off the axis")
         let other = EELSAlignChoice(signalRangeEV: -2...3, crop: false).kitOptions(axisLowEV: -5, axisHighEV: 100)
         XCTAssertEqual(other.signalRangeEV, -2...3)
         XCTAssertFalse(other.crop)
@@ -277,7 +277,7 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
             }
             for (k, v) in at { counts[(nx * ny - 1) * n + k] += v }
             let image = try LowLossSpectrumImage(nx: nx, ny: ny, channels: n, counts: counts, energyOffsetEV: -5, energyScaleEV: 0.25)
-            let options = EELSAlignChoice().kitOptions(for: image)
+            let options = EELSAlignChoice().search(in: image).options
             let result = try EELSAlignment.alignZeroLossPeak(image, options: options)
             let peaks = EELSAlignNotes.peaks(image, signalRangeEV: options.signalRangeEV)
             return (result.keptChannels.lowerBound, EELSAlignNotes.cropCutsThePeak(result, options: options, peaks: peaks, offsetEV: -5))
@@ -312,7 +312,7 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
             let alignment = try XCTUnwrap(session.alignment, session.failure ?? "no alignment")
             XCTAssertGreaterThan(alignment.keptChannels.lowerBound, 0, "Crop cut channels")
             XCTAssertEqual(session.alignmentNotes, EELSAlignNotes(coarseOnly: .rangeWithoutZero))
-            XCTAssertTrue(session.alignmentReadout?.hasSuffix(" · aligned to whole channels only: the Signal range holds no channel at 0 eV") ?? false,
+            XCTAssertTrue(session.alignmentReadout?.hasSuffix(" · aligned to whole channels only: the peak was looked for away from 0 eV") ?? false,
                           session.alignmentReadout ?? "no readout")
             XCTAssertNil(session.alignmentWarning)
             for (pixel, centre) in try EELSAlignment.zeroLossPeakCentre(alignment.aligned, signalRangeEV: -3...3).enumerated() {
@@ -393,10 +393,10 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
                           coreLoss: core, coreLossOrigin: "planted")
     }
 
-    /// An axis that starts above 0 eV with its peak at 9 or 6 eV: the default range of ±5 eV holds only its first channels and no peak, so the whole axis
-    /// is searched, as exSpy does without a range, and the room says what it took for the peak. Red before: every pixel was aligned by its first empty
-    /// channels, without a word.
-    @MainActor func testAnAxisThatStartsAboveZeroIsSearchedWhole() async throws {
+    /// An axis that starts above 0 eV with its peak at 9 or 6 eV: the default range of ±5 eV holds only its first channels and no peak, so Align looks
+    /// around the map's highest point, and the room says what it took for the peak. Red before: every pixel was aligned by its first empty channels,
+    /// without a word.
+    @MainActor func testAnAxisThatStartsAboveZeroIsSearchedAroundItsHighestPoint() async throws {
         for (offset, place) in [(4.0, 9), (1, 6)] {
             let session = EELSSession()
             await session.bind(try Self.movedAxis(offset)).value
@@ -404,23 +404,23 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
             await session.align()?.value
             await session.settled()
             let alignment = try XCTUnwrap(session.alignment, session.failure ?? "no alignment")
-            XCTAssertEqual(session.alignmentNotes, EELSAlignNotes(searchedWholeAxis: true, takenForPeakEV: Double(place)), "axis from \(offset) eV")
+            XCTAssertEqual(session.alignmentNotes, EELSAlignNotes(coarseOnly: .rangeWithoutZero, takenForPeakEV: Double(place)), "axis from \(offset) eV")
             for (pixel, centre) in try EELSAlignment.zeroLossPeakCentre(alignment.aligned, signalRangeEV: -3...3).enumerated() {
                 XCTAssertEqual(try XCTUnwrap(centre), 0, accuracy: 1e-9, "pixel \(pixel), axis from \(offset) eV")
             }
-            XCTAssertTrue(session.alignmentReadout?.hasSuffix(" · the whole axis was searched for the peak") ?? false,
+            XCTAssertTrue(session.alignmentReadout?.contains(" · the peak was looked for around \(place) eV · ") ?? false,
                           session.alignmentReadout ?? "no readout")
             XCTAssertEqual(session.alignmentWarning, "Align took the highest point of the spectra, at about \(place) eV, for the zero-loss peak. "
                 + "If it is not, type a Signal range around the right one and run again.")
             let record = try XCTUnwrap(session.methodJSON)
-            XCTAssertTrue(record.contains("\"whole_axis_searched\" : true"), record)
+            XCTAssertTrue(record.contains("\"signal_range_high_eV\" : \(place + 5)"), record)
             XCTAssertTrue(record.contains("\"taken_for_zero_loss_peak_eV\" : \(place)"), record)
         }
     }
 
     /// Which channels Align searches: a typed range always, so that a plasmon higher than the zero-loss peak can be kept out; the default range where it
-    /// holds a peak of its own; the whole axis only where it does not. Red under: the whole axis for every axis above 0 eV.
-    func testTheWholeAxisIsSearchedOnlyWhereTheDefaultRangeHoldsNoPeak() throws {
+    /// holds a peak of its own; 5 eV around the map's highest point where it does not. Red under: another range for every axis above 0 eV.
+    func testAnotherRangeIsSearchedOnlyWhereTheDefaultOneHoldsNoPeak() throws {
         // 0.5 eV a channel: a zero-loss peak 5 eV after the start, a plasmon twice as high 15 eV after that.
         func image(from offset: Double) throws -> LowLossSpectrumImage {
             var counts = [Double](repeating: 1, count: 200)
@@ -428,9 +428,10 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
             return try LowLossSpectrumImage(nx: 1, ny: 1, channels: 200, counts: counts, energyOffsetEV: offset, energyScaleEV: 0.5)
         }
         func searched(_ choice: EELSAlignChoice, from offset: Double) throws -> ClosedRange<Double>? {
-            choice.kitOptions(for: try image(from: offset)).signalRangeEV
+            choice.search(in: try image(from: offset)).options.signalRangeEV
         }
-        XCTAssertNil(try searched(EELSAlignChoice(), from: 4), "the peak at 9 eV lies outside ±5 eV")
+        XCTAssertEqual(try searched(EELSAlignChoice(), from: 4), 19...29, "no peak in ±5 eV; the plasmon at 24 eV is the highest, and is named")
+        XCTAssertEqual(try EELSAlignChoice().search(in: image(from: 4)).takenForPeakEV, 24)
         XCTAssertEqual(try searched(EELSAlignChoice(signalRangeEV: 0...13), from: 4), 4...13, "typed")
         XCTAssertEqual(try searched(EELSAlignChoice(signalRangeEV: 6...12), from: 4), 6...12, "typed")
         XCTAssertEqual(try searched(EELSAlignChoice(), from: -5), -5...5)
@@ -438,14 +439,41 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
         var counts = [Double](repeating: 1, count: 200)
         counts[3] = 200; counts[4] = 1000; counts[5] = 200; counts[33] = 2000
         let near = try LowLossSpectrumImage(nx: 1, ny: 1, channels: 200, counts: counts, energyOffsetEV: 1, energyScaleEV: 0.5)
-        XCTAssertEqual(EELSAlignChoice().kitOptions(for: near).signalRangeEV, 1...5)
-        XCTAssertNil(EELSAlignNotes.highestAway(near, signalRangeEV: 1...5), "the range has a peak of its own")
-        // The plasmon taken for the peak is said, and so is the start of a background that only falls.
-        XCTAssertEqual(EELSAlignNotes.highestAway(try image(from: 4), signalRangeEV: nil), 24)
+        XCTAssertEqual(EELSAlignChoice().search(in: near).options.signalRangeEV, 1...5)
+        XCTAssertNil(EELSAlignChoice().search(in: near).takenForPeakEV, "the range has a peak of its own")
+        // The start of a background that only falls is named too.
         let falling = try LowLossSpectrumImage(nx: 1, ny: 1, channels: 200, counts: (0..<200).map { 1e6 * pow(Double($0 + 40), -2) },
                                                energyOffsetEV: 20, energyScaleEV: 0.5)
-        XCTAssertNil(EELSAlignChoice().kitOptions(for: falling).signalRangeEV)
-        XCTAssertEqual(EELSAlignNotes.highestAway(falling, signalRangeEV: nil), 20)
+        XCTAssertEqual(EELSAlignChoice().search(in: falling).options.signalRangeEV, 20...25)
+        XCTAssertEqual(EELSAlignChoice().search(in: falling).takenForPeakEV, 20)
+        // A typed range off the axis can't be searched.
+        XCTAssertEqual(try EELSAlignChoice(signalRangeEV: 200...210).search(in: image(from: -5)).takenForPeakEV, 15)
+    }
+
+    /// One pixel is so thick that its plasmon is higher than its zero-loss peak: every pixel's peak is still found at the same energy, with the peak near
+    /// the end of the default range and with one outside it. Red under: the whole axis searched, which takes that pixel's plasmon for its peak.
+    func testAThickPixelIsNotAlignedByItsPlasmon() throws {
+        for (offset, channel, range) in [(2.0, 11, 2.0...5.0), (4, 20, 4...14)] {     // the peak at 4.75 and at 9 eV
+            let pixels = 8, n = 200
+            var counts = [Double](repeating: 1, count: pixels * n)
+            for p in 0..<pixels {
+                let height = p == 5 ? 400.0 : 1400
+                counts[p * n + channel - 1] = height / 5; counts[p * n + channel] = height; counts[p * n + channel + 1] = height / 5
+            }
+            for k in 58..<63 { counts[5 * n + channel + k] = 1500 }                    // a plasmon 15 eV after the peak
+            let image = try LowLossSpectrumImage(nx: 4, ny: 2, channels: n, counts: counts, energyOffsetEV: offset, energyScaleEV: 0.25)
+            let searched = EELSAlignChoice().search(in: image).options.signalRangeEV
+            XCTAssertEqual(searched, range)
+            let centres = try EELSAlignment.zeroLossPeakCentre(image, signalRangeEV: searched)
+            XCTAssertEqual(centres, [Double?](repeating: offset + 0.25 * Double(channel), count: pixels), "axis from \(offset) eV")
+        }
+    }
+
+    /// The two warnings do not hide each other: the energy named may be right while Crop cut into the peak. Red under: one sentence for both.
+    func testTheCropWarningStandsBesideTheNamedPeak() throws {
+        let both = try XCTUnwrap(EELSAlignNotes(cropCutsThePeak: true, takenForPeakEV: 9).warning)
+        XCTAssertTrue(both.contains("at about 9 eV, for the zero-loss peak"), both)
+        XCTAssertTrue(both.hasSuffix(" Crop cut into the zero-loss peak, so t/λ can come out too high: turn Crop off and run again."), both)
     }
 
     /// The axis holds 0 eV and the peak lies at -8 eV, outside the range: the room says so with the peak's place, and after the range is widened as it
@@ -457,7 +485,7 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
         await session.align()?.value
         await session.settled()
         XCTAssertEqual(session.alignmentNotes.peakOutsideEV, -8)
-        XCTAssertEqual(session.alignmentWarning, "The strongest peak lies at about −8 eV, outside the Signal range, and the range holds no peak: "
+        XCTAssertEqual(session.alignmentWarning, "The Signal range holds no peak, and the strongest lies at about −8 eV: "
             + "widen the range to hold the zero-loss peak and run Align again.")
         let record = try XCTUnwrap(session.methodJSON)
         XCTAssertTrue(record.contains("\"peak_outside_signal_range\" : true"), record)

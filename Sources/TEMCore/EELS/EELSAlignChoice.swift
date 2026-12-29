@@ -18,7 +18,7 @@ package nonisolated struct EELSAlignChoice: Codable, Equatable, Sendable {
     }
 
     /// The kit's options for a low loss whose axis runs from `axisLowEV` to `axisHighEV`: the window cut to the axis; a window that misses the axis
-    /// leaves the kit's whole axis.
+    /// leaves none.
     package func kitOptions(axisLowEV: Double, axisHighEV: Double) -> ZeroLossAlignmentOptions {
         var options = ZeroLossAlignmentOptions(crop: crop)
         let lo = max(axisLowEV, signalRangeEV.lowerBound), hi = min(axisHighEV, signalRangeEV.upperBound)
@@ -26,15 +26,32 @@ package nonisolated struct EELSAlignChoice: Codable, Equatable, Sendable {
         return options
     }
 
-    /// The options for `low`. An axis that starts above 0 eV has its zero-loss peak away from 0 eV: where the range of ±5 eV nobody typed holds no peak
-    /// of its own, the whole axis is searched, as exSpy does without a range (#1461). A typed range is always the one searched.
-    package func kitOptions(for low: LowLossSpectrumImage) -> ZeroLossAlignmentOptions {
-        var options = kitOptions(axisLowEV: low.energyOffsetEV, axisHighEV: low.energyOffsetEV + low.energyScaleEV * Double(low.channels - 1))
-        if low.energyOffsetEV > low.energyScaleEV / 2, signalRangeEV == Self.defaultSignalRangeEV, options.signalRangeEV != nil,
-           !EELSAlignNotes.holdsAPeak(EELSAlignNotes.summed(low), in: EELSAlignNotes.channels(of: low, in: options.signalRangeEV)) {
-            options.signalRangeEV = nil
-        }
-        return options
+    /// Where Align looks for the zero-loss peak of `low`, and what speaks against finding it there.
+    package struct Search {
+        package var options: ZeroLossAlignmentOptions
+        /// The map's highest point, eV, when Align looks around it and not in the Signal range (`EELSAlignNotes.takenForPeakEV`).
+        package var takenForPeakEV: Double?
+        /// `EELSAlignNotes.peakOutsideEV`.
+        package var peakOutsideEV: Double?
+    }
+
+    /// A typed range is the one searched, and so is the range of ±5 eV nobody typed where it holds the map's highest point or a peak of its own. Where
+    /// it holds neither and the axis starts above 0 eV, the zero-loss peak lies away from 0 eV: Align looks within 5 eV of the highest point (#1461),
+    /// so that a pixel whose plasmon is higher than its zero-loss peak is not aligned by the plasmon. exSpy searches the whole axis there.
+    package func search(in low: LowLossSpectrumImage) -> Search {
+        let end = low.energyOffsetEV + low.energyScaleEV * Double(low.channels - 1)
+        var options = kitOptions(axisLowEV: low.energyOffsetEV, axisHighEV: end)
+        guard let highest = EELSAlignNotes.highestAway(low, signalRangeEV: options.signalRangeEV) else { return Search(options: options) }
+        let isTyped = signalRangeEV != Self.defaultSignalRangeEV, startsAboveZero = low.energyOffsetEV > low.energyScaleEV / 2
+        guard options.signalRangeEV == nil || (!isTyped && startsAboveZero) else { return Search(options: options, peakOutsideEV: highest) }
+        let around = Self.around(highest)
+        options.signalRangeEV = max(around.lowerBound, low.energyOffsetEV)...min(around.upperBound, end)
+        return Search(options: options, takenForPeakEV: highest)
+    }
+
+    /// The range searched around the map's highest point, as wide as the default one.
+    package static func around(_ energy: Double) -> ClosedRange<Double> {
+        energy + defaultSignalRangeEV.lowerBound...energy + defaultSignalRangeEV.upperBound
     }
 }
 
@@ -48,45 +65,46 @@ package nonisolated struct EELSAlignNotes: Equatable, Sendable {
     package var coarseOnly: CoarseOnly?
     /// Where the map's strongest peak lies, eV, when the Signal range has none of its own: Align then lined up something else than the zero-loss peak.
     package var peakOutsideEV: Double?
-
-    /// The peak was looked for on the whole axis, not in the Signal range (`EELSAlignChoice.kitOptions(for:)`).
-    package var searchedWholeAxis = false
-    /// What Align took for the zero-loss peak, eV, when it searched the whole axis and the map is highest away from 0 eV: a guess to be checked, since
-    /// it can be a plasmon, or the start of a falling background.
+    /// The map's highest point, eV, when Align looked for the zero-loss peak around it and not in the Signal range (`EELSAlignChoice.search(in:)`): a
+    /// guess to be checked, since it can be a plasmon, or the start of a falling background.
     package var takenForPeakEV: Double?
 
     /// What the subpixel pass cannot work with, in the readout's words.
     package enum CoarseOnly: String, Sendable {
         /// It compares every pixel with one of them.
         case noClearPeak = "no pixel has a clear zero-loss peak to compare the others with"
-        /// It looks in the Signal range as typed, after the coarse pass has put the peak at 0 eV.
-        case rangeWithoutZero = "the Signal range holds no channel at 0 eV"
+        /// It looks at the channels that were searched, and the coarse pass has put the peak at 0 eV, which is none of them.
+        case rangeWithoutZero = "the peak was looked for away from 0 eV"
     }
 
     package init(emptyPixels: Int = 0, cropCutsThePeak: Bool = false, coarseOnly: CoarseOnly? = nil, peakOutsideEV: Double? = nil,
-                 searchedWholeAxis: Bool = false, takenForPeakEV: Double? = nil) {
+                 takenForPeakEV: Double? = nil) {
         self.emptyPixels = emptyPixels; self.cropCutsThePeak = cropCutsThePeak; self.coarseOnly = coarseOnly; self.peakOutsideEV = peakOutsideEV
-        self.searchedWholeAxis = searchedWholeAxis; self.takenForPeakEV = takenForPeakEV
+        self.takenForPeakEV = takenForPeakEV
     }
 
     /// "2 px without counts in the Signal range not aligned"; nil with none.
-    package var emptyWords: String? { emptyPixels > 0 ? "\(emptyPixels) px without counts in the Signal range not aligned" : nil }
+    package var emptyWords: String? {
+        emptyPixels > 0 ? "\(emptyPixels) px without counts \(takenForPeakEV == nil ? "in the Signal range" : "there") not aligned" : nil
+    }
 
     /// What the readout says after the shifts: where the peak was looked for, the pixels left alone and the pass left out.
     package var words: [String] {
-        (searchedWholeAxis ? ["the whole axis was searched for the peak"] : []) + (emptyWords.map { [$0] } ?? []) + (coarseOnly.map { ["aligned to whole channels only: \($0.rawValue)"] } ?? [])
+        [takenForPeakEV.map { "the peak was looked for around \(Self.wholeEV($0)) eV" }, emptyWords,
+         coarseOnly.map { "aligned to whole channels only: \($0.rawValue)" }].compactMap(\.self)
     }
 
     package var warning: String? {
-        if let energy = takenForPeakEV {
-            return "Align took the highest point of the spectra, at about \(Self.wholeEV(energy)) eV, for the zero-loss peak. "
-                + "If it is not, type a Signal range around the right one and run again."
-        }
         if let energy = peakOutsideEV {
-            return "The strongest peak lies at about \(Self.wholeEV(energy)) eV, outside the Signal range, and the range holds no peak: "
+            return "The Signal range holds no peak, and the strongest lies at about \(Self.wholeEV(energy)) eV: "
                 + "widen the range to hold the zero-loss peak and run Align again."
         }
-        return cropCutsThePeak ? "Crop cut into the zero-loss peak, so t/λ can come out too high: turn Crop off and run again." : nil
+        let sentences = [
+            takenForPeakEV.map { "Align took the highest point of the spectra, at about \(Self.wholeEV($0)) eV, for the zero-loss peak. "
+                + "If it is not, type a Signal range around the right one and run again." },
+            cropCutsThePeak ? "Crop cut into the zero-loss peak, so t/λ can come out too high: turn Crop off and run again." : nil,
+        ].compactMap(\.self)
+        return sentences.isEmpty ? nil : sentences.joined(separator: " ")
     }
 
     private static func wholeEV(_ energy: Double) -> String { (energy.rounded() < 0 ? "−" : "") + "\(Int(abs(energy).rounded()))" }
@@ -107,14 +125,16 @@ package nonisolated struct EELSAlignNotes: Equatable, Sendable {
         return own - lowest >= 2 * ends && (own - lowest) * 20 >= highest - lowest
     }
 
-    /// The energy of the map's highest point where Align may have missed the zero-loss peak: outside a Signal range that holds no peak of its own, or,
-    /// with the whole axis searched, further from 0 eV than the default range reaches. Nil where nothing speaks against the alignment.
+    /// The energy of the map's highest point where the range misses it and holds no peak of its own, or lies off the axis (nil). Nil for a map
+    /// that is flat, and where nothing speaks against the range.
     package static func highestAway(_ low: LowLossSpectrumImage, signalRangeEV range: ClosedRange<Double>?) -> Double? {
-        let window = channels(of: low, in: range), sums = summed(low)
+        let sums = summed(low)
         guard let highest = sums.indices.max(by: { sums[$0] < sums[$1] }), sums[highest] > (sums.min() ?? 0) else { return nil }
-        let energy = low.energyOffsetEV + low.energyScaleEV * Double(highest)
-        if range == nil { return EELSAlignChoice.defaultSignalRangeEV.contains(energy) ? nil : energy }
-        return window.contains(highest) || holdsAPeak(sums, in: window) ? nil : energy
+        if range != nil {
+            let window = channels(of: low, in: range)
+            if window.contains(highest) || holdsAPeak(sums, in: window) { return nil }
+        }
+        return low.energyOffsetEV + low.energyScaleEV * Double(highest)
     }
 
     /// Each pixel's highest count in the window: what the kit takes for its zero-loss peak.
