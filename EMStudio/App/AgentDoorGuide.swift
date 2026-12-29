@@ -237,7 +237,8 @@ extension MacTEMAgentDoor {
             - t/λ above about 1 means strong plural scattering: say so beside any composition; deconvolution (fourierRatio) or \
             convolve in the fit accounts for it.
             - An edge whose background exponent sits at its bound (exponent_at_bound), or whose window refusal is set, is not \
-            measured: look at the spectrum around it before reporting it.
+            measured: look at the spectrum around it before reporting it. Each edge's warnings say what its σ leaves out: a missed \
+            peak, a background slope or a background window without counts. Report them with the number.
             - A reduced χ² far above 1 says the model misses part of the spectrum (an unpicked edge, fine structure, a wrong \
             window).
             - An at% with a σ as large as itself is not a measurement.

@@ -280,7 +280,7 @@ extension MacTEMAgentDoor {
          "intensity_sigma": AgentJSON.number(row.intensityStd), "areal_density_per_nm2": AgentJSON.number(row.arealDensityPerNM2),
          "atomic_percent": AgentJSON.number(row.atomicPercent), "atomic_percent_sigma": AgentJSON.number(row.atomicSigma),
          "weight_percent": AgentJSON.number(row.weightPercent), "background_exponent": AgentJSON.number(row.exponent),
-         "exponent_at_bound": row.exponentAtBound, "fit_only": row.fitOnly,
+         "exponent_at_bound": row.exponentAtBound, "warnings": row.warnings, "fit_only": row.fitOnly,
          "unavailable": AgentJSON.orNull(row.unavailable), "atomic_unavailable": AgentJSON.orNull(row.atomicUnavailable)]
     }
 

@@ -223,6 +223,7 @@ nonisolated enum ResultsFormat {
         "pixels": "Pixels", "pixels_total": "Pixels in all", "thickness": "Thickness", "mean_free_path": "Mean free path λ",
         "unavailable": "Without t/λ", "i_total": "I total", "onset": "Onset", "intensity": "I", "intensity_sigma": "I, 1σ",
         "areal_density": "Areal density", "exponent_r": "Exponent r", "below_detection": "Detection", "exponent_at_bound": "Exponent limit",
+        "fit_warning": "Fit",
         "edge": "Edge",
     ]
 
@@ -347,7 +348,7 @@ nonisolated enum ResultsFormat {
     static func note(_ entry: ResultRow.Entry, locale: Locale = UnitDisplay.reader) -> String? {
         guard entry.value == nil, entry.text.count > noteLength else { return nil }
         let words = words(entry, locale: locale)
-        let untitled = ["caveat", "below_detection", "exponent_at_bound", "at", "wt", "d", "net"].contains(entry.name)
+        let untitled = ["caveat", "below_detection", "exponent_at_bound", "fit_warning", "at", "wt", "d", "net"].contains(entry.name)
         return untitled ? sentence(words) : "\(fieldTitles[entry.name] ?? CodeNames.words(entry.name)): \(words)"
     }
 

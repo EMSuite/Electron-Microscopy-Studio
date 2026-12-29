@@ -89,9 +89,18 @@ package nonisolated enum EELSFitResult: Sendable {
         }
     }
 
-    /// The exact fit's flag: the exponent ended on a bound of its search range. MLLS does not search (false).
-    package func exponentAtBound(pixel: Int) -> Bool {
-        if case .exactNNLS(let r) = self, r.exponentAtBound.indices.contains(pixel) { r.exponentAtBound[pixel] } else { false }
+    /// The exact fit's flag for edge `g`: its background's exponent ended on a bound of its search range. MLLS does not search (false).
+    package func exponentAtBound(pixel: Int, edge g: Int) -> Bool {
+        if case .exactNNLS(let r) = self { r.exponentAtBound(pixel: pixel, edge: g) } else { false }
+    }
+
+    /// What the exact fit has to say about edge `g`'s intensity, the kit's own sentences (`EELSModelResult.fitWarnings`) without the edge's name before
+    /// them; none for MLLS, whose σ comes from its own scatter. `rawCounts` false: a deconvolved core loss, where the kit's test of the misfit against the
+    /// counts' noise says nothing.
+    package func fitWarnings(pixel: Int, edge g: Int, rawCounts: Bool) -> [String] {
+        guard case .exactNNLS(let r) = self else { return [] }
+        let name = "\(r.edges[g].element) \(r.edges[g].subshell): "
+        return r.fitWarnings(pixel: pixel, edge: g, rawCounts: rawCounts).map { $0.hasPrefix(name) ? String($0.dropFirst(name.count)) : $0 }
     }
 
     /// The kit's model curve over the whole core-loss axis at `pixel`.

@@ -24,8 +24,11 @@ package nonisolated struct EELSEdgeRow: Equatable, Sendable, Identifiable {
     package let intensityStd: Double?
     /// Why `atomicPercent` is nil, when it is: one element quantified, a fit-only element, or the kit's reason for the pixel's composition.
     package let atomicUnavailable: String?
-    /// The kit's flag: the fitted power-law exponent ended on a bound of its search range (`EELSModelResult.exponentAtBound`).
+    /// The kit's flag for this edge: its background's exponent ended on a bound of its search range (`EELSModelResult.exponentAtBound(pixel:edge:)`).
     package let exponentAtBound: Bool
+    /// What the kit has to say about this edge's intensity, a sentence each, to follow the edge's name (`EELSFitResult.fitWarnings`): a model that misses
+    /// the counts, a background exponent on its bound, a background window without counts.
+    package let warnings: [String]
     /// The edge's element is fit only: in the model, left out of the composition.
     package let fitOnly: Bool
     /// The 1 sigma on `atomicPercent` and `weightPercent` (`EELSCompositionSigma`: first order from the kit's sigma on each amount); nil where the kit gives
@@ -42,10 +45,10 @@ package nonisolated struct EELSEdgeRow: Equatable, Sendable, Identifiable {
 
     package init(id: String, title: String, onsetEV: Double, intensity: Double?, arealDensityPerNM2: Double?, atomicPercent: Double?, weightPercent: Double?,
                  exponent: Double? = nil, unavailable: String?, intensityStd: Double? = nil, atomicUnavailable: String? = nil, exponentAtBound: Bool = false,
-                 fitOnly: Bool = false, atomicSigma: Double? = nil, weightSigma: Double? = nil, notDetected: Bool = false) {
+                 warnings: [String] = [], fitOnly: Bool = false, atomicSigma: Double? = nil, weightSigma: Double? = nil, notDetected: Bool = false) {
         self.id = id; self.title = title; self.onsetEV = onsetEV; self.intensity = intensity; self.arealDensityPerNM2 = arealDensityPerNM2
         self.atomicPercent = atomicPercent; self.weightPercent = weightPercent; self.exponent = exponent; self.unavailable = unavailable
-        self.intensityStd = intensityStd; self.atomicUnavailable = atomicUnavailable; self.exponentAtBound = exponentAtBound; self.fitOnly = fitOnly
+        self.intensityStd = intensityStd; self.atomicUnavailable = atomicUnavailable; self.exponentAtBound = exponentAtBound; self.warnings = warnings; self.fitOnly = fitOnly
         self.atomicSigma = atomicSigma; self.weightSigma = weightSigma; self.notDetected = notDetected
     }
 
@@ -211,7 +214,6 @@ package nonisolated enum EELSFitCompute {
         let refusal: String? = if case .failure(let r) = compositionOrRefusal(result, fitOnly: fitOnly) { r.text } else { nil }
         let atomicWhy: String? = symbols.count < 2 ? refusal
             : comp.map { $0.unavailable.map(words) } ?? refusal ?? "the fit gave no composition for these elements"
-        let atBound = result.exponentAtBound(pixel: 0)
         let sigmaHolds = rawCounts || result.model == .mlls
         let sigma = sigmaHolds && comp?.unavailable == nil && comp?.atomicPercent.count == symbols.count
             ? EELSCompositionSigma.sigmas(result, pixel: 0, symbols: symbols) : nil
@@ -226,7 +228,8 @@ package nonisolated enum EELSFitCompute {
                                weightPercent: col.flatMap { c in comp.flatMap { $0.weightPercent.indices.contains(c) ? $0.weightPercent[c] : nil } },
                                exponent: result.exponent(pixel: 0, edge: g),
                                unavailable: result.unavailable(pixel: 0, edge: g).map(words), intensityStd: result.intensityStd(pixel: 0, edge: g),
-                               atomicUnavailable: atomic == nil ? why : nil, exponentAtBound: atBound, fitOnly: isFitOnly,
+                               atomicUnavailable: atomic == nil ? why : nil, exponentAtBound: result.exponentAtBound(pixel: 0, edge: g),
+                               warnings: result.fitWarnings(pixel: 0, edge: g, rawCounts: rawCounts), fitOnly: isFitOnly,
                                atomicSigma: atomic == nil ? nil : col.flatMap { sigma?.atomic[$0] }, weightSigma: atomic == nil ? nil : col.flatMap { sigma?.weight[$0] },
                                notDetected: absent)
         }

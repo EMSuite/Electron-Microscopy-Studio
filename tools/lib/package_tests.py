@@ -8,10 +8,11 @@ new test is forgotten, or a listed file starts to use the app, and nobody sees i
 
 A file of EMStudioTests stays off the list for one of these reasons, all of them read from the file itself:
   * it imports the app;
+  * it needs what only macOS has (`MAC_ONLY`);
   * it imports a module of the suite that the target does not link;
   * it needs the app's bundle, or reads the app's sources or its project (a path that begins with `EMStudio`);
   * it uses a type of a test file that is off the list.
-It reads text, it does not compile: a type that is named only inside a string is not seen, and neither is a call that iPadOS lacks.
+It reads text, it does not compile: a type that is named only inside a string is not seen, and neither is a call that iPadOS lacks beyond `MAC_ONLY`.
 """
 import pathlib
 import re
@@ -23,6 +24,7 @@ TESTS = "EMStudioTests"
 IMPORT = re.compile(r"^\s*(?:@\w+\s+)*(?:(?:public|package|internal|private|fileprivate)\s+)?import\s+(?:(?:class|struct|enum|protocol|func)\s+)?(\w+)", re.M)
 OF_THE_SUITE = re.compile(r"(?:TEM|Shell|Formato|Imago|Diffracto|Spectro|Cubo|Simulato)[A-Z]\w*")
 TOP_LEVEL_TYPE = re.compile(r"^(?:@\w+(?:\([^)\n]*\))?\s+)*(?:(?:final|nonisolated|public|package|internal)\s+)*(?:class|struct|enum|protocol|actor|typealias)\s+(\w+)", re.M)
+MAC_ONLY = {"AppKit", "NSImage", "NSColor", "NSWorkspace", "Process", "XMLDocument"}
 STRING = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"')
 COMMENT = re.compile(r"//[^\n]*|/\*[\s\S]*?\*/")
 WITH_THE_APP = re.compile(r"^\s*#if canImport\(EMStudio\)[^\n]*\n[\s\S]*?^\s*#(?=else|elseif|endif)", re.M)
@@ -57,6 +59,9 @@ def problems(root):
         imports = set(IMPORT.findall(code[name]))
         if "EMStudio" in imports:
             return "imports the app"
+        mac = sorted(MAC_ONLY & words[name])
+        if mac:
+            return f"uses {mac[0]}, which iPadOS does not have"
         missing = sorted(m for m in imports if OF_THE_SUITE.fullmatch(m) and m not in modules)
         return f"imports {missing[0]}, which the target does not link" if missing else None
 
@@ -109,6 +114,7 @@ def self_test():
         "SourceTests.swift": 'import XCTest\nfinal class SourceTests: XCTestCase { let p = "EMStudio/UI/ImageRoom.swift" }\n',
         "BundleTests.swift": "import XCTest\nfinal class BundleTests: XCTestCase { let b = Bundle.main }\n",
         "ViewTests.swift": "import XCTest\nimport ShellLayout\nfinal class ViewTests: XCTestCase {}\n",
+        "MacTests.swift": "import XCTest\nfinal class MacTests: XCTestCase { let d = XMLDocument() }\n",
     }
     planted = {
         "": {},
@@ -116,6 +122,7 @@ def self_test():
         "ATests.swift is on the list and imports the app": {"ATests.swift": "import XCTest\n@testable import EMStudio\nfinal class ATests: XCTestCase {}\n"},
         "ATests.swift is on the list and imports ShellLayout": {"ATests.swift": "import XCTest\nimport ShellLayout\nfinal class ATests: XCTestCase {}\n"},
         "ATests.swift is on the list and uses AppTests": {"ATests.swift": "import XCTest\nfinal class ATests: XCTestCase { let s = AppTests.squeezed() }\n"},
+        "ATests.swift is on the list and uses XMLDocument": {"ATests.swift": "import XCTest\nfinal class ATests: XCTestCase { let d = XMLDocument() }\n"},
         "Helper.swift is on the list and not in": {"Helper.swift": None},
         "ATests.swift is on the list and uses UsesAppTests": {
             "ATests.swift": "import XCTest\nfinal class ATests: XCTestCase {\n#if canImport(EMStudio)\nlet s = AppTests.squeezed()\n#endif\nlet t = UsesAppTests()\n}\n"},

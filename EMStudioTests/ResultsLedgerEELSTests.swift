@@ -204,14 +204,14 @@ nonisolated final class ResultsLedgerEELSTests: XCTestCase {
         XCTAssertEqual(ResultsFormat.value(refused, x: nil, y: nil, locale: en), "The edge model could not be fitted (the least-squares solve failed or the spectrum has no support)")
 
         let weak = EELSEdgeRow(id: "Cu-L3", title: "Cu L3", onsetEV: 931, intensity: 2, arealDensityPerNM2: nil, atomicPercent: 3.1, weightPercent: 6.2,
-                               unavailable: nil, intensityStd: 1, exponentAtBound: true)
+                               unavailable: nil, intensityStd: 1, exponentAtBound: true, warnings: ["the fit misses the counts", "the exponent ended on its limit"])
         let below = ResultRow.eelsEdge(id: "b", row: weak, regionName: "Whole map", method: "m")
         XCTAssertEqual(below.entry("below_detection")?.text, ResultRow.eelsBelowDetection)
         XCTAssertEqual(ResultsFormat.eelsEdgeValue(below, locale: en), "I 2.0 ± 1.0 · below detection")
         XCTAssertEqual(ResultsFormat.listed(below).filter { ["at", "wt", "at_sigma", "wt_sigma"].contains($0.name) }.count, 0, "no number for it below either")
         XCTAssertNotNil(below.entry("at"), "the CSV keeps it")
         XCTAssertEqual(below.entry("caveat")?.text, ResultRow.eelsSigmaCaveat)
-        XCTAssertEqual(below.entry("exponent_at_bound")?.text, ResultRow.eelsExponentAtBound)
+        XCTAssertEqual(below.entry("fit_warning")?.text, "The fit misses the counts. The exponent ended on its limit", "this edge's own warnings (#1455)")
 
         let alone = EELSEdgeRow(id: "C-K1", title: "C K", onsetEV: 284, intensity: 4.3e7, arealDensityPerNM2: nil, atomicPercent: nil, weightPercent: nil,
                                 unavailable: nil, intensityStd: 2.1e5, atomicUnavailable: EELSEdgeRow.atomicNeedsTwo)

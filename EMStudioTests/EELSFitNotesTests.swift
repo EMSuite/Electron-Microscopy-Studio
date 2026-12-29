@@ -3,7 +3,7 @@
 //  The EELS results footer as the EDS room's: "n notes · fit quality", and a click opens everything the fit says about its own numbers. Each note is a
 //  sentence the room already writes elsewhere (the table's marks, the CSV, the Deconvolve readout, the Fitting section's refusals), grouped here.
 //
-//  THE TRUTH: planted rows with each flag the kit or the session can raise (an exponent on a bound, an edge at or under 3σ, an MLLS amount ≤ 0, an edge
+//  THE TRUTH: planted rows with each flag the kit or the session can raise (a warning about one edge, an edge at or under 3σ, an MLLS amount ≤ 0, an edge
 //  the kit left with no answer, a composition refused), planted per-pixel reasons for the deconvolution, and the planted C K, N K, O K session of
 //  `EELSControlsTests` fitted by MLLS.
 //
@@ -22,21 +22,22 @@ import TEMSession
 nonisolated final class EELSFitNotesTests: XCTestCase {
 
     private static func row(_ title: String, intensity: Double? = 100, std: Double? = 1, atomic: Double? = 50, unavailable: String? = nil,
-                            atomicUnavailable: String? = nil, atBound: Bool = false, fitOnly: Bool = false, notDetected: Bool = false) -> EELSEdgeRow {
+                            atomicUnavailable: String? = nil, warnings: [String] = [], fitOnly: Bool = false, notDetected: Bool = false) -> EELSEdgeRow {
         EELSEdgeRow(id: title, title: title, onsetEV: 300, intensity: intensity, arealDensityPerNM2: nil, atomicPercent: atomic, weightPercent: atomic,
-                    exponent: 3, unavailable: unavailable, intensityStd: std, atomicUnavailable: atomicUnavailable, exponentAtBound: atBound,
+                    exponent: 3, unavailable: unavailable, intensityStd: std, atomicUnavailable: atomicUnavailable, warnings: warnings,
                     fitOnly: fitOnly, notDetected: notDetected)
     }
 
-    /// Every flag becomes its one sentence, in a fixed order: the refused picks, the edges with no answer, the composition's refusal, the exponent on a
-    /// bound (once: the kit flags the fit), each edge under 3σ, the MLLS not-detected elements, the deconvolution's unanswered pixels. A fit-only
+    /// Every flag becomes its one sentence, in a fixed order: the refused picks, the edges with no answer, the composition's refusal, each edge's
+    /// warnings after its name (#1455), each edge under 3σ, the MLLS not-detected elements, the deconvolution's unanswered pixels. A fit-only
     /// edge's at% is a choice, not a note. Red under: no `fitNotes`; a flag dropped or said twice.
     func testTheNotesAreTheFitsOwnSentencesGrouped() {
         let unavailable: [EELSUnavailable?] = [nil, .nonFiniteResult, .noThreshold, .nonFiniteResult]
+        let slope = "the background's exponent ended on the limit of its range", misses = "the fit misses the counts in the signal window"
         let rows = [
-            Self.row("C K", atBound: true),
-            Self.row("N K", atomic: 0, atBound: true, notDetected: true),
-            Self.row("O K", intensity: 2, std: 1, atBound: true),
+            Self.row("C K"),
+            Self.row("N K", atomic: 0, warnings: [slope], notDetected: true),
+            Self.row("O K", intensity: 2, std: 1, warnings: [misses, slope]),
             Self.row("Fe L3", intensity: nil, std: nil, atomic: nil, unavailable: "the edge model could not be fitted", atomicUnavailable: "no composition here"),
             Self.row("Cu L3", atomic: nil, atomicUnavailable: EELSEdgeRow.fitOnlyWords, fitOnly: true),
         ]
@@ -46,12 +47,14 @@ nonisolated final class EELSFitNotesTests: XCTestCase {
             refused,
             "Fe L3: the edge model could not be fitted",
             "at% not computed: no composition here",
-            ResultRow.eelsExponentAtBound,
+            "N K: " + slope,
+            "O K: " + misses,
+            "O K: " + slope,
             "O K " + ResultRow.eelsBelowDetection,
             "N " + EELSEdgeRow.notDetectedWords,
             "deconvolution: " + (EELSDeconvolveCompute.unansweredLine(unavailable) ?? "?"),
         ])
-        XCTAssertEqual(notes[4], "O K below detection: I is at or under 3σ, the edge is not detected in this region")
+        XCTAssertEqual(notes[6], "O K below detection: I is at or under 3σ, the edge is not detected in this region")
         XCTAssertEqual(EELSRoomFormat.fitNotes(rows: [Self.row("C K"), Self.row("O K")], refusals: [], unanswered: nil), [], "a clean fit has no notes")
         XCTAssertEqual(EELSRoomFormat.fitNotes(rows: [Self.row("C K")], refusals: [], unanswered: [nil, nil]), [])
     }
@@ -127,7 +130,7 @@ nonisolated final class EELSFitNotesTests: XCTestCase {
             host.cacheDisplay(in: host.bounds, to: rep)
             return rep
         }
-        let notes = session.fitNotes + [ResultRow.eelsExponentAtBound, "O K " + ResultRow.eelsBelowDetection]
+        let notes = session.fitNotes + ["O K: the background's exponent ended on the limit of its range", "O K " + ResultRow.eelsBelowDetection]
         let panel = try render(EELSResultsPanel(session: session), size: NSSize(width: 560, height: 300))
         let list = try render(EELSFitNotesList(notes: notes, quality: session.resultQuality.map { EELSRoomFormat.fitQualityText($0) },
                                                method: session.fitFooter, methodNames: [session.model?.methodName].compactMap { $0 }),

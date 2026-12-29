@@ -63,17 +63,41 @@ nonisolated final class EELSRefusalWordsTests: XCTestCase {
         XCTAssertEqual(readout, "row 0 · col 1 · deconvolution: no answer, the low-loss tail's power-law continuation is not finite")
     }
 
+    // MARK: warnings
+
+    /// Three edges, and a background that rises towards N K, so that N's exponent ends on the lower limit and the others' do not: only N's row says so. A region
+    /// without counts has refusals and no warning. Red before: all three rows were marked, because the fit had one flag for all of them (#1455).
+    func testAWarningBelongsToItsEdge() throws {
+        let one = try Self.plantedCore(nitrogen: 1), edges: [CoreLossEdge] = [.carbonK, .nitrogenK, .oxygenK]
+        let windows = [EdgeWindows(backgroundEV: 230...270, signalEV: 290...360), EdgeWindows(backgroundEV: 365...395, signalEV: 405...470),
+                       EdgeWindows(backgroundEV: 480...525, signalEV: 536...640)]
+        var counts = Array(one.counts[0..<one.channels])
+        for c in 165...195 { counts[c] = counts[165] * (1 + 0.004 * Double(c - 165)) }
+        func rows(_ counts: [Double]) throws -> [EELSEdgeRow] {
+            let core = try CoreLossSpectrumImage(nx: 1, ny: 1, channels: counts.count, counts: counts, energyOffsetEV: 200, energyScaleEV: 1)
+            let fit = try EELSFitCompute.fit(coreLoss: core, edges: edges, microscope: EELSControlsTests.microscope, lowLoss: nil, edgeWindows: windows)
+            return EELSFitCompute.rows(fit, composition: EELSFitCompute.composition(fit), rawCounts: false)
+        }
+        let marked = try rows(counts)
+        XCTAssertEqual(marked.map(\.exponentAtBound), [false, true, false], "\(marked.map(\.exponent))")
+        XCTAssertEqual(marked.map(\.warnings.count), [0, 1, 0], "\(marked.map(\.warnings))")
+        XCTAssertTrue(marked[1].warnings[0].hasPrefix("the background's exponent ended on the limit"), marked[1].warnings[0])
+        XCTAssertEqual(EELSRoomFormat.fitNotes(rows: marked, refusals: [], unanswered: nil).filter { $0.contains("exponent") }, ["N K: " + marked[1].warnings[0]])
+        let empty = try rows([Double](repeating: 0, count: one.channels))
+        XCTAssertTrue(empty.allSatisfy { $0.warnings.isEmpty && !$0.exponentAtBound }, "\(empty.map(\.warnings))")
+    }
+
     // MARK: not detected
 
-    /// A core loss with N planted below zero.
-    private static func plantedCore() throws -> CoreLossSpectrumImage {
+    /// A core loss with C, N and O; N is planted below zero unless told otherwise.
+    private static func plantedCore(nitrogen: Double = -0.4) throws -> CoreLossSpectrumImage {
         let microscope = EELSControlsTests.microscope
         let nx = 2, ny = 1, channels = 700
         let energies = (0..<channels).map { 200 + Double($0) }
         var shape = energies.map { 1e10 * pow($0, -3) }
         let carbon = try EELSEdgeQuantification.differentialCrossSection(edge: .carbonK, microscope: microscope, energiesEV: [300]).barnPerEV[0]
         let scale = 0.3 * 1e10 * pow(300, -3) / carbon / 2
-        for (edge, amount) in [(CoreLossEdge.carbonK, 2.0), (.nitrogenK, -0.4), (.oxygenK, 1.5)] {
+        for (edge, amount) in [(CoreLossEdge.carbonK, 2.0), (.nitrogenK, nitrogen), (.oxygenK, 1.5)] {
             let sigma = try EELSEdgeQuantification.differentialCrossSection(edge: edge, microscope: microscope, energiesEV: energies).barnPerEV
             for c in 0..<channels { shape[c] += amount * scale * sigma[c] }
         }
