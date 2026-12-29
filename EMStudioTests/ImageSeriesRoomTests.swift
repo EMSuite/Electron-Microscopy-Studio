@@ -261,6 +261,80 @@ nonisolated final class ImageSeriesRoomTests: XCTestCase {
         XCTAssertNil(copy.fft.region)
     }
 
+    /// The frames of a stack share the file's fingerprint, and the simulation is matched to the brightness of the one shown (#1521).
+    /// Mutation: the fingerprint alone, which gave every frame the mean of the first one drawn.
+    @MainActor func testPlaceBesideTellsTheFramesOfAStackApart() async throws {
+        let (state, item) = try await window(), first = AppState.besidePixels(of: item)
+        state.openItems.showFrame(item, to: 1)
+        try await waitUntil("frame 1 to land") { item.frame == 1 }
+        XCTAssertNotEqual(AppState.besidePixels(of: item), first)
+        state.openItems.showFrame(item, to: 0)
+        try await waitUntil("frame 0 to land") { item.frame == 0 }
+        XCTAssertEqual(AppState.besidePixels(of: item), first)
+    }
+
+    /// The app keeps the marks of a file, by its contents. Those on a copy are of another picture: they never reach the file's record, and
+    /// closing the copy asks. Mutation: a copy's marks kept under the file it was made from; the copy closed without a word.
+    @MainActor func testMarksOnACopyStayOutOfTheFilesRecord() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ImageSeriesRoomTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("planted.dm4"), store = WorkStore(folder: folder.appendingPathComponent("Work"))
+        try FileManager.default.copyItem(at: try XCTUnwrap(Bundle(for: Self.self).url(forResource: "planted-2d", withExtension: "dm4")), to: url)
+        func open() async throws -> (AppState, OpenItem) {
+            let state = AppState(launch: LaunchOptions(arguments: []), workStore: store)
+            await state.open(urls: [url])?.value
+            try await waitUntil("the records looked for") { state.work.restoring.isEmpty }
+            return (state, try XCTUnwrap(state.openItems.selected))
+        }
+        func draw(_ item: OpenItem, to x: Double) throws {
+            let mark = ImageMark(kind: .distance, points: [ImagePoint(x: 1, y: 1), ImagePoint(x: x, y: 3)])
+            XCTAssertNil(item.measurements.add(mark, on: try XCTUnwrap(item.session.image)))
+        }
+        let (state, item) = try await open()
+        try draw(item, to: 2)
+        await state.apply(.flipVertical, to: item)
+        let copy = try XCTUnwrap(state.openItems.selected)
+        XCTAssertNotNil(copy.made)
+        XCTAssertTrue(copy.measurements.marks.isEmpty)
+        try draw(copy, to: 3)
+        XCTAssertTrue(state.work.losesMarks(of: copy))
+        XCTAssertFalse(state.work.losesMarks(of: item))
+        state.requestClose([copy.id])
+        XCTAssertNotNil(state.closeRequest)
+
+        let (_, again) = try await open()
+        XCTAssertEqual(again.measurements.marks.map { $0.points.last?.x }, [2])
+    }
+
+    /// A copy has no fingerprint, and Place Beside must still see that it shows another picture: the range set by hand is of the one before.
+    /// Mutation: no key at all for a copy, so that a copy four times as bright kept the range.
+    @MainActor func testPlaceBesideSeesAnEditedCopyAsAnotherPicture() async throws {
+        let (state, item) = try await window(frames: 1)
+        await state.apply(.flipVertical, to: item)
+        let copy = try XCTUnwrap(state.openItems.selected), before = AppState.besidePixels(of: copy)
+        XCTAssertEqual(AppState.besidePixels(of: copy), before)
+        await state.apply(.bin(factor: 2, method: .sum), to: copy)
+        XCTAssertEqual(copy.made?.edits.edits.count, 2)
+        XCTAssertNotEqual(AppState.besidePixels(of: copy), before)
+    }
+
+    /// As in the FFT room, an edit ends the steps of the Particles view, whose steps hold the region: one on the picture before would come back on the turned one.
+    @MainActor func testAnEditEndsTheStepsOfTheParticlesView() async throws {
+        let (state, item) = try await window(frames: 1)
+        await state.apply(.flipVertical, to: item)
+        let copy = try XCTUnwrap(state.openItems.selected), undo = UndoManager()
+        undo.groupsByEvent = false
+        copy.particles.setRegion(PixelCrop(row: 8, col: 8, height: 32, width: 32))
+        undo.beginUndoGrouping()
+        copy.particles.useWholeImage(undoManager: undo)
+        undo.endUndoGrouping()
+        await state.apply(.turnLeft, to: copy)
+        XCTAssertEqual(copy.made?.edits.edits.count, 2)
+        if undo.canUndo { undo.undo() }
+        XCTAssertNil(copy.particles.settings.region)
+    }
+
     /// Spots are measured from the pixels' values, so a smoothing under them would leave a record of what was never measured.
     /// Mutation: only an edit that moves the picture refused; the room's own find counted as the person's work.
     @MainActor func testMeasuredSpotsHoldTheirPixels() async throws {

@@ -1,7 +1,7 @@
 //
 //  ExportFile.swift
 //  Role: what every export names about its source (`ExportSource`), the failures an export can end in
-//        (`ExportFile.Failure`, each with the sentence the alert shows) and the one way an export's bytes reach the file
+//        (`ExportFile.Failure`, each with the sentence the window's panel shows) and the one way an export's bytes reach the file
 //        the save panel chose (`ExportFile.write`). The PNG is `ImageExport`, the CSV is `ProfileCSV`; neither touches
 //        the disk itself.
 //

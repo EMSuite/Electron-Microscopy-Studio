@@ -33,6 +33,7 @@
 				<string>com.gatan.dm4</string>
 				<string>org.ccpem.mrc</string>
 				<string>com.fei.tia.ser</string>
+				<string>org.numpy.npy</string>
 			</array>
 		</dict>
 		<dict>
@@ -118,6 +119,23 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>ser</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.numpy.npy</string>
+			<key>UTTypeDescription</key>
+			<string>NumPy array</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>npy</string>
 				</array>
 			</dict>
 		</dict>

@@ -42,6 +42,7 @@
 //  instead of the pane's readout.
 //
 
+import ShellControls
 import ShellMetal
 import SwiftUI
 import TEMCore
@@ -354,7 +355,7 @@ struct MarkCursorActions {
     }
 
     /// What VoiceOver hears after a Set point the value does not say: the mark added ("Added Distance, 12.43 nm, 50.02 pixels", the
-    /// Measure section's words), or why nothing was set. nil when the value says it (a point held) or an alert does (a refusal).
+    /// Measure section's words), or why nothing was set. nil when the value says it (a point held) or the panel does (a refusal).
     func announcement(_ outcome: MarkCursorOutcome) -> String? {
         switch outcome {
         case .added:
@@ -503,14 +504,13 @@ struct MarkCursorMarker: View {
         Canvas { context, _ in
             if let held {
                 let dot = Path(ellipseIn: CGRect(x: held.x - 3, y: held.y - 3, width: 6, height: 6))
-                context.fill(dot, with: .color(.yellow))
-                context.stroke(dot, with: .color(.black.opacity(0.6)), lineWidth: 1)
+                context.stroke(dot, with: .color(.black.opacity(PictureLook.edgeOpacity)), lineWidth: 2 * PictureLook.edge)
+                context.fill(dot, with: .color(MarkInk.measure.color))
             }
             if let cursor {
                 let side = MarkCursor.elementSide
                 let box = Path(CGRect(x: cursor.x - side / 2, y: cursor.y - side / 2, width: side, height: side))
-                context.stroke(box, with: .color(.black.opacity(0.6)), lineWidth: 3)
-                context.stroke(box, with: .color(.yellow), lineWidth: 1.5)
+                context.strokeOnPicture(box, with: MarkInk.measure.color)
             }
         }
         .allowsHitTesting(false)

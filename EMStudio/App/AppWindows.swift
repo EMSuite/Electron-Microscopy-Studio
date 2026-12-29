@@ -4,7 +4,7 @@
 //        dataset per window), and what the app must know across them. Three jobs, all plain bookkeeping with no science:
 //          1. the window a Finder open or a File-menu action goes to (`front`: the window last brought forward);
 //          2. the question at quit, over every window (`quitQuestion`);
-//          3. nothing is lost by closing a window: a window closed with marks not saved to their session file, or with a room
+//          3. nothing is lost by closing a window: a window closed with marks the app could not keep, or with a room
 //             still working, is PARKED, not released, and the next window made takes it over (`stateForNewWindow`). The single
 //             window made the same promise by keeping its state on the app (ADR 007); with several windows the registry keeps it.
 //             A window closed with nothing to lose lets go of its files at once.
@@ -283,9 +283,9 @@ extension AppState {
         maps.close()
     }
 
-    /// The open files whose marks are not saved to their session file, by the sidebar's titles (the quit question's names).
+    /// The open files whose marks closing would lose, by the sidebar's titles (the quit question's names).
     var unsavedFileNames: [String] {
         let titles = openItems.displayTitles
-        return openItems.items.filter { $0.measurements.isDirty }.map { titles[$0.id] ?? $0.url.lastPathComponent }
+        return openItems.items.filter(work.losesMarks).map { titles[$0.id] ?? $0.url.lastPathComponent }
     }
 }

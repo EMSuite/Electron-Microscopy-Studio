@@ -12,6 +12,7 @@ import Foundation
 import SwiftUI
 import FormatoCore
 import ImagoCore
+import ShellStates
 import TEMCore
 import TEMSession
 import ShellEDXModel
@@ -20,13 +21,13 @@ import SpectroCore
 extension AppState {
     /// Every open ends here — the panel, a drop, Finder, Open Recent: one item per file not open yet, read one at a time in
     /// this order; a file open already is selected, not read twice; the first is selected at once (`OpenItems.open`). A
-    /// failed read is reported by the alert (`onReadFailure`); the infobar says "Opened …" once the batch is in. Every
+    /// failed read is reported by the window's panel (`onReadFailure`); the infobar says "Opened …" once the batch is in. Every
     /// file that opened goes to the front of Open Recent (`recents`) once the batch is in and the rooms' own opens have ended, with
     /// the bookmark made in its scope (`rememberOpened`), and into the last-session record (`recordLastSession`). The returned
-    /// task ends then: with a room's file, once that room has the file or has failed. The batch's refused files are one alert, a line
+    /// task ends then: with a room's file, once that room has the file or has failed. The batch's refused files are one message, a line
     /// each, after the lines of the files a drop did not hand over (`refused`: an extension macTEM does not open), and only once
-    /// every folder the Open asks for is answered: an alert up before would take the window's sheet, and the folder panel then
-    /// cannot show. The files a one-document room left out are named, and said to VoiceOver, once the rooms' own opens have
+    /// every folder the Open asks for is answered: a message before would be about files a
+    /// folder may still open. The files a one-document room left out are named, and said to VoiceOver, once the rooms' own opens have
     /// landed (`reportLeftOut`).
     ///
     /// One file per window (2026-11-10, Paul: "tabs like Finder or safari"): of a batch, this window takes the files it holds already
@@ -34,7 +35,7 @@ extension AppState {
     /// forward in the window that holds it. A state no window shows takes the whole batch (`windows`).
     @discardableResult
     func open(urls picked: [URL], refused: [String] = []) -> Task<Void, Never>? {
-        // A Simulation document's session file reopens its document (#908); no room reads it. Its refusal joins the batch's alert.
+        // A Simulation document's session file reopens its document (#908); no room reads it. Its refusal joins the batch's message.
         if picked.contains(where: SimulationSessionFile.isSessionFile) {
             let sessions = openSimulationSessions(picked.filter(SimulationSessionFile.isSessionFile))
             let rest = picked.filter { !SimulationSessionFile.isSessionFile($0) }
@@ -44,6 +45,7 @@ extension AppState {
             }
             return open(urls: rest, refused: refused + sessions.refusals)
         }
+        errorMessage = nil   // the last Open's: a new one answers it
         let batch = TIASpectra.withoutSeriesOfPickedEMI(picked)
         let urls: [URL]
         let tabs: Task<[String], Never>?   // the files that get a tab of their own, looked at first (`tabsChecked`): the refused ones' sentences
@@ -109,7 +111,7 @@ extension AppState {
             let unsure = inventories.indices.filter { inventories[$0].inventory.asksForSpectraRoom }
             if !unsure.isEmpty {
                 let room = await TIASpectraRooms.ask(names: unsure.map { inventories[$0].url.lastPathComponent }, appState: self)
-                if room == nil { statusText = "" }   // Don't Open: those files are left, without an alert
+                if room == nil { statusText = "" }   // Don't Open: those files are left, without a message
                 for index in unsure {
                     let url = inventories[index].url
                     if let room { TIASpectraRooms.remember(room, for: url) }
@@ -224,7 +226,7 @@ extension AppState {
     }
 
     /// The files of a batch that each get a tab of their own, looked at before the tab is made (`inventories`, off the main actor): a
-    /// file the routing refuses gets no tab and is named in this window's alert, as Preview opens no window for a file it cannot open,
+    /// file the routing refuses gets no tab and is named in this window's message, as Preview opens no window for a file it cannot open,
     /// so no empty tab is left behind. A NORDIF scan that asks for its folder is not refused here: its own tab asks. Returns the
     /// refused files' sentences.
     private func tabsChecked(_ urls: [URL], windows: AppWindows) async -> [String] {
@@ -242,13 +244,12 @@ extension AppState {
         return looked.compactMap { $0.asksForFolder ? nil : $0.inventory.refusal }
     }
 
-    /// The refused files of one Open (a drop's own lines, then the route's sentences) as one alert, a line each: a `present` per file
-    /// left only the last one up, and so did a second call while the first alert was up, which is why a drop hands its lines to its
+    /// The refused files of one Open (a drop's own lines, then the route's sentences) as one message, a line each: a `present` per file
+    /// left only the last one up, and so did a second call, which is why a drop hands its lines to its
     /// Open (`open(urls:refused:)`). The status line and Output take the same sentences on one line. Nothing for none.
     func presentRefusals(_ sentences: [String]) {
         guard !sentences.isEmpty else { return }
-        errorMessage = sentences.joined(separator: "\n")
-        errorTitle = ErrorDetail.openTitle(files: sentences.count)
+        show(Problem(refused: sentences), message: sentences.joined(separator: "\n"))
         statusText = "Error: " + sentences.joined(separator: " ")
     }
 
@@ -326,9 +327,9 @@ extension AppState {
 
     /// File > Open Recent: the entry's bookmark resolved (without mounting a volume or asking anything) and the file opened as
     /// any other, through `open(urls:)`, which remembers it again with a bookmark made now, so a stale one is renewed and a file
-    /// that moved is listed where it is. An entry on a disk that is not connected stays and the window's alert says so; one whose
-    /// file is gone (moved away, renamed or deleted) leaves the list, and the alert says that (`presentRefusals`, as mac4DSTEM
-    /// answers both with an alert: a menu item that only changed the status line read as nothing happening).
+    /// that moved is listed where it is. An entry on a disk that is not connected stays and the window's panel says so; one whose
+    /// file is gone (moved away, renamed or deleted) leaves the list, and the panel says that (`presentRefusals`: a menu item that only changed
+    /// the status line read as nothing happening).
     @discardableResult
     func openRecent(_ entry: RecentFile) -> Task<Void, Never>? {
         var stale = false
@@ -475,18 +476,21 @@ extension AppState {
     static func sessionSuffix(of item: OpenItem) -> String {
         sessionSuffix(sidecar: item.measurements.sidecar, marks: item.measurements.marks.count,
                       notes: item.measurements.notes, needsAccess: item.sidecarNeedsAccess,
-                      readOnly: item.measurements.lineage.isReadOnly)
+                      readOnly: item.measurements.lineage.isReadOnly,
+                      cameBack: item.measurements.cameBack && !(item.measurements.marks.isEmpty && item.measurements.handScale == nil))
     }
 
     nonisolated static func sessionSuffix(sidecar: ImageMeasurements.Sidecar, marks: Int,
-                                          notes: [ImageMeasurements.Note], needsAccess: Bool, readOnly: Bool) -> String {
+                                          notes: [ImageMeasurements.Note], needsAccess: Bool, readOnly: Bool, cameBack: Bool = false) -> String {
+        let differs = notes.contains(.pixelsDiffer) ? " (image differs)" : ""
+        let restored = " · restored " + (cameBack && marks == 0 ? "the scale set by hand" : "\(marks) \(marks == 1 ? "mark" : "marks")") + differs
+        // Marks the app kept are there whatever became of the session file, which the Measure section tells.
+        if cameBack { return restored }
         if needsAccess { return " · session file needs access" }
         if readOnly { return " · session file is newer" }
         switch sidecar {
         case .refused: return " · session file not used"
-        case .restored:
-            let differs = notes.contains(.pixelsDiffer) ? " (image differs)" : ""
-            return " · restored \(marks) \(marks == 1 ? "mark" : "marks")\(differs)"
+        case .restored: return restored
         case .none, .saved: return ""
         }
     }
@@ -503,6 +507,7 @@ extension AppState {
     /// A selected file whose first read is still running keeps its "Opening…" line: the open that selected it is the event.
     /// The line an undo wrote about the file it brought in front is about what is shown, and stays.
     func selectionDidChange() {
+        dropProblemOfAnotherItem()
         let isAboutSelection = undoneItem != nil && undoneItem == openItems.selectedID
         undoneItem = nil
         if isAboutSelection { return }

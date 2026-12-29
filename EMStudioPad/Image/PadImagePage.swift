@@ -153,6 +153,26 @@ final class PadImagePage: Identifiable {
         refresh()
     }
 
+    /// The marks and the scale of the session file beside the image in place of those here. Their steps go too: an undo would put marks back
+    /// into another record.
+    func goBackToSessionFile() async {
+        refusal = nil
+        let (wentBack, outcome) = await item.goBackToSessionFile()
+        guard wentBack else {
+            refusal = switch outcome {
+            case .none, .needsAccess: "The session file beside the image could not be read. The marks here are unchanged."
+            case .restored(let file) where !file.lineage.isReadOnly:
+                "The picture or its marks changed while the session file was read. Go back again."
+            case .refused, .restored, .kept: "The marks of the session file could not be shown on this picture. The marks here are unchanged."
+            }
+            return
+        }
+        forgetSteps()
+        knownWidths = []
+        room?.undo.refresh()
+        refresh()
+    }
+
     /// Takes the image's steps off the window's list. For an image that closes.
     func forgetSteps() {
         widths.forget()

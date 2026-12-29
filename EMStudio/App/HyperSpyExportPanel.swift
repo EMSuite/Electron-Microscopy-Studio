@@ -6,7 +6,7 @@
 //        reciprocal axes in Å⁻¹ with the zero at the centre. The EELS and EDS rooms' cubes follow in their own change (#819).
 //
 //        The save panel offers "<file stem>" in the file's folder, with "Leave out file names" as every export does; the write runs off
-//        the main actor and the infobar reports it, or the app's alert says why it was refused (too little free space among them,
+//        the main actor and the infobar reports it, or the window's panel says why it was refused (too little free space among them,
 //        before anything is written).
 //
 

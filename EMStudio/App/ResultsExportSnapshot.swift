@@ -36,14 +36,15 @@ extension SessionTailInput {
     /// The tail's input from the file's own owners: one place, for the Image room's tail and for the results CSV's header.
     /// A demo image made in memory can never be saved (its read gives no identity and there is no folder to keep a session
     /// file in); every file read from disk, an image stack's too, can.
-    init(item: OpenItem) {
+    init(item: OpenItem, isKept: Bool = false) {
         let measurements = item.measurements
         self.init(fileName: item.sessionFileName, sidecar: measurements.sidecar, notes: measurements.notes,
                   needsAccess: item.sidecarNeedsAccess,
                   newerVersion: measurements.lineage.isReadOnly ? measurements.lineage.fileVersion : nil,
-                  hasMarks: !measurements.marks.isEmpty, isDirty: measurements.isDirty, canSave: item.canSave,
+                  hasMarks: !measurements.marks.isEmpty, hasScale: measurements.handScale != nil, isDirty: measurements.isDirty, canSave: item.canSave,
                   isSaving: item.isSaving, savedAt: item.lastSavedAt, recording: measurements.recordingRefusal,
-                  canEverSave: !DemoDocuments.isDemo(item.url), isMade: item.made != nil)
+                  canEverSave: !DemoDocuments.isDemo(item.url), isKept: isKept, leavesKeptMarks: item.leavesKeptMarks,
+                  isMade: item.made != nil)
     }
 }
 
@@ -58,12 +59,13 @@ extension ExportSnapshot {
         // What an undo left out is for the person at the screen; it says nothing about where the marks are kept.
         var input = input
         input.notes.removeAll(where: \.isAboutAnUndo)
+        input.leavesKeptMarks = false
         return ResultsFormat.session(firstLine: SessionFormat.tail(input, savedTime: { formatter.string(from: $0) }).lines.first?.text)
     }
 
     /// Export Results… for a file's owners; nil when it has no finished measurement or no pixels.
     static func resultsSnapshot(of item: OpenItem, eds: ResultsLedger.EDSResults? = nil, eels: ResultsLedger.EELSResults? = nil,
-                                software: String = softwareName()) -> ExportResultsSnapshot? {
+                                isKept: Bool = false, software: String = softwareName()) -> ExportResultsSnapshot? {
         guard let image = item.session.image else { return nil }
         let rows = ResultsLedger.rows(of: item, eds: eds, eels: eels)
         guard !rows.isEmpty else { return nil }
@@ -71,7 +73,7 @@ extension ExportSnapshot {
         var methods = imageMethods(of: item, image: image, exportKind: "results-csv",
                                    drawn: ["every finished measurement of the file"], software: software)
         methods?.room = "results"
-        let tail = SessionTailInput(item: item)
+        let tail = SessionTailInput(item: item, isKept: isKept)
         var unnamed = tail
         unnamed.fileName = nil
         return ExportResultsSnapshot(
@@ -90,7 +92,8 @@ extension ExportSnapshot {
     /// The window's selected item's, with the EDS room's composition and the EELS room's results when the rooms hold that file.
     static func resultsSnapshot(in appState: AppState, software: String = softwareName()) -> ExportResultsSnapshot? {
         appState.openItems.selected.flatMap {
-            resultsSnapshot(of: $0, eds: appState.edsResults(for: $0), eels: appState.eelsResults(for: $0), software: software)
+            resultsSnapshot(of: $0, eds: appState.edsResults(for: $0), eels: appState.eelsResults(for: $0),
+                            isKept: appState.work.keepsMarks(of: $0), software: software)
         }
     }
 }

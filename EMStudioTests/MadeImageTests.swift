@@ -126,7 +126,27 @@ nonisolated final class MadeImageTests: XCTestCase {
         XCTAssertEqual(new.presentation.windowLow, 3)
         await items.edit(new) { await $0.undo() }
         await items.edit(new) { await $0.add(.bin(factor: 2, method: .sum)) }
-        XCTAssertNil(new.presentation.windowLow)
+        XCTAssertEqual(new.presentation.contrast, .automatic)
+        // The full range is no range of values: it fits every brightness.
+        new.presentation.showFullRange()
+        await items.edit(new) { await $0.undo() }
+        XCTAssertEqual(new.presentation.contrast, .fullRange)
+    }
+
+    /// A copy looks as the image it was made from does: one of a simulated image opens on its full range, any other without its outliers.
+    /// Mutation: the rule asked for the copy's own URL, which is neither a file's nor a simulation's.
+    @MainActor func testACopyOpensOnTheContrastOfItsOriginal() async throws {
+        let (items, item) = try await window()
+        let ofFile = try await copy(of: item, in: items)
+        XCTAssertEqual(ofFile.presentation.defaultQuantiles, ImagePresentation.imageQuantiles)
+        items.open(urls: [DemoDocuments.cbedURL(of: DemoDocuments.simulationURL(1))])
+        await items.settled()
+        let ofSimulation = try await copy(of: try XCTUnwrap(items.selected), in: items)
+        XCTAssertNil(ofSimulation.presentation.defaultQuantiles)
+        XCTAssertNil(ofSimulation.diffractionView.presentation.defaultQuantiles, "the Diffraction room draws it as the simulated pattern")
+        XCTAssertNotNil(ofFile.diffractionView.presentation.defaultQuantiles)
+        await items.edit(ofSimulation) { await $0.add(.turnLeft) }
+        XCTAssertNil(ofSimulation.presentation.defaultQuantiles)
     }
 
     /// The Drift tab of a sum is of what the sum is made of, whatever was done with the series since.

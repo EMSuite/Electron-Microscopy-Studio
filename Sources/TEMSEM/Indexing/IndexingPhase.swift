@@ -122,8 +122,9 @@ package nonisolated struct IndexingPhase: Sendable, Equatable, Identifiable, Cod
     /// The point group as an orientation symmetry, for the IPF colour key.
     package var pointGroup: PointGroup? { pointGroupName.flatMap(PointGroup.named) }
 
-    /// The phase's colour on the Phase map, 0...1 per channel (tab:blue when the name is not one orix hands out).
-    package var colorRGB: SIMD3<Double> { PhaseList.rgb[color] ?? PhaseList.rgb["tab:blue"] ?? SIMD3(0.12, 0.47, 0.71) }
+    /// The phase's colour as the Phase map and its legend draw it, 0...1 per channel (`PhasePalette`; tab:blue's when the name is not one
+    /// orix hands out).
+    package var colorRGB: SIMD3<Double> { PhasePalette.drawn(color) ?? PhaseList.rgb[color] ?? PhasePalette.drawn("tab:blue") ?? .zero }
 
     /// The phase as a crystal map writes it (orix's `Phase`).
     package var crystalPhase: CrystalPhase {
