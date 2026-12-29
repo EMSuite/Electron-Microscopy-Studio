@@ -263,7 +263,7 @@ struct MeasureProfileChart: View {
             .chartYAxisLabel("Value")
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityLabel("Line profile")
-            .accessibilityValue(MarkFormat.profileSummary(profile, positions: shown.positions, unit: shown.unit))
+            .accessibilityValue(MarkFormat.profileSummary(profile, x: x, y: y))
         }
     }
 }

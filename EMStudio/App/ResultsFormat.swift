@@ -53,10 +53,10 @@ nonisolated enum ResultsFormat {
         switch row.product {
         case .distance:
             guard let pixels = row.entry("length_px")?.value else { return "—" }
-            let px = "\(UnitDisplay.number(pixels, digits: 4, locale: locale)) px"
+            let px = "\(MarkFormat.lengthNumber(pixels, pixels: pixels, locale: locale)) px"
             guard let length = row.entry("length"), let physical = length.value else { return px }
             let shown = lengthShown(physical, unit: length.unit, x: x, y: y)
-            return "\(UnitDisplay.number(shown.value, digits: 4, locale: locale)) \(shown.unit) · \(px)"
+            return "\(MarkFormat.lengthNumber(shown.value, pixels: pixels, locale: locale)) \(shown.unit) · \(px)"
         case .angle:
             guard let angle = row.entry("angle"), let degrees = angle.value else { return "—" }
             let text = UnitDisplay.fixed(degrees, places: 1, locale: locale)
@@ -64,10 +64,10 @@ nonisolated enum ResultsFormat {
         case .profile:
             guard let pixels = row.entry("length_px")?.value else { return "—" }
             guard let length = row.entry("length"), let physical = length.value else {
-                return "Profile · \(UnitDisplay.number(pixels, digits: 3, locale: locale)) px"
+                return "Profile · \(MarkFormat.lengthNumber(pixels, pixels: pixels, locale: locale)) px"
             }
             let shown = lengthShown(physical, unit: length.unit, x: x, y: y)
-            return "Profile · \(UnitDisplay.number(shown.value, digits: 3, locale: locale)) \(shown.unit)"
+            return "Profile · \(MarkFormat.lengthNumber(shown.value, pixels: pixels, locale: locale)) \(shown.unit)"
         case .spot:
             guard let d = row.entry("d"), let dv = d.value, let q = row.entry("q")?.value else { return "—" }
             return FFTRoomFormat.spotValue(d: dv, q: q, unit: d.unit, locale: locale)
@@ -249,7 +249,11 @@ nonisolated enum ResultsFormat {
 
     /// The digits of `entry` in `row`: with a 1σ beside it, σ to two significant digits and the value to the same decimal place, at most
     /// six (an EELS intensity: `EELSRoomFormat.intensity`); an FFT spot's four, as in the FFT room (its d is good to some 0.3 %); else `fieldDigits`.
-    static func digits(_ entry: ResultRow.Entry, in row: ResultRow?) -> Digits {
+    /// A line's length has the Image room's digits (`MarkFormat.lengthDigits`), for the value in the unit shown.
+    static func digits(_ entry: ResultRow.Entry, in row: ResultRow?, shown: Double? = nil) -> Digits {
+        if ["length", "length_px"].contains(entry.name), let value = shown ?? entry.value, let pixels = row?.entry("length_px")?.value {
+            return .significant(MarkFormat.lengthDigits(value, pixels: pixels))
+        }
         let quantity = entry.name.hasSuffix("_sigma") ? String(entry.name.dropLast(6)) : entry.name
         if let value = entry.value, value.isFinite, let sigma = row?.entry(quantity + "_sigma")?.value, sigma.isFinite, sigma > 0 {
             // At most three for an EELS percentage, as `EELSRoomFormat.percent`.
@@ -332,7 +336,10 @@ nonisolated enum ResultsFormat {
     /// file's axes, which decide the unit of a length as in `value`.
     static func field(_ entry: ResultRow.Entry, in row: ResultRow? = nil, x: AxisCalibration? = nil, y: AxisCalibration? = nil,
                       locale: Locale = UnitDisplay.reader) -> (name: String, text: String) {
-        var text = entry.value.map { number(shown($0, of: entry, in: row, x: x, y: y).value, digits(entry, in: row), locale: locale) } ?? ""
+        var text = entry.value.map { value -> String in
+            let value = shown(value, of: entry, in: row, x: x, y: y).value
+            return number(value, digits(entry, in: row, shown: value), locale: locale)
+        } ?? ""
         if entry.value != nil, ["intensity", "intensity_sigma"].contains(entry.name), let i = row?.entry("intensity")?.value {
             let shown = EELSRoomFormat.intensity(i, row?.entry("intensity_sigma")?.value, locale: locale)
             text = entry.name == "intensity" ? shown.value : shown.sigma ?? text

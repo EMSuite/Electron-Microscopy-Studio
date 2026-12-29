@@ -76,7 +76,7 @@ struct PadProfileChart: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Line profile")
-            .accessibilityValue(MarkFormat.profileSummary(profile, positions: shown.positions, unit: shown.unit))
+            .accessibilityValue(MarkFormat.profileSummary(profile, x: image.x, y: image.y))
             .accessibilityIdentifier("pad.image.profile")
         }
     }

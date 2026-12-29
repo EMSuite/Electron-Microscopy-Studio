@@ -308,7 +308,7 @@ nonisolated final class ExportSnapshotTests: XCTestCase {
 
     // MARK: - The marks
 
-    /// The marks' labels are `MarkFormat`'s in en_US_POSIX, not the reader's locale: a de_DE user still gets "5 nm · 7.81 px"
+    /// The marks' labels are `MarkFormat`'s in en_US_POSIX, not the reader's locale: a de_DE user still gets "5 nm · 7.8 px"
     /// in the figure. 6 columns × 0.5 nm and 5 rows × 0.8 nm are (3, 4) nm = 5 nm, and √61 = 7.8102 px. The control below
     /// shows the literal separates the two locales on any Mac. The process locale cannot be changed from inside a test, and
     /// this Mac's own writes a comma (en_US with the German region, measured 2026-10-13), so the mutation "labels made in
@@ -320,8 +320,8 @@ nonisolated final class ExportSnapshotTests: XCTestCase {
         let distance = ImageMark(kind: .distance, points: [ImagePoint(x: 0, y: 0), ImagePoint(x: 6, y: 5)])
         o.measurements.add(distance, on: image)
         let snapshot = try imageSnapshot(image, o)
-        XCTAssertEqual(snapshot.marks.map(\.label), ["5 nm \u{00B7} 7.81 px"])
-        XCTAssertEqual(MarkFormat.value(distance, x: image.x, y: image.y, locale: Self.german), "5 nm \u{00B7} 7,81 px",
+        XCTAssertEqual(snapshot.marks.map(\.label), ["5 nm \u{00B7} 7.8 px"])
+        XCTAssertEqual(MarkFormat.value(distance, x: image.x, y: image.y, locale: Self.german), "5 nm \u{00B7} 7,8 px",
                        "the control: the same mark in de_DE reads with a comma")
         XCTAssertEqual(ExportSnapshot.labelLocale.identifier, "en_US_POSIX")
     }
