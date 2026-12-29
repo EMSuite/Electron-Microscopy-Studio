@@ -156,8 +156,9 @@ enum MethodsRecordExport {
             let shape = [source.nx, source.ny, source.channels]
             return SlowSource(key: key(metadata.filePath, room: "eds", name: metadata.fileName, shape: shape)) {
                 guard let sum = try? source.sum(mask: nil, cancelled: { false }, progress: nil) else { return nil }
-                // The summed spectrum and the shape: a weaker identity than the file's bytes, and the kind says so.
-                let values = sum.map(Double.init) + shape.map(Double.init)
+                // The summed spectrum and the shape: a weaker identity than the file's bytes, and the kind says so. The counts go in as the
+                // whole numbers they are, 8 bytes each: `bitPattern` converts nothing, and records already written keep their fingerprint.
+                let values = sum.map(Double.init(bitPattern:)) + shape.map(Double.init)
                 let size = (try? FileManager.default.attributesOfItem(atPath: metadata.filePath)[.size] as? Int) ?? 0
                 return MethodsRecord.Source(fileName: metadata.fileName, byteCount: size,
                                             fingerprint: values.withUnsafeBytes { ExportMethods.fingerprint(ofBytes: $0) },
