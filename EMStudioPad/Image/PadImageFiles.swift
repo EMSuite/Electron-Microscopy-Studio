@@ -22,6 +22,8 @@ extension PadImages: PadRoom {
         [LibraryExample(name: "Lattice with bright discs", kind: "Computed image",
                         picture: Bundle.main.url(forResource: "LatticeExample", withExtension: "jpg")) { [weak self] in
             _ = try await self?.open(DemoDocuments.latticeURL)
+        }, LibraryExample(name: "Gold rings and spots", kind: "Computed diffraction pattern", picture: nil) { [weak self] in
+            _ = try await self?.open(DemoDocuments.patternURL)
         }]
     }
 
