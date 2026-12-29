@@ -55,6 +55,32 @@ nonisolated final class RoomReleaseTests: XCTestCase {
         try await waitUntil("the closed item to be released") { watched.value == nil }
     }
 
+    /// The search for the beam, begun when the Diffraction room opened the pattern, ends with the file and lands nowhere (#1477): on a 187 MP
+    /// image it holds 0.4 GB. Red before: nothing told the Diffraction room of the close, and the beam found became the closed pattern's centre.
+    @MainActor func testClosingAFileEndsTheSearchForItsBeam() async throws {
+        let url = try plantedCopy().deletingPathExtension().appendingPathExtension("tif")
+        try DemoDocuments.writeStackTIFF(to: url, frames: 1, width: 256, height: 256) { _, x, y in
+            let dx = Double(x - 140), dy = Double(y - 118)
+            return UInt16(10 + 5000 * exp(-(dx * dx + dy * dy) / 18))
+        }
+        func search(closing: Bool) async throws -> DiffractionCentre? {
+            let state = AppState(launch: LaunchOptions(arguments: []))
+            await state.open(urls: [url])?.value
+            let item = try XCTUnwrap(state.openItems.selected)
+            let image = try XCTUnwrap(item.session.image), analysis = item.diffraction
+            analysis.bind(image)
+            let search = try XCTUnwrap(analysis.findCentreOnOpen(image))
+            if closing { state.openItems.closeSelected() }
+            XCTAssertEqual(analysis.isFindingCentre, !closing)
+            await search.value
+            return analysis.centre
+        }
+        let found = try await search(closing: false)
+        XCTAssertEqual(found?.source, .beam, "the pattern has a beam to find")
+        let closed = try await search(closing: true)
+        XCTAssertEqual(closed?.source, .fileCentre)
+    }
+
     /// Red before: `releaseFiles` left the Maps room open, so a standalone map stayed for the app's life; `close` kept the property canvas.
     @MainActor func testAWindowClosedWithNothingToLoseClosesItsMap() async throws {
         let state = AppState(launch: LaunchOptions(arguments: []))

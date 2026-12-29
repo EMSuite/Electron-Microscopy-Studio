@@ -207,6 +207,7 @@ package final class DiffractionAnalysis {
     @ObservationIgnored private var restoreTask: Task<Void, Never>?
     /// The newest search's number: an older one, for an image of another size, ends without a word.
     @ObservationIgnored private var centreSearch = 0
+    @ObservationIgnored private var centreTask: Task<Void, Never>?
     /// The search is running: the centre is still the image's middle and may move.
     package private(set) var isFindingCentre = false
 
@@ -231,6 +232,7 @@ package final class DiffractionAnalysis {
         centre = .imageCentre(width: image.width, height: image.height)
         centreSearched = false
         centreSearch += 1
+        centreTask?.cancel()
         isFindingCentre = false
         dropFitInFlight()
         let dq = fileDeltaQ(image) ?? 0.0125
@@ -422,13 +424,20 @@ package final class DiffractionAnalysis {
         centreSearched = true
         isFindingCentre = true
         let start = centre, search = centreSearch
-        return Task { [weak self] in
-            let found = await offMainActor { DiffractionCompute.beamCentre(in: image) }
-            guard let self, search == centreSearch else { return }
+        let given = CubeHandoff(image)
+        let task = Task { [weak self] in
+            // The image's pixels are let go before the search itself, which reads its own small pattern (#1477).
+            let found: DiffractionCentre? = await offMainActor {
+                let beam = given.take().map { DiffractionCompute.BeamSearch($0) }
+                return Task.isCancelled ? nil : beam?.centre()
+            }
+            guard let self, !Task.isCancelled, search == centreSearch else { return }
             isFindingCentre = false
             guard let found, centre == start, canTakeFoundCentre else { return }
             centre = found
         }
+        centreTask = task
+        return task
     }
 
     private var canTakeFoundCentre: Bool {
@@ -655,6 +664,14 @@ package final class DiffractionAnalysis {
     package func stop() {
         stopFit()
         stopIndex()
+    }
+
+    /// The file closed: whatever still runs on it ends at its next stage and lands nowhere, so its pixels go with it (#1477).
+    package func close() {
+        stop()
+        restoreTask?.cancel()
+        centreTask?.cancel()
+        isFindingCentre = false
     }
 
     private func stopIndex() {
