@@ -52,6 +52,17 @@ nonisolated final class FileRoutingTests: XCTestCase {
         let mib = try Self.temp("scan.mib", Data("x".utf8))
         guard let fourD = FileRouting.inventory(path: mib.path).refusal else { return XCTFail("a MIB file is a 4D dataset") }
         XCTAssertTrue(fourD.contains("scan.mib") && fourD.contains("4D dataset") && fourD.contains("4DSTEM Studio"), fourD)
+        // A NanoMEGAS blockfile and the first part of a TVIPS recording are named by their first bytes, and nobody is sent to an app that does
+        // not open them yet. The same name over other bytes says nothing of a scan.
+        for (file, head, says) in [("scan.blo", Array("IMGBLO".utf8) + [2, 1], "scan.blo is a 4D-STEM scan"),
+                                   ("scan_000.tvips", [0, 1, 0, 0, 2, 0, 0, 0], "scan_000.tvips is a TVIPS camera recording")] {
+            let url = try Self.temp(file, Data(head))
+            defer { try? FileManager.default.removeItem(at: url) }
+            XCTAssertEqual(FileRouting.inventory(path: url.path).refusal, "\(says): Electron Microscopy Studio opens images, spectra and EBSD patterns.")
+        }
+        let other = try Self.temp("other.blo", Data("hello".utf8))
+        XCTAssertEqual(FileRouting.inventory(path: other.path).refusal,
+                       "other.blo is not a format Electron Microscopy Studio opens (or its extension and its first bytes disagree).")
         let unknown = try Self.temp("notes.xyz", Data("hello".utf8))
         XCTAssertEqual(FileRouting.inventory(path: unknown.path).refusal,
                        "notes.xyz is not a format Electron Microscopy Studio opens (or its extension and its first bytes disagree).")
@@ -90,6 +101,31 @@ nonisolated final class FileRoutingTests: XCTestCase {
             XCTAssertFalse(why.contains("4DSTEM"), why)
         }
         XCTAssertNil(FileRouting.damagedHDF5Refusal(path: try Self.temp("notes.txt", Data("text".utf8)).path), "no HDF5 file")
+
+        let writer = open(whole.path, O_RDWR)
+        defer { close(writer) }
+        XCTAssertEqual(flock(writer, LOCK_EX | LOCK_NB), 0)
+        XCTAssertEqual(FileRouting.inventory(path: whole.path).refusal,
+                       "whole.h5 is still being written by another program. Open it once that has closed it.")
+    }
+
+    /// HDF5's other answers for a file that is whole but not free (its own words, from HDF5 2.0 and a writer that was killed): neither is damage.
+    func testAnHDF5FileThatIsNotFreeIsNotCalledDamaged() {
+        let marked = FileRouting.damagedHDF5Words(name: "a.h5", detail: "file is already open for write (may use <h5clear file> to clear file consistency flags)")
+        XCTAssertTrue(marked.hasPrefix("a.h5 is still being written, or the program that wrote it stopped before closing it."), marked)
+        let volume = FileRouting.damagedHDF5Words(name: "a.h5", detail: "unable to lock file, errno = 45, error message = 'Operation not supported'")
+        XCTAssertEqual(volume, "a.h5 cannot be locked where it lies, and an HDF5 file is read only under a lock. Copy it to this Mac and open the copy.")
+    }
+
+    /// The master file of a DECTRIS ARINA scan is an HDF5 file the kit knows by its detector group: named as a scan, not as an unknown layout.
+    func testAnARINAScanIsNamed() throws {
+        let url = try Self.temp("placeholder.txt", Data()).deletingLastPathComponent().appendingPathComponent("scan_master.h5")
+        try HDF5NewFile.write(to: url) {
+            try $0.writeDataset("entry/instrument/detector/detectorSpecific/ntrigger", FormatoArray(dataType: .uint32, shape: [1], bytes: Data([4, 0, 0, 0])))
+            try $0.writeDataset("entry/data/data_000001", FormatoArray(dataType: .uint16, shape: [4, 8, 8], bytes: Data(count: 4 * 8 * 8 * 2)))
+        }
+        XCTAssertEqual(FileRouting.inventory(path: url.path).refusal,
+                       "scan_master.h5 is a 4D-STEM scan: Electron Microscopy Studio opens images, spectra and EBSD patterns.")
     }
 
     /// A file that cannot be read at all is refused for what happened, never for its format: one gone from where it was, and one macTEM

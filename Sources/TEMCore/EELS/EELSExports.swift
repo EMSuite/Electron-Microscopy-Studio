@@ -58,7 +58,7 @@ package nonisolated enum EELSExports {
                    + "counts summed over the region",
                    "segment,energy_eV,counts,model"]
         // A file's only cube, a core loss, is written once, as the core loss it is; the first of two core losses under a name of its own.
-        if plot.hasLowLoss || plot.core == nil || plot.core?.origin != plot.low.origin {
+        if plot.hasLowLoss || plot.core != plot.low {
             let segment = plot.hasLowLoss || plot.core == nil ? "low_loss" : "core_loss_first"
             for (i, c) in plot.low.counts.enumerated() { out.append("\(segment),\(g(plot.low.energy(i))),\(g(c)),") }
         }

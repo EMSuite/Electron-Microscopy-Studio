@@ -304,7 +304,7 @@ nonisolated final class EELSRoomTests: XCTestCase {
 
         let core = availability(hasMap: false, onlyCoreLoss: true)
         XCTAssertNotNil(core.disabledReason(.tOverLambda)); XCTAssertNotNil(core.disabledReason(.thickness)); XCTAssertNotNil(core.disabledReason(.zlp))
-        XCTAssertEqual(core.caption(.tOverLambda), "Composition without plural-scattering correction: this file holds only a core loss.")
+        XCTAssertEqual(core.caption(.tOverLambda), "Composition without plural-scattering correction: this file holds no low loss.")
         XCTAssertTrue(availability(thickness: .stale).caption(.tOverLambda).hasSuffix("● Showing the last run; Run updates it."))
         XCTAssertFalse(opened.caption(.tOverLambda).contains("●"))
     }

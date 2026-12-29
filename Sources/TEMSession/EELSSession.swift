@@ -237,9 +237,11 @@ package final class EELSSession {
     /// both start far from 0 eV; a low loss that only needs calibrating starts near it, and Align is what calibrates it.
     package var onlyCoreLoss: Bool {
         guard let source, !hasLowLoss else { return false }
-        return source.coreLoss == nil || source.image.energyOffsetEV > Self.lowLossStartsBelowEV
+        guard let second = source.coreLoss else { return true }
+        return min(source.image.energyOffsetEV, second.energyOffsetEV) > Self.lowLossStartsBelowEV
     }
-    /// The first edges recorded as a core loss lie above this (Al L at 73 eV, Li K at 55 eV); no energy axis of a low loss is this far off.
+    /// No energy axis of a low loss is off by this much. Limit: of two core losses, one that starts below it (Li K at 55 eV with its background)
+    /// is still taken for a low loss.
     private static let lowLossStartsBelowEV = 50.0
     package var selectedPin: EDXPin? { selectedPinID.flatMap { id in pins.first { $0.id == id } } }
     /// The name of what the results panel's rows belong to (`resultRows`): the selected region, else the whole map ("Spectrum" for a file of one pixel). The
@@ -347,7 +349,7 @@ package final class EELSSession {
     }
     /// Why the low loss cannot be convolved with this core loss (their dispersions differ); nil when it can, or when there is nothing to convolve.
     package var convolveBlocker: String? {
-        guard let low = workingLowLoss, let core = workingCoreLoss else { return nil }
+        guard !onlyCoreLoss, let low = workingLowLoss, let core = workingCoreLoss else { return nil }
         guard abs(low.energyScaleEV - core.energyScaleEV) > 1e-9 * core.energyScaleEV else { return nil }
         return "The low loss has \(EELSRoomFormat.sig(low.energyScaleEV, 4)) eV per channel and the core loss \(EELSRoomFormat.sig(core.energyScaleEV, 4)) eV: "
             + "the convolution needs one dispersion, so the fit runs without the low loss."

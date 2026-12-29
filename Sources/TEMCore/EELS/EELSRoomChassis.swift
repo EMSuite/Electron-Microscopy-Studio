@@ -84,7 +84,7 @@ package nonisolated struct EELSMapsAvailability: Equatable, Sendable {
 
     /// The one caption under the control.
     package func caption(_ segment: EELSMapsSegment) -> String {
-        if onlyCoreLoss { return "Composition without plural-scattering correction: this file holds only a core loss." }
+        if onlyCoreLoss { return "Composition without plural-scattering correction: this file holds no low loss." }
         let stale = (segment == .atomicPercent || segment == .weightPercent ? fitState : thicknessState) == .stale
         let base: String
         switch segment {

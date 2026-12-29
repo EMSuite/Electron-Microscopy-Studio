@@ -122,8 +122,9 @@ package nonisolated enum DiffractionCompute {
     package static let beamSearchSide = 1024
 
     /// The unscattered beam's centre, found (`PatternCentre.find` at its defaults: the brightest region's centroid, taken only where it
-    /// is the pattern's symmetry centre too); nil where the kit refuses: no beam, or one behind a stop with its arm. A pattern longer than
-    /// `beamSearchSide` is searched on its mean over whole blocks; the centroid keeps the centre to a fraction of a block.
+    /// is the pattern's symmetry centre too); nil where the kit refuses: no beam, or one behind a stop whose arm cuts the rings (beside
+    /// a thin arm it still answers). A pattern longer than `beamSearchSide` is searched on its mean over whole blocks; the centroid keeps the centre
+    /// to a fraction of a block.
     package static func beamCentre(in image: CalibratedImage) -> DiffractionCentre? {
         let pattern = pattern(of: image)
         let block = (max(image.width, image.height) + beamSearchSide - 1) / beamSearchSide
