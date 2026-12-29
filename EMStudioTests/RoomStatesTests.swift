@@ -6,7 +6,9 @@
 //
 
 import ShellStates
+import SpectroEELS
 import TEMBase
+import TEMCore
 import TEMSession
 import XCTest
 @testable import EMStudio
@@ -35,6 +37,31 @@ nonisolated final class RoomStatesTests: XCTestCase {
         XCTAssertNil(eels.opening, "a read that failed is over")
         XCTAssertNil(maps.opening)
         XCTAssertFalse(eels.isOpening || maps.isOpening)
+    }
+
+    /// A first map that was stopped is made again by itself, for a file with only a core loss too, and without Align. Red under: the button
+    /// calling Run, which maps nothing for such a file and aligns the others first.
+    @MainActor func testAStoppedFirstMapIsMadeAgain() async throws {
+        let whole = try EELSRoomTests.image()
+        // The same counts on an axis that starts at 400 eV: no zero-loss peak, so the file's one cube is a core loss.
+        let core = try LowLossSpectrumImage(nx: whole.nx, ny: whole.ny, channels: whole.channels, storedCounts: whole.storedCounts,
+                                            energyOffsetEV: 400, energyScaleEV: whole.energyScaleEV)
+        for (image, onlyCoreLoss) in [(whole, false), (core, true)] {
+            let session = EELSSession()
+            let first = session.bind(LoadedEELS(fileName: "planted.dm4", image: image, beamEnergyKeV: nil, convergenceMrad: 0, collectionMrad: 10,
+                                                origin: "planted"))
+            XCTAssertEqual(session.onlyCoreLoss, onlyCoreLoss)
+            session.stop()
+            await first.value
+            await session.settled()
+            XCTAssertNil(session.map, "setup: the first map was stopped")
+            session.mapAgain()
+            XCTAssertTrue(session.isComputing)
+            await session.settled()
+            XCTAssertTrue(session.map != nil || session.failure != nil, "the pass ran to its end")
+            XCTAssertNil(session.alignment, "nothing was aligned")
+        }
+        XCTAssertEqual(FirstMapScreen.subject(onlyCoreLoss: true), "total counts")
     }
 
     // MARK: Empty
@@ -87,6 +114,49 @@ nonisolated final class RoomStatesTests: XCTestCase {
         state.errorMessage = "The mark was not recorded."
         XCTAssertEqual(state.problem?.reason, "The mark was not recorded.")
         XCTAssertEqual(state.problem?.title, "Something went wrong", "never titled by the one before")
+    }
+
+    /// An image in the list that can't be read again says so in the centre, so the panel keeps quiet about it, but not about another file;
+    /// and its message does not follow the person to another picture. Red under: the panel hidden for every problem while the centre shows
+    /// the unreadable file; the message kept when the selection moves on.
+    @MainActor func testAnUnreadableImageSpeaksForItselfAndForNoOther() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("room-states-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let files = ["a.dm4", "b.dm4"].map { folder.appendingPathComponent($0) }
+        for file in files { try FileManager.default.copyItem(at: URL(fileURLWithPath: FileRoutingTests.fixture("planted-2d.dm4")), to: file) }
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.open(urls: files)?.value
+        let a = try XCTUnwrap(state.openItems.items.first), b = try XCTUnwrap(state.openItems.items.last)
+        XCTAssertEqual(state.openItems.items.count, 2)
+        state.openItems.select(b.id)
+        state.openItems.budgetBytes = 1
+        XCTAssertEqual(a.residency, .cold, "setup: a is read again when it is selected")
+        try FileManager.default.removeItem(at: files[0])
+
+        state.openItems.select(a.id)
+        state.openItems.restoreSelected()
+        await state.openItems.settled()
+        XCTAssertNotNil(a.readFailure)
+        XCTAssertEqual(state.problemFile, a.url)
+        XCTAssertTrue(state.centreSaysTheProblem)
+        state.selectWorkspace(.eels)
+        XCTAssertFalse(state.centreSaysTheProblem, "another room's centre says nothing of it")
+        state.selectWorkspace(.image)
+
+        state.presentRefusals(["c.txt is a .txt file."])
+        XCTAssertFalse(state.centreSaysTheProblem, "the panel shows what the centre does not say")
+        state.openItems.select(b.id)
+        state.selectionDidChange()
+        XCTAssertNotNil(state.problem, "a message about no file of the list stays")
+
+        state.openItems.select(a.id)
+        state.openItems.restoreSelected()
+        await state.openItems.settled()
+        XCTAssertEqual(state.problemFile, a.url)
+        state.openItems.select(b.id)
+        state.selectionDidChange()
+        XCTAssertNil(state.problem, "a's message does not stand over b")
     }
 
     /// An open the person stopped is no error.

@@ -153,7 +153,7 @@ final class AppState {
     /// The error as the panel at the foot of the window shows it (`AppProblem.swift`).
     private(set) var problem: Problem?
     /// The file it is about, for Try Again and Show in Finder.
-    @ObservationIgnored private(set) var problemFile: URL?
+    private(set) var problemFile: URL?
 
     /// The question up before files with unsaved marks close (`requestClose`, CloseGuard.swift); nil when none is asked.
     var closeRequest: CloseRequest?

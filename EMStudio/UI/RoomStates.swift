@@ -114,19 +114,23 @@ struct UnreadableScreen: View {
     }
 }
 
-/// The EELS room between the file and its first map: the pass on its way, why there is no map, or that it was stopped.
+/// The EELS room between the file and its first map: the map on its way, why there is none, or that it was stopped.
 struct FirstMapScreen: View {
     let session: EELSSession
 
+    /// What the first map shows: a file with only a core loss has no thickness, its map is the total counts.
+    nonisolated static func subject(onlyCoreLoss: Bool) -> String { onlyCoreLoss ? "total counts" : "thickness" }
+
     var body: some View {
+        let subject = Self.subject(onlyCoreLoss: session.onlyCoreLoss)
         if let failure = session.failure {
-            NoMapScreen(failure: failure) { session.run() }
+            NoMapScreen(title: "The \(subject) could not be mapped", failure: failure) { session.mapAgain() }
                 .id(failure)
         } else if session.isComputing {
-            LoadingScreen("Mapping the thickness", drawing: .map) { session.stop() }
+            LoadingScreen("Mapping the \(subject)", drawing: .map) { session.stop() }
         } else {
-            EmptyScreen("No map yet", text: "The pass was stopped. Run maps the thickness of the open file.", drawing: .map,
-                        action: StateAction("Run", isNextStep: false) { session.run() })
+            EmptyScreen("No map yet", text: "Mapping the \(subject) was stopped.", drawing: .map,
+                        action: StateAction("Make the Map", isNextStep: false) { session.mapAgain() })
         }
     }
 }
@@ -135,8 +139,8 @@ private struct NoMapScreen: View {
     @State private var problem: Problem
     private let tryAgain: () -> Void
 
-    init(failure: String, tryAgain: @escaping () -> Void) {
-        _problem = State(initialValue: Problem(title: "The thickness was not mapped", reason: failure, waysOut: [.tryAgain]))
+    init(title: String, failure: String, tryAgain: @escaping () -> Void) {
+        _problem = State(initialValue: Problem(title: title, reason: failure, waysOut: [.tryAgain]))
         self.tryAgain = tryAgain
     }
 

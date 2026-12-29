@@ -33,13 +33,10 @@ nonisolated final class SpokenControlNameTests: XCTestCase {
             "if analysis.isFiltering { ProgressView().controlSize(.small).help(\"Filtering\u{2026}\").accessibilityLabel(\"Filtering\") }"))
     }
 
-    /// The spinner shown while an image opens and the FFT spectrum pane's two spinners say what runs. The words drawn beside a spinner are an
-    /// element of their own and do not name it, and the FFT header draws no words at all when it is narrow.
+    /// The FFT spectrum pane's two spinners say what runs. The words drawn beside a spinner are an element of their own and do not name it, and
+    /// the FFT header draws no words at all when it is narrow. (The opening screen is EMSuiteUI's `LoadingScreen`.)
     /// Red under: a label removed (VoiceOver finds a busy indicator with no name).
-    func testTheOpeningAndFFTSpinnersSayWhatRuns() throws {
-        let workspace = try FFTRoomWiringTests.squeezedUI("WorkspaceView.swift")
-        XCTAssertTrue(workspace.contains("ProgressView() .controlSize(.small) .accessibilityLabel(\"Opening image\") Text(\"Opening image\")"),
-                      "the image-opening spinner")
+    func testTheFFTSpinnersSayWhatRuns() throws {
         let pane = try FFTRoomWiringTests.squeezedUI("FFTSpectrumImagePane.swift")
         XCTAssertTrue(pane.contains("ProgressView().controlSize(.small).accessibilityLabel(\"Updating\") } .fixedSize()"), "the header's spinner")
         XCTAssertTrue(pane.contains("if failure == nil { ProgressView().controlSize(.small).accessibilityLabel(\"Computing the spectrum\") }"),

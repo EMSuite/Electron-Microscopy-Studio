@@ -36,7 +36,7 @@ struct WorkspaceView: View {
                     // What to do next in this room, on screen (#1347).
                     NextStepLine()
                     content.frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .problemPanel(Binding(get: { showsUnreadable ? nil : appState.problem }, set: { if $0 == nil { appState.errorMessage = nil } }),
+                        .problemPanel(Binding(get: { appState.centreSaysTheProblem ? nil : appState.problem }, set: { if $0 == nil { appState.errorMessage = nil } }),
                                       actions: appState.problemActions)
                 }
             },
@@ -149,12 +149,6 @@ struct WorkspaceView: View {
         InfobarGlance(help: "This app's memory footprint") {
             OperationMetricsFormat.glance(residentMB: SystemMonitor.residentMemoryMB() * 1.048576)
         }
-    }
-
-    /// The centre says itself that the selected file could not be read; the panel would say it twice.
-    private var showsUnreadable: Bool {
-        guard [.image, .fft, .diffraction].contains(appState.navigation.workspaceArea), let item = appState.openItems.selected else { return false }
-        return item.readFailure != nil && (item.session.image == nil || item.presentation.canvas == nil)
     }
 
     /// The room's pane, the welcome door before any image, and the open in flight over either. The Image and

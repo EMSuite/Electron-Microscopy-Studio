@@ -8,6 +8,7 @@
 import Foundation
 import ShellStates
 import TEMBase
+import TEMSession
 
 extension Problem {
     /// `error` as the window says it; nil for an open the person stopped, which is no problem.
@@ -26,6 +27,21 @@ extension Problem {
 }
 
 extension AppState {
+    /// Whether the centre itself says `problem`: the selected image could not be read again and has no picture (`UnreadableScreen`). The
+    /// panel would say it twice; a problem with anything else still shows.
+    var centreSaysTheProblem: Bool {
+        guard [.image, .fft, .diffraction].contains(navigation.workspaceArea), let item = openItems.selected, item.readFailure != nil,
+              item.session.image == nil || item.presentation.canvas == nil else { return false }
+        return problemFile == item.url
+    }
+
+    /// The selection has moved: a file in the list that could not be read again says so when it is selected, and is read again then, so
+    /// its message does not follow the person to another picture.
+    func dropProblemOfAnotherFile() {
+        guard let file = problemFile, openItems.items.contains(where: { $0.url == file && $0.readFailure != nil }) else { return }
+        errorMessage = nil
+    }
+
     /// What the panel's buttons do. Try Again and Show in Finder need the file, so a problem without one does not offer them.
     var problemActions: [WayOut: () -> Void] {
         var actions: [WayOut: () -> Void] = [.chooseFile: { self.requestOpenImage() }]

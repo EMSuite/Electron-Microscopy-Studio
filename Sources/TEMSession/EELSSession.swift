@@ -684,6 +684,11 @@ package final class EELSSession {
         onEvent?("Stopped.")
     }
 
+    /// The first map again, as opening the file made it: after a Stop or a refusal, before anything was aligned or fitted. Run would align first.
+    package func mapAgain() {
+        refresh()
+    }
+
     @discardableResult
     private func refresh() -> Task<Void, Never>? {
         guard source != nil, let image = workingLowLoss else { return nil }
@@ -1340,7 +1345,7 @@ package final class EELSSession {
             } catch {
                 guard let self, !Task.isCancelled else { return }
                 opening = nil
-                onFailure?(FileOpenFailure(error, url: url))
+                onFailure?(FileOpenFailure(error))   // no file to open again: it is still open
             }
         }
         openTask = task

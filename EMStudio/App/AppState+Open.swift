@@ -504,6 +504,7 @@ extension AppState {
     /// A selected file whose first read is still running keeps its "Opening…" line: the open that selected it is the event.
     /// The line an undo wrote about the file it brought in front is about what is shown, and stays.
     func selectionDidChange() {
+        dropProblemOfAnotherFile()
         let isAboutSelection = undoneItem != nil && undoneItem == openItems.selectedID
         undoneItem = nil
         if isAboutSelection { return }

@@ -1,9 +1,8 @@
 //
 //  SEMRoomsAccessibilityTests.swift
-//  What VoiceOver hears in the SEM rooms beside what they draw: the opening bars of the Patterns, Indexing and Maps rooms say what
-//  opens (#297), as the EELS room's does; the live pattern pane's value is the detector pixel under the pointer while it is over the
-//  pattern, else which pattern it shows (#345), as the EELS spectrum's is. Red before: the bars had no label (VoiceOver found an
-//  unnamed busy indicator), and the pattern pane's value was its title wherever the pointer was.
+//  What VoiceOver hears in the SEM rooms beside what they draw: the live pattern pane's value is the detector pixel under the pointer
+//  while it is over the pattern, else which pattern it shows (#345), as the EELS spectrum's is. Red before: the pattern pane's value was
+//  its title wherever the pointer was. (What the rooms say while a file opens is RoomStatesTests'.)
 //
 
 import XCTest
@@ -12,19 +11,6 @@ import XCTest
 nonisolated final class SEMRoomsAccessibilityTests: XCTestCase {
 
     private func ui(_ name: String) throws -> String { try FFTRoomWiringTests.squeezedUI(name) }
-
-    // MARK: The opening bars (#297)
-
-    /// Each room's opening bar is named by its own sentence, the words drawn under it. Red under: a label removed or another room's
-    /// sentence.
-    func testTheOpeningBarsSayWhatOpens() throws {
-        let bar = "ProgressView().progressViewStyle(.linear).frame(maxWidth: EDXLayout.openingBarWidth) .accessibilityLabel("
-        for (file, sentence) in [("PatternsRoom.swift", "Opening dataset"), ("IndexingRoom.swift", "Opening dataset"),
-                                 ("MapsRoom.swift", "Opening orientation map"), ("EELSRoom.swift", "Opening spectrum image")] {
-            let room = try ui(file)
-            XCTAssertTrue(room.contains(bar + "\"\(sentence)\") Text(\"\(sentence)\").font(.headline)"), "\(file)'s opening bar")
-        }
-    }
 
     // MARK: The live pattern pane's value (#345)
 
