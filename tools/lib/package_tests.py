@@ -12,8 +12,8 @@ A file of EMStudioTests stays off the list for one of these reasons, all of them
   * it imports a module of the suite that the target does not link;
   * it needs the app's bundle, or reads the app's sources or its project (a path that begins with `EMStudio`);
   * it uses a type of a test file that is off the list.
-It reads text, it does not compile. Not seen: a type that is named only inside a string, a free function of a file that is off the list, and a call that
-iPadOS lacks beyond `MAC_ONLY`.
+It reads text, it does not compile. Not seen: a type that is named only inside a string, a free function of a file that is off the list, a listed file
+that reads `Bundle.main`, a line under `#if os(macOS) || os(iOS)`, and a call that iPadOS lacks beyond `MAC_ONLY`.
 """
 import pathlib
 import re

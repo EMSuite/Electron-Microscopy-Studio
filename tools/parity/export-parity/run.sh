@@ -144,7 +144,7 @@ source_mutant registered srgb-tag-dropped $IO 'P4-format/aniso512/plain/srgb' an
   'let space = CGColorSpace(name: CGColorSpace.sRGB),' 'let space = CGColorSpace(name: CGColorSpace.genericRGBLinear),'
 source_mutant registered rgba-written $IO 'P4-format/aniso512/plain/ihdr|P4-format/aniso512/plain/pillow' aniso512 plain \
   'bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)' 'bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)'
-# P5, the marks (the black plants p5-u1: a horizontal, a vertical and two 30 degree strokes, and four rings). (21) a mark at the
+# P5, the marks (the black plants p5-u1: a horizontal, a vertical and two 30 degree distances, and four spots' rings). (21) a mark at the
 # pixel's corner (no +0.5), (22) a mark's x and y swapped (the 30 degree stroke is not symmetric about the diagonal).
 source_mutant registered mark-without-half-pixel $IO 'P5-stroke/p5-u1/horizontal|P5-ring/p5-u1' p5-u1 marks \
   'CGPoint(x: $0.x + 0.5, y: $0.y + 0.5)' 'CGPoint(x: $0.x, y: $0.y)'
@@ -155,8 +155,8 @@ source_mutant registered full-image-plate $IO 'P6-footprint/aniso512/outside' an
   'BarLayout(plate: CGRect(x: margin, y: height - margin - plateHeight, width: plateWidth, height: plateHeight),' \
   'BarLayout(plate: CGRect(x: 0, y: 0, width: width, height: height),'
 source_mutant registered marks-option-ignored $IE 'P6-footprint/aniso512/bar-only-marks-untouched' aniso512 bar \
-  'if options.marks { drawMarks(marks, in: context, width: width, height: height, overlayScale: u) }' \
-  'drawMarks(marks, in: context, width: width, height: height, overlayScale: u)'
+  'if options.marks { drawMarks(marks, in: context, width: width, height: height, overlayScale: u, bar: layout?.plate) }' \
+  'drawMarks(marks, in: context, width: width, height: height, overlayScale: u, bar: layout?.plate)'
 
 # A review (round 1, R1) found that these seven mutants of registered claims stayed green against the first twenty-four, and added the
 # plants and checks that catch them; they are REGISTERED controls now (thirty-one in all), because each answers a registered claim.
@@ -169,13 +169,13 @@ source_mutant registered band-twice-as-wide $IO 'P5-band/p5x-u1' p5x-u1 marks \
 source_mutant registered band-never-drawn $IO 'P5-band/p5x-u1' p5x-u1 marks \
   'if mark.kind == .profile, mark.width > 1, points.count == 2 {' 'if mark.kind == .profile, mark.width > 1_000_000, points.count == 2 {'
 source_mutant registered angle-drawn-through-the-wrong-vertex $IO 'P5-stroke/p5x-u1/angle-arm-1' p5x-u1 marks \
-  $'                    context.addLines(between: points)\n                    context.strokePath()' \
-  $'                    context.addLines(between: (mark.kind == .angle && points.count == 3) ? [points[0], points[2], points[1]] : points)\n                    context.strokePath()'
+  $'                    context.addLines(between: points)\n                    for (from, to) in ticks {' \
+  $'                    context.addLines(between: (mark.kind == .angle && points.count == 3) ? [points[0], points[2], points[1]] : points)\n                    for (from, to) in ticks {'
 # P7 (the label a mark carries is drawn, upright, where it is anchored; the plants p7-u1 and -u2, the labels drawn alone and upright
 # by main.swift's own CoreGraphics context). (30) a mark's label never drawn, (31) every label upside down.
 source_mutant registered mark-label-not-drawn $IO 'P7-label/p7-u1/mark-0' p7-u1 marks,bar \
-  'guard let anchor, !mark.label.isEmpty, let text = textLine(mark.label, font: font) else { continue }' \
-  'guard let anchor, !mark.label.isEmpty, mark.label.count < 0, let text = textLine(mark.label, font: font) else { continue }'
+  'guard !mark.label.isEmpty, let text = textLine(mark.label, font: font) else { continue }' \
+  'guard mark.label.count < 0, let text = textLine(mark.label, font: font) else { continue }'
 source_mutant registered label-upside-down $IO 'P7-label/p7-u1/mark-0|P7-label/p7-u1/bar' p7-u1 marks,bar \
   'context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)' 'context.textMatrix = CGAffineTransform(scaleX: 1, y: 1)'
 
@@ -204,11 +204,13 @@ source_mutant extra band-along-the-line $IO 'P5-band/p5x-u1' p5x-u1 marks \
   'let nx = -dy / length * half, ny = dx / length * half' 'let nx = dx / length * half, ny = dy / length * half'
 source_mutant extra band-scaled-by-u $IO 'P5-band/p5x-u2' p5x-u2 marks \
   'let half = Double(mark.width) / 2' 'let half = Double(mark.width) / 2 * scale'
+source_mutant extra ticks-not-drawn $IO 'P5-tick/p5-u1' p5-u1 marks \
+  'let ticks = mark.kind != .angle && points.count == 2' 'let ticks = mark.kind == .angle && points.count == 2'
 source_mutant extra mark-label-unit-dropped $IO 'P7-label/p7-u1/mark-0' p7-u1 marks,bar \
   'let text = textLine(mark.label, font: font) else { continue }' \
   'let text = textLine(String(mark.label.split(separator: " ").first ?? ""), font: font) else { continue }'
-source_mutant extra mark-label-one-point-further-right $IO 'P7-label/p7-u1/mark-0' p7-u1 marks,bar \
-  'let x = min(max(anchor.x + 6 * scale, 2 * scale)' 'let x = min(max(anchor.x + 7 * scale, 2 * scale)'
+source_mutant extra mark-label-one-point-further-off $IO 'P7-label/p7-u1/mark-0' p7-u1 marks,bar \
+  'gap: MarkDrawing.labelGap * scale,' 'gap: (MarkDrawing.labelGap + 1) * scale,'
 source_mutant extra mark-bias-0.04-px $IO 'P7-label/p7-u1/mark-0' p7-u1 marks,bar \
   'CGPoint(x: $0.x + 0.5, y: $0.y + 0.5)' 'CGPoint(x: $0.x + 0.54, y: $0.y + 0.54)'
 source_mutant extra y-scale-hidden-without-x $IE 'P4-format/yonly512' yonly512 plain \
@@ -216,7 +218,7 @@ source_mutant extra y-scale-hidden-without-x $IE 'P4-format/yonly512' yonly512 p
 wait
 
 # Report, in order.
-caught=0 registered=0 extras=0 total_registered=16 total_extras=7
+caught=0 registered=0 extras=0 total_registered=16 total_extras=8
 for (( i = 1; i <= seq; i++ )); do
   [[ -f "$WORK/result-$i" ]] || { echo "  FAIL  mutation #$i left no result"; continue; }
   sed 1d "$WORK/result-$i"

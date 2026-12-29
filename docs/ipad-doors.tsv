@@ -31,7 +31,6 @@ EMStudio/App/Doors/ScopedBookmarksOnPad.swift	withSecurityScope	real	an iPad boo
 EMStudio/App/Doors/ScopedBookmarksOnPad.swift	securityScopeAllowOnlyReadAccess	real	an iPad bookmark carries its grant without an option	-
 EMStudio/App/Doors/TextDrawingDoor.swift	DrawnColor	real	NSColor or UIColor	-
 EMStudio/App/Doors/TextDrawingDoor.swift	DrawnFont	real	NSFont or UIFont	-
-EMStudio/App/Doors/TextDrawingDoor.swift	color	real	a CGColor as either	-
 EMStudio/App/Doors/TextDrawingDoor.swift	draw	real	text into a bitmap, by either system	-
 EMStudio/App/EMStudioApp.swift	*	stand-in	the Mac app's entry point, windows and menus; the iPad app has its own entry point, without the menus so far	plan 2.1b
 EMStudio/App/HowToCite.swift	HowToCiteWindow	stand-in	a window of its own for the citation; the view inside builds on iPad, nothing opens it yet	plan 2.1b

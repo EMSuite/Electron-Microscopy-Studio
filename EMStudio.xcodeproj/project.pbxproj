@@ -14,7 +14,16 @@
 		B0000000000000000000000C /* TEMCore in Frameworks */ = {isa = PBXBuildFile; productRef = B0000000000000000000000B /* TEMCore */; };
 		1A0000000000000000000011 /* TEMBase in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000010 /* TEMBase */; };
 		1A0000000000000000000013 /* TEMImages in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000012 /* TEMImages */; };
-		1A0000000000000000000015 /* ShellUndo in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000014 /* ShellUndo */; };
+		1A0000000000000000000015 /* TEMCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000014 /* TEMCore */; };
+		1A0000000000000000000017 /* TEMSession in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000016 /* TEMSession */; };
+		1A0000000000000000000019 /* ShellMetal in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000018 /* ShellMetal */; };
+		1A000000000000000000001B /* ShellControls in Frameworks */ = {isa = PBXBuildFile; productRef = 1A000000000000000000001A /* ShellControls */; };
+		1A000000000000000000001D /* ShellPad in Frameworks */ = {isa = PBXBuildFile; productRef = 1A000000000000000000001C /* ShellPad */; };
+		1A000000000000000000001F /* ShellCanvas in Frameworks */ = {isa = PBXBuildFile; productRef = 1A000000000000000000001E /* ShellCanvas */; };
+		1A0000000000000000000021 /* ShellInspector in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000020 /* ShellInspector */; };
+		1A0000000000000000000023 /* ShellExport in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000022 /* ShellExport */; };
+		1A0000000000000000000025 /* ShellLibrary in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000024 /* ShellLibrary */; };
+		1A0000000000000000000027 /* ShellUndo in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000026 /* ShellUndo */; };
 		B0000000000000000000000E /* TEMSession in Frameworks */ = {isa = PBXBuildFile; productRef = B0000000000000000000000D /* TEMSession */; };
 		B00000000000000000000112 /* ShellMetal in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000111 /* ShellMetal */; };
 		B00000000000000000000122 /* ShellControls in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000121 /* ShellControls */; };
@@ -26,6 +35,7 @@
 		B00000000000000000000202 /* ShellExport in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000201 /* ShellExport */; };
 		B00000000000000000000802 /* ShellHelp in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000801 /* ShellHelp */; };
 		B00000000000000000000812 /* ShellUndo in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000811 /* ShellUndo */; };
+		B00000000000000000000822 /* ShellStates in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000821 /* ShellStates */; };
 		C00000000000000000000806 /* ShellSnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = C00000000000000000000805 /* ShellSnapshotTesting */; };
 		B00000000000000000000212 /* ShellPhaseLibrary in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000211 /* ShellPhaseLibrary */; };
 		B00000000000000000000222 /* ShellPhaseViews in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000221 /* ShellPhaseViews */; };
@@ -136,12 +146,14 @@
 			membershipExceptions = (
 				"Info-Direct.plist",
 				Info.plist,
+				PrivacyInfo.xcprivacy,
 			);
 			target = 1A0000000000000000000001 /* EMStudioPad */;
 		};
 		1B0000000000000000000004 /* Exceptions for "EMStudioTests" folder in "EMStudioPadTests" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				AppWindowsTests.swift,
 				BenchmarkTests.swift,
 				DemoDocumentsTests.swift,
 				DocumentMemoryBudgetTests.swift,
@@ -164,6 +176,7 @@
 				FFTRoomWiringTests.swift,
 				LaunchWindowTests.swift,
 				LongTableTests.swift,
+				NextStepPlaceTests.swift,
 				QuitQuestionTests.swift,
 				RealFileSweepTests.swift,
 				ResultsWiringTests.swift,
@@ -232,6 +245,7 @@
 				B00000000000000000000202 /* ShellExport in Frameworks */,
 				B00000000000000000000802 /* ShellHelp in Frameworks */,
 				B00000000000000000000812 /* ShellUndo in Frameworks */,
+				B00000000000000000000822 /* ShellStates in Frameworks */,
 				B00000000000000000000212 /* ShellPhaseLibrary in Frameworks */,
 				B00000000000000000000222 /* ShellPhaseViews in Frameworks */,
 				B00000000000000000000172 /* ShellAgentDoor in Frameworks */,
@@ -284,7 +298,16 @@
 				1A000000000000000000020E /* ShellCrystal in Frameworks */,
 				1A0000000000000000000011 /* TEMBase in Frameworks */,
 				1A0000000000000000000013 /* TEMImages in Frameworks */,
-				1A0000000000000000000015 /* ShellUndo in Frameworks */,
+				1A0000000000000000000015 /* TEMCore in Frameworks */,
+				1A0000000000000000000017 /* TEMSession in Frameworks */,
+				1A0000000000000000000019 /* ShellMetal in Frameworks */,
+				1A000000000000000000001B /* ShellControls in Frameworks */,
+				1A000000000000000000001D /* ShellPad in Frameworks */,
+				1A000000000000000000001F /* ShellCanvas in Frameworks */,
+				1A0000000000000000000021 /* ShellInspector in Frameworks */,
+				1A0000000000000000000023 /* ShellExport in Frameworks */,
+				1A0000000000000000000025 /* ShellLibrary in Frameworks */,
+				1A0000000000000000000027 /* ShellUndo in Frameworks */,
 			);
 		};
 		1B0000000000000000000006 /* Frameworks */ = {
@@ -365,6 +388,7 @@
 				B00000000000000000000201 /* ShellExport */,
 				B00000000000000000000801 /* ShellHelp */,
 				B00000000000000000000811 /* ShellUndo */,
+				B00000000000000000000821 /* ShellStates */,
 				B00000000000000000000211 /* ShellPhaseLibrary */,
 				B00000000000000000000221 /* ShellPhaseViews */,
 				B00000000000000000000171 /* ShellAgentDoor */,
@@ -497,7 +521,16 @@
 				B00000000000000000000231 /* ShellCrystal */,
 				1A0000000000000000000010 /* TEMBase */,
 				1A0000000000000000000012 /* TEMImages */,
-				1A0000000000000000000014 /* ShellUndo */,
+				1A0000000000000000000014 /* TEMCore */,
+				1A0000000000000000000016 /* TEMSession */,
+				1A0000000000000000000018 /* ShellMetal */,
+				1A000000000000000000001A /* ShellControls */,
+				1A000000000000000000001C /* ShellPad */,
+				1A000000000000000000001E /* ShellCanvas */,
+				1A0000000000000000000020 /* ShellInspector */,
+				1A0000000000000000000022 /* ShellExport */,
+				1A0000000000000000000024 /* ShellLibrary */,
+				1A0000000000000000000026 /* ShellUndo */,
 			);
 			productName = EMStudioPad;
 			productReference = 1A0000000000000000000002 /* EMStudioPad.app */;
@@ -1348,10 +1381,10 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "EMStudioPad-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Microscopy Studio";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Paul Lobpreis.";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
@@ -1382,10 +1415,10 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "EMStudioPad-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Microscopy Studio";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Paul Lobpreis.";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
@@ -1416,10 +1449,10 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "EMStudioPad-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Microscopy Studio";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Paul Lobpreis.";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
@@ -1603,7 +1636,43 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = TEMImages;
 		};
-		1A0000000000000000000014 /* ShellUndo */ = {
+		1A0000000000000000000014 /* TEMCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TEMCore;
+		};
+		1A0000000000000000000016 /* TEMSession */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = TEMSession;
+		};
+		1A0000000000000000000018 /* ShellMetal */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShellMetal;
+		};
+		1A000000000000000000001A /* ShellControls */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShellControls;
+		};
+		1A000000000000000000001C /* ShellPad */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShellPad;
+		};
+		1A000000000000000000001E /* ShellCanvas */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShellCanvas;
+		};
+		1A0000000000000000000020 /* ShellInspector */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShellInspector;
+		};
+		1A0000000000000000000022 /* ShellExport */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShellExport;
+		};
+		1A0000000000000000000024 /* ShellLibrary */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShellLibrary;
+		};
+		1A0000000000000000000026 /* ShellUndo */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ShellUndo;
 		};
@@ -1658,6 +1727,10 @@
 		B00000000000000000000811 /* ShellUndo */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ShellUndo;
+		};
+		B00000000000000000000821 /* ShellStates */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShellStates;
 		};
 		B00000000000000000000211 /* ShellPhaseLibrary */ = {
 			isa = XCSwiftPackageProductDependency;

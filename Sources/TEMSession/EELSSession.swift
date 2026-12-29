@@ -36,7 +36,9 @@ package final class EELSSession {
     /// The file `source` was read from, to read again when Align runs a second time on cubes it has replaced (`LoadedEELS.replaceCubes`). Nil for a
     /// document made in memory (bound directly), whose cubes Align never replaces.
     @ObservationIgnored private var sourceURL: URL?
-    package private(set) var isOpening = false
+    /// The file being read; nil when none is.
+    package private(set) var opening: OpeningFile?
+    package var isOpening: Bool { opening != nil }
 
     // MARK: The choices
 
@@ -204,6 +206,8 @@ package final class EELSSession {
     @ObservationIgnored package var onAlignStarted: (() -> Void)?
     /// Awaited before a finished search for the empty stretches lands: a test makes the search slow.
     @ObservationIgnored package var beforeDeadStretchesLand: (@Sendable () async -> Void)?
+    /// Awaited before a finished plot lands: a test holds the plot back.
+    @ObservationIgnored package var beforePlotLands: (@Sendable () async -> Void)?
 
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var passTask: Task<Void, Never>?
@@ -261,6 +265,9 @@ package final class EELSSession {
         return (size, unit)
     }
     package var beamEnergyKeV: Double? { typedBeamEnergyKeV ?? source?.beamEnergyKeV }
+    /// The two semi-angles, typed or the file's.
+    package var convergenceMrad: Double? { typedConvergenceMrad ?? source?.convergenceMrad }
+    package var collectionMrad: Double? { typedCollectionMrad ?? source?.collectionMrad }
     /// Where `beamEnergyKeV` came from: typed (it wins), else the file; nil when there is none.
     package var beamEnergySource: BeamEnergySource? {
         if typedBeamEnergyKeV != nil { return .typed }
@@ -275,11 +282,13 @@ package final class EELSSession {
     package var thicknessState: EELSStageState {
         map == nil ? .notRun : (mapInputVersion == inputVersion && mapSignature == thicknessSignature ? .current : .stale)
     }
-    /// The thickness inputs now: the cube, the threshold, the λ choice and, for Iakoubovskii's λ, the beam energy. A map made from other ones is
+    /// The thickness inputs now: the cube, the threshold, the λ choice and, for Iakoubovskii's λ, the beam energy and the two angles. A map made from other ones is
     /// stale (a pass that was stopped, or refused, leaves the previous map on screen).
     package var thicknessSignature: String {
-        let beam: String = if case .iakoubovskii = meanFreePath { "\(beamEnergyKeV.map { "\($0)" } ?? "-")" } else { "-" }
-        return "\(inputVersion)|\(threshold)|\(meanFreePath)|\(beam)"
+        let microscope: String = if case .iakoubovskii = meanFreePath {
+            [beamEnergyKeV, convergenceMrad, collectionMrad].map { $0.map { "\($0)" } ?? "-" }.joined(separator: "/")
+        } else { "-" }
+        return "\(inputVersion)|\(threshold)|\(meanFreePath)|\(microscope)"
     }
     /// The fit inputs now (`currentSignature`): a fit or a region row made from other ones is stale.
     package var fitSignature: String { currentSignature }
@@ -373,7 +382,7 @@ package final class EELSSession {
     /// The microscope the model needs: the beam energy (the file's or typed) and the two angles (the file's or typed); nil until all are known.
     package var microscope: EELSMicroscope? {
         guard let e0 = beamEnergyKeV, e0 > 0,
-              let alpha = typedConvergenceMrad ?? source?.convergenceMrad, let beta = typedCollectionMrad ?? source?.collectionMrad, beta > 0 else { return nil }
+              let alpha = convergenceMrad, let beta = collectionMrad, beta > 0 else { return nil }
         return EELSMicroscope(beamEnergyKeV: e0, convergenceMrad: alpha, collectionMrad: beta)
     }
 
@@ -472,6 +481,16 @@ package final class EELSSession {
         return nil
     }
 
+    /// What the λ choice still needs before there is a t in nm, in a sentence; nil when it has all, and without λ.
+    package var lambdaNeeds: String? {
+        EELSCompute.needs(meanFreePath, convergenceMrad: convergenceMrad, collectionMrad: collectionMrad)
+    }
+
+    /// The kit's λ source of the choice now; nil without λ. Throws when the estimate has no beam energy.
+    func lambdaChoice() throws -> MeanFreePathSource? {
+        try EELSCompute.source(meanFreePath, beamEnergyKeV: beamEnergyKeV, convergenceMrad: convergenceMrad, collectionMrad: collectionMrad)
+    }
+
     /// The edges the core loss can hold, to pick from.
     package var offeredEdges: [CoreLossEdge] { workingCoreLoss.map { EELSFitCompute.offeredEdges(in: $0) } ?? [] }
 
@@ -536,18 +555,18 @@ package final class EELSSession {
     @discardableResult
     package func open(url: URL) -> Task<Void, Never> {
         openTask?.cancel()
-        isOpening = true
+        opening = OpeningFile(url)
         onEvent?("Opening \(url.lastPathComponent)…")
         let task = Task { [weak self] in
             do {
                 let loaded = try await Self.read(url)
                 guard let self, !Task.isCancelled else { return }
-                self.isOpening = false
+                self.opening = nil
                 await self.bind(loaded, from: url).value
             } catch {
                 guard let self, !Task.isCancelled else { return }
-                self.isOpening = false
-                if !(error is CancellationError) && !(error is SpectroCancelled) { self.onFailure?(FileOpenFailure(error)) }
+                self.opening = nil
+                if !(error is CancellationError) && !(error is SpectroCancelled) { self.onFailure?(FileOpenFailure(error, url: url)) }
             }
         }
         openTask = task
@@ -604,7 +623,7 @@ package final class EELSSession {
     package func close() {
         onWillReplace?()
         cancelPass()
-        openTask?.cancel(); openTask = nil; isOpening = false
+        openTask?.cancel(); openTask = nil; opening = nil
         // A plot, quick spectrum or live spectrum still on its way lands nothing on the closed room.
         plotTask?.cancel(); plotInterimTask?.cancel(); plotRun += 1; isPreviewing = false; pendingPreview = nil; plottedRegion = nil
         plot = nil; wholeMapPlot = nil; fitUsed = nil; alignmentShiftTile = nil
@@ -677,9 +696,14 @@ package final class EELSSession {
     /// Stop: ends the pass and Run's chain; the kit stops at its next block, the previous map stays and no later stage starts.
     package func stop() {
         guard isBusy else { return }
-        openTask?.cancel(); openTask = nil; isOpening = false
+        openTask?.cancel(); openTask = nil; opening = nil
         cancelPass()
         onEvent?("Stopped.")
+    }
+
+    /// The first map again, as opening the file made it: after a Stop or a refusal, before anything was aligned or fitted. Run would align first.
+    package func mapAgain() {
+        refresh()
     }
 
     @discardableResult
@@ -690,7 +714,7 @@ package final class EELSSession {
         let gen = generation
         let threshold = threshold, inputAtStart = inputVersion, signature = thicknessSignature
         let lambda: MeanFreePathSource?
-        do { lambda = try EELSCompute.source(meanFreePath, beamEnergyKeV: beamEnergyKeV) } catch {
+        do { lambda = try lambdaChoice() } catch {
             failure = EELSErrorWords.sentence(for: error)
             isComputing = false
             if let failure { onEvent?("Refused: \(failure)") }
@@ -825,8 +849,15 @@ package final class EELSSession {
     }
 
     package func setConvolveLowLoss(_ on: Bool) { convolveLowLoss = on }
-    package func setConvergence(_ mrad: Double?) { typedConvergenceMrad = mrad }
-    package func setCollection(_ mrad: Double?) { typedCollectionMrad = mrad }
+    package func setConvergence(_ mrad: Double?) { setAngles { typedConvergenceMrad = mrad } }
+    package func setCollection(_ mrad: Double?) { setAngles { typedCollectionMrad = mrad } }
+
+    /// An angle of the microscope changed: the map is made again when its λ stands on it.
+    private func setAngles(_ change: () -> Void) {
+        let before = thicknessSignature
+        change()
+        if thicknessSignature != before { refresh() }
+    }
 
     // MARK: Windows, background and references
 
@@ -1150,10 +1181,13 @@ package final class EELSSession {
                     input = fresh.image; alsoInput = fresh.coreLoss.map { [$0] } ?? []
                 }
                 // The Signal range (±5 eV about 0 by default) cut to the axis, and Crop.
-                var options = choice.kitOptions(for: input)
+                let search = choice.search(in: input)
+                var options = search.options
                 let peaks = EELSAlignNotes.peaks(input, signalRangeEV: options.signalRangeEV), mask = EELSAlignNotes.mask(peaks)
-                // Where the kit's subpixel pass (exSpy's) cannot work, the coarse pass alone aligns the map, to a channel.
-                let coarseOnly = EELSAlignNotes.coarseOnly(input, signalRangeEV: options.signalRangeEV, peaks: peaks)
+                // The kit's subpixel pass (exSpy's) compares the pixels with one that has a clear peak; where it cannot work, the coarse pass alone
+                // aligns the map, to a channel.
+                options.referencePixel = EELSAlignNotes.referencePixel(input, signalRangeEV: options.signalRangeEV, peaks: peaks)
+                let coarseOnly = EELSAlignNotes.coarseOnly(input, signalRangeEV: options.signalRangeEV, reference: options.referencePixel)
                 if coarseOnly != nil { options.subpixel = false }
                 let offset = input.energyOffsetEV
                 // Handed over (`consume`): the kit shifts the cube in place. The room still holds its own copy until the result lands, so the pass
@@ -1164,7 +1198,7 @@ package final class EELSSession {
                 })
                 let notes = EELSAlignNotes(emptyPixels: mask?.count(where: \.self) ?? 0,
                                            cropCutsThePeak: EELSAlignNotes.cropCutsThePeak(result, options: options, peaks: peaks, offsetEV: offset),
-                                           coarseOnly: coarseOnly)
+                                           coarseOnly: coarseOnly, peakOutsideEV: search.peakOutsideEV, takenForPeakEV: search.takenForPeakEV)
                 if Task.isCancelled { return }
                 await self?.landAlignment(result, notes: notes, choice: choice, generation: gen)
             } catch is SpectroCancelled {
@@ -1328,17 +1362,17 @@ package final class EELSSession {
         guard loaded.cubesAreAligned, let url = sourceURL else { return begin(loaded, from: sourceURL) }
         openTask?.cancel()
         cancelPass()
-        isOpening = true
+        opening = OpeningFile(url)
         let task = Task { [weak self] in
             do {
                 let fresh = try await Self.read(url)
                 guard let self, !Task.isCancelled else { return }
-                isOpening = false
+                opening = nil
                 await begin(fresh, from: url).value
             } catch {
                 guard let self, !Task.isCancelled else { return }
-                isOpening = false
-                onFailure?(FileOpenFailure(error))
+                opening = nil
+                onFailure?(FileOpenFailure(error))   // no file to open again: it is still open
             }
         }
         openTask = task

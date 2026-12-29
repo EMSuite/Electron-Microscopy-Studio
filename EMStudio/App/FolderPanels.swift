@@ -12,6 +12,7 @@
 //
 
 import SwiftUI
+import TEMSession
 
 @MainActor
 enum FolderPanels {

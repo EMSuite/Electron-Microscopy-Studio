@@ -52,7 +52,7 @@ nonisolated final class EELSRealFileJourney: Journey {
         _ = app.windows.firstMatch.waitForExistence(timeout: 200)
         let room = element("eels.room")
         if !room.waitForExistence(timeout: 30) {
-            // Not there yet: say what the window shows (an alert, the status line) before waiting on.
+            // Not there yet: say what the window shows (an error, the status line) before waiting on.
             let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); shot.name = "screen 30 s after launch"; shot.lifetime = .keepAlways; add(shot)
             dumpTree("tree 30 s after launch")
             if !room.waitForExistence(timeout: 120) { bringToFront(room: "eels", in: "spectroscopy") }
@@ -226,6 +226,11 @@ nonisolated final class EELSRealFileJourney: Journey {
                 showSettings(waitingFor: "eels.mfp")
                 segment("eels.mfp", "Estimate λ")
                 if element("eels.lambda.notice").waitForExistence(timeout: 3) { attach("λ notice", text(element("eels.lambda.notice"))) }
+                // The room asks for the sample's density and takes none of its own (#1467).
+                let density = waitFor("eels.density", timeout: 10)
+                density.click()
+                app.typeKey("a", modifierFlags: .command)
+                density.typeText("2\r")
                 let thicknessLine = element("eels.thicknessLine")
                 let done = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.text(thicknessLine).contains(" nm") && self.pipeline().contains("Thickness current") }, object: nil)
                 XCTAssertEqual(XCTWaiter().wait(for: [done], timeout: 600), .completed, "t never got a value: \"\(text(thicknessLine))\"")

@@ -1,9 +1,10 @@
 //
 //  MapsRoomLayoutTests.swift
-//  The Maps room's layout (#1064, approved 25 Nov 2026; on the frame since #1089 and #1095): the map leads, the Detail panel trails, no
-//  strip of the room's own under them, and the picked point is the Detail panel's (its pattern or unit cell), never an inset on the map.
-//  Red before #1064: a vertical split put the map beside the live pattern pane over a strip of tabs. Red before #1095: the results
-//  pane trailed and the picked point sat on the map behind Display › Pattern inset.
+//  The Maps room's layout (#1064, approved 25 Nov 2026; on the frame since #1089 and #1095): the map leads and its Detail stands in a band
+//  under a wide map or in the panel beside a high one (`MapArrangementTests` holds the choice), and the picked point is the Detail's (its
+//  pattern or unit cell), never an inset on the map. Red before #1064: a vertical split put the map beside the live pattern pane over a
+//  strip of tabs. Red before #1095: the results pane trailed and the picked point sat on the map behind Display › Pattern inset. Red
+//  before the band: a wide map in 60 % of the centre's width with empty ground above and below it.
 //
 
 import ShellAgentDoor
@@ -14,13 +15,12 @@ import XCTest
 nonisolated final class MapsRoomLayoutTests: XCTestCase {
     private func ui(_ name: String) throws -> String { try FFTRoomWiringTests.squeezedUI(name) }
 
-    @MainActor func testTheDetailTakesTheTrailingPanelAndTheRoomHasNoStrip() throws {
-        XCTAssertEqual(MapsRoomLayout.leading, .map)
-        XCTAssertEqual(MapsRoomLayout.trailing, .detail)
+    @MainActor func testTheDetailStandsInABandUnderTheMapOrInTheTrailingPanel() throws {
         let room = try ui("MapsRoom.swift")
-        XCTAssertFalse(room.contains("VerticalPaneSplit("), "no strip")
         XCTAssertFalse(room.contains("LivePatternPane("), "the pattern is no pane of its own")
-        XCTAssertTrue(room.contains("} trailing: { CentrePanel(title: \"Detail\") { MapsDetailPane(session: session, state: state, patterns: patternsDataset.map { _ in appState.ebsd }) } }"))
+        XCTAssertTrue(room.contains("{ mapPanel(in: .below) } bottom: { MapsDetailPane(session: session, state: state, patterns: patterns, arrangement: .below) .padding(LayoutPolicy.centrePanelPadding) }"))
+        XCTAssertTrue(room.contains("{ mapPanel(in: .beside) } trailing: { CentrePanel(title: \"Detail\") { MapsDetailPane(session: session, state: state, patterns: patterns, arrangement: .beside) } }"))
+        XCTAssertNotEqual(MapsRoomLayout.bandKey, MapsRoomLayout.centreKey, "a share of the height never sizes the panels side by side")
         XCTAssertNotEqual(MapsRoomLayout.centreKey, "maps.split", "the old map | pattern fraction does not size the Detail panel")
         XCTAssertNotEqual(MapsRoomLayout.centreKey, "maps.resultsSplit", "nor the results pane's half")
         XCTAssertEqual(MapsRoomLayout.centreKey, "workspace.centre.maps.fraction")
@@ -32,7 +32,7 @@ nonisolated final class MapsRoomLayoutTests: XCTestCase {
     @MainActor func testThePickedPointIsTheDetailPanelsNotAnInset() throws {
         XCTAssertEqual(MapsRoomState().detailTab, .point, "the panel opens on the point, as the map showed it")
         let room = try ui("MapsRoom.swift")
-        XCTAssertTrue(room.contains("MapsPointDetail(session: session, patterns: patterns) Divider() MapsColourKey(session: session)"))
+        XCTAssertTrue(room.contains("MapsPointDetail(session: session, patterns: patterns, side: LayoutPolicy.mapsPointSide, isRow: false) Divider() MapsColourKey(session: session, room: nil)"))
         XCTAssertFalse(room.contains("MapsPointInset("))
         XCTAssertFalse(room.contains("fitsInset("))
         XCTAssertFalse(room.contains("insetAlignment"))

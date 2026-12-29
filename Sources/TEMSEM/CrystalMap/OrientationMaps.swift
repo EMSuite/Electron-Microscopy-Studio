@@ -114,7 +114,15 @@ nonisolated extension OrientationMaps {
         [.ipf(.z), .ipf(.x), .ipf(.y), .phase] + map.propertyNames.filter { $0 != "phase_id" }.map { .property($0) }
     }
 
-    /// The picture of `layer`: an IPF or phase map as orix's plot draws it, or a property's values (NaN where no point is in data).
+    /// Each point in data in its phase's drawn colour (`PhasePalette`), as the kit's `phaseColors` gives orix's.
+    static func drawnPhaseColors(_ map: CrystalMap) -> [SIMD3<Double>] {
+        var byID: [Int: SIMD3<Double>] = [:]
+        for (id, phase) in map.phases.entries { byID[id] = phase.drawnRGB }
+        return map.phaseIDs.map { byID[$0] ?? .zero }
+    }
+
+    /// The picture of `layer`: an IPF map as orix's plot draws it, a phase map in the drawn phase colours, or a property's values (NaN
+    /// where no point is in data).
     package static func raster(_ layer: OrientationMapLayer, of map: CrystalMap) -> OrientationMapRaster {
         let (rows, columns) = gridShape(map)
         let inData = pointIndexGrid(map).map { $0 >= 0 }
@@ -122,7 +130,7 @@ nonisolated extension OrientationMaps {
         case .ipf(let direction):
             return OrientationMapRaster(rows: rows, columns: columns, rgb: image(ipfColors(map, direction: direction.vector), of: map), values: nil, inData: inData)
         case .phase:
-            return OrientationMapRaster(rows: rows, columns: columns, rgb: image(phaseColors(map), of: map), values: nil, inData: inData)
+            return OrientationMapRaster(rows: rows, columns: columns, rgb: image(drawnPhaseColors(map), of: map), values: nil, inData: inData)
         case .property(let name):
             let values = map.mapData(named: name, fill: .nan) ?? [Double](repeating: .nan, count: rows * columns)
             return OrientationMapRaster(rows: rows, columns: columns, rgb: nil, values: values, inData: inData)
@@ -202,17 +210,6 @@ nonisolated extension OrientationMaps {
         return (image, labels)
     }
 
-    /// The labelled corners of `group`'s key and the key's colour at each as a word, without the image: "[001]" red, "[101]" green,
-    /// "[111]" blue for m-3m; none for a group that is not cubic (`keyImage` labels only those).
-    package static func keyCorners(for group: PointGroup) -> [(direction: String, colour: String)] {
-        let key = DirectionColorKeyTSL(group)
-        guard key.symmetry.system == "cubic" else { return [] }
-        return key.sector.vertices.compactMap { vertex in
-            guard let text = directionLabel(vertex), let rgb = key.color(of: [vertex]).first else { return nil }
-            return (text, colourWord(rgb))
-        }
-    }
-
     /// The nearest of eight plain colour words to `rgb` (components in [0, 1]): red, green, blue, yellow, cyan, magenta, white, black.
     package static func colourWord(_ rgb: SIMD3<Double>) -> String {
         let named: [(String, SIMD3<Double>)] = [
@@ -241,7 +238,7 @@ nonisolated extension OrientationMaps {
 
     /// The twelve edges of the unit cell of `phase` (its lattice, else orix's default lattice of its crystal system) in the sample
     /// frame of the orientation `q` (sample to crystal, as the map's rotations): each crystal vector v drawn at q⁻¹ v, centred on
-    /// the origin and scaled so the farthest corner lies at distance 1. The orientation pane draws them seen down the sample's z.
+    /// the origin and scaled so the farthest corner lies at distance 1. `SampleXOnMap` turns them into the map's picture.
     package static func unitCellEdges(phase: CrystalPhase, rotation q: SIMD4<Double>) -> [(SIMD3<Double>, SIMD3<Double>)] {
         let lattice: CrystalLattice
         if let l = phase.lattice, l.count == 6, l.allSatisfy({ $0.isFinite && $0 > 0 }) {

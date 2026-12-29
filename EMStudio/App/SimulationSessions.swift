@@ -3,7 +3,7 @@
 //  Role: a Simulation document's session file in the app (#908): File > Save Simulation (⌘S in the Diffraction room) writes the
 //        document's phase and settings (`SimulationSessionFile`, TEMCore; the owner's side in TEMSession), and an Open of an `.emsim`
 //        file (the panel, a drop, Finder, the door's open_file) reopens it as a new Simulation document with the same pattern and spot
-//        list. A file this build cannot read, or one from a newer build, is refused by name in the Open's alert and nothing opens.
+//        list. A file this build cannot read, or one from a newer build, is refused by name in the Open's message and nothing opens.
 //
 //  The first save asks where (the save panel); later saves of the same document, and of a document reopened from a file, write that
 //  file again with no panel. A reopened file is read here, then waits in `pending` under its document's URL until the document lands

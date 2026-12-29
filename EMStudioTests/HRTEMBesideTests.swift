@@ -6,6 +6,7 @@
 //  size in unit cells asked for. Planted images, so every number is known. Red before: there was no Place Beside.
 //
 
+import FormatoCore
 import ImagoCore
 import TEMCore
 import TEMSession
@@ -144,5 +145,52 @@ nonisolated final class HRTEMBesideTests: XCTestCase {
         XCTAssertEqual(model.beside, settings)
         XCTAssertTrue(model.setBeside(nil))
         XCTAssertNil(model.beside)
+    }
+
+    /// The measured image's hot pixel is in the pair's picture, so the pair opens on the window of an image; the simulation alone shows every
+    /// value it holds again. A window set by hand on the pair stays through a defocus move and goes when the measured image goes, comes or is
+    /// exchanged, since it is in that image's counts, also where both pictures open on the same rule. Mutation: the rule read from the
+    /// simulated item's URL alone (the pair black but for one pixel), that window left on the simulation, or on the pair with another image.
+    @MainActor func testThePairOpensAsTheMeasuredImageAndTheSimulationAloneOnItsWholeRange() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        let url = DemoDocuments.hrtemURL(of: DemoDocuments.simulationURL(1))
+        await state.open(urls: [url])?.value
+        try await waitUntil("the HRTEM item to open", seconds: 30) { state.openItems.selected?.session.image != nil }
+        let item = try XCTUnwrap(state.openItems.selected)
+        func show(_ pixels: [Float], beside: OpenedImage.Beside?) {
+            let image = CalibratedImage(width: 40, height: 25, pixels: pixels, x: nil, y: nil, fileName: "a", source: "", voltage: nil)
+            state.openItems.showComputed(item, OpenedImage(image: image, canvas: AppState.canvas(for: image), metadata: AcquisitionMetadata(),
+                                                           url: url, thumbnail: nil, bookmark: nil, beside: beside))
+        }
+        let measured = OpenedImage.Beside(notes: [], key: "A"), photo = OpenedImage.Beside(notes: [PictureImageReader.Note.picture], key: "P")
+        let simulation = (0 ..< 1000).map { 1 + Float($0) / 1000 }
+        let pair = (0 ..< 999).map { 100 + Float($0 % 100) } + [60000]
+        show(simulation, beside: nil)
+        XCTAssertNil(item.presentation.defaultQuantiles)
+        XCTAssertNil(item.presentation.windowHigh, "every value of the simulation")
+
+        show(pair, beside: measured)
+        XCTAssertEqual(item.presentation.defaultQuantiles, ImagePresentation.imageQuantiles)
+        XCTAssertEqual(item.presentation.contrast, .automatic)
+        XCTAssertLessThan(try XCTUnwrap(item.presentation.windowHigh), 200, "the hot pixel is outside the window")
+        item.presentation.windowHigh = 150
+        show(pair.map { $0 + 1 }, beside: measured)
+        XCTAssertEqual(item.presentation.windowHigh, 150, "a move of the defocus")
+        show(pair.map { $0 * 10 }, beside: OpenedImage.Beside(notes: [], key: "B"))
+        XCTAssertEqual(item.presentation.contrast, .automatic, "another measured image, in other counts")
+        XCTAssertGreaterThan(try XCTUnwrap(item.presentation.windowHigh), 1000)
+        item.presentation.windowHigh = 1500
+
+        show(simulation, beside: nil)
+        XCTAssertNil(item.presentation.defaultQuantiles)
+        XCTAssertNil(item.presentation.windowHigh)
+        XCTAssertEqual(item.presentation.contrast, .automatic)
+        item.presentation.windowHigh = 1.5
+        show(pair, beside: photo)
+        XCTAssertNil(item.presentation.defaultQuantiles, "a photo keeps the contrast it was exported with")
+        XCTAssertNil(item.presentation.windowHigh, "not the simulation's window")
+        item.presentation.windowHigh = 150
+        show(simulation, beside: nil)
+        XCTAssertNil(item.presentation.windowHigh, "nor the photo's on the simulation")
     }
 }

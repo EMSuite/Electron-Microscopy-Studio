@@ -8,8 +8,10 @@
 //
 
 import ImageIO
+import ShellControls
 import SwiftUI
 import TEMCore
+import TEMSession
 
 nonisolated enum KikuchiOverlayExport {
     /// The smallest side the figure is enlarged to (a 60 px pattern becomes 480 px): whole-pixel enlargement, at least 1.
@@ -21,8 +23,8 @@ nonisolated enum KikuchiOverlayExport {
     }
 
     /// The figure as PNG bytes: `patternPNG` (one pixel per detector pixel) enlarged by `scale(width:height:)` with the overlay drawn in
-    /// `accent`, through the app's one encoder (`ImageExport.encodePNG`) with `fileName` as Title, macEM as Software and what is
-    /// drawn as Description; nil when the PNG cannot be read or written.
+    /// the pane's inks (`MarkInk.spot` for the lines, white for the words), through the app's one encoder (`ImageExport.encodePNG`) with
+    /// `fileName` as Title, macEM as Software and what is drawn as Description; nil when the PNG cannot be read or written.
     /// Where detector pixel (x, y) is drawn on a picture `width` × `height` of a detector `columns` × `rows`: the pixel's centre, with
     /// the pattern's binning folded in (#1246: a Bin 2 pattern is half the detector's size, and the overlay's points are in detector
     /// pixels, so a factor of the picture's enlargement alone drew every band at twice its distance from the corner).
@@ -34,8 +36,7 @@ nonisolated enum KikuchiOverlayExport {
     /// `detectorColumns` and `detectorRows` are the detector's size the overlay's points are in; nil is the pattern picture's own
     /// (an unbinned pattern).
     @MainActor static func png(patternPNG: Data, fileName: String, overlay: KikuchiOverlay.Pattern, settings: KikuchiOverlay.Settings,
-                               detectorColumns: Int? = nil, detectorRows: Int? = nil,
-                               accent: CGColor = CGColor(srgbRed: 0.04, green: 0.52, blue: 1, alpha: 1)) -> Data? {
+                               detectorColumns: Int? = nil, detectorRows: Int? = nil) -> Data? {
         guard let source = CGImageSourceCreateWithData(patternPNG as CFData, nil),
               let pattern = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
         let s = scale(width: pattern.width, height: pattern.height)
@@ -61,6 +62,7 @@ nonisolated enum KikuchiOverlayExport {
         }
         let rect = CGRect(x: 0, y: 0, width: width, height: height)
         let lineWidth = max(1.2, k * 0.2)
+        let ink = DrawnColor(MarkInk.spot.color).cgColor
 
         let lines = CGMutablePath(), edges = CGMutablePath()
         for line in overlay.simulation.lines {
@@ -82,7 +84,7 @@ nonisolated enum KikuchiOverlayExport {
             context.setLineWidth(width + 1.3)
             context.strokePath()
             context.addPath(path)
-            context.setStrokeColor(accent.copy(alpha: alpha) ?? accent)
+            context.setStrokeColor(ink.copy(alpha: alpha) ?? ink)
             context.setLineWidth(width)
             context.strokePath()
         }
@@ -112,7 +114,7 @@ nonisolated enum KikuchiOverlayExport {
                     let a = point(line.pixel[0], line.pixel[1]), b = point(line.pixel[2], line.pixel[3])
                     guard let (_, q) = clipped(a, b, to: rect) else { continue }
                     let at = CGPoint(x: min(max(q.x, inner.minX), inner.maxX), y: min(max(q.y, inner.minY), inner.maxY))
-                    draw(label, centredAt: at, size: fontSize, color: TextDrawingDoor.color(accent), bold: true)
+                    draw(label, centredAt: at, size: fontSize, color: .white, bold: true)
                 }
             }
         }

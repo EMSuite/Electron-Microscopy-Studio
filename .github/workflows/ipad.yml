@@ -1,7 +1,7 @@
 # The iPad app, built and launched on a Simulator of GitHub's runner, and the unit tests that need no app, run there; by hand.
 #
 # On a pull request the unit job of ci.yml builds and launches the app too (tools/lib/ipad-app.sh), so the Mac app and the iPad app share one macOS
-# job. The tests run here only: about 960 of them, in a build of their own (tools/lib/ipad-package-tests.sh).
+# job. The tests run here only: over 1,000 of them, in a build of their own (tools/lib/ipad-package-tests.sh).
 #
 # XCODE: 26.6, as ci.yml (DEVELOPER_DIR below), never the image's default.
 name: iPad

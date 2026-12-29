@@ -17,9 +17,11 @@
 //        `ZoneAxisOverlay.tilted`, `flip`, `setExcitationError`, the simulation's settings, `fitScale`).
 //
 
+import CoreGraphics
 import DiffractoCore
 import DiffractoGeometry
 import Foundation
+import ImagoCore
 import ShellAgentDoor
 import ShellMetal
 import ShellUndo
@@ -37,7 +39,8 @@ extension MacTEMAgentDoor {
                       + "(twice or half the scale explains the spots: check the calibration), centre_off_px (the spots are symmetric "
                       + "about a point that far from the centre: check it), zone_axis_only "
                       + "(clicked spots: no tilt), scale_changed, centre_changed and spots_changed (Index again), the rows (spot, hkl, R px, R mm, "
-                      + "q, d, d expected, Δd/d %, phase, the dynamical intensity) and every spot marked, found (with its intensity) "
+                      + "q, d, d expected, Δd/d %, phase, the dynamical intensity, laue_zone: 0 for the zero-order zone, null where it is not "
+                      + "known, on a measured pattern always) and every spot marked, found (with its intensity) "
                       + "or clicked. A Simulation document's rows are its simulated spots, strongest first, as its Spots table "
                       + "lists them. With csv true, the Spots CSV as Export Spots CSV… writes it.",
                   input: .window,
@@ -153,7 +156,8 @@ extension MacTEMAgentDoor {
                            + "0.02 by default; spots up to 3σ are kept; 0.001 to 1). Answers with the "
                            + "simulation: the zone axis, the turn, whether Index's orientation is drawn, and the spots on the pattern "
                            + "(hkl, row, column, relative intensity, laue_zone, off_ewald_sphere) or why there are none, and laue_zone_rings, the "
-                           + "radius of each outer Laue zone's ring in Å⁻¹ and whether it is on the pattern.",
+                           + "radius of each outer Laue zone's ring in Å⁻¹ and whether it is on the pattern (empty means not known, not none: "
+                           + "on a measured pattern, with the crystal tilted off the zone axis, and without a phase, a scale or a beam energy).",
                        input: .window,
                        parameters: [
                            AgentParameter("overlay", .boolean, summary: "Show the simulated spots."),
@@ -190,8 +194,9 @@ extension MacTEMAgentDoor {
         AgentTool(name: "get_diffraction_picture", title: "Diffraction picture",
                   summary: "The pattern shown now as the Diffraction room draws it (its log or linear display, colormap, window and "
                       + "gamma; a CBED pattern at the stored thickness shown), with the Ring tool's annulus as two dashed white circles, "
-                      + "the fitted rings as yellow outlines with their d, the spots marked as yellow rings numbered as the Spots table "
-                      + "numbers them and, with the overlay on, the simulated spots as cyan rings, the strongest labelled with their hkl.",
+                      + "the fitted rings as yellow outlines with their d, the found spots as cyan rings, beside each its number in the "
+                      + "Spots table (orange and dashed where Index did not explain one) and, with the overlay on, the simulated spots "
+                      + "as cyan dots, the strongest labelled with their hkl, above or below where there is room.",
                   input: .windowPicture) { call in
             guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
             switch diffractionItem(appState) {
@@ -393,9 +398,11 @@ extension MacTEMAgentDoor {
         let annulus = analysis.centre.flatMap { DiffractionViewState.drawsAnnulus(url: item.url) ? $0 : nil }.map {
             DiffractionPicture.Annulus(centre: ImagePoint(x: $0.column, y: $0.row), inner: view.annulusInner, outer: view.annulusOuter)
         }
-        let marks = DiffractionPicture.marks(annulus: annulus, rings: rings, spots: analysis.spots, simulated: simulated,
+        let marks = DiffractionPicture.marks(annulus: annulus, rings: rings, spots: analysis.spots,
+                                             unexplained: DiffractionLegend.unexplained(in: analysis.indexSpotRows), simulated: simulated,
                                              labelMode: analysis.simulation.labelMode,
-                                             centre: analysis.centre.map { ImagePoint(x: $0.column, y: $0.row) })
+                                             centre: analysis.centre.map { ImagePoint(x: $0.column, y: $0.row) },
+                                             size: (image.width, image.height))
         do {
             let rendered = try ImageExport.render(source: ExportSource(image: image, software: ExportSnapshot.provenance()),
                                                   display: ExportSnapshot.display(canvas: canvas, presentation: view.presentation),
@@ -426,18 +433,56 @@ nonisolated enum DiffractionPicture {
     /// The points of each annulus edge.
     static let annulusPoints = 128
 
-    /// Simulated spots as cyan rings, the hkl on those the room's `hkl labels` mode places (#1053: `HKLLabelPlacement` in the
-    /// picture's pixels, so none overprints, the centre at `centre` kept clear); the annulus' two edges dashed white; each fitted
-    /// ring as a yellow outline with its d; then each marked spot with a centre as a yellow ring numbered as the readout and the Spots
-    /// table number it.
-    static func marks(annulus: Annulus? = nil, rings: [Ring] = [], spots: [MeasuredSpot], simulated: [ZoneAxisOverlay.Spot],
-                      labelMode: HKLLabelMode, centre: ImagePoint? = nil) -> [ImageExport.Mark] {
-        let labelled = Set(HKLLabelPlacement.place(simulated, mode: labelMode, point: { SIMD2($0.column, $0.row) },
-                                                   radius: { 3 + 6 * $0.relative.squareRoot() },
-                                                   beam: centre.map { SIMD2($0.x, $0.y) }).map(\.spot.hkl))
+    /// Simulated spots as cyan dots, the hkl on those the room's `hkl labels` mode places, where it places them (#1053:
+    /// `HKLLabelPlacement` in the points of a picture of `size` pixels, so each stands whole inside it and none covers another word, a mark or
+    /// the centre at `centre`); the annulus' two edges dashed white; each fitted ring as a yellow outline with its d; then each found spot
+    /// with a centre as a ring numbered as the readout and the Spots table number it, cyan, or orange and dashed for those of
+    /// `unexplained`. Without a `size` a pixel is a point and the picture has no edge.
+    static func marks(annulus: Annulus? = nil, rings: [Ring] = [], spots: [MeasuredSpot], unexplained: Set<UUID> = [],
+                      simulated: [ZoneAxisOverlay.Spot], labelMode: HKLLabelMode, centre: ImagePoint? = nil,
+                      size: (width: Int, height: Int)? = nil) -> [ImageExport.Mark] {
+        let pointsPerPixel = size.map { 1 / Double(ScaleBarMath.overlayScale(width: $0.width, height: $0.height)) } ?? 1
+        func place(_ p: ImagePoint) -> SIMD2<Double> { SIMD2(p.x, p.y) * pointsPerPixel }
+        let outlines = rings.map { ImageExport.Mark(kind: .ring, points: $0.points, width: 1, label: $0.label) }
+        var found: [HKLLabelPlacement.FoundRing] = [], measured: [ImageExport.Mark] = []
+        for (i, spot) in spots.enumerated() {
+            guard let row = spot.row, let column = spot.column else { continue }
+            let kind: ImageExport.MarkKind = unexplained.contains(spot.id) ? .unexplainedSpot : .foundSpot, at = ImagePoint(x: column, y: row)
+            found.append(HKLLabelPlacement.FoundRing(centre: place(at), radius: ImageExport.spotReach(kind), isExplained: kind == .foundSpot))
+            measured.append(ImageExport.Mark(kind: kind, points: [at], width: 1, label: "\(i + 1)"))
+        }
+        // A ring's d stands where the export puts it. The hkl keep clear of it and of the marks, and the numbers then take what room is left.
+        let picture = size.map { SIMD2(Double($0.width), Double($0.height)) * pointsPerPixel }
+        func plate(_ mark: ImageExport.Mark) -> CGRect? { size.flatMap { ImageExport.labelPlate(mark, width: $0.width, height: $0.height) } }
+        var words: [HKLLabelPlacement.Box] = outlines.compactMap(plate).map { d in
+            // A pixel's centre is drawn half a pixel in.
+            (low: place(ImagePoint(x: Double(d.minX) - 0.5, y: Double(d.minY) - 0.5)), high: place(ImagePoint(x: Double(d.maxX) - 0.5, y: Double(d.maxY) - 0.5)))
+        }
+        var circles: [HKLLabelPlacement.Circle] = []
+        if let annulus {
+            circles = [annulus.inner, annulus.outer].map { HKLLabelPlacement.Circle(centre: place(annulus.centre), radius: $0 * pointsPerPixel) }
+        }
+        let dotReach = ImageExport.spotReach(.simulatedSpot)
+        let placed = HKLLabelPlacement.place(
+            simulated, mode: labelMode, point: { place(ImagePoint(x: $0.column, y: $0.row)) }, radius: { _ in dotReach }, beam: centre.map(place),
+            found: found, circles: circles, taken: words, picture: picture)
+        words += placed.map { (low: $0.low, high: $0.high) }
+        if let picture {
+            let sizes = measured.map { mark -> SIMD2<Double> in
+                var number = mark
+                number.labelCentre = mark.points[0]
+                return plate(number).map { SIMD2(Double($0.width), Double($0.height)) * pointsPerPixel } ?? .zero
+            }
+            let dots = simulated.map { (centre: place(ImagePoint(x: $0.column, y: $0.row)), radius: dotReach) }
+            for (i, box) in HKLLabelPlacement.placeNumbers(of: found, sizes: sizes, dots: dots, taken: words, picture: picture).enumerated() {
+                let middle = (box.low + box.high) / 2 / pointsPerPixel
+                measured[i].labelCentre = ImagePoint(x: middle.x, y: middle.y)
+            }
+        }
+        let places = Dictionary(placed.map { ($0.spot.hkl, $0.middle / pointsPerPixel) }, uniquingKeysWith: { first, _ in first })
         var out = simulated.map { s in
             ImageExport.Mark(kind: .simulatedSpot, points: [ImagePoint(x: s.column, y: s.row)], width: 1,
-                             label: labelled.contains(s.hkl) ? s.label : "")
+                             label: places[s.hkl] == nil ? "" : s.label, labelCentre: places[s.hkl].map { ImagePoint(x: $0.x, y: $0.y) })
         }
         if let annulus {
             for radius in [annulus.inner, annulus.outer] {
@@ -448,13 +493,6 @@ nonisolated enum DiffractionPicture {
                 out.append(ImageExport.Mark(kind: .annulus, points: points, width: 1, label: ""))
             }
         }
-        for ring in rings {
-            out.append(ImageExport.Mark(kind: .ring, points: ring.points, width: 1, label: ring.label))
-        }
-        for (i, spot) in spots.enumerated() {
-            guard let row = spot.row, let column = spot.column else { continue }
-            out.append(ImageExport.Mark(kind: .spot, points: [ImagePoint(x: column, y: row)], width: 1, label: "\(i + 1)"))
-        }
-        return out
+        return out + outlines + measured
     }
 }

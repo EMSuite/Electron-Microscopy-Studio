@@ -7,9 +7,9 @@ import TEMBase
 import TEMSEM
 
 package enum EDXOpening {
-    /// File extensions the Open panel offers (a Velox EMD or a GMS DM4; a single spectrum as `.msa` or HyperSpy's `.hspy`; the SEM-EDS
+    /// File extensions the Open panel offers (a Velox EMD or a GMS DM4; a single spectrum as `.msa`; HyperSpy's `.hspy` and `.zspy`; the SEM-EDS
     /// maps and spectra of Bruker, EDAX and JEOL, `SEMEDSOpening`; Oxford's `.h5oina`, `OxfordEDSOpening`; a TIA series of EDS spectra, `TIASpectra`).
-    package static let readableExtensions = ["emd", "dm4", "msa", "hspy", "ser", "h5oina"] + SEMEDSOpening.readableExtensions
+    package static let readableExtensions = ["emd", "dm4", "msa", "hspy", "zspy", "ser", "h5oina"] + SEMEDSOpening.readableExtensions
 
     /// Header-only for a DM4, one HDF5 open for an EMD. Run off the main actor.
     package static func isSpectrumImage(at url: URL) -> Bool {

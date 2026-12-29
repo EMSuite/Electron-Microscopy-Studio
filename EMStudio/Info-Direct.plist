@@ -124,6 +124,42 @@
 				</array>
 			</dict>
 		</dict>
+		<!-- HyperSpy's .zspy is a folder of small files, or the same packed in one zip archive. The folder is a package: the Finder and
+		     the open panel then show it as one item (a right click still shows its contents). -->
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.hyperspy.zspy</string>
+			<key>UTTypeDescription</key>
+			<string>HyperSpy signal</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>zspy</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.hyperspy.zspy-folder</string>
+			<key>UTTypeDescription</key>
+			<string>HyperSpy signal</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>com.apple.package</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>zspy</string>
+				</array>
+			</dict>
+		</dict>
 	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>
@@ -146,6 +182,19 @@
 				<string>emi</string>
 				<string>img</string>
 				<string>map</string>
+			</array>
+		</dict>
+		<!-- An image or an image series saved from a Python script (#1424). -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>NumPy array</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>npy</string>
 			</array>
 		</dict>
 		<!-- A PNG or JPEG (#792): a pattern from a paper or a camera export. Alternate, so the app is offered under Open With
@@ -176,6 +225,20 @@
 			<array>
 				<string>msa</string>
 				<string>hspy</string>
+			</array>
+		</dict>
+		<!-- Named by its two types above, a file and a folder: an extension here would cover the file alone. -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>HyperSpy signal</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.hyperspy.zspy</string>
+				<string>org.hyperspy.zspy-folder</string>
 			</array>
 		</dict>
 		<!-- Any HDF5 file: an EBSD scan, or one the app refuses in words. The name says only what every one of them is (#1386). -->

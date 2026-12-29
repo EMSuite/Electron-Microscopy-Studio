@@ -119,7 +119,7 @@ jobs:
   pictures:
     name: Put the screenshots on pr-pictures
     needs: journeys
-    # By hand only: the weekly run is a check of files, and its pictures would replace the ones a reviewer asked for.
+    # By hand only: the weekly run is a check of files, and its pictures would replace those of a run by hand on `main`.
     if: always() && github.event_name == 'workflow_dispatch' && needs.journeys.result != 'skipped' && needs.journeys.result != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 15

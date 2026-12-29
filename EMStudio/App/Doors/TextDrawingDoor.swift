@@ -19,15 +19,6 @@ typealias DrawnFont = UIFont
 
 @MainActor
 enum TextDrawingDoor {
-    /// `color` for a string's attributes; the system's blue when it has no such colour there.
-    static func color(_ color: CGColor) -> DrawnColor {
-        #if os(macOS)
-        NSColor(cgColor: color) ?? .systemBlue
-        #else
-        UIColor(cgColor: color)
-        #endif
-    }
-
     /// Runs `body` with `context` as the one strings draw into.
     static func draw(in context: CGContext, _ body: () -> Void) {
         #if os(macOS)
