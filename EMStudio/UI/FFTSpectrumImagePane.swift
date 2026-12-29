@@ -154,14 +154,24 @@ nonisolated enum FFTPaneFormat {
     /// reference window, and for the rotation its sign.
     static func strainWords(_ component: FFTStrainProduct.Component, key: FFTStrainKey, range: FFTStrainRange?,
                             locale: Locale = UnitDisplay.reader) -> [String] {
-        var lines: [String] = []
-        if let range, range.beyond > 0 {
-            let share = range.beyond < 0.001 ? "Less than \(UnitDisplay.number(0.1, digits: 1, locale: locale))"
-                : UnitDisplay.number(range.beyond * 100, digits: 2, locale: locale)
-            lines.append("\(share) % of the points lie beyond the bar")
-        }
-        let sign = component == .rotation ? " · clockwise is positive" : ""
-        return lines + ["GPA: g₁ spot \(key.g1.spot), g₂ spot \(key.g2.spot) · reference \(key.reference.title.lowercased())\(sign)"]
+        let beyond = shareBeyond(range, locale: locale).map { "\($0) of the points lie beyond the bar" }
+        let sign = component == .rotation ? " · \(rotationSign)" : ""
+        return [beyond, "GPA: g₁ spot \(key.g1.spot), g₂ spot \(key.g2.spot) · reference \(key.reference.title.lowercased())\(sign)"].compactMap(\.self)
+    }
+
+    /// What the header says of them where they have no room under the picture: what reading the map needs; the spots and the reference stand
+    /// in the inspector's Strain section.
+    static func strainHeaderWords(_ component: FFTStrainProduct.Component, range: FFTStrainRange?, locale: Locale = UnitDisplay.reader) -> [String] {
+        [shareBeyond(range, locale: locale).map { "\($0) beyond the bar" }, component == .rotation ? rotationSign : nil].compactMap(\.self)
+    }
+
+    private static let rotationSign = "clockwise is positive"
+
+    /// How much of a strain map lies beyond the bar's ends, "29 %"; nil when nothing does.
+    private static func shareBeyond(_ range: FFTStrainRange?, locale: Locale) -> String? {
+        guard let range, range.beyond > 0 else { return nil }
+        return range.beyond < 0.001 ? "Less than \(UnitDisplay.number(0.1, digits: 1, locale: locale)) %"
+            : "\(UnitDisplay.number(range.beyond * 100, digits: 2, locale: locale)) %"
     }
 
     static let strainRangeHelp = "The colours reach the 1st to 99th percentile of the points where both lattices are seen: a fringe amplitude of at "
@@ -242,6 +252,20 @@ enum FFTSpectrumLayout {
         let unit = FFTUnits.spectrumUnit(spectrum.unitsX)
         return (ImageScaleBar.unitsPerPoint(perPixel: spectrum.spacingX * unit.factor, imageWidth: spectrum.width,
                                             boxWidth: box.width, zoom: zoom), unit.label)
+    }
+
+    /// Whether the scale bar stands in the top corner: while a marked spot lies under it in the bottom one and none up there. Judged on the
+    /// whole transform, so the bar keeps its corner while the picture is zoomed and moved.
+    static func barIsAtTop(spots: [FFTSpot], spectrum: FFTSpectrumProduct, in size: CGSize) -> Bool {
+        let (box, geometry) = place(spectrum, in: size, zoom: 1, offset: .zero), bar = bar(for: spectrum, box: box, zoom: 1)
+        let points = FFTSpotMarkers.markers(spots, spectrum: spectrum.key, selection: nil, in: geometry).map(\.point)
+        // The widest ring with its line.
+        let reach = CGFloat(SpotNumberPlacement.largestRadius) + PictureLook.selectedMarkWidth
+        func isCovered(isAtTop: Bool) -> Bool {
+            let plate = PicturePlates.scaleBar(unitsPerPoint: bar.unitsPerPoint, unit: bar.label, in: box, isAtTop: isAtTop)
+            return points.contains { plate.insetBy(dx: -reach, dy: -reach).contains($0) }
+        }
+        return isCovered(isAtTop: false) && !isCovered(isAtTop: true)
     }
 
     /// The length `ScaleBar` aims its bar at, in points (`ScaleBar.targetPoints`; the bar's number is the 1-2-5 value
@@ -601,6 +625,7 @@ struct FFTSpectrumImagePane: View {
         let window = FFTSpectrumLayout.window(low: analysis.spectrumWindowLow, high: analysis.spectrumWindowHigh,
                                               spectrum: spectrum)
         let bar = FFTSpectrumLayout.bar(for: spectrum, box: box, zoom: zp.drawZoom)
+        let barIsAtTop = FFTSpectrumLayout.barIsAtTop(spots: analysis.spots, spectrum: spectrum, in: size)
         let canvas = spectrum.canvas
         return ZStack {
             // The picture is drawn BEHIND this layer by the shader (pane-sized and untransformed, as `ImagePane`); the
@@ -621,7 +646,7 @@ struct FFTSpectrumImagePane: View {
                 }
                 .overlay {
                     FFTSpectrumMarks(analysis: analysis, spectrum: spectrum, geometry: geometry,
-                                     bar: PicturePlates.scaleBar(unitsPerPoint: bar.unitsPerPoint, unit: bar.label, in: box))
+                                     bar: PicturePlates.scaleBar(unitsPerPoint: bar.unitsPerPoint, unit: bar.label, in: box, isAtTop: barIsAtTop))
                 }
                 .clipped()
                 .contentShape(Rectangle())
@@ -633,13 +658,19 @@ struct FFTSpectrumImagePane: View {
                 .contextMenu { Button("Reset Zoom") { resetZoom() } }
 
             PaneFooter {
-                FFTSpectrumBar(unitsPerPoint: bar.unitsPerPoint, label: bar.label)
+                if !barIsAtTop { FFTSpectrumBar(unitsPerPoint: bar.unitsPerPoint, label: bar.label) }
             } trailing: {
                 HStack(alignment: .bottom, spacing: 8) {
                     PictureZoomBadge(zoom: zp.drawZoom,
                                      hint: "Double-click, or View \u{203A} Zoom to Fit, to see the whole transform.", identifier: "fft.spectrum.zoomBadge")
                     FFTRefusalNote(analysis: analysis)
                 }
+            }
+            if barIsAtTop {
+                FFTSpectrumBar(unitsPerPoint: bar.unitsPerPoint, label: bar.label)
+                    .padding(PicturePlates.footerMargin)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .allowsHitTesting(false)
             }
         }
         .frame(width: box.width, height: box.height)

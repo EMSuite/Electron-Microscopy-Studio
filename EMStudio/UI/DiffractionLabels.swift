@@ -196,17 +196,16 @@ nonisolated enum PicturePlates {
     static let labelCharacter: CGFloat = 6.8, labelHeight: CGFloat = 15
     private static let barCharacter: CGFloat = 7.8, barLine: CGFloat = 16
     /// From the picture's edge to the scale bar's plate (`PaneFooter`), and to the zoom badge in the top corner.
-    private static let footerMargin: CGFloat = 8
-    static let badgeMargin: CGFloat = 6
+    static let footerMargin: CGFloat = 8, badgeMargin: CGFloat = 6
 
-    /// The scale bar's plate in the bottom leading corner of a picture of `size`.
-    @MainActor static func scaleBar(unitsPerPoint: Double, unit: String, in size: CGSize) -> CGRect {
+    /// The scale bar's plate in the bottom leading corner of a picture of `size`, or with `isAtTop` in the top one.
+    @MainActor static func scaleBar(unitsPerPoint: Double, unit: String, in size: CGSize, isAtTop: Bool = false) -> CGRect {
         guard unitsPerPoint > 0, unitsPerPoint.isFinite else { return .zero }
         let length = ScaleBarMath.nice125(unitsPerPoint * ScaleBar.targetPoints), shown = ScaleBarMath.ladder(length, unit: unit)
         let words = CGFloat(ScaleBar.format(shown.value).count + 1 + shown.unit.count) * barCharacter
         // The number over the bar, 3 points apart, the bar 3 points thick.
         let height = barLine + 6 + 2 * PictureLook.verticalPadding
-        return CGRect(x: footerMargin, y: size.height - footerMargin - height,
+        return CGRect(x: footerMargin, y: isAtTop ? footerMargin : size.height - footerMargin - height,
                       width: max(CGFloat(length / unitsPerPoint), words) + 2 * PictureLook.horizontalPadding, height: height)
     }
 

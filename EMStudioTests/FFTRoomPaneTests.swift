@@ -524,20 +524,42 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
 
     // MARK: The ground under the picture
 
-    /// The words and the bar stand under the picture, from its left edge, beside each other; under each other in a narrow pane; not at all
-    /// where they would be cut or lie under the zoom buttons. Red under: the picture moved up for them; the bar under the buttons.
+    private let strainWords = ["29 % of the points lie beyond the bar", "GPA: g₁ spot 1, g₂ spot 2 · reference whole region"]
+
+    /// The words and the bar stand under the picture, from its left edge, beside each other; under each other in a narrow pane; the bar alone
+    /// where the words have no room; not at all where they would be cut or lie under the zoom buttons. Red under: the picture moved up for
+    /// them; the bar under the buttons; the bar on the map of a 1280 pt window, whose pane has 136 pt free under its picture.
     func testTheWordsStandOnTheGroundUnderThePicture() throws {
         func place(_ picture: CGFloat, in width: CGFloat, _ height: CGFloat, hasBar: Bool = true) -> FFTSourceGround.Place? {
-            FFTSourceGround.place(picture: CGSize(width: picture, height: picture), in: CGSize(width: width, height: height), hasBar: hasBar)
+            FFTSourceGround.place(picture: CGSize(width: picture, height: picture), in: CGSize(width: width, height: height), hasBar: hasBar,
+                                  words: strainWords)
         }
-        XCTAssertEqual(place(460, in: 460, 860), FFTSourceGround.Place(frame: CGRect(x: 0, y: 668, width: 460, height: 52), isStacked: false))
-        XCTAssertEqual(place(300, in: 300, 800), FFTSourceGround.Place(frame: CGRect(x: 0, y: 558, width: 300, height: 112), isStacked: true))
-        XCTAssertEqual(place(460, in: 460, 860, hasBar: false)?.frame.height, 40, "words alone take less")
+        typealias Place = FFTSourceGround.Place
+        XCTAssertEqual(place(460, in: 460, 860), Place(frame: CGRect(x: 0, y: 668, width: 460, height: 52), words: .beside))
+        XCTAssertEqual(place(334, in: 334, 622), Place(frame: CGRect(x: 0, y: 486, width: 334, height: 52), words: .beside), "a 1280 pt window")
+        XCTAssertEqual(place(300, in: 300, 800), Place(frame: CGRect(x: 0, y: 558, width: 300, height: 86), words: .under))
+        XCTAssertEqual(place(300, in: 300, 560), Place(frame: CGRect(x: 0, y: 438, width: 300, height: 52), words: .inHeader))
+        XCTAssertEqual(place(460, in: 460, 860, hasBar: false)?.frame.height, 26, "words alone take less")
         XCTAssertNil(place(460, in: 460, 540), "20 pt too low")
-        XCTAssertNil(place(460, in: 460, 590), "only under the zoom buttons")
+        XCTAssertEqual(place(460, in: 460, 590), Place(frame: CGRect(x: 0, y: 533, width: 308, height: 52), words: .inHeader), "beside the buttons")
         XCTAssertEqual(place(620, in: 620, 750)?.frame.width, 468, "beside the zoom buttons")
         XCTAssertNil(place(600, in: 900, 600), "a wide pane: its ground is beside the picture")
         XCTAssertNil(place(0, in: 0, 0))
+    }
+
+    /// The header says of a product's words what it has room for beside the title, which it never squeezes. Red under: "Strain εxx" cut to a
+    /// sliver of its S beside all of them.
+    func testTheHeadersWordsLeaveTheTitleWhole() {
+        func words(_ component: FFTStrainProduct.Component, in width: CGFloat) -> [String] {
+            FFTSourceGround.headerWords(
+                FFTPaneFormat.strainHeaderWords(component, range: FFTStrainRange(extent: 0.1, beyond: 0.29), locale: Locale(identifier: "en_US")),
+                beside: "Strain εxx", "2048 × 2048", in: width)
+        }
+        XCTAssertEqual(words(.exx, in: 334), ["29 % beyond the bar"])
+        XCTAssertEqual(words(.rotation, in: 334), ["29 % beyond the bar"])
+        XCTAssertEqual(words(.rotation, in: 480), ["29 % beyond the bar", "clockwise is positive"])
+        XCTAssertEqual(words(.exx, in: 220), [], "only the size")
+        XCTAssertEqual(FFTPaneFormat.strainHeaderWords(.exx, range: FFTStrainRange(extent: 0.1, beyond: 0)), [])
     }
 
     /// Whatever the pane, the words are inside it, under the picture and clear of the zoom buttons.
@@ -548,7 +570,7 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
                     for hasBar in [true, false] {
                         let pane = CGSize(width: width, height: height)
                         let picture = CGSize(width: min(width, height * aspect), height: min(height, width / aspect))
-                        guard let frame = FFTSourceGround.place(picture: picture, in: pane, hasBar: hasBar)?.frame else { continue }
+                        guard let frame = FFTSourceGround.place(picture: picture, in: pane, hasBar: hasBar, words: strainWords)?.frame else { continue }
                         let isLeftOfTheButtons = frame.maxX <= width - 152 + 0.001, isAboveThem = frame.maxY <= height - 64 + 0.001
                         XCTAssertGreaterThanOrEqual(frame.minY, (height + picture.height) / 2, "\(pane) \(aspect)")
                         XCTAssertTrue(CGRect(origin: .zero, size: pane).contains(frame), "\(pane) \(aspect)")
@@ -761,6 +783,28 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
         let tall = FFTSpectrumLayout.place(spectrum(), in: CGSize(width: 300, height: 500), zoom: 1, offset: .zero).box
         XCTAssertEqual(tall.width, 300, accuracy: 1e-9)
         XCTAssertEqual(tall.height, 150, accuracy: 1e-9)
+    }
+
+    /// The scale bar's plate covers no spot: with one under it in the bottom corner it stands in the top one, unless a spot lies there too,
+    /// and a spot of another transform moves nothing. Red under: the plate over the rings of two measured spots, its number across them.
+    @MainActor func testTheScaleBarLeavesTheSpotsFree() {
+        func isAtTop(_ bins: [(row: Int, col: Int)], key: FFTSpectrumKey? = nil) -> Bool {
+            let spots = bins.enumerated().map { i, bin in
+                FFTSpot(number: i + 1, row: bin.row, col: bin.col, spectrumKey: key ?? self.key, outcome: .measuring)
+            }
+            return FFTSpectrumLayout.barIsAtTop(spots: spots, spectrum: spectrum(), in: CGSize(width: 700, height: 500))
+        }
+        let bottom = (row: 90, col: 8), top = (row: 6, col: 8)
+        XCTAssertFalse(isAtTop([]))
+        XCTAssertFalse(isAtTop([(row: 48, col: 80), top]))
+        XCTAssertTrue(isAtTop([(row: 48, col: 80), bottom]))
+        XCTAssertFalse(isAtTop([bottom, top]), "no free corner: where it always stands")
+        XCTAssertFalse(isAtTop([bottom], key: FFTSpectrumKey(contentVersion: 8, crop: nil)))
+        let box = place().box, bar = FFTSpectrumLayout.bar(for: spectrum(), box: box, zoom: 1)
+        let low = PicturePlates.scaleBar(unitsPerPoint: bar.unitsPerPoint, unit: bar.label, in: box)
+        let high = PicturePlates.scaleBar(unitsPerPoint: bar.unitsPerPoint, unit: bar.label, in: box, isAtTop: true)
+        XCTAssertEqual(high.minY, box.height - low.maxY, accuracy: 1e-9, "as far from the top as it was from the bottom")
+        XCTAssertEqual(high.size, low.size)
     }
 
     /// A bin is drawn at its centre, the zero frequency (h/2, w/2) half a bin past the box's middle, and a point maps
@@ -983,7 +1027,7 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
         let kept = try XCTUnwrap(marks(under: bar)[4].plate).intersection(bar)
         XCTAssertTrue(kept.isNull || kept.width * kept.height == 0, "a number under the scale bar")
         let source = try FFTRoomWiringTests.squeezedUI("FFTSpectrumImagePane.swift")
-        XCTAssertTrue(source.contains("bar: PicturePlates.scaleBar(unitsPerPoint: bar.unitsPerPoint, unit: bar.label, in: box))"))
+        XCTAssertTrue(source.contains("bar: PicturePlates.scaleBar(unitsPerPoint: bar.unitsPerPoint, unit: bar.label, in: box, isAtTop: barIsAtTop))"))
         XCTAssertTrue(source.contains("centre: centre, in: size, bar: bar)"))
     }
 

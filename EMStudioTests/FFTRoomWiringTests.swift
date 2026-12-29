@@ -432,10 +432,12 @@ nonisolated final class FFTRoomWiringTests: XCTestCase {
         XCTAssertTrue(bar.contains(".accessibilityElement(children: .ignore) .accessibilityLabel(spoken) } else {"))
         XCTAssertEqual(bar.components(separatedBy: ".accessibility").count - 1, 2, "one element, one label, nothing over them: \(bar)")
         let rest = squeezed(pane.replacingOccurrences(of: declared, with: ""))
-        XCTAssertTrue(rest.contains("PaneFooter { FFTSpectrumBar(unitsPerPoint: bar.unitsPerPoint, label: bar.label) }"),
-                      "the footer's bar is the spoken one")
-        XCTAssertTrue(rest.contains("identifier: \"fft.spectrum.zoomBadge\") FFTRefusalNote(analysis: analysis) } } } .frame(width: box.width, height: box.height)"),
-                      "nothing modifies the footer after it")
+        let spoken = "FFTSpectrumBar(unitsPerPoint: bar.unitsPerPoint, label: bar.label)"
+        XCTAssertTrue(rest.contains("PaneFooter { if !barIsAtTop { \(spoken) } }"), "the footer's bar is the spoken one")
+        XCTAssertTrue(rest.contains("identifier: \"fft.spectrum.zoomBadge\") FFTRefusalNote(analysis: analysis) } } if barIsAtTop { \(spoken) "
+                          + ".padding(PicturePlates.footerMargin) .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) "
+                          + ".allowsHitTesting(false) } } .frame(width: box.width, height: box.height)"),
+                      "and the one in the top corner; nothing else modifies the footer or it")
         XCTAssertFalse(rest.contains("ScaleBar("), "no bare ScaleBar elsewhere in the pane")
     }
 

@@ -16,7 +16,7 @@
 //
 //  WHERE THE WORDS STAND (`FFTSourceGround`, pure): nothing lies on the picture but its scale bar. A product's words and a strain map's
 //  colour bar stand on the ground under it, in what the fitted picture leaves free, so the picture never moves for them. Without room
-//  there the bar goes on the picture's corner and the words into the header.
+//  there the bar goes on the picture's corner, and the header says of the words what it has room for beside the picture's name.
 //
 //  THE REGION'S GESTURES (Original only; `FFTRegionGeometry` is the pure part): with no region the overlay takes every
 //  press and a drag draws a square from the press (a drag that has not yet left 2 pt of the press makes nothing; once it
@@ -216,6 +216,8 @@ nonisolated struct FFTSourceLayer {
     let gamma: Float
     /// What the product was made from, a line each; nil for the file itself.
     let words: [String]?
+    /// What the header says where the words have no room under the picture, the first the one that matters most.
+    let headerWords: [String]
     let drawsRegion: Bool
     let scale: ColourScale?
 
@@ -241,11 +243,12 @@ nonisolated struct FFTSourceLayer {
             let window = quantiles.flatMap { DisplayWindow.quantileWindow(of: canvas, $0) }
             return FFTSourceLayer(canvas: canvas, colormap: colormap,
                                   window: DisplayWindow.fractions(low: window?.lowerBound, high: window?.upperBound, rawRange: canvas.rawRange),
-                                  gamma: 1, words: [words], drawsRegion: false, scale: nil)
+                                  gamma: 1, words: [words], headerWords: [words], drawsRegion: false, scale: nil)
         }
         switch view {
         case .original:
-            return FFTSourceLayer(canvas: original, colormap: colormap, window: window, gamma: gamma, words: nil, drawsRegion: true, scale: nil)
+            return FFTSourceLayer(canvas: original, colormap: colormap, window: window, gamma: gamma, words: nil, headerWords: [], drawsRegion: true,
+                                  scale: nil)
         case .region:
             // The whole image unprocessed is the file's own pixels: its canvas, drawn linear as a product is.
             return spectrum.map { product($0.region ?? original, FFTPaneFormat.regionWords(crop: $0.key.crop)) }
@@ -264,7 +267,8 @@ nonisolated struct FFTSourceLayer {
             let canvas = strain.canvas(component), range = strain.range(component, whole: everyValue)
             return FFTSourceLayer(canvas: canvas, colormap: .rdbu,
                                   window: DisplayWindow.fractions(low: range.map { -$0.extent }, high: range?.extent, rawRange: canvas.rawRange),
-                                  gamma: 1, words: FFTPaneFormat.strainWords(component, key: strain.key, range: range), drawsRegion: false,
+                                  gamma: 1, words: FFTPaneFormat.strainWords(component, key: strain.key, range: range),
+                                  headerWords: FFTPaneFormat.strainHeaderWords(component, range: range), drawsRegion: false,
                                   scale: range.flatMap { FFTPaneFormat.strainScale(component, range: $0) })
         }
     }
@@ -280,32 +284,66 @@ nonisolated struct FFTSourceLayer {
 
 /// Where a product's words and a strain map's colour bar stand: on the ground the fitted picture leaves free under it.
 nonisolated enum FFTSourceGround {
-    /// The two side by side, or the words under the bar in a narrow pane.
+    /// Where the words stand: beside the bar (or alone), under it in a narrow pane, or in the header where only the bar has room.
+    enum Words { case beside, under, inHeader }
+
     struct Place: Equatable {
         let frame: CGRect
-        let isStacked: Bool
+        let words: Words
     }
 
     static let gap: CGFloat = 8
     /// The colour bar with its unit on a line of its own (`Colorbar`), and its space to the words beside it.
     static let bar = CGSize(width: 160, height: 52), barGap: CGFloat = 12
-    /// The least width in which a strain map's words take the bar's height and no more, and the height of the other products' words.
-    static let words = CGSize(width: 200, height: 40)
+    /// The least width of the words beside the bar, and of words alone or under it.
+    static let wordsBeside: CGFloat = 140, wordsAlone: CGFloat = 200
+    /// A line of the caption and what a character takes in it, 4.8 pt on average on screen; what a character takes in the title.
+    static let line: CGFloat = 13, character: CGFloat = 5, titleCharacter: CGFloat = 7.5
     /// What the zoom buttons take of the pane's lower right corner, with the space around them (`pictureZoomControl`).
     static let zoomButtons = CGSize(width: 152, height: 64)
 
-    /// The place under a picture of `picture` points in the middle of a pane of `pane` points, clear of the zoom buttons; nil when there is
-    /// none, and then nothing is drawn on the ground.
-    static func place(picture: CGSize, in pane: CGSize, hasBar: Bool) -> Place? {
-        let left = max((pane.width - picture.width) / 2, 0), top = (pane.height + picture.height) / 2 + gap
-        func frame(height: CGFloat, minimumWidth: CGFloat) -> CGRect? {
-            guard top + height <= pane.height else { return nil }
-            let right = top + height > pane.height - zoomButtons.height ? pane.width - zoomButtons.width : pane.width
-            return right - left >= minimumWidth ? CGRect(x: left, y: top, width: right - left, height: height) : nil
+    /// How high `words` stand in `width` points, each from a line of its own; a line that breaks loses up to a short word.
+    static func height(of words: [String], in width: CGFloat) -> CGFloat {
+        words.reduce(0) { sum, text in
+            let length = CGFloat(text.count) * character
+            return sum + line * (length <= width ? 1 : (length / max(width - 4 * character, character)).rounded(.up))
         }
-        guard hasBar else { return frame(height: words.height, minimumWidth: words.width).map { Place(frame: $0, isStacked: false) } }
-        if let beside = frame(height: bar.height, minimumWidth: bar.width + barGap + words.width) { return Place(frame: beside, isStacked: false) }
-        return frame(height: 2 * bar.height + gap, minimumWidth: words.width).map { Place(frame: $0, isStacked: true) }
+    }
+
+    /// The place for `words`, and with `hasBar` the colour bar, under a picture of `picture` points in the middle of a pane of `pane` points,
+    /// clear of the zoom buttons; nil when there is none, and then nothing is drawn on the ground.
+    static func place(picture: CGSize, in pane: CGSize, hasBar: Bool, words: [String]) -> Place? {
+        let left = max((pane.width - picture.width) / 2, 0), top = (pane.height + picture.height) / 2 + gap
+        /// The frame of something `height` high in the width it gets: the pane's above the zoom buttons, else what they leave beside them.
+        func frame(atLeast least: CGFloat, height: (CGFloat) -> CGFloat) -> CGRect? {
+            let grounds = [(right: pane.width, bottom: pane.height - zoomButtons.height), (right: pane.width - zoomButtons.width, bottom: pane.height)]
+            for ground in grounds where ground.right - left >= least {
+                let size = CGSize(width: ground.right - left, height: height(ground.right - left))
+                if top + size.height <= ground.bottom { return CGRect(origin: CGPoint(x: left, y: top), size: size) }
+            }
+            return nil
+        }
+        guard hasBar else {
+            return frame(atLeast: wordsAlone) { Self.height(of: words, in: $0) }.map { Place(frame: $0, words: .beside) }
+        }
+        let start = bar.width + barGap
+        if let both = frame(atLeast: start + wordsBeside, height: { max(bar.height, Self.height(of: words, in: $0 - start)) }) {
+            return Place(frame: both, words: .beside)
+        }
+        if let both = frame(atLeast: wordsAlone, height: { bar.height + gap + Self.height(of: words, in: $0) }) { return Place(frame: both, words: .under) }
+        return frame(atLeast: bar.width) { _ in bar.height }.map { Place(frame: $0, words: .inHeader) }
+    }
+
+    /// As many of `words`, in their order, as a header `width` points wide holds beside `title` and the picture's `size`, so that they never
+    /// squeeze its title.
+    static func headerWords(_ words: [String], beside title: String, _ size: String, in width: CGFloat) -> [String] {
+        var room = width - CGFloat(title.count) * titleCharacter - CGFloat(size.count) * character - 5 * gap, held: [String] = []
+        for text in words {
+            room -= CGFloat(text.count + 3) * character
+            guard room >= 0 else { break }
+            held.append(text)
+        }
+        return held
     }
 }
 
@@ -498,20 +536,22 @@ struct FFTSourceImagePane: View {
 
     // MARK: Header
 
-    /// The header's readout: the columns × rows of what is shown, and a product's words when they have no room under the picture.
-    /// `CentrePanel` sets it in the caption, secondary, on one line, and it gives way (shortens, then goes) before the spinner moves, as
-    /// the narrow header dropped it before.
+    /// The header's readout: the columns × rows of what is shown, and in short a product's words when they have no room under the picture
+    /// (VoiceOver says them whole). `CentrePanel` sets it in the caption, secondary, on one line, and the title gives way to it.
     private func size(_ layer: FFTSourceLayer?) -> some View {
         let shown = layer?.canvas
-        let width = shown?.width ?? image.width, height = shown?.height ?? image.height, words = headerWords(layer)
-        return Text(verbatim: (["\(width) × \(height)"] + words).joined(separator: " · "))
-            .accessibilityLabel((["\(width) columns × \(height) rows, in pixels"] + words).joined(separator: ", "))
+        let width = shown?.width ?? image.width, height = shown?.height ?? image.height, size = "\(width) × \(height)"
+        let unplaced = layer.flatMap(withoutGround)
+        let words = FFTSourceGround.headerWords(unplaced?.headerWords ?? [], beside: FFTPaneFormat.paneName(of: analysis.sourceView), size,
+                                                in: paneSize.width)
+        return Text(verbatim: ([size] + words).joined(separator: " · "))
+            .accessibilityLabel((["\(width) columns × \(height) rows, in pixels"] + (unplaced?.words ?? [])).joined(separator: ", "))
     }
 
-    /// The words that have no room under the picture; none before the pane has a size.
-    private func headerWords(_ layer: FFTSourceLayer?) -> [String] {
-        guard let layer, let words = layer.words, paneSize != .zero, ground(under: layer, in: paneSize) == nil else { return [] }
-        return words
+    /// `layer` when its words have no room under the picture; nil before the pane has a size.
+    private func withoutGround(_ layer: FFTSourceLayer) -> FFTSourceLayer? {
+        guard layer.words != nil, paneSize != .zero else { return nil }
+        return (ground(under: layer, in: paneSize)?.words ?? .inHeader) == .inHeader ? layer : nil
     }
 
     /// The picture's box in a pane of `size` points.
@@ -521,7 +561,7 @@ struct FFTSourceImagePane: View {
 
     /// Where `layer`'s words and bar stand under its picture; nil without words or without room.
     private func ground(under layer: FFTSourceLayer, in size: CGSize) -> FFTSourceGround.Place? {
-        layer.words == nil ? nil : FFTSourceGround.place(picture: box(of: layer, in: size), in: size, hasBar: layer.scale != nil)
+        layer.words.flatMap { FFTSourceGround.place(picture: box(of: layer, in: size), in: size, hasBar: layer.scale != nil, words: $0) }
     }
 
     // MARK: Body
@@ -641,16 +681,19 @@ struct FFTSourceImagePane: View {
             .font(.caption)
             .foregroundStyle(.secondary)
         return Group {
-            if ground.isStacked {
+            switch ground.words {
+            case .under:
                 VStack(alignment: .leading, spacing: FFTSourceGround.gap) {
                     colourBar(layer)
                     words
                 }
-            } else {
+            case .beside:
                 HStack(alignment: .top, spacing: FFTSourceGround.barGap) {
                     colourBar(layer)
                     words
                 }
+            case .inHeader:
+                colourBar(layer)
             }
         }
         .frame(width: ground.frame.width, height: ground.frame.height, alignment: .topLeading)
