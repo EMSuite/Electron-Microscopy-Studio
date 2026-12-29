@@ -1,77 +1,88 @@
-// The counts that lie under a whole low loss: a detector's dark level that was not subtracted, or subtracted twice. They count into the total
+// The counts that lie under a whole low loss: a detector's dark level that was not subtracted, or too much of one. They count into the total
 // intensity and into I₀, so t/λ is wrong without a word (#1479). The room measures them before the zero-loss peak, where a spectrum has no
-// electrons, and says what they do to t/λ. Nothing is subtracted here: exSpy's `estimate_thickness` takes the counts as they are, and so does the map.
+// electrons, and says what they do to t/λ. Nothing is subtracted here: the map takes the counts as they are, as exSpy's `estimate_thickness` does.
 import Foundation
 import SpectroEELS
 
 package nonisolated struct EELSDarkLevel: Equatable, Sendable {
     /// Counts in each channel of a pixel, the mean over the map; below zero where too much was subtracted.
     package let countsPerChannel: Double
-    /// By how much they raise t/λ, the median over the map's pixels; nil where they are most of what the zero-loss sum holds.
-    package let addsToTOverLambda: Double?
+    /// What they add to t/λ, from the pixel at the 5th percentile to the one at the 95th: too high where the sample is thin and, with a level above
+    /// zero, less so or too low where it is thick. nil where most pixels have no t/λ because of the level, or would have none without it.
+    package let addsToTOverLambda: ClosedRange<Double>?
 
-    package init(countsPerChannel: Double, addsToTOverLambda: Double?) {
+    package init(countsPerChannel: Double, addsToTOverLambda: ClosedRange<Double>?) {
         self.countsPerChannel = countsPerChannel; self.addsToTOverLambda = addsToTOverLambda
     }
 
-    /// The level of `low`, the cube `map` was made from, when it changes t/λ by more than 0.02 and by more than a twentieth; nil otherwise, and
-    /// where the axis starts too close to the peak to see one.
+    /// The level of `low`, the cube `map` was made from, when it matters: when it changes t/λ by more than 0.02 and by more than a twentieth, or
+    /// takes it away, in a tenth of the pixels. nil otherwise, and where no level can be measured (`plateau`).
     package static func measured(_ low: LowLossSpectrumImage, map: ThicknessMap) -> EELSDarkLevel? {
         guard low.pixelCount == map.pixels.count, low.pixelCount > 0, let sum = plateau(EELSAlignNotes.summed(low)) else { return nil }
         let level = sum / Double(low.pixelCount)
         // Each pixel's t/λ without the level, at the threshold it has: a level moves the sums, not where the spectrum bends.
-        var without: [Double] = [], added: [Double] = []
+        var added: [Double] = [], changed = 0, asked = 0
         for pixel in map.pixels {
-            guard let t = pixel.tOverLambda, let i0 = pixel.i0, let stop = pixel.thresholdChannel else { continue }
+            guard let i0 = pixel.i0, let stop = pixel.thresholdChannel else { continue }
             let zeroLoss = i0 - Double(stop) * level, total = pixel.iTotal - Double(low.channels) * level
-            if zeroLoss > 0, total > 0 {
-                let rest = log(total / zeroLoss)
-                without.append(rest); added.append(t - rest)
+            let without = zeroLoss > 0 && total > 0 ? log(total / zeroLoss) : nil
+            guard pixel.tOverLambda != nil || without != nil else { continue }
+            asked += 1
+            if let with = pixel.tOverLambda, let without {
+                added.append(with - without)
+                if abs(with - without) > max(0.02, abs(without) / 20) { changed += 1 }
             } else {
-                without.append(0); added.append(.infinity)
+                changed += 1
             }
         }
-        guard !added.isEmpty else { return nil }
-        let shift = median(added)
-        guard shift.isFinite else { return EELSDarkLevel(countsPerChannel: level, addsToTOverLambda: nil) }
-        guard abs(shift) > max(0.02, abs(median(without)) / 20) else { return nil }
-        return EELSDarkLevel(countsPerChannel: level, addsToTOverLambda: shift)
+        guard asked > 0, changed * 10 >= asked else { return nil }
+        guard added.count * 2 > asked else { return EELSDarkLevel(countsPerChannel: level, addsToTOverLambda: nil) }
+        added.sort()
+        let lowest = EELSThicknessStats.quantile(sorted: added, 0.05), highest = EELSThicknessStats.quantile(sorted: added, 0.95)
+        return EELSDarkLevel(countsPerChannel: level, addsToTOverLambda: lowest...max(lowest, highest))
     }
 
-    /// The height of the flat stretch before the peak of `sums`: the first half of the channels before the counts rise, when they are level and stand
-    /// clear of their own scatter. nil where there are fewer than eight channels before the rise, and where the counts climb towards the peak: that
-    /// is the peak's own tail.
+    /// The height of the flat stretch before the peak of `sums`: the mean over the first half of the channels before the counts rise, when a line
+    /// through them is seen to climb (or fall) by less than half of that mean (an eighth, on fewer than eight channels), its error counted. nil with fewer than eight channels before the
+    /// rise, with counts lost in their own scatter, and where the climb is the peak's own tail, which more than doubles over that stretch.
     package static func plateau(_ sums: [Double]) -> Double? {
-        guard let highest = sums.indices.max(by: { sums[$0] < sums[$1] }), let lowest = sums[...highest].min(), sums[highest] > lowest else { return nil }
-        let rise = sums[...highest].firstIndex { $0 - lowest > (sums[highest] - lowest) / 20 } ?? highest
-        let quarter = rise / 4
-        guard rise >= 8 else { return nil }
-        func meanAndSpread(_ part: ArraySlice<Double>) -> (mean: Double, error: Double) {
-            let mean = part.reduce(0, +) / Double(part.count)
-            let variance = part.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(max(part.count - 1, 1))
-            return (mean, (variance / Double(part.count)).squareRoot())
+        // Dead channels at the start are no part of the spectrum.
+        guard let start = sums.firstIndex(where: { $0 != 0 }), let peak = sums.indices.max(by: { sums[$0] < sums[$1] }), peak > start else { return nil }
+        let middle = EELSThicknessStats.quantile(sorted: sums[start..<peak].sorted(), 0.5)
+        guard sums[peak] > middle, let rise = sums[start...peak].firstIndex(where: { $0 - middle > (sums[peak] - middle) / 20 }),
+              rise - start >= 8 else { return nil }
+        let part = sums[start..<(start + (rise - start) / 2)], n = Double(part.count), centre = (n - 1) / 2
+        let mean = part.reduce(0, +) / n, spread = n * (n * n - 1) / 12
+        let slope = part.enumerated().reduce(0) { $0 + (Double($1.offset) - centre) * ($1.element - mean) } / spread
+        let left = part.enumerated().reduce(0) { sum, at in
+            let off = at.element - mean - slope * (Double(at.offset) - centre)
+            return sum + off * off
         }
-        let far = meanAndSpread(sums[0..<quarter]), near = meanAndSpread(sums[quarter..<(2 * quarter)])
-        let level = (far.mean + near.mean) / 2, error = (far.error * far.error + near.error * near.error).squareRoot()
-        // Few channels tell their scatter badly, so there the level must stand clearer of it. `error` is the difference's, twice the mean's.
-        guard abs(level) > (quarter < 4 ? 10 : 5) * error / 2, abs(near.mean - far.mean) <= abs(level) / 5 + 3 * error else { return nil }
-        return level
+        let climbError = (left / (n - 2) / spread).squareRoot() * n
+        // A handful of channels tells its own scatter badly: there the line must be flatter still.
+        guard abs(slope) * n + climbError < abs(mean) / (part.count < 8 ? 8 : 2) else { return nil }
+        return mean
     }
 
-    private static func median(_ values: [Double]) -> Double {
-        let sorted = values.sorted(), n = sorted.count
-        return n % 2 == 1 ? sorted[n / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2
-    }
-
-    /// "Before the zero-loss peak every channel holds a count of about 12, where there should be none. If that is the detector's dark level, t/λ comes
-    /// out about 0.35 too high: …"
+    /// "Before the zero-loss peak each pixel has a count of about 12 in every channel, where there should be none. If that is the detector's dark
+    /// level, t/λ comes out 0.31 to 0.35 too high, depending on the pixel: …"
     package func warning(locale: Locale = UnitDisplay.reader) -> String {
-        func about(_ value: Double) -> String { "about " + EELSRoomFormat.sig(abs(value), 2, locale: locale) }
+        func words(_ value: Double) -> String { EELSRoomFormat.sig(abs(value), 2, locale: locale) }
         let isBelow = countsPerChannel < 0
-        let seen = isBelow ? "Before the zero-loss peak the counts lie \(about(countsPerChannel)) below zero in every channel."
-            : "Before the zero-loss peak every channel holds a count of \(about(countsPerChannel)), where there should be none."
+        let seen = isBelow ? "Before the zero-loss peak the counts of each pixel lie about \(words(countsPerChannel)) below zero in every channel."
+            : "Before the zero-loss peak each pixel has a count of about \(words(countsPerChannel)) in every channel, where there should be none."
         let cause = isBelow ? "too much dark level was subtracted" : "that is the detector's dark level"
-        let effect = addsToTOverLambda.map { "\(about($0)) too \($0 > 0 ? "high" : "low")" } ?? "far too high"
-        return "\(seen) If \(cause), t/λ comes out \(effect): correct it in the file and open it again."
+        return "\(seen) If \(cause), \(effect(words)): correct it in the file and open it again."
+    }
+
+    private func effect(_ words: (Double) -> String) -> String {
+        guard let adds = addsToTOverLambda else { return "t/λ says nothing about the thickness" }
+        // An end under 0.02 is none: it does not turn "too high" into "too low".
+        let low = abs(adds.lowerBound) < 0.02 ? 0 : adds.lowerBound, high = abs(adds.upperBound) < 0.02 ? 0 : adds.upperBound
+        if low < 0, high > 0 { return "t/λ comes out up to \(words(high)) too high and up to \(words(low)) too low, depending on the pixel" }
+        let side = high > 0 ? "high" : "low", small = high > 0 ? low : high, large = high > 0 ? high : low
+        if small == 0 { return "t/λ comes out up to \(words(large)) too \(side)" }
+        if words(small) == words(large) { return "t/λ comes out about \(words(large)) too \(side)" }
+        return "t/λ comes out \(words(small)) to \(words(large)) too \(side), depending on the pixel"
     }
 }

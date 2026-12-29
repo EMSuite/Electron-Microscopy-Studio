@@ -244,10 +244,10 @@ extension MacTEMAgentDoor {
         answer["thickness_line"] = EELSRoomFormat.thicknessLine(session.plot?.thickness, lambdaNM: session.map?.meanFreePathNM,
                                                                 lambdaSource: EELSRoomFormat.lambdaSource(session.meanFreePath),
                                                                 onlyCoreLoss: session.onlyCoreLoss, locale: Locale(identifier: "en_US_POSIX"))
-        let posix = Locale(identifier: "en_US_POSIX")
-        answer["thickness_warning"] = AgentJSON.orNull(session.plot?.thicknessWarning == nil ? nil : session.mapWarning(locale: posix))
+        answer["thickness_warning"] = AgentJSON.orNull(session.plot?.thicknessWarning == nil ? nil : session.mapWarning(locale: UnitDisplay.point))
         answer["dark_level"] = AgentJSON.orNull(session.darkLevel.map { level -> [String: Any] in
-            ["counts_per_channel": AgentJSON.number(level.countsPerChannel), "adds_to_t_over_lambda": AgentJSON.number(level.addsToTOverLambda)]
+            ["counts_per_channel": AgentJSON.number(level.countsPerChannel), "adds_to_t_over_lambda_from": AgentJSON.number(level.addsToTOverLambda?.lowerBound),
+             "adds_to_t_over_lambda_to": AgentJSON.number(level.addsToTOverLambda?.upperBound)]
         })
         answer["region_rows_warning"] = AgentJSON.orNull(session.pinRowsWarning)
         answer["methods"] = EELSLiterature.tooltip

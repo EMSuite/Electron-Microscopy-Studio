@@ -640,7 +640,7 @@ package final class EELSSession {
         fitModel = .exactNNLS; fitOnlyElements = []; modelDeconvolution = nil; fitToEV = nil; fitToNotice = nil; regionQuality = nil
         deconvolutionChoice = .off; deconvolution = nil; deconvolutionSignature = ""; deconvolutionNotice = nil; zeroLossFWHM = nil
         alignChoice = EELSAlignChoice(); alignedWith = nil; alignNotice = nil
-        source = nil; sourceURL = nil; coreOnlyView = nil; alignment = nil; alignmentTile = nil; pickedEdges = []; model = nil; modelComposition = nil; regionModel = nil; regionComposition = nil; modelTiles = []; modelSignature = ""; map = nil; mapWarning = nil; tiles = []; unavailableReasons = []; failure = nil
+        source = nil; sourceURL = nil; coreOnlyView = nil; alignment = nil; alignmentTile = nil; pickedEdges = []; model = nil; modelComposition = nil; regionModel = nil; regionComposition = nil; modelTiles = []; modelSignature = ""; map = nil; mapAlignmentWarning = nil; darkLevel = nil; tiles = []; unavailableReasons = []; failure = nil
         resetRegions()
     }
 

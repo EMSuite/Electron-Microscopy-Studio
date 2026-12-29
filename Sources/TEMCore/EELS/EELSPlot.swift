@@ -105,7 +105,7 @@ package nonisolated enum EELSPlotCompute {
         var data = EELSPlotData(regionName: name, pixels: pixels, low: lowCurve, core: nil, zlpMaskEV: nil, model: nil, edges: [],
                                 thickness: hasLowLoss ? map.flatMap { EELSThicknessStats.of($0, region: region) } : nil)
         data.hasLowLoss = hasLowLoss
-        data.thicknessWarning = data.thickness == nil ? nil : mapWarning
+        data.thicknessWarning = hasLowLoss ? mapWarning : nil
         if hasLowLoss, let cut = (try? EELSCompute.map(image: lowSum, threshold: threshold, meanFreePath: meanFreePath))?.pixels.first?.thresholdEV, cut > lowCurve.origin {
             data.zlpMaskEV = lowCurve.origin...cut
         }

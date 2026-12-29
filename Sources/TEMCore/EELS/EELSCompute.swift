@@ -206,7 +206,7 @@ extension EELSCompute {
             thicknessRecord(map, into: &d)
             if let darkLevel {
                 d["counts_per_channel_before_the_peak"] = darkLevel.countsPerChannel
-                d["they_add_to_t_over_lambda"] = darkLevel.addsToTOverLambda.map { $0 as Any } ?? NSNull()
+                d["they_add_to_t_over_lambda"] = darkLevel.addsToTOverLambda.map { [$0.lowerBound, $0.upperBound] as Any } ?? NSNull()
             }
         } else {
             d["thickness"] = "none"

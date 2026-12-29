@@ -163,7 +163,7 @@ extension EELSSession {
         }
         isRefreshingRegions = true
         let thicknessMade = thicknessSignature, fitMade = fitSignature
-        let warning = thicknessWarning(aligned: alignmentWarning, locale: Locale(identifier: "en_US_POSIX"))   // for files and the agent door
+        let warning = thicknessWarning(aligned: alignmentWarning, locale: UnitDisplay.point)   // for files and the agent door
         let run = pinDataRun, pins = pins, core = shownCoreLoss, fitCore = fitCoreLoss
         // A region's edges are fitted with the inputs of the fit on screen, and only while that fit is current (#1207): the footer, the
         // Results CSV's method line and the methods record name that fit, so a row made with other inputs would be mislabelled. With no

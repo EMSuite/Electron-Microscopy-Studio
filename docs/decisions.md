@@ -1122,13 +1122,14 @@ lined up by its background without a word. Widening the range unasked would take
 
 ## 2026-12-29 — Counts under the whole low loss are said beside t/λ, not taken off (#1479)
 
-**What.** The room measures the counts before the zero-loss peak, in the first half of the channels before the spectrum rises, where they are
-flat and stand clear of their own scatter. When they change the map's t/λ by more than 0.02 and by more than a twentieth (the median over the
-pixels, with each pixel's own threshold), a warning beside t/λ gives the level and what it adds. The map keeps the counts as they are, as exSpy's
+**What.** The room measures the counts before the zero-loss peak, over the first half of the channels before the spectrum rises, where a line
+through them must be level. When they change t/λ by more than 0.02 and by more than a twentieth in a tenth of the pixels (each at its own
+threshold), a warning beside t/λ gives the level and by how much it makes t/λ too high or too low, from the 5th to the 95th percentile of the
+pixels: a level raises t/λ where the sample is thin and can lower it where it is thick. The map keeps the counts as they are, as exSpy's
 `estimate_thickness` does.
 
-**Limit.** One level for the whole map. With fewer than eight channels before the rise nothing can be measured and nothing is said. Counts
-that climb towards the peak are its tail and are not called a level.
+**Limit.** One level for the whole map. With fewer than eight channels before the rise nothing is measured and nothing is said. Counts that
+climb towards the peak are its tail and are not called a level, so a level lost in a tail is not said either.
 
 **Why.** A level of a hundredth of the peak's height adds about 0.3 to t/λ over 700 channels, and nothing in the result shows it. A camera's
 glare looks the same as a dark level, so the room says what it sees and leaves the correction to a person.

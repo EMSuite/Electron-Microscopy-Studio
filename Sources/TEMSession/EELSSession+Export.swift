@@ -18,20 +18,18 @@ import TEMCore
 extension EELSSession {
     // MARK: Export
 
-    private static let posix = Locale(identifier: "en_US_POSIX")
-
     /// The thickness map pixel by pixel; nil for a file with only a core loss, whose t/λ and I₀ would be numbers without a meaning (#1385).
-    package var diagnosticsCSV: String? { onlyCoreLoss ? nil : map.map { EELSCompute.diagnosticsCSV($0, fileName: fileName, caveat: mapWarning(locale: Self.posix)) } }
+    package var diagnosticsCSV: String? { onlyCoreLoss ? nil : map.map { EELSCompute.diagnosticsCSV($0, fileName: fileName, caveat: mapWarning(locale: UnitDisplay.point)) } }
     /// The results table as the room shows it (the plot's region): nil before a fit.
     package var resultsCSV: String? {
         let rows = resultRows
         guard !rows.isEmpty, let plot else { return nil }
         let thickness = EELSRoomFormat.thicknessLine(plot.thickness, lambdaNM: map?.meanFreePathNM, lambdaSource: EELSRoomFormat.lambdaSource(meanFreePath),
-                                                     onlyCoreLoss: onlyCoreLoss, locale: Self.posix)
-            + (plot.thicknessWarning == nil ? "" : mapWarning(locale: Self.posix).map { " · " + $0 } ?? "")
+                                                     onlyCoreLoss: onlyCoreLoss, locale: UnitDisplay.point)
+            + (plot.thicknessWarning == nil ? "" : mapWarning(locale: UnitDisplay.point).map { " · " + $0 } ?? "")
         return EELSExports.resultsCSV(rows, fileName: fileName, regionName: plot.regionName, thickness: thickness, method: recordedFitFooter,
                                       deconvolution: modelDeconvolution.map(Self.deconvolutionRecord),
-                                      quality: resultQuality.map { EELSRoomFormat.fitQuality($0, locale: Self.posix) })
+                                      quality: resultQuality.map { EELSRoomFormat.fitQuality($0, locale: UnitDisplay.point) })
     }
 
     /// The deconvolution as the results CSV records it: the line (its FWHM in en_US_POSIX, as `parameters` writes `fwhm_eV`), then its

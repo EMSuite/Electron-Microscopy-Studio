@@ -69,7 +69,7 @@ package enum ResultsLedger {
             return EELSResults(map: thickness ? room.map : nil, lambdaSource: EELSRoomFormat.lambdaSource(room.meanFreePath),
                                edges: fit ? room.regionRows : [], fitMethod: room.regionModel?.methodName ?? EELSModelFit.methodName,
                                regions: room.pinRows, regionThickness: thickness && room.pinRowsThicknessCurrent,
-                               regionEdges: fit && room.pinRowsFitCurrent, thicknessCaveat: room.mapWarning)
+                               regionEdges: fit && room.pinRowsFitCurrent, thicknessCaveat: room.mapWarning(locale: UnitDisplay.point))
         }
     }
 
