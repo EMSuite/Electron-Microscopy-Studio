@@ -25,6 +25,7 @@ final class PadImages {
     var tool = PadImageTool.pan {
         didSet {
             page?.hold(tool)
+            if oldValue != tool { page?.goOn() }
             if oldValue != tool { lastTools.removeAll { $0 == oldValue }; lastTools.insert(oldValue, at: 0) }
         }
     }
@@ -143,6 +144,7 @@ final class PadImages {
 
     func beginSettingScale() {
         guard let page else { return }
+        page.goOn()
         scaleEntry = ScaleEntry(imageUnit: page.image?.x?.unit)
         tool = .distance
         // A distance drawn already is selected, so the line that counts is the one marked on the picture.

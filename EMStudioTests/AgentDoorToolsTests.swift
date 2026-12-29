@@ -50,6 +50,52 @@ nonisolated final class AgentDoorToolsTests: XCTestCase {
         XCTAssertEqual(MacTEMAgentDoor.shared.appName, "Electron Microscopy Studio")
     }
 
+    /// Through a real door, a tool's texts are written for a program, with a decimal point whatever the Mac's region, and the tool keeps
+    /// what it says about itself (#1432). Red before: a text left at its default locale took the Mac's region ("0,25" on a German Mac).
+    @MainActor func testEveryToolAnswersWithADecimalPoint() async throws {
+        let suite = "agent-door-point-\(UUID().uuidString)"
+        addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        let door = AgentDoor(appName: "macEM", appVersion: "test", preferredPort: 0, defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        let plain = AgentTool(name: "say", title: "Say", summary: "Says a number.", input: .noWindow,
+                              parameters: [AgentParameter("way", .text, summary: "A way.")]) { call in
+            .refusal(status: 409, message: "\(call.arguments["way"] ?? "") \(UnitDisplay.reader.identifier) \(UnitDisplay.number(0.25))")
+        }
+        let tool = MacTEMAgentDoor.answering(plain)
+        XCTAssertEqual([tool.name, tool.title, tool.summary], [plain.name, plain.title, plain.summary])
+        XCTAssertEqual(tool.parameters.map(\.name), ["way"])
+        XCTAssertEqual(tool.acts, plain.acts)
+        door.register([tool])
+        door.setEnabled(true)
+        defer { door.setEnabled(false) }
+        var port: UInt16?
+        let deadline = ContinuousClock.now + .seconds(5)
+        while port == nil, ContinuousClock.now < deadline {
+            if case .listening(let open) = door.status { port = open } else { try await Task.sleep(for: .milliseconds(10)) }
+        }
+        var request = URLRequest(url: try XCTUnwrap(URL(string: "http://127.0.0.1:\(try XCTUnwrap(port, "the door did not open"))/mcp")))
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(door.token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "say", "arguments": ["way": "about"]],
+        ])
+        let (data, _) = try await URLSession(configuration: .ephemeral).data(for: request)
+        let answer = String(decoding: data, as: UTF8.self)
+        XCTAssertTrue(answer.contains("about en_US_POSIX 0.25"), answer)
+        XCTAssertNil(UnitDisplay.asked, "only while the tool answers")
+    }
+
+    /// Every tool the app registers goes through `answering`; a new group of tools added beside the list would not.
+    @MainActor func testTheDoorOffersNoToolThatSkipsThePoint() throws {
+        let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("EMStudio/App")
+        let rooms = try String(contentsOf: app.appendingPathComponent("AgentDoorRooms.swift"), encoding: .utf8)
+        let list = try XCTUnwrap(rooms.split(separator: "\n").first { $0.contains("static var allTools") })
+        XCTAssertTrue(list.hasSuffix(").map(answering) }"), String(list))
+        let door = try String(contentsOf: app.appendingPathComponent("AgentDoorTools.swift"), encoding: .utf8)
+        XCTAssertEqual(door.components(separatedBy: "door.register(").count, 2, "one registration, of allTools")
+        XCTAssertTrue(door.contains("door.register(MacTEMAgentDoor.allTools)"))
+    }
+
     /// An empty window says so, and the picture and the results are refused with a sentence, not an empty answer.
     @MainActor func testAnEmptyWindowSaysItHoldsNothing() {
         let state = AppState()

@@ -3,8 +3,9 @@
 //  Role: a Simulation document's STEM image (#913, plan row MA10): SimulatoKit's probe (abTEM's `Probe(semiangle_cutoff=…,
 //        defocus=…, Cs=…)`) scanned over one projected unit of the specimen through the slab, with abTEM's `FlexibleAnnularDetector`
 //        (the scattered intensity in 1 mrad rings at every position), so BF, ABF, ADF and HAADF are bands summed after the run
-//        (`ScanMeasurement.integrateRadial`), not four runs. The scan is the kit's resumable `STEMRun`: Stop keeps every finished
-//        configuration and position, and Continue goes on from there. Every number is the kit's.
+//        (`ScanMeasurement.integrateRadial`), not four runs. The scan is the kit's `STEMRun`, which pauses between two rounds of
+//        positions: the image fills about once a second, coarse first (`CoarseFirstScan`). Stop keeps the positions
+//        done and, unless the round under way takes too long (`STEMModel.stop`), the potential for Continue. Every number is the kit's.
 //
 //        The box: the slab built at least 20 Å across (the design's default for a probe, so it does not overlap its own copies); the
 //        scan covers one orthogonal unit at its origin, and the image is that unit tiled to the field of view. The sampling is the
@@ -21,6 +22,7 @@ import SimulatoCore
 import SimulatoDetector
 import SimulatoMultislice
 import SimulatoProbe
+import Synchronization
 import TEMBase
 
 /// An annular band of the detector, mrad.
@@ -96,6 +98,8 @@ package nonisolated struct STEMScan: Sendable {
     package var run: STEMRun
     /// The detector's rings, as the kit lays them on the grid.
     package let rings: SegmentedDetector
+    /// The scan's grid, and the order its positions are computed in.
+    package let scan: CoarseFirstScan
     /// The scan step along lab x and y, Å, and the unit it covers.
     package let step: SIMD2<Double>
     package let unit: SIMD2<Double>
@@ -121,6 +125,23 @@ package nonisolated struct STEMScan: Sendable {
     /// No position has any configuration yet.
     package var isEmpty: Bool { run.completedConfigurations == 0 && run.completedPositions == 0 }
     package var isComplete: Bool { run.isComplete }
+    /// How many positions have a value of their own, counted in the order of `scan`: every one once a configuration is finished. The
+    /// others read 0 in `unitImage` and their nearest neighbour's value in `image`.
+    package var drawnPositions: Int { run.completedConfigurations > 0 ? run.positionCount : run.completedPositions }
+    /// The memory one round of positions may hold on the GPU (`STEMImage.batchBytes`).
+    // periphery:ignore - read by the tests: the kit's own choice would make Stop wait for seconds
+    package var gpuRoundBytes: Int { run.options.metalBatchBytes }
+    /// How far the run has come: "40 of 63 positions", "2 of 10 configurations, 40 of 63 positions".
+    package var extentLine: String {
+        let total = run.configurationCount
+        let positions = "\(positionsDone) of \(UnitDisplay.count(positionCount, "position", "positions"))"
+        guard total > 1 else { return positions }
+        let configurations = "\(completedConfigurations) of \(UnitDisplay.count(total, "configuration", "configurations"))"
+        return completedPositions == 0 ? configurations : "\(configurations), \(positions)"
+    }
+
+    /// Frees the potential a stopped run keeps so that Continue goes on at once; Continue then builds it again.
+    package mutating func releasePreparation() { run.releasePreparation() }
 
     /// The intensity in each ring, the mean over the positions with at least one configuration: the radial plot under the image.
     /// Angles are the rings' centres, mrad.
@@ -129,7 +150,7 @@ package nonisolated struct STEMScan: Sendable {
         let bins = rings.radialBins
         let width = (rings.outer - rings.inner) / Double(bins)
         let positions = m.values.count / max(bins, 1)
-        let filled = run.completedConfigurations > 0 ? positions : run.completedPositions
+        let filled = min(drawnPositions, positions)
         var sum = [Double](repeating: 0, count: bins)
         for p in 0 ..< filled { for b in 0 ..< bins { sum[b] += m.values[p * bins + b] } }
         let n = Double(max(filled, 1))
@@ -142,19 +163,31 @@ package nonisolated struct STEMScan: Sendable {
         guard let m = run.measurements().first else { throw SimulatoError.invalidScan("no detector") }
         let band = band.snapped()
         let summed = try m.integrateRadial(inner: band.inner, outer: band.outer, detector: rings)
-        guard let field = summed.image(samplingX: step.x, samplingY: step.y) else { throw SimulatoError.invalidScan("not a grid scan") }
-        return field
+        guard let computed = summed.image(samplingX: step.x, samplingY: step.y) else { throw SimulatoError.invalidScan("not a grid scan") }
+        return try RealField(nx: computed.nx, ny: computed.ny, values: scan.onGrid(computed.values), samplingX: step.x, samplingY: step.y)
     }
 
     /// The image of `band` tiled to `fieldOfViewNM`, as an image of the app: rows down lab x, calibrated in nm, the method line in
-    /// its notes.
+    /// its notes. A position not yet reached takes the value of the nearest one computed, never a blend, so the whole image is there in
+    /// blocks early in the run and sharpens; one with none near is NaN, which the canvas masks. The first passes are coarser than the
+    /// probe needs, so equal columns are sampled at different places and read differently; the notes say so until the last lands.
     package func image(band: STEMBand, fieldOfViewNM: Double, name: String) throws -> CalibratedImage {
-        let unitField = try unitImage(band: band)
+        var unitField = try unitImage(band: band)
+        var notes = ["simulated image, no measured data", methodLine(band: band)]
+        if drawnPositions < positionCount {
+            unitField = try RealField(nx: unitField.nx, ny: unitField.ny, values: scan.filled(unitField.values, drawn: drawnPositions),
+                                      samplingX: step.x, samplingY: step.y)
+            notes.append("\(STEMImage.unfinished) \(extentLine). The others show the value of the nearest one, so "
+                + "equal atom columns can still differ in brightness.")
+        } else if !isComplete, completedPositions > 0 {
+            // Inside a later configuration: every position has a value, some from one configuration more.
+            notes.append("\(extentLine): those \(completedPositions) are the mean of one configuration more than the others.")
+        }
         let field = try unitField.tiled(repetitionsX: HRTEMImage.tiles(unit.x, fieldOfViewNM), repetitionsY: HRTEMImage.tiles(unit.y, fieldOfViewNM))
         let x = AxisCalibration(scale: field.samplingY / 10, unit: "nm")
         let y = AxisCalibration(scale: field.samplingX / 10, unit: "nm")
         return CalibratedImage(width: field.ny, height: field.nx, pixels: field.values.map { Float($0) }, x: x, y: y, fileName: name,
-                               source: name, voltage: volts, notes: ["simulated image, no measured data", methodLine(band: band)])
+                               source: name, voltage: volts, notes: notes)
     }
 
     /// "Not quantitative: high-angle contrast needs thermal vibrations." for a band beyond the probe's angle on the static lattice.
@@ -189,14 +222,18 @@ package nonisolated enum STEMImage {
     /// The design's chip.
     package static let notQuantitative = "Not quantitative: high-angle contrast needs thermal vibrations."
 
-    /// The longest slice the run is advanced in, once a slice has made progress.
-    package static let longestSlice = Duration.seconds(10)
+    /// How the note of an image starts that has positions without a value of their own.
+    fileprivate static let unfinished = "Not finished:"
 
-    /// The next slice after one of `slice`: doubled when it finished nothing (a configuration's potential still being built, so a
-    /// slow start is never cut off), else grown towards `longestSlice` and never shortened, since every resume sets its
-    /// configuration up again.
-    package static func nextSlice(after slice: Duration, progressed: Bool) -> Duration {
-        progressed ? max(slice, min(slice * 2, longestSlice)) : slice * 2
+    /// Whether `image` is a STEM image with positions still to come: its blocks are the nearest values, not data to blend.
+    package static func isUnfinished(_ image: CalibratedImage) -> Bool { image.notes.contains { $0.hasPrefix(unfinished) } }
+
+    /// Asks a run going on another thread to stop at the end of its round of positions.
+    package final class StopRequest: Sendable {
+        private let requested = Atomic(false)
+        package init() {}
+        package var isRequested: Bool { requested.load(ordering: .relaxed) }
+        package func request() { requested.store(true, ordering: .relaxed) }
     }
 
     /// Why the probe wraps onto its own copies in the box: its geometric cone through the specimen (2tα) plus its own width
@@ -280,7 +317,8 @@ package nonisolated enum STEMImage {
                                              energy: volts, largestAngle: settings.collectMrad,
                                              sampling: min(box.x / Double(nx), box.y / Double(ny)),
                                              elements: Set(built.slab.structure.atoms.map(\.atomicNumber)).count, potential: .slices,
-                                             illumination: .probes(positions: positions), configurations: configurations)
+                                             illumination: .probes(positions: positions), configurations: configurations,
+                                             batchBytes: batchBytes(nx: nx, ny: ny, slices: built.slab.sliceThicknesses.count, configurations: configurations))
         do { return try SimulationPlan(request, limits: limits) }
         catch let refusal as SimulationPlanError {
             switch refusal {
@@ -291,6 +329,23 @@ package nonisolated enum STEMImage {
             }
         }
     }
+
+    /// The memory one round of positions may hold on the GPU, which sets how many go at once. The kit pauses between two rounds only, and
+    /// its own 512 MB hold some 70 positions of a usual specimen: a third of a scan or all of it, for seconds. So a round here is about
+    /// `roundWork`, and at least one position. With frozen phonons no slice repeats, so the kit makes each slice again in every round: at least
+    /// `phononRound` positions share that, and Stop may drop a round of a thick specimen, one of many in a long run.
+    package static func batchBytes(nx: Int, ny: Int, slices: Int, configurations: Int) -> Int {
+        let wave = nx * ny * 24
+        let positions = max(configurations > 1 ? phononRound : 1, roundWork / max(1, nx * ny * slices))
+        return min(ExecutionOptions.standard.metalBatchBytes, positions * wave)
+    }
+
+    /// Grid points times slices times positions of one round on the GPU: 0.1 to 0.2 s on an M5 Pro (`testTheTimeOfARound`, silicon down
+    /// [1 1 0]), where the kit's 512 MB take 2 s at 10 nm and 8 s at 50 nm; the whole image takes about as long either way.
+    static let roundWork = 250_000_000
+    /// The fewest positions of a round with frozen phonons: 1 s at 50 nm on that Mac, and as long in all as the kit's rounds. Fewer were not
+    /// measured.
+    static let phononRound = 8
 
     /// "Grid 480 × 480, 100 slices, 63 positions, 10 configurations, 1.2 GB." Throws `PlanRefusal` when the run does not fit.
     package static func planLine(_ built: SimulationSpecimen.Built, settings: STEMSettings, volts: Double, configurations: Int) throws -> String {
@@ -303,10 +358,10 @@ package nonisolated enum STEMImage {
 
     /// A run of `built` for `settings` with the document's optics' Cs and `thermal` (nil: the static lattice), not yet started:
     /// the probe, one potential per configuration (built when its configuration starts, on the GPU with Metal), the scan and the
-    /// rings. `reference` keeps it on the CPU float64 path. Throws `PlanRefusal` and the kit's refusals.
+    /// rings. `reference` keeps it on the CPU float64 path; `roundBytes` is another round than `batchBytes`, to compare the two. Throws `PlanRefusal` and the kit's refusals.
     package static func prepare(_ built: SimulationSpecimen.Built, settings: STEMSettings, csMM: Double, volts: Double,
                                 thermal: HRTEMThermal?, specimen: String, reference: Bool = false,
-                                limits: SimulationLimits = .thisMac) throws -> STEMScan {
+                                limits: SimulationLimits = .thisMac, roundBytes: Int? = nil) throws -> STEMScan {
         let configurations = thermal?.configurations ?? 1
         _ = try plan(built, settings: settings, volts: volts, configurations: configurations, limits: limits)
         let (nx, ny) = try grid(built, settings: settings, volts: volts)
@@ -325,34 +380,36 @@ package nonisolated enum STEMImage {
         let rings = try detector.segmented(for: probe.grid, beam: beam)
         let scan = try Self.scan(built, settings: settings, volts: volts)
         let onMetal = !reference && Multislice.metalIsAvailable
-        let run = try STEMRun(probe: probe, potentials: potentials, scan: scan, detectors: [rings], backend: onMetal ? .metal : .cpu)
+        let ordered = CoarseFirstScan(scan)
+        let run = try STEMRun(probe: probe, potentials: potentials, scan: ordered, detectors: [rings], backend: onMetal ? .metal : .cpu,
+                              options: ExecutionOptions(metalBatchBytes: roundBytes ?? batchBytes(nx: nx, ny: ny, slices: slab.sliceThicknesses.count,
+                                                                                                  configurations: configurations)))
         let unit = SIMD2(built.box.x, built.box.y)
-        return STEMScan(run: run, rings: rings, step: SIMD2(unit.x / Double(scan.nx), unit.y / Double(scan.ny)), unit: unit,
+        return STEMScan(run: run, rings: rings, scan: ordered, step: SIMD2(unit.x / Double(scan.nx), unit.y / Double(scan.ny)), unit: unit,
                         settings: settings, defocusNM: defocus, volts: volts, csMM: csMM, specimen: specimen,
                         thicknessNM: built.slabBox.z / 10, thermal: thermal, onMetal: onMetal)
     }
 
-    /// Runs `scan` off the calling actor for about `slice`, then hands it back with every finished position kept (the kit's run
-    /// stops after its current round of positions, and continues from there when called again); the caller draws the image and
-    /// calls again until `isComplete`. A cancel of the calling task stops it the same way: the scan returned keeps what was done
-    /// (Stop keeps finished configurations), and the caller reads `Task.isCancelled`. Throws the kit's errors, never
-    /// `CancellationError`. `progress` gets the fraction of the whole run done, when the kit reports one.
-    package static func advance(_ scan: STEMScan, slice: Duration = .seconds(1),
+    /// Runs `scan` off the calling actor for about `slice`, or until `stop` is requested, then hands it back paused: every finished
+    /// position kept, and the potential of the configuration under way with it, so the next call goes on at once. At least one round
+    /// of positions is finished, however long its potential takes to build. The caller draws the image and calls again until
+    /// `isComplete`. A cancel of the calling task ends the run sooner: the round under way is dropped and the potential freed, the
+    /// positions finished before stay, and the caller reads `Task.isCancelled`. Throws the kit's errors, never `CancellationError`.
+    /// `progress` gets the fraction of the whole run done, when the kit reports one.
+    package static func advance(_ scan: STEMScan, slice: Duration = .seconds(1), stop: StopRequest? = nil,
                                 progress: (@Sendable (Double?) -> Void)? = nil) async throws -> STEMScan {
         let report: SimulationProgressHandler? = progress.map { handler -> SimulationProgressHandler in
             { (step: SimulationProgress) in handler(step.fraction) }
         }
         let worker = Task.detached { () -> (STEMScan, (any Error)?) in
             var running = scan
-            do { _ = try running.run.run(progress: report); return (running, nil) }
-            catch { return (running, error) }
-        }
-        let timer = Task.detached {
-            try? await Task.sleep(for: slice)
-            worker.cancel()
+            let deadline = ContinuousClock.now + slice
+            do {
+                try running.run.advance(pausingWhen: { _ in stop?.isRequested == true || ContinuousClock.now >= deadline }, progress: report)
+                return (running, nil)
+            } catch { return (running, error) }
         }
         let (advanced, error) = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
-        timer.cancel()
         if let error, !(error is CancellationError) { throw error }
         return advanced
     }

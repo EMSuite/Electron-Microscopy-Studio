@@ -81,6 +81,33 @@ nonisolated final class ImageStackTests: XCTestCase {
         XCTAssertNil(try ImageStackSource.open(path: url.path))
     }
 
+    /// A Zeiss SEM series opens as a stack: the maker's tag is no reason to refuse it. Red before: the kit's refusal of the maker.
+    func testAZeissSeriesIsAStack() throws {
+        let url = try scratchStack(frames: 3)
+        try Self.with(tag: 34118, in: Data(contentsOf: url)).write(to: url)
+        let stack = try XCTUnwrap(try ImageStackSource.open(path: url.path))
+        XCTAssertEqual(stack.frameCount, 3); XCTAssertEqual(stack.width, 64); XCTAssertEqual(stack.height, 48)
+        XCTAssertEqual(try stack.frame(2).pixels[20 * 64 + 10], Float(Self.planted(frame: 2, x: 10, y: 20)))
+        XCTAssertNil(stack.x, "the pixel size is the SEM record's to give")
+    }
+
+    /// `stack` (a file of `writeStackTIFF`) with one more entry, `tag`, last in the directory of every page: each directory written again at the end.
+    private static func with(tag: UInt16, in stack: Data) -> Data {
+        var out = stack
+        func u16(_ at: Int) -> Int { Int(out[at]) | Int(out[at + 1]) << 8 }
+        func u32(_ at: Int) -> Int { u16(at) | u16(at + 2) << 16 }
+        func bytes(_ value: Int, _ count: Int) -> [UInt8] { (0..<count).map { UInt8(value >> (8 * $0) & 0xFF) } }
+        var link = 4
+        while u32(link) != 0 {
+            let old = u32(link), entries = u16(old), next = u32(old + 2 + 12 * entries), at = out.count
+            let page = out.subdata(in: old + 2 ..< old + 2 + 12 * entries)
+            out += Data(bytes(entries + 1, 2)) + page + Data(bytes(Int(tag), 2) + bytes(4, 2) + bytes(1, 4) + bytes(0, 4) + bytes(next, 4))
+            out.replaceSubrange(link ..< link + 4, with: bytes(at, 4))
+            link = at + 2 + 12 * (entries + 1)
+        }
+        return out
+    }
+
     /// A 100-frame series shows frame 50 without loading the others: the process's footprint grows by far less than the file (52 MB), and
     /// one frame is read. Red under: the whole file read at the open (or mapped and touched); a frame cache that keeps every frame.
     func testAHundredFrameSeriesShowsOneFrameInBoundedMemory() throws {

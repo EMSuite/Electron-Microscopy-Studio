@@ -405,12 +405,11 @@ struct EELSFittingSection: View {
                                                           set: { session.setConvolveLowLoss($0) }))
                     .labelsHidden().toggleStyle(.switch).controlSize(.small)
                     .disabled(!session.hasLowLoss || session.deconvolutionChoice.feedsTheFit || session.convolveBlocker != nil)
-                    .help(!session.hasLowLoss ? "No low loss in this file."
-                          : session.convolveBlocker.map { "Off: \($0)" } ?? (session.deconvolutionChoice.feedsTheFit ? "Off with Fourier-ratio: the core loss is deconvolved by the low loss already"
+                    .help(session.convolveNeedsZeroLoss ?? session.convolveBlocker.map { "Off: \($0)" } ?? (session.deconvolutionChoice.feedsTheFit ? "Off with Fourier-ratio: the core loss is deconvolved by the low loss already"
                           : "Convolve each edge with the low loss, as exSpy's model does: the fitted amounts are areal densities"))
                     .accessibilityIdentifier("eels.convolve")
             }
-            if !session.hasLowLoss { InspectorNote("No low loss in this file: Convolve is off.") }
+            if let why = session.convolveNeedsZeroLoss { InspectorNote(why) }
             else if let why = session.convolveBlocker { InspectorNote(why).accessibilityIdentifier("eels.convolve.notice") }
             else if session.deconvolutionChoice.feedsTheFit { InspectorNote("Fourier-ratio: the fit takes the deconvolved core loss, not convolved with the low loss.") }
             InspectorRow("Beam energy") {

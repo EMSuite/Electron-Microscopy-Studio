@@ -1,14 +1,14 @@
-// A TIFF series read on demand: a multi-page TIFF (or an ImageJ stack) opens as one frame at a time. FormatoKit's `TIFFSignals` lists the
-// series; its lazy array reads the rows of ONE page with `pread`, so showing frame N touches that page and no other (a memory-peak test
-// pins it). A Velox image of several frames (`openVelox`, #1202) is the same: one HDF5 hyperslab a frame. The file's sandbox scope is
+// An image stack read on demand: a multi-page TIFF (or an ImageJ stack) and a DigitalMicrograph image stack (#536) open as one frame at a
+// time (`ImageFrames`, TEMImages, which the iPad app shares). The kit reads the bytes of ONE frame, so showing frame N touches that frame
+// and no other (a memory-peak test pins it). A Velox image of several frames (`openVelox`, #1202) is the same: one HDF5 hyperslab a frame. The file's sandbox scope is
 // held for the source's life (`ScopeHold`), because frames are read long after the open that granted it. The kit does the reading and the calibration; this file is the seam to `CalibratedImage`.
 import Foundation
 import Synchronization
 import FormatoCore
 import FormatoEMD
-import FormatoTIFF
 import ImagoCore
 import TEMBase
+import TEMImages
 
 /// A security scope held until it is released (or the holder goes): `start` once at the open, `stop` once at the release. Injected so a
 /// test can count both.
@@ -44,7 +44,7 @@ package nonisolated final class ImageStackSource: Sendable {
     package let height: Int
     package let x: AxisCalibration?
     package let y: AxisCalibration?
-    /// What the file records about the acquisition of a Velox stack, shown with every frame; empty for a TIFF series.
+    /// What the file records about the acquisition of a Velox or DigitalMicrograph stack, shown with every frame; empty for a TIFF series.
     package let acquisition: AcquisitionMetadata
     /// Whether the frames' `source` names the stack in the file (a Velox image's group), so the marks belong to that object.
     private let namesObject: Bool
@@ -68,27 +68,16 @@ package nonisolated final class ImageStackSource: Sendable {
     /// Lets go of the file's sandbox scope (the item closed). Frames read after this may be refused by the sandbox.
     package func release() { hold?.release() }
 
-    /// The stack in the file at `path`: the first series when it is grey frames of one size (axes of three dimensions, more than one
-    /// frame); nil for a single image, a colour series or anything else the single-image reader should answer for, a page layout or
-    /// series the kit refuses among them (a compression it does not read): the single-image reader then refuses the file in a sentence
-    /// that names it (#531), where the kit's own error would carry neither the name nor plain words.
+    /// The stack the file at `path` opens on, a TIFF series or a DigitalMicrograph image stack (`ImageFrames`); nil for a single image and for
+    /// anything else the single-image reader answers for or refuses in words.
     package static func open(path: String, hold: ScopeHold? = nil) throws -> ImageStackSource? {
-        let signals: TIFFSignals
-        do { signals = try TIFFSignals(path: path) } catch is TIFFError { return nil }
-        guard let series = signals.series.first, series.shape.count == 3, series.shape[0] > 1, series.dataType.components == 1 else { return nil }
-        let signal = try signals.signal(series: 0)
-        guard signal.axes.count == 3 else { return nil }
-        func calibration(_ a: FormatoAxis) -> AxisCalibration? {
-            guard a.scale.isFinite, a.scale > 0, !a.units.isEmpty else { return nil }
-            return AxisCalibration(offset: a.offset, scale: a.scale, unit: a.units)
+        let opened: ImageFrames?
+        do { opened = try ImageFrames.open(path: path) } catch let refusal as DMImageReader.StackNotRead {
+            throw ImageOpening.Refusal.dmStack(file: formatoDisplayFileName(path), refusal)
         }
-        let frameCount = series.shape[0], width = series.shape[2], height = series.shape[1]
-        let x = calibration(signal.axes[2]), y = calibration(signal.axes[1])
-        let fileName = formatoDisplayFileName(path)
-        return ImageStackSource(path: path, frameCount: frameCount, width: width, height: height, x: x, y: y, hold: hold) { index in
-            let slab = try signal.array.read(start: [index, 0, 0], count: [1, height, width])
-            return CalibratedImage(width: width, height: height, stored: StoredPixels(slab), x: x, y: y, fileName: fileName,
-                                   source: "frame \(index + 1) of \(frameCount)", voltage: nil, notes: ["frame \(index + 1) of \(frameCount)"])
+        return opened.map { frames in
+            ImageStackSource(path: path, frameCount: frames.frameCount, width: frames.width, height: frames.height, x: frames.x, y: frames.y,
+                             acquisition: frames.acquisition, hold: hold) { try frames.frame($0) }
         }
     }
 

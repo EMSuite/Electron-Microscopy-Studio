@@ -83,6 +83,15 @@ extension AppState {
     /// The line above the picture for the room shown; nil when there is none.
     var nextStep: NextStep? { nextStep(locale: .autoupdatingCurrent) }
 
+    /// Whether the room shown keeps the line's place, with words in it or not: the step on screen has a verb. A run, a fit or a result
+    /// changes the words, never this, so the picture under the line stays where it is (#1397). Only a person changes it, by another step or
+    /// by Frozen phonons, which gives an HRTEM image its verb. In the Image room a simulation that runs lends its Stop to the other steps;
+    /// no line comes with it.
+    var keepsNextStepPlace: Bool {
+        guard RoomPrimaryAction.current(self)?.title != nil else { return false }
+        return navigation.workspaceArea != .image || imageRoomStep == .simulate || imageRoomStep == .particles
+    }
+
     /// `nextStep` with the numbers of a result in `locale` (the door's have a decimal point).
     func nextStep(locale: Locale) -> NextStep? {
         guard let action = RoomPrimaryAction.current(self), let verb = action.title else { return nil }
@@ -128,7 +137,13 @@ extension AppState {
     /// Whether the line above the picture says the found particles' sizes and warnings now. In another step, or once a setting changed, it does
     /// not: the objects' table says the sizes and the inspector the warning.
     var lineSaysParticleSizes: Bool {
-        navigation.workspaceArea == .image && imagingStep == .particles && nextStep?.kind == .done
+        navigation.workspaceArea == .image && imagingStep == .particles && currentParticles != nil && nextStep != nil
+    }
+
+    /// The objects found at the settings now, none of them included; nil without a count, or while they are found again.
+    private var currentParticles: ParticleReport? {
+        guard let analysis = openItems.selected?.particles, analysis.isCurrent, !analysis.isComputing, analysis.failure == nil else { return nil }
+        return analysis.report
     }
 
     /// The line of the room shown when its result is there and belongs to the settings now; nil otherwise.
@@ -167,9 +182,11 @@ extension AppState {
         case .maps:
             guard let analysis = maps.analysis, !maps.analysisIsStale else { return nil }
             // Every phase of the list: `shares` keeps those with points, by the counts the session holds.
-            return .done(ResultHeader.maps(analysis, phases: maps.map?.phases.entries.map { ($0.id, $0.phase) } ?? [],
-                                           counts: maps.phasePointCounts, locale: locale),
-                         of: "Whole map", warnings: [mapsStaleness].compactMap(\.self))
+            let text = ResultHeader.maps(analysis, phases: maps.map?.phases.entries.map { ($0.id, $0.phase) } ?? [],
+                                         counts: maps.phasePointCounts, locale: locale)
+            // The grains of a run that Indexing has moved on from have no tick.
+            if let stale = mapsStaleness { return NextStep(kind: .blocked, text: text, subject: "Whole map", warnings: [stale]) }
+            return .done(text, of: "Whole map")
         case .edx:
             guard let fit = edx.fit else { return nil }
             let elements = ResultHeader.elements(fit.rows)
@@ -201,12 +218,14 @@ extension AppState {
                                       of: subject, locale: locale)
         case .image, .fft:
             // The steps are jobs of their own, not a sequence, so none is offered as the next.
-            guard let standing = imagingStanding(imagingStep), standing.isDone else { return nil }
-            if imagingStep == .particles, let item = openItems.selected, let image = item.session.image, let report = item.particles.report {
+            if imagingStep == .particles, let report = currentParticles, let image = openItems.selected?.session.image {
                 let scale = ParticleCompute.scale(of: image)
-                return .done(ResultHeader.particles(report.summary, scale: scale, locale: locale), of: ResultHeader.covers(report),
-                             warnings: ResultHeader.particleWarnings(report, scale: scale, notes: image.notes))
+                // None counted is no result: the line says why, without a tick.
+                return NextStep(kind: report.summary.counted > 0 ? .done : .blocked,
+                                text: ResultHeader.particles(report.summary, scale: scale, locale: locale), subject: ResultHeader.covers(report),
+                                warnings: ResultHeader.particleWarnings(report, scale: scale, notes: image.notes))
             }
+            guard let standing = imagingStanding(imagingStep), standing.isDone else { return nil }
             return .done("\(imagingStep.title): \(standing.line)")
         }
     }

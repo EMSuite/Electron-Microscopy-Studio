@@ -276,15 +276,16 @@ struct ImagePane: View {
 
     /// How the picture is drawn: a simulated STEM scan smooth, everything else one block per pixel. The scan's default step is the
     /// probe's Nyquist step (abTEM's), about nine points across a unit cell, which reads as a checkerboard when drawn as blocks;
-    /// abTEM's own examples show such scans interpolated. A recorded image keeps its pixels. Export Figure draws blocks either way.
-    static func drawSampling(of url: URL) -> MetalImageView.Sampling {
-        DemoDocuments.isSTEM(url) ? .linear : .nearest
+    /// abTEM's own examples show such scans interpolated. While positions are still to come it is drawn as blocks too: they are the nearest
+    /// values, and nobody takes them for the finished image. A recorded image keeps its pixels. Export Figure draws blocks either way.
+    static func drawSampling(of url: URL, isUnfinished: Bool) -> MetalImageView.Sampling {
+        DemoDocuments.isSTEM(url) && !isUnfinished ? .linear : .nearest
     }
 
     private func content(in size: CGSize) -> some View {
         let box = LayoutPolicy.fitted(in: size, aspect: CGFloat(canvas.width) / CGFloat(canvas.height))
         let sampling = ImageScaleBar.sampling(image)
-        let drawSampling: MetalImageView.Sampling = ImagePane.drawSampling(of: item.url)
+        let drawSampling: MetalImageView.Sampling = ImagePane.drawSampling(of: item.url, isUnfinished: STEMImage.isUnfinished(image))
         return ZStack {
             ZStack {
                 // The image itself is drawn BEHIND this layer, by the shader (the `.background` below); the marks

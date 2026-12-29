@@ -130,6 +130,7 @@ nonisolated final class AgentDoorIndexTests: XCTestCase {
         for key in ["tilt_uncertain_degrees", "scale_hint", "centre_off_px"] { XCTAssertTrue(answer[key] is NSNull, "\(key): nothing to check") }
         let rows = try XCTUnwrap(table["rows"] as? [[String: Any]])
         XCTAssertEqual(rows.map { $0["spot"] as? Int }, [1, 2, 3, 4, 5, 6])
+        XCTAssertTrue(rows.allSatisfy { $0["laue_zone"] is NSNull }, "nobody works out the zone of a measured spot")
         for row in rows {
             let hkl = try XCTUnwrap(row["hkl"] as? [Int], "\(row)")
             XCTAssertEqual(hkl.map(abs).sorted(), [0, 2, 2], "\(row)")
@@ -260,6 +261,33 @@ nonisolated final class AgentDoorIndexTests: XCTestCase {
             undo.undo()
             XCTAssertEqual(analysis.drawnOrientation, drawn[index], "undone: \(calls[index].name)")
         }
+        XCTAssertFalse(undo.canUndo)
+    }
+
+    /// What one call sets is one step, also when it sets two things (#1408). Red before: each was a step of its own, one undo only while both
+    /// were registered in one event.
+    @MainActor func testACallThatSetsTwoThingsIsOneNamedUndo() async throws {
+        let (state, item) = try await diffractionWindow()
+        let analysis = item.diffraction, undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        try await undoable(undo, "simulate_pattern", ["double_diffraction": true, "excitation_error": 0.01])
+        XCTAssertEqual(undo.undoActionName, "Change Simulation")
+        try await undoable(undo, "set_diffraction_marks", ["add_spot": "200 200"])
+        XCTAssertEqual(undo.undoActionName, "Add Spot")
+        let first = analysis.spots.map(\.id)
+        try await undoable(undo, "set_diffraction_marks", ["add_spot": "300 300", "remove": "spot 1"])
+        XCTAssertEqual(undo.undoActionName, "Change Rings and Spots")
+        XCTAssertEqual(analysis.spots.count, 1)
+        XCTAssertNotEqual(analysis.spots.map(\.id), first)
+
+        undo.undo()
+        XCTAssertEqual(analysis.spots.map(\.id), first)
+        undo.undo()
+        XCTAssertTrue(analysis.spots.isEmpty)
+        undo.undo()
+        XCTAssertFalse(analysis.simulation.doubleDiffraction)
+        XCTAssertNotEqual(analysis.simulation.excitationError, 0.01)
         XCTAssertFalse(undo.canUndo)
     }
 

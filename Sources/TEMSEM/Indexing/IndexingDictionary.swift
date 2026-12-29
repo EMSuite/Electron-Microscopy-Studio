@@ -143,7 +143,7 @@ package nonisolated struct IndexingMasterPattern: Sendable, Identifiable {
     }
 
     /// The value row: "ni · 20 kV · Lambert · 401 × 401", in the reader's locale (`summary(locale:)`).
-    package var summary: String { self.summary(locale: .autoupdatingCurrent) }
+    package var summary: String { self.summary(locale: UnitDisplay.reader) }
 
     /// `summary` with its energies in `locale` (the session report's Master row).
     package func summary(locale: Locale) -> String {
@@ -251,7 +251,7 @@ package nonisolated struct DictionaryIndexingPlan: Sendable {
     /// none: kikuchipy's h5ebsd writer stores 0 when the signal has no beam energy. The words and the refusal have their numbers in
     /// `locale`: the reader's for the room, `en_US_POSIX` for the method JSON (`energyWords(locale:)`).
     package static func energy(master: EBSDMasterPattern, beamEnergy: Double?,
-                               locale: Locale = .autoupdatingCurrent) -> Result<(value: Double?, words: String), IndexingRefusal> {
+                               locale: Locale = UnitDisplay.reader) -> Result<(value: Double?, words: String), IndexingRefusal> {
         let format = { (v: Double) in v.formatted(.number.locale(locale).precision(.significantDigits(1...4))) }
         guard let low = master.energies.min(), let high = master.energies.max() else {
             return .failure(IndexingRefusal("The master pattern holds no energy."))

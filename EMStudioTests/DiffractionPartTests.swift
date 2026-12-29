@@ -47,11 +47,14 @@ nonisolated final class DiffractionPartTests: XCTestCase {
         XCTAssertEqual(DiffractionPart.tables(.index), [.readout, .spots])
         XCTAssertEqual(DiffractionPart.tables(.simulate), [.readout, .spots])
         XCTAssertEqual(DiffractionPart.tables(.thickness), [])
-        XCTAssertEqual(DiffractionPart.openingTable(.calibrate, hasSpots: true), .readout)
-        XCTAssertEqual(DiffractionPart.openingTable(.index, hasSpots: false), .readout, "the readout until Index answers")
-        XCTAssertEqual(DiffractionPart.openingTable(.index, hasSpots: true), .spots)
-        XCTAssertEqual(DiffractionPart.openingTable(.simulate, hasSpots: true), .spots)
-        XCTAssertNil(DiffractionPart.openingTable(.thickness, hasSpots: true))
+        XCTAssertEqual(DiffractionPart.openingTable(.calibrate, hasMarks: true, hasSpots: true), .readout)
+        for part in [DiffractionPart.calibrate, .index, .crystal, .simulate] {
+            XCTAssertNil(DiffractionPart.openingTable(part, hasMarks: false, hasSpots: false), "\(part): nothing to list, no dot (#1397)")
+        }
+        XCTAssertEqual(DiffractionPart.openingTable(.index, hasMarks: true, hasSpots: false), .readout, "the readout until Index answers")
+        XCTAssertEqual(DiffractionPart.openingTable(.index, hasMarks: true, hasSpots: true), .spots)
+        XCTAssertEqual(DiffractionPart.openingTable(.simulate, hasMarks: false, hasSpots: true), .spots)
+        XCTAssertNil(DiffractionPart.openingTable(.thickness, hasMarks: true, hasSpots: true))
         XCTAssertEqual(DiffractionPart.allCases.filter(DiffractionPart.showsCrystalPane), [.index, .crystal, .simulate])
     }
 

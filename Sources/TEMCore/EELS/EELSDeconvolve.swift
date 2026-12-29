@@ -215,7 +215,7 @@ package nonisolated enum EELSDeconvolveCompute {
 
     /// One line: "Fourier-ratio deconvolution (FWHM 1.23 eV, estimated threshold)" / "Richardson-Lucy deconvolution, 15 iterations", its
     /// numbers in `locale` (the room's footer and its log).
-    package static func line(_ r: EELSDeconvolutionResult?, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func line(_ r: EELSDeconvolutionResult?, locale: Locale = UnitDisplay.reader) -> String {
         guard let r else { return "no deconvolution" }
         return line(r, fwhmLocale: locale, threshold: thresholdWords(r.threshold, locale: locale))
     }

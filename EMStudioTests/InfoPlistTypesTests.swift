@@ -7,6 +7,7 @@
 //  that claims nothing. Also the launch environment that returns closed files' memory.
 //
 
+import UniformTypeIdentifiers
 import XCTest
 import TEMCore
 @testable import EMStudio
@@ -24,6 +25,26 @@ nonisolated final class InfoPlistTypesTests: XCTestCase {
         XCTAssertEqual(declared.count, Set(declared).count, "an extension is declared once")
     }
 
+    /// The iPad app takes from Files what the Mac's Image room opens, but for the kinds its Info.plist gives a reason to leave out. Red before: BMP
+    /// came to the Mac app alone.
+    func testTheIPadTakesFromFilesWhatTheMacsImageRoomOpens() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("EMStudioPad-Info.plist"))
+        let plist = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        let types = try XCTUnwrap(plist["CFBundleDocumentTypes"] as? [[String: Any]])
+        let taken = Set(types.flatMap { ($0["LSItemContentTypes"] as? [String]) ?? [] })
+        var names: [String: String] = [:]
+        for type in try XCTUnwrap(plist["UTImportedTypeDeclarations"] as? [[String: Any]]) {
+            let tags = try XCTUnwrap(type["UTTypeTagSpecification"] as? [String: Any])
+            for name in try XCTUnwrap(tags["public.filename-extension"] as? [String]) { names[name] = type["UTTypeIdentifier"] as? String }
+        }
+        let leftOut: Set = ["emi", "img", "map", "emd"]
+        for name in ImageOpening.readableExtensions where !leftOut.contains(name) {
+            let type = try XCTUnwrap(names[name] ?? UTType(filenameExtension: name)?.identifier, name)
+            XCTAssertTrue(taken.contains(type), "\(name) is \(type)")
+        }
+    }
+
     /// The Open dialog and Finder show the type's name as the file's kind: of an .h5 file it says only that it is HDF5 (#1386). Red before: every
     /// .h5 file was an "EBSD pattern dataset".
     func testAnHDF5FileIsNotNamedAfterOneKindOfContent() throws {
@@ -35,8 +56,8 @@ nonisolated final class InfoPlistTypesTests: XCTestCase {
         }
     }
 
-    /// The files read only beside a picked file, never opened on their own (an EDAX map's .ipr, a line scan's .csv), are one
-    /// related item type that claims nothing: role and rank None, so macTEM stays out of the Open With menu of every CSV file,
+    /// The files read only beside a picked file, never opened on their own (an EDAX map's .ipr, a line scan's .csv, an SEM picture's .txt), are one
+    /// related item type that claims nothing: role and rank None, so macTEM stays out of the Open With menu of every CSV and text file,
     /// and no extension a room opens. Mutation: the type removed, NSIsRelatedItemType dropped from it, or its role or rank
     /// made Viewer or Alternate. Red before: no such type.
     func testTheCompanionFilesAreARelatedTypeThatClaimsNothing() throws {
@@ -46,7 +67,7 @@ nonisolated final class InfoPlistTypesTests: XCTestCase {
         XCTAssertEqual(companions.count, 1)
         let type = try XCTUnwrap(companions.first)
         let extensions = try XCTUnwrap(type["CFBundleTypeExtensions"] as? [String])
-        XCTAssertEqual(extensions, ["ipr", "csv"])
+        XCTAssertEqual(extensions, ["ipr", "csv", "txt"])
         XCTAssertEqual(type["LSHandlerRank"] as? String, "None")
         XCTAssertEqual(type["NSIsRelatedItemType"] as? Bool, true)
         XCTAssertTrue(Set(FileRouting.openableExtensions).isDisjoint(with: Set(extensions)))

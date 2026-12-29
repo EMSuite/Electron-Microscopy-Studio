@@ -13,6 +13,16 @@ import TEMSession
 nonisolated final class ImageDatabarTests: XCTestCase {
     private func found(_ pixels: [Float]) -> DatabarDetector.Found? { DatabarDetector.find(in: DatabarPicture.image(pixels)) }
 
+    /// A real SEM picture of 2560 × 1920 px opens without its databar; this one records no pixel size (Zenodo 7497682).
+    func testAPublicSEMPictureOpensAsItsScanAlone() throws {
+        let path = RealDataFolder.path + "/sem-public/zenodo-7497682-ni-gain/backscatter_electron_image.tif"
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: path), "zenodo-7497682 is not in the data folder ($MACEM_DATA)")
+        let image = try AppState.decode(URL(fileURLWithPath: path)).0
+        XCTAssertEqual(image.width, 2560)
+        XCTAssertLessThan(image.height, 1920)
+        XCTAssertNil(image.x)
+    }
+
     // MARK: Finding it
 
     /// Red before: a databar was cut only where a Thermo or Tescan record named its rows.
@@ -183,6 +193,13 @@ nonisolated final class ImageDatabarTests: XCTestCase {
         XCTAssertFalse(ExportSnapshot.sessionHeader(SessionTailInput(item: item)).contains("brought back"), "an export's header names where the marks are kept")
         await item.setKeepsDatabar(true)?.value
         XCTAssertEqual(item.measurements.notes, [], "the picture is another: the note is answered")
+        let next = ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 20), ImagePoint(x: 60, y: 40)])
+        item.measurements.noteNotBroughtBack(1)
+        XCTAssertNil(item.measurements.add(next, on: try XCTUnwrap(item.session.image)))
+        XCTAssertEqual(item.measurements.notes, [], "a mark drawn")
+        item.measurements.noteNotBroughtBack(1)
+        item.measurements.remove(next.id)
+        XCTAssertEqual(item.measurements.notes, [], "a mark removed")
     }
 
     /// Red under: Remove All (what the app asks for before it leaves the databar out) with an undo that brings back all marks or none.

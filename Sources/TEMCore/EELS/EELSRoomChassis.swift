@@ -84,7 +84,7 @@ package nonisolated struct EELSMapsAvailability: Equatable, Sendable {
 
     /// The one caption under the control.
     package func caption(_ segment: EELSMapsSegment) -> String {
-        if onlyCoreLoss { return "Composition without plural-scattering correction: this file holds only a core loss." }
+        if onlyCoreLoss { return "Composition without plural-scattering correction: this file holds no low loss." }
         let stale = (segment == .atomicPercent || segment == .weightPercent ? fitState : thicknessState) == .stale
         let base: String
         switch segment {
@@ -281,7 +281,7 @@ package nonisolated struct EELSOneAxis: Equatable, Sendable {
         }
         if core.lowerBound <= low.lowerBound || core.upperBound <= low.upperBound {
             // The core loss starts before the low loss or ends inside it: one axis over both, nothing to cut.
-            segments = [Segment(energy: low.lowerBound...max(low.upperBound, core.upperBound), x: 0...width)]
+            segments = [Segment(energy: Self.domain(low: low, core: core), x: 0...width)]
             gap = nil; gapEnergy = nil; lowShown = nil; coreShown = nil
             return
         }
@@ -312,9 +312,9 @@ package nonisolated struct EELSOneAxis: Equatable, Sendable {
         return c.map { ($0, nil) }
     }
 
-    /// Every energy the spectrum can show: the low loss's start to the later of the two ends.
+    /// Every energy the spectrum can show: the earlier of the two starts (of two core losses the higher may be stored first) to the later of the two ends.
     package static func domain(low: ClosedRange<Double>, core: ClosedRange<Double>?) -> ClosedRange<Double> {
-        low.lowerBound...max(low.upperBound, core?.upperBound ?? low.upperBound)
+        min(low.lowerBound, core?.lowerBound ?? low.lowerBound)...max(low.upperBound, core?.upperBound ?? low.upperBound)
     }
 
     /// The gap's one label, "skips 300–800 eV"; nil without a gap.
@@ -406,16 +406,16 @@ package nonisolated struct EELSThicknessStats: Equatable, Sendable {
 // MARK: - Words
 
 extension EELSRoomFormat {
-    package static func fixed(_ v: Double, _ places: Int, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func fixed(_ v: Double, _ places: Int, locale: Locale = UnitDisplay.reader) -> String {
         v.formatted(.number.locale(locale).grouping(.never).precision(.fractionLength(places)))
     }
 
-    package static func sig(_ v: Double, _ digits: Int, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func sig(_ v: Double, _ digits: Int, locale: Locale = UnitDisplay.reader) -> String {
         v.formatted(.number.locale(locale).grouping(.never).precision(.significantDigits(1...max(digits, 1))))
     }
 
     /// An energy in eV as the rest of the app writes a number (`Num.sig`): three significant digits, no trailing zeros, a value that rounds to nothing is 0.
-    package static func eV(_ v: Double, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func eV(_ v: Double, locale: Locale = UnitDisplay.reader) -> String {
         sig(abs(v) < 0.0005 ? 0 : v, 3, locale: locale)
     }
 
@@ -442,7 +442,7 @@ extension EELSRoomFormat {
     /// The spectrum's header, top right: "Whole map · 12432 px". The pixel count is never grouped, in any locale, as the Regions table's
     /// Pixels cell and the status line's "over 12432 px" write it. The view draws this String: a literal with the count in it is a
     /// LocalizedStringKey, which SwiftUI groups ("12.432" in German).
-    package static func spectrumHeader(region: String, pixels: Int, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func spectrumHeader(region: String, pixels: Int, locale: Locale = UnitDisplay.reader) -> String {
         "\(region) · \(UnitDisplay.fixed(Double(pixels), places: 0, locale: locale)) px"
     }
 
@@ -453,7 +453,7 @@ extension EELSRoomFormat {
     /// "t/λ 0.523 (IQR 0.481–0.571) · λ 120 nm, given · t 62.8 nm": the results panel's thickness line. A missing part says what it needs.
     /// A file with only a core loss (`onlyCoreLoss`) says it has no t/λ instead of a number its core loss would give (#1073: "t/λ 0.220" on a high-loss file).
     package static func thicknessLine(_ stats: EELSThicknessStats?, lambdaNM: Double?, lambdaSource: String?, onlyCoreLoss: Bool = false,
-                                      locale: Locale = .autoupdatingCurrent) -> String {
+                                      locale: Locale = UnitDisplay.reader) -> String {
         if onlyCoreLoss { return noLowLossLine }
         var parts: [String] = []
         if let s = stats {
@@ -473,12 +473,12 @@ extension EELSRoomFormat {
     /// The thickness line of a file with only a core loss, in the Maps control's words.
     package static let noLowLossLine = "This file holds no low loss, so it has no t/λ."
 
-    /// Where λ comes from, in a few words; nil for none.
-    package static func lambdaSource(_ choice: EELSMeanFreePathChoice) -> String? {
+    /// Where λ comes from, in a few words; nil for none. Files, the results and the agent door quote it, so a view passes the reader's `locale`.
+    package static func lambdaSource(_ choice: EELSMeanFreePathChoice, locale: Locale = UnitDisplay.point) -> String? {
         switch choice {
         case .none: nil
         case .given: "given"
-        case .iakoubovskii(let rho, _, _): "Iakoubovskii, \(sig(rho, 4)) g/cm³"
+        case .iakoubovskii(let rho, _, _): "Iakoubovskii, \(sig(rho, 4, locale: locale)) g/cm³"
         }
     }
 
@@ -528,16 +528,32 @@ extension EELSRoomFormat {
         notes == 0 ? quality : "\(notes) \(notes == 1 ? "note" : "notes") · " + quality
     }
 
-    /// The I cell: "43180000 ± 210000", sigma to two significant digits; I alone where the kit gives no sigma, and the one dash of a missing
-    /// value (`UnitDisplay.noValue`) without I. Screen text only: the results CSV writes its own numbers.
-    package static func intensityText(_ row: EELSEdgeRow, locale: Locale = .autoupdatingCurrent) -> String {
+    /// The I cell: "4.318e7 ± 2.1e5" (`intensity`); I alone where the kit gives no sigma, and the one dash of a missing value
+    /// (`UnitDisplay.noValue`) without I. Screen text only: the results CSV writes its own numbers.
+    package static func intensityText(_ row: EELSEdgeRow, locale: Locale = UnitDisplay.reader) -> String {
         guard let i = row.intensity else { return UnitDisplay.noValue }
-        guard let s = row.intensityStd else { return scientific(i, 4, locale: locale) }
-        return scientific(i, 4, locale: locale) + " ± " + scientific(s, 2, locale: locale)
+        let shown = intensity(i, row.intensityStd, locale: locale)
+        return shown.value + (shown.sigma.map { " ± " + $0 } ?? "")
+    }
+
+    /// An intensity and its 1σ with the digits σ supports: σ to two significant digits, the value to the same decimal place, "4.32e7 ± 2.1e6",
+    /// "1234 ± 56", "-3.0 ± 1.0"; nothing is rounded before the decimal mark. A value outside 0.01 to 100 000 has
+    /// a power of ten. It stops at five significant digits, and so does a value whose σ has too many places for the cell. Without a σ (none, or
+    /// zero) it has four.
+    package static func intensity(_ i: Double, _ s: Double?, locale: Locale = UnitDisplay.reader) -> (value: String, sigma: String?) {
+        guard i.isFinite, let s, s.isFinite, s > 0 else { return (scientific(i, 4, locale: locale), nil) }
+        let sigma = scientific(s, 2, locale: locale)
+        guard i != 0 else { return ("0", sigma) }
+        let places = sigmaPlaces(s), power = Int(floor(log10(abs(i))))
+        if abs(i) >= 0.01, abs(i) < 1e5, max(power, 0) + 1 + 2 * places <= 11 {
+            let shown = max(places, 0)
+            return (UnitDisplay.fixed(i, places: shown, locale: locale), s < 1e5 ? UnitDisplay.fixed(s, places: shown, locale: locale) : sigma)
+        }
+        return (scientific(i, max(1, min(5, power + places + 1)), locale: locale), sigma)
     }
 
     /// `sig` from 0.01 to 100 000; outside, "1.871e-4" (the mantissa to `digits` significant digits), so a tiny or a huge number stays a few characters wide.
-    package static func scientific(_ v: Double, _ digits: Int, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func scientific(_ v: Double, _ digits: Int, locale: Locale = UnitDisplay.reader) -> String {
         guard v.isFinite, v != 0, abs(v) < 0.01 || abs(v) >= 1e5 else { return sig(v, digits, locale: locale) }
         var exponent = Int(floor(log10(abs(v))))
         var mantissa = v / pow(10, Double(exponent))
@@ -549,7 +565,7 @@ extension EELSRoomFormat {
 
     /// The at% cell: "44.4 ± 0.3" with its 1σ (`percent`), "below detection" for an edge at or under 3 sigma, never a bare 0; the one dash
     /// of a missing value (`UnitDisplay.noValue`) without an at%.
-    package static func atomicText(_ row: EELSEdgeRow, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func atomicText(_ row: EELSEdgeRow, locale: Locale = UnitDisplay.reader) -> String {
         if row.fitOnly { return "fit only" }
         if row.notDetected { return "not detected" }
         if row.belowDetection { return "below detection" }
@@ -567,20 +583,26 @@ extension EELSRoomFormat {
     }
 
     /// The wt% cell, as the at% cell.
-    package static func weightText(_ row: EELSEdgeRow, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func weightText(_ row: EELSEdgeRow, locale: Locale = UnitDisplay.reader) -> String {
         if row.fitOnly { return "fit only" }
         if row.notDetected { return "not detected" }
         if row.belowDetection { return "below detection" }
         return row.weightPercent.map { percent($0, row.weightSigma, locale: locale) } ?? UnitDisplay.noValue
     }
 
+    /// The decimal places that show a positive σ with two significant digits once it is rounded: 2 for 0.31 and for 0.0996 (0.10), -1 for 121.7.
+    package static func sigmaPlaces(_ sigma: Double) -> Int {
+        let first = Int(floor(log10(sigma)))
+        return 1 - ((sigma / pow(10, Double(first - 1))).rounded() >= 100 ? first + 1 : first)
+    }
+
     /// "44.4 ± 0.31": the σ to two significant digits and the value to the same decimal place (the EDS room's rule), one decimal when there is no σ,
     /// at most three; `UnitDisplay.noValue` for a value that is not finite.
-    package static func percent(_ value: Double, _ sigma: Double?, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func percent(_ value: Double, _ sigma: Double?, locale: Locale = UnitDisplay.reader) -> String {
         guard value.isFinite else { return UnitDisplay.noValue }
         guard let sigma, sigma.isFinite, sigma > 0 else { return fixed(value, 1, locale: locale) }
-        let places = max(0, min(3, 1 - Int(floor(log10(sigma)))))
-        return fixed(value, places, locale: locale) + " ± " + fixed(sigma, places, locale: locale)
+        let places = max(0, min(3, sigmaPlaces(sigma)))
+        return UnitDisplay.fixed(value, places: places, locale: locale) + " ± " + UnitDisplay.fixed(sigma, places: places, locale: locale)
     }
 
     /// The results CSV's fit quality: "RSS 1.234e5 · χ²ᵣ 1.04 (Pearson, 312 dof)"; the kit's RSS, and Pearson's χ² over the degrees of freedom (or
@@ -594,7 +616,7 @@ extension EELSRoomFormat {
     /// The fit quality on screen (the Fitting row, the notes popover): "RSS 1.373e19 · χ²/dof 1.42 · Pearson, 162 dof", or the RSS and why there is no χ².
     /// Written "χ²/dof", not with a subscript r (it drew as a comma in the caption font), to the EDS room's figures (`chiText`). Display only: the results
     /// CSV keeps `fitQuality`, the method JSON the numbers.
-    package static func fitQualityText(_ q: EELSFitQuality, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func fitQualityText(_ q: EELSFitQuality, locale: Locale = UnitDisplay.reader) -> String {
         let rss = "RSS " + scientific(q.rss, 4, locale: locale)
         guard let chi = q.reducedChiSquared else { return rss + " · " + (q.chiSquaredUnavailable ?? EELSFitQuality.noFreedom) }
         return rss + " · \u{03C7}\u{00B2}/dof " + chiText(chi, locale: locale) + " · Pearson, \(q.degreesOfFreedom) dof"
@@ -602,7 +624,7 @@ extension EELSRoomFormat {
 
     /// The results footer's part, as the EDS room's "χ²ᵣ 54.8 · Pearson": "χ²/dof 1.42 · Pearson"; the RSS alone when there is no χ². The full line is
     /// `fitQualityText`, in the popover and the footer's tooltip.
-    package static func fitQualitySummary(_ q: EELSFitQuality, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func fitQualitySummary(_ q: EELSFitQuality, locale: Locale = UnitDisplay.reader) -> String {
         guard let chi = q.reducedChiSquared else { return "RSS " + scientific(q.rss, 4, locale: locale) }
         return "\u{03C7}\u{00B2}/dof " + chiText(chi, locale: locale) + " · Pearson"
     }
@@ -610,7 +632,7 @@ extension EELSRoomFormat {
     /// A χ²/dof to the EDS room's figures (SpectroKit's `PooledQuantifier.qualityText`): two decimals under 10, one under 100, none from 100, in the
     /// locale's decimal mark; from 100 000 and under 0.01 three significant digits in scientific form ("2.3e7", "1.23e-3"), so an exact fit's huge χ²
     /// stays a few characters wide and a tiny one does not read 0.00.
-    package static func chiText(_ x: Double, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func chiText(_ x: Double, locale: Locale = UnitDisplay.reader) -> String {
         guard x.isFinite else { return "n/a" }
         if x != 0, abs(x) >= 1e5 || abs(x) < 0.01 { return scientific(x, 3, locale: locale) }
         return fixed(x, abs(x) >= 100 ? 0 : (abs(x) >= 10 ? 1 : 2), locale: locale)
@@ -625,7 +647,7 @@ extension EELSRoomFormat {
     /// The status line over a map: "row 4 · col 3 · t/λ 0.52 · ZLP shift 0.01 eV · Mg 12.3 at%". `refusal` names why the pixel has no t/λ.
     /// `unanswered` names why the deconvolution left the pixel unanswered (it is then out of the fit and its edge tiles).
     package static func readout(x: Int, y: Int, tiles: [EELSMapTile], refusal: String?, unanswered: String? = nil,
-                                locale: Locale = .autoupdatingCurrent) -> String {
+                                locale: Locale = UnitDisplay.reader) -> String {
         var parts = ["row \(y)", "col \(x)"]
         if let refusal { parts.append("t/λ: \(refusal)") }
         if let unanswered { parts.append("deconvolution: no answer, \(unanswered)") }
@@ -642,7 +664,7 @@ extension EELSRoomFormat {
     /// `tiles` is the hovered map, or the colour mix's members. `refusal` (why the pixel has no t/λ) is named over a thickness map, `unanswered` (why the
     /// deconvolution left the pixel unanswered) over a fitted map. Values to four significant digits, scientific outside 0.01–100 000.
     package static func tileReadout(x: Int, y: Int, tiles: [EELSMapTile], refusal: String?, unanswered: String? = nil,
-                                    locale: Locale = .autoupdatingCurrent) -> String {
+                                    locale: Locale = UnitDisplay.reader) -> String {
         var parts = ["row \(y)", "col \(x)"]
         if let refusal, tiles.contains(where: { $0.id == "tOverLambda" || $0.id == "thickness" }) { parts.append("t/λ: \(refusal)") }
         if let unanswered, tiles.contains(where: { $0.id.hasPrefix("edge-") || $0.id.hasPrefix("at-") || $0.id.hasPrefix("wt-") }) {
@@ -658,7 +680,7 @@ extension EELSRoomFormat {
     }
 
     /// A stretch of the energy axis in words, "650 to 700 eV": a window, or the energies the spectrum shows.
-    package static func energySpan(_ range: ClosedRange<Double>, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func energySpan(_ range: ClosedRange<Double>, locale: Locale = UnitDisplay.reader) -> String {
         "\(sig(range.lowerBound, 5, locale: locale)) to \(sig(range.upperBound, 5, locale: locale)) eV"
     }
 
@@ -668,7 +690,7 @@ extension EELSRoomFormat {
     /// The spectrum's spoken value, what a pointer reads off the plot: the energies shown, then each picked edge's windows by name,
     /// "283 to 1200 eV shown; Fe L2,3 background 650 to 700 eV, signal 708 to 758 eV".
     package static func windowsSpeech(items: [(title: String, windows: EELSEdgeWindows)], shown: ClosedRange<Double>,
-                                      locale: Locale = .autoupdatingCurrent) -> String {
+                                      locale: Locale = UnitDisplay.reader) -> String {
         let edges = items.map { item in
             "\(item.title) background \(energySpan(item.windows.background, locale: locale)), signal \(energySpan(item.windows.signal, locale: locale))"
         }
@@ -682,7 +704,7 @@ extension EELSRoomFormat {
 
     /// What Align moved: "shifts up to 1.25 eV", or, when no pixel moved by half a channel, "already aligned in the file, max |shift| 0 eV" (GMS aligns the
     /// zero-loss peak while it acquires: Paul's 143 has every centre at 0 eV before Align).
-    package static func shiftSummary(_ shifts: [Double?], channelEV: Double, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func shiftSummary(_ shifts: [Double?], channelEV: Double, locale: Locale = UnitDisplay.reader) -> String {
         let largest = shifts.compactMap { $0 }.filter(\.isFinite).map(abs).max() ?? 0
         let text = eV(largest, locale: locale) + " eV"
         return largest < channelEV / 2 ? "already aligned in the file, max |shift| " + text : "shifts up to " + text

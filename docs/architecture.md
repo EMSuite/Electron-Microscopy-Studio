@@ -79,7 +79,7 @@ build `-Onone` in Debug (see "Known limitations").
 2. **Read, off the main actor.** `AppState.read` holds the sandbox scope only while the file is read, then calls
    `ImageOpening.openNow` (`TEMCore/Data/ImageOpening.swift`): the reader by extension, then the object rule (the
    first object that is not the thumbnail, has exactly two dimensions larger than one, and whose axes do not carry
-   two different units). DM3/DM4, TIFF, MRC, TIA `.ser`/`.emi` and Velox `.emd` are all FormatoKit's readings behind TEMCore's thin seams (`TIFFImageReader`, `MRCImageReader`, `TIAImageReader`,
+   two different units; in a DM file with none, a map computed from EELS spectra, then an image stack's first frame). DM3/DM4, TIFF, BMP, MRC, TIA `.ser`/`.emi` and Velox `.emd` are all FormatoKit's readings behind TEMCore's thin seams (`TIFFImageReader`, `MRCImageReader`, `TIAImageReader`,
    `VeloxImageReader` over one frame and one hyperslab, each detector of a file, and each part of a DPC image, an open item of its own (`VeloxImagePart`), `KitImages`); the libhdf5 the `.emd` reader loads is FormatoKit's FormatoLibHDF5 framework in `Contents/Frameworks`; the result is a `CalibratedImage`
    (`TEMBase/CalibratedImage.swift`): Float32 pixels, row-major, and each axis's origin, scale and unit exactly
    as the file states them.
@@ -110,6 +110,7 @@ EBSD patterns, orientation maps and SEM-EDS files take their own path into their
 | The histogram, the line-profile seam, the signposts (the FFT and its display rules are ImagoKit's) | `Sources/TEMCore/Compute/` |
 | The FFT room's preprocessing over ImagoKit | `Sources/TEMCore/FFT/` |
 | The particle pass over ImagoKit | `Sources/TEMCore/Particles/` |
+| Drift-corrected sums of a series and the basic edits (crop, turns, flips, bin, smooth), over ImagoKit's registration and filters; no screen uses them yet | `Sources/TEMCore/Imaging/` |
 | The Diffraction room's pure core (the standards, calling DiffractoKit directly) | `Sources/TEMCore/Diffraction/` |
 | Opening an EDS spectrum image (the room itself is MacEMUI's) | `Sources/TEMCore/EDX/` |
 | The EELS room's compute: SpectroKit called with the room's choices (stages, windows, fits, regions, exports) | `Sources/TEMCore/EELS/` |
@@ -138,7 +139,7 @@ branch `integration` they are the kits' `integration` branches and the commits b
 | FormatoKit | the DM3/DM4, Velox EMD, MRC, TIA and TIFF readings and metadata, the EBSD and SEM-EDS files, the HDF5 layer and libhdf5 as three frameworks in `Contents/Frameworks`, the PNG text chunks, the thumbnail maker; the sidecar's HDF5 root attributes |
 | DiffractoKit | cells, symmetry, CIF import, kinematic lists, the reference crystals (`CrystalPresets`), ring calibration and fit, indexing |
 | SpectroKit | the EDS and EELS numbers: the spectrum image and its Velox / GMS opening (over FormatoKit), line windows and net-count maps, Auto ID, the pooled Cliff-Lorimer fit with computed k and absorption, the EELS alignment, thickness and edge fits, the results CSV and method JSON; its NIST EPQ tables and the EELS generalised oscillator strengths ride in resource bundles in `Contents/Resources` |
-| ImagoKit | the calibrated axis (`AxisCalibration`), the unit and scale-bar numbers, the CSV writers (profile, tidy results, FFT), distance and angle, the display mapping, the 2D FFT, spectrum and radial profile, spot spacing, masked inverse FFT, HRTEM filters, geometric phase analysis (strain maps), the region / bin / unit / shape rules, the histogram, the line-profile numbers, objects and their moments |
+| ImagoKit | the calibrated axis (`AxisCalibration`), the unit and scale-bar numbers, the CSV writers (profile, tidy results, FFT), distance and angle, the display mapping, the 2D FFT, spectrum and radial profile, spot spacing, masked inverse FFT, HRTEM filters, the registration of two images, shifts and turns (`ImagoAlignment`), geometric phase analysis (strain maps), the region / bin / unit / shape rules, the histogram, the line-profile numbers, objects and their moments |
 | MacEMUI | the window skeleton, toolbar, sidebar and inspector, the controls, the scale bar and histogram, the Metal image view and engine, and the EDS room (`ShellEDXModel`, `ShellSpectroscopy`) shared with mac4DSTEM |
 
 TEMCore keeps thin seams over the kits: `CalibratedImage+Micrograph` (the kit's `Micrograph`), `KitImages`,
@@ -258,8 +259,12 @@ how a number and a time are written, and that depends on where they go (#302).
   which writes through `UnitDisplay` (`Sources/TEMBase/UnitDisplay.swift`): printf's digits, so the screen shows
   the last digit the CSV writes, with the locale's decimal mark, no grouping separator and no exponent. The EELS room's
   `EELSRoomFormat` (`Sources/TEMCore/EELS/EELSRoomChassis.swift`) writes the reader's mark without grouping as well.
-  These helpers take a `locale` that defaults to `.autoupdatingCurrent`: right for a view, wrong for a file. A count in
-  a sentence ("4,125 of 4,125 indexed") and a clock time are the reader's too.
+  These helpers take a `locale` that defaults to `UnitDisplay.reader`, the Mac's region: right for a view, wrong for a file.
+  A count in a sentence ("4,125 of 4,125 indexed") and a clock time are the reader's too.
+- **To an agent: a decimal point.** A tool of the agent door runs inside `MacTEMAgentDoor.answering`, which sets
+  `UnitDisplay.asked` to `en_US_POSIX`, so `reader` is that for every text the tool calls, and the Mac's region again when it
+  has answered. A text the window stores and the door only hands on (Output, a notice, a run's refusal) keeps the mark it was
+  written with. A new `locale` parameter therefore defaults to `UnitDisplay.reader`, never to `.autoupdatingCurrent`.
 - **In every file the app writes: `en_US_POSIX`.** A decimal point, no grouping, and dates that do not depend on the
   Mac's region, so a figure, a table and a report made on a German Mac read as those made on an American one, and a
   script reads either. A writer never calls a display helper at its default. It passes `ExportSnapshot.labelLocale`
@@ -279,11 +284,16 @@ shows the notes as they are.
 chunks, the methods record) and names what it could not use; `--absent` looks for a name that "Leave out file names" should have left out, and
 `--shown` for the texts the screen showed. `ExportedTablesTests` writes such a folder.
 
+In the Results tray a quantity has the digits its uncertainty supports: with a 1σ beside it, σ to two significant digits and the value to the same
+place, else as many as its room shows (`ResultsFormat.digits`). A file keeps every digit.
+
 Which of the two each writer uses:
 
 | File | Written by | Its numbers and dates |
 |---|---|---|
 | Image PNG | `ImageExport` (`Sources/TEMCore/Data/ImageExport.swift`), from `ExportSnapshot` | Mark labels: `MarkFormat.value(…, locale: labelLocale)`. Scale bar: ImagoKit's `ScaleBarMath` writes the number, `UnitDisplay.label` the unit. Description chunk: JSON built by hand, numbers by `description`. |
+| Image and series TIFF | `ImageTIFF` (`Sources/TEMCore/Data/ImageTIFF.swift`) | Binary values at the bit depth held; the ImageJ description's numbers by `description`. |
+| Drift CSV | `DriftSum.csv` (`Sources/TEMCore/Data/DriftExport.swift`) | `%.17g` (`CSVText.number`). |
 | Line profile, results, radial profile and spots CSV | `Sources/TEMCore/Data/ProfileCSV.swift`, `ResultsCSV.swift` and `FFTExport.swift`, over ImagoKit's CSV writers | `%.17g` (`CSVText.number`). The results CSV's `session:` line: `ExportSnapshot.sessionHeader` (`EMStudio/App/ResultsExportSnapshot.swift`), ISO 8601 with the zone's offset. The spots CSV's note: `FFTRoomFormat.accuracyNote(…, locale: labelLocale)` (`EMStudio/App/FFTExportSnapshot.swift`). |
 | Maps and Texture PNG | `MapsFigure` (`EMStudio/App/MapsRoomState.swift`) | `scaleBarLabel`, `rangeLabel` and `mrdLabel`, whose `locale` defaults to `labelLocale`. |
 | EELS maps PNG | `EMStudio/UI/EELSRoom.swift` | Each tile's `EELSMapTile.detailText(locale: labelLocale)`. |
@@ -305,7 +315,8 @@ with `NumberFormatTests` for the spots CSV's note). `ProfileCSVTests` holds `Str
 new writer comes with its own.
 
 The session report quotes two things as the room wrote them at the time, in the reader's locale: the Output lines, and
-the settings a room recorded with an exported file.
+the settings a room recorded with an exported file. A line an agent's call wrote, or a `Task` it started, has a point
+instead.
 
 ## Requirements, build, test
 
@@ -326,9 +337,10 @@ the settings a room recorded with an exported file.
 
 ## Known limitations
 
-- Reads 2D images from DM3/DM4, TIFF (with the Thermo/FEI, Zeiss and Tescan SEM records), one-image MRC, TIA `.ser`/`.emi` (images and patterns; the first frame of a series; an `.emi` opens each of its series), Velox `.emd` and
-  JEOL `.img`/`.map`; a stack opens at "frame 1 of N" and steps through its frames with ← and →. Reads spectrum images and
-  single spectra from Velox `.emd`, GMS `.dm4`, `.msa`, HyperSpy `.hspy`, TIA `.ser` (EDS or EELS by its `.emi`, asked once without one), Bruker `.bcf`/`.spx`, EDAX `.spd`/`.lsd`/`.spc`
+- Reads 2D images and image stacks from DM3/DM4 and TIFF (with the Thermo/FEI, Zeiss and Tescan SEM records, and ImageJ's units), BMP (the scale from a Hitachi or JEOL SEM's
+  `.txt` beside it, which a TIFF without a scale takes too), one-image MRC, TIA `.ser`/`.emi` (images and patterns; the first frame of a series; an `.emi` opens each of its series), Velox `.emd` and
+  JEOL `.img`/`.map`; a stack opens at "frame 1 of N" and steps through its frames with ← and → (on iPad with a slider). Reads spectrum images and
+  single spectra from Velox `.emd`, GMS `.dm4` (EELS from `.dm3` too, and EELS line scans), `.msa`, HyperSpy `.hspy`, TIA `.ser` (EDS or EELS by its `.emi`, asked once without one), Bruker `.bcf`/`.spx`, EDAX `.spd`/`.lsd`/`.spc`
   JEOL `.pts`/`.eds`/`.asw` and Oxford `.h5oina`; EBSD and TKD patterns from h5ebsd (kikuchipy, Bruker, EDAX, Oxford H5OINA), EDAX
   `.up1`/`.up2`, Oxford `.ebsp` and NORDIF `Pattern.dat`; orientation maps from `.ang`, `.ctf` and map-only `.h5oina`. A hexagonal EBSD grid is
   refused (D-SEM-9).

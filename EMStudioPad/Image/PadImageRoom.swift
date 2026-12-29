@@ -103,7 +103,7 @@ struct PadImageRoom: View {
     private var document: PadDocument? {
         guard let item = room.items.selected else { return nil }
         guard let image = item.session.image else { return PadDocument(name: item.url.lastPathComponent, detail: item.openStage?.sentence ?? "Opening\u{2026}") }
-        return PadDocument(name: image.fileName, detail: "\(image.width) \u{00D7} \(image.height) px, " + ImageInfoFormat.sampling(image.x).lowercasedFirst)
+        return PadDocument(name: image.fileName, detail: "\(image.width) \u{00D7} \(image.height) px, " + ImageInfoFormat.sampling(of: image, hand: item.measurements.handScale).lowercasedFirst)
     }
 
     private var steps: [PadStep<Step>] {
@@ -129,8 +129,10 @@ struct PadImageRoom: View {
             if let failure = item.readFailure { return Self.check(failure) }
             return PadSentence(.working(nil), item.openStage?.sentence ?? "Opening\u{2026}")
         }
-        if let refusal = page.refusal { return Self.check(refusal) }
-        if let note = page.measurements.notes.first(where: \.isAboutAnUndo) { return Self.check(note.sentence) }
+        // While a finger draws or reads, its value comes first.
+        if !page.canvas.touch.isActive, let said = page.refusal ?? page.measurements.notes.first(where: \.isAboutAnUndo)?.sentence {
+            return Self.check(said)
+        }
         if let entry = room.scaleEntry {
             let hasLine = SetScaleFormat.linePixels(page.measurements) != nil
             return PadSentence(.empty, "Set Scale", detail: SetScaleFormat.hint(hasLine: hasLine, hasLength: entry.length() != nil))

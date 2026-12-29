@@ -153,7 +153,7 @@ struct SimulationHRTEMTableSheet: View {
     }
 
     /// The table on screen, and in the exported PNG, where the labels are part of the file and have a point.
-    private func grid(_ table: Made, locale: Locale = .autoupdatingCurrent) -> some View {
+    private func grid(_ table: Made, locale: Locale = UnitDisplay.reader) -> some View {
         let selectedRow = table.thicknessIndices.firstIndex(of: model.shownThicknessIndex ?? -1)
         let selectedColumn = table.defocusNM.firstIndex { abs($0 - model.effectiveDefocusNM) < 1e-9 }
         return Grid(horizontalSpacing: 4, verticalSpacing: 4) {
