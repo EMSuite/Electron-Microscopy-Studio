@@ -212,6 +212,33 @@ nonisolated final class STEMDocumentTests: XCTestCase {
         XCTAssertEqual(report.detail, report.verbRefusal)
     }
 
+    /// The same with an image held, which stays and is still of its ring. Mutation: the ring measured against the held run's angles, so a run
+    /// that can give no image takes the picture's place.
+    @MainActor func testARingTheNextRunCannotCollectIsRefusedWithAnImageHeld() async throws {
+        let document = document()
+        XCTAssertTrue(document.stem.setBand(STEMBand(inner: 25, outer: 45)))
+        await document.simulate {}
+        let plate = document.plate
+        XCTAssertTrue(document.stem.changeSettings { $0.collectMrad = 40 })
+        var report = document.report()
+        XCTAssertEqual([report.title, report.verb?.rawValue], ["25 to 45 mrad", "Compute Image"])
+        let refusal = try XCTUnwrap(report.verbRefusal)
+        XCTAssertTrue(refusal.hasPrefix("The band runs to 45 mrad, past the 40 mrad collected"), refusal)
+        XCTAssertEqual(report.detail, STEMReport.otherSettings + " " + refusal)
+        XCTAssertEqual(document.plate, plate)
+        XCTAssertNotNil(document.picture(name: "Si"))
+
+        // A preset grows with the probe: ABF ends at its angle.
+        document.stem.setDetector(.abf)
+        document.stem.changeSettings { $0.semiangleMrad = 45 }
+        report = document.report()
+        XCTAssertEqual(report.title, "ABF, 10 to 20 mrad")
+        XCTAssertTrue(try XCTUnwrap(report.verbRefusal).hasPrefix("ABF runs to 45 mrad, past the 40 mrad collected"))
+
+        document.stem.changeSettings { $0.collectMrad = 50 }
+        XCTAssertNil(document.report().verbRefusal)
+    }
+
     /// A ring past the angles of the run gives no picture, so the one shown is of another ring. Mutation: the new ring's name on the old picture.
     @MainActor func testThePictureOfAnEarlierRingIsNotNamedForTheNewOne() async throws {
         let document = document()
@@ -221,6 +248,6 @@ nonisolated final class STEMDocumentTests: XCTestCase {
         XCTAssertTrue(document.stem.setBand(STEMBand(inner: 60, outer: 200)))
         XCTAssertNil(document.picture(name: "Si"))
         XCTAssertEqual(document.plate, "No image for this ring")
-        XCTAssertEqual(document.report().title, "No image for this ring")
+        XCTAssertEqual(document.report(), STEMReport(status: .check, title: "No image for this ring", detail: STEMReport.ringNeedsNewRun, verb: .compute))
     }
 }
