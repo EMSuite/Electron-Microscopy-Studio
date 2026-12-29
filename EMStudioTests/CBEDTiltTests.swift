@@ -165,8 +165,13 @@ nonisolated final class CBEDTiltTests: XCTestCase {
         let g = box.labCoordinates(of: si.cell.gVector(excited.hkl))
         XCTAssertEqual(excited.row, Double(pattern.rows / 2) + g.x / deltaQ, accuracy: 1)
         XCTAssertEqual(excited.column, Double(pattern.columns / 2) + g.y / deltaQ, accuracy: 1)
-        XCTAssertTrue(pattern.methodLine(at: 0).contains("beam tilt \(UnitDisplay.number(tilt.x, digits: 3)), "
-                                                         + "\(UnitDisplay.number(tilt.y, digits: 3)) mrad (x, y)"), pattern.methodLine(at: 0))
+        XCTAssertTrue(pattern.methodLine(at: 0).contains("beam tilt \(UnitDisplay.number(tilt.x, digits: 3, locale: UnitDisplay.point)), "
+                                                         + "\(UnitDisplay.number(tilt.y, digits: 3, locale: UnitDisplay.point)) mrad (x, y)"), pattern.methodLine(at: 0))
+        // Every number of the line follows the locale asked for (#1286).
+        XCTAssertNil(pattern.methodLine(at: 0).range(of: #"\d,\d"#, options: .regularExpression))
+        let german = pattern.methodLine(at: 0, locale: Locale(identifier: "de_DE"))
+        XCTAssertNil(german.range(of: #"\d\.\d"#, options: .regularExpression), german)
+        XCTAssertNotNil(german.range(of: #"\d,\d"#, options: .regularExpression), german)
     }
 
     /// Measure Thickness closes on a simulated pattern (#916, #1013): Si [1 1 0] tilted (45, 6.53) mrad, so 2 2̄ 0 is the one strong
@@ -229,6 +234,8 @@ nonisolated final class CBEDTiltTests: XCTestCase {
         XCTAssertNotEqual(zone, tilted, "a new tilt is a new run")
         XCTAssertEqual(zone.tiltMrad, .zero)
         XCTAssertNil(CBEDTilt.methodPart(.zero))
+        XCTAssertEqual(CBEDTilt.methodPart(SIMD2(35, 6.53)), "beam tilt 35, 6.53 mrad (x, y)")
+        XCTAssertEqual(CBEDTilt.methodPart(SIMD2(35, 6.53), locale: Locale(identifier: "de_DE")), "beam tilt 35; 6,53 mrad (x, y)")
         XCTAssertEqual(CBEDTilt.note(SIMD2(35, 6.53), zoneAxis: SIMD3(1, 1, 0)),
                        "The beam is tilted 2.04° off [110] by hand: 35, 6.53 mrad along the rows and columns.")
     }

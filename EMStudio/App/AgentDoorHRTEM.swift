@@ -322,7 +322,7 @@ extension MacTEMAgentDoor {
             state["method"] = HRTEMImage.methodLine(waves, thicknessIndex: index, defocusNM: model.effectiveDefocusNM, optics: optics)
         }
         if let thermal = model.thermal {
-            var phonons: [String: Any] = ["sigma": thermal.sigmaText, "configurations": thermal.configurations,
+            var phonons: [String: Any] = ["sigma": thermal.sigmaText(), "configurations": thermal.configurations,
                                           "averaged": model.exitWaves?.thermal != nil ? model.exitWaves?.configurations.count ?? 0 : 0,
                                           "can_continue": model.canContinue(crystal: crystal, zoneAxis: zoneAxis)]
             switch model.thermalPlanLine(crystal: crystal, zoneAxis: zoneAxis) {
