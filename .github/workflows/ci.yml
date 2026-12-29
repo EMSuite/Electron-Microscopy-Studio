@@ -622,7 +622,11 @@ jobs:
         run: python3 tools/lib/check_exports.py --self-test
       # EMStudio/ is one folder for the Mac and the iPad app: what the iPad does otherwise, or not yet, is listed with its reason.
       - name: The list of what differs on iPad is complete (docs/ipad-doors.tsv)
+        if: ${{ !cancelled() }}
         run: python3 tools/lib/ipad_doors.py --self-test && python3 tools/lib/ipad_doors.py
+      - name: The tests that need no app are listed to run on iPad (#1419)
+        if: ${{ !cancelled() }}
+        run: python3 tools/lib/package_tests.py --self-test && python3 tools/lib/package_tests.py
       # Warnings on the pull request's own lines; never red (the unit job's iPad build decides).
       - name: Calls that iPadOS does not have (a hint)
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}

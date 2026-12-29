@@ -75,7 +75,10 @@ private struct ImageWindow: View {
             // Info.plist declares CFBundleDocumentTypes, which puts macTEM in Finder's "Open With" — this is
             // the handler that requires. It gets only the FIRST file of a multi-file open; `AppDelegate` gets
             // the rest, and the relay rebuilds the batch.
-            .onOpenURL { OpenURLRelay.shared.add([$0]) }
+            .onOpenURL {
+                windows.openArrived(in: appState)
+                OpenURLRelay.shared.add([$0])
+            }
             .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
             // The minimum sits ABOVE ContentView: `WindowFillingLayout` answers a finite proposal with itself.
             .frame(minWidth: LayoutPolicy.datasetWindowMinimumSize.width,

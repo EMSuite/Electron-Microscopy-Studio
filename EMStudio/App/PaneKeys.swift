@@ -25,6 +25,7 @@
 //  writer below is the app's one way onto the pasteboard: the error alert's Copy Details writes through it too.
 //
 
+import ShellUndo
 import SwiftUI
 import TEMCore
 import TEMSession
@@ -272,12 +273,12 @@ struct FFTRoomKeys {
         switch action {
         case .nudgeRegion(let direction, let step):
             guard let region = analysis.region else { return }
-            FFTRegionUndo.commit(FFTRegionGeometry.nudged(region, direction, step: step, width: sourceSize.width, height: sourceSize.height),
-                                 in: analysis, undoManager: undoManager, actionName: "Move Region")
+            analysis.nudgeRegion(to: FFTRegionGeometry.nudged(region, direction, step: step, width: sourceSize.width, height: sourceSize.height),
+                                 undoManager: undoManager)
         case .clearRegion:
-            FFTRegionUndo.commit(nil, in: analysis, undoManager: undoManager, actionName: "Clear Region")
+            analysis.commitRegion(nil, .clearRegion, undoManager: undoManager)
         case .deleteSpot:
-            if let id = analysis.selection { FFTSpotUndo.remove([id], in: analysis, undoManager: undoManager) }
+            if let id = analysis.selection { analysis.remove([id], undoManager: undoManager) }
         case .copySpot:
             if let text = copyText() { writer.write(text) }
         case .deleteMark, .copyMark, .cancelAngle, .stepFrame, .firstFrame, .lastFrame, .moveCursor, .setPoint, .tilt:
