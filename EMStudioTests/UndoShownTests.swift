@@ -7,6 +7,7 @@
 
 import Foundation
 import ImagoCore
+import ImagoFFT
 import ShellUndo
 import TEMCore
 import TEMSession
@@ -130,7 +131,7 @@ nonisolated final class UndoShownTests: XCTestCase {
         let (state, pattern, undo) = try await pattern()
         await state.open(urls: [DemoDocuments.latticeURL])?.value
         let item = try XCTUnwrap(state.openItems.selected), image = try XCTUnwrap(item.session.image), fft = item.fft
-        fft.show(image, contentVersion: item.canvas.contentVersion)
+        fft.show(image, contentVersion: try XCTUnwrap(item.presentation.canvas).contentVersion)
         step(undo) { fft.setMaskRadius(5, undoManager: undo) }
         step(undo) { fft.commitRegion(PixelCrop(row: 0, col: 0, height: 128, width: 128), .changeRegion, undoManager: undo) }
         state.openItems.select(pattern.id)
