@@ -66,6 +66,11 @@ final class AppWindows {
     @ObservationIgnored private var tabRequests = 0
     /// Files the agent door opens as new, whichever window takes them.
     @ObservationIgnored let freshOpens = FreshOpens()
+    /// When each window on screen came up, and the one that came up with the Finder open now on its way (`openArrived`).
+    @ObservationIgnored private var cameUp: [ObjectIdentifier: ContinuousClock.Instant] = [:]
+    @ObservationIgnored private weak var broughtUp: AppState?
+    /// A window that gets an open event this soon after it came up was brought up for it.
+    static let broughtUpWithin = Duration.seconds(1)
     /// The app is quitting (`AppDelegate`): the windows closing on the way out leave the last-session record as it is, so it keeps
     /// every window's files, not the last one's (driven 2026-11-10: Reopen Last Session brought back one of two files).
     @ObservationIgnored var isTerminating = false
@@ -73,7 +78,10 @@ final class AppWindows {
     /// A window appeared (or came back): it is known, and it is the front one.
     func enroll(_ state: AppState) {
         parked.removeAll { $0 === state }
-        if !onScreen.contains(where: { $0 === state }) { onScreen.append(state) }
+        if !onScreen.contains(where: { $0 === state }) {
+            onScreen.append(state)
+            cameUp[ObjectIdentifier(state)] = .now
+        }
         state.windows = self
         state.freshOpens = freshOpens
         state.windowClosed = false
@@ -90,8 +98,10 @@ final class AppWindows {
     func withdraw(_ state: AppState) {
         state.work.flush()
         onScreen.removeAll { $0 === state }
+        cameUp[ObjectIdentifier(state)] = nil
         state.windows = nil
         state.showWindow = nil
+        state.closeWindow = nil
         state.sheetWindow = nil
         if front === state { front = onScreen.last }
         if state.quitQuestion != nil, !parked.contains(where: { $0 === state }) { parked.append(state) }
@@ -135,10 +145,23 @@ final class AppWindows {
         return onScreen.first { $0.heldFiles.contains(path) }
     }
 
+    /// A Finder open's event reached `state`'s window (`.onOpenURL`). SwiftUI may bring up a window for it though one without a file is there: the
+    /// app started by `open -g`, then `open -g -a` with a file, left the first window as an empty tab (#1463).
+    func openArrived(in state: AppState, at now: ContinuousClock.Instant = .now) {
+        if let up = cameUp[ObjectIdentifier(state)], up.duration(to: now) > Self.broughtUpWithin { return }
+        broughtUp = state
+    }
+
     /// A Finder open's batch (`OpenURLRelay`): into the window in front, else the newest; with no window on screen it waits for the
-    /// one the open brings up (`takeWaitingURLs`).
+    /// one the open brings up (`takeWaitingURLs`). A window SwiftUI brought up for it (`openArrived`) closes again when another without a file takes it.
     func deliver(urls: [URL]) {
-        if let target = front ?? onScreen.last { target.open(urls: urls) } else { waiting.append(.files(urls)) }
+        let extra = broughtUp
+        broughtUp = nil
+        if let extra, !extra.isTaken, let empty = onScreen.first(where: { $0 !== extra && !$0.isTaken }) {
+            front = empty
+            empty.open(urls: urls)
+            extra.closeWindow?()
+        } else if let target = front ?? onScreen.last { target.open(urls: urls) } else { waiting.append(.files(urls)) }
     }
 
     /// Whether the window coming up was asked for as a tab (`openInTabs`), once per request.

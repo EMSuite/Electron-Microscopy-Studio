@@ -177,6 +177,50 @@ nonisolated final class AppWindowsTests: XCTestCase {
         XCTAssertNil(windows.takeWaitingURLs())
     }
 
+    /// SwiftUI brings up a window for a Finder open though the app shows one without a file (#1463: `open -g -n` the app, then `open -g -a` a file).
+    /// The file goes to the window that was there and the new one closes. Red before: the new window took the file, and the first stayed as an empty tab.
+    @MainActor func testAWindowBroughtUpForAnOpenBesideAnEmptyOneCloses() async throws {
+        let windows = AppWindows()
+        let first = AppState(launch: LaunchOptions(arguments: [])), extra = AppState(launch: LaunchOptions(arguments: []))
+        var closed: [String] = []
+        windows.enroll(first)
+        first.closeWindow = { closed.append("first") }
+        windows.enroll(extra)
+        extra.closeWindow = { closed.append("extra") }
+        let a = try plantedCopy(named: "a.dm4")
+        windows.openArrived(in: extra)
+        windows.deliver(urls: [a])
+        await first.lastOpen?.value
+        XCTAssertEqual(first.openItems.items.map(\.url), [a])
+        XCTAssertTrue(extra.openItems.items.isEmpty)
+        XCTAssertEqual(closed, ["extra"])
+        XCTAssertTrue(windows.front === first)
+        windows.withdraw(extra)
+
+        // The window there holds a file now: the one brought up for the next open keeps it.
+        let second = AppState(launch: LaunchOptions(arguments: []))
+        windows.enroll(second)
+        second.closeWindow = { closed.append("second") }
+        let b = try plantedCopy(named: "b.dm4")
+        windows.openArrived(in: second)
+        windows.deliver(urls: [b])
+        await second.lastOpen?.value
+        XCTAssertEqual(second.openItems.items.map(\.url), [b])
+        XCTAssertEqual(closed, ["extra"])
+
+        // Two empty windows that have been there a while are the person's own: the one in front takes the file, and none closes.
+        let own = AppState(launch: LaunchOptions(arguments: [])), other = AppState(launch: LaunchOptions(arguments: []))
+        windows.enroll(other)
+        windows.enroll(own)
+        for state in [own, other] { state.closeWindow = { closed.append("a person's") } }
+        windows.openArrived(in: own, at: .now + AppWindows.broughtUpWithin + .seconds(1))
+        let c = try plantedCopy(named: "c.dm4")
+        windows.deliver(urls: [c])
+        await own.lastOpen?.value
+        XCTAssertEqual(own.openItems.items.map(\.url), [c])
+        XCTAssertEqual(closed, ["extra"])
+    }
+
     /// One file per window: an empty window takes a batch's first file and each other file gets a tab; a window that holds a file,
     /// or has an Open on its way in, takes none but the files it holds already. Red under: a batch of three in one window; a file
     /// the window holds opened a second time in a tab.
