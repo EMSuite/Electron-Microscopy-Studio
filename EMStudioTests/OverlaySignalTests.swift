@@ -42,15 +42,6 @@ nonisolated final class OverlaySignalTests: XCTestCase {
 
     // MARK: - The 2.4 overlays, charts and sheets (#923)
 
-    /// Diffraction: a precipitate's variants were pink rings against the matrix's cyan rings; the matrix's spots are rings and dots now.
-    func testVariantSpotsAreDiamondsAgainstTheMatrixsRingsAndDots() {
-        let diamond = OverlaySignal.diamond(centre: CGPoint(x: 10, y: 10), radius: 4)
-        XCTAssertEqual(diamond.boundingBoxOfPath.minX, 6, accuracy: 1e-9, "its corners reach the radius, so the size still reads the intensity")
-        XCTAssertEqual(diamond.boundingBoxOfPath.maxY, 14, accuracy: 1e-9)
-        XCTAssertTrue(diamond.contains(CGPoint(x: 11.5, y: 11.5)))
-        XCTAssertFalse(diamond.contains(CGPoint(x: 12.5, y: 12.5)), "a diamond leaves the corners a circle covers")
-    }
-
     /// Zone-axis map: the three plane families were orange, green and purple, and the legend's swatches colour only.
     func testTheZoneAxisFamiliesDifferByDash() {
         let strokes = (0..<3).map(OverlaySignal.zoneAxisFamily)
@@ -70,9 +61,9 @@ nonisolated final class OverlaySignalTests: XCTestCase {
     /// Red under: rings back for the variants, a colour-only trace or swatch, a `.caption2` label, an orange sentence in the sheet.
     func testTheViewsDrawTheSecondSignal() throws {
         let room = try FFTRoomWiringTests.squeezedUI("DiffractionRoom.swift")
-        XCTAssertTrue(room.contains("ctx.drawDiamonds(marks, color: .pink, width: width, dash: dashed ? [2, 2] : [])"))
-        let marks = try FFTRoomWiringTests.squeezedUI("DiffractionMarks.swift")
-        XCTAssertTrue(marks.contains("path.addPath(Path(OverlaySignal.diamond(centre: mark.point, radius: mark.radius)))"))
+        // EMSuiteUI's diamond (its PictureMarksTests hold the shapes apart), hollow for double diffraction as the matrix's dots are.
+        XCTAssertTrue(room.contains("ctx.drawSpots(.secondPhase, at: points, strengths: strengths, hollow: isHollow)"))
+        XCTAssertTrue(room.contains("ctx.drawSpots(.predicted, at: points(added), hollow: true)"))
         let map = try FFTRoomWiringTests.squeezedUI("DiffractionZoneAxisMap.swift")
         XCTAssertTrue(map.contains("style: Self.traceStyle(i, increasedContrast: increasedContrast))"))
         XCTAssertTrue(map.contains("dash: OverlaySignal.zoneAxisFamily(i).dash)"), "the legend's line has the family's dash")

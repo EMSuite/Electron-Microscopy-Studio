@@ -307,6 +307,17 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
         XCTAssertEqual(DiffractionLegend.forms(added).map { $0.map(\.text) }, [["found", "Si", "double diffraction"], ["found", "Si", "double"], ["Si", "double"]])
         XCTAssertEqual(Set(added.map(\.spoken)).count, 3, "each entry can be told from the others")
 
+        // A precipitate's variants have their diamond, also while the matrix's own spots are not drawn, and double diffraction a hollow one.
+        let variants = DiffractionLegend.entries(overlayShown: true, phase: "Al", hasFound: true, hasUnexplained: true, hasDoubleDiffraction: true,
+                                                 variants: (name: "Mg₅Si₆ (C2/m)", hasAdded: true))
+        XCTAssertEqual(variants.map(\.mark), [.found, .unexplained, .predicted, .predicted, .secondPhase, .secondPhase])
+        XCTAssertEqual(variants.map(\.isHollow), [false, false, false, true, false, true])
+        XCTAssertEqual(variants.map(\.text), ["found", "unexplained", "Al", "double diffraction", "Mg₅Si₆ (C2/m)", "double diffraction"])
+        XCTAssertEqual(DiffractionLegend.forms(variants)[1].map(\.text), ["found", "unexplained", "Al", "double", "precipitate", "double"])
+        XCTAssertEqual(Set(variants.map(\.spoken)).count, 6)
+        XCTAssertEqual(DiffractionLegend.entries(overlayShown: false, phase: "Al", hasFound: false, hasUnexplained: false,
+                                                 variants: (name: "β″", hasAdded: false)).map(\.text), ["β″"])
+
         let words = DiffractionLegend.spoken(indexed)
         XCTAssertEqual(words.split(separator: "\n").count, 3, "one line an entry")
         XCTAssertTrue(words.contains("a found spot that Index did not explain") && words.contains("a spot predicted for Si"), words)
@@ -470,6 +481,14 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
         XCTAssertEqual(bar.maxY, 392)
         XCTAssertTrue((30 ... 36).contains(bar.height), "\(bar.height)")
         XCTAssertTrue(PicturePlates.scaleBar(unitsPerPoint: 0, unit: "nm", in: size).isEmpty)
+        // The zoom buttons, in the pane's corner: over a picture that fills the pane, over the edge of a narrower one, beside and under others.
+        let corner = PictureControlMetrics.zoomCorner
+        XCTAssertEqual(PicturePlates.zoomButtons(over: size, in: size),
+                       CGRect(x: 500 - corner.width, y: 400 - corner.height, width: corner.width, height: corner.height))
+        XCTAssertEqual(PicturePlates.zoomButtons(over: CGSize(width: 400, height: 400), in: size),
+                       CGRect(x: 450 - corner.width, y: 400 - corner.height, width: corner.width - 50, height: corner.height))
+        XCTAssertTrue(PicturePlates.zoomButtons(over: CGSize(width: 200, height: 400), in: size).isEmpty, "beside the picture")
+        XCTAssertTrue(PicturePlates.zoomButtons(over: CGSize(width: 500, height: 300), in: size).isEmpty, "under it")
         let badge = PicturePlates.zoomBadge("×2.5", in: size)
         XCTAssertEqual(badge.maxX, 494)
         XCTAssertEqual(badge.minY, 6)
@@ -498,8 +517,8 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
                       "the key is the header's")
         XCTAssertTrue(room.contains("if !key.isEmpty { DiffractionKeyPlate(entries: key).padding(DiffractionHeaderPlan.keyMargin) }"),
                       "and the picture's where the header has no room")
-        for plate in ["DiffractionHeaderPlan.keyPlate(key)", "PicturePlates.scaleBar(", "PicturePlates.zoomBadge(", "offset: DiffractionMarkLabels.ringOffset",
-                      "offset: DiffractionMarkLabels.spotOffset"] {
+        for plate in ["DiffractionHeaderPlan.keyPlate(key)", "PicturePlates.scaleBar(", "PicturePlates.zoomBadge(", "PicturePlates.zoomButtons(",
+                      "offset: DiffractionMarkLabels.ringOffset", "offset: DiffractionMarkLabels.spotOffset"] {
             XCTAssertTrue(room.contains(plate), "no name under \(plate)")
         }
         XCTAssertTrue(room.contains("for mark in [SpotMark.found, .unexplained] {"), "an unexplained spot has the suite's own mark, as the key does")

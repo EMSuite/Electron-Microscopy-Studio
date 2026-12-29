@@ -36,7 +36,7 @@ nonisolated final class VariantDoubleDiffractionTests: XCTestCase {
         XCTAssertEqual(all.spots.count, all.total)
         XCTAssertTrue(all.spots.allSatisfy { !$0.routes.isEmpty })
         XCTAssertTrue(all.spots.allSatisfy { $0.routes.allSatisfy { $0.contains(" then ") } })
-        XCTAssertEqual(all.countSentence, "\(all.total) spots by double diffraction between the crystals, drawn as dashed diamonds.")
+        XCTAssertEqual(all.countSentence, "\(all.total) spots by double diffraction between the crystals, drawn as hollow diamonds.")
     }
 
     /// Mutation: keeping the kit's variant-with-variant sums - red (two variants shown, every route must pass through Al).

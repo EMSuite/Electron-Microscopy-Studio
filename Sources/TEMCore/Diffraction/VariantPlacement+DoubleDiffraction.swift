@@ -27,7 +27,7 @@ package nonisolated struct VariantDoubleDiffraction: Sendable, Equatable {
     /// Every added spot between the matrix and a variant, drawn or not.
     package let total: Int
 
-    /// "24 spots by double diffraction between the crystals, drawn as dashed diamonds." or "… 200 of 640 drawn, the strongest routes
+    /// "24 spots by double diffraction between the crystals, drawn as hollow diamonds." or "… 200 of 640 drawn, the strongest routes
     /// first." or "No spot by double diffraction between the crystals in this view."
     package var countSentence: String {
         if total == 0 { return "No spot by double diffraction between the crystals in this view." }
@@ -35,7 +35,7 @@ package nonisolated struct VariantDoubleDiffraction: Sendable, Equatable {
         if spots.count < total {
             return "\(noun) by double diffraction between the crystals: \(spots.count) of them drawn, the strongest routes first."
         }
-        return "\(noun) by double diffraction between the crystals, drawn as dashed diamonds."
+        return "\(noun) by double diffraction between the crystals, drawn as hollow diamonds."
     }
 }
 

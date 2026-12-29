@@ -300,8 +300,6 @@ nonisolated enum FFTSourceGround {
     static let wordsBeside: CGFloat = 140, wordsAlone: CGFloat = 200
     /// A line of the caption and what a character takes in it, 4.8 pt on average on screen; what a character takes in the title.
     static let line: CGFloat = 13, character: CGFloat = 5, titleCharacter: CGFloat = 7.5
-    /// What the zoom buttons take of the pane's lower right corner, with the space around them (`pictureZoomControl`).
-    static let zoomButtons = CGSize(width: 152, height: 64)
 
     /// How high `words` stand in `width` points, each from a line of its own; a line that breaks loses up to a short word.
     static func height(of words: [String], in width: CGFloat) -> CGFloat {
@@ -317,7 +315,8 @@ nonisolated enum FFTSourceGround {
         let left = max((pane.width - picture.width) / 2, 0), top = picture.height + gap
         /// The frame of something `height` high in the width it gets: the pane's above the zoom buttons, else what they leave beside them.
         func frame(atLeast least: CGFloat, height: (CGFloat) -> CGFloat) -> CGRect? {
-            let grounds = [(right: pane.width, bottom: pane.height - zoomButtons.height), (right: pane.width - zoomButtons.width, bottom: pane.height)]
+            let buttons = PictureControlMetrics.zoomCorner
+            let grounds = [(right: pane.width, bottom: pane.height - buttons.height), (right: pane.width - buttons.width, bottom: pane.height)]
             for ground in grounds where ground.right - left >= least {
                 let size = CGSize(width: ground.right - left, height: height(ground.right - left))
                 if top + size.height <= ground.bottom { return CGRect(origin: CGPoint(x: left, y: top), size: size) }
