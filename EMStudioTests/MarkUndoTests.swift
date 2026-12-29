@@ -68,6 +68,59 @@ nonisolated final class MarkUndoTests: XCTestCase {
         XCTAssertFalse(undo.canUndo, "one step")
     }
 
+    /// The iPad draws with an undo; until now only a removal had one.
+    @MainActor func testUndoTakesADrawnMarkAwayAndRedoBringsTheSameOneBack() {
+        let (measurements, marks, session) = three()
+        let undo = manager()
+        let drawn = ImageMark(kind: .distance, points: [ImagePoint(x: 5, y: 5), ImagePoint(x: 9, y: 8)])
+        undo.beginUndoGrouping()
+        XCTAssertNil(MarkUndo.add(drawn, in: measurements, session: session, undoManager: undo))
+        undo.endUndoGrouping()
+        XCTAssertEqual(measurements.marks, marks + [drawn])
+        XCTAssertEqual(undo.undoActionName, "Add Distance")
+
+        undo.undo()
+        XCTAssertEqual(measurements.marks, marks)
+        undo.redo()
+        XCTAssertEqual(measurements.marks, marks + [drawn], "the same id at the same place")
+    }
+
+    @MainActor func testUndoPutsAMovedProfileBackWithItsWidth() {
+        let (measurements, marks, session) = three()
+        let undo = manager()
+        var moved = marks[1]
+        moved.points = [ImagePoint(x: 3, y: 2), ImagePoint(x: 25, y: 12)]
+        moved.width = 7
+        undo.beginUndoGrouping()
+        XCTAssertTrue(MarkUndo.change(to: moved, in: measurements, session: session, undoManager: undo))
+        undo.endUndoGrouping()
+        XCTAssertEqual(measurements.marks, [marks[0], moved, marks[2]])
+        XCTAssertEqual(undo.undoActionName, "Change Profile")
+        let along = measurements.profiles[moved.id]
+
+        undo.undo()
+        XCTAssertEqual(measurements.marks, marks)
+        XCTAssertNotEqual(measurements.profiles[moved.id], along, "the values are read along the old line again")
+        undo.redo()
+        XCTAssertEqual(measurements.marks, [marks[0], moved, marks[2]])
+        XCTAssertEqual(measurements.profiles[moved.id], along)
+    }
+
+    /// An undo of a move never writes over a later change it does not know.
+    @MainActor func testUndoOfAMoveLeavesALaterChangeAlone() {
+        let (measurements, marks, session) = three()
+        let undo = manager()
+        var moved = marks[0]
+        moved.points[1] = ImagePoint(x: 14, y: 6)
+        undo.beginUndoGrouping()
+        XCTAssertTrue(MarkUndo.change(to: moved, in: measurements, session: session, undoManager: undo))
+        undo.endUndoGrouping()
+        measurements.remove(moved.id)
+        undo.undo()
+        XCTAssertEqual(measurements.marks, [marks[1], marks[2]])
+        XCTAssertFalse(undo.canRedo)
+    }
+
     /// Without a manager (a test, a harness) the removal still happens and nothing is registered.
     @MainActor func testWithoutAManagerTheMarkIsStillRemoved() {
         let (measurements, marks, session) = three()
