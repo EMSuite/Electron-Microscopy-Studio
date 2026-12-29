@@ -103,10 +103,9 @@ nonisolated enum ResultsFormat {
     /// An EELS edge row: "34.50 ± 0.31 at% · 30.10 ± 0.28 wt% · I 4.318e7 ± 2.1e5" when the fit gave a composition (the room's cells), else I
     /// and why there is no at%; an edge at or under 3σ reads "below detection" in place of its at%, never a bare number.
     static func eelsEdgeValue(_ row: ResultRow, locale: Locale = UnitDisplay.reader) -> String {
-        var intensity: String?
-        if let i = row.entry("intensity")?.value {
-            intensity = "I " + EELSRoomFormat.scientific(i, 4, locale: locale)
-                + (row.entry("intensity_sigma")?.value.map { " ± " + EELSRoomFormat.scientific($0, 2, locale: locale) } ?? "")
+        let intensity = row.entry("intensity")?.value.map { i in
+            let shown = EELSRoomFormat.intensity(i, row.entry("intensity_sigma")?.value, locale: locale)
+            return "I " + shown.value + (shown.sigma.map { " ± " + $0 } ?? "")
         }
         if let detection = row.entry("below_detection") {
             let words = detection.text == EELSEdgeRow.notDetectedWords ? "not detected" : "below detection"
@@ -123,9 +122,9 @@ nonisolated enum ResultsFormat {
     }
 
     /// An EDS row: "12.34 ± 0.42 at% · 10.12 ± 0.31 wt%" when the fit gave a composition, else its net counts and why there is no at%,
-    /// "net 7242 ± 122 counts · at%: <the fit's reason>"; a row held at the fit's bound says so in the kit's words, never as a number.
+    /// "net 7242 ± 122 counts · at%: <the fit's reason>"; a row held at the fit's bound reads "not detected", never a number (why: `heldAtBound`).
     static func edsValue(_ row: ResultRow, locale: Locale = UnitDisplay.reader) -> String {
-        if let net = row.entry("net"), net.text == ResultRow.edsAtBound { return "Not detected: " + net.text }
+        if let net = row.entry("net"), net.text == ResultRow.edsAtBound { return "not detected" }
         func measured(_ name: String) -> String? {
             guard let entry = row.entry(name), let value = entry.value else { return nil }
             let sigma = row.entry(name + "_sigma").flatMap { sigma in
@@ -247,15 +246,13 @@ nonisolated enum ResultsFormat {
         "intensity_sigma": .scientific(2), "i_total": .places(0), "net": .places(0), "areal_density": .scientific(3), "exponent_r": .significant(3), "onset": .significant(5),
     ]
 
-    /// The digits of `entry` in `row`: with a 1σ beside it, σ to two significant digits and the value to the same decimal place, never
-    /// fewer for a small σ; an FFT spot's four, as in the FFT room (its d is good to some 0.3 %); else `fieldDigits`.
+    /// The digits of `entry` in `row`: with a 1σ beside it, σ to two significant digits and the value to the same decimal place, at most
+    /// six (an EELS intensity: `EELSRoomFormat.intensity`); an FFT spot's four, as in the FFT room (its d is good to some 0.3 %); else `fieldDigits`.
     static func digits(_ entry: ResultRow.Entry, in row: ResultRow?) -> Digits {
         let quantity = entry.name.hasSuffix("_sigma") ? String(entry.name.dropLast(6)) : entry.name
         if let value = entry.value, value.isFinite, let sigma = row?.entry(quantity + "_sigma")?.value, sigma.isFinite, sigma > 0 {
-            let places = EELSRoomFormat.sigmaPlaces(sigma)
-            // A power of ten outside 0.01 to 100 000, as `EELSRoomFormat.scientific`; between them nothing is rounded before the decimal mark.
-            guard case .scientific? = fieldDigits[quantity], abs(value) < 0.01 || abs(value) >= 1e5 else { return .places(max(0, min(places, 6))) }
-            return .scientific(value == 0 ? 1 : max(1, Int(floor(log10(abs(value)))) + places + 1))
+            // At most three for an EELS percentage, as `EELSRoomFormat.percent`.
+            return .places(max(0, min(EELSRoomFormat.sigmaPlaces(sigma), row?.product == .eelsEdge ? 3 : 6)))
         }
         if row?.product == .spot, ["d", "q", "qx", "qy"].contains(entry.name) { return .significant(4) }
         // The EDS room's two places without a σ; `fieldDigits` has the EELS room's one.
@@ -283,11 +280,46 @@ nonisolated enum ResultsFormat {
         return (value, entry.unit == "1/nm²" ? "nm⁻²" : UnitWords(entry.unit).label)
     }
 
-    /// The entries the inspector lists: all, but no at%, wt% or their σ of an edge or element that is not detected or below detection, whose words
-    /// stand in their place: never a bare 0. The CSV keeps the numbers.
+    /// Why an element reads "not detected": the kit's words for a row at the bound (`ResultRow.edsAtBound`, which the files keep), said once.
+    static let heldAtBound = "held at 0 by the fit's non-negativity bound; its 1σ is the scale of an upper limit"
+
+    /// The entries the inspector lists, in its order: each 1σ under its value, a sentence beside a value as an entry of its own (a note under it), and
+    /// no at%, wt% or their σ of an edge or element that is not detected or below detection, whose words stand in their place: never a bare 0.
+    /// The CSV keeps the row as it is.
     static func listed(_ row: ResultRow) -> [ResultRow.Entry] {
-        guard row.entry("below_detection") != nil || row.entry("net")?.text == ResultRow.edsAtBound else { return row.entries }
-        return row.entries.filter { !["at", "wt", "at_sigma", "wt_sigma"].contains($0.name) }
+        let undetected = row.entry("below_detection") != nil || row.entry("net")?.text == ResultRow.edsAtBound
+        var out: [ResultRow.Entry] = []
+        for entry in row.entries where !(undetected && ["at", "wt", "at_sigma", "wt_sigma"].contains(entry.name)) {
+            if entry.name.hasSuffix("_sigma"), let value = out.firstIndex(where: { $0.name + "_sigma" == entry.name }) {
+                out.insert(entry, at: value + 1)
+            } else if entry.value != nil, entry.text.count > noteLength {
+                out.append(.init(entry.name, entry.value, unit: entry.unit))
+                out.append(.init(entry.name, nil, text: entry.text == ResultRow.edsAtBound ? heldAtBound : entry.text))
+            } else {
+                out.append(entry)
+            }
+        }
+        return out
+    }
+
+    /// A text longer than this is a note over the section's whole width, not a value at its right edge.
+    private static let noteLength = 40
+
+    /// `text` with the reader's decimal mark: a row's words have a point, for the CSV that shares them. A version ("v1.5.0") stays, and so does a name.
+    private static func words(_ entry: ResultRow.Entry, locale: Locale) -> String {
+        guard !["region", "standard", "crystal", "line", "edge", "family"].contains(entry.name), let mark = locale.decimalSeparator, mark != "." else { return entry.text }
+        return entry.text.replacing(/\w+(?:\.\w+)+/) { found -> String in
+            let token = String(found.output)
+            return token.wholeMatch(of: /\d+\.\d+(?:e\d*)?/) == nil ? token : token.replacing(".", with: mark)
+        }
+    }
+
+    /// The Value field's text for a narrow column: a measurement keeps its symbol, its ± and its unit on one line ("I 4.318e7 ± 2.1e5"), and breaks
+    /// only between two measurements; a sentence breaks anywhere.
+    static func unbroken(_ value: String) -> String {
+        value.components(separatedBy: " · ").map { part in
+            part.count <= 30 && part.contains(where: \.isNumber) ? part.replacing(" ", with: "\u{00A0}") : part
+        }.joined(separator: " · ")
     }
 
     /// One entry of a row as a field: its name in words and "value unit", with the digits the measurement supports (`digits`). `x`, `y`: the
@@ -295,24 +327,28 @@ nonisolated enum ResultsFormat {
     static func field(_ entry: ResultRow.Entry, in row: ResultRow? = nil, x: AxisCalibration? = nil, y: AxisCalibration? = nil,
                       locale: Locale = UnitDisplay.reader) -> (name: String, text: String) {
         var text = entry.value.map { number(shown($0, of: entry, in: row, x: x, y: y).value, digits(entry, in: row), locale: locale) } ?? ""
+        if entry.value != nil, ["intensity", "intensity_sigma"].contains(entry.name), let i = row?.entry("intensity")?.value {
+            let shown = EELSRoomFormat.intensity(i, row?.entry("intensity_sigma")?.value, locale: locale)
+            text = entry.name == "intensity" ? shown.value : shown.sigma ?? text
+        }
         // A difference has its sign, one that rounds to zero has none, as in the Diffraction room.
         if ["delta", "fit_vs_file"].contains(entry.name), let value = entry.value, value > 0, text.contains(where: { $0 >= "1" && $0 <= "9" }) { text = "+" + text }
         if let value = entry.value, value.isFinite, !entry.unit.isEmpty {
             let unit = shown(value, of: entry, in: row, x: x, y: y).unit
             text += unit == "°" || unit.isEmpty ? unit : " \(unit)"
         }
-        // λ's density ("Iakoubovskii, 2.27 g/cm³") and the kit's words beside at% have a point, for the CSV that shares the row.
-        let words = ["mean_free_path", "at", "wt"].contains(entry.name) ? entry.text.replacing(/(\d)\.(\d)/) { "\($0.1)\(locale.decimalSeparator ?? ".")\($0.2)" } : entry.text
+        let words = words(entry, locale: locale)
         if !words.isEmpty { text += text.isEmpty ? words : " · \(words)" }
         return (fieldTitles[entry.name] ?? CodeNames.words(entry.name), text.isEmpty ? "—" : text)
     }
 
     /// A field that is a sentence, for a note over the section's whole width: "Method in full: …", a caveat or a reason without a title,
     /// which it names itself. Nil for a value.
-    static func note(_ entry: ResultRow.Entry) -> String? {
-        guard entry.value == nil, entry.text.count > 40 else { return nil }
-        let untitled = ["caveat", "below_detection", "exponent_at_bound", "at", "wt"].contains(entry.name)
-        return untitled ? sentence(entry.text) : "\(fieldTitles[entry.name] ?? CodeNames.words(entry.name)): \(entry.text)"
+    static func note(_ entry: ResultRow.Entry, locale: Locale = UnitDisplay.reader) -> String? {
+        guard entry.value == nil, entry.text.count > noteLength else { return nil }
+        let words = words(entry, locale: locale)
+        let untitled = ["caveat", "below_detection", "exponent_at_bound", "at", "wt", "d", "net"].contains(entry.name)
+        return untitled ? sentence(words) : "\(fieldTitles[entry.name] ?? CodeNames.words(entry.name)): \(words)"
     }
 
     // MARK: The header and the states

@@ -20,6 +20,7 @@ import AppKit
 import ShellEDXModel
 import ShellExport
 import SpectroCore
+import SpectroEDX
 import SpectroEELS
 import TEMCore
 import TEMSession
@@ -46,6 +47,11 @@ enum MethodsRecordExport {
         }
     }
 
+    /// Whether `fit` has a composition and it was corrected for absorption.
+    private static func isAbsorptionApplied(in fit: PooledQuantification) -> Bool {
+        if case .applied = fit.absorption { fit.hasAbundance } else { false }
+    }
+
     /// The record of what the room on screen holds; nil when it holds no result.
     static func record(of appState: AppState, software: String = ExportSnapshot.softwareName()) -> MethodsRecord? {
         guard isAvailable(in: appState) else { return nil }
@@ -57,7 +63,8 @@ enum MethodsRecordExport {
                 return ExportMethods.eelsRecord(app: app, exportKind: exportKind, source: source, methodJSON: appState.eels.methodJSON)
             }
             if area == .edx {
-                return ExportMethods.edsRecord(app: app, exportKind: exportKind, source: source, methodJSON: appState.edx.methodJSON)
+                return ExportMethods.edsRecord(app: app, exportKind: exportKind, source: source, methodJSON: appState.edx.methodJSON,
+                                               isAbsorptionApplied: appState.edx.fit.map(isAbsorptionApplied(in:)))
             }
             let kinds = sessionKinds(in: area)
             let rows = SEMSessionLedger.rows(of: appState, locale: ExportSnapshot.labelLocale).filter { kinds.contains($0.kind) }
