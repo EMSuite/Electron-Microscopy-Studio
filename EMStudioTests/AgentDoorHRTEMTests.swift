@@ -95,7 +95,8 @@ nonisolated final class AgentDoorHRTEMTests: XCTestCase {
 
         // The phase as the library's Show gives it (the library is the person's, so the test does not write into it).
         simulation.diffraction.setCrystal(.phase(PhaseCrystal(id: "mp-149", name: "Si", structure: CrystalPresets.silicon)))
-        // The zone axis, voltage and camera length of one call are one step of Edit > Undo (#1408).
+        // One call is a step for the crystal and pattern, one for the specimen and one for the microscope, each only where it changed something
+        // (#1408); the group here undoes them together.
         let undo = UndoManager()
         undo.groupsByEvent = false
         state.undoManager = undo
@@ -106,7 +107,8 @@ nonisolated final class AgentDoorHRTEMTests: XCTestCase {
         undo.endUndoGrouping()
         XCTAssertFalse(turned.refused, turned.text)
         XCTAssertEqual(simulation.diffraction.typedBeamKV, 120)
-        XCTAssertEqual(undo.undoActionName, "Change Simulation")
+        XCTAssertEqual(undo.undoActionName, "Change Microscope", "the voltage; no thickness, so no step of the specimen")
+        XCTAssertEqual(simulation.multislice.optics.volts, 120_000)
         undo.undo()
         XCTAssertNil(DiffractionSetupChange(from: simulation.diffraction.setup, to: unset))
         XCTAssertFalse(undo.canUndo)

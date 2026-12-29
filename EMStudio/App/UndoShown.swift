@@ -65,9 +65,9 @@ extension AppState {
     /// Shows the picture and the inspector of `step` of `simulation`, in the tab that has them. Once that tab was closed there is nothing to
     /// see, so the status line says what was undone; with `isNews` it does in any case.
     private func show(_ step: SimulationStep, of simulation: OpenItem, saying sentence: String, isNews: Bool) {
-        // The CBED rows are the document's as well: a window that shows one of the two stays on it.
-        let onDocument = step == .cbed && !(openItems.selected.map { DemoDocuments.isCBED($0.url) } ?? false)
-        guard let held = pairedItem(at: onDocument ? simulation.url : step.url(of: simulation.url)) else { return report(event: sentence, in: nil) }
+        // The document has the CBED rows as well: it stays in front when it is, and shows them once the pattern was closed.
+        let picture = step == .cbed && openItems.selected?.id == simulation.id ? nil : pairedItem(at: step.url(of: simulation.url))
+        guard let held = picture ?? (step == .cbed ? pairedItem(at: simulation.url) : nil) else { return report(event: sentence, in: nil) }
         if held.state !== self { held.state.showWindow?() }
         held.state.enter(step, item: held.item)
         guard isNews else { return }

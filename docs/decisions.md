@@ -1079,6 +1079,24 @@ picture, or leaving it out again, clears the steps, for their regions would lie 
 
 **What would reverse it.** Objects that take minutes to find: more sets could then be kept, up to a stated size.
 
+## 2026-12-29 — Undo in a simulation covers every setting, and a finished run comes back with them (#1408)
+
+**What.** Every control of the steps Crystal, Diffraction, HRTEM, CBED and STEM is a named step in Edit > Undo; positions of the Defocus slider
+less than a second apart are one. Simulate, the stored thickness shown, the ringed atom columns and opening the measured image again are not
+steps: they take nothing away that a person set.
+
+**Four lists of settings, by where their controls are:** the specimen, the microscope of the HRTEM image, CBED and STEM. Each picture has a tab
+of its own, and a tab its own Edit > Undo; a list used from two tabs forgets the steps of the first. The voltage is the document's, so its step sets the
+pattern and the image alike. One agent call is a step in each list it changes something in, three at most.
+
+**One finished run is kept beside the one shown,** each for HRTEM with frozen phonons, CBED and STEM, so Frozen phonons switched off by
+mistake costs one ⌘Z and not the run. It is shown when the settings are its own again, by an undo, a redo or by hand. HRTEM's exit waves are kept up
+to 256 MiB, a STEM scan without its potential. For older runs, Simulate again.
+
+**An undo ends a run only when it changes what the run works from,** and the status line says so. Its finished configurations stay for Continue.
+
+**What would reverse it.** Runs so long that people compare more than two: more could then be kept, up to a stated size.
+
 ## 2026-12-28 — The scan's results have a table of our own (#1416)
 
 **What.** The Indexing room's Results are drawn by `LongTable` (`EMStudio/UI/LongTable.swift`), not by SwiftUI's `Table`: it builds the rows in
