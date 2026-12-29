@@ -266,7 +266,9 @@ window takes the first file and each other file gets its tab (`OpenBatch.perWind
 window holds already comes forward there and is not read twice. Each tab carries its window's title, the file's name. The
 last-session record covers every window on screen. Close reads "Close File" in every room (#1349). Windows prefer tabs
 through `NSWindow.tabbingMode` (`WindowTabbing`): AppKit, named, because SwiftUI has no modifier for it and without it a new
-window is a tab only for someone whose System Settings say so. The launch arguments' documents (`--open`, the demos) still
+window is a tab only for someone whose System Settings say so. SwiftUI can, as far as the code shows, bring up a window for a
+Finder open though the one in front holds no file; that window then closes again and the one in front takes the file (#1463).
+The launch arguments' documents (`--open`, the demos) still
 open together in the first window, which is what the UI journeys drive. The Open Files list stays until the next step.
 
 **Why.** Paul, 2026-11-10: "in EMStudio/EM I see tabs like Finder or safari. Mac4DSTEM usually opens only one dataset at a time
@@ -728,7 +730,7 @@ the grain table to three rows. One frame for every room.
 **What.** The bottom area shows Output and the room's tables (Diffraction: Readout, Spots, Peaks by part; Maps: Grains, Slip) as
 tabs, one at a time at the area's full width, chosen in a segmented header (ShellLayout's `ProcessAreaStyle.tabs`, `process.tabs`);
 the infobar keeps one toggle for the whole area. The window selects a table the first time it has something to show
-(`DiffractionRoomState.offer`, `MapsRoomState.offer`, through `PanelNavigation.selectProcessPane`, which opens a shut area), once
+(`DiffractionRoomState.offer`, `MapsRoomState.offer`; a shut area opened with it until #1397, below), once
 per table; after that the person's tab, toggle and drag win. A tab left selected when its room or part goes shows as Output
 (`ProcessAreaLayout.shownTab`), so the app's own fallback (`keepAPaneShown`) went. The tab header takes 27 pt, so at the area's
 ideal height in a 1400 × 876 window a Diffraction table shows seven rows where it showed eight.
@@ -1066,13 +1068,16 @@ meanwhile has begun their own list, so ⌘Z takes that spot back and leaves the 
 ## 2026-12-29 — Undo in the Particles view covers every setting, and the objects found before come back without a run (#1408)
 
 **What.** Every setting is a named step: the object choice, the threshold, the smoothing, the areas and distances, the switches, and the region with a
-whole drag as one. Positions of the Level slider or presses of a stepper less than a second apart are one step. The settings of one agent call are one. The outlines, the tinted mask and the selected object are not steps.
+whole drag as one. Positions of the Level slider or presses of a stepper less than a second apart are one step; a
+longer pause in a drag of the slider begins another, for the shared slider does not say when it is let go. The settings of one agent call are
+one. The outlines, the tinted mask and the selected object are not steps.
 
 **Show Objects is not a step.** It takes nothing away that a person set. Settings that go back to those of the objects found before have them on screen
 again at once. An undo never ends a run: it finishes, and a redo has its objects.
 
 **One set of objects is kept beside the ones shown.** Its labels are as large as the image, 64 MB for one of 4096 × 4096 pixels. For older ones the
 view says to show the objects again. The kept set goes with the picture, and when the file is put aside.
+A simulation draws its images again after an undo in it; one that is the same in every pixel and in its scale keeps its objects.
 
 **A step holds all the settings, not the one it changed,** so a setting added later needs no step of its own. Putting back a databar at the top of the
 picture, or leaving it out again, clears the steps, for their regions would lie on other pixels.
@@ -1156,3 +1161,17 @@ and not the one beside it, so there a picture opened from Files has no scale unt
 
 **What would reverse it.** A GMS file with an axis in eV and no signal that is not EELS, or a text file that passes the checks and is for
 another picture.
+
+## 2026-12-29 — Words and new tables leave the picture where it is (#1397)
+
+**What.** The line above the picture is two rows of text high whatever it says, and it keeps its place while a run has no words for it. Where
+the words need more, the first warning stands by its first clause, and Show All opens the sentence and every warning. The place goes only
+with a step that has no verb. A table that fills, or Index's answer, comes to the front of the bottom area; a shut area stays shut and its
+toggle gets a dot. The Diffraction room's Readout is offered with its first ring or spot, no longer empty. The toggle opens the area on
+the new table, ⌘5 on Results, where every table has a button.
+
+**Why.** In the walk of 28 Dec 2026 the picture moved by 12 to 78 px when words came and went or the area opened by itself, and a click then
+missed. The second warning is one press further away than it was; the button says how many there are.
+
+**What would reverse it.** People who do not find their table. Then the line above the picture names it with a button; the area still does
+not open by itself.

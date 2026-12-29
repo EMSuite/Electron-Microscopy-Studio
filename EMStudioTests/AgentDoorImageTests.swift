@@ -260,7 +260,8 @@ nonisolated final class AgentDoorImageTests: XCTestCase {
         XCTAssertFalse(undo.canUndo)
     }
 
-    /// `select` names one of the objects read before the call. Red under: the number put on the objects that the call's settings brought back.
+    /// `select` names an object of the last table read, so a call that changes the settings or makes a new table is refused with it, whole.
+    /// Red under: the number put on the objects that the call's settings brought back.
     @MainActor func testANumberIsNotPutOnOtherObjects() async throws {
         let state = try await imageWindow()
         let item = try XCTUnwrap(state.openItems.selected)
@@ -268,11 +269,15 @@ nonisolated final class AgentDoorImageTests: XCTestCase {
             _ = try await call("set_particles", ["polarity": polarity, "show": true])
             await item.particles.settled()
         }
-        let back = try await call("set_particles", ["polarity": "dark", "select": 5])
-        XCTAssertFalse(back.refused, back.text)
-        XCTAssertTrue(item.particles.isCurrent, "the dark objects are there again")
-        XCTAssertNil(item.particles.selectedLabel)
         let number = Int(try XCTUnwrap(item.particles.report?.objects.first).id)
+        let mixed = try await call("set_particles", ["polarity": "dark", "select": number])
+        XCTAssertTrue(mixed.refused, mixed.text)
+        XCTAssertEqual(item.particles.settings.polarity, .bright, "a refused call changes nothing")
+        _ = try await call("set_particles", ["minimum_area": 5])
+        let stale = try await call("set_particles", ["show": true, "select": number])
+        XCTAssertTrue(stale.refused, stale.text)
+        _ = try await call("set_particles", ["show": true])
+        await item.particles.settled()
         _ = try await call("set_particles", ["select": number])
         XCTAssertEqual(item.particles.selectedLabel, Int32(number))
     }

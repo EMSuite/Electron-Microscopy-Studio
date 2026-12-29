@@ -176,6 +176,9 @@ package final class ParticleAnalysis {
         if asked == settings { failure = why }
     }
 
+    /// Nothing here belongs to the picture shown: no objects, no mask, no run.
+    package var isUntouched: Bool { report == nil && keptReport == nil && previewTask == nil && failure == nil && !isComputing }
+
     /// The image changed under the item (a re-read with other pixels): the report and the preview belong to the old pixels.
     package func reset() {
         task?.cancel(); previewTask?.cancel(); runGeneration += 1; previewGeneration += 1

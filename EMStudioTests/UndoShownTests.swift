@@ -152,6 +152,43 @@ nonisolated final class UndoShownTests: XCTestCase {
         XCTAssertFalse(undo.canUndo)
     }
 
+    /// A simulation draws its images again after every undo in it: one with the same pixels and scale keeps the objects found on it, and
+    /// a search going on. Red under: every redraw dropped them.
+    @MainActor func testTheSamePictureDrawnAgainKeepsItsObjects() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.open(urls: [DemoDocuments.hrtemURL(of: DemoDocuments.simulationURL(1))])?.value
+        let item = try XCTUnwrap(state.openItems.selected)
+        /// Two bright squares, one of `side` pixels, made anew each time.
+        func picture(side: Int = 12, nm: Double = 0.1, notes: [String] = []) -> CalibratedImage {
+            let pixels = (0 ..< 128 * 128).map { i -> Float in
+                let row = i / 128, col = i % 128
+                let isFirst = (20 ..< 20 + side).contains(row) && (20 ..< 20 + side).contains(col)
+                return isFirst || ((80 ..< 92).contains(row) && (80 ..< 92).contains(col)) ? 100 : 1
+            }
+            let axis = AxisCalibration(scale: nm, unit: "nm")
+            return CalibratedImage(width: 128, height: 128, pixels: pixels, x: axis, y: axis, fileName: item.url.lastPathComponent,
+                                   source: "simulation", voltage: nil, notes: notes)
+        }
+        func draw(_ image: CalibratedImage) {
+            state.openItems.showComputed(item, OpenedImage(image: image, canvas: AppState.canvas(for: image), metadata: AcquisitionMetadata(),
+                                                           url: item.url, thumbnail: nil, bookmark: nil))
+        }
+        draw(picture())
+        XCTAssertEqual(item.session.image?.width, 128, "setup")
+        let run = item.particles.analyse(image: try XCTUnwrap(item.session.image))
+        draw(picture())
+        await run.value
+        XCTAssertEqual(item.particles.report?.objects.count, 2, "the search went on")
+        draw(picture(notes: ["Computed at 200 kV"]))
+        XCTAssertNotNil(item.particles.report, "a note changes no size")
+        draw(picture(nm: 0.2))
+        XCTAssertNil(item.particles.report, "another scale: other sizes")
+        await item.particles.analyse(image: try XCTUnwrap(item.session.image)).value
+        XCTAssertNotNil(item.particles.report, "setup")
+        draw(picture(side: 11, nm: 0.2))
+        XCTAssertNil(item.particles.report, "other pixels")
+    }
+
     /// The FFT room's steps bring it in front, and a filter run the undo ended is said there too. The step undone after it, before the window has
     /// followed, ends nothing, and leaves that line. Red under: the file of the line forgotten by the next step.
     @MainActor func testAnFFTStepIsSeenAndSaysWhatItStopped() async throws {
