@@ -9,7 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). App
 ### Bug Fixes
 
 * on EBSD maps of hexagonal crystals the directions in the basal plane are right: IPF colours and pole figures on Oxford maps, slip traces and Schmid factors on EDAX and EMsoft maps and on maps indexed in the app ([#1505](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1505))
-* EDS maps in wt% and at% no longer show the main element of a sample reversed where a pixel has few counts ([EMSuiteUI#357](https://github.com/EMSuite/EMSuiteUI/issues/357))
+* EDS maps in wt% and at% no longer show the main element of a sample reversed where a pixel has few counts, with the display filter on as it is by default ([EMSuiteUI#357](https://github.com/EMSuite/EMSuiteUI/issues/357))
 * slip traces lie on the EBSD map as they do in the sample, no longer mirrored ([#1497](https://github.com/EMSuite/Electron-Microscopy-Studio/issues/1497))
 
 ## [2.6.1](https://github.com/EMSuite/Electron-Microscopy-Studio/compare/v2.6.0...v2.6.1) (2026-12-02)

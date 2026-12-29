@@ -19,7 +19,7 @@ let package = Package(
         // The window shell, controls and Metal image view both apps share. TEMSession takes ShellMetal (MetalEngine, ColormapKind); TEMCore and
         // TEMSession take ShellEDXModel (the shared EDS room; the EELS room reuses its regions and pins).
         // 2.6.2 only: tag 0.22.1 with the mend of the wt% and at% maps (EMSuiteUI#357), by its commit. The next release takes a version again.
-        .package(url: "https://github.com/EMSuite/EMSuiteUI", revision: "506286ef02016730600c9413e6dc9c0d686cf577"),
+        .package(url: "https://github.com/EMSuite/EMSuiteUI", revision: "3a120675b8aca95852119efc88f5578bf6e28ad0"),
         // The Simulation document's specimen and HRTEM image (2.5): the slab builder, the multislice and the transfer function.
         .package(url: "https://github.com/EMSuite/SimulatoKit", from: "0.8.1"),
     ],

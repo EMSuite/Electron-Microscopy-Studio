@@ -242,14 +242,15 @@ package nonisolated enum SEMReferenceVersions {
     ]
 
     /// The Swift packages the app is built with, name and version, as `Package.resolved` pins them (a unit test holds the two equal, so
-    /// a kit update changes this list in the same pull request). The report's Versions section lists them.
+    /// a kit update changes this list in the same pull request). A package pinned by commit has "+" and the commit's first eight digits
+    /// after the tag it starts from. The report's Versions section lists them.
     package static let builtWith: [SEMSessionField] = [
         SEMSessionField("FormatoKit", "0.23.1"),
         SEMSessionField("ImagoKit", "0.12.0"),
         SEMSessionField("DiffractoKit", "0.27.0"),
         SEMSessionField("SpectroKit", "0.17.3"),
         SEMSessionField("SimulatoKit", "0.8.1"),
-        SEMSessionField("EMSuiteUI", "0.22.1"),
+        SEMSessionField("EMSuiteUI", "0.22.1+3a120675"),
     ]
 
     /// "kikuchipy 0.13.1"; the bare name when the package is not pinned.

@@ -245,7 +245,7 @@ EMSuiteUI (a Swift package the app is built with)
 ================================================================================
 
 The app links EMSuiteUI (https://github.com/EMSuite/EMSuiteUI, commit
-506286ef02016730600c9413e6dc9c0d686cf577: tag 0.22.1 with one correction), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only: the window shell, the
+3a120675b8aca95852119efc88f5578bf6e28ad0: tag 0.22.1 with one correction), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only: the window shell, the
 inspector, the controls, the Metal image view, the EDS room, the agent door, the phase library and its Materials Project
 client macEM shares with mac4DSTEM.
 

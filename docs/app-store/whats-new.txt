@@ -1,10 +1,10 @@
 This update corrects directions that the EBSD Maps room has shown wrong since version 2.0.0, and element maps that could show the main element the wrong way round.
 
 - Slip traces and the unit cell of a picked point were mirrored, for every material. They now lie as they do in the sample.
-- Hexagonal crystals (titanium, magnesium, zinc, zirconium, also WC, SiC or GaN) on Oxford maps: [10-10] and [2-1-10] were taken for each other in the IPF colours, pole figures and ODF. Trigonal crystals such as quartz had the same fault.
-- Hexagonal metals on EDAX and EMsoft maps, and on maps indexed in the app: traces of prism and pyramidal planes were wrong, and so were Schmid factors, by up to 0.4 for a single plane and by less than 0.1 for the largest of a grain.
+- Hexagonal crystals (titanium, magnesium, zinc, zirconium, also WC, SiC or GaN) on Oxford maps and on .ctf files by Bruker, MTEX or EMsoft: [10-10] and [2-1-10] were taken for each other in the IPF colours, pole figures and ODF. Trigonal crystals such as quartz had the same fault.
+- Hexagonal metals on EDAX maps, on EMsoft's .ang and HDF5 maps, on kikuchipy's and orix's maps, and on maps indexed in the app: traces of prism and pyramidal planes were wrong, and so were Schmid factors, by up to 0.4 for a single plane and by less than 0.1 for the largest of a grain.
 - EDS maps in wt% and at%: with few counts per pixel (up to about 50 in our test alloy) the main element could look depleted where it is rich. The maps are now made from the counts of neighbouring pixels together. Net count maps and the compositions of regions were right.
 
 If you used any of these, please make those figures and tables again. For cubic metals the colours, pole figures and Schmid factors were right. Grains, misorientations, KAM and GOS were right for cubic and hexagonal crystals.
 
-Known errors until version 2.7.0: indexed maps exported as .ctf have their sample directions turned by 90 degrees and, for hexagonal crystals, the crystal axes by 30 degrees (please use .ang); Kikuchi bands drawn from the orientations in an Oxford file (please index the patterns in the app); grains and misorientations of trigonal crystals on Oxford maps; and GND values of single points.
+Known errors until version 2.7.0: indexed maps exported as .ctf have their sample directions turned by 90 degrees and, for hexagonal and trigonal crystals, the crystal axes by 30 degrees (please use .ang); Kikuchi bands drawn from the orientations in an Oxford file (please index the patterns in the app); grains and misorientations of trigonal crystals on Oxford maps and on .ctf files by Bruker or MTEX; GND values; and line profiles of wt% and at% with few counts (please use net counts).
