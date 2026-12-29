@@ -658,4 +658,26 @@ nonisolated final class ImageExportRenderTests: XCTestCase {
         XCTAssertEqual(try changedBeyondTheRing(label: ""), 0)
         XCTAssertGreaterThan(try changedBeyondTheRing(label: "1"), 0, "a number has its plate")
     }
+
+    /// The number of a spot beside the scale bar keeps clear of the bar: its part of the picture is the one without the spot. The spot is set
+    /// where its number would stand on the bar, which the picture without a bar shows. Red when the bar is not handed to the marks.
+    func testASpotsNumberKeepsClearOfTheScaleBar() throws {
+        let w = 256, h = 256, axis = AxisCalibration(scale: 0.5, unit: "nm")
+        func pixels(bar: Bool, _ marks: [ImageExport.Mark] = []) throws -> [UInt8] {
+            let white = display(w, h, normalized: [Float](repeating: 1, count: w * h))
+            let rendered = try ImageExport.render(source: source(w, h, x: axis, y: axis), display: white, marks: marks,
+                                                  options: ImageExport.Options(scaleBar: bar, marks: true))
+            return try XCTUnwrap(Self.decode(rendered.png)).rgb
+        }
+        let bare = try pixels(bar: false), barred = try pixels(bar: true)
+        // The bar's plate is where the two differ.
+        let plate = (0..<w * h).filter { bare[3 * $0] != barred[3 * $0] }
+        let columns = plate.map { $0 % w }, rows = plate.map { $0 / w }
+        let left = try XCTUnwrap(columns.min()), right = try XCTUnwrap(columns.max()), top = try XCTUnwrap(rows.min())
+        // Its ring ends a pixel above the plate, and the way out from the middle of the transform runs over the plate.
+        let spot = ImageExport.Mark(kind: .spot, points: [ImagePoint(x: Double(left + right) / 2, y: Double(top) - 10)], width: 1, label: "1")
+        func changedOnThePlate(_ a: [UInt8], _ b: [UInt8]) -> Int { plate.count { a[3 * $0] != b[3 * $0] || a[3 * $0 + 2] != b[3 * $0 + 2] } }
+        XCTAssertGreaterThan(changedOnThePlate(bare, try pixels(bar: false, [spot])), 0, "without a bar the number stands there")
+        XCTAssertEqual(changedOnThePlate(barred, try pixels(bar: true, [spot])), 0)
+    }
 }

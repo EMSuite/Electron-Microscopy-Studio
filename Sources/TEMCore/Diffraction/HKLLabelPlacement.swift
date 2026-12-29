@@ -119,10 +119,11 @@ package nonisolated enum HKLLabelPlacement {
         for spot in mode == .strongest ? ordered.prefix(strongestTried) : ordered[...] {
             if mode == .strongest, placed.count == strongestCap { break }
             let own = point(spot)
-            // A prediction inside the ring of a spot that Index refused has no name: over the ring or beside it, it would be read as that spot's.
-            if found.contains(where: { !$0.isExplained && square($0.centre - own) < $0.radius * $0.radius }) { continue }
             let ring = found.filter { $0.isExplained && square($0.centre - own) < $0.radius * $0.radius }
                 .min { square($0.centre - own) < square($1.centre - own) }
+            // A prediction in the ring of a spot that Index refused, and in no explained one, has no name: over the ring or beside it, it would
+            // be read as that spot's. One in an explained ring too (a split reflection) has its name beside both.
+            if ring == nil, found.contains(where: { !$0.isExplained && square($0.centre - own) < $0.radius * $0.radius }) { continue }
             let tried = places(about: ring?.centre ?? own, reach: ring?.radius ?? radius(spot), size: labelSize(spot.label))
             let boxes = picture.map { size in tried.filter { isInside($0, size) } } ?? tried
             func isFree(_ box: Box) -> Bool {
@@ -190,7 +191,7 @@ package nonisolated enum HKLLabelPlacement {
     private static func square(_ v: SIMD2<Double>) -> Double { (v * v).sum() }
 
     /// Whether a box keeps `radius` from `centre`.
-    static func clears(_ box: Box, _ centre: SIMD2<Double>, _ radius: Double) -> Bool {
+    package static func clears(_ box: Box, _ centre: SIMD2<Double>, _ radius: Double) -> Bool {
         square(pointwiseMin(pointwiseMax(centre, box.low), box.high) - centre) >= radius * radius
     }
 

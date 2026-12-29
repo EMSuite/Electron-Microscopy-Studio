@@ -13,6 +13,7 @@
 //  Red before: the pattern's scene had no legend or table, and nothing drew a figure for the clipboard.
 //
 
+import CoreGraphics
 import DiffractoCore
 import Foundation
 import ImageIO
@@ -46,6 +47,34 @@ nonisolated final class FigureExportTests: XCTestCase {
 
     private let distance = ImageExport.Mark(kind: .distance, points: [ImagePoint(x: 10, y: 20), ImagePoint(x: 110, y: 20)], width: 1,
                                             label: "50.0 nm")
+
+    /// The number of a spot beside the scale bar keeps clear of the bar's plate. The spot is set where its number would stand on the plate,
+    /// which the figure without a bar shows. Red when the scene leaves the bar out of what it hands to the marks.
+    func testASpotsNumberKeepsClearOfTheScaleBar() throws {
+        func plates(_ marks: [ImageExport.Mark], scaleBar: Bool) throws -> (boxes: [CGRect], k: Double) {
+            let scene = try FigureExport.scene(source: source(), display: display(), marks: marks,
+                                               options: ImageExport.Options(scaleBar: scaleBar, marks: true), width: .mm90).scene
+            let boxes = scene.layers.compactMap { layer -> CGRect? in
+                guard case .path(let path) = layer, path.fill == FigureExport.plateColor, let corner = path.points.first else { return nil }
+                return path.points.reduce(CGRect(x: corner.x, y: corner.y, width: 0, height: 0)) {
+                    $0.union(CGRect(x: $1.x, y: $1.y, width: 0, height: 0))
+                }
+            }
+            return (boxes, scene.widthPoints / Double(Self.w))
+        }
+        func shared(_ a: CGRect, _ b: CGRect) -> Double {
+            let both = a.intersection(b)
+            return both.isNull ? 0 : both.width * both.height
+        }
+        let bare = try plates([], scaleBar: true)
+        let bar = try XCTUnwrap(bare.boxes.first)
+        // Its ring ends half a point above the bar's plate, and the way out from the middle of the transform runs over the plate.
+        let spot = ImageExport.Mark(kind: .spot, points: [ImagePoint(x: bar.midX / bare.k - 0.5, y: (bar.minY - 4) / bare.k - 0.5)], width: 1, label: "1")
+        XCTAssertGreaterThan(shared(try XCTUnwrap(plates([spot], scaleBar: false).boxes.first), bar), 1, "without a bar the number stands there")
+        let both = try plates([spot], scaleBar: true).boxes
+        XCTAssertEqual(both.count, 2, "the number's plate and the bar's")
+        XCTAssertEqual(shared(both[0], both[1]), 0)
+    }
 
     /// The picture fills 90 mm and keeps the image's aspect; the mark is a yellow line from pixel centre to pixel centre with its
     /// value beside it; the bar is ImagoKit's plan with its label as text. Mutation: the picture's pixels not the display's

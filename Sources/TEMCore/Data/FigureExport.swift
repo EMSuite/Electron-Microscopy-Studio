@@ -133,7 +133,7 @@ package nonisolated enum FigureExport {
 
     /// The marks in figure points: an image point (x, y) at ((x + 0.5)·k, (y + 0.5)·k), the centre of its pixel. The values come last, over
     /// every line. `bar` is the plate of the scale bar that is drawn after them: no spot's number stands under it.
-    static func markLayers(_ marks: [ImageExport.Mark], pointsPerPixel k: Double, picture: CGSize, typeSize: Double, bar: FigureRect? = nil) -> [FigureLayer] {
+    static func markLayers(_ marks: [ImageExport.Mark], pointsPerPixel k: Double, picture: CGSize, typeSize: Double, bar: FigureRect?) -> [FigureLayer] {
         func point(_ p: ImagePoint) -> FigurePoint { FigurePoint(x: (p.x + 0.5) * k, y: (p.y + 0.5) * k) }
         var layers: [FigureLayer] = [], words: [FigureLayer] = []
         // An FFT's rings and numbers as its room places them (`SpotNumberPlacement`), at the figure's ring size.

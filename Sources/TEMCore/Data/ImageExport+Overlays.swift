@@ -239,7 +239,7 @@ extension ImageExport {
     /// is skipped: nothing meaningful to draw.
     /// An image point (x, y) is drawn at (x + 0.5, y + 0.5): the centre of pixel (row y, column x) is at integers.
     /// `bar`: the plate of the scale bar that is drawn after them, nil without one.
-    static func drawMarks(_ marks: [Mark], in context: CGContext, width: Int, height: Int, overlayScale u: Int, bar: CGRect? = nil) {
+    static func drawMarks(_ marks: [Mark], in context: CGContext, width: Int, height: Int, overlayScale u: Int, bar: CGRect?) {
         let scale = Double(u)
         let ink = MarkDrawing.yellow
         let yellow = CGColor(srgbRed: ink.red, green: ink.green, blue: ink.blue, alpha: 1)

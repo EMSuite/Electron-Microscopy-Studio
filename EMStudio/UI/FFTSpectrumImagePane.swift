@@ -347,7 +347,7 @@ nonisolated enum FFTSpotMarkers {
     /// How the markers' rings and numbers stand in a pane of `size` (`SpotNumberPlacement`): spots close together get smaller rings, and
     /// every number belongs to one ring. `textSizes` are the numbers' own sizes, in the markers' order; the plate adds 3 and 1 point. `bar` is
     /// the scale bar's plate, which no number stands under.
-    static func drawn(_ markers: [Marker], textSizes: [CGSize], centre: CGPoint, in size: CGSize, bar: CGRect = .zero) -> [Drawn] {
+    static func drawn(_ markers: [Marker], textSizes: [CGSize], centre: CGPoint, in size: CGSize, bar: CGRect) -> [Drawn] {
         let points = markers.map { SIMD2(Double($0.point.x), Double($0.point.y)) }
         let radii = SpotNumberPlacement.radii(points)
         let plates = SpotNumberPlacement.place(points, radii: radii, sizes: textSizes.map { SIMD2($0.width + 6, $0.height + 2) },

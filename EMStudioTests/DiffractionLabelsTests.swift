@@ -109,9 +109,9 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
             return spots.sorted { $0.intensity > $1.intensity }
         }
         let clearance = Double(SpotMark.ringRadius + PictureLook.edge)
-        // The spot beside the strongest one, refused by Index at every other spacing.
-        for (step, spacing) in stride(from: 14.0, through: 38, by: 2).enumerated() {
-            let spots = net(spacing), refused = step.isMultiple(of: 2) ? spots.first { $0.row == spots[0].row && $0 != spots[0] } : nil
+        // Each spacing twice: every spot explained, and the one beside the strongest refused by Index.
+        for (spacing, refuses) in stride(from: 14.0, through: 38, by: 2).flatMap({ [($0, false), ($0, true)] }) {
+            let spots = net(spacing), refused = refuses ? spots.first { $0.row == spots[0].row && $0 != spots[0] } : nil
             // Each found spot a little beside its prediction, as measured ones are.
             let found = spots.map {
                 HKLLabelPlacement.FoundRing(centre: SIMD2($0.column + 0.8, $0.row), radius: clearance, isExplained: $0 != refused)
@@ -172,6 +172,19 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
         }
         XCTAssertEqual(names(refusedIsExplained: false), [explained], "no name over the refused spot")
         XCTAssertEqual(names(refusedIsExplained: true), [refused, explained], "explained, it has one")
+    }
+
+    /// A split reflection: the spot Index explained keeps its name while one it refused (a twin's, a precipitate's) lies 3 to 9 points beside
+    /// it, and the name stands on neither ring. Red before: any refused ring over the prediction took the name of the spot Index explained.
+    func testASplitReflectionKeepsTheNameOfTheSpotIndexExplained() throws {
+        let one = ZoneAxisOverlay.Spot(hkl: MillerIndex(2, 0, 0), row: 100, column: 100, intensity: 1, relative: 1)
+        for beside in stride(from: 3.0, through: 9, by: 2) {
+            let rings = [HKLLabelPlacement.FoundRing(centre: SIMD2(100.5, 100), radius: 9.5, isExplained: true),
+                         HKLLabelPlacement.FoundRing(centre: SIMD2(100 + beside, 100), radius: 9.5, isExplained: false)]
+            let label = try XCTUnwrap(HKLLabelPlacement.place([one], mode: .strongest, point: { SIMD2($0.column, $0.row) }, radius: { _ in 9.5 }, beam: nil,
+                                                              found: rings, picture: nil).first, "\(beside) points beside it")
+            for ring in rings { XCTAssertTrue(HKLLabelPlacement.clears((label.low, label.high), ring.centre, ring.radius), "\(beside) points") }
+        }
     }
 
     /// Every label stands whole inside the picture, also those of the spots at its edges, and a spot outside it is not named: the names on a
