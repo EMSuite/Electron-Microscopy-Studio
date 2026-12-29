@@ -32,7 +32,7 @@ struct WorkspaceView: View {
             isRunning: showsRun,
             canvas: {
                 VStack(spacing: 0) {
-                    // What to do next in this room, on screen (#1347).
+                    // What to do next in this room, on screen (#1347), in a row whose height no words change (#1397).
                     NextStepLine()
                     content.frame(maxWidth: .infinity, maxHeight: .infinity)
                 }

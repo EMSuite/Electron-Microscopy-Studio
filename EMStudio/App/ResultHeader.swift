@@ -204,7 +204,7 @@ nonisolated enum ResultHeader {
         return String(words[..<(clause ?? words[..<limit].lastIndex(of: " ") ?? limit)]) + "…"
     }
 
-    /// The longest warning the line shows whole: about three rows beside two open panes in the smallest window.
+    /// The longest warning the line writes whole; where its one row is narrower, the row cuts it and Show All has every word.
     private static let longest = 120
 
     /// A region's name as the line's menu shows it, so a long one leaves the numbers their room.

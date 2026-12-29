@@ -117,6 +117,7 @@ nonisolated final class PerformanceJourney: Journey {
             _ = performanceApp.staticTexts["Demo lattice"].firstMatch.waitForExistence(timeout: 60)
             waitFor("imaging.step.particles", timeout: 30).click()
             showInspector(waitingFor: "particles.polarity")
+            showBottomArea()
         }, action: {
             waitFor("workspace.primaryAction").click()
             waitValue("particles.counts", timeout: 60) { $0 == "5" }
