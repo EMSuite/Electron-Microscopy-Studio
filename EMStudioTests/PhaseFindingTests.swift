@@ -104,7 +104,8 @@ nonisolated final class PhaseFindingTests: XCTestCase {
         let result = try PhaseFinding.rank(.rings([0.37, 0.53, 0.71, 0.89, 1.07, 1.13]), candidates: Self.candidates, fitScale: false)
         let best = result.rows.map(\.explained).max() ?? 0
         if 2 * best < 6 {
-            XCTAssertEqual(result.weakSentence, "No candidate explains more than \(best) of 6 rings. If the scale may be off, turn on Fit scale.")
+            XCTAssertEqual(result.weakSentence, "No candidate explains more than \(best) of 6 rings."
+                + " If the scale may be off by up to 3 %, turn on Fit scale; if by more, calibrate on a standard.")
         } else {
             XCTAssertNil(result.weakSentence)
         }
@@ -181,17 +182,17 @@ nonisolated final class PhaseFindingTests: XCTestCase {
         XCTAssertNil(read.weakSentence)
         let kitsFloor = try PhaseFinding.rank(.spots(spots, volts: volts), candidates: candidates, fitScale: false)
         XCTAssertLessThan(2 * kitsFloor.rows[0].explained, spots.count, "the kit's floor, 0.14 px here, loses them")
-        XCTAssertEqual(kitsFloor.weakSentence?.hasSuffix("If the scale may be off, turn on Fit scale."), true)
+        XCTAssertEqual(kitsFloor.weakSentence?.contains("If the scale may be off by up to 3 %, turn on Fit scale"), true)
     }
 
-    /// #1406: Fit scale starts off where the person set the scale, on where the file states it; the words beside it say which scale holds.
-    /// Mutation: `fitsScale` true for a ring or a typed scale - red.
+    /// #1406: Fit scale starts off on a pattern calibrated on a standard and on for a scale typed or stated by the file, which may be a
+    /// nominal one; the words beside it say which scale is used. Mutation: `fitsScale` the other way for a ring or a typed scale - red.
     func testFitScaleStartsWhereTheScaleComesFrom() {
         let ring = DiffractionCalibration(source: .ringFit(standard: "Au", family: "{111}"), deltaQ: 0.01, ring: nil)
         let typed = DiffractionCalibration(source: .typed, deltaQ: 0.01, ring: nil)
         let file = DiffractionCalibration(source: .fileAxis, deltaQ: 0.01, ring: nil)
         XCTAssertFalse(PhaseFinding.fitsScale(ring))
-        XCTAssertFalse(PhaseFinding.fitsScale(typed))
+        XCTAssertTrue(PhaseFinding.fitsScale(typed))
         XCTAssertTrue(PhaseFinding.fitsScale(file))
         XCTAssertTrue(PhaseFinding.fitsScale(nil))
         XCTAssertEqual(PhaseFinding.scaleSentence(fitScale: false, calibration: ring), "Holds the scale calibrated on Au {111}")

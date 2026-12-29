@@ -1,10 +1,10 @@
 //
 //  DiffractionPhaseFinder.swift
 //  Role: Find Phases for one open pattern (plan row R13, #812): which candidate phases explain the room's measured rings (or, with
-//        no ring measured, its marked spots), ranked by the kit (`PhaseFinding.rank` over `PhaseFinder`), off the main actor.
+//        no ring but the calibrating one, its marked spots), ranked by the kit (`PhaseFinding.rank` over `PhaseFinder`), off the main actor.
 //        Fit scale on lets each phase take the scale that suits it within Index's window (3 %); off holds the room's
-//        calibration, which tells two phases with nearly equal lattices apart. It starts off where the person set the scale
-//        (`PhaseFinding.fitsScale`), until they choose. A newer run, Stop, or a changed pattern drops the
+//        calibration, which tells two phases with nearly equal lattices apart. It starts off where the pattern was calibrated on a
+//        standard (`PhaseFinding.fitsScale`), until they choose. A newer run, Stop, or a changed pattern drops the
 //        answer of the one in flight. Until My Phases (A2) lands, the candidates are the room's standards and the open crystals.
 //
 
@@ -17,7 +17,8 @@ import TEMCore
 
 @Observable
 package final class DiffractionPhaseFinder {
-    /// Fit scale as the person or an agent set it for this pattern; nil while it follows where the scale comes from.
+    /// Fit scale as the person or an agent set it for this pattern; nil while it follows where the scale comes from. It lasts while the
+    /// file is open: like the ranking, it is not part of the saved work.
     package private(set) var chosenFitScale: Bool?
     /// The last ranking, nil before the first run.
     package private(set) var result: PhaseFindingResult?
@@ -35,14 +36,20 @@ package final class DiffractionPhaseFinder {
         chosenFitScale ?? PhaseFinding.fitsScale(analysis.calibration(for: image))
     }
 
-    /// The Fit scale switch: the choice stays for this pattern, whatever its scale is later.
+    /// The Fit scale switch: the choice stays, whatever the pattern's scale is later. A ranking made the other way is no longer current.
     package func setFitScale(_ on: Bool) { chosenFitScale = on }
 
-    /// What Find Phases reads: the measured rings' q, or with no ring measured the marked spots' (qx, qy) at the beam energy.
-    /// nil without a scale, or with nothing measured.
+    /// What Find Phases reads: the measured rings' q, or with no ring measured the marked spots' (qx, qy) at the beam energy. The ring the
+    /// scale was calibrated on tells nothing of the phase, for its q is the standard's by construction: with no other ring, two marked
+    /// spots or more are read instead of it. nil without a scale, or with nothing measured.
     package static func pattern(analysis: DiffractionAnalysis, image: CalibratedImage) -> PhaseFindingPattern? {
-        let rings = analysis.readout(image: image).filter { $0.kind == .ring }.compactMap(\.q)
-        if !rings.isEmpty { return .rings(rings) }
+        let measured = analysis.readout(image: image).filter { $0.kind == .ring && $0.q != nil }, rings = measured.compactMap(\.q)
+        if let spots = spots(analysis: analysis, image: image), rings.isEmpty || (measured.allSatisfy(\.isCalibrating) && spots.count > 1) { return spots }
+        return rings.isEmpty ? nil : .rings(rings)
+    }
+
+    /// The marked spots' (qx, qy) at the beam energy; nil with none, or without a centre, a scale or a beam energy.
+    private static func spots(analysis: DiffractionAnalysis, image: CalibratedImage) -> PhaseFindingPattern? {
         guard let centre = analysis.centre, let calibration = analysis.calibration(for: image), let volts = analysis.volts(for: image)
         else { return nil }
         let ellipse = analysis.calibratingEllipse
@@ -52,13 +59,17 @@ package final class DiffractionPhaseFinder {
         return spots.isEmpty ? nil : .spots(spots, volts: volts)
     }
 
-    /// What the sheet and the door say for a ranking of a pattern that has since changed.
-    package static let staleSentence = "The rings or spots changed since this ranking: rank again."
+    /// What the sheet and the door say of a ranking that no longer holds: the rings or spots changed since, or Fit scale did. nil before a
+    /// run and while the ranking is current.
+    package func staleSentence(analysis: DiffractionAnalysis, image: CalibratedImage) -> String? {
+        guard let result else { return nil }
+        if result.pattern != Self.pattern(analysis: analysis, image: image) { return "The rings or spots changed since this ranking: rank again." }
+        return result.fitScale == fitsScale(analysis: analysis, image: image) ? nil : "Fit scale changed since this ranking: rank again."
+    }
 
-    /// The last ranking while it is of the room's pattern as it is now; nil before a run or once the pattern changed.
+    /// The last ranking while it is of the room's pattern and Fit scale as they are now; nil before a run or once either changed.
     package func current(analysis: DiffractionAnalysis, image: CalibratedImage) -> PhaseFindingResult? {
-        guard let result, result.pattern == Self.pattern(analysis: analysis, image: image) else { return nil }
-        return result
+        staleSentence(analysis: analysis, image: image) == nil ? result : nil
     }
 
     /// Why Find Phases cannot run now, in words; nil when it can.
@@ -96,9 +107,11 @@ package final class DiffractionPhaseFinder {
         isRunning = false
     }
 
-    /// As the pattern opened: no run in flight, and Fit scale follows the scale again.
+    /// As the pattern opened: no run in flight, no ranking, and Fit scale follows the scale again.
     package func startOver() {
         stop()
+        result = nil
+        refusal = nil
         chosenFitScale = nil
     }
 

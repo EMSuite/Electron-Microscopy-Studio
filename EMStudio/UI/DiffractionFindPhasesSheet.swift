@@ -92,7 +92,7 @@ struct DiffractionFindPhasesSheet: View {
             }
             HStack {
                 Toggle("Fit scale", isOn: Binding(get: { fitsScale }, set: { finder.setFitScale($0) }))
-                    .help("On, each phase takes the scale that suits it, within 3 %. Off, the room's calibration holds, which tells two phases with nearly equal lattices apart. It is off at first when you calibrated on a standard or typed Δq.")
+                    .help("On, each phase takes the scale that suits it, within 3 %. Off, the room's calibration holds, which tells two phases with nearly equal lattices apart. It is off at first on a pattern you calibrated on a standard.")
                     .accessibilityIdentifier("diffraction.findPhases.fitScale")
                 if let scale = PhaseFinding.scaleSentence(fitScale: fitsScale, calibration: item.diffraction.calibration(for: image)) {
                     Text(scale).font(.callout).foregroundStyle(.secondary)
@@ -105,20 +105,18 @@ struct DiffractionFindPhasesSheet: View {
                 }
                 Button("Rank") { finder.run(analysis: item.diffraction, image: image, candidates: candidates.map(\.candidate)) }
                     .disabled(blocker != nil || finder.isRunning)
-                    .help(blocker ?? "Ranks \(candidates.count) phases, My Phases and the Materials Project's candidates, by how many of the measured rings (or the marked spots) each explains. Spots that double diffraction within a phase's own crystal reaches count for it.")
+                    .help(blocker ?? "Ranks \(candidates.count) phases, My Phases and the Materials Project's candidates, by how many of the measured rings each explains, or of the marked spots when the only ring is the one you calibrated on or there is none. Spots that double diffraction within a phase's own crystal reaches count for it.")
                     .accessibilityIdentifier("diffraction.findPhases.rank")
             }
             if let blocker { Label(blocker, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary) }
             // The glyph carries the colour, the sentence stays primary (#923: orange text on a light sheet is about 2:1).
             if let refusal = finder.refusal { InspectorWarning(refusal, font: .callout) }
-            if let result = finder.result {
-                if result.pattern == DiffractionPhaseFinder.pattern(analysis: item.diffraction, image: image) {
-                    DiffractionPhaseTable(result: result, selection: $selection)
-                        .frame(minHeight: LayoutPolicy.findPhasesTableMinimum)
-                    notes(result)
-                } else {
-                    Label(DiffractionPhaseFinder.staleSentence, systemImage: "arrow.clockwise").font(.callout).foregroundStyle(.secondary)
-                }
+            if let stale = finder.staleSentence(analysis: item.diffraction, image: image) {
+                Label(stale, systemImage: "arrow.clockwise").font(.callout).foregroundStyle(.secondary)
+            } else if let result = finder.result {
+                DiffractionPhaseTable(result: result, selection: $selection)
+                    .frame(minHeight: LayoutPolicy.findPhasesTableMinimum)
+                notes(result)
             }
             HStack {
                 Spacer()

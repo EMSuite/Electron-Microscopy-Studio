@@ -9,9 +9,9 @@
 //
 //        The design (EMSuite docs/design/diffraction-indexing.md, B6): Index's tolerance and scale window (3 %); Fit scale off holds
 //        the room's calibration (scale window 0), which is how a user with a trusted calibration tells two phases with nearly equal
-//        lattices apart. So it starts off where the person set the scale, and on where the file states it (#1406): on 312 simulated
-//        spot patterns whose true phase was missing from the list, a wrong phase stood alone at an agreement of 0.85 or more on 91
-//        with the scale free and on 22 with it held (DiffractoKit docs/parity.md P65).
+//        lattices apart. It starts off on a pattern calibrated on a standard and on otherwise (#1406): held is the better choice only
+//        while the scale is right to about half a percent, and a scale typed or stated by the file may come from a nominal camera length
+//        (the counts are in docs/parity.md).
 //        Spots are read as Index reads them, to half a pixel of the pattern (`PatternIndexing.solverSettings`, #1446). Rings keep the
 //        kit's window: a ring's radius is a fit around the whole ring, good to a few hundredths to a sixth of a pixel on planted rings, and
 //        half a pixel would be 2 to 3 % of |q| on a frame of 100 pixels, wider than they need.
@@ -190,7 +190,7 @@ package nonisolated struct PhaseFindingResult: Sendable, Equatable {
         let best = rows.filter { $0.refusal == nil }.map { $0.explained + $0.doubleDiffraction }.max() ?? 0
         guard pattern.count > 0, 2 * best < pattern.count else { return nil }
         let text = "No candidate explains more than \(best) of \(pattern.count) \(pattern.noun)."
-        return fitScale ? text : text + " If the scale may be off, turn on Fit scale."
+        return fitScale ? text : text + " If the scale may be off by up to 3 %, turn on Fit scale; if by more, calibrate on a standard."
     }
 
     /// Said whenever Materials Project phases are among the candidates.
@@ -219,11 +219,11 @@ package nonisolated enum PhaseFinding {
         return s
     }
 
-    /// Whether Fit scale starts on: not where the person set the scale, by calibrating on a standard's ring or typing Δq (#1406).
+    /// Whether Fit scale starts on: not on a pattern calibrated on a standard's ring (#1406).
     package static func fitsScale(_ calibration: DiffractionCalibration?) -> Bool {
         switch calibration?.source {
-        case .ringFit, .typed: false
-        case .fileAxis, nil: true
+        case .ringFit: false
+        case .fileAxis, .typed, nil: true
         }
     }
 

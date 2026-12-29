@@ -85,11 +85,11 @@ extension MacTEMAgentDoor {
                            + "(open data, no key) for the phases of every combination of them and answers at once (materials_project.state "
                            + "searching until it lands; ask again), stop_search stops it. fit_scale; rank true ranks My Phases (the room's crystal, the library, "
                            + "the standards, the open crystals) and the Materials Project's candidates against the measured rings (or the "
-                           + "marked spots) and answers at once (running true until it lands); use a phase's name makes it the room's "
+                           + "marked spots, also when the only ring is the calibrating one) and answers at once (running true until it lands); use a phase's name makes it the room's "
                            + "crystal as Use Phase does. Answers the rows in the ranking's order (explains, spots double "
                            + "diffraction explains besides, strong rings not seen, misfit, scale, tie, source), each row's sentence, the ties and "
-                           + "the notes, how many candidates came from each source "
-                           + "and which search limits applied, never a verdict the sheet does not show.",
+                           + "the notes, how many candidates came from each source and which "
+                           + "search limits applied, never a verdict the sheet does not show.",
                        input: .window,
                        parameters: [
                            AgentParameter("elements", .text, summary: "The elements to search the Materials Project for, at most four."),
@@ -97,7 +97,7 @@ extension MacTEMAgentDoor {
                            AgentParameter("search_materials_project", .boolean, summary: "Search the Materials Project for the elements now."),
                            AgentParameter("stop_search", .boolean, summary: "Stop the Materials Project search in flight, as its Stop does."),
                            AgentParameter("fit_scale", .boolean, summary: "Each phase takes its own scale (true) or the calibration holds. Unset, it is "
-                               + "false on a pattern calibrated on a standard or with Δq typed, true on the file's scale."),
+                               + "false on a pattern calibrated on a standard, true otherwise. A ranking made the other way is stale: rank again."),
                            AgentParameter("rank", .boolean, summary: "Rank the candidates now."),
                            AgentParameter("use", .text, summary: "A ranked phase to make the room's crystal."),
                        ], acts: true) { call in
@@ -531,12 +531,9 @@ extension MacTEMAgentDoor {
             "blocker": AgentJSON.orNull(DiffractionPhaseFinder.blocker(analysis: item.diffraction, image: image)),
             "refusal": AgentJSON.orNull(finder.refusal),
         ]
-        guard let result = finder.result else { return out }
-        // A ranking of a pattern that has since changed is not answered as current, as the sheet does not show it.
-        guard result == finder.current(analysis: item.diffraction, image: image) else {
-            out["stale"] = DiffractionPhaseFinder.staleSentence
-            return out
-        }
+        // A ranking of a pattern or a Fit scale that has since changed is not answered as current, as the sheet does not show it.
+        out["stale"] = finder.staleSentence(analysis: item.diffraction, image: image)
+        guard let result = finder.current(analysis: item.diffraction, image: image) else { return out }
         out["pattern"] = "\(result.pattern.count) \(result.pattern.noun)"
         out["rows"] = result.rows.map { r -> [String: Any] in
             ["name": r.name, "formula": r.formula, "space_group": r.spaceGroup, "explains": r.explained,
