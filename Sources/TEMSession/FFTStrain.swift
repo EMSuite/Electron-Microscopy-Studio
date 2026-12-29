@@ -5,8 +5,8 @@
 //        transformed pixels has zero mean distortion, and ImagoKit's `GeometricPhaseAnalysis` answers the strain components and
 //        the rotation as maps the source pane draws. The numbers are the kit's; this file only keys, runs and packs them.
 //
-//        Checked on planted fields only: ImagoKit pins GPA against planted displacement fields and no public lattice image
-//        with a stated strain (ImagoKit#109), so the room says so beside the maps.
+//        Checked on planted fields and on one published simulated image whose atoms are known; no recorded lattice image with a
+//        known strain has been compared (ImagoKit#109, ImagoKit#115), so the room says so beside the maps.
 //
 
 import Foundation
@@ -16,7 +16,7 @@ import ImagoFilters
 import TEMCore
 
 /// The sentence the room and every export of a strain map carry (ImagoKit#109).
-package nonisolated let strainValidationNote = "Checked on planted fields only: no public lattice image with a stated strain has been compared yet."
+package nonisolated let strainValidationNote = "Checked on planted fields and on one published simulated image with known atom positions. No recorded image with a known strain has been compared yet."
 
 /// One reflection for GPA: (g_row, g_col) in cycles per pixel of the transformed pixels, and the spot it came from.
 package nonisolated struct FFTStrainReflection: Sendable, Equatable {
@@ -59,8 +59,8 @@ package nonisolated struct FFTStrainReflection: Sendable, Equatable {
     }
 }
 
-/// The part of the transformed pixels taken as undistorted: GPA subtracts its mean distortion, so its mean strain and rotation are
-/// zero. All of them, or their centred quarter (half the side each way).
+/// The part of the transformed pixels taken as undistorted: GPA subtracts its mean distortion where the fringes of both spots show,
+/// so there its mean strain and rotation are zero. All of them, or their centred quarter (half the side each way).
 package nonisolated enum FFTStrainReference: String, CaseIterable, Sendable {
     case whole, centredQuarter
 
