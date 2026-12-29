@@ -43,5 +43,7 @@ package nonisolated struct ColumnFigure: Sendable {
     // As the screen's `MarkInk.spot` and `.unexplained`, and `PictureLook`'s dark edge around a mark.
     static let dotColor = FigureColor(red: 90.0 / 255, green: 216.0 / 255, blue: 1)
     static let failedColor = FigureColor(red: 1, green: 162.0 / 255, blue: 31.0 / 255)
+    /// Under the colour key: darker than under the scale bar, for a field of bright marks lies behind its words.
+    static let plateOpacity = 0.9
     static let edge = 1.0, edgeOpacity = 0.6, dotDiameter = 3.6
 }

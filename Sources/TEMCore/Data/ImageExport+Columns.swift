@@ -45,7 +45,7 @@ extension ImageExport {
     static func drawColumnKey(_ layout: ColumnKeyLayout, shades: [FigureColor], in context: CGContext, overlayScale u: Int) {
         context.saveGState()
         defer { context.restoreGState() }
-        context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: plateOpacity))
+        context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: ColumnFigure.plateOpacity))
         context.addPath(CGPath(roundedRect: layout.plate, cornerWidth: CGFloat(6 * u), cornerHeight: CGFloat(6 * u), transform: nil))
         context.fillPath()
         draw(layout.title, in: context, x: Double(layout.strip.minX), baseline: Double(layout.plate.minY) + Double(5 * u) + layout.title.ascent)
@@ -193,7 +193,7 @@ extension FigureExport {
         for shade in figure.shades { pixels += [shade.red, shade.green, shade.blue].map { UInt8(($0 * 255).rounded()) } }
         let strip = FigureRaster(width: figure.shades.count, height: 1, format: .rgb8, pixels: pixels)
         return [
-            .path(.rectangle(plate, fill: plateColor)),
+            .path(.rectangle(plate, fill: FigureColor(gray: 0, alpha: ColumnFigure.plateOpacity))),
             .raster(strip, frame: FigureRect(x: left, y: stripTop, width: inner, height: stripHeight)),
             .text(FigureText(figure.title, at: FigurePoint(x: left, y: titleBase), color: .white)),
             .text(FigureText(numbers[0], at: FigurePoint(x: left, y: base), color: .white)),
