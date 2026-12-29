@@ -42,17 +42,8 @@ struct IndexingRoom: View {
         let session = appState.indexing
         let state = appState.indexingRoom
         Group {
-            if session.patterns.isOpening {
-                VStack(spacing: 12) {
-                    ProgressView().progressViewStyle(.linear).frame(maxWidth: EDXLayout.openingBarWidth)
-                        .accessibilityLabel("Opening dataset")
-                    Text("Opening dataset").font(.headline)
-                    Button("Stop") { session.patterns.stop() }
-                        .keyboardShortcut(.cancelAction)
-                        .accessibilityIdentifier("indexing.opening.stop")
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityIdentifier("indexing.opening")
+            if let file = session.patterns.opening {
+                OpeningScreen(file, room: .indexing) { session.patterns.stop() }
             } else if let document = session.patterns.document {
                 VerticalPaneSplit(storageKey: "indexing.lowerSplit", defaultFraction: 0.66, resizeLabel: "Resize the panes and the tables",
                                   topName: "Indexed map and pattern", minimumTop: 160, minimumBottom: 120) {
@@ -88,15 +79,7 @@ struct IndexingRoom: View {
                 .onChange(of: session.patterns.processedWith) { session.showPattern() }
                 .onAppear { session.showPattern() }
             } else {
-                ContentUnavailableView {
-                    Label("No EBSD dataset open", systemImage: "scope")
-                } description: {
-                    Text("Open an h5ebsd pattern file to index its scan, or try the nickel scan from the Help menu's demo data.")
-                } actions: {
-                    Button("Open EBSD Dataset…") { showImporter = true }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("indexing.openDataset")
-                }
+                EmptyRoomScreen(room: .indexing) { showImporter = true }
             }
         }
         .roomImporter(isPresented: $showImporter, types: importTypes)

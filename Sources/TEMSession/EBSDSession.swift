@@ -54,7 +54,9 @@ package final class EBSDSession {
     // MARK: The dataset
 
     package private(set) var document: Document?
-    package private(set) var isOpening = false
+    /// The file being read; nil when none is.
+    package private(set) var opening: OpeningFile?
+    package var isOpening: Bool { opening != nil }
     /// The navigation map's pass: running, and how far (0...1).
     package private(set) var isMapping = false
     package private(set) var mapProgress = 0.0
@@ -592,18 +594,18 @@ package final class EBSDSession {
     @discardableResult
     package func open(url: URL) -> Task<Void, Never> {
         openTask?.cancel()
-        isOpening = true
+        opening = OpeningFile(url)
         onEvent?("Opening \(url.lastPathComponent)…")
         let task = Task { [weak self] in
             do {
                 let document = try await Self.read(url)
                 guard let self, !Task.isCancelled else { return }
-                self.isOpening = false
+                self.opening = nil
                 await self.bind(document).value
             } catch {
                 guard let self, !Task.isCancelled else { return }
-                self.isOpening = false
-                if !(error is CancellationError) { self.onFailure?(FileOpenFailure(error)) }
+                self.opening = nil
+                if !(error is CancellationError) { self.onFailure?(FileOpenFailure(error, url: url)) }
             }
         }
         openTask = task
@@ -664,7 +666,7 @@ package final class EBSDSession {
     /// and neighbour averaging's included. A stopped mean is summed again when a stage is edited.
     package func stop() {
         returning = nil
-        if isOpening { openTask?.cancel(); isOpening = false; onEvent?("Stopped opening") }
+        if isOpening { openTask?.cancel(); opening = nil; onEvent?("Stopped opening") }
         if isMapping { mapTask?.cancel(); isMapping = false; mapFailure = "The map's pass was stopped." }
         if isComputingMean {
             meanTask?.cancel()
@@ -705,7 +707,7 @@ package final class EBSDSession {
         generation += 1
         mapGeneration += 1
         openTask?.cancel(); mapTask?.cancel(); patternTask?.cancel()
-        isOpening = false; isMapping = false
+        opening = nil; isMapping = false
         document = nil; cache = [:]; cacheOrder = []; cacheBytes = 0
         meanCanvas = nil; mapFailure = nil; patternPosition = nil; pinned = .origin
         virtualCanvases = nil; mixTiles = [nil, nil, nil]; mixRGBA = nil; mapChoice = .mean

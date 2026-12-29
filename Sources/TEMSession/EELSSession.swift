@@ -36,7 +36,9 @@ package final class EELSSession {
     /// The file `source` was read from, to read again when Align runs a second time on cubes it has replaced (`LoadedEELS.replaceCubes`). Nil for a
     /// document made in memory (bound directly), whose cubes Align never replaces.
     @ObservationIgnored private var sourceURL: URL?
-    package private(set) var isOpening = false
+    /// The file being read; nil when none is.
+    package private(set) var opening: OpeningFile?
+    package var isOpening: Bool { opening != nil }
 
     // MARK: The choices
 
@@ -527,18 +529,18 @@ package final class EELSSession {
     @discardableResult
     package func open(url: URL) -> Task<Void, Never> {
         openTask?.cancel()
-        isOpening = true
+        opening = OpeningFile(url)
         onEvent?("Opening \(url.lastPathComponent)…")
         let task = Task { [weak self] in
             do {
                 let loaded = try await Self.read(url)
                 guard let self, !Task.isCancelled else { return }
-                self.isOpening = false
+                self.opening = nil
                 await self.bind(loaded, from: url).value
             } catch {
                 guard let self, !Task.isCancelled else { return }
-                self.isOpening = false
-                if !(error is CancellationError) && !(error is SpectroCancelled) { self.onFailure?(FileOpenFailure(error)) }
+                self.opening = nil
+                if !(error is CancellationError) && !(error is SpectroCancelled) { self.onFailure?(FileOpenFailure(error, url: url)) }
             }
         }
         openTask = task
@@ -595,7 +597,7 @@ package final class EELSSession {
     package func close() {
         onWillReplace?()
         cancelPass()
-        openTask?.cancel(); openTask = nil; isOpening = false
+        openTask?.cancel(); openTask = nil; opening = nil
         // A plot, quick spectrum or live spectrum still on its way lands nothing on the closed room.
         plotTask?.cancel(); plotInterimTask?.cancel(); plotRun += 1; isPreviewing = false; pendingPreview = nil; plottedRegion = nil
         plot = nil; wholeMapPlot = nil; fitUsed = nil; alignmentShiftTile = nil
@@ -668,7 +670,7 @@ package final class EELSSession {
     /// Stop: ends the pass and Run's chain; the kit stops at its next block, the previous map stays and no later stage starts.
     package func stop() {
         guard isBusy else { return }
-        openTask?.cancel(); openTask = nil; isOpening = false
+        openTask?.cancel(); openTask = nil; opening = nil
         cancelPass()
         onEvent?("Stopped.")
     }
@@ -1319,17 +1321,17 @@ package final class EELSSession {
         guard loaded.cubesAreAligned, let url = sourceURL else { return begin(loaded, from: sourceURL) }
         openTask?.cancel()
         cancelPass()
-        isOpening = true
+        opening = OpeningFile(url)
         let task = Task { [weak self] in
             do {
                 let fresh = try await Self.read(url)
                 guard let self, !Task.isCancelled else { return }
-                isOpening = false
+                opening = nil
                 await begin(fresh, from: url).value
             } catch {
                 guard let self, !Task.isCancelled else { return }
-                isOpening = false
-                onFailure?(FileOpenFailure(error))
+                opening = nil
+                onFailure?(FileOpenFailure(error, url: url))
             }
         }
         openTask = task

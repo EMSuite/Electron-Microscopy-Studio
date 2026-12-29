@@ -60,17 +60,8 @@ struct MapsRoom: View {
         let session = appState.maps
         let state = appState.mapsRoom
         Group {
-            if session.isOpening {
-                VStack(spacing: 12) {
-                    ProgressView().progressViewStyle(.linear).frame(maxWidth: EDXLayout.openingBarWidth)
-                        .accessibilityLabel("Opening orientation map")
-                    Text("Opening orientation map").font(.headline)
-                    Button("Stop") { session.stop() }
-                        .keyboardShortcut(.cancelAction)
-                        .accessibilityIdentifier("maps.opening.stop")
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityIdentifier("maps.opening")
+            if let file = session.opening {
+                OpeningScreen(file, room: .maps) { session.stop() }
             } else if let document = session.document {
                 // The shell's centre (#1095): the map leads, the Detail panel trails; the tables are the bottom area's tabs.
                 WorkspaceCentre(storageKey: MapsRoomLayout.centreKey, defaultFraction: MapsRoomLayout.defaultFraction,
@@ -88,15 +79,7 @@ struct MapsRoom: View {
                 // The window shows Grains, then Slip, on its own the first time each has something to list (`MapsRoomState.offer`).
                 .modifier(MapsOffersTables(session: session, state: state))
             } else {
-                ContentUnavailableView {
-                    Label("No orientation map open", systemImage: "map")
-                } description: {
-                    Text("Open an indexed map (.ang, .ctf, an .h5oina saved without patterns, or orix's .h5) or an EBSD pattern file that carries one, or try the demo map from the Help menu.")
-                } actions: {
-                    Button("Open Orientation Map…") { state.requestImport() }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("maps.openMap")
-                }
+                EmptyRoomScreen(room: .maps) { state.requestImport() }
             }
         }
         .onChange(of: state.importRequest) { showImporter = true }

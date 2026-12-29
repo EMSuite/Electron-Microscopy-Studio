@@ -42,17 +42,8 @@ struct PatternsRoom: View {
         let session = appState.ebsd
         let state = appState.patternsRoom
         Group {
-            if session.isOpening {
-                VStack(spacing: 12) {
-                    ProgressView().progressViewStyle(.linear).frame(maxWidth: EDXLayout.openingBarWidth)
-                        .accessibilityLabel("Opening dataset")
-                    Text("Opening dataset").font(.headline)
-                    Button("Stop") { session.stop() }
-                        .keyboardShortcut(.cancelAction)
-                        .accessibilityIdentifier("patterns.opening.stop")
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityIdentifier("patterns.opening")
+            if let file = session.opening {
+                OpeningScreen(file, room: .patterns) { session.stop() }
             } else if let document = session.document {
                 Group {
                     if session.showsTiles {
@@ -69,15 +60,7 @@ struct PatternsRoom: View {
                 .id(document.fileName)
                 .modifier(PatternsKeyedRoom(session: session))
             } else {
-                ContentUnavailableView {
-                    Label("No EBSD dataset open", systemImage: "square.grid.3x3.square")
-                } description: {
-                    Text("Open an h5ebsd pattern file (kikuchipy, Bruker, EDAX or Oxford H5OINA), or try the demo dataset from the Help menu.")
-                } actions: {
-                    Button("Open EBSD Dataset…") { state.requestImport() }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("patterns.openDataset")
-                }
+                EmptyRoomScreen(room: .patterns) { state.requestImport() }
             }
         }
         .onChange(of: state.importRequest) { showImporter = true }

@@ -1,5 +1,6 @@
 import ShellHelp
 import ShellLayout
+import ShellStates
 import SwiftUI
 import TEMCore
 import TEMSession
@@ -35,6 +36,8 @@ struct WorkspaceView: View {
                     // What to do next in this room, on screen (#1347).
                     NextStepLine()
                     content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .problemPanel(Binding(get: { showsUnreadable ? nil : appState.problem }, set: { if $0 == nil { appState.errorMessage = nil } }),
+                                      actions: appState.problemActions)
                 }
             },
             run: { runSlot },
@@ -148,6 +151,12 @@ struct WorkspaceView: View {
         }
     }
 
+    /// The centre says itself that the selected file could not be read; the panel would say it twice.
+    private var showsUnreadable: Bool {
+        guard [.image, .fft, .diffraction].contains(appState.navigation.workspaceArea), let item = appState.openItems.selected else { return false }
+        return item.readFailure != nil && (item.session.image == nil || item.presentation.canvas == nil)
+    }
+
     /// The room's pane, the welcome door before any image, and the open in flight over either. The Image and
     /// FFT rooms are built, and a room that is not built cannot be selected (`AppState.selectWorkspace`). An open in
     /// flight is drawn OVER the image already shown: if it fails, that image is still there, at its zoom.
@@ -190,13 +199,13 @@ struct WorkspaceView: View {
                     .stackArrowKeys(item: item, items: appState.openItems,
                                     enabled: ![.image, .diffraction].contains(appState.navigation.workspaceArea))
                     .overlay {
-                        if item.session.isLoading { loadingState(item).background(.regularMaterial) }
+                        if item.session.isLoading { OpeningOverImage(item: item) { appState.requestClose([item.id]) } }
                     }
             } else if let failure = item.readFailure {
                 unreadableState(item, failure)
             } else {
                 // First read, or a cold item about to be read again once the selection rests.
-                loadingState(item)
+                OpeningScreen(item) { appState.requestClose([item.id]) }
             }
         } else {
             WelcomeWorkspace()
@@ -205,60 +214,28 @@ struct WorkspaceView: View {
 
     /// A real-space image chosen in the Diffraction room (#1096): one sentence, and the rooms that take it.
     private func notAPatternState(_ why: String) -> some View {
-        ContentUnavailableView {
-            Label("Not a diffraction pattern", systemImage: "photo")
-        } description: {
-            Text(why)
-        } actions: {
-            Button("Show in Image") { appState.selectWorkspace(.image) }
-                .accessibilityIdentifier("diffraction.notAPattern.image")
-            Button("Show in FFT") { appState.selectWorkspace(.fft) }
-                .accessibilityIdentifier("diffraction.notAPattern.fft")
-        }
-        .accessibilityIdentifier("diffraction.notAPattern")
+        EmptyScreen("Not a diffraction pattern", text: why, drawing: .image,
+                    action: StateAction("Show in Image", isNextStep: false) { appState.selectWorkspace(.image) },
+                    secondAction: StateAction("Show in FFT") { appState.selectWorkspace(.fft) })
     }
 
     private func unreadableState(_ item: OpenItem, _ failure: String) -> some View {
-        ContentUnavailableView {
-            Label("Can't read \(item.url.lastPathComponent)", systemImage: "exclamationmark.triangle")
-        } description: {
-            Text(failure)
-        } actions: {
-            Button("Try Again") { appState.openItems.restoreSelected() }
-        }
-        .accessibilityIdentifier("welcome.unreadableStatus")
-    }
-
-    /// "Opening image", the stage the read reports and the time it has taken, and a Stop that closes the file (which cancels its
-    /// read): a 375 MB SEM TIFF takes long enough to look stuck without them (macEM#562).
-    private func loadingState(_ item: OpenItem) -> some View {
-        VStack(spacing: 12) {
-            ProgressView()
-                .controlSize(.small)
-                .accessibilityLabel("Opening image")
-            Text("Opening image")
-                .font(.headline)
-            if let since = item.openingSince {
-                TimelineView(.periodic(from: since, by: 1)) { context in
-                    Text(OpeningStatus.line(stage: item.openStage, elapsed: context.date.timeIntervalSince(since)))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-                .accessibilityIdentifier("welcome.loadingStage")
-                Button("Stop") { appState.requestClose([item.id]) }
-                    .help("Stop opening \(item.url.lastPathComponent) and close it")
-                    .accessibilityLabel("Stop opening \(item.url.lastPathComponent)")
-                    .accessibilityIdentifier("welcome.stopOpening")
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("welcome.loadingStatus")
+        UnreadableScreen(name: item.url.lastPathComponent, failure: failure, actions: [
+            .tryAgain: {
+                appState.errorMessage = nil
+                appState.openItems.restoreSelected()
+            },
+            .showInFiles: { DatasetLocationActions.reveal(url: item.url) },
+            .close: {
+                appState.errorMessage = nil
+                appState.requestClose([item.id])
+            },
+        ])
+        .id(failure)
     }
 }
 
-/// The line under "Opening image": the stage the reader reported, and from two seconds on the time the open has taken, so a quick
+/// The line under "Opening …": the stage the reader reported, and from two seconds on the time the open has taken, so a quick
 /// open does not flash a clock. Pure, so a test holds it.
 nonisolated enum OpeningStatus {
     static func line(stage: OpenStage?, elapsed: TimeInterval) -> String {
