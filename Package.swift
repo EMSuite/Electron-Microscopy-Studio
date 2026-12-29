@@ -263,6 +263,8 @@ if Context.environment["MACTEM_PACKAGE_TESTS"] != nil {
             "CanvasRawPixelsTests.swift",
             "ColumnAnalysisTests.swift",
             "ColumnComputeTests.swift",
+            "ColumnDoorTests.swift",
+            "ColumnPictureTests.swift",
             "CrystalLoadingTests.swift",
             "CrystalMapCoordinateTests.swift",
             "CrystalMapParityTests.swift",
