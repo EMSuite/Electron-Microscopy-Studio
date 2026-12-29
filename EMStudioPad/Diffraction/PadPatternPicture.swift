@@ -25,7 +25,10 @@ struct PadPatternPicture: View {
     var body: some View {
         let canvas = page.canvas
         PictureCanvas(canvas, fit: context.fit, clear: context.clear, label: page.spoken, value: page.value) { geometry in
-            PadImagePixels(presentation: page.view.presentation, geometry: geometry)
+            let presentation = page.view.presentation
+            if let pixels = presentation.canvas {
+                PadCanvasPixels(pixels: pixels, colormap: presentation.colormap, window: presentation.displayFractions, gamma: Float(presentation.gamma), geometry: geometry)
+            }
             PadPatternRings(page: page, geometry: geometry)
         } actions: { mark in
             if !page.isRing(mark) { PadSpotButtons(page: page, mark: mark) }

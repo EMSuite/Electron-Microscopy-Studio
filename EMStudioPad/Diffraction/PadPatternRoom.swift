@@ -7,6 +7,7 @@
 import ShellCanvas
 import ShellControls
 import ShellPad
+import ShellUndo
 import SwiftUI
 import TEMCore
 import TEMSession
@@ -15,7 +16,7 @@ struct PadPatternRoom: View {
     let room: PadImages
     @Bindable var page: PadPatternPage
     let frame: PadFrameState
-    let export: PadImageExport
+    let export: PadExport
     @State private var step = Step.calibrate
     @State private var figure = PadPatternFigure()
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
@@ -46,6 +47,7 @@ struct PadPatternRoom: View {
                 PadPatternFigureSheet(choices: choices, snapshot: snapshot, export: figure.want)
             }
         }
+        .followsWindowUndo(room.undo)
         // The first ring or spot shows the table; after that the tray stays as the person leaves it.
         .onChange(of: page.rows.count) { old, new in
             export.forget()
@@ -84,10 +86,8 @@ struct PadPatternRoom: View {
     }
 
     private var sentence: PadSentence {
-        if let failure = export.failure { return PadSentence(.check, failure) }
-        if let failure = room.failure { return PadSentence(.check, failure.title, detail: failure.reason) }
-        if export.isWriting { return PadSentence(.working(nil), "Writing the export\u{2026}") }
-        if let outcome = export.outcome { return outcome }
+        if export.failure == nil, let failure = room.failure { return PadSentence(.check, failure.title, detail: failure.reason) }
+        if let said = export.sentence { return said }
         if isComingBack { return PadSentence(.working(nil), "Bringing the rings and spots back\u{2026}") }
         if page.analysis.isFitting { return PadSentence(.working(nil), "Fitting the ring\u{2026}") }
         if page.analysis.isFindingCentre { return PadSentence(.working(nil), "Looking for the beam\u{2026}") }

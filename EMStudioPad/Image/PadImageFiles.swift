@@ -16,7 +16,7 @@ import TEMSession
 extension PadImages: PadRoom {
     var landings: Set<FileInventory.Landing> { [.image] }
     var extensions: [String] { ImageOpening.readableExtensions.filter { $0 != "emd" } }
-    var fileKinds: String { "TEM and SEM images" }
+    var fileKinds: String { "TEM and SEM images and diffraction patterns" }
 
     var examples: [LibraryExample] {
         [LibraryExample(name: "Lattice with bright discs", kind: "Computed image",
@@ -34,7 +34,7 @@ extension PadImages: PadRoom {
     var fileID: UUID? { page?.id }
     func keepWork() { work.flush() }
 
-    func screen(in window: PadWindowParts) -> some View { PadImageRoom(room: self, frame: window.frame, export: window.export) }
+    func screen(in window: PadWindowParts) -> some View { PadImagesScreen(room: self, window: window) }
 
     /// The whole image in grey over its full range, small: what the row shows, whatever contrast is set on screen.
     private static func picture(of item: OpenItem) async -> LibraryPicture? {

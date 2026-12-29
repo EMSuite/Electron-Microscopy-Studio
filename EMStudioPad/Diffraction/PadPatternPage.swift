@@ -81,7 +81,11 @@ final class PadPatternPage: Identifiable {
         canvas = CanvasModel(image: size)
         ring = RingInHand(in: size)
         canvas.onChange = { [weak self] in self?.take($0) }
-        rings.onOutcome = { page, _ in page.room?.show(page.item.id, asPattern: true); page.stepped() }
+        rings.onOutcome = { page, _ in
+            page.room?.show(page.item.id, asPattern: true)
+            page.room?.comeForward()
+            page.stepped()
+        }
         analysis.bind(image)
         refresh()
     }

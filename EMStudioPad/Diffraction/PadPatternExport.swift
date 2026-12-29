@@ -18,7 +18,7 @@ struct PadPatternChoices {
     var labels = true
     var legend = true
     var table = true
-    var fileName = !PadImageExport.leavesOutFileNames
+    var fileName = !PadExport.leavesOutFileNames
 }
 
 /// The figure on its way: taken when Export is pressed, so that it is what was on screen then, and written once its sheet is gone.
@@ -42,7 +42,7 @@ final class PadPatternFigure {
     func want() { isWanted = true }
 
     /// Files comes up in the sheet's place.
-    func sheetIsGone(_ export: PadImageExport) {
+    func sheetIsGone(_ export: PadExport) {
         defer {
             snapshot = nil
             choices = nil
@@ -62,7 +62,7 @@ final class PadPatternFigure {
 struct PadPatternExportMenu: View {
     let page: PadPatternPage
     let items: OpenItems
-    let export: PadImageExport
+    let export: PadExport
     let figure: PadPatternFigure
 
     var body: some View {
