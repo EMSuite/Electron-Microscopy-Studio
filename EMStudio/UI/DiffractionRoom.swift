@@ -309,7 +309,7 @@ private struct DiffractionMarkSample: View {
             Canvas { context, size in
                 context.drawHollowDots([SizedMark(point: CGPoint(x: size.width / 2, y: size.height / 2), radius: 3.4)], increasedContrast: false)
             }
-            .frame(width: SpotMarkSample.side, height: SpotMarkSample.side)
+            .frame(width: DiffractionHeaderPlan.keyMark, height: DiffractionHeaderPlan.keyMark)
             .pictureMarks()
             .accessibilityHidden(true)
         } else {

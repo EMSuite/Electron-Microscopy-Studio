@@ -175,7 +175,7 @@ nonisolated struct DiffractionHeaderPlan: Equatable, Sendable {
     }
 
     /// The side of a mark's sample (`SpotMarkSample`).
-    private static let keyMark: CGFloat = 16
+    static let keyMark: CGFloat = 16
 
     /// From the picture's corner to the key's plate.
     static let keyMargin: CGFloat = 6

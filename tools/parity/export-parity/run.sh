@@ -155,8 +155,8 @@ source_mutant registered full-image-plate $IO 'P6-footprint/aniso512/outside' an
   'BarLayout(plate: CGRect(x: margin, y: height - margin - plateHeight, width: plateWidth, height: plateHeight),' \
   'BarLayout(plate: CGRect(x: 0, y: 0, width: width, height: height),'
 source_mutant registered marks-option-ignored $IE 'P6-footprint/aniso512/bar-only-marks-untouched' aniso512 bar \
-  'if options.marks { drawMarks(marks, in: context, width: width, height: height, overlayScale: u) }' \
-  'drawMarks(marks, in: context, width: width, height: height, overlayScale: u)'
+  'if options.marks { drawMarks(marks, in: context, width: width, height: height, overlayScale: u, bar: layout?.plate) }' \
+  'drawMarks(marks, in: context, width: width, height: height, overlayScale: u, bar: layout?.plate)'
 
 # A review (round 1, R1) found that these seven mutants of registered claims stayed green against the first twenty-four, and added the
 # plants and checks that catch them; they are REGISTERED controls now (thirty-one in all), because each answers a registered claim.
