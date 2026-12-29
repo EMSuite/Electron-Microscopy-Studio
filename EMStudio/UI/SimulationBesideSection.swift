@@ -103,7 +103,7 @@ struct SimulationBesideSection: View {
     /// The readout under the controls: the scale both share, or the sentence when the pair cannot be drawn.
     @ViewBuilder
     private var readout: some View {
-        switch appState.besideStatus(of: simulation) {
+        switch appState.besideStatus(of: simulation, locale: .autoupdatingCurrent) {
         case .off: EmptyView()
         case .shown(let scale, let coarser):
             InspectorNote(scale).accessibilityIdentifier("simulation.beside.scale")

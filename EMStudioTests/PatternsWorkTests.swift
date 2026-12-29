@@ -137,6 +137,19 @@ nonisolated final class PatternsWorkTests: XCTestCase {
         try await waitUntil("the dictionary of the moved file", seconds: 60) { !third.indexing.dictionaryPlans.isEmpty }
         XCTAssertFalse(third.indexing.isStale)
         XCTAssertEqual(third.indexing.work?.masters.first?.path.hasSuffix("moved.h5"), true)
+
+        // Refined again on a run too large to keep: the finished refinement goes with its run, so neither question promises it.
+        // Red before: "the finished run before them is kept with the file".
+        third.indexing.largestKeptRun = (third.indexing.runs[.dictionary]?.keptBytes ?? 0) - 1
+        third.indexing.editRefineSettings { $0.trustAngle += 1 }
+        _ = third.indexing.index()
+        XCTAssertTrue(third.indexing.isRefining)
+        XCTAssertEqual(third.runAtQuit, .lost)
+        XCTAssertEqual(third.unkeptNamedAtQuit, [files.scan.lastPathComponent])
+        third.requestCloseDocument(.ebsdDataset)
+        let question = try XCTUnwrap(third.roomCloseRequest).question
+        XCTAssertTrue(question.contains("are lost. ") && question.contains("too large to keep"), question)
+        third.indexing.stop()
     }
 
     /// A run whose bytes are gone is said and left out; the settings come back. Mutation: one lost run dropping the record.
@@ -187,6 +200,13 @@ nonisolated final class PatternsWorkTests: XCTestCase {
         _ = first.indexing.index()
         XCTAssertNil(first.indexing.unkeptRun, "no row yet, so nothing goes")
         try await waitUntil("a row", seconds: 20) { first.indexing.result?.rowsDone ?? 0 > 0 }
+        // Quit says the same as Close File. Red before: "Not all the work on “scan.h5” could be kept."
+        let windows = AppWindows()
+        windows.enroll(first)
+        XCTAssertEqual(windows.quitQuestion, "Indexing is still working. The rows indexed so far are lost: the finished run before them is kept "
+            + "with the file.")
+        XCTAssertEqual(first.quitQuestion, windows.quitQuestion)
+        XCTAssertEqual(windows.toldAtQuit, ["scan.h5"], "so that Quit does not ask a second time")
         first.requestCloseDocument(.ebsdDataset)
         let request = try XCTUnwrap(first.roomCloseRequest)
         XCTAssertEqual(request, .running(.ebsdDataset, isKept: true, keepsFinished: true))

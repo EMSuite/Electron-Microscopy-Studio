@@ -150,7 +150,7 @@ extension AppState {
             if let first = edsBatch.first,
                !spectrumFiles.holdsUnchanged(first, roomPath: edx.source?.metadata.filePath ?? "", opening: edx.isOpening) {
                 spectrumFiles.noteOpened(first)
-                roomOpens.append(holdingFolder(of: first) { edx.open(url: $0) })
+                roomOpens.append(openEDS(first))
             }
             if let first = eelsBatch.first, !spectrumFiles.holdsUnchanged(first, roomPath: eels.filePath, opening: eels.isOpening) {
                 spectrumFiles.noteOpened(first)
@@ -756,7 +756,7 @@ extension AppState {
         let follow = SpectrumFiles.roomsToFollow(selected: url, edsFiles: spectrumFiles.edsFiles, eelsFiles: spectrumFiles.eelsFiles, edsFile: edx.fileName, eelsFile: eels.fileName,
                                         edsPath: edx.source?.metadata.filePath ?? "", eelsPath: eels.filePath,
                                         edsOpening: edx.isOpening, eelsOpening: eels.isOpening)
-        if follow.eds, let url { spectrumFiles.noteOpened(url); holdingFolder(of: url) { edx.open(url: $0) } }
+        if follow.eds, let url { spectrumFiles.noteOpened(url); openEDS(url) }
         if follow.eels, let url { spectrumFiles.noteOpened(url); holdingFolder(of: url) { eels.open(url: $0) } }
     }
 

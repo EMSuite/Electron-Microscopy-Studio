@@ -49,6 +49,7 @@ nonisolated final class HRTEMBesideTests: XCTestCase {
         XCTAssertNil(HRTEMBeside.nanometresPerPixel(measured(unit: "px")))
         XCTAssertNil(HRTEMBeside.nanometresPerPixel(measured(unit: "1/nm")))
         XCTAssertEqual(HRTEMBeside.sameScaleLine(measured()), "Both at 0.02 nm per pixel.")
+        XCTAssertEqual(HRTEMBeside.sameScaleLine(measured(), locale: Locale(identifier: "de_DE")), "Both at 0,02 nm per pixel.")
         XCTAssertThrowsError(try HRTEMBeside(measured: URL(fileURLWithPath: "/m")).composite(
             simulated: fringes, measured: measured(unit: "px"), cellNM: SIMD2(0.4, 0.4))) { error in
             XCTAssertEqual(error as? HRTEMBeside.Refusal, .uncalibrated)
