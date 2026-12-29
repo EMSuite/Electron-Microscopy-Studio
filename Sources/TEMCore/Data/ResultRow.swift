@@ -286,6 +286,8 @@ package nonisolated struct ResultRow: Sendable, Equatable, Identifiable {
     /// The kit's caveat on I's sigma; the EELS room's I column shows it too.
     package static let eelsSigmaCaveat = "± is 1σ of the fit, larger where the model misses the data (exact fit: counts taken as Poisson; MLLS: from the "
         + "scatter around the fit)"
+    /// The kit's flag on a fit whose power-law exponent ended on its search bound. The kit flags the fit (any of its edges), not one edge.
+    package static let eelsExponentAtBound = "an exponent of this fit ended on a bound of its search range (known for the fit as a whole, not for one edge)"
     /// A region whose summed spectrum has no t/λ and no reason from the fit.
     package static let eelsNoRatio = "the summed spectrum gave no t/λ"
     /// A t the kit has nowhere though λ is set.
@@ -330,7 +332,7 @@ package nonisolated struct ResultRow: Sendable, Equatable, Identifiable {
     /// One fitted edge of a region's summed spectra (`EELSEdgeRow`, the EELS room's results table): I and its 1 sigma, the areal density
     /// where the low loss was convolved, at% and wt%, the power-law exponent. An edge the kit could not fit is a refusal with the kit's
     /// reason and no number; an at% the room has not got says why; an edge at or under 3 sigma says it is below detection; the kit's
-    /// caveat (the sigma's scope) and its warnings about this edge are kept.
+    /// caveats (the sigma's scope, an exponent at its bound) are kept.
     package static func eelsEdge(id: String, row: EELSEdgeRow, regionName: String, method: String) -> ResultRow {
         let failed = row.unavailable != nil
         func measured(_ v: Double?) -> Double? { failed ? nil : finite(v) }
@@ -349,9 +351,7 @@ package nonisolated struct ResultRow: Sendable, Equatable, Identifiable {
             entries.append(Entry("below_detection", nil, text: eelsBelowDetection))
         }
         if !failed, row.intensityStd != nil { entries.append(Entry("caveat", nil, text: eelsSigmaCaveat)) }
-        if !failed, !row.warnings.isEmpty {
-            entries.append(Entry("fit_warning", nil, text: row.warnings.map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: ". ")))
-        }
+        if !failed, row.exponentAtBound { entries.append(Entry("exponent_at_bound", nil, text: eelsExponentAtBound)) }
         entries += [Entry("edge", nil, text: row.title), Entry("method", nil, text: method), Entry("region", nil, text: regionName)]
         return ResultRow(id: id, product: .eelsEdge, label: "\(row.title) · \(regionName)", entries: entries, refusal: row.unavailable)
     }

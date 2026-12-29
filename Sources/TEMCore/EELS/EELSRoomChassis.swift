@@ -506,7 +506,7 @@ extension EELSRoomFormat {
 
     /// What the fit says about its own numbers, for the results footer's popover (as the EDS room's notes). Each note is a sentence the room already
     /// writes elsewhere, only grouped, in this order: the picked edges refused before the fit (`refusals`), the edges the kit left with no answer, the
-    /// composition's refusal, the kit's warnings about each edge (`EELSEdgeRow.warnings`), each edge at or under 3σ, the MLLS not-detected
+    /// composition's refusal, the exponent on a bound (once: the kit flags the fit, not an edge), each edge at or under 3σ, the MLLS not-detected
     /// elements, and the deconvolution's unanswered pixels (`unanswered`, left out of the fit). A fit-only edge's missing at% is a choice, not a note.
     package static func fitNotes(rows: [EELSEdgeRow], refusals: [String], unanswered: [EELSUnavailable?]?) -> [String] {
         var out = refusals
@@ -516,7 +516,7 @@ extension EELSRoomFormat {
             let note = "at% not computed: \(why)"
             if !out.contains(note) { out.append(note) }
         }
-        for r in rows where r.unavailable == nil { out += r.warnings.map { "\(r.title): \($0)" } }
+        if rows.contains(where: \.exponentAtBound) { out.append(ResultRow.eelsExponentAtBound) }
         for r in rows where r.belowDetection && !r.fitOnly && !r.notDetected { out.append("\(r.title) " + ResultRow.eelsBelowDetection) }
         if let line = notDetectedLine(rows) { out.append(line) }
         if let unanswered, let line = EELSDeconvolveCompute.unansweredLine(unanswered) { out.append("deconvolution: " + line) }
