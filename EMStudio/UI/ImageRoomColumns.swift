@@ -26,21 +26,12 @@ struct ImageRoomColumnsSection: View {
     let analysis: ColumnAnalysis
     let image: ColumnImage
 
-    /// Another image has other points under the same settings.
-    private struct PreviewKey: Equatable { var settings: ColumnSettings; var generation: Int }
-
     var body: some View {
         Group {
             if analysis.report != nil { ColumnShowSection(analysis: analysis) }
             if analysis.report != nil, analysis.show == .distances { ColumnDistanceSection(analysis: analysis, scale: image.scale) }
             if analysis.report != nil, analysis.show == .strain { ColumnStrainSection(analysis: analysis, image: image) }
             ColumnFindSection(analysis: analysis, scale: image.scale)
-                .task(id: PreviewKey(settings: analysis.settings, generation: image.generation)) {
-                    // On the one section that is always there: a task on the group would run once for each. A moving slider asks once it rests; the first look
-                    // needs no wait.
-                    if analysis.preview != nil { try? await Task.sleep(for: .milliseconds(120)) }
-                    if !Task.isCancelled { analysis.updatePreview() }
-                }
             if let id = analysis.selected, let column = analysis.report?.column(id), analysis.show == .columns, !analysis.showsPreview {
                 ColumnSelectedSection(analysis: analysis, column: column, scale: image.scale)
             }

@@ -16,15 +16,24 @@ import TEMSession
 struct ColumnOverlay: View {
     let analysis: ColumnAnalysis
     let geometry: MarkGeometry
+    /// The image's (`ColumnImage.generation`): another image has other points under the same settings.
+    var generation = 0
     @Environment(\.undoManager) private var undoManager
     @State private var memo = ColumnPathMemo()
     @State private var presses = RepeatedPress()
+
+    private struct PreviewKey: Equatable { var settings: ColumnSettings; var generation: Int }
 
     var body: some View {
         ZStack {
             marks
             reference
             hand
+        }
+        // Here and not in the inspector, which may be closed. A moving slider asks once it rests; the first look needs no wait.
+        .task(id: PreviewKey(settings: analysis.settings, generation: generation)) {
+            if analysis.preview != nil { try? await Task.sleep(for: .milliseconds(120)) }
+            if !Task.isCancelled { analysis.updatePreview() }
         }
         .pictureMarks()
         .accessibilityHidden(true)   // the table lists every column, and the line above the picture says the result
