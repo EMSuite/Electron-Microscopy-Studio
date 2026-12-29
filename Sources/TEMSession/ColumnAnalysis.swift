@@ -206,9 +206,14 @@ package final class ColumnAnalysis {
             show(new)
             if let place { selected = column(near: place.x, place.y, within: max(2, Double(new.search.separation) / 4)) }
         case .failure(let error):
-            failure = ColumnFormat.words(error)
-            // A change made during the search is still to be made in the columns that stay. One that failed itself would only fail again.
-            if wasSearch { refresh() }
+            if wasSearch {
+                failure = ColumnFormat.words(error)
+                // A change made during the search is still to be made in the columns that stay.
+                refresh()
+            } else {
+                // Not made again: it would only fail again.
+                changeFailure = ColumnFormat.words(error)
+            }
         }
     }
 
@@ -278,7 +283,7 @@ package final class ColumnAnalysis {
             // Something newer began meanwhile.
             if isRunning { continue }
             guard let report, report.edits == edits, let image = image() else {
-                changeFailure = ColumnFormat.words(ColumnFailure.noPixels)
+                changeFailure = ColumnFormat.words(self.image() == nil ? ColumnFailure.noPixels : .noFit)
                 return
             }
             let result = await Task.detached(priority: .userInitiated) {

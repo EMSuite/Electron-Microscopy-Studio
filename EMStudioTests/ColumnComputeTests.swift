@@ -290,6 +290,22 @@ nonisolated final class ColumnComputeTests: XCTestCase {
         XCTAssertEqual(added.y, weak.y, accuracy: 0.3)
     }
 
+    /// On a noisy image a column added by hand is as good as one found, wherever in it the finger landed.
+    func testAColumnAddedInANoisyImage() throws {
+        let points = Planted.points(width: 256, height: 224), image = Planted.image(noise: 700)
+        let report = try ColumnCompute.find(image, settings: ColumnSettings())
+        var off: [Double] = []
+        for (k, p) in points.enumerated() where k.isMultiple(of: 5) && p.x > 20 && p.y > 20 && p.x < 236 && p.y < 204 {
+            guard let near = report.columns.min(by: { hypot($0.column.x - p.x, $0.column.y - p.y) < hypot($1.column.x - p.x, $1.column.y - p.y) }) else { continue }
+            let angle = Double(k), edits: [ColumnEdit] = [.remove(x: near.column.x, y: near.column.y)]
+            let made = try? ColumnCompute.edited(report, edits: edits, adding: .add(x: p.x + 3 * cos(angle), y: p.y + 3 * sin(angle)), image: image)
+            let added = try XCTUnwrap(made?.columns.last, "\(k)").column
+            off.append(hypot(added.x - p.x, added.y - p.y))
+        }
+        XCTAssertGreaterThan(off.count, 20)
+        XCTAssertLessThan(off.sorted()[off.count * 9 / 10], 0.8)
+    }
+
     /// Rows that share columns, as the kit gives them where a search finds columns between the columns: no crash, and no distance of nothing.
     func testRowsThatShareColumnsHaveNoZeroDistances() throws {
         let width = 256, height = 224
@@ -309,7 +325,10 @@ nonisolated final class ColumnComputeTests: XCTestCase {
             for (k, direction) in directions.enumerated() {
                 let all = direction.planes.flatMap(\.self)
                 if Set(all).count < all.count { shared += 1 }
-                for link in (try? ColumnCompute.distances(report, kind: .rowToRow, direction: k))?.links ?? [] { XCTAssertGreaterThan(link.length, 0.5) }
+                for link in (try? ColumnCompute.distances(report, kind: .rowToRow, direction: k))?.links ?? [] {
+                    XCTAssertGreaterThan(link.length, 0.5)
+                    XCTAssertEqual(all.count { $0 == link.column }, 1, "a column in two rows has no one next row")
+                }
             }
         }
         XCTAssertGreaterThan(shared, 0, "the case is there")
@@ -349,6 +368,12 @@ nonisolated final class ColumnComputeTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(map.scatter(.exx)), 0.002)
         XCTAssertThrowsError(try ColumnCompute.strain(report, reference: PixelCrop(row: 0, col: 0, height: 12, width: 12))) {
             XCTAssertEqual($0 as? ColumnFailure, .emptyReference)
+        }
+        // Beside the image on any side, with numbers as wild as a file may hold.
+        let beside = [PixelCrop(row: 0, col: -60, height: 50, width: 50), PixelCrop(row: -60, col: 0, height: 50, width: 50),
+                      PixelCrop(row: 0, col: .min, height: 50, width: 50), PixelCrop(row: .min, col: 0, height: 50, width: .max)]
+        for box in beside {
+            XCTAssertThrowsError(try ColumnCompute.strain(report, reference: box)) { XCTAssertEqual($0 as? ColumnFailure, .emptyReference) }
         }
         XCTAssertThrowsError(try ColumnCompute.strain(report, reference: PixelCrop(row: 0, col: 900, height: 120, width: 120)), "beside the image") {
             XCTAssertEqual($0 as? ColumnFailure, .emptyReference)
@@ -424,7 +449,7 @@ nonisolated final class ColumnComputeTests: XCTestCase {
             for link in rows.links { XCTAssertEqual(link.length / spacing, (link.length / spacing).rounded(), accuracy: 0.1) }
             XCTAssertEqual(rows.mean, spacing, accuracy: 0.1 * spacing)
             XCTAssertGreaterThan(rows.omitted, 0)
-            XCTAssertTrue(ColumnFormat.distances(rows, in: report, locale: us).detail.contains("where rows are broken"))
+            XCTAssertTrue(ColumnFormat.distances(rows, in: report, locale: us).detail.contains(", where there is no one next row"))
         }
         let detail = ColumnFormat.distances(try ColumnCompute.distances(report, kind: .rowToRow, direction: 0), in: report, locale: us).detail
         XCTAssertTrue(detail.hasPrefix("The means of all rows agree within three times their error"), detail)
@@ -442,15 +467,68 @@ nonisolated final class ColumnComputeTests: XCTestCase {
         let spread = try ColumnCompute.distances(report, kind: .columnToColumn, direction: 0).deviation
         XCTAssertEqual(along, spread, accuracy: 0.15 * spread)
         XCTAssertLessThan(across, 0.05)
-        // From row to row: the column's own scatter across the row, and that of the line it is measured to.
-        let scatter = try XCTUnwrap(report.scatter), counts = report.directions[0].planes.map(\.count).sorted()
-        XCTAssertEqual(across, scatter.y * (1 + 2 / Double(counts[counts.count / 2])).squareRoot(), accuracy: 1e-3 * scatter.y)
+        let scatter = try XCTUnwrap(report.scatter)
         for kind in ColumnDistances.Kind.allCases {
             let own = kind == .columnToColumn ? scatter.x : scatter.y, made = try ColumnCompute.distances(report, kind: kind, direction: 0)
             for (row, mean) in zip(made.rows.filter { $0.count >= 3 }, ColumnFormat.rowMeans(made, in: report)) {
                 XCTAssertGreaterThanOrEqual(mean.error, 0.999 * own * (2 / Double(row.count)).squareRoot(), "a row that agrees by chance is no surer")
             }
         }
+    }
+
+    /// Jitter in both directions: the ± of one distance is the spread the distances have. Rows whose columns face each other, and rows half a step apart, where
+    /// the end lies between two columns and the ± is a little too large.
+    func testTheUncertaintyIsTheSpreadOfTheDistances() throws {
+        for shift in [0.0, 8] {
+            var random = UInt64(11)
+            func jitter() -> Double {
+                random = random &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                return Double(random >> 40) / Double(1 << 24) - 0.5
+            }
+            var points: [ColumnPosition] = []
+            for row in 1...24 {
+                for column in 1...23 {
+                    let x = 16 * Double(column) + (row.isMultiple(of: 2) ? shift : 0), y = 16 * Double(row)
+                    points.append(ColumnPosition(x: x + jitter(), y: y + jitter()))
+                }
+            }
+            let report = try ColumnCompute.find(Planted.image(Planted.pixels(points, width: 400, height: 400), width: 400, height: 400), settings: ColumnSettings())
+            // The first direction along x.
+            let direction = try XCTUnwrap(report.directions.firstIndex { abs($0.vector.y) < 1 && $0.length < 17 })
+            for kind in ColumnDistances.Kind.allCases {
+                let spread = try ColumnCompute.distances(report, kind: kind, direction: direction).deviation
+                let said = try XCTUnwrap(report.uncertainty(of: kind, direction: direction))
+                XCTAssertGreaterThan(said, 0.88 * spread, "\(shift) \(kind)")
+                XCTAssertLessThan(said, 1.35 * spread, "\(shift) \(kind)")
+            }
+        }
+    }
+
+    /// The right half moved along a fault, as at an antiphase boundary: every row is two pieces. The distance is right or refused, never the offset of the pieces.
+    func testRowsAcrossAFault() throws {
+        var refused = 0
+        for (move, jitter) in [(4.0, 0.0), (4, 1), (4, 1.6), (4.4, 0.6), (4.6, 1), (5, 0), (7, 0), (8, 0), (5, 1), (8, 1)] {
+            var random = UInt64(17), points: [ColumnPosition] = []
+            for row in 1...17 {
+                for column in 1...23 {
+                    random = random &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                    let u = Double(random >> 48) / 65536 - 0.5, v = Double((random >> 32) & 65535) / 65536 - 0.5
+                    points.append(ColumnPosition(x: 16 * Double(column) + jitter * u, y: 16 * Double(row) + (column > 11 ? move : 0) + jitter * v))
+                }
+            }
+            let image = Planted.image(Planted.pixels(points, width: 400, height: 300, noise: 30), width: 400, height: 300)
+            let report = try ColumnCompute.find(image, settings: ColumnSettings())
+            for direction in report.directions.indices where report.directions[direction].length < 17 {
+                do {
+                    let rows = try ColumnCompute.distances(report, kind: .rowToRow, direction: direction)
+                    XCTAssertEqual(rows.mean, 16, accuracy: 0.3, "\(move) \(jitter) \(direction)")
+                } catch {
+                    XCTAssertEqual(error as? ColumnFailure, .brokenRows)
+                    refused += 1
+                }
+            }
+        }
+        XCTAssertGreaterThan(refused, 0, "the case is there")
     }
 
     /// The range of the rows has as many places as the error beside it.

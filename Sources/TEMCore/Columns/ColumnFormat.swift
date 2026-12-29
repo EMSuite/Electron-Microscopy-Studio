@@ -112,7 +112,7 @@ package nonisolated enum ColumnFormat {
         if let one = report.uncertainty(of: distances.kind, direction: distances.direction) {
             parts.append("One distance alone: ± \(uncertainty(one, scale: report.scale, locale: locale))")
         }
-        if distances.omitted > 0 { parts.append("Left out: \(distances.omitted) where rows are broken") }
+        if distances.omitted > 0 { parts.append("Left out: \(distances.omitted) of \(distances.omitted + distances.links.count), where there is no one next row") }
         return (title, parts.joined(separator: ". "))
     }
 
@@ -256,7 +256,7 @@ package nonisolated enum ColumnFormat {
         var lines = head(distances.kind == .rowToRow ? "distances from row to row" : "distances from column to column", report, fileName: fileName)
         lines.append("# along: step \(g(along.length)) px at \(g(angle(along))) degrees, counter-clockwise from the right")
         lines.append("# mean: \(g(distances.mean)) px, standard deviation \(g(distances.deviation)) px, \(distances.links.count) distances"
-            + (distances.omitted > 0 ? "; \(distances.omitted) left out where rows are broken" : ""))
+            + (distances.omitted > 0 ? "; \(distances.omitted) left out where there is no one next row" : ""))
         lines.append((["column", "from_x_px", "from_y_px", "to_x_px", "to_y_px", "distance_px"] + (scale.isCalibrated ? ["distance_\(scale.unit)"] : [])).joined(separator: ","))
         for d in distances.links {
             let cells = ["\(report.columns[d.column].id)", g(d.from.x), g(d.from.y), g(d.to.x), g(d.to.y), g(d.length)]

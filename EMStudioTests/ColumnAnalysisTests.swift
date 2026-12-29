@@ -287,7 +287,30 @@ nonisolated final class ColumnAnalysisTests: XCTestCase {
         model.delete(5)
         await model.settled()
         XCTAssertFalse(model.isComputing)
-        XCTAssertEqual(model.failure, ColumnFailure.unequalPixels.errorDescription)
+        XCTAssertEqual(model.changeFailure, ColumnFailure.unequalPixels.errorDescription)
+        XCTAssertNil(model.failure, "the last search was fine")
+        model.add(x: first.x, y: first.y)
+        await model.settled()
+        XCTAssertEqual(model.changeFailure, ColumnFailure.noFit.errorDescription, "the image is there")
+    }
+
+    /// Columns deleted at any moment while one is being fitted: no change is lost.
+    @MainActor func testADeleteDuringAnAddLosesNothing() async throws {
+        for k in 0..<12 {
+            let model = model()
+            model.find()
+            await model.settled()
+            let n = try XCTUnwrap(model.report?.columns.count), first = try XCTUnwrap(model.report?.columns[0].column)
+            model.delete(1)
+            await model.settled()
+            model.add(x: first.x, y: first.y)
+            try await Task.sleep(for: .microseconds(400 * k))
+            model.delete(7)
+            await model.settled()
+            XCTAssertEqual(model.report?.columns.count, n - 1, "\(k)")
+            XCTAssertEqual(model.report?.edits, model.edits, "\(k)")
+            XCTAssertNil(model.report?.column(7), "\(k)")
+        }
     }
 
     /// A column being added is dropped by Stop, by an undo, and with the pixels; one whose neighbours change meanwhile is fitted again.
