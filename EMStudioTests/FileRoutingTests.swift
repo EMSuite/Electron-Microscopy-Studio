@@ -52,14 +52,19 @@ nonisolated final class FileRoutingTests: XCTestCase {
         let mib = try Self.temp("scan.mib", Data("x".utf8))
         guard let fourD = FileRouting.inventory(path: mib.path).refusal else { return XCTFail("a MIB file is a 4D dataset") }
         XCTAssertTrue(fourD.contains("scan.mib") && fourD.contains("4D dataset") && fourD.contains("4DSTEM Studio"), fourD)
-        // A NanoMEGAS blockfile and the first part of a TVIPS recording are named by their first bytes, and nobody is sent to an app that does
-        // not open them yet. The same name over other bytes says nothing of a scan.
+        // A NanoMEGAS blockfile, the first part of a TVIPS recording and a NumPy array are named by their first bytes, and nobody is sent to an app that
+        // does not open them yet. The same name over other bytes says nothing of a scan.
         for (file, head, says) in [("scan.blo", Array("IMGBLO".utf8) + [2, 1], "scan.blo is a 4D-STEM scan"),
-                                   ("scan_000.tvips", [0, 1, 0, 0, 2, 0, 0, 0], "scan_000.tvips is a TVIPS camera recording")] {
+                                   ("scan_000.tvips", [0, 1, 0, 0, 2, 0, 0, 0], "scan_000.tvips is a TVIPS camera recording"),
+                                   ("scan.npy", [0x93] + Array("NUMPY".utf8) + [1, 0], "scan.npy is a NumPy array")] {
             let url = try Self.temp(file, Data(head))
             defer { try? FileManager.default.removeItem(at: url) }
             XCTAssertEqual(FileRouting.inventory(path: url.path).refusal, "\(says): Electron Microscopy Studio opens images, spectra and EBSD patterns.")
         }
+        // A .zspy is HyperSpy's too, in a form no room reads; "open it once more" would never help.
+        let zarr = try Self.temp("map.zspy", Data("PK".utf8) + Data([3, 4]))
+        XCTAssertEqual(FileRouting.inventory(path: zarr.path).refusal, "map.zspy is a HyperSpy file in the .zspy form: Electron Microscopy Studio opens the .hspy form. "
+                       + "Save it as .hspy in HyperSpy.")
         let other = try Self.temp("other.blo", Data("hello".utf8))
         XCTAssertEqual(FileRouting.inventory(path: other.path).refusal,
                        "other.blo is not a format Electron Microscopy Studio opens (or its extension and its first bytes disagree).")

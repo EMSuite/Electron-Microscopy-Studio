@@ -230,7 +230,11 @@ package nonisolated enum FileRouting {
             }
             return FileInventory(image: true)
         case .hyperSpy:
-            // Taken above (`HyperSpySpectrumFile.isHyperSpyFile` asks the same sniff); reached only if the file changed in between.
+            // FormatoKit names a .zspy too; the app's rooms read HyperSpy's HDF5 files only.
+            if path.lowercased().hasSuffix(".zspy") {
+                return FileInventory(refusal: "\(name) is a HyperSpy file in the .zspy form: \(AppName.display) opens the .hspy form. Save it as .hspy in HyperSpy.")
+            }
+            // A .hspy is taken above (`HyperSpySpectrumFile.isHyperSpyFile` asks the same sniff); reached only if the file changed in between.
             return FileInventory(refusal: "\(name) is a HyperSpy file \(AppName.display) could not read again: open it once more.")
         case .empad, .merlinMIB:
             return FileInventory(refusal: "\(name) is a 4D dataset: \(AppName.display) opens images, spectra and EBSD patterns; open it in 4DSTEM Studio.")
@@ -239,6 +243,9 @@ package nonisolated enum FileRouting {
             return FileInventory(refusal: "\(name) is a 4D-STEM scan: \(AppName.display) opens images, spectra and EBSD patterns.")
         case .tvips:
             return FileInventory(refusal: "\(name) is a TVIPS camera recording: \(AppName.display) opens images, spectra and EBSD patterns.")
+        case .npy:
+            // An array without axes, units or a word on what it holds (FormatoKit reads it for 4D-STEM scans).
+            return FileInventory(refusal: "\(name) is a NumPy array: \(AppName.display) opens images, spectra and EBSD patterns.")
         case .hdf5:
             // Any other HDF5 file, 4D-STEM or not (a plain stack of images, #1386): only what is known is said.
             return FileInventory(refusal: "\(name) is an HDF5 file with a layout \(AppName.display) does not know. It opens Velox and HyperSpy files and "

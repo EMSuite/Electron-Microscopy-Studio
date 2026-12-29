@@ -266,7 +266,9 @@ window takes the first file and each other file gets its tab (`OpenBatch.perWind
 window holds already comes forward there and is not read twice. Each tab carries its window's title, the file's name. The
 last-session record covers every window on screen. Close reads "Close File" in every room (#1349). Windows prefer tabs
 through `NSWindow.tabbingMode` (`WindowTabbing`): AppKit, named, because SwiftUI has no modifier for it and without it a new
-window is a tab only for someone whose System Settings say so. The launch arguments' documents (`--open`, the demos) still
+window is a tab only for someone whose System Settings say so. SwiftUI can, as far as the code shows, bring up a window for a
+Finder open though the one in front holds no file; that window then closes again and the one in front takes the file (#1463).
+The launch arguments' documents (`--open`, the demos) still
 open together in the first window, which is what the UI journeys drive. The Open Files list stays until the next step.
 
 **Why.** Paul, 2026-11-10: "in EMStudio/EM I see tabs like Finder or safari. Mac4DSTEM usually opens only one dataset at a time
@@ -1036,11 +1038,29 @@ way, neither blocks it nor is lost. An undo stops a ring fit or an Index that is
 or writes, and the status line says that it stopped.
 
 **An undo is seen.** A window has one Edit > Undo for all its files. A step of a file, a room or a part that is not on screen brings it in front;
-one that no longer fits changes nothing, and the status line says so (`DiffractionUndoShown.swift`).
+one that no longer fits changes nothing, and the status line says so (`UndoShown.swift`).
 
 **Start Over is not a step.** It asks first, and clears the steps with the work, as do another image and the work of an earlier opening on its way back.
 
 **What would reverse it.** Steps whose values grow to megabytes: the answer would then have to be calculated again from its choices, as a file's work is.
+
+## 2026-12-28 — Undo in the FFT room covers every change, and finished results come back without a run (#1408)
+
+**What.** The region (a whole drag, a held arrow key), the window, smoothing and band-pass, the finder, the spots found, added, removed or put in
+the mask, the mask, the filter's parameters and the strain reference are each one named step, as in the Diffraction room. The settings of one agent
+call are one step, and Find Spots is one when its spots land. Which picture is shown, its colours, the zoom and the selected spot are not steps.
+
+**Filter and Map Strain are not steps.** They change nothing the person set, so there is nothing to take back; the steps carry their results.
+An undo that returns to the settings of a finished run shows its result again.
+
+**One filter run and one set of strain maps are kept beside the ones shown.** Going back and forth over one change needs no run. An older result
+is made again by itself, with the running sign of any run: a list of steps that held every picture would fill the memory of a Mac with 4k
+images. Back in a room that was left, as in a file reopened, only a filter run of up to 10 s is made again; a longer one waits for Filter. An undo ends a run only when it changes what the run reads, and the status line says so.
+
+**A drag of the region that ends where it began changes nothing.** Its samples take the results away while the region is elsewhere; back at the start they
+return, for a drag that changed nothing is no step and could not be undone. A filter run still going starts again.
+
+**What would reverse it.** Runs so long that people wait for an older one after an undo: more results could then be kept, up to a stated size.
 
 ## 2026-12-28 — The scan's results have a table of our own (#1416)
 

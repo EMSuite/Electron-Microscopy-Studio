@@ -121,6 +121,27 @@ nonisolated final class RoomWorkTests: XCTestCase {
         XCTAssertFalse(again.spotsWereFoundOnOpen, "the room did not search again")
     }
 
+    /// Work on the whole image comes back as work on a region does. Mutation: the transform not asked for before the spots, which then go.
+    @MainActor func testWorkOnTheWholeImageComesBack() async throws {
+        let image = FFTAnalysisTests.plant(width: 128, height: 128)
+        let fft = FFTAnalysis()
+        fft.show(image, contentVersion: 1)
+        try await waitUntil("the transform") { fft.isSpectrumCurrent }
+        fft.measureSpot(row: 74, col: 80)
+        try await waitUntil("the spot") { fft.spots.allSatisfy { if case .measuring = $0.outcome { false } else { true } } }
+        fft.runFilter()
+        try await waitUntil("the filter") { fft.filtered != nil }
+        let work = try reread(XCTUnwrap(fft.work))
+        let again = FFTAnalysis()
+        again.findsSpotsOnOpen = true
+        again.restore(work)
+        again.show(image, contentVersion: 1)
+        XCTAssertEqual(again.spots.map(\.number), [1])
+        XCTAssertTrue(again.isFiltering)
+        try await waitUntil("the filter again") { again.filtered != nil }
+        XCTAssertEqual(again.work, work)
+    }
+
     /// A filter run that took long waits for Filter, with its parameters in place. Mutation: started again as the file opens.
     @MainActor func testALongFilterRunWaits() async throws {
         let image = FFTAnalysisTests.plant()
