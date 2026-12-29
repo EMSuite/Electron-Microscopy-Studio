@@ -10,6 +10,7 @@
 
 import Foundation
 import Observation
+import ShellUndo
 import TEMCore
 
 @Observable
@@ -29,12 +30,23 @@ package final class STEMModel {
     @ObservationIgnored private var scanKey: RunKey?
     @ObservationIgnored private var running: (number: Int, task: Task<Void, Never>, stop: STEMImage.StopRequest)?
     @ObservationIgnored private var runNumber = 0
+    /// The run a newer one replaced, without its potential: of the settings before.
+    @ObservationIgnored private var kept: (key: RunKey, scan: STEMScan)?
+    /// The steps of Edit > Undo (`SimulationSteps.swift`).
+    @ObservationIgnored package private(set) lazy var steps = UndoRecorder<STEMModel, PartsChange<Setup>>(self, read: {
+        Setup(settings: $0.settings, detector: Setup.Detector(preset: $0.detector, customBand: $0.customBand))
+    }, write: { model, setup, _ in
+        if model.settings != setup.settings { model.failure = nil }
+        model.settings = setup.settings
+        model.detector = setup.detector.preset
+        model.customBand = setup.detector.customBand
+    })
     /// A stopped run holds its potential for Continue.
     @ObservationIgnored package private(set) var keepsPotential = false
 
     /// What a run is of: the specimen, the optics' Cs and voltage, the vibrations and the settings. Another key needs a new run.
     package nonisolated struct RunKey: Equatable, Sendable {
-        /// The specimen: `SimulationModel.sourceIdentity`, the phase's or the atom model's with its beam axis (#953).
+        /// The specimen: `SimulationModel.runIdentity`, the phase's or the atom model's with its beam axis (#953).
         // periphery:ignore - read by the synthesized == (and hash)
         let source: String
         // periphery:ignore - read by the synthesized == (and hash)
@@ -88,6 +100,7 @@ package final class STEMModel {
         guard valid else { return false }
         // The collection angle is whole rings, so every band edge is a ring edge.
         new.collectMrad = (new.collectMrad / STEMSettings.ringMrad).rounded() * STEMSettings.ringMrad
+        if new != settings { failure = nil }
         settings = new
         return true
     }
@@ -133,7 +146,7 @@ package final class STEMModel {
     /// Whether the run held is of `key` (Simulate continues it rather than starting again).
     package func holds(_ key: RunKey) -> Bool { scan != nil && scanKey == key }
 
-    /// The key of a run for this specimen (`SimulationModel.sourceIdentity`), optics and vibrations with the settings now.
+    /// The key of a run for this specimen (`SimulationModel.runIdentity`), optics and vibrations with the settings now.
     package func key(source: String, zoneAxis: SIMD3<Int>, thicknessNM: Double, maximumStrain: Double, volts: Double,
                      csMM: Double, thermal: HRTEMThermal?) -> RunKey {
         RunKey(source: source, zoneAxis: zoneAxis, thicknessNM: thicknessNM, maximumStrain: maximumStrain, volts: volts,
@@ -147,6 +160,10 @@ package final class STEMModel {
     package func simulate(_ key: RunKey, slice: Duration = .seconds(1), isWanted: @escaping @MainActor () -> Bool,
                           prepare: @escaping @Sendable () throws -> STEMScan, landed: @escaping () -> Void = {}) async {
         guard !isRunning else { return }
+        if takeKept(key) {
+            landed()
+            if scan?.isComplete == true { return }
+        }
         guard SimulationGate.shared.acquire(ObjectIdentifier(self)) else {
             failure = SimulationGate.busySentence
             return
@@ -170,6 +187,7 @@ package final class STEMModel {
                 if let held { current = held } else {
                     current = try await offMainActor { Result { try prepare() } }.get()
                     guard let self, self.running?.number == number else { return }
+                    self.keepScan()
                     self.scan = current
                     self.scanKey = key
                     landed()
@@ -188,6 +206,26 @@ package final class STEMModel {
         running = (number, task, stop)
         await task.value
         watchKept(of: number, isWanted)
+    }
+
+    private func keepScan() {
+        guard var scan, let scanKey, !scan.isEmpty else { return }
+        scan.releasePreparation()
+        kept = (scanKey, scan)
+    }
+
+    /// Shows the run kept when it is of `key`; the one shown is kept in its place. Returns whether it did. Nothing while a run goes: it lands
+    /// first.
+    @discardableResult
+    package func takeKept(_ key: RunKey) -> Bool {
+        guard let run = kept, run.key == key, scanKey != key, !isRunning else { return false }
+        kept = nil
+        keepScan()
+        keepsPotential = false
+        scan = run.scan
+        scanKey = run.key
+        failure = nil
+        return true
     }
 
     /// Frees the potential the stopped run `number` keeps once `isWanted` turns false: whatever setting changed, in whichever room, the

@@ -153,7 +153,7 @@ extension AppState {
     }
 
     /// Shows `step` of `item`, a file of this window.
-    private func enter(_ step: SimulationStep, item: OpenItem) {
+    func enter(_ step: SimulationStep, item: OpenItem) {
         if openItems.selected?.id != item.id { openItems.select(item.id) }
         switch step {
         case .crystal: selectDiffractionPart(.crystal)

@@ -21,6 +21,7 @@ import DiffractoCore
 import DiffractoGeometry
 import Foundation
 import ShellAgentDoor
+import ShellUndo
 import TEMCore
 import TEMSession
 
@@ -55,7 +56,7 @@ extension MacTEMAgentDoor {
                 guard index < waves.waves.count else { return refused("The stored thicknesses are 0 to \(waves.waves.count - 1).") }
             }
             if let on {
-                model.setDynamical(on)
+                model.steps.perform(on ? .useDynamicalIntensities : .useKinematicIntensities, in: appState.undoManager) { $0.setDynamical(on) }
                 if on { Task { await appState.computeHRTEMImage(of: simulation) } }
             }
             if let index {
@@ -145,19 +146,23 @@ extension MacTEMAgentDoor {
                 guard let pattern = model.pattern else { return refused("No stored patterns yet: run_cbed computes them.") }
                 guard index < pattern.patterns.count else { return refused("The stored patterns are 0 to \(pattern.patterns.count - 1).") }
             }
-            let kept = model.changeSettings { s in
-                if let v = number("semiangle_mrad") { s.semiangleMrad = v }
-                if let v = number("largest_thickness_nm") { s.largestThicknessNM = v }
-                if let v = number("angular_step_mrad") { s.angularStepMrad = v }
-                if let v = number("edge_mrad") { s.edgeMrad = v }
+            var kept = false
+            model.steps.perform(.changeCBEDSettings, in: appState.undoManager) { model in
+                kept = model.changeSettings { s in
+                    if let v = number("semiangle_mrad") { s.semiangleMrad = v }
+                    if let v = number("largest_thickness_nm") { s.largestThicknessNM = v }
+                    if let v = number("angular_step_mrad") { s.angularStepMrad = v }
+                    if let v = number("edge_mrad") { s.edgeMrad = v }
+                }
+                guard kept else { return }
+                if let beam = arguments["beam"] { model.setConvergent(beam == "Convergent") }
+                if arguments["fit_discs"] == "true" { model.fitDiscs() }
             }
             guard kept else {
                 return refused("Those settings are not kept: a semiangle of \(range(CBEDSettings.semiangleRangeMrad)) mrad, a largest thickness of "
                     + "\(range(CBEDSettings.largestThicknessRangeNM)) nm and at least the step, an angular step of "
                     + "\(range(CBEDSettings.angularStepRangeMrad)) mrad and an edge of \(range(CBEDSettings.edgeRangeMrad)) mrad.")
             }
-            if let beam = arguments["beam"] { model.setConvergent(beam == "Convergent") }
-            if arguments["fit_discs"] == "true" { model.fitDiscs() }
             if let index {
                 model.setThicknessIndex(index)
                 appState.refreshCBEDPattern(of: simulation)
@@ -296,7 +301,7 @@ extension MacTEMAgentDoor {
             guard let simulation = appState.thicknessSimulation(of: item) else {
                 return refused("This pattern belongs to no Simulation document: File > New Simulation opens one, and set_simulation takes thickness_nm.")
             }
-            simulation.multislice.setThickness(nm: nm)
+            simulation.multislice.steps.perform(.changeThickness, in: appState.undoManager) { $0.setThickness(nm: nm) }
             return .json(["document": simulation.url.lastPathComponent, "thickness_nm": simulation.multislice.thicknessNM])
         }),
     ]
@@ -389,12 +394,17 @@ extension MacTEMAgentDoor {
             if case .some(.some(let p)) = preset, !model.fits(p, settings: settings) {
                 return refused("\(p.title) runs past the angles collected: choose a band inside them, or raise collect_mrad and run_stem again.")
             }
-            guard model.changeSettings({ $0 = settings }) else {
+            var kept = false
+            model.steps.perform(.changeSTEMSettings, in: appState.undoManager) { model in
+                kept = model.changeSettings { $0 = settings }
+                guard kept else { return }
+                if let preset { model.setDetector(preset) }
+                if bandGiven { model.setBand(band) }
+            }
+            guard kept else {
                 return refused("Those settings are not kept: a semiangle of \(range(STEMSettings.semiangleRangeMrad)) mrad, a finite defocus, a scan "
                     + "step of \(range(STEMSettings.scanStepRangeAngstrom)) Å and a collection angle of \(range(STEMSettings.collectRangeMrad)) mrad.")
             }
-            if let preset { model.setDetector(preset) }
-            if bandGiven { model.setBand(band) }
             appState.refreshSTEMImage(of: simulation)
             return .json(stemState(simulation, in: appState))
         }),

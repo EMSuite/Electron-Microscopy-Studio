@@ -79,7 +79,7 @@ extension AppState {
     func stemRun(of simulation: OpenItem) -> Result<(key: STEMModel.RunKey, built: SimulationSpecimen.Built, specimen: String), STEMRefusal> {
         let analysis = simulation.diffraction, model = simulation.multislice
         let crystal = analysis.simulatedPhase
-        guard let source = model.sourceIdentity(crystal: crystal) else { return .failure(STEMRefusal(sentence: "Add a phase to simulate.")) }
+        guard let source = model.runIdentity(crystal: crystal) else { return .failure(STEMRefusal(sentence: "Add a phase to simulate.")) }
         guard let kV = analysis.typedBeamKV else { return .failure(STEMRefusal(sentence: "Type the beam energy to simulate.")) }
         let zoneAxis = analysis.simulation.zoneAxis
         switch model.thermalSpecimen(crystal: crystal, zoneAxis: zoneAxis) {
@@ -105,7 +105,14 @@ extension AppState {
         }, prepare: {
             try STEMImage.prepare(built, settings: settings, csMM: csMM, volts: volts, thermal: thermal, specimen: specimen)
         }, landed: { [weak self] in self?.refreshSTEMImage(of: simulation) })
+        // Settings undone while it ran have the run before; this one waits for a redo.
+        takeKeptSTEM(of: simulation)
         refreshSTEMImage(of: simulation)
+    }
+
+    /// The run the settings now have from before, in place of the one shown (`STEMModel.takeKept`).
+    func takeKeptSTEM(of simulation: OpenItem) {
+        if case .success(let run) = stemRun(of: simulation) { simulation.stem.takeKept(run.key) }
     }
 
     /// After an Open's items have landed: a STEM image among them is selected in the Image room and drawn from its document's run

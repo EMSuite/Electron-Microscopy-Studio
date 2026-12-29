@@ -220,23 +220,28 @@ extension MacTEMAgentDoor {
         analysis.steps.perform(.changeSimulation, in: appState.undoManager) { analysis in
             if let phase { analysis.setCrystal(DiffractionPhases.crystal(for: phase)) }
             if let zoneAxis { analysis.setZoneAxis(zoneAxis) }
-            // The document's voltage, as the Diffraction room's Microscope section types it, even when the optics already hold it.
-            if number("voltage_kv") != nil { analysis.typedBeamKV = optics.volts / 1000 }
             if let mm = number("camera_length_mm") { analysis.setCameraLength(mm: mm) }
         }
-        if let nm = number("thickness_nm") { model.setThickness(nm: nm) }
-        if arguments["build_with_strain"] == "true", let crystal, case .failure(let refusal) = model.specimen(crystal: crystal, zoneAxis: axis),
-           let strain = refusal.acceptableStrain {
-            model.acceptStrain(strain, crystal: crystal, zoneAxis: axis)
+        model.steps.perform(.changeSpecimen, in: appState.undoManager) { model in
+            if let nm = number("thickness_nm") { model.setThickness(nm: nm) }
+            if arguments["build_with_strain"] == "true", let crystal,
+               case .failure(let refusal) = model.specimen(crystal: crystal, zoneAxis: axis), let strain = refusal.acceptableStrain {
+                model.acceptStrain(strain, crystal: crystal, zoneAxis: axis)
+            }
         }
-        if optics != model.optics { model.changeOptics { $0 = optics } }
-        if let nm = number("defocus_nm") { model.setDefocus(nm: nm) }
-        if arguments["scherzer"] == "true" { model.useScherzerDefocus() }
+        simulation.lens.steps.perform(.changeMicroscope, in: appState.undoManager) { lens in
+            let model = lens.model
+            if optics != model.optics { model.changeOptics { $0 = optics } }
+            // The document's voltage, as the HRTEM image's Microscope section types it, even when the optics already hold it.
+            if number("voltage_kv") != nil { lens.setVoltage(kV: optics.volts / 1000) }
+            if let nm = number("defocus_nm") { model.setDefocus(nm: nm) }
+            if arguments["scherzer"] == "true" { model.useScherzerDefocus() }
+            if let on = arguments["frozen_phonons"] { model.useThermalVibrations(on == "true", crystal: crystal) }
+            if let thermal { model.setThermal(thermal) }
+            if beside != model.beside { model.setBeside(beside) }
+        }
         if let index = arguments["thickness_index"].flatMap(Int.init) { model.setThicknessIndex(index) }
         if let on = arguments["mark_columns"] { model.setMarksColumns(on == "true") }
-        if let on = arguments["frozen_phonons"] { model.useThermalVibrations(on == "true", crystal: crystal) }
-        if let thermal { model.setThermal(thermal) }
-        if beside != model.beside { model.setBeside(beside) }
         appState.refreshHRTEMImage(of: simulation)
         return nil
     }

@@ -326,6 +326,8 @@ package final class OpenItem: Identifiable {
     package let diffractionView = DiffractionViewState()
     /// A Simulation document's specimen and multislice settings (2.5); unused by a measured file. Never swapped: numbers, no pixels.
     package let multislice = SimulationModel()
+    /// The microscope of a Simulation document's HRTEM image, with its steps of Edit > Undo.
+    @ObservationIgnored package private(set) lazy var lens = SimulationLens(model: multislice, analysis: diffraction)
     /// The Diffraction room's double-tilt holder for this file (#815): the stage tilts, limits and tilt axis. Numbers, no pixels.
     package let diffractionHolder = DiffractionHolder()
     /// The Diffraction room's powder pattern for this file (#810): rings or X-rays, the range, and a phase to compare with.

@@ -22,8 +22,8 @@ import UniformTypeIdentifiers
 
 struct SimulationHRTEMTableSheet: View {
     let model: SimulationModel
-    /// Called when a cell is picked, after the model takes its defocus and thickness.
-    let picked: () -> Void
+    /// A cell was picked: its defocus, nm, and which stored thickness.
+    let pick: (_ defocusNM: Double, _ thicknessIndex: Int) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var centreNM: Double
     @State private var defocusStep = 10.0
@@ -35,9 +35,9 @@ struct SimulationHRTEMTableSheet: View {
     @State private var exporting = false
     @State private var exportData = Data()
 
-    init(model: SimulationModel, picked: @escaping () -> Void) {
+    init(model: SimulationModel, pick: @escaping (_ defocusNM: Double, _ thicknessIndex: Int) -> Void) {
         self.model = model
-        self.picked = picked
+        self.pick = pick
         _centreNM = State(initialValue: model.effectiveDefocusNM)
     }
 
@@ -168,9 +168,7 @@ struct SimulationHRTEMTableSheet: View {
                     Text("\(UnitDisplay.number(table.thicknessNM[r], digits: 3, locale: locale)) nm").font(.caption).monospacedDigit()
                     ForEach(table.grey[r].indices, id: \.self) { c in
                         Button {
-                            model.setDefocus(nm: table.defocusNM[c])
-                            model.setThicknessIndex(table.thicknessIndices[r])
-                            picked()
+                            pick(table.defocusNM[c], table.thicknessIndices[r])
                         } label: {
                             cell(table.grey[r][c], selected: r == selectedRow && c == selectedColumn)
                         }

@@ -79,7 +79,7 @@ extension AppState {
     func cbedRun(of simulation: OpenItem) -> Result<CBEDRunInputs, CBEDRefusal> {
         let analysis = simulation.diffraction, model = simulation.multislice
         let crystal = analysis.simulatedPhase, zoneAxis = analysis.simulation.zoneAxis
-        guard let source = model.sourceIdentity(crystal: crystal) else { return .failure(CBEDRefusal(sentence: "Add a phase to simulate.")) }
+        guard let source = model.runIdentity(crystal: crystal) else { return .failure(CBEDRefusal(sentence: "Add a phase to simulate.")) }
         let built: SimulationSpecimen.Built
         switch model.specimen(crystal: crystal, zoneAxis: zoneAxis) {
         case .failure(let refusal): return .failure(CBEDRefusal(sentence: refusal.sentence))
@@ -160,7 +160,18 @@ extension AppState {
         // The pattern's Simulate is off and says why for each refusal (`cbedBlocker`).
         guard case .success(let run) = cbedRun(of: simulation) else { return }
         await simulation.cbed.update(run.key, built: run.built, specimen: run.specimen, shortestG: run.shortestG)
+        // Settings undone while it ran have the patterns before; these wait for a redo.
+        guard !takeKeptCBED(of: simulation) else { return }
         refreshCBEDPattern(of: simulation, inPlaneDegrees: run.built.inPlaneAngle * 180 / .pi, tiltMrad: run.key.tiltMrad)
+    }
+
+    /// The patterns the settings now have from before, in place of those shown (`CBEDModel.takeKept`), drawn with their own turn and tilt.
+    /// Returns whether there were any.
+    @discardableResult
+    func takeKeptCBED(of simulation: OpenItem) -> Bool {
+        guard case .success(let run) = cbedRun(of: simulation), simulation.cbed.takeKept(run.key) else { return false }
+        refreshCBEDPattern(of: simulation, inPlaneDegrees: run.built.inPlaneAngle * 180 / .pi, tiltMrad: run.key.tiltMrad)
+        return true
     }
 
     /// After an Open's items have landed: a CBED item among them is selected in the Diffraction room with its document's phase,
