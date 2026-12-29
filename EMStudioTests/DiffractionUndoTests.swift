@@ -1,12 +1,13 @@
 //
 //  DiffractionUndoTests.swift
-//  Edit > Undo for removing Diffraction room rings and spots (#325; App/DiffractionUndo.swift), on the planted Au pattern: a removed
+//  Edit > Undo for removing Diffraction room rings and spots (#325; TEMSession/DiffractionSteps.swift), on the planted Au pattern: a removed
 //  calibrating ring comes back with the scale it set; Remove All is one undo; Clear on the calibration is undone; redo removes again; an
 //  undo after a new mark does nothing.
 //  Red before: no undo registered, Edit > Undo always dimmed.
 //
 
 import Foundation
+import ShellUndo
 import TEMCore
 import TEMSession
 import XCTest
@@ -43,7 +44,7 @@ nonisolated final class DiffractionUndoTests: XCTestCase {
         let (analysis, _) = try await marked()
         let before = analysis.marks
         let undo = manager()
-        step(undo) { DiffractionUndo.remove(analysis.rings[0].id, in: analysis, undoManager: undo) }
+        step(undo) { analysis.remove(analysis.rings[0].id, undoManager: undo) }
         XCTAssertTrue(analysis.rings.isEmpty)
         XCTAssertNil(analysis.ringCalibration, "removing the calibrating ring clears its scale")
         XCTAssertEqual(undo.undoActionName, "Remove Ring")
@@ -62,7 +63,7 @@ nonisolated final class DiffractionUndoTests: XCTestCase {
         let (analysis, _) = try await marked()
         let before = analysis.marks
         let undo = manager()
-        step(undo) { DiffractionUndo.removeAll(in: analysis, undoManager: undo) }
+        step(undo) { analysis.steps.perform(.removeAllMarks, in: undo) { $0.removeAll() } }
         XCTAssertTrue(analysis.rings.isEmpty && analysis.spots.isEmpty)
         XCTAssertEqual(undo.undoActionName, "Remove All Rings and Spots")
         undo.undo()
@@ -75,7 +76,7 @@ nonisolated final class DiffractionUndoTests: XCTestCase {
         let (analysis, _) = try await marked()
         let before = analysis.marks
         let undo = manager()
-        step(undo) { DiffractionUndo.removeSpots(in: analysis, undoManager: undo) }
+        step(undo) { analysis.steps.perform(.removeSpots, in: undo) { $0.removeSpots() } }
         XCTAssertTrue(analysis.spots.isEmpty)
         XCTAssertEqual(analysis.rings, before.rings)
         XCTAssertNotNil(analysis.ringCalibration, "the ring's scale stays")
@@ -88,7 +89,7 @@ nonisolated final class DiffractionUndoTests: XCTestCase {
     @MainActor func testAnUndoAfterANewMarkDoesNothing() async throws {
         let (analysis, image) = try await marked()
         let undo = manager()
-        step(undo) { DiffractionUndo.remove(analysis.spots[0].id, in: analysis, undoManager: undo) }
+        step(undo) { analysis.remove(analysis.spots[0].id, undoManager: undo) }
         XCTAssertEqual(undo.undoActionName, "Remove Spot")
         analysis.addSpot(image: image, row: 256 - 55.48, column: 256)
         let now = analysis.marks
@@ -102,7 +103,7 @@ nonisolated final class DiffractionUndoTests: XCTestCase {
         let (analysis, _) = try await marked()
         let before = analysis.marks
         let undo = manager()
-        step(undo) { DiffractionUndo.clearCalibration(in: analysis, undoManager: undo) }
+        step(undo) { analysis.steps.perform(.clearCalibration, in: undo) { $0.clearCalibration() } }
         XCTAssertNil(analysis.ringCalibration)
         XCTAssertEqual(analysis.rings.count, 1, "the ring stays")
         XCTAssertEqual(undo.undoActionName, "Clear Calibration")
@@ -115,7 +116,19 @@ nonisolated final class DiffractionUndoTests: XCTestCase {
     /// Without a manager the removal still happens.
     @MainActor func testWithoutAManagerTheRowIsStillRemoved() async throws {
         let (analysis, _) = try await marked()
-        DiffractionUndo.remove(analysis.spots[0].id, in: analysis, undoManager: nil)
+        analysis.remove(analysis.spots[0].id, undoManager: nil)
         XCTAssertTrue(analysis.spots.isEmpty)
     }
+}
+
+/// The rings, the spots and the scale a ring set.
+private struct Marks: Equatable {
+    var rings: [MeasuredRing]
+    var spots: [MeasuredSpot]
+    var scale: DiffractionCalibration?
+    var family: String?
+}
+
+@MainActor private extension DiffractionAnalysis {
+    var marks: Marks { Marks(rings: rings, spots: spots, scale: ringCalibration, family: calibratedFamily) }
 }

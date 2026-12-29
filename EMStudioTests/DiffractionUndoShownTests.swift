@@ -1,0 +1,136 @@
+//
+//  DiffractionUndoShownTests.swift
+//  An undo is seen (#1408; DiffractionUndoShown.swift): a window has one Edit > Undo for all its files, so a step of a pattern that is not on
+//  screen brings its file, the Diffraction room and the part with the section in front; a step that no longer fits says so and moves nothing.
+//  Red before: ⌘Z changed a file nobody was looking at.
+//
+
+import Foundation
+import ShellUndo
+import TEMCore
+import TEMSession
+import XCTest
+@testable import EMStudio
+
+nonisolated final class DiffractionUndoShownTests: XCTestCase {
+    /// The demo pattern open in the Diffraction room, and an undo manager.
+    @MainActor private func pattern() async throws -> (AppState, OpenItem, UndoManager) {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.openDemo(.diffraction)?.value
+        let item = try XCTUnwrap(state.openItems.selected)
+        state.selectWorkspace(.diffraction)
+        XCTAssertEqual(state.navigation.workspaceArea, .diffraction)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        return (state, item, undo)
+    }
+
+    @MainActor private func step(_ undo: UndoManager, _ body: () -> Void) {
+        undo.beginUndoGrouping()
+        body()
+        undo.endUndoGrouping()
+    }
+
+    @MainActor func testAnUndoBringsItsFileAndRoomInFront() async throws {
+        let (state, item, undo) = try await pattern()
+        step(undo) { item.diffraction.steps.perform(.changeTolerance, in: undo) { $0.setTolerance(percent: 4) } }
+        await state.open(urls: [DemoDocuments.latticeURL])?.value
+        state.selectWorkspace(.image)
+        XCTAssertNotEqual(state.openItems.selected?.id, item.id)
+
+        undo.undo()
+        XCTAssertEqual(item.diffraction.tolerancePercent, 1)
+        XCTAssertEqual(state.openItems.selected?.id, item.id)
+        XCTAssertEqual(state.navigation.workspaceArea, .diffraction)
+
+        state.selectWorkspace(.image)
+        undo.redo()
+        XCTAssertEqual(item.diffraction.tolerancePercent, 4)
+        XCTAssertEqual(state.navigation.workspaceArea, .diffraction, "a redo too")
+    }
+
+    /// The powder pattern's settings are in Powder only: the undo goes there. The
+    /// tolerance is in Phases, which Calibrate has not. What shows on the pattern moves no part.
+    @MainActor func testAnUndoShowsThePartWithItsSection() async throws {
+        let (state, item, undo) = try await pattern()
+        step(undo) { item.diffractionPowder.steps.perform(.changePowderPattern, in: undo) { $0.setReach(2) } }
+        step(undo) { item.diffraction.steps.perform(.changeTolerance, in: undo) { $0.setTolerance(percent: 4) } }
+        step(undo) { item.diffraction.steps.perform(.changeCentre, in: undo) { $0.setCentre(row: 250, column: 250) } }
+        state.selectDiffractionPart(.calibrate)
+        undo.undo()
+        XCTAssertEqual(state.diffractionPart, .calibrate, "the pattern shows the centre in every part")
+        undo.undo()
+        XCTAssertEqual(state.diffractionPart, .index)
+        undo.undo()
+        XCTAssertEqual(state.diffractionPart, .powder)
+        XCTAssertEqual(item.diffractionPowder.settings.ringReach, 1.5)
+    }
+
+    /// A closed file's steps go with it, also while something still holds its models.
+    @MainActor func testAClosedFileLeavesNoStep() async throws {
+        let (state, item, undo) = try await pattern()
+        await state.open(urls: [DemoDocuments.latticeURL])?.value
+        let other = try XCTUnwrap(state.openItems.selected)
+        XCTAssertNotEqual(other.id, item.id)
+        state.selectWorkspace(.image)
+        step(undo) { item.diffraction.steps.perform(.changeTolerance, in: undo) { $0.setTolerance(percent: 4) } }
+        step(undo) { item.diffractionPowder.steps.perform(.changePowderPattern, in: undo) { $0.setReach(2) } }
+        step(undo) { item.diffractionHolder.steps.perform(.changeTiltAxis, in: undo) { $0.setAxis(degrees: 30) } }
+        step(undo) { item.diffractionVariants.steps.perform(.changeDoubleDiffraction, in: undo) { $0.doubleDiffraction = true } }
+        state.openItems.close(item.id)
+        XCTAssertFalse(undo.canUndo)
+        XCTAssertEqual(item.diffraction.tolerancePercent, 4)
+
+        // A field left with a number typed commits as its view goes, after the close: its undo moves nothing.
+        step(undo) { item.diffraction.steps.perform(.changeTolerance, in: undo) { $0.setTolerance(percent: 6) } }
+        undo.undo()
+        XCTAssertEqual(state.navigation.workspaceArea, .image)
+        XCTAssertEqual(state.openItems.selected?.id, other.id)
+    }
+
+    /// Start Over leaves no step of any section.
+    @MainActor func testStartOverLeavesNoStep() async throws {
+        let (_, item, undo) = try await pattern()
+        step(undo) { item.diffractionPowder.steps.perform(.changePowderPattern, in: undo) { $0.setReach(2) } }
+        step(undo) { item.diffractionVariants.steps.perform(.changeDoubleDiffraction, in: undo) { $0.doubleDiffraction = true } }
+        item.startOver()
+        XCTAssertFalse(undo.canUndo)
+        XCTAssertEqual(item.diffractionPowder.settings.ringReach, 1.5)
+    }
+
+    /// The word that a run was stopped is still there once the window has followed to its file, which ends the line of any other event. Red
+    /// under: `selectionDidChange` without the file the undo brought in front.
+    @MainActor func testAStoppedRunIsSaidUnderItsOwnFile() async throws {
+        let (state, item, undo) = try await pattern()
+        let image = try XCTUnwrap(item.session.image), silicon = try XCTUnwrap(StandardCrystals.named("Si"))
+        item.diffraction.bind(image)   // the room's view binds it on screen
+        step(undo) { item.diffraction.steps.perform(.changeStandard, in: undo) { $0.setStandard(silicon) } }
+        await state.open(urls: [DemoDocuments.latticeURL])?.value
+        let other = try XCTUnwrap(state.openItems.selected)
+        state.selectionDidChange()
+        let family = try XCTUnwrap(item.diffraction.standardFamilies().first).family
+        let running = try XCTUnwrap(item.diffraction.fitRing(image: image, inner: 29, outer: 37, calibrateOn: family, undoManager: nil))
+        undo.undo()
+        XCTAssertFalse(item.diffraction.isFitting)
+        XCTAssertEqual(state.openItems.selected?.id, item.id)
+        let line = DiffractionEventLine.line(.ringFitStopped, fileName: image.fileName)
+        XCTAssertEqual(state.statusText, line)
+        state.selectionDidChange()      // what the window calls once it shows the other file
+        XCTAssertEqual(state.statusText, line)
+        state.openItems.select(other.id)
+        state.selectionDidChange()
+        XCTAssertEqual(state.statusText, "", "the next file ends it")
+        await running.value
+    }
+
+    @MainActor func testAStepThatNoLongerFitsSaysSoAndMovesNothing() async throws {
+        let (state, item, undo) = try await pattern()
+        step(undo) { item.diffraction.steps.perform(.changeTolerance, in: undo) { $0.setTolerance(percent: 4) } }
+        item.diffraction.setTolerance(percent: 5)
+        state.selectWorkspace(.image)
+        undo.undo()
+        XCTAssertEqual(item.diffraction.tolerancePercent, 5)
+        XCTAssertEqual(state.navigation.workspaceArea, .image)
+        XCTAssertEqual(state.statusText, "Not undone: Change Tolerance no longer fits what is there now.")
+    }
+}

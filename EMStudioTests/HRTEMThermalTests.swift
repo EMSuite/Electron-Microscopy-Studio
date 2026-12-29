@@ -183,7 +183,8 @@ nonisolated final class HRTEMThermalTests: XCTestCase {
         XCTAssertFalse(model.setThermal(HRTEMThermal(sigmas: [14: 0.1], configurations: 101)))
         XCTAssertNil(model.thermal)
         XCTAssertTrue(model.setThermal(HRTEMThermal(sigmas: [14: 0.08], configurations: 100)))
-        XCTAssertEqual(model.thermal?.sigmaText, "Si 0.08 Å")
+        XCTAssertEqual(model.thermal?.sigmaText(), "Si 0.08 Å")
+        XCTAssertEqual(model.thermal?.sigmaText(locale: Locale(identifier: "de_DE")), "Si 0,08 Å")
         XCTAssertTrue(model.setThermal(nil))
         XCTAssertNil(model.thermal)
     }

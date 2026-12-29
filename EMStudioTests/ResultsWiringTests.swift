@@ -285,6 +285,32 @@ nonisolated final class ResultsWiringTests: XCTestCase {
         XCTAssertTrue(sentence.hasPrefix("Not saved. Save to Session (⌘S) keeps the marks in "), sentence)
     }
 
+    /// "Leave out file names" leaves the image's name out of the whole results CSV, the session line's file name included, and changes no other
+    /// line (#1216). Red before: "# session: Not saved. Save to Session (⌘S) keeps the marks in secret-sample.dm4.mactem.h5, beside the image."
+    @MainActor func testTheImagesNameIsNowhereInAnAnonymousResultsCSV() async throws {
+        let items = OpenItems(identify: { FileIdentity(path: $0.path) }, reader: { request in
+            let image = Self.image(fileName: request.url.lastPathComponent)
+            return OpenedImage(image: image, canvas: AppState.canvas(for: image), metadata: AcquisitionMetadata(), url: request.url,
+                               thumbnail: nil, bookmark: nil, identity: SessionSourceIdentity.of(image, fileByteSize: 4096))
+        })
+        items.open(urls: [URL(fileURLWithPath: "/data/secret-sample.dm4")])
+        await items.settled()
+        let item = try XCTUnwrap(items.items.first)
+        item.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 0, y: 0), ImagePoint(x: 6, y: 8)]), on: try XCTUnwrap(item.session.image))
+        let snapshot = try XCTUnwrap(ExportSnapshot.resultsSnapshot(of: item, software: Self.software))
+        func lines(leaveOut: Bool) async throws -> [String] {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("anonymous-\(UUID().uuidString).csv")
+            defer { try? FileManager.default.removeItem(at: url) }
+            try await snapshot.write(to: url, leaveOutFileNames: leaveOut)
+            return try String(contentsOf: url, encoding: .utf8).components(separatedBy: "\n")
+        }
+        let named = try await lines(leaveOut: false), anonymous = try await lines(leaveOut: true)
+        XCTAssertTrue(named.contains { $0.hasPrefix("# session:") && $0.contains("secret-sample") }, "the name is there to leave out")
+        XCTAssertEqual(anonymous.filter { $0.contains("secret-sample") }, [])
+        XCTAssertTrue(anonymous.contains("# session: Not saved. Save to Session (⌘S) keeps the marks in the session file, beside the image."), "\(anonymous)")
+        XCTAssertEqual(anonymous.filter { !$0.hasPrefix("#") }, named.filter { !$0.hasPrefix("#") }, "the numbers are the same")
+    }
+
     /// The results CSV's `session:` header writes a saved time in ISO 8601 with its zone's offset, the same in every locale and with the day; the
     /// Image room's tail keeps the reader's clock. That Export Results… takes the header is the next test's. Red
     /// before: the header was the tail's line, "Saved at 1:03 PM to …" in en_US and "Saved at 13:03 to …" in de_DE.

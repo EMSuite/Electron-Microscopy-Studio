@@ -153,6 +153,45 @@ nonisolated final class AgentDoorDiffractionScienceTests: XCTestCase {
         XCTAssertEqual(item.diffractionVariants.precipitate?.name, "Al", "a refused call changes nothing, the precipitate given beside it too")
     }
 
+    /// One call of an agent, as one event of the app.
+    @MainActor private func undoable(_ undo: UndoManager, _ name: String, _ arguments: [String: Any]) async throws {
+        undo.beginUndoGrouping()
+        let answer = try await call(name, arguments)
+        undo.endUndoGrouping()
+        XCTAssertFalse(answer.refused, answer.text)
+    }
+
+    /// What an agent sets in one call is one step of Edit > Undo (#1408), and the undo shows the part of the room it changed. Red before: none was.
+    @MainActor func testEachCallIsOneUndo() async throws {
+        let (state, item) = try await diffractionWindow()
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        let holder = item.diffractionHolder.settings, powder = item.diffractionPowder.setup, variants = item.diffractionVariants.setup
+
+        try await undoable(undo, "plan_tilt", ["alpha": 5, "beta": 3, "alpha_limit": 20, "axis": 30])
+        XCTAssertEqual(undo.undoActionName, "Change Holder")
+        try await undoable(undo, "powder_pattern", ["kind": "rings", "reach": 2, "compare": "Al"])
+        XCTAssertEqual(undo.undoActionName, "Change Powder Pattern")
+        try await undoable(undo, "set_relationship", ["precipitate": "Al", "first": "[1 0 0] || [3 2 0]", "second": "(0 0 1) || (0 0 1)",
+                                                     "double_diffraction": true, "show": true])
+        XCTAssertEqual(undo.undoActionName, "Change Variants")
+
+        undo.undo()
+        XCTAssertEqual(item.diffractionVariants.setup, variants)
+        XCTAssertTrue(item.diffractionVariants.isShown, "whether they are drawn is a view switch")
+        undo.undo()
+        XCTAssertEqual(item.diffractionPowder.setup, powder)
+        XCTAssertEqual(state.diffractionPart, .powder)
+        undo.undo()
+        XCTAssertEqual(item.diffractionHolder.settings, holder)
+        XCTAssertEqual(state.diffractionPart, .powder, "Tilt Plan cannot be entered before Index")
+        XCTAssertFalse(undo.canUndo)
+        undo.redo()
+        XCTAssertEqual(item.diffractionHolder.settings.alphaDeg, 5)
+        XCTAssertEqual(item.diffractionHolder.settings.axisAngleDeg, 30)
+    }
+
     /// Mutation: Rank going ahead without a ring, use taking an unranked name, or the rows not the finder's - red.
     @MainActor func testFindPhasesRanksOnAFittedRing() async throws {
         let (_, item) = try await diffractionWindow()

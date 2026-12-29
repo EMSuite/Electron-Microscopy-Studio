@@ -89,15 +89,13 @@ package nonisolated enum ExportMethods {
                                     shape: [source.width, source.height], calibrations: calibrations)
     }
 
-    /// The lineage's live measurements as steps, in the order they were recorded: the node's kind and its parameters, and its
+    /// The lineage's live measurements as steps, in the order they were recorded: the node's kind and its parameters (points and widths in px, the image it was made on in words), and its
     /// results as the record's results, named "<node id> <result>", in the unit the node states.
     package static func steps(from lineage: SessionLineage) -> (steps: [MethodsRecord.Step], results: [MethodsRecord.Quantity]) {
         var steps: [MethodsRecord.Step] = []
         var results: [MethodsRecord.Quantity] = []
         for node in lineage.liveNodes {
-            let settings = node.parameters.keys.sorted().map { key in
-                MethodsRecord.Quantity(name: key, value: value(node.parameters[key] ?? ""), units: "px")
-            }
+            let settings = node.parameters.sorted { $0.key < $1.key }.compactMap { setting($0.key, $0.value, unit: node.parameters["unit"]) }
             steps.append(MethodsRecord.Step(name: "\(node.id) \(node.kind)", method: method(ofKind: node.kind), settings: settings))
             // The scales a mark was measured with are the source's calibrations; the record keeps them there once.
             let skipped: Set<String> = ["unit", "scale_x", "scale_y", "unit_x", "unit_y"]
@@ -107,6 +105,18 @@ package nonisolated enum ExportMethods {
             }
         }
         return (steps, results)
+    }
+
+    /// One parameter of a lineage node as a setting (#1282): only points, widths and a line's pixels are in px. The image's name in the
+    /// file is text, whatever it looks like; the first frame, which every image has, and the unit, which its length carries, say nothing.
+    private static func setting(_ key: String, _ text: String, unit: String?) -> MethodsRecord.Quantity? {
+        switch key {
+        case "frame" where text == SessionMarks.openedFrame, "unit": nil
+        case "object": MethodsRecord.Quantity(name: key, value: .text(text))
+        case "frame": MethodsRecord.Quantity(name: key, value: value(text))
+        case "length": MethodsRecord.Quantity(name: key, value: value(text), units: unit)
+        default: MethodsRecord.Quantity(name: key, value: value(text), units: "px")
+        }
     }
 
     /// The Image room's record of one export: the image, its measurements, and what the export draws.
@@ -475,15 +485,17 @@ package nonisolated enum ExportMethods {
         case SessionLineage.Kind.distance: "distance between two points on the image"
         case SessionLineage.Kind.angle: "angle between two lines on the image"
         case SessionLineage.Kind.profile: "line profile, linear interpolation, averaged across its width"
+        case HandScale.nodeKind: "the pixel size set by hand from a line of known length"
         default: kind
         }
     }
 
-    /// The unit of a lineage result: pixels in px, a length in the unit the node states, an angle in degrees; none for a count or words.
+    /// The unit of a lineage result: pixels in px, a length in the unit the node states, a pixel size in that unit per pixel, an angle in degrees; none for a count or words.
     static func units(ofResult key: String, unit: String?) -> String? {
         switch key {
         case "pixels": "px"
         case "length": unit
+        case "scale": unit.map { $0 + "/px" }
         case "degrees": "°"
         default: nil
         }

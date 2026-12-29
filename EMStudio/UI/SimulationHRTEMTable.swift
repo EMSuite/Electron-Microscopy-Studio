@@ -85,7 +85,7 @@ struct SimulationHRTEMTableSheet: View {
             }
             HStack {
                 Button("Export Table…") {
-                    guard let made, let data = Self.png(of: grid(made), description: made.description) else { return }
+                    guard let made, let data = Self.png(of: grid(made, locale: UnitDisplay.point), description: made.description) else { return }
                     exportData = data
                     exporting = true
                 }
@@ -152,19 +152,20 @@ struct SimulationHRTEMTableSheet: View {
         }
     }
 
-    private func grid(_ table: Made) -> some View {
+    /// The table on screen, and in the exported PNG, where the labels are part of the file and have a point.
+    private func grid(_ table: Made, locale: Locale = .autoupdatingCurrent) -> some View {
         let selectedRow = table.thicknessIndices.firstIndex(of: model.shownThicknessIndex ?? -1)
         let selectedColumn = table.defocusNM.firstIndex { abs($0 - model.effectiveDefocusNM) < 1e-9 }
         return Grid(horizontalSpacing: 4, verticalSpacing: 4) {
             GridRow {
                 Text("Thickness ↓ · Defocus →").font(.caption).foregroundStyle(.secondary)
                 ForEach(table.defocusNM.indices, id: \.self) { c in
-                    Text("\(UnitDisplay.number(table.defocusNM[c], digits: 4)) nm").font(.caption).monospacedDigit()
+                    Text("\(UnitDisplay.number(table.defocusNM[c], digits: 4, locale: locale)) nm").font(.caption).monospacedDigit()
                 }
             }
             ForEach(table.grey.indices, id: \.self) { r in
                 GridRow {
-                    Text("\(UnitDisplay.number(table.thicknessNM[r], digits: 3)) nm").font(.caption).monospacedDigit()
+                    Text("\(UnitDisplay.number(table.thicknessNM[r], digits: 3, locale: locale)) nm").font(.caption).monospacedDigit()
                     ForEach(table.grey[r].indices, id: \.self) { c in
                         Button {
                             model.setDefocus(nm: table.defocusNM[c])
