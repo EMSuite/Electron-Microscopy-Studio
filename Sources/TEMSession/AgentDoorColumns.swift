@@ -35,6 +35,11 @@ package nonisolated enum ColumnDoor {
 
     // MARK: Reading
 
+    /// The columns are those of the settings and the changes by hand as they are now, and nothing is on its way that would change them.
+    @MainActor private static func isCurrent(_ analysis: ColumnAnalysis) -> Bool {
+        analysis.isCurrent && !analysis.isComputing && analysis.report?.edits == analysis.edits
+    }
+
     /// The step as it stands. Lengths are in `unit`, those named `_px` and every box in pixels. What is still to come is null and `computing` true:
     /// nothing here is of settings left meanwhile but the columns found with them and their `line`; then `result` says `current` false. `notes` are the image's own.
     @MainActor package static func state(_ analysis: ColumnAnalysis, notes: [String]) -> [String: Any] {
@@ -59,8 +64,8 @@ package nonisolated enum ColumnDoor {
         func length(_ pixels: Double?) -> Any { number(pixels.map { $0 * scale.perPixel }) }
         func uncertainty(_ pixels: Double?) -> Any { length(pixels.map { max($0, ColumnFormat.leastUncertainty) }) }
         var result: [String: Any] = [
-            "current": analysis.isCurrent, "sound": ColumnFormat.isSound(report), "warnings": ColumnFormat.warnings(report, notes: notes),
-            "unit": scale.unit, "columns": report.columns.count, "failed_fits": report.failedFits, "changes_by_hand": report.edits.count,
+            "current": isCurrent(analysis), "sound": ColumnFormat.isSound(report), "warnings": ColumnFormat.warnings(report, notes: notes),
+            "unit": scale.unit, "pixel_size": number(scale.perPixel), "columns": report.columns.count, "failed_fits": report.failedFits, "changes_by_hand": report.edits.count,
             "separation_px": report.search.separation,
             "position_uncertainty": uncertainty(report.scatter?.position), "headline": ColumnFormat.headline(report),
             "directions": report.directions.enumerated().map { index, d in
@@ -104,13 +109,13 @@ package nonisolated enum ColumnDoor {
         }
         if let kind = a["csv"] {
             switch Table(rawValue: kind) {
-            case .columns: return .success(["csv": ColumnFormat.csv(report, fileName: fileName), "current": analysis.isCurrent])
+            case .columns: return .success(["csv": ColumnFormat.csv(report, fileName: fileName), "current": isCurrent(analysis)])
             case .distances:
                 guard let distances = analysis.currentDistances else { return .failure(missing(.distances, analysis)) }
-                return .success(["csv": ColumnFormat.csv(distances, in: report, fileName: fileName), "current": analysis.isCurrent])
+                return .success(["csv": ColumnFormat.csv(distances, in: report, fileName: fileName), "current": isCurrent(analysis)])
             case .strain:
                 guard let strain = analysis.currentStrain else { return .failure(missing(.strain, analysis)) }
-                return .success(["csv": ColumnFormat.csv(strain, in: report, fileName: fileName), "current": analysis.isCurrent])
+                return .success(["csv": ColumnFormat.csv(strain, in: report, fileName: fileName), "current": isCurrent(analysis)])
             case nil: return .failure(Refusal(status: 400, message: "csv is columns, distances or strain."))
             }
         }
@@ -120,10 +125,12 @@ package nonisolated enum ColumnDoor {
         case .width: ColumnRow.sorted(analysis.rows, by: \.majorOrder, descending: true)
         }
         let first = max(a["first"].flatMap(Int.init) ?? 1, 1), count = min(max(a["count"].flatMap(Int.init) ?? 100, 1), longestPage)
+        let places = Dictionary(report.columns.map { ($0.id, $0.column) }) { first, _ in first }
         return .success([
-            "unit": report.scale.unit, "rows": rows.count, "first": first, "current": analysis.isCurrent,
+            "unit": report.scale.unit, "pixel_size": number(report.scale.perPixel), "rows": rows.count, "first": first, "current": isCurrent(analysis),
             "columns": rows.dropFirst(first - 1).prefix(count).map { row in
-                ["number": row.id, "x": number(row.x), "y": number(row.y), "larger_width": number(row.major), "smaller_width": number(row.minor),
+                ["number": row.id, "x": number(row.x), "y": number(row.y), "x_px": number(places[row.id]?.x), "y_px": number(places[row.id]?.y),
+                 "larger_width": number(row.major), "smaller_width": number(row.minor),
                  "nearest": number(row.nearest), "note": row.note] as [String: Any]
             },
         ])
@@ -196,8 +203,9 @@ package nonisolated enum ColumnDoor {
         if let id = whole("select") { analysis.select(id == 0 ? nil : id) }
         if let id = whole("delete") { analysis.delete(id, undoIn: manager) }
         if let place { analysis.add(x: place.x, y: place.y, undoIn: manager) }
-        // A search reads the start points itself.
-        if on("find") { analysis.find() } else { analysis.updatePreview() }
+        // Also beside a search, which keeps its start points to itself: where it fails, they are what a better distance is chosen by.
+        if on("find") { analysis.find() }
+        analysis.updatePreview()
         return nil
     }
 

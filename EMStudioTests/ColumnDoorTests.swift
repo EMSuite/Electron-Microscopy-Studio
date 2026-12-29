@@ -63,6 +63,9 @@ nonisolated final class ColumnDoorTests: XCTestCase {
         let page = try sent(ColumnDoor.table(["first": "3", "count": "2"], of: model, fileName: "a.tif").get())
         XCTAssertEqual(page["rows"] as? Int, report.columns.count)
         XCTAssertEqual((page["columns"] as? [[String: Any]])?.compactMap { $0["number"] as? Int }, report.columns[2...3].map(\.id))
+        let third = try XCTUnwrap((page["columns"] as? [[String: Any]])?.first), size = try XCTUnwrap(page["pixel_size"] as? Double)
+        XCTAssertEqual(try XCTUnwrap(third["x_px"] as? Double), report.columns[2].column.x, accuracy: 1e-9, "what add takes")
+        XCTAssertEqual(try XCTUnwrap(third["x"] as? Double), report.columns[2].column.x * size, accuracy: 1e-9)
         let csv = try ColumnDoor.table(["csv": "columns"], of: model, fileName: "a.tif").get()
         XCTAssertEqual(csv["csv"] as? String, ColumnFormat.csv(report, fileName: "a.tif"))
         let past = try ColumnDoor.table(["first": "10000000"], of: model, fileName: "a.tif").get()
@@ -136,6 +139,37 @@ nonisolated final class ColumnDoorTests: XCTestCase {
         read = try sent(ColumnDoor.state(model, notes: []))
         XCTAssertTrue((read["result"] as? [String: Any])?["strain"] is NSNull)
         XCTAssertEqual(ColumnDoor.table(["csv": "strain"], of: model, fileName: "a.tif").refusal?.status, 409)
+    }
+
+    /// Until a change by hand is made, the table that still has the old columns says so.
+    @MainActor func testATableDuringAChangeIsNotCurrent() async throws {
+        let model = model()
+        _ = await call(model, ["find": "true"])
+        _ = await call(model, ["show": "strain"])
+        let id = try XCTUnwrap(model.report?.columns.dropFirst(40).first?.id)
+        XCTAssertNil(ColumnDoor.apply(["delete": "\(id)"], to: model, width: 256, height: 224))
+        for a in [[:], ["csv": "columns"], ["csv": "strain"]] {
+            XCTAssertEqual(try ColumnDoor.table(a, of: model, fileName: "a.tif").get()["current"] as? Bool, false, "\(a)")
+        }
+        await model.settled()
+        let page = try ColumnDoor.table(["count": "10000"], of: model, fileName: "a.tif").get()
+        XCTAssertEqual(page["current"] as? Bool, true)
+        XCTAssertFalse(try XCTUnwrap(page["columns"] as? [[String: Any]]).contains { $0["number"] as? Int == id })
+        // The same search again is on its way, and may still fail or change.
+        XCTAssertNil(ColumnDoor.apply(["find": "true"], to: model, width: 256, height: 224))
+        XCTAssertEqual(try ColumnDoor.table([:], of: model, fileName: "a.tif").get()["current"] as? Bool, false)
+        await model.settled()
+    }
+
+    /// A search that fails leaves the start points to choose a better distance by.
+    @MainActor func testAFailedSearchStillSaysWhereItStarted() async throws {
+        let model = model()
+        _ = await call(model, ["separation_px": "200", "find": "true"])
+        let read = try sent(ColumnDoor.state(model, notes: []))
+        XCTAssertEqual(read["computing"] as? Bool, false)
+        XCTAssertNotNil(read["failure"] as? String)
+        XCTAssertNotNil(read["start_points"] as? Int)
+        XCTAssertNotNil(read["weakest"] as? Double)
     }
 
     /// The reason a table is missing is that table's, not another's.
