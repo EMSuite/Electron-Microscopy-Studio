@@ -9,6 +9,7 @@
 
 import XCTest
 import DiffractoCore
+import Observation
 import TEMCore
 import TEMSession
 @testable import EMStudio
@@ -66,7 +67,11 @@ nonisolated final class SimulationSessionFileTests: XCTestCase {
         XCTAssertFalse(rows.isEmpty)
 
         let url = folder.appendingPathComponent("Au 110.\(SimulationSessionFile.fileExtension)")
+        let titled = expectation(description: "the title follows the save")
+        withObservationTracking { _ = state.simulationTitle } onChange: { titled.fulfill() }
         try SimulationSessions.write(item, to: url)
+        await fulfillment(of: [titled], timeout: 1)
+        XCTAssertEqual(state.simulationTitle?.hasSuffix(", Au 110"), true, state.simulationTitle ?? "no title")
         XCTAssertEqual(SimulationSessions.file(of: item), url)
         let text = try String(contentsOf: url, encoding: .utf8)
         XCTAssertTrue(text.contains("\"kind\" : \"simulation\""), text)
