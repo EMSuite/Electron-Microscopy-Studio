@@ -50,6 +50,7 @@ struct OpeningScreen: View {
     /// Esc stops, as in the rooms whose centre this fills.
     var answersKeys = false
     let stop: (() -> Void)?
+    @State private var appearedAt = Date.now
 
     init(_ file: OpeningFile, room: EmptyRoom, stop: @escaping () -> Void) {
         name = file.name
@@ -68,7 +69,7 @@ struct OpeningScreen: View {
     }
 
     var body: some View {
-        TimelineView(.periodic(from: since ?? .distantPast, by: 1)) { tick in
+        TimelineView(.periodic(from: since ?? appearedAt, by: 1)) { tick in
             LoadingScreen("Opening \(name)", stage: OpeningStatus.line(stage: stage, elapsed: since.map { tick.date.timeIntervalSince($0) } ?? 0),
                           drawing: drawing, answersKeys: answersKeys, stop: stop)
         }
