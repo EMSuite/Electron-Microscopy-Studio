@@ -242,18 +242,23 @@ package nonisolated enum PatternIndexing {
     package static func indexRefining(marks: [Mark], centre: DiffractionCentre, calibration: DiffractionCalibration,
                                       indexer: PatternOrientation, phase: String, ellipse: RingEllipse? = nil,
                                       roomier: (() throws -> PatternOrientation)? = nil) -> (outcome: Outcome, centre: DiffractionCentre) {
-        func run(_ at: DiffractionCentre, withRoom: Bool = true) -> Outcome {
+        func run(_ at: DiffractionCentre, withRoom: Bool) -> Outcome {
             index(marks: marks, centre: at, calibration: calibration, indexer: indexer, phase: phase, ellipse: ellipse, roomier: withRoom ? roomier : nil)
         }
-        guard let refined = symmetryCentre(of: marks.map { SIMD2($0.row, $0.column) }, about: centre) else { return (run(centre), centre) }
-        let least = indexer.solver.settings.minimumAgreement
-        let moved = run(refined)
+        guard let refined = symmetryCentre(of: marks.map { SIMD2($0.row, $0.column) }, about: centre) else { return (run(centre, withRoom: true), centre) }
+        return chosen(centre, refined, least: indexer.solver.settings.minimumAgreement, run: run)
+    }
+
+    /// `indexRefining`'s choice between the centre given and the spots' own, from the answers about them (`run`: with or without the room).
+    package static func chosen(_ centre: DiffractionCentre, _ refined: DiffractionCentre, least: Double,
+                               run: (DiffractionCentre, _ withRoom: Bool) -> Outcome) -> (outcome: Outcome, centre: DiffractionCentre) {
+        let moved = run(refined, true)
         if (moved.agreement ?? 0) >= least {
             // Where only the room explains the pattern about the new centre, a find about `centre` that the room does not doubt is worth more.
-            if moved.needsRoom, (run(refined, withRoom: false).agreement ?? 0) < least, case let kept = run(centre), kept.verdict == .found { return (kept, centre) }
+            if moved.needsRoom, (run(refined, false).agreement ?? 0) < least, case let kept = run(centre, true), kept.verdict == .found { return (kept, centre) }
             return (moved, refined)
         }
-        let kept = run(centre)
+        let kept = run(centre, true)
         return (kept.agreement ?? 0) >= least || kept.explained >= moved.explained ? (kept, centre) : (moved, refined)
     }
 
@@ -323,14 +328,18 @@ package nonisolated enum PatternIndexing {
             let isExplained = explains >= wellExplained || strict?.best.positions.matched == measured.count
             let roomy = isExplained || hint != nil || Task.isCancelled ? nil
                 : (try? roomier?()).flatMap { more($0, measured, intensities, than: strict, stretches: ellipse == nil) }
-            guard let answer = settled(strict: strict, roomy: roomy, solver: indexer.solver) else {
+            let solver = indexer.solver
+            let reading = settled(strict: strict.map { Match($0, solver: solver) }, roomy: roomy.map { Match($0, solver: solver) }) {
+                solver.angle(between: $0, and: $1, includingHalfTurn: false) <= sameOrientation
+            }
+            guard let answer = reading, let result = answer.showsRoomy ? roomy : strict else {
                 // No start explains two spots: the solver says why (one row, no pair, too little).
                 if case .refused(let why) = indexer.solver.solve(measured).verdict { return refused(refusal(why), hint: hint) }
                 return refused(.notFound(ZoneAxisRefusal.noCandidate.description), hint: hint)
             }
-            let best = answer.result.best
+            let best = result.best
             needsRoom = answer.needsRoom; verdict = answer.verdict; alternatives = answer.alternatives
-            stretch = answer.result.stretch
+            stretch = result.stretch
             orientation = best.orientation; assignments = best.positions.assignments; scale = best.scale
             agreement = best.positions.agreement; matched = best.positions.matched
             tiltSpread = best.tiltSpread
@@ -371,44 +380,54 @@ package nonisolated enum PatternIndexing {
         return isDoubted ? .poor : .found
     }
 
-    /// Index's answer from the strict match and the one with more room (nil: none explains more), and what may be said of it: the strict
-    /// match's own words where it gave the same orientation by itself, "possible" or a tie where only the room does.
-    private static func settled(strict: PatternOrientationResult?, roomy: PatternOrientationResult?, solver: ZoneAxisSolver)
-        -> (result: PatternOrientationResult, verdict: Verdict, alternatives: [CrystalOrientation], needsRoom: Bool)? {
-        let others = { (r: PatternOrientationResult) in r.alternatives.map(\.orientation) }
-        guard let roomy else { return strict.map { ($0, verdict(of: $0, solver: solver), others($0), false) } }
-        func isShown(_ o: CrystalOrientation) -> Bool {
-            solver.angle(between: o, and: roomy.best.orientation, includingHalfTurn: false) <= sameOrientation
+    /// What `settled` needs of a match: its orientation, the others that explain the pattern equally, its own verdict and its explained spots.
+    package struct Match {
+        package let orientation: CrystalOrientation
+        package let others: [CrystalOrientation]
+        package let verdict: Verdict
+        package let explained: Int
+
+        package init(orientation: CrystalOrientation, others: [CrystalOrientation], verdict: Verdict, explained: Int) {
+            self.orientation = orientation; self.others = others; self.verdict = verdict; self.explained = explained
         }
-        let read = verdict(of: roomy, solver: solver)
-        if let strict {
-            switch verdict(of: strict, solver: solver) {
-            case .found:
-                let isSame = isShown(strict.best.orientation)
-                switch read {
-                case .found where isSame:
-                    return (roomy, .found, [], false)
-                case .found, .tied:
-                    // The room, which reads more of the spots, cannot tell the find from another orientation or prefers one: neither is sure, so
-                    // both are listed, the find first among the others.
-                    let find = strict.best.orientation
-                    let rest = others(roomy).filter { solver.angle(between: $0, and: find, includingHalfTurn: false) > sameOrientation }
-                    let all = isSame ? others(roomy) : [find] + rest
-                    return (roomy, .tied(count: all.count + 1), all, true)
-                default:
-                    // A room without an answer (little explained, the scale at its limit, an unsure tilt on few spots) changes nothing.
-                    return (strict, .found, [], false)
-                }
-            case .tied(let count):
-                // Which of equal orientations comes first is chance: any of them shown is the strict match's tie.
-                let tied = [strict.best.orientation] + others(strict)
-                if let shown = tied.firstIndex(where: isShown) {
-                    return (roomy, .tied(count: count), tied.enumerated().filter { $0.offset != shown }.map(\.element), false)
-                }
-            default: break
+
+        fileprivate init(_ result: PatternOrientationResult, solver: ZoneAxisSolver) {
+            self.init(orientation: result.best.orientation, others: result.alternatives.map(\.orientation),
+                      verdict: PatternIndexing.verdict(of: result, solver: solver), explained: result.best.positions.matched)
+        }
+    }
+
+    /// Which match is Index's answer, the strict one or the one with more room (nil: none explains more spots), and what may be said of it: the
+    /// strict match's own words where it gave the same orientation by itself, "possible" or a tie where only the room does. `isSame`: two
+    /// orientations are one answer (`sameOrientation`, under the crystal's symmetry). Nil without a match.
+    package static func settled(strict: Match?, roomy: Match?, isSame: (CrystalOrientation, CrystalOrientation) -> Bool)
+        -> (showsRoomy: Bool, verdict: Verdict, alternatives: [CrystalOrientation], needsRoom: Bool)? {
+        guard let roomy else { return strict.map { (false, $0.verdict, $0.others, false) } }
+        switch strict?.verdict {
+        case .found?:
+            guard let find = strict?.orientation else { break }
+            let isConfirmed = isSame(find, roomy.orientation)
+            switch roomy.verdict {
+            case .found where isConfirmed:
+                return (true, .found, [], false)
+            case .found, .tied:
+                // The room, which reads more of the spots, cannot tell the find from another orientation or prefers one: neither is sure, so
+                // both are listed, the find first among the others.
+                let all = isConfirmed ? roomy.others : [find] + roomy.others.filter { !isSame($0, find) }
+                return (true, .tied(count: all.count + 1), all, true)
+            default:
+                // A room without an answer (little explained, the scale at its limit, an unsure tilt on few spots) changes nothing.
+                return (false, .found, [], false)
             }
+        case .tied(let count)?:
+            // Which of equal orientations comes first is chance: any of them shown is the strict match's tie.
+            let tied = strict.map { [$0.orientation] + $0.others } ?? []
+            if let shown = tied.firstIndex(where: { isSame($0, roomy.orientation) }) {
+                return (true, .tied(count: count), tied.enumerated().filter { $0.offset != shown }.map(\.element), false)
+            }
+        default: break
         }
-        return (roomy, read == .found ? (roomy.best.positions.matched >= sureSpots ? .possible : .poor) : read, others(roomy), true)
+        return (true, roomy.verdict == .found ? (roomy.explained >= sureSpots ? .possible : .poor) : roomy.verdict, roomy.others, true)
     }
 
     /// `roomier`'s answer when it explains more spots than `strict`.
