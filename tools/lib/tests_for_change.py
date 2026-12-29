@@ -8,7 +8,7 @@
         --selftest  checks the rules below on a small made-up package
 
 It prints one test class a line, or ALL, with the reason on stderr. ALL means: run the full suite. No line means that no unit test looks
-at what changed. A changed file that no test looks at is named on stderr, never left out silently.
+at what changed. A changed file that no test looks at is named on stderr; so are the files that CONFIG's "nothing" leaves out by rule.
 
 It reads words, it does not compile. A test class is named when
   - its own file changes;
@@ -26,7 +26,7 @@ CONFIG = {
     "tests": ["Tests"],
     # A change here is a change of everything the tests stand on.
     "everything": [r"^Package(@swift-[\d.]+)?\.swift$", r"(^|/)Package\.resolved$", r"\.xcodeproj/", r"\.xcconfig$"],
-    # No unit test stands on these, unless it names the file with its extension; they are not reported as untested.
+    # No unit test stands on these, unless it names the file with its extension.
     "nothing": [r"^\.github/", r"^\.git\w+$", r"^docs/", r"^[^/]*\.md$"],
     # [what changed, the classes that go with it], both regular expressions: ties that no name shows.
     "with": [],
@@ -77,7 +77,9 @@ class Suite:
         self.config = config
         in_tests = tuple(t + "/" for t in config["tests"])
         self.files = {f.path: f for f in swift_files(config["sources"] + config["tests"], root)}
-        for f in removed: self.files.setdefault(f.path, f)
+        for f in removed:
+            f.classes = []
+            self.files.setdefault(f.path, f)
         self.tests = {p: f for p, f in self.files.items() if p.startswith(in_tests)}
         self.count = collections.Counter(m for f in self.files.values() for m in f.members | f.types)
         names = {c for f in self.tests.values() for c in f.classes}
@@ -109,7 +111,7 @@ class Suite:
 
     def needed(self, changed):
         """({class: why}, None, [files no test looks at]), or (None, why everything, [])."""
-        why, unseen = {}, []
+        why, unseen, self.by_rule = {}, [], []
         for p in changed:
             if matches(self.config["everything"], p): return None, f"{p} is something every test stands on", []
         for p in changed:
@@ -130,6 +132,7 @@ class Suite:
             if p not in self.files and matches(self.config["nothing"], p):
                 for t, g in self.tests.items():
                     if base in g.text and re.search(r'"[^"\n]*(?<![\w-])' + re.escape(base) + r'"', g.text): name(t, f"reads {base}")
+                if not found: self.by_rule.append(p)
                 continue
             name(p, "it changes")
             for r in self.readers(p):
@@ -145,7 +148,7 @@ class Suite:
         return why, None, unseen
 
 
-def git(root, *a): return subprocess.run(["git", "-C", root, *a], check=True, capture_output=True, text=True).stdout
+def git(root, *a): return subprocess.run(["git", "-C", root, *a], check=True, capture_output=True).stdout.decode("utf-8", "replace")
 
 
 def selftest():
@@ -183,15 +186,15 @@ def main():
     for flag in ("--filter", "--why", "--selftest"): a.add_argument(flag, action="store_true")
     a = a.parse_args()
     if a.selftest: return selftest()
-    root = git(".", "rev-parse", "--show-toplevel").strip()
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # this file's own checkout, wherever it is run from
     config, local = dict(CONFIG), os.path.join(root, "tools/tests-for-change.json")
     if os.path.exists(local):
         with open(local) as f: config.update(json.load(f))
     changed, removed = a.files, []
     if not changed:
         base = git(root, "merge-base", a.base, "HEAD").strip()
-        listed = git(root, "diff", "--name-only", "--no-renames", base) + git(root, "ls-files", "--others", "--exclude-standard")
-        changed = sorted(set(filter(None, listed.split("\n"))))
+        listed = git(root, "diff", "-z", "--name-only", "--no-renames", base) + git(root, "ls-files", "-z", "--others", "--exclude-standard")
+        changed = sorted(set(filter(None, listed.split("\0"))))
         folders = tuple(d + "/" for d in config["sources"] + config["tests"])
         removed = [File(p, git(root, "show", f"{base}:{p}")) for p in changed
                    if p.endswith(".swift") and p.startswith(folders) and not os.path.exists(os.path.join(root, p))]
@@ -204,6 +207,7 @@ def main():
         return 0
     print(f"{len(why)} of {len(suite.all)} test classes for {len(changed)} changed files", file=sys.stderr)
     for p in unseen: print(f"  no test looks at {p}", file=sys.stderr)
+    if suite.by_rule: print(f"  left out by rule: {', '.join(suite.by_rule)}", file=sys.stderr)
     if a.why:
         for c in sorted(why): print(f"  {c}: {why[c]}", file=sys.stderr)
     if not why: return 3 if a.filter else 0
