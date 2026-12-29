@@ -15,6 +15,7 @@ import ImagoFFT
 import Foundation
 import ShellControls
 import TEMCore
+import TEMSession
 
 nonisolated enum ResultsFormat {
 
