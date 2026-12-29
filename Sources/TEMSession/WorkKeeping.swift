@@ -254,8 +254,8 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
     private let maker: (String) -> WorkBlobMaker?
     /// The work as the store holds it, or as the write on its way will leave it.
     private var saved: Work?
-    /// The work as the last write that ended left it.
-    private var written: Work?
+    /// The record as this document's own writes left it.
+    private var claim: WorkClaim<Work>
     /// The work as last read.
     private var latest: Work?
     private(set) var isFollowing = false
@@ -270,6 +270,7 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
         self.file = file
         self.section = section
         self.interval = interval
+        claim = WorkClaim(from: nil, yields: yields)
         self.yields = yields
         self.read = read
         self.maker = maker
@@ -280,7 +281,7 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
     func begin(key: WorkKey, saved: Work?) {
         self.key = key
         self.saved = saved
-        written = saved
+        claim = WorkClaim(from: saved, yields: yields)
         latest = saved
         isFollowing = true
         onFailure?(nil)
@@ -307,16 +308,15 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
         writing = nil
         guard isFollowing, let key, latest != saved else { return }
         let work = latest, store = store, section = section, order = WorkStore.nextOrder()
-        let before = saved, makers = makers(for: work), own = own(with: work)
+        let makers = makers(for: work), claim = claim
         saved = work
         onTheirWay += 1
-        let failure = await offMainActor { Self.write(work, to: store, section: section, key: key, order: order, makers: makers, own: own) }
+        let failure = await offMainActor { Self.write(work, to: store, section: section, key: key, order: order, makers: makers, claim: claim) }
         onTheirWay -= 1
-        if failure == nil { written = work }
         // Not written: it is asked again with the next change, the next flush or the close.
-        if failure != nil, saved == work { saved = before }
-        // The document may have been left meanwhile, and another be in its slot.
-        if isFollowing { onFailure?(failure) }
+        if failure != nil, saved == work { saved = claim.work }
+        // The document may have been left meanwhile, and another be in its slot; or a newer write of it has landed, and said so.
+        if isFollowing, claim.order <= order { onFailure?(failure) }
     }
 
     /// Reads the work and writes it, before returning.
@@ -331,11 +331,8 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
         // Written again while a write of it is on its way: the app could end before that one does.
         guard latest != saved || onTheirWay > 0 else { return }
         let failure = Self.write(latest, to: store, section: section, key: key, order: WorkStore.nextOrder(), makers: makers(for: latest),
-                                 own: own(with: latest))
-        if failure == nil {
-            saved = latest
-            written = latest
-        }
+                                 claim: claim)
+        if failure == nil { saved = latest }
         onFailure?(failure)
     }
 
@@ -365,19 +362,13 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
         return makers
     }
 
-    /// What may be in the record as `work` is written: this document's own, a write on its way counted. Nil when whatever is there goes.
-    private func own(with work: Work?) -> [Work]? { yields ? [saved, written, work].compactMap { $0 } : nil }
-
     private nonisolated static func write(_ work: Work?, to store: WorkStore, section: String, key: WorkKey, order: UInt64,
-                                          makers: [String: WorkBlobMaker], own: [Work]?) -> String? {
-        if let own, case .found(let held) = store.load(Work.self, section: section, of: key), !own.contains(held) {
-            return "Another copy of this file has work of its own in the record."
-        }
+                                          makers: [String: WorkBlobMaker], claim: WorkClaim<Work>) -> String? {
         do {
             if let work {
-                try store.save(work, section: section, of: key, order: order, makers: makers)
+                try store.save(work, section: section, of: key, order: order, makers: makers, claim: claim)
             } else {
-                try store.remove(section: section, of: key, order: order)
+                try store.remove(section: section, of: key, order: order, claim: claim)
             }
             return nil
         } catch {
