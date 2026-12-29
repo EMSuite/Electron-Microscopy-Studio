@@ -27,7 +27,7 @@ nonisolated enum EELSRegionSpeech {
     }
 
     /// The cell's number as the table writes it; "none" for a cell that shows a dash.
-    static func cellValue(_ value: Double?, kind: Kind, locale: Locale = .autoupdatingCurrent) -> String {
+    static func cellValue(_ value: Double?, kind: Kind, locale: Locale = UnitDisplay.reader) -> String {
         guard let value else { return "none" }
         switch kind {
         case .intensity: return Num.sig(value, 4, locale: locale)
@@ -37,22 +37,22 @@ nonisolated enum EELSRegionSpeech {
 
     /// The pixels cell's text and value: the region's pixel count, never grouped ("1722" in any locale, as the total beside it). A literal with the
     /// number in it, `Text("\(row.pixels)")`, is a LocalizedStringKey, which SwiftUI writes in the reader's grouping ("1.722" in German).
-    static func pixelsText(_ pixels: Int, locale: Locale = .autoupdatingCurrent) -> String { Num.fixed(Double(pixels), 0, locale: locale) }
+    static func pixelsText(_ pixels: Int, locale: Locale = UnitDisplay.reader) -> String { Num.fixed(Double(pixels), 0, locale: locale) }
 
     /// The total-counts cell's text: the whole number of counts, never grouped ("2637954" in any locale, as the app writes every count), and a dash
     /// where the sum is not a number.
-    static func totalText(_ counts: Double, locale: Locale = .autoupdatingCurrent) -> String {
+    static func totalText(_ counts: Double, locale: Locale = UnitDisplay.reader) -> String {
         counts.isFinite ? Num.fixed(counts, 0, locale: locale) : UnitDisplay.noValue
     }
 
     /// The total-counts cell's value: the text the cell shows; "none" for a cell that shows a dash.
-    static func totalValue(_ counts: Double, locale: Locale = .autoupdatingCurrent) -> String {
+    static func totalValue(_ counts: Double, locale: Locale = UnitDisplay.reader) -> String {
         counts.isFinite ? totalText(counts, locale: locale) : "none"
     }
 
     /// The t/λ cell's value: the four decimals the cell shows, in the reader's decimal mark ("0,5012" in a comma locale, as the cell beside it); nothing
     /// where the cell shows a dash.
-    static func tOverLambdaValue(_ tOverLambda: Double?, locale: Locale = .autoupdatingCurrent) -> String {
+    static func tOverLambdaValue(_ tOverLambda: Double?, locale: Locale = UnitDisplay.reader) -> String {
         tOverLambda.map { Num.fixed($0, 4, locale: locale) } ?? ""
     }
 

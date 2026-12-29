@@ -351,7 +351,7 @@ package nonisolated enum ParticleCompute {
 package nonisolated enum ParticleFormat {
     /// A number a person reads (the object table, the inspector, the pointer readout): three significant digits in the locale's decimal
     /// mark, never grouped, as `UnitDisplay.number` writes every other number in the Image room ("0,873" in de_DE).
-    package static func number(_ v: Double, locale: Locale = .autoupdatingCurrent) -> String { UnitDisplay.number(v, digits: 3, locale: locale) }
+    package static func number(_ v: Double, locale: Locale = UnitDisplay.reader) -> String { UnitDisplay.number(v, digits: 3, locale: locale) }
 
     /// The same number for the CSV a script reads: printf's `%.3g`, always a point.
     package static func csvNumber(_ v: Double) -> String { String(format: "%.3g", v) }
@@ -379,7 +379,7 @@ package nonisolated enum ParticleFormat {
     }
 
     /// "median length 18.2 nm · mean length 19.6 nm · mean width 5.9 nm", or why there is none.
-    package static func sizes(_ s: ParticleSummary, scale: ParticleScale, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func sizes(_ s: ParticleSummary, scale: ParticleScale, locale: Locale = UnitDisplay.reader) -> String {
         guard let median = s.medianLengthPx, let width = s.meanWidthPx else { return noSizes(s) }
         func length(_ px: Double) -> String { "\(number(px * scale.perPixel, locale: locale)) \(scale.unit)" }
         return ["median length \(length(median))", s.meanLengthPx.map { "mean length \(length($0))" }, "mean width \(length(width))"]

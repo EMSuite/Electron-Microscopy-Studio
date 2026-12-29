@@ -116,6 +116,8 @@ nonisolated final class ResultsLedgerEELSTests: XCTestCase {
                 XCTAssertEqual(row.entry("intensity_sigma")?.value, kit.intensityStd, row.label)
                 XCTAssertEqual(row.entry("at")?.value, kit.atomicPercent, row.label)
                 XCTAssertEqual(row.entry("wt")?.value, kit.weightPercent, row.label)
+                XCTAssertEqual(row.entry("at_sigma")?.value, kit.atomicSigma, row.label)
+                XCTAssertEqual(row.entry("wt_sigma")?.value, kit.weightSigma, row.label)
                 XCTAssertEqual(row.entry("exponent_r")?.value, kit.exponent, row.label)
             }
             XCTAssertEqual(row.entry("onset")?.value, kit.onsetEV, row.label)
@@ -206,6 +208,8 @@ nonisolated final class ResultsLedgerEELSTests: XCTestCase {
         let below = ResultRow.eelsEdge(id: "b", row: weak, regionName: "Whole map", method: "m")
         XCTAssertEqual(below.entry("below_detection")?.text, ResultRow.eelsBelowDetection)
         XCTAssertEqual(ResultsFormat.eelsEdgeValue(below, locale: en), "I 2 ± 1 · below detection")
+        XCTAssertEqual(ResultsFormat.listed(below).filter { ["at", "wt", "at_sigma", "wt_sigma"].contains($0.name) }.count, 0, "no number for it below either")
+        XCTAssertNotNil(below.entry("at"), "the CSV keeps it")
         XCTAssertEqual(below.entry("caveat")?.text, ResultRow.eelsSigmaCaveat)
         XCTAssertEqual(below.entry("exponent_at_bound")?.text, ResultRow.eelsExponentAtBound)
 
@@ -213,6 +217,18 @@ nonisolated final class ResultsLedgerEELSTests: XCTestCase {
                                 unavailable: nil, intensityStd: 2.1e5, atomicUnavailable: EELSEdgeRow.atomicNeedsTwo)
         let one = ResultRow.eelsEdge(id: "o", row: alone, regionName: "Whole map", method: "m")
         XCTAssertEqual(ResultsFormat.eelsEdgeValue(one, locale: en), "I 4.3e7 ± 2.1e5 · at%: " + EELSEdgeRow.atomicNeedsTwo)
+
+        // As the room's own cells: the ± of an at%, and an element the MLLS fit counts as 0 at%. Red before: "34.5 at%", "0.0 at%".
+        let both = EELSEdgeRow(id: "Fe-L3", title: "Fe L3", onsetEV: 708, intensity: 4.318e7, arealDensityPerNM2: nil, atomicPercent: 34.512, weightPercent: 30.1,
+                               unavailable: nil, intensityStd: 2.1e5, atomicSigma: 0.314, weightSigma: 0.28)
+        XCTAssertEqual(ResultsFormat.eelsEdgeValue(.eelsEdge(id: "f", row: both, regionName: "Whole map", method: "m"), locale: en),
+                       "\(EELSRoomFormat.atomicText(both, locale: en)) at% · \(EELSRoomFormat.weightText(both, locale: en)) wt% · I 4.318e7 ± 2.1e5")
+        XCTAssertEqual(EELSRoomFormat.atomicText(both, locale: en), "34.51 ± 0.31")
+        let none = EELSEdgeRow(id: "N-K1", title: "N K", onsetEV: 401, intensity: -3, arealDensityPerNM2: nil, atomicPercent: 0, weightPercent: 0,
+                               unavailable: nil, intensityStd: 1, notDetected: true)
+        XCTAssertEqual(ResultsFormat.eelsEdgeValue(.eelsEdge(id: "n", row: none, regionName: "Whole map", method: "m"), locale: en),
+                       "I -3 ± 1 · " + EELSRoomFormat.atomicText(none, locale: en))
+        XCTAssertEqual(EELSRoomFormat.atomicText(none, locale: en), "not detected")
 
         let pin = EDXPin(name: "Region 1", region: .rectangle(PixelRect(x0: 0, y0: 0, x1: 1, y1: 1)), number: 1)
         let dark = EELSRegionRow(pin: pin, pixels: 1, totalCounts: 0, tOverLambda: nil, edges: [], tUnavailable: "I_0 <= 0")

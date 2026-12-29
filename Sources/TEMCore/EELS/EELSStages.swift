@@ -63,7 +63,7 @@ package enum EELSStageState: Equatable, Sendable {
 
 package nonisolated enum EELSRoomFormat {
     /// "offset -21.5 → 0 eV, 2041 of 2048 channels kept" (the kit's recalibrated offset, as the app writes an energy, and what the crop left).
-    package static func alignmentReadout(offsetBefore: Double, offsetAfter: Double, kept: Int, of total: Int, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func alignmentReadout(offsetBefore: Double, offsetAfter: Double, kept: Int, of total: Int, locale: Locale = UnitDisplay.reader) -> String {
         "offset \(eV(offsetBefore, locale: locale)) → \(eV(offsetAfter, locale: locale)) eV, \(kept) of \(total) channels kept"
     }
 }

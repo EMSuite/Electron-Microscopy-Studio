@@ -61,7 +61,7 @@ nonisolated enum AcquisitionRows {
 
     /// The rows for `metadata`, one per field (nine), a differing second copy right after its field.
     static func rows(_ metadata: AcquisitionMetadata, formatExtension: String,
-                     locale: Locale = .autoupdatingCurrent) -> [Row] {
+                     locale: Locale = UnitDisplay.reader) -> [Row] {
         var rows: [Row] = []
         for field in AcquisitionMetadata.Field.allCases {
             let label = label(of: field)
@@ -87,7 +87,7 @@ nonisolated enum AcquisitionRows {
     /// Dwell, Date) is not shown twice, and Camera length, Exposure and Mode, which an SEM micrograph never records, are left out; a
     /// TEM reading the SEM rows lack (a TIFF tag's magnification, say) stays. The drive of 2026-11-08 showed Instrument, Detector and
     /// Dwell twice and three "Not recorded" rows on every SEM file (D-SEM-108).
-    static func rows(beside sem: SEMImageMetadata, from rows: [Row], locale: Locale = .autoupdatingCurrent) -> [Row] {
+    static func rows(beside sem: SEMImageMetadata, from rows: [Row], locale: Locale = UnitDisplay.reader) -> [Row] {
         let shownBySEM = Set(SEMRows.rows(sem, locale: locale).map(\.id))
         let counterpart: [AcquisitionMetadata.Field: String] = [.highTension: "hv", .magnification: "magnification", .detector: "detector",
                                                                 .dwell: "dwell", .acquired: "date", .instrument: "instrument"]
