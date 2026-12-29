@@ -129,4 +129,24 @@ nonisolated final class SpotNumberPlacementTests: XCTestCase {
             XCTAssertLessThanOrEqual(number.high.max(), 400)
         }
     }
+
+    /// No number and no line of one lies under the scale bar, which is drawn over them. Red before: the numbers of the spots above the bar.
+    func testNoNumberUnderTheScaleBar() throws {
+        let bounds = SIMD2(300.0, 300.0), bar = (low: SIMD2(8.0, 256.0), high: SIMD2(96.0, 292.0))
+        func isCovered(_ number: SpotNumberPlacement.Placed) -> Bool {
+            number.high.x > bar.low.x && number.low.x < bar.high.x && number.high.y > bar.low.y && number.low.y < bar.high.y
+        }
+        var covered = 0
+        for x in stride(from: 12.0, through: 120, by: 6) {
+            for y in stride(from: 232.0, through: 292, by: 6) {
+                let spot = [SIMD2(x, y)], what = "a spot at \(x), \(y)"
+                func number(_ taken: [(low: SIMD2<Double>, high: SIMD2<Double>)]) throws -> SpotNumberPlacement.Placed {
+                    try XCTUnwrap(SpotNumberPlacement.place(spot, radii: [7], sizes: [plate], centre: bounds / 2, in: bounds, taken: taken)[0], what)
+                }
+                if isCovered(try number([])) { covered += 1 }
+                XCTAssertFalse(isCovered(try number([bar])), what)
+            }
+        }
+        XCTAssertGreaterThan(covered, 20, "without the bar's plate they do stand there")
+    }
 }

@@ -6,8 +6,8 @@
 //        looks for it; where that is taken, below it, then at a corner (below right first, #782's place), then in the middle between four
 //        spots of a dense net. It covers no other label, no drawn mark, no found spot's ring (#1030) and not the central beam's mark: near
 //        the direct beam, where the spots crowd, a label waits for a zoom. It stays inside the picture, and off the annulus where there is
-//        another place. The strongest spot in the picture is always named. Pure: points in, boxes out; the room, the figure and the agent's
-//        picture all place their labels here.
+//        another place. The strongest spot is named at the picture's edge too, its label moved in; where a label could be read as another
+//        spot's there is none. Pure: points in, boxes out; the room, the figure and the agent's picture all place their labels here.
 //
 
 import Foundation
@@ -119,6 +119,8 @@ package nonisolated enum HKLLabelPlacement {
         for spot in mode == .strongest ? ordered.prefix(strongestTried) : ordered[...] {
             if mode == .strongest, placed.count == strongestCap { break }
             let own = point(spot)
+            // A prediction inside the ring of a spot that Index refused has no name: over the ring or beside it, it would be read as that spot's.
+            if found.contains(where: { !$0.isExplained && square($0.centre - own) < $0.radius * $0.radius }) { continue }
             let ring = found.filter { $0.isExplained && square($0.centre - own) < $0.radius * $0.radius }
                 .min { square($0.centre - own) < square($1.centre - own) }
             let tried = places(about: ring?.centre ?? own, reach: ring?.radius ?? radius(spot), size: labelSize(spot.label))
@@ -132,12 +134,13 @@ package nonisolated enum HKLLabelPlacement {
             }
             var chosen = boxes.first { box in !circles.contains { crosses(box, $0) } && isClear(box) }
             if chosen == nil, !circles.isEmpty { chosen = boxes.first(where: isClear) }
-            // The strongest spot is always named: the first box clear of the beam's mark, else its first place, moved into the picture. Not one
-            // under a spot Index refused, where the name would be read as that spot's.
-            let isRefused = found.contains { !$0.isExplained && square($0.centre - own) < $0.radius * $0.radius }
-            if chosen == nil, placed.isEmpty, !isRefused {
-                let last = boxes.first ?? tried[0]
-                chosen = boxes.first(where: isFree) ?? picture.map { moved(last, into: $0) } ?? last
+            // At the picture's edge the strongest spot keeps its name too: one of its places moved into the picture, over its own mark where it
+            // must be, but not over another spot's.
+            if chosen == nil, placed.isEmpty, let picture {
+                chosen = tried.map { moved($0, into: picture) }.first { box in
+                    isFree(box) && marks.allSatisfy { $0.spot == spot || clears(box, $0.centre, $0.radius) }
+                        && found.allSatisfy { $0 == ring || clears(box, $0.centre, $0.radius) }
+                }
             }
             guard let chosen else { continue }
             placed.append(Placed(spot: spot, low: chosen.low, high: chosen.high))

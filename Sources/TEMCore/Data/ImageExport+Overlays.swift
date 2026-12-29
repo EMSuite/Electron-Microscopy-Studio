@@ -203,8 +203,8 @@ extension ImageExport {
 
     /// The rings and the numbers of an FFT's spots (`.spot`) in the picture, by their index in `marks`: a radius in points, and the number's
     /// plate with its line in image pixels, placed as the FFT room places them (`SpotNumberPlacement`); none for a spot without a word. The zero
-    /// frequency is the middle.
-    private static func fftSpots(_ marks: [Mark], font: CTFont, width: Int, height: Int, overlayScale u: Int)
+    /// frequency is the middle. `bar` is the scale bar's plate in image pixels, which no number stands under.
+    private static func fftSpots(_ marks: [Mark], font: CTFont, width: Int, height: Int, overlayScale u: Int, bar: CGRect?)
         -> [Int: (radius: Double, number: SpotNumberPlacement.Placed?)] {
         let scale = Double(u), spots = marks.indices.filter { marks[$0].kind == .spot && isDrawn(marks[$0]) }
         let points = spots.map { i -> SIMD2<Double> in
@@ -215,7 +215,8 @@ extension ImageExport {
             textLine(marks[i].label, font: font).map { SIMD2(Double($0.boxWidth) + 4 * scale, Double($0.boxHeight)) / scale } ?? .zero
         }
         let radii = SpotNumberPlacement.radii(points), bounds = SIMD2(Double(width), Double(height)) / scale
-        let placed = SpotNumberPlacement.place(points, radii: radii, sizes: sizes, centre: bounds / 2, in: bounds)
+        let taken = bar.map { [(low: SIMD2(Double($0.minX), Double($0.minY)) / scale, high: SIMD2(Double($0.maxX), Double($0.maxY)) / scale)] } ?? []
+        let placed = SpotNumberPlacement.place(points, radii: radii, sizes: sizes, centre: bounds / 2, in: bounds, taken: taken)
         return Dictionary(uniqueKeysWithValues: spots.indices.map { k in
             let number = marks[spots[k]].label.isEmpty ? nil : placed[k].map { at in
                 SpotNumberPlacement.Placed(low: at.low * scale, high: at.high * scale,
@@ -237,7 +238,8 @@ extension ImageExport {
     /// its ends (a spot is a ring), then the value label. A mark that `isDrawn` refuses (a non-finite coordinate, fewer than two points)
     /// is skipped: nothing meaningful to draw.
     /// An image point (x, y) is drawn at (x + 0.5, y + 0.5): the centre of pixel (row y, column x) is at integers.
-    static func drawMarks(_ marks: [Mark], in context: CGContext, width: Int, height: Int, overlayScale u: Int) {
+    /// `bar`: the plate of the scale bar that is drawn after them, nil without one.
+    static func drawMarks(_ marks: [Mark], in context: CGContext, width: Int, height: Int, overlayScale u: Int, bar: CGRect? = nil) {
         let scale = Double(u)
         let ink = MarkDrawing.yellow
         let yellow = CGColor(srgbRed: ink.red, green: ink.green, blue: ink.blue, alpha: 1)
@@ -247,7 +249,7 @@ extension ImageExport {
         let font = markFont(overlayScale: u)
         context.saveGState()
         defer { context.restoreGState() }
-        let spots = fftSpots(marks, font: font, width: width, height: height, overlayScale: u)
+        let spots = fftSpots(marks, font: font, width: width, height: height, overlayScale: u, bar: bar)
         for (index, mark) in marks.enumerated() {
             guard isDrawn(mark) else { continue }
             let points = bitmapPoints(mark)

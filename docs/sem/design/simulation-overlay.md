@@ -41,7 +41,7 @@ redraw the canvas (it is keyed on the solution, not the pattern).
 
 | Row | Control |
 |---|---|
-| Overlay | segmented full width `Off · Geometrical · Dynamical` |
+| Overlay | segmented full width `Off · Geometric · Dynamical` |
 | Bands | field: `hkl` families to draw, by `d` cutoff (`Min d` field, Å) or `Families` pop-up listing the phase's families with checkboxes |
 | Band width | switch: draw the two edge lines at the Bragg angle for the beam energy |
 | Zone axes | switch; `Label` switch |
@@ -70,7 +70,7 @@ line (`[u v w]` and the polar angles).
 
 ## 5. Demo data
 
-The demo Ni dataset indexed (Hough), the Ni master pattern at 20 kV, `Overlay · Geometrical`, `{111} {200} {220}
+The demo Ni dataset indexed (Hough), the Ni master pattern at 20 kV, `Overlay · Geometric`, `{111} {200} {220}
 {311}` families by `Min d 1,0 Å`, zone axes labelled: the pinned point (0, 0) reproduces kikuchipy's geometrical
 simulation figure (NS-6).
 
@@ -85,7 +85,7 @@ simulation figure (NS-6).
 ## 7. Journeys
 
 `SimulationOverlayJourney.swift`: (1) launch `--demo-ebsd-indexed` (the demo with its Hough result restored from the
-sidecar, so the journey does not index), `Overlay · Geometrical`, `indexing.pattern.overlay` exists with at least four
+sidecar, so the journey does not index), `Overlay · Geometric`, `indexing.pattern.overlay` exists with at least four
 labelled lines (accessibility children named `{111}` …); screenshot; (2) click a second grain, the labels change; (3)
 `Overlay · Dynamical`, the `Blend` slider appears, the Dictionary tab's simulated pattern shows an NCC above 0,3; (4)
 `Export › Pattern with overlay…` writes a PNG.
@@ -95,8 +95,8 @@ labelled lines (accessibility children named `{111}` …); screenshot; (2) click
 - The Patterns room has the layer and a `Simulation` section for the file's orientations (P6-02); the Indexing room has the
   same layer in its pattern pane for the run's solution at the shown point, with its own `Simulation` section after the
   method's section and before Export. Each room has its own on or off; `Min d`, `Band width`, `Zone axes`, `Labels`,
-  `Kinematical` and `Blend` are one set of settings that both sections edit.
+  `Kinematic` and `Blend` are one set of settings that both sections edit.
 - The Indexing overlay uses the run's mean projection centre (the PC the run indexed with) and the dataset's detector
   angles at the indexed pattern's shape, binned when the pipeline bins.
-- `Overlay` is `Off · Geometrical · Kinematical` (D-SEM-95). The kinematical master pattern's picture is in the Patterns
+- `Overlay` is `Off · Geometric · Kinematic` (D-SEM-95). The kinematical master pattern's picture is in the Patterns
   room's section; the Indexing room's Dictionary tab keeps the opened EMsoft master pattern and the Best match pane.

@@ -92,8 +92,9 @@ nonisolated final class DiffractionMarksTests: XCTestCase {
         XCTAssertNil(DiffractionScaleBar.unitsPerPoint(deltaQ: 0.0125, pointsPerPixel: 0))
         XCTAssertNil(DiffractionScaleBar.unitsPerPoint(deltaQ: 0, pointsPerPixel: 2.5))
         let room = try FFTRoomWiringTests.squeezedUI("DiffractionRoom.swift")
-        XCTAssertTrue(room.contains("if view.presentation.showsScaleBar, !SimulationEmptyState.isShown(for: item), let perPoint = DiffractionScaleBar.unitsPerPoint("),
+        XCTAssertTrue(room.contains("guard view.presentation.showsScaleBar, !SimulationEmptyState.isShown(for: item) else { return nil } return DiffractionScaleBar.unitsPerPoint("),
                       "the bar follows Show Scale Bar")
+        XCTAssertTrue(room.contains("if let perPoint = barUnitsPerPoint(layout) { PaneFooter { ScaleBar(unitsPerPoint: perPoint"))
     }
 
     /// The figures' inks are the screen's: TEMCore draws without SwiftUI, so it repeats the numbers. Mutation: either set changed alone - red.

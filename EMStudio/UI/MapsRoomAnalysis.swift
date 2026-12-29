@@ -402,7 +402,7 @@ struct MapsTextureFigures: View {
                                 }
                             }
                             .scrollBounceBehavior(.basedOnSize)
-                            .frame(minWidth: MapsTextureLayout.wordsWidth, maxWidth: 2 * MapsTextureLayout.wordsWidth, alignment: .leading)
+                            .frame(minWidth: MapsTextureLayout.wordsWidth, maxWidth: MapsTextureLayout.wordsWidth * 2, alignment: .leading)
                         }
                     case .under:
                         VStack(alignment: .leading, spacing: 0) {

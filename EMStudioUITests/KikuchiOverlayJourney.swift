@@ -2,8 +2,8 @@
 //  KikuchiOverlayJourney.swift
 //  The geometrical Kikuchi overlay (docs/sem/design/simulation-overlay.md, figure F14) on the shipped demo nickel scan, whose file carries
 //  its crystal map: launch with `--open DemoData/nickel_ebsd_large/patterns_v2.h5`, open the inspector's Simulation section, turn the
-//  overlay to Geometrical and see the layer over the pattern with its {111}, {200}, {220} and {311} bands and zone axes; Min d at 1.5 Å
-//  drops the {311} bands; Band width draws each band's two edges; Kinematical
+//  overlay to Geometric and see the layer over the pattern with its {111}, {200}, {220} and {311} bands and zone axes; Min d at 1.5 Å
+//  drops the {311} bands; Band width draws each band's two edges; Kinematic
 //  blends in the simulated pattern and shows the master pattern; Off removes the layer. A screenshot at every step. The demo file is in the repo, so the journey always runs.
 //
 
@@ -35,7 +35,7 @@ nonisolated final class KikuchiOverlayJourney: Journey {
             waitFor("patterns.room", timeout: 60)
             waitFor("patterns.pattern", timeout: 60)
         }
-        try step("Simulation: Geometrical draws the bands and zone axes of the stored orientation") {
+        try step("Simulation: Geometric draws the bands and zone axes of the stored orientation") {
             showInspector(waitingFor: "patterns.display")
             try requireFrontmost()
             let header = app.buttons.matching(NSPredicate(format: "label == %@", "Simulation")).firstMatch
@@ -44,7 +44,7 @@ nonisolated final class KikuchiOverlayJourney: Journey {
             let picker = inInspector("patterns.overlay", timeout: 20)
             let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: picker)
             XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 30), .completed, "the overlay is not offered on a file with orientations")
-            segment("patterns.overlay", "Geometrical")
+            segment("patterns.overlay", "Geometric")
             waitFor("patterns.pattern.overlay", timeout: 30)
             let drawn = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.lineCount() >= 4 }, object: nil)
             XCTAssertEqual(XCTWaiter().wait(for: [drawn], timeout: 30), .completed, "\(lineCount()) bands drawn")
@@ -72,9 +72,9 @@ nonisolated final class KikuchiOverlayJourney: Journey {
             }, object: nil)
             XCTAssertEqual(XCTWaiter().wait(for: [edges], timeout: 30), .completed, "no band edges drawn")
         }
-        try step("Kinematical blends the simulated pattern in and shows the master pattern") {
+        try step("Kinematic blends the simulated pattern in and shows the master pattern") {
             try requireFrontmost()
-            segment("patterns.overlay", "Kinematical")
+            segment("patterns.overlay", "Kinematic")
             waitFor("patterns.overlay.blend", timeout: 30)
             waitFor("patterns.overlay.master", timeout: 60)
             waitFor("patterns.pattern.overlay", timeout: 30)

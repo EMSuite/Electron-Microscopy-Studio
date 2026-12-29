@@ -246,14 +246,14 @@ package nonisolated enum ImageExport {
         fillPixels(display, into: data.assumingMemoryBound(to: UInt8.self), bytesPerRow: context.bytesPerRow)
 
         let u = ScaleBarMath.overlayScale(width: width, height: height)
-        if options.marks { drawMarks(marks, in: context, width: width, height: height, overlayScale: u) }
         var plan: ScaleBarPlan?
         var layout: BarLayout?
         if options.scaleBar {
             plan = scaleBarPlan(x: source.x, y: source.y, width: width, height: height)
             if let plan { layout = barLayout(for: plan, width: width, height: height) }
-            if let layout { drawScaleBar(layout, in: context) }
         }
+        if options.marks { drawMarks(marks, in: context, width: width, height: height, overlayScale: u, bar: layout?.plate) }
+        if let layout { drawScaleBar(layout, in: context) }
         let barLeftOut = options.scaleBar && layout == nil
 
         guard let image = context.makeImage() else { throw ExportFile.Failure.encodeFailed }

@@ -46,8 +46,9 @@ package nonisolated enum SpotNumberPlacement {
     ///   - sizes: The size of each number's plate.
     ///   - centre: The transform's centre: a number goes outward from it where it can, away from the bright core.
     ///   - bounds: The picture's size; every plate lies inside it.
+    ///   - taken: The plate of the scale bar, and of whatever else stands on the picture before the numbers.
     package static func place(_ points: [SIMD2<Double>], radii: [Double], sizes: [SIMD2<Double>], centre: SIMD2<Double>,
-                              in bounds: SIMD2<Double>) -> [Placed?] {
+                              in bounds: SIMD2<Double>, taken: [(low: SIMD2<Double>, high: SIMD2<Double>)] = []) -> [Placed?] {
         var placed = [Placed?](repeating: nil, count: points.count)
         guard radii.count == points.count, sizes.count == points.count else { return placed }
         let shown = points.indices.filter { i in
@@ -60,10 +61,11 @@ package nonisolated enum SpotNumberPlacement {
         }
         let order = queue.sorted { $0.crowding != $1.crowding ? $0.crowding < $1.crowding : $0.index < $1.index }.map(\.index)
         let rings = shown.map { (index: $0, centre: points[$0], radius: radii[$0]) }
+        let before = taken.map { Placed(low: $0.low, high: $0.high, line: nil) }
         for i in order {
             let others = rings.filter { $0.index != i }.map { (centre: $0.centre, radius: $0.radius) }
             placed[i] = number(at: points[i], radius: radii[i], size: sizes[i], outward: points[i] - centre, bounds: bounds, others: others,
-                               standing: placed.compactMap { $0 })
+                               standing: before + placed.compactMap { $0 })
         }
         return placed
     }

@@ -345,12 +345,14 @@ nonisolated enum FFTSpotMarkers {
     }
 
     /// How the markers' rings and numbers stand in a pane of `size` (`SpotNumberPlacement`): spots close together get smaller rings, and
-    /// every number belongs to one ring. `textSizes` are the numbers' own sizes, in the markers' order; the plate adds 3 and 1 point.
-    static func drawn(_ markers: [Marker], textSizes: [CGSize], centre: CGPoint, in size: CGSize) -> [Drawn] {
+    /// every number belongs to one ring. `textSizes` are the numbers' own sizes, in the markers' order; the plate adds 3 and 1 point. `bar` is
+    /// the scale bar's plate, which no number stands under.
+    static func drawn(_ markers: [Marker], textSizes: [CGSize], centre: CGPoint, in size: CGSize, bar: CGRect = .zero) -> [Drawn] {
         let points = markers.map { SIMD2(Double($0.point.x), Double($0.point.y)) }
         let radii = SpotNumberPlacement.radii(points)
         let plates = SpotNumberPlacement.place(points, radii: radii, sizes: textSizes.map { SIMD2($0.width + 6, $0.height + 2) },
-                                               centre: SIMD2(centre.x, centre.y), in: SIMD2(size.width, size.height))
+                                               centre: SIMD2(centre.x, centre.y), in: SIMD2(size.width, size.height),
+                                               taken: bar.isEmpty ? [] : [(low: SIMD2(bar.minX, bar.minY), high: SIMD2(bar.maxX, bar.maxY))])
         return zip(radii, plates).map { radius, placed in
             Drawn(radius: radius,
                   plate: placed.map { CGRect(x: $0.low.x, y: $0.low.y, width: $0.high.x - $0.low.x, height: $0.high.y - $0.low.y) },
@@ -380,6 +382,8 @@ struct FFTSpectrumMarks: View {
     let analysis: FFTAnalysis
     let spectrum: FFTSpectrumProduct
     let geometry: MarkGeometry
+    /// The scale bar's plate, drawn over this layer.
+    let bar: CGRect
 
     var body: some View {
         // Read here, so the overlay is told when a spot, the selection, the view or the mask changes.
@@ -393,7 +397,8 @@ struct FFTSpectrumMarks: View {
         Canvas { context, size in
             for circle in circles { draw(circle, in: &context) }
             let numbers = markers.map { context.resolve(Text(verbatim: "\($0.number)").font(PictureLook.labelFont).foregroundStyle(.white)) }
-            let drawn = FFTSpotMarkers.drawn(markers, textSizes: numbers.map { $0.measure(in: CGSize(width: 60, height: 30)) }, centre: centre, in: size)
+            let drawn = FFTSpotMarkers.drawn(markers, textSizes: numbers.map { $0.measure(in: CGSize(width: 60, height: 30)) }, centre: centre, in: size,
+                                             bar: bar)
             for (marker, mark) in zip(markers, drawn) { draw(marker, mark, in: &context) }
             // The numbers over every ring and line.
             for (number, mark) in zip(numbers, drawn) {
@@ -614,7 +619,10 @@ struct FFTSpectrumImagePane: View {
                     .opacity(isDimmed ? 0.45 : 1)
                     .allowsHitTesting(false)
                 }
-                .overlay { FFTSpectrumMarks(analysis: analysis, spectrum: spectrum, geometry: geometry) }
+                .overlay {
+                    FFTSpectrumMarks(analysis: analysis, spectrum: spectrum, geometry: geometry,
+                                     bar: PicturePlates.scaleBar(unitsPerPoint: bar.unitsPerPoint, unit: bar.label, in: box))
+                }
                 .clipped()
                 .contentShape(Rectangle())
                 .border(.separator)

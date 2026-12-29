@@ -73,16 +73,13 @@ package nonisolated enum FigureExport {
         let k = style.widthPoints / Double(display.width)
         let height = Double(display.height) * k
         var layers: [FigureLayer] = [.raster(raster, frame: FigureRect(x: 0, y: 0, width: style.widthPoints, height: height))]
-        if options.marks { layers += markLayers(marks, pointsPerPixel: k, picture: CGSize(width: style.widthPoints, height: height), typeSize: style.typeSize) }
-        var barLeftOut = false
-        if options.scaleBar {
-            if let plan = ImageExport.scaleBarPlan(x: source.x, y: source.y, width: display.width, height: display.height) {
-                layers += barLayers(plan, pointsPerPixel: k, height: height, typeSize: style.typeSize)
-            } else {
-                barLeftOut = true
-            }
+        let plan = options.scaleBar ? ImageExport.scaleBarPlan(x: source.x, y: source.y, width: display.width, height: display.height) : nil
+        if options.marks {
+            layers += markLayers(marks, pointsPerPixel: k, picture: CGSize(width: style.widthPoints, height: height), typeSize: style.typeSize,
+                                 bar: plan.map { barPlate($0, pointsPerPixel: k, height: height, typeSize: style.typeSize) })
         }
-        return (FigureScene(style: style, heightMM: height / FigureScene.pointsPerMillimetre, layers: layers), barLeftOut)
+        if let plan { layers += barLayers(plan, pointsPerPixel: k, height: height, typeSize: style.typeSize) }
+        return (FigureScene(style: style, heightMM: height / FigureScene.pointsPerMillimetre, layers: layers), options.scaleBar && plan == nil)
     }
 
     // MARK: - Marks and words
@@ -105,6 +102,8 @@ package nonisolated enum FigureExport {
 
     /// The estimated width of a word: Helvetica's digits are 0.556 em, and the renderer sets the word live.
     private static func wordWidth(_ word: String, typeSize: Double) -> Double { Double(word.count) * 0.556 * typeSize }
+
+    private static func box(_ rect: FigureRect) -> HKLLabelPlacement.Box { (SIMD2(rect.x, rect.y), SIMD2(rect.x + rect.width, rect.y + rect.height)) }
 
     /// The plate of a word: the word with a point at each side, and one em high.
     static func plateSize(_ word: String, typeSize: Double) -> CGSize {
@@ -133,8 +132,8 @@ package nonisolated enum FigureExport {
     }
 
     /// The marks in figure points: an image point (x, y) at ((x + 0.5)·k, (y + 0.5)·k), the centre of its pixel. The values come last, over
-    /// every line.
-    static func markLayers(_ marks: [ImageExport.Mark], pointsPerPixel k: Double, picture: CGSize, typeSize: Double) -> [FigureLayer] {
+    /// every line. `bar` is the plate of the scale bar that is drawn after them: no spot's number stands under it.
+    static func markLayers(_ marks: [ImageExport.Mark], pointsPerPixel k: Double, picture: CGSize, typeSize: Double, bar: FigureRect? = nil) -> [FigureLayer] {
         func point(_ p: ImagePoint) -> FigurePoint { FigurePoint(x: (p.x + 0.5) * k, y: (p.y + 0.5) * k) }
         var layers: [FigureLayer] = [], words: [FigureLayer] = []
         // An FFT's rings and numbers as its room places them (`SpotNumberPlacement`), at the figure's ring size.
@@ -144,7 +143,8 @@ package nonisolated enum FigureExport {
         }
         let zoom = SpotNumberPlacement.largestRadius / (spotRing / 2), bounds = SIMD2(Double(picture.width), Double(picture.height))
         let radii = SpotNumberPlacement.radii(spots.map { $0.at * zoom }).map { $0 / zoom }
-        let numbers = SpotNumberPlacement.place(spots.map(\.at), radii: radii, sizes: spots.map(\.size), centre: bounds / 2, in: bounds)
+        let numbers = SpotNumberPlacement.place(spots.map(\.at), radii: radii, sizes: spots.map(\.size), centre: bounds / 2, in: bounds,
+                                                taken: bar.map { [box($0)] } ?? [])
         var next = 0
         for mark in marks where ImageExport.isDrawn(mark) {
             let points = mark.points.map(point)
@@ -412,7 +412,7 @@ package nonisolated enum FigureExport {
                                      typeSize: Double, point: (ImagePoint) -> FigurePoint) -> [FigureLayer] {
         func vector(_ p: ImagePoint) -> SIMD2<Double> { let q = point(p); return SIMD2(q.x, q.y) }
         var layers: [FigureLayer] = []
-        var taken: [HKLLabelPlacement.Box] = bar.map { [(low: SIMD2($0.x, $0.y), high: SIMD2($0.x + $0.width, $0.y + $0.height))] } ?? []
+        var taken: [HKLLabelPlacement.Box] = bar.map { [box($0)] } ?? []
         func write(_ word: String, in box: HKLLabelPlacement.Box) {
             let size = box.high - box.low
             layers += wordLayers(word, on: CGRect(x: box.low.x, y: box.low.y, width: size.x, height: size.y), typeSize: typeSize, color: .white)

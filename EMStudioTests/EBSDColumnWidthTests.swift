@@ -5,6 +5,7 @@
 //
 
 import CoreGraphics
+import ShellLayout
 import TEMCore
 import XCTest
 @testable import EMStudio
@@ -13,13 +14,15 @@ nonisolated final class EBSDColumnWidthTests: XCTestCase {
     /// What the sidebar, the settings and the lines beside them leave the room of a window `window` points wide.
     private func room(in window: CGFloat) -> CGFloat { window - 220 - 310 - 20 }
 
-    private func resultsPane(in window: CGFloat) -> CGFloat {
-        room(in: window) * EBSDColumnWidth.resultsShare(in: room(in: window)) - 2 * EBSDColumnWidth.margin
+    /// The two panes' widths as the split lays them out: its divider between them, the leading one in whole points (`PaneSplit`).
+    private func panes(in window: CGFloat) -> (results: CGFloat, bands: CGFloat) {
+        let tables = room(in: window) - LayoutPolicy.sciencePaneDividerWidth
+        let results = (tables * EBSDColumnWidth.resultsShare(in: room(in: window))).rounded()
+        return (results - 2 * EBSDColumnWidth.margin, tables - results - 2 * EBSDColumnWidth.margin)
     }
 
-    private func bandsPane(in window: CGFloat) -> CGFloat {
-        room(in: window) * (1 - EBSDColumnWidth.resultsShare(in: room(in: window))) - 2 * EBSDColumnWidth.margin
-    }
+    private func resultsPane(in window: CGFloat) -> CGFloat { panes(in: window).results }
+    private func bandsPane(in window: CGFloat) -> CGFloat { panes(in: window).bands }
 
     /// The width of a number in the table's text.
     private func width(_ number: String) -> CGFloat {
@@ -62,7 +65,7 @@ nonisolated final class EBSDColumnWidthTests: XCTestCase {
     /// Red before: Family and Fit left it in every window under 1395 pt.
     func testTheBandsTableShowsEveryColumn() {
         XCTAssertLessThanOrEqual(EBSDColumnWidth.end(of: EBSDColumnWidth.bands), bandsPane(in: 1440))
-        for window in stride(from: 1280 as CGFloat, through: 2560, by: 40) {
+        for window in stride(from: 1280 as CGFloat, through: 2560, by: 1) {
             XCTAssertLessThanOrEqual(EBSDColumnWidth.end(of: EBSDColumnWidth.bands, squeezed: true), bandsPane(in: window) + 0.001, "\(window)")
         }
     }

@@ -10,6 +10,7 @@
 //
 
 import Foundation
+import ImagoCore
 import ShellControls
 import SwiftUI
 import TEMCore
@@ -39,6 +40,24 @@ nonisolated enum DiffractionMarkLabels {
         return out
     }
 
+    /// The d beside a ring or a found spot: "d 2.355 Å · {111}"; empty without a scale.
+    static func word(for row: DiffractionReadoutRow) -> String {
+        guard let d = row.d else { return "" }
+        return "d \(Num.fixed(d, 3)) Å" + (row.family.map { " · \($0)" } ?? "")
+    }
+
+    /// How wide a word of the pattern's is taken to be, on the wide side: which side of its mark it stands on and what keeps clear of it go
+    /// by the same number.
+    static func width(of word: String) -> CGFloat { CGFloat(word.count) * PicturePlates.labelCharacter }
+
+    /// The plate of `word` beside a mark at `at`, where `beside` puts it; empty for no word.
+    static func plate(of word: String, beside at: CGPoint, offset: CGFloat, within limit: CGFloat) -> CGRect {
+        guard !word.isEmpty else { return .zero }
+        let width = width(of: word), place = beside(at, width: width, within: limit, offset: offset)
+        return CGRect(x: place.anchor == .leading ? place.point.x : place.point.x - width, y: place.point.y - PicturePlates.labelHeight / 2,
+                      width: width, height: PicturePlates.labelHeight)
+    }
+
     /// Where a word of `width` sits beside a mark at `at` (#1090): `offset` to its right, or as far to its left, ending there, where it
     /// would run past the pattern's right edge (`limit`), so "d 2.355 Å · {111}" is never cut by the edge.
     static func beside(_ at: CGPoint, width: CGFloat, within limit: CGFloat, offset: CGFloat = ringOffset) -> (point: CGPoint, anchor: UnitPoint) {
@@ -51,6 +70,8 @@ nonisolated enum DiffractionMarkLabels {
 nonisolated enum DiffractionLegend {
     nonisolated struct Entry: Equatable, Sendable {
         let mark: SpotMark
+        /// The hollow dot of a predicted spot that double diffraction adds.
+        var isHollow = false
         let text: String
         /// The entry in full, for the tooltip and VoiceOver: "ring: a found spot".
         let spoken: String
@@ -59,6 +80,7 @@ nonisolated enum DiffractionLegend {
     static let foundWord = "found"
     static let unexplainedWord = "unexplained"
     static let predictedWord = "predicted"
+    static let addedWords = (full: "double diffraction", short: "double")
 
     /// The marks Index left unexplained: the found spots whose row in Index's table has no hkl.
     static func unexplained(in rows: [PatternIndexing.SpotRow]) -> Set<UUID> {
@@ -66,8 +88,8 @@ nonisolated enum DiffractionLegend {
     }
 
     /// The key's entries: none while no predicted spot is drawn; the found ring when spots were found, the unexplained one when Index left
-    /// any, then the predicted dot with the phase's name.
-    static func entries(overlayShown: Bool, phase: String, hasFound: Bool, hasUnexplained: Bool) -> [Entry] {
+    /// any, then the predicted dot with the phase's name, and the hollow one when double diffraction adds spots.
+    static func entries(overlayShown: Bool, phase: String, hasFound: Bool, hasUnexplained: Bool, hasDoubleDiffraction: Bool = false) -> [Entry] {
         guard overlayShown else { return [] }
         var entries: [Entry] = []
         if hasFound { entries.append(Entry(mark: .found, text: foundWord, spoken: "ring: a found spot")) }
@@ -75,6 +97,9 @@ nonisolated enum DiffractionLegend {
             entries.append(Entry(mark: .unexplained, text: unexplainedWord, spoken: "dashed orange ring: a found spot that Index did not explain"))
         }
         entries.append(Entry(mark: .predicted, text: phase, spoken: "dot: a spot predicted for \(phase), hidden where a found ring stands on it"))
+        if hasDoubleDiffraction {
+            entries.append(Entry(mark: .predicted, isHollow: true, text: addedWords.full, spoken: "hollow dot: a spot that only double diffraction gives"))
+        }
         return entries
     }
 
@@ -82,7 +107,8 @@ nonisolated enum DiffractionLegend {
     /// about a spot says it). An entry goes whole, never a cut word, and the marks a reader cannot guess are named in every form.
     static func forms(_ entries: [Entry]) -> [[Entry]] {
         let short = entries.map { entry in
-            entry.mark == .predicted && entry.text.count > predictedWord.count
+            if entry.isHollow { return Entry(mark: entry.mark, isHollow: true, text: addedWords.short, spoken: entry.spoken) }
+            return entry.mark == .predicted && entry.text.count > predictedWord.count
                 ? Entry(mark: .predicted, text: predictedWord, spoken: entry.spoken) : entry
         }
         return [entries, short, short.filter { $0.mark != .found }].reduce(into: []) { forms, form in if forms.last != form { forms.append(form) } }
@@ -139,11 +165,10 @@ nonisolated struct DiffractionHeaderPlan: Equatable, Sendable {
     /// Between two entries of the key, and between an entry's mark and its word.
     static let entrySpacing: CGFloat = 10
     static let markSpacing: CGFloat = 4
-    /// The widest a character of the system font is on average in a word or a number: caption, callout, callout semibold, a picture's label.
+    /// The widest a character of the system font is on average in a word or a number: caption, callout, callout semibold.
     private static let captionCharacter: CGFloat = 6.2
     private static let calloutCharacter: CGFloat = 6.6
     private static let boldCharacter: CGFloat = 7.2
-    private static let labelCharacter: CGFloat = 6.8
 
     private static func keyWidth(_ entries: [DiffractionLegend.Entry]) -> CGFloat {
         entries.reduce(0) { $0 + keyMark + markSpacing + CGFloat($1.text.count) * captionCharacter } + CGFloat(max(entries.count - 1, 0)) * entrySpacing
@@ -159,8 +184,36 @@ nonisolated struct DiffractionHeaderPlan: Equatable, Sendable {
     static func keyPlate(_ entries: [DiffractionLegend.Entry]) -> CGRect {
         let longest = entries.map(\.text.count).max() ?? 0, rows = CGFloat(entries.count)
         return CGRect(x: keyMargin, y: keyMargin,
-                      width: 2 * PictureLook.horizontalPadding + 18 + CGFloat(longest) * labelCharacter,
+                      width: 2 * PictureLook.horizontalPadding + 18 + CGFloat(longest) * PicturePlates.labelCharacter,
                       height: 2 * PictureLook.verticalPadding + rows * 14 + max(rows - 1, 0) * 4)
+    }
+}
+
+/// Where the words that stand on a picture whatever is marked on it have their plates, points from its top leading corner. Estimates on the
+/// wide side: a name or a number that keeps clear of the plate keeps clear of the words.
+nonisolated enum PicturePlates {
+    /// The widest a character of a picture's label is on average, and of the scale bar's number; the height of a line of each.
+    static let labelCharacter: CGFloat = 6.8, labelHeight: CGFloat = 15
+    private static let barCharacter: CGFloat = 7.8, barLine: CGFloat = 16
+    /// From the picture's edge to the scale bar's plate (`PaneFooter`), and to the zoom badge in the top corner.
+    private static let footerMargin: CGFloat = 8
+    static let badgeMargin: CGFloat = 6
+
+    /// The scale bar's plate in the bottom leading corner of a picture of `size`.
+    @MainActor static func scaleBar(unitsPerPoint: Double, unit: String, in size: CGSize) -> CGRect {
+        guard unitsPerPoint > 0, unitsPerPoint.isFinite else { return .zero }
+        let length = ScaleBarMath.nice125(unitsPerPoint * ScaleBar.targetPoints), shown = ScaleBarMath.ladder(length, unit: unit)
+        let words = CGFloat(ScaleBar.format(shown.value).count + 1 + shown.unit.count) * barCharacter
+        // The number over the bar, 3 points apart, the bar 3 points thick.
+        let height = barLine + 6 + 2 * PictureLook.verticalPadding
+        return CGRect(x: footerMargin, y: size.height - footerMargin - height,
+                      width: max(CGFloat(length / unitsPerPoint), words) + 2 * PictureLook.horizontalPadding, height: height)
+    }
+
+    /// The zoom badge's plate in the top trailing corner.
+    static func zoomBadge(_ text: String, in size: CGSize) -> CGRect {
+        let width = CGFloat(text.count) * labelCharacter + 2 * PictureLook.horizontalPadding
+        return CGRect(x: size.width - badgeMargin - width, y: badgeMargin, width: width, height: labelHeight + 2 * PictureLook.verticalPadding)
     }
 }
 

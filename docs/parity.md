@@ -322,7 +322,7 @@ International Tables' X-ray parameters and the refraction-corrected wavelength w
   orthorhombic groups keep the centring rule.
 - D-SEM-93 (2026-11-07): the overlay draws the geometrical simulation in the Patterns room from the file's crystal map; see
   docs/decisions.md. kikuchipy's lines and zone axes are drawn, the band edges with `Band width` (D-SEM-94), and the
-  kinematical simulation with its master pattern with `Kinematical` (D-SEM-95).
+  kinematical simulation with its master pattern with `Kinematic` (D-SEM-95).
 - D-SEM-94 (2026-11-07): the overlay's Bragg angles use the relativistic wavelength without diffsims' mean inner potential
   (a file's phase carries no atoms the app reads): θ is 0.07 % larger at 20 kV than diffsims' (0.15 % at 10 kV).
 - D-SEM-95 (2026-11-07): the Kinematical overlay's master pattern is kikuchipy's band rule on the Lambert grid with every band

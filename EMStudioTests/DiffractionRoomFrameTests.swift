@@ -31,7 +31,7 @@ nonisolated final class DiffractionRoomFrameTests: XCTestCase {
                       "the pattern's panel: its name, the line of the tool in hand (#1346), the pattern")
         XCTAssertTrue(room.contains("} controls: { DiffractionHeaderFacts(place: place, plan: plan) } readout: { DiffractionHeaderScale(item: item, analysis: analysis, entries: entries, plan: plan) }"),
                       "the figure handle at the right, the key and Δq in the readout slot")
-        XCTAssertFalse(room.contains("indexShortLine") || room.contains("indexHeaderLine"), "Index's answer is the line's above the panes")
+        XCTAssertFalse(room.contains("indexShortLine"), "Index's answer is the line's above the panes; VoiceOver reads it with the pattern")
         for id in ["diffraction.scale", "diffraction.simulation.place", "diffraction.view", "diffraction.figureDrag", "diffraction.markKey"] {
             XCTAssertTrue(room.contains(".accessibilityIdentifier(\"\(id)\")"), "\(id) kept")
         }

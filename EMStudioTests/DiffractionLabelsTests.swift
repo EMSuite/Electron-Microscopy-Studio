@@ -59,8 +59,9 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
             assertNoOverprint(strongest)
             assertNoOverprint(all)
             XCTAssertLessThanOrEqual(strongest.count, HKLLabelPlacement.strongestCap)
-            XCTAssertEqual(strongest.first?.spot, spots[0], "the strongest spot is always labelled (spacing \(spacing))")
-            XCTAssertEqual(all.first?.spot, spots[0])
+            // 14 points apart there is room for a name beside none but the rim's spots, and Strongest does not turn to those.
+            XCTAssertEqual(strongest.first?.spot, spacing > 14 ? spots[0] : nil, "the strongest spot is labelled first (spacing \(spacing))")
+            if spacing > 14 { XCTAssertEqual(all.first?.spot, spots[0]) }
             XCTAssertTrue(place(spots, .off).isEmpty)
         }
         // Room for every label: Strongest stops at its cap, All goes on.
@@ -88,9 +89,10 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
     }
 
     /// A square net of ringed spots about the beam, weaker outwards, as after Index: at 30, 34 and 38 points between spots the 16 strongest
-    /// are the ones named, and no label covers a ring, another label or the centre's mark. Below that, nothing has room beside the strongest,
-    /// and no weak spot of the rim is named in its stead.
-    /// Red before: at 34 points the ranks 1, 5, 6 and 45 to 61 were named, at 30 one of the 16 strongest.
+    /// are the ones named, and no label covers a ring or another label. Below that, nothing has room beside the strongest: no name stands on a
+    /// neighbour's ring, a refused one's least of all, and no weak spot of the rim is named in its stead.
+    /// Red before: at 34 points the ranks 1, 5, 6 and 45 to 61 were named, at 30 one of the 16 strongest; from 16 to 28 the strongest spot's
+    /// name stood on the ring of the spot above it.
     func testTheStrongestOfADenseNetAreNamed() {
         func net(_ spacing: Double) -> [ZoneAxisOverlay.Spot] {
             var spots: [ZoneAxisOverlay.Spot] = []
@@ -107,22 +109,31 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
             return spots.sorted { $0.intensity > $1.intensity }
         }
         let clearance = Double(SpotMark.ringRadius + PictureLook.edge)
-        for spacing in [22.0, 26, 30, 34, 38] {
-            let spots = net(spacing)
+        // The spot beside the strongest one, refused by Index at every other spacing.
+        for (step, spacing) in stride(from: 14.0, through: 38, by: 2).enumerated() {
+            let spots = net(spacing), refused = step.isMultiple(of: 2) ? spots.first { $0.row == spots[0].row && $0 != spots[0] } : nil
             // Each found spot a little beside its prediction, as measured ones are.
-            let found = spots.map { HKLLabelPlacement.FoundRing(centre: SIMD2($0.column + 0.8, $0.row), radius: clearance, isExplained: true) }
-            let placed = HKLLabelPlacement.place(spots, mode: .strongest, point: { SIMD2($0.column, $0.row) }, radius: { _ in clearance },
-                                                 beam: SIMD2(0, 0), found: found, picture: nil)
-            let ranks = placed.compactMap { label in spots.firstIndex { $0 == label.spot } }
-            XCTAssertLessThan(ranks.max() ?? 0, HKLLabelPlacement.strongestTried, "\(spacing) points: never the rim")
-            guard spacing >= 30 else { continue }
-            XCTAssertEqual(ranks, Array(0 ..< HKLLabelPlacement.strongestCap), "\(spacing) points between spots")
-            assertNoOverprint(placed)
-            for label in placed {
-                for ring in found {
-                    let d = pointwiseMin(pointwiseMax(ring.centre, label.low), label.high) - ring.centre
-                    XCTAssertGreaterThanOrEqual((d * d).sum(), ring.radius * ring.radius - 1e-9, "\(label.spot.label) crosses a ring at \(spacing)")
+            let found = spots.map {
+                HKLLabelPlacement.FoundRing(centre: SIMD2($0.column + 0.8, $0.row), radius: clearance, isExplained: $0 != refused)
+            }
+            for picture in [nil, SIMD2(9 * spacing, 9 * spacing)] {
+                // In the picture the net's middle is the picture's: the strongest are as far from its edges as they can be.
+                let shift = (picture ?? SIMD2(0, 0)) / 2
+                let rings = found.map { HKLLabelPlacement.FoundRing(centre: $0.centre + shift, radius: $0.radius, isExplained: $0.isExplained) }
+                // As the room: a name keeps off the ring that explains its spot, and off its dot in a refused one (`DiffractionMarks.labelClearance`).
+                let placed = HKLLabelPlacement.place(spots, mode: .strongest, point: { SIMD2($0.column, $0.row) + shift },
+                                                     radius: { $0 == refused ? 4.4 : clearance }, beam: shift, found: rings, picture: picture)
+                let ranks = placed.compactMap { label in spots.firstIndex { $0 == label.spot } }
+                XCTAssertLessThan(ranks.max() ?? 0, HKLLabelPlacement.strongestTried, "\(spacing) points: never the rim")
+                XCTAssertFalse(placed.contains { $0.spot == refused }, "\(spacing) points: the refused spot has no name")
+                for (i, label) in placed.enumerated() {
+                    XCTAssertFalse(placed[(i + 1)...].contains { HKLLabelPlacement.meet((label.low, label.high), ($0.low, $0.high)) }, "\(spacing)")
+                    for ring in rings {
+                        let d = pointwiseMin(pointwiseMax(ring.centre, label.low), label.high) - ring.centre
+                        XCTAssertGreaterThanOrEqual((d * d).sum(), ring.radius * ring.radius - 1e-9, "\(label.spot.label) crosses a ring at \(spacing)")
+                    }
                 }
+                if spacing >= 30, refused == nil { XCTAssertEqual(ranks, Array(0 ..< HKLLabelPlacement.strongestCap), "\(spacing) points between spots") }
             }
         }
     }
@@ -180,10 +191,14 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
         for label in placed {
             XCTAssertTrue(label.low.x >= 0 && label.low.y >= 0 && label.high.x <= size.x && label.high.y <= size.y, "\(label.spot.label) is cut")
         }
-        // The strongest is named even in a picture with no room: its box is moved in.
-        let tight = HKLLabelPlacement.place([edges[4]], mode: .strongest, point: { SIMD2($0.column, $0.row) }, radius: { _ in 4 }, beam: SIMD2(12, 8),
-                                            picture: SIMD2(30, 16))
-        XCTAssertEqual(tight.first?.low, SIMD2(HKLLabelPlacement.edgeMargin, HKLLabelPlacement.edgeMargin))
+        // The strongest is named even in a picture with no room: its box is moved in, over its own mark. Not over the centre's, nor another's.
+        func tight(beam: SIMD2<Double>? = nil, beside: [ZoneAxisOverlay.Spot] = []) -> [HKLLabelPlacement.Placed] {
+            HKLLabelPlacement.place([edges[4]] + beside, mode: .strongest, point: { SIMD2($0.column, $0.row) }, radius: { _ in 4 }, beam: beam,
+                                    picture: SIMD2(30, 16))
+        }
+        XCTAssertEqual(tight().first?.low, SIMD2(HKLLabelPlacement.edgeMargin, HKLLabelPlacement.edgeMargin))
+        XCTAssertTrue(tight(beam: SIMD2(12, 8)).isEmpty)
+        XCTAssertTrue(tight(beside: [spot(7, 14, 8, relative: 0.1)]).allSatisfy { $0.spot.label != edges[4].label })
     }
 
     /// The names keep off the annulus' line while they have another place; where they have none they still show, for the line stops at them.
@@ -270,6 +285,14 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
         XCTAssertEqual(indexed.map(\.text), ["found", "unexplained", "Si"])
         XCTAssertEqual(DiffractionLegend.entries(overlayShown: true, phase: "Si", hasFound: true, hasUnexplained: false).map(\.mark),
                        [.found, .predicted], "no entry while every found spot is explained")
+
+        // The hollow dots of double diffraction have an entry of their own while one is drawn.
+        XCTAssertFalse(indexed.contains(where: \.isHollow))
+        let added = DiffractionLegend.entries(overlayShown: true, phase: "Si", hasFound: true, hasUnexplained: false, hasDoubleDiffraction: true)
+        XCTAssertEqual(added.map(\.text), ["found", "Si", "double diffraction"])
+        XCTAssertEqual(added.map(\.isHollow), [false, false, true])
+        XCTAssertEqual(DiffractionLegend.forms(added).map { $0.map(\.text) }, [["found", "Si", "double diffraction"], ["found", "Si", "double"], ["Si", "double"]])
+        XCTAssertEqual(Set(added.map(\.spoken)).count, 3, "each entry can be told from the others")
 
         let words = DiffractionLegend.spoken(indexed)
         XCTAssertEqual(words.split(separator: "\n").count, 3, "one line an entry")
@@ -373,6 +396,32 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
         for name in names { XCTAssertFalse(HKLLabelPlacement.meet((name.low, name.high), box), name.spot.label) }
     }
 
+    /// The plates of the words that stand on the pattern wherever its spots lie: the scale bar bottom left, the zoom top right, a ring's d
+    /// beside its first point, on its other side where the picture ends. Red before: names stood under the bar and under a ring's d.
+    @MainActor func testTheWordsThatStandOnThePatternHavePlates() {
+        let size = CGSize(width: 500, height: 400)
+        let bar = PicturePlates.scaleBar(unitsPerPoint: 0.004, unit: DiffractionScaleBar.unit, in: size)
+        // 0.2 Å⁻¹ are 50 points; "0.2 Å⁻¹" is wider.
+        XCTAssertGreaterThanOrEqual(bar.width, 50 + 2 * PictureLook.horizontalPadding)
+        XCTAssertLessThan(bar.width, 100)
+        XCTAssertEqual(bar.minX, 8)
+        XCTAssertEqual(bar.maxY, 392)
+        XCTAssertTrue((30 ... 36).contains(bar.height), "\(bar.height)")
+        XCTAssertTrue(PicturePlates.scaleBar(unitsPerPoint: 0, unit: "nm", in: size).isEmpty)
+        let badge = PicturePlates.zoomBadge("×2.5", in: size)
+        XCTAssertEqual(badge.maxX, 494)
+        XCTAssertEqual(badge.minY, 6)
+
+        let word = "d 2.355 Å · {111}"
+        let right = DiffractionMarkLabels.plate(of: word, beside: CGPoint(x: 100, y: 200), offset: 6, within: 500)
+        XCTAssertEqual(right.minX, 106)
+        XCTAssertEqual(right.midY, 192)
+        let left = DiffractionMarkLabels.plate(of: word, beside: CGPoint(x: 450, y: 200), offset: 6, within: 500)
+        XCTAssertEqual(left.maxX, 444, accuracy: 1e-9)
+        XCTAssertEqual(left.width, right.width, accuracy: 1e-9)
+        XCTAssertTrue(DiffractionMarkLabels.plate(of: "", beside: .zero, offset: 6, within: 500).isEmpty, "a ring without a scale has no word")
+    }
+
     // MARK: The room draws them
 
     /// The room's overlays read the policies, not the 60-strongest rule or every row's label. Mutation: `ZoneAxisOverlay.labelled`
@@ -387,6 +436,10 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
                       "the key is the header's")
         XCTAssertTrue(room.contains("if !key.isEmpty { DiffractionKeyPlate(entries: key).padding(DiffractionHeaderPlan.keyMargin) }"),
                       "and the picture's where the header has no room")
+        for plate in ["DiffractionHeaderPlan.keyPlate(key)", "PicturePlates.scaleBar(", "PicturePlates.zoomBadge(", "offset: DiffractionMarkLabels.ringOffset",
+                      "offset: DiffractionMarkLabels.spotOffset"] {
+            XCTAssertTrue(room.contains(plate), "no name under \(plate)")
+        }
         XCTAssertTrue(room.contains("for mark in [SpotMark.found, .unexplained] {"), "an unexplained spot has the suite's own mark, as the key does")
         XCTAssertEqual(room.components(separatedBy: "ctx.labelsOnPicture { layer in").count - 1, 2, "the d and the hkl keep a dark outline, one layer each")
     }

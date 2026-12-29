@@ -5,6 +5,7 @@
 //        half a window.
 //
 
+import ShellLayout
 import SwiftUI
 
 /// A column's least and first width. A number's are one: it never gets narrower than its figures. A name's column may.
@@ -93,7 +94,9 @@ nonisolated struct EBSDColumnWidth: Equatable, Sendable {
     /// first columns say where, which phase and how it lies, scroll sideways.
     static func resultsShare(in width: CGFloat) -> Double {
         guard width > 0 else { return 0.56 }
-        return Swift.min(0.56, Swift.max(0.45, 1 - (end(of: bands, squeezed: true) + 2 * margin) / width))
+        // The split's divider, and half a point its rounding may give to the Results.
+        let tables = Swift.max(width - LayoutPolicy.sciencePaneDividerWidth, 1)
+        return Swift.min(0.56, Swift.max(0.45, 1 - (end(of: bands, squeezed: true) + 2 * margin + 0.5) / tables))
     }
 }
 

@@ -158,7 +158,7 @@ struct PatternsSimulationSection: View {
 }
 
 /// The Simulation section's controls (simulation-overlay.md §3) for a room's overlay: its own on or off, and the settings both rooms share
-/// (Min d, Band width, Zone axes, Labels, Kinematical and Blend). `ids` are the room's accessibility identifiers.
+/// (Min d, Band width, Zone axes, Labels, Kinematic and Blend). `ids` are the room's accessibility identifiers.
 struct SimulationOverlayControls: View {
     let ids: OverlayIdentifiers
     let isOn: Bool
@@ -178,8 +178,8 @@ struct SimulationOverlayControls: View {
         InspectorSection("Simulation", startsExpanded: false) {
             SegmentedPicker(label: "Overlay", items: [
                 (0, .title("Off", help: "The pattern alone")),
-                (1, .title("Geometric", help: "The Kikuchi bands and zone axes of the orientation at this point (kikuchipy's geometrical simulation)")),
-                (2, .title("Kinematic", help: "The kinematical simulation of the pattern at this point under the bands, blended over the experimental one")),
+                (1, .title("Geometric", help: "The Kikuchi bands and zone axes of the orientation at this point (kikuchipy's geometric simulation)")),
+                (2, .title("Kinematic", help: "The kinematic simulation of the pattern at this point under the bands, blended over the experimental one")),
             ], selection: Binding(get: { isOn ? (settings.kinematical ? 2 : 1) : 0 }, set: { v in
                 var s = settings; s.kinematical = v == 2; setSettings(s)
                 setOn(v != 0)
@@ -194,12 +194,12 @@ struct SimulationOverlayControls: View {
                     InspectorRow("Master") {
                         Image(decorative: image, scale: 1).resizable().interpolation(.medium).aspectRatio(1, contentMode: .fit)
                             .frame(maxWidth: LayoutPolicy.overlayMasterPictureWidth)
-                            .help("The kinematical master pattern of \(picture.phase), upper hemisphere, stereographic: every band down to Min d at the file's beam energy, each of intensity 1")
-                            .accessibilityLabel("Kinematical master pattern of \(picture.phase)")
+                            .help("The kinematic master pattern of \(picture.phase), upper hemisphere, stereographic: every band down to Min d at the file's beam energy, each of intensity 1")
+                            .accessibilityLabel("Kinematic master pattern of \(picture.phase)")
                             .accessibilityIdentifier(ids.master)
                     }
                 } else if !canDrawBandWidth {
-                    InspectorNote("The file states no beam energy, so the Bragg angles of the kinematical simulation are unknown.")
+                    InspectorNote("The file states no beam energy, so the Bragg angles of the kinematic simulation are unknown.")
                 }
             }
             InspectorRow("Min d") {

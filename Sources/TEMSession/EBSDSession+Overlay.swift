@@ -4,7 +4,7 @@
 //        geometrical Kikuchi simulation of the shown pattern's orientation (`KikuchiOverlay`, TEMCore). The overlay follows the pattern
 //        pane: the position whose pattern is on screen (the picked one), so a grain boundary crossed by a drag shows as the
 //        bands jumping. One position's simulation is well under a millisecond in release; the last one is kept, the bands per phase
-//        and the scan's r_max per dataset. `Kinematical` adds the point's kinematical simulation (the phase's kinematical master
+//        and the scan's r_max per dataset. `Kinematic` adds the point's kinematical simulation (the phase's kinematical master
 //        pattern, made once per phase and spacing, put on the detector) and the master pattern's picture. `Band width` adds the band edges at the Bragg angle for the file's beam energy (#201).
 //
 //  The master pattern (kikuchipy's band rule on the 401 × 401 Lambert grid of both hemispheres, over every band) and its picture are
@@ -73,7 +73,7 @@ extension EBSDSession {
     }
 
     /// The kinematical master pattern of the shown point's phase as a picture (the upper hemisphere, stereographic, every band
-    /// intensity 1): its side and row-major values; nil unless Kinematical is on and the point has bands, and until it has landed.
+    /// intensity 1): its side and row-major values; nil unless Kinematic is on and the point has bands, and until it has landed.
     package var overlayMasterPicture: (side: Int, values: [Double], phase: String)? {
         guard overlaySettings.kinematical, canDrawBandWidth, let dataset, let map = document?.crystalMap, let position = patternPosition else { return nil }
         _ = overlayMastersLanded
