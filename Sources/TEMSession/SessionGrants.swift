@@ -51,6 +51,15 @@ package nonisolated enum SessionGrants {
         item?.hasGrant == true ? "Save to Session" : "Save to Session…"
     }
 
+    /// The two texts of the session file of `source`, whatever picture they are of; nil when it cannot be read.
+    static func contents(source: URL, defaults: UserDefaults = .standard) -> SessionSidecarFile.Contents? {
+        let granted = bookmark(forSource: source, defaults: defaults).flatMap { SessionSaving.grantedURL($0, source: source) }
+        let scoped = granted?.startAccessingSecurityScopedResource() ?? false
+        defer { if scoped { granted?.stopAccessingSecurityScopedResource() } }
+        guard let url = granted ?? (try? SessionSidecarFile.sidecarURL(forSource: source)) else { return nil }
+        return try? SessionSidecarFile.read(url: url)
+    }
+
     /// What the sidecar beside `source` made of its first read, off the main actor: through the stored grant when there is
     /// one (its scope held for the read), else the derived name beside the image. A grant that no longer resolves is
     /// no grant, and the derived name is tried (the sandbox then says `needsAccess`).

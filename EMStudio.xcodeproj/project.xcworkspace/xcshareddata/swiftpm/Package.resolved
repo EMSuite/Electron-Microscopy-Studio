@@ -16,7 +16,7 @@
       "location" : "https://github.com/EMSuite/EMSuiteUI",
       "state" : {
         "branch" : "integration",
-        "revision" : "d535e953adc148ccfecbe1792457571e61381546"
+        "revision" : "cbd9bf91e7ec2ffac5418c66f4f53b7717e9c3f8"
       }
     },
     {
@@ -25,7 +25,7 @@
       "location" : "https://github.com/EMSuite/FormatoKit",
       "state" : {
         "branch" : "integration",
-        "revision" : "22d0aa38e4df3ca0c85d9ff614931e716b909f4a"
+        "revision" : "3f6025fd6c9ce9d1060a4468460e3b9088a001ee"
       }
     },
     {

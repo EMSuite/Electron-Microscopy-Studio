@@ -243,6 +243,45 @@ nonisolated final class AgentDoorImageTests: XCTestCase {
         XCTAssertTrue(unknown.refused)
     }
 
+    /// The settings of one call are one step of Edit > Undo, and Show Objects in it is none. Red before: no undo.
+    @MainActor func testOneCallOfSetParticlesIsOneStep() async throws {
+        let state = try await imageWindow()
+        let item = try XCTUnwrap(state.openItems.selected), undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        undo.beginUndoGrouping()
+        let changed = try await call("set_particles", ["polarity": "dark", "minimum_area": 9, "region": "0 0 300 300", "show": true])
+        undo.endUndoGrouping()
+        XCTAssertFalse(changed.refused, changed.text)
+        await item.particles.settled()
+        XCTAssertEqual(undo.undoActionName, "Change Particle Settings")
+        undo.undo()
+        XCTAssertEqual(item.particles.settings, ParticleSettings())
+        XCTAssertFalse(undo.canUndo)
+    }
+
+    /// `select` names an object of the last table read, so a call that changes the settings or makes a new table is refused with it, whole.
+    /// Red under: the number put on the objects that the call's settings brought back.
+    @MainActor func testANumberIsNotPutOnOtherObjects() async throws {
+        let state = try await imageWindow()
+        let item = try XCTUnwrap(state.openItems.selected)
+        for polarity in ["dark", "bright"] {
+            _ = try await call("set_particles", ["polarity": polarity, "show": true])
+            await item.particles.settled()
+        }
+        let number = Int(try XCTUnwrap(item.particles.report?.objects.first).id)
+        let mixed = try await call("set_particles", ["polarity": "dark", "select": number])
+        XCTAssertTrue(mixed.refused, mixed.text)
+        XCTAssertEqual(item.particles.settings.polarity, .bright, "a refused call changes nothing")
+        _ = try await call("set_particles", ["minimum_area": 5])
+        let stale = try await call("set_particles", ["show": true, "select": number])
+        XCTAssertTrue(stale.refused, stale.text)
+        _ = try await call("set_particles", ["show": true])
+        await item.particles.settled()
+        _ = try await call("set_particles", ["select": number])
+        XCTAssertEqual(item.particles.selectedLabel, Int32(number))
+    }
+
     /// Mutation: set_image_room not reaching the window's tool, or moving a frame on a single image - red.
     @MainActor func testToolAndFrames() async throws {
         let state = try await imageWindow()

@@ -42,10 +42,10 @@ struct MapsAnalysisOverlay: View {
                 context.stroke(path(session.selectedOutline), with: .color(.accentColor),
                                lineWidth: OverlaySignal.width(LayoutPolicy.mapsOutlineLineWidth, increasedContrast: high))
             }
-            if session.showsSlipTraces, let row = session.selectedRow, let slip = session.selectedSlip {
+            if session.showsSlipTraces, let sampleX = session.document?.sampleX, let row = session.selectedRow, let slip = session.selectedSlip {
                 let half = max(3, (Double(row.points)).squareRoot() / 2)
                 for plane in slip.planes where plane.traceAngle.isFinite {
-                    let d = MapsRoomFormat.traceDirection(plane.traceAngle) * half
+                    let d = MapsRoomFormat.traceDirection(plane.traceAngle, sampleX: sampleX) * half
                     var p = Path()
                     p.move(to: geometry.panePoint(of: ImagePoint(x: row.centroid.x - d.x, y: row.centroid.y - d.y)))
                     p.addLine(to: geometry.panePoint(of: ImagePoint(x: row.centroid.x + d.x, y: row.centroid.y + d.y)))
@@ -272,7 +272,7 @@ nonisolated struct MapsSlipRow: Identifiable, Equatable, Sendable {
     /// DefDAP's trace colour name, as the map draws the trace.
     let colour: String
     let schmid: Double
-    /// Degrees from the map's +y axis, counter-clockwise; NaN for a plane parallel to the map (no trace).
+    /// Degrees from the sample's Y, counter-clockwise; NaN for a plane parallel to the map (no trace).
     let traceDegrees: Double
     /// Degrees between the plane and the map plane.
     let inclinationDegrees: Double
@@ -682,6 +682,15 @@ struct MapsSlipSection: View {
                 .accessibilityIdentifier("maps.slip.load")
             }
             if let document = session.document {
+                InspectorRow("X on the map") {
+                    Picker("The sample's X on the map", selection: Binding(get: { document.sampleX }, set: { session.setSampleX($0) })) {
+                        ForEach(SampleXOnMap.allCases, id: \.self) { Text(MapsRoomFormat.sampleXTitle($0)).tag($0) }
+                    }
+                    .labelsHidden()
+                    .help("Where the sample's X points on the map; Y is a quarter turn counter-clockwise from it. The slip traces and the unit cell follow it.")
+                    .accessibilityIdentifier("maps.slip.sampleX")
+                }
+                InspectorNote("The maker's usual way, not read from the file: up for EDAX and for maps indexed here, left for Oxford and Bruker.")
                 ForEach(MapsRoomFormat.indexedPhases(document), id: \.id) { entry in
                     InspectorRow(MapsRoomFormat.phaseName(entry.phase, id: entry.id)) {
                         Picker("Slip systems of \(entry.phase.name)",
