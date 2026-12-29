@@ -164,13 +164,17 @@ extension AppState {
         let closes = windowCloses
         let task = Task {
             let left = await askRippleScales(maps, closes: closes)
-            // In one turn with the Open that follows, which looks whether this window is taken.
             opensInFlight -= 1
             statusText = ""
             let rest = picked.filter { !left.contains($0) }
             guard !windowClosed else { return }
             guard !rest.isEmpty else { presentRefusals(refused); return }
-            await openLooked(rest, refused: refused)?.value
+            // The Open looks at once whether this window is taken: an Open that waits for its question comes after it and does not take it.
+            let waiting = rippleAsks
+            opensInFlight -= waiting
+            let open = openLooked(rest, refused: refused)
+            opensInFlight += waiting
+            await open?.value
         }
         lastOpen = task
         return task

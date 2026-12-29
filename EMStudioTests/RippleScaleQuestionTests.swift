@@ -144,7 +144,7 @@ nonisolated final class RippleScaleQuestionTests: XCTestCase {
         }
         urls.append(try RipplePlant.write("beam", in: folder, extra: "ev-per-chan\t20\n"))
         let (state, windows) = state()
-        windows.openWindow = {}
+        defer { withExtendedLifetime(windows) {} }
         let open = state.open(urls: urls)
         for (name, perChannel) in [("ten", "10"), ("five", "5"), ("beam", "")] {
             try await waitUntil("the question about \(name)") { state.rippleScaleQuestion?.maps.map(\.name) == ["\(name).rpl"] }
@@ -158,24 +158,29 @@ nonisolated final class RippleScaleQuestionTests: XCTestCase {
         XCTAssertEqual(try perChannel(state), 0.01, accuracy: 1e-12)
     }
 
-    /// A second Open while the question is up waits for it, and then asks its own. Mutation: the second question put in place of the first.
+    /// A second Open while the question is up waits for it, and then asks its own; the first map still opens in this window. Mutation: the
+    /// second question put in place of the first, or the window counted as taken by the Open that waits.
     @MainActor func testASecondQuestionWaitsForTheFirst() async throws {
         let folder = try folder()
         let a = try RipplePlant.write("a", in: folder), b = try RipplePlant.write("b", in: folder)
         let (state, windows) = state()
         defer { withExtendedLifetime(windows) {} }
+        var tabs = 0
+        windows.openWindow = { tabs += 1 }
         let first = try await asked(state, [a])
         let open = state.open(urls: [b])
         try await waitUntil("the second Open to wait") { state.rippleAsks == 2 }
         XCTAssertTrue(state.rippleScaleQuestion === first.question)
-        first.question.finish(nil)
+        try type("10", "0", "15", in: first.question)
         try await waitUntil("the second question") { state.rippleScaleQuestion.map { $0 !== first.question } ?? false }
         XCTAssertEqual(state.rippleScaleQuestion?.maps.map(\.name), ["b.rpl"])
         state.rippleScaleQuestion?.finish(nil)
         await first.open?.value
         await open?.value
-        XCTAssertNil(state.edx.source)
+        XCTAssertEqual(state.edx.source?.metadata.fileName, "a.rpl")
+        XCTAssertEqual(tabs, 0)
         XCTAssertNil(state.rippleScaleQuestion)
+        XCTAssertEqual(state.opensInFlight, 0)
     }
 
     /// Don't Open leaves the map closed without a message, and a file beside it opens. Mutation: the whole batch dropped.
