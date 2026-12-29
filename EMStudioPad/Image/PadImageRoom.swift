@@ -19,13 +19,10 @@ struct PadImageRoom: View {
     let library: LibraryModel
     @State private var frame = PadFrameState()
     @State private var export = PadImageExport()
-    @State private var step = Step.measure
     /// The library's row of each image opened from it.
     @State private var rows: [OpenItem.ID: UUID] = [:]
     @Environment(\.undoManager) private var undoManager
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
-
-    enum Step: String, CaseIterable { case measure = "Measure", particles = "Particles", fft = "FFT" }
 
     var body: some View {
         // Set Scale opens at the top of the settings, wherever they were scrolled to: its field is what comes next.
@@ -41,17 +38,19 @@ struct PadImageRoom: View {
 
     @ViewBuilder private var framed: some View {
         let page = room.page
-        PadFrame(state: frame, document: document, steps: steps, step: $step, stage: stage, sentence: sentence, verb: verb,
+        PadFrame(state: frame, document: document, steps: steps, step: $room.step, stage: stage, sentence: sentence, verb: verb,
                  undo: PadUndo(room.undo)) { context in
-            if let page { PadImagePicture(page: page, context: context).id(page.id) }
+            if let fft { PadFFTPicture(page: fft, context: context).id(fft.item.id) } else if let page { PadImagePicture(page: page, context: context).id(page.id) }
         } notice: {
             if !room.hasPicture { LibraryView(model: library, contentTypes: PadImageFiles.contentTypes) }
         } results: {
-            if let page { PadProfileChart(page: page) }
+            if let fft { PadFFTSpots(page: fft) } else if let page { PadProfileChart(page: page) }
         } settings: {
-            PadImageSettings(room: room)
+            if let fft { PadFFTSettings(page: fft) } else { PadImageSettings(room: room) }
         } export: {
-            if let page {
+            if let fft {
+                PadFFTExportMenu(page: fft, items: room.items, export: export)
+            } else if let page {
                 Button("Picture (PNG)\u{2026}", systemImage: "photo") { export.picture(of: page.item) }
                 Button("Profile (CSV)\u{2026}", systemImage: "chart.xyaxis.line") { export.profile(of: page.item) }
                     .disabled(ExportSnapshot.selectedProfile(in: page.measurements) == nil)
@@ -64,6 +63,7 @@ struct PadImageRoom: View {
         // A failure stands until the person goes on: the next mark or tool takes the line back.
         .onChange(of: page?.measurements.marks) { forget() }
         .onChange(of: room.tool) { forget() }
+        .onChange(of: room.step) { forget() }
         .onChange(of: page?.item.frame) { forget() }
         .onChange(of: page?.canvas.tool) { _, shape in room.followCanvas(shape ?? nil) }
         .fileMover(isPresented: $export.isMoving, file: export.file) { result in
@@ -93,6 +93,9 @@ struct PadImageRoom: View {
             .libraryWindow()
     }
 
+    /// The image on screen in the FFT step; nil in the others.
+    private var fft: PadFFTPage? { room.step == .fft ? room.page?.fft : nil }
+
     private func forget() {
         room.failure = nil
         export.failure = nil
@@ -106,17 +109,30 @@ struct PadImageRoom: View {
         return PadDocument(name: image.fileName, detail: "\(image.width) \u{00D7} \(image.height) px, " + ImageInfoFormat.sampling(of: image, hand: item.measurements.handScale).lowercasedFirst)
     }
 
-    private var steps: [PadStep<Step>] {
-        Step.allCases.map { PadStep(id: $0, title: $0.rawValue, disabledReason: $0 == .measure ? nil : "Not on iPad yet.") }
+    private var steps: [PadStep<PadImageStep>] {
+        PadImageStep.allCases.map { PadStep(id: $0, title: $0.rawValue, disabledReason: $0 == .particles ? "Not on iPad yet." : nil) }
     }
 
-    private var stage: PadStage<PadImageTool> {
+    /// The tools of both steps: the frame has one strip.
+    private enum Tool: Hashable { case image(PadImageTool), fft(PadFFTTool) }
+
+    private var tool: Binding<Tool> {
+        Binding(get: { fft.map { .fft($0.tool) } ?? .image(room.tool) }, set: { new in
+            switch new {
+            case .image(let tool): room.tool = tool
+            case .fft(let tool): fft?.tool = tool
+            }
+        })
+    }
+
+    private var stage: PadStage<Tool> {
+        if let fft { return PadStage(panes: fft.panes, tools: PadFFTTool.allCases.map { $0.pictureTool.with(id: .fft($0)) }, tool: tool, results: fft.results) }
         var panes: [PadPane] = []
         if let page = room.page {
             let canvas = page.canvas
             panes = [PadPane(id: "image", name: "Image", size: canvas.image, zoom: canvas.zoom)]
         }
-        return PadStage(panes: panes, tools: panes.isEmpty ? [] : PadImageTool.allCases.map(\.pictureTool), tool: $room.tool,
+        return PadStage(panes: panes, tools: panes.isEmpty ? [] : PadImageTool.allCases.map { $0.pictureTool.with(id: Tool.image($0)) }, tool: tool,
                         results: room.page?.current?.kind == .profile ? .filling : .none)
     }
 
@@ -129,6 +145,7 @@ struct PadImageRoom: View {
             if let failure = item.readFailure { return Self.check(failure) }
             return PadSentence(.working(nil), item.openStage?.sentence ?? "Opening\u{2026}")
         }
+        if let fft { return fft.sentence }
         // While a finger draws or reads, its value comes first.
         if !page.canvas.touch.isActive, let said = page.refusal ?? page.measurements.notes.first(where: \.isAboutAnUndo)?.sentence {
             return Self.check(said)
@@ -154,6 +171,7 @@ struct PadImageRoom: View {
     }
 
     private var verb: PadVerb? {
+        if let fft { return fft.verb }
         guard room.scaleEntry != nil else { return nil }
         return PadVerb("Set Scale", disabledReason: room.typedScale == nil ? "It needs a line and its length." : nil) { room.applyScale() }
     }
@@ -162,6 +180,13 @@ struct PadImageRoom: View {
 private extension String {
     /// "Not calibrated" inside a sentence: "not calibrated"; a number stays.
     var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
+}
+
+private extension PictureTool {
+    func with<New: Hashable>(id: New) -> PictureTool<New> {
+        PictureTool<New>(id: id, title: title, systemImage: systemImage, name: name, instruction: instruction, shortcut: shortcut,
+                         disabledReason: disabledReason, accessibilityIdentifier: accessibilityIdentifier ?? "pad.tool.\(self.id)")
+    }
 }
 
 private extension PadUndo {
