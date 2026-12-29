@@ -212,5 +212,6 @@ nonisolated final class RoomStatesTests: XCTestCase {
         let column = try source("EMStudio/UI/WorkspaceView.swift")
         let panel = try XCTUnwrap(column.range(of: ".problemPanel(")).lowerBound
         XCTAssertGreaterThan(panel, try XCTUnwrap(column.range(of: ".modifier(ResultsTrayHost())")).lowerBound, "outside the canvas")
+        XCTAssertTrue(column.contains("topInset: LayoutPolicy.statusStripHeight + LayoutPolicy.bottomTabBarHeight"), "clear of the scale bar and the zoom")
     }
 }

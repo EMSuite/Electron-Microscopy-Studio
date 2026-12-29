@@ -29,7 +29,7 @@
 //  not change with V1-13.
 //
 //  The shell's feedback channels: `statusText` (the infobar's line, each also an Output line), `errorMessage` and
-//  `problem` (the panel at the foot of the window),
+//  `problem` (the panel over the window's data),
 //  `closeRequest` (the question before files with unsaved marks close), `openImageRequest` (the open panel's request
 //  counter) and `lastOpen` (the newest Open in flight, which a test awaits).
 //
@@ -151,7 +151,7 @@ final class AppState {
         }
     }
 
-    /// The error as the panel at the foot of the window shows it (`AppProblem.swift`).
+    /// The error as the panel over the window's data shows it (`AppProblem.swift`).
     private(set) var problem: Problem?
     /// The file it is about, for Try Again and Show in Finder.
     private(set) var problemFile: URL?
