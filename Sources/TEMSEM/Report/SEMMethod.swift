@@ -254,11 +254,11 @@ package nonisolated enum SEMReferenceVersions {
     /// report's Versions section lists them.
     package static let builtWith: [SEMSessionField] = [
         SEMSessionField("FormatoKit", "integration 22d0aa38"),
-        SEMSessionField("ImagoKit", "integration c520a545"),
-        SEMSessionField("DiffractoKit", "integration a9bfa1af"),
-        SEMSessionField("SpectroKit", "integration 61792f2f"),
-        SEMSessionField("SimulatoKit", "integration 90d33e63"),
-        SEMSessionField("EMSuiteUI", "integration 794a9889"),
+        SEMSessionField("ImagoKit", "integration bebeb9fd"),
+        SEMSessionField("DiffractoKit", "integration f9aa2ecc"),
+        SEMSessionField("SpectroKit", "integration 0f6742ee"),
+        SEMSessionField("SimulatoKit", "integration 939fb466"),
+        SEMSessionField("EMSuiteUI", "integration d535e953"),
     ]
 
     /// "kikuchipy 0.13.1"; the bare name when the package is not pinned.

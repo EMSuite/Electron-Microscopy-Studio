@@ -1,7 +1,7 @@
-# The iPad app, built and launched on a Simulator of GitHub's runner, by hand.
+# The iPad app, built and launched on a Simulator of GitHub's runner, and the unit tests that need no app, run there; by hand.
 #
-# On a pull request the unit job of ci.yml does the same (tools/lib/ipad-app.sh), so the Mac app and the iPad app share one macOS job. This
-# workflow is for a branch without a pull request, or when only the iPad app is of interest.
+# On a pull request the unit job of ci.yml builds and launches the app too (tools/lib/ipad-app.sh), so the Mac app and the iPad app share one macOS
+# job. The tests run here only: about 960 of them, in a build of their own (tools/lib/ipad-package-tests.sh).
 #
 # XCODE: 26.6, as ci.yml (DEVELOPER_DIR below), never the image's default.
 name: iPad
@@ -21,9 +21,9 @@ env:
 
 jobs:
   ipad:
-    name: iPad app (built and launched on a Simulator)
+    name: iPad app and package tests (on a Simulator)
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
       - name: Toolchain on record
@@ -31,6 +31,12 @@ jobs:
           sw_vers
           xcodebuild -version
           xcrun simctl list devices available | grep -i ipad || true
+      - name: Ensure the Metal toolchain component
+        # Xcode 26 ships the Metal compiler as a separate download; EMSuiteUI's Colormaps.metal needs it.
+        run: |
+          if ! xcrun -sdk macosx metal --version >/dev/null 2>&1; then
+            sudo xcodebuild -downloadComponent MetalToolchain
+          fi
       - name: Build, launch, still running
         run: tools/lib/ipad-app.sh "$RUNNER_TEMP/pad-derived" "$RUNNER_TEMP/ipad-launch.png"
       - name: Keep the screenshot
@@ -40,3 +46,16 @@ jobs:
           name: ipad-launch
           path: ${{ runner.temp }}/ipad-launch.png
           if-no-files-found: warn
+      - name: Run the tests that need no app
+        if: ${{ !cancelled() }}
+        run: tools/lib/ipad-package-tests.sh "$RUNNER_TEMP/package-tests"
+      - name: Keep the tests' log and result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ipad-package-tests
+          path: |
+            ${{ runner.temp }}/package-tests/run-*/package-tests.log
+            ${{ runner.temp }}/package-tests/run-*/package-tests.xcresult
+          if-no-files-found: warn
+          retention-days: 3

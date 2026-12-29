@@ -40,8 +40,8 @@ and under the one in front its rooms. What the file holds decides the room it op
 - **HyperSpy**: a .hspy or .zspy file's images, EELS and EDS spectrum images and spectra, each in its room (several in one file
   open together, as a Velox file's do), read with FormatoKit's reader. A .zspy opens as the folder HyperSpy writes or packed in one zip.
 - **NumPy arrays**: a .npy file of two dimensions as an image, of three as an image series, one frame at a time. Two equal
-  dimensions are the image and the third its frames (20 × 512 × 512, or 512 × 512 × 20); of three different ones the frames are the
-  first, or the last in an array in Fortran order, as MATLAB's are, and the image says how they were taken. The file states no
+  dimensions side by side are the image and the third its frames (20 × 512 × 512, or 512 × 512 × 20); of any other three the frames
+  are the first, or the last in an array in Fortran order, as MATLAB's are, and the image says how they were taken. The file states no
   scale, so it is typed or fitted. A 4D-STEM scan in a .npy file opens in 4DSTEM Studio.
 - **Pictures**: a pattern or image saved as PNG or JPEG (from a paper or a camera export) opens as a picture, not counts;
   its scale is typed or fitted to a ring of a known phase.
