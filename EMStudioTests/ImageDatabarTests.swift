@@ -303,6 +303,115 @@ nonisolated final class ImageDatabarTests: XCTestCase {
         XCTAssertEqual(marked.session.image?.height, 160)
     }
 
+    /// Going back to a session file brings back the picture it was saved on, with the databar or without. Red before: "could not be shown on
+    /// this picture", for as long as the person did not think of the switch. Mutation: the other picture not asked for.
+    @MainActor func testGoingBackTurnsTheDatabar() async throws {
+        for whole in [true, false] {
+            let url = try file(), item = try await opened(url)
+            await item.setKeepsDatabar(whole)?.value
+            let mark = ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 20), ImagePoint(x: 60, y: 40)])
+            item.measurements.add(mark, on: try XCTUnwrap(item.session.image))
+            _ = try await SessionSaving.save(item, to: .url(try SessionSidecarFile.sidecarURL(forSource: url)))
+            item.measurements.removeAll()
+            await item.setKeepsDatabar(!whole)?.value
+            if !whole {   // one on the databar, which holds it for the switch
+                let low = ImageMark(kind: .distance, points: [ImagePoint(x: 5, y: 5), ImagePoint(x: 20, y: 185)])
+                item.measurements.add(low, on: try XCTUnwrap(item.session.image))
+            }
+            XCTAssertTrue(item.canGoBack)
+            let (wentBack, _) = await item.goBackToSessionFile()
+            XCTAssertTrue(wentBack)
+            XCTAssertEqual(item.session.image?.height, whole ? 190 : 160)
+            XCTAssertEqual(item.measurements.marks.map(\.points), [mark.points])
+            XCTAssertFalse(item.measurements.isDirty)
+        }
+    }
+
+    /// A turn that is no longer wanted when the other picture is ready (a mark drawn while Go Back read the file) changes nothing.
+    /// Mutation: `when` not asked; the switch left turned.
+    @MainActor func testATurnNoLongerWanted() async throws {
+        let item = try await opened(file()), before = item.openedIdentity
+        await item.setKeepsDatabar(true, when: { false }, then: { XCTFail("done though not wanted") })?.value
+        XCTAssertEqual(item.session.image?.height, 160)
+        XCTAssertFalse(item.keepsDatabar)
+        XCTAssertEqual(item.openedIdentity, before)
+    }
+
+    /// A session file saved without the databar, chosen while the switch has it in the picture. Red before: the file was refused.
+    @MainActor func testAChosenSessionFileWithoutTheDatabarLeavesItOut() async throws {
+        let url = try file(), item = try await opened(url)
+        let mark = ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 20), ImagePoint(x: 60, y: 40)])
+        item.measurements.add(mark, on: try XCTUnwrap(item.session.image))
+        let sidecar = try SessionSidecarFile.sidecarURL(forSource: url), away = sidecar.appendingPathExtension("away")
+        _ = try await SessionSaving.save(item, to: .url(sidecar))
+        try FileManager.default.moveItem(at: sidecar, to: away)
+        let again = try await opened(url)
+        try FileManager.default.moveItem(at: away, to: sidecar)
+        await again.setKeepsDatabar(true)?.value
+        let answer = await again.chosenOutcome(sidecar)
+        let chosen = try XCTUnwrap(answer)
+        XCTAssertEqual(chosen.image.height, 160)
+        XCTAssertFalse(again.keepsDatabar)
+        XCTAssertTrue(again.adopt(chosen.outcome, identity: chosen.identity, on: chosen.image))
+        XCTAssertEqual(again.measurements.marks.map(\.points), [mark.points])
+    }
+
+    /// The same file chosen under a mark drawn on the other picture: the mark stays, and the way back is offered. Red before: "was not used",
+    /// and neither Save nor Go Back until the image was closed.
+    @MainActor func testChoosingAFileOfTheWholePictureUnderAMark() async throws {
+        let url = try file(), item = try await opened(url)
+        await item.setKeepsDatabar(true)?.value
+        let mark = ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 20), ImagePoint(x: 60, y: 40)])
+        item.measurements.add(mark, on: try XCTUnwrap(item.session.image))
+        let sidecar = try SessionSidecarFile.sidecarURL(forSource: url), away = sidecar.appendingPathExtension("away")
+        _ = try await SessionSaving.save(item, to: .url(sidecar))
+        try FileManager.default.moveItem(at: sidecar, to: away)
+        let again = try await opened(url)
+        try FileManager.default.moveItem(at: away, to: sidecar)
+        let mine = ImageMark(kind: .distance, points: [ImagePoint(x: 3, y: 4), ImagePoint(x: 5, y: 6)])
+        again.measurements.add(mine, on: try XCTUnwrap(again.session.image))
+        again.sidecarNeedsAccess = true
+        await SessionPanels.restoreChosen(sidecar, into: again, appState: AppState(launch: LaunchOptions(arguments: [])))
+        addTeardownBlock { @MainActor in SessionGrants.drop(for: again) }
+        XCTAssertEqual(again.measurements.marks.map(\.points), [mine.points])
+        XCTAssertEqual(again.measurements.notes, [.sessionFileDiffers])
+        XCTAssertTrue(again.canSave && again.canGoBack)
+        let (wentBack, _) = await again.goBackToSessionFile()
+        XCTAssertTrue(wentBack)
+        XCTAssertEqual(again.session.image?.height, 190)
+        XCTAssertEqual(again.measurements.marks.map(\.points), [mark.points])
+    }
+
+    /// Marks the app kept (#1378) belong to the picture they were drawn on: drawn with the databar in it, they bring that picture back.
+    /// Mutation: only the session file asked for its picture; the session file saved without the databar refused under the marks that go on
+    /// from it.
+    @MainActor func testKeptMarksOpenThePictureTheyWereDrawnOn() async throws {
+        let url = try file(), store = WorkStore(folder: url.deletingLastPathComponent().appendingPathComponent("Work"))
+        func window() async throws -> (AppState, OpenItem) {
+            let state = AppState(launch: LaunchOptions(arguments: []), workStore: store)
+            await state.open(urls: [url])?.value
+            try await waitUntil("the records looked for") { state.work.restoring.isEmpty }
+            return (state, try XCTUnwrap(state.openItems.selected))
+        }
+        let (state, item) = try await window()
+        item.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 5, y: 5), ImagePoint(x: 20, y: 25)]),
+                              on: try XCTUnwrap(item.session.image))
+        _ = try await SessionSaving.save(item, to: .url(try SessionSidecarFile.sidecarURL(forSource: url)))
+        await item.setKeepsDatabar(true)?.value
+        XCTAssertEqual(item.session.image?.height, 190)
+        item.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 5, y: 5), ImagePoint(x: 20, y: 185)]),
+                              on: try XCTUnwrap(item.session.image))
+        state.requestCloseSelected()
+        XCTAssertTrue(state.openItems.items.isEmpty)
+        let (_, again) = try await window()
+        XCTAssertEqual(again.session.image?.height, 190)
+        XCTAssertEqual(again.measurements.marks.last?.points.last?.y, 185)
+        // The session file is of the picture without its databar, and still the one these marks go on from: it can be saved to.
+        XCTAssertEqual(again.measurements.sidecar, .restored)
+        _ = try await SessionSaving.save(again, to: .url(try SessionSidecarFile.sidecarURL(forSource: url)))
+        XCTAssertFalse(again.measurements.isDirty)
+    }
+
     /// A re-read of an item that went cold with the switch off reads the whole picture.
     func testAReReadKeepsTheSwitch() async throws {
         let opened = try await AppState.read(ReadRequest(url: try file(), bookmark: nil, keepsDatabar: true))

@@ -2,7 +2,7 @@
 //  ImageWork.swift
 //  Role: the work done on one open image as it is kept (#1378): the frame shown, the Databar switch, and the FFT, Diffraction and
 //        Particles work, taken from the item's owners and given back to them when the file opens again. The marks and the scale set by hand
-//        are not here: they are the session file's, saved by the person.
+//        are not here: they are the session file's, and until they are saved the app keeps them in a section of their own (`MarkKeeping`).
 //
 
 import DiffractoCore

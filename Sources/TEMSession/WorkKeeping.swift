@@ -20,6 +20,8 @@ import TEMCore
 /// A document whose work is kept: an image of the window's list, or the dataset of a room that holds one at a time.
 package nonisolated enum WorkSlot: Hashable, Sendable {
     case image(OpenItem.ID)
+    /// The marks and the hand scale of an image, beside its rooms' work.
+    case marks(OpenItem.ID)
     case eds, eels, patterns
 }
 
@@ -54,21 +56,26 @@ package final class WorkKeeping {
     /// takes those it names back from `WorkBlobs`. When `restore` returns, `read` answers with the work restored, what is still on its
     /// way included; its task ends when all of it is there. The work is followed from then on, not from the task's end, so what the
     /// person does during a long restore is kept. When the person was faster than the disk theirs stays, and `complete` adds to it what
-    /// it does not replace (a run); without it theirs replaces the saved work.
+    /// it does not replace (a run); without it theirs replaces the saved work. `announces` false says nothing in Output: another follower of the
+    /// same file does. `follows` tells of saved work whether the document goes on from it; if not, it is left as
+    /// it is, and what is done now is not kept.
     @discardableResult
-    package func follow<Work: FileWork>(_ slot: WorkSlot, file url: URL, name: String, section: String, read: @escaping () -> Work?,
+    package func follow<Work: FileWork>(_ slot: WorkSlot, file url: URL, name: String, section: String, announces: Bool = true, follows: @escaping (Work) -> Bool = { _ in true },
+                                        read: @escaping () -> Work?,
                                         maker: @escaping (String) -> WorkBlobMaker? = { _ in nil },
                                         complete: @escaping (Work, WorkBlobs) -> Task<Void, Never>? = { _, _ in nil },
                                         restore: @escaping (Work, WorkBlobs) -> Task<Void, Never>?) -> Task<Void, Never> {
         leave(slot)
         guard let store else { return Task {} }
-        let follower = WorkFollower(store: store, section: section, interval: interval, read: read, maker: maker)
-        follower.onFailure = { [weak self] why in self?.failed(slot, name: name, why) }
+        let follower = WorkFollower(store: store, file: url, section: section, interval: interval, read: read, maker: maker)
+        follower.onFailure = { [weak self] why in self?.failed(slot, name: name, why, announces: announces) }
+        let say: (String) -> Void = { [weak self] in if announces { self?.onEvent?($0) } }
         followers[slot] = follower
         restoring.insert(slot)
         let releaseFolder = holdFolder?(url)
         return Task { [weak self] in
             defer { self?.endRestoring(slot, by: follower) }
+            follower.stamp = await Self.stamp(of: url)   // before the key: a change in between shows
             let found = await Self.load(Work.self, section: section, file: url, store: store)
             releaseFolder?()
             let isLeft = self.map { $0.followers[slot] !== follower } ?? true
@@ -78,18 +85,23 @@ package final class WorkKeeping {
             }
             switch found {
             case .failure(let error):
-                cannotKeep(follower, name: name, ErrorDetail.text(error))
+                cannotKeep(follower, name: name, ErrorDetail.text(error), say)
             case .success((let key, let loaded)):
                 var saved: Work?, coming: Task<Void, Never>?
                 switch loaded {
                 case .none: break
-                case .unreadable: onEvent?("The work kept with \(name) could not be read")
+                case .found(let work) where !follows(work):
+                    followers[slot] = nil
+                    failures[slot] = nil
+                    store.release(key)
+                    return
+                case .unreadable: say("The work kept with \(name) could not be read")
                 case .found(let work):
                     saved = work
                     let blobs = WorkBlobs(store: store, section: section, key: key)
                     if !(read()?.replacesSaved ?? false) {
                         // Said first: a room that cannot use all of it says so.
-                        onEvent?("Restored the work on \(name)")
+                        say("Restored the work on \(name)")
                         coming = restore(work, blobs)
                     } else {
                         coming = complete(work, blobs)
@@ -98,11 +110,11 @@ package final class WorkKeeping {
                     followers[slot] = nil
                     failures[slot] = nil
                     store.release(key)
-                    onEvent?("The work on \(name) was saved by a newer version of \(AppName.display): it is left as it is, and changes here are not kept")
+                    say("The work on \(name) was saved by a newer version of \(AppName.display): it is left as it is, and changes here are not kept")
                     return
                 case .unavailable(let why):
                     store.release(key)
-                    cannotKeep(follower, name: name, why)
+                    cannotKeep(follower, name: name, why, say)
                     return
                 }
                 follower.begin(key: key, saved: saved)
@@ -116,7 +128,24 @@ package final class WorkKeeping {
     package func keeps(_ slot: WorkSlot) -> Bool { followers[slot] != nil }
 
     /// Whether what is done now on the document `slot` will be kept, as far as is known: its record is open, and the last write succeeded.
-    package func isKeeping(_ slot: WorkSlot) -> Bool { (followers[slot]?.isFollowing ?? false) && failures[slot] == nil }
+    package func isKeeping(_ slot: WorkSlot) -> Bool {
+        // `restoring` and `failures` are observed, the followers are not: read whatever the answer, so that a view which asks while the
+        // record is looked for hears of its end.
+        _ = restoring.contains(slot)
+        guard failures[slot] == nil, let follower = followers[slot] else { return false }
+        return follower.isFollowing
+    }
+
+    /// Whether the record of the document `slot` still holds its work as last written, and the file is still the one the record is found by.
+    /// True while the record is looked for.
+    package func isOnDisk(_ slot: WorkSlot) -> Bool { followers[slot]?.isOnDisk ?? true }
+
+    /// Whether the file of the document `slot` is still the one its record is found by, whatever its name. True while the record is looked
+    /// for, and when the file cannot be read now.
+    package func isSameFile(_ slot: WorkSlot) -> Bool { followers[slot]?.isSameFile ?? true }
+
+    /// Writes what is not written yet of the document `slot`, now.
+    package func flush(_ slot: WorkSlot) { followers[slot]?.flush() }
 
     /// The document `slot` is about to be closed or replaced: its work is written now, while the room still has it.
     package func leave(_ slot: WorkSlot) {
@@ -143,16 +172,25 @@ package final class WorkKeeping {
     }
 
     /// Said once; the close and quit questions name the file only when there is work to lose (`WorkFollower.flush`).
-    private func cannotKeep(_ follower: any WorkFollowing, name: String, _ why: String) {
+    private func cannotKeep(_ follower: any WorkFollowing, name: String, _ why: String, _ say: (String) -> Void) {
         follower.whyNotYet = why
-        onEvent?("Work on \(name) is not kept: \(why)")
+        say("Work on \(name) is not kept: \(why)")
     }
 
-    private func failed(_ slot: WorkSlot, name: String, _ why: String?) {
+    private func failed(_ slot: WorkSlot, name: String, _ why: String?, announces: Bool) {
         guard failures[slot]?.why != why else { return }
         failures[slot] = why.map { Failure(name: name, why: $0) }
-        if let why { onEvent?("The work on \(name) could not be kept: \(why)") }
+        if announces, let why { onEvent?("The work on \(name) could not be kept: \(why)") }
     }
+
+    /// The size and date of the file at `url`; nil when the system does not say.
+    fileprivate nonisolated static func fileStamp(of url: URL) -> FileStamp? {
+        guard let found = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let bytes = found[.size] as? NSNumber, let date = found[.modificationDate] as? Date else { return nil }
+        return FileStamp(bytes: bytes.int64Value, date: date)
+    }
+
+    @concurrent private nonisolated static func stamp(of url: URL) async -> FileStamp? { fileStamp(of: url) }
 
     @concurrent private nonisolated static func load<Work: FileWork>(_ type: Work.Type, section: String, file url: URL, store: WorkStore)
         async -> Result<(WorkKey, WorkStore.Loaded<Work>), any Error> {
@@ -175,6 +213,12 @@ package nonisolated struct WorkBlobs: Sendable {
     package subscript(name: String) -> Data? { store.blob(name, section: section, of: key) }
 }
 
+/// What changes when a file is written again.
+private nonisolated struct FileStamp: Equatable, Sendable {
+    var bytes: Int64
+    var date: Date
+}
+
 /// A follower whatever its work's type.
 private protocol WorkFollowing: AnyObject {
     var hasWork: Bool { get }
@@ -182,6 +226,8 @@ private protocol WorkFollowing: AnyObject {
     var isFollowing: Bool { get }
     /// Why nothing is written yet, or at all.
     var whyNotYet: String { get set }
+    var isOnDisk: Bool { get }
+    var isSameFile: Bool { get }
     func flush()
     func finish()
 }
@@ -193,7 +239,11 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
     var onFailure: ((String?) -> Void)?
     var whyNotYet = "The file is still being read."
 
+    /// The file's size and date as its key was made.
+    var stamp: FileStamp?
+
     private let store: WorkStore
+    private let file: URL
     private let section: String
     private let interval: Duration
     private let read: () -> Work?
@@ -208,9 +258,10 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
     /// Writes on their way off the main actor.
     private var onTheirWay = 0
 
-    init(store: WorkStore, section: String, interval: Duration, read: @escaping () -> Work?,
+    init(store: WorkStore, file: URL, section: String, interval: Duration, read: @escaping () -> Work?,
          maker: @escaping (String) -> WorkBlobMaker?) {
         self.store = store
+        self.file = file
         self.section = section
         self.interval = interval
         self.read = read
@@ -273,6 +324,19 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
         let failure = Self.write(latest, to: store, section: section, key: key, order: WorkStore.nextOrder(), makers: makers(for: latest))
         if failure == nil { saved = latest }
         onFailure?(failure)
+    }
+
+    var isOnDisk: Bool {
+        guard isFollowing, let key else { return true }
+        return isSameFile && store.holds(saved, section: section, of: key)
+    }
+
+    var isSameFile: Bool {
+        // A file that was not written since is not read. One that cannot be read now (its volume is gone) is not known to have changed.
+        guard let key, let stamp, let now = WorkKeeping.fileStamp(of: file), now != stamp, let found = try? WorkKey(ofFileAt: file) else { return true }
+        guard found == key else { return false }
+        self.stamp = now
+        return true
     }
 
     func finish() {

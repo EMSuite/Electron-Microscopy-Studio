@@ -305,6 +305,7 @@ if Context.environment["MACTEM_PACKAGE_TESTS"] != nil {
             "LatticeUnitTests.swift",
             "LauePairingAndODFSampleTests.swift",
             "LineProfileTests.swift",
+            "MarksInBackgroundTests.swift",
             "MasterPatternMemoryTests.swift",
             "MasterPatternParityTests.swift",
             "MeasurementDragBytesTests.swift",

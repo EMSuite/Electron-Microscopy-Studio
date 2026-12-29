@@ -832,7 +832,7 @@
 				MACEM_STORE_LDFLAGS_YES = "-Wl,-dead_strip_dylibs -Wl,-needed_framework,FormatoLibHDF5 -Wl,-needed_framework,FormatoLibSZ -Wl,-needed_framework,FormatoLibAEC";
 				MACEM_UPDATER_CONDITION_NO = SPARKLE;
 				OTHER_LDFLAGS = "$(inherited) $(MACEM_STORE_LDFLAGS_$(MACEM_STORE_BUILD))";
-				PRODUCT_BUNDLE_IDENTIFIER = "$(MACEM_APP_ID)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM;
 				PRODUCT_MODULE_NAME = EMStudio;
 				PRODUCT_NAME = "$(MACEM_APP_NAME_$(MACEM_STORE_BUILD))";
 				SUPPORTED_PLATFORMS = macosx;
@@ -874,7 +874,7 @@
 				MACEM_STORE_LDFLAGS_YES = "-Wl,-dead_strip_dylibs -Wl,-needed_framework,FormatoLibHDF5 -Wl,-needed_framework,FormatoLibSZ -Wl,-needed_framework,FormatoLibAEC";
 				MACEM_UPDATER_CONDITION_NO = SPARKLE;
 				OTHER_LDFLAGS = "$(inherited) $(MACEM_STORE_LDFLAGS_$(MACEM_STORE_BUILD))";
-				PRODUCT_BUNDLE_IDENTIFIER = "$(MACEM_APP_ID)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM;
 				PRODUCT_MODULE_NAME = EMStudio;
 				PRODUCT_NAME = "$(MACEM_APP_NAME_$(MACEM_STORE_BUILD))";
 				SUPPORTED_PLATFORMS = macosx;
@@ -914,7 +914,7 @@
 				MACEM_STORE_LDFLAGS_YES = "-Wl,-dead_strip_dylibs -Wl,-needed_framework,FormatoLibHDF5 -Wl,-needed_framework,FormatoLibSZ -Wl,-needed_framework,FormatoLibAEC";
 				MACEM_UPDATER_CONDITION_NO = SPARKLE;
 				OTHER_LDFLAGS = "$(inherited) $(MACEM_STORE_LDFLAGS_$(MACEM_STORE_BUILD))";
-				PRODUCT_BUNDLE_IDENTIFIER = "$(MACEM_APP_ID)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM;
 				PRODUCT_MODULE_NAME = EMStudio;
 				PRODUCT_NAME = "$(MACEM_APP_NAME_$(MACEM_STORE_BUILD))";
 				SUPPORTED_PLATFORMS = macosx;
@@ -1051,7 +1051,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "$(MACEM_APP_ID).QuickLookThumbnail";
+				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM.QuickLookThumbnail;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = macosx;
@@ -1081,7 +1081,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "$(MACEM_APP_ID).QuickLookThumbnail";
+				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM.QuickLookThumbnail;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = macosx;
@@ -1111,7 +1111,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "$(MACEM_APP_ID).QuickLookThumbnail";
+				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM.QuickLookThumbnail;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = macosx;
@@ -1141,7 +1141,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "$(MACEM_APP_ID).QuickLookPreview";
+				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM.QuickLookPreview;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = macosx;
@@ -1171,7 +1171,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "$(MACEM_APP_ID).QuickLookPreview";
+				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM.QuickLookPreview;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = macosx;
@@ -1201,7 +1201,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "$(MACEM_APP_ID).QuickLookPreview";
+				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM.QuickLookPreview;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = macosx;

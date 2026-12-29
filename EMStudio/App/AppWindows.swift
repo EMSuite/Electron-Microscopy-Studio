@@ -227,9 +227,9 @@ extension AppState {
         maps.close()
     }
 
-    /// The open files whose marks are not saved to their session file, by the sidebar's titles (the quit question's names).
+    /// The open files whose marks closing would lose, by the sidebar's titles (the quit question's names).
     var unsavedFileNames: [String] {
         let titles = openItems.displayTitles
-        return openItems.items.filter { $0.measurements.isDirty }.map { titles[$0.id] ?? $0.url.lastPathComponent }
+        return openItems.items.filter(work.losesMarks).map { titles[$0.id] ?? $0.url.lastPathComponent }
     }
 }
