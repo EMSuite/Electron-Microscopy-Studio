@@ -13,6 +13,7 @@
 //  Red before: the pattern's scene had no legend or table, and nothing drew a figure for the clipboard.
 //
 
+import AppKit
 import CoreGraphics
 import DiffractoCore
 import Foundation
@@ -332,6 +333,67 @@ nonisolated final class FigureExportTests: XCTestCase {
                 XCTAssertGreaterThan((d * d).sum().squareRoot(), 3, "a found ring's radius")
             }
         }
+    }
+
+    /// Each found spot of a pattern has its hkl once and its d beside it, each word nearest to the spot it names; over the spot table, which
+    /// lists every d, the hkl alone, and a spot without one its d, the only way to its row. With the mode None no hkl. Red before: "113" over
+    /// a ring and "d 1.706 Å · 113" under it, some between two rings.
+    func testEveryWordOfAPatternNamesOneSpotOnce() throws {
+        typealias Measured = FigureExport.PatternOverlay.Measured
+        func figureWords(_ spots: [Measured], _ simulated: [ZoneAxisOverlay.Spot], _ mode: HKLLabelMode, table: [[String]]) throws -> [String] {
+            let overlay = FigureExport.PatternOverlay(centre: nil, rings: [], spots: spots, simulated: simulated, labelMode: mode)
+            let scene = try FigureExport.patternScene(source: source(), display: display(), overlay: overlay, scaleBar: false, labels: true,
+                                                      width: .mm140, extras: FigureExport.PatternExtras(legend: true, table: table)).scene
+            let k = scene.widthPoints / Double(Self.w)
+            return zip(scene.layers, scene.layers.dropFirst()).compactMap { before, layer -> String? in
+                guard case .path(let plate) = before, case .text(let text) = layer else { return nil }
+                let xs = plate.points.map(\.x), ys = plate.points.map(\.y)
+                let box: HKLLabelPlacement.Box = (low: SIMD2(xs.min() ?? 0, ys.min() ?? 0), high: SIMD2(xs.max() ?? 0, ys.max() ?? 0))
+                func distance(_ spot: Measured) -> Double {
+                    let x: Double = (spot.points[0].x + 0.5) * k, y: Double = (spot.points[0].y + 0.5) * k
+                    return HKLLabelPlacement.distance(box, SIMD2(x, y))
+                }
+                let nearest = spots.min { distance($0) < distance($1) }
+                XCTAssertTrue([nearest?.label, nearest?.family].contains(text.string), "\(mode): \(text.string) stands at \(nearest?.label ?? "")")
+                return text.string
+            }
+        }
+        var spots: [Measured] = [], simulated: [ZoneAxisOverlay.Spot] = []
+        for h in -4 ... 4 {
+            for k in -2 ... 2 where (h, k) != (0, 0) {
+                let column: Double = 256 + 52 * Double(h) + 6 * Double(k), row: Double = 128 + 48 * Double(k), strength = 1 / Double(h * h + k * k)
+                let spot = ZoneAxisOverlay.Spot(hkl: MillerIndex(h, k, 0), row: row, column: column + 1, intensity: strength, relative: strength)
+                simulated.append(spot)
+                spots.append(Measured(points: [ImagePoint(x: column, y: row)], label: "d 2.\(100 + spots.count) Å", family: spot.label))
+            }
+        }
+        spots.append(Measured(points: [ImagePoint(x: 285, y: 152)], label: "d 2.144 Å", isUnexplained: true))
+        for mode in [HKLLabelMode.strongest, .all, .off] {
+            for table in [[], [["1", "{200}", "2.039", "2.039", "0.00"]]] {
+                let words = try figureWords(spots, simulated, mode, table: table)
+                let names = words.filter { !$0.hasPrefix("d ") }, spacings = words.count - names.count
+                XCTAssertEqual(Set(words).count, words.count, "\(mode): each once")
+                XCTAssertEqual(names.count, mode == .off ? 0 : 44, "\(mode): every ring its hkl")
+                XCTAssertTrue(words.contains("d 2.144 Å"), "\(mode): the unexplained spot's")
+                if table.isEmpty { XCTAssertGreaterThan(spacings, 30, "\(mode)") } else { XCTAssertEqual(spacings, 1, "\(mode): the table has the others") }
+            }
+        }
+        // The upper right of the first is free, but nearer to the second.
+        let pair = [Measured(points: [ImagePoint(x: 200, y: 100)], label: "d 1.111 Å"), Measured(points: [ImagePoint(x: 226, y: 105.5)], label: "d 1.222 Å")]
+        XCTAssertEqual(try figureWords(pair, [], .all, table: []).count, 2)
+    }
+
+    /// A plate is as wide as its word and a point at each side: the width is Helvetica's own, an index's bar rides on its digit. Red before:
+    /// every character counted as a digit, so "d 1.638 Å · 222" stood at the left of a plate a quarter too wide.
+    func testAPlateIsAsWideAsItsWord() throws {
+        let font = try XCTUnwrap(NSFont(name: "Helvetica", size: 7))
+        for word in ["d 1.638 Å · 222", "d 2.355 Å · {200}", "1347 nm · 819.2 px", "90.0°", "12", "-0.75 mrad", "0.5 µm"] {
+            let measured = Double((word as NSString).size(withAttributes: [.font: font, .kern: 0]).width)
+            XCTAssertEqual(FigureExport.wordWidth(word, typeSize: 7), measured, accuracy: 0.4, word)
+            XCTAssertEqual(Double(FigureExport.plateSize(word, typeSize: 7).width), measured + 2, accuracy: 0.4, word)
+        }
+        XCTAssertEqual(FigureExport.wordWidth("1\u{0304}1\u{0304}3", typeSize: 7), FigureExport.wordWidth("113", typeSize: 7))
+        XCTAssertGreaterThan(FigureExport.wordWidth("5 nm", typeSize: 7, bold: true), FigureExport.wordWidth("5 nm", typeSize: 7))
     }
 
     /// Every word of a pattern's figure stands whole inside the picture, beside the others and beside the scale bar's plate: the hkl of spots

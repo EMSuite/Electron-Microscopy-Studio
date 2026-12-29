@@ -76,10 +76,14 @@ nonisolated struct DiffractionFigureSnapshot: Sendable {
         var record = methods
         record?.exportKind = "diffraction-figure-\(kind)"
         var drawn = ["the pattern as displayed (log, window, gamma and colormap)", "the measured rings and spots", "the simulated spots"]
-        if labels { drawn.append("the d of the rings, and the hkl of the simulated spots and the d of the spots where there is room") }
+        let hasTable = table && !self.table.isEmpty
+        if labels {
+            drawn.append(hasTable ? "the d of the rings, the hkl of the spots and the d of the spots without one, where there is room"
+                : "the d of the rings, and the hkl and the d of the spots, where there is room")
+        }
         if scaleBar { drawn.append("the scale bar") }
         if legend, hasLegend { drawn.append("the legend") }
-        if table, !self.table.isEmpty { drawn.append("the spot table") }
+        if hasTable { drawn.append("the spot table") }
         record?.drawn = drawn
         return record
     }
@@ -103,17 +107,17 @@ extension ExportSnapshot {
             source.y = AxisCalibration(scale: deltaQ, unit: "Å⁻¹", origin: header.centreRow)
         }
         let rows = analysis.figureReadout(image: image)
-        let labels = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, figureLabel($0)) })
+        let readout = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
         let rings = analysis.rings.compactMap { ring -> FigureExport.PatternOverlay.Measured? in
             guard let ellipse = ring.ellipse else { return nil }
             return FigureExport.PatternOverlay.Measured(points: RingOverlay.polyline(ellipse).map { ImagePoint(x: $0.x, y: $0.y) },
-                                                        label: labels[ring.id] ?? "")
+                                                        label: readout[ring.id].map(spacingLabel) ?? "", family: readout[ring.id]?.family)
         }
         let unexplained = DiffractionLegend.unexplained(in: analysis.indexSpotRows)
         let spots = analysis.spots.compactMap { spot -> FigureExport.PatternOverlay.Measured? in
             guard let row = spot.row, let column = spot.column else { return nil }
-            return FigureExport.PatternOverlay.Measured(points: [ImagePoint(x: column, y: row)], label: labels[spot.id] ?? "",
-                                                        isUnexplained: unexplained.contains(spot.id))
+            return FigureExport.PatternOverlay.Measured(points: [ImagePoint(x: column, y: row)], label: readout[spot.id].map(spacingLabel) ?? "",
+                                                        family: readout[spot.id]?.family, isUnexplained: unexplained.contains(spot.id))
         }
         // The spots the room draws: a Simulation document's Dynamical beams where they are shown (#1157).
         // None while a Simulation document shows its empty state (#1224): the room draws no pattern there, and the analysis would
@@ -146,10 +150,13 @@ extension ExportSnapshot {
         return canvas.width == image.width && canvas.height == image.height
     }
 
-    /// A ring's or spot's label in the figure: its d in Å, three decimals, and its family when indexed, as the room draws it.
+    /// A ring's or spot's d in the figure, in Å with three decimals; "" without one.
+    nonisolated static func spacingLabel(_ row: DiffractionReadoutRow) -> String {
+        row.d.map { String(format: "d %.3f Å", locale: Locale(identifier: "en_US_POSIX"), $0) } ?? ""
+    }
+
+    /// The same with its family when indexed, as the room draws it.
     nonisolated static func figureLabel(_ row: DiffractionReadoutRow) -> String {
-        guard let d = row.d else { return "" }
-        let posix = Locale(identifier: "en_US_POSIX")
-        return String(format: "d %.3f Å", locale: posix, d) + (row.family.map { " · \($0)" } ?? "")
+        row.d == nil ? "" : spacingLabel(row) + (row.family.map { " · \($0)" } ?? "")
     }
 }

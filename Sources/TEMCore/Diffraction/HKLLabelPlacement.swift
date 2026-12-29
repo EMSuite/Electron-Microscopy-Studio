@@ -125,7 +125,10 @@ package nonisolated enum HKLLabelPlacement {
             // be read as that spot's. One in an explained ring too (a split reflection) has its name beside both.
             if ring == nil, found.contains(where: { !$0.isExplained && square($0.centre - own) < $0.radius * $0.radius }) { continue }
             let tried = places(about: ring?.centre ?? own, reach: ring?.radius ?? radius(spot), size: labelSize(spot.label))
-            let boxes = picture.map { size in tried.filter { isInside($0, size) } } ?? tried
+            // Beside the picture's edge the name stands over its mark, moved sideways, rather than off at a corner.
+            let boxes = picture.map { size in
+                (tried.prefix(2).map { slid($0, into: size) } + tried.dropFirst(2)).filter { isInside($0, size) }
+            } ?? tried
             func isFree(_ box: Box) -> Bool {
                 !placed.contains { meet(box, ($0.low, $0.high)) } && !taken.contains { meet(box, $0) } && !(beamBox.map { meet(box, $0) } ?? false)
             }
@@ -194,6 +197,14 @@ package nonisolated enum HKLLabelPlacement {
         return middles.map { (low: p + $0 - half, high: p + $0 + half) }
     }
 
+    /// The boxes that touch a mark at `p` that reaches `reach`: above it and below it, centred and moved sideways in from the picture's edge,
+    /// then right and left of it.
+    static func places(nextTo p: SIMD2<Double>, reach: Double, size: SIMD2<Double>, in picture: SIMD2<Double>) -> [Box] {
+        let half = size / 2, aside = SIMD2(reach + labelOffset + half.x, 0)
+        let sides = [aside, -aside].map { (low: p + $0 - half, high: p + $0 + half) }
+        return places(about: p, reach: reach, size: size).prefix(2).map { slid($0, into: picture) } + sides
+    }
+
     /// The boxes the d of a fitted ring tries, `ring` its outline in points: beside the line at the outline's first point, on the right and a
     /// little above it as in the room; then outside the line at sixteen places around the ring, the nearest to the first one first; then
     /// inside it at the same places, for a ring that leaves the picture.
@@ -224,6 +235,11 @@ package nonisolated enum HKLLabelPlacement {
         square(pointwiseMin(pointwiseMax(centre, box.low), box.high) - centre) >= radius * radius
     }
 
+    /// How far a box is from `point`: 0 inside it.
+    package static func distance(_ box: Box, _ point: SIMD2<Double>) -> Double {
+        square(pointwiseMin(pointwiseMax(point, box.low), box.high) - point).squareRoot()
+    }
+
     /// Whether a circle's line runs through a box: its nearest point lies within the circle, its farthest corner beyond it.
     package static func crosses(_ box: Box, _ circle: Circle) -> Bool {
         let near = pointwiseMin(pointwiseMax(circle.centre, box.low), box.high) - circle.centre
@@ -242,6 +258,12 @@ package nonisolated enum HKLLabelPlacement {
         let edge = SIMD2(repeating: edgeMargin), extent = box.high - box.low
         let low = pointwiseMax(pointwiseMin(box.low, size - edge - extent), edge)
         return (low: low, high: low + extent)
+    }
+
+    /// `box` moved sideways into a picture of `size`.
+    private static func slid(_ box: Box, into size: SIMD2<Double>) -> Box {
+        let x = moved(box, into: size).low.x
+        return (low: SIMD2(x, box.low.y), high: SIMD2(x + box.high.x - box.low.x, box.high.y))
     }
 
     private static func contains(_ box: Box, _ point: SIMD2<Double>) -> Bool {

@@ -100,13 +100,30 @@ package nonisolated enum FigureExport {
         return (edges + markers).map { .markers($0) }
     }
 
-    /// The estimated width of a word: Helvetica's digits are 0.556 em, and the renderer sets the word live.
-    private static func wordWidth(_ word: String, typeSize: Double) -> Double { Double(word.count) * 0.556 * typeSize }
+    /// How wide Helvetica sets each character of a figure's words, in thousandths of the type size (its font metrics); the superscripts it
+    /// lacks a little wider than those it has.
+    private static let advances: [Unicode.Scalar: Double] = {
+        var table: [Unicode.Scalar: Double] = [:]
+        for (width, characters) in [(222.0, "ijl"), (278, " .,:;·/[]Ift"), (333, "-()r¹²³"), (334, "{}"), (400, "°"), (430, "⁰⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉"), (500, "Jcksvxyz⁻"),
+                                    (556, "0123456789Labdeghnopquµμ"), (584, "+±−×"), (611, "FTZ"), (667, "ABEKPSVXYÅ"), (722, "CDHNRUw"),
+                                    (778, "GOQ"), (833, "Mm"), (889, "%"), (944, "W")] {
+            for scalar in characters.unicodeScalars { table[scalar] = width }
+        }
+        return table
+    }()
+
+    /// How wide a word stands. An index's bar rides on its digit and takes no room; the renderer sets the word live, bold a little wider.
+    package static func wordWidth(_ word: String, typeSize: Double, bold: Bool = false) -> Double {
+        let thousandths = word.precomposedStringWithCanonicalMapping.reduce(0) { sum, character in
+            sum + (character.unicodeScalars.first.flatMap { advances[$0] } ?? 600)
+        }
+        return thousandths / 1000 * typeSize * (bold ? 1.06 : 1)
+    }
 
     private static func box(_ rect: FigureRect) -> HKLLabelPlacement.Box { (SIMD2(rect.x, rect.y), SIMD2(rect.x + rect.width, rect.y + rect.height)) }
 
     /// The plate of a word: the word with a point at each side, and one em high.
-    static func plateSize(_ word: String, typeSize: Double) -> CGSize {
+    package static func plateSize(_ word: String, typeSize: Double) -> CGSize {
         CGSize(width: wordWidth(word, typeSize: typeSize) + 2, height: typeSize)
     }
 
@@ -203,7 +220,7 @@ package nonisolated enum FigureExport {
     /// The scale bar's plate at the bottom left of a picture `height` points high.
     static func barPlate(_ plan: ScaleBarPlan, pointsPerPixel k: Double, height: Double, typeSize: Double) -> FigureRect {
         // The label's width is an estimate; the label itself is live text.
-        let plateWidth = max(plan.lengthPixels * k, wordWidth(plan.label, typeSize: typeSize)) + 2 * platePadding
+        let plateWidth = max(plan.lengthPixels * k, wordWidth(plan.label, typeSize: typeSize, bold: true)) + 2 * platePadding
         let plateHeight = typeSize + 2 + barThickness + 2 * platePadding
         return FigureRect(x: plateMargin, y: height - plateMargin - plateHeight, width: plateWidth, height: plateHeight)
     }
@@ -224,17 +241,26 @@ package nonisolated enum FigureExport {
 
     /// What the Diffraction room draws over its pattern, in image pixels (x the column, y the row, a pixel's centre at integers).
     package struct PatternOverlay: Sendable, Equatable {
-        /// One measured ring (its fitted ellipse as a closed polyline) or spot, with the d (and family) the room's readout gives.
+        /// One measured ring (its fitted ellipse as a closed polyline) or spot, with the d and the family the room's readout gives.
         package struct Measured: Sendable, Equatable {
             package var points: [ImagePoint]
             package var label: String
+            /// The readout's family or hkl, written after the d.
+            package var family: String?
             /// A found spot that Index did not explain.
             package var isUnexplained: Bool
 
-            package init(points: [ImagePoint], label: String, isUnexplained: Bool = false) {
+            package init(points: [ImagePoint], label: String, family: String? = nil, isUnexplained: Bool = false) {
                 self.points = points
                 self.label = label
+                self.family = family
                 self.isUnexplained = isUnexplained
+            }
+
+            /// Its d and its family.
+            var words: String {
+                guard let family, !label.isEmpty else { return label }
+                return "\(label) · \(family)"
             }
         }
 
@@ -354,8 +380,8 @@ package nonisolated enum FigureExport {
         scene.heightMM = bottom / FigureScene.pointsPerMillimetre
     }
 
-    /// The figure of a pattern: the picture across the style's width, then (with `labels`) the measured rings and spots with their d, the
-    /// simulated spots as dots (rings for what was found, crosses for what Index did not explain) with their hkl, the centre, and the scale
+    /// The figure of a pattern: the picture across the style's width, then the measured rings and spots (rings for what was found, crosses for
+    /// what Index did not explain), the simulated spots as dots, with `labels` their d and hkl where there is room, the centre, and the scale
     /// bar in the room's reciprocal units (`source`'s axes). `barLeftOut` as for an image. `extras` adds the legend and the spot table under
     /// the picture.
     package static func patternScene(source: ExportSource, display: ImageExport.Display, overlay: PatternOverlay, scaleBar: Bool, labels: Bool,
@@ -386,8 +412,9 @@ package nonisolated enum FigureExport {
         let typeSize = made.scene.style.typeSize, height = made.scene.heightPoints
         let plan = scaleBar ? ImageExport.scaleBarPlan(x: source.x, y: source.y, width: display.width, height: display.height) : nil
         if labels {
-            layers += patternWords(overlay, spots: spots, bar: plan.map { barPlate($0, pointsPerPixel: k, height: height, typeSize: typeSize) },
-                                   picture: SIMD2(made.scene.widthPoints, height), typeSize: typeSize, point: point)
+            layers += patternWords(overlay, spots: spots, hasTable: !extras.table.isEmpty,
+                                   bar: plan.map { barPlate($0, pointsPerPixel: k, height: height, typeSize: typeSize) },
+                                   picture: SIMD2(made.scene.widthPoints, height), pointsPerPixel: k, typeSize: typeSize, point: point)
         }
         if let centre = overlay.centre {
             layers += edged([FigureMarkers(shape: .plus, centers: [point(centre)], size: 8, stroke: .white, lineWidth: markLineWidth)])
@@ -406,10 +433,11 @@ package nonisolated enum FigureExport {
 
     /// The words on a pattern, white on their plates, each whole inside the picture and none over another, over a spot's mark or over the
     /// scale bar's plate `bar`: each ring's d; the hkl of the predictions where the room's placement (#1053) puts them in the figure's points
-    /// and type size, the mode's spots, strongest first; then the d of each found spot that still has room for it. The room shows a spot's d
-    /// for the selected one only, and the spot table lists them all.
-    private static func patternWords(_ overlay: PatternOverlay, spots: [PatternOverlay.Measured], bar: FigureRect?, picture: SIMD2<Double>,
-                                     typeSize: Double, point: (ImagePoint) -> FigurePoint) -> [FigureLayer] {
+    /// and type size, the mode's spots, strongest first; then the hkl of each other found spot (none with the mode None) and the d of the
+    /// spots, where there is room. With the spot table under the picture (`hasTable`) only a spot without an hkl has its d on the picture.
+    private static func patternWords(_ overlay: PatternOverlay, spots: [PatternOverlay.Measured], hasTable: Bool, bar: FigureRect?,
+                                     picture: SIMD2<Double>, pointsPerPixel k: Double, typeSize: Double,
+                                     point: (ImagePoint) -> FigurePoint) -> [FigureLayer] {
         func vector(_ p: ImagePoint) -> SIMD2<Double> { let q = point(p); return SIMD2(q.x, q.y) }
         var layers: [FigureLayer] = []
         var taken: [HKLLabelPlacement.Box] = bar.map { [box($0)] } ?? []
@@ -438,18 +466,36 @@ package nonisolated enum FigureExport {
         }
         for ring in overlay.rings where ring.points.count >= 3 && !ring.label.isEmpty {
             // On a mark only where the whole way round has no other place.
-            let boxes = HKLLabelPlacement.places(aroundRing: ring.points.map(vector), size: size(ring.label))
-            if let box = boxes.first(where: isClear) ?? boxes.first(where: isFree) { write(ring.label, in: box) }
+            let boxes = HKLLabelPlacement.places(aroundRing: ring.points.map(vector), size: size(ring.words))
+            if let box = boxes.first(where: isClear) ?? boxes.first(where: isFree) { write(ring.words, in: box) }
         }
         let fontScale = typeSize / HKLLabelPlacement.captionSize
         let placed = HKLLabelPlacement.place(
             overlay.simulated, mode: overlay.labelMode, point: place(of:), radius: dotReach, beam: overlay.centre.map(vector), found: rings,
             taken: taken, picture: picture, labelSize: { HKLLabelPlacement.estimatedLabelSize($0) * fontScale })
         for label in placed { write(label.spot.label, in: (label.low, label.high)) }
-        for spot in spots where !spot.label.isEmpty {
-            let at = vector(spot.points[0]), word = size(spot.label), low = at + SIMD2(reach + 1, -word.y)
-            let places = [(low: low, high: low + word)] + HKLLabelPlacement.places(about: at, reach: reach, size: word)
-            if let box = places.first(where: isClear) { write(spot.label, in: box) }
+        let dots = drawnPredictions(overlay, pointsPerPixel: k).map { place(of: $0) }
+        /// Writes `words` next to found spot `i`, above it or below it before its sides (`beside`: first at its upper right, as the room shows
+        /// a d), nearer to its own mark than to another ring or dot: a word between two is read as the wrong one's.
+        func write(_ words: String, at i: Int, beside: Bool) {
+            let at = rings[i].centre, word = size(words), low = at + SIMD2(reach + 1, -word.y)
+            let others: [SIMD2<Double>] = dots + rings.indices.filter { $0 != i }.map { rings[$0].centre }
+            let places = (beside ? [(low: low, high: low + word)] : []) + HKLLabelPlacement.places(nextTo: at, reach: reach, size: word, in: picture)
+            let box = places.first { (box: HKLLabelPlacement.Box) -> Bool in
+                guard isClear(box) else { return false }
+                let own: Double = HKLLabelPlacement.distance(box, at) + 1
+                return others.allSatisfy { HKLLabelPlacement.distance(box, $0) >= own }
+            }
+            if let box { write(words, in: box) }
+        }
+        // Every hkl before the first d.
+        for (i, spot) in spots.enumerated() where overlay.labelMode != .off {
+            let isNamed = placed.contains { !HKLLabelPlacement.clears((place(of: $0.spot), place(of: $0.spot)), rings[i].centre, reach) }
+            if let hkl = spot.family, !isNamed { write(hkl, at: i, beside: false) }
+        }
+        // The spot table lists every d, and an hkl finds its row; a spot without one is found by its d.
+        for (i, spot) in spots.enumerated() where !spot.label.isEmpty && !(hasTable && spot.family != nil) {
+            write(spot.label, at: i, beside: true)
         }
         return layers
     }
