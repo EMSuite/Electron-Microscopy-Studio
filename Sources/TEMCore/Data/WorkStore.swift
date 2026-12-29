@@ -14,7 +14,8 @@
 //  Every write carries an order, and one older than the last of its section is dropped, so a write still on its way off the main actor
 //  never replaces the one made as the file closed. Two writes for one file wait for each other; those of other files do not.
 //
-//  The image's marks are not here: they are the session file's (`SessionSidecarFile`), which the person saves and can send on.
+//  An image's marks are here while they are not in its session file (`KeptMarks`); the session file (`SessionSidecarFile`) is what the person
+//  saves and can send on.
 //
 
 import Foundation
@@ -82,6 +83,30 @@ package nonisolated struct WorkEnvelope<Work: FileWork>: Codable, Sendable {
         writer = AppName.writer
         self.work = work
     }
+}
+
+/// What one document has put in the record of its file, or began from: how a write tells the document's own work from that of another copy of
+/// the file. The store alone changes it, while it holds the record.
+package nonisolated final class WorkClaim<Work: FileWork>: Sendable {
+    private struct State {
+        var work: Work?
+        var order: UInt64 = 0
+    }
+    private let state: Mutex<State>
+    /// Work another document put in the record is never written over.
+    fileprivate let yields: Bool
+
+    package init(from work: Work?, yields: Bool) {
+        state = Mutex(State(work: work))
+        self.yields = yields
+    }
+
+    /// The record as this document last left it; nil for none.
+    package var work: Work? { state.withLock { $0.work } }
+    /// The order of this document's last write that landed.
+    package var order: UInt64 { state.withLock { $0.order } }
+
+    fileprivate func landed(_ work: Work?, order: UInt64) { state.withLock { $0 = State(work: work, order: order) } }
 }
 
 package nonisolated final class WorkStore: Sendable {
@@ -186,14 +211,14 @@ package nonisolated final class WorkStore: Sendable {
 
     /// Writes `work` as `section` of the file `key`, and the arrays it names that are not there yet, made by `makers`; dropped when a
     /// newer write of the section was made. A second write of the section waits for this one, so one made as the app quits returns with
-    /// everything on the disk.
+    /// everything on the disk. With a `claim` that yields it is refused when another document has put work in the record.
     package func save<Work: FileWork>(_ work: Work, section: String, of key: WorkKey, order: UInt64 = WorkStore.nextOrder(),
-                                      makers: [String: WorkBlobMaker] = [:]) throws {
+                                      makers: [String: WorkBlobMaker] = [:], claim: WorkClaim<Work>? = nil) throws {
         let record = file(section, "json", of: key)
         let data = try Self.encoder.encode(WorkEnvelope(section: section, work: work))
         var addedArrays = false
         try writes(of: key).last.withLock { written in
-            guard order > written[record.path] ?? 0 else { return }
+            guard try isNext(order, after: written[record.path], work, section: section, of: key, claim: claim) else { return }
             try FileManager.default.createDirectory(at: folder(of: key), withIntermediateDirectories: true)
             for name in work.blobs {
                 let url = blobFile(name, section: section, of: key)
@@ -207,20 +232,60 @@ package nonisolated final class WorkStore: Sendable {
                 addedArrays = true
             }
             try data.write(to: record, options: .atomic)
-            written[record.path] = order
+            written[record.path] = max(order, written[record.path] ?? 0)
+            claim?.landed(work, order: order)
             removeBlobs(of: section, of: key, except: work.blobs)
         }
         if addedArrays { prune(keeping: [key]) }
     }
 
+    /// Whether `section` of the file `key` holds `work`: nil for no record.
+    package func holds<Work: FileWork>(_ work: Work?, section: String, of key: WorkKey) -> Bool {
+        switch load(Work.self, section: section, of: key) {
+        case .found(let held): return held == work
+        case .none: return work == nil
+        case .newer, .unreadable, .unavailable: return false
+        }
+    }
+
     /// Removes `section` of the file `key` with its arrays: the person undid all of it.
     package func remove(section: String, of key: WorkKey, order: UInt64 = WorkStore.nextOrder()) throws {
+        try remove(section: section, of: key, order: order) { $0.map { order > $0 } ?? true } done: {}
+    }
+
+    /// The same for the document that holds `claim`, by the rules of `save`.
+    package func remove<Work: FileWork>(section: String, of key: WorkKey, order: UInt64, claim: WorkClaim<Work>) throws {
+        try remove(section: section, of: key, order: order) {
+            try isNext(order, after: $0, nil, section: section, of: key, claim: claim)
+        } done: {
+            claim.landed(nil, order: order)
+        }
+    }
+
+    private func remove(section: String, of key: WorkKey, order: UInt64, if isNext: (UInt64?) throws -> Bool, done: () -> Void) throws {
         let record = file(section, "json", of: key)
         try writes(of: key).last.withLock { written in
-            guard order > written[record.path] ?? 0 else { return }
+            guard try isNext(written[record.path]) else { return }
             if FileManager.default.fileExists(atPath: record.path) { try FileManager.default.removeItem(at: record) }
-            written[record.path] = order
+            written[record.path] = max(order, written[record.path] ?? 0)
             removeBlobs(of: section, of: key, except: [])
+            done()
+        }
+    }
+
+    /// Whether a write of the order `order` is still wanted, asked while the record is held. A document that yields drops only what a newer
+    /// write of its own replaced, whatever others wrote since: it throws when the record holds work that is neither its own nor `work`.
+    private func isNext<Work: FileWork>(_ order: UInt64, after last: UInt64?, _ work: Work?, section: String, of key: WorkKey,
+                                        claim: WorkClaim<Work>?) throws -> Bool {
+        guard let claim, claim.yields else { return last.map { order > $0 } ?? true }
+        guard order > claim.order else { return false }
+        switch load(Work.self, section: section, of: key) {
+        case .none, .unreadable: return true
+        case .found(let held):
+            guard held == claim.work || held == work else { throw WorkStoreRefusal("Another copy of this file has work of its own in the record.") }
+            return true
+        case .newer: throw WorkStoreRefusal("A newer version of \(AppName.display) has kept work for this file.")
+        case .unavailable(let why): throw WorkStoreRefusal(why)
         }
     }
 

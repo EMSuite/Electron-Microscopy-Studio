@@ -241,7 +241,7 @@ nonisolated extension OrientationMaps {
 
     /// The twelve edges of the unit cell of `phase` (its lattice, else orix's default lattice of its crystal system) in the sample
     /// frame of the orientation `q` (sample to crystal, as the map's rotations): each crystal vector v drawn at q⁻¹ v, centred on
-    /// the origin and scaled so the farthest corner lies at distance 1. The orientation pane draws them seen down the sample's z.
+    /// the origin and scaled so the farthest corner lies at distance 1. `SampleXOnMap` turns them into the map's picture.
     package static func unitCellEdges(phase: CrystalPhase, rotation q: SIMD4<Double>) -> [(SIMD3<Double>, SIMD3<Double>)] {
         let lattice: CrystalLattice
         if let l = phase.lattice, l.count == 6, l.allSatisfy({ $0.isFinite && $0 > 0 }) {
