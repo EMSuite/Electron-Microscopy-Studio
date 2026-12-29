@@ -97,7 +97,7 @@ package nonisolated struct IndexingRefineSettings: Sendable, Equatable, Codable 
     }
 
     /// "Orientation · ±2° · Nelder–Mead": Output and Info, in the reader's locale (`words(locale:)`).
-    package var words: String { self.words(locale: .autoupdatingCurrent) }
+    package var words: String { self.words(locale: UnitDisplay.reader) }
 
     /// `words` with its numbers in `locale`: the session report passes its own (`en_US_POSIX`), so a German Mac writes "±2.5°" there
     /// and "±2,5°" on screen. Four significant digits, as the Refine section's typed fields show the trust region (the app's

@@ -111,12 +111,13 @@ nonisolated final class ResultHeaderTests: XCTestCase {
         XCTAssertEqual(ResultHeader.subjectName(String(repeating: "a", count: 40)), String(repeating: "a", count: 27) + "…")
     }
 
-    /// The count with the sizes; without a size the count alone, the reason below. Mutation: "0 counted" with nothing said.
+    /// The count with the sizes; with none counted, why. Red before: "0 counted" beside a tick.
     func testParticlesSayTheirSizes() {
         var summary = ParticleSummary()
         summary.total = 15; summary.edge = 15
         let nm = ParticleScale(perPixel: 0.5, unit: "nm")
-        XCTAssertEqual(ResultHeader.particles(summary, scale: nm, locale: Self.en), "0 counted")
+        XCTAssertEqual(ResultHeader.particles(summary, scale: nm, locale: Self.en),
+                       "No object is counted: the edge cuts all 15, so no size is given.")
         summary.edge = 0; summary.counted = 15
         summary.medianLengthPx = 20; summary.meanLengthPx = 24; summary.meanWidthPx = 10
         XCTAssertEqual(ResultHeader.particles(summary, scale: nm, locale: Self.en),
@@ -290,7 +291,16 @@ nonisolated final class ResultHeaderTests: XCTestCase {
 
         let pin = try XCTUnwrap(state.eels.drawRegion(.rectangle(PixelRect(x0: 0, y0: 0, x1: 2, y1: 1))))
         XCTAssertFalse(state.nextStep(locale: Self.en)?.text.contains("1.750") ?? false, "not the whole map's number under the region's name")
+        // Red before: "The low loss is processed." with a tick while the region's number was still being made.
+        XCTAssertNotEqual(state.nextStep(locale: Self.en)?.kind, .done, "no tick before the number is there")
+        XCTAssertEqual(ResultHeader.eelsThickness(nil, of: pin.name).kind, .running)
         await state.eels.settled()
+        // The number stays with a region renamed. Red before: the line lost it until the region was selected again.
+        let settled = state.nextStep(locale: Self.en)?.text
+        state.eels.renamePin(pin.id, to: "Grain")
+        XCTAssertEqual(state.nextStep(locale: Self.en)?.text, settled)
+        XCTAssertEqual(state.nextStep(locale: Self.en)?.subject, "Grain")
+        state.eels.renamePin(pin.id, to: pin.name)
         let region = try XCTUnwrap(state.nextStep(locale: Self.en))
         XCTAssertEqual(region.subject, pin.name)
         XCTAssertTrue(region.text.hasPrefix("t/λ 0.625 (IQR "), region.text)

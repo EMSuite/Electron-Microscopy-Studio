@@ -153,7 +153,7 @@ package nonisolated enum MaterialsProjectSearch {
         package var sentence: String {
             var text = "\(elements.joined(separator: ", ")): \(count(systems, "chemical system")) searched, \(count(found, "entry", "entries")) found"
             if found > 0 {
-                text += ", \(nearHull) within \(MaterialsProjectSearch.hullLimit.formatted()) eV/atom of the hull"
+                text += ", \(nearHull) within \(MaterialsProjectSearch.hullLimit.formatted(.number.locale(UnitDisplay.reader))) eV/atom of the hull"
             }
             var limits: [String] = []
             if cappedPerSystem {

@@ -260,7 +260,7 @@ extension EELSSession {
     package var settledThickness: SettledThickness? {
         guard hasLowLoss, !isPlotPending else { return nil }
         let pin = selectedPin
-        guard let shown = pin == nil ? wholeMapPlot : (plot?.regionName == pin?.name && plottedRegion == pin?.region ? plot : nil) else { return nil }
+        guard let shown = pin == nil ? wholeMapPlot : (plottedRegion == pin?.region ? plot : nil) else { return nil }
         let stats = shown.thickness
         // The whole map's gaps with the kit's reasons; a region's counted alone.
         let gaps: [String] = if pin == nil {
@@ -270,7 +270,7 @@ extension EELSSession {
         } else {
             []
         }
-        return SettledThickness(stats: stats, meanFreePathNM: map?.meanFreePathNM, source: EELSRoomFormat.lambdaSource(meanFreePath),
+        return SettledThickness(stats: stats, meanFreePathNM: map?.meanFreePathNM, source: EELSRoomFormat.lambdaSource(meanFreePath, locale: UnitDisplay.reader),
                                 warnings: (shown.thicknessWarning.map { [$0] } ?? []) + gaps)
     }
 
@@ -281,7 +281,7 @@ extension EELSSession {
         package let source: String?
         /// An alignment that cut into the zero-loss peak, and the pixels without a t/λ, a sentence each.
         package let warnings: [String]
-        package func line(locale: Locale = .autoupdatingCurrent) -> String {
+        package func line(locale: Locale = UnitDisplay.reader) -> String {
             EELSRoomFormat.thicknessLine(stats, lambdaNM: meanFreePathNM, lambdaSource: source, locale: locale)
         }
     }

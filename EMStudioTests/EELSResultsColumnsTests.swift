@@ -50,11 +50,11 @@ nonisolated final class EELSResultsColumnsTests: XCTestCase {
     }
 
     /// I: an intensity from 10⁻⁶ to 10⁹ with a 1σ from a thousandth to ten times it, or a negative one (an edge under its noise) with a 1σ of at least a
-    /// third of it (four significant digits, σ to two, a power of ten outside 0.01 to 100 000; the drive's intensities were 10⁻⁵ to 10⁻⁴).
+    /// third of it (σ to two digits, the value to σ's place and at most five, a power of ten outside 0.01 to 100 000; the drive's intensities were 10⁻⁵ to 10⁻⁴).
     func testTheIntensityColumnHoldsTheLongestValueAndSigma() {
         var texts: [String] = []
         for locale in locales {
-            for e in -6...9 { for m in [1.0, 4.999, 8.888, 9.999] {
+            for e in -6...9 { for m in [1.0, 4.9988, 8.8888, 9.9988] {
                 let i = m * pow(10, Double(e))
                 for k in [0.001, 0.0123, 0.5, 1, 9.9] { texts.append(EELSRoomFormat.intensityText(row(i: i, s: i * k), locale: locale)) }
                 for k in [0.34, 1, 9.9] { texts.append(EELSRoomFormat.intensityText(row(i: -i, s: i * k), locale: locale)) }
@@ -87,8 +87,9 @@ nonisolated final class EELSResultsColumnsTests: XCTestCase {
     func testTheCellTextsStayTheSame() {
         let en = Locale(identifier: "en_US")
         XCTAssertEqual(EELSRoomFormat.atomicText(row(at: 95.8812, atSigma: 0.1234), locale: en), "95.88 ± 0.12")
+        XCTAssertEqual(EELSRoomFormat.atomicText(row(at: 5.1234, atSigma: 0.0996), locale: en), "5.12 ± 0.10", "two digits, not 0.100")
         XCTAssertEqual(EELSRoomFormat.weightText(row(wt: 7.26, wtSigma: nil), locale: en), "7.3")
-        XCTAssertEqual(EELSRoomFormat.intensityText(row(i: 2.0071e-4, s: 1.73e-5), locale: en), "2.007e-4 ± 1.7e-5")
+        XCTAssertEqual(EELSRoomFormat.intensityText(row(i: 2.0071e-4, s: 1.73e-5), locale: en), "2.01e-4 ± 1.7e-5", "as many digits as σ supports")
         XCTAssertEqual(EELSRoomFormat.atomicText(row(notDetected: true)), "not detected")
     }
 }
