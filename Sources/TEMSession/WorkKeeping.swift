@@ -393,7 +393,7 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
         case .newer: return "Its kept work was saved by a newer version of \(AppName.display) and stays as it is."
         case .unavailable(let why): return why
         }
-        // Never over what another window has put in the record since the look above, whatever `yields` says: a finished run, for one.
+        // Never over what another window has written since the look above, whatever `yields` says: a finished run, for one.
         return Self.write(work, to: store, section: section, key: key, order: WorkStore.nextOrder(), makers: makers(for: work),
                           claim: WorkClaim(from: held, yields: true))
     }

@@ -556,7 +556,7 @@ nonisolated final class RoomWorkTests: XCTestCase {
         XCTAssertEqual(third.eels.work?.beamEnergyKeV, 123)
     }
 
-    /// Edges or regions on both sides are not joined: one side would be gone unseen. Mutation: the guard left out.
+    /// Edges, regions or references on both sides are not joined: one side would be gone unseen. Mutations: each part of the guard left out.
     @MainActor func testEELSWorkIsJoinedOnlyWhereNothingGoes() {
         var own = EELSSavedWork(), saved = EELSSavedWork()
         own.beamEnergyKeV = 200; own.ran = ["align": 1]
@@ -567,8 +567,17 @@ nonisolated final class RoomWorkTests: XCTestCase {
         XCTAssertEqual(both?.convergenceMrad, 10)
         XCTAssertEqual(both?.edges, saved.edges)
         XCTAssertEqual(both?.ran, [:])
-        own.edges = [EELSSavedWork.Edge(CoreLossEdge(element: "O", subshell: "K", onsetEV: 532))]
-        XCTAssertNil(own.joined(with: saved))
+        var edges = own, regions = own, references = own
+        edges.edges = [EELSSavedWork.Edge(CoreLossEdge(element: "O", subshell: "K", onsetEV: 532))]
+        let line = EDXLine(name: "Line 1", number: 1, from: PixelPoint(x: 0, y: 0), to: PixelPoint(x: 1, y: 1))
+        regions.lines = [EELSSavedWork.Line(line)]
+        references.references = [EELSReference(name: "Si", origin: .imported("silicon.msa"), curve: EELSPlotCurve(origin: 0, step: 1, counts: [1]))]
+        for work in [edges, regions, references] {
+            XCTAssertNil(work.joined(with: work))
+            XCTAssertNotNil(own.joined(with: work))
+        }
+        XCTAssertNil(edges.joined(with: saved))
+        XCTAssertNotNil(regions.joined(with: saved))
     }
 
     // MARK: EDS
