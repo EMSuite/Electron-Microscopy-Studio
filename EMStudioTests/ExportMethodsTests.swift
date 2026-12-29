@@ -264,6 +264,13 @@ nonisolated final class ExportMethodsSEMTests: XCTestCase {
         XCTAssertEqual(said.filter { $0.name == "polynomial order" }, [MethodsRecord.Quantity(name: "polynomial order", value: .number(4))])
         XCTAssertFalse(said.contains { $0.name == "fit range" })
         XCTAssertEqual(said.filter { $0.name == "fit up to" }, [MethodsRecord.Quantity(name: "fit up to", value: .number(12), units: "keV")])
+        // The kit's default since SpectroKit#176. Red before (#1487): the text printed the code name "flexible".
+        let smooth = json.replacingOccurrences(of: "empiricalWithAlEdge", with: "flexible")
+        let named = ExportMethods.edsRecord(app: Self.app, exportKind: "x", source: source, methodJSON: smooth).steps[0].settings
+        XCTAssertEqual(named[2], MethodsRecord.Quantity(name: "background", value: .text("a smooth curve on Kramers' law")))
+        XCTAssertFalse(named.contains { $0.name == "polynomial order" })
+        XCTAssertTrue(named.contains(MethodsRecord.Quantity(name: "fit range",
+                                                            value: .text("0.2 to 20 keV, or to the axis end or 95 % of the beam energy where lower"))))
         XCTAssertTrue(ExportMethods.edsRecord(app: Self.app, exportKind: "x", source: source, methodJSON: nil).steps.isEmpty)
     }
 
