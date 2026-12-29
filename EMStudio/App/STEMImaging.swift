@@ -99,7 +99,10 @@ extension AppState {
         let model = simulation.stem
         let settings = model.settings, built = run.built, specimen = run.specimen
         let csMM = simulation.multislice.optics.csMM, thermal = simulation.multislice.thermal, volts = run.key.volts
-        await model.simulate(run.key, prepare: {
+        await model.simulate(run.key, isWanted: { [weak self, weak simulation] in
+            guard let self, let simulation, case .success(let now) = stemRun(of: simulation) else { return false }
+            return now.key == run.key
+        }, prepare: {
             try STEMImage.prepare(built, settings: settings, csMM: csMM, volts: volts, thermal: thermal, specimen: specimen)
         }, landed: { [weak self] in self?.refreshSTEMImage(of: simulation) })
         refreshSTEMImage(of: simulation)

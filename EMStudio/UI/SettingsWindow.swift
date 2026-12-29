@@ -82,10 +82,11 @@ struct SettingsWindow: View {
     }
 }
 
-/// Settings > Images: whether the databar a Thermo or Tescan SEM TIFF's vendor drew under the scan is hidden (the default) or shown as a
+/// Settings > Images: the wheel, the circles of a simulated pattern's outer Laue zones (`LaueZoneSettings`), and whether the databar a Thermo or Tescan SEM TIFF's vendor drew under the scan is hidden (the default) or shown as a
 /// strip under the picture. The picture, every length and every export are of the scan either way (`SEMImageSettings`).
 struct ImageSettingsSection: View {
     @AppStorage(SEMImageSettings.cropDatabarKey) private var cropsDatabar = SEMImageSettings.cropDatabarDefault
+    @AppStorage(LaueZoneSettings.circlesKey) private var showsLaueZoneCircles = LaueZoneSettings.circlesDefault
 
     var body: some View {
         // Control-placement §6: what the wheel does on every zoomable picture, the shared row both apps' Settings show (MacEMUI).
@@ -101,6 +102,13 @@ struct ImageSettingsSection: View {
         } footer: {
             Text("The bar a Thermo or Tescan microscope draws under the scan. Shown, it is a strip under the picture; lengths and exports "
                  + "are of the scan either way.")
+        }
+        Section {
+            Toggle("Laue zone circles", isOn: $showsLaueZoneCircles)
+                .accessibilityLabel("Laue zone circles")
+                .accessibilityIdentifier("settings.images.laueZoneCircles")
+        } footer: {
+            Text("Draws the ring of each outer Laue zone as a dashed circle on a simulated diffraction pattern. Exported figures are without it.")
         }
     }
 }

@@ -845,7 +845,7 @@ package final class DiffractionAnalysis {
         guard case .success(let drawn) = simulatedSpots(image: image, dynamical: dynamical), let centre, let calibration = calibration(for: image),
               let volts = volts(for: image) else { return [] }
         return PatternIndexing.simulatedRows(drawn, centreRow: centre.row, centreColumn: centre.column, deltaQ: calibration.deltaQ,
-                                             volts: volts, cameraLengthMM: cameraLengthMM, phase: crystal.name)
+                                             volts: volts, cameraLengthMM: cameraLengthMM, phase: crystal.name, cell: crystal.structure.cell)
     }
 
     /// A Simulation document's Spots CSV: the table's columns and rows under the file and the settings they were simulated at.
@@ -1165,6 +1165,17 @@ package final class DiffractionAnalysis {
                                         dynamical: dynamical)
         simulationCache = (key, result)
         return result
+    }
+
+    /// The rings of the higher-order Laue zones of the zone axis on this image, about the centre, with the beam along the axis exactly;
+    /// empty without a phase, a centre, a scale or a beam energy, and on a tilted pattern, whose rings are not about its centre.
+    package func laueZoneRings(image: CalibratedImage) -> [LaueZoneRing] {
+        guard phaseBlocker == nil, !awaitsPhase, let centre, let calibration = calibration(for: image), calibration.deltaQ.isFinite,
+              calibration.deltaQ > 0, let volts = volts(for: image), let drawn = drawnOrientation,
+              ZoneAxisOverlay.isAlong(drawn, zoneAxis: simulation.zoneAxis, cell: crystal.structure.cell),
+              let zones = LaueZones(crystal.structure, zoneAxis: simulation.zoneAxis) else { return [] }
+        let reach = ZoneAxisOverlay.reach(width: image.width, height: image.height, centre: centre, deltaQ: calibration.deltaQ)
+        return zones.rings(volts: volts, calibration: calibration, reach: reach)
     }
 
     private func makeSimulatedSpots(settings: ZoneAxisOverlay.Settings, calibration: DiffractionCalibration?, volts: Double?, width: Int,
