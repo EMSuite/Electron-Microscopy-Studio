@@ -200,7 +200,8 @@ extension MacTEMAgentDoor {
             grain size distribution. `select_grains` selects grains as the table does.
             5. Slip. `set_maps` load picks the load axis and slip_systems with slip_phase the phase's slip-system file; the derived \
             Schmid layer and each grain's largest Schmid factor follow. sample_x_on_map says where the sample's X points on the map; \
-            the slip traces follow it. Straight twin boundaries lie along a {111} trace in fcc metals; if none does, it is set wrong.
+            the slip traces follow it. Most straight twin boundaries of an fcc metal lie along a {111} trace; if only a few do, it is a \
+            quarter turn off. A half turn does not show in the traces.
             6. Texture. `set_maps` texture_phase computes a phase's pole figures, IPF density and ODF sections (orix's); \
             `get_maps_picture` which texture draws them, and get_maps gives each figure's maximum in multiples of random.
 

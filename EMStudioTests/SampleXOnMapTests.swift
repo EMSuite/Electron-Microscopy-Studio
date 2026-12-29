@@ -80,6 +80,21 @@ nonisolated final class SampleXOnMapTests: XCTestCase {
         }
     }
 
+    /// The same from the file on: an Oxford file opens with X to the left, and with this app as its author with X up.
+    func testTheFilesAuthorDecidesHowItOpens() async throws {
+        let oxford = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/sem/oxford/bruker.ctf")
+        let text = try String(contentsOf: oxford, encoding: .utf8)
+        XCTAssertTrue(text.contains("Author\t[Unknown]"))
+        let own = FileManager.default.temporaryDirectory.appendingPathComponent("own-\(UUID().uuidString).ctf")
+        defer { try? FileManager.default.removeItem(at: own) }
+        try text.replacingOccurrences(of: "Author\t[Unknown]", with: "Author\t\(AppName.writer) 2.6.1 (57)").write(to: own, atomically: true, encoding: .utf8)
+        let asOxford = try await OrientationMapSession.read(oxford)
+        XCTAssertEqual(asOxford.sampleX, .left)
+        let asOwn = try await OrientationMapSession.read(own)
+        XCTAssertEqual(asOwn.sampleX, .up)
+        XCTAssertEqual(asOwn.format, ".ctf (Electron Microscopy Studio)")
+    }
+
     /// The picture is only ever turned, never mirrored: X points where it says, Y a quarter turn counter-clockwise, Z at the reader.
     func testTheFrameIsTurnedNeverMirrored() {
         let places: [SampleXOnMap: SIMD3<Double>] = [.up: SIMD3(0, -1, 0), .left: SIMD3(-1, 0, 0), .down: SIMD3(0, 1, 0), .right: SIMD3(1, 0, 0)]

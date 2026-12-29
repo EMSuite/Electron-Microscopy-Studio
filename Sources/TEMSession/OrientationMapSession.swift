@@ -340,7 +340,7 @@ package final class OrientationMapSession {
     }
 
     /// The Format row of a `.ctf` map, the writer in words (#522: the vendor's code name, "oxford_or_bruker", reached the screen).
-    package nonisolated static func ctfFormat(_ vendor: CTFReader.Vendor, header: [String] = []) -> String {
+    package nonisolated static func ctfFormat(_ vendor: CTFReader.Vendor, header: [String]) -> String {
         switch vendor {
         case .oxfordOrBruker where isOwnCTF(header): ownCTFFormat
         case .oxfordOrBruker: ".ctf (Oxford or Bruker)"
