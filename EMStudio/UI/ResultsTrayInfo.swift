@@ -39,7 +39,7 @@ private struct MeasurementInfo: View {
         InspectorValueRow("Record", ResultsFormat.record(row))
         InspectorValueRow("Method", ResultsFormat.badge(row))
         InspectorNote(ResultsFormat.validation(row)).textSelection(.enabled)
-        ForEach(Array(row.entries.enumerated()), id: \.offset) { _, entry in
+        ForEach(Array(ResultsFormat.listed(row).enumerated()), id: \.offset) { _, entry in
             if let note = ResultsFormat.note(entry) {
                 InspectorNote(note).textSelection(.enabled)
             } else {

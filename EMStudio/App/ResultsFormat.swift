@@ -129,7 +129,7 @@ nonisolated enum ResultsFormat {
         func measured(_ name: String) -> String? {
             guard let entry = row.entry(name), let value = entry.value else { return nil }
             let sigma = row.entry(name + "_sigma").flatMap { sigma in
-                sigma.value.flatMap { $0 == 0 ? nil : " ± " + number($0, digits(sigma, in: row), locale: locale) }
+                sigma.value.flatMap { $0 == 0 || !$0.isFinite ? nil : " ± " + number($0, digits(sigma, in: row), locale: locale) }
             }
             return number(value, digits(entry, in: row), locale: locale) + (sigma ?? "")
         }
@@ -253,7 +253,8 @@ nonisolated enum ResultsFormat {
         let quantity = entry.name.hasSuffix("_sigma") ? String(entry.name.dropLast(6)) : entry.name
         if let value = entry.value, value.isFinite, let sigma = row?.entry(quantity + "_sigma")?.value, sigma.isFinite, sigma > 0 {
             let places = EELSRoomFormat.sigmaPlaces(sigma)
-            guard case .scientific? = fieldDigits[quantity] else { return .places(max(0, min(places, 9))) }
+            // A power of ten outside 0.01 to 100 000, as `EELSRoomFormat.scientific`; between them nothing is rounded before the decimal mark.
+            guard case .scientific? = fieldDigits[quantity], abs(value) < 0.01 || abs(value) >= 1e5 else { return .places(max(0, min(places, 9))) }
             return .scientific(value == 0 ? 1 : max(1, Int(floor(log10(abs(value)))) + places + 1))
         }
         if row?.product == .spot, ["d", "q", "qx", "qy"].contains(entry.name) { return .significant(4) }
@@ -280,17 +281,26 @@ nonisolated enum ResultsFormat {
         return (value, entry.unit == "1/nm²" ? "nm⁻²" : UnitWords(entry.unit).label)
     }
 
+    /// The entries the inspector lists: all, but no at%, wt% or their σ of an edge that is not detected or below detection, whose words stand in
+    /// their place as in the EELS room: never a bare 0. The CSV keeps the numbers.
+    static func listed(_ row: ResultRow) -> [ResultRow.Entry] {
+        guard row.entry("below_detection") != nil else { return row.entries }
+        return row.entries.filter { !["at", "wt", "at_sigma", "wt_sigma"].contains($0.name) }
+    }
+
     /// One entry of a row as a field: its name in words and "value unit", with the digits the measurement supports (`digits`). `x`, `y`: the
     /// file's axes, which decide the unit of a length as in `value`.
     static func field(_ entry: ResultRow.Entry, in row: ResultRow? = nil, x: AxisCalibration? = nil, y: AxisCalibration? = nil,
                       locale: Locale = UnitDisplay.reader) -> (name: String, text: String) {
         var text = entry.value.map { number(shown($0, of: entry, in: row, x: x, y: y).value, digits(entry, in: row), locale: locale) } ?? ""
+        // A difference has its sign, as in the Diffraction room.
+        if ["delta", "fit_vs_file"].contains(entry.name), let value = entry.value, value.isFinite, value > 0 { text = "+" + text }
         if let value = entry.value, value.isFinite, !entry.unit.isEmpty {
             let unit = shown(value, of: entry, in: row, x: x, y: y).unit
             text += unit == "°" || unit.isEmpty ? unit : " \(unit)"
         }
-        // λ's source holds the density ("Iakoubovskii, 2.27 g/cm³"), written with a point for the CSV that shares the row.
-        let words = entry.name == "mean_free_path" ? entry.text.replacing(/(\d)\.(\d)/) { "\($0.1)\(locale.decimalSeparator ?? ".")\($0.2)" } : entry.text
+        // λ's density ("Iakoubovskii, 2.27 g/cm³") and the kit's words beside at% have a point, for the CSV that shares the row.
+        let words = ["mean_free_path", "at", "wt"].contains(entry.name) ? entry.text.replacing(/(\d)\.(\d)/) { "\($0.1)\(locale.decimalSeparator ?? ".")\($0.2)" } : entry.text
         if !words.isEmpty { text += text.isEmpty ? words : " · \(words)" }
         return (fieldTitles[entry.name] ?? CodeNames.words(entry.name), text.isEmpty ? "—" : text)
     }

@@ -208,6 +208,8 @@ nonisolated final class ResultsLedgerEELSTests: XCTestCase {
         let below = ResultRow.eelsEdge(id: "b", row: weak, regionName: "Whole map", method: "m")
         XCTAssertEqual(below.entry("below_detection")?.text, ResultRow.eelsBelowDetection)
         XCTAssertEqual(ResultsFormat.eelsEdgeValue(below, locale: en), "I 2 ± 1 · below detection")
+        XCTAssertEqual(ResultsFormat.listed(below).filter { ["at", "wt", "at_sigma", "wt_sigma"].contains($0.name) }.count, 0, "no number for it below either")
+        XCTAssertNotNil(below.entry("at"), "the CSV keeps it")
         XCTAssertEqual(below.entry("caveat")?.text, ResultRow.eelsSigmaCaveat)
         XCTAssertEqual(below.entry("exponent_at_bound")?.text, ResultRow.eelsExponentAtBound)
 
