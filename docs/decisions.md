@@ -972,8 +972,8 @@ grey picture and length words of #1384 are gone.
 part; one model needs none. `PadExportTwinTests` checks it from outside: the Mac app measures the line each iPad CSV names and writes
 the same CSV.
 
-**Not yet.** Marks and a scale set by hand are read from the session file beside an image and are not written: iPadOS gives an app the file a
-person picks, not its neighbours. They go with the image or the app, and the room says so. Where they are kept on iPad is the next step.
+**Marks.** Marks and a scale set by hand are read from the session file beside an image and are not written there: iPadOS gives an app the
+file a person picks, not its neighbours. The app keeps them (2026-12-28, "Marks are kept").
 
 **What would reverse it.** A room whose iPad version works on other state, not only with other controls.
 
@@ -998,6 +998,17 @@ place. Both say so before it happens. File > Start Over… clears a file's work.
 
 **Why its own folder, not a session file beside the data.** Data folders are often read-only, on a server, or shared, and the sandbox
 asks before the app may write beside a file. The marks' session file stays what it was: the one to share.
+
+**Marks are kept.** Marks and a scale set by hand that are not in the session file are kept the same way, on the Mac and on iPad, in a
+record of their own that holds the session file's two texts (`KeptMarks`). Close File and Quit ask about marks only when the app could not
+keep them. Save to Session writes the session file as before, and the record then goes. When both exist, the kept marks are shown and the
+session file stays as it is: a save over one that has changed since asks first, and Go Back to Session File… shows its marks instead. The
+other rule, the session file first, would have dropped unsaved marks without a word whenever a colleague had saved theirs.
+A file written anew while its image is open is another file to the record: read again, its marks are kept for what it is now, unless it has
+kept marks already, which stay; not read again, the close asks. A second copy of the same bytes shares the record, so the close looks
+at the disk and asks when the other window took it. Two such copies open when the app is ended in the background share one record too: the
+last change wins. A session file from a newer version is never written over nor gone back to. One that macOS keeps from the app can be chosen
+under kept marks, which stay; iPad offers Go Back to Session File too, as deleting every mark there would otherwise hide the file's for good.
 
 **The demo scans keep nothing**, so a tutorial starts the same way each time. Nor does a file the agent door opens with `fresh`.
 

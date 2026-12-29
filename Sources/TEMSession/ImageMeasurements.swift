@@ -102,6 +102,8 @@ package final class ImageMeasurements {
         case pixelsDiffer
         /// The marks were saved for a file of another name.
         case renamed(from: String)
+        /// The session file beside the image holds other marks than these, which the app kept.
+        case sessionFileDiffers
         /// A restored mark was measured with other scales or units than the file has now.
         case calibrationDiffers
         /// An undo left this many marks out: a part of each lies on rows that are not shown (the databar's).
@@ -113,6 +115,7 @@ package final class ImageMeasurements {
             switch self {
             case .pixelsDiffer: "The image differs from when the marks were drawn."
             case .renamed(let name): "The marks were saved for “\(name)”."
+            case .sessionFileDiffers: "The session file beside the image holds other marks."
             case .calibrationDiffers: "The image's calibration differs from when the marks were measured."
             case .notBroughtBack(let count):
                 count == 1 ? "1 mark was not brought back: it reaches beyond the picture shown."
@@ -135,6 +138,8 @@ package final class ImageMeasurements {
     @ObservationIgnored package private(set) var lineageEncodes = 0
     package private(set) var sidecar = Sidecar.none
     package private(set) var notes: [Note] = []
+    /// The app gave back marks it had kept as the file opened.
+    package private(set) var cameBack = false
     /// Raised by every change to the lineage; the file is saved when the sidecar holds this revision.
     package private(set) var revision = 0
     package private(set) var savedRevision = 0
@@ -219,6 +224,8 @@ package final class ImageMeasurements {
     @ObservationIgnored private var onDisk: String?
     /// The source attribute the sidecar on disk held then; a save checks it too.
     @ObservationIgnored private var sourceOnDisk: String?
+    /// The lineage of the session file that kept marks go on from, while that file is not there or out of reach.
+    @ObservationIgnored private var keptBase: String?
     @ObservationIgnored private var replacing = false
     /// The pixels the user chose Save Anyway for after a re-read: a save of exactly those takes the new image.
     @ObservationIgnored private var acceptedPixels: String?
@@ -481,6 +488,8 @@ package final class ImageMeasurements {
     /// it describes is the one the marks are drawn on, and the notes are answered.
     package func didSave(_ request: SessionSave.Request, opened identity: SessionSourceIdentity) {
         savedRevision = request.revision
+        cameBack = false
+        keptBase = nil
         onDisk = request.lineage
         sourceOnDisk = request.source
         replacing = false
@@ -541,6 +550,86 @@ package final class ImageMeasurements {
         sourceOnDisk = restored.sourceText
         drawnOn = identity
         replacing = false
+        savedRevision = revision
+    }
+
+    /// Adopts marks the app kept, by `restore`'s rules: they are not in the session file, so the file is unsaved. A save goes on from the session
+    /// file beside the image only when it is the one they were made on.
+    package func restore(_ kept: KeptMarksRestore, opened identity: SessionSourceIdentity,
+                         on image: CalibratedImage) throws(RestoreRefusal) {
+        try restore(kept.restored, opened: identity, on: image)
+        // Found by the file's contents: another name is no news.
+        notes.removeAll { if case .renamed = $0 { true } else { false } }
+        if case .adoptPixelsDiffer = kept.restored.verdict { drawnOn = kept.identity }
+        revision += 1
+        cameBack = true
+        sidecar = .none
+        onDisk = nil
+        sourceOnDisk = nil
+        keptBase = kept.base
+        take(kept.beside)
+    }
+
+    /// What is beside the image, for marks that are not the session file's. They stay as they are.
+    func take(_ beside: KeptMarksRestore.Beside) {
+        switch beside {
+        case .nothing, .needsAccess: break
+        case .same(let lineage, let source):
+            sidecar = .restored
+            onDisk = lineage
+            sourceOnDisk = source
+        case .other:
+            sidecar = .none
+            if !notes.contains(.sessionFileDiffers) { notes.append(.sessionFileDiffers) }
+        case .refused(let why): sidecar = .refused(why)
+        }
+    }
+
+    /// Whether the session file beside the image has marks to go back to: marks here were changed, and it was restored, saved, or holds others.
+    package static func canGoBack(sidecar: Sidecar, notes: [Note], isDirty: Bool) -> Bool {
+        isDirty && (sidecar == .restored || sidecar == .saved || notes.contains(.sessionFileDiffers))
+    }
+
+    /// The marks and the hand scale for the app to keep; nil when they are saved, or none was ever drawn.
+    package var kept: KeptMarks? {
+        guard isDirty, !lineage.isReadOnly, let drawnOn else { return nil }
+        let base = onDisk ?? keptBase
+        return base != nil || !lineage.liveNodes.isEmpty ? KeptMarks(identity: drawnOn, lineage: lineage, base: base) : nil
+    }
+
+    /// Whether these marks are the ones `kept` holds.
+    package func goesOn(from kept: KeptMarks) -> Bool {
+        kept.lineage == lineage && kept.identity.pixelSHA256 == drawnOn?.pixelSHA256
+    }
+
+    /// Whether marks kept now come back with the picture `opened`: they are of its shape, and no newer version's.
+    package func canBeKept(for opened: SessionSourceIdentity?) -> Bool {
+        guard !lineage.isReadOnly else { return false }
+        guard let drawnOn, let opened else { return true }
+        return drawnOn.width == opened.width && drawnOn.height == opened.height
+    }
+
+    /// Whether the marks are those the app gave back, untouched since.
+    package var isAsItCameBack: Bool { cameBack && revision == savedRevision + 1 }
+
+    /// Lets go of every mark, the hand scale and the record, for the session file's in their place.
+    func clear() {
+        marks = []
+        selection = nil
+        profiles = [:]
+        nodeIDs = [:]
+        lineage = SessionLineage()
+        handScale = nil
+        scaleNode = nil
+        notes = []
+        sidecar = .none
+        cameBack = false
+        keptBase = nil
+        onDisk = nil
+        sourceOnDisk = nil
+        drawnOn = nil
+        replacing = false
+        acceptedPixels = nil
         savedRevision = revision
     }
 

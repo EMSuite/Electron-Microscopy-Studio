@@ -14,7 +14,8 @@
 //  Every write carries an order, and one older than the last of its section is dropped, so a write still on its way off the main actor
 //  never replaces the one made as the file closed. Two writes for one file wait for each other; those of other files do not.
 //
-//  The image's marks are not here: they are the session file's (`SessionSidecarFile`), which the person saves and can send on.
+//  An image's marks are here while they are not in its session file (`KeptMarks`); the session file (`SessionSidecarFile`) is what the person
+//  saves and can send on.
 //
 
 import Foundation
@@ -211,6 +212,15 @@ package nonisolated final class WorkStore: Sendable {
             removeBlobs(of: section, of: key, except: work.blobs)
         }
         if addedArrays { prune(keeping: [key]) }
+    }
+
+    /// Whether `section` of the file `key` holds `work`: nil for no record.
+    package func holds<Work: FileWork>(_ work: Work?, section: String, of key: WorkKey) -> Bool {
+        switch load(Work.self, section: section, of: key) {
+        case .found(let held): return held == work
+        case .none: return work == nil
+        case .newer, .unreadable, .unavailable: return false
+        }
     }
 
     /// Removes `section` of the file `key` with its arrays: the person undid all of it.
