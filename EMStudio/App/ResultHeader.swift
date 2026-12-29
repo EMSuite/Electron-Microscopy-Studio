@@ -89,9 +89,9 @@ nonisolated enum ResultHeader {
         let noCore = "This file holds no core loss to fit."
         guard let thickness else { return .done("The low loss is processed. " + noCore, of: subject) }
         guard thickness.stats != nil else {
-            return NextStep(kind: .blocked, text: "No pixel here has a t/λ. " + noCore, subject: subject, warnings: thickness.gaps)
+            return NextStep(kind: .blocked, text: "No pixel here has a t/λ. " + noCore, subject: subject, warnings: thickness.warnings)
         }
-        return .done(thickness.line(locale: locale) + " · " + noCore, of: subject, warnings: thickness.gaps)
+        return .done(thickness.line(locale: locale) + " · " + noCore, of: subject, warnings: thickness.warnings)
     }
 
     // MARK: Particles

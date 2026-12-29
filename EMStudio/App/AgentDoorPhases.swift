@@ -29,11 +29,11 @@ extension MacTEMAgentDoor {
         private(set) var task: Task<Void, Never>?
 
         /// Adds `id` through the sheet's model and, when `show`, shows it in `analysis`.
-        func add(_ id: String, show analysis: DiffractionAnalysis?) {
+        func add(_ id: String, show analysis: DiffractionAnalysis?, undoManager: UndoManager?) {
             running = id
             let model = AddPhaseModel(library: PhaseServices.library, client: PhaseServices.client, keyStore: PhaseServices.keyStore)
             model.selection = id
-            task = Task { @MainActor in
+            task = Task { @MainActor [weak undoManager] in
                 await model.loadPreview()
                 defer { running = nil }
                 switch model.preview {
@@ -44,7 +44,7 @@ extension MacTEMAgentDoor {
                 case .ready:
                     do {
                         if let phase = try model.add() {
-                            if let analysis { DiffractionPhases.set(phase, shown: true, in: analysis) }
+                            if let analysis { DiffractionPhases.set(phase, shown: true, in: analysis, undoManager: undoManager) }
                             last = ["id": id, "added": true, "phase": MacTEMAgentDoor.phase(phase, at: PhaseServices.library)]
                         }
                     } catch {
@@ -101,10 +101,10 @@ extension MacTEMAgentDoor {
                 }
             }
             if let existing = PhaseServices.library.phase(materialsProjectID: id) {
-                if let analysis { DiffractionPhases.set(existing, shown: true, in: analysis) }
+                if let analysis { DiffractionPhases.set(existing, shown: true, in: analysis, undoManager: appState.undoManager) }
                 return .json(["adding": false, "already_in_library": true, "phase": phase(existing, at: PhaseServices.library)])
             }
-            PhaseAdds.shared.add(id, show: analysis)
+            PhaseAdds.shared.add(id, show: analysis, undoManager: appState.undoManager)
             return .json(["adding": id])
         }),
         said(AgentTool(name: "set_phase_lattice", title: "Phase lattice",
@@ -140,7 +140,7 @@ extension MacTEMAgentDoor {
                 return .refusal(status: 500, message: "The phase could not be saved: \(error.localizedDescription)")
             }
             if let item = appState.openItems.selected, item.diffraction.crystal.phaseID == target.id {
-                DiffractionPhases.set(target, shown: true, in: item.diffraction)
+                DiffractionPhases.set(target, shown: true, in: item.diffraction, undoManager: appState.undoManager)
             }
             return .json(["phase": phase(target, at: library)])
         }),

@@ -10,6 +10,7 @@
 
 import DiffractoGeometry
 import ShellInspector
+import ShellUndo
 import SwiftUI
 import TEMCore
 import TEMSession
@@ -17,6 +18,7 @@ import TEMSession
 struct DiffractionHolderSection: View {
     let item: OpenItem
     @Environment(AppState.self) private var appState
+    @Environment(\.undoManager) private var undoManager
     /// The other pattern the tilt axis is calibrated from.
     @State private var partner: UUID?
 
@@ -40,42 +42,43 @@ struct DiffractionHolderSection: View {
         let partners = partners(of: analysis)
         InspectorSection("Holder", startsExpanded: false) {
             InspectorRow("α now") {
-                OptionalNumericField(title: "Alpha tilt now", value: settings.alphaDeg, format: Self.degrees, unit: "°") {
-                    holder.setTilts(alphaDeg: $0, betaDeg: settings.betaDeg)
+                OptionalNumericField(title: "Alpha tilt now", value: settings.alphaDeg, format: Self.degrees, unit: "°") { alpha in
+                    change(.changeStageTilt) { $0.setTilts(alphaDeg: alpha, betaDeg: settings.betaDeg) }
                 }
                 .help("The stage's α tilt when this pattern was recorded")
                 .accessibilityIdentifier("diffraction.holder.alpha")
             }
             InspectorRow("β now") {
-                OptionalNumericField(title: "Beta tilt now", value: settings.betaDeg, format: Self.degrees, unit: "°") {
-                    holder.setTilts(alphaDeg: settings.alphaDeg, betaDeg: $0)
+                OptionalNumericField(title: "Beta tilt now", value: settings.betaDeg, format: Self.degrees, unit: "°") { beta in
+                    change(.changeStageTilt) { $0.setTilts(alphaDeg: settings.alphaDeg, betaDeg: beta) }
                 }
                 .help("The stage's β tilt when this pattern was recorded")
                 .accessibilityIdentifier("diffraction.holder.beta")
             }
             InspectorNote(settings.source == .file ? "α and β from the file's stage readout." : "α and β typed.")
             InspectorRow("α limit") {
-                OptionalNumericField(title: "Alpha limit", value: settings.alphaLimitDeg, format: Self.degrees, unit: "°") {
-                    holder.setLimits(alphaDeg: $0, betaDeg: settings.betaLimitDeg)
+                OptionalNumericField(title: "Alpha limit", value: settings.alphaLimitDeg, format: Self.degrees, unit: "°") { alpha in
+                    change(.changeTiltLimit) { $0.setLimits(alphaDeg: alpha, betaDeg: settings.betaLimitDeg) }
                 }
                 .help("How far the holder tilts in α either way (30° by default)")
                 .accessibilityIdentifier("diffraction.holder.alphaLimit")
             }
             InspectorRow("β limit") {
-                OptionalNumericField(title: "Beta limit", value: settings.betaLimitDeg, format: Self.degrees, unit: "°") {
-                    holder.setLimits(alphaDeg: settings.alphaLimitDeg, betaDeg: $0)
+                OptionalNumericField(title: "Beta limit", value: settings.betaLimitDeg, format: Self.degrees, unit: "°") { beta in
+                    change(.changeTiltLimit) { $0.setLimits(alphaDeg: settings.alphaLimitDeg, betaDeg: beta) }
                 }
                 .help("How far the holder tilts in β either way (30° by default)")
                 .accessibilityIdentifier("diffraction.holder.betaLimit")
             }
             InspectorRow("Tilt axis") {
                 OptionalNumericField(title: "Tilt axis", value: settings.axisAngleDeg, format: Self.degrees, unit: "°",
-                                     prompt: "Not calibrated") { holder.setAxis(degrees: $0) }
+                                     prompt: "Not calibrated") { degrees in change(.changeTiltAxis) { $0.setAxis(degrees: degrees) } }
                     .help("The α axis in the pattern, degrees from down the rows toward along the columns; calibrate it from a second pattern")
                     .accessibilityIdentifier("diffraction.holder.axis")
             }
             InspectorRow("β sense") {
-                Picker("β sense", selection: Binding(get: { settings.betaSenseSetting }, set: { holder.setBetaSense($0) })) {
+                Picker("β sense", selection: Binding(get: { settings.betaSenseSetting },
+                                                       set: { sense in change(.changeBetaSense) { $0.setBetaSense(sense) } })) {
                     Text(Self.foundLabel(settings)).tag(DoubleTiltHolder.BetaSense?.none)
                     Text("Positive").tag(Optional(DoubleTiltHolder.BetaSense.positive))
                     Text("Reversed").tag(Optional(DoubleTiltHolder.BetaSense.negative))
@@ -98,13 +101,15 @@ struct DiffractionHolderSection: View {
             InspectorActionRow {
                 Button("Calibrate") {
                     guard let other = partners.first(where: { $0.id == partner }) else { return }
-                    holder.calibrate(analysis: analysis, other: other.diffraction, otherHolder: other.diffractionHolder,
+                    change(.calibrateTiltAxis) {
+                        $0.calibrate(analysis: analysis, other: other.diffraction, otherHolder: other.diffractionHolder,
                                      otherName: other.session.imageOrBlank.fileName)
+                    }
                 }
                 .disabled(analysis.indexOutcome?.orientation == nil || !partners.contains { $0.id == partner })
                 .help("Finds the tilt axis from this pattern and the one chosen above")
                 .accessibilityIdentifier("diffraction.holder.calibrate")
-                Button("Clear") { holder.forgetAxis() }
+                Button("Clear") { change(.clearTiltAxis) { $0.forgetAxis() } }
                     .disabled(settings.axisAngleDeg == nil)
                     .help("Clears the tilt axis; α and β are then not said")
                     .accessibilityIdentifier("diffraction.holder.forget")
@@ -130,6 +135,8 @@ struct DiffractionHolderSection: View {
             }
         }
     }
+
+    private func change(_ name: UndoName, _ body: (DiffractionHolder) -> Void) { item.diffractionHolder.steps.perform(name, in: undoManager, body) }
 
     /// The β sense picker's first choice: what the calibration found, or that it will find it.
     static func foundLabel(_ settings: HolderSettings) -> String {

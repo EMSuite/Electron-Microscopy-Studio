@@ -74,7 +74,12 @@ nonisolated final class CBEDThicknessTests: XCTestCase {
         XCTAssertEqual(m.verdict, "found", m.sentence)
         XCTAssertEqual(try XCTUnwrap(m.thicknessNM), 250, accuracy: 7.5)
         XCTAssertTrue(m.sentence.hasPrefix("Thickness "), m.sentence)
-        XCTAssertTrue(m.methodLine.hasPrefix("Two-beam CBED thickness · Si "), m.methodLine)
+        XCTAssertTrue(m.methodLine().hasPrefix("Two-beam CBED thickness · Si "), m.methodLine())
+        // Every number of the line follows the locale asked for (#1286).
+        XCTAssertNil(m.methodLine().range(of: #"\d,\d"#, options: .regularExpression))
+        let german = m.methodLine(locale: Locale(identifier: "de_DE"))
+        XCTAssertNil(german.range(of: #"\d\.\d"#, options: .regularExpression), german)
+        XCTAssertNotNil(german.range(of: #"\d,\d"#, options: .regularExpression), german)
         XCTAssertEqual(m.fittedCurve.count, m.discs.offsets.count)
         XCTAssertGreaterThanOrEqual(m.minima.count, 4, "two fitted minima or more on each side")
         XCTAssertNil(m.unreliableThicknessLine, "a good fit's number is the result, not a greyed line")

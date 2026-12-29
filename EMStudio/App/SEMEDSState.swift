@@ -26,6 +26,10 @@ final class SEMEDSState {
     private(set) var rows: [SEMEDSLineTable.Row] = []
     /// The sentence for a table that could not be made.
     private(set) var failure: String?
+    /// The room's work as `pickFileElements` left it: the file's elements, which are no work of the person's.
+    private(set) var workAtOpen: EDXWork?
+    /// Whether the file's elements are picked, or were when its kept work was written.
+    private(set) var hasFileElements = false
 
     /// exspy's tutorial: integration windows 2 FWHM wide, background windows 5 FWHM left and 2 FWHM right of the line, 1 FWHM wide.
     let integrationWidth = 2.0
@@ -34,11 +38,16 @@ final class SEMEDSState {
 
     var isSEMSpectrum: Bool { spectrum?.isSEM == true }
 
+    func clear() {
+        path = nil
+        spectrum = nil; rows = []; failure = nil; workAtOpen = nil; hasFileElements = false
+    }
+
     /// Reads `path` when it is an SEM `.hspy` (off the main actor) and builds the table; anything else clears the state.
     func load(path newPath: String?) async {
         guard newPath != path else { return }
+        clear()
         path = newPath
-        spectrum = nil; rows = []; failure = nil
         guard let newPath, HyperSpySpectrumFile.isHyperSpyFile(path: newPath) else { return }
         do {
             let read = try await Self.read(newPath)
@@ -63,13 +72,14 @@ final class SEMEDSState {
     /// Picks the elements the file names (`Sample.elements`, exspy's list) in the shared EDS room, once the room is at rest after its open
     /// and Auto ID, and marks the spectrum intensities-only (`intensitiesOnlyReason`): the room's Quantify fits it and reports each
     /// line's area with σ (D-SEM-107). Every file element is fitted and shown, Zr on Zr_La at 10 kV too. Auto ID's picks stay; an
-    /// element already picked is left as it is. Runs once per file (the caller's task is keyed by the path), so an element the person
-    /// takes out is not put back.
+    /// element already picked is left as it is. Runs once per opened file (the caller's task is keyed by the open image) and not over work that
+    /// came back from an earlier opening (`isRestored`); an element the person has taken out by now is not put back.
     /// A Bruker `.bcf`/`.spx`, EDAX `.spd`/`.lsd`/`.spc` or JEOL `.pts`/`.asw`/`.eds` or an Oxford `.h5oina` whose mode rsciio reads as SEM is marked
     /// intensities-only too (review 2026-11-26: such files went through thin-film Cliff-Lorimer on a bulk sample, which eXSpy never does);
     /// its elements are left to Auto ID, as the vendor files name none the room reads.
-    func pickFileElements(in session: EDXSession) async {
+    func pickFileElements(in session: EDXSession, isRestored: Bool = false) async {
         guard let path else { return }
+        hasFileElements = isRestored
         let vendorFile = !isSEMSpectrum && SEMEDSOpening.isVendorFile(path: path)
         guard isSEMSpectrum || vendorFile else { return }
         await session.settled()
@@ -79,8 +89,14 @@ final class SEMEDSState {
             return
         }
         session.setIntensitiesOnly(Self.intensitiesOnlyReason)
+        guard !isRestored else { return }
+        defer { hasFileElements = true }
         guard let elements = spectrum?.elements, !elements.isEmpty else { return }
-        for symbol in elements where !session.picks.contains(where: { $0.symbol == symbol }) { session.toggle(symbol) }
+        let isUntouched = session.work == nil
+        for symbol in elements where !session.picks.contains(where: { $0.symbol == symbol }) && !session.dismissed.contains(symbol) {
+            session.toggle(symbol)
+        }
+        if isUntouched { workAtOpen = session.work }
     }
 
     private func recompute() {

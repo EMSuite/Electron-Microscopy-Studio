@@ -289,9 +289,9 @@ package nonisolated enum HRTEMImage {
 
     /// The exit waves carry the wavelength the image is made with, so the image is labelled with their voltage. When the Microscope
     /// section's voltage is another one (frozen phonons are simulated on Simulate, not as the settings move), the image says so (#1206).
-    package static func staleVoltageNote(_ exit: HRTEMExitWaves, optics: HRTEMOptics) -> String? {
+    package static func staleVoltageNote(_ exit: HRTEMExitWaves, optics: HRTEMOptics, locale: Locale = UnitDisplay.point) -> String? {
         guard exit.volts != optics.volts else { return nil }
-        func kV(_ volts: Double) -> String { UnitDisplay.number(volts / 1000, digits: 4) }
+        func kV(_ volts: Double) -> String { UnitDisplay.number(volts / 1000, digits: 4, locale: locale) }
         return "simulated at \(kV(exit.volts)) kV, not at the \(kV(optics.volts)) kV set now: Simulate again"
     }
 
@@ -300,23 +300,24 @@ package nonisolated enum HRTEMImage {
 
     /// The method line every result carries, naming every setting: "HRTEM · Si [1 1 0] · 200 kV · 10 nm · defocus 61.33 nm · Cs 1 mm ·
     /// focal spread 5 nm · angular spread 0 mrad · no aperture · Lobato, infinite projection, 1 Å slices · static lattice · exact
-    /// (float64)" (the design's line).
-    package static func methodLine(_ exit: HRTEMExitWaves, thicknessIndex: Int, defocusNM: Double, optics: HRTEMOptics) -> String {
-        func n(_ v: Double, _ digits: Int = 3) -> String { UnitDisplay.number(v, digits: digits) }
+    /// (float64)" (the design's line). A file quotes it, so its numbers have a point; a view passes the reader's locale.
+    package static func methodLine(_ exit: HRTEMExitWaves, thicknessIndex: Int, defocusNM: Double, optics: HRTEMOptics,
+                                   locale: Locale = UnitDisplay.point) -> String {
+        func n(_ v: Double, _ digits: Int = 3) -> String { UnitDisplay.number(v, digits: digits, locale: locale) }
         let aperture = optics.apertureMrad.map { "aperture \(n($0)) mrad" } ?? "no aperture"
         return ["HRTEM", exit.specimen, "\(n(exit.volts / 1000, 4)) kV", "\(n(exit.thicknessNM(at: thicknessIndex))) nm",
                 "defocus \(n(defocusNM, 4)) nm", "Cs \(n(optics.csMM, 4)) mm", "focal spread \(n(optics.focalSpreadNM)) nm",
                 "angular spread \(n(optics.angularSpreadMrad)) mrad", aperture,
-                "\(potentialName), \(n(SimulationSpecimen.sliceThickness)) Å slices", lattice(exit), "exact (float64)"]
+                "\(potentialName), \(n(SimulationSpecimen.sliceThickness)) Å slices", lattice(exit, locale: locale), "exact (float64)"]
             .joined(separator: " · ")
     }
 
     /// "static lattice", or the frozen phonons: "frozen phonons, 3 of 10 configurations, σ Si 0.1 Å".
-    package static func lattice(_ exit: HRTEMExitWaves) -> String {
+    package static func lattice(_ exit: HRTEMExitWaves, locale: Locale = UnitDisplay.point) -> String {
         guard let thermal = exit.thermal else { return "static lattice" }
         let done = exit.configurations.count
         let count = done == thermal.configurations ? "\(done) configurations" : "\(done) of \(thermal.configurations) configurations"
-        return "frozen phonons, \(count), σ \(thermal.sigmaText)"
+        return "frozen phonons, \(count), σ \(thermal.sigmaText(locale: locale))"
     }
 
     /// How many units of `extent` Å reach `widthNM`.

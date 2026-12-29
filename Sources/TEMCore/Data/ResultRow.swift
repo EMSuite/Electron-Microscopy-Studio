@@ -95,12 +95,12 @@ package nonisolated struct ResultRow: Sendable, Equatable, Identifiable {
 
         /// What an EELS thickness row's numbers are, and the method's reference.
         package static let eelsThicknessMethod = "SpectroKit's log-ratio t/λ (" + EELSThickness.methodName + "): over the whole map the median and "
-            + "quartiles of the kit's per-pixel t/λ, and t where λ is set; over a drawn region the t/λ of its summed spectrum; reference: "
+            + "quartiles of the t/λ of each pixel, and t where λ is set; over a drawn region the t/λ of its summed spectrum; reference: "
             + eelsThicknessReference
 
         /// What an EELS edge row's numbers are, and the method's reference.
-        package static let eelsEdgeMethod = "SpectroKit's EELS edge model (" + EELSModelFit.methodName + ") of the region's summed spectra: I with the "
-            + "kit's 1 sigma (counting statistics only, no model error); at% and wt% from the fitted intensities (EELSQuantification.composition, no "
+        package static let eelsEdgeMethod = "SpectroKit's EELS edge model, fitted to the region's summed spectra as each row's method says: I with "
+            + "its 1 sigma (larger where the model misses the data); at% and wt% from the fitted intensities (EELSQuantification.composition, no "
             + "uncertainty given); reference: exSpy 7185a4d1 with the dft GOS tables (Segger, Guzzinati and Kohl, v1.5.0)"
     }
 
@@ -283,19 +283,22 @@ package nonisolated struct ResultRow: Sendable, Equatable, Identifiable {
     package static let eelsNeedsLambda = "t needs λ"
     /// The words for an edge at or under 3 sigma (the EELS room's at% cell and its tooltip).
     package static let eelsBelowDetection = "below detection: I is at or under 3σ, the edge is not detected in this region"
-    /// The kit's caveat on I's sigma, as the EELS room's I column says it.
-    package static let eelsSigmaCaveat = "± is 1σ from the counts, carried through the background fit (counts taken as Poisson)"
+    /// The kit's caveat on I's sigma; the EELS room's I column shows it too.
+    package static let eelsSigmaCaveat = "± is 1σ of the fit, larger where the model misses the data (exact fit: counts taken as Poisson; MLLS: from the "
+        + "scatter around the fit)"
     /// The kit's flag on a fit whose power-law exponent ended on its search bound. The kit flags the fit (any of its edges), not one edge.
-    package static let eelsExponentAtBound = "an exponent of this fit ended on a bound of the kit's search range (the kit flags the fit, not which edge)"
+    package static let eelsExponentAtBound = "an exponent of this fit ended on a bound of its search range (known for the fit as a whole, not for one edge)"
+    /// A region whose summed spectrum has no t/λ and no reason from the fit.
+    package static let eelsNoRatio = "the summed spectrum gave no t/λ"
     /// A t the kit has nowhere though λ is set.
     package static let eelsNoThickness = "no pixel has a t"
 
     private static func finite(_ v: Double?) -> Double? { v.flatMap { $0.isFinite ? $0 : nil } }
 
-    /// The whole map's thickness as the EELS room's results line reads it: the median and quartiles of the kit's per-pixel t/λ
+    /// The whole map's thickness as the EELS room's results line reads it: the median and quartiles of the t/λ of each pixel
     /// (`EELSThicknessStats`), the median t where λ is set, and λ. A map with no t/λ anywhere is a refusal with the kit's reasons; pixels
-    /// without one are counted with their reasons.
-    package static func eelsWholeMapThickness(id: String, map: ThicknessMap, lambdaSource: String?) -> ResultRow {
+    /// without one are counted with their reasons. `caveat`: why the numbers are not to be trusted.
+    package static func eelsWholeMapThickness(id: String, map: ThicknessMap, lambdaSource: String?, caveat: String? = nil) -> ResultRow {
         let region = "Whole map"
         let reasons = EELSCompute.unavailableReasons(map).map { "\($0.count) px: \($0.reason)" }.joined(separator: "; ")
         let tail = [Entry("method", nil, text: map.method), Entry("region", nil, text: region)]
@@ -310,18 +313,20 @@ package nonisolated struct ResultRow: Sendable, Equatable, Identifiable {
                              : (map.meanFreePathNM == nil ? eelsNeedsLambda : eelsNoThickness)),
                        Entry("mean_free_path", finite(map.meanFreePathNM), unit: "nm", text: map.meanFreePathNM == nil ? "λ not set" : (lambdaSource ?? ""))]
         if !reasons.isEmpty { entries.append(Entry("unavailable", nil, text: reasons)) }
+        if let caveat { entries.append(Entry("caveat", nil, text: caveat)) }
         return ResultRow(id: id, product: .eelsThickness, label: "t/λ · \(region)", entries: entries + tail)
     }
 
     /// A drawn region's thickness as the EELS room's Regions table reads it: the kit's t/λ of the region's summed low loss, its pixels and
     /// I total. No t/λ is a refusal with the kit's reason.
-    package static func eelsRegionThickness(id: String, row: EELSRegionRow, method: String) -> ResultRow {
+    package static func eelsRegionThickness(id: String, row: EELSRegionRow, method: String, caveat: String? = nil) -> ResultRow {
         let t = finite(row.tOverLambda)
-        let entries = [Entry("t_over_lambda", t, text: "of the summed spectrum"), Entry("pixels", Double(row.pixels), unit: "px"),
-                       Entry("i_total", finite(row.totalCounts), unit: "counts"),
-                       Entry("method", nil, text: method), Entry("region", nil, text: row.pin.name)]
+        var entries = [Entry("t_over_lambda", t, text: "of the summed spectrum"), Entry("pixels", Double(row.pixels), unit: "px"),
+                       Entry("i_total", finite(row.totalCounts), unit: "counts")]
+        if let caveat, t != nil { entries.append(Entry("caveat", nil, text: caveat)) }
+        entries += [Entry("method", nil, text: method), Entry("region", nil, text: row.pin.name)]
         return ResultRow(id: id, product: .eelsThickness, label: "t/λ · \(row.pin.name)", entries: entries,
-                         refusal: t == nil ? (row.tUnavailable ?? "the kit gave no t/λ for the summed spectrum") : nil)
+                         refusal: t == nil ? (row.tUnavailable ?? eelsNoRatio) : nil)
     }
 
     /// One fitted edge of a region's summed spectra (`EELSEdgeRow`, the EELS room's results table): I and its 1 sigma, the areal density

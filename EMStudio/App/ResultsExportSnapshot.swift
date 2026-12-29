@@ -17,16 +17,18 @@ nonisolated struct ExportResultsSnapshot: Sendable {
     /// The Image room's state line for the file's marks, its time in ISO 8601 (`ExportSnapshot.sessionHeader`: "Not saved…",
     /// "Saved at 2026-11-10T14:03:00+01:00…").
     let session: String
+    /// The same line with "the session file" in place of its name, which is the image's own ("Leave out file names", #1216).
+    let sessionWithoutName: String
     let defaultName: String
     let directory: URL?
     let message: String
     /// The methods record the CSV carries (#817); nil for an image read from no file.
     var methods: MethodsRecord?
 
-    /// `leaveOutFileNames` names the source "source 1" in the header and in the record.
+    /// `leaveOutFileNames` names the source "source 1" in the header and in the record, and leaves its name out of the session line.
     nonisolated func write(to url: URL, leaveOutFileNames: Bool = false) async throws {
         let named = ExportSnapshot.named(source: source, methods: methods, leaveOutFileNames: leaveOutFileNames)
-        try await ResultsCSV.export(rows, source: named.source, session: session, methods: named.methods, to: url)
+        try await ResultsCSV.export(rows, source: named.source, session: leaveOutFileNames ? sessionWithoutName : session, methods: named.methods, to: url)
     }
 }
 
@@ -66,8 +68,12 @@ extension ExportSnapshot {
         var methods = imageMethods(of: item, image: image, exportKind: "results-csv",
                                    drawn: ["every finished measurement of the file"], software: software)
         methods?.room = "results"
+        let tail = SessionTailInput(item: item)
+        var unnamed = tail
+        unnamed.fileName = nil
         return ExportResultsSnapshot(
-            rows: rows, source: ExportSource(image: image, software: software), session: sessionHeader(SessionTailInput(item: item)),
+            rows: rows, source: ExportSource(image: image, software: software), session: sessionHeader(tail),
+            sessionWithoutName: sessionHeader(unnamed),
             defaultName: ResultsFormat.exportName(fileName: image.fileName),
             directory: ExportPanels.defaultFolder(for: item.url),
             message: ResultsFormat.exportMessage(rows: rows.count, groups: groups), methods: methods)

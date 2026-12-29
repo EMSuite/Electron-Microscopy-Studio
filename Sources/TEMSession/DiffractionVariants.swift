@@ -14,6 +14,7 @@ import Foundation
 import Observation
 import ImagoCore
 import DiffractoCore
+import ShellUndo
 import TEMCore
 
 @Observable
@@ -63,6 +64,26 @@ package final class DiffractionVariants {
         package let set: Result<VariantSet, VariantRefusal>
         package let added: Result<VariantDoubleDiffraction, DoubleDiffractionRefusal>?
     }
+
+    /// What a step of Edit > Undo takes back. Whether the variants are drawn is a view switch and no part of it.
+    package nonisolated struct Setup: Equatable {
+        package var precipitate: Precipitate?
+        package var relationship: PrecipitateRelationship?
+        package var hidden: Set<Int>
+        package var doubleDiffraction: Bool
+    }
+
+    package var setup: Setup {
+        Setup(precipitate: precipitate, relationship: relationship, hidden: hidden, doubleDiffraction: doubleDiffraction)
+    }
+
+    @ObservationIgnored package private(set) lazy var steps =
+        UndoRecorder<DiffractionVariants, ValueChange<Setup>>(self, read: { $0.setup }, write: { variants, setup, _ in
+            variants.precipitate = setup.precipitate
+            variants.relationship = setup.relationship
+            variants.hidden = setup.hidden
+            variants.doubleDiffraction = setup.doubleDiffraction
+        })
 
     package init() {}
 

@@ -18,7 +18,7 @@ import ShellEDXModel
 import TEMSession
 
 /// Files opened as new (the agent door's `open_file` with `fresh`): nothing done on them earlier comes back, and what is done now is not
-/// kept. A file is on the list from the door's call until it is closed, or its open failed; one only EDS or Maps shows, whose work is not
+/// kept. A file is on the list from the door's call until it is closed, or its open failed; one only Maps shows, whose work is not
 /// kept, stays on it.
 @MainActor
 final class FreshOpens {
@@ -201,12 +201,17 @@ final class AppWindows {
     /// The files whose work could not be kept, over every window.
     var unkeptFileNames: Set<String> { Set((onScreen + parked).flatMap(\.unkeptFileNames)) }
 
+    /// The files the quit question tells of: those, and the scans whose run going gives way to a finished one, before its first row too.
+    var toldAtQuit: Set<String> {
+        unkeptFileNames.union((onScreen + parked).filter { $0.runAtQuit == .behindFinished }.compactMap { $0.ebsd.document?.fileName })
+    }
+
     /// What quitting would lose, over every window open or parked; nil when nothing.
     var quitQuestion: String? {
         let states = onScreen + parked
-        return CloseGuard.question(dirtyFiles: states.flatMap(\.unsavedFileNames), unkept: states.flatMap(\.unkeptFileNames),
+        return CloseGuard.question(dirtyFiles: states.flatMap(\.unsavedFileNames), unkept: states.flatMap(\.unkeptNamedAtQuit),
                                    busyRooms: states.flatMap(\.busyRooms).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } },
-                                   keepsRows: CloseGuard.keepsRows(states.compactMap(\.rowsAreKeptAtQuit)))
+                                   runs: states.compactMap(\.runAtQuit))
     }
 }
 

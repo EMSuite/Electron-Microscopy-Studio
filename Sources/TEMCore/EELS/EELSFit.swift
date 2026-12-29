@@ -19,8 +19,8 @@ package nonisolated struct EELSEdgeRow: Equatable, Sendable, Identifiable {
     /// The power-law exponent r fitted under this edge (the kit's `exponent(pixel:edge:)`).
     package let exponent: Double?
     package let unavailable: String?
-    /// The kit's 1 sigma on `intensity` (`EdgeIntensityPixel.intensityStd`, Poisson counts through the background fit; MLLS: the least-squares standard
-    /// error); nil where the kit gives none.
+    /// The kit's 1 sigma on `intensity` (`EdgeIntensityPixel.intensityStd`: Poisson counts of the signal and the background, each times the root of
+    /// its own window's reduced chi-squared where that is above 1; MLLS: the least-squares standard error); nil where the kit gives none.
     package let intensityStd: Double?
     /// Why `atomicPercent` is nil, when it is: one element quantified, a fit-only element, or the kit's reason for the pixel's composition.
     package let atomicUnavailable: String?
@@ -149,11 +149,11 @@ package nonisolated enum EELSFitCompute {
             let leftOut = self.symbols(result).contains { fitOnly.contains($0) }
             return .failure(CompositionRefusal(text: leftOut ? EELSEdgeRow.atomicNeedsTwoQuantified : EELSEdgeRow.atomicNeedsTwo))
         }
-        do { return .success(try result.composition(symbols: symbols)) } catch EELSModelError.symbolNotFitted(let symbol) where symbols.contains(symbol) {
-            // The kit throws this one for an element without an atomic mass too, and these symbols are the fitted edges' own (#1387).
+        do { return .success(try result.composition(symbols: symbols)) } catch EELSCompositionError.noAtomicMass(let symbol) {
+            // Every element with a bundled edge has a mass in the kit (SpectroKit#170), so no choice in the room leads here.
             return .failure(CompositionRefusal(text: EELSEdgeRow.noAtomicMass(symbol, others: symbols.count - 1)))
         } catch {
-            return .failure(CompositionRefusal(text: "the kit refused the composition: \(EELSErrorWords.sentence(for: error))"))
+            return .failure(CompositionRefusal(text: "no composition: \(EELSErrorWords.sentence(for: error))"))
         }
     }
 
@@ -210,7 +210,7 @@ package nonisolated enum EELSFitCompute {
         // Why a row has no at%: fewer than two quantified elements; else the kit's reason for the pixel, or its refusal of the call.
         let refusal: String? = if case .failure(let r) = compositionOrRefusal(result, fitOnly: fitOnly) { r.text } else { nil }
         let atomicWhy: String? = symbols.count < 2 ? refusal
-            : comp.map { $0.unavailable.map(words) } ?? refusal ?? "the kit gave no composition for these elements"
+            : comp.map { $0.unavailable.map(words) } ?? refusal ?? "the fit gave no composition for these elements"
         let atBound = result.exponentAtBound(pixel: 0)
         let sigmaHolds = rawCounts || result.model == .mlls
         let sigma = sigmaHolds && comp?.unavailable == nil && comp?.atomicPercent.count == symbols.count
@@ -220,7 +220,7 @@ package nonisolated enum EELSFitCompute {
             let col = isFitOnly ? nil : symbols.firstIndex(of: edge.element)
             let atomic = col.flatMap { c in comp.flatMap { $0.atomicPercent.indices.contains(c) ? $0.atomicPercent[c] : nil } }
             let absent = atomic != nil && (col.flatMap { c in comp.flatMap { $0.notDetected.indices.contains(c) ? $0.notDetected[c] : nil } } ?? false)
-            let why = isFitOnly ? EELSEdgeRow.fitOnlyWords : (atomicWhy ?? "the kit gave no at% for this edge")
+            let why = isFitOnly ? EELSEdgeRow.fitOnlyWords : (atomicWhy ?? "the fit gave no at% for this edge")
             return EELSEdgeRow(id: id(edge), title: title(edge), onsetEV: edge.onsetEV, intensity: result.intensity(pixel: 0, edge: g),
                                arealDensityPerNM2: result.arealDensity(pixel: 0, edge: g), atomicPercent: atomic,
                                weightPercent: col.flatMap { c in comp.flatMap { $0.weightPercent.indices.contains(c) ? $0.weightPercent[c] : nil } },

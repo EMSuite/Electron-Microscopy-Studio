@@ -1014,6 +1014,12 @@ struct EELSResultsPanel: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .help("The median and the interquartile range of t/λ over the region's pixels; λ and its source; t from the same pixels")
                 .accessibilityIdentifier("eels.thicknessLine")
+            if let warning = plot?.thicknessWarning {
+                InspectorWarning(warning)
+                    .padding(.horizontal, LayoutPolicy.infobarHorizontalPadding).padding(.bottom, 5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("eels.thicknessWarning")
+            }
             Divider()
             // The edges table and the Regions section share what the lines above and below leave (`EELSResultsSplit`): every edge's row, up to six,
             // whole and clear of the horizontal scroll bar before the Regions section takes any of it. A fixed height for the Regions grid left a
@@ -1077,7 +1083,7 @@ struct EELSResultsPanel: View {
                 }.width(min: EELSResultsColumns.edgeMinimum, ideal: EELSResultsColumns.edgeMinimum + 6)
                 TableColumn(EELSColumnSpeech.header("I")) { r in
                     Text(EELSRoomFormat.intensityText(r)).monospacedDigit().lineLimit(1)
-                        .help("± is 1σ from the counts, carried through the background fit (counts taken as Poisson)"
+                        .help(ResultRow.eelsSigmaCaveat
                               + (r.exponent.map { "\nPower-law exponent r under this edge: \(EELSRoomFormat.sig($0, 4))" } ?? ""))
                 }.width(min: EELSResultsColumns.intensityMinimum, ideal: EELSResultsColumns.intensityMinimum + 6)
                 TableColumn(EELSColumnSpeech.header("at%")) { r in

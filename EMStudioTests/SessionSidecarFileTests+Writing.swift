@@ -368,7 +368,7 @@ nonisolated extension SessionSidecarFileTests {
             .embeddedNUL("m"), .sidecarTooLarge(bytes: 60_001), .denseAttributeStorage, .cannotWrite(operation: "creating", detail: "x"),
         ]
         for refusal in all { XCTAssertTrue(refusal.reason.hasSuffix("."), refusal.reason) }
-        XCTAssertTrue(Sidecar.Refusal.variableLengthString("mactem_lineage").reason.contains("mactem_lineage"))
+        XCTAssertTrue(Sidecar.Refusal.variableLengthString("mactem_lineage").reason.contains("record of the marks"))
         XCTAssertEqual(Set(all.map(\.reason)).count, all.count, "two refusals share a reason")
     }
 }

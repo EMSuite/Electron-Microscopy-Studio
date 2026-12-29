@@ -121,11 +121,12 @@ package nonisolated enum EELSExports {
     }
 
     /// The regions' rows: name, shape's pixels, I total, t/λ, then each edge's I, 1σ, at% and its 1σ.
-    package static func regionsCSV(_ rows: [EELSRegionRow], fileName: String) -> String {
+    package static func regionsCSV(_ rows: [EELSRegionRow], fileName: String, caveat: String? = nil) -> String {
         let edges = rows.flatMap(\.edges).reduce(into: [String]()) { out, e in if !out.contains(e.title) { out.append(e.title) } }
         var header = ["region", "pixels", "i_total", "t_over_lambda"]
         for e in edges { header += ["\(e) intensity", "\(e) intensity_sigma", "\(e) atomic_percent", "\(e) atomic_percent_sigma"].map(quoted) }
-        var out = ["# \(AppName.writer) EELS regions, file: \(CSVText.headerValue(fileName)), \(EELSLiterature.headerLine)", header.joined(separator: ",")]
+        var out = ["# \(AppName.writer) EELS regions, file: \(CSVText.headerValue(fileName)), \(EELSLiterature.headerLine)\(caveat.map { "; " + $0 } ?? "")",
+                   header.joined(separator: ",")]
         for r in rows {
             var cells = [quoted(r.pin.name), "\(r.pixels)", g(r.totalCounts), g(r.tOverLambda)]
             for e in edges {
