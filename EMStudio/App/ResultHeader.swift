@@ -120,6 +120,24 @@ nonisolated enum ResultHeader {
         return [size, isWhole ? ParticleFormat.renderNote(notes: notes) : nil].compactMap(\.self)
     }
 
+    // MARK: Atom columns
+
+    /// "1007 columns · shortest repeat 0.277 nm · positions good to ± 6 pm", or the rows' distances or strain, whichever is on the picture. Columns
+    /// that repeat in no direction, or of which more than one fit in twenty failed, are no finished step; nor is a view with nothing to show.
+    @MainActor static func columns(_ analysis: ColumnAnalysis, notes: [String], locale: Locale = UnitDisplay.reader) -> NextStep? {
+        guard let report = analysis.report, analysis.isCurrent, !analysis.isComputing, analysis.failure == nil else { return nil }
+        let warnings = ColumnFormat.warnings(report, notes: notes)
+        if let failure = analysis.viewFailure { return NextStep(kind: .blocked, text: failure, warnings: warnings) }
+        // The numbers of the direction, the reference or the view before wait for the new ones.
+        if analysis.isMeasuring { return NextStep(kind: .running, text: analysis.show == .strain ? "Measuring the strain…" : "Measuring the distances…") }
+        let text: String? = switch analysis.show {
+        // The column selected is said beside its numbers, in the inspector and the table: the line stays the result's.
+        case .columns: ColumnFormat.headline(report, locale: locale)
+        case .distances, .strain: analysis.words(locale: locale)?.title
+        }
+        return text.map { NextStep(kind: ColumnFormat.isSound(report) ? .done : .blocked, text: $0, warnings: warnings) }
+    }
+
     // MARK: EBSD
 
     /// "4120 of 4125 indexed · mean CI 0.62 · mean fit 0.84°".

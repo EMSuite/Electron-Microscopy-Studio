@@ -34,6 +34,20 @@ struct PadImagePicture: View {
     }
 }
 
+/// The Atom Columns step's picture: the same pixels and scale bar, under the step's own marks and touches.
+struct PadImageColumnsPicture: View {
+    let page: PadImagePage
+    let context: PadPictureContext
+
+    var body: some View {
+        let presentation = page.item.presentation
+        PadColumnsPicture(page: page.columns, context: context, generation: presentation.canvas?.contentVersion ?? 0) { geometry in
+            PadImagePixels(presentation: presentation, geometry: geometry)
+        }
+        .padPictureCorner(context) { PadImageScaleBar(page: page, width: context.fit.width) }
+    }
+}
+
 /// The pixels as the item's display settings draw them.
 private struct PadImagePixels: View {
     let presentation: ImagePresentation

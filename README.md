@@ -63,13 +63,13 @@ names; the sandboxed app is not given those yet, so it may not open.
 
 No file at hand? Help > Open Demo Data opens generated TEM documents and three public SEM datasets.
 
-A file opens again with the work you did on it: the FFT, diffraction, particle, EDS, EELS and EBSD settings, and whole indexing
+A file opens again with the work you did on it: the FFT, diffraction, particle, atom column, EDS, EELS and EBSD settings, and whole indexing
 runs. The app keeps this itself, by the file's contents, so a file that was moved or renamed has it too and nothing is
 written beside your data. File > Start Over… clears it, except for marks. The Maps room does not keep its work yet.
 
 The rooms:
 
-- **Image**: calibration (the file's, or Set Scale: a line over a known length gives the pixel size), colormap, contrast and gamma; distances, angles, line profiles and particles (in the whole image or a region; touching ones are split); image stacks.
+- **Image**: calibration (the file's, or Set Scale: a line over a known length gives the pixel size), colormap, contrast and gamma; distances, angles, line profiles and particles (in the whole image or a region; touching ones are split); atom columns, their distances and the strain between them; image stacks.
   Your marks are kept when you close the file; Save to Session writes them to a file next to the image, to share. An SEM TIFF shows the microscope's settings. A databar is
   found on any image and left out of every measurement; a switch puts it back, and Settings > Images shows it under the picture.
 - **FFT**: the transform of the image or a region, spots and their d-spacings, the radial profile, a masked inverse,

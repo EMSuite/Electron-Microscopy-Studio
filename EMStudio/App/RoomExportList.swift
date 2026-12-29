@@ -20,7 +20,7 @@ import UniformTypeIdentifiers
 /// One file a room can write.
 nonisolated enum RoomExport: Hashable, Identifiable {
     // Image
-    case imageFigure, profile, particles
+    case imageFigure, profile, particles, columns(ColumnTableFile)
     // Diffraction
     case diffractionFigure, readout, spots, tiltList, powderCSV, powderXY, phaseCIF
     // FFT
@@ -57,6 +57,7 @@ nonisolated enum RoomExport: Hashable, Identifiable {
         case .maps(let kind): "maps.\(kind.rawValue)"
         case .profile: "profile"
         case .particles: "particles"
+        case .columns(let table): "atomColumns.\(table.rawValue)"
         case .readout: "readout"
         case .spots: "spots"
         case .tiltList: "tiltList"
@@ -80,6 +81,9 @@ nonisolated enum RoomExport: Hashable, Identifiable {
         case .imageFigure, .diffractionFigure: "Export Figure…"
         case .profile: "Export Profile…"
         case .particles: "Export Particles CSV…"
+        case .columns(.columns): "Export Atom Columns CSV…"
+        case .columns(.distances): "Export Column Distances CSV…"
+        case .columns(.strain): "Export Column Strain CSV…"
         case .readout: "Export Readout CSV…"
         case .spots: "Export Spots CSV…"
         case .tiltList: "Export Tilt List CSV…"
@@ -122,7 +126,7 @@ nonisolated enum RoomExport: Hashable, Identifiable {
     var group: Group {
         switch self {
         case .imageFigure, .diffractionFigure, .transform: .figure
-        case .profile, .particles, .readout, .spots, .tiltList, .powderCSV, .radialProfile, .measuredSpots, .results: .table
+        case .profile, .particles, .columns, .readout, .spots, .tiltList, .powderCSV, .radialProfile, .measuredSpots, .results: .table
         case .powderXY, .phaseCIF, .sessionReport, .hyperSpy, .hyperSpyCoreLoss, .methodsRecord: .data
         case .eds(let kind):
             switch kind {
@@ -162,7 +166,8 @@ nonisolated enum RoomExport: Hashable, Identifiable {
     static func listed(in area: WorkspaceArea, hasCoreLoss: Bool = false) -> [RoomExport] {
         let all: [RoomExport]
         switch area {
-        case .image: all = [.imageFigure, .profile, .particles, .results, .hyperSpy, .methodsRecord]
+        case .image:
+            all = [.imageFigure, .profile, .particles] + ColumnTableFile.allCases.map { .columns($0) } + [.results, .hyperSpy, .methodsRecord]
         case .diffraction:
             all = [.diffractionFigure, .readout, .spots, .tiltList, .powderCSV, .results, .powderXY, .phaseCIF, .hyperSpy, .methodsRecord]
         case .fft: all = [.transform, .radialProfile, .measuredSpots, .results, .methodsRecord]
@@ -207,6 +212,8 @@ enum RoomExportList {
             return ExportSnapshot.availability(of: appState).profile ? nil : "Select a profile line first"
         case .particles:
             return appState.openItems.selected?.particles.report != nil ? nil : "Show Objects in the Particles step first"
+        case .columns(let table):
+            return appState.openItems.selected.map { table.blocker($0.columns) } ?? ToolbarExport.nothingSentence
         case .diffractionFigure:
             return ExportSnapshot.diffractionFigureAvailable(in: appState) ? nil : noPhase(in: appState) ?? "The pattern is not drawn yet"
         case .readout:
@@ -324,7 +331,7 @@ enum RoomExportList {
         case .hyperSpy: HyperSpyExportPanel.export(appState: appState)
         case .hyperSpyCoreLoss: HyperSpyExportPanel.export(appState: appState, coreLoss: true)
         case .methodsRecord: MethodsRecordExport.exportRecord(appState: appState)
-        case .particles, .readout, .spots, .tiltList, .powderCSV, .powderXY:
+        case .particles, .columns, .readout, .spots, .tiltList, .powderCSV, .powderXY:
             if let file = textFile(export, in: appState) {
                 ExportPanels.exportText(file, appState: appState)
             } else {
@@ -347,6 +354,8 @@ enum RoomExportList {
             guard let report = item.particles.report else { return nil }
             return csv(ExportSnapshot.particlesCSV(report, image: image, openItems: openItems), ParticleExport.baseName(of: image.fileName),
                        "Each found object with its size, shape and note")
+        case .columns(let table):
+            return ExportSnapshot.columnsCSV(table, of: item).map { csv($0, table.baseName(of: image.fileName), table.message) }
         case .readout:
             return csv(ExportSnapshot.diffractionCSV(analysis, image: image, openItems: openItems),
                        DiffractionReadoutExport.baseName(of: image.fileName), "The rings and spots as the readout lists them, with the calibration")

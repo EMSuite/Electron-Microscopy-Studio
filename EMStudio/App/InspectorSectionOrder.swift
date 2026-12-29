@@ -19,8 +19,8 @@ nonisolated enum ImageSections {
     enum Kind: Sendable { case measured, hrtem, stem }
 
     enum Section: String, CaseIterable, Sendable {
-        case calibration, images, stack, display, microscope, hrtem, thermalVibrations, besideMeasured, stem, particles, particleDetails, measure,
-             lineage
+        case calibration, images, stack, display, microscope, hrtem, thermalVibrations, besideMeasured, stem, particles, particleDetails, columns,
+             columnDetails, measure, lineage
     }
 
     /// The kind of the document at `url`: a Simulation document's HRTEM or STEM image, or any other image.
@@ -39,7 +39,7 @@ nonisolated enum ImageSections {
         case .hrtem: [.microscope, .hrtem, .thermalVibrations, .besideMeasured]
         case .stem: [.stem]
         }
-        return [.calibration, .images, .stack, .display] + job + [.particles, .particleDetails, .measure, .lineage]
+        return [.calibration, .images, .stack, .display] + job + [.particles, .particleDetails, .columns, .columnDetails, .measure, .lineage]
     }
 }
 

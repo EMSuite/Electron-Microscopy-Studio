@@ -110,7 +110,7 @@ EBSD patterns, orientation maps and SEM-EDS files take their own path into their
 | The histogram, the line-profile seam, the signposts (the FFT and its display rules are ImagoKit's) | `Sources/TEMCore/Compute/` |
 | The FFT room's preprocessing over ImagoKit | `Sources/TEMCore/FFT/` |
 | The particle pass over ImagoKit | `Sources/TEMCore/Particles/` |
-| The atom columns over ImagoKit: the pass, its words and tables | `Sources/TEMCore/Columns/` |
+| The atom columns over ImagoKit: the pass, its words, tables and marks, also in a figure (`ColumnFigure`) | `Sources/TEMCore/Columns/` |
 | Drift-corrected sums of a series and the basic edits (crop, turns, flips, bin, smooth), over ImagoKit's registration and filters; no screen uses them yet | `Sources/TEMCore/Imaging/` |
 | The Diffraction room's pure core (the standards, calling DiffractoKit directly) | `Sources/TEMCore/Diffraction/` |
 | Opening an EDS spectrum image (the room itself is MacEMUI's) | `Sources/TEMCore/EDX/` |

@@ -1,8 +1,9 @@
 //
 //  ImageWork.swift
-//  Role: the work done on one open image as it is kept (#1378): the frame shown, the Databar switch, and the FFT, Diffraction and
-//        Particles work, taken from the item's owners and given back to them when the file opens again. The marks and the scale set by hand
-//        are not here: they are the session file's, and until they are saved the app keeps them in a section of their own (`MarkKeeping`).
+//  Role: the work done on one open image as it is kept (#1378): the frame shown, the Databar switch, and the FFT, Diffraction,
+//        Particles and Atom Columns work, taken from the item's owners and given back to them when the file opens again. The marks and the
+//        scale set by hand are not here: they are the session file's, and until they are saved the app keeps them in a section of their own
+//        (`MarkKeeping`).
 //
 
 import DiffractoCore
@@ -89,6 +90,7 @@ package nonisolated struct ImageWork: FileWork {
     package var fft: FFTSavedWork?
     package var diffraction: DiffractionSavedWork?
     package var particles: Particles?
+    package var columns: ColumnWork?
     /// The double-tilt holder: the tilts typed, the limits and the calibrated axis.
     package var holder: HolderSettings?
     package var powder: Powder?
@@ -105,7 +107,7 @@ package nonisolated struct ImageWork: FileWork {
     package var replacesSaved: Bool { !isOnlyView }
 
     /// Whether the picture shown is what the work is about: another frame, or the picture without its databar, is another picture.
-    fileprivate var isAboutPicture: Bool { fft != nil || diffraction != nil || particles != nil }
+    fileprivate var isAboutPicture: Bool { fft != nil || diffraction != nil || particles != nil || columns != nil }
     fileprivate func isOnAnotherPicture(than other: ImageWork) -> Bool {
         (frame ?? 0, keepsDatabar ?? false) != (other.frame ?? 0, other.keepsDatabar ?? false)
     }
@@ -132,10 +134,12 @@ extension OpenItem {
             coming.fft = nil
             coming.diffraction = nil
             coming.particles = nil
+            coming.columns = nil
         }
         coming.fft = own.fft ?? coming.fft
         coming.diffraction = own.diffraction ?? coming.diffraction
         coming.particles = own.particles ?? coming.particles
+        coming.columns = own.columns ?? coming.columns
         coming.holder = own.holder ?? coming.holder
         coming.powder = own.powder ?? coming.powder
         coming.precipitate = own.precipitate ?? coming.precipitate
@@ -149,6 +153,7 @@ extension OpenItem {
         work.fft = fft.work(on: presentation.canvas?.contentVersion)
         work.diffraction = diffraction.work
         work.particles = particles.work
+        work.columns = columns.work
         work.holder = diffractionHolder.work
         work.powder = diffractionPowder.work
         work.precipitate = diffractionVariants.work
@@ -160,8 +165,8 @@ extension OpenItem {
     /// Whether Start Over has anything to clear: the frame and the Databar switch stay as they are.
     package var hasWorkToClear: Bool { work.map { !$0.isOnlyView } ?? false }
 
-    /// Gives the image back its work, once its first read has answered: the frame and the databar first, as the FFT, diffraction and particle
-    /// work is about the picture they give, then each room. From this call on `work` answers with it. The returned task ends when the
+    /// Gives the image back its work, once its first read has answered: the frame and the databar first, as the FFT, diffraction, particle
+    /// and atom column work is about the picture they give, then each room. From this call on `work` answers with it. The returned task ends when the
     /// diffraction pattern's fits have landed; the FFT room makes its products when it shows the file.
     @discardableResult
     package func restore(_ work: ImageWork, in items: OpenItems) -> Task<Void, Never> {
@@ -198,7 +203,7 @@ extension OpenItem {
         await bringBackPictureWork()?.value
     }
 
-    /// Gives the FFT, diffraction and particle work back when its picture is shown. While it is not (its frame could not be read, the person
+    /// Gives the FFT, diffraction, particle and column work back when its picture is shown. While it is not (its frame could not be read, the person
     /// went on to another, a mark holds the databar) it waits, still in the record, and is asked for again with each picture shown.
     @discardableResult
     func bringBackPictureWork() -> Task<Void, Never>? {
@@ -210,6 +215,7 @@ extension OpenItem {
         workToRestore = nil
         if let kept = work.fft, own?.fft == nil { fft.restore(kept, on: presentation.canvas?.contentVersion) }
         if let kept = work.particles, own?.particles == nil { particles.restore(kept, on: image, databarRows: databarRowsLeftOut) }
+        if let kept = work.columns, own?.columns == nil { columns.restore(kept) }
         guard let kept = work.diffraction, own?.diffraction == nil else { return nil }
         return diffraction.restore(kept, on: image)
     }
@@ -221,6 +227,7 @@ extension OpenItem {
         fft.restore(FFTSavedWork())
         particles.restore(ImageWork.Particles(), on: nil, databarRows: 0)
         particles.reset()
+        columns.startOver()
         diffraction.startOver(on: session.image)
         diffractionHolder.restore(nil)
         diffractionPowder.restore(ImageWork.Powder())

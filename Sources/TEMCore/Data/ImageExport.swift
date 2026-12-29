@@ -179,12 +179,13 @@ package nonisolated enum ImageExport {
     /// CoreGraphics or ImageIO refuses. `display` must be `source.width` × `source.height` with `normalized.count` pixels
     /// and a 1024-byte `lut` (a caller bug otherwise: a precondition).
     /// `methods`, when given, goes in as one more text chunk (`ExportMethods`).
-    package static func render(source: ExportSource, display: Display, marks: [Mark], options: Options,
+    /// `columns`: the Atom Columns step's marks, drawn under the others when `options.marks`.
+    package static func render(source: ExportSource, display: Display, marks: [Mark], columns: ColumnFigure? = nil, options: Options,
                                provenance: Provenance? = nil, methods: MethodsRecord? = nil) throws -> Rendered {
-        let drawn = try draw(source: source, display: display, marks: marks, options: options)
+        let drawn = try draw(source: source, display: display, marks: marks, columns: columns, options: options)
         let width = display.width, height = display.height
-        let description = metadata(source: source, display: display, marks: marks, options: options, plan: drawn.plan,
-                                   layout: drawn.layout, overlayScale: drawn.overlayScale, provenance: provenance)
+        let description = metadata(source: source, display: display, marks: marks, columns: columns, hasColumnKey: drawn.hasColumnKey, options: options,
+                                   plan: drawn.plan, layout: drawn.layout, overlayScale: drawn.overlayScale, provenance: provenance)
         var png = try encodePNG(drawn.image, title: source.fileName, software: source.software, description: description)
         if let methods { png = try ExportMethods.embedding(methods, inPNG: png) }
         return Rendered(png: png, width: width, height: height, bar: drawn.plan, barLeftOut: drawn.barLeftOut)
@@ -193,9 +194,9 @@ package nonisolated enum ImageExport {
     /// The export's picture with its longest side at most `longestSide` pixels, drawn once and scaled before any encoding, so a
     /// small preview (the agent door's `get_image`) never encodes the full-size PNG (#640: 374 ms of main-thread CPU for a 2048²
     /// image, then decoded and scaled again). A picture already within `longestSide` comes back as drawn.
-    package static func picture(source: ExportSource, display: Display, marks: [Mark], options: Options,
+    package static func picture(source: ExportSource, display: Display, marks: [Mark], columns: ColumnFigure? = nil, options: Options,
                                 longestSide: Int) throws -> CGImage {
-        let image = try draw(source: source, display: display, marks: marks, options: options).image
+        let image = try draw(source: source, display: display, marks: marks, columns: columns, options: options).image
         let side = max(image.width, image.height)
         guard longestSide >= 1, side > longestSide else { return image }
         let factor = Double(longestSide) / Double(side)
@@ -213,10 +214,11 @@ package nonisolated enum ImageExport {
         var layout: BarLayout?
         var overlayScale: Int
         var barLeftOut: Bool
+        var hasColumnKey: Bool
     }
 
     /// The pixels, the marks and the scale bar in one bitmap, `render`'s and `picture`'s one drawing.
-    private static func draw(source: ExportSource, display: Display, marks: [Mark], options: Options) throws -> Drawn {
+    private static func draw(source: ExportSource, display: Display, marks: [Mark], columns: ColumnFigure?, options: Options) throws -> Drawn {
         let width = display.width, height = display.height
         guard width <= maximumSide, height <= maximumSide else { throw ExportFile.Failure.tooLarge(width: width, height: height) }
         precondition(width >= 1 && height >= 1 && display.normalized.count == width * height,
@@ -231,6 +233,7 @@ package nonisolated enum ImageExport {
         fillPixels(display, into: data.assumingMemoryBound(to: UInt8.self), bytesPerRow: context.bytesPerRow)
 
         let u = ScaleBarMath.overlayScale(width: width, height: height)
+        if options.marks, let columns { drawColumns(columns, in: context, width: width, height: height, overlayScale: u) }
         if options.marks { drawMarks(marks, in: context, width: width, height: height, overlayScale: u) }
         var plan: ScaleBarPlan?
         var layout: BarLayout?
@@ -240,9 +243,14 @@ package nonisolated enum ImageExport {
             if let layout { drawScaleBar(layout, in: context) }
         }
         let barLeftOut = options.scaleBar && layout == nil
+        var key: ColumnKeyLayout?
+        if options.marks, let columns {
+            key = columnKeyLayout(columns, width: width, height: height, overlayScale: u, bar: layout?.plate)
+            if let key { drawColumnKey(key, shades: columns.shades, in: context, overlayScale: u) }
+        }
 
         guard let image = context.makeImage() else { throw ExportFile.Failure.encodeFailed }
-        return Drawn(image: image, plan: plan, layout: layout, overlayScale: u, barLeftOut: barLeftOut)
+        return Drawn(image: image, plan: plan, layout: layout, overlayScale: u, barLeftOut: barLeftOut, hasColumnKey: key != nil)
     }
 
     /// `image` as PNG bytes, the app's one PNG encoder (this file's exports and the SEM rooms' figures): ImageIO writes the
@@ -267,10 +275,10 @@ package nonisolated enum ImageExport {
     }
 
     /// Render, then `ExportFile.write`, off the main actor (a 4096² export maps 16 M pixels and encodes tens of MB).
-    @concurrent package static func export(source: ExportSource, display: Display, marks: [Mark], options: Options,
+    @concurrent package static func export(source: ExportSource, display: Display, marks: [Mark], columns: ColumnFigure? = nil, options: Options,
                                            provenance: Provenance? = nil, methods: MethodsRecord? = nil,
                                            to url: URL) async throws -> Rendered {
-        let rendered = try render(source: source, display: display, marks: marks, options: options, provenance: provenance,
+        let rendered = try render(source: source, display: display, marks: marks, columns: columns, options: options, provenance: provenance,
                                   methods: methods)
         try ExportFile.write(rendered.png, to: url)
         return rendered
@@ -313,8 +321,9 @@ package nonisolated enum ImageExport {
 
     /// The Description chunk's JSON (sorted keys, compact): what was drawn and from what. See the registration for each key.
     /// `marks` lists the marks that were drawn (`isDrawn`); `marks_skipped` counts the others and is present only when there are some.
-    private static func metadata(source: ExportSource, display: Display, marks: [Mark], options: Options, plan: ScaleBarPlan?,
-                                 layout: BarLayout?, overlayScale u: Int, provenance: Provenance?) -> String {
+    /// `atom_columns`, present only when they were drawn, says what the marks are and what their colours span.
+    private static func metadata(source: ExportSource, display: Display, marks: [Mark], columns: ColumnFigure?, hasColumnKey: Bool,
+                                 options: Options, plan: ScaleBarPlan?, layout: BarLayout?, overlayScale u: Int, provenance: Provenance?) -> String {
         func axis(_ a: AxisCalibration?) -> JSON {
             guard let a, a.isCalibrated else { return .null }
             return .object(["scale": .number(a.scale), "units": .string(a.unit), "origin": .number(a.origin)])
@@ -362,6 +371,14 @@ package nonisolated enum ImageExport {
             "lineage": .string("none — marks carry no lineage id; the marks' parameters stand in"),
         ]
         if options.marks, drawn.count < marks.count { object["marks_skipped"] = .int(marks.count - drawn.count) }
+        if options.marks, let columns {
+            let range = columns.picture.range
+            object["atom_columns"] = .object([
+                "drawn": .string(columns.what), "quantity": .string(columns.title),
+                "colours_from": range.map { .number($0.low) } ?? .null, "colours_to": range.map { .number($0.high) } ?? .null,
+                "colour_key": .bool(hasColumnKey),
+            ])
+        }
         if let provenance {
             object["fft"] = .object(provenance.fields.mapValues { .string($0) })
             object["validation"] = .string(provenance.validation)

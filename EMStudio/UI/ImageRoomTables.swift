@@ -1,7 +1,7 @@
 //
 //  ImageRoomTables.swift
-//  Role: the Image room's results under the image (#864). The selected line's profile chart and the found
-//        objects (their counts and table) are tabs of the shell's bottom area beside Output (`ImageTable`), as the Diffraction and
+//  Role: the Image room's results under the image (#864). The selected line's profile chart, the found
+//        objects (their counts and table) and the atom columns (ColumnTablePane.swift) are tabs of the shell's bottom area beside Output (`ImageTable`), as the Diffraction and
 //        Maps rooms' tables are: results sit beside the data, never in an inspector section (control placement §1). What the room
 //        exports is in the toolbar's Export (#1349). Presentation only: the chart is `MeasureProfileChart`, the table
 //        `ParticleTableSheet`.
@@ -27,6 +27,7 @@ struct ImageTablePane: View {
             switch table {
             case .profile: ImageProfilePane(session: item.session, measurements: appState.measurements)
             case .objects: ImageObjectsPane(item: item)
+            case .columns: ImageColumnsPane(item: item)
             }
         }
     }
@@ -36,6 +37,7 @@ struct ImageTablePane: View {
 nonisolated enum ImageTableWords {
     static let noProfile = "Draw a line with the Profile tool, or select a profile in Measure, to see the intensity along it."
     static let noObjects = "Choose the Particles step, then Show Objects in the toolbar, to count and list them here."
+    static let noColumns = "Choose the Atom Columns step, then Find Columns in the toolbar, to list the columns and chart the distances between them here."
 }
 
 /// The selected profile's chart across the bottom area: the raw values along the line (never the display window).
@@ -65,6 +67,21 @@ private struct ImageObjectsPane: View {
                 .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
         } else {
             ImageTableEmpty(text: ImageTableWords.noObjects)
+        }
+    }
+}
+
+/// The atom columns: before a search the curve its smallest distance is read from, then the columns' table or the rows' chart.
+private struct ImageColumnsPane: View {
+    let item: OpenItem
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        // The places a search would start from are read while the step is shown, so outside it there is only what was found.
+        if let shown = ColumnImage(item), item.columns.report != nil || item.columns.preview != nil {
+            ColumnTablePane(analysis: item.columns, image: shown, notes: item.session.image?.notes ?? [], line: appState.columnsLine)
+        } else {
+            ImageTableEmpty(text: ImageTableWords.noColumns)
         }
     }
 }
@@ -110,7 +127,7 @@ private struct ImageTableEmpty: View {
 }
 
 /// Selects a tab under the image the first time it has something to show (`ImageRoomTools.offer`): Profile when a profile is selected,
-/// Objects when objects are found. Hung on the Image room's pane, so it runs only in that room.
+/// Objects when objects are found, Atom Columns when the step is shown (its curve helps to choose the smallest distance). Hung on the Image room's pane, so it runs only in that room.
 struct ImageTableOffers: ViewModifier {
     let item: OpenItem
     @Environment(AppState.self) private var appState
@@ -124,6 +141,7 @@ struct ImageTableOffers: ViewModifier {
         content
             .onChange(of: profileSelected, initial: true) { if profileSelected { offer(.profile) } }
             .onChange(of: item.particles.report != nil, initial: true) { if item.particles.report != nil { offer(.objects) } }
+            .onChange(of: appState.imageRoomStep, initial: true) { if appState.imageRoomStep == .columns { offer(.columns) } }
     }
 
     private func offer(_ table: ImageTable) {

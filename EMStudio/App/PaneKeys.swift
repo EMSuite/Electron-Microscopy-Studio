@@ -99,6 +99,10 @@ nonisolated enum PaneKeyAction: Equatable {
     case deleteMark
     case copyMark
     case cancelAngle
+    /// The atom column selected, in the Atom Columns step (#1443); Escape puts the tool down first, then the selection.
+    case deleteColumn
+    case copyColumn
+    case leaveColumns
     /// A stack's frame: `by` frames on, or the first or the last.
     case stepFrame(by: Int)
     case firstFrame
@@ -137,6 +141,10 @@ nonisolated struct ImageKeyState: Equatable {
     var stack: Bool = false
     /// Distance, Angle or Profile is chosen: ⌥ and an arrow move the mark cursor, Return sets a point there.
     var measuring: Bool = false
+    /// The Atom Columns step is in front and a column is selected in it.
+    var columnSelected = false
+    /// There is a column selected or a tool in hand for Escape to put down.
+    var leavesColumns = false
 }
 
 /// What the Diffraction room's pattern keys depend on.
@@ -168,12 +176,13 @@ nonisolated enum PaneKeyRouter {
 
     /// ⌫ and ⌘C act on the selected mark; Escape drops an angle (or a cursor's point) that is in progress. ← and → step a stack's
     /// frames, Home and End go to its ends (↑ and ↓ are nobody's). While a measuring tool is chosen, ⌥ and an arrow move the mark
-    /// cursor one pixel, ⌥⇧ and an arrow one coarse step, and Return sets a point there (macEM#509, #510).
+    /// cursor one pixel, ⌥⇧ and an arrow one coarse step, and Return sets a point there (macEM#509, #510). In the Atom Columns step
+    /// ⌫, ⌘C and Escape are the selected column's before they are a mark's.
     static func image(_ key: PaneKey, shift: Bool = false, state: ImageKeyState) -> PaneKeyAction? {
         switch key {
-        case .delete: state.markSelected ? .deleteMark : nil
-        case .copy: state.markSelected ? .copyMark : nil
-        case .escape: state.angleInProgress ? .cancelAngle : nil
+        case .delete: state.columnSelected ? .deleteColumn : state.markSelected ? .deleteMark : nil
+        case .copy: state.columnSelected ? .copyColumn : state.markSelected ? .copyMark : nil
+        case .escape: state.angleInProgress ? .cancelAngle : state.leavesColumns ? .leaveColumns : nil
         case .arrow(let direction): frameStep(direction, stack: state.stack)
         case .home: state.stack ? .firstFrame : nil
         case .end: state.stack ? .lastFrame : nil
@@ -284,7 +293,7 @@ struct FFTRoomKeys {
             if let id = analysis.selection { analysis.remove([id], undoManager: undoManager) }
         case .copySpot:
             if let text = copyText() { writer.write(text) }
-        case .deleteMark, .copyMark, .cancelAngle, .stepFrame, .firstFrame, .lastFrame, .moveCursor, .setPoint, .tilt:
+        case .deleteMark, .copyMark, .deleteColumn, .copyColumn, .leaveColumns, .cancelAngle, .stepFrame, .firstFrame, .lastFrame, .moveCursor, .setPoint, .tilt:
             break
         }
     }
@@ -364,10 +373,13 @@ struct ImageRoomKeys {
     var frames: StackFrameKeys?
     /// The mark cursor's keys while Distance, Angle or Profile is chosen (macEM#509); nil with Pan.
     var cursor: CursorKeys?
+    /// The columns' keys in the Atom Columns step; nil in the others.
+    var columns: ColumnKeys?
 
     var state: ImageKeyState {
         ImageKeyState(markSelected: measurements.mark(measurements.selection) != nil, angleInProgress: angleInProgress,
-                      stack: frames != nil, measuring: cursor != nil)
+                      stack: frames != nil, measuring: cursor != nil,
+                      columnSelected: columns?.analysis.selectedColumn != nil, leavesColumns: columns?.canLeave ?? false)
     }
 
     func route(_ key: PaneKey, shift: Bool = false) -> PaneKeyAction? {
@@ -397,10 +409,14 @@ struct ImageRoomKeys {
         switch action {
         case .deleteMark:
             if let id = measurements.selection { MarkUndo.remove([id], in: measurements, session: session, undoManager: undoManager) }
-        case .copyMark:
+        case .copyMark, .copyColumn:
             if let text = copyText() { writer.write(text) }
         case .cancelAngle:
             cancelAngle()
+        case .deleteColumn:
+            columns?.delete(undoIn: undoManager)
+        case .leaveColumns:
+            columns?.leave()
         case .stepFrame(let delta):
             frames?.step(delta)
         case .firstFrame:
@@ -417,13 +433,40 @@ struct ImageRoomKeys {
     }
 
     func copyText() -> String? {
-        measurements.mark(measurements.selection).map(label)
+        columns?.text() ?? measurements.mark(measurements.selection).map(label)
     }
 
     func copyProviders() -> [NSItemProvider] {
         guard canCopy, let text = copyText() else { return [] }
         return [NSItemProvider(object: text as NSString)]
     }
+}
+
+/// The Atom Columns step's keys on the file's columns (#1443).
+@MainActor
+struct ColumnKeys {
+    let analysis: ColumnAnalysis
+
+    func delete(undoIn undoManager: UndoManager?) {
+        if let column = analysis.selectedColumn { analysis.delete(column.id, undoIn: undoManager) }
+    }
+
+    /// The selected column as its table's row is copied, titles and all.
+    func text() -> String? {
+        guard let column = analysis.selectedColumn, let scale = analysis.report?.scale else { return nil }
+        return TableCopyText.text(titles: ColumnTableFormat.titles(unit: scale.unit), rows: [ColumnTableFormat.cells(ColumnRow(column, scale: scale), scale)])
+    }
+
+    var canLeave: Bool { analysis.tool != .select || analysis.selectedColumn != nil }
+
+    func leave() {
+        if analysis.tool != .select { analysis.setTool(.select) } else { analysis.select(nil) }
+    }
+}
+
+extension AppState {
+    /// The step's keys, while its tools have the picture: during Set Scale ⌫, ⌘C and Escape are the line's.
+    func columnKeys(_ analysis: ColumnAnalysis) -> ColumnKeys? { columnsTakePresses ? ColumnKeys(analysis: analysis) : nil }
 }
 
 /// A stack's frame keys on its owners at the moment of use: ← and → one frame, Home and End the ends (what `StackArrowKeys` does in
@@ -489,14 +532,16 @@ struct ImageKeyedRoom: ViewModifier {
         let session = item.session
         let state = appState
         let cursor = cursor, measurements = item.measurements, basis = basis, undoManager = undoManager
-        let frames = StackFrameKeys.of(item, in: items)
+        let frames = StackFrameKeys.of(item, in: items), columns = item.columns
         // Built at each press, from owners read now: SwiftUI may answer a key with the closure of an earlier update, whose values
         // (the cursor, a held point, the tool) are a key behind (the CI journey, macEM#509).
-        let now = {
-            Self.keys(image: { session.imageOrBlank }, measurements: measurements, angleArm: cursor.armBinding,
-                      markCursor: cursor.stateBinding, kind: state.imageRoomTools.tool.markKind, basis: basis, frames: frames,
-                      session: session, undoManager: undoManager,
-                      refused: { SessionPanels.markRefused($0, .added, appState: state) })
+        let now: () -> ImageRoomKeys = {
+            var keys = Self.keys(image: { session.imageOrBlank }, measurements: measurements, angleArm: cursor.armBinding,
+                                 markCursor: cursor.stateBinding, kind: state.measuringTool.markKind, basis: basis, frames: frames,
+                                 session: session, undoManager: undoManager,
+                                 refused: { SessionPanels.markRefused($0, .added, appState: state) })
+            keys.columns = state.columnKeys(columns)
+            return keys
         }
         let keys = now()
         return content

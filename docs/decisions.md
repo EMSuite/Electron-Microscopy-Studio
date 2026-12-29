@@ -1233,3 +1233,24 @@ boundaries tell up from left but not up from down: that part follows kikuchipy's
 with an acquisition surface or a scan rotation other than zero is not corrected.
 
 **What would reverse it.** A map of a known crystal whose drawn cell is a half turn off.
+
+## 2026-12-29 — Atom Columns is a step of the Image room, on Mac and iPad (#1443)
+
+**What.** Between Particles and FFT stands Atom Columns: Find Columns fits every column, and one switch (over the picture on iPad, in the
+inspector on the Mac) shows the columns, the distances between their rows, or the strain against a reference. State, calculation, words,
+tables and files are one model (`ColumnAnalysis` in `TEMSession`, `TEMCore/Columns`); each app has views of its own. A figure of the image
+taken in this step has what the step shows, with its colour key; in every other step it is the image as before. An undo of a column deleted
+or added brings its file and the step in front.
+
+On iPad the work on an image is kept in the app from here on, as on the Mac (#1378): the columns, the frame shown and the Databar switch. Closing
+an image asks when they could not be kept, and Start Over in the step's settings lets the columns go.
+
+The uncertainty shown is how well positions repeat between neighbours, not the error the fit reports.
+
+**Why.** On made-up images with noise blurred over a pixel or two, as most recorded images have it, the fit's own error was 3 to 8 times too
+small. A distance shown with it would look surer than it is.
+
+**Limits.** One kind of column is found at a time; a second sublattice, dumbbells and the distortion of the scan are not in it. Pixels have to be
+square.
+
+**What would reverse it.** A noise model that makes the fit's error agree with the scatter; then the error of each column can stand beside it.

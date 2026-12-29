@@ -262,7 +262,8 @@ private struct ImageCommands: Commands {
             // Always listed, so the menu is never empty (HIG, Menus: disable an item that does not apply, never hide it).
             // Outside the Image room they are disabled and carry no key: the EDS room's region tools take ⌃⌘0…4 there
             // (Workspace menu), and two items in the menu bar never share a key. With no image open, disabled.
-            let inImageRoom = appState?.navigation.workspaceArea == .image
+            // In the Atom Columns step the picture has other tools, so they rest there too.
+            let inImageRoom = appState?.navigation.workspaceArea == .image && appState?.columnsTakePresses != true
             ForEach(ImageRoomTools.Tool.allCases) { tool in
                 Toggle(tool.title, isOn: Binding(get: { appState?.imageRoomTools.tool == tool },
                                                  set: { if $0 { appState?.imageRoomTools.tool = tool } }))

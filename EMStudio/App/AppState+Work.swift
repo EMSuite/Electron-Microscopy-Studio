@@ -23,7 +23,7 @@ nonisolated struct StartOverRequest: Equatable, Sendable {
     var detail: String {
         switch target {
         case .image:
-            "The FFT, diffraction and particle work on this file is cleared. The file, its marks and the scale set in Image stay as they are."
+            "The FFT, diffraction, particle and atom column work on this file is cleared. The file, its marks and the scale set in Image stay as they are."
         case .ebsdDataset, .orientationMap:
             "The processing, the phases and the indexing done on this scan are cleared. The file stays as it is."
         case .eds:
@@ -47,13 +47,7 @@ extension AppState {
         }
         openItems.onFirstRead = { [weak self] item in
             guard let self, item.keepsWork, !freshOpens.contains(item.url) else { return }
-            // Also what comes later than the person's first click is brought back: each room they have begun in keeps theirs.
-            let restore: (ImageWork, WorkBlobs) -> Task<Void, Never>? = { [weak item, weak items = openItems] saved, _ in
-                guard let item, let items else { return nil }
-                return item.restore(saved, in: items)
-            }
-            work.follow(.image(item.id), file: item.url, name: item.session.image?.fileName ?? item.url.lastPathComponent,
-                        section: item.workSection, read: { [weak item] in item?.work }, complete: restore, restore: restore)
+            work.followWork(of: item, in: openItems)
             work.followMarks(of: item)
         }
         openItems.onReread = { [weak self] item in

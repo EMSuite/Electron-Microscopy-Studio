@@ -1,7 +1,7 @@
 //
 //  MarksInBackgroundTests.swift
 //  An app ended in the background brings marks and a scale set by hand back when the image opens again (#1378), wired as on iPad
-//  (`WorkKeeping.keepMarks`). Without the app, so that it also runs in the iPad Simulator. The Mac's rules are in MarkKeepingTests.
+//  (`WorkKeeping.keepWork`). Without the app, so that it also runs in the iPad Simulator. The Mac's rules are in MarkKeepingTests.
 //
 
 import ImagoCore
@@ -29,7 +29,7 @@ nonisolated final class MarksInBackgroundTests: XCTestCase {
     @MainActor private func open(_ url: URL) async throws -> (work: WorkKeeping, items: OpenItems, item: OpenItem) {
         let work = WorkKeeping(store: WorkStore(folder: folder.appendingPathComponent("Work")))
         let items = OpenItems(frameReader: ImageFileReading.readFrame(_:_:), reader: ImageFileReading.read(_:))
-        work.keepMarks(of: items)
+        work.keepWork(of: items)
         _ = items.open(urls: [url])
         await items.settled()
         try await waitUntil("the marks looked for") { work.restoring.isEmpty }
@@ -37,7 +37,7 @@ nonisolated final class MarksInBackgroundTests: XCTestCase {
     }
 
     /// Nothing is closed: the app goes to the background and is gone. Red before: marks and scale lived in memory only. Mutations: no `flush`;
-    /// `marksStore` or `onFirstRead` left out of `keepMarks`.
+    /// `marksStore` or `onFirstRead` left out of `keepWork`.
     @MainActor func testAnAppEndedInTheBackgroundKeepsMarksAndScale() async throws {
         let url = try image("a.dm4"), first = try await open(url)
         XCTAssertNil(first.item.setScale(try XCTUnwrap(HandScale(pixels: 4, length: 10, unit: "nm"))))

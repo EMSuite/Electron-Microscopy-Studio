@@ -52,10 +52,10 @@ nonisolated final class InspectorSectionOrderTests: XCTestCase {
     }
 
     func testEveryImagePutsDisplaySecondAndTheJobInDependencyOrder() {
-        XCTAssertEqual(ImageSections.order(.measured), [.calibration, .images, .stack, .display, .particles, .particleDetails, .measure, .lineage])
+        XCTAssertEqual(ImageSections.order(.measured), [.calibration, .images, .stack, .display, .particles, .particleDetails, .columns, .columnDetails, .measure, .lineage])
         XCTAssertEqual(ImageSections.order(.hrtem),
-                       [.calibration, .images, .stack, .display, .microscope, .hrtem, .thermalVibrations, .besideMeasured, .particles, .particleDetails, .measure, .lineage])
-        XCTAssertEqual(ImageSections.order(.stem), [.calibration, .images, .stack, .display, .stem, .particles, .particleDetails, .measure, .lineage])
+                       [.calibration, .images, .stack, .display, .microscope, .hrtem, .thermalVibrations, .besideMeasured, .particles, .particleDetails, .columns, .columnDetails, .measure, .lineage])
+        XCTAssertEqual(ImageSections.order(.stem), [.calibration, .images, .stack, .display, .stem, .particles, .particleDetails, .columns, .columnDetails, .measure, .lineage])
         for kind in [ImageSections.Kind.measured, .hrtem, .stem] {
             XCTAssertEqual(ImageSections.order(kind).first, .calibration)
             XCTAssertEqual(ImageSections.order(kind).filter { $0 != .images && $0 != .stack }.dropFirst().first, .display, "Display second in \(kind)")

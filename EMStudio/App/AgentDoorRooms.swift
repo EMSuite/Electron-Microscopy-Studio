@@ -18,7 +18,7 @@ import ShellSpectroscopy
 
 extension MacTEMAgentDoor {
     /// Every tool the door offers: the read-only ones and the guide, then the ones that act.
-    static var allTools: [AgentTool] { (tools + guideTools + folderTools + roomTools + verbTools + edsTools + patternsTools + indexingTools + mapsTools + eelsTools + imageTools + fftTools + diffractionTools + indexTools + phaseTools + diffractionScienceTools + simulationTools + hrtemTools + cbedSTEMTools + sessionTools + methodsTools).map(answering) }
+    static var allTools: [AgentTool] { (tools + guideTools + folderTools + roomTools + verbTools + edsTools + patternsTools + indexingTools + mapsTools + eelsTools + imageTools + columnTools + fftTools + diffractionTools + indexTools + phaseTools + diffractionScienceTools + simulationTools + hrtemTools + cbedSTEMTools + sessionTools + methodsTools).map(answering) }
 
     /// `tool` with every number in its answer written with a decimal point, whatever the Mac's region: a text whose `locale` is the reader's
     /// (`UnitDisplay.reader`) is read by a program here.
@@ -73,7 +73,7 @@ extension MacTEMAgentDoor {
                   summary: "Shows a step of the Imaging workspace, as its row in the sidebar does: "
                       + ImagingStep.allCases.map { "\($0.rawValue) (\($0.title))" }.joined(separator: ", ")
                       + ". simulate is a simulated HRTEM or STEM image's alone. The inspector's sections and the toolbar's verb follow the "
-                      + "step (particles: Show Objects; fft: Find Spots); every Image and FFT tool works whatever step is shown. Nothing runs.",
+                      + "step (particles: Show Objects; columns: Find Columns; fft: Find Spots); every Image and FFT tool works whatever step is shown. Nothing runs.",
                   input: .window,
                   parameters: [AgentParameter("step", .choice(ImagingStep.allCases.map(\.rawValue)), summary: "The step to show.",
                                               required: true)],

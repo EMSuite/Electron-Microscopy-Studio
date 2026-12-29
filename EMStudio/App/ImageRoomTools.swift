@@ -94,3 +94,12 @@ final class ImageRoomTools {
         panels.offerProcessPane(table.paneID)
     }
 }
+
+extension AppState {
+    /// Whether a press on the Image room's picture belongs to the Atom Columns step, whose own tools then stand beside it (#1443). Not while Set
+    /// Scale waits for its line, which the Distance tool draws in any step.
+    var columnsTakePresses: Bool { navigation.workspaceArea == .image && imageRoomStep == .columns && imageRoomTools.scaleEntry == nil }
+
+    /// The measuring tool the picture answers to: the one in hand, and Pan where the presses are another step's.
+    var measuringTool: ImageRoomTools.Tool { columnsTakePresses ? .pan : imageRoomTools.tool }
+}

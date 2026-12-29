@@ -325,6 +325,9 @@ package final class OpenItem: Identifiable {
     /// The Particles view's settings, mask preview and report for this file. Never swapped: its one full-size array, the mask preview (a
     /// byte a pixel), goes with the item's pixels (`releasePixels`).
     package let particles = ParticleAnalysis()
+    /// The Atom Columns step's settings, columns, distances and strain for this file. Never swapped: numbers, no pixels; it reads the image
+    /// through the item each time it needs it.
+    package let columns = ColumnAnalysis()
     /// The Diffraction room's centre, scale, crystal, rings and spots for this file. Never swapped: numbers and labels, no pixels.
     package let diffraction = DiffractionAnalysis()
     /// The Diffraction room's tool, annulus, selection and zoom for this file: view state, apart from the results above. Its canvas (the
@@ -434,6 +437,7 @@ package final class OpenItem: Identifiable {
         self.notRead = notRead
         self.lastSelected = lastSelected
         measurements.session = session
+        columns.image = { [weak self] in self?.session.image }
         diffraction.isSimulationDocument = DemoDocuments.isSimulation(url)
     }
 
@@ -489,6 +493,7 @@ package final class OpenItem: Identifiable {
         session.setHandScale(measurements.handScale)
         // Also without pixels: the item can go cold while a chosen file is read.
         particles.reset()
+        columns.scaleChanged()
         guard let scaled = session.image else { return }
         measurements.refresh(on: scaled)
         summary = ImageSummary(scaled, thumbnail: summary?.thumbnail)
@@ -541,6 +546,7 @@ package final class OpenItem: Identifiable {
         guard adopt(outcome, identity: identity, on: image) else { return false }
         if hadScale {
             particles.reset()
+            if measurements.handScale == nil { columns.scaleChanged() }   // else `takeRestoredScale` does it
             summary = ImageSummary(image, thumbnail: summary?.thumbnail)
         }
         takeRestoredScale()
@@ -608,7 +614,10 @@ package final class OpenItem: Identifiable {
         // and only the read that is still the current one reaches here (`finishOpen`'s token above).
         if let identity = opened.identity {
             // The particle report belongs to the pixels it was measured on: a re-read with other pixels drops it.
-            if !first, let old = openedIdentity, old.pixelSHA256 != identity.pixelSHA256 { particles.reset() }
+            if !first, let old = openedIdentity, old.pixelSHA256 != identity.pixelSHA256 {
+                particles.reset()
+                columns.reset()
+            }
             measurements.noteOpened(identity)
             openedIdentity = identity
             if first, adopt(opened.sidecar, identity: identity, on: image) { takeRestoredScale() }
@@ -627,8 +636,9 @@ package final class OpenItem: Identifiable {
         if let granted = opened.hasGrant { hasGrant = granted }
         readFailure = nil
         residency = .resident
-        // An undo that came while the image was out of memory.
+        // An undo that came while the image was out of memory, and columns whose search the pixels' going stopped.
         measurements.runWaiting()
+        columns.refresh()
     }
 
     /// A re-read ended without pixels (failed, or dropped by the selection leaving): back to cold, saying why if it failed.
@@ -670,9 +680,12 @@ package final class OpenItem: Identifiable {
         presentation.show(opened.canvas)
         measurements.refresh(on: image)
         // The particle report and the mask preview belong to the pixels they were measured on: another frame or a recomputed
-        // image drops them, as a re-read with other pixels does (#1203). A simulation draws its images again after every undo in it, and
-        // mostly they are the same.
-        if !particles.isUntouched, before?.measuresLike(image) != true { particles.reset() }
+        // image drops them, as a re-read with other pixels does (#1203), and the atom columns with them. A simulation draws its images again
+        // after every undo in it, and mostly they are the same.
+        if !(particles.isUntouched && columns.isUntouched), before?.measuresLike(image) != true {
+            if !particles.isUntouched { particles.reset() }
+            columns.reset()
+        }
         // The FFT room drops its spots when it next shows this picture: a step on the one before has nothing to go back to.
         fft.forgetSteps(unlessOn: opened.canvas.contentVersion)
         summary = ImageSummary(image, thumbnail: opened.thumbnail ?? summary?.thumbnail)
@@ -837,6 +850,7 @@ package final class OpenItem: Identifiable {
         guard let image = session.image else { return }
         measurements.restate(on: image)
         particles.reset()
+        columns.scaleChanged()
         summary = ImageSummary(image, thumbnail: summary?.thumbnail)
     }
 
@@ -914,6 +928,7 @@ package final class OpenItem: Identifiable {
         fft.release()
         diffractionView.presentation.releaseCanvas()
         particles.releasePixels()
+        columns.releasePixels()
         databarTask?.cancel()
         databarTask = nil
         databarGeneration &+= 1

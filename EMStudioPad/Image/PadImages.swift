@@ -19,7 +19,7 @@ import TEMSession
 
 @Observable
 final class PadImages {
-    /// Keeps the marks and the hand scale of each image (#1378).
+    /// Keeps the atom columns, the marks and the hand scale of each image (#1378).
     let work: WorkKeeping
     let items = OpenItems(frameReader: ImageFileReading.readFrame(_:_:), reader: ImageFileReading.read(_:))
     var tool = PadImageTool.pan {
@@ -29,8 +29,25 @@ final class PadImages {
             if oldValue != tool { lastTools.removeAll { $0 == oldValue }; lastTools.insert(oldValue, at: 0) }
         }
     }
+    var step = PadImageStep.measure {
+        didSet {
+            guard oldValue != step else { return }
+            // The scale is set from a line, which the Measure step draws. Whoever goes elsewhere goes on without it.
+            stepBeforeScale = nil
+            if step != .measure, scaleEntry != nil { scaleEntry = nil }
+            page?.goOn()
+            if oldValue == .columns { page?.columns.putDown() }
+        }
+    }
     /// Set Scale while it is open: the known length as typed.
-    var scaleEntry: ScaleEntry?
+    var scaleEntry: ScaleEntry? {
+        didSet {
+            guard scaleEntry == nil, let before = stepBeforeScale else { return }
+            step = before
+        }
+    }
+    /// Where Set Scale was asked for, when that was not in the Measure step.
+    @ObservationIgnored private var stepBeforeScale: PadImageStep?
     /// The window's undo manager, handed in by the room's view.
     @ObservationIgnored weak var undoManager: UndoManager?
     let undo = UndoAvailability()
@@ -60,13 +77,19 @@ final class PadImages {
 
     init(workStore: WorkStore? = .standard()) {
         work = WorkKeeping(store: workStore)
-        work.keepMarks(of: items)
+        work.keepWork(of: items)
         items.onReadFailure = { [weak self] url, error in
             guard let self else { return }
             // The library says what is wrong with a file it opens, in the file's row; an open image that could not be read again has none.
             if url == opening { refusal = error } else { failure = Failure(file: url.lastPathComponent, error) }
         }
         items.onFrameFailure = { [weak self] in self?.failure = Failure($0) }
+        // The window has one undo for all its images and steps: what it changes comes on screen.
+        items.onStep = { [weak self] item, model, outcome in
+            guard let self, outcome.ran, model == .columns else { return }
+            show(item.id)
+            step = .columns
+        }
     }
 
     /// Whether any image has come on screen: until then the window shows the library, with the row of the file on its way.
@@ -145,6 +168,9 @@ final class PadImages {
     func beginSettingScale() {
         guard let page else { return }
         page.goOn()
+        let before = step
+        step = .measure
+        stepBeforeScale = before == .measure ? nil : before
         scaleEntry = ScaleEntry(imageUnit: page.image?.x?.unit)
         tool = .distance
         // A distance drawn already is selected, so the line that counts is the one marked on the picture.
@@ -165,6 +191,31 @@ final class PadImages {
         guard let page, let scale = typedScale, page.set(scale) else { return }
         UserDefaults.standard.set(scale.unit, forKey: ScaleEntry.unitKey)
         scaleEntry = nil
+    }
+}
+
+/// The Image room's steps, in the Mac's order.
+nonisolated enum PadImageStep: String, CaseIterable {
+    case measure = "Measure", particles = "Particles", columns = "Atom Columns", fft = "FFT"
+
+    var disabledReason: String? {
+        switch self {
+        case .measure, .columns: nil
+        case .particles, .fft: "Not on iPad yet."
+        }
+    }
+}
+
+/// The tool strip's tools: those of the step in front.
+nonisolated enum PadRoomTool: Hashable {
+    case image(PadImageTool), column(PadColumnTool)
+}
+
+extension PictureTool {
+    /// The same tool in a strip that names its tools another way.
+    func named<Other: Hashable>(_ id: Other) -> PictureTool<Other> {
+        PictureTool<Other>(id: id, title: title, systemImage: systemImage, name: name, instruction: instruction, shortcut: shortcut,
+                           disabledReason: disabledReason, accessibilityIdentifier: accessibilityIdentifier)
     }
 }
 

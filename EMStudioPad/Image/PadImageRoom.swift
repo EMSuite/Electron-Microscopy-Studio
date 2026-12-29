@@ -19,13 +19,10 @@ struct PadImageRoom: View {
     let library: LibraryModel
     @State private var frame = PadFrameState()
     @State private var export = PadImageExport()
-    @State private var step = Step.measure
     /// The library's row of each image opened from it.
     @State private var rows: [OpenItem.ID: UUID] = [:]
     @Environment(\.undoManager) private var undoManager
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
-
-    enum Step: String, CaseIterable { case measure = "Measure", particles = "Particles", fft = "FFT" }
 
     var body: some View {
         // Set Scale opens at the top of the settings, wherever they were scrolled to: its field is what comes next.
@@ -41,21 +38,19 @@ struct PadImageRoom: View {
 
     @ViewBuilder private var framed: some View {
         let page = room.page
-        PadFrame(state: frame, document: document, steps: steps, step: $step, stage: stage, sentence: sentence, verb: verb,
+        PadFrame(state: frame, document: document, steps: steps, step: $room.step, stage: stage, sentence: sentence, verb: verb,
                  undo: PadUndo(room.undo)) { context in
-            if let page { PadImagePicture(page: page, context: context).id(page.id) }
+            if let page { PadStepPicture(page: page, step: room.step, context: context).id(page.id) }
+        } colourKey: {
+            if let page, room.step == .columns { PadColumnsKey(page: page.columns) }
         } notice: {
             if !room.hasPicture { LibraryView(model: library, contentTypes: PadImageFiles.contentTypes) }
         } results: {
-            if let page { PadProfileChart(page: page) }
+            if let page { PadStepResults(page: page, step: room.step) }
         } settings: {
             PadImageSettings(room: room)
         } export: {
-            if let page {
-                Button("Picture (PNG)\u{2026}", systemImage: "photo") { export.picture(of: page.item) }
-                Button("Profile (CSV)\u{2026}", systemImage: "chart.xyaxis.line") { export.profile(of: page.item) }
-                    .disabled(ExportSnapshot.selectedProfile(in: page.measurements) == nil)
-            }
+            if let page { PadStepExport(page: page, step: room.step, export: export) }
         }
         // The first profile of an image shows its values at once; after that the tray stays as the person leaves it.
         .onChange(of: page?.measurements.marks.count { $0.kind == .profile }) { old, new in
@@ -64,6 +59,8 @@ struct PadImageRoom: View {
         // A failure stands until the person goes on: the next mark or tool takes the line back.
         .onChange(of: page?.measurements.marks) { forget() }
         .onChange(of: room.tool) { forget() }
+        .onChange(of: room.step) { forget() }
+        .onChange(of: page?.item.columns.isComputing) { forget() }
         .onChange(of: page?.item.frame) { forget() }
         .onChange(of: page?.canvas.tool) { _, shape in room.followCanvas(shape ?? nil) }
         .fileMover(isPresented: $export.isMoving, file: export.file) { result in
@@ -106,18 +103,33 @@ struct PadImageRoom: View {
         return PadDocument(name: image.fileName, detail: "\(image.width) \u{00D7} \(image.height) px, " + ImageInfoFormat.sampling(of: image, hand: item.measurements.handScale).lowercasedFirst)
     }
 
-    private var steps: [PadStep<Step>] {
-        Step.allCases.map { PadStep(id: $0, title: $0.rawValue, disabledReason: $0 == .measure ? nil : "Not on iPad yet.") }
+    private var steps: [PadStep<PadImageStep>] {
+        PadImageStep.allCases.map { PadStep(id: $0, title: $0.rawValue, disabledReason: $0.disabledReason) }
     }
 
-    private var stage: PadStage<PadImageTool> {
+    private var stage: PadStage<PadRoomTool> {
         var panes: [PadPane] = []
         if let page = room.page {
             let canvas = page.canvas
             panes = [PadPane(id: "image", name: "Image", size: canvas.image, zoom: canvas.zoom)]
         }
-        return PadStage(panes: panes, tools: panes.isEmpty ? [] : PadImageTool.allCases.map(\.pictureTool), tool: $room.tool,
+        if room.step == .columns, let columns = room.page?.columns {
+            return PadStage(panes: panes, tools: columns.tools.map { $0.pictureTool.named(.column($0)) }, tool: toolInHand,
+                            hasColourKey: columns.hasSwitch, results: columns.results)
+        }
+        return PadStage(panes: panes, tools: panes.isEmpty ? [] : PadImageTool.allCases.map { $0.pictureTool.named(.image($0)) }, tool: toolInHand,
                         results: room.page?.current?.kind == .profile ? .filling : .none)
+    }
+
+    private var toolInHand: Binding<PadRoomTool> {
+        Binding {
+            if room.step == .columns, let columns = room.page?.columns { .column(columns.tool) } else { .image(room.tool) }
+        } set: { tool in
+            switch tool {
+            case .image(let tool): room.tool = tool
+            case .column(let tool): room.page?.columns.tool = tool
+            }
+        }
     }
 
     private var sentence: PadSentence {
@@ -137,6 +149,7 @@ struct PadImageRoom: View {
             let hasLine = SetScaleFormat.linePixels(page.measurements) != nil
             return PadSentence(.empty, "Set Scale", detail: SetScaleFormat.hint(hasLine: hasLine, hasLength: entry.length() != nil))
         }
+        if room.step == .columns { return page.columns.sentence }
         if room.tool == .value, let reading = page.reading { return PadSentence(.result, reading) }
         if let mark = page.current {
             let value = MarkFormat.short(mark, x: image.x, y: image.y), pixels = MarkFormat.short(mark, x: nil, y: nil)
@@ -154,8 +167,62 @@ struct PadImageRoom: View {
     }
 
     private var verb: PadVerb? {
-        guard room.scaleEntry != nil else { return nil }
+        guard room.scaleEntry != nil else { return room.step == .columns ? room.page?.columns.verb : nil }
         return PadVerb("Set Scale", disabledReason: room.typedScale == nil ? "It needs a line and its length." : nil) { room.applyScale() }
+    }
+}
+
+/// The picture as the step in front draws and touches it.
+private struct PadStepPicture: View {
+    let page: PadImagePage
+    let step: PadImageStep
+    let context: PadPictureContext
+
+    var body: some View {
+        if step == .columns { PadImageColumnsPicture(page: page, context: context) } else { PadImagePicture(page: page, context: context) }
+    }
+}
+
+private struct PadStepResults: View {
+    let page: PadImagePage
+    let step: PadImageStep
+
+    var body: some View {
+        if step != .columns {
+            PadProfileChart(page: page)
+        } else if let image = page.image {
+            PadColumnsResults(page: page.columns, scale: ColumnCompute.scale(of: image))
+        }
+    }
+}
+
+/// The Export menu: the picture as it is shown, and the numbers of the step in front.
+private struct PadStepExport: View {
+    let page: PadImagePage
+    let step: PadImageStep
+    let export: PadImageExport
+
+    var body: some View {
+        Button("Picture (PNG)\u{2026}", systemImage: "photo") { export.picture(of: page.item, showingColumns: step == .columns) }
+        if step == .columns {
+            ForEach(ColumnTableFile.allCases, id: \.self) { table in
+                Button(table.exportTitle, systemImage: "tablecells") { export.columns(table, of: page.item) }
+                    .disabled(table.blocker(page.item.columns) != nil)
+            }
+        } else {
+            Button("Profile (CSV)\u{2026}", systemImage: "chart.xyaxis.line") { export.profile(of: page.item) }
+                .disabled(ExportSnapshot.selectedProfile(in: page.measurements) == nil)
+        }
+    }
+}
+
+private extension ColumnTableFile {
+    var exportTitle: String {
+        switch self {
+        case .columns: "Atom Columns (CSV)\u{2026}"
+        case .distances: "Column Distances (CSV)\u{2026}"
+        case .strain: "Column Strain (CSV)\u{2026}"
+        }
     }
 }
 

@@ -1,6 +1,6 @@
 //
 //  PadImageSettings.swift
-//  Role: the Image room's settings on iPad, in inspector rows: the selected mark, the scale, the contrast, the file's databar and frames, and
+//  Role: the Image room's settings on iPad, in inspector rows: the selected mark or the Atom Columns step's own, the scale, the contrast, the file's databar and frames, and
 //        the list of marks. Every value is the shared item's; nothing here computes one.
 //
 
@@ -24,12 +24,16 @@ struct PadImageSettings: View {
             if room.scaleEntry != nil {
                 InspectorSection("Set Scale") { PadScaleEntryRows(room: room, page: page) }.id(Self.scaleEntryID)
             } else {
-                if let mark = page.current { PadMarkSection(page: page, mark: mark, image: image) }
+                if room.step == .columns {
+                    PadColumnsSettings(page: page.columns, scale: ColumnCompute.scale(of: image), notes: image.notes)
+                } else if let mark = page.current {
+                    PadMarkSection(page: page, mark: mark, image: image)
+                }
                 PadScaleSection(room: room, page: page, image: image)
             }
             PadContrastSection(presentation: page.item.presentation)
             PadFileSection(room: room, page: page)
-            if page.measurements.marks.count > 1 { PadMarksSection(page: page, image: image) }
+            if room.step == .measure, page.measurements.marks.count > 1 { PadMarksSection(page: page, image: image) }
         } else if let item = room.items.selected {
             // On its way, or not read again after its memory was needed: the person can still close it.
             InspectorSection("File") {
@@ -47,25 +51,32 @@ struct PadImageSettings: View {
     }
 }
 
-/// Closes the image, and asks first when marks or a scale would be lost.
+/// Closes the image, and asks first when marks, a scale or the work on it would be lost.
 private struct PadCloseButton: View {
     let room: PadImages
     let item: OpenItem
     @State private var isAsking = false
+    /// What would go, as the question says it.
+    @State private var lost = ""
 
     var body: some View {
-        Button("Close Image") { if item.hasWork, room.work.losesMarks(of: item) { isAsking = true } else { room.close(item) } }
+        Button("Close Image") {
+            let marks = item.hasMarks && room.work.losesMarks(of: item), work = room.work.losesWork(of: item)
+            guard marks || work else { return room.close(item) }
+            lost = marks && work ? "Its marks, the scale set by hand and the other work on it" : marks ? "Its marks and the scale set by hand" : "The work done on it"
+            isAsking = true
+        }
             .accessibilityIdentifier("pad.image.close")
             .confirmationDialog("Close \(item.url.lastPathComponent)?", isPresented: $isAsking, titleVisibility: .visible) {
                 Button("Close Image", role: .destructive) { room.close(item) }
             } message: {
-                Text("Its marks and the scale set by hand could not be kept and are lost.")
+                Text(lost + " could not be kept. Closing the image loses it.")
             }
     }
 }
 
 private extension OpenItem {
-    var hasWork: Bool { !measurements.marks.isEmpty || measurements.handScale != nil }
+    var hasMarks: Bool { !measurements.marks.isEmpty || measurements.handScale != nil }
 }
 
 /// The mark in hand: its length, its direction, and a profile's width.
@@ -246,7 +257,7 @@ private struct PadFileSection: View {
     }
 
     /// Closing would lose marks or a scale: they are not in the session file, and the app could not keep them.
-    private var losesWork: Bool { page.item.hasWork && page.measurements.isDirty && !room.work.keepsMarks(of: page.item) }
+    private var losesMarks: Bool { page.item.hasMarks && page.measurements.isDirty && !room.work.keepsMarks(of: page.item) }
 
     /// What the reader and the session file beside the image have to say.
     @ViewBuilder private var notes: some View {
@@ -256,9 +267,12 @@ private struct PadFileSection: View {
         }
         if case .refused(let reason) = page.measurements.sidecar { InspectorWarning("The session file beside this image was not used. \(reason)") }
         ForEach(page.measurements.notes.map(\.sentence), id: \.self) { InspectorWarning($0) }
-        if losesWork {
+        if let failure = room.work.failures[.image(page.item.id)] {
+            InspectorWarning("The work on this image could not be kept: it goes when the image or the app closes. \(failure.why)")
+        }
+        if losesMarks {
             InspectorWarning("Marks and a scale set by hand could not be kept: they go when the image or the app closes.")
-        } else if page.item.hasWork, page.measurements.isDirty {
+        } else if page.item.hasMarks, page.measurements.isDirty {
             InspectorNote("Marks and a scale set by hand are kept in the app and come back when the image opens again.")
         }
         if page.item.leavesKeptMarks {
