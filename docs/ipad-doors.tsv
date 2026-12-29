@@ -16,6 +16,7 @@ EMStudio/App/Doors/MacCommandsOnPad.swift	highPriorityGesture	stand-in	drops a K
 EMStudio/App/Doors/MacCommandsOnPad.swift	simultaneousGesture	stand-in	drops a KeyedGesture: Command-click on a grain of the Maps room; the iPad needs a way by touch	plan 2.1c
 EMStudio/App/Doors/MacCommandsOnPad.swift	PadCheckboxStyle	real	a box with a tick; iPadOS has only the switch	-
 EMStudio/App/Doors/MacCommandsOnPad.swift	checkbox	real	the name of that style	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	UITestingPlacement	mac	moves a UI test's windows onto the main screen; an iPad's app has the one screen	-
 EMStudio/App/Doors/PanelDoor.swift	PanelWindow	stand-in	the window a panel hangs on; the iPad makes none	plan 2.1b
 EMStudio/App/Doors/PanelDoor.swift	SavePanel	stand-in	keeps what the panel is told; the iPad asks nothing yet	plan 2.1b
 EMStudio/App/Doors/PanelDoor.swift	OpenPanel	stand-in	keeps what the panel is told; the iPad asks nothing yet	plan 2.1b
@@ -40,7 +41,12 @@ EMStudio/App/RelatedFileAccess.swift	init	mac	sets the picked file a related ite
 EMStudio/App/RelatedFileAccess.swift	primaryPresentedItemURL	mac	the picked file a related item belongs to	-
 EMStudio/App/SelectAllCommand.swift	onSelectAllCommand	real	the Edit menu's item; on iPad Command-A of a keyboard	-
 EMStudio/App/WindowTabbing.swift	*	mac	tabs of windows; an iPad window shows one file	-
+EMStudio/UI/AgentSettingsView.swift	*	mac	the switches of the agent door, which listens on the Mac alone; EMSuiteUI's section is the Mac's	-
 EMStudio/UI/LongTable.swift	held	real	a tap picks one row, as no key is held	-
 EMStudio/UI/LongTable.swift	pressed	real	Command-C is taken as a key on the Mac	-
 EMStudio/UI/LongTable.swift	body	stand-in	Copy and Select All of the Edit menu; a table on iPad has neither yet	plan 2.1c
 EMStudio/UI/LongTable.swift	edge	mac	the pointer over a column's edge	-
+EMStudio/UI/SettingsWindow.swift	SettingsSection	mac	no Agents section: the agent door listens on the Mac alone	-
+EMStudio/UI/SettingsWindow.swift	body	mac	no Agents section: the agent door listens on the Mac alone	-
+EMStudio/UI/SettingsWindow.swift	systemImage	mac	no Agents section: the agent door listens on the Mac alone	-
+EMStudio/UI/SettingsWindow.swift	title	mac	no Agents section: the agent door listens on the Mac alone	-

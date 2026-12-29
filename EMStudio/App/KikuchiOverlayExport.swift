@@ -95,7 +95,7 @@ nonisolated enum KikuchiOverlayExport {
                     guard rect.contains(c) else { continue }
                     let r = max(3, k * 0.45)
                     let ring = CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)
-                    context.setFillColor(.white)
+                    context.setFillColor(CGColor(gray: 1, alpha: 1))
                     context.fillEllipse(in: ring)
                     context.setStrokeColor(CGColor(gray: 0, alpha: 0.7))
                     context.setLineWidth(1)

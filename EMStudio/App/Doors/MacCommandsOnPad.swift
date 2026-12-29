@@ -15,6 +15,11 @@ nonisolated enum MoveCommandDirection: Sendable { case up, down, left, right }
 /// The pointers the rooms ask for.
 nonisolated enum PadPointerShape { case rectSelection, grabIdle, grabActive, columnResize }
 
+/// On the Mac a UI test's windows are moved onto the main screen (EMSuiteUI's `UITestingPlacement`); an iPad's app has the one screen.
+enum UITestingPlacement {
+    static func installIfTesting() {}
+}
+
 extension View {
     func onMoveCommand(perform action: ((MoveCommandDirection) -> Void)?) -> some View {
         onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
