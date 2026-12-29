@@ -961,7 +961,7 @@ half the scale explains the spots. A scale at its limit and a poor agreement are
 
 **Why.** A detector's stretch of 4 to 5 % left the public MgO and zirconium patterns mostly unexplained. More room also fits wrong
 crystals: when such answers could read "found" at a high agreement, 97 of 2800 planted patterns read as a wrong crystal did, against 45 before. With
-this rule it is 42, and 78 of 5040 against 86 on the larger set. A confident wrong answer costs more than a "possible".
+this rule it is no more than before: 66 of 5040 on a larger set, against 77 by the first match alone. A confident wrong answer costs more than a "possible".
 
 **What would reverse it.** A second sign that tells the right crystal from a wrong one under a stretch, such as the direct beam's own
 ellipse or a second pattern of the session with the same stretch.
