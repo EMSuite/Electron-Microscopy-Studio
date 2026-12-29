@@ -15,6 +15,8 @@
 //          --demo-sem-tiff-fixture open the generated "Demo SEM image" (a Thermo-style SEM TIFF with a databar, written to the temporary folder)
 //          --demo-sem-eds          open the shipped SEM-EDS spectrum (DemoData/EDS_SEM_TM002.hspy) through the app's Open, into the EDS room
 //          --demo-ang              open the shipped orientation map (DemoData/sdss_ferrite_austenite.ang) through the app's Open, into the Maps room
+//          --demo-damaged-file     open a .dm4 cut off after its head (written to the temporary folder): the message about a file that does not open
+//          --demo-large-map        open a generated .ang map of two million points (written to the temporary folder) 5 s after the launch: Stop
 //          --demo-large-image <n>  open a generated n x n 16-bit TIFF (64 to 8192, written to the temporary folder) through the app's Open:
 //                                  the launch and first-picture budgets (PerformanceJourney, docs/performance.md)
 //          --appearance light|dark force the window's colour scheme (the system's otherwise)

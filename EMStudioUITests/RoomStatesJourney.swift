@@ -27,8 +27,9 @@ nonisolated final class RoomStatesJourney: Journey {
                                                                               "Can't open damaged.dm4", "Can't open damaged.dm4"))
             XCTAssertTrue(words.firstMatch.waitForExistence(timeout: 10), "the message does not name the file")
             XCTAssertTrue(waitFor("state.problem.showInFiles").isEnabled)
-            let zoom = waitFor("picture.zoomIn", timeout: 20)
-            XCTAssertFalse(panel.frame.intersects(zoom.frame), "the message \(panel.frame) covers the zoom buttons \(zoom.frame)")
+            // The scale bar stands beside the zoom buttons, at the picture's foot: a message that ends above them covers neither.
+            let zoom = waitFor("picture.zoomOut", timeout: 20)
+            XCTAssertLessThan(panel.frame.maxY, zoom.frame.minY, "the message \(panel.frame) reaches down to the zoom buttons \(zoom.frame)")
         }
         try step("Copy Details fills the clipboard and leaves the message") {
             NSPasteboard.general.clearContents()

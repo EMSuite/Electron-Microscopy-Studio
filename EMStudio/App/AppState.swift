@@ -298,7 +298,12 @@ final class AppState {
         if let side = launch.demoLargeImageSide, let url = try? DemoDocuments.largeImageFile(side: side) { open(urls: [url]) }
         if launch.demoDamagedFile, let url = try? DemoDocuments.damagedFile() { open(urls: [url]) }
         if launch.demoLargeMap {
-            Task { if let url = try? await DemoDocuments.largeMapFile(rows: 1000) { open(urls: [url]) } }
+            Task {
+                guard let url = try? await DemoDocuments.largeMapFile(rows: 1000) else { return }
+                // The window is on screen by then: a journey sees the whole open, not its end.
+                try? await Task.sleep(for: .seconds(5))
+                open(urls: [url])
+            }
         }
         if launch.demoSEMImage, let url = try? DemoDocuments.semImageFile() { open(urls: [url]) }
         if launch.demoSpectrumFile, let url = try? DemoDocuments.spectrumFile() { open(urls: [url]) }
