@@ -188,12 +188,13 @@ private struct PadContrastSection: View {
 
     var body: some View {
         InspectorSection("Contrast") {
-            if let histogram = presentation.canvas?.histogram {
+            if let canvas = presentation.canvas, let histogram = canvas.histogram {
                 HistogramChart(counts: histogram.counts,
                                statistics: HistogramStatistics(minimum: histogram.minimum, maximum: histogram.maximum, mean: Float(histogram.mean)),
                                rangeLo: edge(\.windowLow, at: 0, in: histogram),
                                rangeHi: edge(\.windowHigh, at: 1, in: histogram),
-                               reset: presentation.resetRange, resetHelp: presentation.resetRangeHelp)
+                               reset: presentation.resetRange, resetHelp: presentation.resetRangeHelp,
+                               detail: HistogramDetail(levels: canvas.levelCounts, orSorted: canvas.sample))
                     .accessibilityIdentifier("pad.image.histogram")
             } else {
                 InspectorNote("No finite value: there is no histogram.")

@@ -74,12 +74,13 @@ struct ImageRoomDisplayRows: View {
                 .fixedSize()
                 .accessibilityIdentifier(colormapID)
             }
-            if let histogram = presentation.canvas?.histogram {
+            if let canvas = presentation.canvas, let histogram = canvas.histogram {
                 if let quantiles = presentation.defaultQuantiles { contrastRow(quantiles) }
                 IntensityHistogramView(histogram: histogram,
                                        low: edge(\.windowLow, default: histogram.minimum),
                                        high: edge(\.windowHigh, default: histogram.maximum),
-                                       reset: presentation.resetRange, resetHelp: presentation.resetRangeHelp)
+                                       reset: presentation.resetRange, resetHelp: presentation.resetRangeHelp,
+                                       detail: HistogramDetail(levels: canvas.levelCounts, orSorted: canvas.sample))
             } else {
                 InspectorNote("No finite value: there is no histogram.")
             }
@@ -155,6 +156,8 @@ struct IntensityHistogramView: View {
     let reset: () -> Void
     /// What the link under the histogram does, for its tooltip.
     let resetHelp: String
+    /// The picture's values, for the part of the range that the chart draws where a few of them stretch it.
+    let detail: HistogramDetail
 
     private var span: Float { histogram.maximum - histogram.minimum }
 
@@ -170,7 +173,7 @@ struct IntensityHistogramView: View {
             counts: histogram.counts,
             statistics: HistogramStatistics(minimum: histogram.minimum, maximum: histogram.maximum, mean: Float(histogram.mean)),
             rangeLo: fraction(of: $low), rangeHi: fraction(of: $high),
-            reset: reset, resetHelp: resetHelp)
+            reset: reset, resetHelp: resetHelp, detail: detail)
             .padding(.vertical, 2)
     }
 }

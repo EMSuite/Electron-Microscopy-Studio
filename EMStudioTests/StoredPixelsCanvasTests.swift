@@ -43,6 +43,24 @@ nonisolated final class StoredPixelsCanvasTests: XCTestCase {
         XCTAssertNotEqual(canvas.contentVersion, other.contentVersion, "other pixels, another version")
     }
 
+    /// The histogram draws a part of the range from these. Red before: 96 bins over the whole range were all it had, one bar for an image with one
+    /// hot pixel.
+    func testAnImageOfWholeNumbersCountsItsLevels() {
+        func canvas(_ stored: StoredPixels, log: Bool = false) -> CanvasPixels {
+            CanvasPixels.pattern(image: CalibratedImage(width: 3, height: 2, stored: stored, x: nil, y: nil, fileName: "a", source: "", voltage: nil), log: log)
+        }
+        XCTAssertEqual(canvas(.uint8([4, 4, 7, 9, 4, 5])).levelCounts, [3, 1, 0, 1, 0, 1], "from the lowest value to the highest")
+        let hot = canvas(.uint16([400, 60_000, 401, 401, 402, 400])).levelCounts
+        XCTAssertEqual(hot.count, 59_601)
+        XCTAssertEqual(Array(hot.prefix(4)), [2, 2, 1, 0])
+        XCTAssertEqual(hot.last, 1)
+        XCTAssertEqual(hot.reduce(0, +), 6, "every pixel once")
+        for other in [canvas(.float32([0.5, 1, 2, 3, 4, 5])), canvas(.uint16([4, 4, 7, 9, 4, 5]), log: true)] {
+            XCTAssertTrue(other.levelCounts.isEmpty, "values between the levels, or drawn as their logarithm: the sample stands for them")
+            XCTAssertEqual(other.sample.count, 6)
+        }
+    }
+
     /// A profile on the 8-bit image reads only the box around the line and gives the Float32 image's profile: the same
     /// positions, samples equal to rounding (the ends move by whole pixels). Red under: a box too small for the width.
     func testAProfileOnAStoredImageIsTheProfileOnItsFloatImage() {
