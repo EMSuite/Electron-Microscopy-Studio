@@ -108,6 +108,12 @@ nonisolated final class MarkFormatTests: XCTestCase {
         let angle = Self.mark(.angle, [(10, 0), (0, 0), (10, 10)])
         XCTAssertEqual(value(angle, Self.axis(1, "nm"), Self.axis(2, "nm")), "63.4°")
         XCTAssertEqual(value(angle, nil, nil), "45.0° (pixel grid)")
+        // On the picture the bare number, its doubt as a sentence of its own.
+        XCTAssertEqual(MarkFormat.short(angle, x: nil, y: nil, locale: Locale(identifier: "en_US")), "45.0°")
+        XCTAssertEqual(MarkFormat.angleDoubt(angle, x: nil, y: nil), "Not calibrated: square pixels assumed")
+        XCTAssertEqual(MarkFormat.alone(angle, x: nil, y: nil, locale: Locale(identifier: "en_US")), "45.0° (pixel grid)", "a list or a copy keeps the doubt")
+        XCTAssertEqual(MarkFormat.angleDoubt(angle, x: Self.axis(1, "nm"), y: Self.axis(1, "s")), "No common unit: square pixels assumed")
+        XCTAssertNil(MarkFormat.angleDoubt(angle, x: Self.axis(1, "nm"), y: Self.axis(1, "nm")))
         // Two units: no physical plane to take it in.
         XCTAssertEqual(value(angle, Self.axis(1, "nm"), Self.axis(1, "\(Self.micro)m")), "45.0° (pixel grid)")
     }

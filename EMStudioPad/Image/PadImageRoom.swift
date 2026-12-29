@@ -36,7 +36,7 @@ struct PadImageRoom: View {
         }
     }
 
-    @ViewBuilder private var framed: some View {
+    @ViewBuilder private var frameAndTray: some View {
         let page = room.page
         PadFrame(state: frame, document: document, steps: steps, step: $room.step, stage: stage, sentence: sentence, verb: verb,
                  undo: PadUndo(room.undo)) { context in
@@ -51,27 +51,49 @@ struct PadImageRoom: View {
             if let fft {
                 PadFFTExportMenu(page: fft, items: room.items, export: export)
             } else if let page {
-                Button("Picture (PNG)\u{2026}", systemImage: "photo") { export.picture(of: page.item) }
+                Button("Picture\u{2026}", systemImage: "photo") { export.choosePicture(of: page.item) }
+                    .accessibilityIdentifier("pad.image.export.picture")
                 Button("Profile (CSV)\u{2026}", systemImage: "chart.xyaxis.line") { export.profile(of: page.item) }
+                    .accessibilityIdentifier("pad.image.export.profile")
                     .disabled(ExportSnapshot.selectedProfile(in: page.measurements) == nil)
+                Button("All Measurements (CSV)\u{2026}", systemImage: "tablecells") { export.measurements(of: page.item) }
+                    .disabled(page.measurements.marks.isEmpty)
+                    .accessibilityIdentifier("pad.image.export.measurements")
             }
         }
         // The first profile of an image shows its values at once; after that the tray stays as the person leaves it.
         .onChange(of: page?.measurements.marks.count { $0.kind == .profile }) { old, new in
             if old == 0, new == 1 { withAnimation(reducesMotion ? nil : .smooth) { frame.show(.results) } }
         }
-        // A failure stands until the person goes on: the next mark or tool takes the line back.
+    }
+
+    /// What the bottom line says about an export or a failure stands until the person goes on: the next mark, tool or image takes the line back.
+    private var forgetful: some View {
+        let page = room.page
+        return frameAndTray
         .onChange(of: page?.measurements.marks) { forget() }
         .onChange(of: room.tool) { forget() }
         .onChange(of: room.step) { forget() }
         .onChange(of: fft?.analysis.region) { forget() }
         .onChange(of: fft?.analysis.selection) { forget() }
+        .onChange(of: fft?.tool) { forget() }
         .onChange(of: fft?.analysis.isFindingSpots) { forget() }
         .onChange(of: page?.item.frame) { forget() }
+    }
+
+    private var framed: some View {
+        let page = room.page
+        return forgetful
+        // "Exported" makes room as soon as the person looks at something else.
+        .onChange(of: page?.id) { export.forget() }
+        .onChange(of: page?.measurements.selection) { export.forget() }
+        .onChange(of: room.scaleEntry == nil) { export.forget() }
+        .onChange(of: page?.canvas.touch.isActive) { _, isActive in if isActive == true { export.forget() } }
         .onChange(of: page?.canvas.tool) { _, shape in room.followCanvas(shape ?? nil) }
-        .fileMover(isPresented: $export.isMoving, file: export.file) { result in
-            if case .failure(let error) = result { export.failure = "The export failed. \(ErrorDetail.text(error))" }
+        .sheet(isPresented: $export.isChoosing, onDismiss: export.sheetIsGone) {
+            if let choices = Binding($export.choices) { PadPictureSheet(choices: choices, export: export.want) }
         }
+        .fileMover(isPresented: $export.isMoving, file: export.file) { export.moved($0) }
     }
 
     private var withLibrary: some View {
@@ -101,7 +123,7 @@ struct PadImageRoom: View {
 
     private func forget() {
         room.failure = nil
-        export.failure = nil
+        export.forget()
     }
 
     // MARK: What the frame shows
@@ -143,6 +165,7 @@ struct PadImageRoom: View {
         if let failure = export.failure { return PadSentence(.check, failure) }
         if let failure = room.failure { return PadSentence(.check, failure.title, detail: failure.reason) }
         if export.isWriting { return PadSentence(.working(nil), "Writing the export\u{2026}") }
+        if let outcome = export.outcome { return outcome }
         guard let page = room.page, let image = page.image else {
             guard let item = room.items.selected else { return PadSentence(.empty, "Open an image", detail: "DM, TIFF, MRC, TIA or a picture from Files.") }
             if let failure = item.readFailure { return Self.check(failure) }
@@ -154,14 +177,22 @@ struct PadImageRoom: View {
             return Self.check(said)
         }
         if let entry = room.scaleEntry {
-            let hasLine = SetScaleFormat.linePixels(page.measurements) != nil
-            return PadSentence(.empty, "Set Scale", detail: SetScaleFormat.hint(hasLine: hasLine, hasLength: entry.length() != nil))
+            let hint = SetScaleFormat.hint(hasLine: SetScaleFormat.linePixels(page.measurements) != nil, hasLength: entry.length() != nil,
+                                           usesSelection: SetScaleFormat.usesSelection(page.measurements),
+                                           hidesDatabar: page.item.databarCut != nil && !page.item.keepsDatabar)
+            return PadSentence(.empty, "Set Scale", detail: hint)
         }
         if room.tool == .value, let reading = page.reading { return PadSentence(.result, reading) }
         if let mark = page.current {
             let value = MarkFormat.short(mark, x: image.x, y: image.y), pixels = MarkFormat.short(mark, x: nil, y: nil)
-            return PadSentence(.result, "\(MarkFormat.kindName(mark.kind)) \(value)", detail: mark.kind == .angle || value == pixels ? nil : pixels,
-                               spokenTitle: MarkFormat.spoken(mark, x: image.x, y: image.y))
+            let doubt = MarkFormat.angleDoubt(mark, x: image.x, y: image.y)
+            // A line still under the finger is no result yet.
+            return PadSentence(page.canvas.touch.live == nil ? .result : .empty, "\(MarkFormat.kindName(mark.kind)) \(value)",
+                               detail: doubt ?? (mark.kind == .angle || value == pixels ? nil : pixels),
+                               spokenTitle: doubt == nil ? MarkFormat.spoken(mark, x: image.x, y: image.y) : nil)
+        }
+        if room.tool == .pan, page.measurements.marks.isEmpty, let way = page.leftOutMarks {
+            return PadSentence(.check, "Marks beside the image are not shown", detail: way)
         }
         if room.tool == .pan { return PadSentence(.empty, "Pick a tool to measure", detail: "Distance, angle or profile. Two fingers always zoom.") }
         return PadSentence(.empty, room.tool.pictureTool.title, detail: room.tool.pictureTool.instruction)

@@ -1359,3 +1359,12 @@ wider than the distance between a ring and its bin, so a touch near a ring means
 **Not yet.** The masked inverse, strain, the HRTEM filters, the radial profile's chart (its CSV can be exported) and the comparison with a phase.
 
 **What would reverse it.** People who draw a box first every time. Then the step opens with the centred square.
+
+## 2026-12-29 — A typed comma is a decimal sign (#1308)
+
+**What.** In Set Scale, on Mac and iPad, "1,5" is one and a half in every region; a comma parts thousands only before three digits and where
+the decimal sign is the point ("1,500").
+
+**Why.** "1,5" used to be read as 1 where the decimal sign is the point, and the pixel size came out a third too small without a word.
+
+**What would reverse it.** Nothing planned.

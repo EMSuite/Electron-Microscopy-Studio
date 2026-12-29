@@ -13,8 +13,6 @@ import TEMSession
 
 struct PadProfileChart: View {
     let page: PadImagePage
-    /// The position a finger reads, in the shown unit.
-    @State private var read: Double?
     /// The topmost number stands half above the chart.
     @ScaledMetric(relativeTo: .caption) private var numberGap = 12.0
 
@@ -24,14 +22,25 @@ struct PadProfileChart: View {
         let value: Double
     }
 
+    /// A number centred under its tick, which the chart's own label is not: it stands beside it.
+    @AxisMarkBuilder private func place(_ number: Double, isEnd: Bool = false) -> some AxisMark {
+        AxisTick(length: 4)
+        // At the chart's end a label that begins there is not drawn either.
+        AxisValueLabel(anchor: isEnd ? .topTrailing : .topLeading, collisionResolution: .disabled, horizontalSpacing: 0, verticalSpacing: 6) {
+            // A label without a width is not drawn.
+            Text(UnitDisplay.number(number, digits: 3)).foregroundStyle(.padSecondary).fixedSize().frame(width: 1)
+        }
+    }
+
     var body: some View {
         if let profile = page.profile, let mark = page.current, let image = page.image, !profile.samples.isEmpty {
             let shown = MarkFormat.chartPositions(profile, x: image.x, y: image.y)
             // A line across a picture of 19,000 px has as many samples; the chart is drawn anew with every move of the finger.
             let samples = MarkFormat.chartedSamples(profile.samples, columns: 600).map { Sample(id: $0, position: shown.positions[$0], value: profile.samples[$0]) }
-            let reading = read.flatMap { at in
-                shown.positions.indices.min { abs(shown.positions[$0] - at) < abs(shown.positions[$1] - at) }
-                    .map { Sample(id: $0, position: shown.positions[$0], value: profile.samples[$0]) }
+            let last = Double(max(shown.positions.count - 1, 1))
+            let reading = page.profileReading.map { at in
+                let index = min(max(Int((at * last).rounded()), 0), shown.positions.count - 1)
+                return Sample(id: index, position: shown.positions[index], value: profile.samples[index])
             }
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
@@ -52,16 +61,22 @@ struct PadProfileChart: View {
                         PointMark(x: .value("Position", reading.position), y: .value("Intensity", reading.value))
                     }
                 }
-                .padding(.top, numberGap - 4)
+                .padding(.top, numberGap + 2)
                 .foregroundStyle(.blue)
                 .chartXScale(domain: 0...max(shown.positions.last ?? 1, .leastNonzeroMagnitude))
                 .chartYScale(domain: .automatic(includesZero: false))
-                .chartXSelection(value: $read)
+                // What was read stays when the finger lifts, here and as a point on the line, until the line changes.
+                .chartXSelection(value: Binding(get: { reading?.position }, set: { at in
+                    guard let at, let nearest = shown.positions.indices.min(by: { abs(shown.positions[$0] - at) < abs(shown.positions[$1] - at) }) else { return }
+                    page.profileReading = Double(nearest) / last
+                }))
                 .chartXAxis {
+                    let end = shown.positions.last ?? 1
                     AxisMarks { value in
-                        AxisTick()
-                        AxisValueLabel { if let number = value.as(Double.self) { Text(UnitDisplay.number(number)).foregroundStyle(.padSecondary) } }
+                        // The line's own end is named; a round number close to it would run into it.
+                        if let number = value.as(Double.self), number < end * 0.92 { place(number) }
                     }
+                    AxisMarks(values: [end]) { _ in place(end, isEnd: true) }
                 }
                 .chartYAxis {
                     AxisMarks(position: .leading) { value in

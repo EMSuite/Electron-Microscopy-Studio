@@ -196,6 +196,13 @@ nonisolated final class HandScaleTests: XCTestCase {
         XCTAssertEqual(SetScaleFormat.hint(hasLine: false, hasLength: false),
                        "Drag a line on the image over a known length, such as the scale bar in the picture.")
         XCTAssertEqual(SetScaleFormat.hint(hasLine: true, hasLength: false), "Type the length the selected line spans. Drag a new line to replace it.")
+        XCTAssertEqual(SetScaleFormat.hint(hasLine: false, hasLength: false, hidesDatabar: true),
+                       "Drag a line on the image over a known length. For the scale bar in the databar, show the databar first.")
+        // Red before: "the selected line" with a profile selected, or nothing.
+        XCTAssertTrue(SetScaleFormat.usesSelection(measurements))
+        measurements.selection = nil
+        XCTAssertFalse(SetScaleFormat.usesSelection(measurements))
+        XCTAssertEqual(SetScaleFormat.hint(hasLine: true, hasLength: true, usesSelection: false), "Uses the last distance drawn; drag a new one to replace it.")
         // The text counts as typed, on every change, with no Return (#1322).
         entry.text = "100"
         let scale = try XCTUnwrap(SetScaleFormat.scale(pixels: 40, entry: entry))
@@ -211,6 +218,19 @@ nonisolated final class HandScaleTests: XCTestCase {
         XCTAssertEqual(length("50", Self.point), 50)
         XCTAssertEqual(length(" 0.5 ", Locale(identifier: "de_DE")), 0.5)
         XCTAssertEqual(length("0,5", Locale(identifier: "de_DE")), 0.5)
+        // Red before: 1 for "1,5" where the decimal sign is the point.
+        for (text, point, comma) in [("1,5", 1.5, 1.5), ("0,500", 0.5, 0.5), ("1,500", 1500, 1.5), ("1,234.5", 1234.5, 1234.5), ("1.234,5", 1234.5, 1234.5)] {
+            XCTAssertEqual(length(text, Self.point), point, text)
+            XCTAssertEqual(length(text, Locale(identifier: "de_DE")), comma, text)
+        }
+        for text in ["1,5,2", "1.5,2", "1,5.2", "0.5,0"] {
+            XCTAssertNil(length(text, Self.point), text)
+            XCTAssertNil(length(text, Locale(identifier: "de_DE")), text)
+        }
+        // An Arabic region: neither sign is its own, so a comma never parts thousands there. Red under: 1500.
+        let arabic = Locale(identifier: "ar_EG")
+        XCTAssertEqual(length("1,500", arabic), 1.5)
+        XCTAssertEqual(length("\u{0661}\u{066B}\u{0665}", arabic), 1.5)
         XCTAssertNil(length("", Self.point))
         XCTAssertNil(length("abc", Self.point))
     }

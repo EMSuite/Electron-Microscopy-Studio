@@ -134,7 +134,8 @@ private struct PadFFTContrastSection: View {
     /// A window edge as a fraction of the values' range.
     private func edge(_ path: ReferenceWritableKeyPath<FFTAnalysis, Float?>, else standard: Float, _ low: Float, _ high: Float) -> Binding<Float> {
         let span = max(high - low, .leastNormalMagnitude)
-        return Binding(get: { min(max(((analysis[keyPath: path] ?? standard) - low) / span, 0), 1) }, set: { analysis[keyPath: path] = low + $0 * span })
+        return Binding(get: { min(max(((analysis[keyPath: path] ?? standard) - low) / span, 0), 1) },
+                       set: { analysis[keyPath: path] = DisplayWindow.edge(at: $0, from: low, to: high) })
     }
 }
 

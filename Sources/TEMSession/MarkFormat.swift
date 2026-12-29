@@ -94,10 +94,25 @@ package nonisolated enum MarkFormat {
         return "\(lengthNumber(physical, pixels: length.pixels, locale: locale)) \(UnitDisplay.label(unit))"
     }
 
-    /// The one value beside a mark on the picture: the length in the shown unit, or in pixels without one; the angle.
+    /// The one value beside a mark on the picture: the length in the shown unit, or in pixels without one; the angle, whose doubt
+    /// (`angleDoubt`) stands elsewhere.
     package static func short(_ mark: ImageMark, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = UnitDisplay.reader) -> String {
-        let parts = value(mark, x: x, y: y, locale: locale).components(separatedBy: " \u{00B7} ")
+        let parts = value(mark, x: x, y: y, locale: locale).replacing(" (pixel grid)", with: "").components(separatedBy: " \u{00B7} ")
         return (mark.kind == .profile ? parts.last : parts.first) ?? ""
+    }
+
+    /// The value where no other words stand beside it (a list, a copy): as `short`, an angle with its doubt.
+    package static func alone(_ mark: ImageMark, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = UnitDisplay.reader) -> String {
+        mark.kind == .angle ? value(mark, x: x, y: y, locale: locale) : short(mark, x: x, y: y, locale: locale)
+    }
+
+    /// What an angle taken on the pixel grid rests on, as a sentence; nil for a length and for an angle between calibrated axes.
+    package static func angleDoubt(_ mark: ImageMark, x: AxisCalibration?, y: AxisCalibration?) -> String? {
+        guard mark.kind == .angle, mark.points.count == mark.kind.pointCount else { return nil }
+        let axes = shown(x: x, y: y), p = mark.points
+        guard ImageMeasurement.angle(p[0], vertex: p[1], p[2], x: axes.x, y: axes.y)?.plane == .pixel else { return nil }
+        let hasTwoUnits = [x, y].allSatisfy { axis in axis.map { !$0.unit.isEmpty && $0.unit != "px" } ?? false }
+        return (hasTwoUnits ? "No common unit" : "Not calibrated") + ": square pixels assumed"
     }
 
     /// The word for a kind.
