@@ -120,6 +120,10 @@ nonisolated final class DiffractionPhaseFinderTests: XCTestCase {
         analysis.addSpot(image: image, row: 256, column: 256 + 55.5)
         guard case .spots(let spots, _)? = DiffractionPhaseFinder.pattern(analysis: analysis, image: image) else { return XCTFail("the ring hides the spots") }
         XCTAssertEqual(spots.count, 2)
+        // With the calibration cleared the ring is a measured ring as any other.
+        analysis.clearCalibration()
+        guard case .rings? = DiffractionPhaseFinder.pattern(analysis: analysis, image: image) else { return XCTFail("a cleared calibration's ring is evidence") }
+        try await calibrate(analysis, on: image)
         await analysis.fitRing(image: image, inner: 37, outer: 42)?.value
         XCTAssertEqual(analysis.rings.count, 2)
         guard case .rings(let rings)? = DiffractionPhaseFinder.pattern(analysis: analysis, image: image) else { return XCTFail("two rings are a pattern") }

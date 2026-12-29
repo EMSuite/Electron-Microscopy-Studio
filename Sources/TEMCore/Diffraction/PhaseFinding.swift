@@ -7,12 +7,12 @@
 //        for that phase, and the order and the ties are the kit's rule. It says "explains", never "is".
 //        Pure and nonisolated: the sheet and the door call the same `PhaseFinding.rank`, off the main actor.
 //
-//        The design (EMSuite docs/design/diffraction-indexing.md, B6): Index's tolerance and scale window (3 %); Fit scale off holds
+//        The design (EMSuite docs/design/diffraction-indexing.md, B6): the kit's window of 1 % and Index's scale window (3 %); Fit scale off holds
 //        the room's calibration (scale window 0), which is how a user with a trusted calibration tells two phases with nearly equal
 //        lattices apart. It starts off on a pattern calibrated on a standard and on otherwise (#1406): held is the better choice only
 //        while the scale is right to about half a percent, and a scale typed or stated by the file may come from a nominal camera length
 //        (the counts are in docs/parity.md).
-//        Spots are read as Index reads them, to half a pixel of the pattern (`PatternIndexing.solverSettings`, #1446). Rings keep the
+//        Spots are read to half a pixel of the pattern at least, as Index reads them (`PatternIndexing.solverSettings`, #1446). Rings keep the
 //        kit's window: a ring's radius is a fit around the whole ring, good to a few hundredths to a sixth of a pixel on planted rings, and
 //        half a pixel would be 2 to 3 % of |q| on a frame of 100 pixels, wider than they need.
 //
@@ -190,7 +190,7 @@ package nonisolated struct PhaseFindingResult: Sendable, Equatable {
         let best = rows.filter { $0.refusal == nil }.map { $0.explained + $0.doubleDiffraction }.max() ?? 0
         guard pattern.count > 0, 2 * best < pattern.count else { return nil }
         let text = "No candidate explains more than \(best) of \(pattern.count) \(pattern.noun)."
-        return fitScale ? text : text + " If the scale may be off by up to 3 %, turn on Fit scale; if by more, calibrate on a standard."
+        return fitScale ? text : text + " If the scale may be off by up to about 3 %, turn on Fit scale; if by more, check the calibration."
     }
 
     /// Said whenever Materials Project phases are among the candidates.

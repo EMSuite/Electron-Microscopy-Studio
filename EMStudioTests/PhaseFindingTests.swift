@@ -105,7 +105,7 @@ nonisolated final class PhaseFindingTests: XCTestCase {
         let best = result.rows.map(\.explained).max() ?? 0
         if 2 * best < 6 {
             XCTAssertEqual(result.weakSentence, "No candidate explains more than \(best) of 6 rings."
-                + " If the scale may be off by up to 3 %, turn on Fit scale; if by more, calibrate on a standard.")
+                + " If the scale may be off by up to about 3 %, turn on Fit scale; if by more, check the calibration.")
         } else {
             XCTAssertNil(result.weakSentence)
         }
@@ -182,7 +182,7 @@ nonisolated final class PhaseFindingTests: XCTestCase {
         XCTAssertNil(read.weakSentence)
         let kitsFloor = try PhaseFinding.rank(.spots(spots, volts: volts), candidates: candidates, fitScale: false)
         XCTAssertLessThan(2 * kitsFloor.rows[0].explained, spots.count, "the kit's floor, 0.14 px here, loses them")
-        XCTAssertEqual(kitsFloor.weakSentence?.contains("If the scale may be off by up to 3 %, turn on Fit scale"), true)
+        XCTAssertEqual(kitsFloor.weakSentence?.contains("If the scale may be off by up to about 3 %, turn on Fit scale"), true)
     }
 
     /// #1406: Fit scale starts off on a pattern calibrated on a standard and on for a scale typed or stated by the file, which may be a

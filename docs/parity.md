@@ -574,8 +574,9 @@ scale it is given. Counted on Linux with the kit's `PhaseFinder` (DiffractoKit#3
 | Pattern | Scale | Held: a wrong phase alone | Free (3 %): a wrong phase alone |
 |---|---|---|---|
 | 312 spot patterns, 0.0283 Å⁻¹ per pixel, spots 0.35 px off | right | 2 | 1 |
-| | 1 % off | 48 | not counted |
-| | 2 % off | 133 | 1 |
+| | 0.5 % too large, too small | 3, 5 | not counted |
+| | 1 % too large, too small | 41, 34 | 1, not counted |
+| | 2 % too large | 129 | 0 |
 | | right, the true phase left out of the list, agreement 0.85 or more | 11 | 32 |
 | 192 ring lists, radii 0.3 % off | right | 0 | 0 |
 | | 0.6 % off | 1 | 0 |
@@ -583,8 +584,10 @@ scale it is given. Counted on Linux with the kit's `PhaseFinder` (DiffractoKit#3
 | | 2 % off | 70 | 0 |
 
 So holding the scale is the better choice only where it is right to about half a percent: Fit scale starts off on a pattern calibrated on
-a standard's ring, and on where the scale is typed or the file's. A free scale leaves more ties: the true phase stood alone on 238 of the
-312 spot patterns, on 297 with the right scale held.
+a standard's ring, and on where the scale is typed or the file's. A free scale leaves more ties: the true phase stood alone on 243 of the
+312 spot patterns, on 297 with the right scale held. A ring calibration is not always that good either: on a frame of 100 pixels with
+broad rings (1.5 px) the fitted radii were off by a median of 0.5 and 0.7 % (rings of 29 and 25 px radius), so on such a pattern turn Fit
+scale on and compare.
 
 ## HRTEM simulation (2.5)
 
