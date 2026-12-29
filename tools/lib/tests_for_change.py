@@ -39,6 +39,7 @@ CONFIG = {
 }
 TYPE = re.compile(r"\b(?:class|struct|enum|actor|protocol|typealias)\s+(?!func\b|var\b|let\b|subscript\b)([A-Za-z_]\w*)")
 MEMBER = re.compile(r"\b(?:func|var|let|case)\s+`?([A-Za-z_]\w*)")
+HELPER = re.compile(r"\b(?:func|static (?:let|var))\s+(?!test)([A-Za-z_]\w*)")
 EXTENDS = re.compile(r"^\s*(?:[a-z@]\w*(?:\([^)]*\))?\s+)*extension\s+([\w.]+)", re.M)
 XCTEST = re.compile(r"\bclass\s+(\w+)\s*:\s*[^{]*?\b(?:\w*TestCase|\w+Tests)\b")
 WORD = re.compile(r"[A-Za-z_]\w*")
@@ -55,6 +56,7 @@ class File:
         self.words = set(WORD.findall(code))
         self.types = set(TYPE.findall(code))
         self.members = set(MEMBER.findall(code))
+        self.helpers = {m for line in code.split("\n") if "private " not in line for m in HELPER.findall(line)}
         self.extends = {name.split(".")[-1] for name in EXTENDS.findall(code)} - self.types
         self.classes = XCTEST.findall(code)
         if "@Test" in code: self.classes += [t for t in TYPE.findall(code) if t.endswith(("Tests", "Suite"))]
@@ -84,10 +86,12 @@ class Suite:
         self.all, self.using = sorted(names), {}
 
     def users(self, path):
-        """The files that use a type of `path`, a member no other file declares, or a rare member of a type it extends. Of a test class only its types."""
+        """The files that use a type of `path`, a member no other file declares, or a rare member of a type it extends. Of a test class only
+        its types and the helpers it does not keep private."""
         if path not in self.using:
             f = self.files[path]
-            own = f.types if self.classes.get(path) else f.types | {m for m in f.members if self.count[m] == 1 and len(m) > 3}
+            members = f.helpers if self.classes.get(path) else f.members
+            own = f.types | {m for m in members if self.count[m] == 1 and len(m) > 3}
             rare = {m for m in f.members if self.count[m] <= 3}
             self.using[path] = {p for p, g in self.files.items() if p != path and
                                 (not own.isdisjoint(g.words) or (not f.extends.isdisjoint(g.words) and not rare.isdisjoint(g.words)))}
