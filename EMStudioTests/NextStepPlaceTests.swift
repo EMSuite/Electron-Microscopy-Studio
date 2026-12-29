@@ -63,7 +63,7 @@ nonisolated final class NextStepPlaceTests: XCTestCase {
 
 /// The line over a picture, in a window that is never shown.
 @MainActor private final class LineStage {
-    private let probe = NSView()
+    private let probe = NSView(frame: .zero)
     private let window: NSWindow
     private let host: NSView
 
