@@ -387,7 +387,6 @@ if Context.environment["MACTEM_PACKAGE_TESTS"] != nil {
             "SEMRefinementParityTests.swift",
             "SEMSimilarityMergeParityTests.swift",
             "SEMTextureParityTests.swift",
-            "STEMDocumentTests.swift",
             "STEMImageTests.swift",
             "SecurityScopedBookmarkTests.swift",
             "SeriesWordsTests.swift",
