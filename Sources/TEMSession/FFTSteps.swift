@@ -44,6 +44,37 @@ extension FFTAnalysis {
         }
     }
 
+    /// The scale of a picture; nil axes are in pixels.
+    package nonisolated struct PictureAxes: Equatable, Sendable {
+        package var x: AxisCalibration?
+        package var y: AxisCalibration?
+
+        package init(x: AxisCalibration? = nil, y: AxisCalibration? = nil) {
+            self.x = Self.known(x)
+            self.y = Self.known(y)
+        }
+
+        /// A damaged file can give a scale that is not a number. It is no scale, and it would differ from itself at every look.
+        private static func known(_ axis: AxisCalibration?) -> AxisCalibration? {
+            axis.flatMap { $0.scale.isFinite && $0.origin.isFinite ? $0 : nil }
+        }
+    }
+
+    /// A picture as the room shows it: its pixels and their scale.
+    package nonisolated struct Shown: Equatable, Sendable {
+        package var contentVersion: Int
+        package var axes: PictureAxes
+
+        package init(contentVersion: Int, axes: PictureAxes) {
+            self.contentVersion = contentVersion
+            self.axes = axes
+        }
+
+        package init(_ image: CalibratedImage, contentVersion: Int) {
+            self.init(contentVersion: contentVersion, axes: PictureAxes(x: image.x, y: image.y))
+        }
+    }
+
     /// The spots, with what goes with the list. An answer that came meanwhile, or another spot selected, is no change by the person; that an
     /// empty list was emptied by hand is, or the file opened again would find its spots anew.
     package nonisolated struct SpotList: Equatable {
@@ -61,6 +92,8 @@ extension FFTAnalysis {
         /// The picture's rows and columns: the size of a transform without a region.
         package var pictureRows: Int
         package var pictureColumns: Int
+        /// The scale the answers were measured in: after a Set Scale an undo brings the spots back and measures them again.
+        package var axes: PictureAxes
 
         package static func == (a: SpotList, b: SpotList) -> Bool {
             a.clearedByHand == b.clearedByHand && a.spots.elementsEqual(b.spots) { $0.id == $1.id && $0.inMask == $1.inMask }
