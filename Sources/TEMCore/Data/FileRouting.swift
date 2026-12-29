@@ -21,7 +21,7 @@ package nonisolated struct FileInventory: Equatable, Sendable {
     package var image = false
     /// An EDS spectrum image: the EDS room.
     package var edsSpectrumImage = false
-    /// An EELS spectrum image, or one EELS spectrum (a GMS spectrum saved alone, an `.msa` of signal type ELS): the EELS room.
+    /// An EELS spectrum image, a line scan, or one EELS spectrum (a GMS spectrum saved alone, an `.msa` of signal type ELS): the EELS room.
     package var eelsSpectrumImage = false
     /// One spectrum (an `.msa`, a Velox file of spectra and nothing else), opened in the EDS room as a one-pixel spectrum image.
     package var singleSpectrum = false
@@ -85,8 +85,8 @@ package nonisolated enum FileRouting {
     /// What an Open routes, by kind in words, with the extensions each comes with: `openableExtensions` is made from it, and so is the
     /// sentence a file of any other extension is refused with (`openableSentence`), so a room's files are never left out of either.
     package static let openableKinds: [(kind: String, extensions: [String])] = [
-        (kind: "TEM and SEM images", extensions: ImageOpening.readableExtensions.filter { !PictureImageReader.extensions.contains($0) }),
-        (kind: "patterns and images saved as pictures", extensions: PictureImageReader.extensions),
+        (kind: "TEM and SEM images", extensions: ImageOpening.readableExtensions.filter { !ImageOpening.pictureExtensions.contains($0) }),
+        (kind: "patterns and images saved as pictures", extensions: ImageOpening.pictureExtensions),
         (kind: "EDS and EELS spectra and spectrum images", extensions: EDXOpening.readableExtensions + EELSOpening.readableExtensions),
         (kind: "EBSD patterns and orientation maps", extensions: EBSDOpening.readableExtensions),
         // A Simulation document's session file (#908): an Open reopens the document (`AppState.openSimulationSessions`), no room reads it.
@@ -144,6 +144,8 @@ package nonisolated enum FileRouting {
         // A PNG or JPEG (#792): a picture, opened as an image for the Image, FFT and Diffraction rooms; its reader says in words what it
         // refuses (CMYK, an animation, too many pixels).
         if PictureImageReader.isPicture(path: path) { return FileInventory(image: true) }
+        // A BMP (#1424), FormatoKit's to read: an SEM's picture with the text file beside it, or any other picture.
+        if BMPImageReader.isBMP(path: path) { return FileInventory(image: true) }
         if SEMEDSOpening.isSingleSpectrumFile(path: path) { return FileInventory(singleSpectrum: true) }
         if SEMEDSOpening.opensInEDS(path: path) { return FileInventory(edsSpectrumImage: true) }
         // HyperSpy's own HDF5 layout (`.hspy`, or `.h5`/`.hdf5` when FormatoKit's sniff finds it): each experiment goes to its room (an image,
@@ -177,15 +179,17 @@ package nonisolated enum FileRouting {
         switch kind {
         case .digitalMicrograph:
             var found = FileInventory(image: true)
-            if path.lowercased().hasSuffix(".dm4"), let objects = try? DM4Experiment.list(path: path) {
-                found.edsSpectrumImage = SpectrumImageOpener.kind(ofFileAt: path) != .other
-                found.eelsSpectrumImage = objects.contains { $0.role == .eels }
-                // The Image room takes the file only when it holds an image the image reader opens (`primaryImageObject`: a survey or
-                // a scan signal, not a thumbnail, a spectrum or a picked spectrum beside a cube). A spectrum image that opened in its room
+            if let objects = try? DM4Experiment.list(path: path) {
+                found.edsSpectrumImage = path.lowercased().hasSuffix(".dm4") && SpectrumImageOpener.kind(ofFileAt: path) != .other
+                // An EELS object without an axis in eV is one the EELS room refuses in words, so a file with an image to show is not sent there for it.
+                let eels = EELSOpening.objects(in: objects), shown = ImageOpening.shownObject(in: objects)
+                found.eelsSpectrumImage = shown == nil ? !eels.isEmpty : eels.contains { $0.axes.contains { $0?.units == "eV" } }
+                // The Image room takes the file only when it holds an image or an image stack the image reader opens (`shownObject`: a
+                // survey or a scan signal, not a thumbnail, a spectrum or a picked spectrum beside a cube). A spectrum image that opened in its room
                 // raised "can't open this file" from the image path too, once per file (#553). A file no room takes still goes to the
                 // image reader, whose refusal says in words what it holds.
                 let roomTakesIt = found.edsSpectrumImage || found.eelsSpectrumImage
-                found.image = objects.isEmpty || ImageOpening.primaryImageObject(in: objects) != nil || !roomTakesIt
+                found.image = objects.isEmpty || shown != nil || !roomTakesIt
                 found.scan = scan(of: objects)
             }
             return found

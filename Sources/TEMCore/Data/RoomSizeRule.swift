@@ -7,12 +7,13 @@
 // The factors are the size table's (docs/performance.md, #904), measured once per feature release; a room's factor here is never below
 // its measured peak (pin Z1, `RoomSizeRuleTests`). Until a room is measured it carries quality bar 3's target, 3 times the stored bytes
 // at the peak. The Patterns, Indexing and Maps rooms stream their scans a block at a time, so the rule does not refuse their files; a
-// TIFF stack is read a frame at a time, so its frame counts, not the file. The Image room is held to the file only for the formats it
+// TIFF or DM stack is read a frame at a time, so its frame counts, not the file. The Image room is held to the file only for the formats it
 // reads whole (`wholeImageExtensions`): a Velox file, a HyperSpy file or a TIA series is read an image or a frame at a time.
 //
 // The rule counts stored bytes: a compressed HyperSpy cube or a sparse Velox EDS stream holds more once read; the size table's rows
 // are what to trust for those.
 import Foundation
+import TEMImages
 
 package nonisolated enum RoomSizeRule {
     /// A room that reads a file whole.
@@ -50,7 +51,7 @@ package nonisolated enum RoomSizeRule {
     }
 
     /// The image formats the Image room reads whole: one image a file, its bytes all read at the open.
-    package static let wholeImageExtensions: Set<String> = ["tif", "tiff", "mrc", "dm3", "dm4", "png", "jpg", "jpeg"]
+    package static let wholeImageExtensions: Set<String> = ["tif", "tiff", "mrc", "dm3", "dm4", "png", "jpg", "jpeg", "bmp"]
 
     /// The first room of `inventory` the file would pass, with its sentence; nil when every room that reads it whole holds it.
     /// `storedBytes` is what the room reads (a TIFF stack's one frame, `readBytes`).
@@ -62,13 +63,14 @@ package nonisolated enum RoomSizeRule {
         return rooms.lazy.compactMap { refusal(fileName: fileName, storedBytes: storedBytes, room: $0, memory: memory) }.first
     }
 
-    /// The bytes an Open reads whole from the file at `path`: the file's size, a TIFF stack's size over its frames (read one at a
-    /// time). From the file system and the TIFF's directory only; no pixel is read.
+    /// The bytes an Open reads whole from the file at `path`: the file's size, less the frames of an image stack that are read later, one at a
+    /// time (a TIFF's pages are counted as equal, so its size over its frames). From the file's own directory only; no pixel is read.
     package static func readBytes(path: String) -> UInt64 {
         let size = ((try? FileManager.default.attributesOfItem(atPath: path)[.size]) as? NSNumber)?.uint64Value ?? 0
-        let ext = (path as NSString).pathExtension.lowercased()
-        guard ext == "tif" || ext == "tiff", let stack = try? ImageStackSource.open(path: path) else { return size }
-        return size / UInt64(max(stack.frameCount, 1))
+        guard let stack = try? ImageFrames.open(path: path) else { return size }
+        guard let frame = stack.frameBytes else { return size / UInt64(max(stack.frameCount, 1)) }
+        let later = UInt64(frame) * UInt64(stack.frameCount - 1)   // the kit checked that the file holds every frame
+        return size > later ? size - later : UInt64(frame)
     }
 
     /// "512 MB" under 1 GB, "9.6 GB" under 10 GB, "19 GB" from there, in units of 2^30 and 2^20 bytes (how a Mac's memory is sold).

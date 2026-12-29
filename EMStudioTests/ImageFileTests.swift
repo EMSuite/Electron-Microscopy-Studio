@@ -53,8 +53,6 @@ nonisolated final class ImageFileTests: XCTestCase {
         XCTAssertThrowsError(try ImageFile.open(path: "/tmp/scan.emd")) {
             XCTAssertEqual(ImageFile.words($0, file: "scan.emd"), "scan.emd could not be opened: this kind of file is not read on iPad yet.")
         }
-        XCTAssertEqual(ImageFile.words(TIFFImageReader.Refusal.multiPage, file: "stack.tif"),
-                       "stack.tif could not be opened: it holds more than one page, and image stacks are not read on iPad yet.")
     }
 
     /// The iPad workflow played on a public file (Zenodo 10609594, EMSuite tools/runner/plans/ipad-image-workflow.json), done again with the
