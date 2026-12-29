@@ -277,8 +277,8 @@ extension OpenItems {
             item.fft.setRegion(nil, committed: true)
             item.particles.setRegion(nil)
         }
-        // Nor is a ring fit still running, or a step of Edit > Undo in the Diffraction room, of this picture.
-        item.forgetDiffractionSteps()
+        // Nor is a ring fit or a Find Spots still running, or a step of Edit > Undo in the FFT and Diffraction rooms, of this picture.
+        item.forgetSteps()
         showComputed(item, opened)
         if moved, let image = item.session.image { item.diffraction.pictureMoved(to: image) }
         onPictureChanged?(item, moved)

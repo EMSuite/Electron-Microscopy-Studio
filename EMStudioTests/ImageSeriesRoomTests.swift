@@ -235,6 +235,31 @@ nonisolated final class ImageSeriesRoomTests: XCTestCase {
         XCTAssertTrue(copy.measurements.marks.isEmpty)
     }
 
+    /// A step of the FFT room is of the transform before, so any edit ends it, a smoothing too, and before the room shows the new picture.
+    /// Mutation: a cleared region back on the smoothed picture.
+    @MainActor func testAnEditEndsTheStepsOfTheFFTRoom() async throws {
+        let (state, item) = try await window(frames: 1)
+        await state.apply(.flipVertical, to: item)
+        let copy = try XCTUnwrap(state.openItems.selected), undo = UndoManager()
+        undo.groupsByEvent = false
+        copy.fft.show(try XCTUnwrap(copy.session.image), contentVersion: try XCTUnwrap(copy.presentation.canvas).contentVersion)
+        let region = PixelCrop(row: 8, col: 8, height: 64, width: 64)
+        copy.fft.setRegion(region, committed: true)
+        func clear() {
+            undo.beginUndoGrouping()
+            copy.fft.steps.perform(.clearRegion, in: undo) { $0.setRegion(nil, committed: true) }
+            undo.endUndoGrouping()
+        }
+        clear()
+        undo.undo()
+        XCTAssertEqual(copy.fft.region, region, "the picture is the one it was cleared on")
+        clear()
+        await state.apply(.smooth(sigma: 1), to: copy)
+        XCTAssertEqual(copy.made?.edits.edits.count, 2)
+        if undo.canUndo { undo.undo() }
+        XCTAssertNil(copy.fft.region)
+    }
+
     /// Spots are measured from the pixels' values, so a smoothing under them would leave a record of what was never measured.
     /// Mutation: only an edit that moves the picture refused; the room's own find counted as the person's work.
     @MainActor func testMeasuredSpotsHoldTheirPixels() async throws {

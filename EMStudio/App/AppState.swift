@@ -243,12 +243,13 @@ final class AppState {
         openItems.onPictureChanged = { [weak self] item, moved in
             guard let self else { return }
             if moved, imageRoomTools.crop.isOn(item) { imageRoomTools.crop.end() }
-            // A mark is measured again on the new values; a spot or a ring is not.
-            let targets: [AnyObject] = [item.fft] + (moved ? [item, item.measurements] : [])
-            for target in targets { undoManager?.removeAllActions(withTarget: target) }
+            // A mark is measured again on the new values, so a smoothing leaves its steps. The FFT and Diffraction rooms forget theirs
+            // themselves (`OpenItem.forgetSteps`).
+            guard moved else { return }
+            for target in [item, item.measurements] as [AnyObject] { undoManager?.removeAllActions(withTarget: target) }
         }
         openItems.onDiffractionEvent = { [weak self] item, event in self?.report(event, on: item) }
-        openItems.onDiffractionStep = { [weak self] item, model, outcome in self?.showDiffractionStep(of: item, in: model, outcome) }
+        openItems.onStep = { [weak self] item, model, outcome in self?.showStep(of: item, in: model, outcome) }
         // Every session's event line: the infobar, the SEM rooms' session record, and VoiceOver for a line that ends something.
         edx.onEvent = { [weak self] in self?.report(event: $0, in: nil) }
         edx.onFailure = { [weak self] in self?.present($0) }

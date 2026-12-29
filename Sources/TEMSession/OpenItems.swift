@@ -637,6 +637,8 @@ package final class OpenItem: Identifiable {
         // The particle report and the mask preview belong to the pixels they were measured on: another frame or a recomputed
         // image drops them, as a re-read with other pixels does (#1203).
         particles.reset()
+        // The FFT room drops its spots when it next shows this picture: a step on the one before has nothing to go back to.
+        fft.forgetSteps(unlessOn: opened.canvas.contentVersion)
         summary = ImageSummary(image, thumbnail: opened.thumbnail ?? summary?.thumbnail)
         return true
     }
@@ -894,8 +896,8 @@ package final class OpenItems {
     /// Told when an image the app made shows another picture, and whether its places moved (a turn, a crop, a new sum; not a smoothing): what
     /// Edit > Undo would put back on it was measured on the picture before.
     @ObservationIgnored package var onPictureChanged: (@MainActor (OpenItem, _ moved: Bool) -> Void)?
-    /// Told of each step of Edit > Undo in the Diffraction room, on whichever item it was made (#1408). The app brings that item in front.
-    @ObservationIgnored package var onDiffractionStep: (@MainActor (OpenItem, OpenItem.DiffractionModel, UndoOutcome) -> Void)?
+    /// Told of each step of Edit > Undo in a room of an image, on whichever item it was made (#1408). The app brings that item in front.
+    @ObservationIgnored package var onStep: (@MainActor (OpenItem, OpenItem.StepModel, UndoOutcome) -> Void)?
 
     /// Told when an item's first read has answered: the app then gives the image the work kept from its last opening (#1378).
     @ObservationIgnored package var onFirstRead: ((OpenItem) -> Void)?
@@ -1039,7 +1041,7 @@ package final class OpenItems {
             guard let item else { return }
             self?.onDiffractionEvent?(item, event)
         }
-        item.tellDiffractionSteps { [weak self] item, model, outcome in self?.onDiffractionStep?(item, model, outcome) }
+        item.tellSteps { [weak self] item, model, outcome in self?.onStep?(item, model, outcome) }
         items.append(item)
     }
 
@@ -1202,7 +1204,7 @@ package final class OpenItems {
 
     private func remove(_ item: OpenItem, selectionPreferred: OpenItem.ID?) {
         onClose?(item)
-        item.forgetDiffractionSteps()
+        item.forgetSteps()
         item.cancelRead()
         item.closeStack()
         item.multislice.stop()   // a frozen-phonon run ends with its document (#896), freeing the one-run gate
