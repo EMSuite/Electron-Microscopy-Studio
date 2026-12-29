@@ -1,6 +1,9 @@
-This update corrects directions that the EBSD Maps room has drawn wrong since version 2.0.0.
+This update corrects directions that the EBSD Maps room has shown wrong since version 2.0.0.
 
-- Slip traces and the unit cell of a picked point were mirrored on the map. They now lie on it as they do in the sample.
-- Hexagonal metals such as titanium, magnesium, zinc and zirconium. On Oxford maps, [10-10] and [2-1-10] had changed places in the IPF colours, the colour key and the pole figures. On EDAX and EMsoft maps, and on maps indexed in the app, the traces of prism and pyramidal planes were 30° off and the Schmid factors of single planes were wrong.
+- Slip traces were mirrored on the map, for every material. They now lie on it as they do in the sample.
+- Titanium, magnesium, zinc, zirconium and other hexagonal metals on Oxford maps: [10-10] and [2-1-10] were taken for each other in the IPF colours and the pole figures.
+- The same metals on EDAX and EMsoft maps, and on maps indexed in the app: traces of prism and pyramidal planes and Schmid factors were wrong, the largest Schmid factor of a point by up to 0.08.
 
-If you used any of these, please make those figures and tables again. For cubic metals the colours, pole figures, trace angles and Schmid factors were right. Grains, misorientations, KAM and GOS were right for every material.
+If you used any of these, please make those figures and tables again. For cubic metals the colours, pole figures and Schmid factors were right. Grains, misorientations, KAM and GOS were right for every material.
+
+If you export indexed maps for Oxford software or MTEX, please use .ang. The sample directions in our .ctf files are turned by 90 degrees; version 2.7.0 will correct that.

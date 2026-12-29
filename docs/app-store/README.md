@@ -9,14 +9,14 @@ One plain UTF-8 file per App Store Connect field. Counts are characters (`wc -m`
 - `name.txt`: 26 / 30
 - `subtitle.txt`: 28 / 30
 - `promotional-text.txt`: 162 / 170
-- `description.txt`: 3969 / 4000 (plain text, no markdown)
+- `description.txt`: 3991 / 4000 (plain text, no markdown)
 - `keywords.txt`: 90 / 100 (comma-separated, no spaces after commas; no word from the name or subtitle, which Apple indexes already, and no other product names; `tools/check-store-keywords.sh` enforces it in the inventory job)
-- `whats-new.txt`: 785 / 4000 (2.6.2)
+- `whats-new.txt`: 949 / 4000 (2.6.2)
 - `category.txt`: primary Education, secondary Productivity (no limit)
 - `urls.txt`: support, marketing and privacy policy URLs on mac4dstem.com (no limit)
 - `age-rating.txt`: questionnaire answers, all None, rating 4+ (no limit)
 - `app-privacy.txt`: Data Not Collected; macEM's one outgoing connection is the person's own Materials Project search and download (#778); its one listener is the agent door on 127.0.0.1 (no limit)
-- `review-notes.txt`: 3984 / 4000; walks a reviewer through every room with Help > Open Demo Data
+- `review-notes.txt`: 4470, too long for the field; App Store Connect keeps the shorter notes sent with 2.6.1. Walks a reviewer through every room with Help > Open Demo Data
 
 Every claim comes from the README and the app's code as of 2026-11-10; nothing from the roadmap. Every signed build is
 sandboxed. The formats read with a file of the same name beside them (EDAX .spd with its .spc and .ipr, EDAX .lsd with
