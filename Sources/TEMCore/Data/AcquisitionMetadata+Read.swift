@@ -15,14 +15,14 @@
 //  refuses, a vanished file — reads as EMPTY ("not recorded"), never as an error shown over an image that opened. An
 //  unknown extension reads empty too.
 //
-//  DM (.dm3, .dm4): `DM4Experiment.list(path:)`, then `ImageOpening.primaryImageObject(in:)` — the open's own object
-//  rule, the same function `openNow` calls, so the object described is the object shown and the two cannot drift —
+//  DM (.dm3, .dm4): `DM4Experiment.list(path:)`, then `ImageOpening.shownObject(in:)` — the open's own object
+//  rule (its image, else its image stack), so the object described is the object shown and the two cannot drift —
 //  then the DM rules over that object's `imageTagNumbers` and `imageTagStrings` (keys relative to
 //  `ImageList.N.ImageTags.`). A file with no such object (one the open refuses) reads empty.
 //  Velox (.emd): `velox(_:)` on the entry `VeloxImageReader.openedEntry(path:)` names — the open's own rule, or the image of a
 //  file of several that the open was asked for.
 //  TIFF (.tif, .tiff): the kit's `tiff(data:)` on the file mapped, as the image reader maps it (the Velox XML, the FEI SEM INI,
-//  or a DM-saved TIFF's tag 65027). MRC (.mrc): the kit's `mrc(data:)`, the FEI1/FEI2 extended header. TIA (.ser, .emi): the
+//  or a DM-saved TIFF's tag 65027), else, as for a .bmp, the text file a Hitachi or JEOL SEM writes beside it (`SEMTextFile`). MRC (.mrc): the kit's `mrc(data:)`, the FEI1/FEI2 extended header. TIA (.ser, .emi): the
 //  metadata FormatoTIA gives the series the open shows, from its .emi (`tia(_:)`); a .ser opened alone records nothing.
 //
 //  Not a field of `CalibratedImage`: that type has about twenty construction sites, and the pixel readers must not
@@ -46,10 +46,14 @@ nonisolated extension AcquisitionMetadata {
         switch (path as NSString).pathExtension.lowercased() {
         case "dm3", "dm4":
             guard let objects = try? DM4Experiment.list(path: path),
-                  let shown = ImageOpening.primaryImageObject(in: objects) else { return AcquisitionMetadata() }
+                  let shown = ImageOpening.shownObject(in: objects) else { return AcquisitionMetadata() }
             return dm(numbers: shown.imageTagNumbers, strings: shown.imageTagStrings, convention: .app)
         case "tif", "tiff":
-            return (try? tiff(data: mapped(path), convention: .app)) ?? AcquisitionMetadata()
+            let own = (try? tiff(data: mapped(path), convention: .app)) ?? AcquisitionMetadata()
+            // A Hitachi or JEOL SEM writes its record in the text file beside the picture, not in the TIFF.
+            return own.isEmpty ? SEMTextFile.beside(path: path)?.metadata ?? own : own
+        case "bmp":
+            return SEMTextFile.beside(path: path)?.metadata ?? AcquisitionMetadata()
         case "mrc":
             return (try? mrc(data: mapped(path), convention: .app)) ?? AcquisitionMetadata()
         case "emd":

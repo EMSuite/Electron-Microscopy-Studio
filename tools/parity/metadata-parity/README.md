@@ -47,12 +47,12 @@ machine-local — a public reader cannot reproduce it — and must not be quoted
 `manifest.json` gains `reads`; every check of a read case is named `read:<case> …`. `read(path:)` never throws: a container
 it cannot read for its metadata reads empty.
 
-- **C1, the object the open shows** (DM). `ImageOpening.primaryImageObject(in: DM4Experiment.list(path:)).index` is
+- **C1, the object the open shows** (DM). `ImageOpening.shownObject(in: DM4Experiment.list(path:)).index` is
   `shown`, the ImageList number the reference expects, and so is the one in `ImageOpening.openNow(path:).source`; where the
-  open shows none (the stack builder's 3-D object, a `[170, 1]` line scan) the first is nil and the open refuses
+  open shows none (a `[170, 1]` line scan) the first is nil and the open refuses
   (`C1 primary object`, `C1 openNow`, `C1 openNow refuses`). For the real files `shown` is reference.py's `n`; for the
   plants it is hand-written, and reference.py restates the object rule on ncempy's tags
-  (`primary_object`) and requires it to agree. This is the only comparison of the object `read(path:)` describes with the one
+  (`primary_object`) and requires it to agree; the stack builder's file holds no image, so the open shows its stack at the first frame. This is the only comparison of the object `read(path:)` describes with the one
   the open shows that the harness can make from outside: `read(path:)` is a black box, so the object it describes is
   observed through its reading (C3), the decoy plants being the files where a wrong object shows.
 - **C2, the maps**. The walker's `imageTagNumbers` / `imageTagStrings` of the object equal the manifest's, EXACTLY, keys and
@@ -72,8 +72,8 @@ it cannot read for its metadata reads empty.
     DM4 type-18 string; the walker reads type 11 as Int64.
 - **C3, the reading**. `read(path:)` equals the expectation, every field, note and second copy: for the real DM files
   reference.py's ncempy maps + RosettaSciIO (the S-a expectation), for the plants hand-written truth, for tag 65027 ncempy's
-  reading of the same bytes written to a temp file. The stack builder's 3-D file shows no image: `read(path:)` is required to
-  read empty (`nothing described`) and the object's own tags go through the walker's `list` and `dm(numbers:strings:)`.
+  reading of the same bytes written to a temp file. The stack builder's 3-D file opens on its stack, so `read(path:)` describes that object;
+  a file the open shows nothing of is required to read empty (`nothing described`).
 - **C4, planted DM4 files** (`dm4_writer.py`): `planted-dm4-two-objects` (a thumbnail, a spectrum-image decoy at 300 kV in the
   STEM mode ahead of the 200 kV image the open shows), `planted-dm4-date-nul` / `-date-no-nul` (a uint16 date with and
   without its trailing NUL unit), `planted-dm4-creation-only` (tags only under `source.Tags at creation.`),
@@ -358,6 +358,6 @@ the text bound; the small `-entity-internal` and `-entity-unparsed` plants can.
   of C2 are gated on a plant and, for (ii), on no file at all (the run prints 0 dropped on every real object); a Velox STEM TIFF
   with a DM block is not a case.
 - The object rule against a real file with a spectrum image or mixed units ahead of the image: the plants carry it
-  (`planted-dm4-two-objects`); of the 12 real objects the only one the rule skips is the 3-D stack.
+  (`planted-dm4-two-objects`); of the 12 real objects the only one the image rule skips is the 3-D stack, which opens as a stack.
 - A planted Velox XML with the real file's namespace declarations and attributes: the Ceta files carry those, and gate where
   provisioned.
