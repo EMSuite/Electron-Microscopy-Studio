@@ -1186,8 +1186,8 @@ package final class OpenItems {
         item.forgetSteps()
         item.cancelRead()
         item.closeStack()
-        item.multislice.stop()   // a frozen-phonon run ends with its document (#896), freeing the one-run gate
-        item.cbed.stop()         // and a CBED run (#912)
+        item.multislice.close()  // a frozen-phonon run ends with its document (#896), freeing the one-run gate
+        item.cbed.close()        // and a CBED run (#912)
         item.stem.close()        // and a STEM scan (#913)
         item.measurements.close()
         item.releasePixels()

@@ -213,6 +213,12 @@ package final class CBEDModel {
         SimulationGate.shared.release(ObjectIdentifier(self))
     }
 
+    /// The document closes: something may hold the model a while longer, but not the patterns kept for an undo.
+    package func close() {
+        stop()
+        kept = nil
+    }
+
     /// Lands run `number`'s answer while it is still the run going (a stopped or replaced run's answer is dropped).
     private func land(_ result: Result<CBEDPattern, any Error>, key: RunKey, origin: Origin?, number: Int) {
         guard running?.number == number else { return }

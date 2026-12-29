@@ -384,6 +384,38 @@ nonisolated final class SimulationStepsTests: XCTestCase {
         XCTAssertEqual(model.exitWaves, more)
     }
 
+    /// Why a run of settings since undone was refused is not said beside the finished run of those before.
+    @MainActor func testAFailureGoesWithItsSettings() async throws {
+        let room = Room(), model = room.model
+        room.setVibrations(0.1, configurations: 1)
+        await room.simulate()
+        let first = try XCTUnwrap(model.exitWaves)
+        room.setVibrations(0.2, configurations: 1)
+        let other = CBEDModel(), id = ObjectIdentifier(other)
+        XCTAssertTrue(SimulationGate.shared.acquire(id))
+        await room.simulate()
+        SimulationGate.shared.release(id)
+        XCTAssertNotNil(model.computeFailure, "setup: refused")
+        XCTAssertFalse(room.followUndo())
+        XCTAssertNotNil(model.computeFailure, "its own settings")
+        room.undo.undo()
+        XCTAssertFalse(room.followUndo())
+        XCTAssertNil(model.computeFailure)
+        XCTAssertEqual(model.exitWaves, first)
+    }
+
+    /// A closed document gives the memory of the run before back, whoever still holds its model.
+    @MainActor func testAClosedModelKeepsNoRun() async throws {
+        let room = Room(), model = room.model
+        room.setVibrations(0.1, configurations: 1)
+        await room.simulate()
+        room.setVibrations(0.2, configurations: 1)
+        await room.simulate()
+        room.undo.undo()
+        model.close()
+        XCTAssertFalse(room.takeKept())
+    }
+
     /// More configurations that start over, undone while the first of them runs: that run is not the one of the number before.
     /// Red under: it went on, for its result to be put aside.
     @MainActor func testARunOfOtherPlanesIsEnded() async throws {

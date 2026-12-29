@@ -46,6 +46,8 @@ package final class SimulationModel {
     package private(set) var isComputing = false
     /// Why the last run gave no exit waves, in the kit's words; nil after one that did.
     package private(set) var computeFailure: String?
+    /// The settings the failure is about.
+    @ObservationIgnored private var failureKey: ExitKey?
     /// Why the last image could not be made from the stored waves; nil after one that was.
     package private(set) var imageFailure: String?
     @ObservationIgnored private var exitKey: ExitKey?
@@ -218,9 +220,10 @@ package final class SimulationModel {
     /// whether it stopped one.
     package func followUndo(kV: Double?, crystal: DiffractionCrystal?, zoneAxis: SIMD3<Int>) -> Bool {
         if let kV, kV.isFinite, kV > 0, optics.volts != kV * 1000 { optics.volts = kV * 1000 }
+        let now = source(crystal: crystal, zoneAxis: zoneAxis).map { exitKeyFor($0) }
+        dropFailure(ofOthersThan: now)
         guard isSimulating, thermalTask?.isCancelled == false,
-              source(crystal: crystal, zoneAxis: zoneAxis).map({ exitKeyFor($0) }) != thermalKey
-                || thermalPlanesNow(crystal: crystal, zoneAxis: zoneAxis).map({ $0 != thermalPlanes }) == true
+              now != thermalKey || thermalPlanesNow(crystal: crystal, zoneAxis: zoneAxis).map({ $0 != thermalPlanes }) == true
         else { return false }
         stop()
         return true
@@ -593,7 +596,13 @@ package final class SimulationModel {
             dynamicalSpots = nil
             exitKey = nil
             computeFailure = ErrorDetail.text(error)
+            failureKey = key
         }
+    }
+
+    /// A failure says nothing about other settings than its own.
+    private func dropFailure(ofOthersThan key: ExitKey?) {
+        if computeFailure != nil, failureKey != key { computeFailure = nil }
     }
 
     /// Keeps the stored frozen-phonon run before others take its place. A static lattice's waves are not kept: they are computed again at once.
@@ -607,8 +616,9 @@ package final class SimulationModel {
     /// now is shown. Returns whether it did.
     @discardableResult
     package func takeKept(crystal: DiffractionCrystal?, zoneAxis: SIMD3<Int>) -> Bool {
-        guard let run = kept, !isSimulating, let source = source(crystal: crystal, zoneAxis: zoneAxis), exitKeyFor(source) == run.key
-        else { return false }
+        let now = source(crystal: crystal, zoneAxis: zoneAxis).map { exitKeyFor($0) }
+        dropFailure(ofOthersThan: now)
+        guard let run = kept, !isSimulating, now == run.key else { return false }
         if exitKey == run.key {
             guard let planes = thermalPlanesNow(crystal: crystal, zoneAxis: zoneAxis), run.waves.planePeriods == planes,
                   exitWaves?.planePeriods != planes else { return false }
@@ -762,6 +772,8 @@ package final class SimulationModel {
             landed()
             if thermalRunIsComplete(crystal: crystal, zoneAxis: zoneAxis) { return }
         }
+        let key = exitKeyFor(source)
+        failureKey = key
         guard SimulationGate.shared.owner == nil else {
             computeFailure = "Another document is simulating; this one can run when it ends."
             return
@@ -773,7 +785,6 @@ package final class SimulationModel {
             computeFailure = refusal.sentence
             return
         }
-        let key = exitKeyFor(source)
         let optics = optics
         let start: HRTEMExitWaves
         do {
@@ -830,7 +841,10 @@ package final class SimulationModel {
                     model.landConfiguration(stored, key: key, convergence: change.map { Convergence(change: $0, defocusNM: defocus, thicknessIndex: shown) })
                     landed()
                 case .failure(let error):
-                    if !(error is CancellationError) { model.computeFailure = ErrorDetail.text(error) }
+                    if !(error is CancellationError) {
+                        model.computeFailure = ErrorDetail.text(error)
+                        model.failureKey = key
+                    }
                 }
                 if case .failure = made { break }
             }
@@ -851,6 +865,12 @@ package final class SimulationModel {
 
     /// Stop: ends the frozen-phonon run within a slice; the configurations that finished stay, and Continue adds the rest.
     package func stop() { thermalTask?.cancel() }
+
+    /// The document closes: something may hold the model a while longer, but not the run kept for an undo.
+    package func close() {
+        stop()
+        kept = nil
+    }
 
     /// A run that a smaller number ended has every configuration asked for, so its image is of so many, not "2 of 6". Returns whether it is.
     private func endedShort(of total: Int, key: ExitKey) -> Bool {

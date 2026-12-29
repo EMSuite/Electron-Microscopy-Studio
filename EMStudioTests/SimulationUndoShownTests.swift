@@ -76,7 +76,7 @@ nonisolated final class SimulationUndoShownTests: XCTestCase {
 
     /// One voltage for the document: typed in either room, its undo has the pattern and the image at the one before.
     @MainActor func testTheVoltageIsUndoneInPatternAndImage() async throws {
-        let (_, simulation, undo) = try await silicon()
+        let (state, simulation, undo) = try await silicon()
         let before = try XCTUnwrap(simulation.diffraction.typedBeamKV)
         simulation.multislice.adoptVoltage(kV: before)
         func check(_ kV: Double, _ words: String, line: UInt = #line) {
@@ -93,6 +93,7 @@ nonisolated final class SimulationUndoShownTests: XCTestCase {
         check(before, "typed under the pattern, undone")
         undo.redo()
         check(80, "and redone")
+        withExtendedLifetime(state) {}
     }
 
     /// An undo that changes what a frozen-phonon run works from ends it, and the status line says so.
@@ -110,6 +111,28 @@ nonisolated final class SimulationUndoShownTests: XCTestCase {
         await run.value
         XCTAssertFalse(model.isSimulating)
         XCTAssertNil(model.exitWaves?.thermal, "no configuration of settings that are gone")
+    }
+
+    /// An agent turns the crystal from the image's tab, so the step is that tab's; ⌘Z there brings the document's tab forward, which says what
+    /// it ended. Red under: the document changed behind the image, and its line went to a tab nobody saw.
+    @MainActor func testAStepOfTheDocumentUndoneInTheImagesTabIsSeen() async throws {
+        let (state, simulation, undo) = try await silicon()
+        let windows = AppWindows(), image = AppState(launch: LaunchOptions(arguments: []))
+        windows.enroll(state)
+        windows.enroll(image)
+        image.undoManager = undo
+        var isShown = false
+        state.showWindow = { isShown = true }
+        step(undo) { simulation.diffraction.steps.perform(.changeSimulation, in: undo) { $0.setZoneAxis(SIMD3(1, 1, 1)) } }
+        simulation.multislice.setThermal(HRTEMThermal(sigmas: [14: 0.1], configurations: 3))
+        let run = Task.immediate { await state.simulateHRTEM(of: simulation) }
+        XCTAssertTrue(simulation.multislice.isSimulating, "setup")
+        undo.undo()
+        XCTAssertEqual(simulation.diffraction.simulation.zoneAxis, SIMD3(1, 1, 0))
+        XCTAssertTrue(isShown)
+        XCTAssertEqual(state.statusText, "Simulate on \(simulation.url.lastPathComponent) stopped: an undo or redo changed what it works from.")
+        await run.value
+        withExtendedLifetime((windows, image)) {}
     }
 
     /// The run before is shown again by the undo itself, with the HRTEM image open: no inspector is on screen here to ask for it.

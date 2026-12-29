@@ -281,6 +281,7 @@ package final class STEMModel {
         running = nil
         isRunning = false
         progress = nil
+        kept = nil
         releasePreparation()
         SimulationGate.shared.release(ObjectIdentifier(self))
     }

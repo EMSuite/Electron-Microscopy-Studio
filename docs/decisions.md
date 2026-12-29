@@ -1121,7 +1121,7 @@ steps: they take nothing away that a person set. The CBED step in the sidebar is
 **Four lists of settings, by where their controls are:** the specimen, the microscope of the HRTEM image, CBED and STEM. Each picture has a
 tab of its own, and a tab its own Edit > Undo; a list used from two tabs forgets the steps of the first, so ⇧⌘Z after an undo that brought
 another tab in front belongs to the tab the undo was pressed in. The voltage is the document's, so its step sets the pattern and the image
-alike. One agent call is a step in each list it changes something in, three at most.
+alike. One agent call is a step in each list it changes something in: the pattern, the specimen, the microscope.
 
 **The run shown before is kept beside the one shown,** one each for HRTEM with frozen phonons, CBED and STEM, so Frozen phonons switched off by
 mistake costs one ⌘Z and not the run. It is shown when its settings are back by an undo or a redo, and by Simulate when they were typed.

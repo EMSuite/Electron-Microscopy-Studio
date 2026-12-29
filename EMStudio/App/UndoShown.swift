@@ -29,6 +29,8 @@ extension AppState {
             return window.show(step, of: item, saying: stopped.isEmpty ? outcome.sentence + "." : stopped.joined(separator: " "),
                                isNews: !stopped.isEmpty)
         }
+        // A simulation's image has a tab of its own, and an agent's step there can be of the document's pattern.
+        if window !== self { showWindow?() }
         bringInFront(item, model: model, step: outcome.name)
         guard !stopped.isEmpty else { return }
         undoneItem = item.id
