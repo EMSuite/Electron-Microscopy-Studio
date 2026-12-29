@@ -28,8 +28,8 @@ nonisolated enum CloseGuard {
 
     /// What a close or a quit would lose, or nil when nothing would (the file or the app then closes without asking): the files
     /// whose marks are not saved to their session file, by name, those whose work the app could not keep (#1378), then the rooms
-    /// still working, with what `keepsRows` says of an indexing run among them: its rows so far are kept with the scan.
-    static func question(dirtyFiles: [String], unkept: [String] = [], busyRooms: [String], keepsRows: Bool = false) -> String? {
+    /// still working, with what becomes of the rows of the indexing runs among them (`rowsSentence`).
+    static func question(dirtyFiles: [String], unkept: [String] = [], busyRooms: [String], runs: [RunAtQuit] = []) -> String? {
         var sentences: [String] = []
         if !dirtyFiles.isEmpty {
             let files = list(dirtyFiles.map { "“\($0)”" })
@@ -41,13 +41,28 @@ nonisolated enum CloseGuard {
         }
         if !busyRooms.isEmpty {
             sentences.append("\(list(busyRooms)) \(busyRooms.count == 1 ? "is" : "are") still working."
-                + (keepsRows ? " The rows indexed so far are kept." : ""))
+                + (rowsSentence(runs).map { " " + $0 } ?? ""))
         }
         return sentences.isEmpty ? nil : sentences.joined(separator: " ")
     }
 
-    /// Whether the rows of the indexing runs going, one a window, are kept: said only when it is true of every one.
-    static func keepsRows(_ runs: [Bool]) -> Bool { !runs.isEmpty && !runs.contains(false) }
+    /// What quitting does to an indexing run going.
+    nonisolated enum RunAtQuit: Sendable, Equatable {
+        /// Its rows so far are kept with the scan.
+        case kept
+        /// Its rows go: the finished run before it is kept.
+        case behindFinished
+        /// Its rows go: nothing on the scan is kept (a demo's), or the app could not write it.
+        case lost
+    }
+
+    /// What becomes of the rows of the runs going, one a window: said only as far as it is true of every one.
+    static func rowsSentence(_ runs: [RunAtQuit]) -> String? {
+        if runs.isEmpty { return nil }
+        if runs.allSatisfy({ $0 == .kept }) { return "The rows indexed so far are kept." }
+        if runs.allSatisfy({ $0 == .behindFinished }) { return "The rows indexed so far are lost: the finished run before them is kept with the file." }
+        return runs.contains(.behindFinished) ? "Where a finished run is kept with its file, the rows indexed since are lost." : nil
+    }
 
     /// “a”; “a” and “b”; “a”, “b” and “c”; past three, the first three and how many more.
     static func list(_ names: [String]) -> String {
@@ -156,10 +171,10 @@ extension AppState {
         guard roomCloseRequest == nil else { return }
         if closesTheScan(target), indexing.isBusy {
             work.flush()   // a write that fails now is one the question must know of
-            let isKept = work.isKeeping(.patterns), keepsFinished = indexing.isBehindFinishedRun
+            let isKept = work.isKeeping(.patterns) && !indexing.isRefiningUnkeptRun, keepsFinished = indexing.isBehindFinishedRun
             // Where the rows are kept, what else goes is asked for once the run has ended (`closeRoom`).
             let also = isKept ? (keepsFinished ? indexing.unkeptBesideRunning : nil)
-                : work.failures[.patterns].map { CloseGuard.unkeptSentence($0.why) } ?? (work.keeps(.patterns) ? nil : unkeptRun)
+                : work.failures[.patterns].map { CloseGuard.unkeptSentence($0.why) } ?? (work.keeps(.patterns) ? indexing.unkeptBesideRunning : unkeptRun)
             roomCloseRequest = .running(target, isKept: isKept, keepsFinished: keepsFinished, also: also)
             return
         }
@@ -225,17 +240,24 @@ extension AppState {
     /// What quitting would lose (`AppDelegate`): every open file with unsaved marks, those whose work could not be kept, and every
     /// room still working; nil when nothing.
     var quitQuestion: String? {
-        CloseGuard.question(dirtyFiles: unsavedFiles(openItems.items), unkept: unkeptFileNames, busyRooms: busyRooms,
-                            keepsRows: CloseGuard.keepsRows([rowsAreKeptAtQuit].compactMap(\.self)))
+        CloseGuard.question(dirtyFiles: unsavedFiles(openItems.items), unkept: unkeptNamedAtQuit, busyRooms: busyRooms,
+                            runs: [runAtQuit].compactMap(\.self))
     }
 
-    /// Whether quitting keeps the rows of the indexing run going; nil when none is.
-    var rowsAreKeptAtQuit: Bool? { indexing.isBusy ? work.isKeeping(.patterns) && !indexing.isBehindFinishedRun : nil }
+    /// What quitting does to the indexing run going; nil when none is.
+    var runAtQuit: CloseGuard.RunAtQuit? {
+        guard indexing.isBusy else { return nil }
+        return !work.isKeeping(.patterns) || indexing.isRefiningUnkeptRun ? .lost : indexing.isBehindFinishedRun ? .behindFinished : .kept
+    }
 
     /// The names of the open files whose work could not be kept, or not all of it.
-    var unkeptFileNames: [String] {
-        let scan = unkeptRun == nil ? nil : ebsd.document?.fileName
-        return Set(work.failures.values.map(\.name) + [scan].compactMap(\.self)).sorted()
+    var unkeptFileNames: [String] { unkeptFileNames(scan: unkeptRun) }
+
+    /// Those the quit question names: not a scan of which only the rows of the run going are lost, which the question says in words.
+    var unkeptNamedAtQuit: [String] { unkeptFileNames(scan: runAtQuit == .behindFinished ? indexing.unkeptBesideRunning : unkeptRun) }
+
+    private func unkeptFileNames(scan why: String?) -> [String] {
+        Set(work.failures.values.map(\.name) + [why == nil ? nil : ebsd.document?.fileName].compactMap(\.self)).sorted()
     }
 
     /// Ends the runs whose rows are kept as far as they came, and writes everything: the app is about to quit.
@@ -312,8 +334,8 @@ extension AppState {
     /// Whether `area` has a run in flight that quitting would end.
     private func isWorking(_ area: WorkspaceArea) -> Bool {
         switch area {
-        case .edx: edx.isBusy
         // A restored file's own steps on their way back are kept already (#1378).
+        case .edx: edx.isBusy && !work.restoring.contains(.eds)
         case .eels: isEELSRoomBusy && !eels.isReturning
         // A CBED run and a STEM scan take minutes and belong to their Simulation document, selected or not (#1211).
         case .diffraction: openItems.items.contains(where: { $0.diffraction.isFitting || $0.diffraction.isIndexing || $0.cbed.isComputing })

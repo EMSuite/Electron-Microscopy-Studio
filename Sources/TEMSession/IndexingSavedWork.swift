@@ -141,7 +141,9 @@ extension IndexingSession {
             if !run.result.isComplete, finishedOnTheWay.contains(method) { return run }
             if let kept, kept.run.id != run.id { return run }
         }
-        guard method == .dictionary, let held = heldRefinement, held.result.rowsDone > 0, let before = kept?.refinement else { return nil }
+        // A refinement is kept only with its run.
+        guard method == .dictionary, let kept, isKept(kept.run), let before = kept.refinement,
+              let held = heldRefinement, held.result.rowsDone > 0 else { return nil }
         return held.id == before.id ? nil : held
     }
 
@@ -156,11 +158,15 @@ extension IndexingSession {
     /// Why closing the scan would lose a run on it, a sentence for each; nil when it would not.
     package var unkeptRun: String? { whyUnkept(IndexingMethod.allCases) }
 
-    /// The same of the method that is not running: what the question about the run going adds.
+    /// The same without the rows of the run going: what the question about it adds. The run a refinement going refines counts.
     package var unkeptBesideRunning: String? { whyUnkept(IndexingMethod.allCases.filter { $0 != runningMethod }) }
 
+    /// The refinement going goes with the run it refines: that one is too large to keep, so neither the rows so far nor a refinement before
+    /// them are kept.
+    package var isRefiningUnkeptRun: Bool { isIndexing && isRefining && !(keptRun(of: .dictionary).map { isKept($0.run) } ?? false) }
+
     private func whyUnkept(_ methods: [IndexingMethod]) -> String? {
-        let ended = methods.compactMap(keptRun).flatMap { [$0.run, $0.refinement].compactMap(\.self) }
+        let ended = IndexingMethod.allCases.compactMap(keptRun).flatMap { [$0.run, $0.refinement].compactMap(\.self) }
         let sentences = ended.filter { !isKept($0) }.map(tooLargeWords) + methods.compactMap(leftOutRun).map(leftOutWords)
         return sentences.isEmpty ? nil : sentences.joined(separator: " ")
     }

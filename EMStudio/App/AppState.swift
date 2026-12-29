@@ -58,6 +58,12 @@ final class AppState {
     let phaseSearch = MaterialsProjectPhaseSearch()
     /// The EDS room's SEM rows for an SEM `.hspy` spectrum (line intensities with background windows, window quantification).
     let semEDS = SEMEDSState()
+    /// The file last given to the EDS room to open (`openEDS`).
+    @ObservationIgnored var edsOpened: URL?
+    /// The EDS room's kept work on its way back (AppState+Work.swift); nil for a file whose work is not kept.
+    @ObservationIgnored var edsRestore: Task<Void, Never>?
+    /// Work kept from an earlier opening came back to the EDS room with the elements an SEM file names already picked: they are not picked over it.
+    @ObservationIgnored var edsCameBack = false
     let eels = EELSSession()
     /// The Patterns room's dataset, position and pictures (TEMSession) and its view state (App/).
     let ebsd: EBSDSession
