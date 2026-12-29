@@ -83,11 +83,11 @@ nonisolated enum ResultHeader {
                      of: subject, warnings: notes)
     }
 
-    /// The line of a file with a low loss alone: its thickness (`thickness` nil while the numbers are being made), which is no finished step
-    /// where no pixel has a t/λ.
+    /// The line of a file with a low loss alone: its thickness (`thickness` nil while the numbers are being made, not finished yet), which is no
+    /// finished step where no pixel has a t/λ.
     static func eelsThickness(_ thickness: EELSSession.SettledThickness?, of subject: String, locale: Locale = UnitDisplay.reader) -> NextStep {
         let noCore = "This file holds no core loss to fit."
-        guard let thickness else { return .done("The low loss is processed. " + noCore, of: subject) }
+        guard let thickness else { return .running("Reading the thickness…", of: subject) }
         guard thickness.stats != nil else {
             return NextStep(kind: .blocked, text: "No pixel here has a t/λ. " + noCore, subject: subject, warnings: thickness.warnings)
         }
@@ -96,8 +96,9 @@ nonisolated enum ResultHeader {
 
     // MARK: Particles
 
-    /// "97 counted · median length 18.2 nm · mean length 19.6 nm · mean width 5.9 nm"; with no size, the count alone.
+    /// "97 counted · median length 18.2 nm · mean length 19.6 nm · mean width 5.9 nm"; with no size, the count alone; with none counted, why.
     static func particles(_ summary: ParticleSummary, scale: ParticleScale, locale: Locale = UnitDisplay.reader) -> String {
+        guard summary.counted > 0 else { return ParticleFormat.sizes(summary, scale: scale, locale: locale) }
         let counted = "\(summary.counted) counted"
         return summary.medianLengthPx == nil ? counted : counted + " · " + ParticleFormat.sizes(summary, scale: scale, locale: locale)
     }
@@ -112,8 +113,11 @@ nonisolated enum ResultHeader {
     static func particleWarnings(_ report: ParticleReport, scale: ParticleScale, notes: [String]) -> [String] {
         let summary = report.summary
         let isWhole = ParticleRegion.clamped(report.settings.region, width: report.width, height: report.height) == nil
-        return [summary.medianLengthPx == nil ? ParticleFormat.sizes(summary, scale: scale) : ParticleFormat.uncalibratedNote(scale),
-                isWhole ? ParticleFormat.renderNote(notes: notes) : nil].compactMap(\.self)
+        // With none counted the line itself says why.
+        let size: String? = if summary.counted == 0 { nil } else if summary.medianLengthPx == nil { ParticleFormat.sizes(summary, scale: scale) } else {
+            ParticleFormat.uncalibratedNote(scale)
+        }
+        return [size, isWhole ? ParticleFormat.renderNote(notes: notes) : nil].compactMap(\.self)
     }
 
     // MARK: EBSD
