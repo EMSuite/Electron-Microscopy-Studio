@@ -200,14 +200,21 @@ nonisolated final class ToolbarDisplayTests: XCTestCase {
         }
         XCTAssertEqual(opening, "Opening the dataset…")
         XCTAssertNil(openFraction, "an open reports no fraction")
-        XCTAssertEqual(elapsed(openMetrics, since: .patterns, in: state), 42, "the open's clock is the Patterns room's")
+        XCTAssertNil(elapsed(openMetrics, since: .patterns, in: state), "the centre counts the open's seconds: no second clock")
+        state.navigation.workspaceArea = .image
+        guard case let .busy(elsewhere, _, elsewhereMetrics)? = ToolbarDisplay.state(state) else {
+            state.ebsd.stop()
+            return XCTFail("from another room the open is a run in the background")
+        }
+        XCTAssertTrue(elsewhere.hasSuffix(opening), elsewhere)
+        XCTAssertEqual(elapsed(elsewhereMetrics, since: .patterns, in: state), 42, "there the toolbar has the open's only clock, the Patterns room's")
         state.ebsd.stop()
         await open.value
     }
 
     /// The Maps room while it opens a map and while Segment runs, then at rest: the open's line before the map is there, Segment's
-    /// line once it is, neither with a fraction, and the clock from the room's own start; at rest, the map's file, its size and its
-    /// phases. Red under: the Maps case busy only while it opens (Segment then shows the file), the map's guard ahead of the busy line
+    /// line once it is, neither with a fraction; Segment's clock from the room's own start, and none for the open, which the centre
+    /// counts; at rest, the map's file, its size and its phases. Red under: the Maps case busy only while it opens (Segment then shows the file), the map's guard ahead of the busy line
     /// (the open then shows nothing), or the clock read from another room's start.
     @MainActor func testTheMapsRoomShowsItsOpenAndSegmentThenItsMap() async {
         let state = AppState(launch: LaunchOptions(arguments: []))
@@ -218,7 +225,7 @@ nonisolated final class ToolbarDisplayTests: XCTestCase {
         }
         XCTAssertEqual(opening, "Opening the orientation map…")
         XCTAssertNil(openFraction, "an open reports no fraction")
-        XCTAssertEqual(elapsed(metrics, since: .maps, in: state), 42, "the clock runs from the Maps room's start")
+        XCTAssertNil(elapsed(metrics, since: .maps, in: state), "the centre counts the open's seconds: no second clock")
         await open.value
 
         guard case let .idle(file, room, detail, help)? = ToolbarDisplay.state(state) else {
@@ -230,12 +237,13 @@ nonisolated final class ToolbarDisplayTests: XCTestCase {
         XCTAssertEqual(help, Self.mapHelp)
 
         let segmenting = state.maps.segment()
-        guard case let .busy(segment, segmentFraction, _)? = ToolbarDisplay.state(state) else {
+        guard case let .busy(segment, segmentFraction, segmentMetrics)? = ToolbarDisplay.state(state) else {
             RoomPrimaryAction.stopActive(state)
             return XCTFail("Segment is the toolbar's line")
         }
         XCTAssertEqual(segment, "Segmenting grains…")
         XCTAssertNil(segmentFraction, "Segment reports no fraction")
+        XCTAssertEqual(elapsed(segmentMetrics, since: .maps, in: state), 42, "the clock runs from the Maps room's start")
         RoomPrimaryAction.stopActive(state)
         await segmenting.value
     }

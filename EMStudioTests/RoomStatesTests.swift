@@ -80,6 +80,25 @@ nonisolated final class RoomStatesTests: XCTestCase {
         }
     }
 
+    /// While a file opens the inspector must not say that none is open, nor ask for one: it says what its tab is for, true before the file
+    /// and while it opens. Red before: "No orientation map open. Open an .ang or .ctf map…" beside "Opening large-scan.ang".
+    func testTheInspectorIsTrueWhileAFileOpens() throws {
+        var texts = [OpenItemRowFormat.welcomeInspectorPrompt]
+        for (file, room, words) in [("EELSRoomInspector", "eels", EmptyRoom.eels), ("PatternsRoomInspector", "patterns", .patterns),
+                                    ("IndexingRoomInspector", "indexing", .indexing), ("MapsRoomInspector", "maps", .maps)] {
+            texts += [words.settings, words.info]
+            let view = try source("EMStudio/UI/\(file).swift")
+            XCTAssertTrue(view.contains("InspectorPlaceholder(EmptyRoom.\(room).settings)"), file)
+            XCTAssertTrue(view.contains("InspectorPlaceholder(EmptyRoom.\(room).info)"), file)
+            XCTAssertFalse(view.contains("ContentUnavailableView(\"No "), file)
+        }
+        XCTAssertFalse(try source("EMStudio/UI/WorkspaceInspector.swift").contains("No image open"))
+        for text in texts {
+            XCTAssertFalse(text.hasPrefix("No ") || text.hasPrefix("Open "), text)
+            XCTAssertTrue(text.hasSuffix(" here."), text)
+        }
+    }
+
     // MARK: Errors
 
     /// A file that did not open: named in the title, the cause in plain words, the codes kept for Copy Details, and the ways out with

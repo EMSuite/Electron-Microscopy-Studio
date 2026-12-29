@@ -72,8 +72,7 @@ struct MapsRoomSettings: View {
             MapsSlipSection(session: session)
             MapsTextureSection(session: session)
         } else {
-            ContentUnavailableView("No orientation map open", systemImage: "map",
-                                   description: Text("Open an .ang or .ctf map, an .h5oina saved without patterns, orix's .h5, or an EBSD pattern file that carries one. Its controls appear here."))
+            InspectorPlaceholder(EmptyRoom.maps.settings)
         }
     }
 
@@ -115,8 +114,7 @@ struct MapsRoomInfo: View {
                 InspectorNote(MapsRoomFormat.sourceNote(document.source))
             }
         } else {
-            ContentUnavailableView("No orientation map open", systemImage: "map",
-                                   description: Text("The map, its phases and how its colours are made appear here."))
+            InspectorPlaceholder(EmptyRoom.maps.info)
         }
     }
 }

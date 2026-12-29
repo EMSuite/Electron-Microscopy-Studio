@@ -100,11 +100,7 @@ private struct InspectorSettingsTab: View {
             }
             .environment(\.inspectorScope, "settings")
         } else {
-            ContentUnavailableView(
-                "No image open",
-                systemImage: "photo",
-                description: Text(verbatim: OpenItemRowFormat.welcomeInspectorPrompt)
-            )
+            InspectorPlaceholder(OpenItemRowFormat.welcomeInspectorPrompt)
         }
     }
 }
@@ -158,11 +154,7 @@ private struct InspectorInfoTab: View {
             }
             .environment(\.inspectorScope, "info")
         } else {
-            ContentUnavailableView(
-                "No image open",
-                systemImage: "photo",
-                description: Text("The file, its size and its calibration appear here.")
-            )
+            InspectorPlaceholder("The file, its size and its calibration appear here.")
         }
     }
 }
