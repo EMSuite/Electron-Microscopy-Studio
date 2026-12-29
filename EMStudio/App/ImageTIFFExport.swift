@@ -36,7 +36,9 @@ enum ImageTIFFExport {
 
     @concurrent nonisolated static func write(_ snapshot: Snapshot, to url: URL, leaveOutFileNames: Bool, software: String) async throws {
         let record = leaveOutFileNames ? snapshot.record?.withoutFileNames() : snapshot.record
-        try ImageTIFF.write(ImageTIFF.Frames(snapshot.image), header: ImageTIFF.Header(software: software, info: record?.json()), to: url)
+        // A simulated image has no record; what it says of itself (a run stopped before the end) goes along.
+        let notes = snapshot.image.notes.isEmpty ? nil : snapshot.image.notes.joined(separator: "\n")
+        try ImageTIFF.write(ImageTIFF.Frames(snapshot.image), header: ImageTIFF.Header(software: software, info: record?.json() ?? notes), to: url)
     }
 
     /// The save panel, then the write; with `--export-dir` (a UI journey) into that folder without a panel.

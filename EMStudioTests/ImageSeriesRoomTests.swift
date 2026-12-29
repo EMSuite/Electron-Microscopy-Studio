@@ -124,6 +124,10 @@ nonisolated final class ImageSeriesRoomTests: XCTestCase {
         await state.apply(.flipVertical, to: copy)
         XCTAssertEqual(copy.made?.edits.edits, [.turnLeft])
         XCTAssertTrue(state.imageRoomTools.refusal(on: copy)?.hasPrefix("Marks are drawn on this image") == true)
+        let mark = try XCTUnwrap(copy.measurements.marks.first)
+        copy.measurements.remove(mark.id)
+        XCTAssertNil(state.imageRoomTools.refusal(on: copy), "what was in the way is gone")
+        XCTAssertNil(copy.measurements.add(mark, on: try XCTUnwrap(copy.session.image)))
         await state.apply(.smooth(sigma: 1), to: copy)
         XCTAssertNil(state.imageRoomTools.refusal(on: copy), "a smoothing moves nothing")
         XCTAssertEqual(state.imageRoomTools.editsRunning, 0)
@@ -157,8 +161,8 @@ nonisolated final class ImageSeriesRoomTests: XCTestCase {
         async let second: Void = state.apply(.turnLeft, to: item)
         _ = await (first, second)
         XCTAssertEqual(state.openItems.items.count, 2)
-        XCTAssertEqual(state.imageRoomTools.refusal(on: item), "The copy is still opening. Make the next edit there.")
         XCTAssertFalse(state.isMaking(from: item))
+        XCTAssertNil(state.imageRoomTools.refusal(on: item), "the copy is there, so no text says that it is still opening")
 
         let (other, series) = try await window()
         await series.series?.run()
@@ -250,10 +254,18 @@ nonisolated final class ImageSeriesRoomTests: XCTestCase {
         undo.beginUndoGrouping()
         copy.diffraction.steps.perform(.removeAllMarks, in: undo) { $0.removeAll() }
         undo.endUndoGrouping()
+        XCTAssertNil(state.imageRoomTools.refusal(on: copy), "removed in another room, so the Image room no longer asks for it")
         await state.apply(.smooth(sigma: 1), to: copy)
         XCTAssertEqual(copy.made?.edits.edits.count, 2)
         if undo.canUndo { undo.undo() }
         XCTAssertTrue(copy.diffraction.spots.isEmpty)
+
+        let fit = try XCTUnwrap(copy.diffraction.fitRing(image: try XCTUnwrap(copy.session.image), inner: 10, outer: 20))
+        await state.apply(.smooth(sigma: 1), to: copy)
+        XCTAssertEqual(copy.made?.edits.edits.count, 2, "a ring is being fitted on these pixels")
+        await fit.value
+        XCTAssertNotEqual(state.imageRoomTools.refusal(on: copy)?.hasPrefix("A ring is being fitted"), true, "the fit is over")
+        copy.diffraction.removeAll()
 
         copy.diffractionHolder.setTilts(alphaDeg: 12, betaDeg: -3)
         XCTAssertNil(copy.refusal(of: .smooth(sigma: 1)), "the stage has nothing to do with the values")
@@ -292,6 +304,14 @@ nonisolated final class ImageSeriesRoomTests: XCTestCase {
         let again = AppState(launch: LaunchOptions(arguments: []))
         await again.open(urls: [url])?.value
         XCTAssertEqual(again.openItems.selected?.session.image?.pixels, sum.session.image?.pixels)
+
+        // A simulated image has no record: the file says what the image says of itself. Mutation: no info text without a record.
+        var simulated = snapshot
+        simulated.record = nil
+        simulated.image = CalibratedImage(width: 2, height: 1, pixels: [1, 2], x: nil, y: nil, fileName: "STEM", source: "simulation", voltage: nil,
+                                          notes: ["Not finished: 3 of 9 positions"])
+        try await ImageTIFFExport.write(simulated, to: url, leaveOutFileNames: false, software: "test")
+        XCTAssertEqual(ImageTIFF.info(in: try Data(contentsOf: url)), "Not finished: 3 of 9 positions")
 
         let csv = ExportSnapshot.driftCSV(try XCTUnwrap(sum.shownDrift), of: sum)
         XCTAssertEqual(csv.split(separator: "\n").filter { !$0.hasPrefix("#") }.count, Self.frames + 1, "the titles and a row a frame")

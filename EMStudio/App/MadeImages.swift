@@ -94,17 +94,17 @@ extension AppState {
     }
 
     /// Makes `edit`: on an image the app made in place, on a file's image as the first edit of a copy, which opens. What was not made says
-    /// why in the Edit section (`ImageRoomTools.editRefusal`).
+    /// why in the Edit section (`ImageRoomTools.refusal`).
     func apply(_ edit: ImageEdit, to item: OpenItem) async {
         await editing(item) { await self.made(edit, on: item) }
     }
 
     private func editing(_ item: OpenItem, _ work: () async -> String?) async {
         imageRoomTools.editsRunning += 1
-        imageRoomTools.editRefusal = nil
+        imageRoomTools.refuse(nil, on: item)
         let refusal = await work()
         imageRoomTools.editsRunning -= 1
-        if let refusal { imageRoomTools.editRefusal = (item.id, refusal) }
+        if let refusal { imageRoomTools.refuse(refusal, on: item) }
     }
 
     private func made(_ edit: ImageEdit, on item: OpenItem) async -> String? {

@@ -63,11 +63,6 @@ struct ImageRoomEditSection: View {
                 InspectorNote("Edits open a copy. The file stays as it is.")
             }
         }
-        // What was in the way may be gone.
-        .onChange(of: item.measurements.marks.count) { appState.imageRoomTools.editRefusal = nil }
-        .onChange(of: item.measurements.handScale) { appState.imageRoomTools.editRefusal = nil }
-        .onChange(of: item.fft.spotCount) { appState.imageRoomTools.editRefusal = nil }
-        .onChange(of: item.hasWorkToClear) { appState.imageRoomTools.editRefusal = nil }
     }
 
     private func cropRow(_ side: CropDraft.Side) -> some View {
@@ -88,13 +83,13 @@ struct ImageRoomEditSection: View {
     private func beginCrop() {
         let image = item.session.imageOrBlank
         let refusal = appState.refusal(of: .crop(row: 0, column: 0, height: image.height, width: image.width), on: item)
-        appState.imageRoomTools.editRefusal = refusal.map { (item.id, $0) }
+        appState.imageRoomTools.refuse(refusal, on: item)
         if refusal == nil { crop.begin(on: item) }
     }
 
     private func applyCrop() {
         guard let region = crop.region else {
-            appState.imageRoomTools.editRefusal = (item.id, "There is no rectangle yet. Drag one on the image, or type its numbers.")
+            appState.imageRoomTools.refuse("There is no rectangle yet. Drag one on the image, or type its numbers.", on: item)
             return
         }
         crop.end()
@@ -185,7 +180,7 @@ struct ImageRoomEditDetailsSection: View {
     private func make(orSay missing: String = "", _ edit: @escaping () -> ImageEdit?) {
         PendingEdits.run {
             guard let edit = edit() else {
-                appState.imageRoomTools.editRefusal = (item.id, missing)
+                appState.imageRoomTools.refuse(missing, on: item)
                 return
             }
             Task { await appState.apply(edit, to: item) }

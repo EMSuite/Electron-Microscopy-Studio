@@ -213,6 +213,16 @@ extension OpenItem {
         return diffraction.work == nil ? nil : Self.diffractionWork
     }
 
+    /// What `refusal(of:)` looks at. A refusal shown is out of date once this has changed.
+    package struct EditObstacles: Equatable {
+        let marks: Int, handScale: HandScale?, spots: Int, isFitting: Bool, hasDiffractionWork: Bool, hasStage: Bool
+    }
+
+    package var editObstacles: EditObstacles {
+        EditObstacles(marks: measurements.marks.count, handScale: measurements.handScale, spots: fft.work?.spots?.count ?? 0,
+                      isFitting: diffraction.isFitting, hasDiffractionWork: diffraction.work != nil, hasStage: diffractionHolder.work != nil)
+    }
+
     private static let diffractionWork = "The Diffraction room has work on this image, and this would change the picture under it. "
         + "Choose Start Over in the File menu first."
 }

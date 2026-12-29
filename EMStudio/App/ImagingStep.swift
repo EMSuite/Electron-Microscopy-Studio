@@ -115,13 +115,13 @@ nonisolated enum ImagingStep: String, CaseIterable, Identifiable, Sendable {
         return Standing(isDone: true, line: marks == 1 ? "1 mark" : "\(marks) marks")
     }
 
-    /// Particles: the count. Done while it is the count for the settings now (`isCurrent`).
+    /// Particles: the count. Done while it is the count for the settings now (`isCurrent`) and there is one.
     static func particlesStanding(counted: Int?, isRunning: Bool, isCurrent: Bool, failed: Bool) -> Standing {
         if isRunning { return Standing(isDone: false, line: "Finding…") }
         if failed { return Standing(isDone: false, line: "Could not be found") }
         guard let counted else { return Standing(isDone: false, line: "Not counted yet") }
         guard isCurrent else { return Standing(isDone: false, line: "Settings changed: show again") }
-        return Standing(isDone: true, line: "\(counted) counted")
+        return Standing(isDone: counted > 0, line: counted > 0 ? "\(counted) counted" : "None counted")
     }
 
     /// FFT: the spots on the transform.
