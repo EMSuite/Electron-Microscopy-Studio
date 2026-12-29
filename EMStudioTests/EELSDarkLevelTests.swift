@@ -1,4 +1,5 @@
 import Foundation
+import ShellEDXModel
 import SpectroEDX
 import SpectroEELS
 @testable import EMStudio
