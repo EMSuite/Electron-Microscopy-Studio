@@ -406,6 +406,41 @@ nonisolated final class SEMImageMetadataTests: XCTestCase {
         XCTAssertEqual(sem.applied(to: image, cropDatabar: false).height, image.height)
     }
 
+    // MARK: Opening the file
+
+    /// A Zeiss SEM picture opens from its file, with the pixel size of its record. Red before (2.6.1 too): "… is a Zeiss SEM TIFF, whose reading is not
+    /// ported yet.", because the stack reader asks the kit first and the kit refuses, unless told otherwise, the makers whose tags it does not port.
+    func testAZeissPictureOpensWithItsPixelSize() async throws {
+        let ref = try SEMParityReference.load("m1/read-sem-tiff-zeiss")
+        let url = try file("zeiss.tif", tag: 34118, bytes: ref.array("vendor_tag").values.map { UInt8($0) }, width: 512, height: 384)
+        let opened = try await AppState.read(ReadRequest(url: url, bookmark: nil))
+        XCTAssertNil(opened.stack)
+        XCTAssertEqual(opened.image.width, 512)
+        XCTAssertEqual(opened.image.x?.unit, "m")
+        assertClose(opened.image.x?.scale, 1.1649976e-08, "the pixel size RosettaSciIO reads", rtol: 1e-6)
+        assertClose(opened.image.y?.scale, 1.1649976e-08, "the pixel size RosettaSciIO reads", rtol: 1e-6)
+        XCTAssertEqual(opened.sem?.vendor, .zeiss)
+    }
+
+    /// The other makers the kit names and does not port open as any TIFF does.
+    func testAPictureWithAnotherMakersTagsOpens() throws {
+        for (tag, text) in [(37706, "0"), (33560, "0"), (33471, "0"), (271, "JEOL Ltd."), (315, "Copyright Hamamatsu Photonics")] {
+            // The kit names Hamamatsu only with that maker's software in tag 305 beside it.
+            let url = try file("maker-\(tag).tif", tag: tag, bytes: Array(text.utf8) + [0], width: 6, height: 4, software: tag == 315 ? "HPD-TA 9.5" : nil)
+            XCTAssertNil(try ImageStackSource.open(path: url.path), "tag \(tag): one page is no stack")
+            XCTAssertEqual(try ImageOpening.openNow(path: url.path).height, 4, "tag \(tag)")
+        }
+    }
+
+    private func file(_ name: String, tag: Int, bytes: [UInt8], width: Int, height: Int, software: String? = nil) throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sem-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent(name)
+        try PlantedSEMTIFF(width: width, height: height, tag: tag, bytes: bytes, software: software).build().write(to: url)
+        return url
+    }
+
     // MARK: Helpers
 
     /// The two SEM TIFFs the parity harness commits (tools/parity/sem/fixtures) read as its bundles `m1/read-sem-tiff-fei-helios`
@@ -436,6 +471,8 @@ nonisolated struct PlantedSEMTIFF {
     let height: Int
     let tag: Int?
     let bytes: [UInt8]
+    /// Tag 305, the program that wrote the file.
+    var software: String?
 
     func build() -> Data {
         func le16(_ v: Int) -> [UInt8] { [UInt8(v & 0xFF), UInt8((v >> 8) & 0xFF)] }
@@ -446,6 +483,7 @@ nonisolated struct PlantedSEMTIFF {
             (279, 4, 1, le32(width * height)),
         ]
         if let tag { entries.append((tag, 2, bytes.count, bytes)) }
+        if let software { entries.append((305, 2, software.utf8.count + 1, Array(software.utf8) + [0])) }
         entries.sort { $0.0 < $1.0 }
         let ifdStart = 8, heapStart = ifdStart + 2 + 12 * entries.count + 4
         var heap: [UInt8] = []

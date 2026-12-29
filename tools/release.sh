@@ -105,6 +105,9 @@ codesign --verify --deep --strict "$APP"
 codesign -d --entitlements :- "$APP" 2>/dev/null | grep -q "get-task-allow" && { echo "The app carries get-task-allow." >&2; exit 1; }
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
 [[ "$VERSION" == "$EXPECTED" ]] || { echo "The built app says $VERSION but the tag is $TAG." >&2; exit 1; }
+# The identifier is a setting (Config/Version.xcconfig MACEM_APP_ID; the unit tests' host has its own, #1383): settings and updates need the app's.
+IDENTIFIER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")"
+[[ "$IDENTIFIER" == com.mac4dstem.macTEM ]] || { echo "The built app is '$IDENTIFIER', not com.mac4dstem.macTEM." >&2; exit 1; }
 echo "$NAME $VERSION"
 
 echo "== Notarize the app"
