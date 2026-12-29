@@ -193,12 +193,15 @@ nonisolated final class HyperSpyStoreTests: XCTestCase {
             for path in [""] + (try FileManager.default.subpathsOfDirectory(atPath: url.path)) {
                 try FileManager.default.setAttributes([.modificationDate: past], ofItemAtPath: path.isEmpty ? url.path : url.appendingPathComponent(path).path)
             }
-            let before = LinkedFile.stamp(ofFileAt: url)
+            let before = LinkedFile.stamp(ofFileAt: url), link = folder.appendingPathComponent("link-" + url.lastPathComponent)
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: url)
+            let linked = LinkedFile.stamp(ofFileAt: link)
             XCTAssertNotNil(before)
             XCTAssertEqual(LinkedFile.stamp(ofFileAt: url), before)
             // As Zarr writes a block: a new file put in the old one's place.
             try Data(count: 48).write(to: file, options: .atomic)
             XCTAssertNotEqual(LinkedFile.stamp(ofFileAt: url), before, block)
+            XCTAssertNotEqual(LinkedFile.stamp(ofFileAt: link), linked, "a store opened over a link")
         }
     }
 

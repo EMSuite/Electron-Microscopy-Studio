@@ -81,7 +81,7 @@ extension MacTEMAgentDoor {
             }
             if isFolder.boolValue, !AgentFolder.isFreeOfLinks(file) {
                 return .refusal(status: 404, message: "\(folder.relativePath(of: file)) holds a symbolic link, which may lead outside the Agent folder, "
-                                + "or too many files to look through; the person can open it with File > Open.")
+                                + "or cannot be looked through; the person can open it with File > Open.")
             }
             let series = TIASpectra.seriesFiles(of: file)
             let unsure = (series.isEmpty ? [file] : series).filter { TIASpectra.isSpectra($0) && TIASpectra.room(of: $0) == nil }

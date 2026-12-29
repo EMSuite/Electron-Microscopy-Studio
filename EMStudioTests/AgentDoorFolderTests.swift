@@ -140,6 +140,11 @@ nonisolated final class AgentDoorFolderTests: XCTestCase {
             XCTAssertTrue(linked.text.contains("scan.zspy holds a symbolic link"), linked.text)
             try FileManager.default.removeItem(at: link)
         }
+        // A folder that may be entered but not listed would hide its links.
+        let shut = store.appendingPathComponent("Experiments").path
+        try FileManager.default.setAttributes([.posixPermissions: 0o111], ofItemAtPath: shut)
+        XCTAssertFalse(AgentFolder.isFreeOfLinks(store))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shut)
     }
 
     /// The walk runs from a background thread and lists what the door lists, so a folder on a share is not walked on the main

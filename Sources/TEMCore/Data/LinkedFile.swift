@@ -111,7 +111,8 @@ package nonisolated struct LinkedFile: Codable, Equatable, Hashable, Sendable {
     package static func stamp(ofFileAt url: URL) -> String? {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path), let size = attributes[.size] as? Int,
               var modified = attributes[.modificationDate] as? Date else { return nil }
-        if FileRouting.isFolderFile(url), let walk = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.contentModificationDateKey]) {
+        if FileRouting.isFolderFile(url), let walk = FileManager.default.enumerator(at: url.resolvingSymlinksInPath(),
+                                                                                    includingPropertiesForKeys: [.contentModificationDateKey]) {
             var visited = 0
             for case let item as URL in walk {
                 visited += 1
