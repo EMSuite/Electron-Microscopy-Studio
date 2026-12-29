@@ -163,7 +163,7 @@ struct PadImageRoom: View {
         ContentUnavailableView {
             Label("No image", systemImage: "photo")
         } description: {
-            Text(model.failure ?? "Open a DM3, DM4, TIFF, MRC, SER, PNG, JPEG or BMP image from Files.")
+            Text(model.failure ?? "Open a DM3, DM4, TIFF, MRC, SER, NPY, PNG, JPEG or BMP image from Files.")
         } actions: {
             Button("Open Image…") { isImporting = true }
                 .buttonStyle(.borderedProminent)

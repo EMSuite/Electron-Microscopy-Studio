@@ -575,7 +575,7 @@ extension AppState {
         request.stage(.preparing)
         // The display copy and its thumbnail, and the identity of the pixels just read (what saved marks describe), side by side:
         // each passes over every pixel, and on a 19433 × 19320 SEM TIFF each is seconds (macEM#562).
-        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+        let size = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? LinkedFile.byteCount(ofFileAt: url) ?? 0)   // a .zspy folder states none
         // Marks saved on the picture with its databar in it (by a version that did not find the databar, or with the switch off) belong
         // to that picture: the file opens on it, its Databar switch off.
         let marked = request.bookmark == nil && !request.keepsDatabar ? wholePicture(markedAt: sessionSource, scan: picture, cut: cut, size: size) : nil

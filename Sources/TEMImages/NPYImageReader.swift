@@ -4,10 +4,11 @@
 //        Python script. The file is read by FormatoKit's `NPYReader`, value for value what `numpy.load` returns.
 //
 //        THE FILE STATES A SHAPE AND NOTHING ELSE, no scale and no meaning, so the shape decides. Dimensions of length 1 are left out, as
-//        HyperSpy does. Two that are left are an image; three are images one after another, the first dimension the frames (`ImageFrames`);
-//        four are a 4D-STEM scan, which 4DSTEM Studio opens. An array with 3 or 4 values in its last dimension is refused: it can be a colour
-//        picture or three images, and read as a stack it would show slices of them.
-//        A series in Fortran order has its frames in the last dimension (`NPYReader.isTransposed`), and says so.
+//        HyperSpy does. Two that are left are an image; three are an image series (`ImageFrames`); four are a 4D-STEM scan, which 4DSTEM
+//        Studio opens. An array with 3 or 4 values in its last dimension is refused: it can be a colour picture or three images, and read
+//        as a series it would show slices of them.
+//        WHICH DIMENSION IS THE FRAMES: the first, NumPy's habit, or the last, MATLAB's and Fortran's (`framesAreLast`); a series read
+//        along its last dimension says so. A frame stands as NumPy gives it either way: `a[k]` or `a[:, :, k]`, rows by columns.
 //
 
 import Foundation
@@ -26,7 +27,7 @@ package nonisolated enum NPYImageReader {
     package enum Refusal: Error, Equatable {
         /// Four dimensions: a 4D-STEM scan.
         case scan(shape: [Int])
-        /// 3 or 4 values in the last dimension.
+        /// 3 or 4 values in the last of three or four dimensions.
         case colour(shape: [Int])
         case dimensions(shape: [Int])
         case list
@@ -48,6 +49,8 @@ package nonisolated enum NPYImageReader {
         package var reason: String {
             switch self {
             case .scan(let shape): "it is a 4D-STEM scan (\(Self.sizes(shape))); open it in 4DSTEM Studio."
+            case .colour(let shape) where shape.count > 3:
+                "its shape \(Self.sizes(shape)) is that of a series of colour pictures. Save one colour as its own array."
             case .colour(let shape):
                 "its shape \(Self.sizes(shape)) is a colour picture's, or that of \(shape.last ?? 0) images in the last dimension. "
                     + "Save each image as its own array, or the frames in the first dimension."
@@ -65,7 +68,7 @@ package nonisolated enum NPYImageReader {
 
     package enum Note {
         package static let noScale = "a NumPy array: the file states no scale"
-        package static let framesLast = "the frames are in the file's last dimension (Fortran order)"
+        package static let framesLast = "the array's last dimension is taken as the frames"
     }
 
     /// The image at `path`; of a series, its first frame. Throws `Refusal`.
@@ -82,40 +85,57 @@ package nonisolated enum NPYImageReader {
         do { file = try NPYReader(path: path) } catch let error as NPYError { throw Refusal(error) } catch FormatoReadError.truncated {
             throw Refusal.truncated
         }
-        let stored = file.storedShape.filter { $0 > 1 }
-        let array = file.signal.array, shape = array.shape
-        let long = shape.indices.filter { shape[$0] > 1 }
-        switch long.count {
+        // NumPy's dimensions, those of length 1 left out: `long` are their places in the array as saved.
+        let saved = file.storedShape, long = saved.indices.filter { saved[$0] > 1 }, shape = long.map { saved[$0] }
+        switch shape.count {
         case 2: break
-        case 3: if !file.isTransposed, let last = stored.last, last == 3 || last == 4 { throw Refusal.colour(shape: stored) }
-        case 4: throw Refusal.scan(shape: stored)
-        default: throw long.count < 2 ? Refusal.list : Refusal.dimensions(shape: stored)
+        case 3, 4:
+            if let last = shape.last, last == 3 || last == 4 { throw Refusal.colour(shape: shape) }
+            if shape.count == 4 { throw Refusal.scan(shape: shape) }
+        default: throw shape.count < 2 ? Refusal.list : Refusal.dimensions(shape: shape)
         }
-        // The kit gives an array of more than two dimensions in Fortran order in reverse. One image among them is given as NumPy does.
-        let turned = file.isTransposed && long.count == 2
-        let first = shape[long[long.count - 2]], second = shape[long[long.count - 1]]
-        let width = turned ? first : second, height = turned ? second : first
-        let frameCount = long.count == 3 ? shape[long[0]] : 1
+        let isSeries = shape.count == 3, framesLast = isSeries && framesAreLast(shape, isFortran: file.isTransposed)
+        let frames = isSeries ? (framesLast ? long[2] : long[0]) : nil
+        let picture = long.filter { $0 != frames }, height = saved[picture[0]], width = saved[picture[1]]
+        let frameCount = frames.map { saved[$0] } ?? 1
+        // An array of more than two dimensions in Fortran order comes from the kit with its dimensions in reverse, so each frame turned over.
+        let array = file.signal.array, isReversed = file.isTransposed
+        let frameAxis = frames.map { isReversed ? saved.count - 1 - $0 : $0 }
         let fileName = formatoDisplayFileName(path)
         return ImageFrames(frameCount: frameCount, width: width, height: height, x: nil, y: nil, acquisition: AcquisitionMetadata(),
                            frameBytes: nil) { index in
-            var start = shape.map { _ in 0 }, count = shape
-            if long.count == 3 { start[long[0]] = index; count[long[0]] = 1 }
+            var start = array.shape.map { _ in 0 }, count = array.shape
+            if let frameAxis { start[frameAxis] = index; count[frameAxis] = 1 }
             let slab: FormatoArray
             do { slab = try array.read(start: start, count: count) } catch FormatoReadError.truncated { throw Refusal.truncated }
-            let place = frameCount > 1 ? [ImageFrames.note(index, of: frameCount)] : []
+            let place = isSeries ? [ImageFrames.note(index, of: frameCount)] : []
             let pixels = StoredPixels(slab)
-            return CalibratedImage(width: width, height: height, stored: turned ? pixels.turned(rows: first, columns: second) : pixels, x: nil, y: nil,
+            return CalibratedImage(width: width, height: height, stored: isReversed ? pixels.turned(width: width, height: height) : pixels, x: nil, y: nil,
                                    fileName: fileName, source: place.first ?? "NumPy array", voltage: nil,
-                                   notes: place + [Note.noScale] + (frameCount > 1 && file.isTransposed ? [Note.framesLast] : []))
+                                   notes: place + [Note.noScale] + (framesLast ? [Note.framesLast] : []))
         }
+    }
+
+    /// Whether the frames of a series of `shape` are its last dimension. Two equal dimensions beside a third are a square image's: the
+    /// third is the frames. Otherwise the order of the values says it, in which a frame lies in one piece: a script's own series has its
+    /// frames first, an array from MATLAB (`scipy.io.loadmat`) or a transposed one is in Fortran order and has them last. (3 or 4 in the
+    /// first dimension are then a transposed picture's colours, and those the frames.)
+    static func framesAreLast(_ shape: [Int], isFortran: Bool) -> Bool {
+        let byOrder = isFortran && shape[0] > 4
+        if shape[0] == shape[1] { return shape[1] != shape[2] || byOrder }
+        return shape[1] != shape[2] && byOrder
     }
 }
 
 private nonisolated extension StoredPixels {
-    /// The pixels of `rows` × `columns` with rows and columns exchanged.
-    func turned(rows: Int, columns: Int) -> StoredPixels {
-        func turn<T>(_ v: [T]) -> [T] { (0..<columns).flatMap { column in (0..<rows).map { v[$0 * columns + column] } } }
+    /// The pixels of an image that lie column after column, row after row.
+    func turned(width: Int, height: Int) -> StoredPixels {
+        func turn<T>(_ v: [T]) -> [T] {
+            [T](unsafeUninitializedCapacity: v.count) { rows, count in
+                for y in 0..<height { for x in 0..<width { (rows.baseAddress! + y * width + x).initialize(to: v[x * height + y]) } }
+                count = v.count
+            }
+        }
         return switch self {
         case .uint8(let v): .uint8(turn(v))
         case .uint16(let v): .uint16(turn(v))

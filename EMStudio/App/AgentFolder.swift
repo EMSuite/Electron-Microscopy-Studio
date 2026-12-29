@@ -137,7 +137,7 @@ final class AgentFolder {
     nonisolated static func listing(of folder: URL, limit: Int = 2000,
                                     visitLimit: Int = AgentFolder.visitLimit) -> (files: [[String: Any]], truncated: Bool)? {
         let url = canonical(folder)
-        let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
         let keySet = Set(keys)
         guard let walk = FileManager.default.enumerator(at: url, includingPropertiesForKeys: keys,
                                                         options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return nil }
@@ -148,10 +148,11 @@ final class AgentFolder {
         for case let file as URL in walk {
             visited += 1
             guard visited <= visitLimit else { truncated = true; break }
-            // A symbolic link is not a regular file, and the walk does not follow one, so nothing listed leads out of the folder.
-            let isFolderFile = FileRouting.isFolderFile(file)
+            // A symbolic link is neither a regular file nor a folder, and the walk does not follow one, so nothing listed leads out of the folder.
+            guard let values = try? file.resourceValues(forKeys: keySet) else { continue }
+            let isFolderFile = values.isDirectory == true && FileRouting.isFolderFile(file)
             if isFolderFile { walk.skipDescendants() }   // thousands of small files
-            guard let values = try? file.resourceValues(forKeys: keySet), isFolderFile || values.isRegularFile == true else { continue }
+            guard isFolderFile || values.isRegularFile == true else { continue }
             let path: String
             if file.path.hasPrefix(root) {
                 path = String(file.path.dropFirst(root.count))

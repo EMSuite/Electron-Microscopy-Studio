@@ -109,6 +109,24 @@ nonisolated final class HyperSpyStoreTests: XCTestCase {
         XCTAssertEqual(try HyperSpySpectrumFile.read(path: url.path).counts, [0, 1, 2, 3, 4])
     }
 
+    /// A store packed in one zip by HyperSpy's own writer, its blocks compressed with Blosc and Zstandard as by default: the signals of
+    /// `hyperspy-image-and-eels.hspy`, read alike. Fixture: tools/parity/sem-readers/make_zspy_zip_fixture.py.
+    func testAPackedStoreReadsAsTheHSPYFileOfItsSignals() throws {
+        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/hspy")
+        let packed = fixtures.appendingPathComponent("hyperspy-image-and-eels.zspy"), hspy = fixtures.appendingPathComponent("hyperspy-image-and-eels.hspy")
+        XCTAssertFalse(FileRouting.isFolderFile(packed))
+        XCTAssertEqual(FileRouting.inventory(path: packed.path), FileInventory(image: true, eelsSpectrumImage: true))
+        let image = try ImageOpening.openNow(path: packed.path), known = try ImageOpening.openNow(path: hspy.path)
+        XCTAssertEqual(image.stored, known.stored)
+        XCTAssertEqual([image.width, image.height], [known.width, known.height])
+        XCTAssertEqual(image.x, known.x)
+        let eels = try EELSOpening.open(url: packed), knownEELS = try EELSOpening.open(url: hspy)
+        XCTAssertEqual(eels.image.storedCounts.doubles, knownEELS.image.storedCounts.doubles)
+        XCTAssertEqual(eels.image.energyOffsetEV, knownEELS.image.energyOffsetEV)
+        XCTAssertEqual(eels.beamEnergyKeV, knownEELS.beamEnergyKeV)
+        XCTAssertEqual(try LinkedFile.fingerprint(ofFileAt: packed).byteCount, LinkedFile.byteCount(ofFileAt: packed))
+    }
+
     /// Mutation: a scan refused without the app that opens it, or a folder of another kind read as a store - red.
     func testWhatNoRoomOpensIsRefusedInWords() throws {
         let scan = Signal(title: "scan", navigates: 2, axes: [(2, 1, 0, "nm"), (2, 1, 0, "nm"), (3, 1, 0, "nm"), (3, 1, 0, "nm")])
@@ -178,10 +196,16 @@ nonisolated final class HyperSpyStoreTests: XCTestCase {
         XCTAssertEqual(try changed("b", at: last / 2), base, "the middle is not read")
     }
 
-    /// A folder's own size says nothing, and HyperSpy packs its blocks. Mutation: the size on disk taken - red.
-    func testTheSizeRuleCountsWhatTheCubesHold() throws {
+    /// A folder's own size says nothing, and HyperSpy packs its blocks. Mutation: the size on disk taken, or the image left out (a store
+    /// of a few bytes may state one no Mac holds) - red.
+    func testTheSizeRuleCountsWhatTheSignalsHold() throws {
         let url = try write("run.zspy", [Self.image, Self.eels, Self.eds])
-        XCTAssertEqual(RoomSizeRule.readBytes(path: url.path), UInt64((24 + 48) * 2))
+        XCTAssertEqual(RoomSizeRule.readBytes(path: url.path), UInt64((6 + 24 + 48) * 2))
+        var huge = Self.image
+        huge.claims = [600_000, 600_000]
+        let path = try write("huge.zspy", [huge]).path
+        XCTAssertNotNil(RoomSizeRule.refusal(fileName: "huge.zspy", inventory: FileRouting.inventory(path: path), storedBytes: RoomSizeRule.readBytes(path: path),
+                                             memory: 512 << 30))
         var large = Self.eels
         large.claims = [4096, 4096, 2048]
         let bytes = RoomSizeRule.readBytes(path: try write("large.zspy", [large]).path)

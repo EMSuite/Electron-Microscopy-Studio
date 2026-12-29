@@ -85,11 +85,12 @@ package nonisolated enum HyperSpyOpening {
         return experiment.name == "__unnamed__" ? ((path as NSString).lastPathComponent as NSString).deletingPathExtension : experiment.name
     }
 
-    /// The bytes the EELS and EDS rooms read from the `.zspy` store at `path`, its blocks unpacked; nil for any other file. A store is
-    /// mostly a folder, whose own size says nothing, and HyperSpy packs its blocks unless told otherwise.
+    /// The bytes the rooms read from the `.zspy` store at `path`, its blocks unpacked (the first image, the EELS signals, the first EDS
+    /// cube); nil for any other file. A store is mostly a folder, whose own size says nothing, and HyperSpy packs its blocks unless told
+    /// otherwise; a block that is missing counts too, since it is read as zeros.
     package static func storeBytes(path: String) -> UInt64? {
         guard (path as NSString).pathExtension.lowercased() == "zspy", let experiments = try? experiments(path: path) else { return nil }
-        let found = contents(of: experiments), read = Set(found.eels + found.edsSpectrumImages.prefix(1))
+        let found = contents(of: experiments), read = Set(Array(found.images.prefix(1)) + found.eels + Array(found.edsSpectrumImages.prefix(1)))
         let bytes = experiments.filter { read.contains($0.name) }.reduce(0.0) { sum, experiment in
             sum + experiment.shape.reduce(Double(experiment.dataType?.byteSize ?? 0)) { $0 * Double($1) }
         }

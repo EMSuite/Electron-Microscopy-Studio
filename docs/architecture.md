@@ -192,10 +192,11 @@ FormatoKit's sniff decides, since the sniff knows none of these formats (an h5eb
   is an image for the Image room (`ImageOpening`). A HyperSpy file (`.hspy`, HyperSpy's layout as `.h5`/`.hdf5`, or `.zspy`) is read with
   FormatoKit's `HSPYReader` (`HyperSpyOpening`): each experiment goes to its room (an image to the Image room, an EELS signal to
   the EELS room, an EDS spectrum image or a spectrum to the EDS room, `HyperSpySpectrumFile` for the spectrum). A `.zspy` is a Zarr
-  store: a folder of small files, or a zip. `FileRouting.isFolderFile` names the folder, which counts as one file wherever the app looks
-  at files: Info.plist declares it a package (`org.hyperspy.zspy-folder`) beside the zip's type, `UTType.openable` gives the Open panels
-  both, `LinkedFile` fingerprints it by its files in path order, `AgentFolder` lists it as one entry, and `RoomSizeRule` counts what its
-  cubes hold unpacked.
+  store: a folder of small files, or a zip. `FileRouting.isFolderFile` names the folder, which the app takes for one
+  file: Info.plist declares it a package (`org.hyperspy.zspy-folder`) beside the zip's type, `UTType.openable` gives File > Open and the
+  EELS room's panel both, `LinkedFile` fingerprints it by its files in path order, `AgentFolder` lists it as one entry, and
+  `RoomSizeRule` counts what its signals hold unpacked. Two places do not: the EDS room's own Open button (EMSuiteUI's `EDXRoom`) offers
+  the zip alone, and an EELS export's methods record names the counts held, not the folder.
 - The vendors' EBSD files (`EBSDOpening.isVendorFile`: EDAX `.up1`/`.up2`/`.ang`, Oxford `.ebsp`/`.ctf`, and a `.dat` with a
   NORDIF `Setting.txt` beside it): a pattern file, or a map with the pattern file of its name beside it, is a pattern
   dataset for the Patterns room; an `.ang` or `.ctf` alone (`EBSDOpening.isLoneMap`) is an orientation map for the Maps room.

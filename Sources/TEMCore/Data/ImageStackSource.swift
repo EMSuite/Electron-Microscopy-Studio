@@ -77,7 +77,11 @@ package nonisolated final class ImageStackSource: Sendable {
         }
         return opened.map { frames in
             ImageStackSource(path: path, frameCount: frames.frameCount, width: frames.width, height: frames.height, x: frames.x, y: frames.y,
-                             acquisition: frames.acquisition, hold: hold) { try frames.frame($0) }
+                             acquisition: frames.acquisition, hold: hold) { index in
+                do { return try frames.frame(index) } catch let refusal as NPYImageReader.Refusal {   // the file changed since the open
+                    throw ImageOpening.Refusal.npy(file: formatoDisplayFileName(path), refusal)
+                }
+            }
         }
     }
 

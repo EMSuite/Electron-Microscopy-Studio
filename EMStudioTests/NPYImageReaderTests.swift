@@ -83,22 +83,60 @@ nonisolated final class NPYImageReaderTests: XCTestCase {
         XCTAssertEqual(RoomSizeRule.readBytes(path: path), size / 5, "an open reads one frame")
     }
 
-    /// The frames of a series in Fortran order are in the last dimension, each in one piece in the file.
+    /// A series from MATLAB, in Fortran order: the frames are the last dimension, and frame 2 is NumPy's `a[:, :, 1]`, six rows of two, as
+    /// the same picture saved alone. Mutation: the frame shown as it lies in the file, two rows of six (mirrored about its diagonal) - red.
     func testASeriesInFortranOrderHasItsFramesLast() throws {
         let stack = try XCTUnwrap(try ImageStackSource.open(path: try file("f.npy", [6, 2, 5], Self.ramp(60), type: "<u2", fortran: true)))
-        XCTAssertEqual([stack.frameCount, stack.width, stack.height], [5, 6, 2])
-        XCTAssertEqual(try stack.frame(1).stored, .uint16(Array(Self.ramp(60)[12..<24])))
+        XCTAssertEqual([stack.frameCount, stack.width, stack.height], [5, 2, 6])
+        XCTAssertEqual(try stack.frame(1).stored, .uint16([12, 18, 13, 19, 14, 20, 15, 21, 16, 22, 17, 23]))
         XCTAssertEqual(try stack.frame(1).notes.last, NPYImageReader.Note.framesLast)
+    }
+
+    /// Two equal dimensions are the image's, whatever the order of the values: `a[:, :, k]` of 5 × 5 × 2 and `a[k]` of 2 × 5 × 5.
+    /// Mutation: the order alone asked (slices across the images) - red.
+    func testTwoEqualDimensionsAreTheImage() throws {
+        let values = Self.ramp(50)
+        func frame(_ shape: [Int], fortran: Bool) throws -> CalibratedImage {
+            let stack = try XCTUnwrap(try ImageStackSource.open(path: try file("s.npy", shape, values, type: "<u2", fortran: fortran)))
+            XCTAssertEqual([stack.frameCount, stack.width, stack.height], [2, 5, 5], "\(shape), Fortran order \(fortran)")
+            return try stack.frame(1)
+        }
+        let last = try frame([5, 5, 2], fortran: false)
+        XCTAssertEqual(last.stored, .uint16((0..<25).map { (pixel: Int) -> UInt16 in values[pixel * 2 + 1] }))
+        XCTAssertEqual(last.notes.last, NPYImageReader.Note.framesLast)
+        // The first index runs fastest: a[k, y, x] lies at k + 2 (y + 5 x).
+        let first = try frame([2, 5, 5], fortran: true)
+        let places: [Int] = (0..<25).map { (pixel: Int) -> Int in 1 + 2 * (pixel / 5 + 5 * (pixel % 5)) }
+        XCTAssertEqual(first.stored, .uint16(places.map { values[$0] }))
+        XCTAssertEqual(first.notes, ["frame 2 of 2", NPYImageReader.Note.noScale])
+        // A colour picture transposed: its three colours, not slices across them.
+        let colours = try XCTUnwrap(try ImageStackSource.open(path: try file("c.npy", [3, 5, 6], Self.ramp(90), type: "<u2", fortran: true)))
+        XCTAssertEqual([colours.frameCount, colours.width, colours.height], [3, 6, 5])
+    }
+
+    /// The file was saved again, shorter, while its series was open. Mutation: the reader's own error handed on ("NPYImageReader.Refusal
+    /// error 7") - red.
+    func testAFrameThatIsGoneIsSaidInWords() throws {
+        let path = try file("series.npy", [5, 2, 6], Self.ramp(60), type: "<u2")
+        let stack = try XCTUnwrap(try ImageStackSource.open(path: path))
+        let handle = try FileHandle(forWritingTo: URL(fileURLWithPath: path))
+        try handle.truncate(atOffset: 150)
+        try handle.close()
+        XCTAssertThrowsError(try stack.frame(4)) {
+            XCTAssertEqual($0.localizedDescription, "series.npy is not read: the file ends before its array does.")
+        }
     }
 
     // MARK: Refusals
 
     func testAnArrayThatIsNoImageIsRefusedForWhatItIs() throws {
-        XCTAssertEqual(refusal(try file("scan.npy", [2, 2, 3, 4], Self.ramp(48), type: "<u2")),
-                       "scan.npy is not read: it is a 4D-STEM scan (2 × 2 × 3 × 4); open it in 4DSTEM Studio.")
+        XCTAssertEqual(refusal(try file("scan.npy", [2, 2, 3, 5], Self.ramp(60), type: "<u2")),
+                       "scan.npy is not read: it is a 4D-STEM scan (2 × 2 × 3 × 5); open it in 4DSTEM Studio.")
         XCTAssertEqual(refusal(try file("rgb.npy", [4, 5, 3], Self.ramp(60), type: "<u2")),
                        "rgb.npy is not read: its shape 4 × 5 × 3 is a colour picture's, or that of 3 images in the last dimension. "
                            + "Save each image as its own array, or the frames in the first dimension.")
+        XCTAssertEqual(refusal(try file("movie.npy", [2, 4, 5, 3], Self.ramp(120), type: "<u2")),
+                       "movie.npy is not read: its shape 2 × 4 × 5 × 3 is that of a series of colour pictures. Save one colour as its own array.")
         XCTAssertEqual(refusal(try file("five.npy", [2, 2, 2, 2, 3], Self.ramp(48), type: "<u2")),
                        "five.npy is not read: it is an array of 5 dimensions (2 × 2 × 2 × 2 × 3), not an image.")
         XCTAssertEqual(refusal(try file("wave.npy", [1, 2], [1, 0, 0, 1] as [Float], type: "<c8")), "wave.npy is not read: it holds complex numbers.")
