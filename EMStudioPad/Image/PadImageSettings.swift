@@ -1,7 +1,7 @@
 //
 //  PadImageSettings.swift
-//  Role: the Image room's settings on iPad, in inspector rows: the selected mark, the scale, the contrast, the file's databar and frames, and
-//        the list of marks. Every value is the shared item's; nothing here computes one.
+//  Role: the Image room's settings on iPad, in inspector rows: the selected profile's width, the scale, the contrast, the file's databar
+//        and frames. Every value is the shared item's; nothing here computes one. What was measured stands in the tray.
 //
 
 import ImagoCore
@@ -30,7 +30,6 @@ struct PadImageSettings: View {
             }
             PadContrastSection(presentation: page.item.presentation)
             PadFileSection(room: room, page: page)
-            if page.measurements.marks.count > 1 { PadMarksSection(page: page, image: image) }
         } else if let item = room.items.selected {
             // On its way, or not read again after its memory was needed: the person can still close it.
             InspectorSection("File") {
@@ -326,29 +325,5 @@ private struct PadDeleteKeptMarksButton: View {
             } message: {
                 Text("They do not fit this picture. The marks drawn on it now stay and are kept from then on. This cannot be undone.")
             }
-    }
-}
-
-/// All marks of the image; a press selects one on the picture.
-private struct PadMarksSection: View {
-    let page: PadImagePage
-    let image: CalibratedImage
-
-    var body: some View {
-        InspectorSection("Marks") {
-            ForEach(Array(page.measurements.marks.enumerated()), id: \.element.id) { place, mark in
-                Button { page.canvas.selection = mark.id } label: {
-                    InspectorValueRow(MarkFormat.kindName(mark.kind), MarkFormat.alone(mark, x: image.x, y: image.y))
-                }
-                .buttonStyle(.plain)
-                .fontWeight(page.measurements.selection == mark.id ? .semibold : nil)
-                .accessibilityAddTraits(page.measurements.selection == mark.id ? .isSelected : [])
-                .accessibilityIdentifier("pad.image.mark.\(place + 1)")
-            }
-            InspectorActionRow {
-                Button("Delete All", role: .destructive) { page.removeAll() }
-                    .accessibilityIdentifier("pad.image.deleteAll")
-            }
-        }
     }
 }

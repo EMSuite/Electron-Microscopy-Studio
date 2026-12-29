@@ -104,11 +104,8 @@ package enum ResultsLedger {
     // MARK: Marks
 
     private static func markRows(image: CalibratedImage, measurements: ImageMeasurements) -> [ResultRow] {
-        var counts: [ImageMark.Kind: Int] = [:]
-        return measurements.marks.compactMap { mark in
-            counts[mark.kind, default: 0] += 1
+        return zip(measurements.marks, markLabels(measurements.marks)).compactMap { mark, label in
             let id = "mark:\(mark.id.uuidString)"
-            let label = "\(name(mark.kind)) \(counts[mark.kind] ?? 0)"
             let lineage = measurements.nodeID(of: mark.id)
             let p = mark.points
             guard p.count == mark.kind.pointCount else { return nil }
@@ -124,11 +121,12 @@ package enum ResultsLedger {
         }
     }
 
-    private static func name(_ kind: ImageMark.Kind) -> String {
-        switch kind {
-        case .distance: "Distance"
-        case .angle: "Angle"
-        case .profile: "Profile"
+    /// "Distance 1", "Angle 1", "Distance 2": what each mark is called in a list and in the results CSV, counted by kind in the order of the marks.
+    package static func markLabels(_ marks: [ImageMark]) -> [String] {
+        var counts: [ImageMark.Kind: Int] = [:]
+        return marks.map { mark in
+            counts[mark.kind, default: 0] += 1
+            return "\(MarkFormat.kindName(mark.kind)) \(counts[mark.kind] ?? 0)"
         }
     }
 

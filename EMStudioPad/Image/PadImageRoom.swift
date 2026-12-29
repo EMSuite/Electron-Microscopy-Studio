@@ -1,6 +1,6 @@
 //
 //  PadImageRoom.swift
-//  Role: the Image room on iPad: the shared iPad frame with the picture, the tools, the profile in the tray, the settings and the export.
+//  Role: the Image room on iPad: the shared iPad frame with the picture, the tools, the measurements in the tray, the settings and the export.
 //
 
 import ImagoCore
@@ -39,7 +39,7 @@ struct PadImageRoom: View {
                  undo: PadUndo(room.undo)) { context in
             if let fft { PadFFTPicture(page: fft, context: context).id(fft.item.id) } else if let page { PadImagePicture(page: page, context: context).id(page.id) }
         } results: {
-            if let fft { PadFFTSpots(page: fft) } else if let page { PadProfileChart(page: page) }
+            if let fft { PadFFTSpots(page: fft) } else if let page { PadMeasurements(page: page) }
         } settings: {
             if let fft { PadFFTSettings(page: fft) } else { PadImageSettings(room: room, isTypingLength: $isTypingLength) }
         } export: {
@@ -129,7 +129,8 @@ struct PadImageRoom: View {
             panes = [PadPane(id: "image", name: "Image", size: canvas.image, zoom: canvas.zoom)]
         }
         return PadStage(panes: panes, tools: panes.isEmpty ? [] : PadImageTool.allCases.map { $0.pictureTool.with(id: Tool.image($0)) }, tool: tool,
-                        results: room.page?.current?.kind == .profile ? .filling : .none)
+                        // Always the same height, with nothing measured too: another mark in hand must not move the picture under the finger.
+                        results: room.page?.image == nil ? .none : .filling)
     }
 
     private var sentence: PadSentence {
@@ -161,6 +162,10 @@ struct PadImageRoom: View {
         }
         if room.tool == .pan, page.measurements.marks.isEmpty, let way = page.leftOutMarks {
             return PadSentence(.check, "Marks beside the image are not shown", detail: way)
+        }
+        if room.tool == .pan, !page.measurements.marks.isEmpty {
+            let count = page.measurements.marks.count
+            return PadSentence(.result, count == 1 ? "1 measurement" : "\(count) measurements", detail: "Touch one to change it.")
         }
         if room.tool == .pan { return PadSentence(.empty, "Pick a tool to measure", detail: "Distance, angle or profile. Two fingers always zoom.") }
         return PadSentence(.empty, room.tool.pictureTool.title, detail: room.tool.pictureTool.instruction)
