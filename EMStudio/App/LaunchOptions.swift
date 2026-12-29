@@ -15,6 +15,8 @@
 //          --demo-sem-tiff-fixture open the generated "Demo SEM image" (a Thermo-style SEM TIFF with a databar, written to the temporary folder)
 //          --demo-sem-eds          open the shipped SEM-EDS spectrum (DemoData/EDS_SEM_TM002.hspy) through the app's Open, into the EDS room
 //          --demo-ang              open the shipped orientation map (DemoData/sdss_ferrite_austenite.ang) through the app's Open, into the Maps room
+//          --demo-damaged-file     open a .dm4 cut off after its head (written to the temporary folder): the message about a file that does not open
+//          --demo-large-map        open a generated .ang map of two million points (written to the temporary folder) 5 s after the launch: Stop
 //          --demo-large-image <n>  open a generated n x n 16-bit TIFF (64 to 8192, written to the temporary folder) through the app's Open:
 //                                  the launch and first-picture budgets (PerformanceJourney, docs/performance.md)
 //          --appearance light|dark force the window's colour scheme (the system's otherwise)
@@ -37,6 +39,10 @@ struct LaunchOptions: Equatable {
     var demoSEMSpectrum = false
     var demoOrientationMap = false
     var demoRegions = false
+    /// `--demo-damaged-file`: a .dm4 cut off after its head, for the message about a file that does not open.
+    var demoDamagedFile = false
+    /// `--demo-large-map`: a generated .ang map of two million points, for Stop while it opens.
+    var demoLargeMap = false
     /// `--demo-large-image <n>`: the side of the generated square image to open, 64 to 8192 pixels; nil without the flag or out of range.
     var demoLargeImageSide: Int?
     /// `--appearance light|dark`: the colour scheme the window is forced to (a journey's light-mode screenshot), else the system's.
@@ -61,6 +67,8 @@ struct LaunchOptions: Equatable {
         demoSpectrumFile = arguments.contains("--demo-msa-fixture")
         demoSEMSpectrum = arguments.contains("--demo-sem-eds")
         demoOrientationMap = arguments.contains("--demo-ang")
+        demoDamagedFile = arguments.contains("--demo-damaged-file")
+        demoLargeMap = arguments.contains("--demo-large-map")
         if let i = arguments.firstIndex(of: "--demo-large-image"), arguments.indices.contains(i + 1), let side = Int(arguments[i + 1]),
            (64...8192).contains(side) {
             demoLargeImageSide = side

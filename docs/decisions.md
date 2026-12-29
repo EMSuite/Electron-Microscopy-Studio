@@ -1326,7 +1326,7 @@ not open by itself.
 
 ## 2026-12-29 — An error is part of the window, not an alert
 
-**What.** A file that did not open, a failed export or a refused mark stands as a panel at the foot of the window (EMSuiteUI's `problemPanel`): what
+**What.** A file that did not open, a failed export or a refused mark stands as a panel at the head of the window's data (EMSuiteUI's `problemPanel`; at its foot it covered the scale bar and the zoom buttons, #1517): what
 did not happen, why in one sentence, the ways out that fit the cause, and Copy Details with the system's codes. It stays until it is closed or
 answered, and the next Open takes it away. Where the centre has nothing else to show (a file that can't be read again, a first EELS map that was
 refused) the same words fill it. An open the person stopped says nothing. Questions that need an answer first (Start Over, closing files with

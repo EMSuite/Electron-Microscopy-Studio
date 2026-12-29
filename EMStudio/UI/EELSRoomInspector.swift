@@ -31,8 +31,7 @@ struct EELSRoomSettings: View {
             EELSProcessingSection(session: session)
             EELSFittingSection(session: session)
         } else {
-            ContentUnavailableView("No EELS spectrum image open", systemImage: "chart.xyaxis.line",
-                                   description: Text("Open an EELS spectrum image to map its thickness. Its controls appear here."))
+            InspectorPlaceholder(EmptyRoom.eels.settings)
         }
     }
 }
@@ -534,8 +533,7 @@ struct EELSRoomInfo: View {
                 InspectorNote("Counts are as the file stores them (no gain or dark reference).")
             }
         } else {
-            ContentUnavailableView("No EELS spectrum image open", systemImage: "chart.xyaxis.line",
-                                   description: Text("The file, its grid and its energy axis appear here."))
+            InspectorPlaceholder(EmptyRoom.eels.info)
         }
     }
 }

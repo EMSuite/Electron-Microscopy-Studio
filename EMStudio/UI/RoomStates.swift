@@ -15,20 +15,31 @@ nonisolated struct EmptyRoom: Equatable {
     let text: String
     let action: String
     let drawing: StateDrawing
+    /// What the inspector's two tabs will hold. Said of the place, not of the file, so both are true before a file and while one opens.
+    let settings: String
+    let info: String
 
     static let eels = EmptyRoom(title: "No EELS spectrum image open",
                                 text: "Open a spectrum image, a line scan or a spectrum that holds an EELS signal: GMS .dm3 or .dm4, Velox .emd, TIA .ser, HyperSpy .hspy or .zspy, or .msa.",
-                                action: "Open EELS Spectrum Image…", drawing: .spectrum)
+                                action: "Open EELS Spectrum Image…", drawing: .spectrum,
+                                settings: "The thickness map, the edges and the fit are set here.",
+                                info: "The file, its grid and its energy axis appear here.")
     static let patterns = EmptyRoom(title: "No EBSD dataset open",
                                     text: "Open an h5ebsd pattern file (kikuchipy, Bruker, EDAX or Oxford H5OINA), or try the demo dataset from the Help menu.",
-                                    action: "Open EBSD Dataset…", drawing: .scan)
+                                    action: "Open EBSD Dataset…", drawing: .scan,
+                                    settings: "The display of the scan and its patterns, and their processing, are set here.",
+                                    info: "The file, its scan and its detector appear here.")
     static let indexing = EmptyRoom(title: "No EBSD dataset open",
                                     text: "Open an h5ebsd pattern file to index its scan, or try the nickel scan from the Help menu's demo data.",
-                                    action: "Open EBSD Dataset…", drawing: .scan)
+                                    action: "Open EBSD Dataset…", drawing: .scan,
+                                    settings: "The phases, the geometry and the method of indexing are set here.",
+                                    info: "The file and the indexing run appear here.")
     static let maps = EmptyRoom(title: "No orientation map open",
                                 text: "Open an indexed map (.ang, .ctf, an .h5oina saved without patterns, or orix's .h5) or an EBSD pattern file that carries one, "
                                     + "or try the demo map from the Help menu.",
-                                action: "Open Orientation Map…", drawing: .map)
+                                action: "Open Orientation Map…", drawing: .map,
+                                settings: "The display of the map, its grains, slip and texture are set here.",
+                                info: "The map, its phases and how its colours are made appear here.")
 }
 
 /// A room without a file: what belongs here, and the one button that opens it.
@@ -73,6 +84,18 @@ struct OpeningScreen: View {
         TimelineView(.periodic(from: since ?? appearedAt, by: 1)) { tick in
             LoadingScreen("Opening \(name)", stage: OpeningStatus.line(stage: stage, elapsed: since.map { tick.date.timeIntervalSince($0) } ?? 0),
                           drawing: drawing, answersKeys: answersKeys, stop: stop)
+        }
+    }
+}
+
+extension AppState {
+    /// The room on screen shows a file on its way in place of its data. The image rooms' line is quiet meanwhile.
+    var isOpenShownInCentre: Bool {
+        switch navigation.workspaceArea {
+        case .eels: eels.opening != nil
+        case .patterns, .indexing: ebsd.opening != nil
+        case .maps: maps.opening != nil
+        case .image, .fft, .diffraction, .edx: false
         }
     }
 }
