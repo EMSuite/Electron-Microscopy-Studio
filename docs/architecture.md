@@ -105,6 +105,7 @@ EBSD patterns, orientation maps and SEM-EDS files take their own path into their
 | The histogram, the line-profile seam, the signposts (the FFT and its display rules are ImagoKit's) | `Sources/TEMCore/Compute/` |
 | The FFT room's preprocessing over ImagoKit | `Sources/TEMCore/FFT/` |
 | The particle pass over ImagoKit | `Sources/TEMCore/Particles/` |
+| Drift-corrected sums of a series and the basic edits (crop, turns, flips, bin, smooth), over ImagoKit's registration and filters; no screen uses them yet | `Sources/TEMCore/Imaging/` |
 | The Diffraction room's pure core (the standards, calling DiffractoKit directly) | `Sources/TEMCore/Diffraction/` |
 | Opening an EDS spectrum image (the room itself is MacEMUI's) | `Sources/TEMCore/EDX/` |
 | The EELS room's compute: SpectroKit called with the room's choices (stages, windows, fits, regions, exports) | `Sources/TEMCore/EELS/` |
@@ -133,7 +134,7 @@ branch `integration` they are the kits' `integration` branches and the commits b
 | FormatoKit | the DM3/DM4, Velox EMD, MRC, TIA and TIFF readings and metadata, the EBSD and SEM-EDS files, the HDF5 layer and libhdf5 as three frameworks in `Contents/Frameworks`, the PNG text chunks, the thumbnail maker; the sidecar's HDF5 root attributes |
 | DiffractoKit | cells, symmetry, CIF import, kinematic lists, the reference crystals (`CrystalPresets`), ring calibration and fit, indexing |
 | SpectroKit | the EDS and EELS numbers: the spectrum image and its Velox / GMS opening (over FormatoKit), line windows and net-count maps, Auto ID, the pooled Cliff-Lorimer fit with computed k and absorption, the EELS alignment, thickness and edge fits, the results CSV and method JSON; its NIST EPQ tables and the EELS generalised oscillator strengths ride in resource bundles in `Contents/Resources` |
-| ImagoKit | the calibrated axis (`AxisCalibration`), the unit and scale-bar numbers, the CSV writers (profile, tidy results, FFT), distance and angle, the display mapping, the 2D FFT, spectrum and radial profile, spot spacing, masked inverse FFT, HRTEM filters, geometric phase analysis (strain maps), the region / bin / unit / shape rules, the histogram, the line-profile numbers, objects and their moments |
+| ImagoKit | the calibrated axis (`AxisCalibration`), the unit and scale-bar numbers, the CSV writers (profile, tidy results, FFT), distance and angle, the display mapping, the 2D FFT, spectrum and radial profile, spot spacing, masked inverse FFT, HRTEM filters, the registration of two images, shifts and turns (`ImagoAlignment`), geometric phase analysis (strain maps), the region / bin / unit / shape rules, the histogram, the line-profile numbers, objects and their moments |
 | MacEMUI | the window skeleton, toolbar, sidebar and inspector, the controls, the scale bar and histogram, the Metal image view and engine, and the EDS room (`ShellEDXModel`, `ShellSpectroscopy`) shared with mac4DSTEM |
 
 TEMCore keeps thin seams over the kits: `CalibratedImage+Micrograph` (the kit's `Micrograph`), `KitImages`,
@@ -286,6 +287,8 @@ Which of the two each writer uses:
 | File | Written by | Its numbers and dates |
 |---|---|---|
 | Image PNG | `ImageExport` (`Sources/TEMCore/Data/ImageExport.swift`), from `ExportSnapshot` | Mark labels: `MarkFormat.value(…, locale: labelLocale)`. Scale bar: ImagoKit's `ScaleBarMath` writes the number, `UnitDisplay.label` the unit. Description chunk: JSON built by hand, numbers by `description`. |
+| Image and series TIFF | `ImageTIFF` (`Sources/TEMCore/Data/ImageTIFF.swift`) | Binary values at the bit depth held; the ImageJ description's numbers by `description`. |
+| Drift CSV | `DriftSum.csv` (`Sources/TEMCore/Data/DriftExport.swift`) | `%.17g` (`CSVText.number`). |
 | Line profile, results, radial profile and spots CSV | `Sources/TEMCore/Data/ProfileCSV.swift`, `ResultsCSV.swift` and `FFTExport.swift`, over ImagoKit's CSV writers | `%.17g` (`CSVText.number`). The results CSV's `session:` line: `ExportSnapshot.sessionHeader` (`EMStudio/App/ResultsExportSnapshot.swift`), ISO 8601 with the zone's offset. The spots CSV's note: `FFTRoomFormat.accuracyNote(…, locale: labelLocale)` (`EMStudio/App/FFTExportSnapshot.swift`). |
 | Maps and Texture PNG | `MapsFigure` (`EMStudio/App/MapsRoomState.swift`) | `scaleBarLabel`, `rangeLabel` and `mrdLabel`, whose `locale` defaults to `labelLocale`. |
 | EELS maps PNG | `EMStudio/UI/EELSRoom.swift` | Each tile's `EELSMapTile.detailText(locale: labelLocale)`. |
