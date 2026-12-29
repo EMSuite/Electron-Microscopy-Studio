@@ -33,6 +33,11 @@ sdss_ferrite_austenite.ang (EBSD data by Jarle Hjelen, NTNU, CC BY 4.0, indexed 
 ebsd-tsl* fixtures are written by tools/parity/sem-readers/make_edax_fixtures.py. The h5ebsd fixtures in EMStudioTests/Fixtures/ebsd-* are kikuchipy's in-package test files and
 the files its dummy writers produce (the nickel patterns are CC BY 4.0, Aanes et al.), see docs/data-sources.md.
 
+The series in EMStudioTests/Fixtures/drift are crops of two public ones, scaled to 8 bit, both CC BY 4.0: nanocrystals-tem.tif of
+TEM_CsPbBr3.tif in "Data for 'Learning continuous neural representations enables scalable and high-fidelity electron microscopy'" by Li,
+Zhu, Yan, Zhang, Zeng, Zhou, Chen, Zhong and Li (https://doi.org/10.5281/zenodo.21799953), and graphene-hole-stem.tif of "STEM dataset (Si
+impurities in graphene hole)" by Ziatdinov and Dyck (https://doi.org/10.5281/zenodo.3528336).
+
 The EBSD pattern windows and the averaging over a scan in Sources/TEMSEM/Patterns/PatternWindow.swift and NeighbourAveraging.swift are
 ports of kikuchipy 0.13.1 (filters.window, EBSD.average_neighbour_patterns), GPL-3.0-or-later, taken under GPL-3.0. The FFT filter
 (filters.fft_barnes, EBSD.fft_filter) and the adaptive histogram equalisation are ImagoKit's ImagoFilters since #855 and part of the
