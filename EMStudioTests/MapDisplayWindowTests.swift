@@ -74,6 +74,7 @@ nonisolated final class MapDisplayWindowTests: XCTestCase {
         XCTAssertEqual(image.contrast, .automatic)
         XCTAssertEqual(try XCTUnwrap(image.windowLow), 4.995, accuracy: 0.05)
         XCTAssertEqual(try XCTUnwrap(image.windowHigh), 994.005, accuracy: 0.05, "the hot pixel is outside the window")
+        XCTAssertEqual(image.resetRangeHelp, "Show the full range of values", "the link's tooltip says what the click does")
 
         image.resetRange()
         XCTAssertEqual(image.contrast, .fullRange)
@@ -89,6 +90,7 @@ nonisolated final class MapDisplayWindowTests: XCTestCase {
 
         image.windowHigh = 100
         XCTAssertEqual(image.contrast, .own)
+        XCTAssertEqual(image.resetRangeHelp, "Back to Auto, the range without the few extreme pixels")
         image.resetRange()
         XCTAssertEqual(image.contrast, .automatic, "a window set by hand goes back to Auto first")
     }
@@ -101,6 +103,9 @@ nonisolated final class MapDisplayWindowTests: XCTestCase {
         mask.show(Self.canvas([Float](repeating: 0, count: 9999) + [1]))
         XCTAssertEqual(mask.contrast, .automatic)
         XCTAssertNil(mask.windowLow)
+        mask.windowHigh = 0.5
+        XCTAssertEqual(mask.resetRangeHelp, "Show the full range of values", "there is no other window to go back to")
+        mask.windowHigh = nil
         XCTAssertEqual(mask.displayFractions.high, 1)
         mask.resetRange()
         XCTAssertEqual(mask.contrast, .automatic, "there is nothing to open: the full range is shown")

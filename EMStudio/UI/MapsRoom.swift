@@ -340,7 +340,7 @@ struct MapPane: View {
                 guard SEMMapPointer.isOnImage(value.location, geometry: geometry) else { return }
                 toggle(SEMMapPointer.position(at: value.location, geometry: geometry))
             }, including: mode == .panAndGrab ? .all : .subviews)
-            .border(.separator)
+            .pictureEdge()
             .zoomPan(zoomModel, box: box, onHover: { phase in hovered(phase, geometry: geometry) })
             .zoomPanWheel(zoomModel, box: box)
             .zoomKeepsScale(zoomModel, box: box)

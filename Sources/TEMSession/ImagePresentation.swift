@@ -463,6 +463,11 @@ package final class ImagePresentation {
         if contrast == .automatic, defaultWindow != nil { showFullRange() } else { resetWindow() }
     }
 
+    /// What `resetRange` does next, for the link's tooltip.
+    package var resetRangeHelp: String {
+        contrast == .automatic || defaultWindow == nil ? "Show the full range of values" : "Back to Auto, the range without the few extreme pixels"
+    }
+
     package init() {}
 
     /// Lets go of the canvas; the settings stay. The object may outlive its file (a SwiftUI binding held by a control, as the gamma

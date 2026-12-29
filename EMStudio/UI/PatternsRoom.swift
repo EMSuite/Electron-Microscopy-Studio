@@ -237,7 +237,7 @@ struct ScanMapPane: View {
             .coordinateSpace(.named(SEMMapPointer.space))
             .clipped()
             .contentShape(Rectangle())
-            .border(.separator)
+            .pictureEdge()
             .zoomPan(zoomModel, box: box, onHover: { phase in hovered(phase, geometry: geometry) })
             .zoomPanWheel(zoomModel, box: box)
             .zoomKeepsScale(zoomModel, box: box)
@@ -369,7 +369,7 @@ struct LivePatternPane: View {
                 let q = geometry.imagePoint(atPanePoint: location)
                 if let tile = DetectorGridOverlay.tile(at: q, grid: session.virtualGrid, dataset: dataset) { session.showMap(.tile(tile)) }
             }
-            .border(.separator)
+            .pictureEdge()
             .zoomPan(zoomModel, box: box, onHover: { phase in hovered(phase, geometry: geometry, canvas: presentation.canvas) })
             .zoomPanWheel(zoomModel, box: box)
             .zoomKeepsScale(zoomModel, box: box)

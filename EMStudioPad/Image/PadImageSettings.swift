@@ -193,7 +193,7 @@ private struct PadContrastSection: View {
                                statistics: HistogramStatistics(minimum: histogram.minimum, maximum: histogram.maximum, mean: Float(histogram.mean)),
                                rangeLo: edge(\.windowLow, at: 0, in: histogram),
                                rangeHi: edge(\.windowHigh, at: 1, in: histogram),
-                               reset: presentation.resetRange)
+                               reset: presentation.resetRange, resetHelp: presentation.resetRangeHelp)
                     .accessibilityIdentifier("pad.image.histogram")
             } else {
                 InspectorNote("No finite value: there is no histogram.")

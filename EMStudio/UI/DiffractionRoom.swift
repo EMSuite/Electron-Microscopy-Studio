@@ -511,7 +511,7 @@ private struct DiffractionPatternPane: View {
             let centre = analysis.centre ?? .imageCentre(width: image.width, height: image.height)
             let half = liveHalf ?? view.viewHalfSide(for: image)
             let layout = DiffractionLayout(box: box, width: image.width, height: image.height, centre: centre, halfSide: half)
-            let pattern = ZStack { layers(box: box, half: half, layout: layout) }.frame(width: box.width, height: box.height)
+            let pattern = ZStack { layers(box: box, half: half, layout: layout) }.frame(width: box.width, height: box.height).pictureEdge()
             furnished(spoken(answering(pattern, half: half, layout: layout), layout: layout), half: half, layout: layout)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: LayoutPolicy.pictureAlignment)
         }

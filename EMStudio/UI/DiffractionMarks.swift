@@ -79,7 +79,7 @@ nonisolated struct SizedMark: Equatable, Sendable {
     let radius: CGFloat
 }
 
-// delete at EMSuiteUI <next>: sized and hollow spots
+// Delete when EMSuiteUI's `drawSpots` knows a selected mark and Increase Contrast; its dots have these sizes already.
 extension GraphicsContext {
     /// The rings of found spots, each kind in one pass.
     nonisolated func drawFound(_ mark: SpotMark, at points: [CGPoint], width: CGFloat) {

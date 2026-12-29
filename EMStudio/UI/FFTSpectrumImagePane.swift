@@ -651,7 +651,7 @@ struct FFTSpectrumImagePane: View {
                 }
                 .clipped()
                 .contentShape(Rectangle())
-                .border(.separator)
+                .pictureEdge()
                 .zoomPan(zoomModel, box: box, onHover: { phase in hovered(phase, spectrum: spectrum, geometry: geometry) })
                 .zoomPanWheel(zoomModel, box: box)
                 .zoomKeepsScale(zoomModel, box: box)

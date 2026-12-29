@@ -631,7 +631,7 @@ struct FFTSourceImagePane: View {
                 }
                 .clipped()
                 .contentShape(Rectangle())
-                .border(.separator)
+                .pictureEdge()
                 .zoomPan(zoomModel, box: box)
                 .zoomPanWheel(zoomModel, box: box)
                 .zoomKeepsScale(zoomModel, box: box)

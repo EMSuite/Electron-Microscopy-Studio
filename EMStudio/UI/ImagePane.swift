@@ -385,7 +385,7 @@ struct ImagePane: View {
                 cursor: cursor))
             .clipped()
             .contentShape(Rectangle())
-            .border(.separator)
+            .pictureEdge()
             .zoomPan(zoomModel, box: box, onHover: { phase in hovered(phase, box: box) })
             .zoomPanWheel(zoomModel, box: box)
             .zoomCommandTarget(zoomModel, isTarget: true)

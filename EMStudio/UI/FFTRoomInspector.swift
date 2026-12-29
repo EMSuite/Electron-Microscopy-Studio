@@ -866,7 +866,7 @@ private struct FFTDisplaySection: View {
                 IntensityHistogramView(histogram: histogram,
                                        low: edge(\.spectrumWindowLow, default: spectrum.defaultWindow?.low ?? histogram.minimum),
                                        high: edge(\.spectrumWindowHigh, default: spectrum.defaultWindow?.high ?? histogram.maximum),
-                                       reset: reset)
+                                       reset: reset, resetHelp: "Back to the range the transform opens on")
                 InspectorNote(FFTRoomFormat.displayValueNote)
             }
         }

@@ -79,7 +79,7 @@ struct ImageRoomDisplayRows: View {
                 IntensityHistogramView(histogram: histogram,
                                        low: edge(\.windowLow, default: histogram.minimum),
                                        high: edge(\.windowHigh, default: histogram.maximum),
-                                       reset: presentation.resetRange)
+                                       reset: presentation.resetRange, resetHelp: presentation.resetRangeHelp)
             } else {
                 InspectorNote("No finite value: there is no histogram.")
             }
@@ -153,6 +153,8 @@ struct IntensityHistogramView: View {
     @Binding var low: Float
     @Binding var high: Float
     let reset: () -> Void
+    /// What the link under the histogram does, for its tooltip.
+    let resetHelp: String
 
     private var span: Float { histogram.maximum - histogram.minimum }
 
@@ -168,7 +170,7 @@ struct IntensityHistogramView: View {
             counts: histogram.counts,
             statistics: HistogramStatistics(minimum: histogram.minimum, maximum: histogram.maximum, mean: Float(histogram.mean)),
             rangeLo: fraction(of: $low), rangeHi: fraction(of: $high),
-            reset: reset)
+            reset: reset, resetHelp: resetHelp)
             .padding(.vertical, 2)
     }
 }
