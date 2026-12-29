@@ -3,7 +3,7 @@
 //  Role: the two save panels of the Image room's export: Export
 //        Image… (a PNG, with the Scale bar and Marks options) and Export Profile… (a CSV, no options). They present
 //        a sheet on the window, ask `ExportSnapshot` for what the selected file gives, and hand TEMCore's `@concurrent`
-//        writers the values; the infobar and the alert report. Nothing is rendered or written here. The later panels (Export
+//        writers the values; the infobar and the window's panel report. Nothing is rendered or written here. The later panels (Export
 //        Results…, Export Session Report…) follow the same rule: the SEM session report is set, encoded and written in one
 //        `@concurrent` step, `sessionReportFile` (#251), and the main actor only presents and reports.
 //
@@ -16,7 +16,7 @@
 //
 //  THE SHEET: the host is the asking state's own window (`AppState.sheetWindow`, #625: with two windows, an export asked from
 //  the back one is a sheet on that one), `NSApp.mainWindow` only for a state no window shows yet; nothing is presented when the window has a
-//  sheet already (the open panel or the alert can be up, and a menu item stays enabled under a window sheet): the entry
+//  sheet already (the open panel or a question can be up, and a menu item stays enabled under a window sheet): the entry
 //  point beeps, as AppKit does for a refused action, and so it does while an export is still writing. The panel is begun
 //  synchronously (`Task.immediate`), so a second ⇧⌘E before the first sheet is up finds it. Anything but OK is a silent
 //  cancel, a window closed under the sheet included: AppKit takes the sheet away with its window and never calls the
@@ -32,7 +32,7 @@
 //  THE WRITE: the snapshot is taken when the panel opens; after OK the render and the write run in TEMCore's
 //  `@concurrent` entry points, reached only through the snapshot's own `write(to:)` (the one hand-over, which a test calls;
 //  a 4096² PNG maps 16 M pixels and encodes about 50 MB), so the main actor only presents and reports: "Exporting scan.png…", then "Exported scan.png — 1024 × 1024 px" (also announced to VoiceOver: nothing else
-//  in macTEM announces the infobar), or the app's alert. The panel grants the chosen file, not its folder: TEMCore writes
+//  in macTEM announces the infobar), or the window's panel. The panel grants the chosen file, not its folder: TEMCore writes
 //  through the destination's item-replacement directory (`ExportFile.write`), never an atomic write beside it.
 //
 
@@ -238,7 +238,7 @@ enum ExportPanels {
         await writeSessionReport(rows, options: options, context: context, to: url, appState: appState)
     }
 
-    /// Sets the report and writes it to `url` off the main actor; the status bar says what it holds, the alert why it could not be written.
+    /// Sets the report and writes it to `url` off the main actor; the status bar says what it holds, the window's panel why it could not be written.
     private static func writeSessionReport(_ rows: [SEMSessionRow], options: SEMSessionReport.Options, context: SEMSessionReport.Context,
                                            to url: URL, appState: AppState) async {
         // Counted from the panel's OK to the infobar's last line, per window (`AppState.exportsWriting`): two exports of one window

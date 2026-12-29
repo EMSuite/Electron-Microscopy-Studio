@@ -355,7 +355,7 @@ struct MarkCursorActions {
     }
 
     /// What VoiceOver hears after a Set point the value does not say: the mark added ("Added Distance, 12.43 nm, 50.02 pixels", the
-    /// Measure section's words), or why nothing was set. nil when the value says it (a point held) or an alert does (a refusal).
+    /// Measure section's words), or why nothing was set. nil when the value says it (a point held) or the panel does (a refusal).
     func announcement(_ outcome: MarkCursorOutcome) -> String? {
         switch outcome {
         case .added:
