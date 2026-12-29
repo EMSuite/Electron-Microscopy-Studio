@@ -219,7 +219,7 @@ nonisolated enum GrainTableFormat {
 
     /// Each grain's largest Schmid factor for the Slip section's systems, by grain number (the first entry of a grain listed twice):
     /// looked up per cell, where a search of `slip` per cell made a table render O(rows × grains) (#271).
-    static func schmidByGrain(_ slip: [GrainSlip]) -> [Int: Double] { GrainSlip.maximumSchmidByGrain(slip) }
+    static func schmidByGrain(_ slip: [SlipOfGrain]) -> [Int: Double] { SlipOfGrain.maximumSchmidByGrain(slip) }
 
     /// The grain's largest Schmid factor (`schmidByGrain`), three decimals; a dash for a grain the systems leave out.
     static func schmid(_ row: GrainRow, byGrain: [Int: Double], locale: Locale = .autoupdatingCurrent) -> String {
@@ -229,7 +229,7 @@ nonisolated enum GrainTableFormat {
     /// A grain's cells in `titles` order: its number, phase, points and neighbours as they are (never grouped), the diameter at the
     /// table's `places` decimals (`MapsRoomFormat.lengthPlaces`), the mean orientation's Euler angles to one decimal, GOS to two, the
     /// largest Schmid factor to three.
-    static func cells(_ row: GrainRow, slip: [GrainSlip], places: Int = 2, locale: Locale = .autoupdatingCurrent) -> [String] {
+    static func cells(_ row: GrainRow, slip: [SlipOfGrain], places: Int = 2, locale: Locale = .autoupdatingCurrent) -> [String] {
         cells(row, schmidByGrain: schmidByGrain(slip), places: places, locale: locale)
     }
 
@@ -242,7 +242,7 @@ nonisolated enum GrainTableFormat {
     }
 
     /// ⌘C's text for `rows` (in the order given: the table's); "" for no rows.
-    static func copyText(_ rows: [GrainRow], unit: String, slip: [GrainSlip], places: Int = 2,
+    static func copyText(_ rows: [GrainRow], unit: String, slip: [SlipOfGrain], places: Int = 2,
                          locale: Locale = .autoupdatingCurrent) -> String {
         let byGrain = schmidByGrain(slip)
         return TableCopyText.text(titles: titles(unit: unit), rows: rows.map { cells($0, schmidByGrain: byGrain, places: places, locale: locale) })

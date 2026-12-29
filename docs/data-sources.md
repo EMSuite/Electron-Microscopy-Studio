@@ -48,6 +48,8 @@ test files are compatible, and each entry below says which it is. Demo data ship
 
 | Fixture | What | Source | Licence |
 | --- | --- | --- | --- |
+| `twin-boundaries.json` | 66 straight twin boundaries of two nickel maps: a grain's Bunge angles, the shared {111} plane and the boundary's direction on the map, fitted by `tools/parity/sem/twin_boundaries.py` (#1497) | DefDAP `tests/data/testDataEBSD.ctf` (Oxford AZtec, 359 x 243); kikuchipy-data `nickel_ebsd_large/patterns.h5` (75 x 55) | Apache-2.0; CC BY 4.0 |
+| `hexagonal-twins.json` | 120 twin pairs of two magnesium maps: the Bunge angles of two neighbouring points, picked by `tools/parity/sem/hexagonal_twins.py` (#1505) | `EBSD for HRDIC in AZ31.crc` (Oxford CHANNEL 5, 511 x 482), Orozco-Caballero and Quinta da Fonseca, Zenodo 345925; `EBSD_deformed_I_ED.ang` (EDAX OIM, AZ31B), Maj et al., Zenodo 18668585 | CC BY 4.0, both |
 | `kikuchipy_h5ebsd_patterns.h5` | 3 x 3 patterns of 60 x 60 px cut from the Ni dataset above, kikuchipy h5ebsd with static background, PCs and crystal map (`kikuchipy.data.nickel_ebsd_small`) | kikuchipy 0.13.1 package data | CC BY 4.0 (data), GPL-3.0 (package) |
 | `detector_geometry_cases.json` | The inputs of the detector-geometry and moving-screen bundles (figure F5): detector shapes, projection centres, angles, and the zone-axis points kikuchipy's tutorial and tests mark on `si_ebsd_moving_screen` | kikuchipy 0.13.1 tests and tutorial (points); chosen for the SEM program (the rest) | GPL-3.0 |
 | `nordif/Pattern.dat`, `nordif/Setting.txt` | The same 3 x 3 scan as a NORDIF binary with its settings file | kikuchipy 0.13.1 package data | GPL-3.0 |

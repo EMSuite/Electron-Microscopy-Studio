@@ -127,7 +127,7 @@ nonisolated final class MapsAnalysisTests: XCTestCase {
         for (id, file) in files {
             XCTAssertEqual(file, names[id]!.contains("austenite") ? .cubicFCC : .cubicBCC)
         }
-        let slip = analysis.slip(load: SampleDirection.x.vector, files: files, phases: map.phases)
+        let slip = analysis.slip(load: SampleDirection.x.vector, files: files, phases: map.phases, axes: .xAlongA)
         XCTAssertEqual(slip.count, analysis.table.filter { $0.phaseID != nil }.count)
         let first = try XCTUnwrap(slip.first)
         let row = try XCTUnwrap(analysis.table.first { $0.id == first.grain })

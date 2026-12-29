@@ -50,7 +50,7 @@ nonisolated extension MapAnalysis {
 
     /// The values of a scalar derived layer per grid cell (NaN where none); nil for the grain colours or a layer with no numbers
     /// (GND without a crystal structure, Schmid without slip systems).
-    package func values(_ layer: DerivedMapLayer, slip: [GrainSlip] = []) -> [Double]? {
+    package func values(_ layer: DerivedMapLayer, slip: [SlipOfGrain] = []) -> [Double]? {
         switch layer {
         case .kam:
             return grains.kam.map { $0 * 180 / Double.pi }
@@ -86,7 +86,7 @@ nonisolated extension MapAnalysis {
     }
 
     /// The raster of a derived layer.
-    package func raster(_ layer: DerivedMapLayer, slip: [GrainSlip] = []) -> OrientationMapRaster {
+    package func raster(_ layer: DerivedMapLayer, slip: [SlipOfGrain] = []) -> OrientationMapRaster {
         let inData = grainMap.phase.map { $0 != 0 }
         if layer == .grains {
             return OrientationMapRaster(rows: rows, columns: columns, rgb: grainColours, values: nil, inData: inData)
