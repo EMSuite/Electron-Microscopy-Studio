@@ -239,6 +239,7 @@ extension ParticleAnalysis {
     /// Sets the settings and, when the objects were shown, measures them again.
     @discardableResult
     package func restore(_ work: ImageWork.Particles, on image: CalibratedImage?, databarRows: Int) -> Task<Void, Never>? {
+        steps.forget()
         setSettings { $0 = work.settings }
         guard let image, work.showsObjects else { return nil }
         return analyse(image: image, databarRows: databarRows)

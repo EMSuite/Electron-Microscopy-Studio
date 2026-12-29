@@ -208,7 +208,8 @@ extension MacTEMAgentDoor {
                        ], acts: true) { call in
             guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
             guard let item = appState.openItems.selected, let image = item.session.image else { return noImage }
-            if let refusal = applyParticles(call.arguments, item: item, image: image, rawRange: item.presentation.canvas?.rawRange) {
+            if let refusal = applyParticles(call.arguments, item: item, image: image, rawRange: item.presentation.canvas?.rawRange,
+                                             undoManager: appState.undoManager) {
                 return refusal
             }
             return .json(imageRoom(appState, item))
@@ -387,8 +388,9 @@ extension MacTEMAgentDoor {
         return nil
     }
 
-    /// `set_particles`: the settings through the section's own `setSettings`, then Show Objects or Hide and the selection.
-    static func applyParticles(_ a: [String: String], item: OpenItem, image: CalibratedImage, rawRange: ClosedRange<Float>?) -> AgentToolOutput? {
+    /// `set_particles`: the settings through the section's own `change`, as one step of Edit > Undo, then Show Objects or Hide and the selection.
+    static func applyParticles(_ a: [String: String], item: OpenItem, image: CalibratedImage, rawRange: ClosedRange<Float>?,
+                               undoManager: UndoManager?) -> AgentToolOutput? {
         let analysis = item.particles
         let number = { (key: String) -> Double? in a[key].flatMap(Double.init) }
         // Every check before any change, so a refused call changes nothing.
@@ -430,7 +432,7 @@ extension MacTEMAgentDoor {
             }
         }
 
-        analysis.setSettings { s in
+        analysis.change(.changeParticleSettings, undoManager: undoManager) { s in
             if let v = a["polarity"].flatMap(ParticleSettings.Polarity.init(rawValue:)) { s.polarity = v }
             s.method = method
             if let fraction { s.thresholdFraction = fraction }

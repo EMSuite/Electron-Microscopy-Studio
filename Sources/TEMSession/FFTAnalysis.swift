@@ -873,7 +873,8 @@ package final class FFTAnalysis {
     /// step, so no undo could.
     package func setRegion(_ crop: PixelCrop?, committed: Bool) {
         if !committed, crop != committedRegion, beforeDrag == nil { beforeDrag = setup }
-        openFind = .none
+        // The region there already changes nothing the room's own search reads.
+        if crop != committedRegion || beforeDrag != nil { openFind = .none }
         let before = committed ? beforeDrag : nil
         if committed { beforeDrag = nil }
         region = crop

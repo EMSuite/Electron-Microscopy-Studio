@@ -6,12 +6,14 @@
 //  Nothing here makes a number. `TEMCore/Particles/ParticleCompute` is ImagoKit's smoothing, labelling and moments with the
 //  settings; this owner decides WHEN to ask: the preview and the report each run in a detached task and land only if no newer
 //  request of their own kind was made meanwhile (a generation counter each, as the EDX room does: a preview never drops a run).
-//  A report is stale when the settings or the image moved on since: `isCurrent`.
+//  A report is stale when the settings or the image moved on since: `isCurrent`. The report before it is kept, so settings that go back
+//  to it (Edit > Undo, `ParticleSteps`) have their objects again without a run.
 //
 
 import Foundation
 import ImagoCore
 import Observation
+import ShellUndo
 import TEMCore
 
 /// The mask the preview tints: the object side of the threshold, one flag per pixel.
@@ -44,6 +46,14 @@ package final class ParticleAnalysis {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var previewTask: Task<Void, Never>?
     @ObservationIgnored private var version = 0
+    /// The report that last gave way to another one. One, for its labels are as large as the image.
+    @ObservationIgnored private var keptReport: ParticleReport?
+
+    /// The room's Edit > Undo: every control changes the settings through it (`ParticleSteps.swift`).
+    @ObservationIgnored package private(set) lazy var steps =
+        UndoRecorder<ParticleAnalysis, ValueChange<ParticleSettings>>(self, read: { $0.settings }, write: { analysis, settings, _ in
+            analysis.take(settings)
+        })
 
     package init() {}
 
@@ -60,8 +70,21 @@ package final class ParticleAnalysis {
         s.sigma = max(s.sigma, 0)
         s.minimumArea = max(s.minimumArea, 1)
         s.minimumCentreDistance = min(max(s.minimumCentreDistance, 1), Self.largestCentreDistance)
-        guard s != settings else { return }
-        settings = s
+        take(s)
+    }
+
+    /// The settings with the objects that belong to them: the report kept comes back when it is theirs.
+    private func take(_ new: ParticleSettings) {
+        guard new != settings else { return }
+        settings = new
+        if !isCurrent, let kept = keptReport, kept.settings == new {
+            keptReport = report
+            report = kept
+            // A number of the other report names another object.
+            selectedLabel = nil
+        }
+        // Why a run found nothing with other settings says nothing about the objects shown.
+        if isCurrent { failure = nil }
     }
 
     package func setPreviewsMask(_ on: Bool) {
@@ -120,32 +143,37 @@ package final class ParticleAnalysis {
                 let report = try ParticleCompute.analyse(pixels: image.pixels, width: w, height: h, settings: settings, pixelSize: pixelSize,
                                                          databarRows: databarRows)
                 if Task.isCancelled { return }
-                await self?.land(report, failure: nil, generation: gen)
+                await self?.land(report, generation: gen)
             } catch {
                 if Task.isCancelled { return }
-                await self?.land(nil, failure: (error as? LocalizedError)?.errorDescription ?? "\(error)", generation: gen)
+                await self?.fail((error as? LocalizedError)?.errorDescription ?? "\(error)", with: settings, generation: gen)
             }
         }
         task = t
         return t
     }
 
-    private func land(_ new: ParticleReport?, failure why: String?, generation gen: Int) {
+    private func land(_ new: ParticleReport, generation gen: Int) {
         guard gen == runGeneration else { return }
         isComputing = false
-        if let new {
-            report = new
-            showsObjects = true
-            if let sel = selectedLabel, !new.objects.contains(where: { $0.id == sel }) { selectedLabel = nil }
-        } else {
-            failure = why
-        }
+        showsObjects = true
+        // The settings went back to the objects shown while it ran: those stay, and these wait for a redo.
+        if isCurrent, new.settings != settings { return keptReport = new }
+        if let report, report.settings != new.settings { keptReport = report }
+        report = new
+        if let sel = selectedLabel, !new.objects.contains(where: { $0.id == sel }) { selectedLabel = nil }
+    }
+
+    private func fail(_ why: String, with asked: ParticleSettings, generation gen: Int) {
+        guard gen == runGeneration else { return }
+        isComputing = false
+        if !isCurrent || asked == settings { failure = why }
     }
 
     /// The image changed under the item (a re-read with other pixels): the report and the preview belong to the old pixels.
     package func reset() {
         task?.cancel(); previewTask?.cancel(); runGeneration += 1; previewGeneration += 1
-        report = nil; maskPreview = nil; failure = nil; isComputing = false; showsObjects = false; selectedLabel = nil
+        report = nil; keptReport = nil; maskPreview = nil; failure = nil; isComputing = false; showsObjects = false; selectedLabel = nil
     }
 
     /// The item's pixels go (closed, or gone cold): the mask preview with them, and a preview or a Show Objects run being computed
@@ -156,6 +184,7 @@ package final class ParticleAnalysis {
         task?.cancel(); task = nil; runGeneration += 1
         isComputing = false
         maskPreview = nil
+        keptReport = nil
     }
 
     /// Returns when no run is in flight.

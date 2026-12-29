@@ -124,6 +124,33 @@ nonisolated final class UndoShownTests: XCTestCase {
         await running.value
     }
 
+    /// A step of the Particles view brings the Image room and its Particles step in front; Start Over and closing the file leave none.
+    @MainActor func testAParticlesStepIsSeenAndGoesWithItsFile() async throws {
+        let (state, pattern, undo) = try await pattern()
+        await state.open(urls: [DemoDocuments.latticeURL])?.value
+        let item = try XCTUnwrap(state.openItems.selected), particles = item.particles
+        func change(_ area: Int) {
+            step(undo) { particles.change(.changeMinimumArea, undoManager: undo) { $0.minimumArea = area } }
+        }
+        change(9)
+        state.selectImagingStep(.measure)
+        undo.undo()
+        XCTAssertEqual(particles.settings.minimumArea, 4)
+        XCTAssertEqual(state.imagingStep, .particles, "another step of the same room")
+        state.openItems.select(pattern.id)
+        state.selectWorkspace(.diffraction)
+        undo.redo()
+        XCTAssertEqual(state.openItems.selected?.id, item.id)
+        XCTAssertEqual(state.navigation.workspaceArea, .image)
+        XCTAssertEqual(state.imagingStep, .particles)
+
+        item.startOver()
+        XCTAssertFalse(undo.canUndo)
+        change(9)
+        state.openItems.close(item.id)
+        XCTAssertFalse(undo.canUndo)
+    }
+
     /// The FFT room's steps bring it in front, and a filter run the undo ended is said there too. The step undone after it, before the window has
     /// followed, ends nothing, and leaves that line. Red under: the file of the line forgotten by the next step.
     @MainActor func testAnFFTStepIsSeenAndSaysWhatItStopped() async throws {

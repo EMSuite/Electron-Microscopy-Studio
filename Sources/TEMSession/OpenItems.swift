@@ -695,6 +695,8 @@ package final class OpenItem: Identifiable {
         func moved(_ region: PixelCrop) -> PixelCrop {
             PixelCrop(row: region.row + shift, col: region.col, height: region.height, width: region.width)
         }
+        // The regions its steps go back to are where the picture was before.
+        particles.steps.forget()
         if let region = particles.settings.region { particles.setRegion(moved(region)) }
         // One that no longer fits is cleared when the FFT room shows the picture (`FFTAnalysis.show`).
         if let region = fft.region { fft.setRegion(moved(region), committed: true) }
