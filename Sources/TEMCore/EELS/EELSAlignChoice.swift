@@ -48,6 +48,8 @@ package nonisolated struct EELSAlignNotes: Equatable, Sendable {
 
     /// The peak was looked for on the whole axis, not in the Signal range (`EELSAlignChoice.kitOptions(for:)`).
     package var searchedWholeAxis = false
+    /// The axis starts above 0 eV and the map is highest at its first channel: a falling background, no zero-loss peak.
+    package var hasNoPeak = false
 
     /// What the subpixel pass cannot work with, in the readout's words.
     package enum CoarseOnly: String, Sendable {
@@ -58,9 +60,9 @@ package nonisolated struct EELSAlignNotes: Equatable, Sendable {
     }
 
     package init(emptyPixels: Int = 0, cropCutsThePeak: Bool = false, coarseOnly: CoarseOnly? = nil, peakOutsideEV: Double? = nil,
-                 searchedWholeAxis: Bool = false) {
+                 searchedWholeAxis: Bool = false, hasNoPeak: Bool = false) {
         self.emptyPixels = emptyPixels; self.cropCutsThePeak = cropCutsThePeak; self.coarseOnly = coarseOnly; self.peakOutsideEV = peakOutsideEV
-        self.searchedWholeAxis = searchedWholeAxis
+        self.searchedWholeAxis = searchedWholeAxis; self.hasNoPeak = hasNoPeak
     }
 
     /// "2 px without counts in the Signal range not aligned"; nil with none.
@@ -72,6 +74,9 @@ package nonisolated struct EELSAlignNotes: Equatable, Sendable {
     }
 
     package var warning: String? {
+        if hasNoPeak {
+            return "The spectra are highest at the first channel of their axis, so they hold no zero-loss peak to align: do not trust 0 eV or t/λ."
+        }
         if let energy = peakOutsideEV {
             return "The strongest peak lies at about \(Self.wholeEV(energy)) eV, outside the Signal range, and the range holds no peak: "
                 + "widen the range to hold the zero-loss peak and run Align again."
@@ -81,19 +86,20 @@ package nonisolated struct EELSAlignNotes: Equatable, Sendable {
 
     private static func wholeEV(_ energy: Double) -> String { (energy.rounded() < 0 ? "−" : "") + "\(Int(abs(energy).rounded()))" }
 
-    /// The energy of the map's strongest channel when it lies outside the Signal range and the range has no peak of its own; else nil. The peak of a
-    /// range stands at least twice as high as the range's ends and is no less than a twentieth of the strongest (all of the summed spectrum, above its
+    /// Where the map's strongest channel says that Align cannot find the zero-loss peak: its energy when it lies outside the Signal range and the range
+    /// has no peak of its own, and whether an axis above 0 eV has none at all, its first channel being the strongest. The peak of a range stands at least twice as high as the range's ends and is no less than a twentieth of the strongest (all of the summed spectrum, above its
     /// lowest channel): a thick sample's plasmon can be higher than its zero-loss peak, which still stands out of the range.
-    package static func peakOutside(_ low: LowLossSpectrumImage, signalRangeEV range: ClosedRange<Double>?) -> Double? {
-        guard range != nil else { return nil }
-        let window = channels(of: low, in: range), n = low.channels
-        guard window.count < n else { return nil }
+    package static func misplacedPeak(_ low: LowLossSpectrumImage, signalRangeEV range: ClosedRange<Double>?) -> (outsideEV: Double?, hasNone: Bool) {
+        let window = channels(of: low, in: range), n = low.channels, startsAboveZero = low.energyOffsetEV > low.energyScaleEV / 2
+        guard window.count < n || startsAboveZero else { return (nil, false) }
         var sums = [Double](repeating: 0, count: n)
         for p in 0..<low.pixelCount { low.storedCounts.withRow(start: p * n, count: n) { row in for k in 0..<n { sums[k] += row[k] } } }
-        guard let strongest = sums.indices.max(by: { sums[$0] < sums[$1] }), !window.contains(strongest), let lowest = sums.min() else { return nil }
+        guard let strongest = sums.indices.max(by: { sums[$0] < sums[$1] }), let lowest = sums.min(), sums[strongest] > lowest else { return (nil, false) }
+        if startsAboveZero, strongest == 0 { return (nil, true) }
+        if window.contains(strongest) { return (nil, false) }
         let own = (sums[window].max() ?? lowest) - lowest, ends = max(sums[window.lowerBound], sums[window.upperBound - 1]) - lowest
-        guard own < 2 * ends || own * 20 < sums[strongest] - lowest else { return nil }
-        return low.energyOffsetEV + low.energyScaleEV * Double(strongest)
+        guard own < 2 * ends || own * 20 < sums[strongest] - lowest else { return (nil, false) }
+        return (low.energyOffsetEV + low.energyScaleEV * Double(strongest), false)
     }
 
     /// Each pixel's highest count in the window: what the kit takes for its zero-loss peak.

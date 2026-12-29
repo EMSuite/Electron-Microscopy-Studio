@@ -449,12 +449,28 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
             counts[peak] += zeroLoss
             for k in 45..<60 { counts[k] += 1000 }          // a plasmon at 12.5 to 19.5 eV
             let image = try LowLossSpectrumImage(nx: 1, ny: 1, channels: n, counts: counts, energyOffsetEV: -10, energyScaleEV: 0.5)
-            return EELSAlignNotes.peakOutside(image, signalRangeEV: -5...5)
+            return EELSAlignNotes.misplacedPeak(image, signalRangeEV: -5...5).outsideEV
         }
         XCTAssertNil(try outside(zeroLoss: 5000, at: 20))
         XCTAssertNil(try outside(zeroLoss: 200, at: 20), "weaker than the plasmon, and a peak")
         XCTAssertNil(try outside(zeroLoss: 200, at: 20, background: 500), "on a dark level")
         XCTAssertEqual(try outside(zeroLoss: 5000, at: 4), -8)
         XCTAssertEqual(try outside(zeroLoss: 10, at: 20), 12.5, "a hundredth of the plasmon is no zero-loss peak")
+    }
+
+    /// A map whose axis starts at 20 eV and that only falls holds no zero-loss peak: Align would call 20 eV 0 eV, and the room says so. A peak cut in
+    /// half by an axis that starts at 0 eV is a peak.
+    func testAFallingBackgroundIsNoZeroLossPeak() throws {
+        func none(from offset: Double, peakAt peak: Int? = nil) throws -> Bool {
+            var counts = (0..<200).map { 1e6 * pow(Double($0 + 40), -2) }
+            if let peak { counts[peak] += 5000 }
+            let image = try LowLossSpectrumImage(nx: 1, ny: 1, channels: 200, counts: counts, energyOffsetEV: offset, energyScaleEV: 0.5)
+            return EELSAlignNotes.misplacedPeak(image, signalRangeEV: EELSAlignChoice().kitOptions(for: image).signalRangeEV).hasNone
+        }
+        XCTAssertTrue(try none(from: 20))
+        XCTAssertFalse(try none(from: 20, peakAt: 10))
+        XCTAssertFalse(try none(from: 0))
+        XCTAssertEqual(EELSAlignNotes(searchedWholeAxis: true, hasNoPeak: true).warning,
+                       "The spectra are highest at the first channel of their axis, so they hold no zero-loss peak to align: do not trust 0 eV or t/λ.")
     }
 }

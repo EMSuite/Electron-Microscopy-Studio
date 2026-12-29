@@ -556,13 +556,14 @@ private struct DiffractionCrystalViewSection: View {
 /// The simulated spots over the pattern (#782): on or off, and the hkl labels. The crystal is the Phases section's, the scale and
 /// beam the Calibration's, the orientation the Index section's; the overlay is drawn again on every change of any of them.
 ///
-/// A Simulation document adds Kinematic | Dynamical (#911, MA8): Dynamical draws the multislice's zone-axis beams at the thickness the
+/// A Simulation document adds Kinematic | Dynamical (#911, MA8): Dynamical draws the multislice's beams at the thickness the
 /// slider picks (the same stored exit waves as the HRTEM image, so moving it is a lookup), forbidden reflections as open rings, and
 /// the method line names the thickness.
 private struct DiffractionSimulationSection: View {
     let item: OpenItem
     private var image: CalibratedImage { item.session.imageOrBlank }
     private var analysis: DiffractionAnalysis { item.diffraction }
+    @AppStorage(LaueZoneSettings.circlesKey) private var showsLaueZoneCircles = LaueZoneSettings.circlesDefault
     @Environment(AppState.self) private var appState
     @Environment(\.undoManager) private var undoManager
 
@@ -618,6 +619,12 @@ private struct DiffractionSimulationSection: View {
                     }
                 }
             }
+            // A ring outside the pattern is always named, one on it while its circle is drawn: the words for the eyes and for VoiceOver.
+            let rings = settings.isShown ? item.laueZoneRings(image: image).filter { showsLaueZoneCircles || !$0.isOnPattern } : []
+            if !rings.isEmpty {
+                InspectorNote(rings.map { $0.sentence(locale: .autoupdatingCurrent) }.joined(separator: " "))
+                    .accessibilityIdentifier("diffraction.simulation.laueZone")
+            }
             if let beams = item.dynamicalBeams {
                 InspectorNote(beams.methodLine(locale: .autoupdatingCurrent)).accessibilityIdentifier("diffraction.simulation.method")
             }
@@ -633,7 +640,7 @@ private struct DiffractionSimulationSection: View {
         let zoneAxis = analysis.simulation.zoneAxis
         SegmentedPicker(label: "Intensities",
                         items: [(false, .title("Kinematic", help: "|F|² of each reflection with the excitation envelope")),
-                                (true, .title("Dynamical", help: "The multislice's zone-axis beams at a thickness, the same run as the HRTEM image"))],
+                                (true, .title("Dynamical", help: "The multislice's beams at a thickness, the same run as the HRTEM image"))],
                         selection: Binding(get: { model.isDynamical }, set: { model.setDynamical($0) }))
             .disabled(model.atomModel != nil)
             .accessibilityIdentifier("diffraction.simulation.dynamical")

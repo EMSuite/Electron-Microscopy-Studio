@@ -9,6 +9,7 @@ import FormatoCore
 import FormatoDM
 import FormatoEBSD
 import FormatoEMD
+import FormatoHDF5
 import FormatoMSA
 import SpectroCore
 import TEMBase
@@ -21,7 +22,7 @@ package nonisolated struct FileInventory: Equatable, Sendable {
     package var image = false
     /// An EDS spectrum image: the EDS room.
     package var edsSpectrumImage = false
-    /// An EELS spectrum image, or one EELS spectrum (a GMS spectrum saved alone, an `.msa` of signal type ELS): the EELS room.
+    /// An EELS spectrum image, a line scan, or one EELS spectrum (a GMS spectrum saved alone, an `.msa` of signal type ELS): the EELS room.
     package var eelsSpectrumImage = false
     /// One spectrum (an `.msa`, a Velox file of spectra and nothing else), opened in the EDS room as a one-pixel spectrum image.
     package var singleSpectrum = false
@@ -85,8 +86,8 @@ package nonisolated enum FileRouting {
     /// What an Open routes, by kind in words, with the extensions each comes with: `openableExtensions` is made from it, and so is the
     /// sentence a file of any other extension is refused with (`openableSentence`), so a room's files are never left out of either.
     package static let openableKinds: [(kind: String, extensions: [String])] = [
-        (kind: "TEM and SEM images", extensions: ImageOpening.readableExtensions.filter { !PictureImageReader.extensions.contains($0) }),
-        (kind: "patterns and images saved as pictures", extensions: PictureImageReader.extensions),
+        (kind: "TEM and SEM images", extensions: ImageOpening.readableExtensions.filter { !ImageOpening.pictureExtensions.contains($0) }),
+        (kind: "patterns and images saved as pictures", extensions: ImageOpening.pictureExtensions),
         (kind: "EDS and EELS spectra and spectrum images", extensions: EDXOpening.readableExtensions + EELSOpening.readableExtensions),
         (kind: "EBSD patterns and orientation maps", extensions: EBSDOpening.readableExtensions),
         // A Simulation document's session file (#908): an Open reopens the document (`AppState.openSimulationSessions`), no room reads it.
@@ -138,12 +139,16 @@ package nonisolated enum FileRouting {
         // A file that cannot be read at all is not judged by its format: its bytes were never seen (a sandboxed app reads the files a
         // person picks, drops or opens from the Finder, and those it holds a bookmark for; a path handed over any other way is closed).
         if let why = accessRefusal(path: path) { return FileInventory(refusal: why) }
+        // Before any reader's guess: to each of them a cut-off HDF5 file looks like one of a layout it does not know.
+        if let why = damagedHDF5Refusal(path: path) { return FileInventory(refusal: why) }
         // SEM-EDS map files (Bruker, EDAX, JEOL; FormatoKit's sniff knows none of them), by extension: a spectrum image or one spectrum for
         // the EDS room, a JEOL image or element map for the Image room. The readers say in words what a file lacks when it is opened.
         if SEMEDSOpening.isImageFile(path: path) { return FileInventory(image: true) }
         // A PNG or JPEG (#792): a picture, opened as an image for the Image, FFT and Diffraction rooms; its reader says in words what it
         // refuses (CMYK, an animation, too many pixels).
         if PictureImageReader.isPicture(path: path) { return FileInventory(image: true) }
+        // A BMP (#1424), FormatoKit's to read: an SEM's picture with the text file beside it, or any other picture.
+        if BMPImageReader.isBMP(path: path) { return FileInventory(image: true) }
         if SEMEDSOpening.isSingleSpectrumFile(path: path) { return FileInventory(singleSpectrum: true) }
         if SEMEDSOpening.opensInEDS(path: path) { return FileInventory(edsSpectrumImage: true) }
         // HyperSpy's own HDF5 layout (`.hspy`, or `.h5`/`.hdf5` when FormatoKit's sniff finds it): each experiment goes to its room (an image,
@@ -177,15 +182,17 @@ package nonisolated enum FileRouting {
         switch kind {
         case .digitalMicrograph:
             var found = FileInventory(image: true)
-            if path.lowercased().hasSuffix(".dm4"), let objects = try? DM4Experiment.list(path: path) {
-                found.edsSpectrumImage = SpectrumImageOpener.kind(ofFileAt: path) != .other
-                found.eelsSpectrumImage = objects.contains { $0.role == .eels }
-                // The Image room takes the file only when it holds an image the image reader opens (`primaryImageObject`: a survey or
-                // a scan signal, not a thumbnail, a spectrum or a picked spectrum beside a cube). A spectrum image that opened in its room
+            if let objects = try? DM4Experiment.list(path: path) {
+                found.edsSpectrumImage = path.lowercased().hasSuffix(".dm4") && SpectrumImageOpener.kind(ofFileAt: path) != .other
+                // An EELS object without an axis in eV is one the EELS room refuses in words, so a file with an image to show is not sent there for it.
+                let eels = EELSOpening.objects(in: objects), shown = ImageOpening.shownObject(in: objects)
+                found.eelsSpectrumImage = shown == nil ? !eels.isEmpty : eels.contains { $0.axes.contains { $0?.units == "eV" } }
+                // The Image room takes the file only when it holds an image or an image stack the image reader opens (`shownObject`: a
+                // survey or a scan signal, not a thumbnail, a spectrum or a picked spectrum beside a cube). A spectrum image that opened in its room
                 // raised "can't open this file" from the image path too, once per file (#553). A file no room takes still goes to the
                 // image reader, whose refusal says in words what it holds.
                 let roomTakesIt = found.edsSpectrumImage || found.eelsSpectrumImage
-                found.image = objects.isEmpty || ImageOpening.primaryImageObject(in: objects) != nil || !roomTakesIt
+                found.image = objects.isEmpty || shown != nil || !roomTakesIt
                 found.scan = scan(of: objects)
             }
             return found
@@ -243,6 +250,36 @@ package nonisolated enum FileRouting {
             if let why = NORDIFOpening.unreadableSettingsRefusal(url) { return FileInventory(refusal: why.inAppWords.text) }
             return FileInventory(refusal: "\(name) is not a format \(AppName.display) opens (or its extension and its first bytes disagree).")
         }
+    }
+
+    /// Why an HDF5 file (Velox, HyperSpy, EBSD) does not open although it begins as one: cut off by a copy or an acquisition that stopped, or
+    /// held by the program that writes it. Nil for one that opens, and for any other file.
+    package static func damagedHDF5Refusal(path: String) -> String? {
+        guard HyperSpySpectrumFile.beginsAsHDF5(path: path) else { return nil }
+        do {
+            _ = try HDF5RootAttributes.read([], from: URL(fileURLWithPath: path), refuseDenseStorage: false)
+            return nil
+        } catch HDF5FileError.cannotOpen(let detail) {
+            return damagedHDF5Words(name: (path as NSString).lastPathComponent, detail: detail)
+        } catch {
+            return nil
+        }
+    }
+
+    /// The sentence for what HDF5 says (`detail`, its innermost error) of a file it does not open. It has two answers for a file being written:
+    /// the lock another program holds, and the mark a writer of the newer file format sets and takes back on closing, which a crash leaves behind.
+    package static func damagedHDF5Words(name: String, detail: String) -> String {
+        if detail.contains("already open for write") {
+            return "\(name) is still being written, or the program that wrote it stopped before closing it. Open it once that program has closed "
+                + "it. After a crash, HDF5's own tool frees the file: h5clear -s."
+        }
+        if detail.contains("unable to lock") {
+            return detail.contains("temporarily unavailable")
+                ? "\(name) is still being written by another program. Open it once that has closed it."
+                : "\(name) cannot be locked where it lies, and HDF5 opens no file it cannot lock. Copy it to this Mac and open the copy."
+        }
+        return "\(name) is damaged or not complete: it begins as an HDF5 file and cannot be opened as one. A copy or an acquisition that "
+            + "stopped early leaves such a file; copy it again from where it was recorded."
     }
 
     /// Why the file at `path` cannot be read at all, asked before its format: it is gone (moved, renamed or deleted), or macTEM was not

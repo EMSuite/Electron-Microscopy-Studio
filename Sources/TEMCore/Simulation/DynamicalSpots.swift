@@ -12,11 +12,13 @@ import SimulatoCore
 import SimulatoMultislice
 import TEMBase
 
-/// Each zone-axis beam's intensity at every stored thickness of a Simulation document's exit waves.
+/// Each beam's intensity at every stored thickness of a Simulation document's exit waves.
 package nonisolated struct DynamicalSpots: Sendable, Equatable {
-    /// `intensities[t]`: each beam of the zero-order Laue zone at the stored thickness t, by the crystal's hkl, as a fraction of the
-    /// incident beam. The direct beam (000) is left out: it is not a spot the overlay draws. The kit lists reflections of the
-    /// lattice only (SimulatoKit 0.8.1, #1150), as abTEM's `index_diffraction_spots` with the lattice's centring.
+    /// `intensities[t]`: each beam of the pattern at the stored thickness t, by the crystal's hkl, as a fraction of the incident beam.
+    /// A beam has the name of the reflection nearest the Ewald sphere of all that project onto its place, as abTEM's
+    /// `index_diffraction_spots` names it, so the rings of the higher-order Laue zones carry their own hkl. abTEM leaves out a beam farther
+    /// from the sphere than its default limit; here every beam with an intensity is listed, with no limit. The direct beam (000) is
+    /// left out: it is not a spot the overlay draws. The kit lists reflections of the lattice only (SimulatoKit 0.8.1, #1150).
     package let intensities: [[MillerIndex: Double]]
     /// The thickness of each stored wave, nm (`HRTEMExitWaves.thicknessNM(at:)`).
     package let thicknessesNM: [Double]
@@ -30,7 +32,8 @@ package nonisolated struct DynamicalSpots: Sendable, Equatable {
         let slab = built.slab
         let perPeriod = slab.sliceThicknesses.count / slab.repeats.z
         let beams = try BeamIntensities(exitWaves: exit.waves, of: slab,
-                                        exitPlanes: .afterSlices(exit.planePeriods.map { $0 * perPeriod - 1 }))
+                                        exitPlanes: .afterSlices(exit.planePeriods.map { $0 * perPeriod - 1 }),
+                                        naming: .smallestExcitationError(limit: .infinity))
         intensities = beams.intensities.map { row in
             var byHKL: [MillerIndex: Double] = [:]
             for (beam, value) in zip(beams.beams, row) where beam.hkl != .zero {
@@ -50,7 +53,7 @@ package nonisolated struct DynamicalSpots: Sendable, Equatable {
     }
 }
 
-/// The zone-axis beams at one thickness: what the overlay draws in place of the kinematical intensities.
+/// The beams at one thickness: what the overlay draws in place of the kinematical intensities.
 package nonisolated struct DynamicalBeams: Sendable, Equatable {
     package let intensities: [MillerIndex: Double]
     package let thicknessNM: Double
@@ -65,7 +68,7 @@ package nonisolated struct DynamicalBeams: Sendable, Equatable {
     }
 
     /// The faintest beam the overlay draws, as a fraction of the strongest diffracted one: weaker beams are numerical floor, not
-    /// spots (abTEM's `index_diffraction_spots` reports every beam inside the cutoff).
+    /// spots.
     package static let drawnFraction = 1e-4
 
     /// "Dynamical · Si [1 1 0] · 9.98 nm · 200 kV · Lobato, 1 Å slices · static lattice · exact (float64)": the method line names the

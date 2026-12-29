@@ -7,7 +7,8 @@
 //        file the user picked (`files.user-selected.read-write`), not the file beside it. The vendors' EBSD scans are pairs
 //        read together by name, whichever of the two is picked: an EDAX `.up1`/`.up2` with its `.ang` (`EDAXOpening`), an
 //        Oxford `.ebsp` with its `.ctf` (`OxfordOpening`). An EDAX EDS map reads its energy axis from the `.spc` of its name,
-//        a map its pixel size from an `.ipr`, a line scan its distances from the `.csv` of its name (`EDAXEDSReader`). Without
+//        a map its pixel size from an `.ipr`, a line scan its distances from the `.csv` of its name (`EDAXEDSReader`). A Hitachi or
+//        JEOL SEM writes the scale of a `.bmp` or `.tif` in the `.txt` of its name (`SEMTextFile`, #1424). Without
 //        a grant the sibling still "exists" (file-read-metadata is broad), so the pairing finds it and the read fails with
 //        EPERM: a picked `.ebsp` failed outright, a picked `.ang` was refused, a picked `.up1` lost its map, an `.spd` or
 //        `.lsd` did not open.
@@ -15,8 +16,8 @@
 //        The narrow grant macOS offers for this is the related item: Info.plist declares the companion extensions with
 //        `NSIsRelatedItemType`, and a file presenter whose `primaryPresentedItemURL` is the picked file and whose
 //        `presentedItemURL` is the sibling (same folder, same name, other extension) gets the sibling's access once it is
-//        registered and a coordinated read has run. The presenter stays registered for the app's life: the Patterns room reads
-//        its patterns long after the open (`EBSDSession`).
+//        registered and a coordinated read has run. The presenter of a sibling that is there stays registered for the app's life: the
+//        Patterns room reads its patterns long after the open (`EBSDSession`).
 //
 //        Only a sibling of the same name can be asked for: an `.ipr` named after the map's electron image (its header's
 //        `fName`, as EDAX usually writes it) needs a folder grant, and without one the map opens without its pixel size.
@@ -45,6 +46,9 @@ nonisolated final class RelatedFileAccess: NSObject, NSFilePresenter, @unchecked
         "ctf": ["ebsp"],
         "spd": ["spc", "ipr"],
         "lsd": ["spc", "csv"],
+        "bmp": ["txt"],
+        "tif": ["txt"],
+        "tiff": ["txt"],
     ]
 
     /// The siblings a picked file may need: same folder and name, each companion extension, upper case when the picked
@@ -77,6 +81,11 @@ nonisolated final class RelatedFileAccess: NSObject, NSFilePresenter, @unchecked
             var error: NSError?
             NSFileCoordinator(filePresenter: presenter)
                 .coordinate(readingItemAt: related, options: .withoutChanges, error: &error) { _ in }
+            // Most pictures have no text file: a presenter for a file that is not there is let go, so opening a folder of TIFFs leaves none.
+            if access(related.path, F_OK) != 0, errno == ENOENT {
+                NSFileCoordinator.removeFilePresenter(presenter)
+                lock.withLock { held[key] = nil }
+            }
         }
     }
 }

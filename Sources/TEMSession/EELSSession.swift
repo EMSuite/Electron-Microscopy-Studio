@@ -233,8 +233,12 @@ package final class EELSSession {
         guard let image = source?.image else { return false }
         return image.energyOffsetEV <= 0 && image.energy(ofChannel: image.channels - 1) >= 0
     }
-    /// A file whose only cube is a core loss: no t/λ, no t, no zero-loss peak to align (the room's "only core loss" state).
-    package var onlyCoreLoss: Bool { hasImage && !hasLowLoss && source?.coreLoss == nil }
+    /// A file without a low loss: no t/λ, no t, no zero-loss peak to align (the room's "only core loss" state). Its only cube is a core loss, or
+    /// both start far from 0 eV; a low loss that only needs calibrating starts near it, and Align is what calibrates it.
+    package var onlyCoreLoss: Bool {
+        guard let source, !hasLowLoss else { return false }
+        return source.coreLoss == nil || source.image.energyOffsetEV > EELSCube.lowLossStartsBelowEV
+    }
     package var selectedPin: EDXPin? { selectedPinID.flatMap { id in pins.first { $0.id == id } } }
     /// The name of what the results panel's rows belong to (`resultRows`): the selected region, else the whole map ("Spectrum" for a file of one pixel). The
     /// results header says it, not the plot's name, which is a drag's shape while one runs (the 2026-11-11 drive read "Results · Selection").
@@ -344,9 +348,14 @@ package final class EELSSession {
     package var effectiveConvolve: Bool {
         convolveLowLoss && !deconvolutionChoice.feedsTheFit && hasLowLoss && workingLowLoss != nil && convolveBlocker == nil
     }
+    /// Why Convolve waits for a zero-loss peak at 0 eV: the file has no low loss, or Align has still to put its axis right. Nil once there is one.
+    package var convolveNeedsZeroLoss: String? {
+        if hasLowLoss { return nil }
+        return onlyCoreLoss ? "No low loss in this file: Convolve is off." : "Convolve is off until Align has put the zero-loss peak at 0 eV."
+    }
     /// Why the low loss cannot be convolved with this core loss (their dispersions differ); nil when it can, or when there is nothing to convolve.
     package var convolveBlocker: String? {
-        guard let low = workingLowLoss, let core = workingCoreLoss else { return nil }
+        guard !onlyCoreLoss, let low = workingLowLoss, let core = workingCoreLoss else { return nil }
         guard abs(low.energyScaleEV - core.energyScaleEV) > 1e-9 * core.energyScaleEV else { return nil }
         return "The low loss has \(EELSRoomFormat.sig(low.energyScaleEV, 4)) eV per channel and the core loss \(EELSRoomFormat.sig(core.energyScaleEV, 4)) eV: "
             + "the convolution needs one dispersion, so the fit runs without the low loss."
@@ -1170,7 +1179,7 @@ package final class EELSSession {
                 options.referencePixel = EELSAlignNotes.referencePixel(input, signalRangeEV: options.signalRangeEV, peaks: peaks)
                 let coarseOnly = EELSAlignNotes.coarseOnly(input, signalRangeEV: options.signalRangeEV, reference: options.referencePixel)
                 if coarseOnly != nil { options.subpixel = false }
-                let peakOutside = EELSAlignNotes.peakOutside(input, signalRangeEV: options.signalRangeEV)
+                let misplaced = EELSAlignNotes.misplacedPeak(input, signalRangeEV: options.signalRangeEV)
                 let offset = input.energyOffsetEV
                 // Handed over (`consume`): the kit shifts the cube in place. The room still holds its own copy until the result lands, so the pass
                 // holds two cubes at its peak, and one after (`landAlignment`).
@@ -1180,7 +1189,8 @@ package final class EELSSession {
                 })
                 let notes = EELSAlignNotes(emptyPixels: mask?.count(where: \.self) ?? 0,
                                            cropCutsThePeak: EELSAlignNotes.cropCutsThePeak(result, options: options, peaks: peaks, offsetEV: offset),
-                                           coarseOnly: coarseOnly, peakOutsideEV: peakOutside, searchedWholeAxis: options.signalRangeEV == nil)
+                                           coarseOnly: coarseOnly, peakOutsideEV: misplaced.outsideEV, searchedWholeAxis: options.signalRangeEV == nil,
+                                           hasNoPeak: misplaced.hasNone)
                 if Task.isCancelled { return }
                 await self?.landAlignment(result, notes: notes, choice: choice, generation: gen)
             } catch is SpectroCancelled {
