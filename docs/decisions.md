@@ -260,16 +260,16 @@ a question without an AppKit window delegate.
 
 ## 2026-11-10 — One file per window: a second opened file comes up as a tab
 
-**What.** A file opened while the window holds one already (the panel, a drop, Finder, Open Recent, Reopen Last Session, a
-room's own Open) opens in a window of its own, which the system shows as a tab of the window that asked for it (#1496); of a batch, an empty
-window takes the first file and each other file gets its tab (`OpenBatch.perWindow`, `AppWindows.openInTabs`). A file that a
-window holds already comes forward there and is not read twice. Each tab carries its window's title, the file's name. The
-last-session record covers every window on screen. Close reads "Close File" in every room (#1349). Windows prefer tabs
-through `NSWindow.tabbingMode` (`WindowTabbing`): AppKit, named, because SwiftUI has no modifier for it and without it a new
-window is a tab only for someone whose System Settings say so. SwiftUI can, as far as the code shows, bring up a window for a
-Finder open though the one in front holds no file; that window then closes again and the one in front takes the file (#1463).
-The launch arguments' documents (`--open`, the demos) still
-open together in the first window, which is what the UI journeys drive. The Open Files list stays until the next step.
+**What.** A file opened while the window holds one already (the panel, a drop, Finder, Open Recent, Reopen Last Session, a room's own Open) opens in a
+window of its own, which the system shows as a tab of the window that asked for it. The tabs a window asked for stand behind it in the order they were
+asked for, the last file in front, whichever window comes up first (#1496); of a batch, an empty window takes the first file and each other file gets
+its tab (`OpenBatch.perWindow`, `AppWindows.openInTabs`). A file that a window holds already comes forward there and is not read twice. Each tab
+carries its window's title, the file's name. The last-session record covers every window on screen. Close reads "Close File" in every room (#1349).
+Windows prefer tabs through `NSWindow.tabbingMode` (`WindowTabbing`): AppKit, named, because SwiftUI has no modifier for it and without it a new
+window is a tab only for someone whose System Settings say so. SwiftUI can, as far as the code shows, bring up a window for a Finder open though the
+one in front holds no file; that window then closes again and the one in front takes the file (#1463). The first `--open` file of a launch opens in
+the first window and each later one in a tab; the demos open together in the first window, which is what the UI journeys drive. The Open Files list
+stays until the next step.
 
 **Why.** Paul, 2026-11-10: "in EMStudio/EM I see tabs like Finder or safari. Mac4DSTEM usually opens only one dataset at a time
 anyways and should stay like this."
@@ -1062,6 +1062,27 @@ switch for every document is not a room's (control-placement).
 
 **What would reverse it.** Patterns on which the outer names hide the zero-order ones people look for.
 
+## 2026-12-28 — A sum and an edited image are images of their own
+
+**What.** Align and Sum opens the sum as a new image, in a tab of its own; the first edit of a file (crop, turn, flip, bin, smooth) opens a copy and is made there.
+Both are measured and exported in every room as any image is. The methods record names the file they come from and lists how they were made.
+The file, its marks and its saved work stay untouched. A new sum takes the place of the last one while nothing was done with that one;
+otherwise it opens beside it. An edit that moves the picture is refused while marks are on it, and every edit while FFT spots or work in the Diffraction room are.
+What to doubt about a sum is said in the Image, FFT and Diffraction rooms, and a pixel size set by hand on the file stays "set by hand" on the copy.
+
+**Why.** Marks and spots are places in pixels. An image whose pixels change under them would show old numbers on a new picture. ImageJ
+and HyperSpy make a new image for the same reasons. Moving marks along with a crop or a turn would work for some edits and not for a turn by an angle or a bin
+with a scale set by hand, so one rule holds for all.
+For the same reason an edit that moves the picture, taken back or made, ends the steps of Edit > Undo that would put marks, spots or a scale from the picture before
+on it, and the Diffraction room looks for the beam again. The steps of the Particles view, the FFT and the Diffraction
+room end with any edit, a smoothing too.
+A sum or a copy opens on the contrast its file would open on: without its outliers, or on the full range for a simulated image or an exported picture. More brightness by adding
+frames or pixels lets go of a range set by hand and keeps a full range that was asked for.
+
+**Not kept.** A sum or a copy is not saved with the file's work: Export TIFF… or Export HyperSpy File… keeps it.
+
+**What would reverse it.** People who measure first and crop later: marks can then move with the edits that keep them exact.
+
 ## 2026-12-28 — Undo in the Diffraction room covers every change, and Index's answer comes back (#1408)
 
 **What.** Each change a person makes in the Diffraction room, and the settings of one agent call, is one named step in Edit > Undo (a ring fit or
@@ -1262,11 +1283,12 @@ lined up by its background without a word. Widening the range unasked would take
 
 ## 2026-12-29 — Words and new tables leave the picture where it is (#1397)
 
-**What.** The line above the picture is two rows of text high whatever it says, and it keeps its place while a run has no words for it. Where
-the words need more, the first warning stands by its first clause, and Show All opens the sentence and every warning. The place goes only
-with a step that has no verb. A table that fills, or Index's answer, comes to the front of the bottom area; a shut area stays shut and its
-toggle gets a dot. The Diffraction room's Readout is offered with its first ring or spot, no longer empty. The toggle opens the area on
-the new table, ⌘5 on Results, where every table has a button.
+**What.** The line above the picture is two rows of text high whatever it says, and it keeps its place while a run has no words for it.
+Where the words need more, the first warning stands by its first clause, and Show All opens the sentence and every warning. The place goes
+only with a step that has no verb; the sum of an image series keeps it in Measure, where its line says what was summed, and in any step
+where there is something to doubt about it. A table that fills, or Index's answer, comes to the front of the bottom area; a shut area stays
+shut and its toggle gets a dot. The Diffraction room's Readout is offered with its first ring or spot, no longer empty. The toggle opens the
+area on the new table, ⌘5 on Results, where every table has a button.
 
 **Why.** In the walk of 28 Dec 2026 the picture moved by 12 to 78 px when words came and went or the area opened by itself, and a click then
 missed. The second warning is one press further away than it was; the button says how many there are.

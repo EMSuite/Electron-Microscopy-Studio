@@ -26,12 +26,16 @@
 import Foundation
 
 nonisolated final class RelatedFileAccess: NSObject, NSFilePresenter, @unchecked Sendable {
+    #if os(macOS)
     let primaryPresentedItemURL: URL?
+    #endif
     let presentedItemURL: URL?
     let presentedItemOperationQueue = OperationQueue()
 
     private init(primary: URL, related: URL) {
+        #if os(macOS)
         primaryPresentedItemURL = primary
+        #endif
         presentedItemURL = related
         super.init()
     }
@@ -66,8 +70,10 @@ nonisolated final class RelatedFileAccess: NSObject, NSFilePresenter, @unchecked
 
     /// Registers a presenter for each companion of `url` that is not yet held, and runs one coordinated read so the
     /// sandbox extends the grant. Safe to call for any file: other formats have no companions, and outside the sandbox
-    /// (the unit tests' host) the grant is a no-op. Call it while the picked file's own security scope is held.
+    /// (the unit tests' host) the grant is a no-op. Call it while the picked file's own security scope is held. iPadOS has no related
+    /// items: it grants the picked file alone, so nothing is asked for there and the reader says what it could not read.
     static func grant(for url: URL) {
+        #if os(macOS)
         for related in companions(of: url) {
             let key = related.standardizedFileURL.path
             let presenter: RelatedFileAccess? = lock.withLock {
@@ -87,5 +93,6 @@ nonisolated final class RelatedFileAccess: NSObject, NSFilePresenter, @unchecked
                 lock.withLock { held[key] = nil }
             }
         }
+        #endif
     }
 }

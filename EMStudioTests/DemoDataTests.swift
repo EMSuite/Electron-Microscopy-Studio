@@ -18,8 +18,7 @@ nonisolated final class DemoDataTests: XCTestCase {
     /// A phase library of its own in a temporary folder, never this Mac's: the silicon simulation must leave it empty.
     @MainActor override func setUp() async throws {
         saved = PhaseServices.library
-        PhaseServices.library = PhaseLibrary(store: PhaseLibraryStore(folder: FileManager.default.temporaryDirectory
-            .appending(path: "DemoDataTests-\(UUID().uuidString)", directoryHint: .isDirectory)))
+        PhaseServices.library = PhaseLibrary(store: PhaseLibraryStore(folder: try folderOfThisTest()))
     }
 
     @MainActor override func tearDown() async throws {

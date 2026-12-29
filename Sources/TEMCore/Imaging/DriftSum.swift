@@ -186,6 +186,14 @@ package nonisolated enum DriftSum {
         package let area: PixelCrop
         /// The frames added, from 0.
         package let framesAdded: [Int]
+
+        package init(image: CalibratedImage, settings: SumSettings, measurement: Measurement, area: PixelCrop, framesAdded: [Int]) {
+            self.image = image
+            self.settings = settings
+            self.measurement = measurement
+            self.area = area
+            self.framesAdded = framesAdded
+        }
     }
 
     package enum Refusal: Error, Equatable, LocalizedError {

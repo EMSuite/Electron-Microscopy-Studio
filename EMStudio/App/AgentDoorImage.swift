@@ -26,7 +26,7 @@ extension MacTEMAgentDoor {
                       + "file of several (a Velox file's detectors) and those not read, the stack's frame, the measuring "
                       + "tool, the marks (numbered from 1, each with its points in image pixels and its value as the Measure section "
                       + "words it), the databar found and whether it is left out, an SEM file's rows and vendor fields, and the Particles section: every setting (in set_particles' "
-                      + "names), the region, the image's raw range, and the last Show Objects' counts, sizes and areal density.",
+                      + "names), the region, the image's raw range, the last Show Objects' counts, sizes and areal density, and for an image the app made (a series' sum, an edited copy) what it is made of.",
                   input: .window) { call in
             guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
             guard let item = appState.openItems.selected, item.session.image != nil else { return noImage }
@@ -251,7 +251,7 @@ extension MacTEMAgentDoor {
             "width": image.width, "height": image.height,
             "x_calibration": calibration(image.x), "y_calibration": calibration(image.y),
             "calibration_source": ImageInfoFormat.calibrationSource(image, hand: item.session.handScale,
-                                                                    semSource: item.session.sem?.pixelSizeSource),
+                                                                    semSource: item.session.sem?.pixelSizeSource, made: item.made),
             "scale_file_note": AgentJSON.orNull(ImageInfoFormat.closedScaleFile(item.closedScaleFile, image: image)),
             "hand_scale": AgentJSON.orNull(item.session.handScale.map { scale in
                 ["pixels": AgentJSON.number(scale.pixels), "length": AgentJSON.number(scale.length), "unit": scale.unit,
@@ -273,6 +273,9 @@ extension MacTEMAgentDoor {
             image.part.map { ["name": $0.name, "shown": image === item] as [String: Any] }
         }
         answer["images_not_read"] = AgentJSON.orNull(item.notRead)
+        answer["made"] = AgentJSON.orNull(madeImage(item))
+        answer["editing"] = appState.imageRoomTools.editsRunning > 0 || item.made?.edits.isWorking == true
+        answer["edit_refusal"] = AgentJSON.orNull(appState.editRefusal(on: item))
         if let stack = item.stack {
             answer["stack"] = [
                 "frames": stack.frameCount, "frame": item.frame + 1, "asked_for": item.requestedFrame + 1,

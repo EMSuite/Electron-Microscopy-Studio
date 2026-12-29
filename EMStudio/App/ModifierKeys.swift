@@ -5,17 +5,30 @@
 //        app is front, which would leave a plain click on an SEM map picking nothing. The UI layer reads this, never AppKit itself.
 //
 
-import AppKit
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 nonisolated enum ModifierKeys {
     /// Whether ⌘ is down now (`NSEvent.modifierFlags`).
-    static var commandIsDown: Bool { NSEvent.modifierFlags.contains(.command) }
+    static var commandIsDown: Bool { held.contains(.command) }
     /// Whether ⌥ is down now: the Diffraction room's Tilt tool turns the overlay in the plane on an ⌥ drag (#787).
-    static var optionIsDown: Bool { NSEvent.modifierFlags.contains(.option) }
+    static var optionIsDown: Bool { held.contains(.option) }
     /// ⌘ and ⇧, as a click in a table takes them (`LongTable`).
-    static var selecting: EventModifiers {
-        let held = NSEvent.modifierFlags
-        return EventModifiers(held.contains(.command) ? [.command] : []).union(held.contains(.shift) ? [.shift] : [])
+    static var selecting: EventModifiers { held.intersection([.command, .shift]) }
+
+    /// On iPad none yet, though a keyboard may be attached: a stand-in (docs/ipad-doors.tsv).
+    private static var held: EventModifiers {
+        #if os(macOS)
+        let flags = NSEvent.modifierFlags
+        var held: EventModifiers = []
+        if flags.contains(.command) { held.insert(.command) }
+        if flags.contains(.shift) { held.insert(.shift) }
+        if flags.contains(.option) { held.insert(.option) }
+        return held
+        #else
+        return []
+        #endif
     }
 }

@@ -40,7 +40,7 @@ extension ExportSnapshot {
               let source = imageSource(of: item, image: image, software: software) else {
             return text
         }
-        return (try? ExportMethods.embedding(record(methodsApp(), source), inText: text)) ?? text
+        return (try? ExportMethods.embedding(withMadeSteps(record(methodsApp(), source), of: item), inText: text)) ?? text
     }
 
     /// The Particles section's CSV with its methods record inside (#817).

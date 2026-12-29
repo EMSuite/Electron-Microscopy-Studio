@@ -353,6 +353,15 @@ struct ImagePane: View {
                                                              imageWidth: canvas.width, imageHeight: canvas.height))
             }
             .overlay {
+                // The Edit section's Crop: the drag that draws the rectangle and its outline, above the marks (#1382).
+                if appState.imageRoomStep == .measure, appState.imageRoomTools.crop.isOn(item) {
+                    CropOverlay(crop: appState.imageRoomTools.crop,
+                                geometry: MarkGeometry(transform: MetalDisplayTransform(paneSize: box, imageBox: box,
+                                                                                        zoom: zp.drawZoom, offset: zp.effectiveOffset),
+                                                       imageWidth: canvas.width, imageHeight: canvas.height))
+                }
+            }
+            .overlay {
                 // The cursor, for the eyes, once a key or an action has moved it (and a point it holds), while a tool is chosen.
                 if appState.imageRoomTools.tool.markKind != nil, markCursor.shown || markCursor.first != nil {
                     let geometry = MarkGeometry(transform: MetalDisplayTransform(paneSize: box, imageBox: box,

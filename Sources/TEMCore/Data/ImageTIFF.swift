@@ -34,7 +34,7 @@ package nonisolated enum ImageTIFF {
         package var errorDescription: String? {
             switch self {
             case .tooLarge(let bytes):
-                "The TIFF would be \(String(format: "%.1f", locale: UnitDisplay.point, Double(bytes) / 1e9)) GB; a TIFF holds at most 4.2 GB. "
+                "The TIFF would be \(UnitDisplay.fixed(Double(bytes) / 1e9, places: 1)) GB; a TIFF holds at most \(UnitDisplay.fixed(4.2, places: 1)) GB. "
                     + "Bin or crop the images, or export fewer frames."
             case .noFrames: "There is no frame to export."
             case .frameDiffers(let frame): "Frame \(frame) has another size or bit depth than the first, so the series is not one TIFF."

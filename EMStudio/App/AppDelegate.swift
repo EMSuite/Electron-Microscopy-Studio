@@ -8,6 +8,7 @@
 //        `@NSApplicationDelegateAdaptor` in `EMStudioApp`. Closing the window keeps the app running and its files open.
 //
 
+#if os(macOS)
 import AppKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -104,3 +105,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.menu.performActionForItem(at: item.index)
     }
 }
+#endif

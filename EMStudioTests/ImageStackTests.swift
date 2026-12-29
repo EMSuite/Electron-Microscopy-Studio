@@ -24,19 +24,10 @@ nonisolated final class ImageStackTests: XCTestCase {
         try DemoDocuments.writeStackTIFF(to: url, frames: frames, width: width, height: height) { f, x, y in planted(frame: f, x: x, y: y) }
     }
 
-    static func tempStack(frames: Int, width: Int = 64, height: Int = 48) throws -> URL {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("stack-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent("stack.tif")
-        try writeStack(frames: frames, width: width, height: height, to: url)
-        return url
-    }
-
-    /// A stack in a fresh temporary folder that goes when the test ends.
-    private func scratchStack(frames: Int) throws -> URL {
-        let url = try Self.tempStack(frames: frames)
-        let folder = url.deletingLastPathComponent()
-        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+    /// A stack in a folder that goes when the test ends.
+    private func scratchStack(frames: Int, width: Int = 64, height: Int = 48) throws -> URL {
+        let url = try folderOfThisTest().appendingPathComponent("stack.tif")
+        try Self.writeStack(frames: frames, width: width, height: height, to: url)
         return url
     }
 
@@ -61,7 +52,7 @@ nonisolated final class ImageStackTests: XCTestCase {
     /// Red under: frames transposed; every frame read at the open; a frame off by one; a
     /// 16-bit frame widened to Float32.
     func testAStackShowsFrameNHavingReadOnlyThatFrame() throws {
-        let url = try Self.tempStack(frames: 12)
+        let url = try scratchStack(frames: 12)
         let stack = try XCTUnwrap(try ImageStackSource.open(path: url.path))
         XCTAssertEqual(stack.frameCount, 12); XCTAssertEqual(stack.width, 64); XCTAssertEqual(stack.height, 48)
         XCTAssertEqual(stack.framesRead, 0, "opening reads no frame")
@@ -77,7 +68,7 @@ nonisolated final class ImageStackTests: XCTestCase {
 
     /// One page is not a stack; the single-image reader keeps it. Red under: a one-page TIFF opened as a stack of one.
     func testASinglePageIsNotAStack() throws {
-        let url = try Self.tempStack(frames: 1)
+        let url = try scratchStack(frames: 1)
         XCTAssertNil(try ImageStackSource.open(path: url.path))
     }
 
@@ -111,7 +102,7 @@ nonisolated final class ImageStackTests: XCTestCase {
     /// A 100-frame series shows frame 50 without loading the others: the process's footprint grows by far less than the file (52 MB), and
     /// one frame is read. Red under: the whole file read at the open (or mapped and touched); a frame cache that keeps every frame.
     func testAHundredFrameSeriesShowsOneFrameInBoundedMemory() throws {
-        let url = try Self.tempStack(frames: 100, width: 512, height: 512)
+        let url = try scratchStack(frames: 100, width: 512, height: 512)
         let fileBytes = try XCTUnwrap(try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int)
         XCTAssertGreaterThan(fileBytes, 50_000_000)
         let before = Self.footprint()
@@ -128,7 +119,7 @@ nonisolated final class ImageStackTests: XCTestCase {
     /// The scope is started once at the open and stopped once when released (twice releases stop once, and a holder that goes stops it);
     /// frames read in between are read under it. Red under: the scope stopped at the end of the open; stopped twice.
     func testTheScopeIsHeldUntilTheStackIsReleased() throws {
-        let url = try Self.tempStack(frames: 4)
+        let url = try scratchStack(frames: 4)
         let started = Counter(), stopped = Counter()
         let hold = ScopeHold(url: url, start: { _ in started.add(); return true }, stop: { _ in stopped.add() })
         let stack = try XCTUnwrap(try ImageStackSource.open(path: url.path, hold: hold))
@@ -154,7 +145,7 @@ nonisolated final class ImageStackTests: XCTestCase {
     /// The app's own open path opens a multi-page TIFF as a stack item, `showFrame` replaces the image with that frame, the newest request
     /// wins, and closing the item releases the stack. Red under: the stack refused as multi-page; a stale frame landing after a newer one.
     @MainActor func testTheOpenPathOpensAStackAndShowFrameMovesIt() async throws {
-        let url = try Self.tempStack(frames: 20)
+        let url = try scratchStack(frames: 20)
         let state = AppState(launch: LaunchOptions(arguments: []))
         await state.open(urls: [url])?.value
         let item = try XCTUnwrap(state.openItems.selected)
@@ -184,7 +175,7 @@ nonisolated final class ImageStackTests: XCTestCase {
 
     /// The arrow keys' step stays inside the stack, and a window pinned on one frame is the window of the next (it is in raw values).
     @MainActor func testStepsStayInsideAndAHeldWindowSurvivesTheNextFrame() async throws {
-        let url = try Self.tempStack(frames: 5)
+        let url = try scratchStack(frames: 5)
         let state = AppState(launch: LaunchOptions(arguments: []))
         await state.open(urls: [url])?.value
         let item = try XCTUnwrap(state.openItems.selected)
@@ -209,7 +200,7 @@ nonisolated final class ImageStackTests: XCTestCase {
     /// Show Objects on one frame is not the next frame's report: a step drops the report, the outlines and the mask preview (#1203).
     /// Red before: `replaceImage` left `particles` alone, so frame 1's objects stayed current on frame 2.
     @MainActor func testAStepDropsThePreviousFramesParticleReport() async throws {
-        let url = try Self.tempStack(frames: 3)
+        let url = try scratchStack(frames: 3)
         let state = AppState(launch: LaunchOptions(arguments: []))
         await state.open(urls: [url])?.value
         let item = try XCTUnwrap(state.openItems.selected)
@@ -241,7 +232,7 @@ nonisolated final class ImageStackTests: XCTestCase {
     /// failure. Red before: the read's error was swallowed (`try?`), `requestedFrame` stayed on the frame that failed (the slider said
     /// frame 3 over frame 1's picture), and asking for frame 3 again was dropped by `n != requestedFrame`.
     @MainActor func testAFrameThatCannotBeReadSaysSoAndCanBeAskedForAgain() async throws {
-        let url = try Self.tempStack(frames: 6)
+        let url = try scratchStack(frames: 6)
         let attempts = Counter()
         let items = OpenItems(frameReader: { stack, frame in
             if frame == 2 {
@@ -423,7 +414,7 @@ nonisolated final class ImageStackTests: XCTestCase {
 
     /// Closing an item that holds a stack releases its scope. Red under: the scope leaked until the process ends.
     @MainActor func testClosingAStackItemReleasesItsScope() async throws {
-        let url = try Self.tempStack(frames: 3)
+        let url = try scratchStack(frames: 3)
         let stopped = Counter()
         let hold = ScopeHold(url: url, start: { _ in true }, stop: { _ in stopped.add() })
         let stack = try XCTUnwrap(try ImageStackSource.open(path: url.path, hold: hold))

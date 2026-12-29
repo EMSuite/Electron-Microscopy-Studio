@@ -16,7 +16,11 @@ import ShellPhaseViews
 import SwiftUI
 
 nonisolated enum SettingsSection: String, CaseIterable, Identifiable {
-    case images, agents, materialsProject
+    case images
+    #if os(macOS)
+    case agents   // the door listens on the Mac alone
+    #endif
+    case materialsProject
     #if SPARKLE
     case softwareUpdate
     #endif
@@ -26,7 +30,9 @@ nonisolated enum SettingsSection: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .images: "Images"
+        #if os(macOS)
         case .agents: "Agents"
+        #endif
         case .materialsProject: "Materials Project"
         #if SPARKLE
         case .softwareUpdate: "Software Update"
@@ -37,7 +43,9 @@ nonisolated enum SettingsSection: String, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .images: "photo"
+        #if os(macOS)
         case .agents: "door.left.hand.open"
+        #endif
         case .materialsProject: "atom"
         #if SPARKLE
         case .softwareUpdate: "arrow.down.circle"
@@ -67,7 +75,9 @@ struct SettingsWindow: View {
             Form {
                 switch selection ?? .images {
                 case .images: ImageSettingsSection()
+                #if os(macOS)
                 case .agents: AgentSettingsView()
+                #endif
                 case .materialsProject: MaterialsProjectSettingsSections(model: materialsProject)
                 #if SPARKLE
                 case .softwareUpdate: SoftwareUpdateSettingsSection()   // the website download only (#583)

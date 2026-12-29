@@ -642,6 +642,10 @@ jobs:
         run: docker run --rm -v "$PWD:/work" -w /work --entrypoint swiftformat ghcr.io/nicklockwood/swiftformat:0.64.4 --lint .
       - name: The check of exported files finds each planted fault
         run: python3 tools/lib/check_exports.py --self-test
+      # EMStudio/ is one folder for the Mac and the iPad app: what the iPad does otherwise, or not yet, is listed with its reason.
+      - name: The list of what differs on iPad is complete (docs/ipad-doors.tsv)
+        if: ${{ !cancelled() }}
+        run: python3 tools/lib/ipad_doors.py --self-test && python3 tools/lib/ipad_doors.py
       - name: The tests that need no app are listed to run on iPad (#1419)
         if: ${{ !cancelled() }}
         run: python3 tools/lib/package_tests.py --self-test && python3 tools/lib/package_tests.py

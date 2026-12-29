@@ -272,7 +272,7 @@ extension ExportSnapshot {
     /// The window's selected item's: an export is of the file on screen, never of another open one.
     package static func transformSnapshot(in openItems: OpenItems, software: String = softwareName()) -> ExportTransformSnapshot? {
         guard let item = openItems.selected, let image = item.session.image,
-              var snapshot = transformSnapshot(image: image, url: item.url, analysis: item.fft, software: software) else { return nil }
+              var snapshot = transformSnapshot(image: image, url: item.fileURL, analysis: item.fft, software: software) else { return nil }
         snapshot.methods = fftMethods(of: item, image: image, header: snapshot.header, exportKind: "fft-transform-png", product: .transform,
                                       software: software)
         return snapshot
@@ -280,7 +280,7 @@ extension ExportSnapshot {
 
     package static func radialProfileSnapshot(in openItems: OpenItems, software: String = softwareName()) -> ExportRadialProfileSnapshot? {
         guard let item = openItems.selected, let image = item.session.image,
-              var snapshot = radialProfileSnapshot(image: image, url: item.url, analysis: item.fft, software: software) else { return nil }
+              var snapshot = radialProfileSnapshot(image: image, url: item.fileURL, analysis: item.fft, software: software) else { return nil }
         snapshot.methods = fftMethods(of: item, image: image, header: snapshot.header, exportKind: "fft-radial-profile-csv",
                                       product: .radialProfile(bins: snapshot.bins), software: software)
         return snapshot
@@ -288,7 +288,7 @@ extension ExportSnapshot {
 
     package static func spotsSnapshot(in openItems: OpenItems, software: String = softwareName()) -> ExportSpotsSnapshot? {
         guard let item = openItems.selected, let image = item.session.image,
-              var snapshot = spotsSnapshot(image: image, url: item.url, analysis: item.fft, software: software) else { return nil }
+              var snapshot = spotsSnapshot(image: image, url: item.fileURL, analysis: item.fft, software: software) else { return nil }
         snapshot.methods = fftMethods(of: item, image: image, header: snapshot.header, exportKind: "fft-spots-csv",
                                       product: .spots(count: snapshot.rows.count, maskRadius: snapshot.maskRadius, maskEdge: snapshot.maskEdge),
                                       software: software)
@@ -299,10 +299,8 @@ extension ExportSnapshot {
     /// from it. Nil for an item read from no file, as the Image room's.
     package static func fftMethods(of item: OpenItem, image: CalibratedImage, header: FFTExportHeader, exportKind: String,
                            product: ExportMethods.FFTProduct, software: String) -> MethodsRecord? {
-        guard let identity = item.openedIdentity else { return nil }
-        let source = ExportMethods.source(ExportSource(image: image, software: software), byteCount: Int(identity.byteSize),
-                                          fingerprint: identity.pixelSHA256, kind: "image")
-        return ExportMethods.fftRecord(app: methodsApp(), exportKind: exportKind, source: source, header: header, product: product,
-                                       drawn: [])
+        guard let source = imageSource(of: item, image: image, software: software) else { return nil }
+        return withMadeSteps(ExportMethods.fftRecord(app: methodsApp(), exportKind: exportKind, source: source, header: header, product: product,
+                                                     drawn: [], isMade: item.made != nil), of: item)
     }
 }

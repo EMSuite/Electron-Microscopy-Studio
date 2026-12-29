@@ -113,12 +113,11 @@ nonisolated final class EELSExportInfoTests: XCTestCase {
     /// The export writes the session's bytes into the journeys' export folder. Red under: the MSA case not wired.
     @MainActor func testTheMSAExportWritesTheSessionsBytes() async throws {
         let session = try await dualRoom()
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("eels-msa-\(UUID().uuidString)")
+        let dir = try folderOfThisTest().appendingPathComponent("export")
         var said = ""
         await EELSRoomState().export(.spectrumMSA, from: session, maps: [], directory: dir) { said = $0 }
         XCTAssertEqual(said, "Exported dual spectrum.msa")
         XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent("dual spectrum.msa")), try session.spectrumMSA())
-        try? FileManager.default.removeItem(at: dir)
     }
 
     /// A journey's export onto a folder of the file's name says why in `ExportFile`'s words and leaves the folder as it was, with what it
