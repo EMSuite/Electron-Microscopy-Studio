@@ -93,6 +93,14 @@ extension AppState {
         return simulationDocument(ofHRTEM: item) ?? simulationDocument(ofCBED: item) ?? simulationDocument(ofSTEM: item)
     }
 
+    /// The shown simulation's title (`DemoDocuments.simulationTitle`); nil for a measured file.
+    var simulationTitle: String? {
+        guard let item = openItems.selected, let simulation = simulationFamily else { return nil }
+        let source = simulation.multislice.sourceName(crystal: simulation.diffraction.simulatedPhase, zoneAxis: simulation.diffraction.simulation.zoneAxis)
+        return DemoDocuments.simulationTitle(item.url, source: source,
+                                             savedAs: SimulationSessions.file(of: simulation)?.deletingPathExtension().lastPathComponent)
+    }
+
     /// The simulation's step the window is in; nil in a step of the workspace itself (Thickness, Measure) and with no simulation shown.
     var simulationStep: SimulationStep? {
         guard let item = openItems.selected, simulationFamily != nil else { return nil }
