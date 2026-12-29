@@ -65,6 +65,11 @@ struct PadImageRoom: View {
         .onChange(of: page?.measurements.marks) { forget() }
         .onChange(of: room.tool) { forget() }
         .onChange(of: page?.item.frame) { forget() }
+        // "Exported" makes room as soon as the person looks at something else.
+        .onChange(of: page?.id) { export.forget() }
+        .onChange(of: page?.measurements.selection) { export.forget() }
+        .onChange(of: room.scaleEntry == nil) { export.forget() }
+        .onChange(of: page?.canvas.touch.isActive) { _, isActive in if isActive == true { export.forget() } }
         .onChange(of: page?.canvas.tool) { _, shape in room.followCanvas(shape ?? nil) }
         .sheet(isPresented: $export.isChoosing, onDismiss: export.sheetIsGone) {
             if let choices = Binding($export.choices) { PadPictureSheet(choices: choices, export: export.want) }

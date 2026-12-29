@@ -20,6 +20,8 @@ struct PadPictureChoices {
     var scaleBar: Bool
     var marks: Bool
     let offersMarks: Bool
+    /// The source's name in the file's record, for the profile's table too; remembered once something is exported.
+    var fileName = !UserDefaults.standard.bool(forKey: ExportMethods.leaveOutFileNamesKey)
     /// "1280 × 960 px": the export is the whole image, whatever part of it is on screen.
     let size: String
 }
@@ -66,7 +68,8 @@ final class PadImageExport {
         guard isWanted, let snapshot, let choices else { return }
         isWanted = false
         let options = ExportSnapshot.options(scaleBar: choices.scaleBar, marks: choices.marks, offersMarks: choices.offersMarks)
-        let leavesOutNames = UserDefaults.standard.bool(forKey: ExportMethods.leaveOutFileNamesKey)
+        let leavesOutNames = !choices.fileName
+        UserDefaults.standard.set(leavesOutNames, forKey: ExportMethods.leaveOutFileNamesKey)
         write(snapshot.defaultName, choices.format.rawValue) { url in
             guard choices.format.isVector else {
                 let made = try await snapshot.write(to: url, options: options, leaveOutFileNames: leavesOutNames)
@@ -80,13 +83,18 @@ final class PadImageExport {
     func profile(of item: OpenItem) {
         guard !isWriting, let snapshot = ExportSnapshot.profileSnapshot(of: item) else { return }
         forget()
-        write(snapshot.defaultName, "csv") { try await snapshot.write(to: $0); return nil }
+        let leavesOutNames = UserDefaults.standard.bool(forKey: ExportMethods.leaveOutFileNamesKey)
+        write(snapshot.defaultName, "csv") { try await snapshot.write(to: $0, leaveOutFileNames: leavesOutNames); return nil }
     }
 
     /// What Files did with the file. A cancelled move says nothing.
     func moved(_ result: Result<URL, any Error>) {
         switch result {
-        case .success(let url): outcome = PadSentence(leftOut == nil ? .result : .check, "Exported \(url.lastPathComponent)", detail: leftOut)
+        case .success(let url):
+            let said = PadSentence(leftOut == nil ? .result : .check, "Exported \(url.lastPathComponent)", detail: leftOut)
+            outcome = said
+            // The bottom line announces a doubt itself, but not one result after another.
+            if leftOut == nil { AccessibilityNotification.Announcement(said.spoken).post() }
         case .failure(let error): failure = "The export failed. \(ErrorDetail.text(error))"
         }
     }
@@ -121,7 +129,6 @@ final class PadImageExport {
 struct PadPictureSheet: View {
     @Binding var choices: PadPictureChoices
     let export: () -> Void
-    @AppStorage(ExportMethods.leaveOutFileNamesKey) private var leavesOutNames = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var textSize
 
@@ -146,7 +153,7 @@ struct PadPictureSheet: View {
                 Section {
                     Toggle("Scale bar", isOn: $choices.scaleBar).accessibilityIdentifier("pad.export.scaleBar")
                     if choices.offersMarks { Toggle("Marks", isOn: $choices.marks).accessibilityIdentifier("pad.export.marks") }
-                    Toggle("File name inside", isOn: Binding(get: { !leavesOutNames }, set: { leavesOutNames = !$0 })).accessibilityIdentifier("pad.export.names")
+                    Toggle("File name inside", isOn: $choices.fileName).accessibilityIdentifier("pad.export.names")
                 } footer: {
                     Text("Scale, settings and app version are kept inside the file.")
                 }

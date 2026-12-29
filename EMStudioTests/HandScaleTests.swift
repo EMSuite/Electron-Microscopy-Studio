@@ -223,7 +223,14 @@ nonisolated final class HandScaleTests: XCTestCase {
             XCTAssertEqual(length(text, Self.point), point, text)
             XCTAssertEqual(length(text, Locale(identifier: "de_DE")), comma, text)
         }
-        XCTAssertNil(length("1,5,2", Self.point))
+        for text in ["1,5,2", "1.5,2", "1,5.2", "0.5,0"] {
+            XCTAssertNil(length(text, Self.point), text)
+            XCTAssertNil(length(text, Locale(identifier: "de_DE")), text)
+        }
+        // An Arabic region: neither sign is its own, so a comma never parts thousands there. Red under: 1500.
+        let arabic = Locale(identifier: "ar_EG")
+        XCTAssertEqual(length("1,500", arabic), 1.5)
+        XCTAssertEqual(length("\u{0661}\u{066B}\u{0665}", arabic), 1.5)
         XCTAssertNil(length("", Self.point))
         XCTAssertNil(length("abc", Self.point))
     }

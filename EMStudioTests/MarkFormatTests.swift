@@ -97,6 +97,8 @@ nonisolated final class MarkFormatTests: XCTestCase {
         // On the picture the bare number, its doubt as a sentence of its own.
         XCTAssertEqual(MarkFormat.short(angle, x: nil, y: nil, locale: Locale(identifier: "en_US")), "45.0°")
         XCTAssertEqual(MarkFormat.angleDoubt(angle, x: nil, y: nil), "Not calibrated: square pixels assumed")
+        XCTAssertEqual(MarkFormat.alone(angle, x: nil, y: nil, locale: Locale(identifier: "en_US")), "45.0° (pixel grid)", "a list or a copy keeps the doubt")
+        XCTAssertEqual(MarkFormat.angleDoubt(angle, x: Self.axis(1, "nm"), y: Self.axis(1, "s")), "No common unit: square pixels assumed")
         XCTAssertNil(MarkFormat.angleDoubt(angle, x: Self.axis(1, "nm"), y: Self.axis(1, "nm")))
         // Two units: no physical plane to take it in.
         XCTAssertEqual(value(angle, Self.axis(1, "nm"), Self.axis(1, "\(Self.micro)m")), "45.0° (pixel grid)")

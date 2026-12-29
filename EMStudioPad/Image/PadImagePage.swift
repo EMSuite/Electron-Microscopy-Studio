@@ -20,8 +20,14 @@ final class PadImagePage: Identifiable {
     @ObservationIgnored private weak var room: PadImages?
     /// The pixel read last with the Value tool, on the picture of that size: the databar's switch moves the pixels under it.
     private var read: (mark: CanvasMark, size: CGSize)?
-    /// Where on the selected profile the chart is read, from its start (0) to its end (1); nil while it is not.
-    var profileReading: Double?
+    /// The place read and the line it was read on.
+    private var placeRead: (points: [ImagePoint], at: Double)?
+    /// Where on the selected profile the chart is read, from its start (0) to its end (1); nil while it is not. What was read on one line
+    /// is not shown on another, nor on the same one moved.
+    var profileReading: Double? {
+        get { placeRead.flatMap { $0.points == current?.points ? $0.at : nil } }
+        set { placeRead = newValue.flatMap { at in current.map { ($0.points, at) } } }
+    }
     /// Why the last mark or scale was not taken; nil after a step that was.
     private(set) var refusal: String?
     /// The profiles' widths have their own undo: the values a slider runs through are one step.
@@ -283,6 +289,11 @@ final class PadImagePage: Identifiable {
             return image.flatMap { ImageReadout.text($0, at: PictureCorner.pixel(at: mark.points[0], of: $0))?.components(separatedBy: " \u{00B7} ").last }
         }
         return words(mark) { MarkFormat.short($0, x: $1.x, y: $1.y) }
+    }
+
+    /// What Copy puts on the clipboard.
+    func copied(_ mark: CanvasMark) -> String? {
+        mark.shape == .spot ? value(of: mark) : words(mark) { MarkFormat.alone($0, x: $1.x, y: $1.y) }
     }
 
     /// A mark as VoiceOver says it.

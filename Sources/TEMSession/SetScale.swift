@@ -16,18 +16,20 @@ package nonisolated struct ScaleEntry: Equatable {
     package var unit: String
 
     /// The typed length, or nil while the text is not a number. A comma is a decimal sign like a point: an iPad's number pad has only one of
-    /// them, a keyboard both. Of the two together the last one is it; a comma alone parts thousands only before three digits ("1,500") and
-    /// where the reader's own decimal sign is the point.
+    /// them, a keyboard both. It parts thousands only in full groups of three, and alone only where the reader's own decimal sign is the
+    /// point ("1,500"). An Arabic or Persian pad's digits and decimal sign count as written.
     package func length(locale: Locale = .autoupdatingCurrent) -> Double? {
-        let typed = text.trimmingCharacters(in: .whitespaces)
-        guard !typed.isEmpty else { return nil }
-        guard let comma = typed.lastIndex(of: ",") else { return Double(typed) }
-        let isDecimal = if let point = typed.lastIndex(of: ".") {
-            point < comma
-        } else {
-            locale.decimalSeparator == "," || typed.wholeMatch(of: /[1-9]\d{0,2}(,\d{3})+/) == nil
-        }
-        return Double(isDecimal ? typed.replacing(".", with: "").replacing(",", with: ".") : typed.replacing(",", with: ""))
+        let typed = String(text.trimmingCharacters(in: .whitespaces).map { sign in
+            if sign == "\u{066B}" { return "." }
+            return sign.wholeNumberValue.flatMap { (0...9).contains($0) ? Character(String($0)) : nil } ?? sign
+        })
+        let commasPart = typed.wholeMatch(of: /\d{1,3}(,\d{3})+\.\d*/) != nil
+            || (locale.decimalSeparator == "." && typed.wholeMatch(of: /[1-9]\d{0,2}(,\d{3})+/) != nil)
+        if commasPart { return Double(typed.replacing(",", with: "")) }
+        if typed.wholeMatch(of: /\d{1,3}(\.\d{3})+,\d*/) != nil { return Double(typed.replacing(".", with: "").replacing(",", with: ".")) }
+        // Both signs in any other order are a slip of the finger, not a length ten times off.
+        guard !(typed.contains(".") && typed.contains(",")) else { return nil }
+        return Double(typed.replacing(",", with: "."))
     }
 
     /// Where the last unit Set Scale applied is kept, so the next Set Scale on an image without a calibration starts in it.

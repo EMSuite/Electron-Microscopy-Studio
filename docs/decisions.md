@@ -1069,7 +1069,8 @@ their own copy. A setting on the command line would miss ⌘U; defaults of its o
 
 **Decided.** An image opens on its full range on iPad as on the Mac. Auto, in the iPad's Contrast, sets the window from the 1st to the 99th
 percentile, without the rows of a databar shown. In Set Scale, on both, "1,5" is one and a half in every region; a comma parts thousands only
-before three digits and where the decimal sign is the point ("1,500").
+before three digits and where the decimal sign is the point ("1,500"). The percentiles are read from every column of the picture: the default
+greys of a map with more than 131,071 pixels can shift slightly.
 
 **Why.** Two apps that open one file in different greys look like two results; no number reads the window. "1,5" used to be read as 1 where the
 decimal sign is the point, and the pixel size came out a third too small without a word.

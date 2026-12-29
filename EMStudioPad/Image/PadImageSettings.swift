@@ -309,7 +309,7 @@ private struct PadMarksSection: View {
         InspectorSection("Marks") {
             ForEach(page.measurements.marks) { mark in
                 Button { page.canvas.selection = mark.id } label: {
-                    InspectorValueRow(MarkFormat.kindName(mark.kind), MarkFormat.short(mark, x: image.x, y: image.y))
+                    InspectorValueRow(MarkFormat.kindName(mark.kind), MarkFormat.alone(mark, x: image.x, y: image.y))
                 }
                 .buttonStyle(.plain)
                 .fontWeight(page.measurements.selection == mark.id ? .semibold : nil)

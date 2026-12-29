@@ -89,7 +89,6 @@ struct PadProfileChart: View {
                     .foregroundStyle(.padSecondary)
                     .frame(maxWidth: .infinity)
             }
-            .onChange(of: page.current?.points) { page.profileReading = nil }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Line profile")
             .accessibilityValue(MarkFormat.profileSummary(profile, positions: shown.positions, unit: shown.unit))

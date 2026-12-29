@@ -121,7 +121,7 @@ private struct PadMarkButtons: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Button("Copy", systemImage: "document.on.document") { UIPasteboard.general.string = page.value(of: mark) }
+            Button("Copy", systemImage: "document.on.document") { UIPasteboard.general.string = page.copied(mark) }
                 .accessibilityIdentifier("pad.image.mark.copy")
             Button("Delete", systemImage: "trash", role: .destructive) { page.canvas.selection = mark.id; page.canvas.removeSelection() }
                 .accessibilityIdentifier("pad.image.mark.delete")
