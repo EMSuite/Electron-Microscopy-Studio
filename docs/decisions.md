@@ -1206,20 +1206,6 @@ and not the one beside it, so there a picture opened from Files has no scale unt
 **What would reverse it.** A GMS file with an axis in eV and no signal that is not EELS, or a text file that passes the checks and is for
 another picture.
 
-## 2026-12-29 — Words and new tables leave the picture where it is (#1397)
-
-**What.** The line above the picture is two rows of text high whatever it says, and it keeps its place while a run has no words for it. Where
-the words need more, the first warning stands by its first clause, and Show All opens the sentence and every warning. The place goes only
-with a step that has no verb. A table that fills, or Index's answer, comes to the front of the bottom area; a shut area stays shut and its
-toggle gets a dot. The Diffraction room's Readout is offered with its first ring or spot, no longer empty. The toggle opens the area on
-the new table, ⌘5 on Results, where every table has a button.
-
-**Why.** In the walk of 28 Dec 2026 the picture moved by 12 to 78 px when words came and went or the area opened by itself, and a click then
-missed. The second warning is one press further away than it was; the button says how many there are.
-
-**What would reverse it.** People who do not find their table. Then the line above the picture names it with a button; the area still does
-not open by itself.
-
 ## 2026-12-29 — An EELS thickness in nm needs numbers somebody stated, and Align says where it looked (#1467, #1461)
 
 **What.** t/λ needs nothing and stands at once. A thickness in nm appears when its numbers are there: the λ typed, or for the estimated λ
@@ -1240,6 +1226,20 @@ nothing in it says whether its axis is off or its zero-loss peak was never recor
 lined up by its background without a word. Widening the range unasked would take a plasmon for the peak in a file that holds no zero-loss peak.
 
 **What would reverse it.** A phase or an element list the room can take the density from: then it is stated, with its source.
+
+## 2026-12-29 — Words and new tables leave the picture where it is (#1397)
+
+**What.** The line above the picture is two rows of text high whatever it says, and it keeps its place while a run has no words for it. Where
+the words need more, the first warning stands by its first clause, and Show All opens the sentence and every warning. The place goes only
+with a step that has no verb. A table that fills, or Index's answer, comes to the front of the bottom area; a shut area stays shut and its
+toggle gets a dot. The Diffraction room's Readout is offered with its first ring or spot, no longer empty. The toggle opens the area on
+the new table, ⌘5 on Results, where every table has a button.
+
+**Why.** In the walk of 28 Dec 2026 the picture moved by 12 to 78 px when words came and went or the area opened by itself, and a click then
+missed. The second warning is one press further away than it was; the button says how many there are.
+
+**What would reverse it.** People who do not find their table. Then the line above the picture names it with a button; the area still does
+not open by itself.
 
 ## 2026-12-29 — An error is part of the window, not an alert
 
