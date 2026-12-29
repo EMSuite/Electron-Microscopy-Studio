@@ -159,7 +159,7 @@ nonisolated final class UndoShownTests: XCTestCase {
         await state.open(urls: [DemoDocuments.hrtemURL(of: DemoDocuments.simulationURL(1))])?.value
         let item = try XCTUnwrap(state.openItems.selected)
         /// Two bright squares, one of `side` pixels, made anew each time.
-        func picture(side: Int = 12, nm: Double = 0.1) -> CalibratedImage {
+        func picture(side: Int = 12, nm: Double = 0.1, notes: [String] = []) -> CalibratedImage {
             let pixels = (0 ..< 128 * 128).map { i -> Float in
                 let row = i / 128, col = i % 128
                 let isFirst = (20 ..< 20 + side).contains(row) && (20 ..< 20 + side).contains(col)
@@ -167,7 +167,7 @@ nonisolated final class UndoShownTests: XCTestCase {
             }
             let axis = AxisCalibration(scale: nm, unit: "nm")
             return CalibratedImage(width: 128, height: 128, pixels: pixels, x: axis, y: axis, fileName: item.url.lastPathComponent,
-                                   source: "simulation", voltage: nil)
+                                   source: "simulation", voltage: nil, notes: notes)
         }
         func draw(_ image: CalibratedImage) {
             state.openItems.showComputed(item, OpenedImage(image: image, canvas: AppState.canvas(for: image), metadata: AcquisitionMetadata(),
@@ -179,8 +179,8 @@ nonisolated final class UndoShownTests: XCTestCase {
         draw(picture())
         await run.value
         XCTAssertEqual(item.particles.report?.objects.count, 2, "the search went on")
-        draw(picture())
-        XCTAssertNotNil(item.particles.report)
+        draw(picture(notes: ["Computed at 200 kV"]))
+        XCTAssertNotNil(item.particles.report, "a note changes no size")
         draw(picture(nm: 0.2))
         XCTAssertNil(item.particles.report, "another scale: other sizes")
         await item.particles.analyse(image: try XCTUnwrap(item.session.image)).value
