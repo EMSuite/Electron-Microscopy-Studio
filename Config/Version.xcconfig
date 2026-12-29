@@ -5,6 +5,13 @@
 MARKETING_VERSION = 2.6.1
 // x-release-please-end
 
+// The app's bundle identifier, which the Quick Look extensions extend (theirs must start with the app's); the setting is named as in
+// 4DSTEM Studio. Debug, the Test action's configuration (Run is Develop, a release is Release), has its own: the unit tests run
+// inside the app, and under the app's identifier they read and changed the settings, saved windows, recent files and Application
+// Support folder of the copy installed on that Mac (#1383). The conditional line stays below the plain one: the last match wins.
+MACEM_APP_ID = com.mac4dstem.macTEM
+MACEM_APP_ID[config=Debug] = com.mac4dstem.macTEM.testhost
+
 // The app's name, the same in both builds since 2.1.1 (#759): "Electron Microscopy Studio", the .app, its executable and
 // CFBundleDisplayName (Finder, Dock, About, every sentence through AppName.display in TEMCore). App Review refuses "Mac" in an
 // App Store app's name (guideline 5.2.5; mac4DSTEM 5.2.0 rejected 16 Nov 2026), and up to 2.1.0 the website download was
