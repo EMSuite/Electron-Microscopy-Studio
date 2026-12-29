@@ -22,6 +22,7 @@
 
 import ShellLayout
 import ShellMetal
+import ShellControls
 import SwiftUI
 import TEMCore
 import TEMSession
@@ -46,9 +47,11 @@ struct FFTRoom: View {
         } trailing: {
             FFTSpectrumImagePane(analysis: item.fft, keyPane: $keyPane)
         }
+        .background(PictureStage(), ignoresSafeAreaEdges: [])
         // The one keyed container of the room: arrows, ⌫, ⌘C and Edit > Copy / Delete (`PaneKeys.swift`).
         .modifier(FFTKeyedRoom(analysis: item.fft, imageWidth: image.width, imageHeight: image.height, active: $keyPane))
-        .task(id: canvas.contentVersion) {
+        // The scale too: Edit > Undo and the agent door change it while the room is shown, with the same pixels.
+        .task(id: FFTAnalysis.Shown(image, contentVersion: canvas.contentVersion)) {
             item.fft.findsSpotsOnOpen = true
             item.fft.show(image, contentVersion: canvas.contentVersion)
         }

@@ -298,6 +298,7 @@ if Context.environment["MACTEM_PACKAGE_TESTS"] != nil {
             "ExportParityReferenceTests.swift",
             "FFTAnalysisTests.swift",
             "FFTExportTests.swift",
+            "FFTPictureTests.swift",
             "FFTRoomMathTests.swift",
             "FFTSpectrumPeakTests.swift",
             "FFTStepsTests.swift",

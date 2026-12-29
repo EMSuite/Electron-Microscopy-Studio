@@ -514,6 +514,7 @@ package final class OpenItem: Identifiable {
         // Also without pixels: the item can go cold while a chosen file is read.
         particles.reset()
         guard let scaled = session.image else { return }
+        fft.scaleChanged(to: scaled)
         measurements.refresh(on: scaled)
         summary = ImageSummary(scaled, thumbnail: summary?.thumbnail)
     }
@@ -565,6 +566,7 @@ package final class OpenItem: Identifiable {
         guard adopt(outcome, identity: identity, on: image) else { return false }
         if hadScale {
             particles.reset()
+            fft.scaleChanged(to: image)
             summary = ImageSummary(image, thumbnail: summary?.thumbnail)
         }
         takeRestoredScale()
@@ -877,6 +879,7 @@ package final class OpenItem: Identifiable {
         guard let image = session.image else { return }
         measurements.restate(on: image)
         particles.reset()
+        fft.scaleChanged(to: image)
         summary = ImageSummary(image, thumbnail: summary?.thumbnail)
     }
 
