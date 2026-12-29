@@ -73,11 +73,11 @@ package nonisolated enum ColumnFormat {
 
     package static func count(_ report: ColumnReport) -> String { "\(report.columns.count) column\(report.columns.count == 1 ? "" : "s")" }
 
-    /// "1007 columns · nearest 0.275 nm · positions repeat to ± 6 pm".
+    /// "1007 columns · repeat 0.277 nm · positions repeat to ± 6 pm": the shortest step of the lattice, which is not the nearest distance in a dumbbell.
     package static func headline(_ report: ColumnReport, locale: Locale = .autoupdatingCurrent) -> String {
         var parts = [count(report)]
-        if let first = report.directions.first { parts.append("nearest \(length(first.length, scale: report.scale, locale: locale))") }
-        if let scatter = report.scatter { parts.append("positions repeat to ± \(uncertainty(scatter.position, scale: report.scale, locale: locale))") }
+        if let first = report.directions.first { parts.append("shortest repeat \(length(first.length, scale: report.scale, locale: locale))") }
+        if let scatter = report.scatter { parts.append("positions good to ± \(uncertainty(scatter.position, scale: report.scale, locale: locale))") }
         return parts.joined(separator: " · ")
     }
 
@@ -85,26 +85,45 @@ package nonisolated enum ColumnFormat {
     package static func column(_ column: FoundColumn, in report: ColumnReport, locale: Locale = .autoupdatingCurrent) -> (title: String, detail: String) {
         let title = "Column \(column.id)" + (column.nearest.map { ": nearest \(length($0, scale: report.scale, locale: locale))" } ?? "")
         guard column.isFitted else { return (title, "The fit failed: the position is the centre of mass, and there is no width") }
-        let good = report.scatter.map { ", good to about ± \(uncertainty($0.position, scale: report.scale, locale: locale))" } ?? ""
-        return (title, "Position from a fit" + good)
+        guard let scatter = report.scatter else { return (title, "Position from a fit") }
+        let good = uncertainty(scatter.position, scale: report.scale, locale: locale)
+        if column.height < report.weakHeight { return (title, "Position from a fit. A weak column: less sure than the ± \(good) of the others") }
+        return (title, "Position from a fit, good to about ± \(good)")
     }
 
-    /// "Rows 0.2255 nm apart" with the range of the rows' means, or their one value where they are the same within three of their errors.
+    /// "Rows 0.2255 nm apart", and the range of the rows' means with the error of the two it names, or that they are all the same.
     package static func distances(_ distances: ColumnDistances, in report: ColumnReport, locale: Locale = .autoupdatingCurrent) -> (title: String, detail: String) {
         let what = distances.kind == .rowToRow ? "Rows" : "Columns"
         let title = "\(what) \(length(distances.mean, scale: report.scale, digits: 4, locale: locale)) apart"
         var parts: [String] = []
-        let sure = distances.rows.filter { $0.count >= 3 }
-        if sure.count > 1, let low = sure.map(\.mean).min(), let high = sure.map(\.mean).max() {
-            let errors = sure.map(\.standardError).sorted(), error = max(errors[errors.count / 2], 0.01)
-            // The means have as many places as their error.
-            let places = min(places(rounded(error * report.scale.perPixel)), 6)
-            func mean(_ v: Double) -> String { UnitDisplay.fixed(v * report.scale.perPixel, places: places, locale: locale) }
-            parts.append("Means of rows go from \(mean(low)) to \(mean(high)) \(report.scale.unit), each ± \(uncertainty(error, scale: report.scale, locale: locale))")
+        let rows = rowMeans(distances, in: report)
+        if rows.count > 1, let low = rows.min(by: { $0.mean < $1.mean }), let high = rows.max(by: { $0.mean < $1.mean }) {
+            if rows.allSatisfy({ abs($0.mean - distances.mean) <= 3 * $0.error }) {
+                let errors = rows.map(\.error).sorted()
+                parts.append("The means of all rows agree within three times their error, ± \(uncertainty(errors[errors.count / 2], scale: report.scale, locale: locale))")
+            } else {
+                let error = max(low.error, high.error)
+                // The means have as many places as their error.
+                let places = min(places(rounded(error * report.scale.perPixel)), 6)
+                func mean(_ v: Double) -> String { UnitDisplay.fixed(v * report.scale.perPixel, places: places, locale: locale) }
+                parts.append("Means of rows go from \(mean(low.mean)) to \(mean(high.mean)) \(report.scale.unit), each ± \(uncertainty(error, scale: report.scale, locale: locale))")
+            }
         }
-        if let one = report.scatter { parts.append("One distance alone: ± \(uncertainty(one.position * 2.0.squareRoot(), scale: report.scale, locale: locale))") }
-        if distances.omitted > 0 { parts.append("Left out: \(distances.omitted) between pieces of one broken row") }
+        if let one = report.uncertainty(of: distances.kind, direction: distances.direction) {
+            parts.append("One distance alone: ± \(uncertainty(one, scale: report.scale, locale: locale))")
+        }
+        if distances.omitted > 0 { parts.append("Left out: \(distances.omitted) where rows are broken") }
         return (title, parts.joined(separator: ". "))
+    }
+
+    /// The mean of each row of three distances or more, in pixels, with its error: the spread of its values over the square root of their number, or what the
+    /// scatter of the positions makes of it where that is more. The values of a row share the errors of its neighbour, and a few may agree by chance.
+    package static func rowMeans(_ distances: ColumnDistances, in report: ColumnReport) -> [(position: Double, mean: Double, error: Double)] {
+        let one = report.positionUncertainty(of: distances.kind, direction: distances.direction) ?? 0
+        return distances.rows.filter { $0.count >= 3 }.map { row in
+            let least = one * (2 / Double(row.count)).squareRoot()
+            return (row.position, row.mean, max(row.standardError, least, 0.01))
+        }
     }
 
     /// "εyy from −1.4 to +1.5 %", of the rows' means.
@@ -139,6 +158,17 @@ package nonisolated enum ColumnFormat {
 
     // MARK: - What to know first
 
+    /// Why something could not be made, as a sentence.
+    package static func words(_ error: any Error) -> String {
+        switch error as? ColumnError {
+        case nil: (error as? any LocalizedError)?.errorDescription ?? "\(error)"
+        case .circleTooLarge, .groupTooLarge: "The columns lie too far apart to be fitted. Crop the image, or bin it."
+        case .noLattice: ColumnFailure.noLattice.errorDescription ?? ""
+        case .noNeighbour: ColumnFailure.noColumns.errorDescription ?? ""
+        case .nonFinitePixel, .nonPositivePixel, .parameter, .invalidColumn: "The columns could not be fitted in this image."
+        }
+    }
+
     /// More than one fit in twenty failed.
     package static func failsOften(_ report: ColumnReport) -> Bool { 20 * report.failedFits > report.columns.count }
 
@@ -158,7 +188,7 @@ package nonisolated enum ColumnFormat {
         if ParticleFormat.renderNote(notes: notes) != nil {
             out.append("This image is a render: burnt-in labels and scale bars are pixels, and parts of them may count as columns")
         }
-        if report.contrast == .reversed { out.append("The image has pixels at or below zero, so it was reversed instead of taking 1 / intensity") }
+        if report.contrast == .reversed { out.append("The image has pixels near or below zero, so it was reversed instead of taking 1 / intensity") }
         return out
     }
 
@@ -177,7 +207,8 @@ package nonisolated enum ColumnFormat {
         func g(_ v: Double) -> String { CSVText.number(v) }
         let s = report.settings, scale = report.scale
         let distance = "\(report.search.separation) px\(s.separation == nil ? " (read from the image)" : "")"
-        let edits = report.edits.isEmpty ? "none" : "\(report.columns.count(where: \.isAdded)) added, \(report.edits.count { if case .remove = $0 { true } else { false } }) deleted"
+        let added = report.columns.count(where: \.isAdded), deleted = report.found.count - (report.columns.count - added)
+        let edits = report.edits.isEmpty ? "none" : "\(added) added, \(deleted) deleted"
         return ["# \(AppName.writer) atom columns, \(what), file: \(CSVText.headerValue(fileName))",
                 "# columns: \(s.polarity.rawValue), \(pixels(report.contrast)); smallest distance \(distance); blur before the search \(g(report.search.blur)) px; weakest "
                     + "\(g(report.search.relativeThreshold)) of the brightest pixel; background levelled: \(s.levelsBackground ? "yes" : "no")",
@@ -191,6 +222,7 @@ package nonisolated enum ColumnFormat {
     private static func pixels(_ contrast: ColumnContrast) -> String {
         switch contrast {
         case .recorded: "the image as recorded"
+        case .raised: "the image less its lowest pixel, which is below zero"
         case .reciprocal: "searched and fitted as 1 / intensity"
         case .reversed: "searched and fitted with the intensity reversed"
         }
@@ -224,7 +256,7 @@ package nonisolated enum ColumnFormat {
         var lines = head(distances.kind == .rowToRow ? "distances from row to row" : "distances from column to column", report, fileName: fileName)
         lines.append("# along: step \(g(along.length)) px at \(g(angle(along))) degrees, counter-clockwise from the right")
         lines.append("# mean: \(g(distances.mean)) px, standard deviation \(g(distances.deviation)) px, \(distances.links.count) distances"
-            + (distances.omitted > 0 ? "; \(distances.omitted) between pieces of one broken row left out" : ""))
+            + (distances.omitted > 0 ? "; \(distances.omitted) left out where rows are broken" : ""))
         lines.append((["column", "from_x_px", "from_y_px", "to_x_px", "to_y_px", "distance_px"] + (scale.isCalibrated ? ["distance_\(scale.unit)"] : [])).joined(separator: ","))
         for d in distances.links {
             let cells = ["\(report.columns[d.column].id)", g(d.from.x), g(d.from.y), g(d.to.x), g(d.to.y), g(d.length)]
@@ -247,15 +279,17 @@ package nonisolated enum ColumnFormat {
     }
 
     /// The method record of an export of this step (`exportKind`: "atom-columns-csv" and so on).
-    package static func record(_ report: ColumnReport, app: MethodsRecord.Software, source: MethodsRecord.Source, exportKind: String, drawn: [String] = []) -> MethodsRecord {
+    package static func record(_ report: ColumnReport, distances: ColumnDistances? = nil, strain: ColumnStrainMap? = nil, app: MethodsRecord.Software,
+                               source: MethodsRecord.Source, exportKind: String, drawn: [String] = []) -> MethodsRecord {
         let atomap = MethodsRecord.Software(name: "Atomap", version: "0.4.2")
         let s = report.settings
         func number(_ name: String, _ value: Double, _ units: String? = nil) -> MethodsRecord.Quantity {
             MethodsRecord.Quantity(name: name, value: .number(value), units: units)
         }
-        let steps = [
+        func text(_ name: String, _ value: String) -> MethodsRecord.Quantity { MethodsRecord.Quantity(name: name, value: .text(value)) }
+        var steps = [
             MethodsRecord.Step(name: "Atom columns found", method: "the brightest pixel of every neighbourhood", reference: atomap, settings: [
-                MethodsRecord.Quantity(name: "columns", value: .text(s.polarity.rawValue)), MethodsRecord.Quantity(name: "pixels", value: .text(pixels(report.contrast))),
+                text("columns", s.polarity.rawValue), text("pixels", pixels(report.contrast)),
                 number("smallest distance", Double(report.search.separation), "px"), MethodsRecord.Quantity(name: "distance read from the image", value: .flag(s.separation == nil)),
                 number("blur before the search", report.search.blur, "px"), number("weakest, of the brightest pixel", report.search.relativeThreshold),
                 MethodsRecord.Quantity(name: "background levelled", value: .flag(s.levelsBackground)),
@@ -265,6 +299,17 @@ package nonisolated enum ColumnFormat {
         ]
         var results = [number("columns", Double(report.columns.count)), number("failed fits", Double(report.failedFits))]
         if let scatter = report.scatter { results.append(number("positions repeat to", scatter.position, "px")) }
+        if let distances {
+            let along = report.directions[distances.direction]
+            steps.append(MethodsRecord.Step(name: "Distances", method: distances.kind == .rowToRow ? "from each column to the line through the next row"
+                                                : "from each column to the next in its row", reference: atomap,
+                                            settings: [number("step of the direction", along.length, "px"), number("angle of the direction", angle(along), "°")]))
+            results += [number("mean distance", distances.mean, "px"), number("standard deviation", distances.deviation, "px")]
+        }
+        if let strain {
+            steps.append(MethodsRecord.Step(name: "Strain", method: "the steps to a column's four neighbours against the mean lattice of the reference", reference: nil,
+                                            settings: [text("reference", ParticleRegion.text(strain.reference)), number("columns in the reference", Double(strain.referenceCount))]))
+        }
         return MethodsRecord(app: app, room: "image", exportKind: exportKind, kits: ExportMethods.kits, references: [atomap], sources: [source],
                              steps: steps, results: results, drawn: drawn)
     }

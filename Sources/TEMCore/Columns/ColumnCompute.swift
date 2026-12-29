@@ -14,8 +14,8 @@ import ImagoColumns
 import ImagoCore
 import TEMBase
 
-package nonisolated struct ColumnSettings: Codable, Equatable, Sendable {
-    package enum Polarity: String, Codable, Sendable, CaseIterable, Identifiable {
+package nonisolated struct ColumnSettings: Equatable, Sendable {
+    package enum Polarity: String, Sendable, CaseIterable, Identifiable {
         case bright, dark
         package var id: String { rawValue }
         package var title: String { self == .bright ? "Bright" : "Dark" }
@@ -39,7 +39,7 @@ package nonisolated struct ColumnSettings: Codable, Equatable, Sendable {
 }
 
 /// A change made by hand: a place in pixels, so it can be made again on the columns of another search.
-package nonisolated enum ColumnEdit: Codable, Equatable, Sendable {
+package nonisolated enum ColumnEdit: Equatable, Sendable {
     case add(x: Double, y: Double)
     case remove(x: Double, y: Double)
 }
@@ -62,9 +62,11 @@ package nonisolated final class ColumnPreview: Sendable {
 /// The pixels the columns are bright in.
 package nonisolated enum ColumnContrast: String, Sendable {
     case recorded
+    /// The image less its lowest pixel, where that is below zero: the weakest column is a fraction of the brightest pixel, counted from zero.
+    case raised
     /// 1 / intensity, as Atomap's tutorial does for a bright-field image.
     case reciprocal
-    /// The brightest pixel plus the darkest less each: for dark columns on an image with pixels at or below zero, which have no reciprocal.
+    /// The brightest pixel less each: for dark columns on an image with pixels below, at or next to zero, whose reciprocal is no picture of the columns.
     case reversed
 }
 
@@ -77,7 +79,13 @@ package nonisolated struct FoundColumn: Equatable, Sendable, Identifiable {
     /// To the nearest other column, in pixels.
     package let nearest: Double?
 
+    package init(id: Int, column: AtomColumn, isAdded: Bool, nearest: Double?) {
+        self.id = id; self.column = column; self.isAdded = isAdded; self.nearest = nearest
+    }
+
     package var isFitted: Bool { column.origin != .failedFit }
+    /// The Gaussian's height above its background, in the units of the pixels it was fitted in.
+    var height: Double { column.volume / (2 * .pi * column.sigmaX * column.sigmaY) }
 }
 
 /// The columns of one search with the changes made by hand. Never changed: each change makes a new one, and views hold it by reference.
@@ -94,20 +102,44 @@ package nonisolated final class ColumnReport: Sendable {
     package let directions: [ColumnDirection]
     /// How well the positions repeat along the two shortest directions; nil where too few columns stand in rows.
     package let scatter: ColumnScatter.Value?
+    /// A column under half as high as the middle one is less sure than `scatter`, which the strong ones decide.
+    package let weakHeight: Double
     /// The columns as they were found, before any change by hand.
     let found: [AtomColumn]
     private let indices: [Int: Int]
 
-    init(settings: ColumnSettings, edits: [ColumnEdit], search: ColumnFinder.Search, contrast: ColumnContrast, width: Int, height: Int,
+    package init(settings: ColumnSettings, edits: [ColumnEdit], search: ColumnFinder.Search, contrast: ColumnContrast, width: Int, height: Int,
          scale: ParticleScale, columns: [FoundColumn], directions: [ColumnDirection], scatter: ColumnScatter.Value?, found: [AtomColumn]) {
         self.settings = settings; self.edits = edits; self.search = search; self.contrast = contrast
         self.width = width; self.height = height; self.scale = scale
         self.columns = columns; self.directions = directions; self.scatter = scatter; self.found = found
+        let heights = columns.filter(\.isFitted).map(\.height).sorted()
+        weakHeight = heights.isEmpty ? 0 : heights[heights.count / 2] / 2
         indices = Dictionary(uniqueKeysWithValues: columns.enumerated().map { ($1.id, $0) })
     }
 
     package func column(_ id: Int) -> FoundColumn? { indices[id].map { columns[$0] } }
     package var failedFits: Int { columns.count { !$0.isFitted } }
+
+    /// What one distance is good to, in pixels, one standard deviation: from the scatter of the positions along the way it is measured.
+    package func uncertainty(of kind: ColumnDistances.Kind, direction index: Int) -> Double? {
+        guard let across = positionUncertainty(of: kind, direction: index) else { return nil }
+        switch kind {
+        case .columnToColumn: return across * 2.0.squareRoot()
+        case .rowToRow:
+            // The end on the next row lies on a line through that row's columns, which is surer than one of them.
+            let counts = directions[index].planes.map(\.count).filter { $0 > 1 }.sorted()
+            return across * (1 + 2 / Double(counts.isEmpty ? 2 : counts[counts.count / 2])).squareRoot()
+        }
+    }
+
+    /// The scatter of one position along the direction (from column to column) or across it (from row to row).
+    func positionUncertainty(of kind: ColumnDistances.Kind, direction index: Int) -> Double? {
+        guard let scatter, directions.indices.contains(index) else { return nil }
+        let step = directions[index].vector, length = directions[index].length
+        let along = kind == .columnToColumn ? (x: step.x / length, y: step.y / length) : (x: step.y / length, y: step.x / length)
+        return hypot(along.x * scatter.x, along.y * scatter.y)
+    }
     var atoms: [AtomColumn] { columns.map(\.column) }
 
     /// The second direction of a strain: the shortest at more than 20 degrees to the first.
@@ -122,7 +154,7 @@ package nonisolated final class ColumnReport: Sendable {
 
 /// The distances along one direction.
 package nonisolated final class ColumnDistances: Sendable {
-    package enum Kind: String, Codable, Sendable, CaseIterable, Identifiable {
+    package enum Kind: String, Sendable, CaseIterable, Identifiable {
         case columnToColumn, rowToRow
         package var id: String { rawValue }
         package var title: String { self == .columnToColumn ? "Column to column" : "Row to row" }
@@ -145,7 +177,7 @@ package nonisolated final class ColumnDistances: Sendable {
     package let deviation: Double
     /// The mean along each row, in order across the image.
     package let rows: [ColumnPlanes.PlaneMean]
-    /// Distances left out because the two rows are pieces of one: a row that is broken where a column is missing.
+    /// Distances left out because a row is broken where columns are missing: there is no next row at that place, or it is another piece of the same one.
     package let omitted: Int
 
     init(kind: Kind, direction: Int, links: [Link], mean: Double, deviation: Double, rows: [ColumnPlanes.PlaneMean], omitted: Int) {
@@ -157,7 +189,7 @@ package nonisolated final class ColumnDistances: Sendable {
 /// The strain at every column against a reference part of the image.
 package nonisolated final class ColumnStrainMap: Sendable {
     /// x is to the right and y down the image; the rotation is positive clockwise as the image is seen: the FFT room's conventions.
-    package enum Component: String, Codable, Sendable, CaseIterable, Identifiable {
+    package enum Component: String, Sendable, CaseIterable, Identifiable {
         case exx, eyy, exy, rotation
         package var id: String { rawValue }
         package var title: String {
@@ -208,7 +240,7 @@ package nonisolated enum ColumnFailure: Error, Equatable, LocalizedError {
         case .noFiniteValues: "The image holds no finite value."
         case .unequalPixels: "The pixels are not square, so distances and angles between columns would be wrong."
         case .noSeparation: "No smallest distance gives a steady number of columns here. Set Smallest Distance by hand until each column has one dot."
-        case .noColumns: "No columns were found. Try a smaller distance, or Dark for a bright-field image."
+        case .noColumns: "Fewer than two columns were found. Try a smaller distance, or Dark for a bright-field image."
         case .tooManyColumns(let count): "\(count) places look like columns, which is mostly noise. Set a larger Smallest Distance."
         case .noLattice: "The columns repeat in no direction, so there are no rows to measure along."
         case .oneDirection: "The columns repeat in one direction only, and a strain needs two."
@@ -227,17 +259,41 @@ package nonisolated enum ColumnCompute {
 
     // MARK: - Finding
 
-    /// The pixels the columns are fitted in, bright: a value that is not finite is read as the image's lowest.
+    /// The pixels the columns are fitted in, bright: a value that is not finite is read as the darkest of them.
     static func prepared(_ image: CalibratedImage, _ polarity: ColumnSettings.Polarity) throws -> (image: Micrograph, contrast: ColumnContrast) {
-        if image.hasSquarePixels == false { throw ColumnFailure.unequalPixels }
+        guard isNearlySquare(image) else { throw ColumnFailure.unequalPixels }
         var pixels = image.pixels
         guard let range = ParticleCompute.range(pixels) else { throw ColumnFailure.noFiniteValues }
-        for i in pixels.indices where !pixels[i].isFinite { pixels[i] = range.lowerBound }
-        let recorded = try Micrograph(width: image.width, height: image.height, pixels: pixels)
-        guard polarity == .dark else { return (recorded, .recorded) }
-        if range.lowerBound > 0 { return (try ColumnFinder.reciprocal(of: recorded), .reciprocal) }
-        let sum = Double(range.lowerBound) + Double(range.upperBound)
-        return (try Micrograph(width: image.width, height: image.height, pixels: pixels.map { Float(sum - Double($0)) }), .reversed)
+        let empty = polarity == .bright ? range.lowerBound : range.upperBound
+        for i in pixels.indices where !pixels[i].isFinite { pixels[i] = empty }
+        func micrograph(_ pixels: [Float]) throws -> Micrograph { try Micrograph(width: image.width, height: image.height, pixels: pixels) }
+        let low = Double(range.lowerBound), high = Double(range.upperBound)
+        switch polarity {
+        case .bright:
+            if low >= 0 { return (try micrograph(pixels), .recorded) }
+            return (try micrograph(pixels.map { Float(Double($0) - low) }), .raised)
+        case .dark:
+            // One dead pixel next to zero would outshine every column in the reciprocal.
+            if low > 0, low > 0.2 * darkest(pixels) { return (try ColumnFinder.reciprocal(of: micrograph(pixels)), .reciprocal) }
+            return (try micrograph(pixels.map { Float(high - Double($0)) }), .reversed)
+        }
+    }
+
+    /// The value one pixel in a thousand is under, from at most about 100 000 of them.
+    private static func darkest(_ pixels: [Float]) -> Double {
+        let sample = stride(from: 0, to: pixels.count, by: max(1, pixels.count / 100_000)).map { pixels[$0] }.sorted()
+        return Double(sample[sample.count / 1000])
+    }
+
+    /// Whether distances and angles in pixels are those of the specimen: both axes the same within a thousandth, or no scale to tell.
+    private static func isNearlySquare(_ image: CalibratedImage) -> Bool {
+        guard image.hasSquarePixels == false, let x = image.x, let y = image.y else { return true }
+        return x.unit == y.unit && abs(x.scale - y.scale) <= 1e-3 * abs(x.scale)
+    }
+
+    /// `ParticleCompute.scale`, for axes that differ by less than a thousandth too.
+    static func scale(of image: CalibratedImage) -> ParticleScale {
+        ParticleCompute.scale(of: isNearlySquare(image) && image.hasSquarePixels == false ? image.withAxes(x: image.x, y: image.x) : image)
     }
 
     /// The points a search with these settings starts from. `reading` is an earlier preview's, for settings that differ from it only in what the
@@ -283,42 +339,61 @@ package nonisolated enum ColumnCompute {
         guard start.points.count > 1 else { throw ColumnFailure.noColumns }
         guard start.points.count <= largestCount else { throw ColumnFailure.tooManyColumns(start.points.count) }
         try Task.checkCancellation()
-        let columns = start.points.map(AtomColumn.init)
-        let neighbours = try ColumnNeighbours(of: columns)
-        let centred = try ColumnRefinement.centreOfMass(columns, neighbours: neighbours, in: bright)
-        let found = try ColumnRefinement.gaussian(centred, neighbours: neighbours, in: bright, mask: .neighbourFraction(settings.fitRadius))
+        let found = try fitted(start.points.map(AtomColumn.init), fitRadius: settings.fitRadius, in: bright)
         try Task.checkCancellation()
-        return try report(found, edits: edits, bright: bright, settings: settings, search: search, contrast: contrast, scale: ParticleCompute.scale(of: image))
+        return try report(found, edits: edits, adding: nil, bright: bright, settings: settings, search: search, contrast: contrast, scale: scale(of: image),
+                          size: (image.width, image.height))
     }
 
-    /// `report` with other changes made by hand, from its own columns as they were found. The last one's failure is thrown when it adds a column that
-    /// cannot be: the person has just asked for it.
-    package static func edited(_ report: ColumnReport, edits: [ColumnEdit], image: CalibratedImage) throws -> ColumnReport {
-        let needsPixels = edits.contains { if case .add = $0 { true } else { false } }
-        let bright = needsPixels ? try prepared(image, report.settings.polarity).image : nil
-        let isNew = edits.count > report.edits.count
-        return try self.report(report.found, edits: edits, bright: bright, settings: report.settings, search: report.search, contrast: report.contrast,
-                               scale: report.scale, size: (report.width, report.height), throwsLast: isNew)
+    /// Every column by a centre of mass and a Gaussian, in a circle that its nearest neighbour gives. One far from all others (a spot in the vacuum) takes the
+    /// circle of a usual column.
+    private static func fitted(_ columns: [AtomColumn], fitRadius: Double, in image: Micrograph) throws -> [AtomColumn] {
+        let nearest = try nearestDistances(columns), usual = try medianNearest(columns) ?? 1
+        let isAlone = nearest.map { ($0 ?? .infinity) > 3 * usual }
+        let near = columns.indices.filter { !isAlone[$0] }, alone = columns.indices.filter { isAlone[$0] }
+        var out = columns
+        for (indices, circle) in [(near, nil), (alone, usual)] where !indices.isEmpty {
+            let own = indices.map { columns[$0] }, neighbours = try ColumnNeighbours(of: own)
+            let small: ColumnMask = circle.map { .radius(max(1, 0.25 * $0)) } ?? .neighbourFraction(0.25)
+            let large: ColumnMask = circle.map { .radius(max(2, fitRadius * $0)) } ?? .neighbourFraction(fitRadius)
+            let centred = try ColumnRefinement.centreOfMass(own, neighbours: neighbours, in: image, mask: small)
+            for (i, column) in zip(indices, try ColumnRefinement.gaussian(centred, neighbours: neighbours, in: image, mask: large)) { out[i] = column }
+        }
+        return out
     }
 
-    private static func report(_ found: [AtomColumn], edits: [ColumnEdit], bright: Micrograph?, settings: ColumnSettings, search: ColumnFinder.Search,
-                               contrast: ColumnContrast, scale: ParticleScale, size: (Int, Int)? = nil, throwsLast: Bool = false) throws -> ColumnReport {
+    /// Whether these changes need the image: a column added by hand is fitted again.
+    package static func needPixels(_ edits: [ColumnEdit]) -> Bool { edits.contains { if case .add = $0 { true } else { false } } }
+
+    /// `report` with other changes made by hand, from its own columns as they were found, and one more, `adding`, whose failure is thrown: the person
+    /// has just asked for it. `image` may be nil when nothing is added (`needPixels`).
+    package static func edited(_ report: ColumnReport, edits: [ColumnEdit], adding: ColumnEdit? = nil, image: CalibratedImage?) throws -> ColumnReport {
+        let bright = needPixels(edits + (adding.map { [$0] } ?? [])) ? try image.map { try prepared($0, report.settings.polarity).image } : nil
+        return try self.report(report.found, edits: edits, adding: adding, bright: bright, settings: report.settings, search: report.search,
+                               contrast: report.contrast, scale: report.scale, size: (report.width, report.height))
+    }
+
+    private static func report(_ found: [AtomColumn], edits old: [ColumnEdit], adding: ColumnEdit?, bright: Micrograph?, settings: ColumnSettings,
+                               search: ColumnFinder.Search, contrast: ColumnContrast, scale: ParticleScale, size: (width: Int, height: Int)) throws -> ColumnReport {
+        let edits = old + (adding.map { [$0] } ?? [])
         var kept = found.enumerated().map { (id: $0 + 1, column: $1, isAdded: false) }
         // Columns stand at about this distance: the median to the nearest neighbour, as found.
         let spacing = try medianNearest(found) ?? Double(search.separation)
+        // A deleted column is where it was, give or take what another circle or noise moves a fit; anything further off is another column.
+        let same = max(min(1.5, spacing / 3), spacing / 8)
         var next = found.count + 1
         for (k, edit) in edits.enumerated() {
             switch edit {
             case .remove(let x, let y):
                 let near = kept.indices.min { hypot(kept[$0].column.x - x, kept[$0].column.y - y) < hypot(kept[$1].column.x - x, kept[$1].column.y - y) }
-                if let near, hypot(kept[near].column.x - x, kept[near].column.y - y) < spacing / 2 { kept.remove(at: near) }
+                if let near, hypot(kept[near].column.x - x, kept[near].column.y - y) <= same { kept.remove(at: near) }
             case .add(let x, let y):
                 guard let bright else { continue }
                 do {
                     let column = try fitted(x: x, y: y, spacing: spacing, among: kept.map(\.column), fitRadius: settings.fitRadius, in: bright)
                     kept.append((next, column, true))
                 } catch let failure as ColumnFailure {
-                    if throwsLast, k == edits.count - 1 { throw failure }
+                    if adding != nil, k == edits.count - 1 { throw failure }
                 }
                 // The number is taken also when the column could not be, so the others keep theirs through an undo.
                 next += 1
@@ -333,8 +408,8 @@ package nonisolated enum ColumnCompute {
             directions = try Array(ColumnPlanes.directions(of: atoms).prefix(shownDirections))
         } catch ColumnError.noLattice {}
         let scatter = try ColumnScatter.value(of: atoms, along: Array(directions.prefix(2)))
-        return ColumnReport(settings: settings, edits: edits, search: search, contrast: contrast, width: size?.0 ?? bright?.width ?? 0,
-                            height: size?.1 ?? bright?.height ?? 0, scale: scale, columns: columns, directions: directions, scatter: scatter, found: found)
+        return ColumnReport(settings: settings, edits: edits, search: search, contrast: contrast, width: size.width,
+                            height: size.height, scale: scale, columns: columns, directions: directions, scatter: scatter, found: found)
     }
 
     /// A column fitted where a person tapped: from the brightest pixel within a quarter of a spacing, by the course every column takes, in the circle its
@@ -382,13 +457,9 @@ package nonisolated enum ColumnCompute {
         case .columnToColumn: distances = try ColumnPlanes.columnDistances(atoms, along: direction)
         case .rowToRow:
             distances = try ColumnPlanes.planeDistances(atoms, along: direction)
-            // Two rows this close would hold columns nearer to each other than any are, unless a row's step is nearly twice the nearest distance:
-            // they are one row in pieces.
-            if let nearest = try medianNearest(atoms), direction.length < 1.9 * nearest {
-                let all = distances.count
-                distances.removeAll { $0.distance < nearest / 4 }
-                omitted = all - distances.count
-            }
+            let all = distances.count
+            distances = distances.filter(reachesARow(atoms, direction))
+            omitted = all - distances.count
         }
         guard !distances.isEmpty else { throw ColumnFailure.noLattice }
         let links = distances.map { d in
@@ -401,6 +472,19 @@ package nonisolated enum ColumnCompute {
                                rows: try ColumnPlanes.means(of: distances, over: atoms, along: direction), omitted: omitted)
     }
 
+    /// Whether a distance to the next row ends where that row is: one of its columns stands within about one step of the end. The kit (as Atomap) measures to
+    /// the line through the next row however far that is; a row broken where columns are missing is several rows there, and the line through a piece of two or
+    /// three columns is far off at the other side of the image. Two pieces of one row are no rows apart at all.
+    private static func reachesARow(_ atoms: [AtomColumn], _ direction: ColumnDirection) -> (ColumnPlanes.Distance) -> Bool {
+        let step = direction.length
+        var plane = [Int](repeating: -1, count: atoms.count)
+        for (k, columns) in direction.planes.enumerated() { for i in columns { plane[i] = k } }
+        return { d in
+            let from = atoms[d.column], x = 2 * d.x - from.x, y = 2 * d.y - from.y
+            return direction.planes[plane[d.column] + 1].contains { hypot(atoms[$0].x - x, atoms[$0].y - y) <= 1.1 * step }
+        }
+    }
+
     /// The mean and the standard deviation (of a sample; 0 for one value).
     private static func statistics(_ values: [Double]) -> (mean: Double, deviation: Double) {
         let n = Double(values.count), mean = values.reduce(0, +) / n
@@ -410,12 +494,18 @@ package nonisolated enum ColumnCompute {
 
     // MARK: - Strain
 
+    /// `ParticleRegion.clamped` gives nil for a box over the whole image and for one beside it.
+    private static func covers(_ box: PixelCrop, _ report: ColumnReport) -> Bool {
+        box.col <= 0 && box.row <= 0 && box.width >= report.width && box.height >= report.height
+    }
+
     /// The strain against the mean lattice of the columns in `reference` (nil: of all of them). The chart's rows run along `rows`, an index into the directions.
     package static func strain(_ report: ColumnReport, reference: PixelCrop?, rows direction: Int = 0) throws -> ColumnStrainMap {
         guard report.directions.indices.contains(direction) else { throw ColumnFailure.noLattice }
         guard let (a, b) = report.strainDirections else { throw ColumnFailure.oneDirection }
         let atoms = report.atoms, first = report.directions[a], second = report.directions[b]
         let region = ParticleRegion.clamped(reference, width: report.width, height: report.height)
+        if region == nil, let reference, !covers(reference, report) { throw ColumnFailure.emptyReference }
         /// A pixel reaches half a pixel to each side of its middle.
         func isInside(_ c: AtomColumn) -> Bool {
             guard let region else { return true }

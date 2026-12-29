@@ -24,11 +24,11 @@ nonisolated final class ColumnAnalysisTests: XCTestCase {
     }
 
     /// Runs a change inside a group of its own, as an event does.
-    @MainActor private func step(_ manager: UndoManager, _ model: ColumnAnalysis, _ body: () -> Task<Void, Never>?) async {
+    @MainActor private func step(_ manager: UndoManager, _ model: ColumnAnalysis, _ body: () -> Void) async {
         manager.beginUndoGrouping()
-        await body()?.value
-        manager.endUndoGrouping()
+        body()
         await model.settled()
+        manager.endUndoGrouping()
     }
 
     @MainActor func testColumnsAreThoseOfTheSettingsUntilOneMoves() async {
@@ -98,13 +98,75 @@ nonisolated final class ColumnAnalysisTests: XCTestCase {
         model.find()
         await model.settled()
         let n = try XCTUnwrap(model.report?.columns.count)
-        manager.beginUndoGrouping()
-        model.delete(3)
+        for id in [3, 5] {
+            manager.beginUndoGrouping()
+            model.delete(id, undoIn: manager)
+            manager.endUndoGrouping()
+        }
         model.delete(5)
+        XCTAssertEqual(model.edits.count, 2, "the second press on the same column is none")
         await model.settled()
-        manager.endUndoGrouping()
         XCTAssertEqual(model.report?.columns.count, n - 2)
-        XCTAssertEqual(model.edits.count, 2)
+        // Both are taken back while the first undo is still being computed.
+        manager.undo()
+        manager.undo()
+        await model.settled()
+        XCTAssertEqual(model.report?.columns.count, n)
+        manager.redo()
+        manager.redo()
+        await model.settled()
+        XCTAssertEqual(model.report?.columns.count, n - 2)
+    }
+
+    /// A change is taken back while it is still being made.
+    @MainActor func testAChangeIsUndoneBeforeItIsThere() async throws {
+        let model = model(), manager = manager()
+        model.find()
+        await model.settled()
+        let report = try XCTUnwrap(model.report)
+        manager.beginUndoGrouping()
+        model.delete(3, undoIn: manager)
+        manager.endUndoGrouping()
+        manager.undo()
+        XCTAssertFalse(model.isComputing, "the columns shown are the right ones already")
+        await model.settled()
+        XCTAssertTrue(model.report === report)
+        XCTAssertTrue(manager.canRedo)
+    }
+
+    /// Undo, and a column added at a place where one is, while a search runs.
+    @MainActor func testASearchTakesTheChangesMadeMeanwhile() async throws {
+        let model = model(), manager = manager()
+        model.find()
+        await model.settled()
+        let n = try XCTUnwrap(model.report?.columns.count), first = try XCTUnwrap(model.report?.columns[0].column)
+        await step(manager, model) { model.delete(9, undoIn: manager) }
+        model.setSettings { $0.fitRadius = 0.3 }
+        model.find()
+        manager.undo()
+        model.add(x: first.x, y: first.y, undoIn: manager)
+        await model.settled()
+        XCTAssertTrue(model.isCurrent)
+        XCTAssertEqual(model.report?.columns.count, n)
+        XCTAssertEqual(model.edits, [])
+        XCTAssertEqual(model.changeFailure, "There is a column here already.")
+        XCTAssertNil(model.failure)
+        XCTAssertFalse(manager.canUndo)
+    }
+
+    /// A search that fails leaves its reason, whatever was changed by hand meanwhile, and the change is made in the columns that stay.
+    @MainActor func testAFailedSearchKeepsItsReason() async throws {
+        let model = model()
+        model.find()
+        await model.settled()
+        let n = try XCTUnwrap(model.report?.columns.count)
+        model.setSettings { $0.separation = 200 }
+        model.find()
+        model.delete(3)
+        await model.settled()
+        XCTAssertNotNil(model.failure)
+        XCTAssertFalse(model.isCurrent)
+        XCTAssertEqual(model.report?.columns.count, n - 1)
     }
 
     /// A change made while a search runs is made on its columns, and does not stop it.
@@ -127,12 +189,12 @@ nonisolated final class ColumnAnalysisTests: XCTestCase {
         await model.settled()
         let first = try XCTUnwrap(model.report?.columns[0].column)
         await step(manager, model) { model.add(x: first.x, y: first.y, undoIn: manager) }
-        XCTAssertEqual(model.failure, "There is a column here already.")
+        XCTAssertEqual(model.changeFailure, "There is a column here already.")
         XCTAssertEqual(model.edits, [])
         XCTAssertEqual(manager.undoActionName, "")
         XCTAssertNotNil(model.report)
         await step(manager, model) { model.delete(1, undoIn: manager) }
-        XCTAssertNil(model.failure, "the next change clears it")
+        XCTAssertNil(model.changeFailure, "the next change clears it")
     }
 
     @MainActor func testDistancesAndStrainAreMadeWhenShown() async throws {
@@ -177,18 +239,94 @@ nonisolated final class ColumnAnalysisTests: XCTestCase {
         XCTAssertEqual(ColumnFormat.angle(now), ColumnFormat.angle(direction), accuracy: 1)
     }
 
+    /// With the first direction's columns thinned out the directions change places, and the one measured is followed.
+    @MainActor func testTheDirectionMeasuredIsFollowed() async throws {
+        let width = 256, height = 224
+        let model = ColumnAnalysis()
+        // Two images of the same lattice, stretched a little so that its two diagonals, of one length, come in another order.
+        func image(_ turn: Double) -> CalibratedImage { PlantedColumns.image(width: width, height: height, turn: turn) }
+        var shown = image(0.0005)
+        model.image = { shown }
+        model.find()
+        await model.settled()
+        model.setShow(.distances)
+        let count = try XCTUnwrap(model.report).directions.count
+        for k in 0..<count {
+            shown = image(0.0005)
+            model.find()
+            await model.settled()
+            model.setDistances(direction: k)
+            await model.settled()
+            let angle = ColumnFormat.angle(try XCTUnwrap(model.report).directions[model.direction])
+            shown = image(-0.0005)
+            model.find()
+            await model.settled()
+            // Up and down are one direction.
+            let turned = abs(ColumnFormat.angle(try XCTUnwrap(model.report).directions[model.direction]) - angle)
+            XCTAssertLessThan(min(turned, 180 - turned), 2)
+            XCTAssertEqual(model.distances?.direction, model.direction)
+        }
+    }
+
     @MainActor func testStoppingKeepsWhatWasFound() async throws {
         let model = model()
         model.find()
         await model.settled()
-        let edits = model.edits
+        let n = try XCTUnwrap(model.report?.columns.count)
+        model.setSettings { $0.fitRadius = 0.3 }
         model.find()
         model.delete(4)
+        model.add(x: 100, y: 100)
         model.stop()
         await model.settled()
         XCTAssertFalse(model.isComputing)
-        XCTAssertEqual(model.edits, edits)
-        XCTAssertNotNil(model.report)
+        XCTAssertFalse(model.isCurrent, "the search was stopped")
+        XCTAssertEqual(model.report?.columns.count, n - 1, "the column deleted is deleted, the one not added yet is not there")
+        XCTAssertEqual(model.report?.edits, model.edits)
+    }
+
+    /// Settings tried and taken back while their preview is made: the one shown is of the settings now.
+    @MainActor func testAPreviewOfSettingsTakenBackDoesNotLand() async throws {
+        let model = model()
+        model.updatePreview()
+        await model.settled()
+        let first = try XCTUnwrap(model.preview)
+        model.setSettings { $0.separation = 5 }
+        let late = model.updatePreview()
+        model.setSettings { $0.separation = nil }
+        model.updatePreview()
+        await late?.value
+        await model.settled()
+        XCTAssertTrue(model.preview === first)
+    }
+
+    /// The pixels go while a change is made, and come back.
+    @MainActor func testTheColumnsAreBroughtUpToDateWithThePixels() async throws {
+        let image = PlantedColumns.image(), manager = manager()
+        var isThere = true
+        let model = ColumnAnalysis()
+        model.image = { isThere ? image : nil }
+        model.find()
+        await model.settled()
+        model.updatePreview()
+        await model.settled()
+        let n = try XCTUnwrap(model.report?.columns.count), first = try XCTUnwrap(model.report?.columns[0].column)
+        await step(manager, model) { model.delete(1, undoIn: manager) }
+        await step(manager, model) { model.add(x: first.x, y: first.y, undoIn: manager) }
+        manager.undo()
+        await model.settled()
+        XCTAssertEqual(model.report?.columns.count, n - 1)
+        isThere = false
+        model.releasePixels()
+        XCTAssertNil(model.preview)
+        manager.redo()
+        await model.settled()
+        XCTAssertEqual(model.edits.count, 2, "the step is not lost")
+        XCTAssertEqual(model.report?.columns.count, n - 1, "adding needs the pixels")
+        isThere = true
+        model.refresh()
+        await model.settled()
+        XCTAssertEqual(model.report?.columns.count, n)
     }
 
     /// The nearest column to a tap, and none when the tap is far from all.
@@ -220,6 +358,39 @@ nonisolated final class ColumnAnalysisTests: XCTestCase {
         XCTAssertEqual(other.strain?.reference, model.strain?.reference)
         XCTAssertEqual(other.work, work)
         XCTAssertTrue(other.isCurrent)
+    }
+
+    /// Work given back before the pixels are there is kept, and the columns are found with them.
+    @MainActor func testWorkWithoutPixelsWaitsForThem() async throws {
+        var work = ColumnWork()
+        work.isFound = true
+        work.edits = [ColumnWork.Edit(change: "remove", x: 0, y: 0), ColumnWork.Edit(change: "of a later version", x: 0, y: 0)]
+        let image = PlantedColumns.image()
+        var isThere = false
+        let model = ColumnAnalysis()
+        model.image = { isThere ? image : nil }
+        XCTAssertNil(model.restore(work))
+        XCTAssertEqual(model.work?.isFound, true)
+        XCTAssertEqual(model.edits.count, 1)
+        isThere = true
+        model.refresh()
+        XCTAssertTrue(model.isComputing)
+        model.releasePixels()
+        XCTAssertEqual(model.work?.isFound, true, "the pixels went before the columns were there")
+        model.refresh()
+        await model.settled()
+        XCTAssertNotNil(model.report)
+    }
+
+    /// A file of another version: words this one does not know and fields that are missing cost only themselves.
+    @MainActor func testWorkOfAnotherVersionIsReadAsFarAsItGoes() async throws {
+        let json = #"{"show": "polarisation", "separation": 9, "component": "exy", "somethingNew": [1]}"#
+        let model = model()
+        model.restore(try JSONDecoder().decode(ColumnWork.self, from: Data(json.utf8)))
+        XCTAssertEqual(model.settings.separation, 9)
+        XCTAssertEqual(model.show, .columns)
+        XCTAssertEqual(model.component, .exy)
+        XCTAssertNil(model.report)
     }
 
     @MainActor func testANewImageForgetsWhatWasFound() async {

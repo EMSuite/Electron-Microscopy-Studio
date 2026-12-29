@@ -104,6 +104,64 @@ nonisolated final class ColumnComputeTests: XCTestCase {
         XCTAssertTrue(ColumnFormat.warnings(two).contains { $0.contains("reversed") })
     }
 
+    /// Bad pixels between the columns of an image with dark columns are no columns: neither one that is not a number, nor a dead one next to zero.
+    func testBadPixelsAreNoDarkColumns() throws {
+        let points = Planted.points(width: 256, height: 224)
+        let bright = Planted.pixels(points, width: 256, height: 224)
+        var dark = ColumnSettings()
+        dark.polarity = .dark
+        // Between three columns, where the image is brightest.
+        let places = points.filter { $0.x > 40 && $0.x < 200 && $0.y > 40 && $0.y < 180 }.prefix(9).map { 256 * Int($0.y.rounded()) + Int($0.x.rounded()) + 8 }
+        for value in [Float.nan, .infinity] {
+            for offset in [Float(0), -400] {
+                var pixels = bright.map { 100_000 / $0 + offset }
+                for i in places { pixels[i] = value }
+                XCTAssertEqual(try ColumnCompute.find(Planted.image(pixels, width: 256, height: 224), settings: dark).columns.count, points.count)
+            }
+        }
+        var dead = bright.map { 100_000 / $0 }
+        dead[places[4]] = 0.01
+        let report = try ColumnCompute.find(Planted.image(dead, width: 256, height: 224), settings: dark)
+        XCTAssertEqual(report.contrast, .reversed)
+        XCTAssertLessThan(worst(report, points), 0.3)
+        XCTAssertLessThanOrEqual(report.columns.count, points.count + 1)
+    }
+
+    /// An image with its background taken off may lie anywhere: the same columns are found, weak ones too.
+    func testAnImageBelowZeroHasTheSameColumns() throws {
+        let points = Planted.points(width: 256, height: 224)
+        let pixels = Planted.pixels(points, width: 256, height: 224)
+        for offset in [Float(-5000), -700] {
+            let report = try ColumnCompute.find(Planted.image(pixels.map { $0 + offset }, width: 256, height: 224), settings: ColumnSettings())
+            XCTAssertEqual(report.columns.count, points.count)
+            XCTAssertEqual(report.contrast, .raised)
+            XCTAssertLessThan(worst(report, points), 0.02)
+        }
+        var dark = ColumnSettings()
+        dark.polarity = .dark
+        XCTAssertEqual(try ColumnCompute.find(Planted.image(pixels.map { -$0 - 5000 }, width: 256, height: 224), settings: dark).columns.count, points.count)
+    }
+
+    /// One bright spot far out in the vacuum does not stop the search.
+    func testASpotFarFromAllColumns() throws {
+        let width = 700, height = 160
+        var points = Planted.points(width: 160, height: height)
+        points.append(ColumnPosition(x: 640, y: 80))
+        let report = try ColumnCompute.find(Planted.image(Planted.pixels(points, width: width, height: height), width: width, height: height), settings: ColumnSettings())
+        XCTAssertEqual(report.columns.count, points.count)
+        XCTAssertLessThan(worst(report, points), 0.05)
+    }
+
+    /// Axes that differ in the last digits of the file are square; the words of the kit's own errors are sentences.
+    func testAxesThatDifferByRoundingAreSquare() throws {
+        let pixels = Planted.pixels(Planted.points(width: 256, height: 224), width: 256, height: 224)
+        let report = try ColumnCompute.find(Planted.image(pixels, width: 256, height: 224, yScale: Planted.scale * (1 + 1e-7)), settings: ColumnSettings())
+        XCTAssertEqual(report.scale, ParticleScale(perPixel: Planted.scale, unit: "nm"))
+        for error in [ColumnError.circleTooLarge(0), .groupTooLarge(1), .noLattice, .noNeighbour(2), .nonFinitePixel, .nonPositivePixel, .parameter("a"), .invalidColumn(3)] {
+            XCTAssertTrue(ColumnFormat.words(error).hasSuffix("."), "\(error)")
+        }
+    }
+
     func testAPixelThatIsNotANumberCostsNoColumn() throws {
         let points = Planted.points(width: 256, height: 224)
         var pixels = Planted.pixels(points, width: 256, height: 224)
@@ -172,6 +230,21 @@ nonisolated final class ColumnComputeTests: XCTestCase {
         XCTAssertEqual(try ColumnCompute.edited(back, edits: [], image: image).columns, report.columns)
     }
 
+    /// Deleting means one place: with the false column beside a true one gone, the true one stays, on the columns of another search too.
+    func testDeletingSparesTheNeighbour() throws {
+        let points = Planted.points(width: 256, height: 224)
+        let one = points[points.count / 2], wrong = ColumnPosition(x: one.x + 6, y: one.y + 4)
+        let image = Planted.image(Planted.pixels(points + [wrong], width: 256, height: 224), width: 256, height: 224)
+        var settings = ColumnSettings()
+        settings.separation = 4
+        let report = try ColumnCompute.find(image, settings: settings)
+        let extra = try XCTUnwrap(report.columns.min { hypot($0.column.x - wrong.x, $0.column.y - wrong.y) < hypot($1.column.x - wrong.x, $1.column.y - wrong.y) }).column
+        let edit = ColumnEdit.remove(x: extra.x, y: extra.y)
+        let once = try ColumnCompute.edited(report, edits: [edit], image: nil).columns.count
+        XCTAssertEqual(once, report.columns.count - 1)
+        XCTAssertEqual(try ColumnCompute.edited(report, edits: [edit, edit], image: nil).columns.count, once)
+    }
+
     func testAColumnThatCannotBeAddedSaysWhy() throws {
         // A gap where one column is missing: nothing to fit there.
         let points = Planted.points(width: 256, height: 224)
@@ -180,7 +253,7 @@ nonisolated final class ColumnComputeTests: XCTestCase {
         let report = try ColumnCompute.find(image, settings: ColumnSettings())
         XCTAssertEqual(report.columns.count, points.count - 1)
         func failure(_ x: Double, _ y: Double) -> ColumnFailure? {
-            do { _ = try ColumnCompute.edited(report, edits: [.add(x: x, y: y)], image: image); return nil } catch { return error as? ColumnFailure }
+            do { _ = try ColumnCompute.edited(report, edits: [], adding: .add(x: x, y: y), image: image); return nil } catch { return error as? ColumnFailure }
         }
         XCTAssertEqual(failure(report.columns[3].column.x + 1, report.columns[3].column.y), .alreadyThere)
         XCTAssertEqual(failure(-4, 20), .noFit)
@@ -223,10 +296,34 @@ nonisolated final class ColumnComputeTests: XCTestCase {
         XCTAssertThrowsError(try ColumnCompute.strain(report, reference: PixelCrop(row: 0, col: 0, height: 12, width: 12))) {
             XCTAssertEqual($0 as? ColumnFailure, .emptyReference)
         }
+        XCTAssertThrowsError(try ColumnCompute.strain(report, reference: PixelCrop(row: 0, col: 900, height: 120, width: 120)), "beside the image") {
+            XCTAssertEqual($0 as? ColumnFailure, .emptyReference)
+        }
+        XCTAssertNil(try ColumnCompute.strain(report, reference: PixelCrop(row: -5, col: 0, height: 400, width: 256)).reference, "all of it")
         // Against the whole image the two halves lie on either side of zero.
         let whole = try ColumnCompute.strain(report, reference: nil)
         XCTAssertNil(whole.reference)
         XCTAssertLessThan(whole.values.map { ColumnStrainMap.value(.exx, of: $0) }.min() ?? 0, -0.005)
+    }
+
+    /// A shear: εxy is half of what x gains per y, positive where x grows down the image.
+    func testAPlantedShearComesBack() throws {
+        let width = 256, height = 256
+        let straight = Planted.points(width: width, height: height).filter { $0.y < 118 }
+        let sheared = Planted.points(width: width, height: height).filter { $0.y > 138 }.map { ColumnPosition(x: $0.x + 0.04 * ($0.y - 128), y: $0.y) }
+            .filter { $0.x < Double(width) - 8 }
+        let report = try ColumnCompute.find(Planted.image(Planted.pixels(straight + sheared, width: width, height: height), width: width, height: height), settings: ColumnSettings())
+        let map = try ColumnCompute.strain(report, reference: PixelCrop(row: 0, col: 0, height: 118, width: width))
+        let below = map.values.filter { report.columns[$0.column].column.y > 160 && $0.neighbours == 4 }
+        XCTAssertGreaterThan(below.count, 20)
+        for value in below { XCTAssertEqual(ColumnStrainMap.value(.exy, of: value), 0.02, accuracy: 0.003) }
+        // The rows of the chart run along the direction asked for.
+        let first = try ColumnCompute.strain(report, reference: nil, rows: 0).rows(.exy), second = try ColumnCompute.strain(report, reference: nil, rows: 1).rows(.exy)
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(first.count, report.directions[0].planes.count)
+        // In percent and degrees on screen.
+        XCTAssertTrue(ColumnFormat.strain(map, .exy, locale: us).title.hasSuffix("+2.0 %"), ColumnFormat.strain(map, .exy, locale: us).title)
+        XCTAssertEqual(ColumnFormat.factor(.rotation) * .pi, 180, accuracy: 1e-9)
     }
 
     /// The FFT room's sign: positive is clockwise as the image is seen.
@@ -258,26 +355,53 @@ nonisolated final class ColumnComputeTests: XCTestCase {
         XCTAssertEqual(ColumnFormat.headline(report, locale: us), "7 columns")
     }
 
-    /// Rows with columns missing come in pieces, which lie on one line: their distance of nearly nothing is no row spacing.
-    func testABrokenRowIsNotTwoRows() throws {
-        var points = Planted.points(width: 256, height: 224)
-        points.removeAll { abs($0.x - 130) < 26 && abs($0.y - 112) < 60 && Int($0.y / 14).isMultiple(of: 2) }
-        // The pieces to the right stand a little lower, as noise would have them.
-        points = points.map { $0.x > 130 ? ColumnPosition(x: $0.x, y: $0.y + 0.6) : $0 }
-        let report = try ColumnCompute.find(Planted.image(Planted.pixels(points, width: 256, height: 224), width: 256, height: 224), settings: ColumnSettings())
-        let rows = try ColumnCompute.distances(report, kind: .rowToRow, direction: 0)
-        XCTAssertGreaterThan(rows.links.map(\.length).min() ?? 0, 10)
-        XCTAssertGreaterThan(rows.omitted, 0)
-        XCTAssertTrue(ColumnFormat.distances(rows, in: report, locale: us).detail.contains("pieces of one broken row"))
+    /// An even lattice with one column in sixteen missing: its rows come in pieces, and all are still the same distance apart.
+    func testMissingColumnsMakeNoDistances() throws {
+        var random = UInt64(11)
+        let points = Planted.points(width: 400, height: 400).filter { _ in
+            random = random &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return random >> 60 != 0
+        }
+        let report = try ColumnCompute.find(Planted.image(Planted.pixels(points, width: 400, height: 400, noise: 300), width: 400, height: 400), settings: ColumnSettings())
+        XCTAssertEqual(report.columns.count, points.count)
+        for index in 0..<3 {
+            let rows = try ColumnCompute.distances(report, kind: .rowToRow, direction: index)
+            let spacing = 16 * 14 / report.directions[index].length
+            for link in rows.links { XCTAssertEqual(link.length / spacing, (link.length / spacing).rounded(), accuracy: 0.1) }
+            XCTAssertEqual(rows.mean, spacing, accuracy: 0.1 * spacing)
+            XCTAssertGreaterThan(rows.omitted, 0)
+            XCTAssertTrue(ColumnFormat.distances(rows, in: report, locale: us).detail.contains("where rows are broken"))
+        }
+        let detail = ColumnFormat.distances(try ColumnCompute.distances(report, kind: .rowToRow, direction: 0), in: report, locale: us).detail
+        XCTAssertTrue(detail.hasPrefix("The means of all rows agree within three times their error"), detail)
     }
 
-    /// A mean has as many places as its error.
+    /// What one distance is good to: the scatter along the way it is measured. A lattice whose columns jitter along x only.
+    func testTheUncertaintyIsThatOfTheWayMeasured() throws {
+        var random = UInt64(5)
+        let points = Planted.points(width: 400, height: 400).map { p in
+            random = random &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return ColumnPosition(x: p.x + (Double(random >> 40) / Double(1 << 24) - 0.5), y: p.y)
+        }
+        let report = try ColumnCompute.find(Planted.image(Planted.pixels(points, width: 400, height: 400), width: 400, height: 400), settings: ColumnSettings())
+        let along = try XCTUnwrap(report.uncertainty(of: .columnToColumn, direction: 0)), across = try XCTUnwrap(report.uncertainty(of: .rowToRow, direction: 0))
+        let spread = try ColumnCompute.distances(report, kind: .columnToColumn, direction: 0).deviation
+        XCTAssertEqual(along, spread, accuracy: 0.25 * spread)
+        XCTAssertLessThan(across, 0.05)
+    }
+
+    /// The range of the rows has as many places as the error beside it.
     func testMeansOfRowsHaveThePlacesOfTheirError() throws {
-        let report = try ColumnCompute.find(Planted.image(noise: 400), settings: ColumnSettings())
-        let detail = ColumnFormat.distances(try ColumnCompute.distances(report, kind: .columnToColumn, direction: 0), in: report, locale: us).detail
+        let width = 256, height = 224
+        // The rows of the lower half are 3 % further apart.
+        let points = Planted.points(width: width, height: height).map { ColumnPosition(x: $0.x, y: $0.y > 112 ? 112 + ($0.y - 112) * 1.03 : $0.y) }.filter { $0.y < 215 }
+        let report = try ColumnCompute.find(Planted.image(Planted.pixels(points, width: width, height: height, noise: 40), width: width, height: height), settings: ColumnSettings())
+        let rows = try ColumnCompute.distances(report, kind: .rowToRow, direction: 0), detail = ColumnFormat.distances(rows, in: report, locale: us).detail
         let found = try XCTUnwrap(detail.firstMatch(of: /from 0\.(\d+) to 0\.(\d+) nm, each ± ([\d.]+) pm/), detail)
         XCTAssertEqual(found.1.count, found.2.count)
         XCTAssertEqual(found.1.count, 3 + (found.3.split(separator: ".").dropFirst().first?.count ?? 0), detail)
+        XCTAssertEqual(try XCTUnwrap(Double("0.\(found.1)")), 14 * Planted.scale, accuracy: 0.0005)
+        XCTAssertEqual(try XCTUnwrap(Double("0.\(found.2)")), 14.42 * Planted.scale, accuracy: 0.0005)
     }
 
     // MARK: Words
@@ -287,7 +411,7 @@ nonisolated final class ColumnComputeTests: XCTestCase {
         let scatter = try XCTUnwrap(report.scatter)
         let pm = ColumnFormat.uncertainty(scatter.position, scale: report.scale, locale: us)
         XCTAssertTrue(pm.hasSuffix(" pm"), pm)
-        XCTAssertEqual(ColumnFormat.headline(report, locale: us), "\(report.columns.count) columns · nearest 0.200 nm · positions repeat to ± \(pm)")
+        XCTAssertEqual(ColumnFormat.headline(report, locale: us), "\(report.columns.count) columns · shortest repeat 0.200 nm · positions good to ± \(pm)")
         XCTAssertEqual(ColumnFormat.column(report.columns[0], in: report, locale: us).detail, "Position from a fit, good to about ± \(pm)")
         let rows = ColumnFormat.distances(try ColumnCompute.distances(report, kind: .rowToRow, direction: 0), in: report, locale: us)
         XCTAssertTrue(rows.title.hasPrefix("Rows 0.17"), rows.title)
@@ -298,6 +422,31 @@ nonisolated final class ColumnComputeTests: XCTestCase {
         let box = try ColumnCompute.strain(report, reference: PixelCrop(row: 0, col: 0, height: 200, width: 150))
         XCTAssertTrue(ColumnFormat.strain(box, .rotation, locale: us).detail.contains("One column alone: ± "))
         XCTAssertTrue(ColumnFormat.strain(box, .rotation, locale: us).title.hasSuffix("°"))
+    }
+
+    /// Failed fits are counted, and more than one in twenty is a doubt; a weak column does not get the certainty of the strong ones.
+    func testDoubtsAreSaid() throws {
+        let report = try ColumnCompute.find(Planted.image(noise: 50), settings: ColumnSettings())
+        func with(failed: Int) -> ColumnReport {
+            let columns = report.columns.enumerated().map { k, c in
+                k < failed ? FoundColumn(id: c.id, column: AtomColumn(x: c.column.x, y: c.column.y, origin: .failedFit), isAdded: false, nearest: c.nearest) : c
+            }
+            return ColumnReport(settings: report.settings, edits: [], search: report.search, contrast: report.contrast, width: report.width, height: report.height,
+                                scale: report.scale, columns: columns, directions: report.directions, scatter: report.scatter, found: columns.map(\.column))
+        }
+        let few = with(failed: report.columns.count / 20), many = with(failed: report.columns.count / 20 + 1)
+        XCTAssertTrue(ColumnFormat.isSound(few))
+        XCTAssertFalse(ColumnFormat.isSound(many))
+        XCTAssertTrue(ColumnFormat.warnings(few).contains { $0.hasPrefix("\(report.columns.count / 20) of \(report.columns.count) fits failed") })
+        XCTAssertTrue(ColumnFormat.column(few.columns[0], in: few, locale: us).detail.hasPrefix("The fit failed"))
+
+        let points = Planted.points(width: 256, height: 224), gap = points[points.count / 2]
+        var pixels = Planted.pixels(points.filter { $0 != gap }, width: 256, height: 224)
+        for (i, v) in Planted.pixels([gap], width: 256, height: 224).enumerated() { pixels[i] += 0.2 * (v - 100) }
+        let weak = try ColumnCompute.find(Planted.image(pixels, width: 256, height: 224), settings: ColumnSettings())
+        XCTAssertEqual(weak.columns.count, points.count)
+        XCTAssertTrue(ColumnFormat.column(try XCTUnwrap(weak.columns.last), in: weak, locale: us).detail.contains("weak column"))
+        XCTAssertTrue(ColumnFormat.column(weak.columns[0], in: weak, locale: us).detail.contains("good to about"))
     }
 
     func testAnUncertaintyHasOneDigitOrTwoAfterAOne() {
@@ -335,6 +484,16 @@ nonisolated final class ColumnComputeTests: XCTestCase {
         XCTAssertTrue(positions.head.contains { $0.hasPrefix("# pixel size: 0.0125") && $0.hasSuffix(" nm") }, positions.head.joined(separator: "\n"))
         XCTAssertTrue(positions.head.contains { $0.contains("read from the image") })
 
+        // Every width, angle and distance under its own name, in its own unit.
+        let one = report.columns[7], row = Dictionary(uniqueKeysWithValues: zip(positions.names, positions.rows[7]))
+        func value(_ name: String) throws -> Double { try XCTUnwrap(Double(XCTUnwrap(row[name], name)), name) }
+        XCTAssertEqual(try value("sigma_major_px"), one.column.majorSigma, accuracy: 1e-9)
+        XCTAssertEqual(try value("sigma_minor_px"), one.column.minorSigma, accuracy: 1e-9)
+        XCTAssertGreaterThan(one.column.majorSigma, one.column.minorSigma)
+        XCTAssertEqual(try value("sigma_major_nm"), one.column.majorSigma * Planted.scale, accuracy: 1e-9)
+        XCTAssertEqual(try value("angle_deg"), one.column.majorAxisAngle * 180 / .pi, accuracy: 1e-9)
+        XCTAssertEqual(try value("nearest_nm"), try XCTUnwrap(one.nearest) * Planted.scale, accuracy: 1e-9)
+
         let found = try ColumnCompute.distances(report, kind: .rowToRow, direction: 0), distances = table(ColumnFormat.csv(found, in: report, fileName: "a"))
         XCTAssertEqual(distances.rows.count, found.links.count)
         XCTAssertEqual(try XCTUnwrap(Double(distances.rows[0][6])), found.links[0].length * Planted.scale, accuracy: 1e-9)
@@ -342,23 +501,21 @@ nonisolated final class ColumnComputeTests: XCTestCase {
         let map = try ColumnCompute.strain(report, reference: nil), strain = table(ColumnFormat.csv(map, in: report, fileName: "a"))
         XCTAssertEqual(strain.names, ["column", "x_px", "y_px", "exx", "eyy", "exy", "rotation_deg", "neighbours"])
         XCTAssertEqual(try XCTUnwrap(Double(strain.rows[3][4])), map.values[3].strainRR, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(Double(strain.rows[3][6])), map.values[3].rotation * 180 / .pi, accuracy: 1e-9)
         XCTAssertTrue(strain.head.contains { $0.contains("reference: Whole image") })
+
+        let place = report.columns[0].column
+        let edits: [ColumnEdit] = [.remove(x: place.x, y: place.y), .remove(x: place.x, y: place.y), .add(x: place.x, y: place.y)]
+        let changed = table(ColumnFormat.csv(try ColumnCompute.edited(report, edits: edits, image: Planted.image(noise: 100)), fileName: "a"))
+        XCTAssertTrue(changed.head.contains("# changed by hand: 1 added, 1 deleted"), changed.head.joined(separator: "\n"))
+        XCTAssertEqual(changed.rows.last?[9], "1")
     }
 
     func testAnImageWithoutAScaleHasPixelsOnly() throws {
         let pixels = Planted.pixels(Planted.points(width: 256, height: 224), width: 256, height: 224)
         let report = try ColumnCompute.find(Planted.image(pixels, width: 256, height: 224, calibrated: false), settings: ColumnSettings())
-        XCTAssertTrue(ColumnFormat.headline(report, locale: us).contains("nearest 16.0 px"), ColumnFormat.headline(report, locale: us))
+        XCTAssertTrue(ColumnFormat.headline(report, locale: us).contains("shortest repeat 16.0 px"), ColumnFormat.headline(report, locale: us))
         XCTAssertEqual(ColumnFormat.warnings(report), ["The image has no scale: lengths are in pixels"])
         XCTAssertEqual(table(ColumnFormat.csv(report, fileName: "a")).names.count, 10)
-    }
-
-    /// The saved work: what an app of today writes is read back as it was.
-    func testSettingsAndChangesAreCodable() throws {
-        var settings = ColumnSettings()
-        settings.polarity = .dark; settings.separation = 12
-        XCTAssertEqual(try JSONDecoder().decode(ColumnSettings.self, from: JSONEncoder().encode(settings)), settings)
-        let edits: [ColumnEdit] = [.add(x: 1.5, y: 2), .remove(x: 3, y: 4.25)]
-        XCTAssertEqual(try JSONDecoder().decode([ColumnEdit].self, from: JSONEncoder().encode(edits)), edits)
     }
 }

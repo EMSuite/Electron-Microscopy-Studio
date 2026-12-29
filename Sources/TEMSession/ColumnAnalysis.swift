@@ -18,7 +18,7 @@ import TEMCore
 @Observable
 package final class ColumnAnalysis {
     /// What is drawn on the image and told in the line below it.
-    package enum Show: String, Codable, Sendable, CaseIterable, Identifiable {
+    package enum Show: String, Sendable, CaseIterable, Identifiable {
         case columns, distances, strain
         package nonisolated var id: String { rawValue }
         package nonisolated var title: String {
@@ -35,9 +35,12 @@ package final class ColumnAnalysis {
     package private(set) var report: ColumnReport?
     package private(set) var distances: ColumnDistances?
     package private(set) var strain: ColumnStrainMap?
-    package private(set) var isComputing = false
-    /// Why there are no columns, or why the last change by hand could not be made.
+    /// A search is under way, or a change by hand is being made.
+    package var isComputing: Bool { isRunning || pendingAdds > 0 }
+    /// Why the last search gave no columns.
     package private(set) var failure: String?
+    /// Why the last column could not be added.
+    package private(set) var changeFailure: String?
     /// Why Distances or Strain has nothing to show.
     package private(set) var viewFailure: String?
 
@@ -50,26 +53,30 @@ package final class ColumnAnalysis {
     package private(set) var reference: PixelCrop?
     /// The number of the column selected.
     package private(set) var selected: Int?
-    /// The changes made by hand, in their order. Undo brings an earlier list back.
+    /// The changes made by hand, in their order. Undo brings an earlier list back. The columns shown follow a moment later (`report.edits`).
     package private(set) var edits: [ColumnEdit] = []
 
     /// The image in front, for a change or an undo that needs its pixels again. Set by the file's owner; it must not hold the image itself.
     @ObservationIgnored package var image: () -> CalibratedImage? = { nil }
     @ObservationIgnored package private(set) lazy var undo = UndoRecorder<ColumnAnalysis, ValueChange<[ColumnEdit]>>(
-        self, read: \.edits, write: { target, edits, _ in target.apply(edits) }
+        self, read: \.edits, write: { target, edits, _ in target.set(edits) }
     )
 
+    private var isRunning = false
+    private var pendingAdds = 0
     @ObservationIgnored private var runGeneration = 0
     @ObservationIgnored private var previewGeneration = 0
     @ObservationIgnored private var viewGeneration = 0
+    @ObservationIgnored private var addGeneration = 0
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var previewTask: Task<Void, Never>?
     @ObservationIgnored private var viewTask: Task<Void, Never>?
-    /// The settings of the search under way; nil while a change by hand is being made, or nothing.
+    /// The columns being added, one after the other: each is fitted among the columns the one before it left.
+    @ObservationIgnored private var adding: Task<Void, Never>?
+    /// The settings of the search under way; nil while only the changes by hand are made again, or nothing runs.
     @ObservationIgnored private var searching: ColumnSettings?
-    /// The changes by hand, one after the other: each needs the columns the one before it made.
-    @ObservationIgnored private var changes: Task<Void, Never>?
-    @ObservationIgnored private var changesGeneration = 0
+    /// The columns were found in an earlier session and are to be found again once the pixels are there.
+    @ObservationIgnored private var awaitsPixels = false
 
     package init() {}
 
@@ -91,9 +98,11 @@ package final class ColumnAnalysis {
     /// The points a search with the settings now would start from.
     @discardableResult
     package func updatePreview() -> Task<Void, Never>? {
-        guard let image = image(), preview?.settings != settings else { return nil }
+        guard let image = image() else { return nil }
+        // Also when the preview is there already: one for settings that were tried in between may still be on its way.
         previewTask?.cancel()
         previewGeneration += 1
+        guard preview?.settings != settings else { return nil }
         let generation = previewGeneration, settings = settings, earlier = preview
         let task = Task.detached(priority: .userInitiated) { [weak self] in
             let result = Result { try ColumnCompute.preview(image, settings: settings, earlier: earlier) }
@@ -110,7 +119,7 @@ package final class ColumnAnalysis {
         case .success(let new): preview = new
         case .failure(let error):
             preview = nil
-            if report == nil { failure = Self.words(error) }
+            if report == nil { failure = ColumnFormat.words(error) }
         }
     }
 
@@ -122,30 +131,52 @@ package final class ColumnAnalysis {
         find(settings)
     }
 
+    @discardableResult
     private func find(_ settings: ColumnSettings) -> Task<Void, Never>? {
         guard let image = image() else { return nil }
         let edits = edits, earlier = preview
+        failure = nil
+        changeFailure = nil
+        awaitsPixels = false
         searching = settings
         return run { try ColumnCompute.find(image, settings: settings, edits: edits, earlier: earlier) }
     }
 
+    /// Stops a search and the columns being added. The columns shown stay, with the changes made by hand.
     package func stop() {
-        changesGeneration += 1
-        guard isComputing else { return }
+        addGeneration += 1
+        pendingAdds = 0
+        guard searching != nil else { return }
+        cancelRun()
+        refresh()
+    }
+
+    private func cancelRun() {
         task?.cancel()
         runGeneration += 1
-        isComputing = false
+        isRunning = false
         searching = nil
-        // A stopped change by hand is not in the columns shown.
-        if let report { edits = report.edits }
+    }
+
+    /// Brings the columns shown up to the changes made by hand, and finds the ones of an earlier session. The file's owner calls it when the pixels
+    /// are there again.
+    package func refresh() {
+        if searching != nil { return }
+        if awaitsPixels { find(settings); return }
+        guard let report, report.edits != edits else {
+            if isRunning { cancelRun() }
+            return
+        }
+        let image = image(), edits = edits
+        if image == nil, ColumnCompute.needPixels(edits) { return }
+        _ = run { try ColumnCompute.edited(report, edits: edits, image: image) }
     }
 
     private func run(_ body: @escaping @Sendable () throws -> ColumnReport) -> Task<Void, Never> {
         task?.cancel()
         runGeneration += 1
         let generation = runGeneration
-        isComputing = true
-        failure = nil
+        isRunning = true
         let new = Task.detached(priority: .userInitiated) { [weak self] in
             let result = Result { try body() }
             if Task.isCancelled { return }
@@ -157,21 +188,24 @@ package final class ColumnAnalysis {
 
     private func land(_ result: Result<ColumnReport, any Error>, generation: Int) {
         guard generation == runGeneration else { return }
-        isComputing = false
+        isRunning = false
         searching = nil
         switch result {
-        case .success(let new):
-            direction = Self.same(direction, of: report, in: new)
-            report = new
-            if let selected, new.column(selected) == nil { self.selected = nil }
-            distances = nil
-            strain = nil
-            updateView()
+        case .success(let new): show(new)
         case .failure(let error):
-            failure = Self.words(error)
-            // The change that could not be made is taken off the list, so the next one does not try it again.
-            if let report { edits = report.edits }
+            failure = ColumnFormat.words(error)
+            // A change made during the search is still to be made in the columns that stay.
+            refresh()
         }
+    }
+
+    private func show(_ new: ColumnReport) {
+        direction = Self.same(direction, of: report, in: new)
+        report = new
+        if let selected, new.column(selected) == nil { self.selected = nil }
+        distances = nil
+        strain = nil
+        updateView()
     }
 
     /// The direction measured, in the new columns: two of nearly the same length may have changed places.
@@ -198,46 +232,61 @@ package final class ColumnAnalysis {
         return best?.id
     }
 
-    /// Deletes a column.
-    @discardableResult
-    package func delete(_ id: Int, undoIn manager: UndoManager? = nil) -> Task<Void, Never>? {
-        guard let column = report?.column(id)?.column else { return nil }
-        return change(.remove(x: column.x, y: column.y), UndoName("Delete Column"), manager)
+    /// Deletes a column. One that is being deleted already is left alone: the place may be next to another column.
+    package func delete(_ id: Int, undoIn manager: UndoManager? = nil) {
+        guard let report, let column = report.column(id)?.column else { return }
+        let edit = ColumnEdit.remove(x: column.x, y: column.y)
+        let waiting = edits.starts(with: report.edits) ? edits.dropFirst(report.edits.count) : edits[...]
+        guard !waiting.contains(edit) else { return }
+        undo.perform(UndoName("Delete Column"), in: manager) { $0.set($0.edits + [edit]) }
     }
 
-    /// Fits a column at a place in pixels and adds it. `failure` says why when it cannot.
+    /// Fits a column at a place in pixels and adds it, after what is being computed. `changeFailure` says why when it cannot.
     @discardableResult
     package func add(x: Double, y: Double, undoIn manager: UndoManager? = nil) -> Task<Void, Never>? {
         guard report != nil, x.isFinite, y.isFinite else { return nil }
-        return change(.add(x: x, y: y), UndoName("Add Column"), manager)
-    }
-
-    private func change(_ edit: ColumnEdit, _ name: UndoName, _ manager: UndoManager?) -> Task<Void, Never> {
-        let previous = changes, generation = changesGeneration
+        changeFailure = nil
+        pendingAdds += 1
+        let previous = adding, generation = addGeneration
         let new = Task { [weak self] in
             await previous?.value
-            await self?.task?.value
-            guard let self, generation == changesGeneration, let before = undo.snapshot(), let work = apply(edits + [edit]) else { return }
-            await work.value
-            // Registered once it is made: a column that could not be added leaves nothing to undo.
-            guard generation == changesGeneration, edits.last == edit, failure == nil else { return }
-            undo.register(name, since: before, in: manager)
+            await self?.add(.add(x: x, y: y), generation: generation, undoIn: manager)
         }
-        changes = new
+        adding = new
         return new
     }
 
-    /// Makes the columns with this list of changes; a search under way starts again with it.
-    @discardableResult
-    private func apply(_ new: [ColumnEdit]) -> Task<Void, Never>? {
-        guard let image = image() else { return nil }
-        if let searching {
-            edits = new
-            return find(searching)
+    /// The step is registered when the column is there: one that could not be added leaves nothing to undo.
+    private func add(_ edit: ColumnEdit, generation: Int, undoIn manager: UndoManager?) async {
+        defer { if generation == addGeneration { pendingAdds -= 1 } }
+        while generation == addGeneration {
+            await task?.value
+            if generation != addGeneration { return }
+            // Something newer began meanwhile.
+            if isRunning { continue }
+            guard let report, report.edits == edits, let image = image() else { return }
+            let result = await Task.detached(priority: .userInitiated) {
+                Result { try ColumnCompute.edited(report, edits: report.edits, adding: edit, image: image) }
+            }.value
+            if generation != addGeneration { return }
+            if isRunning || self.report !== report || edits != report.edits { continue }
+            switch result {
+            case .success(let new):
+                let before = undo.snapshot()
+                edits = new.edits
+                show(new)
+                if let before { undo.register(UndoName("Add Column"), since: before, in: manager) }
+            case .failure(let error): changeFailure = ColumnFormat.words(error)
+            }
+            return
         }
-        guard let report else { return nil }
+    }
+
+    /// Another list of changes. A search under way starts again with it.
+    private func set(_ new: [ColumnEdit]) {
         edits = new
-        return run { try ColumnCompute.edited(report, edits: new, image: image) }
+        changeFailure = nil
+        if let searching { find(searching) } else { refresh() }
     }
 
     // MARK: What is shown
@@ -294,11 +343,9 @@ package final class ColumnAnalysis {
             if let strain { self.strain = strain }
         case .failure(let error):
             if show == .distances { distances = nil } else { strain = nil }
-            viewFailure = Self.words(error)
+            viewFailure = ColumnFormat.words(error)
         }
     }
-
-    private nonisolated static func words(_ error: any Error) -> String { (error as? LocalizedError)?.errorDescription ?? "\(error)" }
 
     // MARK: The file
 
@@ -307,41 +354,51 @@ package final class ColumnAnalysis {
         releasePixels()
         undo.forget()
         viewTask?.cancel(); viewGeneration += 1
-        report = nil; distances = nil; strain = nil
-        failure = nil; viewFailure = nil; selected = nil; edits = []; reference = nil; direction = 0
+        report = nil; distances = nil; strain = nil; awaitsPixels = false
+        failure = nil; changeFailure = nil; viewFailure = nil; selected = nil; edits = []; reference = nil; direction = 0
     }
 
-    /// The image's pixels go (the file is closed or put aside): what is being computed stops and lands nothing. What was found stays.
+    /// The image's pixels go (the file is closed or put aside): what is being computed stops and lands nothing. What was found stays, and `refresh` goes on.
     package func releasePixels() {
         previewTask?.cancel(); previewTask = nil; previewGeneration += 1
-        stop()
+        addGeneration += 1
+        pendingAdds = 0
+        if searching != nil, report == nil { awaitsPixels = true }
+        if isRunning { cancelRun() }
         preview = nil
     }
 
     /// Returns when nothing is being computed.
     package func settled() async {
         await previewTask?.value
-        await changes?.value
-        await task?.value
+        repeat {
+            await adding?.value
+            await task?.value
+        } while isComputing
         await viewTask?.value
     }
 }
 
-/// The step's work as it is kept with the file: the settings, the changes made by hand and what was shown. The columns are found again.
+/// The step's work as it is kept with the file: the settings, the changes made by hand and what was shown. The columns are found again. Every field may be
+/// missing and every word unknown, so a file of another version loses that field and not the rest.
 package nonisolated struct ColumnWork: Codable, Equatable, Sendable {
-    package var settings = ColumnSettings()
-    package var edits: [ColumnEdit] = []
-    /// Find Columns had an answer.
-    package var isFound = false
-    package var show = ColumnAnalysis.Show.columns
-    package var distanceKind = ColumnDistances.Kind.rowToRow
-    package var direction = 0
-    package var component = ColumnStrainMap.Component.eyy
-    package var reference: PixelRegion?
-
-    package struct PixelRegion: Codable, Equatable, Sendable {
-        package var row, column, height, width: Int
+    package struct Edit: Codable, Equatable, Sendable {
+        package var change: String
+        package var x, y: Double
+        package init(change: String, x: Double, y: Double) { self.change = change; self.x = x; self.y = y }
     }
+
+    package var polarity: String?
+    package var separation: Int?
+    package var weakest: Double?
+    package var levelsBackground: Bool?
+    package var fitRadius: Double?
+    package var edits: [Edit]?
+    /// Find Columns had an answer.
+    package var isFound: Bool?
+    package var show, distances, component: String?
+    package var direction: Int?
+    package var reference: FFTSavedWork.Region?
 
     package init() {}
 }
@@ -350,28 +407,55 @@ extension ColumnAnalysis {
     /// Nil while everything is as the step starts.
     package var work: ColumnWork? {
         var work = ColumnWork()
-        work.settings = settings
-        work.edits = edits
-        work.isFound = report != nil || isComputing
-        work.show = show
-        work.distanceKind = distanceKind
-        work.direction = direction
-        work.component = component
-        work.reference = reference.map { ColumnWork.PixelRegion(row: $0.row, column: $0.col, height: $0.height, width: $0.width) }
-        return work == ColumnWork() ? nil : work
+        let start = ColumnSettings()
+        /// A value only where it is not the usual one.
+        func own<T: Equatable>(_ value: T, _ usual: T) -> T? { value == usual ? nil : value }
+        work.polarity = own(settings.polarity, start.polarity)?.rawValue
+        work.separation = settings.separation
+        work.weakest = settings.weakest
+        work.levelsBackground = own(settings.levelsBackground, start.levelsBackground)
+        work.fitRadius = own(settings.fitRadius, start.fitRadius)
+        work.edits = edits.isEmpty ? nil : edits.map {
+            switch $0 {
+            case .add(let x, let y): ColumnWork.Edit(change: "add", x: x, y: y)
+            case .remove(let x, let y): ColumnWork.Edit(change: "remove", x: x, y: y)
+            }
+        }
+        work.isFound = own(report != nil || searching != nil || awaitsPixels, false)
+        work.show = own(show, .columns)?.rawValue
+        work.distances = own(distanceKind, .rowToRow)?.rawValue
+        work.component = own(component, .eyy)?.rawValue
+        work.direction = own(direction, 0)
+        work.reference = reference.map(FFTSavedWork.Region.init)
+        return own(work, ColumnWork())
     }
 
-    /// Gives the step its work back and finds the columns again when they were found.
+    /// Gives the step its work back and finds the columns again when they were found, now or, without the pixels, at the next `refresh`.
     @discardableResult
     package func restore(_ work: ColumnWork) -> Task<Void, Never>? {
         reset()
-        setSettings { $0 = work.settings }
-        edits = work.edits
-        show = work.show
-        distanceKind = work.distanceKind
-        direction = max(0, work.direction)
-        component = work.component
-        reference = work.reference.map { PixelCrop(row: $0.row, col: $0.column, height: $0.height, width: $0.width) }
-        return work.isFound ? find() : nil
+        setSettings {
+            $0 = ColumnSettings()
+            $0.polarity = work.polarity.flatMap(ColumnSettings.Polarity.init) ?? $0.polarity
+            $0.separation = work.separation
+            $0.weakest = work.weakest
+            $0.levelsBackground = work.levelsBackground ?? $0.levelsBackground
+            $0.fitRadius = work.fitRadius ?? $0.fitRadius
+        }
+        edits = (work.edits ?? []).compactMap { edit in
+            switch edit.change {
+            case "add": .add(x: edit.x, y: edit.y)
+            case "remove": .remove(x: edit.x, y: edit.y)
+            default: nil
+            }
+        }
+        show = work.show.flatMap(Show.init) ?? .columns
+        distanceKind = work.distances.flatMap(ColumnDistances.Kind.init) ?? .rowToRow
+        component = work.component.flatMap(ColumnStrainMap.Component.init) ?? .eyy
+        direction = max(0, work.direction ?? 0)
+        reference = work.reference?.crop
+        guard work.isFound == true else { return nil }
+        awaitsPixels = true
+        return find()
     }
 }
