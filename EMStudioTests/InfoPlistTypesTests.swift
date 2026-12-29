@@ -35,8 +35,8 @@ nonisolated final class InfoPlistTypesTests: XCTestCase {
         }
     }
 
-    /// The files read only beside a picked file, never opened on their own (an EDAX map's .ipr, a line scan's .csv), are one
-    /// related item type that claims nothing: role and rank None, so macTEM stays out of the Open With menu of every CSV file,
+    /// The files read only beside a picked file, never opened on their own (an EDAX map's .ipr, a line scan's .csv, an SEM picture's .txt), are one
+    /// related item type that claims nothing: role and rank None, so macTEM stays out of the Open With menu of every CSV and text file,
     /// and no extension a room opens. Mutation: the type removed, NSIsRelatedItemType dropped from it, or its role or rank
     /// made Viewer or Alternate. Red before: no such type.
     func testTheCompanionFilesAreARelatedTypeThatClaimsNothing() throws {
@@ -46,7 +46,7 @@ nonisolated final class InfoPlistTypesTests: XCTestCase {
         XCTAssertEqual(companions.count, 1)
         let type = try XCTUnwrap(companions.first)
         let extensions = try XCTUnwrap(type["CFBundleTypeExtensions"] as? [String])
-        XCTAssertEqual(extensions, ["ipr", "csv"])
+        XCTAssertEqual(extensions, ["ipr", "csv", "txt"])
         XCTAssertEqual(type["LSHandlerRank"] as? String, "None")
         XCTAssertEqual(type["NSIsRelatedItemType"] as? Bool, true)
         XCTAssertTrue(Set(FileRouting.openableExtensions).isDisjoint(with: Set(extensions)))

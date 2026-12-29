@@ -87,10 +87,12 @@ package nonisolated enum TIFFImageReader {
     /// A file's image. An 8-bit RGB TIFF whose channels differ, as Gatan DigitalMicrograph exports a displayed image (its colour
     /// table and annotations burnt in; real-file sweep, #541), opens as grey: each pixel the brightest of its three channels
     /// (the kit's `ColourReading.brightestChannel`, FormatoKit 0.19.0), one byte a pixel (#566), in one decode of the file (#934).
+    /// A TIFF without a scale takes the one in the text file a Hitachi or JEOL SEM writes beside it (`SEMTextFile`).
     package static func read(path: String) throws -> CalibratedImage {
         let data = try Data(contentsOf: URL(fileURLWithPath: path), options: .alwaysMapped)
         do {
-            return CalibratedImage(try TIFFAppImage.readStored(data: data, fileName: formatoDisplayFileName(path), colour: .brightestChannel))
+            let image = try TIFFAppImage.readStored(data: data, fileName: formatoDisplayFileName(path), colour: .brightestChannel)
+            return CalibratedImage(SEMTextFile.calibrated(image, path: path))
         } catch let refusal as TIFFAppImage.Refusal {
             throw Refusal(refusal)
         }
