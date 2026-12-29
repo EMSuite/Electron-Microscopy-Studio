@@ -37,6 +37,10 @@ struct LaunchOptions: Equatable {
     var demoSEMSpectrum = false
     var demoOrientationMap = false
     var demoRegions = false
+    /// `--demo-damaged-file`: a .dm4 cut off after its head, for the message about a file that does not open.
+    var demoDamagedFile = false
+    /// `--demo-large-map`: a generated .ang map of two million points, for Stop while it opens.
+    var demoLargeMap = false
     /// `--demo-large-image <n>`: the side of the generated square image to open, 64 to 8192 pixels; nil without the flag or out of range.
     var demoLargeImageSide: Int?
     /// `--appearance light|dark`: the colour scheme the window is forced to (a journey's light-mode screenshot), else the system's.
@@ -61,6 +65,8 @@ struct LaunchOptions: Equatable {
         demoSpectrumFile = arguments.contains("--demo-msa-fixture")
         demoSEMSpectrum = arguments.contains("--demo-sem-eds")
         demoOrientationMap = arguments.contains("--demo-ang")
+        demoDamagedFile = arguments.contains("--demo-damaged-file")
+        demoLargeMap = arguments.contains("--demo-large-map")
         if let i = arguments.firstIndex(of: "--demo-large-image"), arguments.indices.contains(i + 1), let side = Int(arguments[i + 1]),
            (64...8192).contains(side) {
             demoLargeImageSide = side

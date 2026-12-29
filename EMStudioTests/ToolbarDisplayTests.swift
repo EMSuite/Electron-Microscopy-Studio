@@ -160,9 +160,9 @@ nonisolated final class ToolbarDisplayTests: XCTestCase {
     }
 
     /// The Indexing room at rest shows the scan; while it indexes, the run's count line with its fraction and the clock from the room's
-    /// own start; while the scan it shows opens anew, the open's own line with the Patterns room's clock. Red under: the run named by
+    /// own start; while the scan it shows opens anew, the open's own line without a clock, which the centre has. Red under: the run named by
     /// `BusyOperation.name` ("Indexing with Hough…") in place of its count line, `progress: nil` for the run, the open's branch dropped
-    /// (the room then reads at rest while its scan opens), or the open's clock read from the Indexing room's start.
+    /// (the room then reads at rest while its scan opens), or a second clock for the open.
     @MainActor func testTheIndexingRoomShowsItsRunAndTheOpenOfItsScan() async throws {
         let state = AppState(launch: LaunchOptions(arguments: []))
         await state.ebsd.bind(try DemoDocuments.ebsd()).value

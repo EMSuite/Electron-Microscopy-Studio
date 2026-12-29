@@ -38,7 +38,7 @@ nonisolated struct EmptyRoom: Equatable {
                                 text: "Open an indexed map (.ang, .ctf, an .h5oina saved without patterns, or orix's .h5) or an EBSD pattern file that carries one, "
                                     + "or try the demo map from the Help menu.",
                                 action: "Open Orientation Map…", drawing: .map,
-                                settings: "What the map shows, its grains and its texture are set here.",
+                                settings: "The display of the map, its grains, slip and texture are set here.",
                                 info: "The map, its phases and how its colours are made appear here.")
 }
 
@@ -49,25 +49,6 @@ struct EmptyRoomScreen: View {
 
     var body: some View {
         EmptyScreen(room.title, text: room.text, drawing: room.drawing, action: StateAction(room.action, perform: open))
-    }
-}
-
-/// The inspector while the room has nothing to set or to list: what this place is for. The centre says what to open, or what is opening.
-struct InspectorPlaceholder: View {
-    private let text: String
-
-    init(_ text: String) { self.text = text }
-
-    var body: some View {
-        Text(text)
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 24)
-            .padding(.vertical, 32)
-            .accessibilityIdentifier("inspector.placeholder")
     }
 }
 

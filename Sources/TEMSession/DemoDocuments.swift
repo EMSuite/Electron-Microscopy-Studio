@@ -442,6 +442,60 @@ package nonisolated enum DemoDocuments {
         return url
     }
 
+    /// The head of a DigitalMicrograph 4 file and nothing after it (`--demo-damaged-file`): what a copy that broke off leaves.
+    package static func damagedFile() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(writtenFolders[0])
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("damaged.dm4")
+        // Version 4, a length of 8, little-endian; then a root group cut off after its first two bytes.
+        try Data([0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 1, 1, 0]).write(to: url, options: .atomic)
+        return url
+    }
+
+    /// An EDAX map of `rows` x 2000 points (`--demo-large-map`): enough lines that reading them takes seconds, so a journey can press Stop.
+    /// Written off the main actor, a row at a time.
+    @concurrent
+    package static func largeMapFile(rows: Int) async throws -> URL {
+        let columns = 2000
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(writtenFolders[0])
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("large-scan.ang")
+        let head = """
+        # TEM_PIXperUM 1.000000
+        # x-star 0.5
+        # y-star 0.5
+        # z-star 0.5
+        # WorkingDistance 15.0
+        #
+        # Phase 1
+        # MaterialName Iron
+        # Formula Fe
+        # Info
+        # Symmetry 43
+        # LatticeConstants 2.870 2.870 2.870 90.000 90.000 90.000
+        # NumberFamilies 0
+        #
+        # GRID: SqrGrid
+        # XSTEP: 0.100000
+        # YSTEP: 0.100000
+        # NCOLS_ODD: \(columns)
+        # NCOLS_EVEN: \(columns)
+        # NROWS: \(rows)
+        #
+
+        """
+        try Data(head.utf8).write(to: url)
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        let starts = (0..<columns).map { "  1.00000   0.50000   2.00000  \(Double($0) / 10)  " }
+        for row in 0..<rows {
+            let end = "\(Double(row) / 10)  100.0  0.900  1  1  0.500\n"
+            try handle.write(contentsOf: Data(starts.map { $0 + end }.joined().utf8))
+        }
+        return url
+    }
+
     /// A multi-page baseline TIFF of 16-bit grey pages, `pixel(frame, x, y)` in every pixel (also what a test writes its planted stacks with).
     package static func writeStackTIFF(to url: URL, frames: Int, width: Int, height: Int, pixel: (Int, Int, Int) -> UInt16) throws {
         // Every offset is a 32-bit TIFF LONG: a stack whose bytes pass 4 GB, or of no page, is refused before anything is written.

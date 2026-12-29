@@ -62,8 +62,7 @@ enum ToolbarDisplay {
             }
             // The open of the scan is this room's work too while it is shown (`BusyOperation.isBusy`): the open's own line, as Patterns reads.
             if session.patterns.isOpening, let operation = BusyOperation.toolbarOperation(room: .patterns, appState: appState) {
-                return .busy(operation: operation, progress: nil,
-                             metrics: { now in RunClock.reading(since: appState.busySince[.patterns], progress: nil, now: now) })
+                return .busy(operation: operation, progress: nil, metrics: { _ in nil })
             }
             return .idle(file: session.patterns.fileName, room: room.title, detail: EBSDBrowsing.capsuleDetail(dataset), help: "Scan width × height in points, of patterns of width × height in pixels")
         case .maps:
