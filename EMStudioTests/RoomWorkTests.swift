@@ -512,6 +512,8 @@ nonisolated final class RoomWorkTests: XCTestCase {
         first.eels.setMeanFreePath(.given(nanometres: 90))
         await first.eels.align()?.value
         XCTAssertEqual(first.eels.alignState, .current, first.eels.failure ?? "not aligned")
+        // Not waited for the record: Align can land before it is open (it does on iPad), and the work is kept either way. The test below
+        // forces that order.
         first.eels.close()
         XCTAssertNil(first.eels.work)
 
@@ -533,7 +535,7 @@ nonisolated final class RoomWorkTests: XCTestCase {
 
     /// A file closed in the turn it opened in, before anything could be read of its record, keeps what was done on it, and a second such
     /// visit adds to the first. Red before: closed that early, or another file opened in its place, the work was gone without a word, and
-    /// `testAnEELSFileReopensWithItsWork` failed whenever the machine was too busy to read the record before the first Align had landed.
+    /// `testAnEELSFileReopensWithItsWork` failed whenever the first Align had landed before the record was read.
     @MainActor func testAnEELSFileClosedAtOnceKeepsItsWork() async throws {
         let folder = try temporaryFolder()
         let url = folder.appendingPathComponent("kept.dm4")
