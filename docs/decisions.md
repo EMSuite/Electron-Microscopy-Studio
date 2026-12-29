@@ -266,7 +266,9 @@ window takes the first file and each other file gets its tab (`OpenBatch.perWind
 window holds already comes forward there and is not read twice. Each tab carries its window's title, the file's name. The
 last-session record covers every window on screen. Close reads "Close File" in every room (#1349). Windows prefer tabs
 through `NSWindow.tabbingMode` (`WindowTabbing`): AppKit, named, because SwiftUI has no modifier for it and without it a new
-window is a tab only for someone whose System Settings say so. The launch arguments' documents (`--open`, the demos) still
+window is a tab only for someone whose System Settings say so. SwiftUI can, as far as the code shows, bring up a window for a
+Finder open though the one in front holds no file; that window then closes again and the one in front takes the file (#1463).
+The launch arguments' documents (`--open`, the demos) still
 open together in the first window, which is what the UI journeys drive. The Open Files list stays until the next step.
 
 **Why.** Paul, 2026-11-10: "in EMStudio/EM I see tabs like Finder or safari. Mac4DSTEM usually opens only one dataset at a time

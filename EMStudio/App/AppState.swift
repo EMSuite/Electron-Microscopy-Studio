@@ -184,6 +184,8 @@ final class AppState {
     @ObservationIgnored var freshOpens = FreshOpens()
     /// Brings this state's window forward (`WindowTabbing`, the one place the `NSWindow` is known); nil while no window shows it.
     @ObservationIgnored var showWindow: (() -> Void)?
+    /// Closes this state's window (`WindowTabbing`); nil while no window shows it.
+    @ObservationIgnored var closeWindow: (() -> Void)?
     /// This state's own window (an `NSWindow`, from `WindowTabbing`; typed `AnyObject` so this file needs no AppKit): the window a
     /// save panel, an alert or a question this state asks is a sheet on, never whichever window is main (#625). nil while none shows it.
     @ObservationIgnored var sheetWindow: (() -> AnyObject?)?
