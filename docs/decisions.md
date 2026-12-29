@@ -832,3 +832,13 @@ every crystal, and both belong in one fix (#1526). Grains are still found in the
 read with x along a. MTEX 5.11 and before wrote a `.ctf` in the map's own axes, so one made from an EDAX map is read wrong. Monoclinic and triclinic crystals have a choice of axes too; it is not looked at.
 
 **What would reverse it.** A twinned hexagonal map from one of these makers whose twin axis is not at a.
+
+## 2026-12-29 — 2.6.2 takes EMSuiteUI by commit, not by version
+
+**What.** `Package.swift` names one commit of EMSuiteUI: its tag 0.22.1, the version 2.6.1 was built with, plus the correction of the wt% and
+at% maps (EMSuiteUI#357). The kit check (`tools/lib/kit-bounds.sh`) accepts a full commit only if both `Package.resolved` files hold the same one.
+
+**Why.** The next tagged EMSuiteUI brings the new screens of 2.7.0, and a small update should change nothing else. A tag of its own needs a
+release of the library.
+
+**What would reverse it.** 2.7.0 takes EMSuiteUI by version again; this entry and the exception stay on `release-2.6.2`.
