@@ -17,7 +17,7 @@ import ImagoFilters
 import XCTest
 
 nonisolated final class FFTStepsTests: XCTestCase {
-    /// Counts the runs, and holds the filter's while closed.
+    /// Counts the runs, and holds the filter's and the finder's while closed.
     private actor Runs {
         private(set) var filters = 0
         private(set) var strains = 0
@@ -34,6 +34,10 @@ nonisolated final class FFTStepsTests: XCTestCase {
 
         func filter() async {
             filters += 1
+            await pass()
+        }
+
+        func pass() async {
             if isHeld { await withCheckedContinuation { waiting.append($0) } }
         }
 
@@ -104,6 +108,19 @@ nonisolated final class FFTStepsTests: XCTestCase {
         try await room.waitForAnswers()
         XCTAssertNotNil(analysis.strainReflections)
         return room
+    }
+
+    /// A room whose finder waits while `runs` holds it: on a small picture it is done in 0.2 ms, too fast for a test to act meanwhile.
+    @MainActor private func openingRoom(_ runs: Runs) -> FFTAnalysis {
+        var compute = FFTCompute.live
+        let find = compute.find
+        compute.find = { transform, settings in
+            await runs.pass()
+            return try await find(transform, settings)
+        }
+        let analysis = FFTAnalysis(compute: compute)
+        analysis.findsSpotsOnOpen = true
+        return analysis
     }
 
     @MainActor private func changeOrder(_ analysis: FFTAnalysis, _ undo: UndoManager) {
@@ -701,14 +718,15 @@ nonisolated final class FFTStepsTests: XCTestCase {
     /// The first region drawn while the finder runs, and taken back: the file has its spots found on open. Also from another room.
     @MainActor func testAChangeUndoneWhileTheFinderRunsLeavesTheSpotsFoundOnOpen() async throws {
         for leaves in [false, true] {
-            let analysis = FFTAnalysis(), undo = UndoManager()
+            let runs = Runs(), analysis = openingRoom(runs), undo = UndoManager()
             undo.groupsByEvent = false
-            analysis.findsSpotsOnOpen = true
+            await runs.hold()
             analysis.show(FFTAnalysisTests.plant(width: 64, height: 64), contentVersion: 1)
             try await waitUntil("the finder", seconds: 5) { analysis.isFindingSpots }
             undo.beginUndoGrouping()
             analysis.commitRegion(PixelCrop(row: 0, col: 0, height: 32, width: 32), .drawRegion, undoManager: undo)
             undo.endUndoGrouping()
+            await runs.letGo()
             try await waitUntil("the region's transform, and the finder gone", seconds: 5) { analysis.isSpectrumCurrent && !analysis.isFindingSpots }
             if leaves { analysis.release() }
             undo.undo()
@@ -722,15 +740,16 @@ nonisolated final class FFTStepsTests: XCTestCase {
     /// Spots clicked while the finder still runs on a file just opened: undone and redone they are all there again, for the search is over.
     @MainActor func testSpotsClickedDuringTheSearchOnOpenComeBack() async throws {
         for leaves in [false, true] {
-            let analysis = FFTAnalysis(), undo = UndoManager()
+            let runs = Runs(), analysis = openingRoom(runs), undo = UndoManager()
             undo.groupsByEvent = false
             func act(_ body: () -> Void) { undo.beginUndoGrouping(); body(); undo.endUndoGrouping() }
-            analysis.findsSpotsOnOpen = true
+            await runs.hold()
             analysis.show(FFTAnalysisTests.plant(), contentVersion: 1)
             try await waitUntil("the finder", seconds: 5) { analysis.isFindingSpots }
             for (row, col) in [(40, 50), (45, 60), (50, 40)] { act { analysis.measureSpot(row: row, col: col, undoManager: undo) } }
             let clicked = analysis.spots.map(\.id)
             for _ in 0..<3 { undo.undo() }
+            await runs.letGo()
             if leaves {
                 analysis.release()
                 analysis.show(FFTAnalysisTests.plant(), contentVersion: 1)
@@ -746,25 +765,28 @@ nonisolated final class FFTStepsTests: XCTestCase {
     /// region back to its place, does not end it.
     @MainActor func testTheSearchOnOpenIsStillMade() async throws {
         for waits in [false, true] {
-            let analysis = FFTAnalysis(), undo = UndoManager()
+            let runs = Runs(), analysis = openingRoom(runs), undo = UndoManager()
             undo.groupsByEvent = false
-            analysis.findsSpotsOnOpen = true
+            if waits { await runs.hold() }
             analysis.show(FFTAnalysisTests.plant(), contentVersion: 1)
             if waits { try await waitUntil("the finder", seconds: 5) { analysis.isFindingSpots } }
             analysis.release()
             analysis.forgetSteps(unlessOn: 2)
             analysis.forgetSteps(unlessOn: 1)
+            await runs.letGo()
             analysis.show(FFTAnalysisTests.plant(), contentVersion: 1)
             try await waitUntil("the spots found on open, waits \(waits)", seconds: 10) { analysis.spotsWereFoundOnOpen }
             // The next picture, with a region kept.
             undo.beginUndoGrouping()
             analysis.commitRegion(FFTAnalysisTests.regionA, .drawRegion, undoManager: undo)
             undo.endUndoGrouping()
+            if waits { await runs.hold() }
             analysis.show(FFTAnalysisTests.plant(), contentVersion: 2)
             if waits { try await waitUntil("the finder", seconds: 5) { analysis.isFindingSpots } }
             analysis.dragRegion(to: FFTAnalysisTests.regionB, undoManager: undo)
             analysis.dragRegion(to: FFTAnalysisTests.regionA, undoManager: undo)
             analysis.steps.endDrag()
+            await runs.letGo()
             try await waitUntil("the spots of the next picture, waits \(waits)", seconds: 10) { analysis.spotsWereFoundOnOpen }
             XCTAssertFalse(undo.canUndo)
         }

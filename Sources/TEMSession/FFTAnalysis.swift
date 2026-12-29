@@ -223,6 +223,9 @@ package nonisolated struct FFTCompute: Sendable {
     package var maskedInverse: @Sendable (_ image: CalibratedImage, _ key: FFTMaskKey) async throws
         -> FFTMaskedInverseProduct
     package var filter: @Sendable (_ image: CalibratedImage, _ key: FFTFilterKey) async throws -> FFTFilterProduct
+    /// Find Spots on a transform; a test holds it to act while it runs.
+    package var find: @Sendable (_ transform: FFTSpectrumProduct, _ settings: FFTSpotFinder.Settings) async throws -> [FFTSpotFinder.Found]
+        = { try await FFTWork.find($0, $1) }
 
     package init(spectrum: @escaping @Sendable (CalibratedImage, FFTSpectrumKey) async throws -> FFTSpectrumProduct,
                  keyedSpot: @escaping @Sendable (CalibratedImage, FFTSpectrumKey, Int, Int) async -> FFTSpot.Outcome,
@@ -340,6 +343,12 @@ nonisolated enum FFTWork {
             // this is unreachable; the nearest honest word for "could not be computed" is the transform's setup.
             return .refused(.fftSetup(width: crop?.width ?? image.width, height: crop?.height ?? image.height))
         }
+    }
+
+    /// The canvas holds native levels (#685): its Float copy is made here too, off the main actor (#928).
+    @concurrent static func find(_ transform: FFTSpectrumProduct, _ settings: FFTSpotFinder.Settings) async throws -> [FFTSpotFinder.Found] {
+        let interval = Signposts.begin("fft.find"); defer { Signposts.end(interval) }
+        return try FFTSpotFinder.find(values: transform.canvas.normalized, width: transform.width, height: transform.height, settings: settings)
     }
 
     @concurrent static func maskedInverse(_ image: CalibratedImage, _ key: FFTMaskKey) async throws
@@ -936,15 +945,11 @@ package final class FFTAnalysis {
         findRun?.cancel()
         guard isSpectrumCurrent, let product = spectrum else { findRun = nil; isFindingSpots = false; return Task {} }
         let settings = spotFinder, key = product.key
-        // The canvas holds native levels (#685): its Float copy is made off the main actor with the finder (#928).
-        let canvas = product.canvas, width = product.width, height = product.height
+        let find = compute.find
         isFindingSpots = true
         if onOpen { openFind = .running }
         let run = Task { [weak self, weak undoManager] in
-            let found: Result<[FFTSpotFinder.Found], any Error> = await offMainActor {
-                let interval = Signposts.begin("fft.find"); defer { Signposts.end(interval) }
-                return Result { try FFTSpotFinder.find(values: canvas.normalized, width: width, height: height, settings: settings) }
-            }
+            let found = await Self.attempt { try await find(product, settings) }
             guard let self, !Task.isCancelled else { return }
             isFindingSpots = false
             // The transform changed while the finder ran: its peaks belong to the old one.
