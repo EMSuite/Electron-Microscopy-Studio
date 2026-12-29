@@ -242,7 +242,8 @@ package nonisolated enum ColumnFailure: Error, Equatable, LocalizedError {
         case .emptyReference: "The reference holds too few columns. Make it larger, or use the whole image."
         case .alreadyThere: "There is a column here already."
         case .noFit: "No column could be fitted here."
-        case .brokenRows: "The rows are broken along this direction, by missing columns or a fault. Measure from column to column, or along another direction."
+        case .brokenRows: "The rows are too broken along this direction to measure from one to the next: by missing columns, by a fault, or because the step is long. "
+            + "Measure from column to column, or along a shorter direction."
         case .noPixels: "The image is not loaded, so no column can be fitted."
         }
     }
@@ -411,15 +412,15 @@ package nonisolated enum ColumnCompute {
 
     /// A column fitted where a person tapped: uphill from there to the nearest top, at most a quarter of a spacing away, then by the course every column takes,
     /// in the circle its nearest neighbour or the usual spacing gives. Uphill and not the brightest pixel around: that one may be a strong neighbour's flank.
-    /// And uphill on means of a few pixels: a single one may be noise.
+    /// And uphill on means of a few pixels, as a single one may be noise; not where the columns are so close that a mean would reach the neighbour.
     private static func fitted(x: Double, y: Double, spacing: Double, among columns: [AtomColumn], fitRadius: Double, in image: Micrograph) throws -> AtomColumn {
         guard x >= 0, y >= 0, x <= Double(image.width - 1), y <= Double(image.height - 1) else { throw ColumnFailure.noFit }
-        let reach = max(1, Int(spacing / 4)), px = Int(x.rounded()), py = Int(y.rounded()), stride = max(1, Int(spacing / 12))
+        let reach = max(1, Int(spacing / 4)), px = Int(x.rounded()), py = Int(y.rounded()), stride = max(1, Int(spacing / 12)), around = Int(spacing / 12)
         let rows = max(0, py - reach)...min(image.height - 1, py + reach), columnsNear = max(0, px - reach)...min(image.width - 1, px + reach)
         func level(_ x: Int, _ y: Int) -> Double {
             var sum = 0.0, n = 0.0
-            for row in max(0, y - stride)...min(image.height - 1, y + stride) {
-                for column in max(0, x - stride)...min(image.width - 1, x + stride) {
+            for row in max(0, y - around)...min(image.height - 1, y + around) {
+                for column in max(0, x - around)...min(image.width - 1, x + around) {
                     sum += Double(image.pixels[row * image.width + column])
                     n += 1
                 }
@@ -440,7 +441,10 @@ package nonisolated enum ColumnCompute {
         }
         func distance(_ c: AtomColumn) -> Double { columns.map { hypot($0.x - c.x, $0.y - c.y) }.min() ?? .infinity }
         let first = AtomColumn(x: Double(start.x), y: Double(start.y))
-        guard distance(first) > spacing / 4 else { throw ColumnFailure.alreadyThere }
+        guard distance(first) > spacing / 4 else {
+            // Only where the finger itself was on a column is one there. From beside it the way led to it, and nothing else was found.
+            throw distance(AtomColumn(x: x, y: y)) <= spacing / 4 ? ColumnFailure.alreadyThere : .noFit
+        }
         let room = min(spacing, distance(first))
         let alone = try ColumnNeighbours(of: [first])
         let centred = try ColumnRefinement.centreOfMass([first], neighbours: alone, in: image, mask: .radius(max(1, 0.25 * room)))
@@ -477,7 +481,7 @@ package nonisolated enum ColumnCompute {
             // Among the directions shown, real rows are about half a neighbour's distance apart or more.
             distances = reachingARow(distances, atoms, direction, least: (try medianNearest(atoms) ?? 0) / 10)
             omitted = all - distances.count
-            // The few left where nearly every row is broken stand between pieces as often as between rows.
+            // Across a fault the few left stand between pieces as often as between rows. Where many columns are missing they may be right, but nothing tells.
             guard 4 * distances.count >= all else { throw ColumnFailure.brokenRows }
         }
         guard !distances.isEmpty else { throw ColumnFailure.noLattice }

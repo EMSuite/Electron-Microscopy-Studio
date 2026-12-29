@@ -290,6 +290,37 @@ nonisolated final class ColumnComputeTests: XCTestCase {
         XCTAssertEqual(added.y, weak.y, accuracy: 0.3)
     }
 
+    /// Closely sampled: a weak column half-way between two strong ones, eight pixels from each other.
+    func testAWeakColumnBetweenCloseOnesIsAdded() throws {
+        var pixels = [Float](repeating: 100, count: 128 * 128)
+        func plant(_ x: Double, _ y: Double, _ height: Double) {
+            for r in max(0, Int(y) - 8)...min(127, Int(y) + 8) {
+                for c in max(0, Int(x) - 8)...min(127, Int(x) + 8) {
+                    let dx = Double(c) - x, dy = Double(r) - y
+                    pixels[r * 128 + c] += Float(1000 * height * exp(-(dx * dx + dy * dy) / (2 * 1.12 * 1.12)))
+                }
+            }
+        }
+        for row in 1...14 { for column in 1...14 { plant(8 * Double(column), 8 * Double(row), 1) } }
+        plant(60, 64, 0.3)
+        let image = Planted.image(pixels, width: 128, height: 128)
+        var settings = ColumnSettings()
+        settings.separation = 5
+        settings.weakest = 0.5
+        let report = try ColumnCompute.find(image, settings: settings)
+        XCTAssertEqual(report.columns.count, 196)
+        for (dx, dy) in [(0.0, 0.0), (0.6, 0.4), (-0.6, 0.4), (0, -1)] {
+            let made = try? ColumnCompute.edited(report, edits: [], adding: .add(x: 60 + dx, y: 64 + dy), image: image)
+            let added = try XCTUnwrap(made?.columns.last, "\(dx) \(dy)")
+            XCTAssertEqual(added.column.x, 60, accuracy: 0.5)
+            XCTAssertEqual(added.column.y, 64, accuracy: 0.5)
+        }
+        // On a column: it is there. In the hollow beside it nothing is, and the sentence says no more than that.
+        for (x, y, reason) in [(56.4, 64.2, ColumnFailure.alreadyThere), (58, 61, .noFit)] {
+            XCTAssertThrowsError(try ColumnCompute.edited(report, edits: [], adding: .add(x: x, y: y), image: image)) { XCTAssertEqual($0 as? ColumnFailure, reason) }
+        }
+    }
+
     /// On a noisy image a column added by hand is as good as one found, wherever in it the finger landed.
     func testAColumnAddedInANoisyImage() throws {
         let points = Planted.points(width: 256, height: 224), image = Planted.image(noise: 700)

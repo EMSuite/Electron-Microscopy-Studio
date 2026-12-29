@@ -39,7 +39,7 @@ package final class ColumnAnalysis {
     package var isComputing: Bool { isRunning || pendingAdds > 0 }
     /// Why the last search gave no columns.
     package private(set) var failure: String?
-    /// Why the last column could not be added.
+    /// Why the last change by hand could not be made.
     package private(set) var changeFailure: String?
     /// Why Distances or Strain has nothing to show.
     package private(set) var viewFailure: String?
@@ -277,14 +277,22 @@ package final class ColumnAnalysis {
     /// The step is registered when the column is there: one that could not be added leaves nothing to undo.
     private func add(_ edit: ColumnEdit, generation: Int, undoIn manager: UndoManager?) async {
         defer { if generation == addGeneration { pendingAdds -= 1 } }
+        var triedAgain = false
         while generation == addGeneration {
             await task?.value
             if generation != addGeneration { return }
             // Something newer began meanwhile.
             if isRunning { continue }
-            guard let report, report.edits == edits, let image = image() else {
-                changeFailure = ColumnFormat.words(self.image() == nil ? ColumnFailure.noPixels : .noFit)
+            guard let report, let image = image() else {
+                changeFailure = ColumnFormat.words(ColumnFailure.noPixels)
                 return
+            }
+            guard report.edits == edits else {
+                // An earlier change could not be made. It comes first, and says why if it fails once more.
+                if triedAgain { return }
+                triedAgain = true
+                refresh()
+                continue
             }
             let result = await Task.detached(priority: .userInitiated) {
                 Result { try ColumnCompute.edited(report, edits: report.edits, adding: edit, image: image) }

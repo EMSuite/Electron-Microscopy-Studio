@@ -291,7 +291,16 @@ nonisolated final class ColumnAnalysisTests: XCTestCase {
         XCTAssertNil(model.failure, "the last search was fine")
         model.add(x: first.x, y: first.y)
         await model.settled()
-        XCTAssertEqual(model.changeFailure, ColumnFailure.noFit.errorDescription, "the image is there")
+        XCTAssertEqual(model.changeFailure, ColumnFailure.unequalPixels.errorDescription, "still the reason")
+        // With the right image back, the next change brings the one that failed along: the fifth is deleted, then fitted again.
+        let n = try XCTUnwrap(model.report?.columns.count), fifth = try XCTUnwrap(model.report?.column(5)?.column)
+        image = PlantedColumns.image()
+        model.add(x: fifth.x, y: fifth.y)
+        await model.settled()
+        XCTAssertNil(model.changeFailure)
+        XCTAssertNil(model.report?.column(5))
+        XCTAssertEqual(model.report?.columns.count, n)
+        XCTAssertEqual(model.report?.edits, model.edits)
     }
 
     /// Columns deleted at any moment while one is being fitted: no change is lost.
