@@ -117,6 +117,8 @@ nonisolated final class FigureAndTableReadBackTests: XCTestCase {
         let (state, item, image) = try await window(.diffraction, exportingInto: folder)
         item.diffraction.bind(image)
         item.diffraction.removeAll()
+        // The demo opens with its gold chosen; a person's pattern has no phase until they choose one.
+        item.diffraction.clearCrystal()
         item.diffraction.addSpot(image: image, row: 256 + 55.48 * sin(.pi / 4), column: 256 + 55.48 * cos(.pi / 4))
         XCTAssertEqual(item.diffraction.readout(image: image).map(\.family), ["{220}"], "setup: the readout compares with the standard")
         await item.diffractionView.show(image: image, generation: item.session.generation, analysis: item.diffraction)
@@ -134,6 +136,17 @@ nonisolated final class FigureAndTableReadBackTests: XCTestCase {
         XCTAssertFalse(record.steps.contains { $0.name == "Indexing" }, record.paragraph)
         XCTAssertTrue(record.drawn.contains("the d of the rings and of the spots, where there is room"), "\(record.drawn)")
         XCTAssertFalse(record.drawn.contains("the simulated spots"), "\(record.drawn)")
+
+        // Copy Methods Paragraph and the record in a HyperSpy file say no more than the figure, until the person names the specimen.
+        let paragraph = try XCTUnwrap(MethodsRecordExport.record(of: state)), signal = try XCTUnwrap(HyperSpyExportPanel.snapshot(of: state)?.record)
+        for (name, record) in [("paragraph", paragraph), ("HyperSpy", signal)] {
+            XCTAssertFalse(record.steps.contains { $0.name == "Indexing" }, "\(name): \(record.paragraph)")
+            XCTAssertFalse(record.paragraph.contains("indexed"), "\(name): \(record.paragraph)")
+        }
+        item.diffraction.setCrystal(.preset(item.diffraction.standard))
+        let named = try XCTUnwrap(MethodsRecordExport.record(of: state))
+        XCTAssertTrue(named.steps.contains { $0.name == "Indexing" }, named.paragraph)
+        XCTAssertEqual(HyperSpyExportPanel.snapshot(of: state)?.record?.steps, named.steps)
     }
 
     // MARK: Tables
