@@ -176,6 +176,7 @@
 				LaunchWindowTests.swift,
 				LongTableTests.swift,
 				NextStepPlaceTests.swift,
+				PictureFromTheTopTests.swift,
 				PrivacyManifestTests.swift,
 				QuickLookExtensionTests.swift,
 				QuitQuestionTests.swift,
