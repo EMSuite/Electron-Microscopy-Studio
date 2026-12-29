@@ -44,6 +44,12 @@ extension FFTAnalysis {
         }
     }
 
+    /// The scale of a picture; nil axes are in pixels.
+    package nonisolated struct PictureAxes: Equatable, Sendable {
+        package var x: AxisCalibration?
+        package var y: AxisCalibration?
+    }
+
     /// The spots, with what goes with the list. An answer that came meanwhile, or another spot selected, is no change by the person; that an
     /// empty list was emptied by hand is, or the file opened again would find its spots anew.
     package nonisolated struct SpotList: Equatable {
@@ -61,6 +67,8 @@ extension FFTAnalysis {
         /// The picture's rows and columns: the size of a transform without a region.
         package var pictureRows: Int
         package var pictureColumns: Int
+        /// The scale the answers were measured in: after a Set Scale an undo brings the spots back and measures them again.
+        package var axes: PictureAxes
 
         package static func == (a: SpotList, b: SpotList) -> Bool {
             a.clearedByHand == b.clearedByHand && a.spots.elementsEqual(b.spots) { $0.id == $1.id && $0.inMask == $1.inMask }
