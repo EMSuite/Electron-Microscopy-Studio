@@ -418,6 +418,7 @@ nonisolated enum AgentDoorCoverage {
         "maps.slip.load": .tool("set_maps"),
         "maps.slip.phase.\\(entry.id)": .tool("set_maps"),
         "maps.slip.empty": .tool("get_maps"),
+        "maps.slip.sampleX": .tool("set_maps"),
         "maps.slip.table": .tool("get_maps"),
         "maps.slip.title": .tool("get_maps"),
         "maps.slip.traces": .tool("set_maps"),
