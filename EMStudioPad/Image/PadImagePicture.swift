@@ -22,15 +22,22 @@ struct PadImagePicture: View {
         let canvas = page.canvas
         PictureCanvas(canvas, fit: context.fit, clear: context.clear, label: page.spoken, value: page.value) { geometry in
             PadImagePixels(presentation: page.item.presentation, geometry: geometry)
+            PadProfilePlaces(page: page, geometry: geometry)
         } actions: { mark in
             PadMarkButtons(page: page, mark: mark)
         }
-        .padPictureCorner(context) { PadImageScaleBar(page: page, width: context.fit.width) }
+        .padPictureCorner(context) { PadImageScaleBar(page: page, width: context.fit.width).padding(.bottom, databarHeight(in: context.fit)) }
         .onChange(of: canvas.selection) { page.select($1) }
         .onChange(of: page.measurements.marks, initial: true) { page.refresh() }
         #if DEBUG
         .playsCanvasSeries(on: canvas)
         #endif
+    }
+
+    /// The height of a databar shown under the picture: the scale bar stands above its words.
+    private func databarHeight(in fit: CGRect) -> CGFloat {
+        guard page.item.keepsDatabar, let cut = page.item.databarCut, cut.edge == .bottom, let height = page.image?.height, height > 0 else { return 0 }
+        return fit.height * CGFloat(cut.strip.height) / CGFloat(height)
     }
 }
 
@@ -51,6 +58,43 @@ private struct PadImagePixels: View {
                 .displayTransform(MetalDisplayTransform(paneSize: geometry.pane, imageBox: geometry.box, zoom: geometry.zoom, offset: offset))
                 .frame(width: geometry.pane.width, height: geometry.pane.height)
                 .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Which end of the selected profile is 0, and the place on it that is read in the chart.
+private struct PadProfilePlaces: View {
+    let page: PadImagePage
+    let geometry: CanvasGeometry
+    @ScaledMetric(relativeTo: .footnote) private var gap = 20.0
+    /// The canvas draws the line over it, so it is wide enough to show on both sides.
+    private static let dot = 18.0
+
+    var body: some View {
+        if let ends = page.profileEnds {
+            let start = geometry.point(ofPixel: ends.start), end = geometry.point(ofPixel: ends.end)
+            let length = hypot(end.x - start.x, end.y - start.y)
+            ZStack {
+                if length > 0 {
+                    // Before the start, on the line's own course, where neither the line nor its handle lies.
+                    Text(verbatim: "0")
+                        .font(PictureLook.labelFont)
+                        .foregroundStyle(.yellow)
+                        .padding(.horizontal, PictureLook.labelPadding)
+                        .background(.black.opacity(PictureLook.plateOpacity), in: .rect(cornerRadius: PictureLook.labelRadius))
+                        .position(x: start.x - (end.x - start.x) / length * gap, y: start.y - (end.y - start.y) / length * gap)
+                }
+                if let at = page.profileReading {
+                    Circle()
+                        .fill(.blue)
+                        .strokeBorder(.white, lineWidth: 3)
+                        .frame(width: Self.dot, height: Self.dot)
+                        .position(x: start.x + (end.x - start.x) * at, y: start.y + (end.y - start.y) * at)
+                }
+            }
+            .frame(width: geometry.pane.width, height: geometry.pane.height)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 }

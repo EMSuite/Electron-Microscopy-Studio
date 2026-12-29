@@ -20,6 +20,8 @@ final class PadImagePage: Identifiable {
     @ObservationIgnored private weak var room: PadImages?
     /// The pixel read last with the Value tool, on the picture of that size: the databar's switch moves the pixels under it.
     private var read: (mark: CanvasMark, size: CGSize)?
+    /// Where on the selected profile the chart is read, from its start (0) to its end (1); nil while it is not.
+    var profileReading: Double?
     /// Why the last mark or scale was not taken; nil after a step that was.
     private(set) var refusal: String?
     /// The profiles' widths have their own undo: the values a slider runs through are one step.
@@ -224,13 +226,13 @@ final class PadImagePage: Identifiable {
         refresh()
     }
 
-    func remove(_ id: ImageMark.ID) {
-        step { MarkUndo.remove([id], in: measurements, session: item.session, undoManager: undoManager) }
+    func remove(_ id: ImageMark.ID) { remove([id]) }
+
+    func remove(_ ids: [ImageMark.ID]) {
+        step { MarkUndo.remove(ids, in: measurements, session: item.session, undoManager: undoManager) }
     }
 
-    func removeAll() {
-        step { MarkUndo.remove(measurements.marks.map(\.id), in: measurements, session: item.session, undoManager: undoManager) }
-    }
+    func removeAll() { remove(measurements.marks.map(\.id)) }
 
     /// Sets the scale by hand; nil takes the file's again. True when it was taken.
     @discardableResult
@@ -242,6 +244,17 @@ final class PadImagePage: Identifiable {
     }
 
     // MARK: What is read
+
+    /// A session file with marks or a scale is beside the image, and they are not shown.
+    var leavesMacMarks: Bool {
+        if case .refused = measurements.sidecar { true } else { item.sidecarNeedsAccess }
+    }
+
+    /// The profile's ends as the canvas counts them, its start first, while it is selected or drawn.
+    var profileEnds: (start: CGPoint, end: CGPoint)? {
+        guard let mark = current, mark.kind == .profile, mark.points.count == 2 else { return nil }
+        return (PictureCorner.canvasPoint(mark.points[0]), PictureCorner.canvasPoint(mark.points[1]))
+    }
 
     /// The mark in words now: the one under the finger while it is drawn or moved, else the selected one.
     var current: ImageMark? {

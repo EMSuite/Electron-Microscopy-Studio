@@ -52,7 +52,7 @@ struct PadImageRoom: View {
             PadImageSettings(room: room)
         } export: {
             if let page {
-                Button("Picture (PNG)\u{2026}", systemImage: "photo") { export.picture(of: page.item) }
+                Button("Picture\u{2026}", systemImage: "photo") { export.choosePicture(of: page.item) }
                 Button("Profile (CSV)\u{2026}", systemImage: "chart.xyaxis.line") { export.profile(of: page.item) }
                     .disabled(ExportSnapshot.selectedProfile(in: page.measurements) == nil)
             }
@@ -66,9 +66,10 @@ struct PadImageRoom: View {
         .onChange(of: room.tool) { forget() }
         .onChange(of: page?.item.frame) { forget() }
         .onChange(of: page?.canvas.tool) { _, shape in room.followCanvas(shape ?? nil) }
-        .fileMover(isPresented: $export.isMoving, file: export.file) { result in
-            if case .failure(let error) = result { export.failure = "The export failed. \(ErrorDetail.text(error))" }
+        .sheet(isPresented: $export.isChoosing, onDismiss: export.sheetIsGone) {
+            if let choices = Binding($export.choices) { PadPictureSheet(choices: choices, export: export.want) }
         }
+        .fileMover(isPresented: $export.isMoving, file: export.file) { export.moved($0) }
     }
 
     private var withLibrary: some View {
@@ -95,7 +96,7 @@ struct PadImageRoom: View {
 
     private func forget() {
         room.failure = nil
-        export.failure = nil
+        export.forget()
     }
 
     // MARK: What the frame shows
@@ -124,6 +125,7 @@ struct PadImageRoom: View {
         if let failure = export.failure { return PadSentence(.check, failure) }
         if let failure = room.failure { return PadSentence(.check, failure.title, detail: failure.reason) }
         if export.isWriting { return PadSentence(.working(nil), "Writing the export\u{2026}") }
+        if let outcome = export.outcome { return outcome }
         guard let page = room.page, let image = page.image else {
             guard let item = room.items.selected else { return PadSentence(.empty, "Open an image", detail: "DM, TIFF, MRC, TIA or a picture from Files.") }
             if let failure = item.readFailure { return Self.check(failure) }
@@ -134,14 +136,22 @@ struct PadImageRoom: View {
             return Self.check(said)
         }
         if let entry = room.scaleEntry {
-            let hasLine = SetScaleFormat.linePixels(page.measurements) != nil
-            return PadSentence(.empty, "Set Scale", detail: SetScaleFormat.hint(hasLine: hasLine, hasLength: entry.length() != nil))
+            let hint = SetScaleFormat.hint(hasLine: SetScaleFormat.linePixels(page.measurements) != nil, hasLength: entry.length() != nil,
+                                           usesSelection: SetScaleFormat.usesSelection(page.measurements),
+                                           hidesDatabar: page.item.databarCut != nil && !page.item.keepsDatabar)
+            return PadSentence(.empty, "Set Scale", detail: hint)
         }
         if room.tool == .value, let reading = page.reading { return PadSentence(.result, reading) }
         if let mark = page.current {
             let value = MarkFormat.short(mark, x: image.x, y: image.y), pixels = MarkFormat.short(mark, x: nil, y: nil)
-            return PadSentence(.result, "\(MarkFormat.kindName(mark.kind)) \(value)", detail: mark.kind == .angle || value == pixels ? nil : pixels,
-                               spokenTitle: MarkFormat.spoken(mark, x: image.x, y: image.y))
+            let doubt = MarkFormat.angleDoubt(mark, x: image.x, y: image.y)
+            // A line still under the finger is no result yet.
+            return PadSentence(page.canvas.touch.live == nil ? .result : .empty, "\(MarkFormat.kindName(mark.kind)) \(value)",
+                               detail: doubt ?? (mark.kind == .angle || value == pixels ? nil : pixels),
+                               spokenTitle: doubt == nil ? MarkFormat.spoken(mark, x: image.x, y: image.y) : nil)
+        }
+        if room.tool == .pan, page.measurements.marks.isEmpty, page.leavesMacMarks {
+            return PadSentence(.check, "Marks from the Mac are not shown", detail: "Their session file is beside the image. The iPad cannot read it yet.")
         }
         if room.tool == .pan { return PadSentence(.empty, "Pick a tool to measure", detail: "Distance, angle or profile. Two fingers always zoom.") }
         return PadSentence(.empty, room.tool.pictureTool.title, detail: room.tool.pictureTool.instruction)

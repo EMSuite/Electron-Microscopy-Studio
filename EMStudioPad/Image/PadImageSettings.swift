@@ -24,10 +24,10 @@ struct PadImageSettings: View {
             if room.scaleEntry != nil {
                 InspectorSection("Set Scale") { PadScaleEntryRows(room: room, page: page) }.id(Self.scaleEntryID)
             } else {
-                if let mark = page.current { PadMarkSection(page: page, mark: mark, image: image) }
+                if let mark = page.current, mark.kind == .profile { PadProfileSection(page: page, mark: mark) }
                 PadScaleSection(room: room, page: page, image: image)
             }
-            PadContrastSection(presentation: page.item.presentation)
+            PadContrastSection(presentation: page.item.presentation, item: page.item)
             PadFileSection(room: room, page: page)
             if page.measurements.marks.count > 1 { PadMarksSection(page: page, image: image) }
         } else if let item = room.items.selected {
@@ -68,37 +68,44 @@ private extension OpenItem {
     var hasWork: Bool { !measurements.marks.isEmpty || measurements.handScale != nil }
 }
 
-/// The mark in hand: its length, its direction, and a profile's width.
-private struct PadMarkSection: View {
+/// A profile's width. Its length stands in the bottom line and Delete beside the line itself.
+private struct PadProfileSection: View {
     let page: PadImagePage
     let mark: ImageMark
-    let image: CalibratedImage
 
     var body: some View {
-        InspectorSection(MarkFormat.kindName(mark.kind)) {
-            if mark.kind == .angle {
-                InspectorValueRow("Angle", MarkFormat.short(mark, x: image.x, y: image.y))
-            } else {
-                let length = MarkFormat.short(mark, x: image.x, y: image.y), pixels = MarkFormat.short(mark, x: nil, y: nil)
-                InspectorValueRow("Length", length)
-                if pixels != length { InspectorValueRow("In pixels", pixels) }
-            }
-            if mark.kind == .profile {
-                AdjustmentSlider("Width", help: "The mean over this many pixels across the line.", value: width,
-                                 in: 1...Double(ImageMeasurements.maximumWidth), step: 1, format: .number.precision(.fractionLength(0)), unit: "px", defaultValue: 1)
-            }
-            InspectorActionRow {
-                Button("Delete", systemImage: "trash", role: .destructive) { page.remove(mark.id) }
-                    .disabled(page.measurements.mark(mark.id) == nil)
-                    .accessibilityIdentifier("pad.image.delete")
-            }
+        InspectorSection("Profile") {
+            AdjustmentSlider("Width", help: "The mean over this many pixels across the line.",
+                             value: Binding(get: { Double(page.measurements.mark(mark.id)?.width ?? mark.width) },
+                                            set: { page.setWidth(Int($0.rounded()), of: mark.id) }),
+                             in: 1...Double(ImageMeasurements.maximumWidth), step: 1, format: .number.precision(.fractionLength(0)), unit: "px", defaultValue: 1)
         }
     }
+}
 
-    private var width: Binding<Double> {
-        Binding(get: { Double(page.measurements.mark(mark.id)?.width ?? mark.width) }, set: { new in
-            page.setWidth(Int(new.rounded()), of: mark.id)
-        })
+/// The databar's switch, and the way out when a mark lies on the databar.
+private struct PadDatabarRows: View {
+    let page: PadImagePage
+    let title: String
+    /// In Set Scale the mark on the databar is the line in use: it is not asked to go.
+    var offersRemoval = true
+
+    var body: some View {
+        let item = page.item
+        if let cut = item.databarCut {
+            InspectorSwitchRow(title, isOn: Binding(get: { item.keepsDatabar }, set: { item.setKeepsDatabar($0) }))
+                .disabled(item.keepsDatabar && item.databarRefusal != nil)
+                .accessibilityIdentifier("pad.image.databar")
+            if offersRemoval || item.databarRefusal == nil {
+                InspectorNote(item.databarRefusal ?? (item.keepsDatabar ? "Measured as part of the image." : cut.note(leftOut: true)))
+            }
+            if offersRemoval, item.databarRefusal != nil {
+                InspectorActionRow {
+                    Button("Remove Marks on the Databar") { page.remove(item.marksOnDatabar) }
+                        .accessibilityIdentifier("pad.image.databar.removeMarks")
+                }
+            }
+        }
     }
 }
 
@@ -148,11 +155,16 @@ private struct PadScaleEntryRows: View {
                 }
             }
             if let scale { InspectorValueRow("New pixel size", SetScaleFormat.preview(scale)) }
+            // A microscope draws its scale bar on the databar, which is cut off when the image opens.
+            PadDatabarRows(page: page, title: "Show the databar", offersRemoval: false)
             // What is missing stands in the bottom line, beside the button that sets the scale.
             InspectorActionRow {
                 Button("Cancel") { close { room.scaleEntry = nil } }
                     .accessibilityIdentifier("pad.image.scale.cancel")
             }
+            // Back at the picture, the keyboard would cover half of it.
+            .onChange(of: room.tool) { hasFocus = false }
+            .onChange(of: page.measurements.marks) { hasFocus = false }
         }
     }
 
@@ -183,6 +195,7 @@ private struct PadScaleEntryRows: View {
 /// The histogram with the window's two edges, the colour maps and the gamma.
 private struct PadContrastSection: View {
     @Bindable var presentation: ImagePresentation
+    let item: OpenItem
     /// Grey first, as microscopes show it.
     private static let maps: [(ColormapKind, String)] = [(.gray, "Gray"), (.inferno, "Inferno"), (.viridis, "Viridis"), (.rdbu, "RdBu")]
 
@@ -196,6 +209,11 @@ private struct PadContrastSection: View {
                                rangeHi: edge(\.windowHigh, at: 1, from: histogram.minimum, span: span),
                                reset: presentation.resetWindow)
                     .accessibilityIdentifier("pad.image.histogram")
+                InspectorActionRow {
+                    Button("Auto") { presentation.showMostValues(rows: item.rowsBesideDatabar) }
+                        .accessibilityHint("Shows the greys from the first to the ninety-ninth percentile")
+                        .accessibilityIdentifier("pad.image.auto")
+                }
             } else {
                 InspectorNote("No finite value: there is no histogram.")
             }
@@ -220,12 +238,8 @@ private struct PadFileSection: View {
     var body: some View {
         let item = page.item
         InspectorSection("File") {
-            if let cut = item.databarCut {
-                InspectorSwitchRow("Measure with databar", isOn: Binding(get: { item.keepsDatabar }, set: { item.setKeepsDatabar($0) }))
-                    .disabled(item.keepsDatabar && item.databarRefusal != nil)
-                    .accessibilityIdentifier("pad.image.databar")
-                InspectorNote(item.databarRefusal ?? cut.note(leftOut: !item.keepsDatabar))
-            }
+            // While Set Scale is open it has the switch.
+            if room.scaleEntry == nil { PadDatabarRows(page: page, title: "Measure with databar") }
             if let stack = item.stack {
                 AdjustmentSlider("Frame", value: Binding(get: { Double(item.requestedFrame + 1) },
                                                          set: { room.items.slideFrame(item, to: Int($0.rounded()) - 1) }),
@@ -252,7 +266,7 @@ private struct PadFileSection: View {
     @ViewBuilder private var notes: some View {
         ForEach(page.image?.notes ?? [], id: \.self) { InspectorNote($0) }
         if page.item.sidecarNeedsAccess {
-            InspectorWarning("A session file with marks or a scale is beside this image, and the app may not read it. Close it, then open it from its folder in the library.")
+            InspectorWarning("A session file with marks or a scale is beside this image. The iPad cannot read it yet.")
         }
         if case .refused(let reason) = page.measurements.sidecar { InspectorWarning("The session file beside this image was not used. \(reason)") }
         ForEach(page.measurements.notes.map(\.sentence), id: \.self) { InspectorWarning($0) }
