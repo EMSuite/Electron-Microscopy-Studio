@@ -52,7 +52,7 @@ package nonisolated enum ImageFileReading {
             let canvas = canvas(for: first)
             // The stack's identity (its first frame's pixels, the stack as the object, so a mark drawn on any frame is the stack's
             // and restores with it) and what the sidecar beside it makes of it, as for a single image. Inside the live scope.
-            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+            let size = byteCount(of: url)
             let identity = stack.identity(firstFrame: first, fileByteSize: size)
             let kept = request.keptMarks?.marks(ofFileAt: url)
             let sidecar = SessionGrants.outcome(source: sessionSource, opened: identity, image: first).with(kept, opened: identity, image: first) {
@@ -70,7 +70,7 @@ package nonisolated enum ImageFileReading {
         request.stage(.preparing)
         // The display copy and its thumbnail, and the identity of the pixels just read (what saved marks describe), side by side:
         // each passes over every pixel, and on a 19433 × 19320 SEM TIFF each is seconds (macEM#562).
-        let size = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? LinkedFile.byteCount(ofFileAt: url) ?? 0)   // a .zspy folder states none
+        let size = byteCount(of: url)
         let kept = request.bookmark == nil ? request.keptMarks?.marks(ofFileAt: url) : nil
         // Marks saved on the picture with its databar in it (by a version that did not find the databar, or with the switch off) belong
         // to that picture: the file opens on it, its Databar switch off.
@@ -100,6 +100,11 @@ package nonisolated enum ImageFileReading {
                            hasGrant: SessionGrants.bookmark(forSource: sessionSource) != nil, sem: sem,
                            databar: keepsDatabar ? nil : cut.map { Self.canvas(for: $0.strip) }, databarCut: cut, keepsDatabar: keepsDatabar,
                            leavesKeptMarks: kept.map { $0.restored(on: identity, x: image.x, y: image.y) == nil } ?? false)
+    }
+
+    /// The size of the file at `url`; of a `.zspy` folder, which states none, the size of its files.
+    private static func byteCount(of url: URL) -> Int64 {
+        Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? LinkedFile.byteCount(ofFileAt: url) ?? 0)
     }
 
     /// The frames of the file at `url` when it is a stack read on demand (a multi-page TIFF, a DigitalMicrograph image stack, a NumPy array of images,

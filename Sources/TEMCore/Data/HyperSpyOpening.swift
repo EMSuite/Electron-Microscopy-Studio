@@ -27,7 +27,8 @@ package nonisolated enum HyperSpyOpening {
         }
     }
 
-    /// The experiments a room takes, by room, in the file's order (group names); `images` holds image series too.
+    /// The experiments a room takes, by room, in the file's order (group names). `images` holds image series too, after the images, and
+    /// `edsSpectrumImages` line scans, after the spectrum images: these rooms open the first, as of a DigitalMicrograph file.
     package struct Contents: Equatable, Sendable {
         package var images: [String] = []
         package var eels: [String] = []
@@ -41,19 +42,23 @@ package nonisolated enum HyperSpyOpening {
     /// signal one signal axis over none, one (a line scan) or two navigation axes; a spectrum is one axis. The navigation axes come first, as
     /// HyperSpy writes them.
     package static func contents(of experiments: [HSPYExperiment]) -> Contents {
-        var found = Contents()
+        var found = Contents(), series: [String] = [], edsLines: [String] = []
         for experiment in experiments where experiment.refusal == nil {
             let isScan = experiment.axes.map(\.navigate), isScanOfSpectra = isScan == [true, false] || isScan == [true, true, false]
             if experiment.signalType == "EELS" {
                 if isScan.count == 1 || isScanOfSpectra { found.eels.append(experiment.name) }
-            } else if isScan == [false, false] || isScan == [true, false, false] {
+            } else if isScan == [false, false] {
                 found.images.append(experiment.name)
+            } else if isScan == [true, false, false] {
+                series.append(experiment.name)
             } else if isScanOfSpectra, experiment.signalType.hasPrefix("EDS") {
-                found.edsSpectrumImages.append(experiment.name)
+                if isScan.count == 2 { edsLines.append(experiment.name) } else { found.edsSpectrumImages.append(experiment.name) }
             } else if isScan.count == 1 {
                 found.spectra.append(experiment.name)
             }
         }
+        found.images += series
+        found.edsSpectrumImages += edsLines
         return found
     }
 
@@ -69,9 +74,10 @@ package nonisolated enum HyperSpyOpening {
         if found.isEmpty {
             let first = experiments.first
             if let refusal = first?.refusal { return FileInventory(refusal: "\(name) is not read: \(refusal.localizedDescription)") }
-            let rank = first?.shape.count ?? 0
-            let elsewhere = rank == 4 ? " Open a 4D-STEM file in 4DSTEM Studio." : ""
-            return FileInventory(refusal: "\(name) holds \(first.map(words) ?? HyperSpySpectrumFile.dimensionWords(rank)), which no room of \(AppName.display) "
+            let isScan = first?.axes.map(\.navigate) ?? []
+            let elsewhere = isScan.count == 4 ? " Open a 4D-STEM file in 4DSTEM Studio."
+                : isScan == [true, true] ? " In HyperSpy, as_signal2D((0, 1)) makes it an image." : ""
+            return FileInventory(refusal: "\(name) holds \(first.map(words) ?? HyperSpySpectrumFile.dimensionWords(0)), which no room of \(AppName.display) "
                                  + "opens: it opens images, image series, and EELS and EDS spectra, line scans and spectrum images from HyperSpy files."
                                  + elsewhere)
         }
@@ -82,13 +88,22 @@ package nonisolated enum HyperSpyOpening {
         return inventory
     }
 
-    /// What an experiment that no room takes holds, in words. Spectra over a scan are named by the signal type they lack: HyperSpy's `set_signal_type`
-    /// gives them one.
+    /// What an experiment that no room takes holds, in words. What a room would take by its axes is named with its signal type, which HyperSpy's
+    /// `set_signal_type` changes.
     private static func words(_ experiment: HSPYExperiment) -> String {
-        let isScan = experiment.axes.map(\.navigate)
-        guard isScan == [true, false] || isScan == [true, true, false] else { return HyperSpySpectrumFile.dimensionWords(experiment.shape.count) }
-        return (isScan.count == 2 ? "a line scan" : "a spectrum image")
-            + (experiment.signalType.isEmpty ? " without a signal type" : " of the signal type \(experiment.signalType)")
+        let isScan = experiment.axes.map(\.navigate), rank = isScan.count, scan = isScan.prefix { $0 }.count
+        guard rank == 2 || rank == 3 else { return HyperSpySpectrumFile.dimensionWords(rank) }
+        if isScan.dropFirst(scan).contains(true) { return "a \(rank)-dimensional signal whose scan axes do not come first" }
+        let kind: String
+        switch (scan, rank - scan) {
+        case (_, 0): return "one value for each point of a scan"
+        case (0, 3): return "a 3-dimensional signal without a scan axis"
+        case (0, _): kind = "an image"
+        case (1, 1): kind = "a line scan"
+        case (1, _): kind = "an image series"
+        default: kind = "a spectrum image"
+        }
+        return kind + (experiment.signalType.isEmpty ? " without a signal type" : " of the signal type \(experiment.signalType)")
     }
 
     /// The experiment's title as the app shows it: the stated one, else the group's name; HyperSpy's "__unnamed__" is the file's stem.

@@ -143,8 +143,8 @@ nonisolated final class HyperSpyOpeningTests: XCTestCase {
     }
 
     /// A tilt series saved by HyperSpy opens in the Image room, one image read at a time, each with its scale, its number and its tilt.
-    /// Red before: refused as "a 3-dimensional signal (a spectrum image or an image stack)". Mutation: the frame's index not used, x and y
-    /// swapped, or the whole series read for one frame - red.
+    /// Red before: refused as "a 3-dimensional signal (a spectrum image or an image stack)". Mutation: the frame's index not used, or x and y
+    /// swapped - red.
     func testAnImageSeriesOpensOneImageAtATime() throws {
         let url = fixture("hyperspy-series")
         XCTAssertEqual(FileRouting.inventory(path: url.path), FileInventory(image: true))
@@ -207,8 +207,10 @@ nonisolated final class HyperSpyOpeningTests: XCTestCase {
         XCTAssertEqual(eds.metadata.beamEnergyKeV, 200)
     }
 
-    /// Spectra over a scan that are neither EELS nor EDS are refused by what they lack, not as something they may be.
-    func testSpectraOfNoKnownTypeAreRefusedByName() throws {
+    /// What no room takes is refused by what its axes and its type say it is, not as something the app opens: spectra over a scan that are
+    /// neither EELS nor EDS, a volume.
+    /// Mutation: named by the number of its dimensions ("an image or a line scan") - red.
+    func testWhatNoRoomTakesIsRefusedByWhatItIs() throws {
         func refusal(_ name: String, type: String, navigates: [Bool]) throws -> String {
             let sizes = navigates.map { $0 ? 2 : 4 }, count = sizes.reduce(1, *)
             let data = try FormatoArray(dataType: .uint8, shape: sizes, bytes: Data(count: count))
@@ -222,5 +224,7 @@ nonisolated final class HyperSpyOpeningTests: XCTestCase {
         XCTAssertTrue(line.hasPrefix("line.hspy holds a line scan without a signal type, which no room of "), line)
         XCTAssertTrue(map.hasPrefix("map.hspy holds a spectrum image without a signal type, which no room of "), map)
         XCTAssertTrue(map.hasSuffix("opens: it opens images, image series, and EELS and EDS spectra, line scans and spectrum images from HyperSpy files."), map)
+        let volume = try refusal("volume", type: "", navigates: [false, false, false])
+        XCTAssertTrue(volume.hasPrefix("volume.hspy holds a 3-dimensional signal without a scan axis, which no room of "), volume)
     }
 }

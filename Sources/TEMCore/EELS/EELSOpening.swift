@@ -240,7 +240,9 @@ package enum EELSOpening {
             let shapes = experiments.filter { names.contains($0.name) }.map { cube($0.shape) }
             let bytes = shapes.reduce(0.0) { $0 + Self.estimatedBytes(nx: $1[1], ny: $1[0], channels: $1[2]) }
             if let refusal = memoryRefusal(name: name, cubes: shapes.count, bytes: bytes, physicalMemory: physicalMemory) { throw refusal }
-            for (i, experiment) in names.enumerated() {
+            // One without an energy axis in eV is skipped while another has one, as of a DigitalMicrograph file.
+            let readable = experiments.filter { names.contains($0.name) && $0.axes.last?.units == "eV" }.map(\.name)
+            for (i, experiment) in names.enumerated() where readable.isEmpty || readable.contains(experiment) {
                 let signal = try HSPYReader.readStored(url: url, experiment: experiment)
                 guard let axis = signal.axes.last, axis.units == "eV" else {
                     throw EELSOpeningError.unsupportedShape("\(name): the energy axis is in \"\(signal.axes.last?.units ?? "")\", not eV.")
