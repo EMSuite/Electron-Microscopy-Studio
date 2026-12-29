@@ -649,6 +649,10 @@ jobs:
       - name: The tests that need no app are listed to run on iPad (#1419)
         if: ${{ !cancelled() }}
         run: python3 tools/lib/package_tests.py --self-test && python3 tools/lib/package_tests.py
+
+      # The list of test classes a change needs (tools/run-tests.sh changed), on a small made-up package.
+      - name: Tests for a change
+        run: python3 tools/lib/tests_for_change.py --selftest
       # Warnings on the pull request's own lines; never red (the unit job's iPad build decides).
       - name: Calls that iPadOS does not have (a hint)
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}

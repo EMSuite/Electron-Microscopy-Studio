@@ -1,0 +1,8 @@
+{
+  "sources": ["Sources", "EMStudio"],
+  "tests": ["EMStudioTests"],
+  "everything": ["(^|/)Package\\.(swift|resolved)$", "\\.xcodeproj/", "^Config/", "\\.xcconfig$", "^tools/run-tests\\.sh$", "^tools/parity/"],
+  "nothing": ["^\\.github/", "^\\.git\\w+$", "^docs/", "^tools/", "^EMStudioUITests/", "^[^/]*\\.md$"],
+  "with": [["/UI/|DisplayText|UnitDisplay|AppState", "^RoomSnapshotTests$"], ["AgentDoor", "^AgentDoor"]],
+  "filter": "names"
+}
