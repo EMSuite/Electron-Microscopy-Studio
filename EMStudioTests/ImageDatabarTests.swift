@@ -183,6 +183,13 @@ nonisolated final class ImageDatabarTests: XCTestCase {
         XCTAssertFalse(ExportSnapshot.sessionHeader(SessionTailInput(item: item)).contains("brought back"), "an export's header names where the marks are kept")
         await item.setKeepsDatabar(true)?.value
         XCTAssertEqual(item.measurements.notes, [], "the picture is another: the note is answered")
+        let next = ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 20), ImagePoint(x: 60, y: 40)])
+        item.measurements.noteNotBroughtBack(1)
+        XCTAssertNil(item.measurements.add(next, on: try XCTUnwrap(item.session.image)))
+        XCTAssertEqual(item.measurements.notes, [], "a mark drawn")
+        item.measurements.noteNotBroughtBack(1)
+        item.measurements.remove(next.id)
+        XCTAssertEqual(item.measurements.notes, [], "a mark removed")
     }
 
     /// Red under: Remove All (what the app asks for before it leaves the databar out) with an undo that brings back all marks or none.
