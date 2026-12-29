@@ -59,7 +59,7 @@ private struct PadPatternRings: View {
             if page.tool == .adjust, let shown = page.shownRing {
                 if page.isCalibrating {
                     // Where the fit looks for the ring.
-                    let annulus = PadPatternPage.annulus(of: shown.ring)
+                    let annulus = shown.ring.annulus
                     circle(annulus.inner, about: shown.centre).strokedOnPicture(.white, width: 1, dash: [4, 3])
                     circle(annulus.outer, about: shown.centre).strokedOnPicture(.white, width: 1, dash: [4, 3])
                 }

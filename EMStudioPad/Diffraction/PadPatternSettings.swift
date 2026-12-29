@@ -104,7 +104,7 @@ private struct PadStandardRows: View {
             .fixedSize()
             .accessibilityIdentifier("pad.pattern.standardRing")
         }
-        let annulus = PadPatternPage.annulus(of: page.ring)
+        let annulus = page.ring.annulus
         AdjustmentSlider("Search",
                          value: Binding(get: { (annulus.outer - annulus.inner) / 2 }, set: { page.setReach($0) }),
                          in: 2...max(20, (page.ring.radius / 2).rounded()), step: 0.5, format: .number.precision(.fractionLength(1)), unit: "px")

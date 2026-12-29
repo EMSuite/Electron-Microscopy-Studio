@@ -1076,3 +1076,17 @@ greys of a map with more than 131,071 pixels can shift slightly.
 decimal sign is the point, and the pixel size came out a third too small without a word.
 
 **What would reverse it.** A decision to open images on their percentiles, then in both apps at once.
+
+## 2026-12-29 — A diffraction pattern on iPad opens lit, and its ring is dragged by a point (#1308)
+
+**Decided.** On iPad the file's reciprocal axes, or the switch Diffraction Pattern in Settings, take a picture to the Diffraction room, and
+the choice is kept with the file. The first slice is Calibrate: the beam found, the scale from a standard's ring, and the spacing of rings
+and spots; Index and Thickness say that they are not on iPad yet. The ring in hand hangs on the pattern's centre and one point of the ring,
+and dragging the centre leaves that point where it is. A pattern opens on its 1st to 99th percentile with the gamma at 2, logarithmic. Every
+fit is `DiffractionAnalysis`'s, and the table and the CSV are the Mac's.
+
+**Why.** A fingertip covers the two circles of an annulus the Mac draws, so one circle is dragged and the fit looks a twelfth of the radius
+to each side; Search sets it otherwise. Over the full range the beam takes all the colours and the rings cannot be seen to be dragged onto.
+Unlike an image's (the entry above), a pattern's greys are not compared between the apps by eye, and no number reads them.
+
+**What would reverse it.** A ring of the shared canvas's own, or a decision that both apps open patterns the same way.

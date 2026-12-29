@@ -27,15 +27,7 @@ final class PadPatternPage: Identifiable {
     @ObservationIgnored let size: CGSize
     @ObservationIgnored private weak var room: PadImages?
 
-    /// The ring about the centre, as the person set it: its radius in pixels, and where on it its handle stands.
-    nonisolated struct Ring: Equatable {
-        var radius: Double
-        /// From the picture's horizontal towards its lower edge, radians.
-        var angle: Double
-        /// How far to each side of the ring a fit looks, in pixels; nil: a twelfth of the radius.
-        var reach: Double?
-    }
-    private(set) var ring: Ring
+    private(set) var ring: RingInHand
     /// The standard's ring is being picked: the bottom line's button calibrates.
     var isCalibrating = false
 
@@ -60,7 +52,7 @@ final class PadPatternPage: Identifiable {
 
     @ObservationIgnored private var isLit = false
     @ObservationIgnored private let ringID = UUID()
-    @ObservationIgnored private lazy var rings = UndoRecorder<PadPatternPage, ValueChange<Ring>>(
+    @ObservationIgnored private lazy var rings = UndoRecorder<PadPatternPage, ValueChange<RingInHand>>(
         self, read: { $0.ring }, write: { page, ring, _ in page.ring = ring })
 
     init(item: OpenItem, image: CalibratedImage, room: PadImages) {
@@ -68,7 +60,7 @@ final class PadPatternPage: Identifiable {
         self.room = room
         size = CGSize(width: image.width, height: image.height)
         canvas = CanvasModel(image: size)
-        ring = Ring(radius: (Double(min(image.width, image.height)) / 5).rounded(), angle: .pi / 4)
+        ring = RingInHand(in: size)
         canvas.onChange = { [weak self] in self?.take($0) }
         rings.onOutcome = { page, _ in page.room?.show(page.item.id); page.refresh() }
         analysis.bind(image)
@@ -100,10 +92,10 @@ final class PadPatternPage: Identifiable {
     /// The canvas shows the ring and the spots again, and what is selected.
     func refresh() {
         var marks: [CanvasMark] = []
-        if let centre { marks.append(CanvasMark(id: ringID, shape: .line, points: [centre, Self.edge(of: ring, about: centre)])) }
+        if let centre { marks.append(CanvasMark(id: ringID, shape: .line, points: [centre, ring.point(about: centre)])) }
         for spot in analysis.spots {
             let row = spot.row ?? spot.clickRow, column = spot.column ?? spot.clickColumn
-            marks.append(CanvasMark(id: spot.id, shape: .spot, points: [CGPoint(x: column + 0.5, y: row + 0.5)]))
+            marks.append(CanvasMark(id: spot.id, shape: .spot, points: [PictureCorner.canvasPoint(ImagePoint(x: column, y: row))]))
         }
         if canvas.marks != marks { canvas.marks = marks }
         let isSpot = analysis.spots.contains { $0.id == view.selection }
@@ -111,29 +103,12 @@ final class PadPatternPage: Identifiable {
         if canvas.selection != selection { canvas.selection = selection }
     }
 
-    /// The canvas counts from the picture's corner, the analysis from the middle of the first pixel.
-    private var centre: CGPoint? { analysis.centre.map { CGPoint(x: $0.column + 0.5, y: $0.row + 0.5) } }
-
-    private static func edge(of ring: Ring, about centre: CGPoint) -> CGPoint {
-        CGPoint(x: centre.x + ring.radius * cos(ring.angle), y: centre.y + ring.radius * sin(ring.angle))
-    }
+    private var centre: CGPoint? { analysis.centre.map { PictureCorner.canvasPoint(ImagePoint(x: $0.column, y: $0.row)) } }
 
     /// The ring as it is drawn now, under the finger too: its centre as the canvas counts it, and its radius.
-    var shownRing: (centre: CGPoint, ring: Ring)? {
-        if let live = canvas.touch.live, live.id == ringID { return (live.points[0], ring(from: live)) }
+    var shownRing: (centre: CGPoint, ring: RingInHand)? {
+        if let live = canvas.touch.live, live.id == ringID { return (live.points[0], ring.through(live.points[1], about: live.points[0])) }
         return centre.map { ($0, ring) }
-    }
-
-    private func ring(from mark: CanvasMark) -> Ring {
-        let dx = mark.points[1].x - mark.points[0].x, dy = mark.points[1].y - mark.points[0].y
-        // Under two pixels there is no ring, only the beam.
-        return Ring(radius: max(hypot(dx, dy), 2), angle: atan2(dy, dx), reach: ring.reach)
-    }
-
-    /// The radii between which a fit looks for the ring, to a tenth of a pixel: what Settings says is what the fit reads.
-    static func annulus(of ring: Ring) -> (inner: Double, outer: Double) {
-        let reach = ring.reach ?? max(3, ring.radius / 12)
-        return ((max(ring.radius - reach, 1) * 10).rounded() / 10, ((ring.radius + reach) * 10).rounded() / 10)
     }
 
     func isRing(_ mark: CanvasMark) -> Bool { mark.id == ringID }
@@ -169,11 +144,12 @@ final class PadPatternPage: Identifiable {
     }
 
     private func moveRing(from: CanvasMark, to: CanvasMark) {
-        let moved = ring(from: to), centre = to.points[0]
+        let moved = ring.through(to.points[1], about: to.points[0]), centre = to.points[0]
         view.selection = nil
         rings.perform(UndoName.move(.calibrationRing), in: undoManager) { $0.ring = moved }
         guard centre != from.points[0] else { return }
-        analysis.steps.perform(.changeCentre, in: undoManager) { $0.setCentre(row: centre.y - 0.5, column: centre.x - 0.5) }
+        let onImage = PictureCorner.imagePoint(centre)
+        analysis.steps.perform(.changeCentre, in: undoManager) { $0.setCentre(row: onImage.y, column: onImage.x) }
     }
 
     func setReach(_ reach: Double) {
@@ -183,15 +159,17 @@ final class PadPatternPage: Identifiable {
     /// The spot nearest to the touch, by the analysis's own fit of its centre.
     private func addSpot(at point: CGPoint) {
         guard let image else { return }
-        analysis.steps.perform(.addSpot, in: undoManager) { $0.addSpot(image: image, row: point.y - 0.5, column: point.x - 0.5) }
+        let onImage = PictureCorner.imagePoint(point)
+        analysis.steps.perform(.addSpot, in: undoManager) { $0.addSpot(image: image, row: onImage.y, column: onImage.x) }
         view.selection = analysis.lastAdded
     }
 
     private func moveSpot(_ id: UUID, to point: CGPoint) {
         guard let image else { return }
+        let onImage = PictureCorner.imagePoint(point)
         analysis.steps.perform(UndoName.move(.spot), in: undoManager) {
             $0.remove(id)
-            $0.addSpot(image: image, row: point.y - 0.5, column: point.x - 0.5)
+            $0.addSpot(image: image, row: onImage.y, column: onImage.x)
         }
         view.selection = analysis.lastAdded
     }
@@ -219,7 +197,7 @@ final class PadPatternPage: Identifiable {
     func fit() {
         guard let image, !analysis.isFitting else { return }
         goOn()
-        let annulus = Self.annulus(of: ring), families = analysis.standardFamilies()
+        let annulus = ring.annulus, families = analysis.standardFamilies()
         view.setAnnulus(inner: annulus.inner, outer: annulus.outer)
         let family = isCalibrating && families.indices.contains(analysis.familyIndex) ? families[analysis.familyIndex].family : nil
         guard !isCalibrating || family != nil else { return }
