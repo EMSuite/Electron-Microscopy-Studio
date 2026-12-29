@@ -84,10 +84,10 @@ class Suite:
         self.all, self.using = sorted(names), {}
 
     def users(self, path):
-        """The files that use a type of `path`, a member no other file declares, or a rare member of a type it extends."""
+        """The files that use a type of `path`, a member no other file declares, or a rare member of a type it extends. Of a test class only its types."""
         if path not in self.using:
             f = self.files[path]
-            own = f.types | {m for m in f.members if self.count[m] == 1 and len(m) > 3}
+            own = f.types if self.classes.get(path) else f.types | {m for m in f.members if self.count[m] == 1 and len(m) > 3}
             rare = {m for m in f.members if self.count[m] <= 3}
             self.using[path] = {p for p, g in self.files.items() if p != path and
                                 (not own.isdisjoint(g.words) or (not f.extends.isdisjoint(g.words) and not rare.isdisjoint(g.words)))}

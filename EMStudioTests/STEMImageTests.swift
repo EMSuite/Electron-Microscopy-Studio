@@ -62,10 +62,13 @@ nonisolated final class STEMImageTests: XCTestCase {
         XCTAssertLessThanOrEqual(abs(x - y) / max(x, y), HRTEMImage.squarePixelTolerance)
     }
 
-    /// A small static run: Si [1 1 0], 2 nm, 20 Å across, a 20 mrad probe, 1 Å steps, rings to 100 mrad.
-    private func smallScan() throws -> STEMScan {
-        let built = try SimulationSpecimen.build(CrystalPresets.silicon, zoneAxis: SIMD3(1, 1, 0), thicknessNM: 2,
-                                                 lateralSize: HRTEMThermal.lateralSize).get()
+    /// Half the app's box each way: a quarter of the pixels to transform. These tests ask how a run stops, goes on and is read, not how
+    /// exact it is, and the app's 20 Å made this class a fifth of the whole suite's time.
+    private static let smallBox = SIMD2(10.0, 10.0)
+
+    /// A small static run: Si [1 1 0], 1 nm, 10 Å across, a 20 mrad probe, 1 Å steps, rings to 100 mrad.
+    private static func smallScan() throws -> STEMScan {
+        let built = try SimulationSpecimen.build(CrystalPresets.silicon, zoneAxis: SIMD3(1, 1, 0), thicknessNM: 1, lateralSize: smallBox).get()
         var settings = STEMSettings()
         settings.semiangleMrad = 20
         settings.scanStepAngstrom = 1
@@ -74,6 +77,9 @@ nonisolated final class STEMImageTests: XCTestCase {
         return try STEMImage.prepare(built, settings: settings, csMM: 0, volts: 200_000, thermal: nil, specimen: "Si [1 1 0]",
                                      reference: true)
     }
+
+    /// The small run from start to end without a stop, computed once for the tests that compare with it.
+    private static let uninterrupted = Task { try await STEMImage.advance(try smallScan(), slice: .seconds(600)) }
 
     /// On the GPU a round of positions is short work, so that Stop and the first picture come soon: at the default settings and 10 nm it is a
     /// small part of the scan, at 50 nm at most two positions, and the run and its plan both use it. Red before: the kit's 512 MB, all 49
@@ -154,7 +160,7 @@ nonisolated final class STEMImageTests: XCTestCase {
     /// `model` with a run stopped after its first round, kept while `isWanted`.
     @MainActor private func runAndStop(_ model: STEMModel, isWanted: @escaping @MainActor () -> Bool = { true }, onStop: () -> Void = {}) async throws {
         let key = model.key(source: "Si", zoneAxis: SIMD3(1, 1, 0), thicknessNM: 2, maximumStrain: 0.001, volts: 200_000, csMM: 0, thermal: nil)
-        let fresh = try smallScan()
+        let fresh = try Self.smallScan()
         await withoutActuallyEscaping(onStop) { onStop in
             await model.simulate(key, slice: .zero, isWanted: isWanted, prepare: { fresh }) {
                 guard model.scan?.isEmpty == false else { return }
@@ -233,7 +239,7 @@ nonisolated final class STEMImageTests: XCTestCase {
     /// after the last.
     func testAConfigurationUnderWayIsSaid() async throws {
         let built = try SimulationSpecimen.build(CrystalPresets.silicon, zoneAxis: SIMD3(1, 1, 0), thicknessNM: 1,
-                                                 lateralSize: HRTEMThermal.lateralSize).get()
+                                                 lateralSize: Self.smallBox).get()
         var settings = STEMSettings()
         settings.semiangleMrad = 20
         settings.scanStepAngstrom = 1
@@ -292,7 +298,7 @@ nonisolated final class STEMImageTests: XCTestCase {
     @MainActor func testStopDropsARoundLongerThanItsGrace() async throws {
         let model = STEMModel(stopGrace: .zero)
         let key = model.key(source: "Si", zoneAxis: SIMD3(1, 1, 0), thicknessNM: 2, maximumStrain: 0.001, volts: 200_000, csMM: 0, thermal: nil)
-        let fresh = try smallScan()
+        let fresh = try Self.smallScan()
         await model.simulate(key, slice: .zero, isWanted: { true }, prepare: { fresh }, landed: {
             // Runs once the first round is under way: the model waits for it from here.
             Task { @MainActor in model.stop() }
@@ -315,7 +321,7 @@ nonisolated final class STEMImageTests: XCTestCase {
     /// `releasePreparation` freeing nothing.
     func testAStoppedRunKeepsItsPotential() async throws {
         let preparations = Preparations()
-        var scan = try smallScan()
+        var scan = try Self.smallScan()
         var rounds = 0
         while !scan.isComplete {
             let before = scan.drawnPositions
@@ -327,7 +333,7 @@ nonisolated final class STEMImageTests: XCTestCase {
         XCTAssertEqual(preparations.value, 1, "one potential for \(rounds) slices")
 
         let again = Preparations()
-        var freed = try await STEMImage.advance(try smallScan(), slice: .zero) { again.note($0) }
+        var freed = try await STEMImage.advance(try Self.smallScan(), slice: .zero) { again.note($0) }
         freed.releasePreparation()
         freed = try await STEMImage.advance(freed, slice: .zero) { again.note($0) }
         XCTAssertEqual(again.value, 2, "a freed potential is built again")
@@ -337,7 +343,7 @@ nonisolated final class STEMImageTests: XCTestCase {
     /// tile, and says how far it came. Red before: the positions not reached read 0, as dark as a vacuum. Mutation: the values left in the
     /// order computed; a position not reached left at 0; the note kept on a complete image.
     func testAStoppedImageShowsTheNearestValuesAndSaysSo() async throws {
-        let scan = try await STEMImage.advance(try smallScan(), slice: .zero)
+        let scan = try await STEMImage.advance(try Self.smallScan(), slice: .zero)
         let drawn = scan.drawnPositions, count = scan.positionCount, band = STEMBand(inner: 0, outer: 100)
         XCTAssertGreaterThan(drawn, 0)
         XCTAssertLessThan(drawn, count)
@@ -395,7 +401,7 @@ nonisolated final class STEMImageTests: XCTestCase {
     func testStopEndsTheRunAfterItsRound() async throws {
         let stop = STEMImage.StopRequest()
         stop.request()
-        let scan = try await STEMImage.advance(try smallScan(), slice: .seconds(600), stop: stop)
+        let scan = try await STEMImage.advance(try Self.smallScan(), slice: .seconds(600), stop: stop)
         XCTAssertFalse(scan.isComplete)
         XCTAssertGreaterThan(scan.drawnPositions, 0, "the round under way is kept")
     }
@@ -403,10 +409,10 @@ nonisolated final class STEMImageTests: XCTestCase {
     /// The model's Stop and Continue: the image fills slice by slice, Stop leaves the run held and the Mac free, and Continue ends at
     /// the image of a run that was never stopped. Mutation: Stop dropping the scan; Continue preparing a new one.
     @MainActor func testStopAndContinueInTheModel() async throws {
-        let whole = try await finish(try smallScan(), slice: .seconds(600))
+        let whole = try await Self.uninterrupted.value
         let model = STEMModel()
         let key = model.key(source: "Si", zoneAxis: SIMD3(1, 1, 0), thicknessNM: 2, maximumStrain: 0.001, volts: 200_000, csMM: 0, thermal: nil)
-        let fresh = try smallScan()
+        let fresh = try Self.smallScan()
         var drawn: [Int] = []
         await model.simulate(key, slice: .zero, isWanted: { true }, prepare: { fresh }) {
             drawn.append(model.scan?.drawnPositions ?? 0)
@@ -491,7 +497,7 @@ nonisolated final class STEMImageTests: XCTestCase {
     /// the chip, BF does not; the method line names every setting. Mutation: a band summed over the wrong rings; the image
     /// transposed (row = lab y); the chip on every band.
     func testTheBandsAreSumsOfTheKitsRings() async throws {
-        let scan = try await finish(try smallScan(), slice: .seconds(600))
+        let scan = try await Self.uninterrupted.value
         XCTAssertTrue(scan.isComplete)
         let bf = try scan.unitImage(band: STEMBand(inner: 0, outer: 20))
         let rest = try scan.unitImage(band: STEMBand(inner: 20, outer: 100))
@@ -523,8 +529,8 @@ nonisolated final class STEMImageTests: XCTestCase {
     /// A run advanced in short slices (Stop, then Continue, many times) equals the run uninterrupted. Mutation: a slice restarting
     /// its configuration; finished positions dropped at a stop.
     func testARunInSlicesEqualsOneUninterrupted() async throws {
-        let whole = try await finish(try smallScan(), slice: .seconds(600))
-        let sliced = try await finish(try smallScan(), slice: .milliseconds(20))
+        let whole = try await Self.uninterrupted.value
+        let sliced = try await finish(try Self.smallScan(), slice: .milliseconds(20))
         let a = try whole.unitImage(band: STEMBand(inner: 0, outer: 100)), b = try sliced.unitImage(band: STEMBand(inner: 0, outer: 100))
         XCTAssertEqual(a.values, b.values)
     }
@@ -533,7 +539,7 @@ nonisolated final class STEMImageTests: XCTestCase {
     /// a finished run, however it was stopped and continued, reports every position done, not 0 (#1005). Mutation: `positionsDone`
     /// back to the kit's count - red.
     func testAFinishedRunReportsEveryPositionDone() async throws {
-        let fresh = try smallScan()
+        let fresh = try Self.smallScan()
         XCTAssertEqual(fresh.positionsDone, 0)
         let count = fresh.positionCount
         XCTAssertGreaterThan(count, 1)

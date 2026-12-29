@@ -8,6 +8,10 @@
 #               each skipped test is named with its XCTSkip's reason, and one that tools/unit-skips.allow does not list
 #               fails (tools/lib/unit-skips.sh); a compiler warning in the app's own sources and tests is listed and
 #               fails (tools/lib/app-warnings.sh), as `core` fails one in the package
+#   changed [base]
+#               only the unit test classes that the changes since origin/integration (or base) need, named by
+#               tools/lib/tests_for_change.py; it runs the full suite when it cannot tell. For one pull request while it is worked on:
+#               it reconciles no names, skips or warnings, so `unit` still runs on every joined tree and before an update
 #   core        `swift build` of the package from a fresh scratch path: TEMBase, TEMImages, TEMSEM, TEMCore and TEMSession — the layering gate
 #               (a package target cannot reach the app's App/ or UI/), the Swift 6 gate, and zero warnings
 #   scientific  the reference harnesses (the `scientific` array below): every one runs, a red one does not stop the rest,
@@ -843,6 +847,12 @@ real_files() {
 
 case "${1:-unit}" in
   unit) require_free_space 4 "the xcodebuild unit suite"; unit_tests ;;
+  changed)
+    # Exit 3: no test looks at what changed. An empty list with exit 0 is the full suite.
+    needed_status=0; needed="$(python3 "$ROOT/tools/lib/tests_for_change.py" "${2:-origin/integration}" --filter)" || needed_status=$?
+    if (( needed_status == 3 )); then echo "changed: no unit test looks at what changed, so none ran"; exit 0; fi
+    (( needed_status == 0 )) || exit $needed_status
+    require_free_space 4 "the xcodebuild unit suite"; MACTEM_ONLY_TESTING="$needed" unit_tests ;;
   core) core_build ;;
   scientific) require_free_space 4 "the science harnesses"; run_harnesses "$ROOT/tools/parity" "${scientific[@]}" ;;
   inventory) inventory ;;
@@ -850,5 +860,5 @@ case "${1:-unit}" in
   ui) shift; require_free_space 4 "the UI journeys"; ui_tests "$@" ;;
   ui-build) require_free_space 4 "the UI journeys' build"; ui_build ;;
   real-files) require_free_space 4 "the real-file sweep"; real_files ;;
-  *) echo "Usage: tools/run-tests.sh [unit|core|scientific|inventory|release-build|ui [Journey ...]|ui-build|real-files]" >&2; exit 64 ;;
+  *) echo "Usage: tools/run-tests.sh [unit|changed [base]|core|scientific|inventory|release-build|ui [Journey ...]|ui-build|real-files]" >&2; exit 64 ;;
 esac
