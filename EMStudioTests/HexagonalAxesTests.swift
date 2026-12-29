@@ -73,7 +73,7 @@ nonisolated final class HexagonalAxesTests: XCTestCase {
 
     /// Four grains of `group` in quarters of an 8 × 8 map, in EDAX's angles, or with `oxford` the same crystals in Oxford's.
     private static func planted(_ group: String, oxford: Bool) throws -> CrystalMap {
-        let degrees: [SIMD3<Double>] = [SIMD3(12, 34, 40), SIMD3(203, 38, 71), SIMD3(75, 88, 100), SIMD3(310, 5, 200)]
+        let degrees: [SIMD3<Double>] = [SIMD3(12.3, 34.4, 40.2), SIMD3(203.6, 38.3, 71.4), SIMD3(75.2, 87.7, 100.3), SIMD3(310.4, 5.6, 200.7)]
         let grains = degrees.map { $0 * (Double.pi / 180) }
         let at = CrystalMap.coordinates(shape: (rows: 8, columns: 8))
         let turn = SIMD3<Double>(0, 0, oxford ? Double.pi / 6 : 0)
@@ -98,6 +98,15 @@ nonisolated final class HexagonalAxesTests: XCTestCase {
                               phaseList: PhaseList([(id: 1, phase: phase(group))]), scanUnit: "um")
     }
 
+    /// The largest difference between two textures' pole figures of the same name, pixel by pixel.
+    private static func difference(_ one: MapTexture, _ other: MapTexture) -> [String: Float] {
+        var out: [String: Float] = [:]
+        for (p, q) in zip(one.poleFigures, other.poleFigures) where p.title == q.title && p.raster.values.count == q.raster.values.count {
+            out[p.title] = zip(p.raster.values, q.raster.values).map { $0.isFinite && $1.isFinite ? abs($0 - $1) : 0 }.max()
+        }
+        return out
+    }
+
     private static func document(_ map: CrystalMap, format: String) -> OrientationMapSession.Document {
         OrientationMapSession.Document(fileName: "planted", url: nil, map: map, source: .mapFile, format: format)
     }
@@ -117,6 +126,11 @@ nonisolated final class HexagonalAxesTests: XCTestCase {
             }
             // DefDAP has slip systems for 6/mmm and m-3m only.
             guard group == "6/mmm" else { continue }
+            let poles = try MapTexture.compute(edax.oriented, phaseID: 1), others = try MapTexture.compute(oxford.oriented, phaseID: 1)
+            let same = Self.difference(poles, others), raw = Self.difference(poles, try MapTexture.compute(oxford.map, phaseID: 1))
+            XCTAssertEqual(same.count, 3, group)
+            XCTAssertLessThan(same.values.max() ?? 9, 1e-3, group)
+            XCTAssertGreaterThan(raw.values.max() ?? 0, 1, "the turn shows in the pole figures, \(group)")
             let files = [1: SlipSystemFile.hexagonalWithCA]
             let settings = MapAnalysisSettings(minimumSize: 1)
             let analysis = try MapAnalysis.run(oxford.map, settings: settings)
@@ -148,7 +162,6 @@ nonisolated final class HexagonalAxesTests: XCTestCase {
             await session.segment().value
             session.setSlipFile(.hexagonalWithCA, phaseID: 1)
             session.selectGrains([1, 2, 3, 4])
-            session.selectGrain(1)
             await session.showTexture(phaseID: 1).value
             await session.whenDrawn()
             return session
@@ -173,14 +186,13 @@ nonisolated final class HexagonalAxesTests: XCTestCase {
         }
 
         let marks = edax.selectedOrientations(phaseID: 1), same = oxford.selectedOrientations(phaseID: 1)
-        XCTAssertEqual(marks.count, edax.selectedRows.count)
-        XCTAssertFalse(marks.isEmpty)
+        XCTAssertEqual(marks.count, 4)
+        XCTAssertEqual(same.count, 4)
         for (p, q) in zip(marks, same) { XCTAssertEqual(abs((p * q).sum()), 1, accuracy: 1e-9, "a selected grain's pole") }
 
-        let poles = try XCTUnwrap(edax.texture?.poleFigures), others = try XCTUnwrap(oxford.texture?.poleFigures)
-        XCTAssertEqual(poles.count, others.count)
-        XCTAssertFalse(poles.isEmpty)
-        for (p, q) in zip(poles, others) { XCTAssertEqual(p.maximum, q.maximum, accuracy: 1e-6 * p.maximum, p.title) }
+        let poles = Self.difference(try XCTUnwrap(edax.texture), try XCTUnwrap(oxford.texture))
+        XCTAssertEqual(poles.count, 3)
+        XCTAssertLessThan(poles.values.max() ?? 9, 1e-3, "pole figures")
     }
 
     /// The room's Segment on a trigonal Oxford map: one grain, and the map keeps its point group (#1527).
@@ -219,8 +231,8 @@ nonisolated final class HexagonalAxesTests: XCTestCase {
             XCTAssertEqual(document.axes, axes, author)
             XCTAssertEqual(document.oriented == document.map, axes == .xAlongA, author)
             let row = try XCTUnwrap(MapAnalysis.run(document.map, settings: MapAnalysisSettings(minimumSize: 1)).table.first)
-            XCTAssertEqual(document.map.euler[0].z * 180 / Double.pi, 70, accuracy: 1e-3, author)
-            XCTAssertEqual(remainder(row.euler.z - 70, 60), 0, accuracy: 1e-3, author)
+            XCTAssertEqual(document.map.euler[0].z * 180 / Double.pi, 70.2, accuracy: 1e-3, author)
+            XCTAssertEqual(remainder(row.euler.z - 70.2, 60), 0, accuracy: 1e-3, author)
         }
     }
 

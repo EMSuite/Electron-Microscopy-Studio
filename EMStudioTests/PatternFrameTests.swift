@@ -33,12 +33,12 @@ nonisolated final class PatternFrameTests: XCTestCase {
         return try JSONDecoder().decode(Scan.self, from: Data(contentsOf: url))
     }
 
-    private static func dataset(_ scan: Scan, _ pattern: Scan.Pattern, format: EBSDFileFormat) -> EBSDDataset {
+    private static func dataset(_ scan: Scan, _ pattern: Scan.Pattern, format: EBSDFileFormat, side: Int = 1) -> EBSDDataset {
         let centre = SIMD3(pattern.centre[0], pattern.centre[1], pattern.centre[2])
         let detector = EBSDDetectorGeometry(rows: scan.rows, columns: scan.columns, tilt: scan.tilt, sampleTilt: scan.sampleTilt, projectionCenters: [centre])
-        return EBSDDataset(format: format, manufacturer: "test", version: "", scanGroup: "s", scanGroups: ["s"], scanRows: 1, scanColumns: 1,
+        return EBSDDataset(format: format, manufacturer: "test", version: "", scanGroup: "s", scanGroups: ["s"], scanRows: side, scanColumns: side,
                            patternRows: scan.rows, patternColumns: scan.columns, dataType: .uint8, stepY: 1, stepX: 1, detector: detector,
-                           patterns: EBSDPatternSource(url: URL(fileURLWithPath: "/none"), datasetPath: "", fileShape: [1, scan.rows, scan.columns], dataType: .uint8))
+                           patterns: EBSDPatternSource(url: URL(fileURLWithPath: "/none"), datasetPath: "", fileShape: [side * side, scan.rows, scan.columns], dataType: .uint8))
     }
 
     private static func iron() -> CrystalPhase {
@@ -107,20 +107,21 @@ nonisolated final class PatternFrameTests: XCTestCase {
     @MainActor func testCompareTurnsTheFileIntoARunsFrame() async throws {
         let scan = try Self.scan()
         let first = try XCTUnwrap(scan.patterns.first)
-        var dataset = Self.dataset(scan, first, format: .oxfordH5OINA)
-        dataset.map = EBSDMapColumns(euler: [SIMD3(0.4, 0.8, 1.2)], phaseIDs: [1], x: [0], y: [0],
+        var dataset = Self.dataset(scan, first, format: .oxfordH5OINA, side: 2)
+        dataset.map = EBSDMapColumns(euler: Array(repeating: SIMD3(0.4, 0.8, 1.2), count: 4), phaseIDs: [1, 1, 1, 1], x: [0, 1, 0, 1], y: [0, 0, 1, 1],
                                      phaseHeaders: [EBSDPhaseHeader(id: 1, name: "iron", spaceGroup: 229, pointGroup: "m-3m")])
-        let access = try EBSDMemoryPatterns(dataset: dataset, bytes: first.pixels)
+        let access = try EBSDMemoryPatterns(dataset: dataset, bytes: first.pixels + first.pixels + first.pixels + first.pixels)
         let patterns = EBSDSession()
         let indexing = IndexingSession(patterns: patterns)
         patterns.onBind = { indexing.bind($0) }
-        await patterns.bind(EBSDSession.Document(fileName: "planted.h5oina", url: nil, dataset: dataset, access: access)).value
+        await patterns.bind(EBSDSession.Document(fileName: "planted.h5oina", url: URL(fileURLWithPath: "/none/planted.h5oina"), dataset: dataset, access: access)).value
         defer { patterns.close() }
         let map = try XCTUnwrap(indexing.fileIndexing)
         XCTAssertEqual(map.euler[0].x, 0.4, accuracy: 1e-9, "held as the file has it")
         let file = try XCTUnwrap(indexing.compareInput(.file))
-        let turned = try CrystalMap(euler: [SIMD3(0.4 + Double.pi / 2, 0.8, 1.2)], phaseIDs: [1], x: [0], y: [0], phaseList: map.phases)
-        let made = try await IndexingSession.compared(file, .file(turned, .kikuchipyH5EBSD), rows: 1, columns: 1, layer: .ipfX, backdrop: nil)
+        let turned = try CrystalMap(euler: Array(repeating: SIMD3(0.4 + Double.pi / 2, 0.8, 1.2), count: 4), phaseIDs: [1, 1, 1, 1], x: map.x, y: map.y,
+                                    phaseList: map.phases)
+        let made = try await IndexingSession.compared(file, .file(turned, .kikuchipyH5EBSD), rows: 2, columns: 2, layer: .ipfX, backdrop: nil)
         XCTAssertEqual(try XCTUnwrap(made.comparison.degrees(at: 0)), 0, accuracy: 1e-4)
         XCTAssertEqual(made.a, made.b)
         XCTAssertTrue(made.comparison.a.isTurned)
@@ -128,7 +129,7 @@ nonisolated final class PatternFrameTests: XCTestCase {
 
         // The angles on screen are not the file's then, and the words say so.
         let us = Locale(identifier: "en_US_POSIX")
-        let line = try XCTUnwrap(IndexingCompareFormat.readout(made.comparison, a: .file, b: .hough, at: .origin, columns: 1, locale: us))
+        let line = try XCTUnwrap(IndexingCompareFormat.readout(made.comparison, a: .file, b: .hough, at: .origin, columns: 2, locale: us))
         XCTAssertTrue(line.hasPrefix("row 0 · col 0 · File (turned) iron φ₁ 112.9° "), line)
         XCTAssertTrue(line.contains(" · Hough iron φ₁ 112.9° "), line)
         XCTAssertTrue(IndexingCompareFormat.footer(made.comparison, a: .file, b: .hough, locale: us).hasSuffix(" · file's angles turned to match a run's"))
