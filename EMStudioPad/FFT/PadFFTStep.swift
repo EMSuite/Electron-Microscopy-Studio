@@ -3,6 +3,9 @@
 //  Role: what the FFT step gives the shared iPad frame: its two pictures, its tools, the bottom line's sentence and verb.
 //
 
+import ImagoCore
+import ImagoFFT
+import ShellCanvas
 import ShellControls
 import ShellPad
 import SwiftUI

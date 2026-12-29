@@ -5,6 +5,7 @@
 //
 
 import ImagoCore
+import ImagoFFT
 import ShellCanvas
 import ShellControls
 import ShellMetal
