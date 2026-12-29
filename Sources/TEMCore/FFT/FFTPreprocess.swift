@@ -157,10 +157,7 @@ package nonisolated enum FFTSpotFinder {
             taper = (down.map { $0.squareRoot() }, across.map { $0.squareRoot() })
         }
         try Task.checkCancellation()
-        let power = switch try PowerSpectrum.compute(Micrograph(width: columns, height: rows, pixels: pixels, x: nil, y: nil)).power {
-        case .float32(let p): p.map(Double.init)
-        case .float64(let p): p
-        }
+        let power = try PowerSpectrum.compute(Micrograph(width: columns, height: rows, pixels: consume pixels, x: nil, y: nil)).power
         try Task.checkCancellation()
         return try SpectrumSpots.find(power: power, rows: rows, columns: columns, settings: .init(
             falseAlarmRate: Double(falseSpotsInHundredImages) / 100, spacing: settings.minDistance, excludedRadius: settings.centreExclusion), taper: taper)

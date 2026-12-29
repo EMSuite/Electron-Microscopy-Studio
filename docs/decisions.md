@@ -1305,3 +1305,22 @@ boundaries tell up from left but not up from down: that part follows kikuchipy's
 with an acquisition surface or a scan rotation other than zero is not corrected.
 
 **What would reverse it.** A map of a known crystal whose drawn cell is a half turn off.
+
+## 2026-12-29 — Particles and spots are told from the image's own noise (#1375)
+
+**What.** Particles starts on Auto: bright or dark, the smoothing, the limit and each outline come from the image (ImagoKit's
+`ObjectDetection`), and touching particles are parted only where the outline narrows to a neck. Find Spots shows only the spots the noise
+does not explain (`SpectrumSpots`), each with the chance that it is noise. Manual, Otsu, Split at Distance and Strongest stay as choices.
+
+**Why.** On 28 December one dark gold particle was counted as 1,106 objects and four of six spots found were noise, because a level at
+half the range and "the six strongest" always give something. ImageJ's usual recipes (IsoData after a blur and a rolling ball, then a
+watershed) found 1 particle and over 70,000 false ones on public gold images; on TiO2 one of them did well (counts in ImagoKit's docs/parity.md).
+
+- The false alarm rate is fixed at 1 in 100 images and shown, not a control: a person cannot judge a rate from one image.
+- Uneven background is a switch, off by default: levelling takes the inside out of particles larger than its scale.
+- Weaker objects are left out and counted on the line, so nothing goes missing without a word.
+- The finder reads the image again under the window alone. After smoothing nothing is left at the outer frequencies but the window's leakage.
+- Work kept before opens as it was: a record without the new fields is read as the split by distance and the strongest spots.
+- An agent's call that gives only a level, a centre distance or a finder threshold gets the method these belong to, so scripts written before keep their results.
+
+**What would reverse it.** A public image with counted particles on which a level at a fixed rule does better.
