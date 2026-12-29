@@ -518,14 +518,15 @@ nonisolated final class AppWindowsTests: XCTestCase {
         XCTAssertEqual(app.front, 2, "the last file")
     }
 
-    /// The same with one file and another window on screen: the tab stands right already and stays. Mutation: the shown tab counted as no asker, which
-    /// moved it into that other window.
+    /// The same with one file and another window on screen: the tab stands right already and stays. Mutation: a shown tab counted as no asker and the
+    /// window in front taken as its host, which moved it into that other window.
     @MainActor func testATabTheSystemShowsStaysWithTheWindowThatAsked() async throws {
         let app = TabbedWindows(files: 1), other = TabbedWindows(files: 0)
         defer { app.close(); other.close() }
         app.opened[0].window.addTabbedWindow(app.opened[1].window, ordered: .above)
         app.opened[1].window.makeKeyAndOrderFront(nil)
         app.enter(1)
+        XCTAssertNotNil(app.opened[1].state.joinTabs, "or the window below is not asked to join")
         app.take(1)
         await Task { @MainActor in }.value   // behind the join's own task, which `take` put on the main queue
         XCTAssertEqual(app.tabs, [0, 1])
