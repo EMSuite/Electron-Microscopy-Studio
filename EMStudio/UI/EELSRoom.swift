@@ -108,7 +108,7 @@ struct EELSRoom: View {
     @Environment(AppState.self) private var appState
     @State private var showImporter = false
 
-    private var importTypes: [UTType] { EELSOpening.readableExtensions.compactMap { UTType(filenameExtension: $0) } }
+    private var importTypes: [UTType] { UTType.openable(EELSOpening.readableExtensions) }
 
     var body: some View {
         let session = appState.eels
@@ -144,7 +144,7 @@ struct EELSRoom: View {
                 ContentUnavailableView {
                     Label("No EELS spectrum image open", systemImage: "chart.xyaxis.line")
                 } description: {
-                    Text("Open a spectrum image, a line scan or a spectrum that holds an EELS signal: GMS .dm3 or .dm4, Velox .emd, TIA .ser, HyperSpy .hspy or .msa.")
+                    Text("Open a spectrum image, a line scan or a spectrum that holds an EELS signal: GMS .dm3 or .dm4, Velox .emd, TIA .ser, HyperSpy .hspy or .zspy, or .msa.")
                 } actions: {
                     Button("Open EELS Spectrum Image…") { state.requestImport() }
                         .buttonStyle(.borderedProminent)

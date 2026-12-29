@@ -11,7 +11,7 @@
 // reads whole (`wholeImageExtensions`): a Velox file, a HyperSpy file or a TIA series is read an image or a frame at a time.
 //
 // The rule counts stored bytes: a compressed HyperSpy cube or a sparse Velox EDS stream holds more once read; the size table's rows
-// are what to trust for those.
+// are what to trust for those. A `.zspy` states what its cubes hold unpacked, so there the rule counts that.
 import Foundation
 import TEMImages
 
@@ -64,8 +64,10 @@ package nonisolated enum RoomSizeRule {
     }
 
     /// The bytes an Open reads whole from the file at `path`: the file's size, less the frames of an image stack that are read later, one at a
-    /// time (a TIFF's pages and a NumPy file's frames are counted as equal: the size over the frames). From the file's own directory only; no pixel is read.
+    /// time (a TIFF's pages and a NumPy file's frames are counted as equal: the size over the frames). Of a HyperSpy `.zspy`, what its cubes
+    /// hold unpacked. From the file's own directory only; no pixel is read.
     package static func readBytes(path: String) -> UInt64 {
+        if let store = HyperSpyOpening.storeBytes(path: path) { return store }
         let size = ((try? FileManager.default.attributesOfItem(atPath: path)[.size]) as? NSNumber)?.uint64Value ?? 0
         guard let stack = try? ImageFrames.open(path: path) else { return size }
         guard let frame = stack.frameBytes else { return size / UInt64(max(stack.frameCount, 1)) }

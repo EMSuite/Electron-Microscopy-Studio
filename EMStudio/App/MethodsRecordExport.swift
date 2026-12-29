@@ -166,7 +166,7 @@ enum MethodsRecordExport {
                 // The summed spectrum and the shape: a weaker identity than the file's bytes, and the kind says so. The counts go in as the
                 // whole numbers they are, 8 bytes each: `bitPattern` converts nothing, and records already written keep their fingerprint.
                 let values = sum.map(Double.init(bitPattern:)) + shape.map(Double.init)
-                let size = (try? FileManager.default.attributesOfItem(atPath: metadata.filePath)[.size] as? Int) ?? 0
+                let size = LinkedFile.byteCount(ofFileAt: URL(fileURLWithPath: metadata.filePath)) ?? 0
                 return MethodsRecord.Source(fileName: metadata.fileName, byteCount: size,
                                             fingerprint: values.withUnsafeBytes { ExportMethods.fingerprint(ofBytes: $0) },
                                             kind: "EDS spectrum image, by its summed spectrum and shape", shape: shape)

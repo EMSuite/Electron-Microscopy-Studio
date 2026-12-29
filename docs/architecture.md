@@ -189,9 +189,13 @@ FormatoKit's sniff decides, since the sniff knows none of these formats (an h5eb
 
 - SEM-EDS files go by extension (`SEMEDSOpening`): a Bruker `.bcf`, an EDAX `.spd`/`.lsd` or a JEOL `.pts`/`.asw` is an EDS
   spectrum image and a `.spx`/`.spc`/`.eds` one spectrum, both for the EDS room (`EDXOpening.open`); a JEOL `.img`/`.map`
-  is an image for the Image room (`ImageOpening`). A HyperSpy file (`.hspy`, or HyperSpy's layout as `.h5`/`.hdf5`) is read with
+  is an image for the Image room (`ImageOpening`). A HyperSpy file (`.hspy`, HyperSpy's layout as `.h5`/`.hdf5`, or `.zspy`) is read with
   FormatoKit's `HSPYReader` (`HyperSpyOpening`): each experiment goes to its room (an image to the Image room, an EELS signal to
-  the EELS room, an EDS spectrum image or a spectrum to the EDS room, `HyperSpySpectrumFile` for the spectrum).
+  the EELS room, an EDS spectrum image or a spectrum to the EDS room, `HyperSpySpectrumFile` for the spectrum). A `.zspy` is a Zarr
+  store: a folder of small files, or a zip. `FileRouting.isFolderFile` names the folder, which counts as one file wherever the app looks
+  at files: Info.plist declares it a package (`org.hyperspy.zspy-folder`) beside the zip's type, `UTType.openable` gives the Open panels
+  both, `LinkedFile` fingerprints it by its files in path order, `AgentFolder` lists it as one entry, and `RoomSizeRule` counts what its
+  cubes hold unpacked.
 - The vendors' EBSD files (`EBSDOpening.isVendorFile`: EDAX `.up1`/`.up2`/`.ang`, Oxford `.ebsp`/`.ctf`, and a `.dat` with a
   NORDIF `Setting.txt` beside it): a pattern file, or a map with the pattern file of its name beside it, is a pattern
   dataset for the Patterns room; an `.ang` or `.ctf` alone (`EBSDOpening.isLoneMap`) is an orientation map for the Maps room.
@@ -335,7 +339,7 @@ instead.
 - Reads 2D images and image stacks from DM3/DM4 and TIFF (with the Thermo/FEI, Zeiss and Tescan SEM records, and ImageJ's units), BMP (the scale from a Hitachi or JEOL SEM's
   `.txt` beside it, which a TIFF without a scale takes too), one-image MRC, NumPy `.npy` (an image or a series of them; the file states no scale), TIA `.ser`/`.emi` (images and patterns; the first frame of a series; an `.emi` opens each of its series), Velox `.emd` and
   JEOL `.img`/`.map`; a stack opens at "frame 1 of N" and steps through its frames with ← and → (on iPad its first frame opens). Reads spectrum images and
-  single spectra from Velox `.emd`, GMS `.dm4` (EELS from `.dm3` too, and EELS line scans), `.msa`, HyperSpy `.hspy`, TIA `.ser` (EDS or EELS by its `.emi`, asked once without one), Bruker `.bcf`/`.spx`, EDAX `.spd`/`.lsd`/`.spc`
+  single spectra from Velox `.emd`, GMS `.dm4` (EELS from `.dm3` too, and EELS line scans), `.msa`, HyperSpy `.hspy` and `.zspy`, TIA `.ser` (EDS or EELS by its `.emi`, asked once without one), Bruker `.bcf`/`.spx`, EDAX `.spd`/`.lsd`/`.spc`
   JEOL `.pts`/`.eds`/`.asw` and Oxford `.h5oina`; EBSD and TKD patterns from h5ebsd (kikuchipy, Bruker, EDAX, Oxford H5OINA), EDAX
   `.up1`/`.up2`, Oxford `.ebsp` and NORDIF `Pattern.dat`; orientation maps from `.ang`, `.ctf` and map-only `.h5oina`. A hexagonal EBSD grid is
   refused (D-SEM-9).

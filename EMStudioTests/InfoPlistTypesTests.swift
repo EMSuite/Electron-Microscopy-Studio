@@ -9,6 +9,7 @@
 
 import XCTest
 import TEMCore
+import UniformTypeIdentifiers
 @testable import EMStudio
 
 nonisolated final class InfoPlistTypesTests: XCTestCase {
@@ -20,8 +21,24 @@ nonisolated final class InfoPlistTypesTests: XCTestCase {
         // The companion type (role None) claims nothing and is read only beside a picked file: the next test holds it.
         let declared = types.filter { $0["CFBundleTypeRole"] as? String != "None" }
             .flatMap { ($0["CFBundleTypeExtensions"] as? [String]) ?? [] }
-        XCTAssertEqual(Set(declared), Set(FileRouting.openableExtensions))
+        // The .zspy is named by its two types instead: the next test holds them.
+        XCTAssertEqual(Set(declared), Set(FileRouting.openableExtensions).subtracting(["zspy"]))
         XCTAssertEqual(declared.count, Set(declared).count, "an extension is declared once")
+    }
+
+    /// HyperSpy's .zspy is a folder or a file: the app declares a type for each, so that the Finder and the Open panel show the folder as one
+    /// item that can be picked. Red under: the extension alone declared, or the panel offering the file's type only.
+    func testAZspyIsOfferedAsAFileAndAsAFolder() throws {
+        let bundle = Bundle(for: AppDelegate.self)
+        let documents = try XCTUnwrap(bundle.object(forInfoDictionaryKey: "CFBundleDocumentTypes") as? [[String: Any]])
+        let named = Set(documents.flatMap { $0["LSItemContentTypes"] as? [String] ?? [] })
+        XCTAssertEqual(named, ["org.hyperspy.zspy", "org.hyperspy.zspy-folder"])
+        let declared = try XCTUnwrap(bundle.object(forInfoDictionaryKey: "UTImportedTypeDeclarations") as? [[String: Any]])
+        XCTAssertTrue(named.isSubset(of: declared.compactMap { $0["UTTypeIdentifier"] as? String }))
+        let offered = UTType.openable(["dm4", "zspy"])
+        XCTAssertEqual(offered.count, 3)
+        XCTAssertTrue(offered.contains { $0.conforms(to: .package) }, "\(offered)")
+        XCTAssertFalse(UTType.openable(["dm4"]).contains { $0.conforms(to: .package) })
     }
 
     /// The Open dialog and Finder show the type's name as the file's kind: of an .h5 file it says only that it is HDF5 (#1386). Red before: every

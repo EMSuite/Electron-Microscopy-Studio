@@ -127,6 +127,12 @@ package nonisolated enum FileRouting {
         return (accepted: urls.filter(routes), refusals: clauses.isEmpty ? [] : clauses + [openableSentence])
     }
 
+    /// Whether `url` is a file that is a folder on disk: HyperSpy writes a `.zspy` as one, many small files in it, unless told otherwise.
+    package static func isFolderFile(_ url: URL) -> Bool {
+        var isFolder: ObjCBool = false
+        return url.pathExtension.lowercased() == "zspy" && FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) && isFolder.boolValue
+    }
+
     package struct SpectrumReadError: Error, LocalizedError, Equatable {
         package var text: String
         package var errorDescription: String? { text }
@@ -156,7 +162,7 @@ package nonisolated enum FileRouting {
         }
         if SEMEDSOpening.isSingleSpectrumFile(path: path) { return FileInventory(singleSpectrum: true) }
         if SEMEDSOpening.opensInEDS(path: path) { return FileInventory(edsSpectrumImage: true) }
-        // HyperSpy's own HDF5 layout (`.hspy`, or `.h5`/`.hdf5` when FormatoKit's sniff finds it): each experiment goes to its room (an image,
+        // HyperSpy's own layout (`.hspy`, `.h5`/`.hdf5` when FormatoKit's sniff finds it, or a `.zspy` store): each experiment goes to its room (an image,
         // an EELS or EDS spectrum image, a spectrum), as a Velox file's do; a file no room takes is refused naming what it holds (#820).
         if HyperSpySpectrumFile.isHyperSpyFile(path: path) { return HyperSpyOpening.inventory(path: path) }
         // A vendor's EBSD file (EDAX `.up1`/`.up2`/`.ang`, Oxford `.ebsp`/`.ctf`): FormatoKit's sniff knows none of them; the pattern file's header
