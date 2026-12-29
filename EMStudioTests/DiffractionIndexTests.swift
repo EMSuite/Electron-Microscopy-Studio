@@ -345,8 +345,10 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
         // The stretch belongs to the answer: gone with a changed scale, a typed zone axis, a turn and a new crystal.
         a.typedDeltaQ = Self.deltaQ * 1.02
         XCTAssertNil(a.drawnStretch, "measured under another scale")
+        XCTAssertEqual(a.drawnScale, 1)
         a.typedDeltaQ = Self.deltaQ
         XCTAssertEqual(a.drawnStretch, stretch)
+        XCTAssertEqual(a.drawnScale, o.scale)
         a.setZoneAxis(SIMD3(0, 0, 1))
         XCTAssertNil(a.drawnStretch)
         _ = try await indexed()

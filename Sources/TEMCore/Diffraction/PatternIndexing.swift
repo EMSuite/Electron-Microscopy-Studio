@@ -85,6 +85,14 @@ package nonisolated enum PatternIndexing {
         /// The orientation needs the scale at the edge of its window: the calibration (or the lattice) is off.
         case scaleAtLimit
 
+        /// One orientation, or several that explain the pattern equally.
+        fileprivate var isAnswer: Bool {
+            switch self {
+            case .found, .tied: true
+            default: false
+            }
+        }
+
         /// The verdict's word for the header ("found", "found but poor", ...).
         package var word: String {
             switch self {
@@ -151,6 +159,9 @@ package nonisolated enum PatternIndexing {
         /// The strict match does not give this answer by itself: more room (a stretch, or spots farther off) does, and that fits wrong
         /// crystals more often. Never true beside `.found`.
         package let needsRoom: Bool
+
+        /// One orientation, or several that explain the pattern equally.
+        package var isAnswer: Bool { verdict.isAnswer }
 
         /// `tiltSpread` when it is over the kit's 1° limit: the intensities fix the tilt no better than this, and it can be off by more.
         package var wideTilt: Double? {
@@ -255,7 +266,7 @@ package nonisolated enum PatternIndexing {
 
     /// `index`, about the spots' own centre (`symmetryCentre`) when that explains the pattern, or more of it than `centre` does; the
     /// centre it ran about comes with the answer. `centre` stays when neither explains the pattern, and the answer says how far off it is; and
-    /// where it gives a find while about the spots' own centre only `roomier` explains the pattern.
+    /// where it gives a find or a tie by itself while about the spots' own centre only `roomier` explains the pattern.
     package static func indexRefining(marks: [Mark], centre: DiffractionCentre, calibration: DiffractionCalibration,
                                       indexer: PatternOrientation, phase: String, ellipse: RingEllipse? = nil,
                                       roomier: (() throws -> PatternOrientation)? = nil) -> (outcome: Outcome, centre: DiffractionCentre) {
@@ -271,8 +282,10 @@ package nonisolated enum PatternIndexing {
                                run: (DiffractionCentre, _ withRoom: Bool) -> Outcome) -> (outcome: Outcome, centre: DiffractionCentre) {
         let moved = run(refined, true)
         if (moved.agreement ?? 0) >= least {
-            // Where only the room explains the pattern about the new centre, a find about `centre` that the room does not doubt is worth more.
-            if moved.needsRoom, (run(refined, false).agreement ?? 0) < least, case let kept = run(centre, true), kept.verdict == .found { return (kept, centre) }
+            // Where only the room explains the pattern about the new centre, a find or a tie of the strict match about `centre` that the room does
+            // not doubt is worth more. The strict matches are asked first: most patterns end there.
+            if moved.needsRoom, run(centre, false).isAnswer, (run(refined, false).agreement ?? 0) < least,
+               case let kept = run(centre, true), kept.isAnswer, !kept.needsRoom { return (kept, centre) }
             return (moved, refined)
         }
         let kept = run(centre, true)
@@ -287,6 +300,7 @@ package nonisolated enum PatternIndexing {
     /// Found spots that `indexer` leaves unexplained, with an agreement under `wellExplained`, are matched again with `roomier`'s wider window (`roomyFloor`), and, unless
     /// a ring's `ellipse` is already taken out, a stretch of the detector up to `stretchLimit`. That answer stands when it explains more spots,
     /// and is `.found` only where `indexer` alone found the same orientation, so no crystal reads "found" that did not without the room (`settled`).
+    /// A crystal with a large cell of low symmetry (`isQuick`) keeps the strict match.
     package static func index(marks: [Mark], centre: DiffractionCentre, calibration: DiffractionCalibration,
                               indexer: PatternOrientation, phase: String, ellipse: RingEllipse? = nil,
                               roomier: (() throws -> PatternOrientation)? = nil) -> Outcome {
@@ -343,7 +357,7 @@ package nonisolated enum PatternIndexing {
             let explains = strict?.best.positions.agreement ?? 0
             hint = explains >= indexer.solver.settings.minimumAgreement ? nil : scaleHint(spots: spots.map(\.q), solver: indexer.solver)
             let isExplained = explains >= wellExplained || strict?.best.positions.matched == measured.count
-            let roomy = isExplained || hint != nil || Task.isCancelled ? nil
+            let roomy = isExplained || !isQuick(indexer.solver.structure) || hint != nil || Task.isCancelled ? nil
                 : (try? roomier?()).flatMap { more($0, measured, intensities, than: strict, stretches: ellipse == nil) }
             let solver = indexer.solver
             let reading = settled(strict: strict.map { Match($0, solver: solver) }, roomy: roomy.map { Match($0, solver: solver) }) {
@@ -405,12 +419,7 @@ package nonisolated enum PatternIndexing {
         package let explained: Int
 
         /// An answer of its own: one orientation, or several that explain the pattern equally.
-        fileprivate var isAnswer: Bool {
-            switch verdict {
-            case .found, .tied: true
-            default: false
-            }
-        }
+        fileprivate var isAnswer: Bool { verdict.isAnswer }
 
         package init(shown: Solution, others: [Solution], verdict: Verdict, explained: Int) {
             self.shown = shown; self.others = others; self.verdict = verdict; self.explained = explained
@@ -473,14 +482,19 @@ package nonisolated enum PatternIndexing {
     /// scale for 37 of 1120 patterns read as another crystal of the matrix: a hint to check, not a finding.
     package static let hintAgreement = 0.85
     package static let hintSpots = 10
-    /// No other scale is tried past this cell volume over the Laue group's order, Å³: the solver's time grows with the reflections it cannot
-    /// fold (a monoclinic 8 Å cell takes most of a minute, a 6 Å one 2.5 s), and Index answers in seconds.
-    package static let hintCell = 60.0
+    /// The spots are matched once, at no other scale and with no more room, past this cell volume over the Laue group's order, Å³: the solver's
+    /// time grows with the reflections it cannot fold (at another scale a monoclinic 8 Å cell takes most of a minute, a 6 Å one 2.5 s; with more
+    /// room β″ takes six times its strict match), and Index answers in seconds.
+    package static let quickCell = 60.0
+    /// Whether a second match of this crystal is quick enough to be made.
+    package static func isQuick(_ structure: CrystalStructure) -> Bool {
+        structure.cell.volume <= quickCell * Double(structure.laueGroup.order)
+    }
 
     /// The better of `hintFactors` that explains the found spots; nil when neither does. Positions only (the kit's zone-axis solver):
     /// the question is the spacing, and half a pixel is the solver's floor at the scale tried too.
     package static func scaleHint(spots: [SIMD2<Double>], solver: ZoneAxisSolver) -> ScaleHint? {
-        guard solver.structure.cell.volume <= hintCell * Double(solver.structure.laueGroup.order) else { return nil }
+        guard isQuick(solver.structure) else { return nil }
         return hintFactors.compactMap { factor -> (hint: ScaleHint, agreement: Double)? in
             let read = spots.map { factor * $0 }.filter { ($0.x * $0.x + $0.y * $0.y).squareRoot() <= reach }
             var settings = solver.settings

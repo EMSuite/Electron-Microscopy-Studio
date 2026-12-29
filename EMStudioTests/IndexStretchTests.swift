@@ -152,6 +152,25 @@ nonisolated final class IndexStretchTests: XCTestCase {
         }
     }
 
+    /// A crystal whose match is slow already is matched once: β″ took six times as long with the room.
+    func testALargeCellIsMatchedOnce() throws {
+        func cell(_ a: Double, _ b: Double, _ c: Double, alpha: Double = 90, beta: Double, gamma: Double = 90) -> CrystalStructure {
+            CrystalStructure.detectingSymmetry(cell: UnitCell(a: a, b: b, c: c, alphaDeg: alpha, betaDeg: beta, gammaDeg: gamma),
+                                               sites: [AtomSite(z: 13, fractional: SIMD3(0, 0, 0))], conventional: false)
+        }
+        XCTAssertTrue(PatternIndexing.isQuick(Self.gold.structure))
+        XCTAssertTrue(PatternIndexing.isQuick(cell(5.15, 5.21, 5.32, beta: 99.2)), "monoclinic ZrO2's cell")
+        XCTAssertFalse(PatternIndexing.isQuick(cell(15.16, 4.05, 6.74, beta: 105.3)), "β″'s cell")
+        let large = Crystal(name: "large", structure: cell(5.1, 5.3, 5.6, alpha: 82, beta: 95, gamma: 101))
+        XCTAssertFalse(PatternIndexing.isQuick(large.structure))
+        var asked = false
+        let marks = try self.marks(Self.gold, zone: SIMD3(0, 1, 1), count: 16)
+        let o = PatternIndexing.index(marks: marks, centre: Self.centre, calibration: Self.calibration, indexer: try indexer(large, floorPixels: 0.5),
+                                      phase: large.name, roomier: { asked = true; return try self.indexer(large, floorPixels: 1) })
+        XCTAssertLessThan(o.explained, o.indexed, "there is a spot left for a second match")
+        XCTAssertFalse(asked)
+    }
+
     /// Orientations that share a few spots of many explain nothing equally well. Red before: "tied: 2 orientations explain the pattern equally ·
     /// 2 of 30 spots explained", and Index's step had its tick.
     func testATieThatExplainsLittleIsPoor() throws {
@@ -387,14 +406,15 @@ nonisolated final class IndexStretchTests: XCTestCase {
         let possible = outcome(.possible, agreement: 0.95, explained: 20, needsRoom: true), poor = outcome(.poor, agreement: 0.4, explained: 6)
         func chosen(given atGiven: PatternIndexing.Outcome, own atOwn: PatternIndexing.Outcome, ownStrict: PatternIndexing.Outcome) -> DiffractionCentre {
             let r = PatternIndexing.chosen(given, own, least: 0.7) { centre, withRoom in
-                // A strict answer about the given centre is never asked for: it would bring back what the room doubts.
-                XCTAssertTrue(withRoom || centre == own)
-                return centre == given ? atGiven : withRoom ? atOwn : ownStrict
+                // The strict match about the given centre knows nothing of the room's doubt.
+                if centre == given { return withRoom || !atGiven.needsRoom ? atGiven : find }
+                return withRoom ? atOwn : ownStrict
             }
             XCTAssertEqual(r.outcome, r.centre == given ? atGiven : atOwn)
             return r.centre
         }
         XCTAssertEqual(chosen(given: find, own: possible, ownStrict: poor), given, "a find the room does not doubt, where only the room explains the other centre")
+        XCTAssertEqual(chosen(given: outcome(.tied(count: 2), agreement: 0.8), own: possible, ownStrict: poor), given, "a tie of the strict match is kept as a find is")
         XCTAssertEqual(chosen(given: doubted, own: possible, ownStrict: poor), own, "the room doubts the find")
         XCTAssertEqual(chosen(given: find, own: possible, ownStrict: outcome(.tied(count: 2), agreement: 0.8)), own, "the strict match explains the other centre")
         XCTAssertEqual(chosen(given: poor, own: find, ownStrict: find), own)

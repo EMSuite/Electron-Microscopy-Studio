@@ -253,6 +253,7 @@ nonisolated final class DiffractionStepsTests: XCTestCase {
         let drawn = analysis.drawnOrientation
         await step(undo) { analysis.steps.perform(.changeSolution, in: undo) { $0.selectSolution(1) } }
         XCTAssertEqual(undo.undoActionName, "Change Solution")
+        XCTAssertTrue(try XCTUnwrap(analysis.indexLine).contains(" · solution 2 of \(analysis.solutions.count) drawn, the numbers are solution 1's"))
         XCTAssertNotEqual(analysis.drawnOrientation, drawn)
         XCTAssertEqual(analysis.simulation.scale, analysis.solutions[1].scale, "at its own scale and stretch (#1393)")
         XCTAssertEqual(analysis.simulation.stretch, analysis.solutions[1].stretch)

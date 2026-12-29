@@ -12,6 +12,7 @@
 
 import Foundation
 import Observation
+import simd
 import ImagoCore
 import DiffractoCore
 import ShellUndo

@@ -88,7 +88,7 @@ The rooms:
 - **Diffraction**: calibrate on a ring of a standard, then index rings and spots and read their d-spacings; type a zone axis to
   see the crystal's simulated spots, with their hkl, over the pattern (with the spots double diffraction adds, and an excitation
   error to set), or press Index to find the spots and the crystal's full
-  orientation (the found spots stay as marks to remove or add to; clicked spots give the zone axis); step through tied solutions,
+  orientation (the found spots stay as marks to remove or add to; clicked spots give the zone axis); step through the solutions of a tied or unsure answer,
   flip 180°, fit the scale or hold it, and drag the simulated spots to tilt them (⌥ drag turns them; ⌥ and an arrow tilt by a step); the Spots table lists each
   spot's hkl, R (in mm with the camera's pixel pitch), expected d and misfit, and exports as a Spots CSV.
   Phases come from your library: Add Phase… finds one on the Materials Project or opens a CIF, and a phase added once works offline.

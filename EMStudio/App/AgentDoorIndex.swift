@@ -355,7 +355,7 @@ extension MacTEMAgentDoor {
             "overlay": settings.isShown, "labels": settings.showsLabels, "label_mode": settings.labelMode.rawValue,
             "zone_axis": [settings.zoneAxis.x, settings.zoneAxis.y, settings.zoneAxis.z],
             "turn_degrees": AgentJSON.number(settings.inPlaneDegrees), "from_index": settings.indexed != nil,
-            "scale": AgentJSON.number(settings.scale), "stretch": stretchFacts(analysis.drawnStretch), "crystal": analysis.crystal.name,
+            "scale": AgentJSON.number(analysis.drawnScale), "stretch": stretchFacts(analysis.drawnStretch), "crystal": analysis.crystal.name,
             "double_diffraction": settings.doubleDiffraction, "excitation_error": AgentJSON.number(settings.excitationError),
             "set_by_hand": analysis.isTurnedByHand, "place": AgentJSON.orNull(analysis.orientationLine),
         ]

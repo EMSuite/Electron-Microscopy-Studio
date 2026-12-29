@@ -907,8 +907,12 @@ package final class DiffractionAnalysis {
         return PatternIndexing.header(outcome, locale: locale) + solutionText + indexChangedSince
     }
 
-    /// Which solution is shown, " · solution 2 of 3"; empty for the only one.
-    private var solutionText: String { solutions.count > 1 ? " · solution \(solutionIndex + 1) of \(solutions.count)" : "" }
+    /// Which solution is drawn, " · solution 2 of 3 drawn, the numbers are solution 1's"; empty for the only one. The line's place, its spots
+    /// explained and the Spots table are the first solution's.
+    private var solutionText: String {
+        guard solutions.count > 1 else { return "" }
+        return " · solution \(solutionIndex + 1) of \(solutions.count)" + (solutionIndex > 0 ? " drawn, the numbers are solution 1's" : "")
+    }
 
     /// What changed since Index answered, each as " · … : Index again"; empty when its answer still fits the pattern.
     private var indexChangedSince: String {
@@ -1280,12 +1284,14 @@ package final class DiffractionAnalysis {
 
     /// The stretch the simulated spots and the variants are drawn with: Index's, while its scale is the room's.
     package var drawnStretch: PatternStretch? { indexIsStale ? nil : simulation.stretch }
+    /// The scale they are drawn at: Index's, while its scale is the room's.
+    package var drawnScale: Double { indexIsStale ? 1 : simulation.scale }
 
     /// The Simulation section's settings as the overlay draws them: without the scale and stretch of an answer to another scale.
     private var drawnSettings: ZoneAxisOverlay.Settings {
         var settings = simulation
         settings.stretch = drawnStretch
-        if indexIsStale { settings.scale = 1 }
+        settings.scale = drawnScale
         return settings
     }
 
