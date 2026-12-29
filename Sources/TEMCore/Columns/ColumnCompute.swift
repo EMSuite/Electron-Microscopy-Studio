@@ -243,7 +243,7 @@ package nonisolated enum ColumnFailure: Error, Equatable, LocalizedError {
         case .alreadyThere: "There is a column here already."
         case .noFit: "No column could be fitted here."
         case .brokenRows: "The rows are too broken along this direction to measure from one to the next: by missing columns, by a fault, or because the step is long. "
-            + "Measure from column to column, or along a shorter direction."
+            + "Measure from column to column, or along another direction."
         case .noPixels: "The image is not loaded, so no column can be fitted."
         }
     }
@@ -412,10 +412,33 @@ package nonisolated enum ColumnCompute {
 
     /// A column fitted where a person tapped: uphill from there to the nearest top, at most a quarter of a spacing away, then by the course every column takes,
     /// in the circle its nearest neighbour or the usual spacing gives. Uphill and not the brightest pixel around: that one may be a strong neighbour's flank.
-    /// And uphill on means of a few pixels, as a single one may be noise; not where the columns are so close that a mean would reach the neighbour.
+    /// And uphill on means of a few pixels, as a single one may be noise. Where the columns are so close that a mean reaches the neighbour, a weak one may be found
+    /// on single pixels only.
     private static func fitted(x: Double, y: Double, spacing: Double, among columns: [AtomColumn], fitRadius: Double, in image: Micrograph) throws -> AtomColumn {
         guard x >= 0, y >= 0, x <= Double(image.width - 1), y <= Double(image.height - 1) else { throw ColumnFailure.noFit }
-        let reach = max(1, Int(spacing / 4)), px = Int(x.rounded()), py = Int(y.rounded()), stride = max(1, Int(spacing / 12)), around = Int(spacing / 12)
+        func distance(_ c: AtomColumn) -> Double { columns.map { hypot($0.x - c.x, $0.y - c.y) }.min() ?? .infinity }
+        func column(from start: AtomColumn) throws -> AtomColumn {
+            guard distance(start) > spacing / 4 else { throw ColumnFailure.noFit }
+            let room = min(spacing, distance(start)), alone = try ColumnNeighbours(of: [start])
+            let centred = try ColumnRefinement.centreOfMass([start], neighbours: alone, in: image, mask: .radius(max(1, 0.25 * room)))
+            let fit = try ColumnRefinement.gaussian(centred, neighbours: alone, in: image, mask: .radius(max(2, fitRadius * room)))[0]
+            guard fit.origin != .failedFit, hypot(fit.x - x, fit.y - y) < spacing / 2, distance(fit) > spacing / 4 else { throw ColumnFailure.noFit }
+            return fit
+        }
+        let around = max(1, Int(spacing / 12)), isOnOne = distance(AtomColumn(x: x, y: y)) <= spacing / 4
+        do {
+            return try column(from: top(near: x, y, spacing: spacing, around: around, in: image))
+        } catch ColumnFailure.noFit {
+            // From beside a column the way may have led to it, and that is not one where the finger was.
+            if isOnOne { throw ColumnFailure.alreadyThere }
+            guard spacing < 12 else { throw ColumnFailure.noFit }
+            return try column(from: top(near: x, y, spacing: spacing, around: 0, in: image))
+        }
+    }
+
+    /// The nearest top uphill from a place, on means over `around` pixels to each side.
+    private static func top(near x: Double, _ y: Double, spacing: Double, around: Int, in image: Micrograph) -> AtomColumn {
+        let reach = max(1, Int(spacing / 4)), px = Int(x.rounded()), py = Int(y.rounded()), stride = max(1, around)
         let rows = max(0, py - reach)...min(image.height - 1, py + reach), columnsNear = max(0, px - reach)...min(image.width - 1, px + reach)
         func level(_ x: Int, _ y: Int) -> Double {
             var sum = 0.0, n = 0.0
@@ -439,19 +462,7 @@ package nonisolated enum ColumnCompute {
             isTop = best == start
             start = best
         }
-        func distance(_ c: AtomColumn) -> Double { columns.map { hypot($0.x - c.x, $0.y - c.y) }.min() ?? .infinity }
-        let first = AtomColumn(x: Double(start.x), y: Double(start.y))
-        guard distance(first) > spacing / 4 else {
-            // Only where the finger itself was on a column is one there. From beside it the way led to it, and nothing else was found.
-            throw distance(AtomColumn(x: x, y: y)) <= spacing / 4 ? ColumnFailure.alreadyThere : .noFit
-        }
-        let room = min(spacing, distance(first))
-        let alone = try ColumnNeighbours(of: [first])
-        let centred = try ColumnRefinement.centreOfMass([first], neighbours: alone, in: image, mask: .radius(max(1, 0.25 * room)))
-        let fit = try ColumnRefinement.gaussian(centred, neighbours: alone, in: image, mask: .radius(max(2, fitRadius * room)))[0]
-        guard fit.origin != .failedFit, hypot(fit.x - x, fit.y - y) < spacing / 2 else { throw ColumnFailure.noFit }
-        guard distance(fit) > spacing / 4 else { throw ColumnFailure.noFit }
-        return fit
+        return AtomColumn(x: Double(start.x), y: Double(start.y))
     }
 
     private static func nearestDistances(_ columns: [AtomColumn]) throws -> [Double?] {

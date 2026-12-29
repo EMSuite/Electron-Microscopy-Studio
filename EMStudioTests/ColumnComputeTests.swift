@@ -290,6 +290,39 @@ nonisolated final class ColumnComputeTests: XCTestCase {
         XCTAssertEqual(added.y, weak.y, accuracy: 0.3)
     }
 
+    /// Closely sampled and noisy: a column deleted and tapped again comes back where it is.
+    func testAColumnAddedWhereTheyAreCloseAndNoisy() throws {
+        var random = UInt64(23)
+        func uniform() -> Double {
+            random = random &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Double(random >> 40) / Double(1 << 24) - 0.5
+        }
+        var pixels = (0..<16384).map { _ in Float(100 + 500 * (uniform() + uniform() + uniform())) }
+        for r in 0..<128 {
+            for c in 0..<128 {
+                let x = Double(c) - 10 * (Double(c) / 10).rounded(), y = Double(r) - 10 * (Double(r) / 10).rounded()
+                pixels[r * 128 + c] += Float(1000 * exp(-(x * x + y * y) / (2 * 1.6 * 1.6)))
+            }
+        }
+        let image = Planted.image(pixels, width: 128, height: 128)
+        var settings = ColumnSettings()
+        settings.separation = 6
+        settings.weakest = 0.5
+        let report = try ColumnCompute.find(image, settings: settings)
+        var off: [Double] = []
+        for row in 2...10 {
+            for column in 2...10 {
+                let x = Double(10 * column), y = Double(10 * row), angle = Double(row * 9 + column)
+                guard let near = report.columns.min(by: { hypot($0.column.x - x, $0.column.y - y) < hypot($1.column.x - x, $1.column.y - y) }) else { continue }
+                let edits: [ColumnEdit] = [.remove(x: near.column.x, y: near.column.y)]
+                let made = try? ColumnCompute.edited(report, edits: edits, adding: .add(x: x + 2 * cos(angle), y: y + 2 * sin(angle)), image: image)
+                let added = made?.columns.last?.column
+                off.append(added.map { hypot($0.x - x, $0.y - y) } ?? .infinity)
+            }
+        }
+        XCTAssertLessThanOrEqual(off.count { $0 > 1 }, 1, "\(off.sorted().suffix(4))")
+    }
+
     /// Closely sampled: a weak column half-way between two strong ones, eight pixels from each other.
     func testAWeakColumnBetweenCloseOnesIsAdded() throws {
         var pixels = [Float](repeating: 100, count: 128 * 128)
