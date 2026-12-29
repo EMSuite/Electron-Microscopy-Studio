@@ -196,16 +196,17 @@ package nonisolated struct STEMScan: Sendable {
     }
 
     /// "STEM · Si [1 1 0] · 200 kV · 10 mrad · defocus 61.33 nm · Cs 1 mm · HAADF 60 to 200 mrad · 10 nm · scan step 0.627 Å ·
-    /// Lobato, infinite projection, 1 Å slices · frozen phonons, 10 configurations, σ Si 0.1 Å · Metal (float32)", the design's line.
-    package func methodLine(band: STEMBand) -> String {
-        func n(_ v: Double, _ digits: Int = 3) -> String { UnitDisplay.number(v, digits: digits) }
+    /// Lobato, infinite projection, 1 Å slices · frozen phonons, 10 configurations, σ Si 0.1 Å · Metal (float32)", the design's line. A file quotes it, so
+    /// its numbers have a point; a view passes the reader's locale.
+    package func methodLine(band: STEMBand, locale: Locale = UnitDisplay.point) -> String {
+        func n(_ v: Double, _ digits: Int = 3) -> String { UnitDisplay.number(v, digits: digits, locale: locale) }
         let band = band.snapped()
         let name = STEMDetector.matching(band, semiangleMrad: settings.semiangleMrad)?.title ?? "Band"
         let lattice: String
         if let thermal {
             let done = run.completedConfigurations
             let count = done == thermal.configurations ? "\(done) configurations" : "\(done) of \(thermal.configurations) configurations"
-            lattice = "frozen phonons, \(count), σ \(thermal.sigmaText)"
+            lattice = "frozen phonons, \(count), σ \(thermal.sigmaText(locale: locale))"
         } else {
             lattice = "static lattice"
         }

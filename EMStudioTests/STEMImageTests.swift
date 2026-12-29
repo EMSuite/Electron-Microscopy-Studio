@@ -513,6 +513,11 @@ nonisolated final class STEMImageTests: XCTestCase {
         XCTAssertTrue(scan.methodLine(band: STEMBand(inner: 0, outer: 10)).hasPrefix("STEM · Si [1 1 0] · 200 kV · 20 mrad · defocus 0 nm · Cs 0 mm · BF 0 to 10 mrad"),
                       scan.methodLine(band: STEMBand(inner: 0, outer: 10)))
         XCTAssertTrue(scan.methodLine(band: STEMBand(inner: 0, outer: 10)).hasSuffix("static lattice · exact (float64)"))
+        // Every number of the line follows the locale asked for (#1286).
+        XCTAssertNil(scan.methodLine(band: STEMBand(inner: 0, outer: 10)).range(of: #"\d,\d"#, options: .regularExpression))
+        let german = scan.methodLine(band: STEMBand(inner: 0, outer: 10), locale: Locale(identifier: "de_DE"))
+        XCTAssertNil(german.range(of: #"\d\.\d"#, options: .regularExpression), german)
+        XCTAssertNotNil(german.range(of: #"\d,\d"#, options: .regularExpression), german)
     }
 
     /// A run advanced in short slices (Stop, then Continue, many times) equals the run uninterrupted. Mutation: a slice restarting

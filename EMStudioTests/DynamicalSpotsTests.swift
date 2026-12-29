@@ -163,7 +163,8 @@ nonisolated final class DynamicalSpotsTests: XCTestCase {
         }
         XCTAssertEqual(dynamical.first?.relative, 1)
         XCTAssertEqual(dynamical.map(\.intensity), dynamical.map(\.intensity).sorted(by: >), "strongest first")
-        XCTAssertTrue(beams.methodLine.hasPrefix("Dynamical · Si [1 1 0] · 2.3 nm · 200 kV · "), beams.methodLine)
+        XCTAssertTrue(beams.methodLine().hasPrefix("Dynamical · Si [1 1 0] · 2.3 nm · 200 kV · "), beams.methodLine())
+        XCTAssertTrue(beams.methodLine(locale: Locale(identifier: "de_DE")).hasPrefix("Dynamical · Si [1 1 0] · 2,3 nm · 200 kV · "))
     }
 
     /// The switch is off by default, and the model gives no beams while it is off or before a run. Mutation: beams before a run;

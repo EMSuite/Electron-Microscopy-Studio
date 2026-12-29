@@ -12,6 +12,7 @@ import Observation
 import ImagoCore
 import DiffractoCore
 import DiffractoScattering
+import ShellUndo
 import TEMCore
 
 @Observable
@@ -32,6 +33,20 @@ package final class DiffractionPowder {
             a.names == b.names && a.structures == b.structures && a.settings == b.settings
         }
     }
+
+    /// What a step of Edit > Undo takes back.
+    package nonisolated struct Setup: Equatable {
+        package var settings: PowderSettings
+        package var compareWith: String?
+    }
+
+    package var setup: Setup { Setup(settings: settings, compareWith: compareWith) }
+
+    @ObservationIgnored package private(set) lazy var steps =
+        UndoRecorder<DiffractionPowder, ValueChange<Setup>>(self, read: { $0.setup }, write: { powder, setup, _ in
+            powder.settings = setup.settings
+            powder.compareWith = setup.compareWith
+        })
 
     package init() {}
 

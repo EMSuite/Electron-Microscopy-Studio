@@ -22,6 +22,7 @@ import DiffractoGeometry
 import Foundation
 import ShellAgentDoor
 import ShellMetal
+import ShellUndo
 import TEMCore
 import TEMSession
 
@@ -76,9 +77,11 @@ extension MacTEMAgentDoor {
                     return .refusal(status: 409, message: "\(analysis.isIndexing ? "Index" : "A ring fit") is running; ask again when get_spot_table says indexing false.")
                 }
                 if let why = analysis.indexBlocker(image: image) { return .refusal(status: 409, message: why + ".") }
-                if call.arguments["remove_spots"] == "true" { DiffractionUndo.removeSpots(in: analysis, undoManager: appState.undoManager) }
-                if let fit = call.arguments["fit_scale"] { analysis.fitScale = fit == "true" }
-                analysis.index(image: image)
+                if call.arguments["remove_spots"] == "true" { analysis.steps.perform(.removeSpots, in: appState.undoManager) { $0.removeSpots() } }
+                if let fit = call.arguments["fit_scale"] {
+                    analysis.steps.perform(.changeFitScale, in: appState.undoManager) { $0.fitScale = fit == "true" }
+                }
+                analysis.index(image: image, undoManager: appState.undoManager)
                 return .json(spotTable(item))
             }
         }),
@@ -124,15 +127,20 @@ extension MacTEMAgentDoor {
                 if turnsByHand, uvw == nil, solution == nil, analysis.drawnOrientation == nil {
                     return .refusal(status: 409, message: "No orientation is drawn to tilt or flip: type a zone axis or Index first.")
                 }
-                if let uvw { analysis.setZoneAxis(uvw) }
-                if let turn = call.arguments["turn"].flatMap(Double.init) { analysis.setTurn(degrees: turn) }
-                if let n = solution { analysis.selectSolution(n - 1) }
-                if down != 0 || across != 0, let base = analysis.drawnOrientation {
-                    let points = SIMD2(down, across) / ZoneAxisOverlay.degreesPerPoint
-                    analysis.turnByHand(to: ZoneAxisOverlay.tilted(base, drag: points))
+                // One call is one undo.
+                let name: UndoName = if solution != nil { .changeSolution } else if uvw != nil { .changeZoneAxis }
+                    else if call.arguments["turn"] != nil || by != 0 { .changeRotation } else if down != 0 || across != 0 { .tiltSpots } else { .flip }
+                analysis.steps.perform(name, in: appState.undoManager) { analysis in
+                    if let uvw { analysis.setZoneAxis(uvw) }
+                    if let turn = call.arguments["turn"].flatMap(Double.init) { analysis.setTurn(degrees: turn) }
+                    if let n = solution { analysis.selectSolution(n - 1) }
+                    if down != 0 || across != 0, let base = analysis.drawnOrientation {
+                        let points = SIMD2(down, across) / ZoneAxisOverlay.degreesPerPoint
+                        analysis.turnByHand(to: ZoneAxisOverlay.tilted(base, drag: points))
+                    }
+                    if by != 0, let base = analysis.drawnOrientation { analysis.turnByHand(to: base.rotatedInPlane(by: by * .pi / 180)) }
+                    if call.arguments["flip"] == "true" { analysis.flip() }
                 }
-                if by != 0, let base = analysis.drawnOrientation { analysis.turnByHand(to: base.rotatedInPlane(by: by * .pi / 180)) }
-                if call.arguments["flip"] == "true" { analysis.flip() }
                 return .json(spotTable(item).merging(["simulation": simulation(item)]) { _, new in new })
             }
         }),
@@ -164,9 +172,15 @@ extension MacTEMAgentDoor {
                     }
                     item.diffraction.simulation.labelMode = mode
                 }
-                if let double = call.arguments["double_diffraction"] { item.diffraction.simulation.doubleDiffraction = double == "true" }
-                if let sigma = call.arguments["excitation_error"].flatMap(Double.init), !item.diffraction.setExcitationError(sigma) {
-                    return .refusal(status: 400, message: "The excitation error is a number from 0.001 to 1 Å⁻¹.")
+                if let double = call.arguments["double_diffraction"] {
+                    item.diffraction.steps.perform(.changeDoubleDiffraction, in: appState.undoManager) {
+                        $0.simulation.doubleDiffraction = double == "true"
+                    }
+                }
+                if let sigma = call.arguments["excitation_error"].flatMap(Double.init) {
+                    var isTaken = false
+                    item.diffraction.steps.perform(.changeExcitationError, in: appState.undoManager) { isTaken = $0.setExcitationError(sigma) }
+                    if !isTaken { return .refusal(status: 400, message: "The excitation error is a number from 0.001 to 1 Å⁻¹.") }
                 }
                 return .json(["simulation": simulation(item)])
             }

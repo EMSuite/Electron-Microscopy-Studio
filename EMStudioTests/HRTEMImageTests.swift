@@ -153,6 +153,9 @@ nonisolated final class HRTEMImageTests: XCTestCase {
         let line = HRTEMImage.methodLine(exit, thicknessIndex: 2, defocusNM: 61.33, optics: model.optics)
         XCTAssertEqual(line, "HRTEM · Si [1 1 0] · 200 kV · 2.3 nm · defocus 61.33 nm · Cs 1 mm · focal spread 5 nm · angular spread 0 mrad · "
                        + "no aperture · Lobato, infinite projection, 1 Å slices · static lattice · exact (float64)")
+        // A file quotes the line, so a point is its default; the section passes the reader's region (#1286).
+        let german = HRTEMImage.methodLine(exit, thicknessIndex: 2, defocusNM: 61.33, optics: model.optics, locale: Locale(identifier: "de_DE"))
+        XCTAssertEqual(german, line.replacingOccurrences(of: "2.3 nm", with: "2,3 nm").replacingOccurrences(of: "61.33", with: "61,33"))
     }
 
     /// The model runs the multislice once for a specimen and optics, and Defocus and Thickness re-image the stored waves; a new

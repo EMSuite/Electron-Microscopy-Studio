@@ -220,7 +220,7 @@ enum RoomPrimaryAction {
             isRunning: analysis.isFitting,
             operationName: BusyOperation.name(room: .diffraction, appState: appState),
             stop: { analysis.stop() },
-            run: { DiffractionRingCalibration.run(analysis, view: view, image: image) })
+            run: { DiffractionRingCalibration.run(analysis, view: view, image: image, undoManager: appState.undoManager) })
     }
 
     /// The Index part's verb (#783): the kit finds the spots and the crystal's full orientation, off the main actor; Stop drops the
@@ -239,7 +239,7 @@ enum RoomPrimaryAction {
             isRunning: analysis.isIndexing || analysis.isFitting || cbed != nil,
             operationName: BusyOperation.name(room: .diffraction, appState: appState),
             stop: { if let cbed { cbed.stop() } else { analysis.stop() } },
-            run: { PendingEdits.run { analysis.index(image: image) } })
+            run: { PendingEdits.run { analysis.index(image: image, undoManager: appState.undoManager) } })
     }
 
     /// The Thickness part's verb (#916): Measure Thickness, the section's own call (`DiffractionThicknessSection.measure`); off with

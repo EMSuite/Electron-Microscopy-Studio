@@ -618,6 +618,8 @@ jobs:
         run: docker run --rm -v "$PWD:/work" -w /work --entrypoint swiftlint ghcr.io/realm/swiftlint:0.65.1 lint --strict --quiet
       - name: SwiftFormat
         run: docker run --rm -v "$PWD:/work" -w /work --entrypoint swiftformat ghcr.io/nicklockwood/swiftformat:0.64.4 --lint .
+      - name: The check of exported files finds each planted fault
+        run: python3 tools/lib/check_exports.py --self-test
       # Warnings on the pull request's own lines; never red (the unit job's iPad build decides).
       - name: Calls that iPadOS does not have (a hint)
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}

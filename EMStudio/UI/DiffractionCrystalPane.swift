@@ -13,6 +13,8 @@
 
 import ShellCrystal
 import ShellLayout
+import ShellUndo
+import simd
 import SwiftUI
 import DiffractoCore
 import TEMCore
@@ -24,6 +26,9 @@ struct DiffractionCrystalPane: View {
     var showsUnitCell = true
     /// A Simulation document's slab (#897); nil draws the phase's unit cell.
     var slab: SlabDrawing.Drawn?
+    @Environment(\.undoManager) private var undoManager
+    /// The crystal is being dragged. Kept here, not read from the recorder: an undo with the button still down ends the recorder's drag.
+    @State private var isTurning = false
 
     var body: some View {
         Group {
@@ -33,10 +38,8 @@ struct DiffractionCrystalPane: View {
                             orientation: CrystalPaneModel.view(orientation),
                             showsUnitCell: showsUnitCell,
                             accessibilityLabel: slab.map { "\(label). \($0.caption)" } ?? label,
-                            onOrientationChange: { change in
-                                // The crystal turned by hand: the simulated spots turn with it.
-                                if let turned = CrystalPaneModel.orientation(view: change.orientation) { analysis.turnByHand(to: turned) }
-                            })
+                            onOrientationChange: { turned(to: $0.orientation, isFinal: $0.isFinal) })
+                .onDisappear { analysis.steps.endDrag(); isTurning = false }
                 .overlay(alignment: .bottom) {
                     if let slab {
                         Text(slab.caption)
@@ -55,6 +58,20 @@ struct DiffractionCrystalPane: View {
             }
         }
         .accessibilityIdentifier("diffraction.crystalPane")
+    }
+
+    /// The crystal turned by hand: the simulated spots turn with it.
+    private func turned(to view: simd_double3x3, isFinal: Bool) {
+        if let orientation = CrystalPaneModel.orientation(view: view) {
+            // An arrow key says "final" for every repeat, with no drag before it: a held key is one step.
+            if isFinal, !isTurning {
+                analysis.steps.nudge(.turnCrystal, in: undoManager) { $0.turnByHand(to: orientation) }
+            } else {
+                analysis.steps.drag(.turnCrystal, in: undoManager) { $0.turnByHand(to: orientation) }
+            }
+        }
+        isTurning = !isFinal
+        if isFinal { analysis.steps.endDrag() }
     }
 }
 
