@@ -166,6 +166,20 @@ nonisolated final class FFTStrainTests: XCTestCase {
         }
     }
 
+    /// A region without fringes has no strain to show: the kit refuses it (ImagoKit#115), where it gave a constant 90 % before. Red under: an ImagoKit
+    /// older than that.
+    func testARegionWithoutFringesIsRefused() async throws {
+        let key = FFTStrainKey(spectrum: FFTSpectrumKey(contentVersion: 1, crop: FFTAnalysisTests.regionA),
+                               g1: FFTStrainReflection(row: 5.0 / 64, column: 8.0 / 64, spot: 1),
+                               g2: FFTStrainReflection(row: -3.0 / 64, column: 12.0 / 64, spot: 2), reference: .whole)
+        do {
+            _ = try await FFTStrainWork.live(FFTAnalysisTests.flat(), key)
+            XCTFail("a constant region shows no lattice")
+        } catch let error as GeometricPhaseAnalysisError {
+            XCTAssertEqual(error, .invalidReferenceWindow)
+        }
+    }
+
     // MARK: - The lane
 
     /// A run above 2048 × 2048 px is refused before it starts, saying to draw a region: never a hidden crop, never gigabytes. Red
