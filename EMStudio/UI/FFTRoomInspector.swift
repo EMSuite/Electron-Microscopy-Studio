@@ -707,7 +707,7 @@ private struct FFTStrainSection: View {
                         ForEach(FFTStrainReference.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .labelsHidden().fixedSize()
-                    .help("The part of the region taken as undistorted: its mean strain and rotation are zero")
+                    .help("The part of the region taken as undistorted: where fringes show in it, the mean strain and rotation are zero")
                     .accessibilityIdentifier("fft.strain.reference")
                 }
                 InspectorActionRow {

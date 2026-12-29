@@ -252,6 +252,7 @@ extension MacTEMAgentDoor {
             "x_calibration": calibration(image.x), "y_calibration": calibration(image.y),
             "calibration_source": ImageInfoFormat.calibrationSource(image, hand: item.session.handScale,
                                                                     semSource: item.session.sem?.pixelSizeSource),
+            "scale_file_note": AgentJSON.orNull(ImageInfoFormat.closedScaleFile(item.closedScaleFile, image: image)),
             "hand_scale": AgentJSON.orNull(item.session.handScale.map { scale in
                 ["pixels": AgentJSON.number(scale.pixels), "length": AgentJSON.number(scale.length), "unit": scale.unit,
                  "per_pixel": AgentJSON.number(scale.perPixel), "sentence": scale.sentence] as [String: Any]

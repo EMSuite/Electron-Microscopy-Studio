@@ -7,7 +7,6 @@
 import ImagoCore
 import ShellCanvas
 import ShellControls
-import ShellMetal
 import ShellPad
 import SwiftUI
 import TEMCore
@@ -19,55 +18,25 @@ struct PadImagePicture: View {
     let context: PadPictureContext
 
     var body: some View {
-        let canvas = page.canvas
+        let canvas = page.canvas, presentation = page.item.presentation
         PictureCanvas(canvas, fit: context.fit, clear: context.clear, label: page.spoken, value: page.value) { geometry in
-            PadImagePixels(presentation: page.item.presentation, geometry: geometry)
+            if let pixels = presentation.canvas {
+                PadCanvasPixels(pixels: pixels, colormap: presentation.colormap, window: presentation.displayFractions, gamma: Float(presentation.gamma), geometry: geometry)
+            }
         } actions: { mark in
             PadMarkButtons(page: page, mark: mark)
         }
-        .padPictureCorner(context) { PadImageScaleBar(page: page, width: context.fit.width) }
+        .padPictureCorner(context) {
+            if presentation.showsScaleBar, let image = page.image {
+                let sampling = ImageScaleBar.sampling(image)
+                PadPictureScaleBar(perPixel: sampling.perPixel, unit: sampling.label, pixels: image.width, width: context.fit.width, zoom: canvas.zoom)
+            }
+        }
         .onChange(of: canvas.selection) { page.select($1) }
         .onChange(of: page.measurements.marks, initial: true) { page.refresh() }
         #if DEBUG
         .playsCanvasSeries(on: canvas)
         #endif
-    }
-}
-
-/// The pixels as the item's display settings draw them.
-private struct PadImagePixels: View {
-    let presentation: ImagePresentation
-    let geometry: CanvasGeometry
-
-    var body: some View {
-        if let canvas = presentation.canvas {
-            let window = presentation.displayFractions
-            // The Metal view counts from the pane's middle; the picture may stand beside it, clear of the tray and the settings.
-            let offset = CGSize(width: geometry.offset.width + geometry.center.x - geometry.pane.width / 2,
-                                height: geometry.offset.height + geometry.center.y - geometry.pane.height / 2)
-            MetalImageView(pixels: canvas.values, width: canvas.width, height: canvas.height, contentVersion: canvas.contentVersion,
-                           colormap: presentation.colormap, displayLo: window.low, displayHi: window.high, gamma: Float(presentation.gamma),
-                           pixelScale: canvas.scale, nativePixels: canvas.metalNative)
-                .displayTransform(MetalDisplayTransform(paneSize: geometry.pane, imageBox: geometry.box, zoom: geometry.zoom, offset: offset))
-                .frame(width: geometry.pane.width, height: geometry.pane.height)
-                .allowsHitTesting(false)
-        }
-    }
-}
-
-/// A view of its own, so a pinch redraws the bar and not the picture's owner.
-private struct PadImageScaleBar: View {
-    let page: PadImagePage
-    /// The whole picture's width on screen at 1x.
-    let width: CGFloat
-
-    var body: some View {
-        if page.item.presentation.showsScaleBar, let image = page.image {
-            let sampling = ImageScaleBar.sampling(image)
-            ScaleBar(unitsPerPoint: ImageScaleBar.unitsPerPoint(perPixel: sampling.perPixel, imageWidth: image.width, boxWidth: width,
-                                                                zoom: page.canvas.zoom.state.drawZoom),
-                     unitLabel: sampling.label)
-        }
     }
 }
 

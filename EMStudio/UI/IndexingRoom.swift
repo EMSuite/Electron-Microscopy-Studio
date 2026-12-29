@@ -55,10 +55,12 @@ struct IndexingRoom: View {
                     // The keys live on the map and the pattern, not on the room: the tables below sit outside this focusable
                     // container, so a click in one keeps the keyboard there (blue rows, ⌘C, ↑ ↓), as the EELS room lays out its map
                     // tiles beside its edges table (#353).
+                    .background(PictureStage(), ignoresSafeAreaEdges: [])
                     .modifier(IndexingKeyedRoom(session: session))
                 } bottom: {
                     if session.showsCompare {
                         IndexingComparePane(session: session, state: state, dataset: document.dataset)
+                            .background(PictureStage(), ignoresSafeAreaEdges: [])
                             .modifier(IndexingKeyedRoom(session: session, followsThePick: false))
                     } else {
                         IndexingTables(session: session, dataset: document.dataset)
@@ -249,6 +251,7 @@ struct IndexingMapPane: View {
             .border(.separator)
             .zoomPan(zoomModel, box: box, onHover: { phase in hovered(phase, geometry: geometry) })
             .zoomPanWheel(zoomModel, box: box)
+            .zoomKeepsScale(zoomModel, box: box)
             .zoomCommandTarget(zoomModel, isTarget: true)
 
             if session.result == nil {
@@ -271,13 +274,13 @@ struct IndexingMapPane: View {
             }
         }
         .frame(width: box.width, height: box.height)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("indexing.map")
         .accessibilityLabel("Indexed map")
         .accessibilityValue(title + (count.map { ", " + $0 } ?? ""))
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: LayoutPolicy.pictureAlignment)
         .pictureZoomControl(zoomModel)
     }
 
@@ -514,6 +517,7 @@ struct IndexedPatternPane: View {
             .border(.separator)
             .zoomPan(zoomModel, box: box)
             .zoomPanWheel(zoomModel, box: box)
+            .zoomKeepsScale(zoomModel, box: box)
 
             PaneFooter {
                 ScaleBar(unitsPerPoint: ImageScaleBar.unitsPerPoint(perPixel: 1, imageWidth: columns, boxWidth: box.width, zoom: zp.drawZoom),
@@ -525,13 +529,13 @@ struct IndexedPatternPane: View {
             }
         }
         .frame(width: box.width, height: box.height)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("indexing.pattern")
         .accessibilityLabel("Pattern as indexed")
         .accessibilityValue(title)
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: LayoutPolicy.pictureAlignment)
         .pictureZoomControl(zoomModel)
     }
 }
@@ -866,15 +870,16 @@ struct IndexingBestMatchPane: View {
             .border(.separator)
             .zoomPan(zoomModel, box: box)
             .zoomPanWheel(zoomModel, box: box)
+            .zoomKeepsScale(zoomModel, box: box)
         }
         .frame(width: box.width, height: box.height)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("indexing.bestMatch")
         .accessibilityLabel("Best match")
         .accessibilityValue(canvas == nil ? emptyWords : header)
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: LayoutPolicy.pictureAlignment)
         .pictureZoomControl(zoomModel)
     }
 }
