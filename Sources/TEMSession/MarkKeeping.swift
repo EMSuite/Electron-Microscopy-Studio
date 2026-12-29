@@ -193,7 +193,12 @@ extension WorkKeeping {
     /// Whether closing `item` now loses the rooms' work on it, which is written first.
     package func losesWork(of item: OpenItem) -> Bool {
         flush(.image(item.id))
-        return failures[.image(item.id)] != nil
+        return workFailure(of: item) != nil
+    }
+
+    /// Why the rooms' work on `item` could not be written; nil where none was done, or it was cleared since.
+    package func workFailure(of item: OpenItem) -> String? {
+        failures[.image(item.id)].flatMap { item.hasWorkToClear ? $0.why : nil }
     }
 
     private func followMarks(of item: OpenItem, follows: @escaping (KeptMarks) -> Bool) {

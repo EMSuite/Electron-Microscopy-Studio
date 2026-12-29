@@ -97,7 +97,7 @@ package final class ColumnAnalysis {
     /// The settings of columns that are to be found again once the pixels are there: found in an earlier session, or under a search the pixels'
     /// going stopped.
     @ObservationIgnored private var awaited: ColumnSettings?
-    /// Grows when start points, or the reading of them under way, were dropped: whoever shows them asks for new ones.
+    /// Grows when the start points, the reading of them under way or its failure are no longer of the image: whoever shows them asks anew.
     package private(set) var previewDrops = 0
 
     package init() {}
@@ -542,7 +542,8 @@ package final class ColumnAnalysis {
 
     /// The image's pixels go (the file is closed or put aside): what is being computed stops and lands nothing. What was found stays, and `refresh` goes on.
     package func releasePixels() {
-        if preview != nil || previewTask != nil { previewDrops += 1 }
+        // Also where a reading had failed: with another scale it may not.
+        previewDrops += 1
         previewTask?.cancel(); previewTask = nil; previewGeneration += 1
         dropAdds()
         if let searching, report == nil { awaited = searching }
@@ -634,7 +635,10 @@ extension ColumnAnalysis {
     package var work: ColumnWork? {
         var work = ColumnWork()
         // With a setting moved since the search, those of the columns on screen, or of the ones on their way: they are what comes back.
-        let start = ColumnSettings(), settings = report?.settings ?? searching ?? awaited ?? settings
+        // Read whatever the answer: whoever follows the work hears of a setting moved and of a search that ends without columns.
+        let start = ColumnSettings(), now = settings
+        _ = isRunning
+        let settings = report?.settings ?? searching ?? awaited ?? now
         /// A value only where it is not the usual one.
         func own<T: Equatable>(_ value: T, _ usual: T) -> T? { value == usual ? nil : value }
         work.polarity = own(settings.polarity, start.polarity)?.rawValue

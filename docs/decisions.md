@@ -1251,6 +1251,7 @@ The uncertainty shown is how well positions repeat between neighbours, not the e
 small. A distance shown with it would look surer than it is.
 
 **Limits.** One kind of column is found at a time; a second sublattice, dumbbells and the distortion of the scan are not in it. Pixels have to be
-square.
+square. Another frame of a stack, or a turn of the Databar switch, is another picture: the columns and the changes made by hand go with the old one,
+as the objects of Particles do.
 
 **What would reverse it.** A noise model that makes the fit's error agree with the scatter; then the error of each column can stand beside it.

@@ -6,6 +6,7 @@
 import Foundation
 import ImagoColumns
 import ImagoCore
+import Observation
 import TEMCore
 import TEMSession
 import XCTest
@@ -300,6 +301,39 @@ nonisolated final class ColumnAnalysisTests: XCTestCase {
         model.releasePixels()
         XCTAssertNil(model.preview)
         XCTAssertEqual(model.weakest, weakest, "the search's own, while there are no start points")
+    }
+
+    /// Pixels that are not square, then a scale set by hand that makes them so. Red before: no start points until a setting moved.
+    @MainActor func testStartPointsAreAskedForAfterAFailedReading() async throws {
+        let good = PlantedColumns.image(), axis = try XCTUnwrap(good.x), model = ColumnAnalysis()
+        let long = AxisCalibration(scale: axis.scale * 2, unit: axis.unit)
+        var shown = good.withAxes(x: axis, y: long)
+        model.image = { shown }
+        model.updatePreview()
+        await model.settled()
+        XCTAssertNotNil(model.failure)
+        let before = model.previewDrops
+        shown = good
+        model.scaleChanged()
+        XCTAssertGreaterThan(model.previewDrops, before)
+        model.updatePreview()
+        await model.settled()
+        XCTAssertNotNil(model.preview?.search)
+    }
+
+    /// Set and read on the main actor only.
+    private final class Heard: @unchecked Sendable { var isTold = false }
+
+    /// The work is written as it changes. Red before: with a search running nothing followed the settings.
+    @MainActor func testTheWorkIsFollowedDuringASearch() {
+        let model = model()
+        model.find()
+        let heard = Heard()
+        withObservationTracking { _ = model.work } onChange: { heard.isTold = true }
+        model.stop()
+        model.setSettings { $0.fitRadius = 0.3 }
+        XCTAssertTrue(heard.isTold)
+        XCTAssertEqual(model.work?.fitRadius, 0.3)
     }
 
     /// Mutation: the changes made by hand, or a setting, left.

@@ -267,8 +267,8 @@ private struct PadFileSection: View {
         }
         if case .refused(let reason) = page.measurements.sidecar { InspectorWarning("The session file beside this image was not used. \(reason)") }
         ForEach(page.measurements.notes.map(\.sentence), id: \.self) { InspectorWarning($0) }
-        if let failure = room.work.failures[.image(page.item.id)] {
-            InspectorWarning("The work on this image could not be kept: it goes when the image or the app closes. \(failure.why)")
+        if let why = room.work.workFailure(of: page.item) {
+            InspectorWarning("The work on this image could not be kept: it goes when the image or the app closes. \(why)")
         }
         if losesMarks {
             InspectorWarning("Marks and a scale set by hand could not be kept: they go when the image or the app closes.")
