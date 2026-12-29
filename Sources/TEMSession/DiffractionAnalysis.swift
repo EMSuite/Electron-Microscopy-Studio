@@ -1252,13 +1252,19 @@ package final class DiffractionAnalysis {
         return rows
     }
 
-    /// The readout as a figure labels and tabulates it (Export Figure, Copy Figure, the door's picture and figure, #1148): with Index's
-    /// answer, each spot takes Index's hkl, d and misfit (`DiffractionReadoutRow.takingIndex`); else the readout.
+    /// The readout as the pattern on screen and a figure label and tabulate it (Export Figure, Copy Figure, the door's picture and figure,
+    /// #1148): with Index's answer, each spot takes Index's hkl, d and misfit (`DiffractionReadoutRow.takingIndex`); else the readout, with
+    /// its families where they name this pattern (`familiesNameThePattern`).
     package func figureReadout(image: CalibratedImage) -> [DiffractionReadoutRow] {
         let rows = readout(image: image)
-        guard indexOutcome != nil else { return rows }
-        return DiffractionReadoutRow.takingIndex(rows, spots: indexSpotRows)
+        if indexOutcome != nil { return DiffractionReadoutRow.takingIndex(rows, spots: indexSpotRows) }
+        return familiesNameThePattern ? rows : rows.map(\.withoutFamily)
     }
+
+    /// Whether the readout's families are names for this pattern: of the phase the person chose, or of the standard that a ring of this very
+    /// pattern calibrates on. Without either the readout compares with the standard all the same, and beside a spot of gallium arsenide's
+    /// 220 a figure said {200}, which is gold's (#1502).
+    package var familiesNameThePattern: Bool { isCrystalChosen || ringCalibrationExists }
 
     /// The calibrating ring's ellipse: what the readout, Index, Find Phases and the simulated spots correct a spot's place by (#1231).
     package var calibratingEllipse: RingEllipse? { rings.first(where: \.isCalibrating)?.ellipse }

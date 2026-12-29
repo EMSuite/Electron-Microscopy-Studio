@@ -87,8 +87,8 @@ struct HRTEMTransferStrip: View {
     var body: some View {
         if DemoDocuments.isHRTEM(item.url), let simulation = appState.simulationDocument(ofHRTEM: item) {
             let model = simulation.multislice
+            Divider()
             VStack(alignment: .leading, spacing: 4) {
-                Divider()
                 switch Result(catching: { try HRTEMTransferCurve.of(model.optics, defocusNM: model.effectiveDefocusNM) }) {
                 case .success(let curve):
                     let reach = curve.frequencies.last ?? 0
@@ -98,6 +98,7 @@ struct HRTEMTransferStrip: View {
                     InspectorWarning("No transfer function: \(ErrorDetail.text(error))", font: .callout)
                 }
             }
+            .padding(8)
         }
     }
 }

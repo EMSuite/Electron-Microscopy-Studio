@@ -69,7 +69,6 @@ struct IndexingRoom: View {
                 } bottom: {
                     if session.showsCompare {
                         IndexingComparePane(session: session, state: state, dataset: document.dataset)
-                            .background(PictureStage(), ignoresSafeAreaEdges: [])
                             .modifier(IndexingKeyedRoom(session: session, followsThePick: false))
                     } else {
                         IndexingTables(session: session, dataset: document.dataset)

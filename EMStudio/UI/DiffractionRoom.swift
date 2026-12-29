@@ -63,7 +63,7 @@ struct DiffractionRoom: View {
         // the leaf views that draw them, so a mouse move re-evaluates one small view and nothing above it.
         let analysis = item.diffraction
         let view = item.diffractionView
-        let rows = analysis.readout(image: image)
+        let rows = analysis.figureReadout(image: image)
         // The part shown (#1044) decides the pane beside the pattern and the tables in the bottom area; the pattern itself, its zoom,
         // selection and overlays, are the same in every part.
         let part = appState.diffractionPart
@@ -96,7 +96,6 @@ struct DiffractionRoom: View {
                 }
             }
         }
-        .background(PictureStage(), ignoresSafeAreaEdges: [])
         // A computed pattern's centre is known; only a measured one is looked for (#1350). Here, not in the inspector, which may be hidden or
         // on its Info tab.
         .task(id: item.session.image.map { [item.id.uuidString, "\($0.width)", "\($0.height)"] }) {
@@ -166,6 +165,7 @@ extension DiffractionRoom {
 
     private func patternPanel(analysis: DiffractionAnalysis, view: DiffractionViewState, rows: [DiffractionReadoutRow]) -> some View {
         DiffractionPatternPanel(item: item, analysis: analysis, view: view, rows: rows)
+            .background(PictureStage(), ignoresSafeAreaEdges: [])
     }
 }
 

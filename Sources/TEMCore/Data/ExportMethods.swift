@@ -225,9 +225,11 @@ package nonisolated enum ExportMethods {
     /// The Diffraction room's record of the pattern's readout, in the order a methods section tells it: where the centre came from,
     /// the scale (a ring fit on a standard with the wavelength and camera length it gives, the file's reciprocal axis, or a typed Δq),
     /// what the rings and spots were indexed against, and how many were measured and indexed. Each number to five significant digits,
-    /// as a paper states it; the CSV's own header keeps them in full.
+    /// as a paper states it; the CSV's own header keeps them in full. Nothing about indexing where the export names no family
+    /// (`isCompared` false, #1502).
     package static func diffractionRecord(app: MethodsRecord.Software, source: MethodsRecord.Source, header h: DiffractionExportHeader,
-                                          rows: [DiffractionReadoutRow], exportKind: String = "diffraction-readout-csv") -> MethodsRecord {
+                                          rows: [DiffractionReadoutRow], exportKind: String = "diffraction-readout-csv",
+                                          isCompared: Bool = true) -> MethodsRecord {
         func number(_ name: String, _ value: Double?, _ units: String? = nil) -> MethodsRecord.Quantity? {
             guard let value, value.isFinite else { return nil }
             return MethodsRecord.Quantity(name: name, value: .number(significant(value)), units: units)
@@ -252,14 +254,15 @@ package nonisolated enum ExportMethods {
             calibration.append(px)
         }
         steps.append(MethodsRecord.Step(name: "Calibration", method: scale, settings: calibration))
-        steps.append(MethodsRecord.Step(name: "Indexing", method: "the listed d-spacings of \(h.crystal) (d = 1/q)",
-                                        settings: [number("tolerance", h.tolerancePercent, "%"), number("k_max", h.kMax, "Å⁻¹")]
-                                            .compactMap { $0 }))
-        var results = [
-            ("The number of rings measured", rows.filter { $0.kind == .ring }.count),
-            ("The number of spots measured", rows.filter { $0.kind == .spot }.count),
-            ("The number indexed", rows.filter { $0.family != nil }.count),
-        ].map { MethodsRecord.Quantity(name: $0.0, value: .number(Double($0.1))) }
+        if isCompared {
+            steps.append(MethodsRecord.Step(name: "Indexing", method: "the listed d-spacings of \(h.crystal) (d = 1/q)",
+                                            settings: [number("tolerance", h.tolerancePercent, "%"), number("k_max", h.kMax, "Å⁻¹")]
+                                                .compactMap { $0 }))
+        }
+        let counts = [("The number of rings measured", rows.filter { $0.kind == .ring }.count),
+                      ("The number of spots measured", rows.filter { $0.kind == .spot }.count)]
+            + (isCompared ? [("The number indexed", rows.filter { $0.family != nil }.count)] : [])
+        var results = counts.map { MethodsRecord.Quantity(name: $0.0, value: .number(Double($0.1))) }
         if let percent = number("The fitted scale's difference from the stored scale", h.fitVersusFilePercent, "%") {
             results.append(percent)
         }

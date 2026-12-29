@@ -66,6 +66,7 @@ struct PatternsRoom: View {
                         upper(document.dataset)
                     }
                 }
+                // Scan map, pattern and virtual tiles: the whole centre is pictures.
                 .background(PictureStage(), ignoresSafeAreaEdges: [])
                 .id(document.fileName)
                 .modifier(PatternsKeyedRoom(session: session))

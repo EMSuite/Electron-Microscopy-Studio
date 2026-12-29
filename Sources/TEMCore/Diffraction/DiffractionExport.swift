@@ -42,6 +42,13 @@ package nonisolated struct DiffractionReadoutRow: Sendable, Equatable, Identifia
         self.listedIntensity = listedIntensity; self.verdictDetail = verdictDetail
     }
 
+    /// The row as measured: no family, and nothing compared with one.
+    package var withoutFamily: DiffractionReadoutRow {
+        var out = self
+        out.family = nil; out.dListed = nil; out.deltaPercent = nil; out.oddsText = nil; out.listedIntensity = nil
+        return out
+    }
+
     /// `rows` with each spot's hkl, d, expected d and misfit taken from Index's Spots table (`spots`, #1148): an indexed pattern's
     /// figure labels and tabulates what Index found, as the Spots table does, not the ring readout's nearest family. A spot Index left
     /// unexplained (or that has no Index row) has no hkl; rings keep the readout's family.
