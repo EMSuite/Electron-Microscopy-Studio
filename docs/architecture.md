@@ -74,7 +74,7 @@ build `-Onone` in Debug (see "Known limitations").
 2. **Read, off the main actor.** `AppState.read` holds the sandbox scope only while the file is read, then calls
    `ImageOpening.openNow` (`TEMCore/Data/ImageOpening.swift`): the reader by extension, then the object rule (the
    first object that is not the thumbnail, has exactly two dimensions larger than one, and whose axes do not carry
-   two different units; in a DM file with none, a map computed from EELS spectra, then an image stack's first frame). DM3/DM4, TIFF, BMP, MRC, TIA `.ser`/`.emi` and Velox `.emd` are all FormatoKit's readings behind TEMCore's thin seams (`TIFFImageReader`, `MRCImageReader`, `TIAImageReader`,
+   two different units; in a DM file with none, a map computed from EELS spectra, then an image stack's first frame). DM3/DM4, TIFF, BMP, MRC, NumPy `.npy`, TIA `.ser`/`.emi` and Velox `.emd` are all FormatoKit's readings behind TEMCore's thin seams (`TIFFImageReader`, `MRCImageReader`, `NPYImageReader`, `TIAImageReader`,
    `VeloxImageReader` over one frame and one hyperslab, each detector of a file, and each part of a DPC image, an open item of its own (`VeloxImagePart`), `KitImages`); the libhdf5 the `.emd` reader loads is FormatoKit's FormatoLibHDF5 framework in `Contents/Frameworks`; the result is a `CalibratedImage`
    (`TEMBase/CalibratedImage.swift`): Float32 pixels, row-major, and each axis's origin, scale and unit exactly
    as the file states them.
@@ -333,7 +333,7 @@ instead.
 ## Known limitations
 
 - Reads 2D images and image stacks from DM3/DM4 and TIFF (with the Thermo/FEI, Zeiss and Tescan SEM records, and ImageJ's units), BMP (the scale from a Hitachi or JEOL SEM's
-  `.txt` beside it, which a TIFF without a scale takes too), one-image MRC, TIA `.ser`/`.emi` (images and patterns; the first frame of a series; an `.emi` opens each of its series), Velox `.emd` and
+  `.txt` beside it, which a TIFF without a scale takes too), one-image MRC, NumPy `.npy` (an image or a series of them; the file states no scale), TIA `.ser`/`.emi` (images and patterns; the first frame of a series; an `.emi` opens each of its series), Velox `.emd` and
   JEOL `.img`/`.map`; a stack opens at "frame 1 of N" and steps through its frames with ← and → (on iPad its first frame opens). Reads spectrum images and
   single spectra from Velox `.emd`, GMS `.dm4` (EELS from `.dm3` too, and EELS line scans), `.msa`, HyperSpy `.hspy`, TIA `.ser` (EDS or EELS by its `.emi`, asked once without one), Bruker `.bcf`/`.spx`, EDAX `.spd`/`.lsd`/`.spc`
   JEOL `.pts`/`.eds`/`.asw` and Oxford `.h5oina`; EBSD and TKD patterns from h5ebsd (kikuchipy, Bruker, EDAX, Oxford H5OINA), EDAX

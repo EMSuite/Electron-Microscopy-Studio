@@ -145,6 +145,19 @@
 				<string>map</string>
 			</array>
 		</dict>
+		<!-- An image or an image series saved from a Python script (#1424). -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>NumPy array</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>npy</string>
+			</array>
+		</dict>
 		<!-- A PNG or JPEG (#792): a pattern from a paper or a camera export. Alternate, so the app is offered under Open With
 		     for pictures and never becomes their default. -->
 		<dict>

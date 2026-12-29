@@ -1,6 +1,6 @@
 //
 //  ImageFile.swift
-//  Role: the image files read without HDF5, opened as the Image room measures them: DM3/DM4, TIFF, MRC, TIA (.ser/.emi), BMP and pictures. The
+//  Role: the image files read without HDF5, opened as the Image room measures them: DM3/DM4, TIFF, MRC, TIA (.ser/.emi), NumPy arrays (.npy), BMP and pictures. The
 //        microscope's own record is applied (a Zeiss or Tescan pixel size the TIFF reader left out) and the databar parted from the scan, so
 //        that every number is of the scan. The iPad app's open. The Mac app's `AppState.decode` takes the same two steps after its own
 //        routing, which also knows HDF5; ImageFileTests holds the two together. An image stack opens on its first frame (`ImageFrames`),
@@ -13,8 +13,8 @@ import TEMBase
 
 package nonisolated enum ImageFile {
     /// The extensions `open` reads, lower case.
-    package static let extensions = ["dm3", "dm4", "tif", "tiff", "mrc"] + TIAImageReader.extensions + PictureImageReader.extensions
-        + BMPImageReader.extensions
+    package static let extensions = ["dm3", "dm4", "tif", "tiff", "mrc"] + TIAImageReader.extensions + NPYImageReader.extensions
+        + PictureImageReader.extensions + BMPImageReader.extensions
 
     /// What the first frame of a stack says, as long as the iPad app has no way to the others.
     package static let firstFrameNote = "the other frames are not shown on iPad yet"
@@ -48,6 +48,7 @@ package nonisolated enum ImageFile {
         if ext == "mrc" { return try MRCImageReader.read(path: path) }
         if ext == "dm3" || ext == "dm4" { return try DMImageReader.read(path: path) }
         if TIAImageReader.extensions.contains(ext) { return try TIAImageReader.read(path: path) }
+        if NPYImageReader.extensions.contains(ext) { return try NPYImageReader.read(path: path) }
         if BMPImageReader.extensions.contains(ext) { return try BMPImageReader.read(path: path) }
         if PictureImageReader.extensions.contains(ext) { return try PictureImageReader.read(path: path) }
         throw NotRead(file: (path as NSString).lastPathComponent)
@@ -59,6 +60,7 @@ package nonisolated enum ImageFile {
         case let refusal as TIFFImageReader.Refusal: refusal.reason
         case let refusal as MRCImageReader.Refusal: refusal.reason
         case let refusal as TIAImageReader.Refusal: refusal.reason
+        case let refusal as NPYImageReader.Refusal: refusal.reason
         case let refusal as PictureImageReader.Refusal: refusal.reason
         case let refusal as BMPImage.Refusal: refusal.reason
         case let stack as DMImageReader.StackNotRead: stack.reason

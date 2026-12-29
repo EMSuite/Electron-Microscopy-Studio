@@ -550,7 +550,7 @@ extension AppState {
         request.stage(.reading)
         // The session file's name and grant: the file's, or this image's own in a file of several.
         let sessionSource = request.part?.sessionSource(of: url) ?? url
-        // A multi-page TIFF, a DigitalMicrograph image stack or a Velox frame series opens as a stack read on demand: its first frame
+        // A multi-page TIFF, a DigitalMicrograph image stack, a NumPy array of images or a Velox frame series opens as a stack read on demand: its first frame
         // now, the others one at a time later, with the sandbox scope held for the source's life (it is read long after this open).
         if request.bookmark == nil, let stack = try stack(at: url, part: request.part) {
             // An SEM vendor record calibrates a stack's frames (a Zeiss series); the databar is not cut from a stack.
@@ -600,11 +600,11 @@ extension AppState {
                            databar: keepsDatabar ? nil : cut.map { Self.canvas(for: $0.strip) }, databarCut: cut, keepsDatabar: keepsDatabar)
     }
 
-    /// The frames of the file at `url` when it is a stack read on demand (a multi-page TIFF, a DigitalMicrograph image stack; the image `part`
+    /// The frames of the file at `url` when it is a stack read on demand (a multi-page TIFF, a DigitalMicrograph image stack, a NumPy array of images; the image `part`
     /// names of a Velox file, a frame series), with its sandbox scope held; nil for a single image.
     nonisolated private static func stack(at url: URL, part: VeloxImagePart?) throws -> ImageStackSource? {
         switch url.pathExtension.lowercased() {
-        case "tif", "tiff", "dm3", "dm4": try ImageStackSource.open(path: url.path, hold: ScopeHold(url: url))
+        case "tif", "tiff", "dm3", "dm4", "npy": try ImageStackSource.open(path: url.path, hold: ScopeHold(url: url))
         case "emd": ImageStackSource.openVelox(path: url.path, image: part?.id, hold: ScopeHold(url: url))
         default: nil
         }

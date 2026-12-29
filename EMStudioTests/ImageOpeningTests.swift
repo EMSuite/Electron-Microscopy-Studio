@@ -162,7 +162,7 @@ nonisolated final class ImageOpeningTests: XCTestCase {
         let ser = refusal("/Volumes/Lab Disk/run 7/scan.RAW")
         XCTAssertEqual(ser, .unreadableFormat(file: "scan.RAW", ext: "raw"))
         XCTAssertEqual(ser?.errorDescription,
-                       "scan.RAW is a .raw file. Electron Microscopy Studio opens TEM and SEM images (.dm4, .dm3, .tif, .tiff, .mrc, .emd, .ser, .emi, .img, .map), "
+                       "scan.RAW is a .raw file. Electron Microscopy Studio opens TEM and SEM images (.dm4, .dm3, .tif, .tiff, .mrc, .emd, .ser, .emi, .npy, .img, .map), "
                        + "patterns and images saved as pictures (.png, .jpg, .jpeg, .bmp), "
                        + "EDS and EELS spectra and spectrum images (.emd, .dm4, .msa, .hspy, .ser, .h5oina, .bcf, .spd, .lsd, .pts, .asw, .spx, .spc, .eds, .dm3), "
                        + "EBSD patterns and orientation maps (.h5, .hdf5, .h5oina, .h5ebsd, .ebsp, .ctf, .up1, .up2, .ang, .dat), "

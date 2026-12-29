@@ -53,12 +53,12 @@ nonisolated final class FileRoutingTests: XCTestCase {
         guard let fourD = FileRouting.inventory(path: mib.path).refusal else { return XCTFail("a MIB file is a 4D dataset") }
         XCTAssertTrue(fourD.contains("scan.mib") && fourD.contains("4D dataset") && fourD.contains("4DSTEM Studio"), fourD)
         // A NanoMEGAS blockfile and the first part of a TVIPS recording are named by their first bytes, and nobody is sent to an app that does
-        // not open them yet. The same name over other bytes says nothing of a scan.
-        for (file, head, says) in [("scan.blo", Array("IMGBLO".utf8) + [2, 1], "scan.blo is a 4D-STEM scan"),
-                                   ("scan_000.tvips", [0, 1, 0, 0, 2, 0, 0, 0], "scan_000.tvips is a TVIPS camera recording")] {
+        // not open them yet (TVIPS). The same name over other bytes says nothing of a scan.
+        for (file, head, says, goes) in [("scan.blo", Array("IMGBLO".utf8) + [2, 1], "scan.blo is a 4D-STEM scan", "; open it in 4DSTEM Studio."),
+                                         ("scan_000.tvips", [0, 1, 0, 0, 2, 0, 0, 0], "scan_000.tvips is a TVIPS camera recording", ".")] {
             let url = try Self.temp(file, Data(head))
             defer { try? FileManager.default.removeItem(at: url) }
-            XCTAssertEqual(FileRouting.inventory(path: url.path).refusal, "\(says): Electron Microscopy Studio opens images, spectra and EBSD patterns.")
+            XCTAssertEqual(FileRouting.inventory(path: url.path).refusal, "\(says): Electron Microscopy Studio opens images, spectra and EBSD patterns\(goes)")
         }
         let other = try Self.temp("other.blo", Data("hello".utf8))
         XCTAssertEqual(FileRouting.inventory(path: other.path).refusal,
@@ -125,7 +125,7 @@ nonisolated final class FileRoutingTests: XCTestCase {
             try $0.writeDataset("entry/data/data_000001", FormatoArray(dataType: .uint16, shape: [4, 8, 8], bytes: Data(count: 4 * 8 * 8 * 2)))
         }
         XCTAssertEqual(FileRouting.inventory(path: url.path).refusal,
-                       "scan_master.h5 is a 4D-STEM scan: Electron Microscopy Studio opens images, spectra and EBSD patterns.")
+                       "scan_master.h5 is a 4D-STEM scan: Electron Microscopy Studio opens images, spectra and EBSD patterns; open it in 4DSTEM Studio.")
     }
 
     /// A file that cannot be read at all is refused for what happened, never for its format: one gone from where it was, and one macTEM

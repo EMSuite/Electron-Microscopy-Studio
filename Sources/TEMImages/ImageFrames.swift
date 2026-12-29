@@ -2,7 +2,7 @@
 //  ImageFrames.swift
 //  Role: the frames of a file whose picture is a stack, one read at a time as a `CalibratedImage`: a TIFF of several pages (or an ImageJ
 //        stack) through FormatoKit's `TIFFSignals`, a DigitalMicrograph image stack (an in-situ, focal or tilt series) through its
-//        `DM4ImageStack` (#536). Opening reads headers only; a frame reads that frame's bytes. The Mac app steps through them
+//        `DM4ImageStack` (#536), a NumPy array of three dimensions (`NPYImageReader`). Opening reads headers only; a frame reads that frame's bytes. The Mac app steps through them
 //        (`ImageStackSource`, TEMCore), the iPad app shows the first (`ImageFile`).
 //
 
@@ -21,9 +21,15 @@ package nonisolated struct ImageFrames: Sendable {
     package let y: AxisCalibration?
     /// What the file records about the acquisition, for every frame; empty for a TIFF series, whose record is the file's.
     package let acquisition: AcquisitionMetadata
-    /// The bytes one frame takes in the file; nil for a TIFF, whose pages may be compressed.
+    /// The bytes one frame takes in the file; nil where the reader does not say (a TIFF, whose pages may be compressed; a NumPy array).
     package let frameBytes: Int?
     private let read: @Sendable (Int) throws -> CalibratedImage
+
+    init(frameCount: Int, width: Int, height: Int, x: AxisCalibration?, y: AxisCalibration?, acquisition: AcquisitionMetadata, frameBytes: Int?,
+         read: @escaping @Sendable (Int) throws -> CalibratedImage) {
+        self.frameCount = frameCount; self.width = width; self.height = height; self.x = x; self.y = y
+        self.acquisition = acquisition; self.frameBytes = frameBytes; self.read = read
+    }
 
     /// Frame `index`, from 0, at the bit depth the file stores it.
     package func frame(_ index: Int) throws -> CalibratedImage {
@@ -41,6 +47,8 @@ package nonisolated struct ImageFrames: Sendable {
         switch (path as NSString).pathExtension.lowercased() {
         case "tif", "tiff": try tiff(path: path)
         case "dm3", "dm4": try digitalMicrograph(path: path)
+        // One image, and a file the reader refuses, are the single-image reader's to answer for.
+        case "npy": (try? NPYImageReader.frames(path: path)).flatMap { $0.frameCount > 1 ? $0 : nil }
         default: nil
         }
     }

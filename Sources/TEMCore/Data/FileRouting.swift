@@ -149,6 +149,11 @@ package nonisolated enum FileRouting {
         if PictureImageReader.isPicture(path: path) { return FileInventory(image: true) }
         // A BMP (#1424), FormatoKit's to read: an SEM's picture with the text file beside it, or any other picture.
         if BMPImageReader.isBMP(path: path) { return FileInventory(image: true) }
+        // A NumPy array: an image or a series of them; any other array (a 4D-STEM scan, a list, a colour picture) is refused from its header.
+        if NPYImageReader.isNPY(path: path) {
+            guard let refusal = NPYImageReader.refusal(path: path) else { return FileInventory(image: true) }
+            return FileInventory(refusal: "\(name) is not read: " + refusal.reason)
+        }
         if SEMEDSOpening.isSingleSpectrumFile(path: path) { return FileInventory(singleSpectrum: true) }
         if SEMEDSOpening.opensInEDS(path: path) { return FileInventory(edsSpectrumImage: true) }
         // HyperSpy's own HDF5 layout (`.hspy`, or `.h5`/`.hdf5` when FormatoKit's sniff finds it): each experiment goes to its room (an image,
@@ -196,7 +201,7 @@ package nonisolated enum FileRouting {
                 found.scan = scan(of: objects)
             }
             return found
-        case .tiff, .mrc: return FileInventory(image: true)
+        case .tiff, .mrc, .npy: return FileInventory(image: true)
         case .msa:
             // One spectrum: an EELS one (`#SIGNALTYPE ELS`) goes to the EELS room; any other (EDS, or a file the reader refuses, which the EDS room
             // then reports in its words) to the EDS room.
@@ -234,9 +239,9 @@ package nonisolated enum FileRouting {
             return FileInventory(refusal: "\(name) is a HyperSpy file \(AppName.display) could not read again: open it once more.")
         case .empad, .merlinMIB:
             return FileInventory(refusal: "\(name) is a 4D dataset: \(AppName.display) opens images, spectra and EBSD patterns; open it in 4DSTEM Studio.")
-        // 4DSTEM Studio does not open these three yet (4DSTEM-Studio#581), so nobody is sent there.
         case .arina, .blockfile:
-            return FileInventory(refusal: "\(name) is a 4D-STEM scan: \(AppName.display) opens images, spectra and EBSD patterns.")
+            return FileInventory(refusal: "\(name) is a 4D-STEM scan: \(AppName.display) opens images, spectra and EBSD patterns; open it in 4DSTEM Studio.")
+        // 4DSTEM Studio does not open these yet (4DSTEM-Studio#581), so nobody is sent there.
         case .tvips:
             return FileInventory(refusal: "\(name) is a TVIPS camera recording: \(AppName.display) opens images, spectra and EBSD patterns.")
         case .hdf5:
