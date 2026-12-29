@@ -239,6 +239,9 @@ package nonisolated enum FileRouting {
             return FileInventory(refusal: "\(name) is a 4D-STEM scan: \(AppName.display) opens images, spectra and EBSD patterns.")
         case .tvips:
             return FileInventory(refusal: "\(name) is a TVIPS camera recording: \(AppName.display) opens images, spectra and EBSD patterns.")
+        case .npy:
+            // An array without axes, units or a word on what it holds (FormatoKit reads it for 4D-STEM scans).
+            return FileInventory(refusal: "\(name) is a NumPy array: \(AppName.display) opens images, spectra and EBSD patterns.")
         case .hdf5:
             // Any other HDF5 file, 4D-STEM or not (a plain stack of images, #1386): only what is known is said.
             return FileInventory(refusal: "\(name) is an HDF5 file with a layout \(AppName.display) does not know. It opens Velox and HyperSpy files and "
