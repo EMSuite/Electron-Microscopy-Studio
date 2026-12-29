@@ -416,7 +416,10 @@ nonisolated final class AppWindowsTests: XCTestCase {
                                   backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.tabbingIdentifier = "files-opened-at-once"
+            // Only the test makes tabs, also on a Mac set to "Prefer tabs: Always".
+            window.tabbingMode = .disallowed
             window.orderFront(nil)
+            window.tabbingMode = .automatic
             opened.append((window, AppState(launch: LaunchOptions(arguments: []))))
         }
 
