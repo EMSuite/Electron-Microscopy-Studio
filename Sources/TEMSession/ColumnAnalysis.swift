@@ -220,7 +220,7 @@ package final class ColumnAnalysis {
 
     private func land(_ result: Result<ColumnReport, any Error>, generation: Int) {
         guard generation == runGeneration else { return }
-        let wasSearch = searching != nil
+        let searched = searching, wasSearch = searched != nil
         isRunning = false
         searching = nil
         switch result {
@@ -231,7 +231,8 @@ package final class ColumnAnalysis {
             if let place { selected = column(near: place.x, place.y, within: max(2, Double(new.search.separation) / 4)) }
         case .failure(let error):
             if wasSearch {
-                failure = ColumnFormat.words(error)
+                // Of settings that moved on meanwhile it would stand beside the points of the new ones.
+                if searched == settings { failure = ColumnFormat.words(error) }
                 // A change made during the search is still to be made in the columns that stay.
                 refresh()
             } else {
@@ -484,6 +485,20 @@ package final class ColumnAnalysis {
             await task?.value
         } while isComputing
         await viewTask?.value
+    }
+}
+
+/// Tells the second press of a double click from a press that is meant: it comes at once and at the same place.
+package nonisolated struct RepeatedPress: Sendable {
+    private var last: (x: Double, y: Double, time: Date)?
+
+    package init() {}
+
+    /// `x` and `y` in points on screen.
+    package mutating func isRepeat(x: Double, y: Double, at time: Date = .now) -> Bool {
+        defer { last = (x, y, time) }
+        guard let last else { return false }
+        return time.timeIntervalSince(last.time) < 0.5 && hypot(x - last.x, y - last.y) < 6
     }
 }
 

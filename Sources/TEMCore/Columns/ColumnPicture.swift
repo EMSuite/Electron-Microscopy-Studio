@@ -190,7 +190,11 @@ package nonisolated struct ColumnChart: Equatable, Sendable {
 
     package init(_ distances: ColumnDistances, in report: ColumnReport) {
         let across = Across(report, direction: distances.direction), scale = report.scale
-        points = across.points(ColumnFormat.rowMeans(distances, in: report), by: scale.perPixel)
+        // From a row to the next: the point stands in the middle of the gap it is of.
+        let rows = ColumnFormat.rowMeans(distances, in: report).map { row in
+            (position: distances.kind == .rowToRow ? row.position + row.mean / 2 : row.position, mean: row.mean, error: row.error)
+        }
+        points = across.points(rows, by: scale.perPixel)
         xTitle = across.title
         yTitle = "\(distances.kind.title) (\(scale.unit)), mean of each row"
         chosen = nil
@@ -214,7 +218,7 @@ package nonisolated struct ColumnChart: Equatable, Sendable {
     private struct Across {
         let title: String
         private let perPixel: Double
-        /// From the first row to the last in pixels, where the kit counts the other way round; nil where it counts as the chart does.
+        /// From the kit's first row to its last in pixels, where it counts the other way round; nil where it counts as the chart does.
         private let end: Double?
 
         init(_ report: ColumnReport, direction: Int) {
@@ -225,8 +229,10 @@ package nonisolated struct ColumnChart: Equatable, Sendable {
             title = "Across the rows, from the \(isSteep ? "left" : "top") (\(report.scale.unit))"
             perPixel = report.scale.perPixel
             if (isSteep ? way.x : way.y) < 0 {
-                let along = report.columns.map { $0.column.x * way.x + $0.column.y * way.y }
-                end = (along.max() ?? 0) - (along.min() ?? 0)
+                let along = report.directions[direction].planes.map { row in
+                    row.reduce(0) { $0 + report.columns[$1].column.x * way.x + report.columns[$1].column.y * way.y } / Double(row.count)
+                }
+                end = (along.max() ?? 0) - (along.first ?? 0)
             } else {
                 end = nil
             }
@@ -240,15 +246,38 @@ package nonisolated struct ColumnChart: Equatable, Sendable {
         }
     }
 
-    /// A number at an axis: all of one axis have the same decimals, enough to tell its ticks apart.
-    package static func axisText(_ value: Double, over span: Double, locale: Locale = UnitDisplay.reader) -> String {
-        guard span > 0, span.isFinite else { return UnitDisplay.number(value, locale: locale) }
-        let places = min(max(-Int(floor(log10(span / 5))), 0), 6)
-        return UnitDisplay.fixed(value, places: places, locale: locale).replacingOccurrences(of: "-", with: "−")
+    /// One axis: where it begins and ends, its numbers, and how many decimals they all have.
+    package struct Axis: Equatable, Sendable {
+        package let domain: ClosedRange<Double>
+        package let ticks: [Double]
+        package let places: Int
+
+        /// `isWhole`: the axis ends on numbers of its own; else where the values do.
+        package init(_ values: [Double], isWhole: Bool) {
+            let least = values.min() ?? 0, most = values.max() ?? 1
+            // Equal values, or one alone, still get an axis around them.
+            let low = most > least ? least : least - max(abs(least) * 0.01, 1e-3), high = most > least ? most : most + max(abs(most) * 0.01, 1e-3)
+            let raw = (high - low) / 5, power = pow(10, floor(log10(raw)))
+            let step = ([1, 2, 5].first { $0 * power >= raw * (1 - 1e-9) } ?? 10) * power
+            let slack = 1e-9 * (high - low)
+            let first = isWhole ? floor((low + slack) / step) : ceil((low - slack) / step), last = isWhole ? ceil((high - slack) / step) : floor((high + slack) / step)
+            ticks = first <= last ? stride(from: first, through: last, by: 1).map { $0 * step } : []
+            domain = isWhole ? first * step...last * step : low...high
+            places = min(max(-Int(floor(log10(step) + 1e-9)), 0), 9)
+        }
+
+        package func text(_ value: Double, locale: Locale = UnitDisplay.reader) -> String {
+            UnitDisplay.fixed(value, places: places, locale: locale).replacingOccurrences(of: "-", with: "−")
+        }
     }
 
-    /// How far the chosen numbers reach, for `axisText`.
-    package static func span(_ values: [Double]) -> Double { (values.max() ?? 0) - (values.min() ?? 0) }
+    package var xAxis: Axis { Axis(points.map(\.x), isWhole: false) }
+
+    /// With room for the bars, and zero where it means something: a count and a strain.
+    package var yAxis: Axis {
+        let ends = points.flatMap { [$0.y - ($0.error ?? 0), $0.y + ($0.error ?? 0)] }
+        return Axis(marksZero || chosen != nil ? ends + [0] : ends, isWhole: true)
+    }
 }
 
 /// A column as the table shows it, lengths in the image's unit.

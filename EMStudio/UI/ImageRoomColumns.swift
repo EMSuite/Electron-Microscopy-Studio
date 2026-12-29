@@ -223,7 +223,7 @@ struct ImageRoomColumnDetailsSection: View {
                 .accessibilityIdentifier("columns.levelsBackground")
             AdjustmentSlider("Fitted circle", help: "The radius of the pixels a column is fitted in, as a part of the distance to its nearest neighbour",
                              value: Binding(get: { settings.fitRadius }, set: { new in if abs(new - settings.fitRadius) > 1e-6 { analysis.setSettings { $0.fitRadius = new } } }),
-                             in: ColumnSettings.fitRadii, step: 0.05, unit: "of the nearest", defaultValue: ColumnSettings().fitRadius)
+                             in: ColumnSettings.fitRadii, step: 0.01, unit: "of the nearest", defaultValue: ColumnSettings().fitRadius)
                 .accessibilityIdentifier("columns.fitRadius")
         }
     }

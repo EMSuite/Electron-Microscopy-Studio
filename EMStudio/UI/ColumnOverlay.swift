@@ -18,6 +18,7 @@ struct ColumnOverlay: View {
     let geometry: MarkGeometry
     @Environment(\.undoManager) private var undoManager
     @State private var memo = ColumnPathMemo()
+    @State private var presses = RepeatedPress()
 
     var body: some View {
         ZStack {
@@ -52,12 +53,13 @@ struct ColumnOverlay: View {
             }
             .allowsHitTesting(false)
             .overlay(alignment: .topLeading) {
-                // At the box's own corner and only while that is in sight: elsewhere the words would name columns that are not in it.
-                if box.minX >= 0, box.minY >= 0 {
+                // In the part of the box that is in sight, where that has room: elsewhere the words would name columns that are not in it.
+                let seen = box.intersection(CGRect(origin: .zero, size: geometry.transform.paneSize))
+                if seen.width > 130, seen.height > 32 {
                     Text(verbatim: "Reference, 0" + (analysis.component == .rotation ? "°" : " %")).foregroundStyle(MarkInk.measure.color)
                         .pictureLabelPlate()
                         .fixedSize()
-                        .offset(x: box.minX + 6, y: box.minY + 6)
+                        .offset(x: seen.minX + 6, y: seen.minY + 6)
                         .allowsHitTesting(false)
                 }
             }
@@ -87,10 +89,10 @@ struct ColumnOverlay: View {
     }
 
     private func add(at place: CGPoint) {
+        if presses.isRepeat(x: place.x, y: place.y) { return }
         let point = geometry.imagePoint(atPanePoint: place)
-        // A press on a column that is there means that one: the second press of a double click, above all.
-        let reach = min(ColumnPicture.reach / Double(geometry.pointsPerPixel), (analysis.picture?.spacing ?? 0) / 4)
-        if let there = analysis.column(near: point.x, point.y, within: reach) { return analysis.select(there) }
+        // A press on a column that is there means that one.
+        if let there = analysis.column(near: point.x, point.y, within: (analysis.picture?.spacing ?? 0) / 4) { return analysis.select(there) }
         analysis.add(x: point.x, y: point.y, undoIn: undoManager)
     }
 

@@ -115,13 +115,15 @@ final class ColumnRowsMemo {
     }
 
     private static func sorted(_ rows: [ColumnRow], _ order: [KeyPathComparator<ColumnRow>]) -> [ColumnRow] {
-        guard let first = order.first else { return rows }
         let numbers: [(path: PartialKeyPath<ColumnRow>, value: (ColumnRow) -> Double)] = [
             (\ColumnRow.id, { Double($0.id) }), (\ColumnRow.x, { $0.x }), (\ColumnRow.y, { $0.y }), (\ColumnRow.majorOrder, { $0.majorOrder }),
             (\ColumnRow.minorOrder, { $0.minorOrder }), (\ColumnRow.nearestOrder, { $0.nearestOrder }),
         ]
-        guard let number = numbers.first(where: { $0.path == first.keyPath }) else { return rows.sorted(using: order) }
-        return ColumnRow.sorted(rows, by: number.value, descending: first.order == .reverse)
+        // The last asked for decides, the ones before it among equals.
+        return order.reversed().reduce(rows) { sorted, comparator in
+            guard let number = numbers.first(where: { $0.path == comparator.keyPath }) else { return sorted.sorted(using: comparator) }
+            return ColumnRow.sorted(sorted, by: number.value, descending: comparator.order == .reverse)
+        }
     }
 }
 
@@ -132,19 +134,19 @@ private struct ColumnChartView: View {
     /// The curve of a search's settings: a line without points.
     let isCurve: Bool
 
-    private func numberedAxis(over span: Double) -> some AxisContent {
-        AxisMarks { value in
+    private func numbers(_ axis: ColumnChart.Axis) -> some AxisContent {
+        AxisMarks(values: axis.ticks) { value in
             AxisGridLine()
             AxisTick()
             AxisValueLabel {
-                if let number = value.as(Double.self) { Text(ColumnChart.axisText(number, over: span)) }
+                if let number = value.as(Double.self) { Text(axis.text(number)) }
             }
         }
     }
 
     var body: some View {
         // Strings, not interpolated literals: those take the LocalizedStringKey overload, which traps Charts' layout now and then.
-        let xTitle = chart.xTitle, yTitle = chart.yTitle
+        let xTitle = chart.xTitle, yTitle = chart.yTitle, x = chart.xAxis, y = chart.yAxis
         Chart {
             if chart.marksZero { zeroLine }
             errors(xTitle, yTitle)
@@ -152,9 +154,10 @@ private struct ColumnChartView: View {
             if !isCurve { places(xTitle, yTitle) }
             if let chosen = chart.chosen { choice(chosen, xTitle) }
         }
-        .chartYScale(domain: .automatic(includesZero: isCurve || chart.marksZero))
-        .chartXAxis { numberedAxis(over: ColumnChart.span(chart.points.map(\.x))) }
-        .chartYAxis { numberedAxis(over: ColumnChart.span(chart.points.map(\.y))) }
+        .chartXScale(domain: x.domain, range: .plotDimension(padding: 8))
+        .chartYScale(domain: y.domain)
+        .chartXAxis { numbers(x) }
+        .chartYAxis { numbers(y) }
         .chartXAxisLabel(xTitle, alignment: .center)
         .chartYAxisLabel(yTitle)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -127,6 +127,20 @@ nonisolated final class ColumnAnalysisTests: XCTestCase {
         XCTAssertNotNil(model.failure, "nothing changed")
         model.setSettings { $0.separation = 6 }
         XCTAssertNil(model.failure)
+        model.setSettings { $0.separation = 200 }
+        model.find()
+        model.setSettings { $0.separation = 6 }
+        await model.settled()
+        XCTAssertNil(model.failure, "the search was of settings that moved on")
+    }
+
+    func testTheSecondPressOfADoubleClickIsNone() {
+        var presses = RepeatedPress()
+        let start = Date(timeIntervalSince1970: 0)
+        XCTAssertFalse(presses.isRepeat(x: 10, y: 10, at: start))
+        XCTAssertTrue(presses.isRepeat(x: 11, y: 12, at: start.addingTimeInterval(0.2)))
+        XCTAssertFalse(presses.isRepeat(x: 40, y: 12, at: start.addingTimeInterval(0.4)), "another place")
+        XCTAssertFalse(presses.isRepeat(x: 40, y: 12, at: start.addingTimeInterval(2)), "later")
     }
 
     @MainActor func testAToolIsInHandOnlyWhereItHasAUse() async {

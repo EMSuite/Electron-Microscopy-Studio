@@ -153,7 +153,6 @@ nonisolated final class ColumnPictureTests: XCTestCase {
         let chart = ColumnChart(distances, in: report)
         let rows = ColumnFormat.rowMeans(distances, in: report)
         XCTAssertEqual(chart.points.count, rows.count)
-        XCTAssertEqual(try XCTUnwrap(chart.points.first).x, 0, accuracy: 1e-9)
         for (point, row) in zip(chart.points, rows) {
             XCTAssertEqual(point.y, row.mean * PlantedColumns.scale, accuracy: 1e-12)
             XCTAssertGreaterThan(try XCTUnwrap(point.error), 0)
@@ -176,7 +175,6 @@ nonisolated final class ColumnPictureTests: XCTestCase {
             let v = report.directions[index].vector, map = try ColumnCompute.strain(report, reference: left, rows: index)
             let chart = ColumnChart(map, .exx, in: report)
             XCTAssertEqual(chart.points.map(\.x), chart.points.map(\.x).sorted())
-            XCTAssertGreaterThan(try XCTUnwrap(chart.points.first).x, -0.02)
             let isSteep = abs(v.y) > abs(v.x)
             XCTAssertEqual(chart.xTitle, "Across the rows, from the \(isSteep ? "left" : "top") (nm)")
             if isSteep, abs(v.y) > 3 * abs(v.x) {
@@ -203,11 +201,52 @@ nonisolated final class ColumnPictureTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(chart.points.last).y, 14.7 * PlantedColumns.scale, accuracy: 0.05 * PlantedColumns.scale)
     }
 
-    func testAnAxisHasOneNumberOfDecimals() {
+    /// A column that is in no row, as a label beside the lattice makes one, does not move the chart.
+    func testAChartStartsAtItsFirstRow() throws {
+        for turn in [0, 0.5, 1.4, 2.2, 3] {
+            var points = PlantedColumns.points(width: 256, height: 224, turn: turn).filter { $0.x > 70 && $0.y > 60 }
+            points.append(ColumnPosition(x: 20, y: 20))
+            let image = PlantedColumns.image(PlantedColumns.pixels(points, width: 256, height: 224), width: 256, height: 224)
+            let report = try ColumnCompute.find(image, settings: ColumnSettings())
+            for index in report.directions.indices.prefix(2) {
+                let chart = ColumnChart(try ColumnCompute.distances(report, kind: .columnToColumn, direction: index), in: report)
+                let v = report.directions[index].vector, gap = 16 * 14 / hypot(v.x, v.y) * PlantedColumns.scale
+                let first = try XCTUnwrap(chart.points.first).x
+                // The first row may hold too few columns for a mean: then it begins a row or two later, never before zero.
+                XCTAssertGreaterThan(first, -0.01, "turn \(turn), direction \(index)")
+                XCTAssertLessThan(first, 3.5 * gap, "turn \(turn), direction \(index)")
+            }
+        }
+    }
+
+    /// The point of a distance between two rows stands between them.
+    func testADistanceBetweenRowsStandsInTheirGap() throws {
+        let (_, report) = try report()
+        let flat = try XCTUnwrap(report.directions.firstIndex { abs(ColumnFormat.angle($0)) < 5 })
+        let chart = ColumnChart(try ColumnCompute.distances(report, kind: .rowToRow, direction: flat), in: report)
+        XCTAssertEqual(try XCTUnwrap(chart.points.first).x, 7 * PlantedColumns.scale, accuracy: 0.01)
+        XCTAssertEqual(chart.points[1].x - chart.points[0].x, 14 * PlantedColumns.scale, accuracy: 0.001)
+    }
+
+    func testAnAxisHasReadableNumbersOfOneLength() {
         let here = Locale(identifier: "en_US")
-        XCTAssertEqual([0.22, 0.225, 0.23].map { ColumnChart.axisText($0, over: 0.015, locale: here) }, ["0.220", "0.225", "0.230"])
-        XCTAssertEqual([-1, 0, 1].map { ColumnChart.axisText($0, over: 3, locale: here) }, ["−1.0", "0.0", "1.0"])
-        XCTAssertEqual(ColumnChart.axisText(3000, over: 3000, locale: here), "3000")
+        func axis(_ y: [Double], zero: Bool) -> ColumnChart.Axis { ColumnChart.Axis(zero ? y + [0] : y, isWhole: true) }
+        let rows = axis([0.2181, 0.2349], zero: false)
+        XCTAssertEqual(rows.ticks.map { rows.text($0, locale: here) }, ["0.215", "0.220", "0.225", "0.230", "0.235"])
+        let strain = axis([-1.4, 1.5], zero: true)
+        XCTAssertEqual(strain.ticks.map { strain.text($0, locale: here) }, ["−2", "−1", "0", "1", "2"])
+        let small = axis([3.0, 3.02], zero: true)
+        XCTAssertEqual(small.domain, 0...4)
+        let counts = axis([140, 3120], zero: true)
+        XCTAssertEqual(counts.ticks, [0, 1000, 2000, 3000, 4000])
+        for values in [[], [5], [0, 0], [-3]] as [[Double]] {
+            let one = ColumnChart.Axis(values, isWhole: true)
+            XCTAssertLessThan(one.domain.lowerBound, one.domain.upperBound)
+            XCTAssertGreaterThan(one.ticks.count, 1)
+        }
+        let across = ColumnChart.Axis([0.1, 9.7], isWhole: false)
+        XCTAssertEqual(across.domain, 0.1...9.7)
+        XCTAssertEqual(across.ticks, [2, 4, 6, 8])
     }
 
     func testRowsAreSortedByTheirNumbers() {
