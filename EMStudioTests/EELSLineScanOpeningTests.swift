@@ -77,6 +77,13 @@ nonisolated final class EELSLineScanOpeningTests: XCTestCase {
             XCTAssertEqual(try XCTUnwrap(loaded.scanPixelSize), 0.5, accuracy: 1e-9)
             XCTAssertEqual(loaded.beamEnergyKeV, 80)
         }
+        // The image's low loss starts at 4 eV and is stored behind its core loss; the line beside them holds 0 eV.
+        for objects in [[Self.line(), cube(from: -400), cube(from: -8)], [cube(from: -8), Self.line(), cube(from: -400)]] {
+            let loaded = try open(objects, named: "both.dm4")
+            XCTAssertEqual([loaded.image.nx, loaded.image.ny], [4, 3])
+            XCTAssertEqual(loaded.image.energyOffsetEV, 4, accuracy: 1e-9, "the image's own low loss, not its core loss")
+            XCTAssertEqual(try XCTUnwrap(loaded.coreLoss).energyOffsetEV, 200, accuracy: 1e-9)
+        }
         // What the image does not state is the line's.
         XCTAssertEqual(try open([cube(from: 4, voltage: nil), Self.line()], named: "both.dm4").beamEnergyKeV, 300)
     }

@@ -19,4 +19,8 @@ package nonisolated final class UnusablePatterns: Sendable {
     package var positions: [EBSDPosition] {
         found.withLock { $0 }.sorted { ($0.row, $0.column) < ($1.row, $1.column) }
     }
+
+    /// Those of the scan's first `rows` rows: a run reads ahead of what it lands, and one that ended early must not name patterns of rows it
+    /// never reached.
+    package func positions(inFirst rows: Int) -> [EBSDPosition] { positions.filter { $0.row < rows } }
 }

@@ -1140,6 +1140,8 @@ from EELS spectra (a thickness map, say), then the first image stack, a frame at
 single spectra beside spectrum images, from .dm3 as well as .dm4: an object the file names EELS, or, in a file that names none and holds no
 X-ray spectra, a line scan or spectrum with an axis in eV and no signal of its own. A line scan is one row of positions with the file's step.
 The room holds one of a file's EELS objects (and its core loss): a spectrum image before a line scan, a line scan before one spectrum.
+Among several of the same scan the low loss goes by energy, not by the order in the file: the one that holds 0 eV, else the lowest that starts
+below 50 eV and waits for Align.
 
 A picture whose scale is not in it takes it from the text file a Hitachi or JEOL SEM saves beside it, when that file is for a picture of this
 size and its numbers agree with each other (FormatoKit's `SEMSidecar`); the Info tab says the scale came from there. TIFF takes it too, as
