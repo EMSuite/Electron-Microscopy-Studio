@@ -114,12 +114,13 @@ nonisolated final class FigureAndTableReadBackTests: XCTestCase {
     @MainActor func testTheFigureOfAPatternWithoutAPhaseNamesNothing() async throws {
         let folder = scratch()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let (state, item, image) = try await window(.diffraction, exportingInto: folder)
+        // A pattern from a file: one made in memory has no source, and its figure no record.
+        let (state, item, image) = try await window(.spotPattern, exportingInto: folder)
         item.diffraction.bind(image)
-        item.diffraction.removeAll()
-        // The demo opens with its gold chosen; a person's pattern has no phase until they choose one.
+        // The demo opens with its GaAs chosen; a person's pattern has no phase until they choose one.
         item.diffraction.clearCrystal()
-        item.diffraction.addSpot(image: image, row: 256 + 55.48 * sin(.pi / 4), column: 256 + 55.48 * cos(.pi / 4))
+        // Its spot at 1.44 Å, which is GaAs {400} (1.413 Å) to 2 % and the standard's {220} (1.442 Å) to 0.1 %.
+        item.diffraction.addSpot(image: image, row: 28, column: 39)
         XCTAssertEqual(item.diffraction.readout(image: image).map(\.family), ["{220}"], "setup: the readout compares with the standard")
         await item.diffractionView.show(image: image, generation: item.session.generation, analysis: item.diffraction)
         let snapshot = try XCTUnwrap(ExportSnapshot.diffractionFigureSnapshot(of: state))
