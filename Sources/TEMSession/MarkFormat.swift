@@ -60,6 +60,22 @@ package nonisolated enum MarkFormat {
         return UnitDisplay.number(value, digits: lengthDigits(value, pixels: pixels), locale: locale)
     }
 
+    /// The unit a long length reads in, and the way to it from `unit`, the one its image is shown in: four digits write 127,092 nm as "127100 nm", two
+    /// figures of which are made up, beside a scale bar in µm. A length of five figures before the point goes on to nm, µm or mm. Only a text and a
+    /// chart do: a file keeps one unit for every line of its image.
+    package static func long(_ value: Double, unit: String) -> (factor: Double, unit: String) {
+        func isLong(_ value: Double) -> Bool { (Double(String(format: "%.3e", abs(value))) ?? 0) >= 10_000 }
+        guard value.isFinite, isLong(value), let perUnit = LengthUnit.nanometres(per: unit) else { return (1, unit) }
+        let larger = [(1.0, "nm"), (1e-3, "\u{00B5}m"), (1e-6, "mm")].map { (factor: $0.0 * perUnit, unit: $0.1) }.filter { $0.factor < 1 }
+        return larger.first { !isLong(value * $0.factor) } ?? larger.last ?? (1, unit)
+    }
+
+    /// A line's length with its unit, "25.1 nm": `physical` in the unit its image is shown in, `pixels` the same length in pixels.
+    private static func lengthText(_ physical: Double, unit: String, pixels: Double, locale: Locale) -> String {
+        let long = long(physical, unit: unit)
+        return "\(lengthNumber(physical * long.factor, pixels: pixels, locale: locale)) \(UnitDisplay.label(long.unit))"
+    }
+
     /// The row's text: "12.4 nm · 50 px", or "50 px" uncalibrated; "63.2°", with " (pixel grid)" when the angle
     /// was taken on the pixel grid (no common physical unit); "Profile · 25.1 nm" / "Profile · 50 px"; "—" for an angle
     /// with an arm of zero length.
@@ -72,7 +88,7 @@ package nonisolated enum MarkFormat {
             let length = ImageMeasurement.distance(p[0], p[1], x: axes.x, y: axes.y)
             let pixels = "\(lengthNumber(length.pixels, pixels: length.pixels, locale: locale)) px"
             guard let physical = length.physical, let unit = length.unit else { return pixels }
-            return "\(lengthNumber(physical, pixels: length.pixels, locale: locale)) \(UnitDisplay.label(unit)) · \(pixels)"
+            return "\(lengthText(physical, unit: unit, pixels: length.pixels, locale: locale)) · \(pixels)"
         case .angle:
             guard let angle = ImageMeasurement.angle(p[0], vertex: p[1], p[2], x: axes.x, y: axes.y) else { return "—" }
             let degrees = UnitDisplay.fixed(angle.degrees, places: 1, locale: locale)
@@ -91,7 +107,7 @@ package nonisolated enum MarkFormat {
         guard let physical = length.physical, let unit = length.unit else {
             return "\(lengthNumber(length.pixels, pixels: length.pixels, locale: locale)) px"
         }
-        return "\(lengthNumber(physical, pixels: length.pixels, locale: locale)) \(UnitDisplay.label(unit))"
+        return lengthText(physical, unit: unit, pixels: length.pixels, locale: locale)
     }
 
     /// The one value beside a mark on the picture: the length in the shown unit, or in pixels without one; the angle, whose doubt
@@ -134,11 +150,12 @@ package nonisolated enum MarkFormat {
     }
 
     /// A profile's positions as charted — in the shown unit, the file's metres brought to nm, µm or mm like every other
-    /// length — and the axis label ("px" when the profile is in pixels).
+    /// length, a long line's all in the unit its length reads in (`long`) — and the axis label ("px" when the profile is in pixels).
     package static func chartPositions(_ profile: LineProfile, x: AxisCalibration?, y: AxisCalibration?) -> (positions: [Double], unit: String) {
         let axes = shown(x: x, y: y)
         if profile.isPhysical, let unit = axes.unit {
-            return (profile.positions.map { $0 * axes.factor }, unit)
+            let long = long((profile.positions.last ?? 0) * axes.factor, unit: unit), factor = axes.factor * long.factor
+            return (profile.positions.map { $0 * factor }, long.unit)
         }
         return (profile.positions, profile.isPhysical ? UnitDisplay.label(profile.unit) : "px")
     }
@@ -162,7 +179,8 @@ package nonisolated enum MarkFormat {
         guard mark.points.count == 2 else { return UnitDisplay.number(value, digits: 4, locale: locale) }
         let axes = shown(x: x, y: y)
         let line = ImageMeasurement.distance(mark.points[0], mark.points[1], x: axes.x, y: axes.y)
-        return lengthNumber(value, pixels: line.physical.map { value * line.pixels / $0 } ?? value, locale: locale)
+        let charted = line.physical.map { $0 * long($0, unit: line.unit ?? "").factor }
+        return lengthNumber(value, pixels: charted.map { value * line.pixels / $0 } ?? value, locale: locale)
     }
 
     /// The chart's spoken overview: how many samples, how long the line (the row's digits), the lowest and the highest value.

@@ -85,11 +85,7 @@ struct SimulationHRTEMSection: View {
             }
             InspectorRow("Objective aperture") {
                 Toggle("Objective aperture", isOn: Binding(get: { model.optics.apertureMrad != nil },
-                                                           set: { on in
-                                                               change(simulation, .changeObjectiveAperture) {
-                                                                   $0.changeOptics { $0.apertureMrad = on ? Self.defaultApertureMrad : nil }
-                                                               }
-                                                           }))
+                                                           set: { setAperture(of: simulation, to: $0 ? Self.defaultApertureMrad : nil) }))
                     .toggleStyle(.switch).labelsHidden()
                     .help("An objective aperture cuts the transfer at its semiangle; a new aperture computes the exit waves again")
                     .accessibilityIdentifier("simulation.hrtem.aperture")
@@ -97,7 +93,7 @@ struct SimulationHRTEMSection: View {
             if let aperture = model.optics.apertureMrad {
                 InspectorRow("Semiangle") {
                     OptionalNumericField(title: "Aperture semiangle", value: aperture, format: defocusFormat, unit: "mrad") { mrad in
-                        change(simulation, .changeObjectiveAperture) { $0.changeOptics { $0.apertureMrad = mrad } }
+                        setAperture(of: simulation, to: mrad)
                     }
                     .accessibilityIdentifier("simulation.hrtem.apertureSemiangle")
                 }
@@ -172,6 +168,10 @@ struct SimulationHRTEMSection: View {
     private func change(_ simulation: OpenItem, _ name: UndoName, _ edit: (SimulationModel) -> Void) {
         simulation.lens.steps.perform(name, in: undoManager) { edit($0.model) }
         appState.refreshHRTEMImage(of: simulation)
+    }
+
+    private func setAperture(of simulation: OpenItem, to mrad: Double?) {
+        change(simulation, .changeObjectiveAperture) { $0.changeOptics { $0.apertureMrad = mrad } }
     }
 
     private func setDefocus(_ nm: Double, of simulation: OpenItem) {
