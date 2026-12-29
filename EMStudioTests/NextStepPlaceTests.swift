@@ -37,6 +37,10 @@ nonisolated final class NextStepPlaceTests: XCTestCase {
         check("while the region is fitted")
         await state.edx.settled()
         check("with the region's result")
+        // The hidden window follows the state: with no document there is no line, and the picture has the whole height.
+        state.navigation.workspaceArea = .image
+        XCTAssertFalse(state.keepsNextStepPlace)
+        XCTAssertEqual(stages.map { $0.picture().minY }, [0, 0], "a room without a verb gives the place back")
     }
 
     /// The place is there while a run has no line, and not in a step without a verb. Mutation: the place given by the words.
@@ -49,9 +53,16 @@ nonisolated final class NextStepPlaceTests: XCTestCase {
         item.diffraction.bind(try XCTUnwrap(item.session.image))   // the room's view binds it on screen
         state.selectDiffractionPart(.calibrate)
         XCTAssertTrue(state.keepsNextStepPlace)
-        RoomPrimaryAction.runActive(state)
-        XCTAssertTrue(state.keepsNextStepPlace, "a run takes the words, not the place")
-        try await waitUntil("the ring fit to finish") { !item.diffraction.isFitting }
+        // The fit Calibrate starts, called here because the verb starts it one turn later (`PendingEdits.run`).
+        let family = try XCTUnwrap(item.diffraction.standardFamilies().first).family
+        let view = item.diffractionView
+        let fit = item.diffraction.fitRing(image: try XCTUnwrap(item.session.image), inner: view.annulusInner, outer: view.annulusOuter,
+                                           calibrateOn: family)
+        XCTAssertTrue(item.diffraction.isFitting)
+        XCTAssertNil(state.nextStep, "a run has no words here")
+        XCTAssertTrue(state.keepsNextStepPlace, "and leaves the place")
+        await fit?.value
+        XCTAssertFalse(item.diffraction.isFitting)
         XCTAssertTrue(state.keepsNextStepPlace)
         state.navigation.workspaceArea = .image
         state.selectImagingStep(.measure)
@@ -63,12 +74,15 @@ nonisolated final class NextStepPlaceTests: XCTestCase {
 
 /// The line over a picture, in a window that is never shown.
 @MainActor private final class LineStage {
-    private let probe = NSView(frame: .zero)
+    private let probe: NSView
     private let window: NSWindow
     private let host: NSView
 
     init(state: AppState, width: CGFloat) {
         let size = CGSize(width: width, height: 600)
+        // A closure must not read a stored property before every one is set.
+        let probe = NSView(frame: .zero)
+        self.probe = probe
         host = NSHostingView(rootView: VStack(spacing: 0) {
             NextStepLine()
             LineProbe(view: probe)

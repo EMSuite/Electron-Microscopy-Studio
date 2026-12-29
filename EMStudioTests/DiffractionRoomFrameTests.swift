@@ -62,7 +62,7 @@ nonisolated final class DiffractionRoomFrameTests: XCTestCase {
         XCTAssertTrue(workspace.contains("processAreaStyle: .tabs,"), "one tab at a time at full width, one toggle for the area")
         XCTAssertFalse(workspace.contains("keepAPaneShown"), "nothing puts Output back: a stale selection shows as Output (`shownTab`)")
         let room = try ui("DiffractionRoom.swift")
-        XCTAssertTrue(room.contains(".onChange(of: DiffractionPart.openingTable(part, hasSpots: Self.hasSpots(item))) { offerTable() }"))
+        XCTAssertTrue(room.contains(".onChange(of: Self.openingTable(part, of: item)) { offerTable() }"))
     }
 
     /// Each table has a tab of its own, never Output's, with a name for the area's header and a symbol.

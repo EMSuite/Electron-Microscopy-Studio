@@ -74,6 +74,9 @@ nonisolated final class AccessibilityAuditJourney: Journey {
             bringToFront(room: "diffraction", in: "diffraction", timeout: 10)
             waitFor("diffraction.pane", timeout: 60)
             waitValue("diffraction.view", timeout: 60) { (Journey.number($0) ?? 0) > 0 }
+            // The Readout with its hint: it has no row before a ring.
+            showBottomArea()
+            waitFor("process.tabs").radioButtons["Readout"].firstMatch.click()
             try audit("Diffraction (Au)")
         }
         try step("the EDS room on the EDS spectrum image") {

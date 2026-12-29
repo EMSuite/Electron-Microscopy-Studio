@@ -1104,7 +1104,8 @@ another picture.
 **What.** The line above the picture is two rows of text high whatever it says, and it keeps its place while a run has no words for it. Where
 the words need more, the first warning stands by its first clause, and Show All opens the sentence and every warning. The place goes only
 with a step that has no verb. A table that fills, or Index's answer, comes to the front of the bottom area; a shut area stays shut and its
-toggle gets a dot. Pressing the toggle, ⌘5 or a table's button in Results opens it, as before.
+toggle gets a dot. The Diffraction room's Readout is offered with its first ring or spot, no longer empty. The toggle opens the area on
+the new table, ⌘5 on Results, where every table has a button.
 
 **Why.** In the walk of 28 Dec 2026 the picture moved by 12 to 78 px when words came and went or the area opened by itself, and a click then
 missed. The second warning is one press further away than it was; the button says how many there are.

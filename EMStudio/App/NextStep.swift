@@ -83,9 +83,10 @@ extension AppState {
     /// The line above the picture for the room shown; nil when there is none.
     var nextStep: NextStep? { nextStep(locale: .autoupdatingCurrent) }
 
-    /// Whether the room shown keeps the line's place, with words in it or not: the step on screen has a verb. A run, a fit or a changed
-    /// setting changes the words, never this, so the picture under the line stays where it is (#1397). In the Image room a simulation that
-    /// runs lends its Stop to the other steps; no line comes with it.
+    /// Whether the room shown keeps the line's place, with words in it or not: the step on screen has a verb. A run, a fit or a result
+    /// changes the words, never this, so the picture under the line stays where it is (#1397). Only a person changes it, by another step or
+    /// by Frozen phonons, which gives an HRTEM image its verb. In the Image room a simulation that runs lends its Stop to the other steps;
+    /// no line comes with it.
     var keepsNextStepPlace: Bool {
         guard RoomPrimaryAction.current(self)?.title != nil else { return false }
         return navigation.workspaceArea != .image || imageRoomStep == .simulate || imageRoomStep == .particles
