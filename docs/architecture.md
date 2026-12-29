@@ -249,7 +249,7 @@ needs it: save and open panels (`PanelDoor`), questions (`QuestionDoor`), the pa
 and the SwiftUI calls iPadOS lacks, under their own names (`MacCommandsOnPad`), so a room's file reads the same for both. A door may
 have a stand-in on iPad that does nothing yet. `docs/ipad-doors.tsv` lists every such place with its reason and, for a stand-in, the
 work that replaces it; `tools/lib/ipad_doors.py` fails the lint job when a place is missing from the list or the list names one that is gone. It also fails
-for an `import AppKit`, or another framework iPadOS lacks, outside `#if os(macOS)`.
+for an `import AppKit` or a type of AppKit's outside `#if os(macOS)`.
 
 ## The UI contract
 

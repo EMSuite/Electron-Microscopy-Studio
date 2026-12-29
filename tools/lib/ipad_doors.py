@@ -6,11 +6,13 @@
 EMStudio/ is one folder for both apps. Where the two differ, an `#if` on the system says so, and the table says what the iPad does there:
 `mac` (the Mac's alone, the iPad has no such thing), `stand-in` (does nothing yet, or less; the last column names the work that replaces it) or
 `real` (works there in its own way). A place is a file and a name: the declaration an `#if` holds, or the one it stands in; `*` is a file the iPad app
-compiles nothing of. `--print` lists the places the code has. Exits 1 with one line for each difference.
+compiles nothing of; a name with several such `#if`s in its file has their number behind it (`body ×2`). `--print` lists the places the code
+has. Exits 1 with one line for each difference. The website build's parts (`#if SPARKLE`) have no row: they differ between the two Mac apps.
 
-It also refuses an import of a framework iPadOS lacks (`MAC_ONLY`) outside a branch the Mac alone compiles, in the folders the iPad app
-compiles: the Mac builds such a file, and nothing before an iPad build would say so.
+It also refuses an import of a framework iPadOS lacks (`MAC_ONLY`) and a type of AppKit (`MAC_TYPES`) outside a branch the Mac alone compiles, in the
+folders the iPad app compiles: the Mac builds such a file, since `import SwiftUI` brings AppKit there, and nothing before an iPad build would say so.
 """
+import collections
 import pathlib
 import re
 import sys
@@ -24,6 +26,10 @@ IMPORT = re.compile(r"^(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|package|internal|f
                     r"(?:(?:class|struct|enum|protocol|func|var|let|typealias)\s+)?(\w+)")
 MAC_BRANCH = {"os(macOS)", "canImport(AppKit)", "canImport(Cocoa)", "!os(iOS)", "!canImport(UIKit)", "SPARKLE"}   # SPARKLE: set in the Mac's target alone
 PAD_BRANCH = {"os(iOS)", "canImport(UIKit)", "!os(macOS)", "!canImport(AppKit)"}
+MAC_TYPES = re.compile(r"\b(NS(?:Alert|App|Application|BezierPath|Button|Color|Cursor|Document|DocumentController|DraggingInfo|Event|Font|GraphicsContext|HostingController|"
+                       r"HostingView|Image|Menu|MenuItem|OpenPanel|Panel|Pasteboard|PasteboardItem|SavePanel|Screen|ScrollView|Sound|TableView|TextField|TextView|"
+                       r"View|ViewRepresentable|Window|WindowController|Workspace))\b")
+STRING = re.compile(r'"(?:\\.|[^"\\])*"')
 KINDS = {"mac", "stand-in", "real"}
 SYSTEM = re.compile(r"\b(?:os\(|canImport\((?:AppKit|UIKit|Cocoa)\)|targetEnvironment\()")
 WORDS = r"(?:(?:@\w+(?:\([^)]*\))?|public|package|internal|fileprivate|private(?:\(set\))?|nonisolated(?:\(unsafe\))?|static|final|override|mutating|weak|lazy|indirect)\s+)*"
@@ -31,7 +37,7 @@ DECLARED = re.compile(r"^( *)" + WORDS + r"(func|var|let|struct|class|enum|proto
 
 
 def places(source):
-    """The names `source` has a platform `#if` for, in order; `["*"]` when the iPad app compiles nothing of it."""
+    """The names `source` has a platform `#if` for, in order, each with the number of its `#if`s if they are several; `["*"]` when the iPad app compiles nothing of it."""
     names, open_blocks, enclosing = [], [], []   # a block: [is about the system, its names, a line of code in it, its indent]
     outside, whole = False, None
     for line in source.split("\n"):
@@ -46,12 +52,14 @@ def places(source):
                 elif system and not open_blocks:
                     whole = ""
                 open_blocks.append([system, [], False, len(line) - len(line.lstrip())])
+            elif word[1] == "elseif" and SYSTEM.search(word[2]):
+                open_blocks[-1][0] = True
             elif word[1] == "endif":
                 system, held, code, indent = open_blocks.pop()
                 if system and code:
                     inside = [(name, kind) for depth, name, kind in enclosing if depth < indent]
                     in_body = inside and inside[-1][1] in ("func", "var", "")   # what a body declares is its own
-                    names += held if held and not in_body else [inside[-1][0]] if inside else ["(top)"]
+                    names += dict.fromkeys(held) if held and not in_body else [inside[-1][0]] if inside else ["(top)"]
             elif len(open_blocks) == 1:
                 whole = ""
             continue
@@ -68,11 +76,11 @@ def places(source):
             enclosing.append((depth, name, kind))
     if whole == "os(macOS)" and not outside:
         return ["*"]
-    return list(dict.fromkeys(names))
+    return [name if count == 1 else f"{name} ×{count}" for name, count in collections.Counter(names).items()]
 
 
-def bare_imports(source):
-    """(line, framework) of each import of a framework iPadOS lacks that the iPad app would compile."""
+def bare_mac(source):
+    """(line, name) of each import of a framework iPadOS lacks, and of each type of AppKit, that the iPad app would compile."""
     branches = []   # of each open `#if`: [the Mac alone compiles this branch, the Mac alone compiles what an #else holds]
     for number, line in enumerate(source.split("\n"), 1):
         text = line.split("//")[0].strip()
@@ -87,8 +95,12 @@ def bare_imports(source):
                 branches[-1][0] = branches[-1][1]
             else:
                 branches.pop()
-        elif (found := IMPORT.match(text)) and found[1] in MAC_ONLY and not any(mac for mac, _ in branches):
-            yield number, found[1]
+        elif not any(mac for mac, _ in branches):
+            if (found := IMPORT.match(text)):
+                if found[1] in MAC_ONLY:
+                    yield number, found[1]
+            else:
+                yield from ((number, name) for name in dict.fromkeys(MAC_TYPES.findall(STRING.sub('""', line).split("//")[0])))
 
 
 def rows(text):
@@ -130,6 +142,8 @@ def self_test():
         "in an initialiser": ("class A {\n    let b = 1\n    private init(c: Int) {\n        #if os(macOS)\n        d = c\n        #endif\n    }\n}\n", ["init"]),
         "in an extension": ("#if !os(macOS)\nextension View {\n    func a() {}\n    nonisolated static var b: Int { 1 }\n}\n#endif\n", ["a", "b"]),
         "another condition": ("#if DEBUG\nlet a = 1\n#endif\n", []),
+        "two in one name": ("struct A {\n    var body: B {\n        #if os(macOS)\n        c()\n        #endif\n        d()\n        #if os(iOS)\n        e()\n        #endif\n    }\n}\n", ["body ×2"]),
+        "the system in an #elseif": ("#if DEBUG\nlet a = 1\n#elseif os(macOS)\nlet a = 2\n#endif\n", ["a"]),
         "an attribute": ("#if os(iOS)\n@MainActor enum A {}\n#endif\n", ["A"]),
     }
     wrong = [f"{what}: {places(source)}, not {wanted}" for what, (source, wanted) in cases.items() if places(source) != wanted]
@@ -145,8 +159,11 @@ def self_test():
         "in the iPad's #else": ("#if !os(macOS)\nimport UIKit\n#else\nimport AppKit\n#endif\n", []),
         "the website build's": ("#if SPARKLE\nimport Sparkle\n#endif\n", []),
         "a comment and a longer name": ("// import AppKit\nimport AppKitten\n", []),
+        "a type SwiftUI brings along": ("import SwiftUI\nfunc a() { NSSound.beep() }\n", [(2, "NSSound")]),
+        "that type in the Mac's branch": ("#if os(macOS)\nfunc a() { NSSound.beep() }\n#endif\n", []),
+        "that type in words": ("/// `NSAlert` asks\nlet a = \"NSAlert\"   // not NSAlert\nlet b: NSString\n", []),
     }
-    wrong += [f"{what}: {list(bare_imports(source))}, not {wanted}" for what, (source, wanted) in imports.items() if list(bare_imports(source)) != wanted]
+    wrong += [f"{what}: {list(bare_mac(source))}, not {wanted}" for what, (source, wanted) in imports.items() if list(bare_mac(source)) != wanted]
     head = "file\tplace\ton iPad\twhy\treplaced by\n"
     code = {"a.swift": cases["in a function"][0], "b.swift": mac}
     for what, table, count in [("a true table", head + "a.swift\tb\tstand-in\tx\t2.1b\n", 0), ("a missing row", head.rstrip("\n"), 1),
@@ -167,9 +184,9 @@ def main(argument=None):
             print("\n".join(f"{path}\t{name}" for path, source in sources.items() for name in places(source)))
             return 0
         problems = list(differences(sources, (ROOT / TABLE).read_text(encoding="utf-8")))
-        problems += [f"{path.relative_to(ROOT)}:{number}: import {name} outside `#if os(macOS)`; iPadOS has no {name}: go through EMStudio/App/Doors"
+        problems += [f"{path.relative_to(ROOT)}:{number}: {name} outside `#if os(macOS)`; iPadOS has no {name}: go through EMStudio/App/Doors"
                      for folder in FOLDERS for path in sorted((ROOT / folder).rglob("*.swift"))
-                     for number, name in bare_imports(path.read_text(encoding="utf-8"))]
+                     for number, name in bare_mac(path.read_text(encoding="utf-8"))]
     print("\n".join(problems) or "ok")
     return 1 if problems else 0
 
