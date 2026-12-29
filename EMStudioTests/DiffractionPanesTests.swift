@@ -23,9 +23,9 @@ nonisolated final class DiffractionPanesTests: XCTestCase {
     @MainActor func testThePartPicksThePaneAndTheTable() {
         XCTAssertEqual(DiffractionPart.allCases.map(DiffractionPart.sidePane), [nil, .crystal, .crystal, .crystal, .zoneAxisMap, .powder, nil])
         XCTAssertEqual(DiffractionPart.tables(.powder), [.peaks])
-        XCTAssertEqual(DiffractionPart.openingTable(.powder, hasSpots: false), .peaks)
+        XCTAssertEqual(DiffractionPart.openingTable(.powder, hasMarks: false, hasSpots: false), .peaks)
         XCTAssertEqual(DiffractionPart.tables(.tiltPlan), [])
-        XCTAssertNil(DiffractionPart.openingTable(.tiltPlan, hasSpots: true))
+        XCTAssertNil(DiffractionPart.openingTable(.tiltPlan, hasMarks: true, hasSpots: true))
         let view = DiffractionViewState()
         let analysis = DiffractionAnalysis()
         analysis.simulation.isShown = false
