@@ -1356,9 +1356,10 @@ private struct DiffractionSpotTable: View {
                     .accessibilityIdentifier("diffraction.spots.\(row.number).delta")
             }.width(min: 48, ideal: 54)
             TableColumn(header(.phase), value: \.phase) { row in
-                // An outer Laue zone's words are longer than the column.
+                // An outer Laue zone's words are longer than the column. "gallium arsenide" fits it, and with I dyn beside it the
+                // numbers' columns come first.
                 Text(DiffractionSpotFormat.cell(.phase, row)).help(DiffractionSpotFormat.cell(.phase, row))
-            }.width(min: 44, ideal: 60)
+            }.width(min: 44, ideal: showsDynamical ? 60 : 104)
             if showsDynamical {
                 TableColumn(header(.dynamical), value: \.dynamicalKey) { row in
                     Text(DiffractionSpotFormat.cell(.dynamical, row)).monospacedDigit()

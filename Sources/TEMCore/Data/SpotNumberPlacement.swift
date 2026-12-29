@@ -15,6 +15,8 @@ package nonisolated enum SpotNumberPlacement {
     static let gap = 3.0, lead = 3.0
     /// From a ring to a number that has a line, tried in this order. The first is the shortest line that still reads as one.
     static let lineLengths = [8.0, 13, 19, 26, 34, 43, 53, 64]
+    /// The longest line that a number takes to keep off every other ring. Beyond it, a short line across a neighbour's ring reads better.
+    static let longestDetour = 34.0
     /// The directions tried about a ring, the way out from the transform's centre first, then to its two sides in turn.
     static let directions = 16
 
@@ -101,9 +103,11 @@ package nonisolated enum SpotNumberPlacement {
             let box = candidate(way, gap, line: false)
             if isInside(box), isFree(box, air: gap + lead) { return box }
         }
-        // First a line that passes every other ring, then one that may cross a ring: inside a group there is no other way out.
-        for passesRings in [true, false] {
-            for reach in lineLengths {
+        // First a line that passes every other ring, then one that may cross a ring: inside a group there is no other way out. A line
+        // goes far only when neither of the two has a place nearby.
+        let near = lineLengths.filter { $0 <= longestDetour }, far = lineLengths.filter { $0 > longestDetour }
+        for (reaches, passesRings) in [(near, true), (near, false), (far, true), (far, false)] {
+            for reach in reaches {
                 for way in ways {
                     let box = candidate(way, reach, line: true)
                     guard isInside(box), isFree(box, air: gap) else { continue }

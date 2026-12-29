@@ -31,12 +31,14 @@ nonisolated final class SpotNumberPlacementTests: XCTestCase {
     /// its plate and crosses no other line; no plate covers another or a ring; all stand inside the picture.
     private func check(_ points: [SIMD2<Double>], centre: SIMD2<Double>, in bounds: SIMD2<Double>, _ what: String) throws -> [SpotNumberPlacement.Placed] {
         let radii = SpotNumberPlacement.radii(points)
-        let placed = try SpotNumberPlacement.place(points, radii: radii, sizes: points.map { _ in plate }, centre: centre, in: bounds)
+        // Two digits are 7 points wider than one.
+        let sizes: [SIMD2<Double>] = points.indices.map { $0 < 9 ? plate : plate + SIMD2(7, 0) }
+        let placed = try SpotNumberPlacement.place(points, radii: radii, sizes: sizes, centre: centre, in: bounds)
             .map { try XCTUnwrap($0, what) }
         for (i, own) in placed.enumerated() {
             let name = "\(what), number \(i + 1)"
             XCTAssertTrue(own.low.x >= 0 && own.low.y >= 0 && own.high.x <= bounds.x && own.high.y <= bounds.y, "\(name) is inside")
-            XCTAssertLessThan(length(own.high - own.low - plate), 1e-6, name)
+            XCTAssertLessThan(length(own.high - own.low - sizes[i]), 1e-6, name)
             let reach = distance(points[i], to: own) - radii[i]
             if let line = own.line {
                 XCTAssertEqual(length(line.from - points[i]), radii[i], accuracy: 1e-6, "\(name): its line starts at its ring")
@@ -77,6 +79,20 @@ nonisolated final class SpotNumberPlacementTests: XCTestCase {
         XCTAssertLessThan(placed[4].high.x, 163, "on the side away from the centre")
         XCTAssertNil(placed[5].line)
         XCTAssertGreaterThan(placed[5].low.y, 249)
+    }
+
+    /// The fourteen spots of a real transform (picture of 29 Dec 2026), three of them within three points beside the row above: number 13
+    /// stood 76 points off, at the end of a line across the picture. Red under: a far place that passes every ring taken before a near one
+    /// whose line crosses a neighbour's.
+    func testSpotsAlmostOnOnePointKeepShortLines() throws {
+        let centre = SIMD2(208.0, 207.0)
+        let points = [SIMD2(41.9, 11.6), SIMD2(-45, 31), SIMD2(-5, 41), SIMD2(49.5, 23.1), SIMD2(46.9, 19.5), SIMD2(44.5, 16.1), SIMD2(-170, 174),
+                      SIMD2(-143, 170), SIMD2(-122, 182), SIMD2(-171, -175), SIMD2(-143, -170), SIMD2(24.75, 7.75), SIMD2(26, 8.5), SIMD2(28, 7.75)]
+            .map { $0 + centre }
+        let placed = try check(points, centre: centre, in: SIMD2(415, 414), "the group")
+        for (i, own) in placed.enumerated() {
+            XCTAssertLessThan(distance(points[i], to: own), 40, "number \(i + 1) is near its ring")
+        }
     }
 
     /// A single spot's number stands beside its ring and inside the picture wherever the ring is, at an edge and in a corner too; a ring
