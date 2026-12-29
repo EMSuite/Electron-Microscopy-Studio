@@ -417,6 +417,12 @@ package nonisolated enum ExportMethods {
         }
         if let thickness = method["thickness"] as? [String: Any], let nm = thickness["nanometres"] as? Double, nm.isFinite {
             settings.append(MethodsRecord.Quantity(name: "thickness", value: .number(nm), units: "nm"))
+            // The density the absorption correction took with that thickness: the typed one, else exSpy's rule (#1429).
+            if let density = method["densityGPerCm3"] as? Double, density.isFinite {
+                settings.append(MethodsRecord.Quantity(name: "density", value: .number(density), units: "g/cm³"))
+            } else if method["absorptionCorrection"] as? Bool == true {
+                settings.append(MethodsRecord.Quantity(name: "density", value: .text("the weight mean of the pure elements' densities")))
+            }
         }
         let step = MethodsRecord.Step(name: "Quantification", method: "a whole-spectrum fit and the Cliff–Lorimer k-factor ratio method",
                                       reference: MethodsRecord.Software(name: "exspy", version: "0.3.2"), settings: settings)
@@ -428,7 +434,7 @@ package nonisolated enum ExportMethods {
     static let methodWords = [
         "leastSquares": "least squares", "poissonMaximumLikelihood": "Poisson maximum likelihood",
         "empiricalWithAlEdge": "an empirical continuum with the Al K-edge step",
-        "wholeRangePolynomial6": "a polynomial",
+        "wholeRangePolynomial6": "a polynomial", "flexible": "a smooth curve on Kramers' law",
     ]
 
     /// A method value in words: its own ("leastSquares" as "least squares"), else a camel-case value split ("fitOnly" as "fit only").

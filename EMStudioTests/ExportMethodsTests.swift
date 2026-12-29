@@ -265,6 +265,23 @@ nonisolated final class ExportMethodsSEMTests: XCTestCase {
         XCTAssertEqual(said.filter { $0.name == "fit up to" }, [MethodsRecord.Quantity(name: "fit up to", value: .number(12), units: "keV")])
         XCTAssertTrue(ExportMethods.edsRecord(app: Self.app, exportKind: "x", source: source, methodJSON: nil).steps.isEmpty)
     }
+
+    /// The density the absorption correction took is in the record: the typed one with its units, else the rule in words; none without a
+    /// thickness, where nothing is corrected. Red before (#1429): a composition moved by a typed density, and the record did not say so.
+    func testTheEDSRecordNamesTheDensity() {
+        let source = MethodsRecord.Source(fileName: "map.emd", byteCount: 10, fingerprint: Self.fingerprint, kind: "EDS spectrum image",
+                                          shape: [4, 4, 2048])
+        func density(_ fields: String) -> [MethodsRecord.Quantity] {
+            ExportMethods.edsRecord(app: Self.app, exportKind: "x", source: source, methodJSON: "{\"method\":{\(fields)}}").steps[0].settings
+                .filter { $0.name == "density" }
+        }
+        let thickness = #""absorptionCorrection":true,"thickness":{"nanometres":100,"sigmaNanometres":10}"#
+        XCTAssertEqual(density(thickness + #","densityGPerCm3":3.58"#),
+                       [MethodsRecord.Quantity(name: "density", value: .number(3.58), units: "g/cm³")])
+        XCTAssertEqual(density(thickness), [MethodsRecord.Quantity(name: "density", value: .text("the weight mean of the pure elements' densities"))])
+        XCTAssertTrue(density(#""absorptionCorrection":true,"densityGPerCm3":3.58"#).isEmpty)
+        XCTAssertTrue(density(thickness.replacingOccurrences(of: "true", with: "false")).isEmpty)
+    }
 }
 
 /// The Particles section's and the Diffraction readout's CSVs (#817): the record names the segmentation's settings and counts, or
