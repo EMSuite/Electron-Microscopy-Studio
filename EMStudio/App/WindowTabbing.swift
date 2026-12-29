@@ -40,7 +40,8 @@ struct WindowTabbing: NSViewRepresentable {
 
         /// Runs when the view enters its window. The mode alone came too late: AppKit had already decided the window was not a tab
         /// (driven 2026-11-10, System Settings' "Prefer tabs" at its default). So a window asked for as a tab (`AppWindows.openInTabs`)
-        /// is added to the tab group of the window in front once it is on screen, AppKit's own `addTabbedWindow(_:ordered:)`.
+        /// is added to the tab group of the window that asked for it once it is on screen, AppKit's own `addTabbedWindow(_:ordered:)`, after the
+        /// tab shown there, so the files of one open keep their order. The asker closed or minimised meanwhile: the window in front takes its place.
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window else { return }
@@ -57,13 +58,15 @@ struct WindowTabbing: NSViewRepresentable {
             }
             guard !placed else { return }
             placed = true
-            guard windows?.takeTabRequest() == true else { return }
+            guard let request = windows?.takeTabRequest() else { return }
             Task { @MainActor [weak window] in
                 guard let window, (window.tabbedWindows?.count ?? 1) <= 1 else { return }
-                let host = NSApp.orderedWindows.first {
+                let takesTabs: (NSWindow) -> Bool = {
                     $0 !== window && $0.isVisible && !($0 is NSPanel) && $0.tabbingIdentifier == window.tabbingIdentifier
                 }
-                guard let host else { return }
+                // A tab behind another is not on screen: the tab shown stands for its group.
+                let asker = (request.asker?.sheetWindow?() as? NSWindow).map { $0.tabGroup?.selectedWindow ?? $0 }
+                guard let host = asker.flatMap({ takesTabs($0) ? $0 : nil }) ?? NSApp.orderedWindows.first(where: takesTabs) else { return }
                 host.addTabbedWindow(window, ordered: .above)
                 window.makeKeyAndOrderFront(nil)
             }
