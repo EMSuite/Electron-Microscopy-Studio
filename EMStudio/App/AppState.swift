@@ -199,6 +199,8 @@ final class AppState {
     /// This state's own window (an `NSWindow`, from `WindowTabbing`; typed `AnyObject` so this file needs no AppKit): the window a
     /// save panel, an alert or a question this state asks is a sheet on, never whichever window is main (#625). nil while none shows it.
     @ObservationIgnored var sheetWindow: (() -> AnyObject?)?
+    /// The energy scale File > Open asks for (`RippleScaleHost` shows it); nil while nothing is asked.
+    var rippleScaleQuestion: RippleScaleQuestion?
     /// Exports of this window being rendered and written right now (never more than one: a second is refused with a beep). Per window,
     /// so a write in one window never blocks an export in another (#625).
     @ObservationIgnored var exportsWriting = 0

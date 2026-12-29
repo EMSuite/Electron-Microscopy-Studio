@@ -49,6 +49,9 @@ and under the one in front its rooms. What the file holds decides the room it op
   and .map files, and BMP or TIFF from a Hitachi or JEOL SEM, whose scale is in the text file saved with it.
 - **SEM-EDS**: Bruker .bcf and .spx, EDAX .spd, .lsd and .spc, JEOL .pts, .eds and .asw, Oxford Instruments .h5oina
   (AZtec), and an SEM spectrum in a HyperSpy .hspy or .zspy file.
+- **Ripple maps**: a .rpl file with its .raw beside it, the raw data export of Oxford's AZtec and INCA, as an EDS spectrum image. The
+  export states no energies, so the scale and the beam energy come from an .msa spectrum of the same name beside it, from one you choose,
+  or typed when the file opens.
 - **EBSD and TKD patterns**: h5ebsd from kikuchipy, Bruker, EDAX and Oxford Instruments (.h5oina), EDAX .up1 and .up2,
   Oxford .ebsp and NORDIF Pattern.dat.
 - **Orientation maps**: .ang, .ctf, Oxford .h5oina saved without patterns (AZtec's map export), and .h5 maps from orix, Bruker

@@ -21,30 +21,15 @@ nonisolated final class RippleOpeningTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(at: folder) }
 
-    /// A map of 3 x 2 pixels and 4 channels as AZtec writes one: size and number type, nothing else. Pixel p, channel c holds 10 p + c.
     @discardableResult
     private func plant(_ name: String = "map", recordBy: String = "vector", type: String = "unsigned", length: Int = 1, depth: Int = 4, extra: String = "",
                        raw: Data? = nil, count: (Int, Int) -> Int = { 10 * $0 + $1 }) throws -> URL {
-        let header = "key\tvalue\nwidth\t3\nheight\t2\ndepth\t\(depth)\noffset\t0\ndata-length\t\(length)\ndata-type\t\(type)\n"
-            + "byte-order\t\(length == 1 ? "dont-care" : "little-endian")\nrecord-by\t\(recordBy)\n" + extra
-        var bytes = Data()
-        let places = recordBy == "vector" ? (0..<6).flatMap { p in (0..<depth).map { (p, $0) } } : (0..<depth).flatMap { c in (0..<6).map { ($0, c) } }
-        for (p, c) in places { withUnsafeBytes(of: Int64(count(p, c)).littleEndian) { bytes.append(contentsOf: $0.prefix(length)) } }
-        let url = folder.appendingPathComponent(name + ".rpl")
-        try Data(header.utf8).write(to: url)
-        try (raw ?? bytes).write(to: folder.appendingPathComponent(name + ".raw"))
-        return url
+        try RipplePlant.write(name, in: folder, recordBy: recordBy, type: type, length: length, depth: depth, extra: extra, raw: raw, count: count)
     }
 
     @discardableResult
-    private func plantSpectrum(_ name: String = "map", channels: Int = 4, units: String = "keV", perChannel: String = "0.01", offset: String = "-0.1") throws -> URL {
-        let url = folder.appendingPathComponent(name + ".msa")
-        let lines = ["#FORMAT      : EMSA/MAS Spectral Data File", "#VERSION     : 1.0", "#TITLE       : one pixel", "#NPOINTS     : \(channels)",
-                     "#NCOLUMNS    : 1", "#XUNITS      : \(units)", "#YUNITS      : counts", "#DATATYPE    : XY", "#XPERCHAN    : \(perChannel)",
-                     "#OFFSET      : \(offset)", "#SIGNALTYPE  : EDS", "#BEAMKV      : 15.0", "#SPECTRUM    : "]
-            + (0..<channels).map { "\(Double($0) * 0.01 - 0.1), 1.0" } + ["#ENDOFDATA   : "]
-        try Data(lines.joined(separator: "\r\n").utf8).write(to: url)
-        return url
+    private func plantSpectrum(_ name: String = "map", channels: Int = 4, units: String = "keV") throws -> URL {
+        try RipplePlant.writeSpectrum(name, in: folder, channels: channels, units: units)
     }
 
     private func refusal(_ body: () throws -> Void) -> String {

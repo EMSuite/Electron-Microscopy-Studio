@@ -7,7 +7,9 @@
 
 import Foundation
 import ShellAgentDoor
+import ShellEDXModel
 import ShellLayout
+import SpectroCore
 import TEMCore
 import TEMSession
 import XCTest
@@ -193,6 +195,24 @@ nonisolated final class AgentDoorFolderTests: XCTestCase {
         XCTAssertEqual(state.navigation.workspaceArea, .maps, "the orientation map lands in the Maps room, as File > Open puts it")
         // An Output line is "HH:mm:ss  <message>" (ActivityLog.record).
         XCTAssertTrue(state.activityLog.messages.contains { $0.hasSuffix("  An agent opened map.ang.") }, "\(state.activityLog.messages)")
+    }
+
+    /// A Ripple map without an energy scale (#1403): refused without the three numbers, opened on them with nothing asked. Mutation: the scale
+    /// guessed, or the numbers left for the sheet, which no agent can answer.
+    @MainActor func testOpenFileTakesTheEnergyScaleOfARippleMap() async throws {
+        let state = window()
+        MacTEMAgentDoor.folder.use(folder: root)
+        try RipplePlant.write("door", in: root)
+        let refused = try await call("open_file", ["path": "door.rpl"])
+        XCTAssertTrue(refused.refused)
+        XCTAssertTrue(refused.text.contains("energy_per_channel_ev"), refused.text)
+        XCTAssertNil(state.lastOpen, "nothing opened")
+        let opened = try await call("open_file", ["path": "door.rpl", "energy_per_channel_ev": 10, "energy_of_first_channel_ev": -100, "beam_energy_kv": 15])
+        XCTAssertFalse(opened.refused, opened.text)
+        await state.lastOpen?.value
+        XCTAssertEqual(state.navigation.workspaceArea, .edx)
+        XCTAssertEqual(try XCTUnwrap(state.edx.source).energyAxis.offset, -0.1, accuracy: 1e-12)
+        XCTAssertNil(state.rippleScaleQuestion)
     }
 
     /// `fresh` marks the file until it is closed, and is refused on a file that is open: its work is the person's. A file that does not open

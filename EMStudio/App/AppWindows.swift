@@ -114,6 +114,7 @@ final class AppWindows {
         state.showWindow = nil
         state.closeWindow = nil
         state.sheetWindow = nil
+        state.rippleScaleQuestion?.finish(nil)
         if front === state { front = onScreen.last }
         if state.quitQuestion != nil, !parked.contains(where: { $0 === state }) { parked.append(state) }
         // The last-session record follows the windows still on screen; with none left it keeps what the last one held. Not while

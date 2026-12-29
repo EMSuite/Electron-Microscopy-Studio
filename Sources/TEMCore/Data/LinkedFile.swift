@@ -118,7 +118,7 @@ package nonisolated struct LinkedFile: Codable, Equatable, Hashable, Sendable {
 
     /// The size and the date of the file at `url` in one string, another once the file was changed; nil when it cannot be looked at. Of a
     /// `.zspy` folder the newest date of what is in it (a block written anew does not date the store), of the first `stampLimit` entries;
-    /// of a Ripple `.rpl` its `.raw` as well.
+    /// of a Ripple `.rpl` its `.raw` as well, and the energy scale given for it, without which a room would keep the map on the old one.
     package static func stamp(ofFileAt url: URL) -> String? {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path), let size = attributes[.size] as? Int,
               var modified = attributes[.modificationDate] as? Date else { return nil }
@@ -132,7 +132,7 @@ package nonisolated struct LinkedFile: Codable, Equatable, Hashable, Sendable {
             }
         }
         if RippleOpening.isRipple(path: url.path), let counts = stamp(ofFileAt: RippleOpening.rawFile(of: url)) {
-            return "\(size):\(modified.timeIntervalSinceReferenceDate)+\(counts)"
+            return "\(size):\(modified.timeIntervalSinceReferenceDate)+\(counts)" + (RippleOpening.answer(for: url).map { "+\($0)" } ?? "")
         }
         return "\(size):\(modified.timeIntervalSinceReferenceDate)"
     }

@@ -218,10 +218,27 @@
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>
 			<string>Alternate</string>
+			<!-- An .msa beside a Ripple map gives its energy scale (EMStudio/App/RelatedFileAccess.swift). -->
+			<key>NSIsRelatedItemType</key>
+			<true/>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>msa</string>
 				<string>hspy</string>
+			</array>
+		</dict>
+		<!-- A Ripple map (#1403): the .rpl is its header; the counts are in the .raw of its name (a companion, below), and the .msa of its
+		     name can give the energy scale. -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Ripple map</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>rpl</string>
 			</array>
 		</dict>
 		<!-- Named by its two types above, a file and a folder: an extension here would cover the file alone. -->
@@ -315,9 +332,9 @@
 			</array>
 		</dict>
 		<!-- Companion files that macTEM never opens on their own: an EDAX map's .ipr (its pixel size), a line scan's .csv
-		     (its distances) and the .txt of a Hitachi or JEOL SEM picture (its scale). NSIsRelatedItemType lets the sandboxed app read the one beside the file the person picked
+		     (its distances), the .txt of a Hitachi or JEOL SEM picture (its scale) and the .raw of a Ripple map (its counts). NSIsRelatedItemType lets the sandboxed app read the one beside the file the person picked
 		     (EMStudio/App/RelatedFileAccess.swift). Role and rank None: this claims nothing, so macTEM stays out of the Open
-		     With menu of every CSV and text file. -->
+		     With menu of every CSV, text and raw file. -->
 		<dict>
 			<key>CFBundleTypeName</key>
 			<string>SEM companion file</string>
@@ -332,6 +349,7 @@
 				<string>ipr</string>
 				<string>csv</string>
 				<string>txt</string>
+				<string>raw</string>
 			</array>
 		</dict>
 	</array>

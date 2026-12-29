@@ -1306,3 +1306,20 @@ boundaries tell up from left but not up from down: that part follows kikuchipy's
 with an acquisition surface or a scan rotation other than zero is not corrected.
 
 **What would reverse it.** A map of a known crystal whose drawn cell is a half turn off.
+
+## 2026-12-29 — A Ripple map's energy scale is asked for, never guessed (#1403)
+
+**What.** A `.rpl` with its `.raw` opens in the EDS room. Its energy scale is the header's when it states one, else that of the `.msa` of the same
+name beside it, else the person's answer at File > Open: typed, or taken from a spectrum they choose. The beam energy comes the same way, and up
+to 30 kV the room gives line intensities only. Every Open of such a file asks, with the last answer filled in. The Instrument line says whose
+scale it is.
+
+**Why.** The raw exports of AZtec and INCA state the size and the number type and nothing else: none of the public ones we found (Zenodo 6566768,
+12165684, 21299375) has an energy, a beam or a pixel size. HyperSpy's users copy the scale from a spectrum of the same measurement; the file
+beside it saves that step. A map read 100 eV off names other elements, so no usual value is filled in for a first file. Asking at every Open is
+how a wrong answer is put right. A spectrum with fewer channels than the map, or twice as many or another whole multiple, is refused: it counts in other channels.
+
+**What stays open.** The pixel size is not asked for. A map whose header says EELS is refused with a word about HyperSpy. The iPad app has no EDS
+files from Files yet, so it does not offer `.rpl`.
+
+**What would reverse it.** Exports that state their scale, which then open without a question already.

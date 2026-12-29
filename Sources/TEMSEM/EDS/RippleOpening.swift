@@ -42,6 +42,8 @@ package nonisolated enum RippleOpening {
         /// Where it comes from, for the room's Instrument line: "Ni_map.msa", "typed"; nil for the file's own.
         package var source: String?
 
+        package static let typedSource = "typed"
+
         package init(firstChannelEV: Double, perChannelEV: Double, beamEnergyKeV: Double?, source: String? = nil) {
             self.firstChannelEV = firstChannelEV; self.perChannelEV = perChannelEV; self.beamEnergyKeV = beamEnergyKeV; self.source = source
         }
@@ -57,19 +59,30 @@ package nonisolated enum RippleOpening {
             guard let beamEnergyKeV, beamEnergyKeV.isFinite, (0.1...3000).contains(beamEnergyKeV) else {
                 return .failure(Refusal(text: "Beam energy is a number of kV above 0."))
             }
-            return .success(EnergyScale(firstChannelEV: firstChannelEV, perChannelEV: perChannelEV, beamEnergyKeV: beamEnergyKeV, source: "typed"))
+            return .success(EnergyScale(firstChannelEV: firstChannelEV, perChannelEV: perChannelEV, beamEnergyKeV: beamEnergyKeV, source: typedSource))
         }
     }
 
     /// The scale the person gave for a file, by its standardised path, for the app's life: a room that reads the file again asks nothing.
-    private static let answers = Mutex<[String: EnergyScale]>([:])
+    /// `isFresh` until the Open it was given for has taken it (`takeFresh`).
+    private static let answers = Mutex<[String: (scale: EnergyScale, isFresh: Bool)]>([:])
 
-    package static func remember(_ scale: EnergyScale, for url: URL) {
-        answers.withLock { $0[url.standardizedFileURL.path] = scale }
+    /// Keeps the answer for `url`. `fresh` when an Open of the file is still to come, which then does not ask: a tab of its own, the agent door.
+    package static func remember(_ scale: EnergyScale, for url: URL, fresh: Bool = false) {
+        answers.withLock { $0[url.standardizedFileURL.path] = (scale, fresh) }
     }
 
     package static func answer(for url: URL) -> EnergyScale? {
-        answers.withLock { $0[url.standardizedFileURL.path] }
+        answers.withLock { $0[url.standardizedFileURL.path]?.scale }
+    }
+
+    /// Whether the answer for `url` was given for the Open that asks here; it counts once, so the next Open asks again.
+    package static func takeFresh(_ url: URL) -> Bool {
+        answers.withLock { answers in
+            let path = url.standardizedFileURL.path, isFresh = answers[path]?.isFresh == true
+            if isFresh { answers[path]?.isFresh = false }
+            return isFresh
+        }
     }
 
     /// The scale the header states; nil where it states none that is an energy.
@@ -217,7 +230,7 @@ package nonisolated enum RippleOpening {
     static func instrument(_ scale: EnergyScale, signal: String?) -> String {
         let whose = switch scale.source {
         case nil: ""
-        case "typed": ", energy scale typed"
+        case EnergyScale.typedSource: ", energy scale typed"
         case let source?: ", energy scale from \(source)"
         }
         let mode: String? = switch signal?.uppercased() {

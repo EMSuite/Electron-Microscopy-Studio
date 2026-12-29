@@ -362,6 +362,8 @@ if Context.environment["MACTEM_PACKAGE_TESTS"] != nil {
             "ResultsCSVTests.swift",
             "RingOverlayTests.swift",
             "RingScaleTests.swift",
+            "RippleOpeningTests.swift",
+            "RipplePlant.swift",
             "SEMBackgroundParityTests.swift",
             "SEMComputeEquivalenceTests.swift",
             "SEMDamagedFilesTests.swift",

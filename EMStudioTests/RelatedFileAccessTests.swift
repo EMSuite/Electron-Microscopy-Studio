@@ -21,7 +21,7 @@ nonisolated final class RelatedFileAccessTests: XCTestCase {
         let related = Set(types.filter { $0["NSIsRelatedItemType"] as? Bool == true }
             .flatMap { $0["CFBundleTypeExtensions"] as? [String] ?? [] })
         let needed = Set(RelatedFileAccess.companionExtensions.values.flatMap { $0 })
-        XCTAssertEqual(needed, ["ang", "up1", "up2", "ebsp", "ctf", "spc", "ipr", "csv", "txt"])
+        XCTAssertEqual(needed, ["ang", "up1", "up2", "ebsp", "ctf", "spc", "ipr", "csv", "txt", "raw", "msa"])
         XCTAssertTrue(needed.isSubset(of: related), "not declared related: \(needed.subtracting(related).sorted())")
     }
 
@@ -39,6 +39,7 @@ nonisolated final class RelatedFileAccessTests: XCTestCase {
         XCTAssertEqual(names("SCAN.CTF"), ["SCAN.EBSP"], "an upper-case pair keeps its case")
         XCTAssertEqual(names("map.spd"), ["map.spc", "map.ipr"])
         XCTAssertEqual(names("line.lsd"), ["line.spc", "line.csv"])
+        XCTAssertEqual(names("map.rpl"), ["map.raw", "map.msa"])
         XCTAssertEqual(names("steel.bmp"), ["steel.txt"])
         XCTAssertEqual(names("steel.tif"), ["steel.txt"])
         XCTAssertEqual(names("STEEL.BMP"), ["STEEL.TXT"])
