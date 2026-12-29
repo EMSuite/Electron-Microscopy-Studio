@@ -261,7 +261,7 @@ extension EELSSession {
     package var settledThickness: SettledThickness? {
         guard hasLowLoss, !isPlotPending else { return nil }
         let pin = selectedPin
-        guard let shown = pin == nil ? wholeMapPlot : (plot?.regionName == pin?.name && plottedRegion == pin?.region ? plot : nil) else { return nil }
+        guard let shown = pin == nil ? wholeMapPlot : (plottedRegion == pin?.region ? plot : nil) else { return nil }
         let stats = shown.thickness
         // The whole map's gaps with the kit's reasons; a region's counted alone.
         let gaps: [String] = if pin == nil {
