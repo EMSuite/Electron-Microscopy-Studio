@@ -2,7 +2,7 @@
 //  FFTJourney.swift
 //  The FFT room on the demo lattice: enter the room, click the first lattice spot on the transform and read its d-spacing from the
 //  inspector, then take a Hann window and let Find Spots put the reflections on the transform; the first spot, again, must read the
-//  planted 0.235 nm within one FFT bin. The lattice repeats every 19.1 px, so its first spot is 512 / 19.1
+//  planted 0.235 nm within one FFT bin. ⌘Z and ⇧⌘Z step back and forth over both. The lattice repeats every 19.1 px, so its first spot is 512 / 19.1
 //  = 26.8 bins from the centre along x; one bin is 0.0098 nm of d here, which is the tolerance. The Display section is second and open
 //  (control placement §2): its histogram is there without a click. Last, View > Zoom In and Zoom to Fit are chosen from the menu bar:
 //  the room offers them (the panes show no zoom badge, so what is checked is that the items are there and not dimmed).
@@ -48,6 +48,19 @@ nonisolated final class FFTJourney: Journey {
             find.click()
         }
         try step("read the spacing of the first found spot") { try readFirstSpacing() }
+        try step("⌘Z takes the found spots and then the window back, ⇧⌘Z brings both again, and the Edit menu names them") {
+            editMenuOffers("Undo Find Spots")
+            app.typeKey("z", modifierFlags: .command)
+            waitGone("fft.spotSpacing")
+            editMenuOffers("Undo Change Window")
+            // The spots found on the transform without the window are there again.
+            app.typeKey("z", modifierFlags: .command)
+            try readFirstSpacing()
+            app.typeKey("z", modifierFlags: [.command, .shift])
+            waitGone("fft.spotSpacing")
+            app.typeKey("z", modifierFlags: [.command, .shift])
+            try readFirstSpacing()
+        }
         try step("View > Zoom In and Zoom to Fit are offered in the FFT room") {
             try chooseViewCommand("Zoom In")
             try chooseViewCommand("Zoom to Fit")
@@ -83,6 +96,8 @@ nonisolated final class FFTJourney: Journey {
             XCTAssertEqual(XCTWaiter().wait(for: [fewer], timeout: 10), .completed, "Delete after a click left \(removes.count) of \(before) spots")
             XCTAssertTrue(app.buttons["Remove spot 1"].exists, "spot 1 stays: Down moved the selection to spot 2 first")
             XCTAssertFalse(app.buttons["Remove spot 2"].exists, "spot 2 was the one removed")
+            app.typeKey("z", modifierFlags: .command)
+            XCTAssertTrue(app.buttons["Remove spot 2"].waitForExistence(timeout: 10), "⌘Z did not bring spot 2 back")
         }
     }
 

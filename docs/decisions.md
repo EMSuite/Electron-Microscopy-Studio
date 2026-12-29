@@ -266,7 +266,9 @@ window takes the first file and each other file gets its tab (`OpenBatch.perWind
 window holds already comes forward there and is not read twice. Each tab carries its window's title, the file's name. The
 last-session record covers every window on screen. Close reads "Close File" in every room (#1349). Windows prefer tabs
 through `NSWindow.tabbingMode` (`WindowTabbing`): AppKit, named, because SwiftUI has no modifier for it and without it a new
-window is a tab only for someone whose System Settings say so. The launch arguments' documents (`--open`, the demos) still
+window is a tab only for someone whose System Settings say so. SwiftUI can, as far as the code shows, bring up a window for a
+Finder open though the one in front holds no file; that window then closes again and the one in front takes the file (#1463).
+The launch arguments' documents (`--open`, the demos) still
 open together in the first window, which is what the UI journeys drive. The Open Files list stays until the next step.
 
 **Why.** Paul, 2026-11-10: "in EMStudio/EM I see tabs like Finder or safari. Mac4DSTEM usually opens only one dataset at a time
@@ -728,7 +730,7 @@ the grain table to three rows. One frame for every room.
 **What.** The bottom area shows Output and the room's tables (Diffraction: Readout, Spots, Peaks by part; Maps: Grains, Slip) as
 tabs, one at a time at the area's full width, chosen in a segmented header (ShellLayout's `ProcessAreaStyle.tabs`, `process.tabs`);
 the infobar keeps one toggle for the whole area. The window selects a table the first time it has something to show
-(`DiffractionRoomState.offer`, `MapsRoomState.offer`, through `PanelNavigation.selectProcessPane`, which opens a shut area), once
+(`DiffractionRoomState.offer`, `MapsRoomState.offer`; a shut area opened with it until #1397, below), once
 per table; after that the person's tab, toggle and drag win. A tab left selected when its room or part goes shows as Output
 (`ProcessAreaLayout.shownTab`), so the app's own fallback (`keepAPaneShown`) went. The tab header takes 27 pt, so at the area's
 ideal height in a 1400 × 876 window a Diffraction table shows seven rows where it showed eight.
@@ -1056,11 +1058,29 @@ way, neither blocks it nor is lost. An undo stops a ring fit or an Index that is
 or writes, and the status line says that it stopped.
 
 **An undo is seen.** A window has one Edit > Undo for all its files. A step of a file, a room or a part that is not on screen brings it in front;
-one that no longer fits changes nothing, and the status line says so (`DiffractionUndoShown.swift`).
+one that no longer fits changes nothing, and the status line says so (`UndoShown.swift`).
 
 **Start Over is not a step.** It asks first, and clears the steps with the work, as do another image and the work of an earlier opening on its way back.
 
 **What would reverse it.** Steps whose values grow to megabytes: the answer would then have to be calculated again from its choices, as a file's work is.
+
+## 2026-12-28 — Undo in the FFT room covers every change, and finished results come back without a run (#1408)
+
+**What.** The region (a whole drag, a held arrow key), the window, smoothing and band-pass, the finder, the spots found, added, removed or put in
+the mask, the mask, the filter's parameters and the strain reference are each one named step, as in the Diffraction room. The settings of one agent
+call are one step, and Find Spots is one when its spots land. Which picture is shown, its colours, the zoom and the selected spot are not steps.
+
+**Filter and Map Strain are not steps.** They change nothing the person set, so there is nothing to take back; the steps carry their results.
+An undo that returns to the settings of a finished run shows its result again.
+
+**One filter run and one set of strain maps are kept beside the ones shown.** Going back and forth over one change needs no run. An older result
+is made again by itself, with the running sign of any run: a list of steps that held every picture would fill the memory of a Mac with 4k
+images. Back in a room that was left, as in a file reopened, only a filter run of up to 10 s is made again; a longer one waits for Filter. An undo ends a run only when it changes what the run reads, and the status line says so.
+
+**A drag of the region that ends where it began changes nothing.** Its samples take the results away while the region is elsewhere; back at the start they
+return, for a drag that changed nothing is no step and could not be undone. A filter run still going starts again.
+
+**What would reverse it.** Runs so long that people wait for an older one after an undo: more results could then be kept, up to a stated size.
 
 ## 2026-12-28 — The scan's results have a table of our own (#1416)
 
@@ -1101,6 +1121,8 @@ from EELS spectra (a thickness map, say), then the first image stack, a frame at
 single spectra beside spectrum images, from .dm3 as well as .dm4: an object the file names EELS, or, in a file that names none and holds no
 X-ray spectra, a line scan or spectrum with an axis in eV and no signal of its own. A line scan is one row of positions with the file's step.
 The room holds one of a file's EELS objects (and its core loss): a spectrum image before a line scan, a line scan before one spectrum.
+Among several of the same scan the low loss goes by energy, not by the order in the file: the one that holds 0 eV, else the lowest that starts
+below 50 eV and waits for Align.
 
 A picture whose scale is not in it takes it from the text file a Hitachi or JEOL SEM saves beside it, when that file is for a picture of this
 size and its numbers agree with each other (FormatoKit's `SEMSidecar`); the Info tab says the scale came from there. TIFF takes it too, as
@@ -1116,3 +1138,17 @@ and not the one beside it, so there a picture opened from Files has no scale unt
 
 **What would reverse it.** A GMS file with an axis in eV and no signal that is not EELS, or a text file that passes the checks and is for
 another picture.
+
+## 2026-12-29 — Words and new tables leave the picture where it is (#1397)
+
+**What.** The line above the picture is two rows of text high whatever it says, and it keeps its place while a run has no words for it. Where
+the words need more, the first warning stands by its first clause, and Show All opens the sentence and every warning. The place goes only
+with a step that has no verb. A table that fills, or Index's answer, comes to the front of the bottom area; a shut area stays shut and its
+toggle gets a dot. The Diffraction room's Readout is offered with its first ring or spot, no longer empty. The toggle opens the area on
+the new table, ⌘5 on Results, where every table has a button.
+
+**Why.** In the walk of 28 Dec 2026 the picture moved by 12 to 78 px when words came and went or the area opened by itself, and a click then
+missed. The second warning is one press further away than it was; the button says how many there are.
+
+**What would reverse it.** People who do not find their table. Then the line above the picture names it with a button; the area still does
+not open by itself.

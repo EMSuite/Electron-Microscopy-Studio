@@ -17,21 +17,48 @@ import SpectroEELS
 import TEMBase
 import TEMImages
 
-/// One EELS cube of a file before its role is known: its energy window decides (a window that holds 0 eV is a low loss, one that starts above
-/// it a core loss).
-private nonisolated struct EELSCube {
+/// One EELS cube of a file before its role is known: its scan and its energy window decide (`lowLoss`).
+package nonisolated struct EELSCube {
     let nx: Int, ny: Int, channels: Int
     /// At the file's own precision: a GMS float32 cube stays four bytes a count (macTEM#571; SpectroKit `EELSCounts`).
     let counts: EELSCounts
     let offsetEV: Double, scaleEV: Double
-    let origin: String
+    package let origin: String
     /// What its own object states of the scan's step along x and of the microscope: the numbers of the cube the room shows are its own, not
     /// those of a line scan read before it.
-    var pixel: (size: Double, unit: String)?
-    var instrument = EELSInstrument()
+    fileprivate let pixel: (size: Double, unit: String)?
+    fileprivate let instrument: EELSInstrument
     /// 2 for a spectrum image, 1 for a line scan, 0 for one spectrum.
     var scanDimensions: Int { (nx > 1 ? 1 : 0) + (ny > 1 ? 1 : 0) }
     var holdsZeroLoss: Bool { offsetEV <= 0 && offsetEV + scaleEV * Double(channels - 1) >= 0 }
+
+    fileprivate init(nx: Int, ny: Int, channels: Int, counts: EELSCounts, offsetEV: Double, scaleEV: Double, origin: String,
+                     pixel: (size: Double, unit: String)? = nil, instrument: EELSInstrument) {
+        self.nx = nx; self.ny = ny; self.channels = channels; self.counts = counts; self.offsetEV = offsetEV; self.scaleEV = scaleEV
+        self.origin = origin; self.pixel = pixel; self.instrument = instrument
+    }
+
+    /// A cube whose file states nothing of the scan or the microscope.
+    package init(nx: Int, ny: Int, channels: Int, counts: EELSCounts, offsetEV: Double, scaleEV: Double, origin: String) {
+        self.init(nx: nx, ny: ny, channels: channels, counts: counts, offsetEV: offsetEV, scaleEV: scaleEV, origin: origin, pixel: nil,
+                  instrument: EELSInstrument())
+    }
+
+    /// A cube that starts above 0 eV and no further than this is a low loss whose axis needs calibrating; one further up is a core loss. Limit: a core
+    /// loss that starts below it (Li K at 55 eV with its background) is taken for a low loss where another cube lies above it.
+    package static let lowLossStartsBelowEV = 50.0
+
+    /// The cube the room shows and takes for the low loss. A spectrum image goes before a line scan, and either before one spectrum: GMS keeps the
+    /// line profiles and the spectra picked from a spectrum image beside it. Among those of the most scan dimensions: the first that holds 0 eV, else
+    /// the lowest of the first one's scan that starts a few eV above it, whichever is stored first; where all are core losses the first stored. Nil
+    /// without a cube.
+    package static func lowLoss(of cubes: [EELSCube]) -> EELSCube? {
+        let most = cubes.map(\.scanDimensions).max() ?? 0
+        let shown = cubes.filter { $0.scanDimensions == most }
+        guard let first = shown.first else { return nil }
+        let shifted = shown.filter { $0.nx == first.nx && $0.ny == first.ny && (0...lowLossStartsBelowEV).contains($0.offsetEV) }
+        return shown.first(where: \.holdsZeroLoss) ?? shifted.min { $0.offsetEV < $1.offsetEV } ?? first
+    }
 }
 
 /// The microscope as one EELS object states it.
@@ -145,9 +172,9 @@ package enum EELSOpening {
                          + "crop or bin the spectrum image where it was acquired, or open it on a Mac with more memory.")
     }
 
-    /// Reads the EELS spectrum images of the file and gives each its role by its energy window: the first that holds 0 eV is the low loss (what the
-    /// thickness map and the zero-loss alignment work on), the first that starts above it is the core loss (what the edge model fits). A file with
-    /// one cube and no zero loss opens as the low loss, as before (its t/λ says why it has none). Off the main actor; the kit's reasons come through in its words.
+    /// Reads the EELS spectrum images of the file and gives each its role by its scan and its energy window: the room's cube is `EELSCube.lowLoss` (what the
+    /// thickness map and the zero-loss alignment work on), the first other one of its scan that starts above 0 eV is the core loss (what the edge model
+    /// fits). A file with one cube and no zero loss opens as the low loss, as before (its t/λ says why it has none). Off the main actor; the kit's reasons come through in its words.
     /// A file whose cubes would take more than half of `physicalMemory` once read is refused (`memoryRefusal`); a test hands a memory of its own.
     package static func open(url: URL, physicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory) throws -> LoadedEELS {
         let name = url.lastPathComponent
@@ -258,11 +285,7 @@ package enum EELSOpening {
         default:
             throw EELSOpeningError.notEELS(name)
         }
-        // The room shows a spectrum image before a line scan, and either before one spectrum: GMS keeps the line profiles and the spectra
-        // picked from a spectrum image beside it.
-        let most = cubes.map(\.scanDimensions).max() ?? 0
-        let shown = cubes.filter { $0.scanDimensions == most }
-        let low = shown.first(where: \.holdsZeroLoss) ?? shown[0]
+        guard let low = EELSCube.lowLoss(of: cubes) else { throw EELSOpeningError.notEELS(name) }
         let core = cubes.first(where: { !$0.holdsZeroLoss && $0.offsetEV > 0 && $0.nx == low.nx && $0.ny == low.ny && $0.origin != low.origin })
         let image = try LowLossSpectrumImage(nx: low.nx, ny: low.ny, channels: low.channels, storedCounts: low.counts, energyOffsetEV: low.offsetEV, energyScaleEV: low.scaleEV)
         let coreImage = try core.map { try CoreLossSpectrumImage(nx: $0.nx, ny: $0.ny, channels: $0.channels, storedCounts: $0.counts, energyOffsetEV: $0.offsetEV, energyScaleEV: $0.scaleEV) }

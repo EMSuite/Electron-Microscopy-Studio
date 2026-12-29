@@ -126,6 +126,18 @@ nonisolated final class NextStepTests: XCTestCase {
         XCTAssertTrue(done.text.hasPrefix("\(report.summary.counted) counted"), done.text)
         XCTAssertEqual(done.subject, "Whole image")
         XCTAssertNil(done.next)
+
+        // None counted is no result: the line says why, once, and the table does not say it again. Red before: a tick beside "0 counted".
+        item.particles.setSettings { $0.minimumArea = image.width * image.height + 1 }
+        RoomPrimaryAction.runActive(state)
+        try await waitUntil("the objects to be counted again", seconds: 60) { item.particles.isCurrent && !item.particles.isComputing }
+        let none = try XCTUnwrap(item.particles.report)
+        XCTAssertEqual(none.summary.counted, 0)
+        let line = try XCTUnwrap(state.nextStep)
+        XCTAssertEqual(line.kind, .blocked, line.text)
+        XCTAssertEqual(line.text, ParticleFormat.sizes(none.summary, scale: ParticleCompute.scale(of: image)))
+        XCTAssertFalse(line.warnings.contains(line.text), "said once")
+        XCTAssertTrue(state.lineSaysParticleSizes)
     }
 
     /// A file keeps its own part, and a file never seen opens on its own first one. Mutation: one part for the whole window.

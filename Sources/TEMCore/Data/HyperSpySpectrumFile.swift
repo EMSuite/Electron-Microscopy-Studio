@@ -63,7 +63,12 @@ package nonisolated enum HyperSpySpectrumFile {
     package static func isHyperSpyFile(path: String) -> Bool {
         let ext = URL(fileURLWithPath: path).pathExtension.lowercased()
         if ext == "h5" || ext == "hdf5" { return FormatoLoader.sniff(path: path) == .hyperSpy }
-        guard ext == "hspy", let handle = FileHandle(forReadingAtPath: path) else { return false }
+        return ext == "hspy" && beginsAsHDF5(path: path)
+    }
+
+    /// Whether the file at `path` begins as HDF5 files do. Eight bytes read, no HDF5 open.
+    static func beginsAsHDF5(path: String) -> Bool {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return false }
         defer { try? handle.close() }
         let head = (try? handle.read(upToCount: hdf5Signature.count)) ?? Data()
         return [UInt8](head).starts(with: hdf5Signature)

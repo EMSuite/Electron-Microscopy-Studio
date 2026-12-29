@@ -184,6 +184,8 @@ final class AppState {
     @ObservationIgnored var freshOpens = FreshOpens()
     /// Brings this state's window forward (`WindowTabbing`, the one place the `NSWindow` is known); nil while no window shows it.
     @ObservationIgnored var showWindow: (() -> Void)?
+    /// Closes this state's window (`WindowTabbing`); nil while no window shows it.
+    @ObservationIgnored var closeWindow: (() -> Void)?
     /// This state's own window (an `NSWindow`, from `WindowTabbing`; typed `AnyObject` so this file needs no AppKit): the window a
     /// save panel, an alert or a question this state asks is a sheet on, never whichever window is main (#625). nil while none shows it.
     @ObservationIgnored var sheetWindow: (() -> AnyObject?)?
@@ -241,7 +243,7 @@ final class AppState {
         openItems.onFrameFailure = { [weak self] in self?.report(event: $0, in: nil) }
         // A Diffraction room result (#1113): Calibrate on Ring and Index leave their line in Output, as the EBSD rooms' runs do.
         openItems.onDiffractionEvent = { [weak self] item, event in self?.report(event, on: item) }
-        openItems.onDiffractionStep = { [weak self] item, model, outcome in self?.showDiffractionStep(of: item, in: model, outcome) }
+        openItems.onStep = { [weak self] item, model, outcome in self?.showStep(of: item, in: model, outcome) }
         // Every session's event line: the infobar, the SEM rooms' session record, and VoiceOver for a line that ends something.
         edx.onEvent = { [weak self] in self?.report(event: $0, in: nil) }
         edx.onFailure = { [weak self] in self?.present($0) }

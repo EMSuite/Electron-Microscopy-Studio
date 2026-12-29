@@ -40,6 +40,7 @@
 import ShellControls
 import ShellLayout
 import ShellMetal
+import ShellUndo
 import SwiftUI
 import TEMCore
 import TEMSession
@@ -332,6 +333,7 @@ struct FFTRegionOverlay: View {
                 .pointerStyle(region == nil ? .rectSelection : .grabIdle)
         }
         .onChange(of: isDragging) { _, now in if !now { finishDrag() } }
+        .endsUndoDrag(of: analysis.steps, whenNoLonger: isDragging)
         .accessibilityHidden(true)   // the Region section lists Left, Top and Size, and clears and centres the region
     }
 
@@ -358,17 +360,14 @@ struct FFTRegionOverlay: View {
         guard var current = drag else { return }
         let wrote = current.wrote
         guard let crop = current.propose(press: value.startLocation, location: value.location, in: geometry) else { return }
-        if crop != analysis.region { analysis.setRegion(crop, committed: false) }
+        if crop != analysis.region { analysis.dragRegion(to: crop, undoManager: undoManager) }
         if current.wrote != wrote { drag = current }       // written once per drag, not per sample
     }
 
-    /// The drag ended (or was cancelled): what it proposed is committed once.
+    /// The drag ended (or was cancelled): what it proposed is committed once, as one step.
     private func finishDrag() {
-        guard let finished = drag else { return }
         drag = nil
-        if finished.wrote {
-            FFTRegionUndo.commit(analysis.region, in: analysis, undoManager: undoManager, actionName: "Change Region")
-        }
+        analysis.steps.endDrag()
     }
 
     // MARK: Drawing
@@ -572,10 +571,10 @@ struct FFTSourceImagePane: View {
     @ViewBuilder
     private var contextMenu: some View {
         let centred = FFTRegion.centredSquare(width: image.width, height: image.height)
-        Button("Clear Region") { FFTRegionUndo.commit(nil, in: analysis, undoManager: undoManager, actionName: "Clear Region") }
+        Button("Clear Region") { analysis.commitRegion(nil, .clearRegion, undoManager: undoManager) }
             .disabled(analysis.region == nil)
         Button("Use Centred Square") {
-            if let centred { FFTRegionUndo.commit(centred, in: analysis, undoManager: undoManager, actionName: "Use Centred Square") }
+            if let centred { analysis.commitRegion(centred, .useCentredSquare, undoManager: undoManager) }
         }
         .disabled(centred == nil)
         Divider()
