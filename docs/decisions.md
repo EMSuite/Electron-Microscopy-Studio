@@ -946,6 +946,34 @@ never run unasked.
 
 **What would reverse it.** Files on which the found spots or centre are more often removed than kept.
 
+## 2026-12-28 — The iPad app opens with the shared library, in one window (#1302)
+
+**What.** `EMStudioPad/Shell/PadLibrary.swift` hands EMSuiteUI's `LibraryModel` this app's file kinds, its opening and its row pictures; the
+app has no list, picker or folder code of its own. The library is the empty window's page until a first picture is on screen, and a panel
+over the picture after that. The app's folder stands in Files, and a file opens in place, never as a copy. `UIApplicationSupportsMultipleScenes`
+is off: the open images belong to the app, not to a window.
+
+**Why.** 4DSTEM Studio's iPad app opens with the same library, so a person learns it once. A second window on the same open images would move
+the first window's selection.
+
+**What would reverse it.** The open images split by window; then the key in `EMStudioPad-Info.plist` goes.
+
+## 2026-12-28 — The iPad's Image room is the Mac's session with other views (#1302)
+
+**What.** The iPad app opens, scales, measures, undoes and exports an image through the code the Mac app uses: `OpenItems` with
+`ImageFileReading`, `ImageMeasurements`, `MarkFormat`, `MarkUndo`, `ScaleUndo` and `ExportSnapshot` moved from the Mac app into
+`TEMSession`. `EMStudioPad/` holds views and the one thing a finger needs beyond them, a mark while it is drawn. The iPad's own open,
+grey picture and length words of #1384 are gone.
+
+**Why.** Two apps that measure the same image have to give the same number. A second model would need a test for every way they could
+part; one model needs none. `PadExportTwinTests` checks it from outside: the Mac app measures the line each iPad CSV names and writes
+the same CSV.
+
+**Not yet.** Marks and a scale set by hand are read from the session file beside an image and are not written: iPadOS gives an app the file a
+person picks, not its neighbours. They go with the image or the app, and the room says so. Where they are kept on iPad is the next step.
+
+**What would reverse it.** A room whose iPad version works on other state, not only with other controls.
+
 ## 2026-12-28 — A file opens again with the work done on it (#1378, #1210)
 
 **What.** The app keeps the work done on a file in the Image, FFT, Particles, Diffraction, EDS, EELS, Patterns and Indexing rooms (not yet

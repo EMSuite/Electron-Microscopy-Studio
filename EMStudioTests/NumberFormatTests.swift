@@ -9,6 +9,7 @@ import SpectroCore
 import SpectroEDX
 import TEMCore
 @testable import EMStudio
+import TEMSession
 
 nonisolated final class NumberFormatTests: XCTestCase {
     private let en = Locale(identifier: "en_US")

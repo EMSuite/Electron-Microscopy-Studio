@@ -9,6 +9,7 @@
 import Foundation
 import UniformTypeIdentifiers
 import TEMCore
+import TEMSession
 
 enum SEMReportFile {
     /// What the report says about itself, now.

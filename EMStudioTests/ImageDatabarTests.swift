@@ -148,6 +148,64 @@ nonisolated final class ImageDatabarTests: XCTestCase {
         XCTAssertNoThrow(try item.measurements.saveRequest(opened: try XCTUnwrap(item.openedIdentity)))
     }
 
+    @MainActor private func removed(_ mark: ImageMark, from item: OpenItem) throws -> UndoManager {
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        XCTAssertNil(item.measurements.add(mark, on: try XCTUnwrap(item.session.image)))
+        undo.beginUndoGrouping()
+        MarkUndo.remove([mark.id], in: item.measurements, session: item.session, undoManager: undo)
+        undo.endUndoGrouping()
+        return undo
+    }
+
+    /// Red under: a removed mark put back where it was drawn, after a databar at the top has moved the picture down.
+    @MainActor func testUndoPutsAMarkBackOnItsPixelsUnderATopDatabar() async throws {
+        let item = try await opened(try file(top: true))
+        let line = ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 20), ImagePoint(x: 60, y: 40)])
+        let undo = try removed(line, from: item)
+        await item.setKeepsDatabar(true)?.value
+        undo.undo()
+        XCTAssertEqual(item.measurements.marks.first?.points, [ImagePoint(x: 10, y: 50), ImagePoint(x: 60, y: 70)])
+        undo.redo()
+        XCTAssertEqual(item.measurements.marks, [])
+    }
+
+    /// Red under: a line that ran into the databar put back on the picture without it, cut at the last row and so too short.
+    @MainActor func testUndoNeverPutsBackALineCutShort() async throws {
+        let item = try await opened(try file())
+        await item.setKeepsDatabar(true)?.value
+        let undo = try removed(ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 100), ImagePoint(x: 60, y: 180)]), from: item)
+        await item.setKeepsDatabar(false)?.value
+        undo.undo()
+        XCTAssertEqual(item.measurements.marks, [])
+        XCTAssertEqual(item.measurements.notes, [.notBroughtBack(1)])
+        XCTAssertFalse(undo.canRedo)
+        XCTAssertFalse(ExportSnapshot.sessionHeader(SessionTailInput(item: item)).contains("brought back"), "an export's header names where the marks are kept")
+        await item.setKeepsDatabar(true)?.value
+        XCTAssertEqual(item.measurements.notes, [], "the picture is another: the note is answered")
+    }
+
+    /// Red under: Remove All (what the app asks for before it leaves the databar out) with an undo that brings back all marks or none.
+    @MainActor func testUndoOfRemoveAllBringsBackWhatFits() async throws {
+        let item = try await opened(try file())
+        await item.setKeepsDatabar(true)?.value
+        let image = try XCTUnwrap(item.session.image)
+        let onScan = ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 20), ImagePoint(x: 60, y: 40)])
+        XCTAssertNil(item.measurements.add(onScan, on: image))
+        XCTAssertNil(item.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 170), ImagePoint(x: 60, y: 170)]), on: image))
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        undo.beginUndoGrouping()
+        MarkUndo.remove(item.measurements.marks.map(\.id), in: item.measurements, session: item.session, undoManager: undo)
+        undo.endUndoGrouping()
+        await item.setKeepsDatabar(false)?.value
+        undo.undo()
+        XCTAssertEqual(item.measurements.marks, [onScan])
+        XCTAssertEqual(item.measurements.notes.map(\.sentence), ["1 mark was not brought back: it reaches beyond the picture shown."])
+        undo.redo()
+        XCTAssertEqual(item.measurements.marks, [])
+    }
+
     /// Marks saved with the databar in the picture (as every version before did) open on that picture, the switch off; red under an
     /// open that always cuts it: the session file is refused, its picture being of another size.
     @MainActor func testMarksSavedOnTheWholePictureOpenOnIt() async throws {
