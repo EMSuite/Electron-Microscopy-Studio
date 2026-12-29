@@ -119,7 +119,7 @@ struct SimulationCBEDRows: View {
                 InspectorWarning(chip)
                     .accessibilityIdentifier("diffraction.simulation.cbed.depthChip")
             }
-            InspectorNote(pattern.methodLine(at: index)).accessibilityIdentifier("diffraction.simulation.cbed.method")
+            InspectorNote(pattern.methodLine(at: index, locale: .autoupdatingCurrent)).accessibilityIdentifier("diffraction.simulation.cbed.method")
         }
     }
 }

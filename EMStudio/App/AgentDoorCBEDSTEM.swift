@@ -95,7 +95,7 @@ extension MacTEMAgentDoor {
         }
         if let beams = simulation.dynamicalBeams {
             state["thickness_nm"] = beams.thicknessNM
-            state["method"] = beams.methodLine
+            state["method"] = beams.methodLine()
             let strongest = beams.intensities.filter { $0.key != MillerIndex(0, 0, 0) }.values.max() ?? 0
             state["beams"] = beams.intensities
                 .filter { $0.key == MillerIndex(0, 0, 0) || $0.value >= strongest * DynamicalBeams.drawnFraction }
@@ -327,7 +327,7 @@ extension MacTEMAgentDoor {
             state["residual_percent"] = m.fit.residual * 100
             state["fringe_line_thickness_nm"] = AgentJSON.number(m.fit.fringeLine.map { $0.thickness / 10 })
             state["reflection"] = "\(m.phase) \(ZoneAxisText.label(m.discs.hkl))"
-            state["method"] = m.methodLine
+            state["method"] = m.methodLine()
             state["profile"] = ["offsets_px": m.discs.offsets, "intensities": m.discs.intensities, "fitted": m.fittedCurve,
                                 "minima": m.minima.map { ["order": $0.order, "offset_px": $0.offset] as [String: Any] }] as [String: Any]
         }

@@ -40,12 +40,13 @@ struct SimulationRecordSection: View {
             let model = simulation.multislice
             guard !model.isComputing, model.computeFailure == nil, model.imageFailure == nil, let waves = model.exitWaves,
                   let index = model.shownThicknessIndex else { return nil }
-            return HRTEMImage.methodLine(waves, thicknessIndex: index, defocusNM: model.effectiveDefocusNM, optics: model.optics)
+            return HRTEMImage.methodLine(waves, thicknessIndex: index, defocusNM: model.effectiveDefocusNM, optics: model.optics,
+                                         locale: .autoupdatingCurrent)
         }
         if let simulation = appState.simulationDocument(ofSTEM: item) {
             let model = simulation.stem
             guard let scan = model.scan, !scan.isEmpty else { return nil }
-            return scan.methodLine(band: model.band)
+            return scan.methodLine(band: model.band, locale: .autoupdatingCurrent)
         }
         return nil
     }

@@ -574,6 +574,6 @@ nonisolated final class IndexingRefineTests: XCTestCase {
         XCTAssertTrue(inspector.contains("InspectorValueRow(\"PC std\", deviation)"))
         let room = squeezed(try source("EMStudio/UI/IndexingRoom.swift"))
         XCTAssertTrue(room.contains("return Key(run: session.shownRun?.id, rowsDone: landed,"), "the Results table's key names the run")
-        XCTAssertTrue(room.contains(".task(id: RowsRequest(key: key, order: order)) { await refresh() }"))
+        XCTAssertTrue(room.contains(".task(id: RowsRequest(key: key, sort: sort)) { await refresh() }"))
     }
 }

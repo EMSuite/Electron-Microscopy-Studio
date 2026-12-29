@@ -58,7 +58,14 @@ nonisolated final class ReadoutAccessibilityValueTests: XCTestCase {
         XCTAssertTrue(image.contains(#".modifier(ReadoutAccessibilityValue(readout: { appState.imageRoomTools.readout }, fallback: "\(image.width) by \(image.height) pixels"))"#))
         XCTAssertFalse(image.contains(#".accessibilityValue("\(image.width) by \(image.height) pixels")"#), "the static value is gone")
         let diffraction = try FFTRoomWiringTests.squeezedUI("DiffractionRoom.swift")
-        XCTAssertTrue(diffraction.contains(#".modifier(ReadoutAccessibilityValue(readout: { appState.diffractionRoom.readout }, fallback: "\(image.width) by \(image.height) pixels, \(UnitDisplay.count(analysis.rings.count, "ring", "rings")), \(UnitDisplay.count(analysis.spots.count, "spot", "spots"))" + DiffractionSimulationText.spoken(item.simulatedSpots(image: image), zoneAxis: analysis.simulation.zoneAxis) + DiffractionIndexText.spoken(analysis.indexHeaderLine(locale: .autoupdatingCurrent), rows: analysis.indexSpotRows.count)))"#))
+        XCTAssertTrue(diffraction.contains(#".modifier(ReadoutAccessibilityValue(readout: { appState.diffractionRoom.readout }, fallback: spokenPattern))"#))
+        for words in [#"let size = "\(image.width) by \(image.height) pixels""#,
+                      #"let rings = UnitDisplay.count(analysis.rings.count, "ring", "rings"), spots = UnitDisplay.count(analysis.spots.count, "spot", "spots")"#,
+                      "let simulated = DiffractionSimulationText.spoken(item.simulatedSpots(image: image), zoneAxis: analysis.simulation.zoneAxis)",
+                      "let indexed = DiffractionIndexText.spoken(analysis.indexHeaderLine(locale: .autoupdatingCurrent), rows: analysis.indexSpotRows.count)",
+                      #"return "\(size), \(rings), \(spots)" + simulated + indexed"#] {
+            XCTAssertTrue(diffraction.contains(words), words)
+        }
         XCTAssertFalse(diffraction.contains(#".accessibilityValue("\(image.width) by \(image.height) pixels, "#), "the static value is gone")
         // What the readout names goes with the picture: another frame or the pane going clears it, so neither speaks the last file's pixel.
         XCTAssertTrue(image.contains(".onChange(of: item.frame) { appState.imageRoomTools.readout = nil }"))
