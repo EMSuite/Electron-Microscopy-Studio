@@ -304,7 +304,7 @@ nonisolated final class EELSRoomTests: XCTestCase {
 
         let core = availability(hasMap: false, onlyCoreLoss: true)
         XCTAssertNotNil(core.disabledReason(.tOverLambda)); XCTAssertNotNil(core.disabledReason(.thickness)); XCTAssertNotNil(core.disabledReason(.zlp))
-        XCTAssertEqual(core.caption(.tOverLambda), "Composition without plural-scattering correction: this file holds only a core loss.")
+        XCTAssertEqual(core.caption(.tOverLambda), "Composition without plural-scattering correction: this file holds no low loss.")
         XCTAssertTrue(availability(thickness: .stale).caption(.tOverLambda).hasSuffix("● Showing the last run; Run updates it."))
         XCTAssertFalse(opened.caption(.tOverLambda).contains("●"))
     }
@@ -875,6 +875,10 @@ nonisolated final class EELSRoomTests: XCTestCase {
     func testTheSpectrumWindowCutsBothSegmentsAndTheDragsAreTheEDSOnes() throws {
         let low = -5.0...300.0, core = 800.0...1100.0
         XCTAssertEqual(EELSOneAxis.domain(low: low, core: core), -5...1100)
+        // Two core losses with the higher stored first: the axis starts at the lower one, whose edges are fitted (#1462). Red before: 700...1400.
+        XCTAssertEqual(EELSOneAxis.domain(low: 700...1400, core: 400...1100), 400...1400)
+        XCTAssertEqual(EELSOneAxis(low: 700...1400, core: 400...1100, width: 600).x(forEnergy: 400), 0)
+        XCTAssertEqual(try XCTUnwrap(EELSOneAxis(low: 700...1400, core: 400...1100, width: 600).x(forEnergy: 900)), 300, accuracy: 1e-9)
         let whole = try XCTUnwrap(EELSOneAxis.windowed(low: low, core: core, window: nil))
         XCTAssertEqual(whole.low, low); XCTAssertEqual(whole.core, core)
         let both = try XCTUnwrap(EELSOneAxis.windowed(low: low, core: core, window: 100...900))

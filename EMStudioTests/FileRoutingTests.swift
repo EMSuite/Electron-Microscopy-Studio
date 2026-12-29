@@ -83,6 +83,40 @@ nonisolated final class FileRoutingTests: XCTestCase {
         XCTAssertTrue(why.hasSuffix("If this one holds 4D-STEM data, open it in 4DSTEM Studio."), why)
     }
 
+    /// An HDF5 file cut off by a copy or an acquisition that stopped is called damaged, whichever program wrote it, and one another program holds
+    /// is called busy. Red before: "an HDF5 file with a layout … does not know. … open it in 4DSTEM Studio" for a cut-off Velox file.
+    func testACutOffHDF5FileIsCalledDamaged() throws {
+        let folder = try Self.temp("placeholder.txt", Data()).deletingLastPathComponent()
+        let whole = folder.appendingPathComponent("whole.h5")
+        try HDF5NewFile.write(to: whole) {
+            try $0.writeDataset("frames", FormatoArray(dataType: .uint16, shape: [3, 64, 64], bytes: Data(count: 3 * 64 * 64 * 2)))
+        }
+        XCTAssertNil(FileRouting.damagedHDF5Refusal(path: whole.path), "a whole file opens")
+        let bytes = try Data(contentsOf: whole)
+        for (name, length) in [("scan.emd", bytes.count / 2), ("cube.hspy", bytes.count - 1), ("map.h5oina", 600), ("patterns.h5", 40)] {
+            let cut = folder.appendingPathComponent(name)
+            try bytes.prefix(length).write(to: cut)
+            let why = try XCTUnwrap(FileRouting.inventory(path: cut.path).refusal, name)
+            XCTAssertTrue(why.hasPrefix("\(name) is damaged or not complete"), why)
+            XCTAssertFalse(why.contains("4DSTEM"), why)
+        }
+        XCTAssertNil(FileRouting.damagedHDF5Refusal(path: try Self.temp("notes.txt", Data("text".utf8)).path), "no HDF5 file")
+
+        let writer = open(whole.path, O_RDWR)
+        defer { close(writer) }
+        XCTAssertEqual(flock(writer, LOCK_EX | LOCK_NB), 0)
+        XCTAssertEqual(FileRouting.inventory(path: whole.path).refusal,
+                       "whole.h5 is still being written by another program. Open it once that has closed it.")
+    }
+
+    /// HDF5's other answers for a file that is whole but not free (its own words, from HDF5 2.0 and a writer that was killed): neither is damage.
+    func testAnHDF5FileThatIsNotFreeIsNotCalledDamaged() {
+        let marked = FileRouting.damagedHDF5Words(name: "a.h5", detail: "file is already open for write (may use <h5clear file> to clear file consistency flags)")
+        XCTAssertTrue(marked.hasPrefix("a.h5 is still being written, or the program that wrote it stopped before closing it."), marked)
+        let volume = FileRouting.damagedHDF5Words(name: "a.h5", detail: "unable to lock file, errno = 45, error message = 'Operation not supported'")
+        XCTAssertEqual(volume, "a.h5 cannot be locked where it lies, and HDF5 opens no file it cannot lock. Copy it to this Mac and open the copy.")
+    }
+
     /// The master file of a DECTRIS ARINA scan is an HDF5 file the kit knows by its detector group: named as a scan, not as an unknown layout.
     func testAnARINAScanIsNamed() throws {
         let url = try Self.temp("placeholder.txt", Data()).deletingLastPathComponent().appendingPathComponent("scan_master.h5")

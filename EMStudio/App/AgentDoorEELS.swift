@@ -197,7 +197,7 @@ extension MacTEMAgentDoor {
             "scan_pixel": AgentJSON.orNull(source.scanPixelSize.map { size -> [String: Any] in
                 ["per_pixel": AgentJSON.number(size), "unit": AgentJSON.orNull(source.scanPixelUnit)]
             }),
-            "low_loss": session.hasLowLoss, "core_loss": session.workingCoreLoss != nil,
+            "low_loss": session.hasImage && !session.onlyCoreLoss, "core_loss": session.workingCoreLoss != nil,
             "beam_energy_kev": AgentJSON.number(session.beamEnergyKeV),
             "beam_energy_typed": session.typedBeamEnergyKeV != nil,
             "convergence_mrad": AgentJSON.number(session.typedConvergenceMrad ?? file?.convergenceMrad),
@@ -206,7 +206,8 @@ extension MacTEMAgentDoor {
             "processing": processingAnswer(session),
             "fitting": [
                 "model": session.fitModel.rawValue, "fit_to": AgentJSON.number(session.fitToEV), "background": session.backgroundChoice.rawValue,
-                "convolve": session.effectiveConvolve, "convolve_blocker": AgentJSON.orNull(session.convolveBlocker), "blocker": AgentJSON.orNull(session.fitBlocker),
+                "convolve": session.effectiveConvolve, "convolve_blocker": AgentJSON.orNull(session.convolveNeedsZeroLoss ?? session.convolveBlocker),
+                "blocker": AgentJSON.orNull(session.fitBlocker),
                 "refusal": AgentJSON.orNull(session.fitRefusal), "fit_to_notice": AgentJSON.orNull(session.fitToNotice),
                 "background_notice": AgentJSON.orNull(session.backgroundNotice),
                 "references": session.references.map(\.name), "reference_notice": AgentJSON.orNull(session.referenceNotice),
@@ -334,7 +335,7 @@ extension MacTEMAgentDoor {
         }
         if let v = a["map_filter"].flatMap(EELSMapFilter.init(rawValue:)) { appState.eelsRoom.mapFilter = v }
         if flag("align") == true {
-            guard session.hasLowLoss else { return .refusal(status: 409, message: "Align needs a low loss; this file holds none.") }
+            guard !session.onlyCoreLoss else { return .refusal(status: 409, message: "Align needs a low loss; this file holds none.") }
             session.align()
         }
         return nil
