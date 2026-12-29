@@ -15,8 +15,9 @@ EMStudio/App/ (AppState, …)      own the window, compose the owners, dispatch 
 Sources/TEMSession             the owners of session state: the open files, each      package
                                image, its presentation and marks, the sidecar, the
                                read of an image file, the words of a length, undo of
-                               marks and scale, the exports of an image and a profile,
-                               lineage and results, the SEM rooms' sessions — no
+                               marks and scale, the exports of an image, a profile and a
+                               transform, lineage and results, the SEM rooms'
+                               sessions — no
                                SwiftUI, no AppState
 Sources/TEMCore                readers, the rooms' compute over the kits, writers;    package
                                the file routing to the SEM doors — no SwiftUI,

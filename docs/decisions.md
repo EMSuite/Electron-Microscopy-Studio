@@ -1181,3 +1181,19 @@ missed. The second warning is one press further away than it was; the button say
 
 **What would reverse it.** People who do not find their table. Then the line above the picture names it with a button; the area still does
 not open by itself.
+
+## 2026-12-29 — FFT on iPad is the Mac's transform with a box for a finger (#1509)
+
+**What.** The iPad's Image workspace has the FFT step: the image with its box beside the transform, the spots as a list below. The transform, the
+finder, the measured spacing, the refusals, the undo steps and the three exports are the Mac app's (`FFTAnalysis`, `FFTSteps`, `FFTRoomFormat`,
+`ExportSnapshot`). New is what turns touches into them: `FFTBoxGesture` makes a drawn, moved or resized box the region that is transformed,
+and `FFTSpectrumPicture` makes a touch on the transform a bin. The step opens on the whole image with its strongest spots found, as on the Mac.
+A touch within 14 pt of a ring, or of the place across the centre, selects that spot; any other touch measures there.
+
+**Why.** The same image and the same box have to give the same spacing on both. `PadFFTTwinTests` checks it from outside, as the Image room's
+test does: the Mac app transforms the region an iPad CSV names, finds and measures the same spots and writes the same CSV. A finger is
+wider than the distance between a ring and its bin, so a touch near a ring means the ring.
+
+**Not yet.** The masked inverse, strain, the HRTEM filters, the radial profile's chart (its CSV can be exported) and the comparison with a phase.
+
+**What would reverse it.** People who draw a box first every time. Then the step opens with the centred square.
