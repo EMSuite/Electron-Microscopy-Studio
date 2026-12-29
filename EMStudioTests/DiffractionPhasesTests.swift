@@ -50,6 +50,18 @@ nonisolated final class DiffractionPhasesTests: XCTestCase {
         XCTAssertNil(analysis.crystal.phaseID)
     }
 
+    /// A pattern indexed with a phase the library does not hold (its own file's, reopened work's) has that phase in the list, never "No phases yet"
+    /// (#1470); a library phase has its own row already and the calibration standard is no phase. Red under: the list made of the library alone.
+    @MainActor func testThePhaseInUseIsListedWhenTheLibraryDoesNotHoldIt() throws {
+        let phase = gold(), crystal = DiffractionPhases.crystal(for: phase)
+        XCTAssertEqual(DiffractionPhases.inUseBesideLibrary(crystal, library: []), crystal)
+        XCTAssertNil(DiffractionPhases.inUseBesideLibrary(crystal, library: [phase]))
+        XCTAssertNil(DiffractionPhases.inUseBesideLibrary(DiffractionAnalysis().crystal, library: []), "the calibration standard")
+        let inspector = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "EMStudio/UI/DiffractionRoomInspector.swift"), encoding: .utf8)
+        XCTAssertTrue(inspector.contains("DiffractionPhaseInUseRow(crystal: inUse, analysis: analysis)\n            } else if library.phases.isEmpty {"))
+    }
+
     /// An edited lattice is another crystal for the caches: the fingerprint is part of the identity.
     func testTheIdentityFollowsTheStructure() {
         let structure = StandardCrystals.all[0].structure

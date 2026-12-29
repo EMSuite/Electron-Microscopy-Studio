@@ -114,6 +114,7 @@ nonisolated enum AgentDoorCoverage {
         "diffraction.phases.lattice.\\(phase.id)": .tool("list_phases"),
         "diffraction.phases.show.\\(phase.id)": .tool("add_phase"),
         "diffraction.phases.update.\\(phase.id)": .tool("set_phase_lattice"),
+        "diffraction.phases.show.inUse": .tool("add_phase"),
         "diffraction.notAPattern": .tool("get_diffraction"),
         "diffraction.notAPattern.fft": .tool("select_room"),
         "diffraction.notAPattern.image": .tool("select_room"),
