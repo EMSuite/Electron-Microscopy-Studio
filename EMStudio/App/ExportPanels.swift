@@ -68,7 +68,8 @@ enum ExportPanels {
         guard let snapshot = ExportSnapshot.diffractionFigureSnapshot(of: appState) else { return }
         guard let window = hostWindowOrBeep(for: appState) else { return }
         Task.immediate {
-            let choices = ExportImageChoices(scaleBar: true, marks: true, offersMarks: snapshot.hasLabels, kind: .labels, offersFigure: true)
+            let choices = ExportImageChoices(scaleBar: snapshot.showsScaleBar, marks: true, offersMarks: snapshot.hasLabels, kind: .labels,
+                                             offersFigure: true)
             choices.pngIsFigure = true
             choices.offersLegend = snapshot.hasLegend
             choices.offersTable = !snapshot.table.isEmpty

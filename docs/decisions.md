@@ -320,7 +320,8 @@ not counts") opens with Show Scale Bar off, on screen and in Export Image's scal
 before. That includes an export with a burned-in bar stored as single-channel grey, which nothing tells from counts. The rule is
 `ImagePresentation.startsWithScaleBar(notes:)`, applied once, at the file's first read (`OpenItem.publish`): a file read again
 after it went cold keeps what the person chose. The Image room's Display section says why under Show Scale Bar, which brings the
-bar back; Export Image follows the toggle as before. The bar is not moved to another corner, and nothing looks for a bar in the
+bar back; Export Image follows the toggle as before. The Diffraction room's pattern and its figure follow the same rule and the same
+toggle (#1422). The bar is not moved to another corner, and nothing looks for a bar in the
 pixels. The calibration stays in Calibration and Info, Particles still finds a burned-in bar as objects (#110), and no number,
 calibration or exported pixel of any other file changes. Since #110 the Particles section says so on a render and offers a region to analyse (ImageJ's
 rectangle selection) that leaves the burned-in bar and labels out; with no region its numbers are as before.
@@ -1133,6 +1134,64 @@ the pane, and a title's edge drags its column. It names no AppKit view, so the i
 76 s, and leaving the room for 6 s.
 
 **What would reverse it.** A `Table` that takes its rows by place. The other tables of the app are short and stay `Table`s.
+
+## 2026-12-28 — The EBSD rooms in the shared look: the larger map, its key beside it, one set of marks
+
+**What.** Maps draws its map with the Detail in a band under it, or beside it as before, whichever gives the larger map at the dividers'
+first places (`MapArrangement`); the arrangement on screen stays until the other one is 10 % larger, so dragging a window's edge does not
+flicker, and each has a divider of its own. The band has no title, its tabs name what it shows, and the pattern, its words and the colour
+key are as high as the band. In Maps, Indexing and Compare one view draws the IPF key with its corner names (`IPFKeyCell`); keys, phase
+legends, colour bars and "not indexed" with its number stand on the ground under or beside the map (`MapWithKey`), in a place kept before
+a run, so neither Index nor another layer moves the map. The picked point is a cross, white on a map in colours and yellow on a gray one.
+Detected bands that match are cyan and solid, unmatched ones orange and dashed, the simulation cyan (dotted in Indexing), and "Pattern with
+overlay" exports the same inks. EBSD patterns open on their 0.5th to 99.5th percentile; maps of quantities stay at the 1st to 99th. Phases
+drawn in matplotlib's Tableau colours appear in the suite's palette in the map, its legend, the exported figure and the Indexing room
+(`PhasePalette`).
+
+**Why.** The walk of 28 Dec 2026: a scan wider than high stood small in the left half of the window beside a mostly empty panel, the
+indexing legend covered the map's corner, and each room drew its own circles, labels and zoom text. The stored colour names stay orix's
+(`tab:blue` and so on), so a file written here still opens there with the same names; only the drawing changes, because Tableau's
+red and green are one colour to many readers.
+
+**Grain and phase boundaries keep no dark edge**: at one map pixel a grain it would cover the grain.
+
+**What would reverse it.** A drive in which the band's pictures are too small to read a pattern; then the pattern gets a larger share.
+
+## 2026-12-28 — Images and patterns open without their outliers
+
+**What.** A picture opens on a contrast window made from its own values, and the Contrast row above its histogram says Auto, Full Range or
+Set by Hand. Auto is the 0.5th to 99.5th percentile of an image of a detector and of an EBSD pattern, everything up to the 99.8th of a
+diffraction pattern (its dark end is the background, and nothing is cut there), and the 1st to 99th of a map of a quantity, as before. The
+iPad's Image room opens the same way (`OpeningContrast`). Images and patterns open in gray. The window is read from about 65 536 pixels
+spread over every column.
+
+On its full range, without the row, opens what holds no outliers to leave out: a picture that was exported with its contrast (a TIFF of the
+screen, a colour TIFF, a PNG, a JPEG), whose author has chosen it already, and an image the app computed. A simulated image with a measured
+one beside it (Place Beside) opens as the measured image does, since its hot pixels are in the picture; when the measured image goes, the
+simulation has its full range again. A window set by hand on the pair is in the measured image's counts and goes with it, also when another
+image takes its place.
+
+In the FFT room the Region, Masked Inverse, ABSF and Wiener views follow the file's rule over their own values: a filtered image is made of
+the detector's pixels, a hot one included, and drawn over its whole range it stood dark beside an Original that leaves the pixel out. They
+follow Full Range too, but not a window set by hand, which is in the file's values. A strain map opens on the 1st to 99th percentile as
+every map of a quantity, made symmetric about zero by its larger end, of the points where the lattice is seen: both reflections' fringe
+amplitudes reach half their own 99th percentile. Beside a crystal the phase is noise and its slope takes any value; over all points that noise
+set the range (±63 % on a real image) and the crystal stood nearly white. Every point is drawn, the words under the map say how many lie
+beyond the bar, and with the image's Contrast on Full Range the map shows every value.
+
+Reset Range under the histogram has two steps: a window set by hand goes back to Auto, and Auto opens to the full range. Same contrast for
+every frame holds the window shown; switched off, it goes back to what was chosen before it, Auto or Full Range.
+
+**Why.** One hot pixel took the whole contrast: a file of 35 to 60000 whose picture lies between 146 and 352 opened black, and its window had
+to be set by hand first. Percentiles, not a multiple of the standard deviation: they are the same for a narrow and a long-tailed
+distribution, a hot pixel does not move them, and they can be said in one sentence. Half a percent of an image is lost to the eye at each
+end; a pattern's brightest 0.2 % are its spots, so more would flatten them.
+
+**No number changes.** Measurements, profiles and exports of data read the pixels. An exported figure is drawn on the window on screen and
+states it.
+
+**What would reverse it.** Images whose few extreme pixels are the finding, such as single bright atoms on a dark support: then their kind
+opens on its full range, as a render does.
 
 ## 2026-12-28 — Saving and exporting is walked through the save panel once a week (#1442)
 

@@ -292,6 +292,58 @@ nonisolated final class AgentDoorImageTests: XCTestCase {
         XCTAssertTrue(frame.refused, "the lattice is not a stack")
     }
 
+    /// The Display section's Contrast through the door: the lattice opens on Auto, full_range shows every value the file holds, auto goes
+    /// back, and a window set by hand is named as such. Mutation: the tool leaving the window alone - red.
+    @MainActor func testTheContrast() async throws {
+        let state = try await imageWindow()
+        let item = try XCTUnwrap(state.openItems.selected)
+        let range = try XCTUnwrap(item.presentation.canvas?.rawRange)
+        func contrast(_ answer: (refused: Bool, text: String, image: Bool)) throws -> [String: Any] {
+            XCTAssertFalse(answer.refused, answer.text)
+            return try XCTUnwrap(try json(answer.text)["contrast"] as? [String: Any])
+        }
+        let opened = try contrast(try await call("get_image_room"))
+        XCTAssertEqual(opened["mode"] as? String, "auto")
+
+        let whole = try contrast(try await call("set_image_room", ["contrast": "full_range"]))
+        XCTAssertEqual(whole["mode"] as? String, "full_range")
+        XCTAssertEqual(try XCTUnwrap(whole["low"] as? Double), Double(range.lowerBound), accuracy: 1e-6)
+        XCTAssertEqual(try XCTUnwrap(whole["high"] as? Double), Double(range.upperBound), accuracy: 1e-6)
+        XCTAssertEqual(item.presentation.contrast, .fullRange)
+
+        item.presentation.windowLow = (range.lowerBound + range.upperBound) / 2
+        let byHand = try contrast(try await call("get_image_room"))
+        XCTAssertEqual(byHand["mode"] as? String, "by_hand")
+        let back = try contrast(try await call("set_image_room", ["contrast": "auto"]))
+        XCTAssertEqual(back["mode"] as? String, "auto")
+        XCTAssertEqual(back["low"] as? Double, opened["low"] as? Double)
+    }
+
+    /// Same contrast for every frame through the door, beside the Contrast: false lets go of a held window alone, so the full range asked
+    /// for in the same call, or before the hold, stays; true holds the window the Contrast just set. Mutation: false as Auto - red.
+    @MainActor func testLettingGoOfTheHeldContrastKeepsTheFullRange() async throws {
+        let url = try ImageStackTests.tempStack(frames: 3)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let state = try await imageWindow()
+        await state.open(urls: [url])?.value
+        try await waitUntil("the stack to open", seconds: 30) { state.openItems.selected?.stack != nil }
+        let shown = try XCTUnwrap(state.openItems.selected).presentation
+        func set(_ arguments: [String: Any]) async throws {
+            let answer = try await call("set_image_room", arguments)
+            XCTAssertFalse(answer.refused, answer.text)
+        }
+        try await set(["contrast": "full_range", "hold_contrast": false])
+        XCTAssertEqual(shown.contrast, .fullRange)
+        try await set(["hold_contrast": true])
+        XCTAssertEqual(shown.contrast, .own)
+        try await set(["hold_contrast": false])
+        XCTAssertEqual(shown.contrast, .fullRange, "back to what was asked for before the hold")
+        try await set(["contrast": "auto", "hold_contrast": true])
+        XCTAssertEqual(shown.contrast, .own, "the hold comes after the contrast")
+        try await set(["hold_contrast": false])
+        XCTAssertEqual(shown.contrast, .automatic)
+    }
+
     /// The databar and the particles' three choices through the door (#1315): the rows found from the pixels, the switch, and a count
     /// that names what was left out. Mutation: applyParticles leaving out a setting or the databar's rows - red.
     @MainActor func testTheDatabarAndTheParticlesChoices() async throws {

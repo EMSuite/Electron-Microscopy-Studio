@@ -189,7 +189,7 @@ extension MacTEMAgentDoor {
             run through `open_in_maps`; orix's colours and DefDAP's grain analysis).
 
             1. `get_maps`: the map and where it came from (a run the Indexing room has moved on from says so in source_stale), the \
-            phases with their points, the points not indexed, the layer and the layers on offer.
+            phases with their points and share of all points, the points not indexed, the layer and the layers on offer.
             2. Look. `get_maps_picture` which map draws the layer with its colour key: `set_maps` layer ipf-x, ipf-y or ipf-z shows \
             the crystal direction along that sample axis, phase the phases, property-<name> a column of the file (image quality, \
             confidence index, fit). `select_scan_position` picks a point; get_maps then gives its phase and Bunge angles.
@@ -341,8 +341,8 @@ extension MacTEMAgentDoor {
             variants in the crystal from the two parallel pairs a paper states: nothing is set until you give a precipitate (a \
             library phase, a standard or an open crystal) and both pairs, or an example; a warning says when an example's paper \
             names another matrix.
-            8. Look. `get_diffraction_figure` draws the figure Export Figure… writes: the pattern with its marks, labels, scale \
-            bar, legend and spot table.
+            8. Look. `get_diffraction_figure` draws the figure Export Figure… writes: the pattern with its marks and the labels there \
+            is room for, the legend and the spot table, and the scale bar while the room shows it.
 
             What to check:
             - fit_versus_file_percent compares the ring's Δq with the file's axis: a few % says the file's camera length is off; \

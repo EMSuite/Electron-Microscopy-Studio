@@ -45,14 +45,25 @@ package final class DiffractionViewState {
     package var zoomHalfSide: Double?
     package private(set) var autoHalfSide: Double?
     /// The pattern as drawn: its canvas (the file's pixels, drawn log or linear) and the Display section's colormap, window and gamma.
-    /// Its own, not the Image room's: a pattern reads in viridis where the same file's image reads in gray.
+    /// Its own, not the Image room's: a window or a colormap chosen here changes nothing there. Gray, as every picture of intensity: the
+    /// coloured marks read on it, and a colour stands for a quantity. It opens on the automatic window.
     package let presentation: ImagePresentation = {
         let p = ImagePresentation()
-        p.colormap = .viridis
+        p.colormap = .gray
+        p.defaultQuantiles = DiffractionViewState.automaticWindow
         return p
     }()
 
+    /// The window a measured pattern opens on, as shares of its pixels in the order of what is drawn (their logarithm while Log is on):
+    /// the brightest 0.2 % are white, so the direct beam no longer sets the scale for the spots. Display only. Full Range in the Display
+    /// section shows every value (`ImagePresentation.showFullRange`).
+    package nonisolated static let automaticWindow = 0.0 ... 0.998
+
     package init() {}
+
+    /// A computed pattern opens on its full range: nothing in it is overexposed, and its few small spots on an empty ground would all
+    /// fall among the brightest pixels the automatic window cuts.
+    package func opensOnFullRange() { presentation.defaultQuantiles = nil }
 
     /// The annulus, ordered and at least 1 px from the centre; a non-finite number is refused.
     package func setAnnulus(inner: Double, outer: Double) {
@@ -132,8 +143,9 @@ package final class DiffractionViewState {
     }
 
     private func place(_ canvas: CanvasPixels, source: CanvasSource) {
-        // A window in log values means nothing in linear ones: the range starts whole again.
-        if presentation.canvas.map({ $0.contentVersion != canvas.contentVersion }) ?? false { presentation.resetWindow() }
+        // A window set by hand in log values means nothing in linear ones: it starts as the new canvas's own again. The full range a person
+        // asked for holds for either.
+        if presentation.contrast == .own, presentation.canvas.map({ $0.contentVersion != canvas.contentVersion }) ?? false { presentation.resetWindow() }
         presentation.show(canvas)
         canvasSource = source
     }

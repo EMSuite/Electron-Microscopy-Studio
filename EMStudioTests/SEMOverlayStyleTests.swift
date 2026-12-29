@@ -1,29 +1,24 @@
 //
 //  SEMOverlayStyleTests.swift
-//  The Indexing room's detected bands are stroked as mac4DSTEM strokes its overlays (Paul, 2026-11-11: "cant really see the orange
-//  lines in the patterns indicating indexing"). The values are mac4DSTEM's `ApertureOutline` and `PatternFitLegend` constants
-//  (mac4DSTEM/UI/PaneOverlays.swift); the band overlay draws through them, every dark track before any line, the track solid under
-//  a dashed line. Red before: no `SEMOverlayStyle`, the unmatched bands on a dashed black 0.45 track 3 pt wide under a 1.25 pt line,
-//  the tracks drawn between the lines, the family labels on a shadow.
+//  The Indexing room's detected bands are stroked as every mark on a picture is (`PictureLook`; Paul, 2026-11-11: "cant really see the
+//  orange lines in the patterns indicating indexing"): every dark track before any line, the track solid under a dashed line, the matched
+//  and the unmatched bands told apart by their dash as well as by their ink. Red before: no `SEMOverlayStyle`, the unmatched bands on a
+//  dashed black 0.45 track 3 pt wide under a 1.25 pt line, the tracks drawn between the lines, the family labels on a shadow.
 //
 
-import XCTest
+import ShellControls
 import SwiftUI
+import XCTest
 @testable import EMStudio
 
 nonisolated final class SEMOverlayStyleTests: XCTestCase {
 
-    /// mac4DSTEM's overlay recipe, value for value: a 3.5 pt under-stroke at 0.6, a 1.5 pt line at 0.9, a [4, 3] dash; the label plate
-    /// a capsule at 0.48 with 7 and 3 pt of padding.
-    func testTheStrokesAreMac4DSTEMsOverlayRecipe() {
-        XCTAssertEqual(SEMOverlayStyle.haloWidth, 3.5)
-        XCTAssertEqual(SEMOverlayStyle.haloOpacity, 0.6)
-        XCTAssertEqual(SEMOverlayStyle.lineWidth, 1.5)
-        XCTAssertEqual(SEMOverlayStyle.lineOpacity, 0.9)
+    /// The suite's mark: a line 1.5 pt wide over a dark track that shows a point on each side, as `strokeOnPicture` draws one.
+    func testTheStrokesAreTheSuitesMark() {
+        XCTAssertEqual(SEMOverlayStyle.lineWidth, PictureLook.markWidth)
+        XCTAssertEqual(SEMOverlayStyle.haloWidth, PictureLook.markWidth + 2 * PictureLook.edge)
+        XCTAssertEqual(SEMOverlayStyle.haloOpacity, PictureLook.edgeOpacity)
         XCTAssertEqual(SEMOverlayStyle.dash, [4, 3])
-        XCTAssertEqual(SEMOverlayStyle.plateOpacity, 0.48)
-        XCTAssertEqual(SEMOverlayStyle.plateHorizontalPadding, 7)
-        XCTAssertEqual(SEMOverlayStyle.plateVerticalPadding, 3)
         XCTAssertGreaterThan(SEMOverlayStyle.haloWidth - SEMOverlayStyle.lineWidth, 1.5, "a track a point wider than the line each side")
     }
 
@@ -52,8 +47,10 @@ nonisolated final class SEMOverlayStyleTests: XCTestCase {
         XCTAssertEqual(halos.count, 2, "a track for the matched and one for the unmatched bands")
         XCTAssertEqual(lines.count, 2, "a line for the matched and one for the unmatched bands")
         XCTAssertLessThan(try XCTUnwrap(halos.last).lowerBound, try XCTUnwrap(lines.first).lowerBound, "every track before any line")
-        // The plate is a capsule at the style's opacity, drawn where `EBSDOverlayLabels` places it (#1059).
-        XCTAssertTrue(overlay.contains("context.fill(Path(roundedRect: placed.frame, cornerRadius: placed.frame.height / 2),"))
-        XCTAssertTrue(overlay.contains("with: .color(Color.black.opacity(SEMOverlayStyle.plateOpacity)))   // science"))
+        // The inks of a spot that is explained and of one that is not; the dash tells the bands apart without them.
+        XCTAssertTrue(overlay.contains("path(true).stroke(MarkInk.spot.color, style: SEMOverlayStyle.line(dashed: false))"))
+        XCTAssertTrue(overlay.contains("path(false).stroke(MarkInk.unexplained.color, style: SEMOverlayStyle.line(dashed: true))"))
+        // The family stands on the suite's label plate, drawn where `EBSDOverlayLabels` places it (#1059).
+        XCTAssertTrue(overlay.contains("context.fillLabelPlate(placed.frame)"))
     }
 }

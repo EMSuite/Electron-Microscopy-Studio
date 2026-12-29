@@ -55,11 +55,11 @@ look instant, work cancellable). Pattern (0, 0) is in the live pane before the p
 ```
 
 - **Scan map**: the virtual BSE image, one pixel per scan point, drawn with `MetalImageView` in one `ZoomableContainer`;
-  the scale bar from the step size (`ImageScaleBar`); the scan marker is mac4DSTEM's double-stroked circle (white 1.5 pt
-  over black 0.75 at 3.5 pt, 11 pt across), drawn through the same transform as the picture so it stays on its scan
-  point at any zoom (mac4DSTEM's `RealSpacePointerPolicy`, macTEM's `SEMMapPointer`: at 1× and below a click or drag
-  anywhere scrubs the position; zoomed in a drag pans and the marker, then a 20 pt grab handle with a white centre, moves
-  the pick; D-SEM-110). Regions (`Tools`) are drawn here; every tile in the bottom pane shows the outline.
+  the scale bar from the step size (`ImageScaleBar`); the scan marker is the suite's cross (2 pt, reach 11, a dark edge
+  under it; yellow on a gray map, white on a map in colours), drawn through the same transform as the picture so it stays
+  on its scan point at any zoom (mac4DSTEM's `RealSpacePointerPolicy`, macTEM's `SEMMapPointer`: at 1× and below a click
+  or drag anywhere scrubs the position; zoomed in a drag pans and the marker, then with a 20 pt grab ring, moves the pick;
+  D-SEM-110). A quality map has its colour bar under or beside it. Regions (`Tools`) are drawn here; every tile in the bottom pane shows the outline.
 - **Live pattern pane**: open by default, 38 % of the centre width, `PaneSplit` stored per window. Shows the raw pattern
   at the picked scan position; the header sentence names it: `Pattern · row 12 · col 40`. Its own `ZoomableContainer`,
   its own Display popover from its scale bar (a pattern is in pixels or, once the geometry is known, in degrees across).
