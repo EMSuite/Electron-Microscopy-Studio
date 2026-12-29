@@ -24,7 +24,7 @@ extension SimulationSessionFile {
     /// keep only values in their ranges (one out of range leaves that model's default). A schema 1 file sets the owner alone.
     @MainActor package func apply(toDocument item: OpenItem) {
         apply(to: item.diffraction)
-        guard let models else { return }
+        guard let models else { return item.forgetSimulationSteps() }
         let model = item.multislice
         model.setThickness(nm: models.thicknessNM)
         model.changeOptics { $0 = models.optics }
@@ -40,6 +40,7 @@ extension SimulationSessionFile {
         } else {
             item.stem.setBand(models.stemBand)
         }
+        item.forgetSimulationSteps()
     }
 
     /// The session of a Simulation document's owner now: its shown library phase as the frozen copy (none while it uses a

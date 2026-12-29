@@ -33,7 +33,7 @@ package struct STEMDocument {
     /// the specimen built at least 20 Å across; or why there is none.
     package func run() -> Result<Run, STEMRefusal> {
         let crystal = analysis.simulatedPhase
-        guard let source = multislice.sourceIdentity(crystal: crystal) else { return .failure(STEMRefusal(sentence: "Add a phase to simulate.")) }
+        guard let source = multislice.runIdentity(crystal: crystal) else { return .failure(STEMRefusal(sentence: "Add a phase to simulate.")) }
         guard let kV = analysis.typedBeamKV else { return .failure(STEMRefusal(sentence: "Type the beam energy to simulate.")) }
         let zoneAxis = analysis.simulation.zoneAxis
         switch multislice.thermalSpecimen(crystal: crystal, zoneAxis: zoneAxis) {
@@ -68,16 +68,33 @@ package struct STEMDocument {
         }, prepare: {
             try STEMImage.prepare(built, settings: settings, csMM: csMM, volts: volts, thermal: thermal, specimen: specimen)
         }, landed: landed)
+        // Settings undone while it ran have the run before; this one waits for a redo.
+        takeKept()
         landed()
     }
 
+    /// The run the settings now have from before, in place of the one shown (`STEMModel.takeKept`).
+    package func takeKept() {
+        if case .success(let run) = run() { stem.takeKept(run.key) }
+    }
+
     /// The picture to show under `name`: the run's image for its band at the HRTEM field of view, or the placeholder while a new run has no
-    /// position yet, so the last run's image never stands for this one. Nil when the picture shown stays: no run, or a band that gives
-    /// none (`STEMModel.bandRefusal`).
+    /// position yet, and while the band gives no image (`STEMModel.bandRefusal`) of a run just shown again by an undo: another run's image
+    /// never stands for this one. Nil when the picture shown stays: no run, or a band that gives none of the run on screen. The picture
+    /// returned counts as shown.
     package func picture(name: String) -> CalibratedImage? {
-        if stem.scan?.isEmpty == true { return DemoDocuments.stemPlaceholder(name: name, computing: stem.isRunning) }
-        guard case .success(let drawn)? = stem.image(fieldOfViewNM: multislice.optics.fieldOfViewNM, name: name) else { return nil }
-        return drawn
+        let picture: CalibratedImage
+        if stem.scan?.isEmpty == true {
+            picture = DemoDocuments.stemPlaceholder(name: name, computing: stem.isRunning)
+        } else if case .success(let drawn)? = stem.image(fieldOfViewNM: multislice.optics.fieldOfViewNM, name: name) {
+            picture = drawn
+        } else if let refusal = stem.bandRefusal, !stem.isDrawn {
+            picture = DemoDocuments.stemPlaceholder(name: name, computing: false, note: refusal)
+        } else {
+            return nil
+        }
+        stem.markDrawn()
+        return picture
     }
 }
 
@@ -114,6 +131,7 @@ package nonisolated struct STEMReport: Equatable, Sendable {
     }
 
     package static let noRing = "No image for this ring"
+    package static let ringNeedsNewRun = "The image was computed for smaller angles. The settings now reach the ring: compute a new one."
     package static let coarseBrightness = "Brightness is not final: equal columns can still look different."
     package static let moreVibrations = "Every column is there. Each further vibration makes the brightness more exact."
     package static let otherSettings = "The settings changed since this image was computed."
@@ -146,8 +164,10 @@ extension STEMDocument {
         var refusal: String?
         if case .failure(let why) = run { refusal = why.sentence }
         refusal = refusal ?? stem.blocker
-        // The settings now would collect too little for the ring: said before the run, not after it.
-        if stem.scan == nil { refusal = refusal ?? stem.bandRefusal }
+        // A new run would collect too little for the ring: said before it, not after it, and the image there stays.
+        let isHeld = isCurrent && stem.scan?.isEmpty == false
+        let ring = isHeld ? stem.bandRefusal : stem.nextBandRefusal
+        if !isHeld { refusal = refusal ?? ring }
         // Of these settings only: with others the next run may well go through.
         if let failure = stem.failure, let key, stem.failedKey == key {
             // What the run had finished before the error stays, and it can go on from there.
@@ -161,8 +181,8 @@ extension STEMDocument {
                               verb: .compute, verbRefusal: refusal)
         }
         let verb: STEMReport.Verb? = !isCurrent ? .compute : scan.isComplete ? nil : .resume
-        if let band = stem.bandRefusal {
-            return STEMReport(status: .check, title: STEMReport.noRing, detail: band, verb: verb, verbRefusal: refusal)
+        if stem.bandRefusal != nil {
+            return STEMReport(status: .check, title: STEMReport.noRing, detail: ring ?? STEMReport.ringNeedsNewRun, verb: verb, verbRefusal: refusal)
         }
         if !isCurrent {
             return STEMReport(status: .check, title: title(of: scan, stopped: true), detail: [STEMReport.otherSettings, refusal].compactMap(\.self).joined(separator: " "),

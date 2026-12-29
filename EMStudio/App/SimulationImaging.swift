@@ -20,6 +20,7 @@
 import FormatoCore
 import Foundation
 import ImagoCore
+import ShellUndo
 import TEMCore
 import TEMSession
 
@@ -70,6 +71,27 @@ extension AppState {
         simulation.multislice.adoptVoltage(kV: analysis.typedBeamKV)
         await simulation.multislice.updateExitWaves(crystal: analysis.simulatedPhase, zoneAxis: analysis.simulation.zoneAxis)
         await refreshHRTEMImage(of: simulation)?.value
+    }
+
+    /// Shows the finished runs that settings brought back by an undo or a redo in `model` have (`SimulationModel.takeKept` and its likes), and
+    /// draws the images it can have changed. An atom model's slabs are built first.
+    @discardableResult
+    func showKeptRuns(of simulation: OpenItem, after model: OpenItem.StepModel) -> Task<Void, Never> {
+        Task {
+            await simulation.multislice.modelSlabsBuilt()
+            let analysis = simulation.diffraction
+            if simulation.stem.hasKept { takeKeptSTEM(of: simulation) }
+            takeKeptCBED(of: simulation)
+            // The field of view is the HRTEM image's too.
+            if !simulation.stem.isDrawn || model == .stem || model == .lens { refreshSTEMImage(of: simulation) }
+            guard model != .stem, model != .cbed else { return }
+            // The run kept, or the static lattice's image, which its section follows only while the inspector is shown.
+            if hrtemItem(of: simulation) == nil {
+                simulation.multislice.takeKept(crystal: analysis.simulatedPhase, zoneAxis: analysis.simulation.zoneAxis)
+            } else {
+                await computeHRTEMImage(of: simulation)
+            }
+        }
     }
 
     /// The Simulation document of this window whose frozen-phonon run is going (one at a time on this Mac): the Image room's busy
@@ -208,17 +230,17 @@ extension AppState {
 
     /// Link Anyway: the different file found or picked becomes the measured image's file (the link takes its name, size and
     /// fingerprint, and a new bookmark), and opens beside the simulation.
-    func linkBesideAnyway(of simulation: OpenItem) async {
+    func linkBesideAnyway(of simulation: OpenItem, undoManager: UndoManager?) async {
         guard var beside = simulation.multislice.beside, let link = beside.link,
               case .different(let url) = simulation.multislice.besideLinkState,
               let relinked = LinkedFiles.relinked(link, to: url) else { return }
         LinkedFileGrants.store(relinked.bookmark, for: relinked.link)
         beside.link = relinked.link
-        simulation.multislice.setBeside(beside)
+        simulation.lens.steps.perform(.linkMeasuredImage, in: undoManager) { $0.model.setBeside(beside) }
         await openBeside(of: simulation, at: url)
     }
 
-    /// Opens the measured image's file at `url` and names it as Place Beside's while it is open.
+    /// Opens the measured image's file at `url` and names it as Place Beside's while it is open: the same image, so no step.
     func openBeside(of simulation: OpenItem, at url: URL) async {
         await open(urls: [url])?.value
         let path = url.standardizedFileURL.path

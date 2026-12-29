@@ -78,6 +78,9 @@ extension AppState {
         await simulation.stemDocument.simulate { [weak self] in self?.refreshSTEMImage(of: simulation) }
     }
 
+    /// The run the settings now have from before, in place of the one shown (`STEMModel.takeKept`).
+    func takeKeptSTEM(of simulation: OpenItem) { simulation.stemDocument.takeKept() }
+
     /// After an Open's items have landed: a STEM image among them is selected in the Image room and drawn from its document's run
     /// when there is one.
     func landSTEM(_ made: [(id: OpenItem.ID, url: URL)]) {
@@ -89,8 +92,8 @@ extension AppState {
 
     /// Puts the image of `simulation`'s run, for its band at the HRTEM field of view, into its STEM item, in whichever window holds
     /// it: the placeholder while a new run has no position yet, so the last run's image never stands for this one ("computing" while
-    /// the run goes, else "not computed yet", #1022). Nothing while the band gives no image (the section says why:
-    /// `STEMModel.bandRefusal`) or the item is closed.
+    /// the run goes, else "not computed yet", #1022), and while the band gives no image of a run just shown again. Nothing while the band
+    /// gives none of the run on screen (the section says why: `STEMModel.bandRefusal`) or the item is closed.
     func refreshSTEMImage(of simulation: OpenItem) {
         let url = DemoDocuments.stemURL(of: simulation.url)
         guard let held = pairedItem(at: url) else { return }

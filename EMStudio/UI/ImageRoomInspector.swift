@@ -79,7 +79,7 @@ struct ImageRoomSettings: View {
         case .microscope:
             // A Simulation document's HRTEM image (#894): the voltage and the optics its Defocus and Thickness image through.
             if let item, let simulation = appState.simulationDocument(ofHRTEM: item) {
-                SimulationMicroscopeSection(model: simulation.multislice, analysis: simulation.diffraction) {
+                SimulationMicroscopeSection(simulation: simulation) {
                     appState.refreshHRTEMImage(of: simulation)
                 }
             }

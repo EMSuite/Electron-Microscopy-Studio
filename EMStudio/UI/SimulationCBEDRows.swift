@@ -11,6 +11,7 @@
 
 import ShellControls
 import ShellInspector
+import ShellUndo
 import SwiftUI
 import TEMCore
 import TEMSession
@@ -18,6 +19,7 @@ import TEMSession
 struct SimulationCBEDRows: View {
     let item: OpenItem
     @Environment(AppState.self) private var appState
+    @Environment(\.undoManager) private var undoManager
 
     private let mradFormat = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...3))
     private let nmFormat = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...1))
@@ -32,19 +34,19 @@ struct SimulationCBEDRows: View {
         SegmentedPicker(label: "Beam",
                         items: [(false, .title("Parallel", help: "A plane wave: the spots")),
                                 (true, .title("Convergent", help: "A probe: the discs of convergent-beam diffraction (CBED), as a run"))],
-                        selection: Binding(get: { model.isConvergent }, set: { model.setConvergent($0) }))
+                        selection: Binding(get: { model.isConvergent }, set: { setConvergent($0) }))
             .accessibilityIdentifier("diffraction.simulation.beam")
         if model.isConvergent {
             InspectorRow("Semiangle") {
                 OptionalNumericField(title: "Convergence semiangle", value: semiangle, format: mradFormat, unit: "mrad") { new in
-                    model.changeSettings { $0.semiangleMrad = new }
+                    change(.changeSemiangle) { $0.semiangleMrad = new }
                 }
                 .help("The probe's convergence semiangle; Fit Discs sets the largest that keeps the discs apart"
                       + (separated.map { " (\(UnitDisplay.number($0, digits: 3)) mrad here)" } ?? ""))
                 .accessibilityIdentifier("diffraction.simulation.cbed.semiangle")
             }
             InspectorActionRow {
-                Button("Fit Discs") { model.fitDiscs() }
+                Button("Fit Discs") { model.steps.perform(.fitDiscs, in: undoManager) { $0.fitDiscs() } }
                     .disabled(item.multislice.atomModel != nil)
                     .help("Sets the semiangle to half the angle of the shortest reflection of the zone: the discs just touch")
                     .accessibilityIdentifier("diffraction.simulation.cbed.fitDiscs")
@@ -55,21 +57,21 @@ struct SimulationCBEDRows: View {
             }
             InspectorRow("Largest thickness") {
                 OptionalNumericField(title: "Largest thickness", value: model.settings.largestThicknessNM, format: nmFormat, unit: "nm") { new in
-                    model.changeSettings { $0.largestThicknessNM = new }
+                    change(.changeLargestThickness) { $0.largestThicknessNM = new }
                 }
                 .help("One run stores a pattern about every \(UnitDisplay.number(model.settings.thicknessStepNM, digits: 3)) nm to this thickness (fewer when they would pass the memory kept for them; the plan names how many)")
                 .accessibilityIdentifier("diffraction.simulation.cbed.largestThickness")
             }
             InspectorRow("Angular step") {
                 OptionalNumericField(title: "Angular step", value: model.settings.angularStepMrad, format: mradFormat, unit: "mrad/px") { new in
-                    model.changeSettings { $0.angularStepMrad = new }
+                    change(.changeAngularStep) { $0.angularStepMrad = new }
                 }
                 .help("The pattern's angle per pixel; it sets the box across (λ over the step: 50 Å for 0.5 mrad at 200 kV). Half the step is four times the grid and about seven times the time")
                 .accessibilityIdentifier("diffraction.simulation.cbed.angularStep")
             }
             InspectorRow("Pattern edge") {
                 OptionalNumericField(title: "Pattern edge", value: model.settings.edgeMrad, format: mradFormat, unit: "mrad") { new in
-                    model.changeSettings { $0.edgeMrad = new }
+                    change(.changePatternEdge) { $0.edgeMrad = new }
                 }
                 .help("The largest angle the pattern shows; it sets the sampling, so it must hold the probe and the first ring (20 to 400 mrad)")
                 .accessibilityIdentifier("diffraction.simulation.cbed.edge")
@@ -83,6 +85,15 @@ struct SimulationCBEDRows: View {
             if let failure = model.failure { InspectorWarning("No CBED pattern: \(failure)") }
             storedRows(model)
         }
+    }
+
+    private func setConvergent(_ on: Bool) {
+        item.cbed.steps.perform(on ? .useConvergentBeam : .useParallelBeam, in: undoManager) { $0.setConvergent(on) }
+    }
+
+    /// One typed setting, as one step.
+    private func change(_ name: UndoName, _ edit: (inout CBEDSettings) -> Void) {
+        item.cbed.steps.perform(name, in: undoManager) { $0.changeSettings(edit) }
     }
 
     /// The plan before a run: the box the angular step needs, and the small-box chip.
@@ -105,7 +116,7 @@ struct SimulationCBEDRows: View {
             if pattern.patterns.count > 1 {
                 Slider(value: Binding(get: { Double(index) }, set: {
                     model.setThicknessIndex(Int($0.rounded()))
-                    appState.refreshCBEDPattern(of: item)
+                    appState.refreshCBEDPattern(of: item, thicknessOnly: true)
                 }), in: 0 ... Double(pattern.patterns.count - 1), step: 1) {
                     Text("CBED thickness")
                 }
