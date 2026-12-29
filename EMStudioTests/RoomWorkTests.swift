@@ -531,6 +531,31 @@ nonisolated final class RoomWorkTests: XCTestCase {
         XCTAssertNil(third.eels.work)
     }
 
+    /// A file closed in the turn it opened in, before anything could be read of its record, keeps what was done on it, and a second such
+    /// visit adds to the first. Red before: closed that early, or another file opened in its place, the work was gone without a word, and
+    /// `testAnEELSFileReopensWithItsWork` failed whenever the machine was too busy to read the record before the first Align had landed.
+    @MainActor func testAnEELSFileClosedAtOnceKeepsItsWork() async throws {
+        let folder = try temporaryFolder()
+        let url = folder.appendingPathComponent("kept.dm4")
+        try FileManager.default.copyItem(at: Self.plantedEELSFile, to: url)
+        let store = WorkStore(folder: folder.appendingPathComponent("Work"))
+        let first = AppState(workStore: store)
+        first.eels.bind(try EELSOpening.open(url: url), from: url)
+        first.eels.setMeanFreePath(.given(nanometres: 90))
+        first.eels.close()
+
+        let second = AppState(workStore: store)
+        second.eels.bind(try EELSOpening.open(url: url), from: url)
+        second.eels.setBeamEnergy(123)
+        second.eels.bind(try EELSOpening.open(url: Self.plantedEELSFile), from: nil)   // another document in its place
+
+        let third = AppState(workStore: store)
+        await third.eels.open(url: url).value
+        try await waitUntil("the work is back") { third.eels.work != nil && third.work.restoring.isEmpty }
+        XCTAssertEqual(third.eels.meanFreePath, .given(nanometres: 90))
+        XCTAssertEqual(third.eels.work?.beamEnergyKeV, 123)
+    }
+
     // MARK: EDS
 
     /// A window with the spectrum at `url` in its EDS room, its kept work back, the SEM additions made as the window makes them.

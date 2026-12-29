@@ -982,7 +982,8 @@ file a person picks, not its neighbours. The app keeps them (2026-12-28, "Marks 
 **What.** The app keeps the work done on a file in the Image, FFT, Particles, Diffraction, EDS, EELS, Patterns and Indexing rooms (not yet
 in Maps) in its own folder (Application Support, `WorkStore`), one JSON record a room, found again by the file's contents (its size and the
 SHA-256 of its first and last MiB), so a moved or renamed file has it and nothing is written beside the data. It is written as it changes,
-and before a file closes or the app quits; what is done while a file's work is still coming back is written too. What a room finds by itself
+and before a file closes or the app quits; what is done while a file's work is still
+being looked for or coming back is written too, joined with what is there where the room can. What a room finds by itself
 on opening is not work and is not kept, and the frame shown and the Databar switch are kept but never replace work done before. A result is
 made again from its choices, as only cheap steps run by themselves (13 Dec): the steps that can be long, a filter run in the FFT room,
 Process, the EELS stages, and Quantify and the composition maps of EDS, only when they took up to 10 s the last time, else they wait for

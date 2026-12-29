@@ -145,7 +145,7 @@ package nonisolated struct EELSSavedWork: FileWork {
 extension EELSSavedWork {
     /// This work with `saved` wherever it is as a file opens. The edges with what belongs to them, and the regions and lines, whose numbers
     /// run on, are each taken whole or not at all; the stages that had run stay this work's own, since they were made from its choices.
-    nonisolated func filled(from saved: EELSSavedWork) -> EELSSavedWork {
+    package nonisolated func filled(from saved: EELSSavedWork) -> EELSSavedWork {
         let fresh = EELSSavedWork()
         var work = self
         func fill<Value: Equatable>(_ field: WritableKeyPath<EELSSavedWork, Value>) {
