@@ -210,6 +210,7 @@ nonisolated final class ResultsFormatTests: XCTestCase {
         XCTAssertEqual(text("intensity", 4.31789e7, sigma: 2.0963e5), "4.318e7")
         XCTAssertEqual(text("intensity", 4.31789e7, sigma: 2.0963e5, Locale(identifier: "de_DE")), "4,318e7")
         XCTAssertEqual(text("intensity", 2.04, sigma: 1.03), "2")
+        XCTAssertEqual(text("intensity", 0, sigma: 2.1e-5), "0", "as in Value, no row of zeros")
         XCTAssertEqual(text("pixels", 1_048_576, "px"), "1048576 px")
         XCTAssertEqual(text("L_px", 12345.678, "px"), "12346 px")
         XCTAssertEqual(text("L_mm", 1234.56, "mm"), "1234.6 mm")

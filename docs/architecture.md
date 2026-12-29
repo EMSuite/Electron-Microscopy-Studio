@@ -307,7 +307,8 @@ with `NumberFormatTests` for the spots CSV's note). `ProfileCSVTests` holds `Str
 new writer comes with its own.
 
 The session report quotes two things as the room wrote them at the time, in the reader's locale: the Output lines, and
-the settings a room recorded with an exported file. A line written while an agent's call ran has a point instead.
+the settings a room recorded with an exported file. A line an agent's call wrote, or a `Task` it started, has a point
+instead.
 
 ## Requirements, build, test
 

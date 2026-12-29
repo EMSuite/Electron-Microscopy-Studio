@@ -33,8 +33,8 @@ package nonisolated enum UnitDisplay {
     package static let point = Locale(identifier: "en_US_POSIX")
 
     /// Who reads the text being written: nil for the person at the Mac, `point` while the agent door answers (`MacTEMAgentDoor.answering`).
-    /// Task-local, so it holds for the texts written during that call. A text the window keeps (status, Output, a notice, a run's refusal) is
-    /// the window's own: a run in `Task.detached` writes it in the Mac's region, and the door hands it on as it stands (docs/agent-door.md).
+    /// Task-local: it holds for the texts written during that call and in a `Task` started there, not in `Task.detached`. A text the window keeps
+    /// (status, Output, a notice, a run's refusal) is handed on as it was written (docs/agent-door.md).
     @TaskLocal package static var asked: Locale?
 
     /// The reader's locale: what every `locale` parameter of a text on screen defaults to. A view may also pass `.autoupdatingCurrent`.

@@ -245,14 +245,14 @@ nonisolated enum ResultsFormat {
         "intensity_sigma": .scientific(2), "i_total": .scientific(4), "areal_density": .scientific(3), "exponent_r": .significant(3), "onset": .significant(5),
     ]
 
-    /// The digits of `entry` in `row`: with a 1σ beside it, σ to two significant digits and the value to the same decimal place, as the EDS and
-    /// EELS rooms do, but never fewer for a small σ; an FFT spot's four, as in the FFT room (its d is good to some 0.3 %); else `fieldDigits`.
+    /// The digits of `entry` in `row`: with a 1σ beside it, σ to two significant digits and the value to the same decimal place, never
+    /// fewer for a small σ; an FFT spot's four, as in the FFT room (its d is good to some 0.3 %); else `fieldDigits`.
     static func digits(_ entry: ResultRow.Entry, in row: ResultRow?) -> Digits {
         let quantity = entry.name.hasSuffix("_sigma") ? String(entry.name.dropLast(6)) : entry.name
         if let value = entry.value, value.isFinite, let sigma = row?.entry(quantity + "_sigma")?.value, sigma.isFinite, sigma > 0 {
             let places = EELSRoomFormat.sigmaPlaces(sigma)
-            guard value != 0, case .scientific? = fieldDigits[quantity] else { return .places(max(0, min(places, 9))) }
-            return .scientific(max(1, Int(floor(log10(abs(value)))) + places + 1))
+            guard case .scientific? = fieldDigits[quantity] else { return .places(max(0, min(places, 9))) }
+            return .scientific(value == 0 ? 1 : max(1, Int(floor(log10(abs(value)))) + places + 1))
         }
         if row?.product == .spot, ["d", "q", "qx", "qy"].contains(entry.name) { return .significant(4) }
         return fieldDigits[entry.name] ?? (entry.value.map { $0 == $0.rounded() } == true ? .places(0) : .significant(4))
