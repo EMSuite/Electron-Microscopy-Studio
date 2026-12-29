@@ -52,12 +52,12 @@ enum DiffractionPhases {
         .phase(PhaseCrystal(id: phase.id, name: phase.name, structure: phase.structure()))
     }
 
-    /// Shows `phase` (it becomes the crystal in use) or hides it (the room returns to its calibration standard).
-    static func set(_ phase: Phase, shown: Bool, in analysis: DiffractionAnalysis) {
+    /// Shows `phase` (it becomes the crystal in use) or hides it (the room returns to its calibration standard), as one step of the window's undo.
+    static func set(_ phase: Phase, shown: Bool, in analysis: DiffractionAnalysis, undoManager: UndoManager? = nil) {
         if shown {
-            analysis.setCrystal(crystal(for: phase))
+            analysis.show(crystal(for: phase), undoManager: undoManager)
         } else if analysis.crystal.phaseID == phase.id {
-            analysis.clearCrystal()
+            analysis.show(nil, undoManager: undoManager)
         }
     }
 
