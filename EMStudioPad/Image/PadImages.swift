@@ -38,6 +38,8 @@ final class PadImages {
     /// The window's undo manager, handed in by the room's view.
     @ObservationIgnored weak var undoManager: UndoManager?
     let undo = UndoAvailability()
+    /// Set by the window: brings this room on screen.
+    @ObservationIgnored var comeForward: () -> Void = {}
     /// Why an image that was open could not be shown again.
     var failure: Failure?
 

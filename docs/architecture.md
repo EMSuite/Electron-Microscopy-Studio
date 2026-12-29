@@ -252,6 +252,10 @@ have a stand-in on iPad that does nothing yet. `docs/ipad-doors.tsv` lists every
 work that replaces it; `tools/lib/ipad_doors.py` fails the lint job when a place is missing from the list or the list names one that is gone. It also fails
 for an `import AppKit` or a type of AppKit's outside `#if os(macOS)`.
 
+The iPad's own files: `Shell/` has the window (`PadWindow`), the list of rooms (`PadRooms`) and what a room is (`PadRoom`); each room has a
+folder of its own beside it, with its open files, its screen in the shared frame and its exports. A new room needs its folder and one line in
+`PadRooms.all`.
+
 ## The UI contract
 
 mac4DSTEM's, unchanged (its `docs/architecture.md`, "The UI contract"):

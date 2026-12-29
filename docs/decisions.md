@@ -1390,3 +1390,16 @@ the decimal sign is the point ("1,500").
 **Why.** "1,5" used to be read as 1 where the decimal sign is the point, and the pixel size came out a third too small without a word.
 
 **What would reverse it.** Nothing planned.
+
+## 2026-12-29 — On iPad the room follows the file (#1302)
+
+**What.** The iPad app has one window and no list of rooms. A file opens in the room of its data, found by the Mac app's routing
+(`FileRouting`), and that room is on screen until another file opens, or an undo changes a file of another room. A file with several kinds of
+data goes to the richest one that has a room on iPad; one without any is refused with a sentence that says the Mac app opens it. A room is a
+class that conforms to `PadRoom`, with its screen, its exports and its open files in its own folder, and one line in `PadRooms.all`. The window
+(`PadWindow`) has what they share: the library, the undo manager, dropped files and an export on its way to Files.
+
+**Why.** The design has the steps of one kind of data in the top row and no place for eight rooms. The rooms are written side by side, and each
+used to need the same three files.
+
+**What would reverse it.** People who open a file in two rooms at once, an image and its spectra. Then the window needs a way to choose between them.

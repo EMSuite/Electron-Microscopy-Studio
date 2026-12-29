@@ -6,7 +6,6 @@
 import ImagoCore
 import ShellCanvas
 import ShellControls
-import ShellLibrary
 import ShellPad
 import ShellUndo
 import SwiftUI
@@ -16,20 +15,16 @@ import TEMSession
 
 struct PadImageRoom: View {
     @Bindable var room: PadImages
-    let library: LibraryModel
-    @State private var frame = PadFrameState()
-    @State private var export = PadImageExport()
-    /// The library's row of each image opened from it.
-    @State private var rows: [OpenItem.ID: UUID] = [:]
-    @Environment(\.undoManager) private var undoManager
+    let frame: PadFrameState
+    let export: PadExport
+    @State private var pictureExport = PadPictureExport()
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     var body: some View {
         // Set Scale opens at the top of the settings, wherever they were scrolled to: its field is what comes next.
         ScrollViewReader { settings in
-            withLibrary
+            framed
                 .followsWindowUndo(room.undo)
-                .onChange(of: undoManager.map(ObjectIdentifier.init), initial: true) { room.undoManager = undoManager }
                 .onChange(of: room.scaleEntry == nil) { _, isClosed in
                     if !isClosed { settings.scrollTo(PadImageSettings.scaleEntryID, anchor: .top) }
                 }
@@ -41,8 +36,6 @@ struct PadImageRoom: View {
         PadFrame(state: frame, document: document, steps: steps, step: $room.step, stage: stage, sentence: sentence, verb: verb,
                  undo: PadUndo(room.undo)) { context in
             if let fft { PadFFTPicture(page: fft, context: context).id(fft.item.id) } else if let page { PadImagePicture(page: page, context: context).id(page.id) }
-        } notice: {
-            if !room.hasPicture { LibraryView(model: library, contentTypes: PadImageFiles.contentTypes) }
         } results: {
             if let fft { PadFFTSpots(page: fft) } else if let page { PadProfileChart(page: page) }
         } settings: {
@@ -51,7 +44,7 @@ struct PadImageRoom: View {
             if let fft {
                 PadFFTExportMenu(page: fft, items: room.items, export: export)
             } else if let page {
-                Button("Picture\u{2026}", systemImage: "photo") { export.choosePicture(of: page.item) }
+                Button("Picture\u{2026}", systemImage: "photo") { pictureExport.choose(for: page.item, export: export) }
                     .accessibilityIdentifier("pad.image.export.picture")
                 Button("Profile (CSV)\u{2026}", systemImage: "chart.xyaxis.line") { export.profile(of: page.item) }
                     .accessibilityIdentifier("pad.image.export.profile")
@@ -85,37 +78,13 @@ struct PadImageRoom: View {
         let page = room.page
         return forgetful
         // "Exported" makes room as soon as the person looks at something else.
-        .onChange(of: page?.id) { export.forget() }
         .onChange(of: page?.measurements.selection) { export.forget() }
         .onChange(of: room.scaleEntry == nil) { export.forget() }
         .onChange(of: page?.canvas.touch.isActive) { _, isActive in if isActive == true { export.forget() } }
         .onChange(of: page?.canvas.tool) { _, shape in room.followCanvas(shape ?? nil) }
-        .sheet(isPresented: $export.isChoosing, onDismiss: export.sheetIsGone) {
-            if let choices = Binding($export.choices) { PadPictureSheet(choices: choices, export: export.want) }
-        }
-        .fileMover(isPresented: $export.isMoving, file: export.file) { export.moved($0) }
-    }
-
-    private var withLibrary: some View {
-        framed
-            // The panel belongs to the picture: over the start page, which is the library itself, it would show the same list twice.
-            .accessibilityHidden(room.hasPicture && frame.isLibraryOpen)
-            .overlay {
-                if room.hasPicture {
-                    Color.clear
-                        .allowsHitTesting(false)
-                        .libraryPanel(isPresented: $frame.isLibraryOpen, model: library) {
-                            LibraryView(model: library, contentTypes: PadImageFiles.contentTypes) { frame.isLibraryOpen = false }
-                        }
-                }
-            }
-            // The library marks the image on screen, also after one was closed or an undo brought another one back.
-            .onChange(of: library.openFile) { if let id = room.page?.id, let row = library.openFile { rows[id] = row } }
-            .onChange(of: room.page?.id) { _, id in library.openFile = id.flatMap { rows[$0] } }
-            .onChange(of: frame.isLibraryOpen) { if !room.hasPicture { frame.isLibraryOpen = false } }
-            .dropDestination(for: URL.self) { urls, _ in library.open(urls) }
-            .onOpenURL { library.open([$0]) }
-            .libraryWindow()
+        .sheet(isPresented: $pictureExport.isChoosing, onDismiss: { pictureExport.sheetIsGone(export) }, content: {
+            if let choices = Binding($pictureExport.choices) { PadPictureSheet(choices: choices, export: pictureExport.want) }
+        })
     }
 
     /// The image on screen in the FFT step; nil in the others.
@@ -162,19 +131,16 @@ struct PadImageRoom: View {
     }
 
     private var sentence: PadSentence {
-        if let failure = export.failure { return PadSentence(.check, failure) }
-        if let failure = room.failure { return PadSentence(.check, failure.title, detail: failure.reason) }
-        if export.isWriting { return PadSentence(.working(nil), "Writing the export\u{2026}") }
-        if let outcome = export.outcome { return outcome }
+        if export.failure == nil, let failure = room.failure { return PadSentence(.check, failure.title, detail: failure.reason) }
+        if let said = export.sentence { return said }
         guard let page = room.page, let image = page.image else {
-            guard let item = room.items.selected else { return PadSentence(.empty, "Open an image", detail: "DM, TIFF, MRC, TIA or a picture from Files.") }
-            if let failure = item.readFailure { return Self.check(failure) }
-            return PadSentence(.working(nil), item.openStage?.sentence ?? "Opening\u{2026}")
+            if let failure = room.items.selected?.readFailure { return .check(failure) }
+            return PadSentence(.working(nil), room.openStage ?? "Opening\u{2026}")
         }
         if let fft { return fft.sentence }
         // While a finger draws or reads, its value comes first.
         if !page.canvas.touch.isActive, let said = page.refusal ?? page.measurements.notes.first(where: \.isAboutAnUndo)?.sentence {
-            return Self.check(said)
+            return .check(said)
         }
         if let entry = room.scaleEntry {
             let hint = SetScaleFormat.hint(hasLine: SetScaleFormat.linePixels(page.measurements) != nil, hasLength: entry.length() != nil,
@@ -198,12 +164,6 @@ struct PadImageRoom: View {
         return PadSentence(.empty, room.tool.pictureTool.title, detail: room.tool.pictureTool.instruction)
     }
 
-    /// What happened, and beside it what to do about it.
-    private static func check(_ text: String) -> PadSentence {
-        guard let end = text.firstRange(of: ". ") else { return PadSentence(.check, text) }
-        return PadSentence(.check, String(text[..<end.lowerBound]), detail: String(text[end.upperBound...]))
-    }
-
     private var verb: PadVerb? {
         if let fft { return fft.verb }
         guard room.scaleEntry != nil else { return nil }
@@ -211,23 +171,9 @@ struct PadImageRoom: View {
     }
 }
 
-private extension String {
-    /// "Not calibrated" inside a sentence: "not calibrated"; a number stays.
-    var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
-}
-
 private extension PictureTool {
     func with<New: Hashable>(id: New) -> PictureTool<New> {
         PictureTool<New>(id: id, title: title, systemImage: systemImage, name: name, instruction: instruction, shortcut: shortcut,
                          disabledReason: disabledReason, accessibilityIdentifier: accessibilityIdentifier ?? "pad.tool.\(self.id)")
-    }
-}
-
-private extension PadUndo {
-    /// The window's undo in the frame's top row. The availability has the menu's words ("Undo Add Distance"); the frame wants the step's alone.
-    init(_ undo: UndoAvailability) {
-        func step(_ title: String, _ verb: String) -> String? { title.hasPrefix(verb + " ") ? String(title.dropFirst(verb.count + 1)) : nil }
-        self.init(canUndo: undo.canUndo, canRedo: undo.canRedo, undoName: step(undo.undoTitle, "Undo"), redoName: step(undo.redoTitle, "Redo"),
-                  undo: undo.undo, redo: undo.redo)
     }
 }

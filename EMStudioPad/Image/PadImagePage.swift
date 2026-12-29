@@ -160,6 +160,7 @@ final class PadImagePage: Identifiable {
     private func comeBack(to step: PadImageStep = .measure) {
         refusal = nil
         room?.show(id)
+        room?.comeForward()
         room?.step = step
         refresh()
     }

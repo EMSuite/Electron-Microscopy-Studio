@@ -41,8 +41,6 @@ struct PadImageSettings: View {
                     PadCloseButton(room: room, item: item)
                 }
             }
-        } else {
-            InspectorNote("Open an image to see its settings.")
         }
     }
 }
