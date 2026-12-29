@@ -245,7 +245,7 @@ fields once a release is tagged, starting with 2.0.0.
 mac4DSTEM's dataset windows do), File > New Window (⌘N) opens another, and macOS's own window tabs work (the tab bar, Window >
 Merge All Windows). The app knows its windows through `AppWindows`: a Finder open goes to the window in front; the quit question
 is asked over every window; the launch arguments' documents open in the first window only; the Objects window shows the front
-window's table. A window closed with marks not saved to their session file, or with a room still working, is parked and shown
+window's table. A window closed with marks the app could not keep, or with a room still working, is parked and shown
 again by the next window made, so closing a window still loses nothing, which was the single window's promise (ADR 007); a
 window with nothing to lose lets go of its files when it closes. Open Recent's list and the last session's record are the app's,
 shared by the windows (the last session is the record of the window that changed last). In this step a file still opens into the
@@ -972,8 +972,8 @@ grey picture and length words of #1384 are gone.
 part; one model needs none. `PadExportTwinTests` checks it from outside: the Mac app measures the line each iPad CSV names and writes
 the same CSV.
 
-**Not yet.** Marks and a scale set by hand are read from the session file beside an image and are not written: iPadOS gives an app the file a
-person picks, not its neighbours. They go with the image or the app, and the room says so. Where they are kept on iPad is the next step.
+**Marks.** Marks and a scale set by hand are read from the session file beside an image and are not written there: iPadOS gives an app the
+file a person picks, not its neighbours. The app keeps them (2026-12-28, "Marks are kept").
 
 **What would reverse it.** A room whose iPad version works on other state, not only with other controls.
 
@@ -998,6 +998,16 @@ place. Both say so before it happens. File > Start Over… clears a file's work.
 
 **Why its own folder, not a session file beside the data.** Data folders are often read-only, on a server, or shared, and the sandbox
 asks before the app may write beside a file. The marks' session file stays what it was: the one to share.
+
+**Marks are kept.** Marks and a scale set by hand that are not in the session file are kept the same way, on the Mac and on iPad, in a
+record of their own that holds the session file's two texts (`KeptMarks`). Close File and Quit ask about marks only when the app could not
+keep them. Save to Session writes the session file as before, and the record then goes. When both exist, the kept marks are shown and the
+session file stays as it is: a save over one that has changed since asks first, and Go Back to Session File… shows its marks instead. The
+other rule, the session file first, would have dropped unsaved marks without a word whenever a colleague had saved theirs.
+A file written anew while its image is open is another file to the record: read again, its marks are kept for what it is now, unless it has
+kept marks already, which stay; not read again, the close asks. A second copy of the same bytes shares the record. Marks in it are
+never written over by the other copy's: that one's are then not kept, the room says so, and its close asks. A session file from a newer version is never written over nor gone back to. One that macOS keeps from the app can be chosen
+under kept marks, which stay; iPad offers Go Back to Session File too, as deleting every mark there would otherwise hide the file's for good.
 
 **The demo scans keep nothing**, so a tutorial starts the same way each time. Nor does a file the agent door opens with `fresh`.
 
@@ -1089,7 +1099,29 @@ images. Back in a room that was left, as in a file reopened, only a filter run o
 **A drag of the region that ends where it began changes nothing.** Its samples take the results away while the region is elsewhere; back at the start they
 return, for a drag that changed nothing is no step and could not be undone. A filter run still going starts again.
 
+**A click on the transform ends the room's own search for spots.** On a file just opened the room looks for spots by itself; a person who clicks one
+meanwhile has begun their own list, so ⌘Z takes that spot back and leaves the list empty. Find Spots finds them.
+
 **What would reverse it.** Runs so long that people wait for an older one after an undo: more results could then be kept, up to a stated size.
+
+## 2026-12-29 — Undo in the Particles view covers every setting, and the objects found before come back without a run (#1408)
+
+**What.** Every setting is a named step: the object choice, the threshold, the smoothing, the areas and distances, the switches, and the region with a
+whole drag as one. Positions of the Level slider or presses of a stepper less than a second apart are one step; a
+longer pause in a drag of the slider begins another, for the shared slider does not say when it is let go. The settings of one agent call are
+one. The outlines, the tinted mask and the selected object are not steps.
+
+**Show Objects is not a step.** It takes nothing away that a person set. Settings that go back to those of the objects found before have them on screen
+again at once. An undo never ends a run: it finishes, and a redo has its objects.
+
+**One set of objects is kept beside the ones shown.** Its labels are as large as the image, 64 MB for one of 4096 × 4096 pixels. For older ones the
+view says to show the objects again. The kept set goes with the picture, and when the file is put aside.
+A simulation draws its images again after an undo in it; one that is the same in every pixel and in its scale keeps its objects.
+
+**A step holds all the settings, not the one it changed,** so a setting added later needs no step of its own. Putting back a databar at the top of the
+picture, or leaving it out again, clears the steps, for their regions would lie on other pixels.
+
+**What would reverse it.** Objects that take minutes to find: more sets could then be kept, up to a stated size.
 
 ## 2026-12-28 — The scan's results have a table of our own (#1416)
 
@@ -1240,3 +1272,23 @@ missed. The second warning is one press further away than it was; the button say
 
 **What would reverse it.** People who do not find their table. Then the line above the picture names it with a button; the area still does
 not open by itself.
+
+## 2026-12-29 — A map knows how the sample lies on it (#1497)
+
+**What.** Slip traces and the picked point's unit cell are drawn as they lie in the map. Each map says where the sample's X points on its
+picture: up for EDAX's `.ang` and HDF5, EMsoft, orix, kikuchipy and our own indexing, left for Oxford, Bruker and NanoMegas ASTAR. Y is a
+quarter turn counter-clockwise from X, because Z points at the reader. The Slip section shows it and changes it.
+
+**Why.** Up to 2.6.1 every map was drawn as if X pointed right and Y down, which no maker uses, and it is a mirror image: with Z towards the
+reader there is no such frame. DefDAP's numbers were right; its arrows have Y up on the screen and ours had it down. On straight twin
+boundaries, which lie along the trace of a plane both grains share, the drawn trace was off by 45° (median) on an Oxford map and 36° on
+kikuchipy's nickel scan. It is now 2.3° and 2.2° (`SampleXOnMapTests`). D-SEM-101 took no frame change so as to show one frame throughout; the
+frame is now the map's own, stated.
+
+**What stays open.** An `.ang` or `.ctf` does not say where X points, and EDAX exports have four settings. EDAX's HDF5 (`Coordinate System`)
+and Oxford's `.h5oina` (`Scanning Rotation Angle`) can say it; the reader does not pass it on yet. The boundaries prove it for cubic metals only.
+The app's own `.ctf` holds the Indexing room's angles unchanged, so it opens with X up like the run it came from. A trace looks the same after a half turn, so the
+boundaries tell up from left but not up from down: that part follows kikuchipy's reference frames and MTEX's defaults. An Oxford file
+with an acquisition surface or a scan rotation other than zero is not corrected.
+
+**What would reverse it.** A map of a known crystal whose drawn cell is a half turn off.
