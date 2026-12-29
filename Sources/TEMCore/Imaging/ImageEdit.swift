@@ -82,6 +82,9 @@ package nonisolated enum ImageEdit: Sendable, Equatable, Codable {
         }
     }
 
+    /// Whether a place in the image is somewhere else after the edit, so marks drawn on it would not fit.
+    package var movesPixels: Bool { if case .smooth = self { false } else { true } }
+
     // MARK: - Applying
 
     /// `image` after `edits` in their order; `image` itself for none. Stops between two edits when the task is cancelled.
@@ -222,8 +225,11 @@ package nonisolated enum ImageEdit: Sendable, Equatable, Codable {
     // MARK: - Words
 
     /// What the edit did, for the list of edits, the exported file and the methods record. Locale-free, as every written record is.
-    package var title: String {
-        func n(_ v: Double) -> String { UnitDisplay.number(v, digits: 4, locale: UnitDisplay.point) }
+    package var title: String { title(locale: UnitDisplay.point) }
+
+    /// The same for the list on screen, which passes the reader's locale.
+    package func title(locale: Locale) -> String {
+        func n(_ v: Double) -> String { UnitDisplay.number(v, digits: 4, locale: locale) }
         switch self {
         case .crop(let row, let column, let height, let width): return "Cropped to \(width) × \(height) px from column \(column), row \(row)"
         case .turnLeft: return "Turned 90° left"
@@ -248,6 +254,9 @@ nonisolated extension CalibratedImage {
 }
 
 nonisolated extension AxisCalibration {
+    /// The axis of the pixels from `first` on: every pixel keeps its coordinate.
+    package func cropped(from first: Int) -> AxisCalibration { movedOrigin { $0 - Double(first) } }
+
     func movedOrigin(to moved: (Double) -> Double) -> AxisCalibration {
         AxisCalibration(scale: scale, unit: unit, origin: moved(origin))
     }

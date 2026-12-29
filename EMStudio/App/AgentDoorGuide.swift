@@ -189,7 +189,7 @@ extension MacTEMAgentDoor {
             run through `open_in_maps`; orix's colours and DefDAP's grain analysis).
 
             1. `get_maps`: the map and where it came from (a run the Indexing room has moved on from says so in source_stale), the \
-            phases with their points, the points not indexed, the layer and the layers on offer.
+            phases with their points and share of all points, the points not indexed, the layer and the layers on offer.
             2. Look. `get_maps_picture` which map draws the layer with its colour key: `set_maps` layer ipf-x, ipf-y or ipf-z shows \
             the crystal direction along that sample axis, phase the phases, property-<name> a column of the file (image quality, \
             confidence index, fit). `select_scan_position` picks a point; get_maps then gives its phase and Bunge angles.
@@ -199,7 +199,9 @@ extension MacTEMAgentDoor {
             4. Grains. `get_grains` lists the grain table (sort size for the largest first) and, with histogram, the KAM, GOS or \
             grain size distribution. `select_grains` selects grains as the table does.
             5. Slip. `set_maps` load picks the load axis and slip_systems with slip_phase the phase's slip-system file; the derived \
-            Schmid layer and each grain's largest Schmid factor follow.
+            Schmid layer and each grain's largest Schmid factor follow. sample_x_on_map says where the sample's X points on the map; \
+            the slip traces follow it. Most straight twin boundaries of an fcc metal lie along a {111} trace; if only a few do, it is a \
+            quarter turn off. A half turn does not show in the traces.
             6. Texture. `set_maps` texture_phase computes a phase's pole figures, IPF density and ODF sections (orix's); \
             `get_maps_picture` which texture draws them, and get_maps gives each figure's maximum in multiples of random.
 
@@ -262,8 +264,15 @@ extension MacTEMAgentDoor {
             holds beside them.
             6. Stacks. `set_image_room` frame or step moves through a stack's frames; hold_contrast keeps one contrast window so a \
             change of brightness between frames shows.
+            7. The sum of a series. `set_series` run true takes the drift out of the frames and adds them; `get_series` says running, \
+            then the sum's line and warnings. The sum opens in a tab of its own (`list_windows`). A frame that is doubted stays in \
+            the sum until leave_out names it.
+            8. Edits. `edit_image` crops, turns, flips, bins or smooths a copy; the file stays as it is. Edit before drawing marks: an \
+            edit that moves the picture is refused while marks are on it.
 
             What to check:
+            - After a sum, compare `get_image` of the sum with one frame: details must be as sharp, and `get_series`' drift must be \
+            smooth from frame to frame. A lone jump, or a warning about frames held loosely, says to look at those frames.
             - Look at the outlines on `get_image` after Show Objects: an object that is two touching particles, or noise counted as \
             objects, says the threshold, sigma or minimum area is off.
             - Edge objects are not counted (they are cut); the areal density is edge-corrected. Report counted and edge together.
@@ -339,8 +348,8 @@ extension MacTEMAgentDoor {
             variants in the crystal from the two parallel pairs a paper states: nothing is set until you give a precipitate (a \
             library phase, a standard or an open crystal) and both pairs, or an example; a warning says when an example's paper \
             names another matrix.
-            8. Look. `get_diffraction_figure` draws the figure Export Figure… writes: the pattern with its marks, labels, scale \
-            bar, legend and spot table.
+            8. Look. `get_diffraction_figure` draws the figure Export Figure… writes: the pattern with its marks and the labels there \
+            is room for, the legend and the spot table, and the scale bar while the room shows it.
 
             What to check:
             - fit_versus_file_percent compares the ring's Δq with the file's axis: a few % says the file's camera length is off; \

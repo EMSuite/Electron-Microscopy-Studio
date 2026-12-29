@@ -28,7 +28,8 @@
 //  `imageSession`, `presentation` and `measurements` are the selected item's, forwarded, so the views that read them did
 //  not change with V1-13.
 //
-//  The shell's feedback channels: `statusText` (the infobar's line, each also an Output line), `errorMessage` (the alert),
+//  The shell's feedback channels: `statusText` (the infobar's line, each also an Output line), `errorMessage` and
+//  `problem` (the panel at the foot of the window),
 //  `closeRequest` (the question before files with unsaved marks close), `openImageRequest` (the open panel's request
 //  counter) and `lastOpen` (the newest Open in flight, which a test awaits).
 //
@@ -38,6 +39,7 @@
 //
 
 import ShellLayout
+import ShellStates
 import Foundation
 import TEMCore
 import TEMSession
@@ -139,14 +141,22 @@ final class AppState {
         activityLog.record(record)
     }
 
-    /// The alert's text; nil when no alert is up. Dismissing it puts the title back to the generic one, so an alert raised by
-    /// setting this alone is never titled by the one before.
+    /// The error's text, nil when none stands; also what the agent door reads. Set by itself, it is the whole message; `present` and
+    /// `presentRefusals` say more (`problem`).
     var errorMessage: String? {
-        didSet { if errorMessage == nil { errorTitle = ErrorDetail.genericTitle } }
+        didSet {
+            problemFile = nil
+            problemItem = nil
+            problem = errorMessage.map { Problem(title: ErrorDetail.genericTitle, reason: $0) }
+        }
     }
 
-    /// The alert's title (#529): "macEM can't open this file" for a file that could not be opened, else "Something went wrong".
-    var errorTitle = ErrorDetail.genericTitle
+    /// The error as the panel at the foot of the window shows it (`AppProblem.swift`).
+    private(set) var problem: Problem?
+    /// The file it is about, for Try Again and Show in Finder.
+    private(set) var problemFile: URL?
+    /// The image of the list it is about, when that one could not be read again.
+    private(set) var problemItem: OpenItem.ID?
 
     /// The question up before files with unsaved marks close (`requestClose`, CloseGuard.swift); nil when none is asked.
     var closeRequest: CloseRequest?
@@ -242,10 +252,18 @@ final class AppState {
             self?.spectrumRoomsFollowSelection()
             self?.recordLastSession()
         }
-        openItems.onReadFailure = { [weak self] _, error in self?.present(FileOpenFailure(error)) }
+        openItems.onReadFailure = { [weak self] url, error in self?.presentReadFailure(of: url, error) }
         // A stack frame that could not be read: the status line, Output and VoiceOver say which and why (the slider is back on the frame shown).
         openItems.onFrameFailure = { [weak self] in self?.report(event: $0, in: nil) }
         // A Diffraction room result (#1113): Calibrate on Ring and Index leave their line in Output, as the EBSD rooms' runs do.
+        openItems.onPictureChanged = { [weak self] item, moved in
+            guard let self else { return }
+            if moved, imageRoomTools.crop.isOn(item) { imageRoomTools.crop.end() }
+            // A mark is measured again on the new values, so a smoothing leaves its steps. The Particles view, the FFT and the Diffraction
+            // room forget theirs themselves (`OpenItem.forgetSteps`).
+            guard moved else { return }
+            for target in [item, item.measurements] as [AnyObject] { undoManager?.removeAllActions(withTarget: target) }
+        }
         openItems.onDiffractionEvent = { [weak self] item, event in self?.report(event, on: item) }
         openItems.onStep = { [weak self] item, model, outcome in self?.showStep(of: item, in: model, outcome) }
         // Every session's event line: the infobar, the SEM rooms' session record, and VoiceOver for a line that ends something.
@@ -407,13 +425,26 @@ final class AppState {
                        open: { [weak self] url in _ = self?.open(urls: [url]) })
     }
 
-    /// The alert and the status line for `error`: its sentence, and for a system error its domain, code and underlying error
-    /// (`ErrorDetail`), so a sandbox denial and a missing file read apart.
+    /// The panel and the status line for `error`: its sentence, and for a system error its domain, code and underlying error
+    /// (`ErrorDetail`), so a sandbox denial and a missing file read apart. An open the person stopped says nothing.
     func present(_ error: any Error) {
-        let detail = ErrorDetail.text(error)
-        errorMessage = detail
-        errorTitle = ErrorDetail.title(error)
-        statusText = "Error: \(detail)"
+        guard let problem = Problem(shown: error) else { return }
+        show(problem, message: ErrorDetail.text(error), file: (error as? FileOpenFailure)?.url)
+        statusText = "Error: \(ErrorDetail.text(error))"
+    }
+
+    /// A failed read: a file that did not open has left the list; one that could not be read again stays, and the problem is its own.
+    private func presentReadFailure(of url: URL, _ error: any Error) {
+        present(FileOpenFailure(error, url: url))
+        // Only the selected image is read again. Two images of one file have one address, so the list is not searched for it.
+        guard problem != nil, let item = openItems.selected, item.url == url, item.readFailure != nil else { return }
+        problemItem = item.id
+    }
+
+    func show(_ problem: Problem, message: String, file: URL? = nil) {
+        errorMessage = message
+        self.problem = problem
+        problemFile = file
     }
 }
 

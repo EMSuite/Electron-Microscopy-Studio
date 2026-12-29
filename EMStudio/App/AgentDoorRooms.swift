@@ -18,7 +18,7 @@ import ShellSpectroscopy
 
 extension MacTEMAgentDoor {
     /// Every tool the door offers: the read-only ones and the guide, then the ones that act.
-    static var allTools: [AgentTool] { (tools + guideTools + folderTools + roomTools + verbTools + edsTools + patternsTools + indexingTools + mapsTools + eelsTools + imageTools + fftTools + diffractionTools + indexTools + phaseTools + diffractionScienceTools + simulationTools + hrtemTools + cbedSTEMTools + sessionTools + methodsTools).map(answering) }
+    static var allTools: [AgentTool] { (tools + guideTools + folderTools + roomTools + verbTools + edsTools + patternsTools + indexingTools + mapsTools + eelsTools + imageTools + imageSeriesTools + fftTools + diffractionTools + indexTools + phaseTools + diffractionScienceTools + simulationTools + hrtemTools + cbedSTEMTools + sessionTools + methodsTools).map(answering) }
 
     /// `tool` with every number in its answer written with a decimal point, whatever the Mac's region: a text whose `locale` is the reader's
     /// (`UnitDisplay.reader`) is read by a program here.

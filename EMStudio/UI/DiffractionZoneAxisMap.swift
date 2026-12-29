@@ -26,9 +26,26 @@ struct DiffractionZoneAxisMap: View {
     private static let dotRadius: (plain: CGFloat, picked: CGFloat) = (4.5, 7)
     /// Poles whose indices are all within this are labelled where the label meets no other; the rest are dots.
     private static let labelledIndex = 1
-    /// The plane families' colours, in the kit's order; the legend names them, and each family has its dash as well
-    /// (`OverlaySignal.zoneAxisFamily`), so no two are told apart by colour alone.
-    static let familyColours: [Color] = [.orange, .green, .purple]
+    /// The plane families' colours, in the kit's order: orange, blue and green of Okabe and Ito's palette, which stay apart for every kind
+    /// of colour vision. The map stands on the window, so each has a value for the light and for the dark one, at least 3 to 1 against it,
+    /// and with Increase Contrast 4.5 to 1. The legend names them, and each family has its dash as well (`OverlaySignal.zoneAxisFamily`),
+    /// so no two are told apart by colour alone.
+    nonisolated static func familyInk(_ family: Int, scheme: ColorScheme, increasedContrast: Bool) -> UInt32 {
+        let inks: [UInt32] = switch (scheme, increasedContrast) {
+        case (.dark, false): [0xE69F00, 0x56B4E9, 0x009E73]
+        case (.dark, true): [0xFFB938, 0x8FD0F5, 0x3CCB9F]
+        case (_, false): [0xD55E00, 0x0072B2, 0x008560]
+        case (_, true): [0xA84600, 0x005A8C, 0x00664A]
+        }
+        return inks[family % inks.count]
+    }
+
+    nonisolated static func familyColour(_ family: Int, scheme: ColorScheme, increasedContrast: Bool) -> Color {
+        let ink = familyInk(family, scheme: scheme, increasedContrast: increasedContrast)
+        return Color(.sRGB, red: Double(ink >> 16 & 0xFF) / 255, green: Double(ink >> 8 & 0xFF) / 255, blue: Double(ink & 0xFF) / 255)
+    }
+
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     private var increasedContrast: Bool { contrast == .increased }
 
@@ -99,7 +116,7 @@ struct DiffractionZoneAxisMap: View {
             var path = Path()
             for segment in trace.points where segment.count > 1 { path.addLines(segment.map(map.point)) }
             let i = families.firstIndex(of: trace.family) ?? 0
-            context.stroke(path, with: .color(Self.familyColours[i % Self.familyColours.count].opacity(0.7)),
+            context.stroke(path, with: .color(Self.familyColour(i, scheme: scheme, increasedContrast: increasedContrast)),
                            style: Self.traceStyle(i, increasedContrast: increasedContrast))
         }
         // The zone axes.
@@ -159,6 +176,8 @@ struct DiffractionZoneAxisMap: View {
 /// way to tell them apart.
 private struct DiffractionZoneAxisMapLegend: View {
     let families: [String]
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         HStack(spacing: 10) {
@@ -166,7 +185,7 @@ private struct DiffractionZoneAxisMapLegend: View {
                 Label {
                     Text(name).font(.caption.monospacedDigit())
                 } icon: {
-                    LegendLine(colour: DiffractionZoneAxisMap.familyColours[i % DiffractionZoneAxisMap.familyColours.count],
+                    LegendLine(colour: DiffractionZoneAxisMap.familyColour(i, scheme: scheme, increasedContrast: contrast == .increased),
                                dash: OverlaySignal.zoneAxisFamily(i).dash)
                 }
             }

@@ -98,8 +98,20 @@ package nonisolated struct FFTStrainKey: Sendable, Equatable {
     }
 }
 
-/// The maps of one run, each drawn linear and symmetric about zero over the 99th percentile of its finite magnitudes
-/// (`FFTStrainWork.drawn`), so one frame-edge or low-amplitude pixel does not wash the map out.
+/// How far a strain map's colours reach, in the map's own values (a fraction, radians): from minus to plus `extent`, so white is no strain.
+package nonisolated struct FFTStrainRange: Sendable, Equatable {
+    package let extent: Float
+    /// The share (0 to 1) of the points with a value that lie beyond it, drawn in the end colours.
+    package let beyond: Double
+
+    package init(extent: Float, beyond: Double) {
+        self.extent = extent
+        self.beyond = beyond
+    }
+}
+
+/// The maps of one run. Each canvas holds every value, linear and symmetric about zero (`FFTStrainWork.drawn`); the range it is drawn over
+/// is beside it.
 package nonisolated final class FFTStrainProduct: Sendable {
     /// x is along the columns, y along the rows (down the image); rotation is in radians, positive clockwise on screen (the kit's
     /// ½(∂u_row/∂col − ∂u_col/∂row) with rows running down).
@@ -114,9 +126,12 @@ package nonisolated final class FFTStrainProduct: Sendable {
     package let rotation: CanvasPixels
     /// The pixels with no phase (the filtered amplitude below the kit's floor): drawn masked, counted here.
     package let unmeasured: Int
+    /// The range each map opens on (`FFTStrainWork.openingRange`).
+    private let ranges: [Component: FFTStrainRange]
 
     package init(key: FFTStrainKey, exx: CanvasPixels, eyy: CanvasPixels, exy: CanvasPixels, rotation: CanvasPixels,
-                 unmeasured: Int) {
+                 unmeasured: Int, ranges: [Component: FFTStrainRange] = [:]) {
+        self.ranges = ranges
         self.key = key
         self.exx = exx
         self.eyy = eyy
@@ -133,6 +148,13 @@ package nonisolated final class FFTStrainProduct: Sendable {
         case .rotation: rotation
         }
     }
+
+    /// The range `component` is drawn over: the one it opens on, or every value it holds (`whole`, the image's Contrast on Full Range).
+    /// nil for a map without a value.
+    package func range(_ component: Component, whole: Bool) -> FFTStrainRange? {
+        if !whole, let opening = ranges[component] { return opening }
+        return canvas(component).rawRange.map { FFTStrainRange(extent: $0.upperBound, beyond: 0) }
+    }
 }
 
 /// The run, off the main actor.
@@ -141,19 +163,50 @@ package nonisolated enum FFTStrainWork {
     /// refused with words that say to draw one, never cropped behind the person's back.
     package static let largestPixelCount = 2048 * 2048
 
-    /// A map ready to draw: linear and symmetric about zero over the 99th percentile of its finite magnitudes (the largest when
-    /// that is 0), values past it clipped to the colormap's ends, non-finite pixels masked. The range is the one drawn.
-    package static func drawn(_ values: [Double], width: Int, height: Int) -> CanvasPixels {
+    /// A map ready to draw: every value, linear between minus and plus the largest magnitude, non-finite pixels masked.
+    package static func drawn(_ values: [Double], width: Int, height: Int, range: FFTStrainRange? = nil) -> CanvasPixels {
         let pixels = values.map(Float.init)
-        let magnitudes = pixels.filter(\.isFinite).map(abs).sorted()
-        var extent = magnitudes.isEmpty ? 0 : magnitudes[Int((0.99 * Double(magnitudes.count - 1)).rounded(.down))]
-        if extent == 0 { extent = magnitudes.last ?? 0 }
+        var largest = pixels.reduce(Float(0)) { $1.isFinite ? max($0, abs($1)) : $0 }
+        // A point on a dislocation of the phase can reach any value. Past 100 000 times the opening range the Float32 display values would
+        // run out of steps between its ends, so such a point is drawn at the end of the whole range as well.
+        if let range, range.extent > 0 { largest = min(largest, 100_000 * range.extent) }
         let normalized = pixels.map { v -> Float in
             guard v.isFinite else { return FloatImage.invalidDisplayValue }
-            return extent > 0 ? min(max(0.5 + 0.5 * v / extent, 0), 1) : 0.5
+            return largest > 0 ? min(max(0.5 + 0.5 * v / largest, 0), 1) : 0.5
         }
         return CanvasPixels(width: width, height: height, normalized: normalized, contentVersion: FFTProductVersion.next(),
-                            rawRange: magnitudes.isEmpty ? nil : -extent...extent)
+                            rawRange: pixels.contains(where: \.isFinite) ? -largest...largest : nil)
+    }
+
+    /// Where the lattice is seen: both reflections' fringes reach half the amplitude that all but the strongest hundredth of the points
+    /// stay under. Elsewhere (vacuum, amorphous film, a grain of another orientation) the phase is noise and its slope takes any value.
+    package static func latticeIsSeen(_ amplitude1: [Double], _ amplitude2: [Double]) -> [Bool] {
+        let least1 = quantile(amplitude1.sorted(), 0.99) / 2, least2 = quantile(amplitude2.sorted(), 0.99) / 2
+        return zip(amplitude1, amplitude2).map { $0 >= least1 && $1 >= least2 }
+    }
+
+    /// The range a map opens on: the 1st to 99th percentile, as every map of a quantity, of the values where the lattice is seen, made
+    /// symmetric by its larger end. Over all points the noise beside a crystal sets it (±63 % on a real image with a crystal across its
+    /// middle), and the crystal is white. Every point is drawn, and `beyond` counts all of them. Where fewer than one point in a hundred
+    /// shows both reflections, the percentiles are of all points; nil without a finite value.
+    package static func openingRange(of values: [Double], where seen: [Bool]) -> FFTStrainRange? {
+        let finite = values.filter(\.isFinite)
+        guard !finite.isEmpty else { return nil }
+        var counted = zip(values, seen).compactMap { $1 && $0.isFinite ? $0 : nil }
+        if counted.count * 100 < finite.count { counted = finite }
+        counted.sort()
+        var extent = max(-quantile(counted, 0.01), quantile(counted, 0.99))
+        if !(extent > 0) { extent = finite.reduce(0) { max($0, abs($1)) } }
+        // Counted against the value that is drawn and written: rounded to Float32, it can lie a hair inside.
+        let drawn = Double(Float(extent))
+        return FFTStrainRange(extent: Float(extent), beyond: Double(finite.reduce(0) { abs($1) > drawn ? $0 + 1 : $0 }) / Double(finite.count))
+    }
+
+    /// The value at fraction `q` of the ascending `sorted`, linear between ranks as numpy's `percentile`; 0 of nothing.
+    private static func quantile(_ sorted: [Double], _ q: Double) -> Double {
+        guard let last = sorted.indices.last else { return 0 }
+        let position = q * Double(last), below = Int(position)
+        return sorted[below] + (sorted[min(below + 1, last)] - sorted[below]) * (position - Double(below))
     }
 
     package typealias Compute = @Sendable (_ image: CalibratedImage, _ key: FFTStrainKey) async throws -> FFTStrainProduct
@@ -170,8 +223,15 @@ package nonisolated enum FFTStrainWork {
                                                         g1: (key.g1.row, key.g1.column), g2: (key.g2.row, key.g2.column),
                                                         reference: key.reference.window(rows: rows, columns: columns))
         try Task.checkCancellation()
-        func map(_ values: [Double]) -> CanvasPixels { drawn(values, width: columns, height: rows) }
-        return FFTStrainProduct(key: key, exx: map(result.strainCC), eyy: map(result.strainRR), exy: map(result.strainRC),
-                                rotation: map(result.rotation), unmeasured: result.strainRR.reduce(0) { $1.isFinite ? $0 : $0 + 1 })
+        let seen = latticeIsSeen(result.amplitude1, result.amplitude2)
+        var ranges: [FFTStrainProduct.Component: FFTStrainRange] = [:]
+        func map(_ component: FFTStrainProduct.Component, _ values: [Double]) -> CanvasPixels {
+            ranges[component] = openingRange(of: values, where: seen)
+            return drawn(values, width: columns, height: rows, range: ranges[component])
+        }
+        let exx = map(.exx, result.strainCC), eyy = map(.eyy, result.strainRR), exy = map(.exy, result.strainRC)
+        let rotation = map(.rotation, result.rotation)
+        return FFTStrainProduct(key: key, exx: exx, eyy: eyy, exy: exy, rotation: rotation,
+                                unmeasured: result.strainRR.reduce(0) { $1.isFinite ? $0 : $0 + 1 }, ranges: ranges)
     }
 }

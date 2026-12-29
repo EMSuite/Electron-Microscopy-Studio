@@ -209,6 +209,9 @@ struct LabelDump: Encodable {
     let boxWidth: Int
     let boxHeight: Int
     let rgb: String
+    /// The same string half a pixel further right, in a box one pixel wider: a label centred on its mark stands there where its box has an
+    /// odd width. nil for the bar's, which stands on whole pixels.
+    var rgbHalf: String?
 }
 struct LabelsDump: Encodable {
     let marks: [LabelDump]
@@ -354,10 +357,13 @@ struct ExportParity {
                 for (k, spec) in r.marks.enumerated() where !spec.label.isEmpty {
                     let text = ImageExport.textLine(spec.label, font: ImageExport.markFont(overlayScale: u))!
                     let w = text.boxWidth + 8 * u, h = text.boxHeight + 2 * u
-                    let name = "\(r.name).m\(k).rgb"
-                    try Data(uprightLabel(text.line, boxWidth: w, boxHeight: h, originX: Double(4 * u), baselineFromTop: Double(u) + text.ascent))
+                    let name = "\(r.name).m\(k).rgb", halfName = "\(r.name).m\(k).half.rgb"
+                    let baseline = Double(u) + text.ascent
+                    try Data(uprightLabel(text.line, boxWidth: w, boxHeight: h, originX: Double(4 * u), baselineFromTop: baseline))
                         .write(to: out.appendingPathComponent(name))
-                    dumps.append(LabelDump(boxWidth: w, boxHeight: h, rgb: name))
+                    try Data(uprightLabel(text.line, boxWidth: w + 1, boxHeight: h, originX: Double(4 * u) + 0.5, baselineFromTop: baseline))
+                        .write(to: out.appendingPathComponent(halfName))
+                    dumps.append(LabelDump(boxWidth: w, boxHeight: h, rgb: name, rgbHalf: halfName))
                 }
                 let text = ImageExport.textLine(barLabel, font: ImageExport.scaleBarFont(overlayScale: u))!
                 let barName = "\(r.name).bar.rgb"

@@ -148,6 +148,9 @@ nonisolated final class AcquisitionMetadataReadTests: XCTestCase {
             case "bmp":
                 // The record is in the text file beside it, not in the bitmap: BMPImageReaderTests reads one.
                 continue
+            case "npy":
+                // An array states nothing about how it came to be: NPYImageReaderTests reads one.
+                continue
             case "png", "jpg", "jpeg":
                 // A picture (#792) carries no acquisition: decided, no metadata reader. A PNG with text chunks reads empty.
                 let path = try DM4TestFile.write(PicturePlant.png(grey8: [0, 255, 7, 9], width: 2, height: 2), named: "scan." + ext, for: self)

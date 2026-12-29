@@ -91,7 +91,7 @@ nonisolated final class SEMColumnSpeechTests: XCTestCase {
     /// dictionary's score is said by its metric. Red before: "Col", "φ₁ (°)", "CI", "Fit (°)", "PQ" and "OSM" were bare strings, read sign by
     /// sign or letter by letter.
     @MainActor func testTheIndexingResultsTablesTakeTheirWordsFromTheTable() throws {
-        let columns = IndexingTableFormat.columns(method: .hough, scoreTitle: "CI") + IndexingTableFormat.columns(method: .dictionary, scoreTitle: "NCC")
+        let columns = IndexingTableFormat.columns(method: .hough, scoreTitle: "CI", scan: (75, 55)) + IndexingTableFormat.columns(method: .dictionary, scoreTitle: "NCC", scan: (75, 55))
         for column in columns { XCTAssertEqual(column.spoken, SEMColumnSpeech.spoken(column.title)) }
         XCTAssertEqual(columns.first { $0.title == "NCC" }?.spoken, "normalised cross-correlation")
         let table = try FFTRoomWiringTests.squeezedUI("LongTable.swift")

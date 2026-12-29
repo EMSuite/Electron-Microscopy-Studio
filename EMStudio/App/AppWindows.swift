@@ -4,7 +4,7 @@
 //        dataset per window), and what the app must know across them. Three jobs, all plain bookkeeping with no science:
 //          1. the window a Finder open or a File-menu action goes to (`front`: the window last brought forward);
 //          2. the question at quit, over every window (`quitQuestion`);
-//          3. nothing is lost by closing a window: a window closed with marks not saved to their session file, or with a room
+//          3. nothing is lost by closing a window: a window closed with marks the app could not keep, or with a room
 //             still working, is PARKED, not released, and the next window made takes it over (`stateForNewWindow`). The single
 //             window made the same promise by keeping its state on the app (ADR 007); with several windows the registry keeps it.
 //             A window closed with nothing to lose lets go of its files at once.
@@ -48,14 +48,17 @@ final class AppWindows {
     /// The launch arguments' documents have gone to a window.
     @ObservationIgnored private var launchDocumentsTaken = false
     /// The batches waiting for a window, oldest first, each taken by one new window (`takeWaitingURLs`): a Finder open that arrived
-    /// with no window on screen, and each file that gets a tab of its own (`openInTabs`).
-    @ObservationIgnored private var waiting: [(open: WaitingOpen, tab: TabRequest?)] = []
+    /// with no window on screen, and each file that gets a tab of its own (`openInTabs`). Observed: an image's Edit section is off while its
+    /// copy waits here (`AppState.isMaking`).
+    private var waiting: [(open: WaitingOpen, tab: TabRequest?)] = []
 
     /// What a new window takes when it comes up: a batch of files, or a generated demo that has no file (the EDS and EELS spectrum
     /// images, asked for in a window that holds another document, #1212).
     enum WaitingOpen: Equatable {
         case files([URL])
         case demo(DemoDocument)
+        /// An image the app made from an open one: a series' sum, an edited copy.
+        case made(MadeDocument)
     }
     /// Opens another window of the scene (SwiftUI's `openWindow`, handed over by a window on screen: only a view has it). Nil until
     /// a window has appeared; files then open in the window they were given to (`canOpenTabs`).
@@ -224,6 +227,20 @@ final class AppWindows {
         return true
     }
 
+    /// An image the app made in a tab of its own, as `openDemoInTab`.
+    func openMadeInTab(_ document: MadeDocument, from asker: AppState) -> Bool {
+        guard let openWindow else { return false }
+        opens += 1
+        waiting.append((.made(document), TabRequest(asker: asker, open: opens)))
+        openWindow()
+        return true
+    }
+
+    /// The made images that wait for their window.
+    var waitingMade: [MadeDocument] {
+        waiting.compactMap { if case .made(let document) = $0.open { document } else { nil } }
+    }
+
     /// The oldest thing waiting for a window goes to `state`, the window that just came up: its files open there, its demo is
     /// generated there, and one asked for as a tab takes its place (`AppState.joinTabs`). Nothing when nothing waits.
     @discardableResult
@@ -238,6 +255,9 @@ final class AppWindows {
         switch next.open {
         case .files(let urls): return state.open(urls: urls)
         case .demo(let demo): return state.openDemo(demo)
+        case .made(let document):
+            state.show(document)
+            return nil
         }
     }
 
@@ -297,9 +317,9 @@ extension AppState {
         maps.close()
     }
 
-    /// The open files whose marks are not saved to their session file, by the sidebar's titles (the quit question's names).
+    /// The open files whose marks closing would lose, by the sidebar's titles (the quit question's names).
     var unsavedFileNames: [String] {
         let titles = openItems.displayTitles
-        return openItems.items.filter { $0.measurements.isDirty }.map { titles[$0.id] ?? $0.url.lastPathComponent }
+        return openItems.items.filter(work.losesMarks).map { titles[$0.id] ?? $0.url.lastPathComponent }
     }
 }

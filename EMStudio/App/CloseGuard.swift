@@ -1,7 +1,7 @@
 //
 //  CloseGuard.swift
-//  Role: what closing a file or quitting would lose, asked before it is lost: the files whose marks are not saved to their
-//        session file (`ImageMeasurements.isDirty`), those whose work the app could not keep (`WorkKeeping.failures`, #1378), a run
+//  Role: what closing a file or quitting would lose, asked before it is lost: the files whose marks are neither saved to their
+//        session file nor kept by the app (`WorkKeeping.losesMarks`), those whose work the app could not keep (`WorkKeeping.failures`, #1378), a run
 //        going on the scan closed, and, at quit, the rooms still working (an indexing run, a fit, a map being drawn). The sentences are pure (`CloseGuard`); the window's close requests are `AppState`'s, below. Close File (⌘W and
 //        File > Close File), ⌫ in Open Files and a row's Close and Close Others go through `requestClose`: a file with
 //        nothing unsaved closes at once, as before; otherwise the files stay open until the answer (`closeRequest`, asked as a
@@ -257,7 +257,9 @@ extension AppState {
     var unkeptNamedAtQuit: [String] { unkeptFileNames(scan: runAtQuit == .behindFinished ? indexing.unkeptBesideRunning : unkeptRun) }
 
     private func unkeptFileNames(scan why: String?) -> [String] {
-        Set(work.failures.values.map(\.name) + [why == nil ? nil : ebsd.document?.fileName].compactMap(\.self)).sorted()
+        // Marks that could not be kept are named as marks.
+        let failures = work.failures.filter { if case .marks = $0.key { false } else { true } }
+        return Set(failures.values.map(\.name) + [why == nil ? nil : ebsd.document?.fileName].compactMap(\.self)).sorted()
     }
 
     /// Ends the runs whose rows are kept as far as they came, and writes everything: the app is about to quit.
@@ -284,13 +286,13 @@ extension AppState {
         requestClose(openItems.items.map(\.id).filter { $0 != id }, keeping: id)
     }
 
-    /// Closes `ids` now when none of them has marks not saved to its session file or work that could not be kept; otherwise asks first (`closeRequest`) and the
+    /// Closes `ids` now when none of them has marks that would be lost (`losesMarks`) or work that could not be kept; otherwise asks first (`closeRequest`) and the
     /// files stay open until the answer (`answerClose`). Nothing while a question is already up.
     func requestClose(_ ids: [OpenItem.ID], keeping: OpenItem.ID? = nil) {
         guard closeRequest == nil else { return }
         let items = ids.compactMap { openItems.item($0) }
-        let unsaved = items.filter { $0.measurements.isDirty }
         work.flush()
+        let unsaved = items.filter(work.losesMarks)
         let unkept = Set(items.compactMap { work.failures[.image($0.id)]?.name }).sorted()
         guard let question = CloseGuard.question(dirtyFiles: unsavedFiles(unsaved), unkept: unkept, busyRooms: []) else {
             closeNow(items.map(\.id), keeping: keeping)
@@ -311,7 +313,7 @@ extension AppState {
         case .discard:
             closeNow(request.items, keeping: request.keeping)
         case .save:
-            closeNow(request.items.filter { openItems.item($0)?.measurements.isDirty == false }, keeping: request.keeping)
+            closeNow(request.items.filter { openItems.item($0).map { !work.losesMarks(of: $0) } ?? false }, keeping: request.keeping)
         case .cancel:
             break
         }
@@ -324,11 +326,11 @@ extension AppState {
         for id in ids { openItems.close(id) }
     }
 
-    /// The names of the files among `items` whose marks are not saved, as the sidebar titles them (two files of one name are told
+    /// The names of the files among `items` whose marks would be lost, as the sidebar titles them (two files of one name are told
     /// apart by their folder).
     private func unsavedFiles(_ items: [OpenItem]) -> [String] {
         let titles = openItems.displayTitles
-        return items.filter { $0.measurements.isDirty }.map { titles[$0.id] ?? $0.url.lastPathComponent }
+        return items.filter(work.losesMarks).map { titles[$0.id] ?? $0.url.lastPathComponent }
     }
 
     /// Whether `area` has a run in flight that quitting would end.
@@ -342,7 +344,7 @@ extension AppState {
         case .patterns: ebsd.isBusy && ebsd.returning == nil
         case .indexing: indexing.isBusy
         case .maps: maps.isBusy
-        case .image: simulatingDocument != nil || openItems.items.contains(where: { $0.stem.isRunning })
+        case .image: simulatingDocument != nil || summingItem != nil || openItems.items.contains(where: { $0.stem.isRunning })
         case .fft: false
         }
     }

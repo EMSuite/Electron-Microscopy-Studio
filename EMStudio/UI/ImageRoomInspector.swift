@@ -61,6 +61,16 @@ struct ImageRoomSettings: View {
         case .stack:
             // An image stack read on demand (a multi-page TIFF, a Velox frame series): the frame shown and the slider that moves it.
             if let item, item.stack != nil { ImageRoomStackSection(item: item, items: appState.openItems) }
+        case .series:
+            // An image series: how its frames are aligned and added; Align and Sum is the toolbar's (#1382).
+            if let item, item.series != nil { ImageRoomSeriesSection(item: item) }
+        case .seriesDetails:
+            if let item, item.series != nil { ImageRoomSeriesDetailsSection(item: item) }
+        case .edit:
+            // Crop, turn, flip, bin and smooth a single image: a file's on a copy of it (#1382).
+            if let item, item.stack == nil { ImageRoomEditSection(item: item, crop: appState.imageRoomTools.crop) }
+        case .editDetails:
+            if let item, item.stack == nil { ImageRoomEditDetailsSection(item: item) }
         case .display:
             // A render's bar starts hidden (`ImagePresentation.startsWithScaleBar`), and its Display section says why.
             ImageRoomDisplaySection(presentation: appState.presentation, databarRows: item?.databarRowsLeftOut ?? 0,
@@ -108,7 +118,8 @@ struct ImageRoomCalibrationSection: View {
             InspectorValueRow("Horizontal (x)", ImageInfoFormat.sampling(image.x))
             InspectorValueRow("Vertical (y)", ImageInfoFormat.sampling(image.y))
             // An SEM file names the vendor field the pixel size came from (design §4: "The file (Thermo PixelWidth)").
-            InspectorValueRow("Source", ImageInfoFormat.calibrationSource(image, hand: session.handScale, semSource: sem?.pixelSizeSource))
+            InspectorValueRow("Source", ImageInfoFormat.calibrationSource(image, hand: session.handScale, semSource: sem?.pixelSizeSource,
+                                                                                 made: appState.openItems.selected?.made))
             if image.x?.isCalibrated != true {
                 // While Set Scale is open its own sentence says what to do next; two would be one too many (#1322).
                 if appState.imageRoomTools.scaleEntry == nil { InspectorWarning("Not calibrated: the scale bar counts pixels.") }
@@ -254,6 +265,9 @@ struct ImageInfoSection: View {
             // What the reader must say beyond the numbers ("frame 1 of 212", "8-bit render, not counts"): the
             // pane's header carries them too, so they are never off screen.
             ForEach(image.notes, id: \.self) { InspectorNote($0) }
+            if let closed = ImageInfoFormat.closedScaleFile(appState.openItems.selected?.closedScaleFile, image: image) {
+                InspectorNote(closed + " Set Scale measures the picture without it.")
+            }
         }
     }
 }
@@ -293,6 +307,16 @@ struct ImageRoomStackSection: View {
     let item: OpenItem
     let items: OpenItems
 
+    /// What the section says of the contrast from frame to frame.
+    static func contrastNote(_ contrast: ImagePresentation.Contrast) -> String {
+        let steps = "← and → step through the frames; frames are read one at a time."
+        return switch contrast {
+        case .automatic: "Each frame gets a contrast window of its own, from its own values. \(steps)"
+        case .fullRange: "Each frame is drawn from its own lowest to its own highest value. \(steps)"
+        case .own: "The contrast window stays at the same values from frame to frame (Reset Range under the histogram releases it)."
+        }
+    }
+
     var body: some View {
         if let stack = item.stack {
             let shown = item.frame, wanted = item.requestedFrame
@@ -314,13 +338,11 @@ struct ImageRoomStackSection: View {
                         .disabled(at >= stack.frameCount - 1).accessibilityIdentifier("image.stack.next")
                 }
                 Toggle("Same contrast for every frame", isOn: Binding(
-                    get: { item.presentation.windowLow != nil || item.presentation.windowHigh != nil },
-                    set: { on in if on { item.presentation.holdCurrentRange() } else { item.presentation.resetWindow() } }))
-                    .help("Pin the contrast window at the range of this frame, so a change of brightness between frames shows")
+                    get: { item.presentation.contrast == .own },
+                    set: { on in if on { item.presentation.holdCurrentRange() } else { item.presentation.releaseRange() } }))
+                    .help("Keep the contrast window of this frame, so a change of brightness between frames shows")
                     .accessibilityIdentifier("image.stack.holdContrast")
-                InspectorNote(item.presentation.windowLow == nil && item.presentation.windowHigh == nil
-                              ? "Each frame is contrast-scaled on its own range. ← and → step through the frames; frames are read one at a time."
-                              : "The contrast window stays at the same values from frame to frame (Reset Range under the histogram releases it).")
+                InspectorNote(Self.contrastNote(item.presentation.contrast))
             }
         }
     }

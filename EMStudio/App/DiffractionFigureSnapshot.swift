@@ -9,7 +9,8 @@
 //        A figure carries its key and its spot table (#823, plan row X7): Legend draws one row per kind of mark under the picture, Spot
 //        table the readout's rows (number, family, d, listed d, misfit), a spot's from Index once it has answered (#1148). Edit > Copy Figure, ⌘C on the pattern and its context menu put
 //        the figure on the clipboard as PDF and PNG; the header's figure handle drags it out as a file; `get_diffraction_figure` gives
-//        an agent the same figure as PNG. Those three draw it as the panel's defaults do: 90 mm, bar, labels, legend and table.
+//        an agent the same figure as PNG. Those three draw it as the panel's defaults do: 90 mm, the bar as the pattern shows it (Show
+//        Scale Bar, which starts off on a render, whose own bar is in its pixels), labels, legend and table.
 //
 
 import DiffractoGeometry
@@ -29,11 +30,14 @@ nonisolated struct DiffractionFigureSnapshot: Sendable {
     let hasLabels: Bool
     /// The readout as the figure's spot table (`FigureExport.tableRows`); empty without a ring or spot.
     let table: [[String]]
+    /// Whether the pattern on screen has its scale bar (Show Scale Bar): the panel's start value, and what the copied, the dragged and
+    /// the agent's figure draw, as the Image room's do.
+    let showsScaleBar: Bool
     /// The pattern's methods record, its export kind and drawn set made at the write; nil for a pattern read from no file.
     var methods: MethodsRecord?
 
     /// Whether the figure has a key to draw: a ring, a spot or a simulated spot.
-    var hasLegend: Bool { !FigureExport.legendEntries(overlay).isEmpty }
+    var hasLegend: Bool { FigureExport.hasLegend(overlay) }
 
     /// What the panel's OK does: the figure of this snapshot, `format` and `width` as chosen, the labels, the bar, the legend and the
     /// table as asked.
@@ -46,20 +50,20 @@ nonisolated struct DiffractionFigureSnapshot: Sendable {
                                                     methods: record, to: url)
     }
 
-    /// Copy Figure's and the drag's figure as PDF and PNG, drawn as the panel's defaults draw it (90 mm, bar, labels, legend, table);
-    /// file names left out, since the copy goes wherever the person pastes it.
+    /// Copy Figure's and the drag's figure as PDF and PNG, drawn as the panel's defaults draw it (90 mm, the bar as on screen, labels,
+    /// legend, table); file names left out, since the copy goes wherever the person pastes it.
     func pictures() async throws -> (pdf: Data, png: Data) {
         let named = ExportSnapshot.named(source: source, methods: methods, leaveOutFileNames: true)
-        let record = methodsRecord(named.methods, kind: "copy", scaleBar: true, labels: true, legend: true, table: true)
-        return try await FigureExport.patternClipboard(source: named.source, display: display, overlay: overlay, scaleBar: true, labels: true,
-                                                       width: .mm90, extras: extras(legend: true, table: true), methods: record)
+        let record = methodsRecord(named.methods, kind: "copy", scaleBar: showsScaleBar, labels: true, legend: true, table: true)
+        return try await FigureExport.patternClipboard(source: named.source, display: display, overlay: overlay, scaleBar: showsScaleBar,
+                                                       labels: true, width: .mm90, extras: extras(legend: true, table: true), methods: record)
     }
 
     /// The same figure as PNG at 300 dpi, drawn on the caller's actor: the agent door's `get_diffraction_figure`, whose tools answer
     /// at once. Bounded by the snapshot's refusal of a side a figure cannot take; a 90 mm figure is about 1063 px wide.
     func png() throws -> Data {
-        let made = try FigureExport.patternScene(source: source, display: display, overlay: overlay, scaleBar: true, labels: true, width: .mm90,
-                                                 extras: extras(legend: true, table: true))
+        let made = try FigureExport.patternScene(source: source, display: display, overlay: overlay, scaleBar: showsScaleBar, labels: true,
+                                                 width: .mm90, extras: extras(legend: true, table: true))
         return try FigureExport.data(made.scene, format: .png, metadata: FigureMetadata(title: source.fileName, creator: source.software))
     }
 
@@ -72,10 +76,16 @@ nonisolated struct DiffractionFigureSnapshot: Sendable {
         var record = methods
         record?.exportKind = "diffraction-figure-\(kind)"
         var drawn = ["the pattern as displayed (log, window, gamma and colormap)", "the measured rings and spots", "the simulated spots"]
-        if labels { drawn.append("the d of each ring and spot and the hkl of the simulated spots") }
+        let hasTable = table && !self.table.isEmpty
+        if labels {
+            let words = if overlay.labelMode == .off { "the d of the rings and of the spots" }
+            else if hasTable { "the d of the rings, the hkl of the spots and the d of each spot that no hkl finds in the table" }
+            else { "the d of the rings, and the hkl and the d of the spots" }
+            drawn.append(words + ", where there is room")
+        }
         if scaleBar { drawn.append("the scale bar") }
         if legend, hasLegend { drawn.append("the legend") }
-        if table, !self.table.isEmpty { drawn.append("the spot table") }
+        if hasTable { drawn.append("the spot table") }
         record?.drawn = drawn
         return record
     }
@@ -99,15 +109,17 @@ extension ExportSnapshot {
             source.y = AxisCalibration(scale: deltaQ, unit: "Å⁻¹", origin: header.centreRow)
         }
         let rows = analysis.figureReadout(image: image)
-        let labels = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, figureLabel($0)) })
+        let readout = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
         let rings = analysis.rings.compactMap { ring -> FigureExport.PatternOverlay.Measured? in
             guard let ellipse = ring.ellipse else { return nil }
             return FigureExport.PatternOverlay.Measured(points: RingOverlay.polyline(ellipse).map { ImagePoint(x: $0.x, y: $0.y) },
-                                                        label: labels[ring.id] ?? "")
+                                                        label: readout[ring.id].map(spacingLabel) ?? "", family: readout[ring.id]?.family)
         }
+        let unexplained = DiffractionLegend.unexplained(in: analysis.indexSpotRows)
         let spots = analysis.spots.compactMap { spot -> FigureExport.PatternOverlay.Measured? in
             guard let row = spot.row, let column = spot.column else { return nil }
-            return FigureExport.PatternOverlay.Measured(points: [ImagePoint(x: column, y: row)], label: labels[spot.id] ?? "")
+            return FigureExport.PatternOverlay.Measured(points: [ImagePoint(x: column, y: row)], label: readout[spot.id].map(spacingLabel) ?? "",
+                                                        family: readout[spot.id]?.family, isUnexplained: unexplained.contains(spot.id))
         }
         // The spots the room draws: a Simulation document's Dynamical beams where they are shown (#1157).
         // None while a Simulation document shows its empty state (#1224): the room draws no pattern there, and the analysis would
@@ -118,13 +130,12 @@ extension ExportSnapshot {
                                                   simulated: simulated, labelMode: mode)
         var snapshot = DiffractionFigureSnapshot(
             source: source, display: display(canvas: canvas, presentation: item.diffractionView.presentation), overlay: overlay,
-            defaultName: imageName(fileName: image.fileName), directory: ExportPanels.defaultFolder(for: item.url),
-            hasLabels: !rows.isEmpty || (mode != .off && !simulated.isEmpty), table: FigureExport.tableRows(rows))
-        if let identity = item.openedIdentity {
-            let methodsSource = ExportMethods.source(ExportSource(image: image, software: software), byteCount: Int(identity.byteSize),
-                                                     fingerprint: identity.pixelSHA256, kind: "image")
-            snapshot.methods = ExportMethods.diffractionRecord(app: methodsApp(), source: methodsSource, header: header, rows: rows,
-                                                               exportKind: "diffraction-figure")
+            defaultName: imageName(fileName: image.fileName), directory: ExportPanels.defaultFolder(for: item.fileURL),
+            hasLabels: !rows.isEmpty || (mode != .off && !simulated.isEmpty), table: FigureExport.tableRows(rows),
+            showsScaleBar: item.diffractionView.presentation.showsScaleBar)
+        if let methodsSource = imageSource(of: item, image: image, software: software) {
+            snapshot.methods = withMadeSteps(ExportMethods.diffractionRecord(app: methodsApp(), source: methodsSource, header: header, rows: rows,
+                                                                             exportKind: "diffraction-figure"), of: item)
         }
         return snapshot
     }
@@ -139,10 +150,13 @@ extension ExportSnapshot {
         return canvas.width == image.width && canvas.height == image.height
     }
 
-    /// A ring's or spot's label in the figure: its d in Å, three decimals, and its family when indexed, as the room draws it.
+    /// A ring's or spot's d in the figure, in Å with three decimals; "" without one.
+    nonisolated static func spacingLabel(_ row: DiffractionReadoutRow) -> String {
+        row.d.map { String(format: "d %.3f Å", locale: Locale(identifier: "en_US_POSIX"), $0) } ?? ""
+    }
+
+    /// The same with its family when indexed, as the room draws it.
     nonisolated static func figureLabel(_ row: DiffractionReadoutRow) -> String {
-        guard let d = row.d else { return "" }
-        let posix = Locale(identifier: "en_US_POSIX")
-        return String(format: "d %.3f Å", locale: posix, d) + (row.family.map { " · \($0)" } ?? "")
+        row.d == nil ? "" : spacingLabel(row) + (row.family.map { " · \($0)" } ?? "")
     }
 }

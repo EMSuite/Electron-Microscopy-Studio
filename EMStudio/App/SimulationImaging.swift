@@ -101,19 +101,26 @@ extension AppState {
     /// The measured image Place Beside names, while it is open in any window, with the settings and one unit cell of the
     /// simulated image (nm, across its columns and down its rows: the lab frame's y and x); nil when Place Beside is off.
     func besideSnapshot(of simulation: OpenItem)
-        -> (settings: HRTEMBeside, measured: CalibratedImage, cellNM: SIMD2<Double>, key: String?)? {
+        -> (settings: HRTEMBeside, measured: CalibratedImage, cellNM: SIMD2<Double>, key: String)? {
         let model = simulation.multislice, analysis = simulation.diffraction
         guard let settings = model.beside, let item = besideMeasuredItem(of: simulation), let measured = item.session.image,
               case .success(let built) = model.specimen(crystal: analysis.simulatedPhase, zoneAxis: analysis.simulation.zoneAxis)
         else { return nil }
-        return (settings, measured, SIMD2(built.box.y / 10, built.box.x / 10), item.openedIdentity?.pixelSHA256)
+        return (settings, measured, SIMD2(built.box.y / 10, built.box.x / 10), Self.besidePixels(of: item))
+    }
+
+    /// What the pixels of a measured image are known by: the file's fingerprint, which is the first frame's for a stack (#1521), so with the
+    /// frame shown; for an image the app made, which has none, the picture it shows now.
+    static func besidePixels(of item: OpenItem) -> String {
+        guard let fingerprint = item.openedIdentity?.pixelSHA256 else { return "\(item.id) \(item.session.generation)" }
+        return item.stack == nil ? fingerprint : "\(fingerprint) \(item.frame)"
     }
 
     /// What the pair reads of the measured image: its item, pixels and calibration. The section redraws when it changes (the file
     /// opened, closed, or read again).
     func besideKey(of simulation: OpenItem) -> String? {
         guard let item = besideMeasuredItem(of: simulation), let image = item.session.image else { return nil }
-        return "\(item.id) \(item.openedIdentity?.pixelSHA256 ?? "") \(image.x?.scale ?? 0) \(image.x?.unit ?? "") \(image.y?.scale ?? 0) \(image.y?.unit ?? "")"
+        return "\(item.id) \(item.session.generation) \(item.openedIdentity?.pixelSHA256 ?? "") \(image.x?.scale ?? 0) \(image.x?.unit ?? "") \(image.y?.scale ?? 0) \(image.y?.unit ?? "")"
     }
 
     /// The open item Place Beside names for `simulation`, in any window.
@@ -244,12 +251,14 @@ extension AppState {
         return simulation.multislice.render(name: url.lastPathComponent, prepare: { simulated in
             // Place Beside: the pair as one picture; the simulation alone when the measured image is closed or has no calibration
             // (the section says which).
-            let image = beside.flatMap {
+            let pair = beside.flatMap {
                 try? $0.settings.composite(simulated: simulated, measured: $0.measured, cellNM: $0.cellNM, measuredKey: $0.key)
-            } ?? simulated
+            }
+            let image = pair ?? simulated
             let canvas = AppState.canvas(for: image)
             return OpenedImage(image: image, canvas: canvas, metadata: AcquisitionMetadata(), url: url,
-                               thumbnail: canvas.thumbnail(maxSide: Thumbnail.defaultMaxSide), bookmark: nil)
+                               thumbnail: canvas.thumbnail(maxSide: Thumbnail.defaultMaxSide), bookmark: nil,
+                               beside: pair == nil ? nil : beside.map { OpenedImage.Beside(notes: $0.measured.notes, key: $0.key) })
         }, deliver: { [weak self] opened in
             guard let self, let held = self.pairedItem(at: url) else { return }
             held.state.openItems.showComputed(held.item, opened)

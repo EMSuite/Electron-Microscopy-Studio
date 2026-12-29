@@ -88,7 +88,7 @@ nonisolated final class KikuchiOverlayExportTests: XCTestCase {
         XCTAssertEqual(text.first { $0.keyword == "Description" }?.value,
                        "Kikuchi overlay of \(overlay.phase): \(bands) bands, \(axes) zone axes; pattern enlarged 8x; Electron Microscopy Studio")
 
-        // The overlay is in the picture: the enlarged plain pattern differs from it, and the accent blue is drawn where a band runs.
+        // The overlay is in the picture: the enlarged plain pattern differs from it, and the pane's ink is drawn where a band runs.
         let plain = try PatternsRoomState.patternPNG(canvas: try XCTUnwrap(session.patternPresentation.canvas), presentation: session.patternPresentation,
                                                      dataset: try XCTUnwrap(session.dataset), fileName: "patterns_v2.h5", position: position)
         var empty = overlay
@@ -98,22 +98,22 @@ nonisolated final class KikuchiOverlayExportTests: XCTestCase {
         let bare = try XCTUnwrap(KikuchiOverlayExport.png(patternPNG: plain, fileName: "patterns_v2.h5", overlay: empty, settings: settings))
         let drawn = try rgba(png), background = try rgba(bare)
         XCTAssertEqual(drawn.count, background.count)
-        var changed = 0, blue = 0
+        var changed = 0, inked = 0
         for k in stride(from: 0, to: drawn.count, by: 4) {
             let r = drawn[k], g = drawn[k + 1], b = drawn[k + 2]
             if r != background[k] || b != background[k + 2] { changed += 1 }
-            if Self.isAccent(r: r, g: g, b: b) { blue += 1 }
+            if Self.isInk(r: r, g: g, b: b) { inked += 1 }
         }
         XCTAssertGreaterThan(changed, 2000, "the bands, edges and labels change the picture")
-        XCTAssertGreaterThan(blue, 500, "the accent colour is on the bands")
+        XCTAssertGreaterThan(inked, 500, "the lines' ink is on the bands")
     }
 
-    /// The export's accent blue (sRGB 0.04, 0.52, 1), allowing for the halo's blend at the strokes' edges.
-    private static func isAccent(r: UInt8, g: UInt8, b: UInt8) -> Bool {
+    /// The ink of a mark that is explained (`MarkInk.spot`, sRGB 90, 216, 255), allowing for the halo's blend at the strokes' edges.
+    private static func isInk(r: UInt8, g: UInt8, b: UInt8) -> Bool {
         let blueEnough: Bool = b > 200
-        let lowRed: Bool = r < 80
-        let midGreen: Bool = g > 90 && g < 170
-        return blueEnough && lowRed && midGreen
+        let lowRed: Bool = r < 130
+        let highGreen: Bool = g > 165 && g < 235
+        return blueEnough && lowRed && highGreen
     }
 
     /// Kinematical (#201): the overlay carries the point's kinematical simulation in the detector's shape, the inspector's master

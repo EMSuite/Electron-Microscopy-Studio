@@ -518,7 +518,8 @@ nonisolated final class AppWindowsTests: XCTestCase {
         XCTAssertEqual(app.front, 2, "the last file")
     }
 
-    /// The same with one file and another window on screen. Red before: the tab moved into that other window.
+    /// The same with one file and another window on screen: the tab stands right already and stays. Mutation: the shown tab counted as no asker, which
+    /// moved it into that other window.
     @MainActor func testATabTheSystemShowsStaysWithTheWindowThatAsked() async throws {
         let app = TabbedWindows(files: 1), other = TabbedWindows(files: 0)
         defer { app.close(); other.close() }
@@ -526,7 +527,7 @@ nonisolated final class AppWindowsTests: XCTestCase {
         app.opened[1].window.makeKeyAndOrderFront(nil)
         app.enter(1)
         app.take(1)
-        try await Task.sleep(for: .milliseconds(100))   // nothing is to change, so there is nothing to wait for
+        await Task { @MainActor in }.value   // behind the join's own task, which `take` put on the main queue
         XCTAssertEqual(app.tabs, [0, 1])
         XCTAssertEqual(app.front, 1)
         XCTAssertEqual(other.tabs, [0])
