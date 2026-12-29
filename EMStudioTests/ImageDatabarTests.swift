@@ -5,6 +5,7 @@
 
 import Foundation
 import ImagoCore
+import ShellUndo
 import XCTest
 import TEMCore
 import TEMSession
@@ -156,6 +157,20 @@ nonisolated final class ImageDatabarTests: XCTestCase {
         await item.setKeepsDatabar(false)?.value
         XCTAssertEqual(item.measurements.marks.first?.points, [ImagePoint(x: 10, y: 20), ImagePoint(x: 60, y: 40)])
         XCTAssertNoThrow(try item.measurements.saveRequest(opened: try XCTUnwrap(item.openedIdentity)))
+    }
+
+    /// The region an undo went back to would lie on other pixels once the picture has moved: its steps go. At the bottom nothing moves.
+    @MainActor func testTheParticlesStepsGoWithATopDatabar() async throws {
+        for top in [true, false] {
+            let item = try await opened(try file(top: top)), undo = UndoManager()
+            undo.groupsByEvent = false
+            undo.beginUndoGrouping()
+            item.particles.dragRegion(to: PixelCrop(row: 5, col: 6, height: 70, width: 80), undoManager: undo)
+            item.particles.steps.endDrag()
+            undo.endUndoGrouping()
+            await item.setKeepsDatabar(true)?.value
+            XCTAssertEqual(undo.canUndo, !top)
+        }
     }
 
     @MainActor private func removed(_ mark: ImageMark, from item: OpenItem) throws -> UndoManager {

@@ -625,6 +625,7 @@ package final class OpenItem: Identifiable {
     /// summary. False when the session refused it.
     @discardableResult
     private func replaceImage(with opened: OpenedImage) -> Bool {
+        let before = session.image
         sessionToken = session.beginOpen()
         guard session.finishOpen(sessionToken, image: opened.image, url: opened.url, metadata: opened.metadata, sem: opened.sem,
                                  handScale: measurements.handScale) else { return false }
@@ -632,8 +633,9 @@ package final class OpenItem: Identifiable {
         presentation.show(opened.canvas)
         measurements.refresh(on: image)
         // The particle report and the mask preview belong to the pixels they were measured on: another frame or a recomputed
-        // image drops them, as a re-read with other pixels does (#1203).
-        particles.reset()
+        // image drops them, as a re-read with other pixels does (#1203). A simulation draws its images again after every undo in it, and
+        // mostly they are the same.
+        if !particles.isUntouched, before?.measuresLike(image) != true { particles.reset() }
         // The FFT room drops its spots when it next shows this picture: a step on the one before has nothing to go back to.
         fft.forgetSteps(unlessOn: opened.canvas.contentVersion)
         summary = ImageSummary(image, thumbnail: opened.thumbnail ?? summary?.thumbnail)
@@ -698,6 +700,8 @@ package final class OpenItem: Identifiable {
         func moved(_ region: PixelCrop) -> PixelCrop {
             PixelCrop(row: region.row + shift, col: region.col, height: region.height, width: region.width)
         }
+        // The regions its steps go back to are where the picture was before.
+        particles.steps.forget()
         if let region = particles.settings.region { particles.setRegion(moved(region)) }
         // One that no longer fits is cleared when the FFT room shows the picture (`FFTAnalysis.show`).
         if let region = fft.region { fft.setRegion(moved(region), committed: true) }
