@@ -56,11 +56,14 @@ struct MapsRoomSettings: View {
                 // The document's own counts, made once when it was read (#690): counting the map's points here ran on every pass
                 // of this body, per phase, while an Indexing run landed (#929).
                 let phases = MapsRoomFormat.indexedPhases(document)
-                let indexed = MapsRoomFormat.indexedPoints(document.phaseCounts)
                 ForEach(phases, id: \.id) { entry in
                     InspectorValueRow(MapsRoomFormat.phaseName(entry.phase, id: entry.id),
-                                      MapsRoomFormat.phasePoints(entry.phase, count: document.phaseCounts[entry.id] ?? 0, of: indexed))
+                                      MapsRoomFormat.phasePoints(entry.phase, count: document.phaseCounts[entry.id] ?? 0, of: document.size))
                         .accessibilityIdentifier("maps.phase.\(entry.id)")
+                }
+                if document.notIndexedCount > 0 {
+                    InspectorValueRow("Not indexed", MapsRoomFormat.pointsAndShare(document.notIndexedCount, of: document.size))
+                        .accessibilityIdentifier("maps.phase.notIndexed")
                 }
                 if phases.contains(where: { $0.phase.pointGroup == nil }) {
                     InspectorNote("A phase without a known point group has no IPF colours: its points are black.")

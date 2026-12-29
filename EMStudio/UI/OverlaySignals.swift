@@ -3,11 +3,12 @@
 //  Role: The rooms' overlays never tell two things apart by colour alone (#799, plan row Q9 of 2.3; the shared EDS views did it in
 //        EMSuiteUI#196). Each pair that differed only in hue now also differs by a dash, a width, a shape or a word, and every overlay
 //        line thickens under Increase Contrast (System Settings > Accessibility > Display). By room:
-//        - Imaging: the selected mark is heavier as well as accent-coloured (ImageRoomMarks); profiles and regions are marks.
-//        - Diffraction: the ring a calibration runs on is dashed, the fitted rings solid; measured spots are crosses, simulated spots
-//          rings (dashed for double diffraction), the centre a plus with a dashed annulus. A precipitate's variants are diamonds
-//          against the matrix's rings (dashed for double diffraction), and the zone-axis map's plane families are solid, dashed and
-//          dotted in the map and its legend (#923).
+//        - Imaging: the selected mark is heavier and has knobs on its ends as well as another colour (ImageRoomMarks); profiles and
+//          regions are marks.
+//        - Diffraction: the ring a calibration runs on is dashed, the fitted rings solid; found spots are rings (dashed where Index
+//          left one unexplained), predicted spots dots (hollow for double diffraction), the centre a cross with a free middle
+//          (`DiffractionMarks`). A precipitate's variants are diamonds (dashed for double diffraction), and the zone-axis map's plane
+//          families are solid, dashed and dotted in the map and its legend (#923).
 //        - Powder: the compared phase's sticks are dashed, the room's crystal's solid, in the chart and its legend (#923).
 //        - HRTEM: the transfer chart's aperture rule is dashed and named "aperture", the point resolution solid and named, the
 //          strong spacings short rules in the secondary colour, each named by its hkl (#923).
@@ -39,27 +40,17 @@ nonisolated enum OverlaySignal {
     /// A fitted ring: solid; the one a calibration runs on (orange): dashed.
     static func diffractionRing(calibrating: Bool) -> Stroke { calibrating ? Stroke(dash: [6, 3]) : Stroke() }
 
-    /// The mark a simulated spot is drawn as.
-    nonisolated enum SpotMark: Equatable, Sendable { case ring, diamond }
-
-    /// A simulated spot (cyan) is a ring; a precipitate variant's (pink) is a diamond, so the two never differ by colour alone.
-    static func simulatedSpot(variant: Bool) -> SpotMark { variant ? .diamond : .ring }
-
-    /// The outline of a spot's mark of `radius` about `centre`: a circle, or a square on its point reaching as far.
-    static func outline(_ mark: SpotMark, centre: CGPoint, radius r: CGFloat) -> CGPath {
-        switch mark {
-        case .ring:
-            return CGPath(ellipseIn: CGRect(x: centre.x - r, y: centre.y - r, width: 2 * r, height: 2 * r), transform: nil)
-        case .diamond:
-            let path = CGMutablePath()
-            path.addLines(between: [CGPoint(x: centre.x, y: centre.y - r), CGPoint(x: centre.x + r, y: centre.y),
-                                    CGPoint(x: centre.x, y: centre.y + r), CGPoint(x: centre.x - r, y: centre.y)])
-            path.closeSubpath()
-            return path
-        }
+    /// A precipitate variant's spot: a square on its point, `r` from the middle to each corner. The matrix's own spots are rings and dots,
+    /// so the two never differ by colour alone.
+    static func diamond(centre: CGPoint, radius r: CGFloat) -> CGPath {
+        let path = CGMutablePath()
+        path.addLines(between: [CGPoint(x: centre.x, y: centre.y - r), CGPoint(x: centre.x + r, y: centre.y),
+                                CGPoint(x: centre.x, y: centre.y + r), CGPoint(x: centre.x - r, y: centre.y)])
+        path.closeSubpath()
+        return path
     }
 
-    /// The zone-axis map's plane families, in the kit's order (orange, green, purple): solid, dashed and dotted, in the map and
+    /// The zone-axis map's plane families, in the kit's order (orange, sky blue, green): solid, dashed and dotted, in the map and
     /// in its legend.
     static func zoneAxisFamily(_ index: Int) -> Stroke { familyStrokes[index % familyStrokes.count] }
     private static let familyStrokes = [Stroke(), Stroke(dash: [4, 3]), Stroke(dash: [1.5, 2.5])]

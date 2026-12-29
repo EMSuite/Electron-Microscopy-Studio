@@ -1,11 +1,8 @@
 //
 //  DiffractionResultLineTests.swift
-//  #1113: Index's result keeps its place in the pattern header, and Calibrate on Ring and Index write an Output line. The header's
-//  right end (Index's verdict) is laid out before the readout slot: the scale's summary gives way whole, down to nothing, and the
-//  verdict is the phase, the zone axis and a word or two (#1348). Each calibration on a ring
-//  and each Index answer that lands is told to the app (`DiffractionAnalysis.onEvent`, through `OpenItems.onDiffractionEvent`), which
-//  writes it as the EBSD rooms write their runs. Red before: the readout's shortest summary was its last level ("300 kV · scale:
-//  typed"), cut with the verdict at half the header ("GaAs · 1,1° from [1…"); the header had no shorter line; no event and no line.
+//  #1113: Calibrate on Ring and Index write an Output line, and the pattern's header has its scale in a few words. Each calibration on a
+//  ring and each Index answer that lands is told to the app (`DiffractionAnalysis.onEvent`, through `OpenItems.onDiffractionEvent`), which
+//  writes it as the EBSD rooms write their runs. Red before: no event and no line.
 //
 
 import XCTest
@@ -36,29 +33,24 @@ nonisolated final class DiffractionResultLineTests: XCTestCase {
 
     // MARK: The header
 
-    /// The readout slot ends on nothing, so the scale's summary is dropped whole when the verdict takes the room, never cut.
-    func testTheScaleSummaryGivesWayWholeDownToNothing() {
+    /// The header has Δq alone; the beam energy and where the scale came from are in the line of its tooltip.
+    func testTheHeadersScaleIsDeltaQ() {
         let calibration = DiffractionCalibration(source: .typed, deltaQ: 0.032, ring: nil)
-        let levels = DiffractionHeaderText.levels(width: 144, height: 144, volts: 300_000, voltsFromFile: true, calibration: calibration)
-        let readout = DiffractionHeaderText.readoutLevels(width: 144, height: 144, volts: 300_000, voltsFromFile: true, calibration: calibration)
-        XCTAssertEqual(readout.last, "", "the last level is nothing")
-        XCTAssertEqual(Array(readout.dropLast()), Array(levels.suffix(2)), "the two shortest before it: the longer ones would take the tool line's room (#1346)")
-        XCTAssertEqual(levels.last, "300 kV · scale: typed")
+        let scale = DiffractionHeaderText.scale(calibration)
+        XCTAssertTrue(scale.hasPrefix("Δq 0") && scale.hasSuffix("3200 Å⁻¹/px"), scale)
+        let whole = DiffractionHeaderText.levels(width: 144, height: 144, volts: 300_000, voltsFromFile: true, calibration: calibration)[0]
+        XCTAssertTrue(whole.hasPrefix("144 × 144 px · 300 kV (file) · scale: typed · ") && whole.contains(scale), whole)
+        XCTAssertEqual(DiffractionHeaderText.scale(nil), "no scale yet")
     }
 
-    /// The pattern's own header is the place and the verdict in a word or two (#1348); how well it fits is in the line above the picture.
-    func testThePatternsHeaderIsThePlaceAndTheVerdict() {
-        XCTAssertEqual(PatternIndexing.shortHeader(outcome(.found)), "Al · 2.1° from [001]")
-        XCTAssertEqual(PatternIndexing.shortHeader(outcome(.poor), locale: german), "Al · 2,1° from [001] · found but poor")
-        XCTAssertEqual(PatternIndexing.shortHeader(outcome(.tied(count: 2))), "Al · 2.1° from [001] · tied: 2 orientations")
-        XCTAssertEqual(PatternIndexing.shortHeader(outcome(.scaleAtLimit)), "Al · 2.1° from [001] · scale at its limit")
+    /// What to check about an answer is a word in the step list, beside the pattern in every step; the whole line is Index's.
+    func testWhatToCheckIsAWord() {
+        XCTAssertNil(PatternIndexing.tiltWord(outcome(.found)))
         // A find whose tilt is not known says so, and not by its colour alone. Red before: the plain place, in orange.
-        XCTAssertEqual(PatternIndexing.shortHeader(outcome(.found, spread: 0.03)), "Al · 2.1° from [001] · tilt uncertain")
-        XCTAssertEqual(PatternIndexing.shortHeader(outcome(.found, clicked: true)), "Al · 2.1° from [001] · zone axis only")
-        // What to check stays with the pattern in every step, not in Index's line alone.
-        XCTAssertEqual(PatternIndexing.shortHeader(outcome(.poor, offset: 1.2)), "Al · 2.1° from [001] · found but poor · check the centre")
-        XCTAssertEqual(PatternIndexing.header(outcome(.found)), "Al · 2.1° from [001] · 22 of 24 spots explained · misfit 0.07 %",
-                       "the whole line is as before")
+        XCTAssertEqual(PatternIndexing.tiltWord(outcome(.found, spread: 0.03)), "tilt uncertain")
+        XCTAssertEqual(PatternIndexing.tiltWord(outcome(.found, clicked: true)), "zone axis only")
+        XCTAssertEqual(PatternIndexing.checkWord(outcome(.poor, offset: 1.2)), "check the centre")
+        XCTAssertEqual(PatternIndexing.header(outcome(.found)), "Al · 2.1° from [001] · 22 of 24 spots explained · misfit 0.07 %")
     }
 
     // MARK: The Output lines

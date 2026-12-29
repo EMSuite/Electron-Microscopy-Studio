@@ -28,14 +28,17 @@ extension AppState {
         return switch model {
         case .diffraction: item.diffraction.stoppedByUndo.map { DiffractionEventLine.line($0, fileName: name) }
         case .fft: item.fft.stoppedByUndo.map { line($0, fileName: name) }
-        case .holder, .precipitate, .powder: []
+        case .particles, .holder, .precipitate, .powder: []
         }
     }
 
     private func bringInFront(_ item: OpenItem, model: OpenItem.StepModel, step: UndoName) {
         openItems.select(item.id)
-        guard model != .fft else { return selectWorkspace(.fft) }
-        selectWorkspace(.diffraction)
+        switch model {
+        case .particles: return selectImagingStep(.particles)
+        case .fft: return selectWorkspace(.fft)
+        case .diffraction, .holder, .precipitate, .powder: selectWorkspace(.diffraction)
+        }
         let kind = DiffractionSections.kind(of: item.url), sections = Self.sections(of: model, step: step)
         // The part shown keeps its place where it has the section, or where the step shows on the pattern.
         guard !sections.isEmpty, sections.isDisjoint(with: DiffractionPart.sections(diffractionPart, kind: kind)),
@@ -60,7 +63,7 @@ extension AppState {
     /// The Diffraction room's sections that show what a step changed; none for one that shows on the pattern in every part (marks, the centre, the simulated spots).
     static func sections(of model: OpenItem.StepModel, step: UndoName) -> Set<DiffractionSections.Section> {
         switch model {
-        case .fft: []
+        case .particles, .fft: []
         case .holder: [.holder]
         case .precipitate: [.precipitate]
         case .powder: [.powder]

@@ -20,7 +20,7 @@ nonisolated struct EmptyRoom: Equatable {
     let info: String
 
     static let eels = EmptyRoom(title: "No EELS spectrum image open",
-                                text: "Open a spectrum image, a line scan or a spectrum that holds an EELS signal: GMS .dm3 or .dm4, Velox .emd, TIA .ser, HyperSpy .hspy or .msa.",
+                                text: "Open a spectrum image, a line scan or a spectrum that holds an EELS signal: GMS .dm3 or .dm4, Velox .emd, TIA .ser, HyperSpy .hspy or .zspy, or .msa.",
                                 action: "Open EELS Spectrum Image…", drawing: .spectrum,
                                 settings: "The thickness map, the edges and the fit are set here.",
                                 info: "The file, its grid and its energy axis appear here.")

@@ -8,6 +8,7 @@
 
 import CoreGraphics
 import Foundation
+import ShellControls
 import ShellLayout
 import SwiftUI
 import TEMCore
@@ -16,12 +17,17 @@ import XCTest
 
 nonisolated final class EdgeTextTests: XCTestCase {
     func testARingLabelNearTheRightEdgeSitsInside() {
-        let inside = DiffractionHalo.beside(CGPoint(x: 100, y: 50), width: 80, within: 400)
+        let inside = DiffractionMarkLabels.beside(CGPoint(x: 100, y: 50), width: 80, within: 400)
         XCTAssertEqual(inside.point, CGPoint(x: 106, y: 42))
         XCTAssertEqual(inside.anchor, .leading)
-        let atEdge = DiffractionHalo.beside(CGPoint(x: 380, y: 50), width: 80, within: 400)
+        let atEdge = DiffractionMarkLabels.beside(CGPoint(x: 380, y: 50), width: 80, within: 400)
         XCTAssertEqual(atEdge.point, CGPoint(x: 374, y: 42))
         XCTAssertEqual(atEdge.anchor, .trailing, "a label that would run past the edge ends at the ring")
+        // A found spot's word starts past the spot's own ring, on either side.
+        let offset = DiffractionMarkLabels.spotOffset
+        XCTAssertGreaterThan(offset, SpotMark.ringRadius + PictureLook.edge)
+        XCTAssertEqual(DiffractionMarkLabels.beside(CGPoint(x: 100, y: 50), width: 80, within: 400, offset: offset).point.x, 100 + offset)
+        XCTAssertEqual(DiffractionMarkLabels.beside(CGPoint(x: 380, y: 50), width: 80, within: 400, offset: offset).point.x, 380 - offset)
     }
 
     func testTheDiffractionHeaderDropsWholePartsLeastNeededFirst() {

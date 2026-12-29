@@ -115,7 +115,7 @@ private struct IndexingDisplayRows: View {
             InspectorRow("Detected bands") {
                 Toggle("Show the detected bands", isOn: Binding(get: { session.showsDetectedBands }, set: { session.showsDetectedBands = $0 }))
                     .toggleStyle(.switch).labelsHidden()
-                    .help("The bands the Hough transform found on the pattern: matched solid green with their family, unmatched dashed orange")
+                    .help("The bands the Hough transform found on the pattern: matched solid light blue with their family, unmatched dashed orange")
                     .accessibilityIdentifier("indexing.showBands")
             }
             InspectorRow("Compare") {
@@ -247,6 +247,7 @@ private struct IndexingPhasesSection: View {
 private struct IndexingPhaseRow: View {
     let phase: IndexingPhase
     @Binding var isOn: Bool
+    @Environment(\.inspectorDensity) private var density
 
     private var detail: String {
         let group = phase.pointGroupName.map { "\($0) · " } ?? ""
@@ -268,6 +269,8 @@ private struct IndexingPhaseRow: View {
                 .toggleStyle(.switch).labelsHidden()
                 .help(phase.refusal ?? "Index against \(phase.name)")
         }
+        .controlSize(density.controlSize)
+        .frame(minHeight: density.minRowHeight)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("indexing.phase.\(phase.name)")
     }

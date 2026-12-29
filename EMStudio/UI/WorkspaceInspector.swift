@@ -25,13 +25,13 @@ struct WorkspaceInspector: View {
 }
 
 /// Which rooms draw their inspector with roomy rows (EMSuiteUI's `InspectorDensity`: rows and section titles at least 44 pt, large
-/// controls, each section on a grouped ground). The Image room was the first taken to the UI rethink's bar (#1318), then Diffraction and FFT (#1345); a room joins
-/// here when it has been laid out for the roomy rows.
+/// controls, each section on a grouped ground). The Image room was the first taken to the UI rethink's bar (#1318), then Diffraction and
+/// FFT (#1345), then the EBSD rooms, whose rows were the shared ones already; the spectroscopy rooms follow when they are laid out for it.
 nonisolated enum RoomDensity {
     static func of(_ area: WorkspaceArea) -> InspectorDensity {
         switch area {
-        case .image, .fft, .diffraction: .roomy
-        case .edx, .eels, .patterns, .indexing, .maps: .regular
+        case .image, .fft, .diffraction, .patterns, .indexing, .maps: .roomy
+        case .edx, .eels: .regular
         }
     }
 }

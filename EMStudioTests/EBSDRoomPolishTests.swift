@@ -51,20 +51,16 @@ nonisolated final class EBSDRoomPolishTests: XCTestCase {
         }
     }
 
-    /// The Bands table's seven columns fit the Bands pane in a 1280 pt window (less the sidebar and the inspector, halved, less the pane's
-    /// padding), with the table's spacing between columns; every column has its width. 1280 pt was the opening width
-    /// until a new window opened at 1440 pt (2026-11-26); the narrower window is kept, so the columns fit at both.
-    @MainActor func testTheBandsTableShowsEveryColumn() throws {
-        let pane: CGFloat = (1280 - 220 - 310) / 2 - 16
-        let columns = [LayoutPolicy.ebsdIndexColumn] + Array(repeating: LayoutPolicy.ebsdNumberColumn, count: 5) + [LayoutPolicy.ebsdFamilyColumn]
-        let spacing: CGFloat = 8
-        XCTAssertLessThanOrEqual(columns.map { $0.ideal }.reduce(0, +) + spacing * CGFloat(columns.count), pane)
-        for column in columns { XCTAssertLessThan(column.min, column.ideal) }
-        let room = try ui("IndexingRoom.swift")
-        let bands = try XCTUnwrap(room.components(separatedBy: "Table(session.detectedBands, selection: $selection) {").last?
+    /// Every column of the Bands table and the Grains table has the width its values need (`EBSDColumnWidth`), as the Results' columns do
+    /// (`IndexingTableFormat.columns`). Red before: the Grains table's had the table's own, and the others one width for every number.
+    func testEveryColumnHasItsWidth() throws {
+        let bands = try XCTUnwrap(ui("IndexingRoom.swift").components(separatedBy: "Table(session.detectedBands, selection: $selection) {").last?
             .components(separatedBy: ".focused($tableFocused)").first)
-        XCTAssertEqual(bands.components(separatedBy: "TableColumn(").count, bands.components(separatedBy: ".width(min: LayoutPolicy.ebsd").count,
-                       "every Bands column has its width")
-        XCTAssertEqual(bands.components(separatedBy: "TableColumn(").count - 1, 7)
+        let grains = try XCTUnwrap(ui("MapsRoomAnalysis.swift").components(separatedBy: "session.selectGrains(picked) }), sortOrder: $sortOrder) {").last?
+            .components(separatedBy: ".focused($tableFocused)").first)
+        for (table, columns) in [(bands, 7), (grains, 10)] {
+            XCTAssertEqual(table.components(separatedBy: "TableColumn(").count - 1, columns)
+            XCTAssertEqual(table.components(separatedBy: ".sized(").count - 1, columns)
+        }
     }
 }

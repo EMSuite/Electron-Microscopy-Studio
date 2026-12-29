@@ -43,7 +43,8 @@ extension MacTEMAgentDoor {
     static let folderTools: [AgentTool] = [
         AgentTool(name: "list_agent_folder", title: "Agent folder files",
                   summary: "The files in the Agent folder the person chose in Settings > Agents (and its subfolders): path relative to "
-                      + "the folder, size in bytes, modification date. open_file opens one.",
+                      + "the folder, size in bytes, modification date. A HyperSpy .zspy that is a folder is one entry, its bytes null. "
+                      + "open_file opens one.",
                   input: .noWindow) { _ in
             guard let listed = folder.listing() else { return .refusal(status: 404, message: folder.missingMessage) }
             return .json(["folder": folder.url?.lastPathComponent ?? "", "files": listed.files, "truncated": listed.truncated])
@@ -75,8 +76,12 @@ extension MacTEMAgentDoor {
             case .failure(let refusal): return .refusal(status: 404, message: refusal.message)
             }
             var isFolder: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder), !isFolder.boolValue else {
+            guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder), !isFolder.boolValue || FileRouting.isFolderFile(file) else {
                 return .refusal(status: 404, message: noFileMessage(file))
+            }
+            if isFolder.boolValue, !AgentFolder.isFreeOfLinks(file) {
+                return .refusal(status: 404, message: "\(folder.relativePath(of: file)) holds a symbolic link, which may lead outside the Agent folder, "
+                                + "or cannot be looked through; the person can open it with File > Open.")
             }
             let series = TIASpectra.seriesFiles(of: file)
             let unsure = (series.isEmpty ? [file] : series).filter { TIASpectra.isSpectra($0) && TIASpectra.room(of: $0) == nil }
