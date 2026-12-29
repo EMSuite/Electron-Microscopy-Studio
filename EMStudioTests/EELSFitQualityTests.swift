@@ -200,13 +200,16 @@ nonisolated final class EELSFitQualityTests: XCTestCase {
     /// fit not staled; a refused value kept.
     /// Right after a fit the plot is drawn again with the model; until it lands the room says the plot is pending, and the agent door
     /// reads busy and holds the spectrum back (#1196). Red before: nothing said so, and `get_eels_spectrum` gave a CSV with an empty
-    /// model column.
+    /// model column. The plot is held back until the test has looked (#1476: on a busy Mac it was drawn first).
     @MainActor func testThePlotIsPendingUntilTheModelIsDrawn() async throws {
         let session = try await room()
         XCTAssertFalse(session.isPlotPending)
+        let (held, release) = AsyncStream<Void>.makeStream()
+        session.beforePlotLands = { for await _ in held {} }
         await session.fit()?.value
         XCTAssertEqual(session.fitState, .current, session.failure ?? session.fitRefusal ?? "")
         XCTAssertTrue(session.isPlotPending, "the fit landed; its plot is on the way")
+        release.finish()
         await session.settled()
         XCTAssertFalse(session.isPlotPending)
         XCTAssertNotNil(session.plot?.model)

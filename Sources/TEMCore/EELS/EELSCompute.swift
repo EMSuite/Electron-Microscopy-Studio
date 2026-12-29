@@ -196,7 +196,7 @@ extension EELSCompute {
     /// rest. `sha256` is the SHA-256 of the record itself: the object without that key as compact sorted-keys JSON (`JSONSerialization`, `.sortedKeys`),
     /// as the EDS method JSON carries the hash of its method's sorted-keys encoding. `alignment` is the Align stage's record (its method, signal range
     /// and crop) when the stages below ran on aligned cubes (#1276).
-    package static func methodJSON(_ map: ThicknessMap?, fileName: String, origin: String, width: Int, height: Int, thicknessUnavailable: String? = nil,
+    package static func methodJSON(_ map: ThicknessMap?, darkLevel: EELSDarkLevel? = nil, fileName: String, origin: String, width: Int, height: Int, thicknessUnavailable: String? = nil,
                                    alignment: [String: Any]? = nil, deconvolution: [String: Any]? = nil, fit: [String: Any]? = nil) -> String {
         var d: [String: Any] = ["file": fileName, "origin": origin, "width": width, "height": height]
         if let alignment { d["alignment"] = alignment }
@@ -204,6 +204,10 @@ extension EELSCompute {
         if let fit { d["edge_fit"] = fit }
         if let map {
             thicknessRecord(map, into: &d)
+            if let darkLevel {
+                d["counts_per_channel_before_the_peak"] = darkLevel.countsPerChannel
+                d["they_add_to_t_over_lambda"] = darkLevel.addsToTOverLambda.map { $0 as Any } ?? NSNull()
+            }
         } else {
             d["thickness"] = "none"
             d["thickness_unavailable"] = thicknessUnavailable ?? "not run"

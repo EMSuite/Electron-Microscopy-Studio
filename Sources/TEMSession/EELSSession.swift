@@ -49,7 +49,9 @@ package final class EELSSession {
 
     package private(set) var map: ThicknessMap?
     /// `alignmentWarning` as it was for the cube `map` was made from: Align alone changes the cube and leaves the map (#1392).
-    package private(set) var mapWarning: String?
+    private var mapAlignmentWarning: String?
+    /// The counts under the whole low loss `map` was made from, where they change its t/λ (#1479).
+    package private(set) var darkLevel: EELSDarkLevel?
     /// The zero-loss alignment (`EELSAlignment.alignZeroLossPeak`): the aligned low loss (and core loss), and the shifts. Nil until Align has run;
     /// from then the thickness map and the edge model work on the aligned cubes.
     package private(set) var alignment: ZeroLossAlignment?
@@ -204,6 +206,8 @@ package final class EELSSession {
     @ObservationIgnored package var onAlignStarted: (() -> Void)?
     /// Awaited before a finished search for the empty stretches lands: a test makes the search slow.
     @ObservationIgnored package var beforeDeadStretchesLand: (@Sendable () async -> Void)?
+    /// The same for a plot: runs before it lands.
+    @ObservationIgnored package var beforePlotLands: (@Sendable () async -> Void)?
 
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var passTask: Task<Void, Never>?
@@ -516,6 +520,15 @@ package final class EELSSession {
     /// (`mapWarning`), and so have the regions' rows (`pinRowsWarning`).
     package var alignmentWarning: String? { alignment == nil ? nil : alignmentNotes.warning }
 
+    /// Why the thicknesses of `map` are not to be trusted: what Align did to its cube, and the counts under all of it.
+    package var mapWarning: String? { mapWarning(locale: UnitDisplay.reader) }
+    package func mapWarning(locale: Locale) -> String? { thicknessWarning(aligned: mapAlignmentWarning, locale: locale) }
+
+    func thicknessWarning(aligned: String?, locale: Locale) -> String? {
+        let sentences = [aligned, darkLevel?.warning(locale: locale)].compactMap(\.self)
+        return sentences.isEmpty ? nil : sentences.joined(separator: " ")
+    }
+
     /// Whether Align moved anything: not where every pixel was left as it is.
     package var hasAlignedPixels: Bool { alignment?.shiftEV.contains { $0 != nil } ?? false }
 
@@ -600,7 +613,7 @@ package final class EELSSession {
         convolveLowLoss = true; fitRefusal = nil
         deconvolutionChoice = .off; deconvolution = nil; deconvolutionSignature = ""; deconvolutionNotice = nil; zeroLossFWHM = nil
         typedConvergenceMrad = nil; typedCollectionMrad = nil
-        map = nil; mapWarning = nil; tiles = []; unavailableReasons = []; failure = nil
+        map = nil; mapAlignmentWarning = nil; darkLevel = nil; tiles = []; unavailableReasons = []; failure = nil
         resetRegions()
         editedWindows = [:]; references = []; referenceGeneration &+= 1; referenceNotice = nil; modelReferenceNames = []; backgroundChoice = .powerLaw; backgroundNotice = nil; coreDeadStretches = []
         refreshDeadStretches()
@@ -703,7 +716,7 @@ package final class EELSSession {
         passTask?.cancel()
         generation += 1
         let gen = generation
-        let threshold = threshold, inputAtStart = inputVersion, signature = thicknessSignature
+        let threshold = threshold, inputAtStart = inputVersion, signature = thicknessSignature, hasLowLoss = !onlyCoreLoss
         let lambda: MeanFreePathSource?
         do { lambda = try lambdaChoice() } catch {
             failure = EELSErrorWords.sentence(for: error)
@@ -727,7 +740,9 @@ package final class EELSSession {
                     Task { @MainActor in self?.landProgress(f, generation: gen) }
                 })
                 if Task.isCancelled { return }
-                await self?.land(map, failure: nil, generation: gen, input: inputAtStart, signature: signature)
+                let darkLevel = hasLowLoss ? EELSDarkLevel.measured(image, map: map) : nil
+                if Task.isCancelled { return }
+                await self?.land(map, darkLevel: darkLevel, failure: nil, generation: gen, input: inputAtStart, signature: signature)
             } catch is SpectroCancelled {
                 return
             } catch {
@@ -745,7 +760,7 @@ package final class EELSSession {
         progress = f
     }
 
-    private func land(_ new: ThicknessMap?, failure why: String?, generation gen: Int, input: Int, signature: String) {
+    private func land(_ new: ThicknessMap?, darkLevel: EELSDarkLevel? = nil, failure why: String?, generation gen: Int, input: Int, signature: String) {
         guard gen == generation else { return }
         isComputing = false
         progress = 1
@@ -754,7 +769,8 @@ package final class EELSSession {
             mapInputVersion = input
             mapSignature = signature
             map = new
-            mapWarning = alignmentWarning
+            mapAlignmentWarning = alignmentWarning
+            self.darkLevel = darkLevel
             tiles = EELSCompute.tiles(new, version: version)
             unavailableReasons = EELSCompute.unavailableReasons(new)
             failure = nil
