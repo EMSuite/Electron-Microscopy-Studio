@@ -189,11 +189,10 @@ private struct PadContrastSection: View {
     var body: some View {
         InspectorSection("Contrast") {
             if let histogram = presentation.canvas?.histogram {
-                let span = histogram.maximum - histogram.minimum
                 HistogramChart(counts: histogram.counts,
                                statistics: HistogramStatistics(minimum: histogram.minimum, maximum: histogram.maximum, mean: Float(histogram.mean)),
-                               rangeLo: edge(\.windowLow, at: 0, from: histogram.minimum, span: span),
-                               rangeHi: edge(\.windowHigh, at: 1, from: histogram.minimum, span: span),
+                               rangeLo: edge(\.windowLow, at: 0, in: histogram),
+                               rangeHi: edge(\.windowHigh, at: 1, in: histogram),
                                reset: presentation.resetRange)
                     .accessibilityIdentifier("pad.image.histogram")
             } else {
@@ -206,9 +205,10 @@ private struct PadContrastSection: View {
     }
 
     /// A window edge as a fraction of the data's range.
-    private func edge(_ path: ReferenceWritableKeyPath<ImagePresentation, Float?>, at end: Float, from low: Float, span: Float) -> Binding<Float> {
-        Binding(get: { presentation[keyPath: path].map { span > 0 ? min(max(($0 - low) / span, 0), 1) : end } ?? end },
-                set: { presentation[keyPath: path] = low + $0 * span })
+    private func edge(_ path: ReferenceWritableKeyPath<ImagePresentation, Float?>, at end: Float, in histogram: IntensityHistogram) -> Binding<Float> {
+        let low = histogram.minimum, span = histogram.maximum - low
+        return Binding(get: { presentation[keyPath: path].map { span > 0 ? min(max(($0 - low) / span, 0), 1) : end } ?? end },
+                       set: { presentation[keyPath: path] = histogram.value(at: $0) })
     }
 }
 

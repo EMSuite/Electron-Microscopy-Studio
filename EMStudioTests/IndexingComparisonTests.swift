@@ -157,6 +157,9 @@ nonisolated final class IndexingComparisonTests: XCTestCase {
                        "2 of 4 points · median 5.25° · 50.0 % over 2° · 1 without a Hough orientation · 1 without a File orientation")
         XCTAssertEqual(IndexingCompareFormat.footer(c, a: .hough, b: .file, locale: de),
                        "2 of 4 points · median 5,25° · 50,0 % over 2° · 1 without a Hough orientation · 1 without a File orientation")
+        // The chart's lines, each named in its key; a picked point that is not compared has none.
+        XCTAssertEqual(IndexingCompareFormat.lines(c, picked: 10.5, locale: de).map(\.words), ["Median 5,25°", "Limit 2°", "Picked point 10,50°"])
+        XCTAssertEqual(IndexingCompareFormat.lines(c, picked: nil, locale: us).map(\.id), [.median, .threshold])
         XCTAssertEqual(IndexingCompareFormat.mapsTitle(a: .hough, b: .file, layer: .ipfZ), "Compare · Hough against File · IPF-Z")
         XCTAssertEqual(IndexingCompareFormat.tileTitle("B", .dictionary, layer: .ipfX, stale: true), "B · Dictionary · IPF-X · stale")
         XCTAssertEqual(IndexingCompareFormat.tileTitle("A", .hough, layer: .ipfZ, stale: false, ended: "failed"), "A · Hough · IPF-Z · failed")

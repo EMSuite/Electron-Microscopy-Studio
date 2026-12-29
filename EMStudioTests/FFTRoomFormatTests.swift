@@ -50,6 +50,7 @@
 //     testATypedFieldReplacesOneOfLeftTopSize
 //
 
+import ShellControls
 import XCTest
 import TEMCore
 import TEMSession
@@ -618,31 +619,22 @@ nonisolated final class FFTRoomFormatTests: XCTestCase {
 
     // MARK: The radial chart's axis
 
-    /// The log axis is labelled on every n-th decade (`RadialChartScale.decadeMarks`, fed the chart's bins at the plot the 120-pt
-    /// chart leaves, 48 pt at the least, and 16 pt between labels): bins spanning 10⁴ … 10¹¹ — the finding's eight labels —
-    /// get 10⁴, 10⁷, 10¹⁰; 10³ … 10⁶ get one per decade; no bin, none. Red under: a label on every decade; the first mark at
-    /// the smallest mean (3.2 × 10⁴ is not a decade).
-    func testTheRadialChartLabelsEveryNthDecade() {
-        typealias S = FFTRoomFormat.ChartSample
-        func samples(_ means: [Double]) -> [S] { means.enumerated().map { S(bin: $0.offset + 1, q: Double($0.offset + 1), mean: $0.element, count: 4) } }
-        XCTAssertEqual(FFTRoomFormat.powerAxisMarks(samples([3.2e4, 7e6, 1.1e9, 8.7e10])), [1e4, 1e7, 1e10], "10⁴ … 10¹¹: seven decades")
-        XCTAssertEqual(FFTRoomFormat.powerAxisMarks(samples([2e3, 3e4, 4e5])), [1e3, 1e4, 1e5, 1e6], "three decades: each")
-        XCTAssertEqual(FFTRoomFormat.powerAxisMarks(samples([6e3, 9e3])), [1e3, 1e4], "inside one decade")
-        XCTAssertEqual(FFTRoomFormat.powerAxisMarks([]), [])
-        XCTAssertEqual(FFTRoomFormat.chartHeight, 120, "the design note's cost")
-        XCTAssertEqual(FFTRoomFormat.minimumLabelSpacing, 16)
-        // The plot the labels are spaced on is what the 120-pt chart really leaves: 58 pt measured (`ChartProxy.plotSize` in an
-        // `ImageRenderer`, 2026-10-14), so a floor above that would space them for a plot the chart does not have.
-        XCTAssertEqual(FFTRoomFormat.chartPlotFloor, 48)
-        XCTAssertLessThanOrEqual(FFTRoomFormat.chartPlotFloor, 58)
-        // At the floor of the plot, no two labels of any span are closer than the minimum.
-        for decades in 1...10 {
-            let marks = FFTRoomFormat.powerAxisMarks(samples([1.5e2, 0.5 * pow(10, Double(2 + decades))]))
-            for pair in zip(marks, marks.dropFirst()) {
-                XCTAssertGreaterThanOrEqual((log10(pair.1) - log10(pair.0)) * FFTRoomFormat.chartPlotFloor / Double(decades),
-                                            FFTRoomFormat.minimumLabelSpacing - 1e-9, "\(decades) decades")
-            }
+    /// The chart runs from the centre to the last bin, and its power over whole decades with a number at every n-th, never one at every line of
+    /// the finding's eight decades; the numbers have the reader's decimal mark. Red under: |q| from the first bin; a number on every decade.
+    @MainActor func testTheRadialChartRunsFromTheCentreAndOverWholeDecades() {
+        func axes(_ means: [Double]) -> (q: PlotAxis, power: PlotAxis) {
+            let samples = means.enumerated().map { FFTRoomFormat.ChartSample(bin: $0.offset + 1, q: 0.5 * Double($0.offset + 1), mean: $0.element, count: 4) }
+            return FFTRadialChart.axes(samples, label: "nm⁻¹", locale: Locale(identifier: "de_DE"))
         }
+        let wide = axes([3.2e4, 7e6, 1.1e9, 8.7e10])
+        XCTAssertEqual(wide.q.name, "|q| (nm⁻¹)")
+        XCTAssertEqual(wide.q.domain, 0...2)
+        XCTAssertEqual(wide.q.ticks.map(\.label), ["0", "0,5", "1,0", "1,5", "2,0"])
+        XCTAssertEqual(wide.power.domain, 1e4...1e11)
+        XCTAssertEqual(wide.power.ticks.map(\.label), ["10⁴", "10⁶", "10⁸", "10¹⁰"])
+        XCTAssertEqual(axes([2e3, 3e4, 4e5]).power.ticks.map(\.label), ["10³", "10⁴", "10⁵", "10⁶"], "three decades: each")
+        XCTAssertEqual(axes([6e3, 9e3]).power.ticks.map(\.label), ["10³", "10⁴"], "inside one decade")
+        XCTAssertFalse(wide.power.canDraw(0), "a bin without power has no place on the axis")
     }
 
     // MARK: The design's words

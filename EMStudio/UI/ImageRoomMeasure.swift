@@ -214,9 +214,9 @@ private struct MeasureProfileDetail: View {
     }
 }
 
-/// Intensity along the line: position in the shown unit against the raw value (never the display window: no contrast
-/// setting reaches a number). Swift Charts speaks its own audio graph; the summary is the spoken overview. It fills the Profile tab
-/// under the image (`ImageTablePane`, #864), the width and height the bottom area's.
+/// Intensity along the line: position in the shown unit against the raw value (never the display window: no contrast setting reaches a
+/// number), in the look every plot has (`plotAxes`). It fills the Profile tab under the image (`ImageTablePane`, #864), the width and height
+/// the bottom area's.
 struct MeasureProfileChart: View {
     let profile: LineProfile
     let x: AxisCalibration?
@@ -224,19 +224,15 @@ struct MeasureProfileChart: View {
 
     private struct Sample: Identifiable {
         let id: Int
+        /// The unbroken stretch it lies in: a pixel without a value leaves a gap, never a line across it.
+        let run: Int
         let position: Double
         let value: Double
     }
 
-    private var numberedAxis: some AxisContent {
-        AxisMarks { value in
-            AxisGridLine()
-            AxisTick()
-            AxisValueLabel {
-                if let number = value.as(Double.self) { Text(UnitDisplay.number(number)) }
-            }
-        }
-    }
+    /// The columns a long line is drawn in, the lowest and the highest of each: a line across a picture of 19,000 px looks the same and is
+    /// drawn as fast as a short one.
+    private static let columns = 1200
 
     var body: some View {
         if profile.samples.isEmpty {
@@ -244,26 +240,37 @@ struct MeasureProfileChart: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             let shown = MarkFormat.chartPositions(profile, x: x, y: y)
-            let samples = zip(shown.positions, profile.samples).enumerated()
-                .map { Sample(id: $0.offset, position: $0.element.0, value: $0.element.1) }
-            // A String, not an interpolated literal: `.value("Position (\(…))", …)` takes the LocalizedStringKey overload,
-            // which traps Charts' layout now and then.
-            let xTitle = "Position (\(shown.unit))"
-            Chart(samples) { sample in
-                LineMark(x: .value(xTitle, sample.position),
-                         y: .value("Value", sample.value))
+            let samples = Self.samples(profile.samples, at: shown.positions)
+            // Not from zero: 16-bit counts around 30000 would flatten into a line at the top.
+            let values = PlotAxis.fitting("Value", samples.map(\.value), includesZero: false, locale: UnitDisplay.reader)
+            Chart {
+                ground(samples, base: values.base)
+                curve(samples)
             }
-            // A data range far from zero (16-bit counts around 30000) would flatten into a line at the top.
-            .chartYScale(domain: .automatic(includesZero: false))
-            // The ticks read as every other number in the app does (`displayNumber`: no grouping — the chart's own
-            // labels write "32.000" for 32000 in a German locale, and "4.096" for 4096 px).
-            .chartXAxis { numberedAxis }
-            .chartYAxis { numberedAxis }
-            .chartXAxisLabel(shown.unit, alignment: .center)
-            .chartYAxisLabel("Value")
+            .plotAxes(x: .spanning("Position (\(shown.unit))", shown.positions, locale: UnitDisplay.reader), y: values)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityLabel("Line profile")
-            .accessibilityValue(MarkFormat.profileSummary(profile, positions: shown.positions, unit: shown.unit))
+            .spokenChart("Line profile", MarkFormat.profileSummary(profile, positions: shown.positions, unit: shown.unit))
+        }
+    }
+
+    private static func samples(_ values: [Double], at positions: [Double]) -> [Sample] {
+        var run = 0, out: [Sample] = []
+        for i in MarkFormat.chartedSamples(values, columns: columns) {
+            if values[i].isFinite { out.append(Sample(id: i, run: run, position: positions[i], value: values[i])) } else { run += 1 }
+        }
+        return out
+    }
+
+    @ChartContentBuilder private func ground(_ samples: [Sample], base: Double) -> some ChartContent {
+        ForEach(samples) { s in
+            AreaMark(x: .value("Position", s.position), yStart: .value("Base", base), yEnd: .value("Value", s.value), series: .value("Run", s.run))
+                .plotFill()
+        }
+    }
+
+    @ChartContentBuilder private func curve(_ samples: [Sample]) -> some ChartContent {
+        ForEach(samples) { s in
+            LineMark(x: .value("Position", s.position), y: .value("Value", s.value), series: .value("Run", s.run)).plotInk(.measured)
         }
     }
 }

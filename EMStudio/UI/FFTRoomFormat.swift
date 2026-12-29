@@ -295,22 +295,6 @@ nonisolated enum FFTRoomFormat {
         samples.filter { $0.mean > 0 && $0.mean.isFinite }
     }
 
-    /// The chart's height, in points: fixed at 120 (the design note's cost); the width is the inspector's.
-    static let chartHeight: Double = 120
-    /// The least height the 120-pt chart gives its plot area, in points, once the x axis's labels and title and the padding
-    /// are taken out: 58 pt as `ChartProxy.plotSize` reads it in an `ImageRenderer` render (2026-10-14, the review-fix
-    /// session's scratch probe), so 48 leaves 10 pt for a different font size or a title that wraps.
-    static let chartPlotFloor: Double = 48
-    /// The closest two labels on the log axis may be, in points: a caption-size line with its superscript.
-    static let minimumLabelSpacing: Double = 16
-
-    /// The powers of ten the log y axis is labelled at: every n-th decade (`RadialChartScale.decadeMarks`) so that none is closer
-    /// than `minimumLabelSpacing` to the next on a plot `chartPlotFloor` tall. Empty without a bin.
-    static func powerAxisMarks(_ samples: [ChartSample]) -> [Double] {
-        guard let low = samples.map(\.mean).min(), let high = samples.map(\.mean).max() else { return [] }
-        return RadialChartScale.decadeMarks(lowest: low, highest: high, plotHeight: chartPlotFloor, minimumSpacing: minimumLabelSpacing)
-    }
-
     /// The bin whose centre is nearest the pointer's |q|; the ends hold beyond the chart.
     static func nearest(_ samples: [ChartSample], toX x: Double) -> ChartSample? {
         samples.min { abs($0.q - x) < abs($1.q - x) }

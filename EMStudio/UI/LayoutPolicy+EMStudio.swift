@@ -72,11 +72,15 @@ extension LayoutPolicy {
     static let mapsPoleMarkerRadius: CGFloat = 3.5
     static let mapsHistogramTickHeight: CGFloat = 8
 
+    /// A chart in the inspector: about 90 pt for the curve, the rest for its axes' numbers and names.
+    static let inspectorChartHeight: CGFloat = 150
+    /// The transfer function under a simulated image: its curve, a line of words over it and one under it.
+    static let transferChartHeight: CGFloat = 160
     /// The Diffraction room's 2.4 sections (rule 4): the Find Phases sheet and its ranking table, the powder chart, a
     /// relationship's index field in Precipitate and a family's line in the zone-axis map's legend.
     static let findPhasesSheet: (min: CGSize, idealWidth: CGFloat) = (CGSize(width: 620, height: 360), 700)
     static let findPhasesTableMinimum: CGFloat = 180
-    static let powderChartHeight: CGFloat = 140
+    static let powderChartHeight: CGFloat = 160
     static let precipitateIndexFieldWidth: CGFloat = 72
     /// Wide enough to show a dash and a dot pattern (#923).
     static let zoneAxisLegendLine = CGSize(width: 18, height: 4)

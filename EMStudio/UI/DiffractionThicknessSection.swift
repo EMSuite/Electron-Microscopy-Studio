@@ -9,7 +9,9 @@
 //
 
 import Charts
+import ShellControls
 import ShellInspector
+import ShellLayout
 import SwiftUI
 import TEMCore
 import TEMSession
@@ -17,7 +19,6 @@ import TEMSession
 struct DiffractionThicknessSection: View {
     let item: OpenItem
     @Environment(AppState.self) private var appState
-    private static let chartHeight: CGFloat = 120
     static let measureHelp = "Fits the two-beam intensity across the diffracted disc (Kelly et al. 1975): tilt so one reflection is strong"
 
     /// Measure Thickness on what `item` holds now: the section's button and the Thickness part's toolbar verb (`RoomPrimaryAction`)
@@ -64,7 +65,6 @@ struct DiffractionThicknessSection: View {
             }
         }
         ThicknessProfileChart(measurement: m)
-            .frame(height: Self.chartHeight)
         InspectorNote(m.methodLine(locale: .autoupdatingCurrent)).accessibilityIdentifier("diffraction.thickness.method")
         if m.thicknessNM != nil, !m.isPoor, let refusal = appState.useInSimulationRefusal(of: item) {
             InspectorNote(refusal).accessibilityIdentifier("diffraction.thickness.useInSimulationRefusal")
@@ -78,7 +78,7 @@ struct DiffractionThicknessSection: View {
     }
 }
 
-/// The measured profile (points), the fitted curve (a line) and the minima the fit predicts, numbered by order.
+/// The measured profile, the fitted curve over it and the minima the fit predicts, each with its order beside it.
 private struct ThicknessProfileChart: View {
     let measurement: CBEDThickness.Measurement
 
@@ -89,29 +89,50 @@ private struct ThicknessProfileChart: View {
         let fitted: Double
     }
 
+    private struct Minimum: Identifiable {
+        let id: Int
+        let order: Int
+        let offset: Double
+    }
+
     var body: some View {
         let d = measurement.discs
         let fitted = measurement.fittedCurve
         let samples = d.offsets.indices.map { Sample(id: $0, offset: d.offsets[$0], measured: d.intensities[$0], fitted: fitted[$0]) }
-        let minima = measurement.minima.enumerated().map { (id: $0.offset, order: $0.element.order, offset: $0.element.offset) }
+        let minima = measurement.minima.enumerated().map { Minimum(id: $0.offset, order: $0.element.order, offset: $0.element.offset) }
+        let intensity = PlotAxis.fitting("Intensity", d.intensities + fitted, includesZero: false, about: 4, locale: UnitDisplay.reader)
         Chart {
-            ForEach(samples) { s in
-                PointMark(x: .value("Offset", s.offset), y: .value("Intensity", s.measured))
-                    .symbolSize(8)
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(samples) { s in
-                LineMark(x: .value("Offset", s.offset), y: .value("Intensity", s.fitted))
-            }
-            ForEach(minima, id: \.id) { m in
-                RuleMark(x: .value("Offset", m.offset))
-                    .lineStyle(StrokeStyle(lineWidth: 0.5, dash: [2, 2]))
-                    .annotation(position: .top) { Text("\(m.order)").font(.caption2) }
-            }
+            ground(samples, base: intensity.base)
+            orders(minima)
+            curves(samples)
         }
-        .chartYScale(domain: .automatic(includesZero: false))
-        .chartXAxisLabel("px along g from the disc's centre", alignment: .center)
-        .accessibilityLabel("Disc profile")
-        .accessibilityValue("\(samples.count) samples, \(minima.count) fitted minima; \(measurement.verdict)")
+        .plotAxes(x: .spanning("From the disc's centre, along g (px)", d.offsets, locale: UnitDisplay.reader), y: intensity,
+                  key: [PlotKeyEntry("Measured", ink: .measured), PlotKeyEntry("Fit", ink: .model)])
+        .frame(height: LayoutPolicy.inspectorChartHeight)
+        .spokenChart("Disc profile", "\(samples.count) samples, \(minima.count) fitted minima; \(measurement.verdict)")
+    }
+
+    @ChartContentBuilder private func ground(_ samples: [Sample], base: Double) -> some ChartContent {
+        ForEach(samples) { s in
+            AreaMark(x: .value("Offset", s.offset), yStart: .value("Base", base), yEnd: .value("Intensity", s.measured)).plotFill()
+        }
+    }
+
+    @ChartContentBuilder private func curves(_ samples: [Sample]) -> some ChartContent {
+        ForEach(samples) { s in
+            LineMark(x: .value("Offset", s.offset), y: .value("Intensity", s.measured), series: .value("Curve", "Measured")).plotInk(.measured)
+        }
+        ForEach(samples) { s in
+            LineMark(x: .value("Offset", s.offset), y: .value("Intensity", s.fitted), series: .value("Curve", "Fit")).plotInk(.model)
+        }
+    }
+
+    @ChartContentBuilder private func orders(_ minima: [Minimum]) -> some ChartContent {
+        ForEach(minima) { m in
+            RuleMark(x: .value("Offset", m.offset))
+                .foregroundStyle(PlotRule.base)
+                .lineStyle(StrokeStyle(lineWidth: PlotLook.baseWidth, dash: [2, 2]))
+                .ruleWord("\(m.order)")
+        }
     }
 }

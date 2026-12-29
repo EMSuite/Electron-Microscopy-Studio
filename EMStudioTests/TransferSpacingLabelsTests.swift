@@ -15,4 +15,16 @@ nonisolated final class TransferSpacingLabelsTests: XCTestCase {
         XCTAssertEqual(TransferSpacingLabels.labelled([1, 5, 9], across: 10), [0, 1, 2], "apart, all stay")
         XCTAssertEqual(TransferSpacingLabels.labelled([], across: 10), [])
     }
+
+    /// A spacing's dot sits on the curve: between two of its points on the line that joins them, at its ends on the end. Red under: the nearest
+    /// point's value, which put the dot beside a steep curve.
+    func testASpacingsDotSitsOnTheCurve() {
+        let frequencies = [0.0, 1, 2, 4], transfer = [0.0, -1, 1, 0]
+        func value(_ f: Double) -> Double { TransferSpacingLabels.value(of: transfer, over: frequencies, at: f) }
+        XCTAssertEqual(value(1), -1)
+        XCTAssertEqual(value(1.25), -0.5, accuracy: 1e-12)
+        XCTAssertEqual(value(3), 0.5, accuracy: 1e-12)
+        XCTAssertEqual([value(0), value(4), value(9)], [0, 0, 0])
+        XCTAssertEqual(TransferSpacingLabels.value(of: [], over: [], at: 1), 0)
+    }
 }

@@ -13,6 +13,7 @@
 import Charts
 import ShellControls
 import ShellInspector
+import ShellLayout
 import SwiftUI
 import TEMCore
 import TEMSession
@@ -23,7 +24,6 @@ struct SimulationSTEMSection: View {
 
     private let mradFormat = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))
     private let lengthFormat = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...3))
-    private static let chartHeight: CGFloat = 120
 
     var body: some View {
         if let simulation = appState.simulationDocument(ofSTEM: item) {
@@ -148,7 +148,6 @@ struct SimulationSTEMSection: View {
     private func resultRows(_ model: STEMModel) -> some View {
         if let scan = model.scan, !scan.isEmpty {
             STEMRadialChart(model: model)
-                .frame(height: Self.chartHeight)
             if let chip = scan.notQuantitative(band: model.band) {
                 InspectorWarning(chip).accessibilityIdentifier("simulation.stem.notQuantitative")
             }
@@ -156,7 +155,7 @@ struct SimulationSTEMSection: View {
     }
 }
 
-/// The scattered intensity against angle (log), mean over the positions done, with the band shaded and the probe angle marked.
+/// The scattered intensity against angle, mean over the positions done, with the detector's band shaded and the probe's semiangle marked.
 private struct STEMRadialChart: View {
     /// The owner: the profile is read through it on each draw, never kept here.
     let model: STEMModel
@@ -167,57 +166,36 @@ private struct STEMRadialChart: View {
         let intensity: Double
     }
 
+    /// The detector's band: gray, so that the curve over it keeps the only colour.
+    private static let detector = Color.primary.opacity(0.15)
+
     var body: some View {
         let profile = model.scan?.radialProfile() ?? (angles: [], intensities: [])
         let band = model.band, semiangleMrad = model.scan?.settings.semiangleMrad ?? 0
-        let angles = profile.angles, intensities = profile.intensities
-        // Log scale: zero rings (beyond the cutoff, or before the first position) are left out.
-        let samples = zip(angles, intensities).enumerated().filter { $0.element.1 > 0 }
+        let angle = PlotAxis.spanning("Angle (mrad)", [0] + profile.angles, locale: UnitDisplay.reader)
+        let intensity = PlotAxis.log("Intensity", profile.intensities, about: 4)
+        // Rings without intensity (beyond the cutoff, or before the first position) have no place on a log axis.
+        let samples = zip(profile.angles, profile.intensities).enumerated().filter { intensity.canDraw($0.element.1) }
             .map { Sample(id: $0.offset, angle: $0.element.0, intensity: $0.element.1) }
         Chart {
-            RectangleMark(xStart: .value("Inner", band.inner), xEnd: .value("Outer", band.outer))
-                .foregroundStyle(.tint.opacity(0.15))
-            ForEach(samples) { s in
-                LineMark(x: .value("Angle", s.angle), y: .value("Intensity", s.intensity))
-            }
-            RuleMark(x: .value("Probe", semiangleMrad))
-                .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                .annotation(position: .top, alignment: .leading) { Text("α").font(.caption2) }
+            RectangleMark(xStart: .value("Inner", min(band.inner, angle.domain.upperBound)), xEnd: .value("Outer", min(band.outer, angle.domain.upperBound)))
+                .foregroundStyle(Self.detector)
+            curve(samples)
+            RuleMark(x: .value("Semiangle", semiangleMrad)).plotInk(.selected)
         }
-        .chartYScale(type: .log)
-        // Powers of ten, never Charts' "1,0E-7" (#1040): every other decade when more than five crowd the chart's height.
-        .chartYAxis {
-            AxisMarks(values: DecadeAxis.values(samples.map(\.intensity))) { value in
-                AxisGridLine()
-                AxisTick()
-                AxisValueLabel { if let v = value.as(Double.self) { Text(DecadeAxis.label(v)) } }
-            }
-        }
-        .chartXAxisLabel("mrad", alignment: .center)
-        .accessibilityLabel("Scattered intensity against angle")
-        .accessibilityValue("Band \(UnitDisplay.number(band.inner, digits: 3)) to \(UnitDisplay.number(band.outer, digits: 3)) mrad, "
-                            + "probe \(UnitDisplay.number(semiangleMrad, digits: 3)) mrad")
-    }
-}
-
-/// A log axis's marks as powers of ten (#1040): "10⁰", "10⁻²", "10⁻⁷", so a comma locale never reads "1,0E-7". Pure.
-nonisolated enum DecadeAxis {
-    /// The decades that span the positive `values`, from the highest down, every other one when more than five would crowd a
-    /// 100 pt chart; ascending. [] with no positive value.
-    static func values(_ values: [Double]) -> [Double] {
-        let positive = values.filter { $0 > 0 && $0.isFinite }
-        guard let low = positive.min(), let high = positive.max() else { return [] }
-        let bottom = Int(log10(low).rounded(.down)), top = Int(log10(high).rounded(.up))
-        let step = top - bottom > 5 ? 2 : 1
-        return stride(from: top, through: bottom, by: -step).reversed().map { pow(10, Double($0)) }
+        .plotAxes(x: angle, y: intensity, key: [
+            PlotKeyEntry(STEMDetector.matching(band, semiangleMrad: semiangleMrad)?.title ?? "Detector", style: Self.detector, line: StrokeStyle(lineWidth: 8)),
+            PlotKeyEntry("Semiangle", ink: .selected)
+        ])
+        .frame(height: LayoutPolicy.inspectorChartHeight)
+        .spokenChart("Scattered intensity against angle",
+                     "Band \(UnitDisplay.number(band.inner, digits: 3)) to \(UnitDisplay.number(band.outer, digits: 3)) mrad, "
+                         + "probe \(UnitDisplay.number(semiangleMrad, digits: 3)) mrad")
     }
 
-    /// "10⁻⁷" for 1e-7, "10⁰" for 1: the nearest power of ten's exponent in superscript digits.
-    static func label(_ value: Double) -> String {
-        guard value > 0, value.isFinite else { return "" }
-        let exponent = Int(log10(value).rounded())
-        let digits: [Character] = ["⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"]
-        let text = String(String(abs(exponent)).map { digits[$0.wholeNumberValue ?? 0] })
-        return "10" + (exponent < 0 ? "⁻" : "") + text
+    @ChartContentBuilder private func curve(_ samples: [Sample]) -> some ChartContent {
+        ForEach(samples) { s in
+            LineMark(x: .value("Angle", s.angle), y: .value("Intensity", s.intensity)).plotInk(.model)
+        }
     }
 }

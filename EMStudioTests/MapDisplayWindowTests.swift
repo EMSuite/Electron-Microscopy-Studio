@@ -7,6 +7,7 @@
 //  simulated image keep the full range.
 //
 
+import ImagoCore
 import XCTest
 import ShellMetal
 import TEMCore
@@ -267,10 +268,16 @@ nonisolated final class MapDisplayWindowTests: XCTestCase {
 
     /// A histogram handle dragged past the chart's end puts the edge on the file's lowest or highest value, not beyond it. Mutation: the
     /// fraction taken as it comes, which stored −248 for a press at the far left of a file of 35…60000.
-    @MainActor func testAHandleNeverSetsAnEdgeOutsideTheFilesRange() {
-        XCTAssertEqual(IntensityHistogramView.edge(at: -0.005, from: 35, to: 60000), 35)
-        XCTAssertEqual(IntensityHistogramView.edge(at: 1.2, from: 35, to: 60000), 60000)
-        XCTAssertEqual(IntensityHistogramView.edge(at: 0.5, from: 0, to: 100), 50)
+    func testAHandleNeverSetsAnEdgeOutsideTheFilesRange() throws {
+        let file = try XCTUnwrap(IntensityHistogram.compute([35, 700, 60000] as [Float]))
+        XCTAssertEqual(file.value(at: -0.005), 35)
+        XCTAssertEqual(file.value(at: 1.2), 60000)
+        XCTAssertEqual(try XCTUnwrap(IntensityHistogram.compute([0, 100] as [Float])).value(at: 0.5), 50)
+        // Both apps' handles go through it.
+        let root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
+        for file in ["EMStudio/UI/ImageRoomDisplay.swift", "EMStudioPad/Image/PadImageSettings.swift"] {
+            XCTAssertTrue(try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8).contains("= histogram.value(at: $0) }"), file)
+        }
     }
 
     /// The Stack section says what the frames are drawn on: a window of their own, their whole range, or the one that is held.

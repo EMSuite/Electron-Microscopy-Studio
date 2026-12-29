@@ -31,6 +31,23 @@ nonisolated enum IndexingCompareFormat {
         bins(histogram).filter { $0.count > 0 }
     }
 
+    /// A line across the histogram with its words in the chart's key.
+    struct Line: Identifiable, Equatable {
+        enum Kind { case median, threshold, picked }
+        let id: Kind
+        let degrees: Double
+        let words: String
+    }
+
+    /// The median, the limit the footer's share is counted over, and the picked point where it is compared.
+    static func lines(_ c: IndexingComparison, picked: Double?, locale: Locale = UnitDisplay.reader) -> [Line] {
+        func degrees(_ value: Double, digits: Int) -> String { IndexingTableFormat.angle(value, digits: digits, locale: locale) + "°" }
+        let limit = IndexingComparison.thresholdDegrees
+        return [c.medianDegrees.map { Line(id: .median, degrees: $0, words: "Median \(degrees($0, digits: 2))") },
+                Line(id: .threshold, degrees: limit, words: "Limit \(degrees(limit, digits: 0))"),
+                picked.map { Line(id: .picked, degrees: $0, words: "Picked point \(degrees($0, digits: 2))") }].compactMap { $0 }
+    }
+
     /// "Compare · Hough against File · IPF-Z".
     static func mapsTitle(a: IndexingCompareSource, b: IndexingCompareSource, layer: IndexingLayer) -> String {
         "Compare · \(a.title) against \(b.title) · \(layer.title)"

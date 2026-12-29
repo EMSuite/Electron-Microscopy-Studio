@@ -9,6 +9,7 @@
 //
 
 import Charts
+import ShellControls
 import ShellInspector
 import ShellLayout
 import ShellPhaseLibrary
@@ -130,57 +131,96 @@ struct DiffractionPowderSection: View {
     }
 }
 
-/// The sticks: each peak from 0 to its intensity at its position, one colour and one dash a phase; the strongest of each phase is 100.
+/// The sticks: each peak from 0 to its intensity at its position, one ink and one dash a phase; the strongest of each phase is 100. The peaks
+/// that stand free have their indices over them, in their phase's ink (`PowderNames`).
 struct DiffractionPowderChart: View {
     let table: PowderTable
+    @Environment(\.colorSchemeContrast) private var contrast
 
-    private struct Stick: Identifiable {
-        let id: String
-        /// The phase's place in the table: 0 the room's crystal, 1 the one compared with.
-        let phaseIndex: Int
-        let position: Double
-        let intensity: Double
-    }
+    /// The phases' inks, in the table's order; each phase has its dash as well (`OverlaySignal.powderPhase`, #923).
+    static let phaseInks: [PlotInk] = [.measured, .model]
+    static func ink(_ phaseIndex: Int) -> PlotInk { phaseInks[phaseIndex % phaseInks.count] }
 
     private var xTitle: String { table.settings.kind == .xray ? "2θ (°)" : "q (Å⁻¹)" }
 
-    /// The phases' colours, in the table's order; each phase has its dash as well (`OverlaySignal.powderPhase`, #923).
-    static let phaseColours: [Color] = [.blue, .orange]
+    /// The intensity of 100, with room over the strongest stick for its indices.
+    static let intensity = PlotAxis(name: "Intensity (strongest 100)", domain: 0...118, ticks: [0, 50, 100].map { PlotAxis.Tick($0, label: "\(Int($0))") })
 
     var body: some View {
-        let names = table.phases.map(\.name)
-        let sticks = table.rows.map {
-            Stick(id: $0.id, phaseIndex: $0.phaseIndex, position: $0.position, intensity: $0.intensity)
-        }
-        let range = table.settings.range
-        VStack(alignment: .leading, spacing: 4) {
-            Chart(sticks) { stick in
-                RuleMark(x: .value(xTitle, stick.position), yStart: .value("Intensity", 0), yEnd: .value("Intensity", stick.intensity))
-                    .foregroundStyle(Self.phaseColours[stick.phaseIndex % Self.phaseColours.count])
-                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: OverlaySignal.powderPhase(stick.phaseIndex).dash))
-            }
-            .chartXScale(domain: range.lowerBound...range.upperBound)
-            .chartYScale(domain: 0...100)
-            .chartXAxisLabel(xTitle, alignment: .center)
-            .chartYAxisLabel("I (of 100)")
-            .frame(minHeight: LayoutPolicy.powderChartHeight)
-            .accessibilityLabel("Powder pattern")
-            .accessibilityValue(table.phases.indices.map { table.headline(phase: $0, locale: .autoupdatingCurrent) }.joined(separator: ". "))
-            // The key: each phase's name beside a line in its colour and its dash, never a colour swatch alone.
-            if names.count > 1 {
-                HStack(spacing: 10) {
-                    ForEach(Array(names.enumerated()), id: \.offset) { i, name in
-                        Label {
-                            Text(name).font(.caption)
-                        } icon: {
-                            LegendLine(colour: Self.phaseColours[i % Self.phaseColours.count], dash: OverlaySignal.powderPhase(i).dash)
-                        }
-                    }
+        Chart { sticks }
+            .chartOverlay { proxy in
+                GeometryReader { geometry in
+                    if let plot = proxy.plotFrame.map({ geometry[$0] }) { names(proxy, plot: plot) }
                 }
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
+                .allowsHitTesting(false)
+            }
+            // The key: each phase's name beside a line in its colour and its dash, never a colour swatch alone.
+            .plotAxes(x: .spanning(xTitle, table.settings.range, locale: UnitDisplay.reader), y: Self.intensity, key: key)
+            .frame(minHeight: LayoutPolicy.powderChartHeight)
+            .spokenChart("Powder pattern", table.phases.indices.map { table.headline(phase: $0, locale: UnitDisplay.reader) }.joined(separator: ". "))
+    }
+
+    private var key: [PlotKeyEntry] {
+        guard table.phases.count > 1 else { return [] }
+        return table.phases.enumerated().map { i, phase in PlotKeyEntry(phase.name, style: Self.ink(i), line: Self.line(i, contrast)) }
+    }
+
+    private static func line(_ phaseIndex: Int, _ contrast: ColorSchemeContrast) -> StrokeStyle {
+        StrokeStyle(lineWidth: PlotLook.lineWidth(increasedContrast: contrast == .increased), dash: OverlaySignal.powderPhase(phaseIndex).dash)
+    }
+
+    @ChartContentBuilder private var sticks: some ChartContent {
+        ForEach(table.rows) { row in
+            RuleMark(x: .value("Position", row.position), yStart: .value("Foot", 0.0), yEnd: .value("Intensity", row.intensity))
+                .foregroundStyle(Self.ink(row.phaseIndex))
+                .lineStyle(Self.line(row.phaseIndex, contrast))
+        }
+    }
+
+    private func names(_ proxy: ChartProxy, plot: CGRect) -> some View {
+        let rows = table.rows
+        let tops = rows.map { SIMD2(Double(proxy.position(forX: $0.position) ?? -1), Double(proxy.position(forY: $0.intensity) ?? 0)) }
+        let boxes = PowderNames.boxes(rows.map(\.hkl), over: tops, strength: rows.map(\.intensity), width: Double(plot.width))
+        return ForEach(rows.indices, id: \.self) { i in
+            if let box = boxes[i] {
+                Text(rows[i].hkl).font(PlotLook.numberFont).fixedSize()
+                    .foregroundStyle(Self.ink(rows[i].phaseIndex))
+                    .position(x: plot.minX + (box.low.x + box.high.x) / 2, y: plot.minY + (box.low.y + box.high.y) / 2)
             }
         }
+    }
+}
+
+/// Which sticks of a powder pattern have their indices over them: the strongest first, each only where its name is free of the names already
+/// there and of a taller stick beside it. Pure; points, y down.
+nonisolated enum PowderNames {
+    /// What a name keeps from a stick, its own below it and one beside it, and from the next name.
+    static let gap = 2.0
+    /// A stick under this share of 100 is a dot at the foot of the plot; a name over it would say more than the picture.
+    static let weakest = 2.0
+
+    /// The name's box over each of `tops`: centred on its stick; beginning or ending at it where another stick about as tall stands beside it, so
+    /// that both have room, or where the middle is taken; nil without a free place.
+    static func boxes(_ names: [String], over tops: [SIMD2<Double>], strength: [Double], width: Double) -> [HKLLabelPlacement.Box?] {
+        var boxes = [HKLLabelPlacement.Box?](repeating: nil, count: names.count)
+        func isFree(_ box: HKLLabelPlacement.Box, over own: Int) -> Bool {
+            let wide: HKLLabelPlacement.Box = (box.low - SIMD2(gap, 0), box.high + SIMD2(gap, 0))
+            guard box.low.x >= 0, box.high.x <= width else { return false }
+            if boxes.contains(where: { $0.map { HKLLabelPlacement.meet($0, wide) } ?? false }) { return false }
+            return !tops.indices.contains { $0 != own && tops[$0].x > wide.low.x && tops[$0].x < wide.high.x && tops[$0].y < box.high.y }
+        }
+        let order = names.indices.filter { strength[$0] >= weakest }.sorted { (strength[$0], tops[$1].x) > (strength[$1], tops[$0].x) }
+        for i in order {
+            let size = HKLLabelPlacement.estimatedLabelSize(names[i]), top = tops[i]
+            let beside = size.x / 2 - 1
+            let rivals = tops.filter { $0.x != top.x && abs($0.x - top.x) < size.x + gap && $0.y < top.y + size.y }
+            let away = rivals.min { abs($0.x - top.x) < abs($1.x - top.x) }.map { $0.x > top.x ? -beside : beside } ?? 0
+            for shift in [away, 0, beside, -beside] where boxes[i] == nil {
+                let low = SIMD2(top.x + shift - size.x / 2, top.y - gap - size.y)
+                if isFree((low, low + size), over: i) { boxes[i] = (low, low + size) }
+            }
+        }
+        return boxes
     }
 }
 

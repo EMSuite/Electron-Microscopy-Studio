@@ -581,40 +581,32 @@ private struct FFTRadialProfileSection: View {
     }
 }
 
-/// The chart and its readout. The pointer's |q| is `@State` (it changes at the pointer's rate); the readout is an interval of
-/// |q| with its mean power and pixel count, never a d.
+/// The chart and its readout, in the look every plot has (`plotAxes`). The pointer's |q| is `@State` (it changes at the pointer's rate); the
+/// readout is an interval of |q| with its mean power and pixel count, never a d.
 struct FFTRadialChart: View {
     let samples: [FFTRoomFormat.ChartSample]
     let label: String
     let binWidth: Double
     @State private var pointerX: Double?
-    /// The x title as a String, so `.value` takes its StringProtocol overload. The interpolated LocalizedStringKey form,
-    /// `.value("|q| (\(label))", …)`, trapped Charts' layout now and then ("Duplicate keys of type 'HashableText'"):
-    /// 18 of 2400 fresh renders, 0 of 2400 with this, 8 of 900 hosted in an NSHostingView (2026-10-14).
-    /// Why Charts' dictionary breaks is not known.
-    private var xTitle: String { "|q| (\(label))" }
+
+    /// |q| from the centre to the last bin, and the power over whole decades.
+    static func axes(_ samples: [FFTRoomFormat.ChartSample], label: String, locale: Locale = UnitDisplay.reader) -> (q: PlotAxis, power: PlotAxis) {
+        (.spanning("|q| (\(label))", [0] + samples.map(\.q), locale: locale), .log("Mean |F|²", samples.map(\.mean), about: 4))
+    }
 
     var body: some View {
         let selected = pointerX.flatMap { FFTRoomFormat.nearest(samples, toX: $0) }
+        let axes = Self.axes(samples, label: label)
+        let drawn = samples.filter { axes.power.canDraw($0.mean) }
         Chart {
-            ForEach(samples, id: \.bin) { sample in
-                LineMark(x: .value(xTitle, sample.q), y: .value("Mean |F|²", sample.mean))
-            }
-            if let selected {
-                RuleMark(x: .value("Selected |q|", selected.q))
-                    .foregroundStyle(.secondary)
-            }
+            ground(drawn, base: axes.power.base)
+            curve(drawn)
+            if let selected { RuleMark(x: .value("|q|", selected.q)).plotInk(.selected) }
         }
-        .chartYScale(type: .log)
         .chartXSelection(value: $pointerX)
-        // The ticks read as every other number in the app (`displayNumber`: no grouping); a power in decades.
-        .chartXAxis { numberedAxis }
-        .chartYAxis { powerAxis }
-        .chartXAxisLabel("|q| (\(label))", alignment: .center)
-        .chartYAxisLabel("Mean |F|²")
-        .frame(height: FFTRoomFormat.chartHeight)
-        .accessibilityLabel("Radial profile")
-        .accessibilityValue(FFTRoomFormat.spoken(FFTRoomFormat.profileSummary(samples, label: label)))
+        .plotAxes(x: axes.q, y: axes.power)
+        .frame(height: LayoutPolicy.inspectorChartHeight)
+        .spokenChart("Radial profile", FFTRoomFormat.spoken(FFTRoomFormat.profileSummary(samples, label: label)))
         // Two lines reserved: the readout appearing must not move what is below it.
         let readout = selected.map { FFTRoomFormat.readout($0, binWidth: binWidth, label: label) } ?? "Point at the chart to read a bin."
         InspectorNote(readout)
@@ -622,25 +614,15 @@ struct FFTRadialChart: View {
             .accessibilityLabel(FFTRoomFormat.spoken(readout))
     }
 
-    private var numberedAxis: some AxisContent {
-        AxisMarks { value in
-            AxisGridLine()
-            AxisTick()
-            AxisValueLabel {
-                if let number = value.as(Double.self) { Text(UnitDisplay.number(number)) }
-            }
+    @ChartContentBuilder private func ground(_ samples: [FFTRoomFormat.ChartSample], base: Double) -> some ChartContent {
+        ForEach(samples, id: \.bin) { s in
+            AreaMark(x: .value("|q|", s.q), yStart: .value("Base", base), yEnd: .value("Mean |F|²", s.mean)).plotFill()
         }
     }
 
-    /// A label on the decades `FFTRoomFormat.powerAxisMarks` chooses — every n-th, so that none is closer than 16 pt to the next
-    /// on the plot the 120-pt chart leaves (a label per decade over six to ten decades overprinted).
-    private var powerAxis: some AxisContent {
-        AxisMarks(values: FFTRoomFormat.powerAxisMarks(samples)) { value in
-            AxisGridLine()
-            AxisTick()
-            AxisValueLabel {
-                if let number = value.as(Double.self) { Text(FFTRoomFormat.power(number)) }
-            }
+    @ChartContentBuilder private func curve(_ samples: [FFTRoomFormat.ChartSample]) -> some ChartContent {
+        ForEach(samples, id: \.bin) { s in
+            LineMark(x: .value("|q|", s.q), y: .value("Mean |F|²", s.mean)).plotInk(.measured)
         }
     }
 }
