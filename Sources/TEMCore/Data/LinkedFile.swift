@@ -10,7 +10,8 @@
 //        file once when it is no larger than one MiB): a gigabyte scan is told apart from another in two reads, not a pass over the
 //        file. Two files that share their size, their first and their last MiB are taken for the same file; the design accepts that.
 //        A file that is a folder on disk (HyperSpy's `.zspy`, `FileRouting.isFolderFile`) is taken as its files one after another, by path,
-//        and the fingerprint covers their names and sizes too.
+//        and the fingerprint covers their names and sizes too. A Ripple `.rpl` is a header of a few lines, the same bytes for every map of one
+//        size, so its fingerprint is that of the header and its `.raw` together.
 //
 
 import CryptoKit
@@ -45,6 +46,11 @@ package nonisolated struct LinkedFile: Codable, Equatable, Hashable, Sendable {
     /// The fingerprint of the file at `url` and its size: the SHA-256 of the size, the first MiB and the last MiB.
     package static func fingerprint(ofFileAt url: URL) throws -> (fingerprint: String, byteCount: Int) {
         if FileRouting.isFolderFile(url) { return try fingerprint(ofFolderAt: url) }
+        if RippleOpening.isRipple(path: url.path) {
+            let header = try Data(contentsOf: url), counts = try fingerprint(ofFileAt: RippleOpening.rawFile(of: url))
+            let both = SHA256.hash(data: header + Data(counts.fingerprint.utf8))
+            return (both.map { String(format: "%02x", $0) }.joined(), header.count + counts.byteCount)
+        }
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         let size = Int(try handle.seekToEnd())
@@ -100,6 +106,10 @@ package nonisolated struct LinkedFile: Codable, Equatable, Hashable, Sendable {
     /// The size of the file at `url` in bytes, of a file that is a folder all its files together; nil when it cannot be looked at.
     package static func byteCount(ofFileAt url: URL) -> Int? {
         if FileRouting.isFolderFile(url) { return (try? files(inFolder: url))?.reduce(0) { $0 + $1.size } }
+        if RippleOpening.isRipple(path: url.path) {
+            let sizes = [url, RippleOpening.rawFile(of: url)].map { (try? FileManager.default.attributesOfItem(atPath: $0.path))?[.size] as? Int }
+            return sizes.contains(nil) ? nil : sizes.compactMap { $0 }.reduce(0, +)
+        }
         return (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int
     }
 
@@ -107,7 +117,8 @@ package nonisolated struct LinkedFile: Codable, Equatable, Hashable, Sendable {
     private static let stampLimit = 20_000
 
     /// The size and the date of the file at `url` in one string, another once the file was changed; nil when it cannot be looked at. Of a
-    /// `.zspy` folder the newest date of what is in it (a block written anew does not date the store), of the first `stampLimit` entries.
+    /// `.zspy` folder the newest date of what is in it (a block written anew does not date the store), of the first `stampLimit` entries;
+    /// of a Ripple `.rpl` its `.raw` as well, and the energy scale it opens on (`RippleOpening.scaleInUse`), or a room would keep the map on the old one.
     package static func stamp(ofFileAt url: URL) -> String? {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path), let size = attributes[.size] as? Int,
               var modified = attributes[.modificationDate] as? Date else { return nil }
@@ -119,6 +130,9 @@ package nonisolated struct LinkedFile: Codable, Equatable, Hashable, Sendable {
                 guard visited <= stampLimit else { break }
                 modified = max(modified, (try? item.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? modified)
             }
+        }
+        if RippleOpening.isRipple(path: url.path), let counts = stamp(ofFileAt: RippleOpening.rawFile(of: url)) {
+            return "\(size):\(modified.timeIntervalSinceReferenceDate)+\(counts)" + (RippleOpening.scaleInUse(url).map { "+\($0)" } ?? "")
         }
         return "\(size):\(modified.timeIntervalSinceReferenceDate)"
     }

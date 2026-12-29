@@ -422,7 +422,7 @@ package final class OpenItem: Identifiable {
     /// A session file is beside the image and macOS has not given the app access to read it: saving is off until the
     /// user chooses it.
     package var sidecarNeedsAccess = false
-    /// The text file that may hold this picture's scale and that the app may not read; nil for a picture that opened with a scale.
+    /// The text file that may hold this picture's scale and that the app may not read; nil for a picture whose file gives a scale.
     package fileprivate(set) var closedScaleFile: String?
     /// A grant for the session file is stored, so a save writes without asking where ("Save to Session" without the
     /// ellipsis). Observed, unlike the defaults it mirrors: set by a read and wherever the app stores or drops a grant.

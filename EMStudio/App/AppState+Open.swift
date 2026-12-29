@@ -46,6 +46,13 @@ extension AppState {
             return open(urls: rest, refused: refused + sessions.refusals)
         }
         errorMessage = nil   // the last Open's: a new one answers it
+        // Ripple maps without an energy scale are asked about before the batch goes to this window and to tabs, not by each of them.
+        return openAfterRippleScales(picked, refused: refused) ?? openLooked(picked, refused: refused)
+    }
+
+    /// The Open itself (`open(urls:refused:)`), its Ripple maps asked about.
+    @discardableResult
+    func openLooked(_ picked: [URL], refused: [String]) -> Task<Void, Never>? {
         let batch = TIASpectra.withoutSeriesOfPickedEMI(picked)
         let urls: [URL]
         let tabs: Task<[String], Never>?   // the files that get a tab of their own, looked at first (`tabsChecked`): the refused ones' sentences
@@ -117,6 +124,14 @@ extension AppState {
                     if let room { TIASpectraRooms.remember(room, for: url) }
                     inventories[index].inventory = TIASpectraRooms.routed(inventories[index].inventory, url: url)
                 }
+            }
+            // A Ripple map without an energy scale opens on the answer given for this Open (`askRippleScales`).
+            for index in inventories.indices {
+                let url = inventories[index].url, answered = RippleOpening.takeFresh(url)
+                guard inventories[index].inventory.asksForEnergyScale else { continue }
+                inventories[index].inventory.asksForEnergyScale = false
+                if answered { inventories[index].inventory.edsSpectrumImage = true }
+                else { inventories[index].inventory = FileInventory(refusal: RippleOpening.notAnswered(name: url.lastPathComponent)) }
             }
             // A Velox file of several detectors opens each as an item of its own (#1202).
             let veloxImages = await Self.veloxImages(inventories.filter { $0.inventory.image }.map { $0.url })
@@ -238,10 +253,19 @@ extension AppState {
             answered = room
             for url in unsure { TIASpectraRooms.remember(room, for: url) }
         }
-        windows.openInTabs(looked.filter { ($0.inventory.refusal == nil && (!$0.inventory.asksForSpectraRoom || answered != nil))
+        // Ripple maps have their answer, which each tab's own Open takes; one without is refused.
+        func isUnanswered(_ url: URL, _ inventory: FileInventory) -> Bool { inventory.asksForEnergyScale && !RippleOpening.hasFresh(url) }
+        windows.openInTabs(looked.filter { ($0.inventory.refusal == nil && (!$0.inventory.asksForSpectraRoom || answered != nil)
+                                                && !isUnanswered($0.url, $0.inventory))
                                             || $0.asksForFolder }.map(\.url), from: self)
-        for file in looked where !file.asksForFolder && file.inventory.refusal != nil { freshOpens.remove(file.url) }
-        return looked.compactMap { $0.asksForFolder ? nil : $0.inventory.refusal }
+        for file in looked where !file.asksForFolder && file.inventory.refusal != nil {
+            freshOpens.remove(file.url)
+            RippleOpening.takeFresh(file.url)
+        }
+        return looked.compactMap {
+            if isUnanswered($0.url, $0.inventory) { return RippleOpening.notAnswered(name: $0.url.lastPathComponent) }
+            return $0.asksForFolder ? nil : $0.inventory.refusal
+        }
     }
 
     /// The refused files of one Open (a drop's own lines, then the route's sentences) as one message, a line each: a `present` per file

@@ -87,9 +87,9 @@ package nonisolated enum SEMEDSOpening {
     static func modeSuffix(_ mode: String) -> String { " (\(mode))" }
 
     /// The opened file is an SEM acquisition as rsciio reads it (eXSpy then makes it an `EDSSEMSpectrum`, which gives line intensities
-    /// and no composition). False for a TEM file and for any file these readers did not open.
+    /// and no composition). False for a TEM file and for any file these readers, or `RippleOpening`, did not open.
     package static func isSEM(_ meta: SpectrumImageMetadata) -> Bool {
-        isVendorFile(path: meta.filePath) && meta.instrument?.hasSuffix(modeSuffix("SEM")) == true
+        (isVendorFile(path: meta.filePath) || RippleOpening.isRipple(path: meta.filePath)) && meta.instrument?.hasSuffix(modeSuffix("SEM")) == true
     }
 
     static func fill(_ meta: inout SpectrumImageMetadata, _ md: EDSMetadata, vendor: String) {

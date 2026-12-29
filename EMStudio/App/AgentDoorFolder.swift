@@ -62,6 +62,13 @@ extension MacTEMAgentDoor {
                                AgentParameter("room", .choice(TIASpectra.Room.allCases.map { $0.rawValue.lowercased() }),
                                               summary: "eds or eels: the room of TIA spectra (.ser) whose .emi does not say which, the "
                                                   + "question File > Open asks. Refused without it for such spectra; ignored for any other file."),
+                               AgentParameter("energy_per_channel_ev", .number(0.1...1000), summary: "With energy_of_first_channel_ev and "
+                                                  + "beam_energy_kv: the energy scale of a Ripple map (.rpl) that states none, the question File > Open "
+                                                  + "asks. Refused without the three for such a map, and without beam_energy_kv for one that states its energies "
+                                                  + "alone; ignored for any other file."),
+                               AgentParameter("energy_of_first_channel_ev", .number(-100_000...100_000), summary: "In eV; can be below 0."),
+                               AgentParameter("beam_energy_kv", .number(0.1...3000), summary: "Up to 30 kV the map is an SEM's, and the EDS "
+                                                  + "room gives line intensities only."),
                                AgentParameter("fresh", .boolean, summary: "true opens the file as if for the first time: the work kept with "
                                                   + "it is not brought back, not changed, and what is done now is not kept. For a run that "
                                                   + "must not depend on earlier work.")],
@@ -92,6 +99,23 @@ extension MacTEMAgentDoor {
                 }
                 for url in unsure { TIASpectraRooms.remember(room, for: url) }
             }
+            var energies: RippleOpening.Answer?
+            if RippleOpening.isRipple(path: file.path), let map = try? RippleOpening.look(url: file), map.asksForScale {
+                let given = call.arguments
+                func number(_ name: String) -> Double? { given[name].flatMap { Double($0) } }
+                let beam = number("beam_energy_kv")
+                let answer: Result<RippleOpening.Answer, RippleOpening.Refusal> = map.found != nil
+                    ? RippleOpening.EnergyScale.typed(beamEnergyKeV: beam).map { RippleOpening.Answer(scale: nil, beamEnergyKeV: $0) }
+                    : RippleOpening.EnergyScale.typed(perChannelEV: number("energy_per_channel_ev"), firstChannelEV: number("energy_of_first_channel_ev"),
+                                                      beamEnergyKeV: beam).map { RippleOpening.Answer(scale: $0, beamEnergyKeV: $0.beamEnergyKeV ?? 0) }
+                switch answer {
+                case .success(let answer): energies = answer
+                case .failure(let refusal):
+                    let missing = map.found != nil ? "its beam energy: give beam_energy_kv."
+                        : "its energy scale: give energy_per_channel_ev, energy_of_first_channel_ev and beam_energy_kv."
+                    return .refusal(status: 422, message: "\(file.lastPathComponent) does not state \(missing) \(refusal.text)")
+                }
+            }
             if call.arguments["fresh"] == "true" {
                 let files = series.isEmpty ? [file] : series
                 guard !files.contains(where: { appState.windows?.holder(of: $0) != nil
@@ -101,6 +125,7 @@ extension MacTEMAgentDoor {
                 }
                 for url in files { appState.freshOpens.insert(url) }
             }
+            if let energies { RippleOpening.remember(energies, for: file) }   // after the last refusal: it is for this Open alone
             appState.statusText = "An agent opened \(file.lastPathComponent)."
             appState.open(urls: [file])
             return .json(["opening": folder.relativePath(of: file)])

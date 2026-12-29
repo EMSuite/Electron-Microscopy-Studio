@@ -41,6 +41,7 @@ struct WorkspaceView: View {
             run: { runSlot },
             glance: { glanceSlot })
             .modifier(ResultsTrayHost())
+            .modifier(RippleScaleHost())
             // Over the whole column, above the status line: over the canvas alone it was gone while a table fills the column.
             .problemPanel(Binding(get: { appState.panelProblem }, set: { if $0 == nil { appState.errorMessage = nil } }),
                           bottomInset: LayoutPolicy.statusStripHeight, actions: appState.problemActions)

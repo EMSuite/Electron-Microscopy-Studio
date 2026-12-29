@@ -203,6 +203,14 @@ final class AppState {
     /// This state's own window (an `NSWindow`, from `WindowTabbing`; typed `AnyObject` so this file needs no AppKit): the window a
     /// save panel, an alert or a question this state asks is a sheet on, never whichever window is main (#625). nil while none shows it.
     @ObservationIgnored var sheetWindow: (() -> AnyObject?)?
+    /// The energy scale File > Open asks for (`RippleScaleHost` shows it); nil while nothing is asked.
+    var rippleScaleQuestion: RippleScaleQuestion?
+    /// The question asked last, or being asked: the next one waits for it.
+    @ObservationIgnored var rippleAsking: Task<Void, Never>?
+    /// The Opens that ask or wait to ask; the sheet stays up between two of them.
+    @ObservationIgnored var rippleAsks = 0
+    /// How often the window closed: an Open that asked before asks nothing more, also in a state that is parked and opens again.
+    @ObservationIgnored var windowCloses = 0
     /// Exports of this window being rendered and written right now (never more than one: a second is refused with a beep). Per window,
     /// so a write in one window never blocks an export in another (#625).
     @ObservationIgnored var exportsWriting = 0

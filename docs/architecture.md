@@ -205,6 +205,12 @@ FormatoKit's sniff decides, since the sniff knows none of these formats (an h5eb
   EELS room's panel both, `LinkedFile` fingerprints it by its files in path order, `AgentFolder` lists it as one entry, and
   `RoomSizeRule` counts what its signals hold unpacked. Two places do not: the EDS room's own Open button (EMSuiteUI's `EDXRoom`) offers
   the zip alone, and an EELS export's methods record names the counts held, not the folder.
+- A Ripple `.rpl` goes by its extension too (`RippleOpening`, #1403): a spectrum image for the EDS room, its counts in the `.raw` of its name.
+  The energy scale is the header's, else that of the `.msa` of its name, else the person's (`RippleOpening.scaleInUse`). `AppState.open` asks
+  about all such files of a batch (`FileInventory.asksForEnergyScale`, `RippleScaleQuestion`) before it gives them to windows, once for those of
+  which the same is known; each file's Open
+  then takes its answer (`RippleOpening.takeFresh`), as it takes the one the agent door brings as parameters. `LinkedFile` fingerprints header and
+  counts together, `WorkKey` adds the scale, so work done on a wrong scale does not come back on the right one, and `RoomSizeRule` counts the `.raw`.
 - The vendors' EBSD files (`EBSDOpening.isVendorFile`: EDAX `.up1`/`.up2`/`.ang`, Oxford `.ebsp`/`.ctf`, and a `.dat` with a
   NORDIF `Setting.txt` beside it): a pattern file, or a map with the pattern file of its name beside it, is a pattern
   dataset for the Patterns room; an `.ang` or `.ctf` alone (`EBSDOpening.isLoneMap`) is an orientation map for the Maps room.
@@ -361,7 +367,7 @@ instead.
   `.txt` beside it, which a TIFF without a scale takes too), one-image MRC, NumPy `.npy` (an image or a series of them; the file states no scale), TIA `.ser`/`.emi` (images and patterns; the first frame of a series; an `.emi` opens each of its series), Velox `.emd` and
   JEOL `.img`/`.map`; a stack opens at "frame 1 of N" and steps through its frames with ← and → (on iPad with a slider). Reads spectrum images and
   single spectra from Velox `.emd`, GMS `.dm4` (EELS from `.dm3` too, and EELS line scans), `.msa`, HyperSpy `.hspy` and `.zspy`, TIA `.ser` (EDS or EELS by its `.emi`, asked once without one), Bruker `.bcf`/`.spx`, EDAX `.spd`/`.lsd`/`.spc`
-  JEOL `.pts`/`.eds`/`.asw` and Oxford `.h5oina`; EBSD and TKD patterns from h5ebsd (kikuchipy, Bruker, EDAX, Oxford H5OINA), EDAX
+  JEOL `.pts`/`.eds`/`.asw`, Oxford `.h5oina` and Ripple `.rpl` with its `.raw` (EDS counts only; on the Mac); EBSD and TKD patterns from h5ebsd (kikuchipy, Bruker, EDAX, Oxford H5OINA), EDAX
   `.up1`/`.up2`, Oxford `.ebsp` and NORDIF `Pattern.dat`; orientation maps from `.ang`, `.ctf` and map-only `.h5oina`. A hexagonal EBSD grid is
   refused (D-SEM-9).
 - The kits compile at `-Onone` in a Debug build (a versioned dependency carries no `-O`): one DiffractoKit ring fit takes 2.0 s there and 0.04 s at `-O`, so the
