@@ -8,10 +8,10 @@
 # bundle. Exit 0 only if tests ran and none failed. ipad.yml runs it by hand; package_tests.py guards the list.
 set -euo pipefail
 work="${1:?usage: ipad-package-tests.sh <work folder>}"
-mkdir -p "$work"
 work="${work:A}"
 cd "${0:A:h:h:h}"
 [[ "$work/" != "$PWD/"* ]] || { print -u2 "ipad-package-tests: choose a work folder outside the checkout, or the next copy would hold this one"; exit 1 }
+mkdir -p "$work"
 
 gone=$(git ls-files -d | sed -n 1,3p)
 [[ -z "$gone" ]] || { print -u2 "ipad-package-tests: deleted but not committed, so the copy would not be whole: ${gone//$'\n'/, }"; exit 1 }
