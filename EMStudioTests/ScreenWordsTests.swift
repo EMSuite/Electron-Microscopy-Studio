@@ -75,7 +75,7 @@ nonisolated final class ScreenWordsTests: XCTestCase {
     /// is not on them fails, and so does an entry that is no longer found.
     func testNoSentenceHoldsANameFromTheCode() throws {
         /// Texts written into files or read by programs, where the name is the right word.
-        let written = ["AbTEMScript.swift", "AgentFolder.swift", "DiffractionExport.swift", "EELSDeconvolve.swift", "FFTExport.swift", "LaunchOptions.swift", "ParticleCompute.swift", "PatternPipeline.swift", "ProfileCSV.swift"]
+        let written = ["AbTEMScript.swift", "AgentFolder.swift", "DiffractionExport.swift", "DriftExport.swift", "EELSDeconvolve.swift", "FFTExport.swift", "LaunchOptions.swift", "ParticleCompute.swift", "PatternPipeline.swift", "ProfileCSV.swift"]
         /// Still to be said in words, or with the Python package's name beside them.
         let open = ["DictionaryIndexing.swift: keep_n", "DictionaryIndexing.swift: n_per_iteration", "IndexingRoomInspector.swift: angTol", "IndexingRoomInspector.swift: keep_n",
                     "IndexingRoomInspector.swift: nband_earlyexit", "IndexingRoomInspector.swift: rhoMaskFrac", "OrientationSimilarityMap.swift: from_n_best",
