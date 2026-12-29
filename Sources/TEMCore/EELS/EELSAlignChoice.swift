@@ -26,11 +26,14 @@ package nonisolated struct EELSAlignChoice: Codable, Equatable, Sendable {
         return options
     }
 
-    /// The options for `low`. An axis that starts above 0 eV has its zero-loss peak somewhere else than about 0 eV, so a range about 0 eV says nothing
-    /// of it and the whole axis is searched, as exSpy does without a range (#1461).
+    /// The options for `low`. An axis that starts above 0 eV has its zero-loss peak away from 0 eV: where the range of ±5 eV nobody typed holds no peak
+    /// of its own, the whole axis is searched, as exSpy does without a range (#1461). A typed range is always the one searched.
     package func kitOptions(for low: LowLossSpectrumImage) -> ZeroLossAlignmentOptions {
         var options = kitOptions(axisLowEV: low.energyOffsetEV, axisHighEV: low.energyOffsetEV + low.energyScaleEV * Double(low.channels - 1))
-        if low.energyOffsetEV > low.energyScaleEV / 2, signalRangeEV.contains(0) { options.signalRangeEV = nil }
+        if low.energyOffsetEV > low.energyScaleEV / 2, signalRangeEV == Self.defaultSignalRangeEV, options.signalRangeEV != nil,
+           !EELSAlignNotes.holdsAPeak(EELSAlignNotes.summed(low), in: EELSAlignNotes.channels(of: low, in: options.signalRangeEV)) {
+            options.signalRangeEV = nil
+        }
         return options
     }
 }
@@ -48,8 +51,9 @@ package nonisolated struct EELSAlignNotes: Equatable, Sendable {
 
     /// The peak was looked for on the whole axis, not in the Signal range (`EELSAlignChoice.kitOptions(for:)`).
     package var searchedWholeAxis = false
-    /// The axis starts above 0 eV and the map is highest at its first channel: a falling background, no zero-loss peak.
-    package var hasNoPeak = false
+    /// What Align took for the zero-loss peak, eV, when it searched the whole axis and the map is highest away from 0 eV: a guess to be checked, since
+    /// it can be a plasmon, or the start of a falling background.
+    package var takenForPeakEV: Double?
 
     /// What the subpixel pass cannot work with, in the readout's words.
     package enum CoarseOnly: String, Sendable {
@@ -60,9 +64,9 @@ package nonisolated struct EELSAlignNotes: Equatable, Sendable {
     }
 
     package init(emptyPixels: Int = 0, cropCutsThePeak: Bool = false, coarseOnly: CoarseOnly? = nil, peakOutsideEV: Double? = nil,
-                 searchedWholeAxis: Bool = false, hasNoPeak: Bool = false) {
+                 searchedWholeAxis: Bool = false, takenForPeakEV: Double? = nil) {
         self.emptyPixels = emptyPixels; self.cropCutsThePeak = cropCutsThePeak; self.coarseOnly = coarseOnly; self.peakOutsideEV = peakOutsideEV
-        self.searchedWholeAxis = searchedWholeAxis; self.hasNoPeak = hasNoPeak
+        self.searchedWholeAxis = searchedWholeAxis; self.takenForPeakEV = takenForPeakEV
     }
 
     /// "2 px without counts in the Signal range not aligned"; nil with none.
@@ -74,8 +78,9 @@ package nonisolated struct EELSAlignNotes: Equatable, Sendable {
     }
 
     package var warning: String? {
-        if hasNoPeak {
-            return "The spectra are highest at the first channel of their axis, so they hold no zero-loss peak to align: do not trust 0 eV or t/λ."
+        if let energy = takenForPeakEV {
+            return "Align took the highest point of the spectra, at about \(Self.wholeEV(energy)) eV, for the zero-loss peak. "
+                + "If it is not, type a Signal range around the right one and run again."
         }
         if let energy = peakOutsideEV {
             return "The strongest peak lies at about \(Self.wholeEV(energy)) eV, outside the Signal range, and the range holds no peak: "
@@ -86,20 +91,30 @@ package nonisolated struct EELSAlignNotes: Equatable, Sendable {
 
     private static func wholeEV(_ energy: Double) -> String { (energy.rounded() < 0 ? "−" : "") + "\(Int(abs(energy).rounded()))" }
 
-    /// Where the map's strongest channel says that Align cannot find the zero-loss peak: its energy when it lies outside the Signal range and the range
-    /// has no peak of its own, and whether an axis above 0 eV has none at all, its first channel being the strongest. The peak of a range stands at least twice as high as the range's ends and is no less than a twentieth of the strongest (all of the summed spectrum, above its
-    /// lowest channel): a thick sample's plasmon can be higher than its zero-loss peak, which still stands out of the range.
-    package static func misplacedPeak(_ low: LowLossSpectrumImage, signalRangeEV range: ClosedRange<Double>?) -> (outsideEV: Double?, hasNone: Bool) {
-        let window = channels(of: low, in: range), n = low.channels, startsAboveZero = low.energyOffsetEV > low.energyScaleEV / 2
-        guard window.count < n || startsAboveZero else { return (nil, false) }
+    /// The map's spectra added up.
+    package static func summed(_ low: LowLossSpectrumImage) -> [Double] {
+        let n = low.channels
         var sums = [Double](repeating: 0, count: n)
         for p in 0..<low.pixelCount { low.storedCounts.withRow(start: p * n, count: n) { row in for k in 0..<n { sums[k] += row[k] } } }
-        guard let strongest = sums.indices.max(by: { sums[$0] < sums[$1] }), let lowest = sums.min(), sums[strongest] > lowest else { return (nil, false) }
-        if startsAboveZero, strongest == 0 { return (nil, true) }
-        if window.contains(strongest) { return (nil, false) }
-        let own = (sums[window].max() ?? lowest) - lowest, ends = max(sums[window.lowerBound], sums[window.upperBound - 1]) - lowest
-        guard own < 2 * ends || own * 20 < sums[strongest] - lowest else { return (nil, false) }
-        return (low.energyOffsetEV + low.energyScaleEV * Double(strongest), false)
+        return sums
+    }
+
+    /// Whether the channels of `window` have a peak of their own: it stands at least twice as high as the window's ends and is no less than a twentieth
+    /// of the highest point (all above the lowest channel). A thick sample's plasmon can be higher than its zero-loss peak, which still stands out.
+    package static func holdsAPeak(_ sums: [Double], in window: Range<Int>) -> Bool {
+        guard let lowest = sums.min(), let highest = sums.max(), highest > lowest, let own = sums[window].max() else { return false }
+        let ends = max(sums[window.lowerBound], sums[window.upperBound - 1]) - lowest
+        return own - lowest >= 2 * ends && (own - lowest) * 20 >= highest - lowest
+    }
+
+    /// The energy of the map's highest point where Align may have missed the zero-loss peak: outside a Signal range that holds no peak of its own, or,
+    /// with the whole axis searched, further from 0 eV than the default range reaches. Nil where nothing speaks against the alignment.
+    package static func highestAway(_ low: LowLossSpectrumImage, signalRangeEV range: ClosedRange<Double>?) -> Double? {
+        let window = channels(of: low, in: range), sums = summed(low)
+        guard let highest = sums.indices.max(by: { sums[$0] < sums[$1] }), sums[highest] > (sums.min() ?? 0) else { return nil }
+        let energy = low.energyOffsetEV + low.energyScaleEV * Double(highest)
+        if range == nil { return EELSAlignChoice.defaultSignalRangeEV.contains(energy) ? nil : energy }
+        return window.contains(highest) || holdsAPeak(sums, in: window) ? nil : energy
     }
 
     /// Each pixel's highest count in the window: what the kit takes for its zero-loss peak.
@@ -174,7 +189,7 @@ package nonisolated struct EELSAlignNotes: Equatable, Sendable {
 
     /// The channels of HyperSpy's `isig[a:b]` (each bound to its nearest channel, halfway to the lower one from 0 eV on and to the upper one
     /// below; the end exclusive); the whole axis without a window on it.
-    private static func channels(of low: LowLossSpectrumImage, in range: ClosedRange<Double>?) -> Range<Int> {
+    fileprivate static func channels(of low: LowLossSpectrumImage, in range: ClosedRange<Double>?) -> Range<Int> {
         guard let range else { return 0..<low.channels }
         func channel(_ energy: Double) -> Int {
             let at = (energy - low.energyOffsetEV) / low.energyScaleEV

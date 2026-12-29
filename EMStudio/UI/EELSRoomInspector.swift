@@ -319,6 +319,7 @@ struct EELSProcessingSection: View {
             InspectorRow("Density") {
                 OptionalNumericField(title: "Density", value: density, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...6)),
                                      unit: "g/cm³", prompt: "Not set") { v in session.setMeanFreePath(.iakoubovskii(density: v)) }
+                    .accessibilityIdentifier("eels.density")
             }
             // The microscope's two angles, the ones the fit takes too: one number, shown in both places.
             InspectorRow("Convergence α") {

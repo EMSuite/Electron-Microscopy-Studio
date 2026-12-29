@@ -51,12 +51,16 @@ nonisolated final class DiffractionPhasesTests: XCTestCase {
     }
 
     /// A pattern indexed with a phase the library does not hold (its own file's, reopened work's) has that phase in the list, never "No phases yet"
-    /// (#1470); a library phase has its own row already and the calibration standard is no phase. Red under: the list made of the library alone.
+    /// (#1470); a library phase has its own row already, and a standard is listed once it is chosen as the specimen, as gold is on the gold demo. Red
+    /// under: the list made of the library alone, or no standard ever listed.
     @MainActor func testThePhaseInUseIsListedWhenTheLibraryDoesNotHoldIt() throws {
-        let phase = gold(), crystal = DiffractionPhases.crystal(for: phase)
-        XCTAssertEqual(DiffractionPhases.inUseBesideLibrary(crystal, library: []), crystal)
-        XCTAssertNil(DiffractionPhases.inUseBesideLibrary(crystal, library: [phase]))
-        XCTAssertNil(DiffractionPhases.inUseBesideLibrary(DiffractionAnalysis().crystal, library: []), "the calibration standard")
+        let analysis = DiffractionAnalysis(), phase = gold(), crystal = DiffractionPhases.crystal(for: phase)
+        XCTAssertNil(DiffractionPhases.inUseBesideLibrary(analysis, library: []), "the standard the room calibrates with")
+        analysis.setCrystal(.preset(analysis.standard))
+        XCTAssertEqual(DiffractionPhases.inUseBesideLibrary(analysis, library: [phase]), .preset(analysis.standard), "chosen as the specimen")
+        analysis.setCrystal(crystal)
+        XCTAssertEqual(DiffractionPhases.inUseBesideLibrary(analysis, library: []), crystal)
+        XCTAssertNil(DiffractionPhases.inUseBesideLibrary(analysis, library: [phase]))
         let inspector = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .appending(path: "EMStudio/UI/DiffractionRoomInspector.swift"), encoding: .utf8)
         XCTAssertTrue(inspector.contains("DiffractionPhaseInUseRow(crystal: inUse, analysis: analysis)\n            } else if library.phases.isEmpty {"))

@@ -1179,7 +1179,7 @@ package final class EELSSession {
                 options.referencePixel = EELSAlignNotes.referencePixel(input, signalRangeEV: options.signalRangeEV, peaks: peaks)
                 let coarseOnly = EELSAlignNotes.coarseOnly(input, signalRangeEV: options.signalRangeEV, reference: options.referencePixel)
                 if coarseOnly != nil { options.subpixel = false }
-                let misplaced = EELSAlignNotes.misplacedPeak(input, signalRangeEV: options.signalRangeEV)
+                let away = EELSAlignNotes.highestAway(input, signalRangeEV: options.signalRangeEV), isWholeAxis = options.signalRangeEV == nil
                 let offset = input.energyOffsetEV
                 // Handed over (`consume`): the kit shifts the cube in place. The room still holds its own copy until the result lands, so the pass
                 // holds two cubes at its peak, and one after (`landAlignment`).
@@ -1189,8 +1189,8 @@ package final class EELSSession {
                 })
                 let notes = EELSAlignNotes(emptyPixels: mask?.count(where: \.self) ?? 0,
                                            cropCutsThePeak: EELSAlignNotes.cropCutsThePeak(result, options: options, peaks: peaks, offsetEV: offset),
-                                           coarseOnly: coarseOnly, peakOutsideEV: misplaced.outsideEV, searchedWholeAxis: options.signalRangeEV == nil,
-                                           hasNoPeak: misplaced.hasNone)
+                                           coarseOnly: coarseOnly, peakOutsideEV: isWholeAxis ? nil : away, searchedWholeAxis: isWholeAxis,
+                                           takenForPeakEV: isWholeAxis ? away : nil)
                 if Task.isCancelled { return }
                 await self?.landAlignment(result, notes: notes, choice: choice, generation: gen)
             } catch is SpectroCancelled {

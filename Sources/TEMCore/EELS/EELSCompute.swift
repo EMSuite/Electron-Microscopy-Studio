@@ -167,7 +167,7 @@ package enum EELSCompute {
 package enum EELSRoomRefusal: Error, Equatable, LocalizedError {
     case needsBeamEnergy
     package var errorDescription: String? {
-        "Iakoubovskii's mean free path needs the beam energy and the file does not state it: type it under Mean Free Path."
+        "Iakoubovskii's mean free path needs the beam energy and the file does not state it: type it under Fitting."
     }
 }
 

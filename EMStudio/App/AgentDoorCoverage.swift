@@ -187,6 +187,7 @@ nonisolated enum AgentDoorCoverage {
         "eels.collection": .tool("set_eels"),
         "eels.convergence": .tool("set_eels"),
         "eels.convolve": .tool("set_eels"),
+        "eels.density": .tool("set_eels"),
         "eels.deconvolution": .tool("set_eels"),
         "eels.deconvolution.fwhm": .tool("set_eels"),
         "eels.deconvolution.fwhmEstimate": .tool("set_eels"),

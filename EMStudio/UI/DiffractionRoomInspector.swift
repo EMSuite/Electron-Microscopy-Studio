@@ -319,7 +319,7 @@ private struct DiffractionPhasesSection: View {
 
     var body: some View {
         InspectorSection("Phases") {
-            if let inUse = DiffractionPhases.inUseBesideLibrary(analysis.crystal, library: library.phases) {
+            if let inUse = DiffractionPhases.inUseBesideLibrary(analysis, library: library.phases) {
                 DiffractionPhaseInUseRow(crystal: inUse, analysis: analysis)
             } else if library.phases.isEmpty {
                 InspectorNote("No phases yet. Add Phase… searches the Materials Project or opens a CIF.")

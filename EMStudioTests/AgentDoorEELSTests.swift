@@ -101,7 +101,7 @@ nonisolated final class AgentDoorEELSTests: XCTestCase {
         let asked = try await call("get_eels")
         let processing = try XCTUnwrap(json(asked.text)["processing"] as? [String: Any])
         XCTAssertEqual(state.eels.meanFreePath, .iakoubovskii(density: nil))
-        XCTAssertEqual(processing["needs"] as? String, "λ and t in nm need the density of your sample.")
+        XCTAssertEqual((processing["mean_free_path"] as? [String: Any])?["needs"] as? String, "λ and t in nm need the density of your sample.")
         let typed = try await call("set_eels", ["mfp": "given", "lambda_nm": 100])
         XCTAssertFalse(typed.refused, typed.text)
 
