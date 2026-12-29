@@ -503,13 +503,24 @@ nonisolated enum MapsRoomFormat {
     }
 
     /// The traces the overlay draws, for its spoken label: "traces (111) in blue, (11-1) in green"; nil when none is drawn.
-    static func tracesSpeech(_ planes: [GrainSlip.Plane]) -> String? {
+    static func tracesSpeech(_ planes: [SlipOfGrain.Plane]) -> String? {
         let drawn = planes.filter { $0.traceAngle.isFinite }.map { "\($0.label) in \(colourWord($0.colour))" }
         return drawn.isEmpty ? nil : "traces " + drawn.joined(separator: ", ")
     }
 
-    /// A trace's direction on the map (x right, y down): `angle` from +y counter-clockwise, as DefDAP's `calc_slip_traces`.
-    static func traceDirection(_ angle: Double) -> SIMD2<Double> { SIMD2(-sin(angle), cos(angle)) }
+    /// A trace's direction on the map (to the right, down). `angle` is DefDAP's (`calc_slip_traces`): from the sample's Y,
+    /// counter-clockwise as seen with Z towards the reader. `sampleX` says how the sample lies on the map (macEM#1497).
+    static func traceDirection(_ angle: Double, sampleX: SampleXOnMap) -> SIMD2<Double> {
+        let onPicture = sampleX.onPicture(SIMD3(-sin(angle), cos(angle), 0))
+        return SIMD2(onPicture.x, onPicture.y)
+    }
+
+    /// The unit cell's edges as they lie in the map: to the right, down, and towards the reader, those farthest from the reader
+    /// first, so nearer ones are drawn over them.
+    static func unitCellOnMap(phase: CrystalPhase, rotation: SIMD4<Double>, sampleX: SampleXOnMap) -> [(SIMD3<Double>, SIMD3<Double>)] {
+        let edges = OrientationMaps.unitCellEdges(phase: phase, rotation: rotation)
+        return edges.map { (sampleX.onPicture($0.0), sampleX.onPicture($0.1)) }.sorted { ($0.0.z + $0.1.z) < ($1.0.z + $1.1.z) }
+    }
 
     /// What a derived layer shows, in one sentence.
     static func derivedNote(_ layer: DerivedMapLayer, load: SampleDirection) -> String {
@@ -573,7 +584,7 @@ nonisolated enum MapsRoomFormat {
 
     /// The grain table as CSV: one header line, one line per grain; lengths in the scan unit, angles in degrees. The phase name is an
     /// RFC 4180 cell (`CSVText.quoted`, #338), as in the indexing results CSV.
-    static func grainsCSV(_ analysis: MapAnalysis, slip: [GrainSlip], loadDirection: SampleDirection) -> String {
+    static func grainsCSV(_ analysis: MapAnalysis, slip: [SlipOfGrain], loadDirection: SampleDirection) -> String {
         let unit = analysis.scanUnit
         var bySlip: [Int: Double] = [:]
         for s in slip { bySlip[s.grain] = s.maximumSchmid }
@@ -607,7 +618,9 @@ nonisolated enum MapsRoomFormat {
             out.append(EBSDBrowsing.Row("Phase", "\(phaseName(phase, id: id)) · \(phasePoints(phase, count: count))"))
         }
         out.append(EBSDBrowsing.Row("Euler angles", Self.infoEuler(document)))
-        out.append(EBSDBrowsing.Row("IPF colours", "TSL key of each phase's Laue group (Nolze and Hielscher 2016), as orix 0.15.0"))
+        let turned = indexedPhases(map).contains { document.axes.hasXAlongAStar($0.phase) }
+        out.append(EBSDBrowsing.Row("IPF colours", "TSL key of each phase's Laue group (Nolze and Hielscher 2016), as orix 0.15.0"
+                + (turned ? "; hexagonal cells in the file's axes, x along [10-10], which orix does not consider" : "")))
         out.append(EBSDBrowsing.Row("Phase colours", Self.infoPhaseColours(document.source)))
         return out
     }

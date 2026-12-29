@@ -796,3 +796,39 @@ required check. A light run now runs `unit` on `ubuntu-latest` with every step s
 light decision itself is unchanged: it holds only when the base commit's `unit (XCTest)` on main passed.
 
 **What would reverse it.** A ruleset that accepts a skipped required check.
+
+## 2026-12-29 — A map knows how the sample lies on it (#1497)
+
+**What.** Slip traces and the picked point's unit cell are drawn as they lie in the map. The sample's X points up on EDAX's `.ang` and HDF5,
+EMsoft, orix, kikuchipy and our own indexing, and left on Oxford, Bruker and NanoMegas ASTAR. Y is a quarter turn counter-clockwise from X,
+because Z points at the reader.
+
+**Why.** Up to 2.6.1 every map was drawn as if X pointed right and Y down, which no maker uses, and which is a mirror image. DefDAP's numbers
+were right; its arrows have Y up on the screen and ours had it down. On straight twin boundaries, which lie along the trace of a plane both
+grains share, the drawn trace was off by 45° (median) on an Oxford map and 36° on kikuchipy's nickel scan. It is now 2.3° and 2.2°
+(`SampleXOnMapTests`).
+
+**What stays open.** The maker's usual way is taken; files that state another one (EDAX's `Coordinate System`, Oxford's `Scanning Rotation
+Angle`) are not read for it yet. A trace looks the same after a half turn, so up against down follows kikuchipy's and MTEX's documentation.
+
+**What would reverse it.** A map of a known crystal whose drawn cell is a half turn off.
+
+## 2026-12-29 — A hexagonal cell is read in its maker's axes (#1505)
+
+**What.** Oxford's angles have the crystal's x along a* = [10-10], EDAX's, EMsoft's, orix's and our own along a = [2-1-10]. A map from
+Oxford's `.h5oina` or `.ebsp`, or a `.ctf` by Oxford, Bruker or MTEX, is turned by 30° about c before the IPF colours, the pole figures and
+the unit cell are made from it. In an EMsoft `.ctf` only hexagonal phases are, because its writer leaves trigonal ones along a. Slip is
+computed in the map's own axes. The angles on screen and in the grain table stay the file's.
+
+**Why.** Every map was coloured as EDAX's and every slip trace drawn as Oxford's. On Oxford maps [10-10] and [2-1-10] were swapped; on
+EDAX maps and our own the traces of prism and pyramidal planes were 30° off about c. Measured on magnesium by the axis of the {10-12} twin,
+which is a: a median of 29.6° from x in 755 pairs of an Oxford map of AZ31, 0.4° in 514 pairs of an EDAX map of AZ31B
+(`HexagonalAxesTests`); two more maps from Oxford's software give 29.8° and 29.2°. Oxford's H5OINA specification and MTEX say the same.
+**orix does not turn Oxford's maps, so our colours differ from orix's there, on purpose.**
+
+**What stays open.** Kikuchi bands and Compare still take an Oxford file's angles as they are: there the sample's X is 90° off as well, for
+every crystal, and both belong in one fix (#1526). Grains are still found in the file's axes, which can split a grain of a trigonal crystal
+(#1527). ASTAR's files, Bruker's `.h5`, a map orix saved from an Oxford file and an MTEX table without a header do not say their axes and are
+read with x along a. MTEX 5.11 and before wrote a `.ctf` in the map's own axes, so one made from an EDAX map is read wrong. Monoclinic and triclinic crystals have a choice of axes too; it is not looked at.
+
+**What would reverse it.** A twinned hexagonal map from one of these makers whose twin axis is not at a.

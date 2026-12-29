@@ -42,10 +42,10 @@ struct MapsAnalysisOverlay: View {
                 context.stroke(path(session.selectedOutline), with: .color(.accentColor),
                                lineWidth: OverlaySignal.width(LayoutPolicy.mapsOutlineLineWidth, increasedContrast: high))
             }
-            if session.showsSlipTraces, let row = session.selectedRow, let slip = session.selectedSlip {
+            if session.showsSlipTraces, let sampleX = session.document?.sampleX, let row = session.selectedRow, let slip = session.selectedSlip {
                 let half = max(3, (Double(row.points)).squareRoot() / 2)
                 for plane in slip.planes where plane.traceAngle.isFinite {
-                    let d = MapsRoomFormat.traceDirection(plane.traceAngle) * half
+                    let d = MapsRoomFormat.traceDirection(plane.traceAngle, sampleX: sampleX) * half
                     var p = Path()
                     p.move(to: geometry.panePoint(of: ImagePoint(x: row.centroid.x - d.x, y: row.centroid.y - d.y)))
                     p.addLine(to: geometry.panePoint(of: ImagePoint(x: row.centroid.x + d.x, y: row.centroid.y + d.y)))
@@ -272,7 +272,7 @@ nonisolated struct MapsSlipRow: Identifiable, Equatable, Sendable {
     /// DefDAP's trace colour name, as the map draws the trace.
     let colour: String
     let schmid: Double
-    /// Degrees from the map's +y axis, counter-clockwise; NaN for a plane parallel to the map (no trace).
+    /// Degrees from the sample's Y, counter-clockwise; NaN for a plane parallel to the map (no trace).
     let traceDegrees: Double
     /// Degrees between the plane and the map plane.
     let inclinationDegrees: Double
@@ -282,7 +282,7 @@ nonisolated struct MapsSlipRow: Identifiable, Equatable, Sendable {
     var colourWord: String { MapsRoomFormat.colourWord(colour) }
 
     /// The grain's planes in DefDAP's order, in degrees as `MapsRoomFormat.traceText` and `angle` convert them.
-    static func rows(_ slip: GrainSlip) -> [MapsSlipRow] {
+    static func rows(_ slip: SlipOfGrain) -> [MapsSlipRow] {
         slip.planes.enumerated().map { index, plane in
             MapsSlipRow(id: index, plane: plane.label, colour: plane.colour, schmid: plane.schmid,
                         traceDegrees: plane.traceAngle * 180 / .pi, inclinationDegrees: plane.inclination * 180 / .pi)
@@ -352,7 +352,7 @@ struct MapsSlipTable: View {
         .accessibilityIdentifier("maps.grains.slip")
     }
 
-    private func refresh(_ slip: GrainSlip) { rows = MapsSlipRow.rows(slip).sorted(using: sortOrder) }
+    private func refresh(_ slip: SlipOfGrain) { rows = MapsSlipRow.rows(slip).sorted(using: sortOrder) }
 }
 
 extension GrainRow {
@@ -373,7 +373,7 @@ struct MapsTextureFigures: View {
         Group {
             if let texture = session.texture {
                 let figures = odf ? texture.odfSections : texture.poleFigures + (texture.inversePoleFigure.map { [$0] } ?? [])
-                let selected = session.selectedRows.filter { $0.phaseID == texture.phaseID }.map(\.orientation)
+                let selected = session.selectedOrientations(phaseID: texture.phaseID)
                 let aspect = figures.map { CGFloat($0.raster.height) / CGFloat(max($0.raster.width, 1)) }.max() ?? 1
                 VStack(alignment: .leading, spacing: 0) {
                     // The tab's own header line (#1060): the phase, when the map has more than one.
