@@ -4,14 +4,16 @@
 #   tools/lib/ipad-package-tests.sh <work folder>
 #
 # xcodebuild takes a folder's project before its package, so the files go to a copy without the project, in a new folder for each run; nothing
-# is deleted. The work folder keeps the build between runs; `run-*` in it holds one run's copy, log and result bundle. Exit 0 only if tests ran and none failed. ipad.yml runs it by hand; package_tests.py guards the list.
+# is deleted. The work folder, outside the checkout, keeps the build between runs; `run-*` in it holds one run's copy (about 90 MB), log and result
+# bundle. Exit 0 only if tests ran and none failed. ipad.yml runs it by hand; package_tests.py guards the list.
 set -euo pipefail
 work="${1:?usage: ipad-package-tests.sh <work folder>}"
-mkdir -p "$work"
 work="${work:A}"
 cd "${0:A:h:h:h}"
+[[ "$work/" != "$PWD/"* ]] || { print -u2 "ipad-package-tests: choose a work folder outside the checkout, or the next copy would hold this one"; exit 1 }
+mkdir -p "$work"
 
-gone=$(git ls-files -d | head -n 3)
+gone=$(git ls-files -d | sed -n 1,3p)
 [[ -z "$gone" ]] || { print -u2 "ipad-package-tests: deleted but not committed, so the copy would not be whole: ${gone//$'\n'/, }"; exit 1 }
 run=$(mktemp -d "$work/run-XXXXXX")
 copy="$run/package" result="$run/package-tests.xcresult" log="$run/package-tests.log"
