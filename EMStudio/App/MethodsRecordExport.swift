@@ -20,6 +20,7 @@ import AppKit
 import ShellEDXModel
 import ShellExport
 import SpectroCore
+import SpectroEDX
 import SpectroEELS
 import TEMCore
 import TEMSession
@@ -46,6 +47,11 @@ enum MethodsRecordExport {
         }
     }
 
+    /// Whether `fit` has a composition and it was corrected for absorption.
+    private static func isAbsorptionApplied(in fit: PooledQuantification) -> Bool {
+        if case .applied = fit.absorption { fit.hasAbundance } else { false }
+    }
+
     /// The record of what the room on screen holds; nil when it holds no result.
     static func record(of appState: AppState, software: String = ExportSnapshot.softwareName()) -> MethodsRecord? {
         guard isAvailable(in: appState) else { return nil }
@@ -57,7 +63,8 @@ enum MethodsRecordExport {
                 return ExportMethods.eelsRecord(app: app, exportKind: exportKind, source: source, methodJSON: appState.eels.methodJSON)
             }
             if area == .edx {
-                return ExportMethods.edsRecord(app: app, exportKind: exportKind, source: source, methodJSON: appState.edx.methodJSON)
+                return ExportMethods.edsRecord(app: app, exportKind: exportKind, source: source, methodJSON: appState.edx.methodJSON,
+                                               isAbsorptionApplied: appState.edx.fit.map(isAbsorptionApplied(in:)))
             }
             let kinds = sessionKinds(in: area)
             let rows = SEMSessionLedger.rows(of: appState, locale: ExportSnapshot.labelLocale).filter { kinds.contains($0.kind) }
@@ -156,8 +163,9 @@ enum MethodsRecordExport {
             let shape = [source.nx, source.ny, source.channels]
             return SlowSource(key: key(metadata.filePath, room: "eds", name: metadata.fileName, shape: shape)) {
                 guard let sum = try? source.sum(mask: nil, cancelled: { false }, progress: nil) else { return nil }
-                // The summed spectrum and the shape: a weaker identity than the file's bytes, and the kind says so.
-                let values = sum.map(Double.init) + shape.map(Double.init)
+                // The summed spectrum and the shape: a weaker identity than the file's bytes, and the kind says so. The counts go in as the
+                // whole numbers they are, 8 bytes each: `bitPattern` converts nothing, and records already written keep their fingerprint.
+                let values = sum.map(Double.init(bitPattern:)) + shape.map(Double.init)
                 let size = (try? FileManager.default.attributesOfItem(atPath: metadata.filePath)[.size] as? Int) ?? 0
                 return MethodsRecord.Source(fileName: metadata.fileName, byteCount: size,
                                             fingerprint: values.withUnsafeBytes { ExportMethods.fingerprint(ofBytes: $0) },

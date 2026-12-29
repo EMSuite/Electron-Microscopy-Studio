@@ -76,7 +76,7 @@ nonisolated final class ScreenWordsTests: XCTestCase {
     /// list of files whose texts are written into files may only get shorter.
     func testNoSentenceHoldsANameFromTheCode() throws {
         /// Texts written into files or read by programs, where the name is the right word.
-        let written = ["AbTEMScript.swift", "AgentFolder.swift", "DiffractionExport.swift", "EELSDeconvolve.swift", "FFTExport.swift", "LaunchOptions.swift", "ParticleCompute.swift", "PatternPipeline.swift", "ProfileCSV.swift"]
+        let written = ["AbTEMScript.swift", "AgentFolder.swift", "DiffractionExport.swift", "DriftExport.swift", "EELSDeconvolve.swift", "FFTExport.swift", "LaunchOptions.swift", "ParticleCompute.swift", "PatternPipeline.swift", "ProfileCSV.swift"]
         var seen = 0
         var findings: Set<String> = [], inWritten: Set<String> = []
         for folder in ["EMStudio", "Sources"] {

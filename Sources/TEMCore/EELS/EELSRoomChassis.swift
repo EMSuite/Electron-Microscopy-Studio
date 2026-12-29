@@ -84,7 +84,7 @@ package nonisolated struct EELSMapsAvailability: Equatable, Sendable {
 
     /// The one caption under the control.
     package func caption(_ segment: EELSMapsSegment) -> String {
-        if onlyCoreLoss { return "Composition without plural-scattering correction: this file holds only a core loss." }
+        if onlyCoreLoss { return "Composition without plural-scattering correction: this file holds no low loss." }
         let stale = (segment == .atomicPercent || segment == .weightPercent ? fitState : thicknessState) == .stale
         let base: String
         switch segment {
@@ -281,7 +281,7 @@ package nonisolated struct EELSOneAxis: Equatable, Sendable {
         }
         if core.lowerBound <= low.lowerBound || core.upperBound <= low.upperBound {
             // The core loss starts before the low loss or ends inside it: one axis over both, nothing to cut.
-            segments = [Segment(energy: low.lowerBound...max(low.upperBound, core.upperBound), x: 0...width)]
+            segments = [Segment(energy: Self.domain(low: low, core: core), x: 0...width)]
             gap = nil; gapEnergy = nil; lowShown = nil; coreShown = nil
             return
         }
@@ -312,9 +312,9 @@ package nonisolated struct EELSOneAxis: Equatable, Sendable {
         return c.map { ($0, nil) }
     }
 
-    /// Every energy the spectrum can show: the low loss's start to the later of the two ends.
+    /// Every energy the spectrum can show: the earlier of the two starts (of two core losses the higher may be stored first) to the later of the two ends.
     package static func domain(low: ClosedRange<Double>, core: ClosedRange<Double>?) -> ClosedRange<Double> {
-        low.lowerBound...max(low.upperBound, core?.upperBound ?? low.upperBound)
+        min(low.lowerBound, core?.lowerBound ?? low.lowerBound)...max(low.upperBound, core?.upperBound ?? low.upperBound)
     }
 
     /// The gap's one label, "skips 300–800 eV"; nil without a gap.
@@ -528,12 +528,28 @@ extension EELSRoomFormat {
         notes == 0 ? quality : "\(notes) \(notes == 1 ? "note" : "notes") · " + quality
     }
 
-    /// The I cell: "43180000 ± 210000", sigma to two significant digits; I alone where the kit gives no sigma, and the one dash of a missing
-    /// value (`UnitDisplay.noValue`) without I. Screen text only: the results CSV writes its own numbers.
+    /// The I cell: "4.318e7 ± 2.1e5" (`intensity`); I alone where the kit gives no sigma, and the one dash of a missing value
+    /// (`UnitDisplay.noValue`) without I. Screen text only: the results CSV writes its own numbers.
     package static func intensityText(_ row: EELSEdgeRow, locale: Locale = UnitDisplay.reader) -> String {
         guard let i = row.intensity else { return UnitDisplay.noValue }
-        guard let s = row.intensityStd else { return scientific(i, 4, locale: locale) }
-        return scientific(i, 4, locale: locale) + " ± " + scientific(s, 2, locale: locale)
+        let shown = intensity(i, row.intensityStd, locale: locale)
+        return shown.value + (shown.sigma.map { " ± " + $0 } ?? "")
+    }
+
+    /// An intensity and its 1σ with the digits σ supports: σ to two significant digits, the value to the same decimal place, "4.32e7 ± 2.1e6",
+    /// "1234 ± 56", "-3.0 ± 1.0"; nothing is rounded before the decimal mark. A value outside 0.01 to 100 000 has
+    /// a power of ten. It stops at five significant digits, and so does a value whose σ has too many places for the cell. Without a σ (none, or
+    /// zero) it has four.
+    package static func intensity(_ i: Double, _ s: Double?, locale: Locale = UnitDisplay.reader) -> (value: String, sigma: String?) {
+        guard i.isFinite, let s, s.isFinite, s > 0 else { return (scientific(i, 4, locale: locale), nil) }
+        let sigma = scientific(s, 2, locale: locale)
+        guard i != 0 else { return ("0", sigma) }
+        let places = sigmaPlaces(s), power = Int(floor(log10(abs(i))))
+        if abs(i) >= 0.01, abs(i) < 1e5, max(power, 0) + 1 + 2 * places <= 11 {
+            let shown = max(places, 0)
+            return (UnitDisplay.fixed(i, places: shown, locale: locale), s < 1e5 ? UnitDisplay.fixed(s, places: shown, locale: locale) : sigma)
+        }
+        return (scientific(i, max(1, min(5, power + places + 1)), locale: locale), sigma)
     }
 
     /// `sig` from 0.01 to 100 000; outside, "1.871e-4" (the mantissa to `digits` significant digits), so a tiny or a huge number stays a few characters wide.
@@ -586,7 +602,7 @@ extension EELSRoomFormat {
         guard value.isFinite else { return UnitDisplay.noValue }
         guard let sigma, sigma.isFinite, sigma > 0 else { return fixed(value, 1, locale: locale) }
         let places = max(0, min(3, sigmaPlaces(sigma)))
-        return fixed(value, places, locale: locale) + " ± " + fixed(sigma, places, locale: locale)
+        return UnitDisplay.fixed(value, places: places, locale: locale) + " ± " + UnitDisplay.fixed(sigma, places: places, locale: locale)
     }
 
     /// The results CSV's fit quality: "RSS 1.234e5 · χ²ᵣ 1.04 (Pearson, 312 dof)"; the kit's RSS, and Pearson's χ² over the degrees of freedom (or
