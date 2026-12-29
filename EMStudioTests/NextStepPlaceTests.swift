@@ -6,6 +6,7 @@
 
 import AppKit
 import ShellEDXModel
+import SpectroEDX
 import SwiftUI
 import TEMCore
 import TEMSession
