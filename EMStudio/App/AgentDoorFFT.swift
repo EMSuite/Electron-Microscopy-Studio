@@ -351,7 +351,6 @@ extension MacTEMAgentDoor {
     static func applyFFT(_ a: [String: String], to item: OpenItem, undoManager: UndoManager? = nil) -> AgentToolOutput? {
         let analysis = item.fft
         guard let image = item.session.image else { return noFFTImage }
-        let number = { (key: String) -> Double? in a[key].flatMap(Double.init) }
         var region: PixelCrop??
         if let words = a["region"] {
             switch words.trimmingCharacters(in: .whitespaces) {
