@@ -77,7 +77,7 @@ nonisolated final class RoomExportReadBackTests: XCTestCase {
 
         let msa = try await write(.spectrumMSA, " spectrum.msa")
         let signal = try MSAReader.parse(bytes: Data(contentsOf: msa), fileName: msa.lastPathComponent).signal
-        XCTAssertEqual(signal.data.doubles(), session.spectrumCounts.map(Double.init))
+        XCTAssertEqual(signal.data.doubles(), session.spectrumCounts.map { Double($0) })
 
         let maps = try WrittenFile.picture(try await write(.mapsPNG, " maps.png"))
         XCTAssertGreaterThan(min(maps.width, maps.height), 100, "\(maps)")

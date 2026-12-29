@@ -997,7 +997,8 @@ person can save. The panel is the system's and can change with macOS while our c
 ## 2026-12-28 — The unit tests' host has an identifier of its own (#1383)
 
 **Decided.** The Debug configuration builds the app as `com.mac4dstem.macTEM.testhost` (`MACEM_APP_ID` in `Config/Version.xcconfig`). Develop
-and Release keep `com.mac4dstem.macTEM`, and `tools/release.sh` checks it as `tools/release-store.sh` does. The UI journeys keep the app's.
+and Release keep `com.mac4dstem.macTEM`, and `tools/release.sh` checks it as `tools/release-store.sh` does. The UI journeys keep the app's
+when `tools/run-tests.sh ui` runs them; ⌘U on that scheme in Xcode does not.
 
 **Why.** macOS keeps settings, saved windows and Application Support under the identifier, so a test run on a person's Mac changed those of
 their own copy. A setting on the command line would miss ⌘U; defaults of its own would leave AppKit's window keys behind.
