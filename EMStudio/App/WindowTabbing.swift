@@ -66,14 +66,14 @@ struct WindowTabbing: NSViewRepresentable {
             join(window)
         }
 
-        /// Puts the window behind the tab of the file before its own, else behind the asker's (`AppWindows.tabBefore`), whichever tab is shown by then:
-        /// two windows that came up together stood as 1, 3, 2. AppKit's own `addTabbedWindow(_:ordered:)`. The asker closed meanwhile: the
-        /// window in front takes its place.
+        /// Puts the window where its request says among the asker's tabs (`AppWindows.tabPlace`), whichever tab is shown by then: two windows that came
+        /// up together stood as 1, 3, 2. AppKit's own `addTabbedWindow(_:ordered:)`. A window the system has made a tab already (System Settings,
+        /// "Prefer tabs: Always") moves only when it stands elsewhere. The asker closed meanwhile: the window in front takes its place.
         private func join(_ window: NSWindow?) {
             guard !placed, let state, let windows, let request = state.tabRequest else { return }
             placed = true
             Task { @MainActor [weak window] in
-                guard let window, (window.tabbedWindows?.count ?? 1) <= 1 else { return }
+                guard let window else { return }
                 let own = request.asker?.sheetWindow?() as? NSWindow
                 // A tab behind another is not on screen: the tab shown stands for its group. A minimised asker comes back from the Dock with its new
                 // tab. One that has just closed is none of these, and its state may have moved into this very window (`stateForNewWindow`).
@@ -84,11 +84,16 @@ struct WindowTabbing: NSViewRepresentable {
                     $0 !== window && $0.isVisible && !($0 is NSPanel) && $0.tabbingIdentifier == window.tabbingIdentifier
                 }
                 guard let host = asker ?? front else { return }
-                let group = host.tabbedWindows ?? [host]
-                let tabs = windows.onScreen.filter { state in group.contains { $0 === state.sheetWindow?() } }
-                let before = AppWindows.tabBefore(request, among: tabs)?.sheetWindow?() as? NSWindow
-                (before ?? host).addTabbedWindow(window, ordered: .above)
-                let last = AppWindows.tabInFront(of: request, among: tabs)?.sheetWindow?() as? NSWindow
+                // `tabGroup.windows`, not `tabbedWindows`: that one is nil while the tab bar is hidden.
+                let group = host.tabGroup?.windows ?? [host]
+                let tabs = group.filter { $0 !== window }
+                let requests = tabs.map { tab in windows.onScreen.first { $0.sheetWindow?() === tab }?.tabRequest }
+                let place = AppWindows.tabPlace(of: request, among: requests, asker: tabs.firstIndex { $0 === own })
+                if group.firstIndex(where: { $0 === window }) != place {
+                    if (window.tabGroup?.windows.count ?? 1) > 1 { window.tabGroup?.removeWindow(window) }
+                    if place > 0 { tabs[place - 1].addTabbedWindow(window, ordered: .above) } else { tabs[0].addTabbedWindow(window, ordered: .below) }
+                }
+                let last = AppWindows.tabInFront(of: request, among: requests).map { tabs[$0] }
                 (last ?? window).makeKeyAndOrderFront(nil)
             }
         }
