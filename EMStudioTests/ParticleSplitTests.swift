@@ -41,7 +41,7 @@ nonisolated final class ParticleSplitTests: XCTestCase {
     }
 
     private func analyse(_ pixels: [Float], databarRows: Int = 0, _ edit: (inout ParticleSettings) -> Void = { _ in }) throws -> ParticleReport {
-        var settings = ParticleSettings()
+        var settings = ParticleSettings.byLevel
         edit(&settings)
         return try ParticleCompute.analyse(pixels: pixels, width: DatabarPicture.width, height: pixels.count / DatabarPicture.width,
                                            settings: settings, databarRows: databarRows)
@@ -87,7 +87,7 @@ nonisolated final class ParticleSplitTests: XCTestCase {
         let area = pixels.count { $0 > 0 }
         let holes = [(38, 40), (60, 42), (45, 62), (52, 50), (66, 60), (34, 55)]
         for (row, column) in holes { pixels[row * side + column] = 0 }
-        let report = try ParticleCompute.analyse(pixels: pixels, width: side, height: side, settings: ParticleSettings())
+        let report = try ParticleCompute.analyse(pixels: pixels, width: side, height: side, settings: .byLevel)
         XCTAssertEqual(report.objects.count, 1)
         XCTAssertEqual(report.objects.first?.moments.area, area - holes.count)
         XCTAssertEqual(report.summary.total, 1)
@@ -105,7 +105,7 @@ nonisolated final class ParticleSplitTests: XCTestCase {
             let y = Double(i / side), x = Double(i % side)
             return centres.contains { ($0.x - x) * ($0.x - x) + ($0.y - y) * ($0.y - y) <= radius * radius } ? 100 : 0
         }
-        var settings = ParticleSettings()
+        var settings = ParticleSettings.byLevel
         settings.minimumArea = 50
         XCTAssertEqual(centres.count, 19)
         XCTAssertEqual(try ParticleCompute.analyse(pixels: pixels, width: side, height: side, settings: settings).objects.count, 19)
@@ -123,7 +123,7 @@ nonisolated final class ParticleSplitTests: XCTestCase {
             let y = Double(i / side), x = Double(i % side)
             return centres.contains { ($0.x - x) * ($0.x - x) + ($0.y - y) * ($0.y - y) <= radius * radius } ? 100 : 0
         }
-        var settings = ParticleSettings()
+        var settings = ParticleSettings.byLevel
         settings.minimumArea = 4
         settings.minimumCentreDistance = 5
         XCTAssertEqual(try ParticleCompute.analyse(pixels: pixels, width: side, height: side, settings: settings).objects.count, 19)
@@ -189,8 +189,7 @@ nonisolated final class ParticleSplitTests: XCTestCase {
 
         let source = MethodsRecord.Source(fileName: "discs.tif", byteCount: 1, fingerprint: String(repeating: "ab", count: 32), kind: "image",
                                           shape: [160, 200])
-        let record = ExportMethods.particleRecord(app: MethodsRecord.Software(name: "x", version: "1"), source: source, settings: report.settings,
-                                                  thresholdValue: report.thresholdValue, summary: report.summary, databarRows: report.databarRows)
+        let record = ExportMethods.particleRecord(app: MethodsRecord.Software(name: "x", version: "1"), source: source, report: report)
         let objects = try XCTUnwrap(record.steps.first { $0.name == "Objects" }).settings
         XCTAssertEqual(objects.first { $0.name == "split touching particles" }?.value, .flag(true))
         XCTAssertEqual(objects.first { $0.name == "smallest distance between centres" }?.value, .number(10))

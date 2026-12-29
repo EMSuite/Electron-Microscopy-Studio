@@ -172,7 +172,20 @@ nonisolated enum FFTRoomFormat {
         spot.contrast.map { "+" + Num.fixed(Double($0), 2, locale: locale) }
     }
 
-    static let contrastHelp = "Local contrast: how far the peak stands above the median of the ring 3 to 6 bins around it. Find Spots ranks by it."
+    static let contrastHelp = "Local contrast: how far the peak stands above the median of the ring 3 to 6 bins around it. Find Spots ranks the strongest by it."
+
+    /// "< 0.1 %" or "0.8 %": how likely noise alone would put a spot this strong anywhere in the transform; nil for a clicked spot and for
+    /// one of the strongest.
+    static func chanceText(_ spot: FFTSpot, locale: Locale = UnitDisplay.reader) -> String? {
+        spot.falseAlarms.map { $0 < 0.001 ? "< \(Num.fixed(0.1, 1, locale: locale)) %" : "\(Num.fixed($0 * 100, 1, locale: locale)) %" }
+    }
+
+    static let chanceHelp = "The chance that noise alone puts a spot this strong anywhere in the transform. Find Spots keeps those up to 1 %."
+
+    /// What speaks for a found spot, whichever way it was found.
+    static func evidenceText(_ spot: FFTSpot, locale: Locale = UnitDisplay.reader) -> String? {
+        chanceText(spot, locale: locale) ?? contrastText(spot, locale: locale)
+    }
 
     /// "35.2° to 1": a spot's angle to the reference spot (the first measured one), one decimal.
     static func angleText(_ angle: FFTSpotAngles.Angle, locale: Locale = UnitDisplay.reader) -> String {

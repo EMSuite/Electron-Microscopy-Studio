@@ -450,13 +450,13 @@ private struct FFTSpotRow: View {
                 .frame(width: Self.numberWidth, alignment: .trailing)
             outcome
             Spacer(minLength: 0)
-            if let contrast = FFTRoomFormat.contrastText(spot) {
-                Text(contrast)
+            if let evidence = FFTRoomFormat.evidenceText(spot) {
+                Text(evidence)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .help(FFTRoomFormat.contrastHelp)
-                    .accessibilityLabel("contrast \(contrast)")
+                    .help(spot.falseAlarms == nil ? FFTRoomFormat.contrastHelp : FFTRoomFormat.chanceHelp)
+                    .accessibilityLabel(spot.falseAlarms == nil ? "contrast \(evidence)" : "chance of noise \(evidence)")
             }
         }
         .contentShape(Rectangle())
@@ -945,17 +945,24 @@ struct FFTRoomInspectorInfo: View {
     }
 }
 
-/// The finder's three settings: how far above the display's minimum a peak must rise (a fraction of the range), the least distance
-/// between two peaks, and how many spots to put on the spectrum. They apply at the next Find Spots.
+/// The finder's settings: whether the spots must stand above the noise or are simply the strongest (then how far above the display's
+/// minimum a peak must rise, a fraction of the range), the least distance between two, and how many to put on the spectrum. They apply at the next Find Spots.
 private struct FFTSpotFinderRows: View {
     let analysis: FFTAnalysis
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         let finder = analysis.spotFinder
-        InspectorRow("Threshold") {
-            OptionalNumericField(title: "Finder threshold", value: finder.thresholdFraction, format: .number.precision(.fractionLength(0...2)), unit: "of range") { new in
-                analysis.steps.perform(.changeSpotFinder, in: undoManager) { $0.setSpotFinder(thresholdFraction: new) }
+        SegmentedPicker(label: "Find", items: FFTSpotFinder.Method.allCases.map { ($0, .title($0.title)) },
+                        selection: Binding(get: { finder.method }, set: { new in
+                            analysis.steps.perform(.changeSpotFinder, in: undoManager) { $0.setSpotFinder(method: new) }
+                        }))
+            .accessibilityIdentifier("fft.finderMethod")
+        if finder.method == .strongest {
+            InspectorRow("Threshold") {
+                OptionalNumericField(title: "Finder threshold", value: finder.thresholdFraction, format: .number.precision(.fractionLength(0...2)), unit: "of range") { new in
+                    analysis.steps.perform(.changeSpotFinder, in: undoManager) { $0.setSpotFinder(thresholdFraction: new) }
+                }
             }
         }
         InspectorRow("Distance") {

@@ -1,8 +1,8 @@
 //
 //  ImageRoomParticles.swift
 //  Role: the Particles view, a section of the Image room's inspector: precipitates on
-//        a 2D image, found by a threshold on the raw range (bright or dark objects), optional Gaussian smoothing, connected-component
-//        labelling, a watershed that parts touching particles (#1315) and the objects' moments, then counted (not on the edge, not
+//        a 2D image, found by what stands above its noise or by a threshold (bright or dark objects), with Gaussian smoothing, connected-component
+//        labelling, a split of touching particles (#1315, #1375) and the objects' moments, then counted (not on the edge, not
 //        below the minimum area). The image keeps its marks;
 //        the objects are outlined over it (`ParticleOverlay`), the mask can be tinted while the settings are edited, and an object
 //        table (the Objects tab under the image, #864)
@@ -42,14 +42,24 @@ struct ImageRoomParticlesSection: View {
                 InspectorActionRow { Button("Hide Objects") { analysis.hideObjects() } }
             }
             SegmentedPicker(label: "Objects", items: ParticleSettings.Polarity.allCases.map { ($0, .title($0.title)) },
-                            selection: Binding(get: { settings.polarity }, set: { new in analysis.change(new == .bright ? .chooseBrightObjects : .chooseDarkObjects, undoManager: undoManager) { $0.polarity = new } }))
+                            selection: Binding(get: { settings.polarity }, set: { new in analysis.change(Self.stepName(new), undoManager: undoManager) { $0.polarity = new } }))
                 .accessibilityIdentifier("particles.polarity")
             SegmentedPicker(label: "Threshold", items: ParticleSettings.Method.allCases.map { ($0, .title($0.title)) },
                             selection: Binding(get: { settings.method }, set: { new in analysis.change(.changeThresholdMethod, undoManager: undoManager) { $0.method = new } }))
                 .accessibilityIdentifier("particles.method")
-            if settings.method == .otsu {
-                InspectorNote(analysis.report.map { $0.settings.method == .otsu && analysis.isCurrent
-                    ? "Otsu's level: \(ParticleFormat.number(Double($0.thresholdValue)))" : "Otsu's level is found with the objects." }
+            if settings.method == .automatic {
+                InspectorNote(currentReport.flatMap { ParticleFormat.chosen($0) }
+                    ?? "Finds what stands out from the image's own noise. Noise alone gives about 1 object in 100 images.")
+                    .accessibilityIdentifier("particles.chosen")
+                InspectorRow("Uneven background") {
+                    Toggle("Uneven background", isOn: Binding(get: { settings.unevenBackground },
+                                                              set: { new in analysis.change(new ? .levelBackground : .keepBackground, undoManager: undoManager) { $0.unevenBackground = new } }))
+                        .labelsHidden().toggleStyle(.switch)
+                        .help("Level a slope or a shading that runs across the image before the objects are found")
+                        .accessibilityIdentifier("particles.unevenBackground")
+                }
+            } else if settings.method == .otsu {
+                InspectorNote(currentReport?.thresholdValue.map { "Otsu's level: \(ParticleFormat.number(Double($0)))" }
                     ?? "Otsu's level is found with the objects.")
             } else if let range = rawRange, range.upperBound > range.lowerBound {
                 AdjustmentSlider("Level",
@@ -74,13 +84,14 @@ struct ImageRoomParticlesSection: View {
             InspectorRow("Tint mask") {
                 Toggle("Tint mask", isOn: Binding(get: { analysis.previewsMask }, set: { analysis.setPreviewsMask($0) }))
                     .labelsHidden().toggleStyle(.switch)
-                    .help("Tint the pixels on the object side of the threshold while you edit the settings")
+                    .help("Tint the pixels taken for objects while you edit the settings")
             }
             if let failure = analysis.failure { InspectorWarning(failure, systemImage: "xmark.octagon.fill") }
             if analysis.report != nil {
                 if !analysis.isCurrent { InspectorWarning("The settings changed since these objects were found: Show Objects again.", systemImage: "arrow.triangle.2.circlepath") }
             } else if !analysis.isComputing {
-                InspectorNote("Choose bright or dark objects and a threshold, then Show Objects in the toolbar.")
+                InspectorNote(settings.method == .automatic ? "Press Show Objects in the toolbar."
+                    : "Choose bright or dark objects and a threshold, then Show Objects in the toolbar.")
             }
             // While the objects found are current the line above the picture says it.
             if !appState.lineSaysParticleSizes, let note = ParticleFormat.renderNote(notes: image.notes) { InspectorNote(note).accessibilityIdentifier("particles.renderNote") }
@@ -92,6 +103,17 @@ struct ImageRoomParticlesSection: View {
         }
     }
 
+    /// The objects found, while they are those of the settings on screen.
+    private var currentReport: ParticleReport? { item.particles.isCurrent ? item.particles.report : nil }
+
+    private static func stepName(_ side: ParticleSettings.Polarity) -> UndoName {
+        switch side {
+        case .automatic: .chooseAutomaticSide
+        case .bright: .chooseBrightObjects
+        case .dark: .chooseDarkObjects
+        }
+    }
+
     /// The Level slider's value: the settings hold it as a fraction of the image's raw range.
     private func level(in range: ClosedRange<Float>) -> Binding<Double> {
         let analysis = item.particles, low = Double(range.lowerBound), span = Double(range.upperBound - range.lowerBound)
@@ -100,7 +122,8 @@ struct ImageRoomParticlesSection: View {
     }
 }
 
-/// How the threshold's mask becomes objects, behind the step's More Settings (#1345): the smoothing before it and which pixels touch.
+/// How the threshold's mask becomes objects, behind the step's More Settings (#1345): the smoothing before it, which
+/// pixels touch, and with the automatic outlines whether the weaker objects count.
 struct ImageRoomParticleDetailsSection: View {
     @Environment(\.undoManager) private var undoManager
     let analysis: ParticleAnalysis
@@ -109,19 +132,28 @@ struct ImageRoomParticleDetailsSection: View {
         let settings = analysis.settings
         InspectorSection("Smoothing and Connectivity") {
             InspectorRow("Smoothing σ") {
-                OptionalNumericField(title: "Smoothing sigma", value: settings.sigma, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...4)),
-                                     unit: "px", prompt: "0") { v in analysis.change(.changeSmoothing, undoManager: undoManager) { $0.sigma = v } }
+                OptionalNumericField(title: "Smoothing sigma", value: settings.method == .automatic && settings.sigma == 0 ? nil : settings.sigma, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...4)),
+                                     unit: "px", prompt: settings.method == .automatic ? "Auto" : "0") { v in analysis.change(.changeSmoothing, undoManager: undoManager) { $0.sigma = v } }
                     .accessibilityIdentifier("particles.sigma")
             }
             SegmentedPicker(label: "Connectivity",
                             items: [(Segmentation.Connectivity.four, .title("4-connected")), (.eight, .title("8-connected"))],
                             selection: Binding(get: { settings.connectivity }, set: { new in analysis.change(.changeConnectivity, undoManager: undoManager) { $0.connectivity = new } }))
                 .accessibilityIdentifier("particles.connectivity")
+            if settings.method == .automatic {
+                InspectorRow("Leave out weaker particles") {
+                    Toggle("Leave out weaker particles", isOn: Binding(get: { settings.leavesOutWeaker },
+                                                                       set: { new in analysis.change(new ? .leaveOutWeakerParticles : .keepWeakerParticles, undoManager: undoManager) { $0.leavesOutWeaker = new } }))
+                        .labelsHidden().toggleStyle(.switch)
+                        .help("Leave out what is less than half as high as the typical object. Switch it off where brightness follows thickness, or small particles are missing from the sizes")
+                        .accessibilityIdentifier("particles.leaveOutWeaker")
+                }
+            }
         }
     }
 }
 
-/// What counts as one object (#1315): the split of touching particles with its one setting, and the edge particles.
+/// What counts as one object (#1315): the split of touching particles, at their necks or by distance, and the edge particles.
 private struct ParticleSeparationRows: View {
     @Environment(\.undoManager) private var undoManager
     let analysis: ParticleAnalysis
@@ -135,6 +167,11 @@ private struct ParticleSeparationRows: View {
                 .accessibilityIdentifier("particles.split")
         }
         if settings.splitsTouching {
+            SegmentedPicker(label: "Split at", items: ParticleSettings.Split.allCases.map { ($0, .title($0.title)) },
+                            selection: Binding(get: { settings.split }, set: { new in analysis.change(.changeSplit, undoManager: undoManager) { $0.split = new } }))
+                .accessibilityIdentifier("particles.splitAt")
+        }
+        if settings.splitsTouching, settings.split == .centres {
             InspectorRow("Centre distance") {
                 Stepper(value: Binding(get: { settings.minimumCentreDistance }, set: { new in analysis.adjust(.changeCentreDistance, undoManager: undoManager) { $0.minimumCentreDistance = new } }),
                         in: 1...ParticleAnalysis.largestCentreDistance) {
@@ -144,8 +181,8 @@ private struct ParticleSeparationRows: View {
                 .accessibilityValue(UnitDisplay.count(settings.minimumCentreDistance, "pixel", "pixels"))
                 .accessibilityIdentifier("particles.centreDistance")
             }
-            InspectorNote("The smallest distance between the centres of two particles. A long thin particle can be split too: raise the "
-                + "distance, or switch the split off.")
+            InspectorNote("The smallest distance between the centres of two particles. A long particle is cut into pieces: choose Necks "
+                + "to keep it whole.")
         }
         InspectorRow("Leave out edge particles") {
             Toggle("Leave out edge particles", isOn: Binding(get: { settings.leavesOutEdge },

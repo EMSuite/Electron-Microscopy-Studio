@@ -94,10 +94,13 @@ package nonisolated struct FFTSpot: Sendable, Identifiable {
     package var inMask: Bool
     /// The finder's local contrast for a found spot (`FFTSpotFinder.Found.contrast`, display units); nil for a clicked one.
     package let contrast: Float?
+    /// How many spots this strong the noise alone would give (`FFTSpotFinder.Found.falseAlarms`); nil for a clicked one.
+    package let falseAlarms: Double?
 
     package init(id: UUID = UUID(), number: Int, row: Int, col: Int, spectrumKey: FFTSpectrumKey,
-                 outcome: Outcome = .measuring, inMask: Bool = true, contrast: Float? = nil) {
+                 outcome: Outcome = .measuring, inMask: Bool = true, contrast: Float? = nil, falseAlarms: Double? = nil) {
         self.id = id
+        self.falseAlarms = falseAlarms
         self.contrast = contrast
         self.number = number
         self.row = row
@@ -224,8 +227,8 @@ package nonisolated struct FFTCompute: Sendable {
         -> FFTMaskedInverseProduct
     package var filter: @Sendable (_ image: CalibratedImage, _ key: FFTFilterKey) async throws -> FFTFilterProduct
     /// Find Spots on a transform; a test holds it to act while it runs.
-    package var find: @Sendable (_ transform: FFTSpectrumProduct, _ settings: FFTSpotFinder.Settings) async throws -> [FFTSpotFinder.Found]
-        = { try await FFTWork.find($0, $1) }
+    package var find: @Sendable (_ image: CalibratedImage, _ transform: FFTSpectrumProduct, _ settings: FFTSpotFinder.Settings) async throws
+        -> [FFTSpotFinder.Found] = { try await FFTWork.find($0, $1, $2) }
 
     package init(spectrum: @escaping @Sendable (CalibratedImage, FFTSpectrumKey) async throws -> FFTSpectrumProduct,
                  keyedSpot: @escaping @Sendable (CalibratedImage, FFTSpectrumKey, Int, Int) async -> FFTSpot.Outcome,
@@ -345,9 +348,14 @@ nonisolated enum FFTWork {
         }
     }
 
-    /// The canvas holds native levels (#685): its Float copy is made here too, off the main actor (#928).
-    @concurrent static func find(_ transform: FFTSpectrumProduct, _ settings: FFTSpotFinder.Settings) async throws -> [FFTSpotFinder.Found] {
+    /// Above the noise, the finder takes the pixels themselves. For the strongest, the canvas holds native levels (#685): its Float copy is
+    /// made here too, off the main actor (#928).
+    @concurrent static func find(_ image: CalibratedImage, _ transform: FFTSpectrumProduct, _ settings: FFTSpotFinder.Settings) async throws
+        -> [FFTSpotFinder.Found] {
         let interval = Signposts.begin("fft.find"); defer { Signposts.end(interval) }
+        if settings.method == .noise {
+            return try FFTSpotFinder.aboveNoise(transformed(image, transform.key.crop), window: transform.key.preprocess.window, settings: settings)
+        }
         return try FFTSpotFinder.find(values: transform.canvas.normalized, width: transform.width, height: transform.height, settings: settings)
     }
 
@@ -839,7 +847,8 @@ package final class FFTAnalysis {
         stopFinding()
         let key = FFTSpectrumKey(contentVersion: contentVersion, crop: work.region?.crop, preprocess: work.preprocess.settings)
         let kept = (work.spots ?? []).map {
-            FFTSpot(number: $0.number, row: $0.row, col: $0.column, spectrumKey: key, inMask: $0.inMask, contrast: $0.contrast)
+            FFTSpot(number: $0.number, row: $0.row, col: $0.column, spectrumKey: key, inMask: $0.inMask, contrast: $0.contrast,
+                    falseAlarms: $0.falseAlarms)
         }
         filterSeconds = work.filterSeconds
         let runsFilter = work.isFiltered && filterIsQuick
@@ -927,7 +936,8 @@ package final class FFTAnalysis {
 
     /// The finder's settings, kept inside what the finder accepts: a threshold between 5 % and 99 % of the display's range, a minimum
     /// distance of 2 to 64 bins, 1 to 40 spots. Changing them finds nothing by itself; Find Spots uses them.
-    package func setSpotFinder(thresholdFraction: Double? = nil, minDistance: Int? = nil, count: Int? = nil) {
+    package func setSpotFinder(method: FFTSpotFinder.Method? = nil, thresholdFraction: Double? = nil, minDistance: Int? = nil, count: Int? = nil) {
+        if let method { spotFinder.method = method }
         if let thresholdFraction, thresholdFraction.isFinite { spotFinder.thresholdFraction = min(max(thresholdFraction, 0.05), 0.99) }
         if let minDistance { spotFinder.minDistance = min(max(minDistance, 2), 64) }
         if let count { spotFinder.count = min(max(count, 1), 40) }
@@ -943,13 +953,13 @@ package final class FFTAnalysis {
         openFind = .none
         findSpotsFailure = nil
         findRun?.cancel()
-        guard isSpectrumCurrent, let product = spectrum else { findRun = nil; isFindingSpots = false; return Task {} }
+        guard isSpectrumCurrent, let product = spectrum, let image else { findRun = nil; isFindingSpots = false; return Task {} }
         let settings = spotFinder, key = product.key
         let find = compute.find
         isFindingSpots = true
         if onOpen { openFind = .running }
         let run = Task { [weak self, weak undoManager] in
-            let found = await Self.attempt { try await find(product, settings) }
+            let found = await Self.attempt { try await find(image, product, settings) }
             guard let self, !Task.isCancelled else { return }
             isFindingSpots = false
             // The transform changed while the finder ran: its peaks belong to the old one.
@@ -980,13 +990,16 @@ package final class FFTAnalysis {
         clearedByHand = wasClearedByHand && peaks.isEmpty       // none before, none now: no change
         reconcileMask()
         reconcileStrain()
-        if peaks.isEmpty { findSpotsFailure = "No spot stands out of the transform: lower the threshold or the minimum distance." }
-        for p in peaks { measureSpot(row: p.row, col: p.column, contrast: p.contrast) }
+        if peaks.isEmpty {
+            findSpotsFailure = spotFinder.method == .noise ? "No spot stands out from the noise of this transform."
+                : "No spot stands out of the transform: lower the threshold or the minimum distance."
+        }
+        for p in peaks { measureSpot(row: p.row, col: p.column, contrast: p.contrast, falseAlarms: p.falseAlarms) }
     }
 
     /// A click on the spectrum shown (or Measure at…): a new spot at that bin, measured off the main actor. A click on
     /// the bin of a spot already there selects that spot.
-    package func measureSpot(row: Int, col: Int, contrast: Float? = nil) {
+    package func measureSpot(row: Int, col: Int, contrast: Float? = nil, falseAlarms: Double? = nil) {
         guard isSpectrumCurrent, let key = spectrum?.key else { return }
         if let existing = spots.first(where: { $0.row == row && $0.col == col && $0.spectrumKey == key }) {
             selection = existing.id
@@ -997,7 +1010,7 @@ package final class FFTAnalysis {
             openFind = .none
         }
         lastSpotNumber += 1
-        let spot = FFTSpot(number: lastSpotNumber, row: row, col: col, spectrumKey: key, contrast: contrast)
+        let spot = FFTSpot(number: lastSpotNumber, row: row, col: col, spectrumKey: key, contrast: contrast, falseAlarms: falseAlarms)
         spots.append(spot)
         selection = spot.id
         spotQueue.append(spot.id)

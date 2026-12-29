@@ -89,8 +89,8 @@ extension MacTEMAgentDoor {
                        summary: "The FFT room's inspector, only those given. region \"x y size\" in image pixels (an even square of at "
                            + "least 32 px inside the image), centred (Use Centred Square) or whole (Clear Region); window, smoothing "
                            + "with sigma, bandpass with low_sigma or cutoff (applied before the transform; they replace the spots); "
-                           + "view (what the source pane shows); mask_radius and mask_edge (bins); finder_threshold (a fraction of "
-                           + "the display range), finder_distance (bins) and finder_count (Find Spots' settings); the HRTEM filters' "
+                           + "view (what the source pane shows); mask_radius and mask_edge (bins); finder_method (noise: "
+                           + "only spots above the noise; strongest, with finder_threshold, a fraction of the display range), finder_distance (bins) and finder_count (Find Spots' settings); the HRTEM filters' "
                            + "delta, step, cycles, filter_smoothing, order, ro and low_frequency, and filter true to run them (answers "
                            + "at once; get_fft says filtering, then the source pane shows ABSF).",
                        input: .window, parameters: fftParameters, acts: true) { call in
@@ -103,7 +103,7 @@ extension MacTEMAgentDoor {
             }
         }),
         said(AgentTool(name: "set_fft_spots", title: "FFT spots",
-                       summary: "The Spots section. find true presses Find Spots (the finder's strongest reflections replace the spots, "
+                       summary: "The Spots section. find true presses Find Spots (the spots found replace those there, "
                            + "each measured as a click would be; answers at once, get_fft says finding). measure_at \"kx ky\" measures "
                            + "the bin that many whole bins from the centre, as Measure at… and a click on the transform do. select picks "
                            + "a spot by number; remove takes numbers (\"2, 3\") or all; in_mask and out_of_mask take numbers, as the "
@@ -162,7 +162,10 @@ extension MacTEMAgentDoor {
         AgentParameter("view", .choice(FFTAnalysis.SourceView.allCases.map(\.rawValue)), summary: "What the source pane shows."),
         AgentParameter("mask_radius", .number(FFTMask.radiusRange), summary: "The mask's radius round each spot, bins."),
         AgentParameter("mask_edge", .number(FFTMask.edgeRange), summary: "The mask's soft edge beyond the radius, bins."),
-        AgentParameter("finder_threshold", .number(0.05...0.99), summary: "Find Spots: how far above the display's minimum, a fraction."),
+        AgentParameter("finder_method", .choice(FFTSpotFinder.Method.allCases.map(\.rawValue)),
+                       summary: "Find Spots: only what stands above the noise, or the strongest."),
+        AgentParameter("finder_threshold", .number(0.05...0.99), summary: "Find Spots, strongest: how far above the display's minimum, a fraction; "
+            + "given without finder_method it sets strongest."),
         AgentParameter("finder_distance", .integer(2...64), summary: "Find Spots: the least distance between two spots, bins."),
         AgentParameter("finder_count", .integer(1...40), summary: "Find Spots: the most spots."),
         AgentParameter("delta", .number(FFTRoomFormat.FilterParameter.delta.range), summary: "HRTEM filters: Delta, %."),
@@ -273,7 +276,7 @@ extension MacTEMAgentDoor {
             var row: [String: Any] = [
                 "number": spot.number, "kx": spot.col - width / 2, "ky": spot.row - height / 2,
                 "selected": spot.id == analysis.selection, "in_mask": spot.inMask && spot.measured != nil,
-                "contrast": AgentJSON.number(spot.contrast),
+                "contrast": AgentJSON.number(spot.contrast), "false_alarms": AgentJSON.number(spot.falseAlarms),
             ]
             switch spot.outcome {
             case .measuring:
@@ -304,7 +307,7 @@ extension MacTEMAgentDoor {
         let finder = analysis.spotFinder
         return [
             "list": rows, "notes": notes,
-            "finder": ["threshold": finder.thresholdFraction, "distance": finder.minDistance, "count": finder.count] as [String: Any],
+            "finder": ["method": finder.method.rawValue, "threshold": finder.thresholdFraction, "distance": finder.minDistance, "count": finder.count] as [String: Any],
             "finding": analysis.isFindingSpots, "find_failure": AgentJSON.orNull(analysis.findSpotsFailure),
             "measure_at_range": AgentJSON.orNull(width > 0 ? FFTRoomFormat.binRange(width: width, height: height) : nil),
         ]
@@ -423,7 +426,10 @@ extension MacTEMAgentDoor {
         if a["mask_radius"] != nil || a["mask_edge"] != nil {
             analysis.setMask(radius: number("mask_radius") ?? analysis.maskRadius, edge: number("mask_edge") ?? analysis.maskEdge)
         }
-        analysis.setSpotFinder(thresholdFraction: number("finder_threshold"), minDistance: a["finder_distance"].flatMap(Int.init),
+        // A threshold given alone asks for the strongest, the only ones it applies to.
+        analysis.setSpotFinder(method: a["finder_method"].flatMap(FFTSpotFinder.Method.init(rawValue:))
+                                   ?? (a["finder_threshold"] == nil ? nil : .strongest),
+                               thresholdFraction: number("finder_threshold"), minDistance: a["finder_distance"].flatMap(Int.init),
                                count: a["finder_count"].flatMap(Int.init))
         var f = analysis.filterParameters
         let typed: [(String, FFTRoomFormat.FilterParameter)] = [("delta", .delta), ("step", .step), ("cycles", .cycles), ("order", .order),

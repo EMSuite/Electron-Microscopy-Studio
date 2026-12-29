@@ -58,16 +58,20 @@ package nonisolated struct FFTSavedWork: Codable, Equatable, Sendable {
     package struct Finder: Codable, Equatable, Sendable {
         package var minDistance, count, centreExclusion: Int
         package var thresholdFraction: Double
+        /// Nil in a record made before spots were told from the noise: that work reopens with the strongest ones, as it was found.
+        package var method: String?
 
         package init(_ settings: FFTSpotFinder.Settings = .init()) {
             minDistance = settings.minDistance; count = settings.count; centreExclusion = settings.centreExclusion
             thresholdFraction = settings.thresholdFraction
+            method = settings.method.rawValue
         }
 
         package var settings: FFTSpotFinder.Settings {
             var settings = FFTSpotFinder.Settings()
             settings.minDistance = minDistance; settings.count = count; settings.centreExclusion = centreExclusion
             settings.thresholdFraction = thresholdFraction
+            settings.method = method.map { .init(rawValue: $0) ?? settings.method } ?? .strongest
             return settings
         }
     }
@@ -76,8 +80,9 @@ package nonisolated struct FFTSavedWork: Codable, Equatable, Sendable {
         package var number, row, column: Int
         package var inMask: Bool
         package var contrast: Float?
+        package var falseAlarms: Double?
         package init(_ spot: FFTSpot) {
-            number = spot.number; row = spot.row; column = spot.col; inMask = spot.inMask; contrast = spot.contrast
+            number = spot.number; row = spot.row; column = spot.col; inMask = spot.inMask; contrast = spot.contrast; falseAlarms = spot.falseAlarms
         }
     }
 

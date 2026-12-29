@@ -19,7 +19,10 @@ nonisolated final class ParticleStepsTests: XCTestCase {
         let image = CalibratedImage(width: ParticleTests.width, height: ParticleTests.height, pixels: ParticleTests.planted(), x: nil, y: nil,
                                     fileName: "p.dm4", source: "", voltage: nil)
 
-        init() { undo.groupsByEvent = false }
+        init() {
+            undo.groupsByEvent = false
+            analysis.setSettings { $0 = .byLevel }
+        }
 
         /// One press of a control, as the menu groups it.
         func act(_ body: () -> Void) {
@@ -50,6 +53,10 @@ nonisolated final class ParticleStepsTests: XCTestCase {
             XCTAssertEqual(analysis.settings, after, "redo \(title)", line: line)
         }
         check("Choose Dark Objects") { analysis.change(.chooseDarkObjects, undoManager: undo) { $0.polarity = .dark } }
+        check("Choose Automatic Side") { analysis.change(.chooseAutomaticSide, undoManager: undo) { $0.polarity = .automatic } }
+        check("Level Background") { analysis.change(.levelBackground, undoManager: undo) { $0.unevenBackground = true } }
+        check("Keep Weaker Particles") { analysis.change(.keepWeakerParticles, undoManager: undo) { $0.leavesOutWeaker = false } }
+        check("Change Split") { analysis.change(.changeSplit, undoManager: undo) { $0.split = .necks } }
         check("Change Threshold Method") { analysis.change(.changeThresholdMethod, undoManager: undo) { $0.method = .otsu } }
         check("Change Level") { analysis.adjust(.changeLevel, undoManager: undo) { $0.thresholdFraction = 0.25 } }
         check("Change Minimum Area") { analysis.adjust(.changeMinimumArea, undoManager: undo) { $0.minimumArea = 9 } }
@@ -64,7 +71,7 @@ nonisolated final class ParticleStepsTests: XCTestCase {
         }
         check("Use Whole Image") { analysis.useWholeImage(undoManager: undo) }
         while undo.canUndo { undo.undo() }
-        XCTAssertEqual(analysis.settings, ParticleSettings(), "all the way back")
+        XCTAssertEqual(analysis.settings, .byLevel, "all the way back")
     }
 
     /// A slider's positions, or a stepper held down, are one step; so is a drag of the region, back to the region there was before it.

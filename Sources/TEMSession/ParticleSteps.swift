@@ -14,14 +14,20 @@ import TEMCore
 
 /// The steps as Edit > Undo names them, by the words of their controls; the smoothing's and the region's are the FFT room's.
 package nonisolated extension UndoName {
+    static let chooseAutomaticSide = UndoName("Choose Automatic Side")
     static let chooseBrightObjects = UndoName("Choose Bright Objects")
     static let chooseDarkObjects = UndoName("Choose Dark Objects")
     static let changeThresholdMethod = UndoName("Change Threshold Method")
+    static let levelBackground = UndoName("Level Background")
+    static let keepBackground = UndoName("Keep Background")
+    static let leaveOutWeakerParticles = UndoName("Leave Out Weaker Particles")
+    static let keepWeakerParticles = UndoName("Keep Weaker Particles")
     static let changeLevel = UndoName("Change Level")
     static let changeMinimumArea = UndoName("Change Minimum Area")
     static let changeConnectivity = UndoName("Change Connectivity")
     static let splitTouchingParticles = UndoName("Split Touching Particles")
     static let joinTouchingParticles = UndoName("Join Touching Particles")
+    static let changeSplit = UndoName("Change Split")
     static let changeCentreDistance = UndoName("Change Centre Distance")
     static let leaveOutEdgeParticles = UndoName("Leave Out Edge Particles")
     static let keepEdgeParticles = UndoName("Keep Edge Particles")

@@ -298,12 +298,11 @@ nonisolated final class ExportMethodsTableTests: XCTestCase {
 
     /// The planted objects' CSV carries the settings it was cut with and what was found, scikit-image's steps each named.
     func testTheParticlesCSVCarriesItsSettingsAndCounts() throws {
-        var settings = ParticleSettings()
+        var settings = ParticleSettings.byLevel
         settings.sigma = 1
         let report = try ParticleCompute.analyse(pixels: ParticleTests.planted(), width: ParticleTests.width, height: ParticleTests.height,
                                                  settings: settings)
-        let record = ExportMethods.particleRecord(app: Self.app, source: Self.source, settings: report.settings,
-                                                  thresholdValue: report.thresholdValue, summary: report.summary)
+        let record = ExportMethods.particleRecord(app: Self.app, source: Self.source, report: report)
         let csv = ParticleFormat.csv(report, scale: ParticleScale(perPixel: 0.5, unit: "nm"), fileName: "p.dm4")
         let written = try ExportMethods.embedding(record, inText: csv)
         let read = try XCTUnwrap(ExportMethods.record(inText: written))

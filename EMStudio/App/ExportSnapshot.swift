@@ -47,8 +47,7 @@ extension ExportSnapshot {
     static func particlesCSV(_ report: ParticleReport, image: CalibratedImage, openItems: OpenItems) -> String {
         let text = ParticleFormat.csv(report, scale: ParticleCompute.scale(of: image), fileName: image.fileName)
         return embeddingMethods(in: text, of: image, openItems: openItems) {
-            ExportMethods.particleRecord(app: $0, source: $1, settings: report.settings, thresholdValue: report.thresholdValue,
-                                         summary: report.summary, databarRows: report.databarRows)
+            ExportMethods.particleRecord(app: $0, source: $1, report: report)
         }
     }
 

@@ -215,5 +215,12 @@ nonisolated final class AgentDoorFFTTests: XCTestCase {
         XCTAssertFalse(finder.refused, finder.text)
         XCTAssertEqual(item.fft.spotFinder.count, 4)
         XCTAssertEqual(item.fft.spotFinder.minDistance, 10)
+        XCTAssertEqual(item.fft.spotFinder.method, .noise)
+        let strongest = try await call("set_fft", ["finder_threshold": 0.5])
+        XCTAssertFalse(strongest.refused, strongest.text)
+        XCTAssertEqual(item.fft.spotFinder.method, .strongest, "a threshold alone asks for the strongest")
+        let noise = try await call("set_fft", ["finder_method": "noise"])
+        XCTAssertFalse(noise.refused, noise.text)
+        XCTAssertEqual(item.fft.spotFinder.method, .noise)
     }
 }
