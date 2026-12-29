@@ -254,7 +254,7 @@ for an `import AppKit` or a type of AppKit's outside `#if os(macOS)`.
 
 The iPad's own files: `Shell/` has the window (`PadWindow`), the list of rooms (`PadRooms`) and what a room is (`PadRoom`); each room has a
 folder of its own beside it, with its open files, its screen in the shared frame and its exports. A new room needs its folder and one line in
-`PadRooms.all`.
+`PadRooms.all`. Diffraction is the exception: a pattern is an open image, so `PadImages` chooses between the two screens.
 
 ## The UI contract
 

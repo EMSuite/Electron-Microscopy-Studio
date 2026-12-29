@@ -47,7 +47,7 @@ struct PadWindow: View {
         if let room = rooms.front {
             Self.screen(of: room, in: PadWindowParts(frame: frame, export: export))
         } else {
-            PadStartPage(rooms: rooms, library: library, frame: frame)
+            PadStartPage(rooms: rooms, library: library, frame: frame, export: export)
         }
     }
 
@@ -62,6 +62,7 @@ private struct PadStartPage: View {
     let rooms: PadRooms
     let library: LibraryModel
     let frame: PadFrameState
+    let export: PadExport
 
     var body: some View {
         PadFrame(state: frame, document: document, steps: [PadStep<Int>](), step: .constant(0), stage: PadStage(panes: []), sentence: sentence,
@@ -80,6 +81,8 @@ private struct PadStartPage: View {
     private var document: PadDocument? { rooms.opening.map { PadDocument(name: $0.name, detail: stage) } }
 
     private var sentence: PadSentence {
-        rooms.opening == nil ? PadSentence(.empty, "Open a file", detail: "\(rooms.fileKinds) from Files.") : PadSentence(.working(nil), stage)
+        // An export may end after the last file was closed.
+        if let said = export.sentence { return said }
+        return rooms.opening == nil ? PadSentence(.empty, "Open a file", detail: "\(rooms.fileKinds) from Files.") : PadSentence(.working(nil), stage)
     }
 }
