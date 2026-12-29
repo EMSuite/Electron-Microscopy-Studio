@@ -336,18 +336,19 @@ nonisolated final class FigureExportTests: XCTestCase {
     }
 
     /// Each found spot of a pattern has its hkl once and its d beside it, each word nearest to the spot it names; over the spot table, which
-    /// lists every d, the hkl alone. A spot whose hkl does not find its row has its d there too: without one, with a family that other spots
-    /// share (found, not indexed), and with the mode None, which writes no hkl. Red before: "113" over a ring and "d 1.706 Å · 113" under it,
-    /// some between two rings.
+    /// lists every d, the hkl alone. A spot whose hkl does not find its row has its d there too: without one, with a family that other spots or a
+    /// ring share (found, not indexed), and with the mode None, which writes no hkl. Red before: "113" over a ring and "d 1.706 Å · 113" under
+    /// it, some between two rings.
     func testEveryWordOfAPatternNamesOneSpotOnce() throws {
         typealias Measured = FigureExport.PatternOverlay.Measured
-        func figureWords(_ spots: [Measured], _ simulated: [ZoneAxisOverlay.Spot], _ mode: HKLLabelMode, table: [[String]]) throws -> [String] {
-            let overlay = FigureExport.PatternOverlay(centre: nil, rings: [], spots: spots, simulated: simulated, labelMode: mode)
+        func figureWords(_ spots: [Measured], _ simulated: [ZoneAxisOverlay.Spot], _ mode: HKLLabelMode, rings: [Measured] = [],
+                         table: [[String]]) throws -> [String] {
+            let overlay = FigureExport.PatternOverlay(centre: nil, rings: rings, spots: spots, simulated: simulated, labelMode: mode)
             let scene = try FigureExport.patternScene(source: source(), display: display(), overlay: overlay, scaleBar: false, labels: true,
                                                       width: .mm140, extras: FigureExport.PatternExtras(legend: true, table: table)).scene
             let k = scene.widthPoints / Double(Self.w)
             return zip(scene.layers, scene.layers.dropFirst()).compactMap { before, layer -> String? in
-                guard case .path(let plate) = before, case .text(let text) = layer else { return nil }
+                guard case .path(let plate) = before, case .text(let text) = layer, !rings.contains(where: { text.string.hasPrefix($0.label) }) else { return nil }
                 let xs = plate.points.map(\.x), ys = plate.points.map(\.y)
                 let box: HKLLabelPlacement.Box = (low: SIMD2(xs.min() ?? 0, ys.min() ?? 0), high: SIMD2(xs.max() ?? 0, ys.max() ?? 0))
                 func distance(_ spot: Measured) -> Double {
@@ -385,6 +386,10 @@ nonisolated final class FigureExportTests: XCTestCase {
         }
         let words = try figureWords(family, [], .strongest, table: [["1", "{200}", "2.040", "2.039", "0.05"]])
         XCTAssertEqual(words.filter { $0.hasPrefix("d ") }.count, 4, "the table has four rows of {200}: \(words)")
+        let circle = (0 ..< 72).map { i in ImagePoint(x: 256 + 90 * cos(Double(i) * .pi / 36), y: 128 + 90 * sin(Double(i) * .pi / 36)) }
+        let ring = Measured(points: circle, label: "d 2.055 Å", family: "{200}")
+        XCTAssertEqual(try figureWords([family[0]], [], .strongest, rings: [ring], table: [["1", "{200}", "2.040", "2.039", "0.05"]]).sorted(),
+                       ["d 2.040 Å", "{200}"], "a row for the ring, one for the spot")
         // The upper right of the first is free, but nearer to the second.
         let pair = [Measured(points: [ImagePoint(x: 200, y: 100)], label: "d 1.111 Å"), Measured(points: [ImagePoint(x: 226, y: 105.5)], label: "d 1.222 Å")]
         XCTAssertEqual(try figureWords(pair, [], .all, table: []).count, 2)

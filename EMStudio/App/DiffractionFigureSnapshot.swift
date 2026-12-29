@@ -79,7 +79,7 @@ nonisolated struct DiffractionFigureSnapshot: Sendable {
         let hasTable = table && !self.table.isEmpty
         if labels {
             let words = if overlay.labelMode == .off { "the d of the rings and of the spots" }
-            else if hasTable { "the d of the rings, the hkl of the spots and the d of those whose hkl is not the only one of its kind" }
+            else if hasTable { "the d of the rings, the hkl of the spots and the d of each spot that no hkl finds in the table" }
             else { "the d of the rings, and the hkl and the d of the spots" }
             drawn.append(words + ", where there is room")
         }

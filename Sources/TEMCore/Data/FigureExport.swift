@@ -481,8 +481,8 @@ package nonisolated enum FigureExport {
         for label in placed { write(label.spot.label, in: (label.low, label.high)) }
         let dots = drawnPredictions(overlay, pointsPerPixel: k).map { place(of: $0) }
         /// Writes `words` next to found spot `i`, above it or below it before its sides (`beside`: first at its upper right, as the room shows
-        /// a d), nearer to its own mark than to another ring or dot: a word between two is read as the wrong one's.
-        func write(_ words: String, at i: Int, beside: Bool) {
+        /// a d), nearer to its own mark than to another ring or dot: a word between two is read as the wrong one's. False where there is no room.
+        func write(_ words: String, at i: Int, beside: Bool) -> Bool {
             let at = rings[i].centre, word = size(words), low = at + SIMD2(reach + 1, -word.y)
             let others: [SIMD2<Double>] = dots + rings.indices.filter { $0 != i }.map { rings[$0].centre }
             let places = (beside ? [(low: low, high: low + word)] : []) + HKLLabelPlacement.places(nextTo: at, reach: reach, size: word, in: picture)
@@ -492,19 +492,18 @@ package nonisolated enum FigureExport {
                 return others.allSatisfy { HKLLabelPlacement.distance(box, $0) >= own }
             }
             if let box { write(words, in: box) }
+            return box != nil
         }
-        // Every hkl before the first d.
+        // Every hkl before the first d. The spot table lists every d, and an hkl that is written and stands in one row of it finds that row; a
+        // family can stand at several spots and at a ring.
+        let rows = Dictionary((spots + overlay.rings).compactMap(\.family).map { ($0, 1) }, uniquingKeysWith: +)
+        var findsItsRow = [Bool](repeating: false, count: spots.count)
         for (i, spot) in spots.enumerated() where overlay.labelMode != .off {
+            guard let hkl = spot.family else { continue }
             let isNamed = placed.contains { !HKLLabelPlacement.clears((place(of: $0.spot), place(of: $0.spot)), rings[i].centre, reach) }
-            if let hkl = spot.family, !isNamed { write(hkl, at: i, beside: false) }
+            findsItsRow[i] = (isNamed || write(hkl, at: i, beside: false)) && hasTable && rows[hkl] == 1
         }
-        // The spot table lists every d, and an indexed spot's hkl finds its row. A family stands at several spots, and a spot can be without
-        // either: their d finds it.
-        let count = Dictionary(spots.compactMap(\.family).map { ($0, 1) }, uniquingKeysWith: +)
-        func findsItsRow(_ spot: PatternOverlay.Measured) -> Bool {
-            hasTable && overlay.labelMode != .off && spot.family.map { count[$0] == 1 } ?? false
-        }
-        for (i, spot) in spots.enumerated() where !spot.label.isEmpty && !findsItsRow(spot) { write(spot.label, at: i, beside: true) }
+        for (i, spot) in spots.enumerated() where !spot.label.isEmpty && !findsItsRow[i] { _ = write(spot.label, at: i, beside: true) }
         return layers
     }
 
