@@ -32,8 +32,17 @@ nonisolated final class STEMDocumentTests: XCTestCase {
         return document
     }
 
+    /// Waits until the run has begun, with an end: another document's run would keep it from beginning at all.
+    @MainActor private func started(_ document: STEMDocument) async {
+        for _ in 0 ..< 1000 where !document.stem.isRunning { await Task.yield() }
+        XCTAssertTrue(document.stem.isRunning)
+    }
+
     /// Mutation: a document without a crystal or a beam energy offering a button that does nothing.
     @MainActor func testWhatIsMissingIsSaidBeforeARun() async throws {
+        let empty = STEMDocument(analysis: DiffractionAnalysis(), multislice: SimulationModel(), stem: STEMModel())
+        XCTAssertEqual(empty.report(), STEMReport(status: .empty, title: "No image yet", detail: "Add a phase to simulate.", verb: .compute,
+                                                  verbRefusal: "Add a phase to simulate."))
         let document = document()
         document.analysis.typedBeamKV = nil
         var report = document.report()
@@ -133,7 +142,7 @@ nonisolated final class STEMDocumentTests: XCTestCase {
             let task = Task {
                 await document.stem.simulate(run.key, isWanted: { true }, prepare: { isGoing.wait(); throw Refused() })
             }
-            while !document.stem.isRunning { await Task.yield() }
+            await started(document)
             if stops { document.stem.stop() }
             isGoing.signal()
             await task.value
@@ -168,9 +177,49 @@ nonisolated final class STEMDocumentTests: XCTestCase {
         let run = try document.run().get(), isRead = DispatchSemaphore(value: 0)
         struct Ended: Error {}
         let task = Task { await document.stem.simulate(run.key, isWanted: { true }, prepare: { isRead.wait(); throw Ended() }) }
-        while !document.stem.isRunning { await Task.yield() }
+        await started(document)
         XCTAssertEqual(document.report(), STEMReport(status: .working(nil), title: "Preparing the crystal", verb: .stop))
         isRead.signal()
         await task.value
+    }
+
+    /// A round that fails after others keeps their picture, and the button goes on from there, as the run would. Mutation: "No image" said
+    /// over the picture; Compute Image offered for a run that Continue goes on with.
+    @MainActor func testAFailureHalfwayKeepsThePicture() async throws {
+        struct Refused: LocalizedError { var errorDescription: String? { "The GPU is not available." } }
+        let document = document(vibrations: 2)
+        await document.simulate(slice: .zero) { if document.stem.scan?.isEmpty == false { document.stem.stop() } }
+        let done = try XCTUnwrap(document.stem.scan)
+        document.stem.beforeSlice = { throw Refused() }
+        await document.simulate {}
+        XCTAssertEqual(document.report(), STEMReport(status: .check, title: "Stopped at \(done.completedPositions) of \(done.positionCount) positions",
+                                                     detail: ErrorDetail.text(Refused()), verb: .resume))
+        XCTAssertNotNil(document.picture(name: "Si"))
+        document.stem.beforeSlice = nil
+        await document.simulate {}
+        XCTAssertEqual(document.stem.scan?.isComplete, true)
+        XCTAssertEqual(document.report().status, .result)
+    }
+
+    /// A ring past the angles the settings collect is refused before the run. Mutation: a run of minutes that ends without an image.
+    @MainActor func testARingPastTheAnglesIsRefusedBeforeTheRun() throws {
+        let document = document()
+        XCTAssertTrue(document.stem.setBand(STEMBand(inner: 25, outer: 45)))
+        XCTAssertTrue(document.stem.changeSettings { $0.collectMrad = 40 })
+        let report = document.report()
+        XCTAssertEqual(report.title, "No image yet")
+        XCTAssertTrue(try XCTUnwrap(report.verbRefusal).hasPrefix("The band runs to 45 mrad, past the 40 mrad collected"))
+        XCTAssertEqual(report.detail, report.verbRefusal)
+    }
+
+    /// A ring past the angles of the run gives no picture, so the one shown is of another ring. Mutation: the new ring's name on the old picture.
+    @MainActor func testThePictureOfAnEarlierRingIsNotNamedForTheNewOne() async throws {
+        let document = document()
+        await document.simulate {}
+        document.stem.changeSettings { $0.collectMrad = 200 }
+        XCTAssertTrue(document.stem.setBand(STEMBand(inner: 60, outer: 200)))
+        XCTAssertNil(document.picture(name: "Si"))
+        XCTAssertEqual(document.plate, "No image for this ring")
+        XCTAssertEqual(document.report().title, "No image for this ring")
     }
 }

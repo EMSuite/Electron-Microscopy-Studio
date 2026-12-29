@@ -53,6 +53,8 @@ package final class STEMModel {
     })
     /// A stopped run holds its potential for Continue.
     @ObservationIgnored package private(set) var keepsPotential = false
+    /// Tests only: runs before each slice, and what it throws is the slice's error.
+    @ObservationIgnored package var beforeSlice: (() throws -> Void)?
 
     /// What a run is of: the specimen, the optics' Cs and voltage, the vibrations and the settings. Another key needs a new run.
     package nonisolated struct RunKey: Equatable, Sendable {
@@ -176,6 +178,7 @@ package final class STEMModel {
         }
         guard SimulationGate.shared.acquire(ObjectIdentifier(self)) else {
             failure = SimulationGate.busySentence
+            failedKey = nil
             return
         }
         runNumber += 1
@@ -207,6 +210,7 @@ package final class STEMModel {
                     landed()
                 }
                 while !current.isComplete, !stop.isRequested, !Task.isCancelled {
+                    try self?.beforeSlice?()
                     current = try await STEMImage.advance(current, slice: slice, stop: stop, progress: report)
                     guard let self, self.running?.number == number else { return }
                     self.scan = current
