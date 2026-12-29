@@ -43,7 +43,7 @@ package struct EELSMapTile: Identifiable, Equatable, Sendable {
     package let footer: String?
     /// The one value every finite pixel has, in words ("0 eV"), as the reader's locale writes it: a flat tile has no range to draw.
     /// Nil when the pixels differ.
-    package var flatValueText: String? { self.flatValueText(locale: .autoupdatingCurrent) }
+    package var flatValueText: String? { self.flatValueText(locale: UnitDisplay.reader) }
     /// `flatValueText` in `locale`: the maps figure burns its words in the export's locale, not the reader's.
     package func flatValueText(locale: Locale) -> String? {
         let finite = values.filter { $0.isFinite }
@@ -51,7 +51,7 @@ package struct EELSMapTile: Identifiable, Equatable, Sendable {
         return EELSRoomFormat.sig(lo, 3, locale: locale) + (unit.isEmpty ? "" : " \(unit)")
     }
     /// The tile's one line under its name: "every pixel 0 eV" for a flat map, else its unit; in the reader's locale.
-    package var detailText: String? { self.detailText(locale: .autoupdatingCurrent) }
+    package var detailText: String? { self.detailText(locale: UnitDisplay.reader) }
     /// `detailText` in `locale` (the maps figure passes the export's).
     package func detailText(locale: Locale) -> String? {
         if let flat = self.flatValueText(locale: locale) { return "every pixel \(flat)" }

@@ -15,12 +15,12 @@ nonisolated enum SEMEDSFormat {
     /// `places` decimals in `locale`, never grouped (the SEM rows' rule, #272): "12345 counts", "1,486 keV" in de_DE, as
     /// `UnitDisplay.fixed` writes them: printf's digits, so a tie reads as the CSV beside it (0.35 at one place is "0.3"), UnitDisplay's
     /// dash for a non-finite value, and no sign on a value that rounds to zero ("0,000", never "-0,000").
-    static func fixed(_ v: Double, _ places: Int, locale: Locale = .autoupdatingCurrent) -> String {
+    static func fixed(_ v: Double, _ places: Int, locale: Locale = UnitDisplay.reader) -> String {
         UnitDisplay.fixed(v, places: places, locale: locale)
     }
 
-    static func keV(_ v: Double, locale: Locale = .autoupdatingCurrent) -> String { fixed(v, 3, locale: locale) }
-    static func counts(_ v: Double, locale: Locale = .autoupdatingCurrent) -> String { fixed(v, 0, locale: locale) }
+    static func keV(_ v: Double, locale: Locale = UnitDisplay.reader) -> String { fixed(v, 3, locale: locale) }
+    static func counts(_ v: Double, locale: Locale = UnitDisplay.reader) -> String { fixed(v, 0, locale: locale) }
     static func lineTitle(_ line: String) -> String {
         let parts = line.split(separator: "_").map(String.init)
         guard parts.count == 2 else { return line }
@@ -28,7 +28,7 @@ nonisolated enum SEMEDSFormat {
         return "\(parts[0]) \(greek)"
     }
 
-    static func windows(_ row: SEMEDSLineTable.Row, locale: Locale = .autoupdatingCurrent) -> String {
+    static func windows(_ row: SEMEDSLineTable.Row, locale: Locale = UnitDisplay.reader) -> String {
         let k = { keV($0, locale: locale) }
         var text = "\(k(row.integrationWindow[0]))–\(k(row.integrationWindow[1]))"
         if let bw = row.backgroundWindows {
@@ -46,7 +46,7 @@ nonisolated enum SEMEDSFormat {
     /// the take-off angle and the live time at one place (`fixed`): "Live time 1234,5 s" in de_DE, where FormatStyle grouped "1.234,5 s".
     /// A row the file does not state (the beam, the live time) is left out.
     static func conditionRows(_ c: EDSWindowPath.Conditions, microscope: String?,
-                              locale: Locale = .autoupdatingCurrent) -> [EBSDBrowsing.Row] {
+                              locale: Locale = UnitDisplay.reader) -> [EBSDBrowsing.Row] {
         let n = { (v: Double) in UnitDisplay.number(v, locale: locale) }
         var rows = [EBSDBrowsing.Row("Microscope", "SEM" + (microscope.map { " · \($0)" } ?? ""))]
         if let kV = c.beamEnergyKeV { rows.append(EBSDBrowsing.Row("Beam", "\(n(kV)) kV")) }

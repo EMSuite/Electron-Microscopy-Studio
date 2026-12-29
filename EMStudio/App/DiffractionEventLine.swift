@@ -12,7 +12,7 @@ import TEMSession
 
 nonisolated enum DiffractionEventLine {
     /// The line for `event` on the pattern `fileName`.
-    static func line(_ event: DiffractionEvent, fileName: String, locale: Locale = .autoupdatingCurrent) -> String {
+    static func line(_ event: DiffractionEvent, fileName: String, locale: Locale = UnitDisplay.reader) -> String {
         switch event {
         case .calibrated(let standard, let family, let radius, let deltaQ, let versusFile):
             let versus = versusFile.map { ", \(Num.signed($0, 2, locale: locale)) % from the file's axis" } ?? ""

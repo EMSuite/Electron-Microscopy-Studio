@@ -380,11 +380,13 @@ package nonisolated enum ExportMethods {
     }
 
     /// The EDS room's record, read from its method JSON (SpectroKit's `QuantificationMethod`, `{"method": {...}, "sha256": ...}`): the
-    /// fit and the k-factor quantification with their settings in words, the elements quantified first.
-    package static func edsRecord(app: MethodsRecord.Software, exportKind: String, source: MethodsRecord.Source, methodJSON: String?)
-        -> MethodsRecord {
+    /// fit and the k-factor quantification with their settings in words, the elements quantified first. `isAbsorptionApplied`: whether the
+    /// composition was corrected for absorption, which the method only asks for (a file without a tilt is refused); nil where that is not known.
+    package static func edsRecord(app: MethodsRecord.Software, exportKind: String, source: MethodsRecord.Source, methodJSON: String?,
+                                  isAbsorptionApplied: Bool? = nil) -> MethodsRecord {
         let root = methodJSON.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]
-        let method = root["method"] as? [String: Any] ?? [:]
+        var method = root["method"] as? [String: Any] ?? [:]
+        if isAbsorptionApplied == false, method["absorptionCorrection"] != nil { method["absorptionCorrection"] = false }
         // Each setting the method states, by its key: the name a paragraph uses and the units.
         let named: [(key: String, name: String, units: String?)] = [
             ("estimator", "estimator", nil), ("background", "background", nil), ("polynomialOrder", "polynomial order", nil),
@@ -417,6 +419,11 @@ package nonisolated enum ExportMethods {
         }
         if let thickness = method["thickness"] as? [String: Any], let nm = thickness["nanometres"] as? Double, nm.isFinite {
             settings.append(MethodsRecord.Quantity(name: "thickness", value: .number(nm), units: "nm"))
+        }
+        // The density the absorption correction took: the typed one, else exSpy's rule (#1429).
+        if isAbsorptionApplied == true {
+            let typed = (method["densityGPerCm3"] as? Double).map { MethodsRecord.Quantity(name: "density", value: .number($0), units: "g/cm³") }
+            settings.append(typed ?? MethodsRecord.Quantity(name: "density", value: .text("the weight mean of the pure elements' densities")))
         }
         let step = MethodsRecord.Step(name: "Quantification", method: "a whole-spectrum fit and the Cliff–Lorimer k-factor ratio method",
                                       reference: MethodsRecord.Software(name: "exspy", version: "0.3.2"), settings: settings)

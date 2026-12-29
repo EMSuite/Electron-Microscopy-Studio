@@ -62,7 +62,7 @@ nonisolated struct SessionTail: Equatable {
 
 enum SessionFormat {
     /// The tail's words. A saved time as `savedTime` writes it (an export's header passes ISO 8601), else the reader's clock in `locale`.
-    static func tail(_ input: SessionTailInput, locale: Locale = .autoupdatingCurrent, savedTime: ((Date) -> String)? = nil) -> SessionTail {
+    static func tail(_ input: SessionTailInput, locale: Locale = UnitDisplay.reader, savedTime: ((Date) -> String)? = nil) -> SessionTail {
         let name = input.fileName ?? "the session file"
         var tail = SessionTail()
         if input.needsAccess {

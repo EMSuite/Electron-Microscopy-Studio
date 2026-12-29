@@ -240,6 +240,23 @@ nonisolated final class ShippedDemoDataTests: XCTestCase {
         XCTAssertEqual(state.edx.picks.count, 5)
     }
 
+    /// Auto ID's answer for the SEM demo is the one with the file's elements listed, whichever was first, its search or the picks. Red before
+    /// (#1445): it had searched the empty list, named Mn, Zr and Cu of the file as uncorroborated, and Nd, which it does not have, beside them.
+    @MainActor func testAutoIDAnswersForTheSEMSpectrumWithItsElementsListed() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.edx.open(url: try XCTUnwrap(DemoDocuments.Shipped.semEDSSpectrum.url)).value
+        await state.addSEMToEDS()
+        await state.edx.settled()
+        guard case .done(let answer) = state.edx.autoID else { return XCTFail("Auto ID has not answered: \(state.edx.autoID)") }
+        let named = answer.uncorroborated + answer.possible.map(\.symbol) + answer.suggestions.map(\.symbol)
+        for symbol in ["Al", "C", "Cu", "Mn", "Zr", "Nd"] {
+            XCTAssertFalse(named.contains { $0 == symbol || $0.hasPrefix(symbol + " ") }, "\(symbol) in \(named)")
+        }
+        XCTAssertNil(state.edsWork, "what the app picked and Auto ID found is no work of the person's")
+        state.edx.toggle("Zr")
+        XCTAssertNotNil(state.edsWork)
+    }
+
     /// The demo's Quantify gives the line intensities and no composition, as exspy does for an SEM spectrum (walk 2026-11-26): every file
     /// element is fitted and shown with its area and σ, Zr on Zr_La too, and the header says why there is no at%. Red before: thin-film
     /// Cliff-Lorimer at% with ± on a bulk 10 kV spectrum, Zr picked Fit only and left out of the table without a word.

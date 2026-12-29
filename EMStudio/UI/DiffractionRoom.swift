@@ -1298,17 +1298,17 @@ private struct DiffractionSpotTable: View {
 /// decimal mark. Pure.
 nonisolated enum DiffractionValueFormat {
     /// Δq to five decimals, "0,01250" in a comma locale; "" while there is no scale.
-    static func scale(_ deltaQ: Double?, locale: Locale = .autoupdatingCurrent) -> String {
+    static func scale(_ deltaQ: Double?, locale: Locale = UnitDisplay.reader) -> String {
         deltaQ.map { Num.fixed($0, 5, locale: locale) } ?? ""
     }
 
     /// The half-side to three decimals, "79,412".
-    static func halfSide(_ half: Double, locale: Locale = .autoupdatingCurrent) -> String {
+    static func halfSide(_ half: Double, locale: Locale = UnitDisplay.reader) -> String {
         Num.fixed(half, 3, locale: locale)
     }
 
     /// A row's d to five decimals, "2,03910"; "" for a row that has none.
-    static func spacing(_ d: Double?, locale: Locale = .autoupdatingCurrent) -> String {
+    static func spacing(_ d: Double?, locale: Locale = UnitDisplay.reader) -> String {
         d.map { Num.fixed($0, 5, locale: locale) } ?? ""
     }
 }
