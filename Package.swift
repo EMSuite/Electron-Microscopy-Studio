@@ -402,6 +402,7 @@ if Context.environment["MACTEM_PACKAGE_TESTS"] != nil {
             "SpotNumberPlacementTests.swift",
             "StandardCrystalsTests.swift",
             "StoredPixelsCanvasTests.swift",
+            "TemporaryFolder.swift",
             "TestHDF5Binding.swift",
             "TestWait.swift",
             "TestWaitTests.swift",

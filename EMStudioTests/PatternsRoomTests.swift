@@ -223,7 +223,7 @@ nonisolated final class PatternsRoomTests: XCTestCase {
         let canvas = try XCTUnwrap(session.mapPresentation.canvas)
         XCTAssertEqual(canvas.width * canvas.height, 9)
         let state = PatternsRoomState()
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("patterns-quality-\(UUID().uuidString)")
+        let dir = try folderOfThisTest().appendingPathComponent("export")
         var reports: [String] = []
         await state.export(.mapPNG, from: session, directory: dir) { reports.append($0) }
         XCTAssertEqual(reports, ["Exported ebsd-kikuchipy-h5ebsd map average dot product.png"])
@@ -347,7 +347,7 @@ nonisolated final class PatternsRoomTests: XCTestCase {
         let session = EBSDSession()
         await session.bind(try DemoDocuments.ebsd()).value
         let state = PatternsRoomState()
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("patterns-export-\(UUID().uuidString)")
+        let dir = try folderOfThisTest().appendingPathComponent("export")
         var reports: [String] = []
         await state.export(.metadataJSON, from: session, directory: dir) { reports.append($0) }
         await state.export(.patternPNG, from: session, directory: dir) { reports.append($0) }

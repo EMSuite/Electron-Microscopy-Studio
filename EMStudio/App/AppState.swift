@@ -196,6 +196,10 @@ final class AppState {
     @ObservationIgnored var showWindow: (() -> Void)?
     /// Closes this state's window (`WindowTabbing`); nil while no window shows it.
     @ObservationIgnored var closeWindow: (() -> Void)?
+    /// This window was asked for as a tab: where it stands (`AppWindows.handWaiting`). nil for a window of its own.
+    @ObservationIgnored var tabRequest: AppWindows.TabRequest?
+    /// Puts this state's window where its `tabRequest` says (`WindowTabbing`); nil while no window shows it.
+    @ObservationIgnored var joinTabs: (() -> Void)?
     /// This state's own window (an `NSWindow`, from `WindowTabbing`; typed `AnyObject` so this file needs no AppKit): the window a
     /// save panel, an alert or a question this state asks is a sheet on, never whichever window is main (#625). nil while none shows it.
     @ObservationIgnored var sheetWindow: (() -> AnyObject?)?

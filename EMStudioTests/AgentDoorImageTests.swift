@@ -322,8 +322,8 @@ nonisolated final class AgentDoorImageTests: XCTestCase {
     /// Same contrast for every frame through the door, beside the Contrast: false lets go of a held window alone, so the full range asked
     /// for in the same call, or before the hold, stays; true holds the window the Contrast just set. Mutation: false as Auto - red.
     @MainActor func testLettingGoOfTheHeldContrastKeepsTheFullRange() async throws {
-        let url = try ImageStackTests.tempStack(frames: 3)
-        addTeardownBlock { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let url = try folderOfThisTest().appendingPathComponent("stack.tif")
+        try ImageStackTests.writeStack(frames: 3, width: 64, height: 48, to: url)
         let state = try await imageWindow()
         await state.open(urls: [url])?.value
         try await waitUntil("the stack to open", seconds: 30) { state.openItems.selected?.stack != nil }

@@ -50,7 +50,7 @@ final class AppWindows {
     /// The batches waiting for a window, oldest first, each taken by one new window (`takeWaitingURLs`): a Finder open that arrived
     /// with no window on screen, and each file that gets a tab of its own (`openInTabs`). Observed: an image's Edit section is off while its
     /// copy waits here (`AppState.isMaking`).
-    private var waiting: [WaitingOpen] = []
+    private var waiting: [(open: WaitingOpen, tab: TabRequest?)] = []
 
     /// What a new window takes when it comes up: a batch of files, or a generated demo that has no file (the EDS and EELS spectrum
     /// images, asked for in a window that holds another document, #1212).
@@ -66,12 +66,18 @@ final class AppWindows {
     var canOpenTabs: Bool { openWindow != nil }
     /// A window asked for as a tab, and the window it belongs to: the one that asked, not whichever is in front when it comes up. Of three files
     /// opened at once the second one's window found the third's in front, and the two left the first alone (#1496).
+    /// `open` numbers the opens, `place` the files of one: the tabs of one asker stand in that order, whichever window comes up first (`tabPlace`). It
+    /// waits with its file and goes to a window together with it (`handWaiting`): taken apart, a window had one file's place and the other's picture
+    /// (tabs 1, 3, 2). A window from File > New Window or a restored launch has none.
     struct TabRequest {
         weak var asker: AppState?
+        var open = 0
+        var place = 0
+
+        /// Asked for before `other` by the same window: an earlier open, or an earlier file of the same one.
+        func isBefore(_ other: TabRequest) -> Bool { asker === other.asker && (open, place) < (other.open, other.place) }
     }
-    /// Windows asked for by `openInTabs` that have not come up yet, oldest first: each one, when it enters its window, is put in its asker's tab group
-    /// (`takeTabRequest`, `WindowTabbing`). A window from File > New Window or a restored launch is not.
-    @ObservationIgnored private var tabRequests: [TabRequest] = []
+    @ObservationIgnored private var opens = 0
     /// Files the agent door opens as new, whichever window takes them.
     @ObservationIgnored let freshOpens = FreshOpens()
     /// When a window came up, and the one in front until then.
@@ -116,6 +122,7 @@ final class AppWindows {
         state.windows = nil
         state.showWindow = nil
         state.closeWindow = nil
+        state.joinTabs = nil
         state.sheetWindow = nil
         if front === state { front = onScreen.last }
         if state.quitQuestion != nil, !parked.contains(where: { $0 === state }) { parked.append(state) }
@@ -142,13 +149,13 @@ final class AppWindows {
     /// tab of the one that asked, or, with none named, of the one in front now (`WindowTabbing`).
     func openInTabs(_ urls: [URL], from asker: AppState? = nil) {
         let asker = asker ?? front   // read once: each window that comes up is the front one
-        for url in urls {
+        opens += 1
+        for (place, url) in urls.enumerated() {
             if let holder = holder(of: url) {
                 holder.open(urls: [url])
                 holder.showWindow?()
             } else if let openWindow {
-                waiting.append(.files([url]))
-                tabRequests.append(TabRequest(asker: asker))
+                waiting.append((.files([url]), TabRequest(asker: asker, open: opens, place: place)))
                 openWindow()
             }
         }
@@ -181,15 +188,31 @@ final class AppWindows {
             front = before
             before.open(urls: urls)
             for state in extra where state !== before { state.closeWindow?() }
-        } else if let target = front ?? onScreen.last { target.open(urls: urls) } else { waiting.append(.files(urls)) }
+        } else if let target = front ?? onScreen.last { target.open(urls: urls) } else { waiting.append((.files(urls), nil)) }
     }
 
-    /// The oldest request for a tab (`openInTabs`), once, for the window coming up; nil when it was not asked for as one.
-    func takeTabRequest() -> TabRequest? { tabRequests.isEmpty ? nil : tabRequests.removeFirst() }
+    /// Where `request`'s tab goes among `tabs`, a tab group from left to right without it, each with what it was asked for by (nil for a window of its
+    /// own); `asker` is the place of the tab that asked. Behind the last tab the same window asked for earlier, else behind the asker, else before the
+    /// first one asked for later (the asker has closed), else at the end.
+    static func tabPlace(of request: TabRequest, among tabs: [TabRequest?], asker: Int?) -> Int {
+        if let earlier = tabs.lastIndex(where: { $0?.isBefore(request) == true }) { return max(earlier, asker ?? 0) + 1 }
+        if let asker { return asker + 1 }
+        return tabs.firstIndex { $0.map(request.isBefore) == true } ?? tabs.count
+    }
+
+    /// The one of `tabs` that stays in front of `request`'s: the last file of the same open. nil when `request`'s own is the last.
+    static func tabInFront(of request: TabRequest, among tabs: [TabRequest?]) -> Int? {
+        var front: (at: Int, place: Int)?
+        for (at, tab) in tabs.enumerated() {
+            guard let tab, tab.open == request.open, request.isBefore(tab), tab.place > front?.place ?? request.place else { continue }
+            front = (at, tab.place)
+        }
+        return front?.at
+    }
 
     /// The oldest batch waiting for a window, once: a new window takes one.
     func takeWaitingURLs() -> [URL]? {
-        guard case .files(let urls)? = waiting.first else { return nil }
+        guard case .files(let urls)? = waiting.first?.open else { return nil }
         waiting.removeFirst()
         return urls
     }
@@ -198,8 +221,8 @@ final class AppWindows {
     /// the one that asked. False, with nothing asked for, while no window can open another (a test's bare state).
     func openDemoInTab(_ demo: DemoDocument, from asker: AppState) -> Bool {
         guard let openWindow else { return false }
-        waiting.append(.demo(demo))
-        tabRequests.append(TabRequest(asker: asker))
+        opens += 1
+        waiting.append((.demo(demo), TabRequest(asker: asker, open: opens)))
         openWindow()
         return true
     }
@@ -207,23 +230,29 @@ final class AppWindows {
     /// An image the app made in a tab of its own, as `openDemoInTab`.
     func openMadeInTab(_ document: MadeDocument, from asker: AppState) -> Bool {
         guard let openWindow else { return false }
-        waiting.append(.made(document))
-        tabRequests.append(TabRequest(asker: asker))
+        opens += 1
+        waiting.append((.made(document), TabRequest(asker: asker, open: opens)))
         openWindow()
         return true
     }
 
     /// The made images that wait for their window.
     var waitingMade: [MadeDocument] {
-        waiting.compactMap { if case .made(let document) = $0 { document } else { nil } }
+        waiting.compactMap { if case .made(let document) = $0.open { document } else { nil } }
     }
 
     /// The oldest thing waiting for a window goes to `state`, the window that just came up: its files open there, its demo is
-    /// generated there. Nothing when nothing waits.
+    /// generated there, and one asked for as a tab takes its place (`AppState.joinTabs`). Nothing when nothing waits.
     @discardableResult
     func handWaiting(to state: AppState) -> Task<Void, Never>? {
-        guard !waiting.isEmpty else { return nil }
-        switch waiting.removeFirst() {
+        // Not what this window asked for itself: a launch's first window asks for the tabs of the later files before it looks here.
+        guard let at = waiting.firstIndex(where: { $0.tab == nil || $0.tab?.asker !== state }) else { return nil }
+        let next = waiting.remove(at: at)
+        if let tab = next.tab {
+            state.tabRequest = tab
+            state.joinTabs?()
+        }
+        switch next.open {
         case .files(let urls): return state.open(urls: urls)
         case .demo(let demo): return state.openDemo(demo)
         case .made(let document):
@@ -233,8 +262,13 @@ final class AppWindows {
     }
 
     /// The state a new window shows: the oldest parked one, so what a closed window held comes back with the next window, else a new one.
+    /// It comes back in a window of its own, whatever tab it was.
     func stateForNewWindow(make: () -> AppState) -> AppState {
-        parked.isEmpty ? make() : parked.removeFirst()
+        guard !parked.isEmpty else { return make() }
+        let state = parked.removeFirst()
+        state.tabRequest = nil
+        for at in waiting.indices where waiting[at].tab?.asker === state { waiting[at].tab?.asker = nil }   // it may take what it asked for now
+        return state
     }
 
     /// The launch options a new window's state is made with: the launch's own for the first window, and for every later one the
