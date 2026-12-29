@@ -9,7 +9,7 @@
 //  the Open cannot wait on. It reuses the session panels' `sheetButton` and export's `hostWindow` as a caller.
 //
 
-import Foundation
+import SwiftUI
 import Synchronization
 import TEMCore
 

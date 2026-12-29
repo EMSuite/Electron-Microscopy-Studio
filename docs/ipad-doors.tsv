@@ -35,6 +35,9 @@ EMStudio/App/Doors/TextDrawingDoor.swift	draw	real	text into a bitmap, by either
 EMStudio/App/EMStudioApp.swift	*	stand-in	the Mac app's entry point, windows and menus; the iPad app has its own entry point, without the menus so far	plan 2.1b
 EMStudio/App/HowToCite.swift	HowToCiteWindow	stand-in	a window of its own for the citation; the view inside builds on iPad, nothing opens it yet	plan 2.1b
 EMStudio/App/ModifierKeys.swift	held	stand-in	which keys are held at a click; the iPad says none, with a keyboard too	plan 2.1c
+EMStudio/App/RelatedFileAccess.swift	grant	stand-in	the Mac grants the file of the same name beside a picked one (an .ang with its .up1); iPadOS grants the picked file alone, so the iPad has to ask for the folder	plan 2.1b
+EMStudio/App/RelatedFileAccess.swift	init	mac	sets the picked file a related item belongs to	-
+EMStudio/App/RelatedFileAccess.swift	primaryPresentedItemURL	mac	the picked file a related item belongs to	-
 EMStudio/App/SelectAllCommand.swift	onSelectAllCommand	real	the Edit menu's item; on iPad Command-A of a keyboard	-
 EMStudio/App/WindowTabbing.swift	*	mac	tabs of windows; an iPad window shows one file	-
 EMStudio/UI/LongTable.swift	held	real	a tap picks one row, as no key is held	-

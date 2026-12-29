@@ -14,8 +14,8 @@
 //
 
 import DiffractoCore
-import Foundation
 import ShellPhaseLibrary
+import SwiftUI
 import TEMCore
 import TEMSession
 import UniformTypeIdentifiers

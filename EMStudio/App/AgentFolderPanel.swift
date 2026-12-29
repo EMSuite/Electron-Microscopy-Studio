@@ -4,7 +4,7 @@
 //  the Settings scene's Form never presented: the button did nothing, so the agent folder could not be set.
 //
 
-import Foundation
+import SwiftUI
 
 @MainActor
 enum AgentFolderPanel {

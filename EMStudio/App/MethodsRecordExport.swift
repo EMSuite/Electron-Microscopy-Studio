@@ -16,12 +16,12 @@
 //        the paragraph keeps the names, as the person copies it into their own text.
 //
 
-import Foundation
 import ShellEDXModel
 import ShellExport
 import SpectroCore
 import SpectroEDX
 import SpectroEELS
+import SwiftUI
 import TEMCore
 import TEMSession
 import UniformTypeIdentifiers

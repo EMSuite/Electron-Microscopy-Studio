@@ -8,7 +8,7 @@
 //  `hostWindow` (`ExportPanels`).
 //
 
-import Foundation
+import SwiftUI
 import TEMCore
 
 @MainActor

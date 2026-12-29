@@ -11,7 +11,7 @@
 //  export's `present` and `hostWindow` (`ExportPanels`) as a caller, as the session panel does.
 //
 
-import Foundation
+import SwiftUI
 
 @MainActor
 enum FolderPanels {

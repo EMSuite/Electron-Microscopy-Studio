@@ -12,9 +12,9 @@
 
 import FormatoCore
 import FormatoHSPY
-import Foundation
 import ShellExport
 import SpectroEELS
+import SwiftUI
 import TEMCore
 import TEMSession
 import UniformTypeIdentifiers

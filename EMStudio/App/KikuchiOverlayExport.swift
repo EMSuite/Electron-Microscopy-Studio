@@ -7,8 +7,8 @@
 //        text through `TextDrawingDoor`, as SwiftUI has no off-screen text renderer that writes into a CGContext.
 //
 
-import Foundation
 import ImageIO
+import SwiftUI
 import TEMCore
 
 nonisolated enum KikuchiOverlayExport {

@@ -17,7 +17,7 @@ TABLE = "docs/ipad-doors.tsv"
 KINDS = {"mac", "stand-in", "real"}
 SYSTEM = re.compile(r"\b(?:os\(|canImport\((?:AppKit|UIKit|Cocoa)\)|targetEnvironment\()")
 WORDS = r"(?:(?:@\w+(?:\([^)]*\))?|public|package|internal|fileprivate|private(?:\(set\))?|nonisolated(?:\(unsafe\))?|static|final|override|mutating|weak|lazy|indirect)\s+)*"
-DECLARED = re.compile(r"^( *)" + WORDS + r"(func|var|let|struct|class|enum|protocol|typealias|extension|actor)\s+([\w.]+)")
+DECLARED = re.compile(r"^( *)" + WORDS + r"(func|var|let|struct|class|enum|protocol|typealias|extension|actor|(?=init\b))\s*([\w.]+)")
 
 
 def places(source):
@@ -40,7 +40,7 @@ def places(source):
                 system, held, code, indent = open_blocks.pop()
                 if system and code:
                     inside = [(name, kind) for depth, name, kind in enclosing if depth < indent]
-                    in_body = inside and inside[-1][1] in ("func", "var")   # what a body declares is its own
+                    in_body = inside and inside[-1][1] in ("func", "var", "")   # what a body declares is its own
                     names += held if held and not in_body else [inside[-1][0]] if inside else ["(top)"]
             elif len(open_blocks) == 1:
                 whole = ""
@@ -97,6 +97,7 @@ def self_test():
         "two branches": ("#if os(macOS)\ntypealias A = B\n#else\nstruct A {\n    var b = 1\n}\n#endif\n", ["A"]),
         "in a function": ("enum A {\n    static func b() {\n        #if os(macOS)\n        c()\n        #endif\n    }\n}\n", ["b"]),
         "a local in a function": ("var a: Int {\n    #if os(macOS)\n    let b = 1\n    return b\n    #else\n    return 0\n    #endif\n}\n", ["a"]),
+        "in an initialiser": ("class A {\n    let b = 1\n    private init(c: Int) {\n        #if os(macOS)\n        d = c\n        #endif\n    }\n}\n", ["init"]),
         "in an extension": ("#if !os(macOS)\nextension View {\n    func a() {}\n    nonisolated static var b: Int { 1 }\n}\n#endif\n", ["a", "b"]),
         "another condition": ("#if DEBUG\nlet a = 1\n#endif\n", []),
         "an attribute": ("#if os(iOS)\n@MainActor enum A {}\n#endif\n", ["A"]),
