@@ -18,6 +18,7 @@ import DiffractoCore
 import DiffractoGeometry
 import Foundation
 import ShellAgentDoor
+import ShellCrystal
 import ShellUndo
 import TEMCore
 import TEMSession
@@ -69,7 +70,9 @@ extension MacTEMAgentDoor {
                            + "name), k_max (Å⁻¹) and tolerance (% of q) set the indexing. inner and outer set the annulus (px from the "
                            + "centre), fit_ring true fits the ring in it (answers at once; get_diffraction says fitting). tool ring or "
                            + "spot, log the display's log switch, unit_cell the Crystal View section's Unit cell switch (the unit cell's "
-                           + "edges in the crystal pane; off limits, as the switch is, while the pane is hidden).",
+                           + "edges in the crystal pane), crystal_style its Style (polyhedra only where the pane has any to "
+                           + "draw, a simulated slab never: get_crystal_view's has_polyhedra) and crystal_perspective its Perspective; the three are off limits, as the "
+                           + "controls are, while the pane is hidden.",
                        input: .window, parameters: diffractionParameters, acts: true) { call in
             guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
             switch diffractionItem(appState) {
@@ -142,6 +145,8 @@ extension MacTEMAgentDoor {
         AgentParameter("tool", .choice(DiffractionViewState.Tool.allCases.map(\.rawValue)), summary: "What a click on the pattern does."),
         AgentParameter("log", .boolean, summary: "Draw the pattern on a log scale."),
         AgentParameter("unit_cell", .boolean, summary: "Draw the unit cell's edges in the crystal pane."),
+        AgentParameter("crystal_style", .choice(CrystalStyle.allCases.map(\.rawValue)), summary: "How the crystal pane draws the atoms."),
+        AgentParameter("crystal_perspective", .boolean, summary: "Draw nearer atoms larger; off, atom columns line up along the beam."),
     ]
 
     // MARK: Answers
@@ -205,7 +210,8 @@ extension MacTEMAgentDoor {
         out.merge([
             "inner": AgentJSON.number(view.annulusInner), "outer": AgentJSON.number(view.annulusOuter),
             "tool": view.tool.rawValue, "log": view.useLog, "rings": rings, "spots": spots, "readout": rows,
-            "shows_unit_cell": view.showsUnitCell,
+            "shows_unit_cell": view.showsUnitCell, "crystal_style": view.crystalAppearance.style.rawValue,
+            "crystal_perspective": view.showsCrystalInPerspective,
             // A Simulation document's Microscope section (#907): the camera length its Spots table's R in mm is at.
             "camera_length_mm": AgentJSON.number(DemoDocuments.isSimulation(item.url) ? analysis.cameraLengthMM : nil),
             "fitting": analysis.isFitting, "failure": AgentJSON.orNull(analysis.failure),
@@ -262,9 +268,15 @@ extension MacTEMAgentDoor {
         if a["calibrate"] == "true" || a["fit_ring"] == "true", analysis.isFitting {
             return .refusal(status: 409, message: "A ring fit is running; ask again when get_diffraction says fitting false.")
         }
-        if a["unit_cell"] != nil, !view.showsCrystal {
-            return .refusal(status: 409, message: "The crystal pane is hidden, so its Unit cell switch is off; the person shows it with "
-                + "View > Show Crystal.")
+        if ["unit_cell", "crystal_style", "crystal_perspective"].contains(where: { a[$0] != nil }), !view.showsCrystal {
+            return .refusal(status: 409, message: "The crystal pane is hidden, so its Style, Unit cell and Perspective are off; the person "
+                + "shows it with View > Show Crystal.")
+        }
+        if a["crystal_style"] == CrystalStyle.polyhedra.rawValue, view.crystalAppearance.style != .polyhedra {
+            // A crystal set in the same call is the one the pane will draw.
+            if let why = DiffractionCrystalScenes.noPolyhedra(item, chosen: false, next: a["crystal"].flatMap(StandardCrystals.named)) {
+                return .refusal(status: 409, message: why)
+            }
         }
 
         // One call is one undo; the fits below are their own, as they land later.
@@ -288,6 +300,8 @@ extension MacTEMAgentDoor {
         if let tool = a["tool"].flatMap(DiffractionViewState.Tool.init(rawValue:)) { view.tool = tool }
         if let log = a["log"] { view.useLog = log == "true" }
         if let on = a["unit_cell"] { view.showsUnitCell = on == "true" }
+        if let style = a["crystal_style"].flatMap(CrystalStyle.init(rawValue:)) { view.crystalAppearance.style = style }
+        if let on = a["crystal_perspective"] { view.showsCrystalInPerspective = on == "true" }
         if a["calibrate"] == "true" {
             let families = analysis.standardFamilies()
             guard families.indices.contains(analysis.familyIndex) else {

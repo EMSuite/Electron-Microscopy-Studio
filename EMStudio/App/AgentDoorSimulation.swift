@@ -4,8 +4,8 @@
 //        New Simulation (`AppState.newSimulation`, the menu's own call); `get_crystal_view` reads the crystal pane beside the
 //        Diffraction room's pattern: its words (the phase, the zone axis and the tilt off it, the pane's label), the orientation as the
 //        3 by 3 matrix the simulated spots are drawn with (`CrystalOrientation.matrix`, row by row), EMSuiteUI's `CrystalSummary` of
-//        the scene, and with picture true the pane's picture (`CrystalSnapshot.image`, the same scene and view matrix the pane draws),
-//        so a check can see that crystal and pattern turn together.
+//        the scene, the style and the lens, and with picture true the pane's picture (`CrystalPicture.image`, the same atoms and view
+//        matrix the pane draws), so a check can see that crystal and pattern turn together.
 //
 //        The picture is drawn off the main actor (RealityKit's renderer is asynchronous) and the door's tools answer at once: the
 //        first ask for a view starts the drawing and answers 409 "ask again"; the next ask for the same view answers the PNG
@@ -39,8 +39,10 @@ extension MacTEMAgentDoor {
                   summary: "The crystal pane beside the Diffraction room's pattern: shown (false when hidden), the phase, place "
                       + "(the zone axis nearest the drawn orientation and the tilt off it, as the pane's label reads), orientation "
                       + "(the 3 by 3 matrix the simulated spots are drawn with, row by row: its columns are the lab x, y and z axes "
-                      + "in the crystal frame), shows_unit_cell, and crystal (the scene: atoms and bonds by element, the cell "
-                      + "lengths, the view's rotation rows and direction). With picture true, the pane's picture as a PNG: the first "
+                      + "in the crystal frame), shows_unit_cell, style (ballAndStick, spaceFilling or polyhedra; set_diffraction sets "
+                      + "it), has_polyhedra (false: that style is drawn as ball and stick), perspective, slab (the slab's words where a "
+                      + "Simulation document draws the one its multislice runs on, else null), and crystal (what is drawn: atoms and bonds "
+                      + "by element, the cell or box lengths, the view's rotation rows and direction). With picture true, the pane's picture as a PNG: the first "
                       + "ask for a view starts drawing it and answers 409; ask again. Answers in words while the simulated spots "
                       + "are off (the pane is then empty).",
                   input: .window,
@@ -64,12 +66,13 @@ extension MacTEMAgentDoor {
             return .refusal(status: 404, message: "The crystal pane is empty: show the simulated spots (simulate_pattern overlay true) "
                 + "or Index first.")
         }
-        let scene = DiffractionCrystalScenes.scene(for: analysis.crystal)
+        let coordination = DiffractionCrystalScenes.coordination(shownFor: item), appearance = view.crystalAppearance
         if picture {
-            return CrystalViewPicture.png(scene: scene, orientation: orientation, showsUnitCell: view.showsUnitCell, pixels: pictureSide)
+            return CrystalViewPicture.png(coordination, appearance: appearance, orientation: orientation, showsUnitCell: view.showsUnitCell,
+                                          pixels: pictureSide)
         }
         let cell = analysis.crystal.structure.cell
-        let summary = CrystalSummary(scene: scene, orientation: CrystalPaneModel.view(orientation), showsUnitCell: view.showsUnitCell)
+        let summary = CrystalSummary(scene: coordination.scene(for: appearance.style), orientation: CrystalPaneModel.view(orientation), showsUnitCell: view.showsUnitCell)
         let crystal = AgentJSON.encoded(summary).flatMap { try? JSONSerialization.jsonObject(with: $0) } ?? NSNull()
         return .json([
             "shown": view.showsCrystal,
@@ -77,6 +80,10 @@ extension MacTEMAgentDoor {
             "place": CrystalPaneModel.label(phase: analysis.crystal.name, orientation: orientation, cell: cell),
             "orientation": CrystalPaneModel.rows(orientation),
             "shows_unit_cell": view.showsUnitCell,
+            "style": appearance.style.rawValue,
+            "has_polyhedra": !coordination.polyhedra.isEmpty,
+            "perspective": appearance.perspective,
+            "slab": AgentJSON.orNull(DiffractionCrystalScenes.slab(item)?.caption),
             "crystal": crystal,
         ])
     }
@@ -85,22 +92,26 @@ extension MacTEMAgentDoor {
 /// The crystal pane's picture for the door: one drawing kept, the last view asked for, by everything that changes it.
 @MainActor enum CrystalViewPicture {
     private struct Key: Equatable {
-        var scene: CrystalScene
+        var coordination: CrystalCoordination
+        var appearance: CrystalAppearance
         var orientation: [[Double]]
         var showsUnitCell: Bool
         var pixels: Int
 
         // Written out (not synthesized) so the unused-code scan sees each field read.
         static func == (a: Key, b: Key) -> Bool {
-            a.scene == b.scene && a.orientation == b.orientation && a.showsUnitCell == b.showsUnitCell && a.pixels == b.pixels
+            a.coordination == b.coordination && a.appearance == b.appearance && a.orientation == b.orientation
+                && a.showsUnitCell == b.showsUnitCell && a.pixels == b.pixels
         }
     }
 
     private static var drawn: (key: Key, png: Data?)?
     private static var drawing: Key?
 
-    static func png(scene: CrystalScene, orientation: CrystalOrientation, showsUnitCell: Bool, pixels: Int) -> AgentToolOutput {
-        let key = Key(scene: scene, orientation: CrystalPaneModel.rows(orientation), showsUnitCell: showsUnitCell, pixels: pixels)
+    static func png(_ coordination: CrystalCoordination, appearance: CrystalAppearance, orientation: CrystalOrientation, showsUnitCell: Bool,
+                    pixels: Int) -> AgentToolOutput {
+        let key = Key(coordination: coordination, appearance: appearance, orientation: CrystalPaneModel.rows(orientation),
+                      showsUnitCell: showsUnitCell, pixels: pixels)
         if let drawn, drawn.key == key {
             guard let png = drawn.png else {
                 return .refusal(status: 503, message: "The crystal could not be drawn: this Mac offers no Metal device.")
@@ -110,8 +121,8 @@ extension MacTEMAgentDoor {
         if drawing != key {
             drawing = key
             Task {
-                let image = await CrystalSnapshot.image(scene, orientation: CrystalPaneModel.view(orientation), showsUnitCell: showsUnitCell,
-                                                        pixels: pixels)
+                let image = await CrystalPicture.image(coordination, appearance: appearance, orientation: CrystalPaneModel.view(orientation),
+                                                       showsUnitCell: showsUnitCell, width: pixels, height: pixels)
                 if drawing == key {
                     drawn = (key, image.flatMap(AgentJSON.png))
                     drawing = nil

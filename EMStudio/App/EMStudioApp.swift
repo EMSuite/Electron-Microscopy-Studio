@@ -248,10 +248,15 @@ private struct ImageCommands: Commands {
             .disabled(appState?.processAreaHasDocument != true)
             // The Diffraction room's crystal pane beside the pattern (#789); on in that room only (the bottom bar's toggle is #921).
             let diffractionView = appState?.navigation.workspaceArea == .diffraction ? appState?.openItems.selected?.diffractionView : nil
+            // As the section's switch: off while the pane is hidden, and in the parts of the room that have no crystal pane.
+            let showsCrystalPane = diffractionView?.showsCrystal == true && appState.map { DiffractionPart.showsCrystalPane($0.diffractionPart) } == true
             Button(diffractionView?.showsCrystal == true ? "Hide Crystal" : "Show Crystal") {
                 diffractionView?.showsCrystal.toggle()
             }
             .disabled(diffractionView == nil)
+            Toggle("Crystal in Perspective", isOn: Binding(get: { diffractionView?.showsCrystalInPerspective == true },
+                                                           set: { diffractionView?.showsCrystalInPerspective = $0 }))
+                .disabled(!showsCrystalPane)
         }
         CommandMenu("Image") {
             // The Image room's measuring tools (V1-5), ⌃⌘1…4: a Toggle each, so the chosen tool carries the menu's

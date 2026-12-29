@@ -28,6 +28,11 @@ package final class DiffractionViewState {
     package var showsCrystal = true
     /// The crystal pane draws the unit cell's edges.
     package var showsUnitCell = true
+    /// How the crystal pane draws the atoms: the raw value of EMSuiteUI's `CrystalStyle`, a name here because this layer draws nothing.
+    /// Nil is its first style, ball and stick; the app reads and writes both choices as one `CrystalAppearance` (`crystalAppearance`).
+    package var crystalStyle: String?
+    /// The crystal pane draws nearer atoms larger; off, atom columns line up along the beam.
+    package var showsCrystalInPerspective = false
     /// The Add Phase sheet is in front (#788): Add Phase… in the Phases section or on a Simulation document's empty pattern, and
     /// File > New Simulation, which opens the document with the sheet up. Cancel leaves it false.
     package var isAddingPhase = false

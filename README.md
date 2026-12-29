@@ -91,7 +91,8 @@ The rooms:
   Find Phases ranks your phases against the measured rings or spots, and with the sample's elements (typed or taken from the
   EDS room) also the Materials Project's most stable phases of every combination of them, saying how many came from each.
   The crystal pane beside the pattern appears with the simulated spots and shows the phase in 3D down the same beam; turning it
-  turns the spots, and View > Hide Crystal hides it.
+  turns the spots, and View > Hide Crystal hides it. Crystal View draws it as ball and stick, space filling or coordination
+  polyhedra, in parallel projection or in perspective.
   File > New Simulation (⇧⌘N) opens the simulated spots with no measured pattern under them, on a list of your phases to
   choose from (with none yet, the Add Phase sheet is in front). A simulation has five steps in the sidebar, whichever of its tabs is
   in front: Crystal (phase, orientation and specimen), Diffraction, HRTEM, CBED and STEM. Its Microscope section sets the

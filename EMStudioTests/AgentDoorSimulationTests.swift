@@ -2,8 +2,8 @@
 //  AgentDoorSimulationTests.swift
 //  The agent door's Simulation tools (#846, plan row R8b), through a real door over MCP: new_simulation opens File > New
 //  Simulation's document in the Diffraction room, and get_crystal_view reads the crystal pane beside it: the phase, the zone axis,
-//  the orientation as the simulated spots' matrix (at [0 0 1] and no turn the kit's lab frame is the crystal's: the identity), the
-//  scene (Au as a phase: 14 atoms, no bond), and the words for an empty pane, with no phase yet (#1111) and with the spots off. Red
+//  the orientation as the simulated spots' matrix (at [0 0 1] and no turn the kit's lab frame is the crystal's: the identity), what
+//  is drawn (the slab of Au as a phase, no bond), the style and the lens, and the words for an empty pane, with no phase yet (#1111) and with the spots off. Red
 //  before: the door had neither tool.
 //
 //  The Microscope section, the Unit cell switch and the Export section (#846's last gaps): set_simulation sets the voltage and the
@@ -16,6 +16,7 @@
 import DiffractoCore
 import Foundation
 import ShellAgentDoor
+import ShellCrystal
 import TEMCore
 import TEMSession
 import XCTest
@@ -104,7 +105,14 @@ nonisolated final class AgentDoorSimulationTests: XCTestCase {
         let rows = try XCTUnwrap(answer["orientation"] as? [[Double]])
         for i in 0..<3 { for j in 0..<3 { XCTAssertEqual(rows[i][j], i == j ? 1 : 0, accuracy: 1e-12, "\(rows)") } }
         let crystal = try XCTUnwrap(answer["crystal"] as? [String: Any])
-        XCTAssertEqual(crystal["atoms"] as? Int, 14)
+        // The pane of a Simulation document draws its slab (#897), and the door says the same. Red before: 14, the unit cell's.
+        let simulated = try XCTUnwrap(state.openItems.selected)
+        let slab = try XCTUnwrap(DiffractionCrystalScenes.slab(simulated))
+        XCTAssertEqual(crystal["atoms"] as? Int, slab.atoms.count)
+        XCTAssertEqual(answer["slab"] as? String, slab.caption)
+        XCTAssertEqual(answer["style"] as? String, "ballAndStick")
+        XCTAssertEqual(answer["has_polyhedra"] as? Bool, false)
+        XCTAssertEqual(answer["perspective"] as? Bool, false)
 
         // The pane follows the spots: another zone axis is the answer's at once.
         let item = try XCTUnwrap(state.openItems.selected)
@@ -126,7 +134,9 @@ nonisolated final class AgentDoorSimulationTests: XCTestCase {
         for control in ["diffraction.microscope.voltage", "diffraction.microscope.cameraLength"] {
             XCTAssertEqual(AgentDoorCoverage.controls[control], .tool("set_simulation"), control)
         }
-        XCTAssertEqual(AgentDoorCoverage.controls["diffraction.crystal.unitCell"], .tool("set_diffraction"))
+        for control in ["diffraction.crystal.unitCell", "diffraction.crystal.style", "diffraction.crystal.perspective"] {
+            XCTAssertEqual(AgentDoorCoverage.controls[control], .tool("set_diffraction"), control)
+        }
         for export in [RoomExport.readout, .spots] {
             XCTAssertEqual(AgentDoorCoverage.reach(of: export), .tool("save_diffraction"), export.id)
         }
@@ -194,7 +204,23 @@ nonisolated final class AgentDoorSimulationTests: XCTestCase {
         XCTAssertFalse(item.diffractionView.showsUnitCell)
         let pane = try await call("get_crystal_view")
         XCTAssertEqual(try json(pane.text)["shows_unit_cell"] as? Bool, false)
+        // The style and the lens (EMSuiteUI#202): set and read back; a slab has no polyhedra, so they are refused as the menu has them off.
+        let styled = try await call("set_diffraction", ["crystal_style": "spaceFilling", "crystal_perspective": true])
+        XCTAssertFalse(styled.refused, styled.text)
+        XCTAssertEqual(try json(styled.text)["crystal_style"] as? String, "spaceFilling")
+        XCTAssertEqual(item.diffractionView.crystalAppearance, CrystalAppearance(style: .spaceFilling, perspective: true))
+        let drawnSo = try await call("get_crystal_view")
+        XCTAssertEqual(try json(drawnSo.text)["style"] as? String, "spaceFilling")
+        XCTAssertEqual(try json(drawnSo.text)["perspective"] as? Bool, true)
+        let none = try await call("set_diffraction", ["crystal_style": "polyhedra", "crystal_perspective": false])
+        XCTAssertTrue(none.refused)
+        XCTAssertTrue(none.text.contains("the simulated slab is drawn without bonds"), "not that the crystal has none: \(none.text)")
+        XCTAssertEqual(item.diffractionView.crystalAppearance, CrystalAppearance(style: .spaceFilling, perspective: true), "a refused call changes nothing")
+
         item.diffractionView.showsCrystal = false
+        let unseen = try await call("set_diffraction", ["crystal_style": "ballAndStick"])
+        XCTAssertTrue(unseen.refused, unseen.text)
+        XCTAssertEqual(item.diffractionView.crystalAppearance.style, .spaceFilling)
         let log = item.diffractionView.useLog
         let hidden = try await call("set_diffraction", ["unit_cell": true, "log": !log])
         XCTAssertTrue(hidden.refused, hidden.text)

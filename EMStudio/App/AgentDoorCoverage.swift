@@ -65,6 +65,8 @@ nonisolated enum AgentDoorCoverage {
         "diffraction.powder.pane": .tool("powder_pattern"),
         "diffraction.powder.peaks": .tool("powder_pattern"),
         "diffraction.crystal.unitCell": .tool("set_diffraction"),
+        "diffraction.crystal.style": .tool("set_diffraction"),
+        "diffraction.crystal.perspective": .tool("set_diffraction"),
         "diffraction.family": .tool("set_diffraction"),
         "diffraction.figureDrag": .tool("get_diffraction_figure"),
         "diffraction.fitRing": .tool("set_diffraction"),
@@ -681,6 +683,7 @@ nonisolated enum AgentDoorCoverage {
         #"appState?.showsProcessPane(ResultsTrayState.paneID) == true ? "Hide Results" : "Show Results""#: .personOnly(layoutReason),
         #"appState?.showsProcessPane(.output) == true ? "Hide Output" : "Show Output""#: .personOnly(layoutReason),
         #"diffractionView?.showsCrystal == true ? "Hide Crystal" : "Show Crystal""#: .personOnly(layoutReason),
+        "Crystal in Perspective": .tool("set_diffraction"),
         // Image: the measuring tools.
         "tool.title": .tool("set_image_room"),
         // Workspace
