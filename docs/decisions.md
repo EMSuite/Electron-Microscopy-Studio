@@ -973,6 +973,28 @@ asks before the app may write beside a file. The marks' session file stays what 
 **What would reverse it.** People who need the work to travel with the data to another Mac: the records can then be exported into the
 session file, whose format has room for them.
 
+## 2026-12-28 — How a series is added up
+
+**What.** A drift-corrected sum follows each frame against the frames before it, then once more against the mean of the others, on frames smoothed by
+2 px and without the camera's bad pixels. It moves frames by whole pixels and keeps the area all of them show, so every pixel is a sum of counts. A frame whose match is no better than
+noise or far below the other frames', or that jumps away alone is doubted; it stays in the sum until the person leaves it out.
+
+**Why.** Whole pixels and the common area are HyperSpy's defaults. Its Sobel filter, and its median over every pixel, are not taken: at one electron a pixel they
+misplace 14 or 15 of 15 frames of planted series that the smoothing follows (`docs/parity.md` has the table). A doubted frame is not
+dropped unasked, because leaving data out is the microscopist's decision.
+
+The bad pixels are found from nine frames of the series together (the smallest and the largest value of each pixel), which costs up to nine more
+reads, and up to as many again when one of the nine was blanked. Two rules that looked at one frame failed: in a sparse frame an electron looks like a hot pixel.
+
+The place is the highest correlation over the pixels both frames cover, not the peak of the windowed cross-correlation (HyperSpy's): on two public series that peak
+was up to 32 px and up to 208 px off (issue 1407), because a window that stands still over broad contrast pulls it towards no shift, and because on a lattice
+a long drift against the first frame lands on another period. Taking a broad background off first was tried: it follows
+weak specimens under uneven light, but it loses the particles that tell a lattice's periods apart, and a beam's edge then holds the frames without a word.
+Each frame is placed on the mean of all frames before it, which grows with the drift, not on the first frame: a long drift leaves nothing of the first frame in view.
+How firmly a frame is held is reported beside its shift, because a match alone does not show it.
+
+**What would reverse it.** Real series that this search loses and an edge filter follows.
+
 ## 2026-12-28 — Undo in the Diffraction room covers every change, and Index's answer comes back (#1408)
 
 **What.** Each change a person makes in the Diffraction room, and the settings of one agent call, is one named step in Edit > Undo (a ring fit or
