@@ -74,7 +74,7 @@ extension MacTEMAgentDoor {
                   summary: "What the shown Simulation document (or its HRTEM image) holds: the phase and zone axis, the zone axis "
                       + "nearest the drawn orientation and the angle off it, the camera length and the Spots table's rows (hkl, R in "
                       + "px and mm, q, d, the Laue zone, the dynamical intensity where Dynamical is on), the rings of the outer Laue "
-                      + "zones (or where the first-order one lies outside the pattern; none with the crystal tilted off the zone axis: not known), "
+                      + "zones (or where the first-order one lies outside the pattern; none where they are not known: the crystal tilted off the zone axis, no phase, scale or beam energy), "
                       + "the specimen's summary or why it is refused, the optics and defocus, the stored thicknesses, the image's method line, frozen phonons "
                       + "(σ, configurations, the plan line, the run's progress, the convergence), Place Beside (the measured image, layout, "
                       + "rotation, inset size, and the scale both share or why the pair is not drawn), the potential, the transfer (point "

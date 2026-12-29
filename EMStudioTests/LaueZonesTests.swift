@@ -289,7 +289,7 @@ nonisolated final class LaueZonesTests: XCTestCase {
         XCTAssertTrue(analysis.laueZoneRings(image: image).isEmpty)
     }
 
-    /// Ten rings on one pattern are one sentence in the inspector (#1454): the first and the last; one or two keep a sentence each. Red
+    /// Ten rings on one pattern are one sentence in the inspector (#1454): the first and the last; up to three keep a sentence each. Red
     /// before: ten sentences in one paragraph.
     func testManyRingsAreOneSentence() throws {
         let zones = try XCTUnwrap(LaueZones(silicon, zoneAxis: SIMD3(5, 7, 11)))
@@ -300,7 +300,8 @@ nonisolated final class LaueZonesTests: XCTestCase {
         XCTAssertEqual(LaueZoneRing.sentence(rings, locale: UnitDisplay.point),
                        "The rings of 10 Laue zones are on this pattern, from the first at \(UnitDisplay.number(rings[0].q, digits: 3, locale: UnitDisplay.point)) Å⁻¹ "
                            + "to the 10th at \(UnitDisplay.number(reach, digits: 3, locale: UnitDisplay.point)) Å⁻¹.")
-        XCTAssertEqual(LaueZoneRing.sentence(Array(rings.prefix(2)), locale: UnitDisplay.point), "\(rings[0].sentence()) \(rings[1].sentence())")
+        XCTAssertEqual(LaueZoneRing.sentence(Array(rings.prefix(3)), locale: UnitDisplay.point),
+                       rings.prefix(3).map { $0.sentence() }.joined(separator: " "))
         XCTAssertEqual(LaueZoneRing.sentence([], locale: UnitDisplay.point), "")
     }
 }

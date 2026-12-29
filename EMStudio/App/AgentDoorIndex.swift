@@ -153,7 +153,7 @@ extension MacTEMAgentDoor {
                            + "simulation: the zone axis, the turn, whether Index's orientation is drawn, and the spots on the pattern "
                            + "(hkl, row, column, relative intensity, laue_zone, off_ewald_sphere) or why there are none, and laue_zone_rings, the "
                            + "radius of each outer Laue zone's ring in Å⁻¹ and whether it is on the pattern (empty means not known, not none: "
-                           + "on a measured pattern and with the crystal tilted off the zone axis).",
+                           + "on a measured pattern, with the crystal tilted off the zone axis, and without a phase, a scale or a beam energy).",
                        input: .window,
                        parameters: [
                            AgentParameter("overlay", .boolean, summary: "Show the simulated spots."),

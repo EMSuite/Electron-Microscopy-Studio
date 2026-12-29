@@ -428,8 +428,8 @@ package final class DiffractionAnalysis {
         let task = Task { [weak self] in
             // The image's pixels are let go before the search itself, which reads its own small pattern (#1477).
             let found: DiffractionCentre? = await offMainActor {
-                let beam = given.take().map { DiffractionCompute.BeamSearch($0) }
-                return Task.isCancelled ? nil : beam?.centre()
+                guard !Task.isCancelled, let beam = given.take().map({ DiffractionCompute.BeamSearch($0) }), !Task.isCancelled else { return nil }
+                return beam.centre()
             }
             guard let self, !Task.isCancelled, search == centreSearch else { return }
             isFindingCentre = false
@@ -666,9 +666,9 @@ package final class DiffractionAnalysis {
         stopIndex()
     }
 
-    /// The file closed: whatever still runs on it ends at its next stage and lands nowhere, so its pixels go with it (#1477).
+    /// The file closed: the search for the beam and the return of saved work end at their next stage and land nowhere, so its pixels go with
+    /// it (#1477). A ring fit and Index ended before (`OpenItem.forgetDiffractionSteps`).
     package func close() {
-        stop()
         restoreTask?.cancel()
         centreTask?.cancel()
         isFindingCentre = false

@@ -56,7 +56,7 @@ nonisolated final class RoomReleaseTests: XCTestCase {
     }
 
     /// The search for the beam, begun when the Diffraction room opened the pattern, ends with the file and lands nowhere (#1477): on a 187 MP
-    /// image it holds 0.4 GB. Red before: nothing told the Diffraction room of the close, and the beam found became the closed pattern's centre.
+    /// image it holds 0.4 GB. Red before: it went on, and the beam found became the closed pattern's centre.
     @MainActor func testClosingAFileEndsTheSearchForItsBeam() async throws {
         let url = try plantedCopy().deletingPathExtension().appendingPathExtension("tif")
         try DemoDocuments.writeStackTIFF(to: url, frames: 1, width: 256, height: 256) { _, x, y in
