@@ -13,6 +13,7 @@ import XCTest
 
 nonisolated final class RippleOpeningTests: XCTestCase {
     private var folder = URL(fileURLWithPath: "/")
+    private static let scaled = "ev-per-chan\t10\nbeam-energy\t15\n"
 
     override func setUpWithError() throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("ripple-\(UUID().uuidString)")
@@ -48,7 +49,7 @@ nonisolated final class RippleOpeningTests: XCTestCase {
     func testTheCountsOfEveryLayoutAreTheSamePixels() throws {
         for (order, type, length) in [("vector", "unsigned", 1), ("image", "unsigned", 1), ("vector", "unsigned", 2), ("image", "signed", 2),
                                       ("vector", "signed", 4), ("image", "unsigned", 4), ("vector", "signed", 1)] {
-            let url = try plant(recordBy: order, type: type, length: length, extra: "ev-per-chan\t10\n")
+            let url = try plant(recordBy: order, type: type, length: length, extra: Self.scaled)
             let loaded = try RippleOpening.open(url: url)
             XCTAssertEqual([loaded.nx, loaded.ny, loaded.channels], [3, 2, 4])
             XCTAssertEqual(counts(loaded), inOrder, "\(order) \(type) \(length)")
@@ -57,20 +58,20 @@ nonisolated final class RippleOpeningTests: XCTestCase {
 
     /// The highest 16-bit count stays whole, and a 32-bit one above it too.
     func testLargeCountsStayWhole() throws {
-        XCTAssertEqual(counts(try RippleOpening.open(url: try plant(length: 2, extra: "ev-per-chan\t10\n") { p, c in p == 5 && c == 3 ? 65_535 : 0 })).last, 65_535)
-        XCTAssertEqual(counts(try RippleOpening.open(url: try plant(length: 4, extra: "ev-per-chan\t10\n") { p, c in p == 5 && c == 3 ? 70_000 : 0 })).last, 70_000)
+        XCTAssertEqual(counts(try RippleOpening.open(url: try plant(length: 2, extra: Self.scaled) { p, c in p == 5 && c == 3 ? 65_535 : 0 })).last, 65_535)
+        XCTAssertEqual(counts(try RippleOpening.open(url: try plant(length: 4, extra: Self.scaled) { p, c in p == 5 && c == 3 ? 70_000 : 0 })).last, 70_000)
     }
 
     func testValuesThatAreNoCountsAreRefused() throws {
-        XCTAssertTrue(refusal { _ = try RippleOpening.open(url: try plant(type: "signed", length: 2, extra: "ev-per-chan\t10\n") { p, _ in p == 4 ? -3 : 1 }) }
+        XCTAssertTrue(refusal { _ = try RippleOpening.open(url: try plant(type: "signed", length: 2, extra: Self.scaled) { p, _ in p == 4 ? -3 : 1 }) }
             .contains("no counts"))
         let half = (0..<24).reduce(into: Data()) { data, i in withUnsafeBytes(of: (Float(i) + 0.5).bitPattern.littleEndian) { data.append(contentsOf: $0) } }
-        XCTAssertTrue(refusal { _ = try RippleOpening.open(url: try plant(type: "float", length: 4, extra: "ev-per-chan\t10\n", raw: half)) }
+        XCTAssertTrue(refusal { _ = try RippleOpening.open(url: try plant(type: "float", length: 4, extra: Self.scaled, raw: half)) }
             .contains("fractional"))
     }
 
     func testProgressReachesTheEndAndACancelledOpenStops() async throws {
-        let url = try plant(extra: "ev-per-chan\t10\n")
+        let url = try plant(extra: Self.scaled)
         let task = Task.detached { () -> Bool in
             while !Task.isCancelled { await Task.yield() }
             do { _ = try RippleOpening.open(url: url) } catch { return error is CancellationError }
@@ -107,7 +108,7 @@ nonisolated final class RippleOpeningTests: XCTestCase {
             let look = try RippleOpening.look(url: url)
             XCTAssertEqual([look.width, look.height, look.channels, look.bytes], [3, 2, 4, 24])
             XCTAssertTrue(look.asksForScale, extra)
-            XCTAssertTrue(refusal { _ = try RippleOpening.open(url: url) }.contains("does not state its energy scale"))
+            XCTAssertEqual(refusal { _ = try RippleOpening.open(url: url) }, RippleOpening.notAnswered(name: url.lastPathComponent))
         }
     }
 
@@ -132,15 +133,21 @@ nonisolated final class RippleOpeningTests: XCTestCase {
         }
         let wrongUnit = try plantSpectrum("c", units: "nm")
         XCTAssertTrue(refusal { _ = try RippleOpening.scale(ofSpectrum: wrongUnit, channels: 4) }.contains("eV or keV"))
-        // Beside the map, such a spectrum is no answer: the person is asked.
+        // Beside the map, such a spectrum is no answer, and one with more channels a likely one: the person is asked in both cases.
         let map = try plant("d"); try plantSpectrum("d", channels: 8)
         XCTAssertTrue(try RippleOpening.look(url: map).asksForScale)
+        XCTAssertNil(try RippleOpening.look(url: map).likely)
+        try plantSpectrum("d", channels: 7)
+        let cut = try RippleOpening.look(url: map)
+        XCTAssertTrue(cut.asksForScale)
+        XCTAssertNil(cut.found)
+        XCTAssertEqual(cut.likely?.source, "d.msa")
     }
 
     func testATypedScaleOpensTheFileAndIsNamed() throws {
         let url = try plant("typed-\(UUID().uuidString)")
         guard case .success(let scale) = RippleOpening.EnergyScale.typed(perChannelEV: 20, firstChannelEV: -200, beamEnergyKeV: 15) else { return XCTFail("a good scale") }
-        RippleOpening.remember(scale, for: url)
+        RippleOpening.remember(RippleOpening.Answer(scale: scale, beamEnergyKeV: 15), for: url)
         let loaded = try RippleOpening.open(url: url)
         XCTAssertEqual(loaded.energyAxis.offset, -0.2, accuracy: 1e-12)
         XCTAssertEqual(loaded.metadata.instrument, "Ripple file, energy scale typed (SEM)")
@@ -150,6 +157,21 @@ nonisolated final class RippleOpeningTests: XCTestCase {
                 XCTFail("\(String(describing: (per, first, beam)))"); continue
             }
         }
+    }
+
+    /// Energies without a beam energy (`ev-per-chan` is Ripple's own key, `beam-energy` HyperSpy's): the beam alone is asked, or an SEM's map would
+    /// be quantified as a thin film. Mutation: such a map opened without a question, or the energies taken from the answer.
+    func testAMapWithoutABeamEnergyAsksForThatAlone() throws {
+        let name = "beam-\(UUID().uuidString)", url = try plant(name, extra: "ev-per-chan\t10\n")
+        let look = try RippleOpening.look(url: url)
+        XCTAssertTrue(look.asksForScale)
+        XCTAssertEqual(look.found?.perChannelEV, 10)
+        XCTAssertEqual(refusal { _ = try RippleOpening.open(url: url) }, RippleOpening.notAnswered(name: url.lastPathComponent))
+        RippleOpening.remember(RippleOpening.Answer(scale: RippleOpening.EnergyScale(firstChannelEV: 5, perChannelEV: 5, beamEnergyKeV: 15), beamEnergyKeV: 15), for: url)
+        let loaded = try RippleOpening.open(url: url)
+        XCTAssertEqual(loaded.energyAxis.scale, 0.01, accuracy: 1e-12)
+        XCTAssertTrue(SEMEDSOpening.isSEM(loaded.metadata))
+        XCTAssertFalse(try RippleOpening.look(url: try plant("named", extra: "ev-per-chan\t10\nsignal\tEDS_SEM\n")).asksForScale, "the header names the mode")
     }
 
     // MARK: Files that do not open
@@ -169,5 +191,9 @@ nonisolated final class RippleOpeningTests: XCTestCase {
         XCTAssertTrue(refusal { _ = try RippleOpening.look(url: try plant("light", extra: "depth-units\tnm\ndepth-scale\t1\n")) }.contains("in nm"))
         let words = refusal { _ = try RippleOpening.look(url: try plant("type", type: "complex")) }
         XCTAssertFalse(words.contains("RosettaSciIO"), words)
+        try Data("#FORMAT      : EMSA/MAS Spectral Data File\r\n#XPERCHAN    : x\r\n#SPECTRUM    : \r\n1.0\r\n#ENDOFDATA   : \r\n".utf8)
+            .write(to: folder.appendingPathComponent("bad.msa"))
+        let spectrum = refusal { _ = try RippleOpening.scale(ofSpectrum: folder.appendingPathComponent("bad.msa"), channels: 4) }
+        XCTAssertFalse(spectrum.contains("RosettaSciIO"), spectrum)
     }
 }

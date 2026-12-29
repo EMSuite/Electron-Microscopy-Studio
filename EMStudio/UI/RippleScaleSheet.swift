@@ -1,7 +1,7 @@
 //
 //  RippleScaleSheet.swift
 //  Role: the question File > Open asks for a Ripple map without an energy scale (#1403): energy per channel, energy of the first channel and
-//        beam energy, typed or filled in from a spectrum of the same measurement. The range the channels then cover stands under them, so
+//        beam energy, typed or filled in from a spectrum of the same measurement; the beam energy alone when the map states its energies. The range the channels then cover stands under them, so
 //        that a slip shows before the map opens. Built as the report sheet is (`ResultsReportSheet`): a grouped form over the two buttons.
 //
 
@@ -15,23 +15,27 @@ struct RippleScaleSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var choosesSpectrum = false
 
-    private var scale: RippleOpening.EnergyScale? { if case .success(let scale) = question.scale { scale } else { nil } }
+    private var answer: RippleOpening.Answer? { if case .success(let answer) = question.answer { answer } else { nil } }
 
     var body: some View {
         VStack(spacing: 0) {
             Form {
                 Section {
-                    field("Energy per channel", unit: "eV", text: $question.perChannel, prompt: "10", id: "perChannel")
-                    field("Energy of the first channel", unit: "eV", text: $question.firstChannel, prompt: "0", id: "firstChannel")
+                    if question.asksForEnergies {
+                        field("Energy per channel", unit: "eV", text: $question.perChannel, prompt: "10", id: "perChannel")
+                        field("Energy of the first channel", unit: "eV", text: $question.firstChannel, prompt: "0", id: "firstChannel")
+                    }
                     field("Beam energy", unit: "kV", text: $question.beam, prompt: "15", id: "beam")
-                    LabeledContent("Channels cover", value: question.range ?? "–")
-                        .accessibilityIdentifier("ripple.scale.range")
+                    if question.asksForEnergies {
+                        LabeledContent("Channels cover", value: question.range ?? "–")
+                            .accessibilityIdentifier("ripple.scale.range")
+                    }
                 } header: {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(RippleOpening.askTitle(names: question.maps.map(\.name)))
+                        Text(RippleOpening.askTitle(names: question.maps.map(\.name), energies: question.asksForEnergies))
                             .font(.headline)
                             .foregroundStyle(.primary)
-                        Text(RippleOpening.askDetail)
+                        Text(RippleOpening.askDetail(energies: question.asksForEnergies))
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
@@ -45,22 +49,28 @@ struct RippleScaleSheet: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("ripple.scale.problem")
+                    } else if question.isFromLastMap {
+                        Text("Filled in from the last map: check it.")
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
             .formStyle(.grouped)
             Divider()
             HStack {
-                Button("Take from a Spectrum…") { choosesSpectrum = true }
-                    .help("Fill in the scale and the beam energy of a spectrum (.msa) of the same measurement")
-                    .accessibilityIdentifier("ripple.scale.spectrum")
+                if question.asksForEnergies {
+                    Button("Take from a Spectrum…") { choosesSpectrum = true }
+                        .help("Fill in the scale and the beam energy of a spectrum (.msa) of the same measurement")
+                        .accessibilityIdentifier("ripple.scale.spectrum")
+                }
                 Spacer()
                 Button("Don’t Open", role: .cancel) { end(nil) }
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("ripple.scale.cancel")
-                Button("Open") { end(scale) }
+                Button("Open") { end(answer) }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(scale == nil)
+                    .disabled(answer == nil)
                     .accessibilityIdentifier("ripple.scale.open")
             }
             .controlSize(.large)
@@ -73,7 +83,7 @@ struct RippleScaleSheet: View {
             case .failure(let error): question.refused(error)
             }
         }
-        // The window closed under the sheet: the Open that waits is told.
+        // However the sheet went: the Open that waits is told.
         .onDisappear { question.finish(nil) }
     }
 
@@ -90,8 +100,8 @@ struct RippleScaleSheet: View {
         }
     }
 
-    private func end(_ scale: RippleOpening.EnergyScale?) {
-        question.finish(scale)
+    private func end(_ answer: RippleOpening.Answer?) {
+        question.finish(answer)
         dismiss()
     }
 }

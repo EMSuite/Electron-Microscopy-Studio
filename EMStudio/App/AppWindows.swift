@@ -114,7 +114,6 @@ final class AppWindows {
         state.showWindow = nil
         state.closeWindow = nil
         state.sheetWindow = nil
-        state.rippleScaleQuestion?.finish(nil)
         if front === state { front = onScreen.last }
         if state.quitQuestion != nil, !parked.contains(where: { $0 === state }) { parked.append(state) }
         // The last-session record follows the windows still on screen; with none left it keeps what the last one held. Not while
@@ -128,6 +127,7 @@ final class AppWindows {
     /// AppState <- AppWindows.openWindow's context), so a state left holding them keeps them for the app's life. A state parked for
     /// what it would lose keeps everything; nothing is released while the app quits.
     func windowWillClose(_ state: AppState) {
+        state.rippleScaleQuestion?.finish(nil)   // the Open that waits for it ends
         // Before the question: a write that fails now is one it must know of.
         state.work.flush()
         guard !isTerminating, state.quitQuestion == nil else { return }

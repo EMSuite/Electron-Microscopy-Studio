@@ -205,9 +205,10 @@ FormatoKit's sniff decides, since the sniff knows none of these formats (an h5eb
   `RoomSizeRule` counts what its signals hold unpacked. Two places do not: the EDS room's own Open button (EMSuiteUI's `EDXRoom`) offers
   the zip alone, and an EELS export's methods record names the counts held, not the folder.
 - A Ripple `.rpl` goes by its extension too (`RippleOpening`, #1403): a spectrum image for the EDS room, its counts in the `.raw` of its name.
-  The energy scale is the header's, else that of the `.msa` of its name, else the person's: `FileInventory.asksForEnergyScale` holds the Open until
-  `RippleScaleQuestion` is answered (the agent door brings the answer as parameters). `LinkedFile` fingerprints header and counts together, and
-  `RoomSizeRule` counts the `.raw`.
+  The energy scale is the header's, else that of the `.msa` of its name, else the person's (`RippleOpening.scaleInUse`). `AppState.open` asks
+  once for all such files of a batch (`FileInventory.asksForEnergyScale`, `RippleScaleQuestion`) before it gives them to windows; each file's Open
+  then takes its answer (`RippleOpening.takeFresh`), as it takes the one the agent door brings as parameters. `LinkedFile` fingerprints header and
+  counts together, `WorkKey` adds the scale, so work done on a wrong scale does not come back on the right one, and `RoomSizeRule` counts the `.raw`.
 - The vendors' EBSD files (`EBSDOpening.isVendorFile`: EDAX `.up1`/`.up2`/`.ang`, Oxford `.ebsp`/`.ctf`, and a `.dat` with a
   NORDIF `Setting.txt` beside it): a pattern file, or a map with the pattern file of its name beside it, is a pattern
   dataset for the Patterns room; an `.ang` or `.ctf` alone (`EBSDOpening.isLoneMap`) is an orientation map for the Maps room.

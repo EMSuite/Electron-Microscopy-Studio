@@ -213,6 +213,11 @@ nonisolated final class AgentDoorFolderTests: XCTestCase {
         XCTAssertEqual(state.navigation.workspaceArea, .edx)
         XCTAssertEqual(try XCTUnwrap(state.edx.source).energyAxis.offset, -0.1, accuracy: 1e-12)
         XCTAssertNil(state.rippleScaleQuestion)
+        XCTAssertFalse(RippleOpening.hasFresh(root.appendingPathComponent("door.rpl")), "the person's next Open asks")
+
+        try RipplePlant.write("beam", in: root, extra: "ev-per-chan\t10\n")
+        let beam = try await call("open_file", ["path": "beam.rpl"])
+        XCTAssertTrue(beam.refused && beam.text.contains("beam_energy_kv") && !beam.text.contains("energy_per_channel_ev"), beam.text)
     }
 
     /// `fresh` marks the file until it is closed, and is refused on a file that is open: its work is the person's. A file that does not open

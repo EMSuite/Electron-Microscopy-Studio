@@ -6,9 +6,10 @@
 //        THE ENERGY SCALE. A `.rpl` can state it (`ev-per-chan`, `depth-scale`), and RosettaSciIO's own files do. Those of AZtec and INCA state
 //        only the size and the number type (all public ones found, Zenodo 6566768, 12165684, 21299375). HyperSpy's users then copy the scale from
 //        a spectrum of the same measurement (`get_calibration_from` an `.msa`), and so does the app: from the `.msa` of the same name beside the
-//        file, else from a spectrum the person chooses, else as typed (`answers`). It is never guessed: a map 100 eV off names other elements.
+//        file, else from a spectrum the person chooses, else as typed (`answers`). It is never guessed: a map 100 eV off names other elements. A spectrum with
+//        more channels than the map is offered, not taken: the map was cut, or binned and cut.
 //
-//        THE BEAM ENERGY comes with the scale, from the header, the spectrum or the person: up to 30 kV the map is an SEM's (RosettaSciIO's rule for
+//        THE BEAM ENERGY comes from the header, the spectrum or the person too (`ev-per-chan` is Ripple's, `beam-energy` HyperSpy's own): up to 30 kV the map is an SEM's (RosettaSciIO's rule for
 //        Bruker and JEOL), so the room gives line intensities and no composition (`SEMEDSOpening.isSEM`).
 //
 
@@ -56,27 +57,47 @@ package nonisolated enum RippleOpening {
             guard let firstChannelEV, firstChannelEV.isFinite, abs(firstChannelEV) <= 100_000 else {
                 return .failure(Refusal(text: "Energy of the first channel is a number of eV; it can be 0 or below."))
             }
+            return typed(beamEnergyKeV: beamEnergyKeV).map {
+                EnergyScale(firstChannelEV: firstChannelEV, perChannelEV: perChannelEV, beamEnergyKeV: $0, source: typedSource)
+            }
+        }
+
+        package static func typed(beamEnergyKeV: Double?) -> Result<Double, Refusal> {
             guard let beamEnergyKeV, beamEnergyKeV.isFinite, (0.1...3000).contains(beamEnergyKeV) else {
                 return .failure(Refusal(text: "Beam energy is a number of kV above 0."))
             }
-            return .success(EnergyScale(firstChannelEV: firstChannelEV, perChannelEV: perChannelEV, beamEnergyKeV: beamEnergyKeV, source: typedSource))
+            return .success(beamEnergyKeV)
         }
     }
 
-    /// The scale the person gave for a file, by its standardised path, for the app's life: a room that reads the file again asks nothing.
+    /// What the person said about a file: the beam energy, and the energies where the file states none.
+    package struct Answer: Equatable, Sendable {
+        package var scale: EnergyScale?
+        package var beamEnergyKeV: Double
+
+        package init(scale: EnergyScale?, beamEnergyKeV: Double) { self.scale = scale; self.beamEnergyKeV = beamEnergyKeV }
+    }
+
+    /// The person's answer for a file, by its standardised path, for the app's life: a room that reads the file again asks nothing.
     /// `isFresh` until the Open it was given for has taken it (`takeFresh`).
-    private static let answers = Mutex<[String: (scale: EnergyScale, isFresh: Bool)]>([:])
+    private static let answers = Mutex<[String: (answer: Answer, isFresh: Bool)]>([:])
 
-    /// Keeps the answer for `url`. `fresh` when an Open of the file is still to come, which then does not ask: a tab of its own, the agent door.
-    package static func remember(_ scale: EnergyScale, for url: URL, fresh: Bool = false) {
-        answers.withLock { $0[url.standardizedFileURL.path] = (scale, fresh) }
+    /// Keeps the answer for `url`, given for the Open that comes next (this window's, a tab's, the agent door's), which then does not ask.
+    package static func remember(_ answer: Answer, for url: URL) {
+        answers.withLock { $0[url.standardizedFileURL.path] = (answer, true) }
     }
 
-    package static func answer(for url: URL) -> EnergyScale? {
-        answers.withLock { $0[url.standardizedFileURL.path]?.scale }
+    package static func answer(for url: URL) -> Answer? {
+        answers.withLock { $0[url.standardizedFileURL.path]?.answer }
     }
 
-    /// Whether the answer for `url` was given for the Open that asks here; it counts once, so the next Open asks again.
+    /// Whether an answer waits for the next Open of `url`.
+    package static func hasFresh(_ url: URL) -> Bool {
+        answers.withLock { $0[url.standardizedFileURL.path]?.isFresh == true }
+    }
+
+    /// Takes the answer that waited for this Open of `url`, if one did: the Open after it asks again.
+    @discardableResult
     package static func takeFresh(_ url: URL) -> Bool {
         answers.withLock { answers in
             let path = url.standardizedFileURL.path, isFresh = answers[path]?.isFresh == true
@@ -106,11 +127,13 @@ package nonisolated enum RippleOpening {
 
     /// The scale of the spectrum at `url` (an `.msa`) for a map of `channels` channels. A map can be cut at its upper end (AZtec leaves out the empty
     /// channels), so the spectrum can have more; one with fewer, or with a whole multiple (the map was binned), counts in other channels.
-    package static func scale(ofSpectrum url: URL, channels: Int) throws -> EnergyScale {
+    package static func scale(ofSpectrum url: URL, channels: Int) throws -> EnergyScale { try spectrum(url, channels: channels).scale }
+
+    private static func spectrum(_ url: URL, channels: Int) throws -> (scale: EnergyScale, channels: Int) {
         let name = url.lastPathComponent
         let signal: FormatoSignal
         do { signal = try MSAReader.read(path: url.path).signal } catch {
-            throw Refusal(text: "\(name) could not be read as a spectrum (.msa): \(error.localizedDescription)")
+            throw Refusal(text: "\(name) could not be read as a spectrum (.msa). \(appWorded(error))")
         }
         guard let axis = signal.axes.first, axis.scale.isFinite, axis.scale > 0, axis.offset.isFinite else {
             throw Refusal(text: "\(name) states no energy scale.")
@@ -124,21 +147,51 @@ package nonisolated enum RippleOpening {
         guard axis.size >= channels, axis.size == channels || !axis.size.isMultiple(of: channels) else {
             throw Refusal(text: "\(name) has \(axis.size) channels and the map \(channels), so its energy scale is not the map’s.")
         }
-        return EnergyScale(firstChannelEV: axis.offset * toEV, perChannelEV: axis.scale * toEV,
-                           beamEnergyKeV: beam(signal.metadata["Acquisition_instrument.TEM.beam_energy"]?.value.number
-                               ?? signal.metadata["Acquisition_instrument.SEM.beam_energy"]?.value.number), source: name)
+        let scale = EnergyScale(
+            firstChannelEV: axis.offset * toEV, perChannelEV: axis.scale * toEV,
+            beamEnergyKeV: beam(signal.metadata["Acquisition_instrument.TEM.beam_energy"]?.value.number
+                ?? signal.metadata["Acquisition_instrument.SEM.beam_energy"]?.value.number), source: name)
+        return (scale, axis.size)
     }
 
-    /// The scale found without asking: the header's, else that of the `.msa` of the same name beside the file where it is one of this map.
-    static func foundScale(_ file: RippleFile) -> EnergyScale? {
-        if let own = scale(of: file.header) { return own }
+    /// The energies found without asking: the header's, else those of the `.msa` of the same name beside the file where it has as many channels.
+    private static func found(_ file: RippleFile) -> EnergyScale? {
+        scale(of: file.header) ?? spectrumBeside(file).flatMap { $0.channels == file.header.depth ? $0.scale : nil }
+    }
+
+    /// The scale of the `.msa` of the same name beside the file, and that spectrum's number of channels; nil for one that is not of this map.
+    private static func spectrumBeside(_ file: RippleFile) -> (scale: EnergyScale, channels: Int)? {
         let stem = file.url.deletingPathExtension()
         for ext in ["msa", "MSA"] {
             let beside = stem.appendingPathExtension(ext)
-            guard access(beside.path, R_OK) == 0, let scale = try? scale(ofSpectrum: beside, channels: file.header.depth) else { continue }
-            return scale
+            guard access(beside.path, R_OK) == 0, let spectrum = try? spectrum(beside, channels: file.header.depth) else { continue }
+            return spectrum
         }
         return nil
+    }
+
+    /// Whether `found` leaves nothing to ask: the beam energy is known, or the header names the mode (HyperSpy's `EDS_SEM`, `EDS_TEM`), which is
+    /// what the room needs of it.
+    private static func isComplete(_ found: EnergyScale, _ file: RippleFile) -> Bool {
+        found.beamEnergyKeV != nil || mode(signal: file.header["signal"]?.text) != nil
+    }
+
+    /// The scale the file opens on: what it and its spectrum state, and what is missing there from the person. Nil while that is not answered.
+    private static func scaleInUse(_ file: RippleFile) -> EnergyScale? {
+        guard var found = found(file) else {
+            guard let answer = answer(for: file.url), var scale = answer.scale else { return nil }
+            scale.beamEnergyKeV = answer.beamEnergyKeV
+            return scale
+        }
+        guard !isComplete(found, file) else { return found }
+        guard let answer = answer(for: file.url) else { return nil }
+        found.beamEnergyKeV = answer.beamEnergyKeV
+        return found
+    }
+
+    /// The same of the file at `url`; nil for a file that is no Ripple map, or is refused.
+    package static func scaleInUse(_ url: URL) -> EnergyScale? {
+        isRipple(path: url.path) ? (try? read(url: url)).flatMap { scaleInUse($0) } : nil
     }
 
     // MARK: The file
@@ -148,15 +201,20 @@ package nonisolated enum RippleOpening {
         package let width: Int, height: Int, channels: Int
         /// The bytes of the counts in the `.raw`.
         package let bytes: Int
-        /// No scale in the file or beside it: the person is asked.
+        /// The energies the file states, or the spectrum beside it; the beam energy with them where it is known.
+        package let found: EnergyScale?
+        /// The energies of a spectrum beside the file with more channels: likely the map's, which was cut, but the person says so.
+        package let likely: EnergyScale?
+        /// The energies or the beam energy are stated nowhere: the person is asked.
         package let asksForScale: Bool
     }
 
     /// The header and the `.raw`'s size only. Throws the sentence that refuses the file.
     package static func look(url: URL) throws -> Look {
-        let file = try read(url: url), header = file.header
+        let file = try read(url: url), header = file.header, found = found(file)
         return Look(width: header.width, height: header.height, channels: header.depth,
-                    bytes: header.width * header.height * header.depth * header.dataType.byteSize, asksForScale: foundScale(file) == nil)
+                    bytes: header.width * header.height * header.depth * header.dataType.byteSize, found: found,
+                    likely: found == nil ? spectrumBeside(file)?.scale : nil, asksForScale: found.map { !isComplete($0, file) } ?? true)
     }
 
     /// The bytes of the counts of the map at `path`; nil for any other file and for one that is refused.
@@ -174,6 +232,9 @@ package nonisolated enum RippleOpening {
     /// The header read and its `.raw` found and long enough. A spectrum image or a refusal in words.
     private static func read(url: URL) throws -> RippleFile {
         let name = url.lastPathComponent, raw = rawFile(of: url)
+        guard [fileExtension, fileExtension.uppercased()].contains(url.pathExtension) else {
+            throw Refusal(text: "\(name) opens once its extension is written .rpl: rename the file.")
+        }
         let descriptor = Darwin.open(raw.path, O_RDONLY | O_NONBLOCK), why = errno
         if descriptor >= 0 {
             close(descriptor)
@@ -185,8 +246,7 @@ package nonisolated enum RippleOpening {
         }
         let file: RippleFile
         do { file = try RippleReader.read(url: url) } catch let error as FormatoReadError {
-            // The kit names the reference's rule for a developer; the person reads what is wrong with the file.
-            throw Refusal(text: error.localizedDescription.replacingOccurrences(of: " (RosettaSciIO raises)", with: ""))
+            throw Refusal(text: appWorded(error))
         }
         guard file.header.depth > 1 else { throw Refusal(text: "\(name) holds a single image, not spectra: the EDS room opens spectrum images.") }
         guard file.header["signal"]?.text?.uppercased().hasPrefix("EELS") != true else {
@@ -199,13 +259,21 @@ package nonisolated enum RippleOpening {
         return file
     }
 
+    /// The kits' sentence without the reference's rule, which they name for a developer in brackets: the person reads what is wrong with the file.
+    private static func appWorded(_ error: any Error) -> String {
+        error.localizedDescription.replacingOccurrences(of: #" ?\([^()]*RosettaSciIO[^()]*\)"#, with: "", options: .regularExpression)
+    }
+
+    /// The sentence for a file no answer came for.
+    package static func notAnswered(name: String) -> String {
+        "\(name) does not state its energy scale or its beam energy. Open it with File > Open, which asks for them."
+    }
+
     /// The spectrum image for the EDS room, its counts at 16 bits where the file stores no wider ones. Whole-file work: run it off the main actor;
-    /// it stops with `CancellationError` when its task is cancelled. Throws where no scale is known (`answer`).
+    /// it stops with `CancellationError` when its task is cancelled. Throws where the scale is not known (`scaleInUse`).
     package static func open(url: URL, progress: (@Sendable (Double) -> Void)? = nil) throws -> LoadedSpectrumImage {
         let name = url.lastPathComponent, file = try read(url: url), header = file.header
-        guard let scale = foundScale(file) ?? answer(for: url) else {
-            throw Refusal(text: "\(name) does not state its energy scale. Open it with File > Open, which asks for it.")
-        }
+        guard let scale = scaleInUse(file) else { throw Refusal(text: notAnswered(name: name)) }
         var meta = SpectrumImageMetadata(fileName: name, filePath: url.path, scanWidth: header.width, scanHeight: header.height, channelCount: header.depth,
                                          energyOffsetEV: scale.firstChannelEV, energyDispersionEV: scale.perChannelEV)
         if let step = header["width-scale"]?.number, step.isFinite, step > 0, let unit = header["width-units"]?.text, !unit.isEmpty, unit != "<undefined>" {
@@ -233,12 +301,16 @@ package nonisolated enum RippleOpening {
         case EnergyScale.typedSource: ", energy scale typed"
         case let source?: ", energy scale from \(source)"
         }
-        let mode: String? = switch signal?.uppercased() {
+        let mode = mode(signal: signal) ?? scale.beamEnergyKeV.map { $0 > 30 ? "TEM" : "SEM" }
+        return "Ripple file" + whose + (mode.map(SEMEDSOpening.modeSuffix) ?? "")
+    }
+
+    private static func mode(signal: String?) -> String? {
+        switch signal?.uppercased() {
         case "EDS_SEM": "SEM"
         case "EDS_TEM": "TEM"
-        default: scale.beamEnergyKeV.map { $0 > 30 ? "TEM" : "SEM" }
+        default: nil
         }
-        return "Ripple file" + whose + (mode.map(SEMEDSOpening.modeSuffix) ?? "")
     }
 
     // MARK: The counts
@@ -328,10 +400,15 @@ package nonisolated enum RippleOpening {
 
     // MARK: The question
 
-    package static func askTitle(names: [String]) -> String {
-        names.count == 1 ? "What is the energy scale of \(names[0])?" : "What is the energy scale of these \(names.count) maps?"
+    /// `energies` false when the files state them and only the beam energy is missing.
+    package static func askTitle(names: [String], energies: Bool) -> String {
+        let what = energies ? "energy scale" : "beam energy"
+        return names.count == 1 ? "What is the \(what) of \(names[0])?" : "What is the \(what) of these \(names.count) maps?"
     }
 
-    package static let askDetail = "The export states no energies. A spectrum of the same measurement saved as .msa has the scale: AZtec and INCA write one. "
-        + "Saved under the map’s name in the same folder, it is found without asking."
+    package static func askDetail(energies: Bool) -> String {
+        energies ? "The export states no energies. A spectrum of the same measurement saved as .msa has the scale. Saved under the map’s name in "
+            + "the same folder, with as many channels, it is found without asking."
+            : "The file states its energies but not its beam energy. Up to 30 kV the map is an SEM’s, and the EDS room gives line intensities only."
+    }
 }

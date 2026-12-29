@@ -18,9 +18,11 @@
 //  saves and can send on.
 //
 
+import CryptoKit
 import Foundation
 import Synchronization
 import TEMBase
+import TEMSEM
 
 /// Which file a record is for: its contents, not its name or place.
 package nonisolated struct WorkKey: Hashable, Sendable {
@@ -32,7 +34,12 @@ package nonisolated struct WorkKey: Hashable, Sendable {
     package init(ofFileAt url: URL) throws {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        self.init(fingerprint: try LinkedFile.fingerprint(ofFileAt: url).fingerprint)
+        let print = try LinkedFile.fingerprint(ofFileAt: url).fingerprint
+        // Work on a Ripple map belongs to the energies it was done on: the elements found on a wrong scale do not come back on the right one.
+        guard let scale = RippleOpening.scaleInUse(url) else { self.init(fingerprint: print); return }
+        let beam = scale.beamEnergyKeV.map { "\($0)" } ?? "none"
+        let both = SHA256.hash(data: Data("\(print)\n\(scale.firstChannelEV)\n\(scale.perChannelEV)\n\(beam)".utf8))
+        self.init(fingerprint: both.map { String(format: "%02x", $0) }.joined())
     }
 }
 

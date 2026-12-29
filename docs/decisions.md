@@ -1311,13 +1311,16 @@ with an acquisition surface or a scan rotation other than zero is not corrected.
 
 **What.** A `.rpl` with its `.raw` opens in the EDS room. Its energy scale is the header's when it states one, else that of the `.msa` of the same
 name beside it, else the person's answer at File > Open: typed, or taken from a spectrum they choose. The beam energy comes the same way, and up
-to 30 kV the room gives line intensities only. Every Open of such a file asks, with the last answer filled in. The Instrument line says whose
-scale it is.
+to 30 kV the room gives line intensities only; a map that states its energies but neither its beam energy nor SEM or TEM is asked for the beam
+alone. Every Open of such a file asks, with the last answer filled in, once for all the files it holds. The Instrument line says whose scale it
+is. The work kept for a map belongs to the file and its scale.
 
 **Why.** The raw exports of AZtec and INCA state the size and the number type and nothing else: none of the public ones we found (Zenodo 6566768,
 12165684, 21299375) has an energy, a beam or a pixel size. HyperSpy's users copy the scale from a spectrum of the same measurement; the file
 beside it saves that step. A map read 100 eV off names other elements, so no usual value is filled in for a first file. Asking at every Open is
-how a wrong answer is put right. A spectrum with fewer channels than the map, or twice as many or another whole multiple, is refused: it counts in other channels.
+how a wrong answer is put right. A spectrum with fewer channels than the map, or twice as many or another whole multiple, is refused: it counts in other channels. One beside the map with a few more channels is filled in and shown, not taken: the map was cut, or
+binned and cut, and only the person knows which. Elements found on a wrong scale must not come back on the right one, hence the scale in the
+work's key; put back, the old scale brings its work back.
 
 **What stays open.** The pixel size is not asked for. A map whose header says EELS is refused with a word about HyperSpy. The iPad app has no EDS
 files from Files yet, so it does not offer `.rpl`.

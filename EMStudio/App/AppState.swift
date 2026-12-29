@@ -201,6 +201,8 @@ final class AppState {
     @ObservationIgnored var sheetWindow: (() -> AnyObject?)?
     /// The energy scale File > Open asks for (`RippleScaleHost` shows it); nil while nothing is asked.
     var rippleScaleQuestion: RippleScaleQuestion?
+    /// The question asked last, or being asked: the next one waits for it.
+    @ObservationIgnored var rippleAsking: Task<Void, Never>?
     /// Exports of this window being rendered and written right now (never more than one: a second is refused with a beep). Per window,
     /// so a write in one window never blocks an export in another (#625).
     @ObservationIgnored var exportsWriting = 0
