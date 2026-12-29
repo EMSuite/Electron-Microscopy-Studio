@@ -7,6 +7,9 @@ EMStudio/ is one folder for both apps. Where the two differ, an `#if` on the sys
 `mac` (the Mac's alone, the iPad has no such thing), `stand-in` (does nothing yet, or less; the last column names the work that replaces it) or
 `real` (works there in its own way). A place is a file and a name: the declaration an `#if` holds, or the one it stands in; `*` is a file the iPad app
 compiles nothing of. `--print` lists the places the code has. Exits 1 with one line for each difference.
+
+It also refuses an import of a framework iPadOS lacks (`MAC_ONLY`) outside a branch the Mac alone compiles, in the folders the iPad app
+compiles: the Mac builds such a file, and nothing before an iPad build would say so.
 """
 import pathlib
 import re
@@ -14,6 +17,13 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 TABLE = "docs/ipad-doors.tsv"
+FOLDERS = ("EMStudio", "EMStudioPad")   # what the EMStudioPad target compiles
+MAC_ONLY = {"AppKit", "ApplicationServices", "Carbon", "Cocoa", "CoreServices", "IOBluetooth", "OSAKit", "Quartz", "QuickLookUI", "ScreenCaptureKit",
+            "ScriptingBridge", "ServiceManagement", "Sparkle"}
+IMPORT = re.compile(r"^(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|package|internal|fileprivate|private)\s+)?import\s+"
+                    r"(?:(?:class|struct|enum|protocol|func|var|let|typealias)\s+)?(\w+)")
+MAC_BRANCH = {"os(macOS)", "canImport(AppKit)", "canImport(Cocoa)", "!os(iOS)", "!canImport(UIKit)", "SPARKLE"}   # SPARKLE: set in the Mac's target alone
+PAD_BRANCH = {"os(iOS)", "canImport(UIKit)", "!os(macOS)", "!canImport(AppKit)"}
 KINDS = {"mac", "stand-in", "real"}
 SYSTEM = re.compile(r"\b(?:os\(|canImport\((?:AppKit|UIKit|Cocoa)\)|targetEnvironment\()")
 WORDS = r"(?:(?:@\w+(?:\([^)]*\))?|public|package|internal|fileprivate|private(?:\(set\))?|nonisolated(?:\(unsafe\))?|static|final|override|mutating|weak|lazy|indirect)\s+)*"
@@ -61,6 +71,26 @@ def places(source):
     return list(dict.fromkeys(names))
 
 
+def bare_imports(source):
+    """(line, framework) of each import of a framework iPadOS lacks that the iPad app would compile."""
+    branches = []   # of each open `#if`: [the Mac alone compiles this branch, the Mac alone compiles what an #else holds]
+    for number, line in enumerate(source.split("\n"), 1):
+        text = line.split("//")[0].strip()
+        if word := re.match(r"#(if|elseif|else|endif)\b(.*)", text):
+            condition = word[2].strip()
+            parts = [] if "||" in condition else [part.strip() for part in condition.split("&&")]
+            if word[1] == "if":
+                branches.append([any(part in MAC_BRANCH for part in parts), condition in PAD_BRANCH])
+            elif word[1] == "elseif":
+                branches[-1] = [branches[-1][1] or any(part in MAC_BRANCH for part in parts), branches[-1][1] or condition in PAD_BRANCH]
+            elif word[1] == "else":
+                branches[-1][0] = branches[-1][1]
+            else:
+                branches.pop()
+        elif (found := IMPORT.match(text)) and found[1] in MAC_ONLY and not any(mac for mac, _ in branches):
+            yield number, found[1]
+
+
 def rows(text):
     """(file, name, kind, why, replaced by) of each row; the first line is the header."""
     return [line.split("\t") for line in text.rstrip("\n").split("\n")[1:]]
@@ -103,6 +133,20 @@ def self_test():
         "an attribute": ("#if os(iOS)\n@MainActor enum A {}\n#endif\n", ["A"]),
     }
     wrong = [f"{what}: {places(source)}, not {wanted}" for what, (source, wanted) in cases.items() if places(source) != wanted]
+    imports = {
+        "a bare import": ("import AppKit\nimport Foundation\n", [(1, "AppKit")]),
+        "a bare import with an attribute": ("@preconcurrency import AppKit\n", [(1, "AppKit")]),
+        "one name of it": ("import class AppKit.NSSound\n", [(1, "AppKit")]),
+        "under another condition": ("#if DEBUG\nimport AppKit\n#endif\n", [(2, "AppKit")]),
+        "in the iPad's branch": ("#if os(macOS)\nimport A\n#else\nimport AppKit\n#endif\n", [(4, "AppKit")]),
+        "after the Mac's branch": ("#if os(macOS)\nimport A\n#endif\nimport Cocoa\n", [(4, "Cocoa")]),
+        "for either system": ("#if os(macOS) || os(iOS)\nimport AppKit\n#endif\n", [(2, "AppKit")]),
+        "in the Mac's branch": ("#if os(macOS)\nimport AppKit\n#else\nimport UIKit\n#endif\n", []),
+        "in the iPad's #else": ("#if !os(macOS)\nimport UIKit\n#else\nimport AppKit\n#endif\n", []),
+        "the website build's": ("#if SPARKLE\nimport Sparkle\n#endif\n", []),
+        "a comment and a longer name": ("// import AppKit\nimport AppKitten\n", []),
+    }
+    wrong += [f"{what}: {list(bare_imports(source))}, not {wanted}" for what, (source, wanted) in imports.items() if list(bare_imports(source)) != wanted]
     head = "file\tplace\ton iPad\twhy\treplaced by\n"
     code = {"a.swift": cases["in a function"][0], "b.swift": mac}
     for what, table, count in [("a true table", head + "a.swift\tb\tstand-in\tx\t2.1b\n", 0), ("a missing row", head.rstrip("\n"), 1),
@@ -123,6 +167,9 @@ def main(argument=None):
             print("\n".join(f"{path}\t{name}" for path, source in sources.items() for name in places(source)))
             return 0
         problems = list(differences(sources, (ROOT / TABLE).read_text(encoding="utf-8")))
+        problems += [f"{path.relative_to(ROOT)}:{number}: import {name} outside `#if os(macOS)`; iPadOS has no {name}: go through EMStudio/App/Doors"
+                     for folder in FOLDERS for path in sorted((ROOT / folder).rglob("*.swift"))
+                     for number, name in bare_imports(path.read_text(encoding="utf-8"))]
     print("\n".join(problems) or "ok")
     return 1 if problems else 0
 
