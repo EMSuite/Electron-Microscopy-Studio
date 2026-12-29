@@ -39,7 +39,7 @@ jobs:
             echo "$name, run $id"
             if ! answer=$(gh api -X POST "repos/$REPO/actions/runs/$id/cancel" 2>&1); then
               case "$answer" in
-                *409*) echo "  it was already ending" ;;
+                *"HTTP 409"*) echo "  it was already ending" ;;
                 *) echo "::warning::run $id could not be cancelled: $answer"; failed=1 ;;
               esac
             fi
