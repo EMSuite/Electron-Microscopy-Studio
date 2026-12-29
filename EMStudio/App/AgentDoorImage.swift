@@ -204,7 +204,8 @@ extension MacTEMAgentDoor {
                            AgentParameter("tint_mask", .boolean, summary: "Tint the object side of the threshold while editing."),
                            AgentParameter("show", .boolean, summary: "Show Objects: find, count and outline the objects."),
                            AgentParameter("hide", .boolean, summary: "Hide the objects' outlines."),
-                           AgentParameter("select", .integer(0...10_000_000), summary: "The object to outline heavier, by number; 0 none."),
+                           AgentParameter("select", .integer(0...10_000_000), summary: "The object to outline heavier, by its number in the last table read; "
+                               + "0 none. Not in a call that changes settings, whose objects have other numbers."),
                        ], acts: true) { call in
             guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
             guard let item = appState.openItems.selected, let image = item.session.image else { return noImage }
@@ -432,19 +433,22 @@ extension MacTEMAgentDoor {
             }
         }
 
-        let seen = analysis.report?.settings
-        analysis.change(.changeParticleSettings, undoManager: undoManager) { s in
-            if let v = a["polarity"].flatMap(ParticleSettings.Polarity.init(rawValue:)) { s.polarity = v }
-            s.method = method
-            if let fraction { s.thresholdFraction = fraction }
-            if let v = number("sigma") { s.sigma = v }
-            if let v = a["connectivity"].flatMap(Int.init).flatMap(Segmentation.Connectivity.init(rawValue:)) { s.connectivity = v }
-            if let v = a["minimum_area"].flatMap(Int.init) { s.minimumArea = v }
-            if let v = a["split_touching"] { s.splitsTouching = v == "true" }
-            if let v = a["centre_distance"].flatMap(Int.init) { s.minimumCentreDistance = v }
-            if let v = a["leave_out_edge"] { s.leavesOutEdge = v == "true" }
-            if let region { s.region = region }
+        var new = analysis.settings
+        if let v = a["polarity"].flatMap(ParticleSettings.Polarity.init(rawValue:)) { new.polarity = v }
+        new.method = method
+        if let fraction { new.thresholdFraction = fraction }
+        if let v = number("sigma") { new.sigma = v }
+        if let v = a["connectivity"].flatMap(Int.init).flatMap(Segmentation.Connectivity.init(rawValue:)) { new.connectivity = v }
+        if let v = a["minimum_area"].flatMap(Int.init) { new.minimumArea = v }
+        if let v = a["split_touching"] { new.splitsTouching = v == "true" }
+        if let v = a["centre_distance"].flatMap(Int.init) { new.minimumCentreDistance = v }
+        if let v = a["leave_out_edge"] { new.leavesOutEdge = v == "true" }
+        if let region { new.region = region }
+        // Another run lists other objects, so a number read before it would outline the wrong one, or none.
+        if a["select"].map({ $0 != "0" }) == true, new != analysis.settings || (a["show"] == "true" && !analysis.isCurrent) {
+            return .refusal(status: 409, message: "These settings find other objects, with other numbers: show them first, then select one from get_particles.")
         }
+        analysis.change(.changeParticleSettings, undoManager: undoManager) { $0 = new }
         if region != nil { analysis.setDrawingRegion(false) }
         if let tint = a["tint_mask"] {
             analysis.setPreviewsMask(tint == "true")
@@ -452,8 +456,7 @@ extension MacTEMAgentDoor {
         }
         if a["hide"] == "true" { analysis.hideObjects() }
         if a["show"] == "true" { analysis.analyse(image: image, databarRows: item.databarRowsLeftOut) }
-        // The number is of the objects read before the call: settings that brought others back have none selected.
-        if let select = a["select"].flatMap(Int.init), analysis.report?.settings == seen { analysis.selectedLabel = select == 0 ? nil : Int32(select) }
+        if let select = a["select"].flatMap(Int.init) { analysis.selectedLabel = select == 0 ? nil : Int32(select) }
         return nil
     }
 }

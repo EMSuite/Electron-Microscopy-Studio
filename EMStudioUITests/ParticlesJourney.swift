@@ -46,6 +46,7 @@ nonisolated final class ParticlesJourney: Journey {
             waitFor("imaging.step.particles", timeout: 30).click()
             showInspector(waitingFor: "particles.polarity")
             waitFor("workspace.primaryAction").click()
+            showBottomArea()
             waitValue("particles.counts", timeout: 60) { $0 == "5" }
         }
         try step("draw a region on the image") {

@@ -632,7 +632,7 @@ package final class OpenItem: Identifiable {
         // The particle report and the mask preview belong to the pixels they were measured on: another frame or a recomputed
         // image drops them, as a re-read with other pixels does (#1203). A simulation draws its images again after every undo in it, and
         // mostly they are the same.
-        if image != before { particles.reset() }
+        if !particles.isUntouched, image != before { particles.reset() }
         // The FFT room drops its spots when it next shows this picture: a step on the one before has nothing to go back to.
         fft.forgetSteps(unlessOn: opened.canvas.contentVersion)
         summary = ImageSummary(image, thumbnail: opened.thumbnail ?? summary?.thumbnail)
