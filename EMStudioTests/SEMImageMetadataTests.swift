@@ -428,7 +428,7 @@ nonisolated final class SEMImageMetadataTests: XCTestCase {
         let ref = try SEMParityReference.load("m1/read-sem-tiff-zeiss")
         var ramp = [[Int]](repeating: (0..<256).map { $0 * 257 }, count: 3)
         for entry in stride(from: 9, through: 243, by: 9) { (ramp[0][entry], ramp[1][entry], ramp[2][entry]) = (65535, 0, entry * 100) }
-        let bytes = ref.array("vendor_tag").values.map { UInt8($0) }
+        let bytes = try ref.array("vendor_tag").values.map { UInt8($0) }
         let opened = try await AppState.read(ReadRequest(url: file("colours.tif", tag: 34118, bytes: bytes, width: 512, height: 384, table: ramp.flatMap(\.self)),
                                                          bookmark: nil))
         XCTAssertEqual(opened.image.height, 384)
