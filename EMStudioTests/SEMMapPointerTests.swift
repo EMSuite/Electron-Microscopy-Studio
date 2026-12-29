@@ -97,7 +97,8 @@ nonisolated final class SEMMapPointerTests: XCTestCase {
         XCTAssertTrue(try FFTRoomWiringTests.squeezedUI("PatternsRoom.swift")
             .contains(".accessibilityValue(SEMMapPointer.spokenPinnedMap(rows: dataset.scanRows, columns: dataset.scanColumns, at: session.pinned, mean: session.meanIntensity(at: session.pinned), map: session.mapValue(at: session.pinned)))"))
         XCTAssertTrue(try FFTRoomWiringTests.squeezedUI("MapsRoom.swift")
-            .contains(".accessibilityValue(SEMMapPointer.spokenMap(rows: shape.rows, columns: shape.columns, at: session.pinned))"))
+            .contains("fallback: SEMMapPointer.spokenMap(rows: shape.rows, columns: shape.columns, at: session.pinned)))"),
+                      "the map's value while no pointer is over it")
         XCTAssertTrue(try FFTRoomWiringTests.squeezedUI("SEMMapPick.swift").contains(".accessibilityValue(SEMMapPointer.spokenPosition(position))"))
     }
 

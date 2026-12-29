@@ -54,27 +54,40 @@ private struct IndexingCompareMaps: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: LayoutPolicy.paneHeaderHeight)
                 .accessibilityIdentifier("indexing.compare.title")
-            GeometryReader { geometry in
-                let gap: CGFloat = 6
-                let tile = CGSize(width: max((geometry.size.width - gap) / 2, 0), height: geometry.size.height)
-                let box = LayoutPolicy.fitted(in: tile, aspect: CGFloat(dataset.scanColumns) / CGFloat(dataset.scanRows))
-                HStack(spacing: gap) {
-                    IndexingCompareTile(session: session, state: state, dataset: dataset, letter: "A", source: session.compareA,
-                                        box: box, zoomModel: zoomModel, isLeading: true)
-                    IndexingCompareTile(session: session, state: state, dataset: dataset, letter: "B", source: session.compareB,
-                                        box: box, zoomModel: zoomModel, isLeading: false)
+            let gap: CGFloat = 6, aspect = CGFloat(dataset.scanColumns) / CGFloat(dataset.scanRows)
+            // One key for both maps, on the ground beside the pair, its place kept while the maps are on their way.
+            MapWithKey(aspect: 2 * aspect, seam: gap, slot: .orientation) {
+                GeometryReader { geometry in
+                    let tile = CGSize(width: max((geometry.size.width - gap) / 2, 0), height: geometry.size.height)
+                    let box = LayoutPolicy.fitted(in: tile, aspect: aspect)
+                    HStack(spacing: gap) {
+                        IndexingCompareTile(session: session, state: state, dataset: dataset, letter: "A", source: session.compareA,
+                                            box: box, zoomModel: zoomModel, isLeading: true)
+                        IndexingCompareTile(session: session, state: state, dataset: dataset, letter: "B", source: session.compareB,
+                                            box: box, zoomModel: zoomModel, isLeading: false)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // One zoom for both maps, so one set of buttons.
+                    .pictureZoomControl(zoomModel)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // One zoom for both maps, so one set of buttons.
-                .pictureZoomControl(zoomModel)
+                if session.comparePictures != nil, !keyGroups.isEmpty {
+                    IndexingIPFKey(session: session, layer: session.compareLayer, groups: keyGroups, notIndexed: 0)
+                }
             }
         }
         .padding(8)
         .clipped()
     }
+
+    /// The point groups of both sides' phases, by orix name, in order.
+    private var keyGroups: [String] {
+        guard let comparison = session.comparison else { return [] }
+        let names = (comparison.a.phases + comparison.b.phases).compactMap(\.pointGroupName)
+        return names.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+    }
 }
 
-/// One compared map: its picture, the picked point, its caption, and under it the scale bar (A) or the IPF key (B).
+/// One compared map: its picture, the picked point and its caption, and on A the scale bar of both.
 private struct IndexingCompareTile: View {
     let session: IndexingSession
     let state: IndexingRoomState
@@ -92,13 +105,6 @@ private struct IndexingCompareTile: View {
     private var ids: (map: String, title: String, empty: String, marker: String) {
         isLeading ? ("indexing.compare.mapA", "indexing.compare.mapA.title", "indexing.compare.mapA.empty", "indexing.compare.mapA.marker")
             : ("indexing.compare.mapB", "indexing.compare.mapB.title", "indexing.compare.mapB.empty", "indexing.compare.mapB.marker")
-    }
-
-    /// The point groups of both sides' phases, by orix name, in order: the IPF key under B.
-    private var keyGroups: [String] {
-        guard let comparison = session.comparison else { return [] }
-        let names = (comparison.a.phases + comparison.b.phases).compactMap(\.pointGroupName)
-        return names.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
     }
 
     var body: some View {
@@ -125,7 +131,7 @@ private struct IndexingCompareTile: View {
                     SEMMapScrubLayer(geometry: geometry, zoomModel: zoomModel) { session.pin($0) }
                 }
                 SEMScanMarker(position: session.patterns.pinned, geometry: geometry, isHandle: mode == .panAndGrab, identifier: ids.marker,
-                              pick: { session.pin($0) }, step: { session.step($0) })
+                              onColours: shown != nil, pick: { session.pin($0) }, step: { session.step($0) })
             }
             .frame(width: box.width, height: box.height)
             .coordinateSpace(.named(SEMMapPointer.space))
@@ -151,9 +157,8 @@ private struct IndexingCompareTile: View {
             VStack {
                 HStack {
                     Text(title)
-                        .font(.caption).lineLimit(1)
-                        .padding(4)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4))
+                        .lineLimit(1)
+                        .pictureLabelPlate()
                         .accessibilityIdentifier(ids.title)
                     Spacer(minLength: 0)
                 }
@@ -168,17 +173,7 @@ private struct IndexingCompareTile: View {
                              unitLabel: EBSDBrowsing.unitLabel(dataset.scanUnit))
                 }
             } trailing: {
-                HStack(alignment: .bottom, spacing: 8) {
-                    if !isLeading, shown != nil, !keyGroups.isEmpty {
-                        IndexingIPFKey(session: session, layer: session.compareLayer, groups: keyGroups)
-                            .padding(4)
-                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4))
-                    }
-                    if let text = ZoomPan.badgeText(zoom: zp.drawZoom), let spoken = ZoomPan.badgeSpoken(zoom: zp.drawZoom) {
-                        Text(text).font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(Color.accentColor).fixedSize()
-                            .accessibilityLabel(spoken)
-                    }
-                }
+                PictureZoomBadge(zoom: zp.drawZoom, hint: SEMMapPointer.zoomHint, identifier: "indexing.compare.zoomBadge")
             }
         }
         .frame(width: box.width, height: box.height)

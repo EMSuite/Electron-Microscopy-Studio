@@ -121,11 +121,27 @@ final class AgentFolder {
         return candidate.path == folder.path || candidate.path.hasPrefix(root)
     }
 
+    /// Whether nothing in `store` (a file that is a folder, HyperSpy's `.zspy`) is a symbolic link, which could lead outside the Agent
+    /// folder, over a second one too. HyperSpy writes none. False too for a store that cannot be looked through: more than `visitLimit` entries, or a
+    /// folder in it that may be entered but not listed.
+    nonisolated static func isFreeOfLinks(_ store: URL, visitLimit: Int = AgentFolder.visitLimit) -> Bool {
+        var isListed = true, visited = 0
+        guard let walk = FileManager.default.enumerator(at: store, includingPropertiesForKeys: [.isSymbolicLinkKey], options: [], errorHandler: { _, _ in
+            isListed = false
+            return false
+        }) else { return false }
+        for case let item as URL in walk {
+            visited += 1
+            guard visited <= visitLimit, (try? item.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == false else { return false }
+        }
+        return isListed
+    }
+
     /// The most entries (files and folders) one listing visits, so a huge tree cannot hold the main actor for long (#926).
     nonisolated static let visitLimit = 50_000
 
     /// The files in the folder and its subfolders (hidden ones and packages' insides left out), the first `limit` by path:
-    /// relative path, size in bytes and modification date (ISO 8601). `truncated` says files were left out: more than `limit`,
+    /// relative path, size in bytes (null for a file that is a folder, HyperSpy's `.zspy`) and modification date (ISO 8601). `truncated` says files were left out: more than `limit`,
     /// or a tree of more than `visitLimit` entries, of which only the ones visited are sorted.
     func listing(limit: Int = 2000, visitLimit: Int = AgentFolder.visitLimit) -> (files: [[String: Any]], truncated: Bool)? {
         guard let url else { return nil }
@@ -137,19 +153,22 @@ final class AgentFolder {
     nonisolated static func listing(of folder: URL, limit: Int = 2000,
                                     visitLimit: Int = AgentFolder.visitLimit) -> (files: [[String: Any]], truncated: Bool)? {
         let url = canonical(folder)
-        let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
         let keySet = Set(keys)
         guard let walk = FileManager.default.enumerator(at: url, includingPropertiesForKeys: keys,
                                                         options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return nil }
         let root = url.path.hasSuffix("/") ? url.path : url.path + "/"
-        var found: [(path: String, bytes: Int, modified: Date?)] = []
+        var found: [(path: String, bytes: Int?, modified: Date?)] = []
         var visited = 0
         var truncated = false
         for case let file as URL in walk {
             visited += 1
             guard visited <= visitLimit else { truncated = true; break }
-            // A symbolic link is not a regular file, and the walk does not follow one, so nothing listed leads out of the folder.
-            guard let values = try? file.resourceValues(forKeys: keySet), values.isRegularFile == true else { continue }
+            // A symbolic link is neither a regular file nor a folder, and the walk does not follow one, so nothing listed leads out of the folder.
+            guard let values = try? file.resourceValues(forKeys: keySet) else { continue }
+            let isFolderFile = values.isDirectory == true && FileRouting.isFolderFile(file)
+            if isFolderFile { walk.skipDescendants() }   // thousands of small files
+            guard isFolderFile || values.isRegularFile == true else { continue }
             let path: String
             if file.path.hasPrefix(root) {
                 path = String(file.path.dropFirst(root.count))
@@ -159,13 +178,13 @@ final class AgentFolder {
                 guard contains(inside, in: url) else { continue }
                 path = String(inside.path.dropFirst(root.count))
             }
-            found.append((path, values.fileSize ?? 0, values.contentModificationDate))
+            found.append((path, isFolderFile ? nil : values.fileSize ?? 0, values.contentModificationDate))
         }
         found.sort { $0.path < $1.path }
         if found.count > limit { truncated = true }
         let dates = ISO8601DateFormatter()
         let files = found.prefix(limit).map { file -> [String: Any] in
-            var entry: [String: Any] = ["path": file.path, "bytes": file.bytes]
+            var entry: [String: Any] = ["path": file.path, "bytes": file.bytes ?? NSNull()]
             if let date = file.modified { entry["modified"] = dates.string(from: date) }
             return entry
         }

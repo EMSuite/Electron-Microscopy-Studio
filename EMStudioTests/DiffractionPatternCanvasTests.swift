@@ -92,7 +92,10 @@ nonisolated final class DiffractionPatternCanvasTests: XCTestCase {
         view.useLog = false
         await view.show(image: image, generation: 1, analysis: analysis)
         XCTAssertEqual(view.presentation.canvas, CanvasPixels.pattern(image: image, log: false))
-        XCTAssertNil(view.presentation.windowLow, "a window in log values means nothing in linear ones")
+        let linear = DisplayWindow.quantileWindow(of: CanvasPixels.pattern(image: image, log: false), DiffractionViewState.automaticWindow)
+        XCTAssertNotNil(linear)
+        XCTAssertEqual(view.presentation.windowLow, linear?.lowerBound, "a window in log values means nothing in linear ones: the linear canvas's own")
+        XCTAssertEqual(view.presentation.windowHigh, linear?.upperBound)
 
         view.presentation.windowLow = 0.25
         await view.show(image: image, generation: 1, analysis: analysis)

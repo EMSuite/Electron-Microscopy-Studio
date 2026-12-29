@@ -1,8 +1,8 @@
 //
 //  HyperSpySpectrumFile.swift
-//  Role: one spectrum of a HyperSpy file (`.hspy`, or the same layout saved as `.h5`/`.hdf5`) for the EDS room's one-pixel spectrum image,
-//        read through FormatoKit's HyperSpy reader (`HSPYReader`, pinned exact to RosettaSciIO 0.14.0 by its pin H4; #820, plan row X4:
-//        the app's own HDF5 walk is gone). Counts, axis, beam energy, the elements and the EDS conditions (detector resolution, elevation,
+//  Role: one spectrum of a HyperSpy file (`.hspy`, the same layout saved as `.h5`/`.hdf5`, or a `.zspy` store) for the EDS room's
+//        one-pixel spectrum image, read through FormatoKit's HyperSpy reader (`HSPYReader`, pinned exact to RosettaSciIO 0.14.0 by its
+//        pin H4; #820, plan row X4: the app's own HDF5 walk is gone). Counts, axis, beam energy, the elements and the EDS conditions (detector resolution, elevation,
 //        azimuth, stage tilt, live time) are read exact from the metadata tree: no numerics.
 //        The spectrum is the file's first experiment of one dimension that is not EELS (an EELS spectrum opens in the EELS room). A file
 //        holding none is refused in words naming what it holds; its images and spectrum images open in their rooms (`HyperSpyOpening`).
@@ -59,10 +59,11 @@ package nonisolated enum HyperSpySpectrumFile {
     private static let hdf5Signature: [UInt8] = [0x89, 0x48, 0x44, 0x46, 0x0D, 0x0A, 0x1A, 0x0A]
 
     /// Whether `path` is a HyperSpy file: an `.hspy` by extension and HDF5 signature (eight bytes read; no HDF5 open), or a `.h5` or
-    /// `.hdf5` that FormatoKit's sniff finds HyperSpy's layout in (one HDF5 open), as HyperSpy writes when given that extension.
+    /// `.hdf5` that FormatoKit's sniff finds HyperSpy's layout in (one HDF5 open), as HyperSpy writes when given that extension, or a `.zspy`
+    /// that is a folder or a zip archive (what is in it, the reader says).
     package static func isHyperSpyFile(path: String) -> Bool {
         let ext = URL(fileURLWithPath: path).pathExtension.lowercased()
-        if ext == "h5" || ext == "hdf5" { return FormatoLoader.sniff(path: path) == .hyperSpy }
+        if ext == "h5" || ext == "hdf5" || ext == "zspy" { return FormatoLoader.sniff(path: path) == .hyperSpy }
         return ext == "hspy" && beginsAsHDF5(path: path)
     }
 

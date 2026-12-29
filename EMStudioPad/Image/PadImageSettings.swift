@@ -194,7 +194,7 @@ private struct PadContrastSection: View {
                                statistics: HistogramStatistics(minimum: histogram.minimum, maximum: histogram.maximum, mean: Float(histogram.mean)),
                                rangeLo: edge(\.windowLow, at: 0, from: histogram.minimum, span: span),
                                rangeHi: edge(\.windowHigh, at: 1, from: histogram.minimum, span: span),
-                               reset: presentation.resetWindow)
+                               reset: presentation.resetRange)
                     .accessibilityIdentifier("pad.image.histogram")
             } else {
                 InspectorNote("No finite value: there is no histogram.")
@@ -233,8 +233,8 @@ private struct PadFileSection: View {
                                  unit: "of \(stack.frameCount)")
                     .accessibilityIdentifier("pad.image.frame")
                 InspectorSwitchRow("Same contrast for every frame", isOn: Binding(
-                    get: { item.presentation.windowLow != nil || item.presentation.windowHigh != nil },
-                    set: { $0 ? item.presentation.holdCurrentRange() : item.presentation.resetWindow() }))
+                    get: { item.presentation.contrast == .own },
+                    set: { $0 ? item.presentation.holdCurrentRange() : item.presentation.releaseRange() }))
             }
             if let failure = item.readFailure { InspectorWarning(failure) }
             notes
