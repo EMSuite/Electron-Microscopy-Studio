@@ -147,6 +147,9 @@ nonisolated final class ExportSnapshotTests: XCTestCase {
                        "Exported scan.png \u{2014} 1024 \u{00D7} 768 px")
         XCTAssertEqual(ExportSnapshot.imageDoneLine(name: "tiny.png", width: 100, height: 80, barLeftOut: true),
                        "Exported tiny.png without the scale bar (the image is too small) \u{2014} 100 \u{00D7} 80 px")
+        // A figure has a bar without a calibration too (in pixels), so its size is the only reason one is missing (#1217).
+        XCTAssertEqual(ExportSnapshot.figureDoneLine(name: "strip.pdf", widthMM: 90, barLeftOut: true),
+                       "Exported strip.pdf without the scale bar (the picture is too small for it) \u{2014} 90 mm wide")
         XCTAssertEqual(ExportSnapshot.profileDoneLine(name: "scan-profile.csv", samples: 51),
                        "Exported scan-profile.csv \u{2014} 51 samples")
         XCTAssertEqual(ExportSnapshot.profileDoneLine(name: "p.csv", samples: 1), "Exported p.csv \u{2014} 1 sample")

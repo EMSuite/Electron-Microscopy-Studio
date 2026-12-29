@@ -125,6 +125,33 @@ nonisolated final class FigureExportTests: XCTestCase {
         XCTAssertEqual(texts.map(\.string), [plan.label], "the PNG's bar, in pixels")
     }
 
+    /// A small calibrated image, such as a 64-pixel region, has room for its bar across 90 mm though the PNG's pixels have none (#1217); a
+    /// strip too flat for the plate leaves it out. Red before: the figure asked whether the plate fits the PNG.
+    func testASmallImagesFigureKeepsItsScaleBar() throws {
+        func bar(_ width: Int, _ height: Int) throws -> (label: String?, leftOut: Bool, lengthNM: Double?) {
+            let axis = AxisCalibration(scale: 0.5, unit: "nm"), values = [Float](repeating: 0.5, count: width * height)
+            let image = CalibratedImage(width: width, height: height, pixels: values, x: axis, y: axis, fileName: "crop.dm4", source: "ImageList.1", voltage: nil)
+            let shown = ImageExport.Display(normalized: values, width: width, height: height, low: 0, high: 1, gamma: 1, lut: Self.grayLUT, colormap: "gray")
+            let made = try FigureExport.scene(source: ExportSource(image: image, software: "test"), display: shown, marks: [],
+                                              options: ImageExport.Options(scaleBar: true, marks: false), width: .mm90)
+            let label = made.scene.layers.compactMap { layer -> String? in if case .text(let text) = layer { text.string } else { nil } }.first
+            let white = made.scene.layers.compactMap { layer -> FigurePath? in if case .path(let path) = layer, path.fill == .white { path } else { nil } }.first
+            let xs = white?.points.map(\.x) ?? []
+            let length = xs.max().flatMap { most in xs.min().map { (most - $0) / made.scene.widthPoints * Double(width) * 0.5 } }
+            let pattern = try FigureExport.patternScene(source: ExportSource(image: image, software: "test"), display: shown, overlay: .init(centre: nil, rings: [], spots: [], simulated: [], labelMode: .off),
+                                                        scaleBar: true, labels: true, width: .mm90)
+            XCTAssertEqual(pattern.barLeftOut, made.barLeftOut, "a pattern's figure by the same rule")
+            return (label, made.barLeftOut, length)
+        }
+        XCTAssertNil(ImageExport.scaleBarPlan(x: AxisCalibration(scale: 0.5, unit: "nm"), y: nil, width: 64, height: 64), "the PNG has no room")
+        let small = try bar(64, 64)
+        XCTAssertFalse(small.leftOut)
+        let label = try XCTUnwrap(small.label), length = try XCTUnwrap(small.lengthNM)
+        XCTAssertEqual(label, "\(ScaleBarMath.format(length)) nm", "the bar is as long as its label says")
+        XCTAssertFalse(try bar(1024, 128).leftOut, "a strip that had its bar keeps it")
+        XCTAssertTrue(try bar(1024, 64).leftOut)
+    }
+
     /// A pattern's figure: the rings closed yellow paths, the found spots cyan rings, one Index left unexplained an orange cross, the
     /// simulated spots cyan dots by their intensity with their hkl in white, the centre a plus, the bar in Å⁻¹, and without Labels no
     /// text but the bar's. A prediction on a found spot has no dot: the ring says both. Mutation: a ring left open, found and predicted
