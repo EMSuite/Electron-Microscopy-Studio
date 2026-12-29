@@ -3,17 +3,19 @@
 #
 #   tools/lib/ipad-package-tests.sh <work folder>
 #
-# xcodebuild takes a folder's project before its package, so the files go to a copy without the project. The work folder keeps the build
-# and the result bundle of the last run. Exit 0 only if tests ran and none failed. ipad.yml runs it by hand; package_tests.py guards the list.
+# xcodebuild takes a folder's project before its package, so the files go to a copy without the project, in a new folder for each run; nothing
+# is deleted. The work folder keeps the build between runs; `run-*` in it holds one run's copy, log and result bundle. Exit 0 only if tests ran and none failed. ipad.yml runs it by hand; package_tests.py guards the list.
 set -euo pipefail
 work="${1:?usage: ipad-package-tests.sh <work folder>}"
 mkdir -p "$work"
 work="${work:A}"
 cd "${0:A:h:h:h}"
 
-copy="$work/package" result="$work/package-tests.xcresult" log="$work/package-tests.log"
-rm -rf "$copy" "$result"
-mkdir -p "$copy"
+gone=$(git ls-files -d | head -n 3)
+[[ -z "$gone" ]] || { print -u2 "ipad-package-tests: deleted but not committed, so the copy would not be whole: ${gone//$'\n'/, }"; exit 1 }
+run=$(mktemp -d "$work/run-XXXXXX")
+copy="$run/package" result="$run/package-tests.xcresult" log="$run/package-tests.log"
+mkdir "$copy"
 git ls-files -coz --exclude-standard -- . ':!EMStudio.xcodeproj' | tar --null -T - -cf - | tar -xf - -C "$copy"
 
 device=$(xcrun simctl list devices available | grep -i ipad | grep -oE '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}' | sed -n 1p || true)

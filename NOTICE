@@ -213,6 +213,16 @@ its frame headers):
     Copyright (c) 2024 LiberTEM creators
     MIT License: `Licenses/LiberTEM-LICENSE.txt`.
 
+The kit's readers of NumPy arrays (.npy) and of HyperSpy's .zspy files, linked for the same reason, follow NumPy's file format and
+header checks (numpy/lib/format.py) and the chunk layout as c-blosc reads it; no code of either is copied:
+
+    NumPy - https://github.com/numpy/numpy, version 2.5.5
+    Copyright (c) 2005-2025, NumPy Developers
+    BSD 3-Clause License: `Licenses/NumPy-LICENSE.txt`.
+    c-blosc - https://github.com/Blosc/c-blosc
+    Copyright (c) 2009-2018 Francesc Alted, 2019-present Blosc Development Team
+    BSD 3-Clause License: `Licenses/c-blosc-LICENSE.txt`.
+
 These texts ship in the application bundle at `Contents/Resources/Licenses/` with the others below.
 
 ================================================================================

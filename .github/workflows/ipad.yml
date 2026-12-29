@@ -55,7 +55,7 @@ jobs:
         with:
           name: ipad-package-tests
           path: |
-            ${{ runner.temp }}/package-tests/package-tests.log
-            ${{ runner.temp }}/package-tests/package-tests.xcresult
+            ${{ runner.temp }}/package-tests/run-*/package-tests.log
+            ${{ runner.temp }}/package-tests/run-*/package-tests.xcresult
           if-no-files-found: warn
           retention-days: 3

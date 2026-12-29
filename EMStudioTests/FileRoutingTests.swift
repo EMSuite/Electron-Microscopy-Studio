@@ -61,6 +61,10 @@ nonisolated final class FileRoutingTests: XCTestCase {
             defer { try? FileManager.default.removeItem(at: url) }
             XCTAssertEqual(FileRouting.inventory(path: url.path).refusal, "\(says): Electron Microscopy Studio opens images, spectra and EBSD patterns.")
         }
+        // A .zspy is HyperSpy's too, in a form no room reads; "open it once more" would never help.
+        let zarr = try Self.temp("map.zspy", Data("PK".utf8) + Data([3, 4]))
+        XCTAssertEqual(FileRouting.inventory(path: zarr.path).refusal, "map.zspy is a HyperSpy file in the .zspy form: Electron Microscopy Studio opens the .hspy form. "
+                       + "Save it as .hspy in HyperSpy.")
         let other = try Self.temp("other.blo", Data("hello".utf8))
         XCTAssertEqual(FileRouting.inventory(path: other.path).refusal,
                        "other.blo is not a format Electron Microscopy Studio opens (or its extension and its first bytes disagree).")

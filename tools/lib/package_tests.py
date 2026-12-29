@@ -12,7 +12,8 @@ A file of EMStudioTests stays off the list for one of these reasons, all of them
   * it imports a module of the suite that the target does not link;
   * it needs the app's bundle, or reads the app's sources or its project (a path that begins with `EMStudio`);
   * it uses a type of a test file that is off the list.
-It reads text, it does not compile: a type that is named only inside a string is not seen, and neither is a call that iPadOS lacks beyond `MAC_ONLY`.
+It reads text, it does not compile. Not seen: a type that is named only inside a string, a free function of a file that is off the list, and a call that
+iPadOS lacks beyond `MAC_ONLY`.
 """
 import pathlib
 import re
@@ -23,11 +24,12 @@ import tempfile
 TESTS = "EMStudioTests"
 IMPORT = re.compile(r"^\s*(?:@\w+\s+)*(?:(?:public|package|internal|private|fileprivate)\s+)?import\s+(?:(?:class|struct|enum|protocol|func)\s+)?(\w+)", re.M)
 OF_THE_SUITE = re.compile(r"(?:TEM|Shell|Formato|Imago|Diffracto|Spectro|Cubo|Simulato)[A-Z]\w*")
+ANY_TYPE = re.compile(r"\b(?:class|struct|enum|protocol|actor|typealias)\s+(\w+)")
 TOP_LEVEL_TYPE = re.compile(r"^(?:@\w+(?:\([^)\n]*\))?\s+)*(?:(?:final|nonisolated|public|package|internal)\s+)*(?:class|struct|enum|protocol|actor|typealias)\s+(\w+)", re.M)
 MAC_ONLY = {"AppKit", "NSImage", "NSColor", "NSWorkspace", "Process", "XMLDocument"}
 STRING = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"')
 COMMENT = re.compile(r"//[^\n]*|/\*[\s\S]*?\*/")
-WITH_THE_APP = re.compile(r"^\s*#if canImport\(EMStudio\)[^\n]*\n[\s\S]*?^\s*#(?=else|elseif|endif)", re.M)
+NOT_ON_IPAD = re.compile(r"^\s*#if (?:canImport\((?:EMStudio|AppKit)\)|os\(macOS\))[^\n]*\n[\s\S]*?^\s*#(?=else|elseif|endif)", re.M)
 
 
 def the_list(package):
@@ -49,10 +51,11 @@ def problems(root):
     on = [name for name in text if name in set(listed)]
     off = [name for name in text if name not in set(listed)]
 
-    # Strings go first: a path or an address in one holds `//`. Then what only the app's own test target compiles.
-    code = {name: WITH_THE_APP.sub("", COMMENT.sub(" ", STRING.sub('""', source))) for name, source in text.items()}
+    # Strings go first: a path or an address in one holds `//`. Then what only a Mac or the app's own test target compiles.
+    code = {name: NOT_ON_IPAD.sub("", COMMENT.sub(" ", STRING.sub('""', source))) for name, source in text.items()}
     words = {name: set(re.findall(r"\b[A-Za-z_]\w*", source)) for name, source in code.items()}
     types = {name: set(TOP_LEVEL_TYPE.findall(source)) for name, source in code.items()}
+    own = {name: set(ANY_TYPE.findall(source)) for name, source in code.items()}   # a nested type hides one of the same name in another file
 
     def needs(name):
         """Why this file cannot run without the app, by itself; None if nothing in it says so."""
@@ -65,13 +68,16 @@ def problems(root):
         missing = sorted(m for m in imports if OF_THE_SUITE.fullmatch(m) and m not in modules)
         return f"imports {missing[0]}, which the target does not link" if missing else None
 
+    def reads_the_sources(name):
+        return any(re.match(r'"EMStudio(?:[/."]|$)', s) for s in STRING.findall(text[name]))
+
     def reads_the_app(name):
-        return "Bundle.main" in code[name] or any(re.match(r'"EMStudio(?:[/."]|$)', s) for s in STRING.findall(text[name]))
+        return "Bundle.main" in code[name] or reads_the_sources(name)
 
     def uses(name, others):
         """The first type that `name` takes from one of `others`, with its file."""
         for other in others:
-            taken = sorted((types[other] - types[name]) & words[name])
+            taken = sorted((types[other] - own[name]) & words[name])
             if taken:
                 return taken[0], other
         return None
@@ -81,6 +87,8 @@ def problems(root):
         helper = uses(name, off)
         if reason:
             found.append(f"{name} is on the list and {reason}")
+        elif reads_the_sources(name):   # `Bundle.main` is no fault here: a listed file may look into the app's bundle first and go on without it
+            found.append(f"{name} is on the list and reads the app's sources")
         elif helper:
             found.append(f"{name} is on the list and uses {helper[0]} of {helper[1]}, which is not")
 
@@ -118,11 +126,14 @@ def self_test():
     }
     planted = {
         "": {},
+        # What only a Mac compiles, and a nested type with the name of one in a file off the list, are no fault.
+        "nothing": {"ATests.swift": "import XCTest\n#if os(macOS)\nimport AppKit\n#endif\nfinal class ATests: XCTestCase {\n    struct AppTests {}\n    let s = AppTests()\n}\n"},
         "NewTests.swift needs no app": {"NewTests.swift": "import XCTest\nimport TEMCore\nfinal class NewTests: XCTestCase {} // like AppTests\n"},
         "ATests.swift is on the list and imports the app": {"ATests.swift": "import XCTest\n@testable import EMStudio\nfinal class ATests: XCTestCase {}\n"},
         "ATests.swift is on the list and imports ShellLayout": {"ATests.swift": "import XCTest\nimport ShellLayout\nfinal class ATests: XCTestCase {}\n"},
         "ATests.swift is on the list and uses AppTests": {"ATests.swift": "import XCTest\nfinal class ATests: XCTestCase { let s = AppTests.squeezed() }\n"},
         "ATests.swift is on the list and uses XMLDocument": {"ATests.swift": "import XCTest\nfinal class ATests: XCTestCase { let d = XMLDocument() }\n"},
+        "ATests.swift is on the list and reads the app's sources": {"ATests.swift": 'import XCTest\nfinal class ATests: XCTestCase { let p = "EMStudio/UI/A.swift" }\n'},
         "Helper.swift is on the list and not in": {"Helper.swift": None},
         "ATests.swift is on the list and uses UsesAppTests": {
             "ATests.swift": "import XCTest\nfinal class ATests: XCTestCase {\n#if canImport(EMStudio)\nlet s = AppTests.squeezed()\n#endif\nlet t = UsesAppTests()\n}\n"},
@@ -142,7 +153,7 @@ def self_test():
             found = problems(root)
         finally:
             shutil.rmtree(root)
-        good = any(line.startswith(wanted) for line in found) if wanted else not found
+        good = any(line.startswith(wanted) for line in found) if wanted not in ("", "nothing") else not found
         if not good:
             failed += 1
             print(f"self-test: wanted {wanted or 'nothing'!r}, found {found}")

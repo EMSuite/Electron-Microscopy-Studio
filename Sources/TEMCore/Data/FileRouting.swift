@@ -230,7 +230,11 @@ package nonisolated enum FileRouting {
             }
             return FileInventory(image: true)
         case .hyperSpy:
-            // Taken above (`HyperSpySpectrumFile.isHyperSpyFile` asks the same sniff); reached only if the file changed in between.
+            // FormatoKit names a .zspy too; the app's rooms read HyperSpy's HDF5 files only.
+            if path.lowercased().hasSuffix(".zspy") {
+                return FileInventory(refusal: "\(name) is a HyperSpy file in the .zspy form: \(AppName.display) opens the .hspy form. Save it as .hspy in HyperSpy.")
+            }
+            // A .hspy is taken above (`HyperSpySpectrumFile.isHyperSpyFile` asks the same sniff); reached only if the file changed in between.
             return FileInventory(refusal: "\(name) is a HyperSpy file \(AppName.display) could not read again: open it once more.")
         case .empad, .merlinMIB:
             return FileInventory(refusal: "\(name) is a 4D dataset: \(AppName.display) opens images, spectra and EBSD patterns; open it in 4DSTEM Studio.")
