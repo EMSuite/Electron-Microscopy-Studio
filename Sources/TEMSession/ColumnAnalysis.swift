@@ -59,7 +59,11 @@ package final class ColumnAnalysis {
     /// The image in front, for a change or an undo that needs its pixels again. Set by the file's owner; it must not hold the image itself.
     @ObservationIgnored package var image: () -> CalibratedImage? = { nil }
     @ObservationIgnored package private(set) lazy var undo = UndoRecorder<ColumnAnalysis, ValueChange<[ColumnEdit]>>(
-        self, read: \.edits, write: { target, edits, _ in target.set(edits) }
+        self, read: \.edits, write: { target, edits, _ in
+            // A column still being added goes too: landing after the undo, it would take the way back.
+            target.dropAdds()
+            target.set(edits)
+        }
     )
 
     private var isRunning = false
@@ -144,11 +148,15 @@ package final class ColumnAnalysis {
 
     /// Stops a search and the columns being added. The columns shown stay, with the changes made by hand.
     package func stop() {
-        addGeneration += 1
-        pendingAdds = 0
+        dropAdds()
         guard searching != nil else { return }
         cancelRun()
         refresh()
+    }
+
+    private func dropAdds() {
+        addGeneration += 1
+        pendingAdds = 0
     }
 
     private func cancelRun() {
@@ -188,14 +196,19 @@ package final class ColumnAnalysis {
 
     private func land(_ result: Result<ColumnReport, any Error>, generation: Int) {
         guard generation == runGeneration else { return }
+        let wasSearch = searching != nil
         isRunning = false
         searching = nil
         switch result {
-        case .success(let new): show(new)
+        case .success(let new):
+            // Another search numbers its columns anew: the one selected is the one at the same place.
+            let place = wasSearch ? selected.flatMap { report?.column($0)?.column } : nil
+            show(new)
+            if let place { selected = column(near: place.x, place.y, within: max(2, Double(new.search.separation) / 4)) }
         case .failure(let error):
             failure = ColumnFormat.words(error)
-            // A change made during the search is still to be made in the columns that stay.
-            refresh()
+            // A change made during the search is still to be made in the columns that stay. One that failed itself would only fail again.
+            if wasSearch { refresh() }
         }
     }
 
@@ -264,7 +277,10 @@ package final class ColumnAnalysis {
             if generation != addGeneration { return }
             // Something newer began meanwhile.
             if isRunning { continue }
-            guard let report, report.edits == edits, let image = image() else { return }
+            guard let report, report.edits == edits, let image = image() else {
+                changeFailure = ColumnFormat.words(ColumnFailure.noPixels)
+                return
+            }
             let result = await Task.detached(priority: .userInitiated) {
                 Result { try ColumnCompute.edited(report, edits: report.edits, adding: edit, image: image) }
             }.value
@@ -323,7 +339,7 @@ package final class ColumnAnalysis {
             make = { (try ColumnCompute.distances(report, kind: kind, direction: direction), nil) }
         case .strain:
             let wanted = ParticleRegion.clamped(reference, width: report.width, height: report.height)
-            if let strain, strain.reference == wanted, strain.direction == direction { return nil }
+            if let strain, strain.reference == wanted, strain.direction == direction, !ColumnCompute.isBeside(reference, report) { return nil }
             make = { (nil, try ColumnCompute.strain(report, reference: reference, rows: direction)) }
         }
         let task = Task.detached(priority: .userInitiated) { [weak self] in
@@ -349,7 +365,7 @@ package final class ColumnAnalysis {
 
     // MARK: The file
 
-    /// The image changed (another frame, another reading of the file): everything found belongs to the old pixels. The settings stay.
+    /// The image changed (another frame, another reading of the file, another scale): everything found belongs to the old one. The settings stay.
     package func reset() {
         releasePixels()
         undo.forget()
@@ -361,8 +377,7 @@ package final class ColumnAnalysis {
     /// The image's pixels go (the file is closed or put aside): what is being computed stops and lands nothing. What was found stays, and `refresh` goes on.
     package func releasePixels() {
         previewTask?.cancel(); previewTask = nil; previewGeneration += 1
-        addGeneration += 1
-        pendingAdds = 0
+        dropAdds()
         if searching != nil, report == nil { awaitsPixels = true }
         if isRunning { cancelRun() }
         preview = nil
@@ -407,7 +422,8 @@ extension ColumnAnalysis {
     /// Nil while everything is as the step starts.
     package var work: ColumnWork? {
         var work = ColumnWork()
-        let start = ColumnSettings()
+        // With a setting moved since the search, those of the columns on screen: they are what comes back.
+        let start = ColumnSettings(), settings = report?.settings ?? settings
         /// A value only where it is not the usual one.
         func own<T: Equatable>(_ value: T, _ usual: T) -> T? { value == usual ? nil : value }
         work.polarity = own(settings.polarity, start.polarity)?.rawValue

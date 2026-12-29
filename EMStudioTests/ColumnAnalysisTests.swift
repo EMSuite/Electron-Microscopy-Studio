@@ -221,6 +221,10 @@ nonisolated final class ColumnAnalysisTests: XCTestCase {
         await model.settled()
         XCTAssertNotNil(model.strain)
         XCTAssertNil(model.viewFailure)
+        model.setReference(PixelCrop(row: 0, col: 900, height: 50, width: 50))
+        await model.settled()
+        XCTAssertNil(model.strain, "a box beside the image is not the whole image")
+        XCTAssertEqual(model.viewFailure, ColumnFailure.emptyReference.errorDescription)
     }
 
     /// The distances shown follow a change by hand, along the same direction.
@@ -266,6 +270,97 @@ nonisolated final class ColumnAnalysisTests: XCTestCase {
             XCTAssertLessThan(min(turned, 180 - turned), 2)
             XCTAssertEqual(model.distances?.direction, model.direction)
         }
+    }
+
+    /// Changes that can no longer be made (the image has unequal axes now) end with a sentence, not in a circle.
+    @MainActor func testAChangeThatFailsIsNotTriedForEver() async throws {
+        var image = PlantedColumns.image()
+        let model = ColumnAnalysis()
+        model.image = { image }
+        model.find()
+        await model.settled()
+        let first = try XCTUnwrap(model.report?.columns[0].column)
+        model.delete(1)
+        model.add(x: first.x, y: first.y)
+        await model.settled()
+        image = image.withAxes(x: image.x, y: AxisCalibration(scale: 1, unit: "nm"))
+        model.delete(5)
+        await model.settled()
+        XCTAssertFalse(model.isComputing)
+        XCTAssertEqual(model.failure, ColumnFailure.unequalPixels.errorDescription)
+    }
+
+    /// A column being added is dropped by Stop, by an undo, and with the pixels; one whose neighbours change meanwhile is fitted again.
+    @MainActor func testAColumnBeingAddedGivesWay() async throws {
+        let image = PlantedColumns.image(), manager = manager()
+        var isThere = true
+        let model = ColumnAnalysis()
+        model.image = { isThere ? image : nil }
+        model.find()
+        await model.settled()
+        let n = try XCTUnwrap(model.report?.columns.count), first = try XCTUnwrap(model.report?.columns[0].column)
+        await step(manager, model) { model.delete(1, undoIn: manager) }
+        await step(manager, model) { model.delete(2, undoIn: manager) }
+        model.add(x: first.x, y: first.y, undoIn: manager)
+        model.stop()
+        await model.settled()
+        XCTAssertEqual(model.edits.count, 2)
+        model.add(x: first.x, y: first.y, undoIn: manager)
+        manager.undo()
+        await model.settled()
+        XCTAssertEqual(model.report?.columns.count, n - 1)
+        XCTAssertTrue(manager.canRedo)
+        manager.redo()
+        await model.settled()
+        XCTAssertEqual(model.report?.columns.count, n - 2)
+        model.add(x: first.x, y: first.y)
+        model.releasePixels()
+        await model.settled()
+        XCTAssertEqual(model.edits.count, 2)
+        isThere = false
+        model.add(x: first.x, y: first.y)
+        await model.settled()
+        XCTAssertEqual(model.changeFailure, ColumnFailure.noPixels.errorDescription)
+        isThere = true
+        model.add(x: first.x, y: first.y)
+        model.delete(7)
+        await model.settled()
+        XCTAssertEqual(model.report?.columns.count, n - 2)
+        XCTAssertEqual(model.report?.columns.last?.isAdded, true)
+    }
+
+    /// A search goes on with its own settings when a change by hand starts it again, and what is kept with the file are those of the columns on screen.
+    @MainActor func testASearchKeepsItsOwnSettings() async throws {
+        let model = model()
+        model.find()
+        await model.settled()
+        model.setSettings { $0.fitRadius = 0.3 }
+        model.find()
+        model.setSettings { $0.fitRadius = 0.5 }
+        model.delete(3)
+        await model.settled()
+        XCTAssertEqual(model.report?.settings.fitRadius, 0.3)
+        XCTAssertEqual(model.settings.fitRadius, 0.5)
+        XCTAssertEqual(model.work?.fitRadius, 0.3)
+    }
+
+    /// Another search numbers the columns anew. The one selected stays the one at its place.
+    @MainActor func testTheSelectionStaysAtItsPlace() async throws {
+        let model = ColumnAnalysis()
+        var image = PlantedColumns.image()
+        model.image = { image }
+        model.find()
+        await model.settled()
+        let old = try XCTUnwrap(model.report?.column(40)?.column)
+        model.select(40)
+        // The same columns, brightest first in another order.
+        let ramp = image.pixels.enumerated().map { $1 * (1 + Float($0 % 256) / 256) }
+        image = PlantedColumns.image(ramp, width: 256, height: 224)
+        model.find()
+        await model.settled()
+        let id = try XCTUnwrap(model.selected), now = try XCTUnwrap(model.report?.column(id)?.column)
+        XCTAssertNotEqual(id, 40)
+        XCTAssertEqual(hypot(now.x - old.x, now.y - old.y), 0, accuracy: 0.5)
     }
 
     @MainActor func testStoppingKeepsWhatWasFound() async throws {
@@ -399,9 +494,11 @@ nonisolated final class ColumnAnalysisTests: XCTestCase {
         await model.settled()
         await step(manager, model) { model.delete(2, undoIn: manager) }
         model.setSettings { $0.separation = 9 }
+        model.setReference(PixelCrop(row: 0, col: 0, height: 50, width: 50))
         model.find()
         model.reset()
         await model.settled()
+        XCTAssertNil(model.reference)
         XCTAssertNil(model.report)
         XCTAssertEqual(model.edits, [])
         XCTAssertFalse(model.isComputing)

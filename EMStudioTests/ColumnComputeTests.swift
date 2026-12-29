@@ -157,6 +157,7 @@ nonisolated final class ColumnComputeTests: XCTestCase {
         let pixels = Planted.pixels(Planted.points(width: 256, height: 224), width: 256, height: 224)
         let report = try ColumnCompute.find(Planted.image(pixels, width: 256, height: 224, yScale: Planted.scale * (1 + 1e-7)), settings: ColumnSettings())
         XCTAssertEqual(report.scale, ParticleScale(perPixel: Planted.scale, unit: "nm"))
+        XCTAssertThrowsError(try ColumnCompute.find(Planted.image(pixels, width: 256, height: 224, yScale: Planted.scale * 1.01), settings: ColumnSettings()))
         for error in [ColumnError.circleTooLarge(0), .groupTooLarge(1), .noLattice, .noNeighbour(2), .nonFinitePixel, .nonPositivePixel, .parameter("a"), .invalidColumn(3)] {
             XCTAssertTrue(ColumnFormat.words(error).hasSuffix("."), "\(error)")
         }
@@ -259,6 +260,59 @@ nonisolated final class ColumnComputeTests: XCTestCase {
         XCTAssertEqual(failure(-4, 20), .noFit)
         XCTAssertEqual(failure(gap.x, gap.y), .noFit)
         XCTAssertEqual(failure(1e300, .infinity), .noFit)
+        // The number of one that could not be added is not given to the next, so an undo changes no other column's number.
+        let gone = report.columns[8].column
+        let edits: [ColumnEdit] = [.remove(x: gone.x, y: gone.y), .add(x: gap.x, y: gap.y), .add(x: gone.x, y: gone.y)]
+        XCTAssertEqual(try ColumnCompute.edited(report, edits: edits, image: image).columns.last?.id, report.columns.count + 2)
+    }
+
+    /// A light column beside a heavy one, tapped where it is: its own top, not the neighbour's flank.
+    func testAWeakColumnBesideAStrongOneIsAdded() throws {
+        let width = 256, height = 224, points = Planted.points(width: width, height: height), strong = points[points.count / 2]
+        let weak = ColumnPosition(x: strong.x + 7.8, y: strong.y + 5)
+        var pixels = Planted.pixels([], width: width, height: height)
+        for (all, height) in [(points, Float(1)), ([weak], 0.05)] {
+            // Narrow columns, a standard deviation of 2 px.
+            for p in all {
+                for r in max(0, Int(p.y) - 12)...min(223, Int(p.y) + 12) {
+                    for c in max(0, Int(p.x) - 12)...min(255, Int(p.x) + 12) {
+                        let dx = Double(c) - p.x, dy = Double(r) - p.y
+                        pixels[r * width + c] += height * Float(1000 * exp(-(dx * dx + dy * dy) / 8))
+                    }
+                }
+            }
+        }
+        let image = Planted.image(pixels, width: width, height: height)
+        let report = try ColumnCompute.find(image, settings: ColumnSettings())
+        XCTAssertEqual(report.columns.count, points.count)
+        let added = try XCTUnwrap(ColumnCompute.edited(report, edits: [], adding: .add(x: weak.x + 1, y: weak.y), image: image).columns.last).column
+        XCTAssertEqual(added.x, weak.x, accuracy: 0.3)
+        XCTAssertEqual(added.y, weak.y, accuracy: 0.3)
+    }
+
+    /// Rows that share columns, as the kit gives them where a search finds columns between the columns: no crash, and no distance of nothing.
+    func testRowsThatShareColumnsHaveNoZeroDistances() throws {
+        let width = 256, height = 224
+        var random = UInt64(3), shared = 0
+        for _ in 0..<40 {
+            let points = Planted.points(width: width, height: height).flatMap { p -> [ColumnPosition] in
+                random = random &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                let u = Double(random >> 48) / 65536, v = Double((random >> 32) & 65535) / 65536
+                return u < 0.3 ? [p, ColumnPosition(x: p.x + 4 + 6 * v, y: p.y + 10 * u)] : [p]
+            }
+            let atoms = points.map { AtomColumn(x: $0.x, y: $0.y) }
+            guard let directions = try? ColumnPlanes.directions(of: atoms) else { continue }
+            let report = ColumnReport(settings: ColumnSettings(), edits: [], search: ColumnFinder.Search(separation: 4, blur: 0, relativeThreshold: 0.02), contrast: .recorded,
+                                      width: width, height: height, scale: ParticleScale(perPixel: 1, unit: "px"),
+                                      columns: atoms.enumerated().map { FoundColumn(id: $0 + 1, column: $1, isAdded: false, nearest: nil) },
+                                      directions: directions, scatter: nil, found: atoms)
+            for (k, direction) in directions.enumerated() {
+                let all = direction.planes.flatMap(\.self)
+                if Set(all).count < all.count { shared += 1 }
+                for link in (try? ColumnCompute.distances(report, kind: .rowToRow, direction: k))?.links ?? [] { XCTAssertGreaterThan(link.length, 0.5) }
+            }
+        }
+        XCTAssertGreaterThan(shared, 0, "the case is there")
     }
 
     // MARK: Distances and strain
@@ -386,8 +440,17 @@ nonisolated final class ColumnComputeTests: XCTestCase {
         let report = try ColumnCompute.find(Planted.image(Planted.pixels(points, width: 400, height: 400), width: 400, height: 400), settings: ColumnSettings())
         let along = try XCTUnwrap(report.uncertainty(of: .columnToColumn, direction: 0)), across = try XCTUnwrap(report.uncertainty(of: .rowToRow, direction: 0))
         let spread = try ColumnCompute.distances(report, kind: .columnToColumn, direction: 0).deviation
-        XCTAssertEqual(along, spread, accuracy: 0.25 * spread)
+        XCTAssertEqual(along, spread, accuracy: 0.15 * spread)
         XCTAssertLessThan(across, 0.05)
+        // From row to row: the column's own scatter across the row, and that of the line it is measured to.
+        let scatter = try XCTUnwrap(report.scatter), counts = report.directions[0].planes.map(\.count).sorted()
+        XCTAssertEqual(across, scatter.y * (1 + 2 / Double(counts[counts.count / 2])).squareRoot(), accuracy: 1e-3 * scatter.y)
+        for kind in ColumnDistances.Kind.allCases {
+            let own = kind == .columnToColumn ? scatter.x : scatter.y, made = try ColumnCompute.distances(report, kind: kind, direction: 0)
+            for (row, mean) in zip(made.rows.filter { $0.count >= 3 }, ColumnFormat.rowMeans(made, in: report)) {
+                XCTAssertGreaterThanOrEqual(mean.error, 0.999 * own * (2 / Double(row.count)).squareRoot(), "a row that agrees by chance is no surer")
+            }
+        }
     }
 
     /// The range of the rows has as many places as the error beside it.

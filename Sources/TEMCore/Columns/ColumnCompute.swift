@@ -233,7 +233,7 @@ package nonisolated final class ColumnStrainMap: Sendable {
 
 package nonisolated enum ColumnFailure: Error, Equatable, LocalizedError {
     case noFiniteValues, unequalPixels, noSeparation, noColumns, tooManyColumns(Int), noLattice, oneDirection, emptyReference
-    case alreadyThere, noFit
+    case alreadyThere, noFit, noPixels
 
     package var errorDescription: String? {
         switch self {
@@ -247,6 +247,7 @@ package nonisolated enum ColumnFailure: Error, Equatable, LocalizedError {
         case .emptyReference: "The reference holds too few columns. Make it larger, or use the whole image."
         case .alreadyThere: "There is a column here already."
         case .noFit: "No column could be fitted here."
+        case .noPixels: "The image is not loaded, so no column can be fitted."
         }
     }
 }
@@ -412,15 +413,21 @@ package nonisolated enum ColumnCompute {
                             height: size.height, scale: scale, columns: columns, directions: directions, scatter: scatter, found: found)
     }
 
-    /// A column fitted where a person tapped: from the brightest pixel within a quarter of a spacing, by the course every column takes, in the circle its
-    /// nearest neighbour or the usual spacing gives.
+    /// A column fitted where a person tapped: uphill from there to the nearest top, at most a quarter of a spacing away, then by the course every column takes,
+    /// in the circle its nearest neighbour or the usual spacing gives. Uphill and not the brightest pixel around: that one may be a strong neighbour's flank.
     private static func fitted(x: Double, y: Double, spacing: Double, among columns: [AtomColumn], fitRadius: Double, in image: Micrograph) throws -> AtomColumn {
         guard x >= 0, y >= 0, x <= Double(image.width - 1), y <= Double(image.height - 1) else { throw ColumnFailure.noFit }
-        let reach = max(1, Int(spacing / 4)), px = Int(x.rounded()), py = Int(y.rounded())
-        var start = (x: px, y: py)
-        for row in max(0, py - reach)...min(image.height - 1, py + reach) {
-            for column in max(0, px - reach)...min(image.width - 1, px + reach)
-            where image.pixels[row * image.width + column] > image.pixels[start.y * image.width + start.x] { start = (column, row) }
+        let reach = max(1, Int(spacing / 4)), px = Int(x.rounded()), py = Int(y.rounded()), stride = max(1, Int(spacing / 12))
+        let rows = max(0, py - reach)...min(image.height - 1, py + reach), columnsNear = max(0, px - reach)...min(image.width - 1, px + reach)
+        var start = (x: px, y: py), isTop = false
+        while !isTop {
+            var best = start
+            for row in max(rows.lowerBound, start.y - stride)...min(rows.upperBound, start.y + stride) {
+                for column in max(columnsNear.lowerBound, start.x - stride)...min(columnsNear.upperBound, start.x + stride)
+                where image.pixels[row * image.width + column] > image.pixels[best.y * image.width + best.x] { best = (column, row) }
+            }
+            isTop = best == start
+            start = best
         }
         func distance(_ c: AtomColumn) -> Double { columns.map { hypot($0.x - c.x, $0.y - c.y) }.min() ?? .infinity }
         let first = AtomColumn(x: Double(start.x), y: Double(start.y))
@@ -430,7 +437,7 @@ package nonisolated enum ColumnCompute {
         let centred = try ColumnRefinement.centreOfMass([first], neighbours: alone, in: image, mask: .radius(max(1, 0.25 * room)))
         let fit = try ColumnRefinement.gaussian(centred, neighbours: alone, in: image, mask: .radius(max(2, fitRadius * room)))[0]
         guard fit.origin != .failedFit, hypot(fit.x - x, fit.y - y) < spacing / 2 else { throw ColumnFailure.noFit }
-        guard distance(fit) > spacing / 4 else { throw ColumnFailure.alreadyThere }
+        guard distance(fit) > spacing / 4 else { throw ColumnFailure.noFit }
         return fit
     }
 
@@ -458,7 +465,8 @@ package nonisolated enum ColumnCompute {
         case .rowToRow:
             distances = try ColumnPlanes.planeDistances(atoms, along: direction)
             let all = distances.count
-            distances = distances.filter(reachesARow(atoms, direction))
+            // Among the directions shown, two real rows are never closer than this.
+            distances = reachingARow(distances, atoms, direction, least: (try medianNearest(atoms) ?? 0) / 10)
             omitted = all - distances.count
         }
         guard !distances.isEmpty else { throw ColumnFailure.noLattice }
@@ -472,17 +480,24 @@ package nonisolated enum ColumnCompute {
                                rows: try ColumnPlanes.means(of: distances, over: atoms, along: direction), omitted: omitted)
     }
 
-    /// Whether a distance to the next row ends where that row is: one of its columns stands within about one step of the end. The kit (as Atomap) measures to
+    /// The distances to the next row that end where that row is: one of its columns stands within about one step of the end. The kit (as Atomap) measures to
     /// the line through the next row however far that is; a row broken where columns are missing is several rows there, and the line through a piece of two or
-    /// three columns is far off at the other side of the image. Two pieces of one row are no rows apart at all.
-    private static func reachesARow(_ atoms: [AtomColumn], _ direction: ColumnDirection) -> (ColumnPlanes.Distance) -> Bool {
-        let step = direction.length
-        var plane = [Int](repeating: -1, count: atoms.count)
-        for (k, columns) in direction.planes.enumerated() { for i in columns { plane[i] = k } }
-        return { d in
-            let from = atoms[d.column], x = 2 * d.x - from.x, y = 2 * d.y - from.y
-            return direction.planes[plane[d.column] + 1].contains { hypot(atoms[$0].x - x, atoms[$0].y - y) <= 1.1 * step }
+    /// three columns is far off at the other side of the image. Two pieces of one row are no rows apart at all (`least` pixels tell), and a column that stands in two rows, in
+    /// a lattice with columns too many or too few, has no one next row.
+    private static func reachingARow(_ distances: [ColumnPlanes.Distance], _ atoms: [AtomColumn], _ direction: ColumnDirection,
+                                      least: Double) -> [ColumnPlanes.Distance] {
+        var rows = [Int](repeating: 0, count: atoms.count)
+        for row in direction.planes { for i in row { rows[i] += 1 } }
+        var out: [ColumnPlanes.Distance] = [], k = 0
+        // The kit gives one distance for each column of each row but the last, in this order.
+        for (row, next) in zip(direction.planes, direction.planes.dropFirst()) {
+            for i in row where k < distances.count {
+                let d = distances[k], x = 2 * d.x - atoms[i].x, y = 2 * d.y - atoms[i].y
+                k += 1
+                if rows[i] == 1, d.distance >= least, next.contains(where: { hypot(atoms[$0].x - x, atoms[$0].y - y) <= 1.1 * direction.length }) { out.append(d) }
+            }
         }
+        return out
     }
 
     /// The mean and the standard deviation (of a sample; 0 for one value).
@@ -494,9 +509,11 @@ package nonisolated enum ColumnCompute {
 
     // MARK: - Strain
 
-    /// `ParticleRegion.clamped` gives nil for a box over the whole image and for one beside it.
-    private static func covers(_ box: PixelCrop, _ report: ColumnReport) -> Bool {
-        box.col <= 0 && box.row <= 0 && box.width >= report.width && box.height >= report.height
+    /// Whether a reference lies beside the image: `ParticleRegion.clamped` gives nil for that as for one over the whole image.
+    package static func isBeside(_ reference: PixelCrop?, _ report: ColumnReport) -> Bool {
+        guard let box = reference, ParticleRegion.clamped(box, width: report.width, height: report.height) == nil else { return false }
+        return box.width <= 0 || box.height <= 0 || box.col >= report.width || box.row >= report.height
+            || box.col < 0 && box.width <= -box.col || box.row < 0 && box.height <= -box.row
     }
 
     /// The strain against the mean lattice of the columns in `reference` (nil: of all of them). The chart's rows run along `rows`, an index into the directions.
@@ -505,7 +522,7 @@ package nonisolated enum ColumnCompute {
         guard let (a, b) = report.strainDirections else { throw ColumnFailure.oneDirection }
         let atoms = report.atoms, first = report.directions[a], second = report.directions[b]
         let region = ParticleRegion.clamped(reference, width: report.width, height: report.height)
-        if region == nil, let reference, !covers(reference, report) { throw ColumnFailure.emptyReference }
+        if isBeside(reference, report) { throw ColumnFailure.emptyReference }
         /// A pixel reaches half a pixel to each side of its middle.
         func isInside(_ c: AtomColumn) -> Bool {
             guard let region else { return true }
