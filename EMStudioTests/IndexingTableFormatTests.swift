@@ -140,7 +140,10 @@ nonisolated final class IndexingTableFormatTests: XCTestCase {
             result.land(Array(repeating: Array(repeating: HoughIndexer.Solution(), count: columns), count: count), from: 0)
             return result
         }
-        XCTAssertEqual([1, 2, 7, 55].map { IndexingTableFormat.listedRows(of: landed($0, rows: 55, columns: 75), isRunning: true) }, [0, 2, 6, 54])
+        XCTAssertEqual([1, 2, 7, 55].map { IndexingTableFormat.listedRows(of: landed($0, rows: 55, columns: 75), isRunning: true) }, [1, 2, 6, 54])
+        // A scan of 2750 rows filled its first twentieth, 137 rows of 75 patterns, before the table showed one (#1464). Red before: 0 up to 136.
+        XCTAssertEqual([0, 1, 3, 100, 136, 137, 300].map { IndexingTableFormat.listedRows(of: landed($0, rows: 2750, columns: 1), isRunning: true) },
+                       [0, 1, 2, 64, 128, 137, 274])
         XCTAssertEqual(IndexingTableFormat.listedRows(of: landed(7, rows: 55, columns: 75), isRunning: false), 7, "stopped at row 7")
         XCTAssertEqual(IndexingTableFormat.listedRows(of: landed(500, rows: 550, columns: 75), isRunning: true), 486)
         XCTAssertEqual(IndexingTableFormat.listedRows(of: landed(500, rows: 550, columns: 75), isRunning: false), 500)
@@ -150,7 +153,26 @@ nonisolated final class IndexingTableFormatTests: XCTestCase {
         XCTAssertEqual(table.components(separatedBy: "session.result").count - 1, 1, "only the pick asks the run, in its action")
         XCTAssertTrue(table.contains("session.result?.hasRow(id) == true else { return }"))
         for run in ["session.isIndexing", "session.shownRun", "session.progress"] { XCTAssertFalse(table.contains(run), run) }
-        XCTAssertTrue(table.contains(".modifier(FollowsTheRun(session: session, sort: sort, refresh: refresh))"))
+        XCTAssertTrue(table.contains(".modifier(FollowsTheRun(session: session, sort: room.resultsSort, refresh: refresh))"))
+    }
+
+    /// The table says how it fills, that a run has started, and that one ended without a row; nothing once it lists rows. Red before (#1464): no word
+    /// from the start of a run to its first rows.
+    func testTheEmptyTableSaysWhatItWaitsFor() {
+        XCTAssertEqual(IndexingTableFormat.emptyWords(landed: nil, isRunning: false, listed: 0), "Index fills this table, one row per scan point")
+        XCTAssertEqual(IndexingTableFormat.emptyWords(landed: 0, isRunning: true, listed: 0), "Indexing has started: the rows appear here as they are indexed")
+        XCTAssertEqual(IndexingTableFormat.emptyWords(landed: 0, isRunning: false, listed: 0), "The run ended before a scan row was indexed")
+        XCTAssertNil(IndexingTableFormat.emptyWords(landed: 40, isRunning: false, listed: 0), "the rows are being listed")
+        XCTAssertNil(IndexingTableFormat.emptyWords(landed: 40, isRunning: true, listed: 3000))
+    }
+
+    /// The order and the widths live in the room's state, not in the view, which is made anew each time the room is entered. Red before (#1464):
+    /// both `@State` of the views.
+    @MainActor func testTheOrderAndTheWidthsStayWhenTheRoomIsLeft() throws {
+        let room = squeezed(try source("EMStudio/UI/IndexingRoom.swift"))
+        XCTAssertTrue(room.contains("@Bindable var room = appState.indexingRoom"))
+        XCTAssertTrue(room.contains("sort: $room.resultsSort, dragged: $room.resultsWidths,"))
+        XCTAssertFalse(squeezed(try source("EMStudio/UI/LongTable.swift")).contains("@State private var dragged"))
     }
 
     /// The table selects several rows, copies them with ⌘C through `IndexingTableFormat` (Copy is off with nothing selected), pins

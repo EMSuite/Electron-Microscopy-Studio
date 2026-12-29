@@ -12,10 +12,20 @@ import ShellLayout
 import TEMCore
 
 nonisolated enum IndexingTableFormat {
-    /// How many scan rows of `result` the Results table lists: all that have landed once the run has ended, every twentieth of the scan while it
-    /// goes on: the rows are sorted anew each time.
+    /// How many scan rows of `result` the Results table lists: all that have landed once the run has ended. While it goes on the first as soon as it
+    /// has landed, then at every doubling, and from a twentieth of the scan at every twentieth: the rows are sorted anew each time.
     static func listedRows(of result: IndexingResult, isRunning: Bool) -> Int {
-        isRunning ? result.rowsDone - result.rowsDone % max(result.scanRows / 20, 1) : result.rowsDone
+        let done = result.rowsDone, step = max(result.scanRows / 20, 1)
+        guard isRunning, done > 0 else { return done }
+        return done < step ? 1 << (Int.bitWidth - 1 - done.leadingZeroBitCount) : done - done % step
+    }
+
+    /// What the Results table says while it lists no row; nil once it does. `landed` are the scan rows the run on screen has indexed, nil without one.
+    static func emptyWords(landed: Int?, isRunning: Bool, listed: Int) -> String? {
+        guard listed == 0 else { return nil }
+        guard let landed else { return "Index fills this table, one row per scan point" }
+        if isRunning { return "Indexing has started: the rows appear here as they are indexed" }
+        return landed == 0 ? "The run ended before a scan row was indexed" : nil   // else the rows are on their way
     }
 
     /// The table's columns: `titles`, in words for VoiceOver, each as wide as what it holds.

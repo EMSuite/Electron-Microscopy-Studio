@@ -111,7 +111,8 @@ nonisolated final class LongTableTests: XCTestCase {
     /// 206,250 rows on a hosted view: the table asks for the rows in view and the steps beside them, for the first run's and for the second's.
     @MainActor func testALargeTableAsksForTheRowsInViewOnly() async throws {
         func table(_ rows: Rows) -> LongTable<Rows> {
-            LongTable(columns: Self.columns, rows: rows, selection: .constant([7]), sort: .constant(nil), identifier: "test", copied: { "" })
+            LongTable(columns: Self.columns, rows: rows, selection: .constant([7]), sort: .constant(nil), dragged: .constant([:]), identifier: "test",
+                      copied: { "" })
         }
         let first = Rows(Array(0..<206_250)), second = Rows(Array((0..<206_250).reversed()))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)

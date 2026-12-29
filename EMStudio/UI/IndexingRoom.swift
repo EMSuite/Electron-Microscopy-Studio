@@ -635,10 +635,12 @@ private struct IndexingResultsHeading: View {
 /// What the empty Results table says: how it fills.
 private struct IndexingResultsEmpty: View {
     let session: IndexingSession
+    let listed: Int
 
     var body: some View {
-        if session.result == nil {
-            Text("Index fills this table, one row per scan point").foregroundStyle(.secondary).allowsHitTesting(false)
+        if let words = IndexingTableFormat.emptyWords(landed: session.result?.rowsDone, isRunning: session.isIndexing, listed: listed) {
+            Text(words).foregroundStyle(.secondary).allowsHitTesting(false)
+                .accessibilityIdentifier("indexing.results.empty")
         }
     }
 }
@@ -667,26 +669,27 @@ nonisolated final class IndexingListedRows: LongTableSource {
 
 /// One row per point reached (design §3, the Results tab): sortable by any column; a row clicked picks its pattern, and the picked
 /// point's row is selected and in view; ⌘C copies the selected rows (⌘A: all) as TSV in the table's order (`IndexingTableFormat`, D-SEM-96).
-/// The rows are listed anew as the run lands them, every twentieth of the scan and once at its end (`IndexingTableFormat.listedRows`), and
-/// `LongTable` builds those in view only. The body reads nothing of the run (#1395): what follows it is in the heading, the empty table's
+/// The rows are listed anew as the run lands them, the first at once, then every twentieth of the scan and at its end
+/// (`IndexingTableFormat.listedRows`), and `LongTable` builds those in view only. The order and the columns' widths are the room's (`IndexingRoomState`). The body reads nothing of the run (#1395): what follows it is in the heading, the empty table's
 /// words and `FollowsTheRun`.
 struct IndexingResultsTable: View {
+    @Environment(AppState.self) private var appState
     let session: IndexingSession
     let dataset: EBSDDataset
     @State private var listed: IndexingListedRows?
     @State private var selection: Set<IndexingResult.Row.ID> = []
-    @State private var sort: LongTableSort?
 
     var body: some View {
+        @Bindable var room = appState.indexingRoom
         VStack(alignment: .leading, spacing: 4) {
             IndexingResultsHeading(session: session)
             LongTable(columns: IndexingTableFormat.columns(method: listed?.method ?? .hough, scoreTitle: listed?.scoreTitle ?? "CI"), rows: listed,
-                      selection: $selection, sort: $sort, identifier: "indexing", copied: copied)
-                .overlay { IndexingResultsEmpty(session: session) }
+                      selection: $selection, sort: $room.resultsSort, dragged: $room.resultsWidths, identifier: "indexing", copied: copied)
+                .overlay { IndexingResultsEmpty(session: session, listed: listed?.count ?? 0) }
                 .accessibilityIdentifier("indexing.results")
         }
         .padding(8)
-        .modifier(FollowsTheRun(session: session, sort: sort, refresh: refresh))
+        .modifier(FollowsTheRun(session: session, sort: room.resultsSort, refresh: refresh))
         .onChange(of: selection) { old, new in
             // A row's id is its point's index in map order: its position without a search of the rows (#623).
             guard let id = IndexingTableFormat.pinTarget(old: old, new: new), session.result?.hasRow(id) == true else { return }
@@ -699,7 +702,7 @@ struct IndexingResultsTable: View {
 
     private func refresh() async {
         guard let result = session.result else { listed = nil; return }
-        let sort = sort
+        let sort = appState.indexingRoom.resultsSort
         let made = await offMainActor { IndexingListedRows(result, by: sort) }
         guard !Task.isCancelled else { return }
         listed = made

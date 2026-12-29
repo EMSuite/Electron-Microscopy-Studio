@@ -15,6 +15,8 @@ struct LongTable<Rows: LongTableSource>: View {
     let rows: Rows?
     @Binding var selection: Set<Int>
     @Binding var sort: LongTableSort?
+    /// The columns' widths the person dragged, by title.
+    @Binding var dragged: [String: CGFloat]
     /// The room's name: a row's accessibility identifier is "indexing.results.row.10", with its place.
     let identifier: String
     /// The selected rows as text, for Copy.
@@ -28,18 +30,17 @@ struct LongTable<Rows: LongTableSource>: View {
     @State private var mine: Set<Int> = []
     /// A row picked elsewhere before it was listed: shown once it is.
     @State private var awaited: Int?
-    /// The columns' widths the person dragged, by title.
-    @State private var dragged: [String: CGFloat] = [:]
     @ScaledMetric(relativeTo: .body) private var rowHeight = LayoutPolicy.longTableRowHeight
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
     @FocusState private var hasKeys: Bool
 
-    init(columns: [LongTableColumn], rows: Rows?, selection: Binding<Set<Int>>, sort: Binding<LongTableSort?>, identifier: String,
-         copied: @escaping () -> String) {
+    init(columns: [LongTableColumn], rows: Rows?, selection: Binding<Set<Int>>, sort: Binding<LongTableSort?>,
+         dragged: Binding<[String: CGFloat]>, identifier: String, copied: @escaping () -> String) {
         self.columns = columns
         self.rows = rows
         _selection = selection
         _sort = sort
+        _dragged = dragged
         self.identifier = identifier
         self.copied = copied
     }

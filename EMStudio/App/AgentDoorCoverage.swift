@@ -373,6 +373,7 @@ nonisolated enum AgentDoorCoverage {
         "indexing.refine.trustPC": .tool("set_indexing"),
         "indexing.results": .tool("get_indexing"),
         "indexing.results.detail": .tool("get_indexing"),
+        "indexing.results.empty": .tool("get_indexing"),
         "indexing.results.title": .tool("get_indexing"),
         "indexing.room": .tool("get_indexing"),
         "indexing.showBands": .tool("set_indexing"),

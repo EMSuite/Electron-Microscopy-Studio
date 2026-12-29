@@ -58,6 +58,9 @@ nonisolated enum IndexingExportKind: String, CaseIterable, Identifiable {
 final class IndexingRoomState {
     /// The status line's cursor readout over the map; nil when the pointer is elsewhere.
     var readout: String?
+    /// The Results table's order and the widths its columns were dragged to, by title: kept here, so they stay when the room is left and entered again.
+    var resultsSort: LongTableSort?
+    var resultsWidths: [String: CGFloat] = [:]
     /// The export whose save panel is up, the layer its map is of, and its bytes (made before the panel opens, as the Patterns room's).
     var exporting: IndexingExportKind?
     private(set) var exportLayer = IndexingLayer.ipfZ
