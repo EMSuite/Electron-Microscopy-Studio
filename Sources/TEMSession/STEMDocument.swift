@@ -113,6 +113,7 @@ package nonisolated struct STEMReport: Equatable, Sendable {
         self.verbRefusal = verbRefusal
     }
 
+    package static let noRing = "No image for this ring"
     package static let coarseBrightness = "Brightness is not final: equal columns can still look different."
     package static let moreVibrations = "Every column is there. Each further vibration makes the brightness more exact."
     package static let otherSettings = "The settings changed since this image was computed."
@@ -131,8 +132,9 @@ extension STEMDocument {
     /// The words on the picture: what it shows, and that it is not finished as long as it is not.
     package var plate: String {
         guard let scan = stem.scan, !scan.isEmpty else { return "No image yet" }
-        // A ring the run has no angles for gives no picture, and the one before it stays (`picture`).
-        let name = "\(stem.bandRefusal == nil ? detectorName : "An earlier ring"), \(UnitDisplay.number(scan.thicknessNM, digits: 3)) nm"
+        // Then `picture` gives none, and what was there stays: another ring's, or the empty one a run begins with.
+        guard stem.bandRefusal == nil else { return STEMReport.noRing }
+        let name = "\(detectorName), \(UnitDisplay.number(scan.thicknessNM, digits: 3)) nm"
         return scan.isComplete ? name : name + ", not finished"
     }
 
@@ -144,6 +146,8 @@ extension STEMDocument {
         var refusal: String?
         if case .failure(let why) = run { refusal = why.sentence }
         refusal = refusal ?? stem.blocker
+        // The settings now would collect too little for the ring: said before the run, not after it.
+        if stem.scan == nil { refusal = refusal ?? stem.bandRefusal }
         // Of these settings only: with others the next run may well go through.
         if let failure = stem.failure, let key, stem.failedKey == key {
             // What the run had finished before the error stays, and it can go on from there.
@@ -158,7 +162,7 @@ extension STEMDocument {
         }
         let verb: STEMReport.Verb? = !isCurrent ? .compute : scan.isComplete ? nil : .resume
         if let band = stem.bandRefusal {
-            return STEMReport(status: .check, title: "No image for this ring", detail: band, verb: verb, verbRefusal: refusal)
+            return STEMReport(status: .check, title: STEMReport.noRing, detail: band, verb: verb, verbRefusal: refusal)
         }
         if !isCurrent {
             return STEMReport(status: .check, title: title(of: scan, stopped: true), detail: [STEMReport.otherSettings, refusal].compactMap(\.self).joined(separator: " "),

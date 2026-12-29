@@ -201,6 +201,17 @@ nonisolated final class STEMDocumentTests: XCTestCase {
         XCTAssertEqual(document.report().status, .result)
     }
 
+    /// A ring past the angles the settings collect is refused before the run. Mutation: a run of minutes that ends without an image.
+    @MainActor func testARingPastTheAnglesIsRefusedBeforeTheRun() throws {
+        let document = document()
+        XCTAssertTrue(document.stem.setBand(STEMBand(inner: 25, outer: 45)))
+        XCTAssertTrue(document.stem.changeSettings { $0.collectMrad = 40 })
+        let report = document.report()
+        XCTAssertEqual(report.title, "No image yet")
+        XCTAssertTrue(try XCTUnwrap(report.verbRefusal).hasPrefix("The band runs to 45 mrad, past the 40 mrad collected"))
+        XCTAssertEqual(report.detail, report.verbRefusal)
+    }
+
     /// A ring past the angles of the run gives no picture, so the one shown is of another ring. Mutation: the new ring's name on the old picture.
     @MainActor func testThePictureOfAnEarlierRingIsNotNamedForTheNewOne() async throws {
         let document = document()
@@ -208,7 +219,7 @@ nonisolated final class STEMDocumentTests: XCTestCase {
         document.stem.changeSettings { $0.collectMrad = 200 }
         XCTAssertTrue(document.stem.setBand(STEMBand(inner: 60, outer: 200)))
         XCTAssertNil(document.picture(name: "Si"))
-        XCTAssertTrue(document.plate.hasPrefix("An earlier ring, "), document.plate)
+        XCTAssertEqual(document.plate, "No image for this ring")
         XCTAssertEqual(document.report().title, "No image for this ring")
     }
 }
