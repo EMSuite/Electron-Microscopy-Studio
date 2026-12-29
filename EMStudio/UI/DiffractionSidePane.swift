@@ -233,7 +233,7 @@ nonisolated enum DiffractionPowderPeakFormat {
     /// Strongest first, as the section listed them.
     static func ordered(_ table: PowderTable) -> [PowderRow] { table.rows.sorted { $0.intensity > $1.intensity } }
 
-    static func cell(_ column: Column, _ row: PowderRow, table: PowderTable, locale: Locale = .autoupdatingCurrent) -> String {
+    static func cell(_ column: Column, _ row: PowderRow, table: PowderTable, locale: Locale = UnitDisplay.reader) -> String {
         switch column {
         case .phase: row.phase
         case .hkl: row.hkl
@@ -247,7 +247,7 @@ nonisolated enum DiffractionPowderPeakFormat {
     }
 
     /// The header line and one line per row, tab-separated, cells as the table shows them; "" for no rows.
-    static func copyText(_ rows: [PowderRow], table: PowderTable, locale: Locale = .autoupdatingCurrent) -> String {
+    static func copyText(_ rows: [PowderRow], table: PowderTable, locale: Locale = UnitDisplay.reader) -> String {
         TableCopyText.text(titles: Column.allCases.map { $0.title(table) },
                            rows: rows.map { row in Column.allCases.map { cell($0, row, table: table, locale: locale) } })
     }

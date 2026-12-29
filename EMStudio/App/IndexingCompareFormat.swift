@@ -49,7 +49,7 @@ nonisolated enum IndexingCompareFormat {
 
     /// "4124 of 4125 points · median 0.44° · 1.0 % over 2° · 1 without a Hough orientation · 3 of unpaired phases", the counts never grouped.
     static func footer(_ c: IndexingComparison, a: IndexingCompareSource, b: IndexingCompareSource,
-                       locale: Locale = .autoupdatingCurrent) -> String {
+                       locale: Locale = UnitDisplay.reader) -> String {
         var parts = ["\(count(c.comparedCount, locale)) of \(count(c.a.pointCount, locale)) \(UnitDisplay.noun(c.a.pointCount, "point", "points"))"]
         if let median = c.medianDegrees { parts.append("median \(IndexingTableFormat.angle(median, digits: 2, locale: locale))°") }
         if let share = c.fractionOverThreshold {
@@ -73,7 +73,7 @@ nonisolated enum IndexingCompareFormat {
     /// The status line over either map at `position` of a scan `columns` wide: "row 12 · col 40 · Hough ni φ₁ 12.3° Φ 44.0° φ₂ 271.5° ·
     /// File ni φ₁ … · disorientation 0.41°", or why the point is not compared; nil outside the scan.
     static func readout(_ c: IndexingComparison, a: IndexingCompareSource, b: IndexingCompareSource, at position: EBSDPosition,
-                        columns: Int, locale: Locale = .autoupdatingCurrent) -> String? {
+                        columns: Int, locale: Locale = UnitDisplay.reader) -> String? {
         guard position.row >= 0, position.column >= 0, position.column < columns else { return nil }
         let i = position.row * columns + position.column
         guard c.outcomes.indices.contains(i) else { return nil }
@@ -92,7 +92,7 @@ nonisolated enum IndexingCompareFormat {
     }
 
     /// The status line over the bar at `x` degrees: "12–13° · 118 points · 2.9 % of those compared"; nil off the bars.
-    static func binReadout(_ c: IndexingComparison, atDegrees x: Double, locale: Locale = .autoupdatingCurrent) -> String? {
+    static func binReadout(_ c: IndexingComparison, atDegrees x: Double, locale: Locale = UnitDisplay.reader) -> String? {
         guard let histogram = c.histogram, c.comparedCount > 0, x.isFinite, let first = histogram.edges.first,
               let last = histogram.edges.last, x >= first, x <= last else { return nil }
         let k = min(histogram.edges.lastIndex { $0 <= x } ?? 0, histogram.counts.count - 1)

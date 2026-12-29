@@ -29,7 +29,7 @@ nonisolated enum SEMRows {
 
     static let significantDigits = 7
 
-    static func rows(_ m: SEMImageMetadata, locale: Locale = .autoupdatingCurrent) -> [Row] {
+    static func rows(_ m: SEMImageMetadata, locale: Locale = UnitDisplay.reader) -> [Row] {
         var rows: [Row] = []
         func n(_ x: Double) -> String { UnitDisplay.number(x, digits: significantDigits, locale: locale) }
         func add(_ id: String, _ label: String, _ value: String?, note: String? = nil) {

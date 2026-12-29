@@ -57,12 +57,13 @@ nonisolated final class ScreenWordsTests: XCTestCase {
         XCTAssertEqual(ResultsFormat.field(.init("new_quantity_nm", 1), locale: Self.en).name, "New quantity (nm)", "a name added later is no code name either")
     }
 
-    /// The number of a field is the one it always was, in the reader's decimal mark; its unit is spelled as in the rooms.
+    /// A field's number is in the reader's decimal mark, four significant digits where nothing is known of the quantity; its unit is spelled as in the rooms.
     func testAFieldKeepsItsNumber() {
         for (unit, label) in ["nm": " nm", "px": " px", "deg": "°", "1/Å": " Å⁻¹", "1/Å/px": " Å⁻¹/px", "1/nm²": " nm⁻²", "at%": " at%", "": ""] {
             for value in [0.0125, 12.43, 1.0 / 3, 4.318e7, -2.5] {
                 for locale in [Self.en, Self.de] {
-                    XCTAssertEqual(ResultsFormat.field(.init("v", value, unit: unit), locale: locale).text, UnitDisplay.number(value, digits: 6, locale: locale) + label)
+                    XCTAssertEqual(ResultsFormat.field(.init("v", value, unit: unit), locale: locale).text,
+                                   UnitDisplay.number(value, digits: value == value.rounded() ? 15 : 4, locale: locale) + label)
                 }
             }
         }
@@ -71,15 +72,11 @@ nonisolated final class ScreenWordsTests: XCTestCase {
 
     // MARK: The app's texts
 
-    /// Every sentence in the app and its models but the agent door's, which speaks to programs. Both lists may only get shorter: a finding that
-    /// is not on them fails, and so does an entry that is no longer found.
+    /// Every sentence in the app and its models but the agent door's, which speaks to programs. None holds a name from the code (#1417); the
+    /// list of files whose texts are written into files may only get shorter.
     func testNoSentenceHoldsANameFromTheCode() throws {
         /// Texts written into files or read by programs, where the name is the right word.
         let written = ["AbTEMScript.swift", "AgentFolder.swift", "DiffractionExport.swift", "DriftExport.swift", "EELSDeconvolve.swift", "FFTExport.swift", "LaunchOptions.swift", "ParticleCompute.swift", "PatternPipeline.swift", "ProfileCSV.swift"]
-        /// Still to be said in words, or with the Python package's name beside them.
-        let open = ["DictionaryIndexing.swift: keep_n", "DictionaryIndexing.swift: n_per_iteration", "IndexingRoomInspector.swift: angTol", "IndexingRoomInspector.swift: keep_n",
-                    "IndexingRoomInspector.swift: nband_earlyexit", "IndexingRoomInspector.swift: rhoMaskFrac", "OrientationSimilarityMap.swift: from_n_best",
-                    "OrientationSimilarityMap.swift: keep_n", "OrientationSimilarityMap.swift: n_best", "SessionLineage.swift: next_id"]
         var seen = 0
         var findings: Set<String> = [], inWritten: Set<String> = []
         for folder in ["EMStudio", "Sources"] {
@@ -98,7 +95,7 @@ nonisolated final class ScreenWordsTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(seen, 2000, "the sentences are found at all")
-        XCTAssertEqual(findings.sorted(), open)
+        XCTAssertEqual(findings.sorted(), [], "say it in words, or put the Python package's name in front (\"kikuchipy's keep_n\")")
         XCTAssertEqual(inWritten.sorted(), written)
     }
 

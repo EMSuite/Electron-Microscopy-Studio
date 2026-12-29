@@ -45,7 +45,7 @@ package nonisolated enum SEMEDSLineTable {
     package static func rows(counts: [Double], offsetKeV: Double, scaleKeV: Double, elements: [String],
                              conditions: EDSWindowPath.Conditions, integrationWidth: Double = 2.0,
                              backgroundLineWidth: (left: Double, right: Double)? = (5.0, 2.0), windowsWidth: Double = 1.0,
-                             locale: Locale = .autoupdatingCurrent) throws -> [Row] {
+                             locale: Locale = UnitDisplay.reader) throws -> [Row] {
         // `EnergyAxis` stops the app on such an axis; no line lies inside it, so the table is empty.
         guard scaleKeV > 0, !counts.isEmpty else { return [] }
         let axis = EnergyAxis(offset: offsetKeV, scale: scaleKeV, size: counts.count)
@@ -91,7 +91,7 @@ package nonisolated enum SEMEDSLineTable {
     }
 
     /// The kit's refusal in the sentence the app shows; an error without one stays as it is.
-    package static func inAppWords(_ error: any Error, axis: EnergyAxis, locale: Locale = .autoupdatingCurrent) -> any Error {
+    package static func inAppWords(_ error: any Error, axis: EnergyAxis, locale: Locale = UnitDisplay.reader) -> any Error {
         if let line = error as? SpectralLineError {
             switch line {
             case .unknownLine(let name): return Refusal("\(name) is not an X-ray line exspy knows.")

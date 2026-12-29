@@ -27,7 +27,7 @@ nonisolated struct ResultsTrayRow: Identifiable, Equatable, Sendable {
     /// The rows of the file's measurements, by group, then the window's SEM results, by kind. `image` is nil for a spectrum image with no
     /// picture, whose rows have no length on one.
     static func rows(_ results: [ResultRow], image: CalibratedImage?, session: [SEMSessionRow],
-                     locale: Locale = .autoupdatingCurrent) -> [ResultsTrayRow] {
+                     locale: Locale = UnitDisplay.reader) -> [ResultsTrayRow] {
         let measured = ResultRow.Group.allCases.flatMap { group in
             results.filter { $0.group == group }.map { ResultsTrayRow($0, image: image, locale: locale) }
         }

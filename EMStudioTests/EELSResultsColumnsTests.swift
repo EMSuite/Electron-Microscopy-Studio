@@ -87,6 +87,7 @@ nonisolated final class EELSResultsColumnsTests: XCTestCase {
     func testTheCellTextsStayTheSame() {
         let en = Locale(identifier: "en_US")
         XCTAssertEqual(EELSRoomFormat.atomicText(row(at: 95.8812, atSigma: 0.1234), locale: en), "95.88 ± 0.12")
+        XCTAssertEqual(EELSRoomFormat.atomicText(row(at: 5.1234, atSigma: 0.0996), locale: en), "5.12 ± 0.10", "two digits, not 0.100")
         XCTAssertEqual(EELSRoomFormat.weightText(row(wt: 7.26, wtSigma: nil), locale: en), "7.3")
         XCTAssertEqual(EELSRoomFormat.intensityText(row(i: 2.0071e-4, s: 1.73e-5), locale: en), "2.007e-4 ± 1.7e-5")
         XCTAssertEqual(EELSRoomFormat.atomicText(row(notDetected: true)), "not detected")
