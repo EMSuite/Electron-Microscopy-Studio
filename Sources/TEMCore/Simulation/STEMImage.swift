@@ -340,11 +340,10 @@ package nonisolated enum STEMImage {
         return min(ExecutionOptions.standard.metalBatchBytes, positions * wave)
     }
 
-    /// Grid points times slices times positions of one round on the GPU: about 0.3 s on an M5 Pro (SimulatoKit's `docs/benchmarks.md`: 64
-    /// positions of 512² through 10 slices in 176 ms), a second on a Mac with a third of its speed. Smaller rounds would lose more of the
-    /// GPU to starting them.
+    /// Grid points times slices times positions of one round on the GPU: 0.1 to 0.2 s on an M5 Pro (`testTheTimeOfARound`, silicon down
+    /// [1 1 0]), where the kit's 512 MB take 2 s at 10 nm and 8 s at 50 nm; the whole image takes about as long either way.
     static let roundWork = 250_000_000
-    /// The fewest positions of a round with frozen phonons.
+    /// The fewest positions of a round with frozen phonons: 1 s at 50 nm on that Mac.
     static let phononRound = 8
 
     /// "Grid 480 × 480, 100 slices, 63 positions, 10 configurations, 1.2 GB." Throws `PlanRefusal` when the run does not fit.
