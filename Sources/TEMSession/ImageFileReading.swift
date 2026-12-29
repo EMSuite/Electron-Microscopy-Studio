@@ -83,12 +83,16 @@ package nonisolated enum ImageFileReading {
         let sidecar = request.bookmark == nil
             ? SessionGrants.outcome(source: sessionSource, opened: identity, image: image) : SidecarOutcome.none
         try Task.checkCancellation()
+        // Another maker's record in the file: its scale is in no text file.
+        let hasRecord = sem != nil || !metadata.isEmpty
+        let closedScaleFile = image.x?.isCalibrated == true || hasRecord ? nil : SEMTextFile.closed(beside: url)
         // Nil when none can be made: the item then keeps its pixels for its life (`OpenItems`' memory rule).
         let bookmark = try? SecurityScopedBookmark.make(for: url)
         return OpenedImage(image: image, canvas: canvas, metadata: metadata, url: url,
                            thumbnail: thumbnail, bookmark: bookmark, identity: identity, sidecar: sidecar,
                            hasGrant: SessionGrants.bookmark(forSource: sessionSource) != nil, sem: sem,
-                           databar: keepsDatabar ? nil : cut.map { Self.canvas(for: $0.strip) }, databarCut: cut, keepsDatabar: keepsDatabar)
+                           databar: keepsDatabar ? nil : cut.map { Self.canvas(for: $0.strip) }, databarCut: cut, keepsDatabar: keepsDatabar,
+                           closedScaleFile: closedScaleFile)
     }
 
     /// The frames of the file at `url` when it is a stack read on demand (a multi-page TIFF, a DigitalMicrograph image stack; the image `part`

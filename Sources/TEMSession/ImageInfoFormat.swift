@@ -31,6 +31,14 @@ package enum ImageInfoFormat {
         return semSource.map { "The file (\($0))" } ?? "The file"
     }
 
+    /// Said of a picture without a scale whose text file the app may not read (`OpenItem.closedScaleFile`); nil once it has a scale, from
+    /// wherever. The system does not tell whether the file is there, so the sentence does not claim it. Not a note of the image: those go into
+    /// exports.
+    package static func closedScaleFile(_ name: String?, image: CalibratedImage) -> String? {
+        guard let name, image.x?.isCalibrated != true else { return nil }
+        return "A Hitachi or JEOL SEM saves a picture's scale in a text file beside it. If there is a \(name), \(AppName.display) may not read it."
+    }
+
     /// "0.0123 nm/px · origin 12 px": the scale and the DM origin (the pixel index of the physical zero).
     package static func axis(_ axis: AxisCalibration?) -> String {
         if let q = UnitDisplay.reciprocalAngstromsPerPixel(axis), let axis {

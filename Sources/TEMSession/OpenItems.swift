@@ -191,12 +191,15 @@ package nonisolated struct OpenedImage: Sendable {
     /// Whether a grant for the session file is stored after this read (its first read may drop one that no longer
     /// resolves); nil leaves the item's `hasGrant` as it was.
     package let hasGrant: Bool?
+    /// The text file that may hold the scale of a picture without one, when the system does not let the app read it (`SEMTextFile.closed`).
+    package let closedScaleFile: String?
 
     package init(image: CalibratedImage, canvas: CanvasPixels, metadata: AcquisitionMetadata,
                  url: URL, thumbnail: Thumbnail?, bookmark: Data?,
                  identity: SessionSourceIdentity? = nil, sidecar: SidecarOutcome = .none, stack: ImageStackSource? = nil,
                  hasGrant: Bool? = nil, sem: SEMImageMetadata? = nil, databar: CanvasPixels? = nil,
-                 databarCut: ImageDatabar? = nil, keepsDatabar: Bool = false) {
+                 databarCut: ImageDatabar? = nil, keepsDatabar: Bool = false, closedScaleFile: String? = nil) {
+        self.closedScaleFile = closedScaleFile
         self.sem = sem
         self.databar = databar
         self.databarCut = databarCut
@@ -389,6 +392,8 @@ package final class OpenItem: Identifiable {
     /// A session file is beside the image and macOS has not given the app access to read it: saving is off until the
     /// user chooses it.
     package var sidecarNeedsAccess = false
+    /// The text file that may hold this picture's scale and that the app may not read; nil for a picture that opened with a scale.
+    package fileprivate(set) var closedScaleFile: String?
     /// A grant for the session file is stored, so a save writes without asking where ("Save to Session" without the
     /// ellipsis). Observed, unlike the defaults it mirrors: set by a read and wherever the app stores or drops a grant.
     package var hasGrant = false
@@ -560,6 +565,7 @@ package final class OpenItem: Identifiable {
         // The scale bar starts as the file's kind says (`ImagePresentation.startsWithScaleBar`: hidden on a render, whose own bar
         // may be in its pixels), on the first read only: a re-read keeps the person's choice, which `goCold` carried over.
         if first { presentation.showsScaleBar = ImagePresentation.startsWithScaleBar(notes: opened.image.notes) }
+        closedScaleFile = opened.closedScaleFile
         presentation.show(opened.canvas)
         databar = opened.databar
         databarCut = opened.databarCut
