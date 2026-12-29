@@ -16,12 +16,12 @@
 //        the paragraph keeps the names, as the person copies it into their own text.
 //
 
-import AppKit
 import ShellEDXModel
 import ShellExport
 import SpectroCore
 import SpectroEDX
 import SpectroEELS
+import SwiftUI
 import TEMCore
 import TEMSession
 import UniformTypeIdentifiers
@@ -271,7 +271,7 @@ enum MethodsRecordExport {
                 return
             }
             guard let window = ExportPanels.hostWindow(for: appState) else {
-                NSSound.beep()
+                PanelDoor.beep()
                 return
             }
             let fileNames = ExportPanels.rememberedFileNameChoice()

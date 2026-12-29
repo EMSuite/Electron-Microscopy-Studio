@@ -10,8 +10,8 @@
 //  WHY APPKIT (the suite's rule: AppKit only where SwiftUI cannot do the job, named where used): the macOS 27 SDK's
 //  `fileExporter` overloads and `fileDialog*` modifiers offer no accessory, and the options belong in the save panel
 //  (Preview's export is the model). A SwiftUI options sheet followed by `fileExporter` would be two dialogs for one act and
-//  would have to render the PNG before the place is chosen. `NSSavePanel` and the `NSHostingView` accessory live here
-//  (`UI/` imports no AppKit); the accessory's content is SwiftUI (`UI/ExportImageOptions.swift`). The third named AppKit
+//  would have to render the PNG before the place is chosen. The panel and its accessory come through `PanelDoor`
+//  (`UI/` imports no AppKit; the iPad has a stand-in there); the accessory's content is SwiftUI (`UI/ExportImageOptions.swift`). The third named AppKit
 //  use, after the Metal image view and `NSWorkspace`'s Show in Finder.
 //
 //  THE SHEET: the host is the asking state's own window (`AppState.sheetWindow`, #625: with two windows, an export asked from
@@ -38,7 +38,6 @@
 
 import ImagoCore
 import SwiftUI
-import AppKit
 import ShellExport
 import UniformTypeIdentifiers
 import TEMCore
@@ -103,7 +102,7 @@ enum ExportPanels {
     /// `onCopyCommand` answers ⌘C only while a view has focus, and the pattern has none (its keys are the pane's own).
     static func copyDiffractionFigure(appState: AppState) {
         guard appState.exportsWriting == 0, let snapshot = ExportSnapshot.diffractionFigureSnapshot(of: appState) else {
-            NSSound.beep()
+            PanelDoor.beep()
             return
         }
         appState.exportsWriting += 1
@@ -111,10 +110,7 @@ enum ExportPanels {
             defer { appState.exportsWriting -= 1 }
             do {
                 let pictures = try await snapshot.pictures()
-                let pasteboard = NSPasteboard.general
-                pasteboard.clearContents()
-                pasteboard.setData(pictures.pdf, forType: .pdf)
-                pasteboard.setData(pictures.png, forType: .png)
+                PasteboardDoor.copy(pdf: pictures.pdf, png: pictures.png)
                 report("Copied the figure of \(snapshot.defaultName) as PDF and PNG", in: appState)
             } catch {
                 appState.present(error)
@@ -229,7 +225,7 @@ enum ExportPanels {
     /// The report's panel, in the folder of the first file the session read that is not a demo's (`defaultFolder(for:)`), else
     /// where the system puts it; the write after OK.
     private static func presentSessionReportPanel(_ rows: [SEMSessionRow], options: SEMSessionReport.Options,
-                                                  context: SEMSessionReport.Context, stem: String, on window: NSWindow,
+                                                  context: SEMSessionReport.Context, stem: String, on window: PanelWindow,
                                                   appState: AppState) async {
         let folder = rows.filter { $0.kind != .export }.compactMap { defaultFolder(for: $0.file) }.first
         let panel = savePanel(type: SEMReportFile.contentType(options.format), name: stem, directory: folder,
@@ -269,8 +265,8 @@ enum ExportPanels {
 
     /// The window the sheet is presented on: `appState`'s own window (`AppState.sheetWindow`), the main window for a state no window
     /// shows yet (a test, a launch before the first window); nil when that window has a sheet already.
-    static func hostWindow(for appState: AppState?) -> NSWindow? {
-        guard let window = sheetHost(own: appState?.sheetWindow?() as? NSWindow, main: NSApp.mainWindow),
+    static func hostWindow(for appState: AppState?) -> PanelWindow? {
+        guard let window = sheetHost(own: appState?.sheetWindow?() as? PanelWindow, main: PanelDoor.mainWindow),
               window.attachedSheet == nil else { return nil }
         return window
     }
@@ -281,9 +277,9 @@ enum ExportPanels {
 
     /// The host window, or a beep and nil when this window's export is writing or a sheet is up: an enabled command that did nothing
     /// and said nothing would read as broken.
-    private static func hostWindowOrBeep(for appState: AppState) -> NSWindow? {
+    private static func hostWindowOrBeep(for appState: AppState) -> PanelWindow? {
         if appState.exportsWriting == 0, let window = hostWindow(for: appState) { return window }
-        NSSound.beep()
+        PanelDoor.beep()
         return nil
     }
 
@@ -291,8 +287,8 @@ enum ExportPanels {
 
     /// A save panel for one content type, named and placed as the design says. `panel.url` gets the extension of
     /// `type`, whatever the user typed.
-    static func savePanel(type: UTType, name: String, directory: URL?, message: String) -> NSSavePanel {
-        let panel = NSSavePanel()
+    static func savePanel(type: UTType, name: String, directory: URL?, message: String) -> SavePanel {
+        let panel = SavePanel()
         panel.allowedContentTypes = [type]
         panel.nameFieldStringValue = name
         panel.nameFieldLabel = "Export As:"
@@ -306,12 +302,12 @@ enum ExportPanels {
 
     /// Export Figure…'s panel (#822): PNG first, as Export Image… was; Format follows with the panel's file type. The strip is sized
     /// once with Width shown, so the panel keeps its height when Width comes and goes.
-    static func imagePanel(for snapshot: ExportImageSnapshot, choices: ExportImageChoices) -> NSSavePanel {
+    static func imagePanel(for snapshot: ExportImageSnapshot, choices: ExportImageChoices) -> SavePanel {
         figurePanel(name: snapshot.defaultName, directory: snapshot.directory, message: snapshot.message, choices: choices)
     }
 
     /// A figure's panel, Export Figure…'s and the transform's: the format's file type, the figure strip below.
-    private static func figurePanel(name: String, directory: URL?, message: String, choices: ExportImageChoices) -> NSSavePanel {
+    private static func figurePanel(name: String, directory: URL?, message: String, choices: ExportImageChoices) -> SavePanel {
         let panel = savePanel(type: contentType(of: choices.format), name: name, directory: directory, message: message)
         let chosen = choices.format
         choices.format = .pdf
@@ -332,40 +328,36 @@ enum ExportPanels {
 
     /// The transform's panel: PNG first, as before; PDF and SVG write it as a vector figure (#902). Sized once with Width shown,
     /// as Export Figure…'s is.
-    static func transformPanel(for snapshot: ExportTransformSnapshot, choices: ExportImageChoices) -> NSSavePanel {
+    static func transformPanel(for snapshot: ExportTransformSnapshot, choices: ExportImageChoices) -> SavePanel {
         figurePanel(name: snapshot.defaultName, directory: snapshot.directory, message: snapshot.message, choices: choices)
     }
 
-    static func radialProfilePanel(for snapshot: ExportRadialProfileSnapshot) -> NSSavePanel {
+    static func radialProfilePanel(for snapshot: ExportRadialProfileSnapshot) -> SavePanel {
         savePanel(type: .commaSeparatedText, name: snapshot.defaultName, directory: snapshot.directory, message: snapshot.message)
     }
 
-    static func spotsPanel(for snapshot: ExportSpotsSnapshot) -> NSSavePanel {
+    static func spotsPanel(for snapshot: ExportSpotsSnapshot) -> SavePanel {
         savePanel(type: .commaSeparatedText, name: snapshot.defaultName, directory: snapshot.directory, message: snapshot.message)
     }
 
-    static func resultsPanel(for snapshot: ExportResultsSnapshot) -> NSSavePanel {
+    static func resultsPanel(for snapshot: ExportResultsSnapshot) -> SavePanel {
         savePanel(type: .commaSeparatedText, name: snapshot.defaultName, directory: snapshot.directory, message: snapshot.message)
     }
 
-    static func profilePanel(for snapshot: ExportProfileSnapshot) -> NSSavePanel {
+    static func profilePanel(for snapshot: ExportProfileSnapshot) -> SavePanel {
         savePanel(type: .commaSeparatedText, name: snapshot.defaultName, directory: snapshot.directory,
                   message: snapshot.message)
     }
 
     /// The options as a view the panel can hold: the hosting view's `fittingSize` with the default sizing options, set
     /// as its frame once, so the accessory never changes height after the panel is presented.
-    static func accessory(for choices: ExportImageChoices) -> NSHostingView<ExportImageOptions> {
-        let hosting = NSHostingView(rootView: ExportImageOptions(choices: choices))
-        hosting.frame = NSRect(origin: .zero, size: hosting.fittingSize)
-        return hosting
+    static func accessory(for choices: ExportImageChoices) -> PanelAccessory<ExportImageOptions> {
+        PanelDoor.accessory(ExportImageOptions(choices: choices))
     }
 
     /// The "Leave out file names" checkbox alone, sized once as `accessory(for:)` is.
-    static func fileNameAccessory(for choice: ExportFileNameChoice) -> NSHostingView<ExportFileNameAccessory> {
-        let hosting = NSHostingView(rootView: ExportFileNameAccessory(choice: choice))
-        hosting.frame = NSRect(origin: .zero, size: hosting.fittingSize)
-        return hosting
+    static func fileNameAccessory(for choice: ExportFileNameChoice) -> PanelAccessory<ExportFileNameAccessory> {
+        PanelDoor.accessory(ExportFileNameAccessory(choice: choice))
     }
 
     /// The checkbox as the person last left it (off the first time).
@@ -380,21 +372,12 @@ enum ExportPanels {
 
     // MARK: Present, then write
 
-    /// `panel` as a sheet on `window`, and how it ended. A window that closes under its sheet takes the sheet with it
-    /// and the completion handler is never called, so the await would hang for the life of the process holding the
-    /// panel, the options and the snapshot (a review found: after `close()` the continuation stayed suspended; after
-    /// `cancel(nil)` it resumed at once). The panel is cancelled when the window is about to close, and the observer
-    /// goes when the sheet is over.
-    static func present(_ panel: NSSavePanel, on window: NSWindow) async -> NSApplication.ModalResponse {
-        let observer = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window,
-                                                              queue: .main) { [weak panel] _ in
-            MainActor.assumeIsolated { panel?.cancel(nil) }
-        }
-        defer { NotificationCenter.default.removeObserver(observer) }
-        return await panel.beginSheetModal(for: window)
+    /// `panel` as a sheet on `window`, and how it ended; a window that closes under it is Cancel (`PanelDoor.present`).
+    static func present(_ panel: SavePanel, on window: PanelWindow) async -> PanelAnswer {
+        await PanelDoor.present(panel, on: window)
     }
 
-    private static func presentImagePanel(_ snapshot: ExportImageSnapshot, on window: NSWindow,
+    private static func presentImagePanel(_ snapshot: ExportImageSnapshot, on window: PanelWindow,
                                           appState: AppState) async {
         let choices = ExportImageChoices(snapshot.defaults, offersFigure: true)
         let fileNames = rememberedFileNameChoice()
@@ -441,7 +424,7 @@ enum ExportPanels {
         }
     }
 
-    private static func presentProfilePanel(_ snapshot: ExportProfileSnapshot, on window: NSWindow,
+    private static func presentProfilePanel(_ snapshot: ExportProfileSnapshot, on window: PanelWindow,
                                             appState: AppState) async {
         let fileNames = rememberedFileNameChoice()
         let panel = profilePanel(for: snapshot)
@@ -463,7 +446,7 @@ enum ExportPanels {
         }
     }
 
-    private static func presentTransformPanel(_ snapshot: ExportTransformSnapshot, on window: NSWindow,
+    private static func presentTransformPanel(_ snapshot: ExportTransformSnapshot, on window: PanelWindow,
                                               appState: AppState) async {
         let choices = ExportImageChoices(snapshot.defaults, kind: .spots, offersAsShown: snapshot.offersAsShown, offersFigure: true)
         let fileNames = rememberedFileNameChoice()
@@ -505,7 +488,7 @@ enum ExportPanels {
         }
     }
 
-    private static func presentRadialProfilePanel(_ snapshot: ExportRadialProfileSnapshot, on window: NSWindow,
+    private static func presentRadialProfilePanel(_ snapshot: ExportRadialProfileSnapshot, on window: PanelWindow,
                                                   appState: AppState) async {
         let fileNames = rememberedFileNameChoice()
         let panel = radialProfilePanel(for: snapshot)
@@ -527,7 +510,7 @@ enum ExportPanels {
         }
     }
 
-    private static func presentSpotsPanel(_ snapshot: ExportSpotsSnapshot, on window: NSWindow, appState: AppState) async {
+    private static func presentSpotsPanel(_ snapshot: ExportSpotsSnapshot, on window: PanelWindow, appState: AppState) async {
         let fileNames = rememberedFileNameChoice()
         let panel = spotsPanel(for: snapshot)
         panel.accessoryView = fileNameAccessory(for: fileNames)
@@ -548,7 +531,7 @@ enum ExportPanels {
         }
     }
 
-    private static func presentTextPanel(_ file: ExportTextFile, on window: NSWindow, appState: AppState) async {
+    private static func presentTextPanel(_ file: ExportTextFile, on window: PanelWindow, appState: AppState) async {
         let panel = savePanel(type: file.type, name: file.fileName, directory: defaultFolder(for: file.source), message: file.message)
         guard await present(panel, on: window) == .OK, let url = panel.url else { return }
         // Counted as the other exports are (#625).
@@ -562,7 +545,7 @@ enum ExportPanels {
         }
     }
 
-    private static func presentResultsPanel(_ snapshot: ExportResultsSnapshot, on window: NSWindow?, appState: AppState) async {
+    private static func presentResultsPanel(_ snapshot: ExportResultsSnapshot, on window: PanelWindow?, appState: AppState) async {
         let url: URL
         let fileNames = rememberedFileNameChoice()
         if let directory = appState.exportDirectory {

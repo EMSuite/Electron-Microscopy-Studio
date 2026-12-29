@@ -10,11 +10,11 @@
 //        before anything is written).
 //
 
-import AppKit
 import FormatoCore
 import FormatoHSPY
 import ShellExport
 import SpectroEELS
+import SwiftUI
 import TEMCore
 import TEMSession
 import UniformTypeIdentifiers
@@ -171,7 +171,7 @@ enum HyperSpyExportPanel {
             }
         }
         guard let window = ExportPanels.hostWindow(for: appState), appState.exportsWriting == 0 else {
-            NSSound.beep()
+            PanelDoor.beep()
             return nil
         }
         let fileNames = ExportPanels.rememberedFileNameChoice()

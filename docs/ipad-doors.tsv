@@ -1,0 +1,51 @@
+file	place	on iPad	why	replaced by
+EMStudio/App/AppDelegate.swift	*	stand-in	the quit question, a Finder open of several files and the window of a background launch are AppKit's; the iPad app does not yet read the phase library or collect crash reports at its launch	plan 2.1b
+EMStudio/App/Doors/FinderDoor.swift	reveal	stand-in	Finder selects the file; Files has no call for it	plan 2.1b
+EMStudio/App/Doors/MacCommandsOnPad.swift	MoveCommandDirection	real	the arrow of onMoveCommand, a type iPadOS lacks	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	onMoveCommand	real	the arrow keys of a keyboard	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	onDeleteCommand	real	the Delete keys of a keyboard; there is no Edit menu item	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	onCopyCommand	real	Command-C of a keyboard; there is no Edit menu item	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	PadPointerShape	mac	the pointers the rooms ask for by name	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	pointerStyle	mac	a finger has no pointer to shape	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	AlternatingRowBackgroundBehavior	mac	the word alternatingRowBackgrounds takes	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	alternatingRowBackgrounds	mac	iPad tables have no stripes	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	onModifierKeysChanged	stand-in	Option held shows the spectra of the pixel under the pointer in the EELS room; the iPad needs a way by touch	plan 2.1c
+EMStudio/App/Doors/MacCommandsOnPad.swift	KeyedGesture	stand-in	a gesture with a key held; the views leave it out on iPad	plan 2.1c
+EMStudio/App/Doors/MacCommandsOnPad.swift	modifiers	stand-in	makes a gesture ask for a key; see KeyedGesture	plan 2.1c
+EMStudio/App/Doors/MacCommandsOnPad.swift	highPriorityGesture	stand-in	drops a KeyedGesture: Command-click on a grain of the Maps room; the iPad needs a way by touch	plan 2.1c
+EMStudio/App/Doors/MacCommandsOnPad.swift	simultaneousGesture	stand-in	drops a KeyedGesture: Command-click on a grain of the Maps room; the iPad needs a way by touch	plan 2.1c
+EMStudio/App/Doors/MacCommandsOnPad.swift	PadCheckboxStyle	real	a box with a tick; iPadOS has only the switch	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	checkbox	real	the name of that style	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	UITestingPlacement	mac	moves a UI test's windows onto the main screen; an iPad's app has the one screen	-
+EMStudio/App/Doors/PanelDoor.swift	PanelWindow	stand-in	the window a panel hangs on; the iPad makes none	plan 2.1b
+EMStudio/App/Doors/PanelDoor.swift	SavePanel	stand-in	keeps what the panel is told; the iPad asks nothing yet	plan 2.1b
+EMStudio/App/Doors/PanelDoor.swift	OpenPanel	stand-in	keeps what the panel is told; the iPad asks nothing yet	plan 2.1b
+EMStudio/App/Doors/PanelDoor.swift	PanelAnswer	stand-in	how a panel ended; on iPad always Cancel	plan 2.1b
+EMStudio/App/Doors/PanelDoor.swift	PanelRules	stand-in	the rule a chosen place is held to; the iPad asks nothing yet	plan 2.1b
+EMStudio/App/Doors/PanelDoor.swift	PanelAccessory	stand-in	an export's options inside the panel; kept and not shown on iPad	plan 2.1b
+EMStudio/App/Doors/PanelDoor.swift	PanelDoor	stand-in	puts a panel up, and the beep of a refused action; the iPad does neither	plan 2.1b
+EMStudio/App/Doors/PasteboardDoor.swift	copy	real	the general pasteboard of either system	-
+EMStudio/App/Doors/QuestionDoor.swift	QuestionSheet	stand-in	a question in the middle of an action; the iPad keeps its words and buttons	plan 2.1b
+EMStudio/App/Doors/QuestionDoor.swift	QuestionDoor	stand-in	puts a question up; on iPad every question ends as Cancel	plan 2.1b
+EMStudio/App/Doors/ScopedBookmarksOnPad.swift	withSecurityScope	real	an iPad bookmark carries its grant without an option	-
+EMStudio/App/Doors/ScopedBookmarksOnPad.swift	securityScopeAllowOnlyReadAccess	real	an iPad bookmark carries its grant without an option	-
+EMStudio/App/Doors/TextDrawingDoor.swift	DrawnColor	real	NSColor or UIColor	-
+EMStudio/App/Doors/TextDrawingDoor.swift	DrawnFont	real	NSFont or UIFont	-
+EMStudio/App/Doors/TextDrawingDoor.swift	draw	real	text into a bitmap, by either system	-
+EMStudio/App/EMStudioApp.swift	*	stand-in	the Mac app's entry point, windows and menus; the iPad app has its own entry point, without the menus so far	plan 2.1b
+EMStudio/App/HowToCite.swift	HowToCiteWindow	stand-in	a window of its own for the citation; the view inside builds on iPad, nothing opens it yet	plan 2.1b
+EMStudio/App/ModifierKeys.swift	held	stand-in	which keys are held at a click; the iPad says none, with a keyboard too	plan 2.1c
+EMStudio/App/RelatedFileAccess.swift	grant	stand-in	the Mac grants the file of the same name beside a picked one (an .ang with its .up1); iPadOS grants the picked file alone, so the iPad has to ask for the folder	plan 2.1b
+EMStudio/App/RelatedFileAccess.swift	init	mac	sets the picked file a related item belongs to	-
+EMStudio/App/RelatedFileAccess.swift	primaryPresentedItemURL	mac	the picked file a related item belongs to	-
+EMStudio/App/SelectAllCommand.swift	onSelectAllCommand	real	the Edit menu's item; on iPad Command-A of a keyboard	-
+EMStudio/App/WindowTabbing.swift	*	mac	tabs of windows; an iPad window shows one file	-
+EMStudio/UI/AgentSettingsView.swift	*	mac	the switches of the agent door, which listens on the Mac alone; EMSuiteUI's section is the Mac's	-
+EMStudio/UI/LongTable.swift	held	real	a tap picks one row, as no key is held	-
+EMStudio/UI/LongTable.swift	pressed	real	Command-C is taken as a key on the Mac	-
+EMStudio/UI/LongTable.swift	body	stand-in	Copy and Select All of the Edit menu; a table on iPad has neither yet	plan 2.1c
+EMStudio/UI/LongTable.swift	edge	mac	the pointer over a column's edge	-
+EMStudio/UI/SettingsWindow.swift	SettingsSection	mac	no Agents section: the agent door listens on the Mac alone	-
+EMStudio/UI/SettingsWindow.swift	body	mac	no Agents section: the agent door listens on the Mac alone	-
+EMStudio/UI/SettingsWindow.swift	systemImage	mac	no Agents section: the agent door listens on the Mac alone	-
+EMStudio/UI/SettingsWindow.swift	title	mac	no Agents section: the agent door listens on the Mac alone	-

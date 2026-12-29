@@ -4,10 +4,9 @@
 //        the references of the methods the room in front follows. The app's citation is the repository's CITATION.cff (its title,
 //        author, licence and repository; the version is the running app's), and the room's references are entries of the same file's
 //        references list; `HowToCiteTests` reads CITATION.cff and holds both to it. A room whose methods the file names no package for
-//        says that each export's methods record names them. AppKit: NSPasteboard for the two Copy buttons.
+//        says that each export's methods record names them. The two Copy buttons write through `PasteboardDoor`.
 //
 
-import AppKit
 import SwiftUI
 
 nonisolated enum HowToCite {
@@ -64,6 +63,7 @@ nonisolated enum HowToCite {
     }
 }
 
+#if os(macOS)
 /// The How to Cite window: the app's citation as text and BibTeX, each with Copy, and the room in front's references.
 struct HowToCiteWindow: Scene {
     nonisolated static let id = "howToCite"
@@ -78,8 +78,9 @@ struct HowToCiteWindow: Scene {
             .windowResizability(.contentSize)
     }
 }
+#endif
 
-private struct HowToCiteView: View {
+struct HowToCiteView: View {
     /// Read in the body, so the references follow the room in front while the window stays open.
     let windows: AppWindows
     private let version = MacTEMAgentDoor.version()
@@ -130,8 +131,7 @@ private struct HowToCiteView: View {
 
     private func copyButton(_ title: String, _ words: String) -> some View {
         Button("Copy") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(words, forType: .string)
+            PasteboardDoor.copy(words)
         }
         .accessibilityLabel("Copy the citation \(title.lowercased())")
     }

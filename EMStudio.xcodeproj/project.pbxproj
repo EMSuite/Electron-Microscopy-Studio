@@ -48,6 +48,22 @@
 		F0000000000000000000000D /* QuickLookPreview.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F00000000000000000000002 /* QuickLookPreview.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		F00000000000000000000012 /* ShellQuickLook in Frameworks */ = {isa = PBXBuildFile; productRef = F00000000000000000000011 /* ShellQuickLook */; };
 		F00000000000000000000014 /* FormatoPeek in Frameworks */ = {isa = PBXBuildFile; productRef = F00000000000000000000013 /* FormatoPeek */; };
+		1A0000000000000000000200 /* TEMCore in Frameworks */ = {isa = PBXBuildFile; productRef = B0000000000000000000000B /* TEMCore */; };
+		1A0000000000000000000201 /* TEMSession in Frameworks */ = {isa = PBXBuildFile; productRef = B0000000000000000000000D /* TEMSession */; };
+		1A0000000000000000000202 /* ShellMetal in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000111 /* ShellMetal */; };
+		1A0000000000000000000203 /* ShellControls in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000121 /* ShellControls */; };
+		1A0000000000000000000204 /* ShellInspector in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000131 /* ShellInspector */; };
+		1A0000000000000000000205 /* ShellLayout in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000141 /* ShellLayout */; };
+		1A0000000000000000000206 /* ShellSpectroscopy in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000151 /* ShellSpectroscopy */; };
+		1A0000000000000000000207 /* ShellEDXAgent in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000192 /* ShellEDXAgent */; };
+		1A0000000000000000000208 /* ShellEDXModel in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000161 /* ShellEDXModel */; };
+		1A0000000000000000000209 /* ShellExport in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000201 /* ShellExport */; };
+		1A000000000000000000020A /* ShellHelp in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000801 /* ShellHelp */; };
+		1A000000000000000000020B /* ShellPhaseLibrary in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000211 /* ShellPhaseLibrary */; };
+		1A000000000000000000020C /* ShellPhaseViews in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000221 /* ShellPhaseViews */; };
+		1A000000000000000000020D /* ShellAgentDoor in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000171 /* ShellAgentDoor */; };
+		1A000000000000000000020E /* ShellCrystal in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000231 /* ShellCrystal */; };
+		1B00000000000000000000A6 /* ShellSnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = C00000000000000000000805 /* ShellSnapshotTesting */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -79,6 +95,13 @@
 			remoteGlobalIDString = F00000000000000000000001;
 			remoteInfo = QuickLookPreview;
 		};
+		1B000000000000000000000B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A00000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1A0000000000000000000001;
+			remoteInfo = EMStudioPad;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -106,6 +129,7 @@
 		E00000000000000000000002 /* QuickLookThumbnail.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = QuickLookThumbnail.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		F00000000000000000000002 /* QuickLookPreview.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = QuickLookPreview.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		1A0000000000000000000002 /* EMStudioPad.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = EMStudioPad.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		1B0000000000000000000002 /* EMStudioPadTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = EMStudioPadTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -117,6 +141,52 @@
 			);
 			target = B00000000000000000000001 /* EMStudio */;
 		};
+		1A0000000000000000000104 /* Exceptions for "EMStudio" folder in "EMStudioPad" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				"Info-Direct.plist",
+				Info.plist,
+				PrivacyInfo.xcprivacy,
+			);
+			target = 1A0000000000000000000001 /* EMStudioPad */;
+		};
+		1B0000000000000000000004 /* Exceptions for "EMStudioTests" folder in "EMStudioPadTests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				AppWindowsTests.swift,
+				BenchmarkTests.swift,
+				DemoDocumentsTests.swift,
+				DocumentMemoryBudgetTests.swift,
+				EELSAlignOptionsTests.swift,
+				EELSExportInfoTests.swift,
+				EELSFitNotesTests.swift,
+				EELSFitQualityTests.swift,
+				EELSFitTextTests.swift,
+				EELSKeyboardCursorTests.swift,
+				EELSMapsStatusTests.swift,
+				EELSResultsColumnsTests.swift,
+				EELSResultsSplitTests.swift,
+				EELSRoomStatesTests.swift,
+				EELSSingleSpectrumOpeningTests.swift,
+				EELSSpectrumLegendTests.swift,
+				EELSWtMapsFilterTests.swift,
+				ExportSnapshotTests.swift,
+				FFTExportSnapshotTests.swift,
+				FFTRoomPaneTests.swift,
+				FFTRoomWiringTests.swift,
+				LaunchWindowTests.swift,
+				LongTableTests.swift,
+				NextStepPlaceTests.swift,
+				QuitQuestionTests.swift,
+				RealFileSweepTests.swift,
+				ResultsWiringTests.swift,
+				RoomMemoryTests.swift,
+				SessionPanelsTests.swift,
+				SheetWindowTests.swift,
+				TSVCopyTests.swift,
+			);
+			target = 1B0000000000000000000001 /* EMStudioPadTests */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -124,12 +194,16 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				B00000000000000000000004 /* Exceptions for "EMStudio" folder in "EMStudio" target */,
+				1A0000000000000000000104 /* Exceptions for "EMStudio" folder in "EMStudioPad" target */,
 			);
 			path = EMStudio;
 			sourceTree = "<group>";
 		};
 		C00000000000000000000003 /* EMStudioTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				1B0000000000000000000004 /* Exceptions for "EMStudioTests" folder in "EMStudioPadTests" target */,
+			);
 			path = EMStudioTests;
 			sourceTree = "<group>";
 		};
@@ -207,6 +281,21 @@
 		1A0000000000000000000006 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
+				1A0000000000000000000200 /* TEMCore in Frameworks */,
+				1A0000000000000000000201 /* TEMSession in Frameworks */,
+				1A0000000000000000000202 /* ShellMetal in Frameworks */,
+				1A0000000000000000000203 /* ShellControls in Frameworks */,
+				1A0000000000000000000204 /* ShellInspector in Frameworks */,
+				1A0000000000000000000205 /* ShellLayout in Frameworks */,
+				1A0000000000000000000206 /* ShellSpectroscopy in Frameworks */,
+				1A0000000000000000000207 /* ShellEDXAgent in Frameworks */,
+				1A0000000000000000000208 /* ShellEDXModel in Frameworks */,
+				1A0000000000000000000209 /* ShellExport in Frameworks */,
+				1A000000000000000000020A /* ShellHelp in Frameworks */,
+				1A000000000000000000020B /* ShellPhaseLibrary in Frameworks */,
+				1A000000000000000000020C /* ShellPhaseViews in Frameworks */,
+				1A000000000000000000020D /* ShellAgentDoor in Frameworks */,
+				1A000000000000000000020E /* ShellCrystal in Frameworks */,
 				1A0000000000000000000011 /* TEMBase in Frameworks */,
 				1A0000000000000000000013 /* TEMImages in Frameworks */,
 				1A0000000000000000000015 /* TEMCore in Frameworks */,
@@ -219,6 +308,12 @@
 				1A0000000000000000000023 /* ShellExport in Frameworks */,
 				1A0000000000000000000025 /* ShellLibrary in Frameworks */,
 				1A0000000000000000000027 /* ShellUndo in Frameworks */,
+			);
+		};
+		1B0000000000000000000006 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				1B00000000000000000000A6 /* ShellSnapshotTesting in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -251,6 +346,7 @@
 				E00000000000000000000002 /* QuickLookThumbnail.appex */,
 				F00000000000000000000002 /* QuickLookPreview.appex */,
 				1A0000000000000000000002 /* EMStudioPad.app */,
+				1B0000000000000000000002 /* EMStudioPadTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -404,9 +500,25 @@
 			);
 			fileSystemSynchronizedGroups = (
 				1A0000000000000000000003 /* EMStudioPad */,
+				B00000000000000000000003 /* EMStudio */,
 			);
 			name = EMStudioPad;
 			packageProductDependencies = (
+				B0000000000000000000000B /* TEMCore */,
+				B0000000000000000000000D /* TEMSession */,
+				B00000000000000000000111 /* ShellMetal */,
+				B00000000000000000000121 /* ShellControls */,
+				B00000000000000000000131 /* ShellInspector */,
+				B00000000000000000000141 /* ShellLayout */,
+				B00000000000000000000151 /* ShellSpectroscopy */,
+				B00000000000000000000192 /* ShellEDXAgent */,
+				B00000000000000000000161 /* ShellEDXModel */,
+				B00000000000000000000201 /* ShellExport */,
+				B00000000000000000000801 /* ShellHelp */,
+				B00000000000000000000211 /* ShellPhaseLibrary */,
+				B00000000000000000000221 /* ShellPhaseViews */,
+				B00000000000000000000171 /* ShellAgentDoor */,
+				B00000000000000000000231 /* ShellCrystal */,
 				1A0000000000000000000010 /* TEMBase */,
 				1A0000000000000000000012 /* TEMImages */,
 				1A0000000000000000000014 /* TEMCore */,
@@ -423,6 +535,30 @@
 			productName = EMStudioPad;
 			productReference = 1A0000000000000000000002 /* EMStudioPad.app */;
 			productType = "com.apple.product-type.application";
+		};
+		1B0000000000000000000001 /* EMStudioPadTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1B0000000000000000000008 /* Build configuration list for PBXNativeTarget "EMStudioPadTests" */;
+			buildPhases = (
+				1B0000000000000000000005 /* Sources */,
+				1B0000000000000000000006 /* Frameworks */,
+				1B0000000000000000000007 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				1B000000000000000000000C /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				C00000000000000000000003 /* EMStudioTests */,
+			);
+			name = EMStudioPadTests;
+			packageProductDependencies = (
+				C00000000000000000000805 /* ShellSnapshotTesting */,
+			);
+			productName = EMStudioPadTests;
+			productReference = 1B0000000000000000000002 /* EMStudioPadTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -454,6 +590,10 @@
 					1A0000000000000000000001 = {
 						CreatedOnToolsVersion = 27.0;
 					};
+					1B0000000000000000000001 = {
+						CreatedOnToolsVersion = 27.0;
+						TestTargetID = 1A0000000000000000000001;
+					};
 				};
 			};
 			buildConfigurationList = A00000000000000000000004 /* Build configuration list for PBXProject "EMStudio" */;
@@ -480,6 +620,7 @@
 				E00000000000000000000001 /* QuickLookThumbnail */,
 				F00000000000000000000001 /* QuickLookPreview */,
 				1A0000000000000000000001 /* EMStudioPad */,
+				1B0000000000000000000001 /* EMStudioPadTests */,
 			);
 		};
 /* End PBXProject section */
@@ -515,6 +656,11 @@
 			);
 		};
 		1A0000000000000000000007 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		1B0000000000000000000007 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
 			);
@@ -594,6 +740,11 @@
 			files = (
 			);
 		};
+		1B0000000000000000000005 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -616,6 +767,11 @@
 			isa = PBXTargetDependency;
 			target = F00000000000000000000001 /* QuickLookPreview */;
 			targetProxy = F0000000000000000000000B /* PBXContainerItemProxy */;
+		};
+		1B000000000000000000000C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1A0000000000000000000001 /* EMStudioPad */;
+			targetProxy = 1B000000000000000000000B /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1221,6 +1377,7 @@
 		1A0000000000000000000009 /* Debug configuration for PBXNativeTarget "EMStudioPad" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = macTEM;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -1236,6 +1393,7 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM;
+				PRODUCT_MODULE_NAME = EMStudio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_PACKAGE_NAME = "$(SRCROOT:file:lower:c99extidentifier)";
 				SDKROOT = iphoneos;
@@ -1253,6 +1411,7 @@
 		1A000000000000000000000F /* Develop configuration for PBXNativeTarget "EMStudioPad" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = macTEM;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -1268,6 +1427,7 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM;
+				PRODUCT_MODULE_NAME = EMStudio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_PACKAGE_NAME = "$(SRCROOT:file:lower:c99extidentifier)";
 				SDKROOT = iphoneos;
@@ -1285,6 +1445,7 @@
 		1A000000000000000000000A /* Release configuration for PBXNativeTarget "EMStudioPad" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = macTEM;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -1300,6 +1461,7 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM;
+				PRODUCT_MODULE_NAME = EMStudio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_PACKAGE_NAME = "$(SRCROOT:file:lower:c99extidentifier)";
 				SDKROOT = iphoneos;
@@ -1313,6 +1475,69 @@
 				TARGETED_DEVICE_FAMILY = 2;
 			};
 			name = Release;
+		};
+		1B0000000000000000000009 /* Debug configuration for PBXNativeTarget "EMStudioPadTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.EMStudioPadTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_PACKAGE_NAME = "$(SRCROOT:file:lower:c99extidentifier)";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 2;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/EMStudioPad.app/EMStudioPad";
+			};
+			name = Debug;
+		};
+		1B000000000000000000000A /* Release configuration for PBXNativeTarget "EMStudioPadTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.EMStudioPadTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_PACKAGE_NAME = "$(SRCROOT:file:lower:c99extidentifier)";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 2;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/EMStudioPad.app/EMStudioPad";
+			};
+			name = Release;
+		};
+		1B00000000000000000000F1 /* Develop configuration for PBXNativeTarget "EMStudioPadTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.EMStudioPadTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_PACKAGE_NAME = "$(SRCROOT:file:lower:c99extidentifier)";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 2;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/EMStudioPad.app/EMStudioPad";
+			};
+			name = Develop;
 		};
 /* End XCBuildConfiguration section */
 
@@ -1377,6 +1602,15 @@
 				1A0000000000000000000009 /* Debug configuration for PBXNativeTarget "EMStudioPad" */,
 				1A000000000000000000000F /* Develop configuration for PBXNativeTarget "EMStudioPad" */,
 				1A000000000000000000000A /* Release configuration for PBXNativeTarget "EMStudioPad" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		1B0000000000000000000008 /* Build configuration list for PBXNativeTarget "EMStudioPadTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1B0000000000000000000009 /* Debug configuration for PBXNativeTarget "EMStudioPadTests" */,
+				1B00000000000000000000F1 /* Develop configuration for PBXNativeTarget "EMStudioPadTests" */,
+				1B000000000000000000000A /* Release configuration for PBXNativeTarget "EMStudioPadTests" */,
 			);
 			defaultConfigurationName = Release;
 		};

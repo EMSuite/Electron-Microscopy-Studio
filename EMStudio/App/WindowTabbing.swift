@@ -9,6 +9,7 @@
 //        that draws nothing; the window stays SwiftUI's.
 //
 
+#if os(macOS)
 import AppKit
 import SwiftUI
 
@@ -82,3 +83,4 @@ struct WindowTabbing: NSViewRepresentable {
         }
     }
 }
+#endif
