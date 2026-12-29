@@ -109,6 +109,33 @@ nonisolated final class FigureAndTableReadBackTests: XCTestCase {
         XCTAssertEqual(try MethodsRecord.decode(record).exportKind, "diffraction-figure-png")
     }
 
+    /// A pattern with a scale and no phase (#1502): its figure has the d of each spot and nothing of the calibration standard, not on the
+    /// picture, not in the table and not in the methods. Red before: gold's {220} beside the spot, "Indexing used the listed d-spacings of Au".
+    @MainActor func testTheFigureOfAPatternWithoutAPhaseNamesNothing() async throws {
+        let folder = scratch()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let (state, item, image) = try await window(.diffraction, exportingInto: folder)
+        item.diffraction.bind(image)
+        item.diffraction.removeAll()
+        item.diffraction.addSpot(image: image, row: 256 + 55.48 * sin(.pi / 4), column: 256 + 55.48 * cos(.pi / 4))
+        XCTAssertEqual(item.diffraction.readout(image: image).map(\.family), ["{220}"], "setup: the readout compares with the standard")
+        await item.diffractionView.show(image: image, generation: item.session.generation, analysis: item.diffraction)
+        let snapshot = try XCTUnwrap(ExportSnapshot.diffractionFigureSnapshot(of: state))
+        XCTAssertEqual(snapshot.overlay.spots.map(\.family), [nil])
+
+        let url = folder.appendingPathComponent("pattern.svg")
+        _ = try await snapshot.write(to: url, format: .svg, width: .mm90, scaleBar: true, labels: true, legend: true, table: true)
+        let vector = try WrittenFile.vector(url)
+        XCTAssertTrue(vector.text.contains("d 1.4"), vector.text)
+        XCTAssertTrue(vector.text.contains("d (Å)"), vector.text)
+        XCTAssertFalse(vector.text.contains("{"), vector.text)
+        XCTAssertFalse(vector.text.contains("d listed"), vector.text)
+        let record = try XCTUnwrap(vector.record)
+        XCTAssertFalse(record.steps.contains { $0.name == "Indexing" }, record.paragraph)
+        XCTAssertTrue(record.drawn.contains("the d of the rings and of the spots, where there is room"), "\(record.drawn)")
+        XCTAssertFalse(record.drawn.contains("the simulated spots"), "\(record.drawn)")
+    }
+
     // MARK: Tables
 
     /// The Diffraction room's five tables, run from the one Export list on an indexed pattern: each file holds the rows the room lists

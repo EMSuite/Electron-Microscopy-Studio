@@ -122,16 +122,18 @@ package nonisolated enum FigureExport {
 
     private static func box(_ rect: FigureRect) -> HKLLabelPlacement.Box { (SIMD2(rect.x, rect.y), SIMD2(rect.x + rect.width, rect.y + rect.height)) }
 
-    /// The plate of a word: the word with a point at each side, and one em high.
+    /// The plate of a word: the word with a point at each side, and one em high; higher under an "Å", whose ring rides above the capitals and
+    /// was cut by the plate of the word over it.
     package static func plateSize(_ word: String, typeSize: Double) -> CGSize {
-        CGSize(width: wordWidth(word, typeSize: typeSize) + 2, height: typeSize)
+        let hasRing = word.precomposedStringWithCanonicalMapping.contains("\u{C5}")
+        return CGSize(width: wordWidth(word, typeSize: typeSize) + 2, height: typeSize * (hasRing ? 1.2 : 1))
     }
 
     /// `word` centred on its plate.
     static func wordLayers(_ word: String, on plate: CGRect, typeSize: Double, color: FigureColor) -> [FigureLayer] {
         [.path(.rectangle(FigureRect(x: plate.minX, y: plate.minY, width: plate.width, height: plate.height), fill: plateColor)),
-         // Helvetica stands 0.72 em tall on its baseline and hangs 0.21 below it.
-         .text(FigureText(word, at: FigurePoint(x: plate.midX - wordWidth(word, typeSize: typeSize) / 2, y: plate.midY + 0.26 * typeSize), color: color))]
+         // Helvetica stands 0.72 em tall on its baseline, 0.93 with the ring of an "Å", and hangs 0.21 below it.
+         .text(FigureText(word, at: FigurePoint(x: plate.midX - wordWidth(word, typeSize: typeSize) / 2, y: plate.maxY - 0.24 * typeSize), color: color))]
     }
 
     /// Where the value of a mark at `points` stands: beside a line or outside an angle as on the screen (`MarkDrawing`), above and to the
@@ -373,8 +375,12 @@ package nonisolated enum FigureExport {
         }
         if !extras.table.isEmpty {
             bottom += typeSize
-            scene.layers.append(.table(FigureTable(origin: FigurePoint(x: 0, y: bottom), columnWidths: tableColumnWidths(typeSize: typeSize),
-                                                   anchors: tableAnchors, header: tableHeader, rows: extras.table)))
+            // A column no row has a value in is left out: a pattern without a phase has no hkl and nothing listed.
+            let columns = tableHeader.indices.filter { column in extras.table.contains { !$0[column].isEmpty } }
+            let widths = tableColumnWidths(typeSize: typeSize)
+            scene.layers.append(.table(FigureTable(origin: FigurePoint(x: 0, y: bottom), columnWidths: columns.map { widths[$0] },
+                                                   anchors: columns.map { tableAnchors[$0] }, header: columns.map { tableHeader[$0] },
+                                                   rows: extras.table.map { row in columns.map { row[$0] } })))
             bottom += Double(extras.table.count + 1) * rowHeight
         }
         scene.heightMM = bottom / FigureScene.pointsPerMillimetre
@@ -484,7 +490,9 @@ package nonisolated enum FigureExport {
         /// a d), nearer to its own mark than to another ring or dot: a word between two is read as the wrong one's. False where there is no room.
         func write(_ words: String, at i: Int, beside: Bool) -> Bool {
             let at = rings[i].centre, word = size(words), low = at + SIMD2(reach + 1, -word.y)
-            let others: [SIMD2<Double>] = dots + rings.indices.filter { $0 != i }.map { rings[$0].centre }
+            // A prediction in this very ring is no neighbour: beside a dot off the ring's middle every place seemed the dot's, and the spot had no word.
+            let others: [SIMD2<Double>] = dots.filter { HKLLabelPlacement.clears(($0, $0), at, reach) }
+                + rings.indices.filter { $0 != i }.map { rings[$0].centre }
             let places = (beside ? [(low: low, high: low + word)] : []) + HKLLabelPlacement.places(nextTo: at, reach: reach, size: word, in: picture)
             let box = places.first { (box: HKLLabelPlacement.Box) -> Bool in
                 guard isClear(box) else { return false }

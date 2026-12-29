@@ -785,26 +785,30 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
         XCTAssertEqual(tall.height, 150, accuracy: 1e-9)
     }
 
-    /// The scale bar's plate covers no spot: with one under it in the bottom corner it stands in the top one, unless a spot lies there too,
-    /// and a spot of another transform moves nothing. Red under: the plate over the rings of two measured spots, its number across them.
+    /// The scale bar's plate covers no spot: with one under it in the bottom corner it stands in the top one, with one there too at the
+    /// top right, and a spot of another transform moves nothing. Red under: the plate over the rings of measured spots, its number across
+    /// them. Mutation: the third corner left out, or its plate at the left.
     @MainActor func testTheScaleBarLeavesTheSpotsFree() {
-        func isAtTop(_ bins: [(row: Int, col: Int)], key: FFTSpectrumKey? = nil) -> Bool {
+        func corner(_ bins: [(row: Int, col: Int)], key: FFTSpectrumKey? = nil) -> PicturePlates.Corner {
             let spots = bins.enumerated().map { i, bin in
                 FFTSpot(number: i + 1, row: bin.row, col: bin.col, spectrumKey: key ?? self.key, outcome: .measuring)
             }
-            return FFTSpectrumLayout.barIsAtTop(spots: spots, spectrum: spectrum(), in: CGSize(width: 700, height: 500))
+            return FFTSpectrumLayout.barCorner(spots: spots, spectrum: spectrum(), in: CGSize(width: 700, height: 500))
         }
-        let bottom = (row: 90, col: 8), top = (row: 6, col: 8)
-        XCTAssertFalse(isAtTop([]))
-        XCTAssertFalse(isAtTop([(row: 48, col: 80), top]))
-        XCTAssertTrue(isAtTop([(row: 48, col: 80), bottom]))
-        XCTAssertFalse(isAtTop([bottom, top]), "no free corner: where it always stands")
-        XCTAssertFalse(isAtTop([bottom], key: FFTSpectrumKey(contentVersion: 8, crop: nil)))
+        let middle = (row: 48, col: 80), bottom = (row: 90, col: 8), top = (row: 6, col: 8), right = (row: 6, col: 120)
+        XCTAssertEqual(corner([]), .bottomLeading)
+        XCTAssertEqual(corner([middle, top, right]), .bottomLeading)
+        XCTAssertEqual(corner([middle, bottom, right]), .topLeading)
+        XCTAssertEqual(corner([middle, bottom, top]), .topTrailing)
+        XCTAssertEqual(corner([bottom, top, right]), .bottomLeading, "no free corner: where it always stands")
+        XCTAssertEqual(corner([bottom], key: FFTSpectrumKey(contentVersion: 8, crop: nil)), .bottomLeading)
         let box = place().box, bar = FFTSpectrumLayout.bar(for: spectrum(), box: box, zoom: 1)
-        let low = PicturePlates.scaleBar(unitsPerPoint: bar.unitsPerPoint, unit: bar.label, in: box)
-        let high = PicturePlates.scaleBar(unitsPerPoint: bar.unitsPerPoint, unit: bar.label, in: box, isAtTop: true)
-        XCTAssertEqual(high.minY, box.height - low.maxY, accuracy: 1e-9, "as far from the top as it was from the bottom")
-        XCTAssertEqual(high.size, low.size)
+        let plates = PicturePlates.Corner.allCases.map { PicturePlates.scaleBar(unitsPerPoint: bar.unitsPerPoint, unit: bar.label, in: box, at: $0) }
+        XCTAssertEqual(plates.map(\.size), [plates[0].size, plates[0].size, plates[0].size])
+        XCTAssertEqual(plates[1].minY, box.height - plates[0].maxY, accuracy: 1e-9, "as far from the top as it was from the bottom")
+        XCTAssertEqual(plates[2].minY, plates[1].minY, accuracy: 1e-9)
+        XCTAssertEqual(plates[1].minX, plates[0].minX, accuracy: 1e-9)
+        XCTAssertEqual(box.width - plates[2].maxX, plates[1].minX, accuracy: 1e-9, "as far from the right edge as it was from the left")
     }
 
     /// A bin is drawn at its centre, the zero frequency (h/2, w/2) half a bin past the box's middle, and a point maps
@@ -1027,7 +1031,7 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
         let kept = try XCTUnwrap(marks(under: bar)[4].plate).intersection(bar)
         XCTAssertTrue(kept.isNull || kept.width * kept.height == 0, "a number under the scale bar")
         let source = try FFTRoomWiringTests.squeezedUI("FFTSpectrumImagePane.swift")
-        XCTAssertTrue(source.contains("bar: PicturePlates.scaleBar(unitsPerPoint: bar.unitsPerPoint, unit: bar.label, in: box, isAtTop: barIsAtTop))"))
+        XCTAssertTrue(source.contains("bar: PicturePlates.scaleBar(unitsPerPoint: bar.unitsPerPoint, unit: bar.label, in: box, at: barCorner))"))
         XCTAssertTrue(source.contains("centre: centre, in: size, bar: bar)"))
     }
 

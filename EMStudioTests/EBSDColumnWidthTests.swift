@@ -96,6 +96,7 @@ nonisolated final class EBSDColumnWidthTests: XCTestCase {
         XCTAssertEqual(EBSDColumnWidth.number(figures: 2, decimal: false, title: 33).min, 33 + EBSDColumnWidth.sortArrow)
         XCTAssertEqual(EBSDColumnWidth.number(figures: 4, title: 26).min, EBSDColumnWidth.fourFigures.min, "the figures are wider")
         XCTAssertEqual(EBSDColumnWidth.bandWidth.min, 31 + EBSDColumnWidth.titleRoom, "Width, cut to Wi… before")
+        XCTAssertGreaterThanOrEqual(EBSDColumnWidth.family.min, 33 + EBSDColumnWidth.titleRoom, "Family, cut to Fam… before")
         XCTAssertEqual(EBSDColumnWidth.place(among: 10), .place(among: 100), "small scans look alike")
     }
 }

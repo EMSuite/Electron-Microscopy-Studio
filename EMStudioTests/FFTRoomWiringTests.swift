@@ -433,11 +433,11 @@ nonisolated final class FFTRoomWiringTests: XCTestCase {
         XCTAssertEqual(bar.components(separatedBy: ".accessibility").count - 1, 2, "one element, one label, nothing over them: \(bar)")
         let rest = squeezed(pane.replacingOccurrences(of: declared, with: ""))
         let spoken = "FFTSpectrumBar(unitsPerPoint: bar.unitsPerPoint, label: bar.label)"
-        XCTAssertTrue(rest.contains("PaneFooter { if !barIsAtTop { \(spoken) } }"), "the footer's bar is the spoken one")
-        XCTAssertTrue(rest.contains("identifier: \"fft.spectrum.zoomBadge\") FFTRefusalNote(analysis: analysis) } } if barIsAtTop { \(spoken) "
-                          + ".padding(PicturePlates.footerMargin) .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) "
+        XCTAssertTrue(rest.contains("PaneFooter { if barCorner == .bottomLeading { \(spoken) } }"), "the footer's bar is the spoken one")
+        XCTAssertTrue(rest.contains("identifier: \"fft.spectrum.zoomBadge\") FFTRefusalNote(analysis: analysis) } } if barCorner != .bottomLeading { \(spoken) "
+                          + ".padding(PicturePlates.footerMargin) .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: barCorner.alignment) "
                           + ".allowsHitTesting(false) } } .frame(width: box.width, height: box.height)"),
-                      "and the one in the top corner; nothing else modifies the footer or it")
+                      "and the one in a top corner; nothing else modifies the footer or it")
         XCTAssertFalse(rest.contains("ScaleBar("), "no bare ScaleBar elsewhere in the pane")
     }
 
@@ -544,8 +544,8 @@ nonisolated final class FFTRoomWiringTests: XCTestCase {
                       "the spinner at the right, the size in the readout")
         let spectrum = try Self.squeezedUI("FFTSpectrumImagePane.swift")
         XCTAssertTrue(spectrum.contains("CentrePanel(title: \"FFT\") {"), "the transform pane's header says FFT")
-        XCTAssertTrue(spectrum.contains("} controls: { headerIndicator(isUpdating) } readout: { subjectText(spectrum.map { FFTPaneFormat.subject(crop: $0.key.crop, width: $0.width, height: $0.height) }) } .modifier(FFTPanePress(pane: .spectrum"),
-                      "Updating… at the right, what it is of in the readout")
+        XCTAssertTrue(spectrum.contains("} readout: { HStack(spacing: 8) { headerIndicator(isUpdating) subjectText(spectrum.map { FFTPaneFormat.subject(crop: $0.key.crop, width: $0.width, height: $0.height) }) .layoutPriority(1) } } .modifier(FFTPanePress(pane: .spectrum"),
+                      "what it is of at the right, Updating… before it")
         for (name, pane) in [("source", source), ("spectrum", spectrum)] {
             XCTAssertFalse(pane.contains(".frame(height: LayoutPolicy.paneHeaderHeight)"), "\(name): no header of its own")
             XCTAssertFalse(pane.contains("VStack(spacing: 6) { header("), "\(name): no header of its own")
