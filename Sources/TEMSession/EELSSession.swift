@@ -1165,9 +1165,12 @@ package final class EELSSession {
                 // The Signal range (±5 eV about 0 by default) cut to the axis, and Crop.
                 var options = choice.kitOptions(for: input)
                 let peaks = EELSAlignNotes.peaks(input, signalRangeEV: options.signalRangeEV), mask = EELSAlignNotes.mask(peaks)
-                // Where the kit's subpixel pass (exSpy's) cannot work, the coarse pass alone aligns the map, to a channel.
-                let coarseOnly = EELSAlignNotes.coarseOnly(input, signalRangeEV: options.signalRangeEV, peaks: peaks)
+                // The kit's subpixel pass (exSpy's) compares the pixels with one that has a clear peak; where it cannot work, the coarse pass alone
+                // aligns the map, to a channel.
+                options.referencePixel = EELSAlignNotes.referencePixel(input, signalRangeEV: options.signalRangeEV, peaks: peaks)
+                let coarseOnly = EELSAlignNotes.coarseOnly(input, signalRangeEV: options.signalRangeEV, reference: options.referencePixel)
                 if coarseOnly != nil { options.subpixel = false }
+                let peakOutside = EELSAlignNotes.peakOutside(input, signalRangeEV: options.signalRangeEV)
                 let offset = input.energyOffsetEV
                 // Handed over (`consume`): the kit shifts the cube in place. The room still holds its own copy until the result lands, so the pass
                 // holds two cubes at its peak, and one after (`landAlignment`).
@@ -1177,7 +1180,7 @@ package final class EELSSession {
                 })
                 let notes = EELSAlignNotes(emptyPixels: mask?.count(where: \.self) ?? 0,
                                            cropCutsThePeak: EELSAlignNotes.cropCutsThePeak(result, options: options, peaks: peaks, offsetEV: offset),
-                                           coarseOnly: coarseOnly)
+                                           coarseOnly: coarseOnly, peakOutsideEV: peakOutside, searchedWholeAxis: options.signalRangeEV == nil)
                 if Task.isCancelled { return }
                 await self?.landAlignment(result, notes: notes, choice: choice, generation: gen)
             } catch is SpectroCancelled {

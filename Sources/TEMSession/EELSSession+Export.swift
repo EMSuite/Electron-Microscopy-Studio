@@ -61,7 +61,8 @@ extension EELSSession {
         return ["method": "zero-loss peak alignment (exSpy align_zero_loss_peak)",
                 "signal_range_low_eV": with.signalRangeEV.lowerBound, "signal_range_high_eV": with.signalRangeEV.upperBound,
                 "crop": with.crop, "subpixel": alignment.shiftEV.count > 1 && alignmentNotes.coarseOnly == nil, "masked_pixels_without_counts": alignmentNotes.emptyPixels,
-                "crop_cuts_the_zero_loss_peak": alignmentNotes.cropCutsThePeak, "channels_kept": alignment.aligned.channels,
+                "crop_cuts_the_zero_loss_peak": alignmentNotes.cropCutsThePeak, "peak_outside_signal_range": alignmentNotes.peakOutsideEV != nil,
+                "whole_axis_searched": alignmentNotes.searchedWholeAxis, "channels_kept": alignment.aligned.channels,
                 "offset_after_eV": alignment.aligned.energyOffsetEV, "state": alignState.word]
     }
     /// The shown spectrum as an EMSA/MAS file (`EELSExports.spectrumMSA`): the core loss when the file has one, else the low loss, with the beam energy and
