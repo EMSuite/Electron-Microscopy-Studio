@@ -103,14 +103,19 @@ package nonisolated struct LinkedFile: Codable, Equatable, Hashable, Sendable {
         return (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int
     }
 
+    /// The most entries of a `.zspy` folder a stamp looks at, so that a store of very many blocks does not hold an open for long.
+    private static let stampLimit = 20_000
+
     /// The size and the date of the file at `url` in one string, another once the file was changed; nil when it cannot be looked at. Of a
-    /// `.zspy` folder the newest date down to its arrays' folders: a block written anew dates the folder it is in, not the store.
+    /// `.zspy` folder the newest date of what is in it (a block written anew does not date the store), of the first `stampLimit` entries.
     package static func stamp(ofFileAt url: URL) -> String? {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path), let size = attributes[.size] as? Int,
               var modified = attributes[.modificationDate] as? Date else { return nil }
         if FileRouting.isFolderFile(url), let walk = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.contentModificationDateKey]) {
+            var visited = 0
             for case let item as URL in walk {
-                if walk.level >= 3 { walk.skipDescendants() }   // Experiments/<signal>/data: its blocks can be thousands
+                visited += 1
+                guard visited <= stampLimit else { break }
                 modified = max(modified, (try? item.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? modified)
             }
         }

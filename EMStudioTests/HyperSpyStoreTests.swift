@@ -182,19 +182,24 @@ nonisolated final class HyperSpyStoreTests: XCTestCase {
     }
 
     /// A block written anew inside an open store is another state of the file, though neither the store's folder nor its size changed: an Open
-    /// reads it again. Mutation: the store's own date alone - red.
+    /// reads it again. HyperSpy puts block 0, 1, 2 at `data/0/1/2`, other writers at `data/0.1.2`. Mutation: the store's own date alone, or
+    /// only the folders above the blocks - red.
     func testABlockWrittenAnewChangesTheStamp() throws {
-        let url = try write("run.zspy", [Self.eels]), data = url.appendingPathComponent("Experiments/core loss/data")
-        let past = Date(timeIntervalSinceReferenceDate: 700_000_000)
-        for path in [""] + (try FileManager.default.subpathsOfDirectory(atPath: url.path)) {
-            try FileManager.default.setAttributes([.modificationDate: past], ofItemAtPath: path.isEmpty ? url.path : url.appendingPathComponent(path).path)
+        for block in ["0.0.0", "0/0/0"] {
+            let url = try write("run-\(block.count)\(block.contains("/")).zspy", [Self.eels]), file = url.appendingPathComponent("Experiments/core loss/data/" + block)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(count: 48).write(to: file)
+            let past = Date(timeIntervalSinceReferenceDate: 700_000_000)
+            for path in [""] + (try FileManager.default.subpathsOfDirectory(atPath: url.path)) {
+                try FileManager.default.setAttributes([.modificationDate: past], ofItemAtPath: path.isEmpty ? url.path : url.appendingPathComponent(path).path)
+            }
+            let before = LinkedFile.stamp(ofFileAt: url)
+            XCTAssertNotNil(before)
+            XCTAssertEqual(LinkedFile.stamp(ofFileAt: url), before)
+            // As Zarr writes a block: a new file put in the old one's place.
+            try Data(count: 48).write(to: file, options: .atomic)
+            XCTAssertNotEqual(LinkedFile.stamp(ofFileAt: url), before, block)
         }
-        let before = LinkedFile.stamp(ofFileAt: url)
-        XCTAssertNotNil(before)
-        XCTAssertEqual(LinkedFile.stamp(ofFileAt: url), before)
-        // As Zarr writes a block: a new file put in the old one's place.
-        try Data(count: 48).write(to: data.appendingPathComponent("0.0.0"), options: .atomic)
-        XCTAssertNotEqual(LinkedFile.stamp(ofFileAt: url), before)
     }
 
     /// At most one MiB is read from either end, across the files. Mutation: each file's own ends read (a store has thousands) - red.

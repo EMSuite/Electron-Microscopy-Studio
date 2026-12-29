@@ -121,15 +121,14 @@ final class AgentFolder {
         return candidate.path == folder.path || candidate.path.hasPrefix(root)
     }
 
-    /// Whether nothing in `store` (a file that is a folder, HyperSpy's `.zspy`) is a link that leads outside `folder`. A store of more than
-    /// `visitLimit` entries is not looked through, and answers false.
-    nonisolated static func linksStay(in folder: URL, store: URL, visitLimit: Int = AgentFolder.visitLimit) -> Bool {
+    /// Whether nothing in `store` (a file that is a folder, HyperSpy's `.zspy`) is a symbolic link, which could lead outside the Agent
+    /// folder, over a second one too. HyperSpy writes none. A store of more than `visitLimit` entries is not looked through: false.
+    nonisolated static func isFreeOfLinks(_ store: URL, visitLimit: Int = AgentFolder.visitLimit) -> Bool {
         guard let walk = FileManager.default.enumerator(at: store, includingPropertiesForKeys: [.isSymbolicLinkKey]) else { return false }
         var visited = 0
         for case let item as URL in walk {
             visited += 1
-            guard visited <= visitLimit, let values = try? item.resourceValues(forKeys: [.isSymbolicLinkKey]) else { return false }
-            if values.isSymbolicLink == true, !contains(canonical(item), in: folder) { return false }
+            guard visited <= visitLimit, (try? item.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == false else { return false }
         }
         return true
     }

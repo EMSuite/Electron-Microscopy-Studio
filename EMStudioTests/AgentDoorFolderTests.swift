@@ -129,16 +129,17 @@ nonisolated final class AgentDoorFolderTests: XCTestCase {
         await state.lastOpen?.value
         XCTAssertTrue(state.openItems.items.isEmpty)
 
-        // A block that is a link to a file outside would show an agent that file as pixels.
+        // A block that is a link shows an agent the file it leads to as pixels, outside the folder too, there perhaps over a second link.
+        XCTAssertTrue(AgentFolder.isFreeOfLinks(store))
+        XCTAssertFalse(AgentFolder.isFreeOfLinks(store, visitLimit: 1))
         let link = store.appendingPathComponent("Experiments/0.0")
-        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: root.appendingPathComponent("sub/map.ang"))
-        XCTAssertTrue(AgentFolder.linksStay(in: AgentFolder.canonical(root), store: AgentFolder.canonical(store)))
-        XCTAssertFalse(AgentFolder.linksStay(in: AgentFolder.canonical(root), store: AgentFolder.canonical(store), visitLimit: 1))
-        try FileManager.default.removeItem(at: link)
-        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside.appendingPathComponent("secret.ang"))
-        let linked = try await call("open_file", ["path": "scan.zspy"])
-        XCTAssertTrue(linked.refused)
-        XCTAssertTrue(linked.text.contains("leads outside the Agent folder"), linked.text)
+        for target in [outside.appendingPathComponent("secret.ang"), root.appendingPathComponent("sub")] {
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+            let linked = try await call("open_file", ["path": "scan.zspy"])
+            XCTAssertTrue(linked.refused)
+            XCTAssertTrue(linked.text.contains("scan.zspy holds a symbolic link"), linked.text)
+            try FileManager.default.removeItem(at: link)
+        }
     }
 
     /// The walk runs from a background thread and lists what the door lists, so a folder on a share is not walked on the main

@@ -79,9 +79,9 @@ extension MacTEMAgentDoor {
             guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder), !isFolder.boolValue || FileRouting.isFolderFile(file) else {
                 return .refusal(status: 404, message: noFileMessage(file))
             }
-            if isFolder.boolValue, let root = folder.url, !AgentFolder.linksStay(in: root, store: file) {
-                return .refusal(status: 404, message: "\(folder.relativePath(of: file)) holds a link that leads outside the Agent folder, or too many "
-                                + "files to look through; the person can open it with File > Open.")
+            if isFolder.boolValue, !AgentFolder.isFreeOfLinks(file) {
+                return .refusal(status: 404, message: "\(folder.relativePath(of: file)) holds a symbolic link, which may lead outside the Agent folder, "
+                                + "or too many files to look through; the person can open it with File > Open.")
             }
             let series = TIASpectra.seriesFiles(of: file)
             let unsure = (series.isEmpty ? [file] : series).filter { TIASpectra.isSpectra($0) && TIASpectra.room(of: $0) == nil }
