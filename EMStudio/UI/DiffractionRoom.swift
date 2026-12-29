@@ -96,6 +96,7 @@ struct DiffractionRoom: View {
                 }
             }
         }
+        .background(PictureStage(), ignoresSafeAreaEdges: [])
         // A computed pattern's centre is known; only a measured one is looked for (#1350). Here, not in the inspector, which may be hidden or
         // on its Info tab.
         .task(id: item.session.image.map { [item.id.uuidString, "\($0.width)", "\($0.height)"] }) {
@@ -148,13 +149,14 @@ extension DiffractionRoom {
         return rings + spots
     }
 
-    /// The table `part` has something to show in: the spots of a Simulation document with a phase, or Index's once it answers; else the
-    /// readout once a ring or a spot is on the pattern.
+    /// The table `part` has something to show in: the spots of a Simulation document with a phase, or Index's once it answers; Powder's
+    /// peaks once there is a phase; else the readout once a ring or a spot is on the pattern.
     private static func openingTable(_ part: DiffractionPart, of item: OpenItem) -> DiffractionTable? {
         let analysis = item.diffraction
-        let isSimulation = DemoDocuments.isSimulation(item.url)
+        let hasPhase = !SimulationEmptyState.isShown(for: item)
         return DiffractionPart.openingTable(part, hasMarks: !analysis.rings.isEmpty || !analysis.spots.isEmpty,
-                                            hasSpots: isSimulation ? !SimulationEmptyState.isShown(for: item) : analysis.indexOutcome != nil)
+                                            hasSpots: DemoDocuments.isSimulation(item.url) ? hasPhase : analysis.indexOutcome != nil,
+                                            hasPhase: hasPhase)
     }
 
     /// Selects the part's opening table in the bottom area if the window has not selected it on its own before.
@@ -511,9 +513,9 @@ private struct DiffractionPatternPane: View {
             let layout = DiffractionLayout(box: box, width: image.width, height: image.height, centre: centre, halfSide: half)
             let pattern = ZStack { layers(box: box, half: half, layout: layout) }.frame(width: box.width, height: box.height)
             furnished(spoken(answering(pattern, half: half, layout: layout), layout: layout), half: half, layout: layout)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: LayoutPolicy.pictureAlignment)
         }
-        // No margin: the pattern is fitted to the pane's whole width and height, centred (#1046).
+        // No margin: the pattern is fitted to the pane's whole width and height (#1046), and hangs from its top (#1397).
         // The pattern's keyboard: a stack's frames, and the spot cursor's keys in the Spot tool.
         .modifier(DiffractionKeyedPane(keys: patternKeys))
         // The pane going (another file, another room) leaves the readout naming a point of a pattern that is not shown: it goes until the

@@ -66,8 +66,9 @@ private struct IndexingCompareMaps: View {
                         IndexingCompareTile(session: session, state: state, dataset: dataset, letter: "B", source: session.compareB,
                                             box: box, zoomModel: zoomModel, isLeading: false)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    // One zoom for both maps, so one set of buttons.
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: LayoutPolicy.pictureAlignment)
+                    // One zoom for both maps, so one set of buttons; the two are one size, so one scale to keep.
+                    .zoomKeepsScale(zoomModel, box: box)
                     .pictureZoomControl(zoomModel)
                 }
                 if session.comparePictures != nil, !keyGroups.isEmpty {
@@ -177,13 +178,13 @@ private struct IndexingCompareTile: View {
             }
         }
         .frame(width: box.width, height: box.height)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(ids.map)
         .accessibilityLabel("Compared map \(letter)")
         .accessibilityValue(title)
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: LayoutPolicy.pictureAlignment)
         // Any press on the tile gives the room the keyboard; an ancestor of the tile's gestures, so it takes none.
         .modifier(SEMMapPress())
     }

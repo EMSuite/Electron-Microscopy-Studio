@@ -1240,3 +1240,16 @@ missed. The second warning is one press further away than it was; the button say
 
 **What would reverse it.** People who do not find their table. Then the line above the picture names it with a button; the area still does
 not open by itself.
+
+## 2026-12-29 — Pictures hang from the top of their pane, on a quiet ground (#1397)
+
+**What.** A fitted picture in the Image, FFT, Diffraction, Patterns, Indexing and Maps rooms stands at the top of its pane, in the middle of
+its width, with its colour key or its words right under it (`LayoutPolicy.pictureAlignment`). The free space is at the pane's foot, where the
+bottom area opens. A zoomed picture keeps its scale while its pane changes size (`zoomKeepsScale`), in Maps also when the Detail changes
+its place. The Diffraction pattern's zoom is its own (a half-side about the beam) and still counts from the pane. The ground behind the
+pictures is `PictureStage`. For VoiceOver a picture's element is as large as the picture, not as its pane.
+
+**Why.** Centred, a picture moved up by half of what its pane lost each time the bottom area opened, under the pointer of the person
+measuring on it. Preview's centred photo has no table that opens beneath it.
+
+**What would reverse it.** People who take the free ground under a wide picture for a fault in a window they never open a table in.
