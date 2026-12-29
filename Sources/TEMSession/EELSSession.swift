@@ -206,7 +206,7 @@ package final class EELSSession {
     @ObservationIgnored package var onAlignStarted: (() -> Void)?
     /// Awaited before a finished search for the empty stretches lands: a test makes the search slow.
     @ObservationIgnored package var beforeDeadStretchesLand: (@Sendable () async -> Void)?
-    /// The same for a plot: runs before it lands.
+    /// Awaited before a finished plot lands: a test holds the plot back.
     @ObservationIgnored package var beforePlotLands: (@Sendable () async -> Void)?
 
     @ObservationIgnored private var generation = 0

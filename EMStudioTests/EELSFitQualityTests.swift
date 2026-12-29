@@ -195,26 +195,27 @@ nonisolated final class EELSFitQualityTests: XCTestCase {
         }
     }
 
-    /// MLLS: Fit to ends the window (the kit's `endEnergyEV`), stales the fit, the rows are the kit's MLLS on that window and the quality is its RSS and
-    /// degrees of freedom. A Fit to under the last edge or past the axis is refused with its sentence. Red under: Fit to not handed to the kit; the
-    /// fit not staled; a refused value kept.
     /// Right after a fit the plot is drawn again with the model; until it lands the room says the plot is pending, and the agent door
     /// reads busy and holds the spectrum back (#1196). Red before: nothing said so, and `get_eels_spectrum` gave a CSV with an empty
-    /// model column. The plot is held back until the test has looked (#1476: on a busy Mac it was drawn first).
+    /// model column. The drawn plot is held until the test has looked: on a busy Mac it landed before the test's next step (#1476).
     @MainActor func testThePlotIsPendingUntilTheModelIsDrawn() async throws {
         let session = try await room()
         XCTAssertFalse(session.isPlotPending)
-        let (held, release) = AsyncStream<Void>.makeStream()
-        session.beforePlotLands = { for await _ in held {} }
+        let (waiting, looked) = AsyncStream.makeStream(of: Void.self)
+        let held = Task { for await _ in waiting {} }
+        session.beforePlotLands = { await held.value }
         await session.fit()?.value
         XCTAssertEqual(session.fitState, .current, session.failure ?? session.fitRefusal ?? "")
         XCTAssertTrue(session.isPlotPending, "the fit landed; its plot is on the way")
-        release.finish()
+        looked.finish()
         await session.settled()
         XCTAssertFalse(session.isPlotPending)
         XCTAssertNotNil(session.plot?.model)
     }
 
+    /// MLLS: Fit to ends the window (the kit's `endEnergyEV`), stales the fit, the rows are the kit's MLLS on that window and the quality is its RSS and
+    /// degrees of freedom. A Fit to under the last edge or past the axis is refused with its sentence. Red under: Fit to not handed to the kit; the
+    /// fit not staled; a refused value kept.
     @MainActor func testFitToEndsTheMLLSWindow() async throws {
         let session = try await room()
         session.setFitModel(.mlls)

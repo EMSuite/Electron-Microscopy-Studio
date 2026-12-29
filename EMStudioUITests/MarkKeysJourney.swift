@@ -75,6 +75,8 @@ nonisolated final class MarkKeysJourney: Journey {
         try step("launch with the demo pattern, Spot tool") {
             launch(["--demo-diffraction-fixture"])
             waitFor("diffraction.pane", timeout: 60)
+            // The spot's row is in the bottom area. Before the click: the area's button takes the keyboard.
+            showBottomArea()
             // A click in the Ring tool gives the pattern the keyboard and adds nothing (a ring is a drag).
             waitFor("diffraction.pane").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
             waitFor("diffraction.tool.spot").click()

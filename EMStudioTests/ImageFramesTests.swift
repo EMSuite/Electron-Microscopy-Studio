@@ -1,7 +1,7 @@
 //
 //  ImageFramesTests.swift
 //  A stack of images opens a frame at a time with its scale: a DigitalMicrograph image stack (#536) and a stack saved by Fiji in nm or µm
-//  (#1424), read by the Mac app (`ImageStackSource`) and, its first frame, by the iPad app (`ImageFile`). The files are written here; the
+//  (#1424), read by `ImageStackSource` and through the open both apps share (`ImageFileReading`). The files are written here; the
 //  reading of real ones against RosettaSciIO is FormatoKit's.
 //
 
@@ -11,6 +11,7 @@ import ImagoCore
 import TEMBase
 import TEMCore
 import TEMImages
+import TEMSession
 import XCTest
 
 nonisolated final class ImageFramesTests: XCTestCase {
@@ -90,9 +91,6 @@ nonisolated final class ImageFramesTests: XCTestCase {
         XCTAssertThrowsError(try ImageStackSource.open(path: path)) {
             XCTAssertEqual($0.localizedDescription, "cut.dm4 is not read: the file ends before its image stack does.")
         }
-        XCTAssertThrowsError(try ImageFile.open(path: path)) {
-            XCTAssertEqual(ImageFile.words($0, file: "cut.dm4"), "cut.dm4 could not be opened: the file ends before its image stack does.")
-        }
     }
 
     /// An open reads one frame of a stack, so the size rule counts one. Red under: the whole file counted (a 20 GB series refused).
@@ -116,25 +114,25 @@ nonisolated final class ImageFramesTests: XCTestCase {
             }
             XCTAssertEqual(try stack.frame(2).pixels, (0..<8).map { Float(200 + $0) })
             XCTAssertEqual(try stack.frame(2).x, stack.x)
-            let pad = try ImageFile.open(path: path)
-            XCTAssertEqual(pad.scan.x, stack.x, "the iPad's first frame has it too")
         }
         XCTAssertNil(try XCTUnwrap(try ImageStackSource.open(path: try fijiStack(unit: "pixel"))).x, "no unit, no scale")
         XCTAssertNil(try XCTUnwrap(try ImageStackSource.open(path: try fijiStack(unit: "nm", resolutionUnit: 2))).x,
                      "an editor wrote its print size over the scale")
     }
 
-    // MARK: iPad
+    // MARK: The open both apps share
 
-    /// Red before: "stack.tif could not be opened: it holds more than one page, and image stacks are not read on iPad yet."
-    func testTheIPadShowsTheFirstFrameAndSaysSo() throws {
-        for path in [try series(), try fijiStack(unit: "nm")] {
-            let pad = try ImageFile.open(path: path)
-            let first = try XCTUnwrap(try ImageStackSource.open(path: path)).frame(0)
-            XCTAssertEqual(pad.scan.pixels, first.pixels)
-            XCTAssertEqual(pad.scan.x, first.x)
-            XCTAssertEqual(pad.scan.notes, ["frame 1 of 3", ImageFile.firstFrameNote])
-            XCTAssertNil(pad.databar)
+    /// Red under: a reader that knows TIFF stacks only, where a DigitalMicrograph stack opened as its first frame without the others.
+    func testTheSharedOpenGivesEveryFrameOfAStack() async throws {
+        for path in [try series(), try series(named: "in situ.dm3"), try fijiStack(unit: "nm")] {
+            let opened = try await ImageFileReading.read(ReadRequest(url: URL(fileURLWithPath: path), bookmark: nil))
+            let stack = try XCTUnwrap(opened.stack, path)
+            XCTAssertEqual(stack.frameCount, 3)
+            XCTAssertEqual(opened.image, try stack.frame(0))
+            let last = try await ImageFileReading.readFrame(stack, 2).image
+            XCTAssertEqual(last.pixels, (0..<8).map { Float(200 + $0) })
+            XCTAssertEqual(last.x, opened.image.x)
+            XCTAssertNotNil(last.x)
         }
     }
 

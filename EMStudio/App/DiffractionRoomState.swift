@@ -25,9 +25,9 @@ final class DiffractionRoomState {
     /// The tables this window has selected on its own (`offer`), each once.
     private(set) var offeredTables: Set<DiffractionTable> = []
 
-    /// Selects `table`'s tab in the bottom area the first time the window is asked to (`DiffractionPart.openingTable`), as the strip
-    /// under the pattern showed it, and opens the area if it was shut (`selectProcessPane`). A table asked for again is left as it
-    /// is, so a tab the person picked since (Output, another table), the area they shut or a drag of theirs is never undone.
+    /// Selects `table`'s tab in the bottom area the first time the window is asked to (`DiffractionPart.openingTable`). A shut area stays
+    /// shut and its toggle gets a dot (`offerProcessPane`): opening it would take height from the picture the person works on (#1397). A
+    /// table asked for again is left as it is, so a tab the person picked since (Output, another table) is never undone.
     /// When another part or room takes the table away, the stored selection may name a tab no longer registered; that is harmless:
     /// the area draws Output then (`ProcessAreaLayout.shownTab`), and the table again if it is still the selection when it comes back.
     /// A table of the Maps room left selected is harmless the same way. (The panes' `keepAPaneShown`, Output put back when the tables
@@ -35,7 +35,7 @@ final class DiffractionRoomState {
     func offer(_ table: DiffractionTable?, in panels: PanelNavigation) {
         guard let table, !offeredTables.contains(table) else { return }
         offeredTables.insert(table)
-        panels.selectProcessPane(table.paneID)
+        panels.offerProcessPane(table.paneID)
     }
 }
 
