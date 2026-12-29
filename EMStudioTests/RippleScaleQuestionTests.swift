@@ -91,7 +91,7 @@ nonisolated final class RippleScaleQuestionTests: XCTestCase {
         defer { withExtendedLifetime(windows) {} }
         let first = try await asked(state, [url])
         XCTAssertNil(state.edx.source, "nothing is read before the answer")
-        XCTAssertFalse(first.question.isFromLastMap)
+        XCTAssertNil(first.question.hint)
         try type("20", "0", "15", in: first.question)
         await first.open?.value
         XCTAssertEqual(try perChannel(state), 0.02, accuracy: 1e-12)
@@ -101,7 +101,7 @@ nonisolated final class RippleScaleQuestionTests: XCTestCase {
 
         let second = try await asked(state, [url])
         XCTAssertEqual(try second.question.answer.get().scale?.perChannelEV, 20, "the last answer is filled in")
-        XCTAssertFalse(second.question.isFromLastMap, "it is this map's own")
+        XCTAssertNil(second.question.hint, "it is this map's own")
         try type("10", "0", "15", in: second.question)
         await second.open?.value
         XCTAssertEqual(try perChannel(state), 0.01, accuracy: 1e-12)
@@ -128,6 +128,34 @@ nonisolated final class RippleScaleQuestionTests: XCTestCase {
         XCTAssertNil(second.rippleScaleQuestion)
         XCTAssertEqual(second.edx.source?.metadata.fileName, "b.rpl")
         XCTAssertEqual(try perChannel(second), 0.01, accuracy: 1e-12)
+    }
+
+    /// Maps opened on different scales before are asked about one after the other, each with its own, as is one that lacks only its beam energy.
+    /// Red before: the first map's scale stood filled in for all of them, without a word.
+    @MainActor func testOneMapsScaleIsNotOfferedForAnother() async throws {
+        let folder = try folder()
+        var urls: [URL] = []
+        for (name, perChannel) in [("ten", 10.0), ("five", 5.0)] {
+            let url = try RipplePlant.write(name, in: folder)
+            let scale = RippleOpening.EnergyScale(firstChannelEV: 0, perChannelEV: perChannel, beamEnergyKeV: 15)
+            RippleOpening.remember(RippleOpening.Answer(scale: scale, beamEnergyKeV: 15), for: url)
+            RippleOpening.takeFresh(url)
+            urls.append(url)
+        }
+        urls.append(try RipplePlant.write("beam", in: folder, extra: "ev-per-chan\t20\n"))
+        let (state, windows) = state()
+        windows.openWindow = {}
+        let open = state.open(urls: urls)
+        for (name, perChannel) in [("ten", "10"), ("five", "5"), ("beam", "")] {
+            try await waitUntil("the question about \(name)") { state.rippleScaleQuestion?.maps.map(\.name) == ["\(name).rpl"] }
+            let question = try XCTUnwrap(state.rippleScaleQuestion)
+            XCTAssertEqual(question.asksForEnergies, name != "beam")
+            if name == "beam" { question.beam = "15" } else { XCTAssertEqual(question.perChannel, perChannel) }
+            question.finish(try question.answer.get())
+        }
+        await open?.value
+        XCTAssertEqual(urls.map { RippleOpening.scaleInUse($0)?.perChannelEV }, [10, 5, 20])
+        XCTAssertEqual(try perChannel(state), 0.01, accuracy: 1e-12)
     }
 
     /// A second Open while the question is up waits for it, and then asks its own. Mutation: the second question put in place of the first.
@@ -232,7 +260,7 @@ nonisolated final class RippleScaleQuestionTests: XCTestCase {
     /// A spectrum fills the fields and is named until one is changed; one that does not fit says why and changes nothing.
     @MainActor func testASpectrumFillsTheFields() throws {
         let folder = try folder()
-        let question = RippleScaleQuestion(maps: [.init(name: "a.rpl", channels: 4), .init(name: "b.rpl", channels: 3)], filled: nil)
+        let question = RippleScaleQuestion(maps: [.init(name: "a.rpl", channels: 4), .init(name: "b.rpl", channels: 3)])
         XCTAssertNil(question.problem, "an empty form is not a mistake")
         XCTAssertNil(question.range)
         question.take(spectrum: try RipplePlant.writeSpectrum("one", in: folder, channels: 5))
@@ -243,6 +271,7 @@ nonisolated final class RippleScaleQuestionTests: XCTestCase {
         XCTAssertTrue(question.problem?.contains("6 channels") == true, question.problem ?? "nil")
         XCTAssertEqual(try question.answer.get().scale?.source, "one.msa")
         question.firstChannel = "0"
+        XCTAssertNil(question.problem, "the refused spectrum is no longer the matter")
         XCTAssertEqual(try question.answer.get().scale?.source, RippleOpening.EnergyScale.typedSource)
         question.beam = "x"
         XCTAssertNil(try? question.answer.get())
@@ -250,8 +279,7 @@ nonisolated final class RippleScaleQuestionTests: XCTestCase {
 
     /// Maps that state their energies are asked about for the beam alone.
     @MainActor func testTheBeamAloneIsAsked() throws {
-        let question = RippleScaleQuestion(maps: [.init(name: "a.rpl", channels: 4, statesEnergies: true)], filled: nil)
-        XCTAssertFalse(question.asksForEnergies)
+        let question = RippleScaleQuestion(maps: [.init(name: "a.rpl", channels: 4)], asksForEnergies: false)
         XCTAssertNil(question.problem)
         question.beam = "0"
         XCTAssertNotNil(question.problem)
@@ -264,8 +292,8 @@ nonisolated final class RippleScaleQuestionTests: XCTestCase {
     @MainActor func testTheLastScaleIsFilledInAsTyped() throws {
         XCTAssertNil(RippleScaleQuestion.last())
         RippleScaleQuestion.remember(.init(firstChannelEV: -100, perChannelEV: 10, beamEnergyKeV: 15, source: "one.msa"))
-        let question = RippleScaleQuestion(maps: [.init(name: "a.rpl", channels: 4)], filled: RippleScaleQuestion.last(), isFromLastMap: true)
-        XCTAssertTrue(question.isFromLastMap)
+        let question = RippleScaleQuestion(maps: [.init(name: "a.rpl", channels: 4)], filled: .lastMap(try XCTUnwrap(RippleScaleQuestion.last())))
+        XCTAssertNotNil(question.hint)
         XCTAssertEqual(try question.answer.get().scale?.source, RippleOpening.EnergyScale.typedSource)
         XCTAssertEqual(try question.answer.get().scale?.firstChannelEV, -100)
     }

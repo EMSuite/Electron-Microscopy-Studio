@@ -12,7 +12,6 @@ import UniformTypeIdentifiers
 
 struct RippleScaleSheet: View {
     @Bindable var question: RippleScaleQuestion
-    @Environment(\.dismiss) private var dismiss
     @State private var choosesSpectrum = false
 
     private var answer: RippleOpening.Answer? { if case .success(let answer) = question.answer { answer } else { nil } }
@@ -49,8 +48,8 @@ struct RippleScaleSheet: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("ripple.scale.problem")
-                    } else if question.isFromLastMap {
-                        Text("Filled in from the last map: check it.")
+                    } else if let hint = question.hint {
+                        Text(hint)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -65,10 +64,10 @@ struct RippleScaleSheet: View {
                         .accessibilityIdentifier("ripple.scale.spectrum")
                 }
                 Spacer()
-                Button("Don’t Open", role: .cancel) { end(nil) }
+                Button("Don’t Open", role: .cancel) { question.finish(nil) }
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("ripple.scale.cancel")
-                Button("Open") { end(answer) }
+                Button("Open") { question.finish(answer) }
                     .keyboardShortcut(.defaultAction)
                     .disabled(answer == nil)
                     .accessibilityIdentifier("ripple.scale.open")
@@ -99,19 +98,16 @@ struct RippleScaleSheet: View {
             }
         }
     }
-
-    private func end(_ answer: RippleOpening.Answer?) {
-        question.finish(answer)
-        dismiss()
-    }
 }
 
-/// The sheet's host, on the window's column.
+/// The sheet's host, on the window's column. The question ends the sheet, never the sheet the question: one that follows takes its place in the
+/// same sheet (`askRippleScales`), and the end of the first cannot close it.
 struct RippleScaleHost: ViewModifier {
     @Environment(AppState.self) private var appState
 
     func body(content: Content) -> some View {
-        @Bindable var state = appState
-        content.sheet(item: $state.rippleScaleQuestion) { RippleScaleSheet(question: $0) }
+        content.sheet(isPresented: Binding(get: { appState.rippleScaleQuestion != nil }, set: { _ in })) {
+            if let question = appState.rippleScaleQuestion { RippleScaleSheet(question: question).id(question.id) }
+        }
     }
 }

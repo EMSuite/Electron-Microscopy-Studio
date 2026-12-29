@@ -174,6 +174,22 @@ nonisolated final class RippleOpeningTests: XCTestCase {
         XCTAssertFalse(try RippleOpening.look(url: try plant("named", extra: "ev-per-chan\t10\nsignal\tEDS_SEM\n")).asksForScale, "the header names the mode")
     }
 
+    /// A header scale no X-ray spectrum has, and a first channel without a unit, are asked about; a beam energy the header lacks is the
+    /// spectrum's beside it. Mutation: an infinite axis opened, or an origin of −0.1 keV read as eV.
+    func testAHeaderThatCannotBeRightAsks() throws {
+        for extra in ["depth-scale\t1e307\ndepth-units\tkeV\n", "ev-per-chan\t1e30\n", "ev-per-chan\t10\ndepth-origin\t-0.1\n"] {
+            let look = try RippleOpening.look(url: try plant("odd-\(UUID().uuidString)", extra: extra))
+            XCTAssertNil(look.found, extra)
+            XCTAssertTrue(look.asksForScale, extra)
+        }
+        let map = try plant("lacks", extra: "ev-per-chan\t10\n")
+        try plantSpectrum("lacks")
+        let look = try RippleOpening.look(url: map)
+        XCTAssertFalse(look.asksForScale)
+        XCTAssertEqual(look.found?.beamEnergyKeV, 15)
+        XCTAssertNil(look.found?.source, "the energies are the file's own")
+    }
+
     // MARK: Files that do not open
 
     func testAMissingOrShortRawFileIsNamed() throws {

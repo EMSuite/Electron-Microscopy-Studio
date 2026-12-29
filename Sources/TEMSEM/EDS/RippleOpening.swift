@@ -35,7 +35,7 @@ package nonisolated enum RippleOpening {
     // MARK: The energy scale
 
     /// What turns the channels of a map into energies, and the beam it was recorded with.
-    package struct EnergyScale: Equatable, Sendable, Codable {
+    package struct EnergyScale: Hashable, Sendable, Codable {
         /// The energy of the first channel, which can lie below 0.
         package var firstChannelEV: Double
         package var perChannelEV: Double
@@ -44,6 +44,8 @@ package nonisolated enum RippleOpening {
         package var source: String?
 
         package static let typedSource = "typed"
+        /// What an X-ray detector's channels can be: past it a file states no energy scale, and a person mistyped.
+        static let perChannelBounds = 0.1...1000.0, firstChannelBounds = -100_000.0...100_000.0
 
         package init(firstChannelEV: Double, perChannelEV: Double, beamEnergyKeV: Double?, source: String? = nil) {
             self.firstChannelEV = firstChannelEV; self.perChannelEV = perChannelEV; self.beamEnergyKeV = beamEnergyKeV; self.source = source
@@ -51,10 +53,10 @@ package nonisolated enum RippleOpening {
 
         /// The scale a person typed, or the sentence that says what is wrong with it.
         package static func typed(perChannelEV: Double?, firstChannelEV: Double?, beamEnergyKeV: Double?) -> Result<EnergyScale, Refusal> {
-            guard let perChannelEV, perChannelEV.isFinite, (0.1...1000).contains(perChannelEV) else {
+            guard let perChannelEV, perChannelBounds.contains(perChannelEV) else {
                 return .failure(Refusal(text: "Energy per channel is a number of eV above 0, often 5, 10 or 20."))
             }
-            guard let firstChannelEV, firstChannelEV.isFinite, abs(firstChannelEV) <= 100_000 else {
+            guard let firstChannelEV, firstChannelBounds.contains(firstChannelEV) else {
                 return .failure(Refusal(text: "Energy of the first channel is a number of eV; it can be 0 or below."))
             }
             return typed(beamEnergyKeV: beamEnergyKeV).map {
@@ -106,7 +108,7 @@ package nonisolated enum RippleOpening {
         }
     }
 
-    /// The scale the header states; nil where it states none that is an energy.
+    /// The scale the header states; nil where it states none that is an energy, or a first channel without a unit, which can be eV or keV.
     static func scale(of header: RippleHeader) -> EnergyScale? {
         func number(_ key: String) -> Double? { header[key]?.number.flatMap { $0.isFinite ? $0 : nil } }
         let unit = header["depth-units"]?.text?.lowercased()
@@ -120,7 +122,10 @@ package nonisolated enum RippleOpening {
         } else {
             return nil
         }
-        return EnergyScale(firstChannelEV: (number("depth-origin") ?? 0) * (toEV ?? 1), perChannelEV: perChannel, beamEnergyKeV: beam(number("beam-energy")))
+        let origin = number("depth-origin") ?? 0
+        guard toEV != nil || origin == 0, EnergyScale.perChannelBounds.contains(perChannel),
+              EnergyScale.firstChannelBounds.contains(origin * (toEV ?? 1)) else { return nil }
+        return EnergyScale(firstChannelEV: origin * (toEV ?? 1), perChannelEV: perChannel, beamEnergyKeV: beam(number("beam-energy")))
     }
 
     private static func beam(_ value: Double?) -> Double? { value.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } }
@@ -144,6 +149,9 @@ package nonisolated enum RippleOpening {
         case "ev": toEV = 1
         default: throw Refusal(text: "\(name) does not say whether its energy scale is in eV or keV.")
         }
+        guard EnergyScale.perChannelBounds.contains(axis.scale * toEV), EnergyScale.firstChannelBounds.contains(axis.offset * toEV) else {
+            throw Refusal(text: "\(name) states an energy scale no X-ray spectrum has: \(axis.scale) \(axis.units) per channel.")
+        }
         guard axis.size >= channels, axis.size == channels || !axis.size.isMultiple(of: channels) else {
             throw Refusal(text: "\(name) has \(axis.size) channels and the map \(channels), so its energy scale is not the map’s.")
         }
@@ -154,9 +162,14 @@ package nonisolated enum RippleOpening {
         return (scale, axis.size)
     }
 
-    /// The energies found without asking: the header's, else those of the `.msa` of the same name beside the file where it has as many channels.
+    /// The energies found without asking: the header's, with the beam energy of the `.msa` beside the file where it lacks one, else those of that
+    /// `.msa` where it has as many channels.
     private static func found(_ file: RippleFile) -> EnergyScale? {
-        scale(of: file.header) ?? spectrumBeside(file).flatMap { $0.channels == file.header.depth ? $0.scale : nil }
+        guard var stated = scale(of: file.header) else {
+            return spectrumBeside(file).flatMap { $0.channels == file.header.depth ? $0.scale : nil }
+        }
+        if stated.beamEnergyKeV == nil { stated.beamEnergyKeV = spectrumBeside(file)?.scale.beamEnergyKeV }
+        return stated
     }
 
     /// The scale of the `.msa` of the same name beside the file, and that spectrum's number of channels; nil for one that is not of this map.

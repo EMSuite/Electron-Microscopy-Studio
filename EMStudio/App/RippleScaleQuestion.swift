@@ -1,7 +1,7 @@
 //
 //  RippleScaleQuestion.swift
 //  Role: the energy scale and the beam energy of a Ripple map that states none (#1403, `RippleOpening`): File > Open asks for them on a sheet, once
-//        for all such files it holds and before the first of them opens. The scale is typed, or taken from a spectrum of the same measurement
+//        for all such files it holds and before the first of them opens (maps known to differ in scale are asked about one after the other). The scale is typed, or taken from a spectrum of the same measurement
 //        (`.msa`), as HyperSpy's users do; of a map that states its energies the beam energy alone is asked. Every Open asks, with the last
 //        answer filled in, so that a wrong one is put right by opening the file again. The answer waits for the Open that follows, here or in a
 //        tab of its own (`RippleOpening.takeFresh`); the agent door brings its own the same way and asks nothing.
@@ -17,11 +17,25 @@ import TEMCore
 
 @Observable
 final class RippleScaleQuestion: Identifiable {
-    /// One map asked about: its name, its number of channels, and whether only its beam energy is missing.
     struct Map: Equatable {
         let name: String
         let channels: Int
-        var statesEnergies = false
+    }
+
+    /// What the fields are filled with, and the word about it: only a scale the map was opened on before needs none.
+    enum Filled {
+        case nothing
+        case before(RippleOpening.EnergyScale)
+        /// The spectrum beside the map has more channels than it (`RippleOpening.Look.likely`).
+        case likely(RippleOpening.EnergyScale)
+        case lastMap(RippleOpening.EnergyScale)
+
+        var scale: RippleOpening.EnergyScale? {
+            switch self {
+            case .nothing: nil
+            case .before(let scale), .likely(let scale), .lastMap(let scale): scale
+            }
+        }
     }
 
     /// The scale answered last, kept for the next map: the maps of one microscope mostly share it.
@@ -29,27 +43,32 @@ final class RippleScaleQuestion: Identifiable {
     private static let format = DecimalEntryFormat(FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...7)))
 
     let maps: [Map]
+    /// False when the maps state their energies: the beam energy alone is asked.
+    let asksForEnergies: Bool
     var perChannel = ""
     var firstChannel = ""
     var beam = ""
-    /// The fields were filled from the answer for another map.
-    let isFromLastMap: Bool
-    /// Why a chosen spectrum was not taken.
-    private(set) var spectrumRefusal: String?
+    /// Where the filled fields come from, when the person should check them.
+    let hint: String?
+    /// Why a chosen spectrum was not taken, with the fields of then: it goes once one is changed.
+    private var spectrumRefusal: (text: String, fields: [String])?
     /// The spectrum the energies were filled from, with what it filled in: a field changed since makes the scale a typed one.
     private var spectrum: (name: String, fields: [String])?
     @ObservationIgnored private var answered: ((RippleOpening.Answer?) -> Void)?
 
-    init(maps: [Map], filled: RippleOpening.EnergyScale?, isFromLastMap: Bool = false) {
+    init(maps: [Map], asksForEnergies: Bool = true, filled: Filled = .nothing) {
         self.maps = maps
-        self.isFromLastMap = isFromLastMap && filled != nil
-        if let filled { fill(filled) }
+        self.asksForEnergies = asksForEnergies
+        hint = switch filled {
+        case .nothing, .before: nil
+        case .likely(let scale): "Filled in from \(scale.source ?? "the spectrum") beside it, which has more channels than the map: check it."
+        case .lastMap: "Filled in from the last map: check it."
+        }
+        if let scale = filled.scale { fill(scale) }
     }
 
-    /// False when every map states its energies: the beam energy alone is asked.
-    var asksForEnergies: Bool { maps.contains { !$0.statesEnergies } }
-
     private var energyFields: [String] { [perChannel, firstChannel] }
+    private var fields: [String] { asksForEnergies ? energyFields + [beam] : [beam] }
 
     private func fill(_ scale: RippleOpening.EnergyScale) {
         perChannel = Self.format.format(scale.perChannelEV)
@@ -73,9 +92,8 @@ final class RippleScaleQuestion: Identifiable {
 
     /// The first thing still wrong, nil while nothing was typed: an empty form is not a mistake.
     var problem: String? {
-        if let spectrumRefusal { return spectrumRefusal }
-        let typed = asksForEnergies ? energyFields + [beam] : [beam]
-        guard typed.contains(where: { !$0.isEmpty }), case .failure(let refusal) = answer else { return nil }
+        if let spectrumRefusal, spectrumRefusal.fields == fields { return spectrumRefusal.text }
+        guard fields.contains(where: { !$0.isEmpty }), case .failure(let refusal) = answer else { return nil }
         return refusal.text
     }
 
@@ -83,7 +101,7 @@ final class RippleScaleQuestion: Identifiable {
     /// different lengths, the longest.
     var range: String? {
         guard case .success(let answer) = answer, let scale = answer.scale,
-              let channels = maps.filter({ !$0.statesEnergies }).map(\.channels).max() else { return nil }
+              let channels = maps.map(\.channels).max() else { return nil }
         let last = scale.firstChannelEV + scale.perChannelEV * Double(channels - 1)
         return "\(UnitDisplay.number(scale.firstChannelEV / 1000)) to \(UnitDisplay.number(last / 1000)) keV"
     }
@@ -94,13 +112,13 @@ final class RippleScaleQuestion: Identifiable {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         do {
             var found: RippleOpening.EnergyScale?
-            for map in maps where !map.statesEnergies { found = try RippleOpening.scale(ofSpectrum: url, channels: map.channels) }
+            for map in maps { found = try RippleOpening.scale(ofSpectrum: url, channels: map.channels) }
             if let found { fill(found) }
             spectrumRefusal = nil
-        } catch { spectrumRefusal = error.localizedDescription }
+        } catch { refused(error) }
     }
 
-    func refused(_ error: any Error) { spectrumRefusal = error.localizedDescription }
+    func refused(_ error: any Error) { spectrumRefusal = (error.localizedDescription, fields) }
 
     // MARK: The answer
 
@@ -132,13 +150,6 @@ final class RippleScaleQuestion: Identifiable {
     }
 }
 
-/// What the question needs of a map: its header, and the scale it was opened on before in this session.
-private nonisolated struct RippleLook: Sendable {
-    let name: String
-    let look: RippleOpening.Look
-    let before: RippleOpening.EnergyScale?
-}
-
 extension AppState {
     /// The Open of `picked` once the Ripple maps in it were asked about; nil when it holds none that an Open must look at, and goes on as it is.
     /// The maps the person leaves are taken out, without a message.
@@ -163,37 +174,69 @@ extension AppState {
         return task
     }
 
-    /// Asks once for the energies of those of `urls` that state none, and keeps the answer for the Open that follows. Returns those the person
-    /// leaves closed. A question that is up already is waited for.
+    /// Asks for the energies of those of `urls` that state none, and keeps the answers for the Open that follows. One question for all, except
+    /// maps known to differ in scale: one map's scale is never offered for another without a word. Returns those the person leaves closed. A
+    /// question that is up already is waited for, and what it was answered counts.
     private func askRippleScales(_ urls: [URL]) async -> Set<URL> {
         let asked = await Self.inventories(urls, memory: physicalMemory).filter { $0.inventory.asksForEnergyScale }.map(\.url)
         guard !asked.isEmpty else { return [] }
-        let looks = await Self.rippleLooks(asked)
         let before = rippleAsking
-        let asking = Task { () -> RippleOpening.Answer? in
+        let asking = Task { () -> Set<URL> in
             await before?.value
-            guard !windowClosed, windows != nil else { return nil }
-            let known = looks.lazy.compactMap(\.before).first ?? looks.lazy.compactMap { $0.look.likely ?? $0.look.found }.first
-            let question = RippleScaleQuestion(
-                maps: looks.map { RippleScaleQuestion.Map(name: $0.name, channels: $0.look.channels, statesEnergies: $0.look.found != nil) },
-                filled: known ?? RippleScaleQuestion.last(), isFromLastMap: known == nil)
-            let answer = await question.answer { rippleScaleQuestion = question }
-            rippleScaleQuestion = nil
-            return answer
+            defer { rippleScaleQuestion = nil }
+            var left: Set<URL> = []
+            for group in await Self.rippleGroups(asked) {
+                guard !windowClosed, windows != nil else { left.formUnion(group.urls); continue }
+                let filled = switch (group.filled, RippleScaleQuestion.last()) {
+                case (.nothing, let last?): RippleScaleQuestion.Filled.lastMap(last)
+                case (let known, _): known
+                }
+                let question = RippleScaleQuestion(maps: group.maps, asksForEnergies: group.asksForEnergies, filled: filled)
+                let answer = await question.answer { rippleScaleQuestion = question }
+                guard let answer else { left.formUnion(group.urls); continue }
+                if let scale = answer.scale { RippleScaleQuestion.remember(scale) }
+                for url in group.urls { RippleOpening.remember(answer, for: url) }
+            }
+            return left
         }
         rippleAsking = Task { _ = await asking.value }
-        guard let answer = await asking.value else { return Set(asked) }
-        if let scale = answer.scale { RippleScaleQuestion.remember(scale) }
-        for url in asked { RippleOpening.remember(answer, for: url) }
-        return []
+        return await asking.value
+    }
+
+    /// The maps one question asks about.
+    private struct RippleGroup {
+        let asksForEnergies: Bool
+        let filled: RippleScaleQuestion.Filled
+        var maps: [RippleScaleQuestion.Map] = []
+        var urls: [URL] = []
+    }
+
+    /// `urls` by what is known of each: the scale it was opened on before in this session, or a likely one beside it.
+    private static func rippleGroups(_ urls: [URL]) async -> [RippleGroup] {
+        struct Known: Hashable { let asksForEnergies: Bool, before: RippleOpening.EnergyScale?, likely: RippleOpening.EnergyScale? }
+        var groups: [RippleGroup] = [], places: [Known: Int] = [:]
+        for (url, look, scale) in await rippleLooks(urls) {
+            var before = scale
+            if look.found != nil { before?.perChannelEV = 0; before?.firstChannelEV = 0; before?.source = nil }   // the beam alone is asked
+            let known = Known(asksForEnergies: look.found == nil, before: before, likely: before == nil ? look.likely : nil)
+            let place = places[known] ?? groups.count
+            if place == groups.count {
+                places[known] = place
+                groups.append(RippleGroup(asksForEnergies: known.asksForEnergies,
+                                          filled: known.before.map { .before($0) } ?? known.likely.map { .likely($0) } ?? .nothing))
+            }
+            groups[place].maps.append(RippleScaleQuestion.Map(name: url.lastPathComponent, channels: look.channels))
+            groups[place].urls.append(url)
+        }
+        return groups
     }
 
     @concurrent
-    nonisolated private static func rippleLooks(_ urls: [URL]) async -> [RippleLook] {
+    nonisolated private static func rippleLooks(_ urls: [URL]) async -> [(URL, RippleOpening.Look, RippleOpening.EnergyScale?)] {
         urls.compactMap { url in
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            return (try? RippleOpening.look(url: url)).map { RippleLook(name: url.lastPathComponent, look: $0, before: RippleOpening.scaleInUse(url)) }
+            return (try? RippleOpening.look(url: url)).map { (url, $0, RippleOpening.scaleInUse(url)) }
         }
     }
 }
