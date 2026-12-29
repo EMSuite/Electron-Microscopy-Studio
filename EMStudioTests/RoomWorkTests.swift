@@ -576,6 +576,39 @@ nonisolated final class RoomWorkTests: XCTestCase {
         XCTAssertFalse(third.edx.picks.contains { $0.symbol == "Cu" })
     }
 
+    /// The work given back is what the status line says last, and the steps the room makes again do not count as work to lose: Quit asks only
+    /// once something else is done. Red before: "Opened …" took the line's place, and Quit asked while the fit was checked. Mutations: any busy room taken
+    /// for one that returns; the room's own line said over it.
+    @MainActor func testEDSWorkComingBackIsNothingToLose() async throws {
+        let folder = try temporaryFolder(), store = WorkStore(folder: folder.appendingPathComponent("Work"))
+        let url = folder.appendingPathComponent("spectrum.msa")
+        try FileManager.default.copyItem(at: try DemoDocuments.spectrumFile(), to: url)
+        let first = try await edsWindow(url, store)
+        first.edx.toggle("Cu")
+        await first.edx.quantify()?.value
+        await first.edx.settled()
+        first.edx.close()
+
+        let second = AppState(launch: LaunchOptions(arguments: []), workStore: store)
+        await second.edx.open(url: url).value
+        try await waitUntil("the work is back") { second.edsReturned != nil }
+        XCTAssertEqual(second.statusText, "Restored the work on spectrum.msa")
+        // Every step of the way back, the last ones after the record's own restore has ended.
+        try await waitUntil("the steps made again") {
+            XCTAssertNil(second.quitQuestion)
+            return !second.edx.isBusy && second.work.restoring.isEmpty
+        }
+        XCTAssertNotNil(second.edx.fit)
+        XCTAssertTrue(second.isEDSReturning)
+        second.edx.toggle("Ag")
+        XCTAssertFalse(second.isEDSReturning)
+        let fit = second.edx.quantify()
+        XCTAssertTrue(second.edx.isBusy)
+        XCTAssertTrue(try XCTUnwrap(second.quitQuestion).contains("still working"))
+        await fit?.value
+        await second.edx.settled()
+    }
+
     /// The elements an SEM file names are picked by the app: no work of the person's, and one taken out stays out when the file opens
     /// again. Mutation: the picks kept as work.
     @MainActor func testAnElementTakenOutOfAnSEMSpectrumStaysOut() async throws {
@@ -666,13 +699,61 @@ nonisolated final class RoomWorkTests: XCTestCase {
         XCTAssertFalse(state.freshOpens.contains(url))
     }
 
+    /// The same for a file reached through a linked folder: its images and the list of files opened as new name it by one address. Red before:
+    /// the first image closed ended it.
+    @MainActor func testAFileOpenedAsNewThroughALinkStaysSo() async throws {
+        let source = try XCTUnwrap(Bundle(for: RoomWorkTests.self).url(forResource: "velox-detectors", withExtension: "emd"))
+        let folder = try temporaryFolder(), real = folder.appendingPathComponent("real"), link = folder.appendingPathComponent("link")
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let url = real.appendingPathComponent("detectors.emd"), linked = link.appendingPathComponent("detectors.emd")
+        try FileManager.default.copyItem(at: source, to: url)
+        let state = AppState(launch: LaunchOptions(arguments: []), workStore: WorkStore(folder: folder.appendingPathComponent("Work")))
+        state.freshOpens.insert(linked)
+        await state.open(urls: [linked])?.value
+        // A room that holds the file by its other address lets go of it: an image of it is still open.
+        state.letGoOfFresh(url)
+        XCTAssertTrue(state.freshOpens.contains(linked))
+        for item in state.openItems.items { state.openItems.close(item.id) }
+        XCTAssertFalse(state.freshOpens.contains(linked))
+    }
+
+    // MARK: The demos
+
+    /// A demo opens the same way each time, whatever was done on it: shipped, written to the temporary folder, or made in memory. Red before:
+    /// the spot pattern came back with the work done on it, so a reference measurement on it could start on an earlier one's.
+    @MainActor func testADemoKeepsNoWork() async throws {
+        let pattern = try XCTUnwrap(DemoDocuments.Shipped.nanowirePattern.url, "DemoData/ is not in the bundle")
+        for url in [pattern, try DemoDocuments.stackFile(), DemoDocuments.latticeURL] {
+            XCTAssertTrue(DemoDocuments.isAnyDemo(url), url.path)
+            let store = WorkStore(folder: try temporaryFolder())
+            for _ in 0..<2 {
+                let state = AppState(launch: LaunchOptions(arguments: []), workStore: store)
+                await state.open(urls: [url])?.value
+                await state.openItems.settled()
+                XCTAssertTrue(state.work.restoring.isEmpty)
+                let item = try XCTUnwrap(state.openItems.selected)
+                XCTAssertNil(item.work, url.path)
+                item.diffractionHolder.setTilts(alphaDeg: 12, betaDeg: -3)
+                XCTAssertNotNil(item.work)
+                state.openItems.close(item.id)
+            }
+        }
+        for shipped in DemoDocuments.Shipped.all { XCTAssertTrue(DemoDocuments.isAnyDemo(try XCTUnwrap(shipped.url)), shipped.relativePath) }
+        XCTAssertFalse(DemoDocuments.isAnyDemo(URL(fileURLWithPath: "/Users/x/DemoData/twinned_nanowire_frame.hspy")))
+        let state = AppState(launch: LaunchOptions(arguments: []), workStore: WorkStore(folder: try temporaryFolder()))
+        await state.edx.open(url: try DemoDocuments.spectrumFile()).value
+        XCTAssertFalse(state.work.keeps(.eds))
+    }
+
     // MARK: A file
 
     /// A stack closed on its third page with particle settings opens there again in a new window; Start Over opens it as new. Mutation:
     /// the work read after the item let go of its pixels; the frame shown after the work, which drops it.
     @MainActor func testAFileReopensWithItsWork() async throws {
-        let store = WorkStore(folder: try temporaryFolder())
-        let url = try DemoDocuments.stackFile()
+        let folder = try temporaryFolder(), store = WorkStore(folder: folder.appendingPathComponent("Work"))
+        let demo = try DemoDocuments.stackFile(), url = folder.appendingPathComponent(demo.lastPathComponent)
+        try FileManager.default.copyItem(at: demo, to: url)   // a copy: the demo itself keeps no work
 
         func opened() async throws -> (AppState, OpenItem) {
             let state = AppState(workStore: store)

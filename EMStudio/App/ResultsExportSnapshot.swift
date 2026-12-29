@@ -43,7 +43,7 @@ extension SessionTailInput {
                   newerVersion: measurements.lineage.isReadOnly ? measurements.lineage.fileVersion : nil,
                   hasMarks: !measurements.marks.isEmpty, hasScale: measurements.handScale != nil, isDirty: measurements.isDirty, canSave: item.canSave,
                   isSaving: item.isSaving, savedAt: item.lastSavedAt, recording: measurements.recordingRefusal,
-                  canEverSave: !DemoDocuments.isDemo(item.url), isKept: isKept, leavesKeptMarks: item.leavesKeptMarks)
+                  canEverSave: !DemoDocuments.isDemo(item.url), isKept: isKept, keptMarksLeft: item.keptMarksLeft)
     }
 }
 
@@ -58,7 +58,7 @@ extension ExportSnapshot {
         // What an undo left out is for the person at the screen; it says nothing about where the marks are kept.
         var input = input
         input.notes.removeAll(where: \.isAboutAnUndo)
-        input.leavesKeptMarks = false
+        input.keptMarksLeft = nil
         return ResultsFormat.session(firstLine: SessionFormat.tail(input, savedTime: { formatter.string(from: $0) }).lines.first?.text)
     }
 

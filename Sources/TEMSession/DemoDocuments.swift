@@ -236,6 +236,15 @@ package nonisolated enum DemoDocuments {
         return folder.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.pathComponents == tmp
     }
 
+    /// Whether `url` is a demo of any kind: made in memory, written to the temporary folder, or shipped in the app. None keeps work done on it
+    /// (#1378): a tutorial, and an agent's reference measurement, starts the same way each time.
+    package static func isAnyDemo(_ url: URL) -> Bool {
+        if isDemo(url) || isWrittenDemo(url) { return true }
+        guard let resources = Bundle.main.resourceURL else { return false }
+        let shipped = resources.appendingPathComponent("DemoData").resolvingSymlinksInPath().standardizedFileURL.path
+        return url.resolvingSymlinksInPath().standardizedFileURL.path.hasPrefix(shipped + "/")
+    }
+
     // MARK: Shipped demo data
 
     /// A real, public, licensed dataset the app bundle carries under `Contents/Resources/DemoData/` (the repository's `DemoData/` folder

@@ -188,8 +188,8 @@ package nonisolated struct OpenedImage: Sendable {
     package let identity: SessionSourceIdentity?
     /// What the sidecar beside the file made of this read, decided off the main actor. Only a file's first read acts on it.
     package let sidecar: SidecarOutcome
-    /// The app kept marks for the file that are not this picture's: they stay as they are.
-    package let leavesKeptMarks: Bool
+    /// Marks the app kept for the file that are not shown on this picture: they stay as they are.
+    package let keptMarksLeft: KeptMarksLeft?
     /// Set when the file is an image stack read on demand: `image` is its first frame and the item keeps the source, which reads the
     /// others one at a time (`OpenItems.showFrame`). Such an item has no bookmark, so it is never evicted: only one frame is resident.
     package let stack: ImageStackSource?
@@ -215,9 +215,9 @@ package nonisolated struct OpenedImage: Sendable {
                  url: URL, thumbnail: Thumbnail?, bookmark: Data?,
                  identity: SessionSourceIdentity? = nil, sidecar: SidecarOutcome = .none, stack: ImageStackSource? = nil,
                  hasGrant: Bool? = nil, sem: SEMImageMetadata? = nil, databar: CanvasPixels? = nil,
-                 databarCut: ImageDatabar? = nil, keepsDatabar: Bool = false, beside: Beside? = nil, leavesKeptMarks: Bool = false) {
+                 databarCut: ImageDatabar? = nil, keepsDatabar: Bool = false, beside: Beside? = nil, keptMarksLeft: KeptMarksLeft? = nil) {
         self.beside = beside
-        self.leavesKeptMarks = leavesKeptMarks
+        self.keptMarksLeft = keptMarksLeft
         self.sem = sem
         self.databar = databar
         self.databarCut = databarCut
@@ -401,8 +401,8 @@ package final class OpenItem: Identifiable {
     @ObservationIgnored var isBringingBack = false
     /// Whether the file opened with its databar in the picture, as marks its session file holds on the whole picture ask.
     @ObservationIgnored package fileprivate(set) var keptDatabarAtOpen = false
-    /// The app kept marks for this file that are not this picture's (`OpenedImage.leavesKeptMarks`).
-    @ObservationIgnored package fileprivate(set) var leavesKeptMarks = false
+    /// Marks the app kept for this file that are not shown (`OpenedImage.keptMarksLeft`), until the person deletes them.
+    package internal(set) var keptMarksLeft: KeptMarksLeft?
     /// Why the last read failed, for a row that cannot show its image; nil after a read that succeeded.
     package fileprivate(set) var readFailure: String?
 
@@ -625,7 +625,7 @@ package final class OpenItem: Identifiable {
         keepsDatabar = opened.keepsDatabar
         if first {
             keptDatabarAtOpen = opened.keepsDatabar
-            leavesKeptMarks = opened.leavesKeptMarks
+            keptMarksLeft = opened.keptMarksLeft
         }
         pictureHoldsDatabar = opened.keepsDatabar
         measurements.refresh(on: image)

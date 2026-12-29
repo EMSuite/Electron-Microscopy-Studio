@@ -43,8 +43,8 @@ struct SessionTailInput: Equatable {
     var canEverSave = true
     /// What is not in the session file comes back when the file opens again (`WorkKeeping.keepsMarks`).
     var isKept = false
-    /// Marks kept for the file earlier do not fit the picture (`OpenItem.leavesKeptMarks`).
-    var leavesKeptMarks = false
+    /// Marks kept for the file earlier that are not shown (`OpenItem.keptMarksLeft`).
+    var keptMarksLeft: KeptMarksLeft?
 }
 
 /// One line of the tail.
@@ -144,9 +144,9 @@ enum SessionFormat {
                 tail.lines.append(.init(kind: .warning(symbol: "exclamationmark.triangle.fill"), text: note.sentence))
             }
         }
-        if input.leavesKeptMarks {
-            tail.lines.append(.init(kind: .note, text: "Marks kept for this file earlier do not fit this picture. They stay as they are, and marks "
-                + "drawn now are not kept beside them."))
+        if let left = input.keptMarksLeft {
+            let wayOut = if case .otherPicture = left { " File > Start Over… deletes them." } else { "" }
+            tail.lines.append(.init(kind: .note, text: left.sentence + wayOut))
         }
         if let refusal = input.recording {
             tail.lines.append(.init(kind: .warning(symbol: "exclamationmark.triangle.fill"),

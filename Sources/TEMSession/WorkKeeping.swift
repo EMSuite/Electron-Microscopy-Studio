@@ -263,6 +263,8 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
     private var writing: Task<Void, Never>?
     /// Writes on their way off the main actor.
     private var onTheirWay = 0
+    /// The order of the write whose end was told last, and whether it failed: an older one that ends after it has nothing to add.
+    private var told: (order: UInt64, failed: Bool) = (0, false)
 
     init(store: WorkStore, file: URL, section: String, interval: Duration, yields: Bool, read: @escaping () -> Work?,
          maker: @escaping (String) -> WorkBlobMaker?) {
@@ -315,8 +317,14 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
         onTheirWay -= 1
         // Not written: it is asked again with the next change, the next flush or the close.
         if failure != nil, saved == work { saved = claim.work }
-        // The document may have been left meanwhile, and another be in its slot; or a newer write of it has landed, and said so.
-        if isFollowing, claim.order <= order { onFailure?(failure) }
+        // The document may have been left meanwhile, and another be in its slot.
+        if isFollowing { tell(failure, of: order) }
+    }
+
+    private func tell(_ failure: String?, of order: UInt64) {
+        guard order > told.order else { return }
+        told = (order, failure != nil)
+        onFailure?(failure)
     }
 
     /// Reads the work and writes it, before returning.
@@ -328,12 +336,14 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
         writing?.cancel()
         writing = nil
         latest = read()
-        // Written again while a write of it is on its way: the app could end before that one does.
-        guard latest != saved || onTheirWay > 0 else { return }
-        let failure = Self.write(latest, to: store, section: section, key: key, order: WorkStore.nextOrder(), makers: makers(for: latest),
-                                 claim: claim)
+        // Written again while a write of it is on its way, as the app could end before that one does; after one that failed; and where another
+        // copy of the file was given this document's work and has changed or removed it, which nothing tells this one of.
+        guard latest != saved || onTheirWay > 0 || told.failed || (yields && saved != nil && !store.holds(saved, section: section, of: key))
+        else { return }
+        let order = WorkStore.nextOrder()
+        let failure = Self.write(latest, to: store, section: section, key: key, order: order, makers: makers(for: latest), claim: claim)
         if failure == nil { saved = latest }
-        onFailure?(failure)
+        tell(failure, of: order)
     }
 
     var isOnDisk: Bool {

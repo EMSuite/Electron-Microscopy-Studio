@@ -66,6 +66,10 @@ final class AppState {
     @ObservationIgnored var edsRestore: Task<Void, Never>?
     /// Work kept from an earlier opening came back to the EDS room with the elements an SEM file names already picked: they are not picked over it.
     @ObservationIgnored var edsCameBack = false
+    /// The work given back to the EDS room, while it has not been changed (`isEDSReturning`).
+    @ObservationIgnored var edsReturned: EDXWork?
+    /// The EDS room is being given its work, in this very call.
+    @ObservationIgnored var isRestoringEDS = false
     let eels = EELSSession()
     /// The Patterns room's dataset, position and pictures (TEMSession) and its view state (App/).
     let ebsd: EBSDSession
@@ -255,7 +259,7 @@ final class AppState {
         openItems.onDiffractionEvent = { [weak self] item, event in self?.report(event, on: item) }
         openItems.onStep = { [weak self] item, model, outcome in self?.showStep(of: item, in: model, outcome) }
         // Every session's event line: the infobar, the SEM rooms' session record, and VoiceOver for a line that ends something.
-        edx.onEvent = { [weak self] in self?.report(event: $0, in: nil) }
+        edx.onEvent = { [weak self] in self?.report(eds: $0) }
         edx.onFailure = { [weak self] in self?.present($0) }
         eels.onEvent = { [weak self] in self?.report(event: $0, in: nil) }
         eels.onFailure = { [weak self] in self?.present($0) }

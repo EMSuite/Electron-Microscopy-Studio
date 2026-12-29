@@ -240,6 +240,7 @@ private struct PadFileSection: View {
             notes
             InspectorActionRow {
                 if item.canGoBack { PadGoBackButton(page: page) }
+                if item.hasKeptMarksToDelete { PadDeleteKeptMarksButton(room: room, item: item) }
                 PadCloseButton(room: room, item: item)
             }
         }
@@ -261,9 +262,7 @@ private struct PadFileSection: View {
         } else if page.item.hasWork, page.measurements.isDirty {
             InspectorNote("Marks and a scale set by hand are kept in the app and come back when the image opens again.")
         }
-        if page.item.leavesKeptMarks {
-            InspectorNote("Marks kept for this file earlier do not fit this picture. They stay as they are.")
-        }
+        if let left = page.item.keptMarksLeft { InspectorNote(left.sentence) }
         if page.item.canGoBack, !page.measurements.notes.contains(.sessionFileDiffers) {
             InspectorNote("The marks were changed. The session file beside the image still has its own.")
         }
@@ -282,6 +281,23 @@ private struct PadGoBackButton: View {
                 Button("Go Back", role: .destructive) { Task { await page.goBackToSessionFile() } }
             } message: {
                 Text("The marks and the scale here are replaced by those of the session file. This cannot be undone.")
+            }
+    }
+}
+
+/// Deletes marks kept for the file that do not fit its picture, once it is confirmed: those drawn now can then be kept.
+private struct PadDeleteKeptMarksButton: View {
+    let room: PadImages
+    let item: OpenItem
+    @State private var isAsking = false
+
+    var body: some View {
+        Button("Delete Kept Marks…") { isAsking = true }
+            .accessibilityIdentifier("pad.image.deleteKeptMarks")
+            .confirmationDialog("Delete the marks kept for this file earlier?", isPresented: $isAsking, titleVisibility: .visible) {
+                Button("Delete", role: .destructive) { room.deleteKeptMarks(of: item) }
+            } message: {
+                Text("They do not fit this picture. The marks drawn on it now stay and are kept from then on. This cannot be undone.")
             }
     }
 }

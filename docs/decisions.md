@@ -1005,11 +1005,15 @@ keep them. Save to Session writes the session file as before, and the record the
 session file stays as it is: a save over one that has changed since asks first, and Go Back to Session File… shows its marks instead. The
 other rule, the session file first, would have dropped unsaved marks without a word whenever a colleague had saved theirs.
 A file written anew while its image is open is another file to the record: read again, its marks are kept for what it is now, unless it has
-kept marks already, which stay; not read again, the close asks. A second copy of the same bytes shares the record. Marks in it are
-never written over by the other copy's: that one's are then not kept, the room says so, and its close asks. A session file from a newer version is never written over nor gone back to. One that macOS keeps from the app can be chosen
+kept marks already, which stay; not read again, the close asks. A second copy of the same bytes shares the record, and
+opened second it is given the first one's marks, to change or remove as its own. Otherwise marks in the record are never written over by the
+other copy's: that one's are then not kept, the room says so, and its close asks. Each looks at the record when a file closes, and when the app
+quits or goes to the background, and writes its marks again where the other has removed them.
+Marks kept that do not fit the picture, or that a newer version of the app kept, stay and are named in the room; marks drawn then are not
+kept. File > Start Over… deletes the first kind (on iPad, Delete Kept Marks…), never the second. A session file from a newer version is never written over nor gone back to. One that macOS keeps from the app can be chosen
 under kept marks, which stay; iPad offers Go Back to Session File too, as deleting every mark there would otherwise hide the file's for good.
 
-**The demo scans keep nothing**, so a tutorial starts the same way each time. Nor does a file the agent door opens with `fresh`.
+**The demos keep nothing**, those shipped with the app included, so a tutorial or a reference measurement starts the same way each time. Nor does a file the agent door opens with `fresh`.
 
 **What would reverse it.** People who need the work to travel with the data to another Mac: the records can then be exported into the
 session file, whose format has room for them.
