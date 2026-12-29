@@ -56,7 +56,7 @@ extension FFTAnalysis {
         package var foundOnOpenWith: FFTSavedWork.Finder?
         package var wereFoundOnOpen: Bool
         package var clearedByHand: Bool
-        /// The search on open had still to come, or was running.
+        /// The search on open had still to come, or was running. Only a step to another transform brings it back (`applied(to:)`).
         package var isFindDue: Bool
         /// The picture's rows and columns: the size of a transform without a region.
         package var pictureRows: Int
@@ -162,7 +162,7 @@ package nonisolated struct FFTSetupChange: UndoChange {
             part.take(&new, to)
         }
         // On another transform the list is the step's: spots the room found by itself since belong to the transform left.
-        if state.region != new.region || state.preprocess != new.preprocess { new.spots = to.spots }
+        if state.region != new.region || state.preprocess != new.preprocess { new.spots = to.spots } else { new.spots.isFindDue = state.spots.isFindDue }
         new.spots.spots = new.spots.answered(by: state.spots.spots)
         // A result made since stays while what it was made from does; otherwise there is the one that stood there before, or none.
         let results = FFTAnalysis.Results(from: state, to: new)

@@ -473,11 +473,11 @@ package final class FFTAnalysis {
     @ObservationIgnored private var findRun: Task<Void, Never>?
     /// The room finds the spots itself, once, on the first transform of a file it opens (#1350); off for an analysis with no room.
     @ObservationIgnored package var findsSpotsOnOpen = false
-    /// That search is due: the file is shown, its transform has not landed, and nobody chose a region, a preprocess or a spot since.
     @ObservationIgnored private var openFind = OpenFind.none
 
-    /// The search the room makes by itself when a file opens: it waits for the first transform, then runs. A change of the transform or
-    /// the person's own Find Spots calls it off; an undo of that change has it again (`SpotList.isFindDue`).
+    /// Where that search is: it waits for the first transform (due), then runs. A region or a preprocess calls it off, and the undo of that
+    /// has it again (`SpotList.isFindDue`). A spot clicked meanwhile, or the person's own Find Spots, ends it for good: its spots would take
+    /// the place the redo of a click needs.
     private enum OpenFind { case none, due, running }
 
     /// The rows and columns of the picture last shown.
@@ -751,6 +751,7 @@ package final class FFTAnalysis {
             viewToReturnTo = left.isFiltered && !runsFilter ? left.view.withoutFilter : left.view
             runDueStrain()
         }
+        findOnOpenIfDue()
     }
 
     // MARK: The work kept with the file (#1378)
@@ -985,6 +986,10 @@ package final class FFTAnalysis {
             selection = existing.id
             return
         }
+        if openFind != .none {
+            stopFinding()
+            openFind = .none
+        }
         lastSpotNumber += 1
         let spot = FFTSpot(number: lastSpotNumber, row: row, col: col, spectrumKey: key, contrast: contrast)
         spots.append(spot)
@@ -1074,7 +1079,7 @@ package final class FFTAnalysis {
         }
         // Also with the transform as it was: a file reopened (`apply`) has asked for none yet, and its spots wait for it.
         if image != nil { wantedSpectrumKey = spectrumKey(of: new) }
-        if isAnotherTransform || old.spots != new.spots || old.spots.clearedByHand != new.spots.clearedByHand { take(new.spots) }
+        if isAnotherTransform || old.spots != new.spots || old.spots.isFindDue != new.spots.isFindDue { take(new.spots) }
         if let filterAgain { show(again: filterAgain, tookBefore: new.made.filterSeconds) }
         if let strainAgain { show(again: strainAgain) }
         requestSpectrum()
@@ -1266,11 +1271,11 @@ package final class FFTAnalysis {
         steps.forget()
     }
 
-    /// A Find Spots still running lists nothing.
+    /// A Find Spots still running lists nothing. The room's own search has to be made again when the picture is shown.
     package func stopFinding() {
         findRun?.cancel()
         isFindingSpots = false
-        openFind = .none
+        if openFind == .running { openFind = .due }
     }
 
     /// A new reference window removes the last run's maps.
@@ -1293,7 +1298,7 @@ package final class FFTAnalysis {
         spotGeneration += 1
         spotQueue = []
         spotRunning = nil
-        if openFind == .running { openFind = .due }         // what it finds has no transform to go on now
+        if openFind == .running { stopFinding() }           // what it finds has no transform to go on now
         image = nil
         spectrum = nil
         spectrumFailure = nil

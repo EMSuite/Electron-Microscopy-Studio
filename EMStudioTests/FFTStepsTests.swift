@@ -719,6 +719,57 @@ nonisolated final class FFTStepsTests: XCTestCase {
         }
     }
 
+    /// Spots clicked while the finder still runs on a file just opened: undone and redone they are all there again, for the search is over.
+    @MainActor func testSpotsClickedDuringTheSearchOnOpenComeBack() async throws {
+        for leaves in [false, true] {
+            let analysis = FFTAnalysis(), undo = UndoManager()
+            undo.groupsByEvent = false
+            func act(_ body: () -> Void) { undo.beginUndoGrouping(); body(); undo.endUndoGrouping() }
+            analysis.findsSpotsOnOpen = true
+            analysis.show(FFTAnalysisTests.plant(), contentVersion: 1)
+            try await waitUntil("the finder", seconds: 5) { analysis.isFindingSpots }
+            for (row, col) in [(40, 50), (45, 60), (50, 40)] { act { analysis.measureSpot(row: row, col: col, undoManager: undo) } }
+            let clicked = analysis.spots.map(\.id)
+            for _ in 0..<3 { undo.undo() }
+            if leaves {
+                analysis.release()
+                analysis.show(FFTAnalysisTests.plant(), contentVersion: 1)
+            }
+            try await waitUntil("the transform, and no finder", seconds: 5) { analysis.isSpectrumCurrent && !analysis.isFindingSpots }
+            XCTAssertTrue(analysis.spots.isEmpty)
+            for _ in 0..<3 { undo.redo() }
+            XCTAssertEqual(analysis.spots.map(\.id), clicked)
+        }
+    }
+
+    /// The search on open is made when the file's picture is back: another frame looked at meanwhile in the Image room, or a drag of the kept
+    /// region back to its place, does not end it.
+    @MainActor func testTheSearchOnOpenIsStillMade() async throws {
+        for waits in [false, true] {
+            let analysis = FFTAnalysis(), undo = UndoManager()
+            undo.groupsByEvent = false
+            analysis.findsSpotsOnOpen = true
+            analysis.show(FFTAnalysisTests.plant(), contentVersion: 1)
+            if waits { try await waitUntil("the finder", seconds: 5) { analysis.isFindingSpots } }
+            analysis.release()
+            analysis.forgetSteps(unlessOn: 2)
+            analysis.forgetSteps(unlessOn: 1)
+            analysis.show(FFTAnalysisTests.plant(), contentVersion: 1)
+            try await waitUntil("the spots found on open, waits \(waits)", seconds: 10) { analysis.spotsWereFoundOnOpen }
+            // The next picture, with a region kept.
+            undo.beginUndoGrouping()
+            analysis.commitRegion(FFTAnalysisTests.regionA, .drawRegion, undoManager: undo)
+            undo.endUndoGrouping()
+            analysis.show(FFTAnalysisTests.plant(), contentVersion: 2)
+            if waits { try await waitUntil("the finder", seconds: 5) { analysis.isFindingSpots } }
+            analysis.dragRegion(to: FFTAnalysisTests.regionB, undoManager: undo)
+            analysis.dragRegion(to: FFTAnalysisTests.regionA, undoManager: undo)
+            analysis.steps.endDrag()
+            try await waitUntil("the spots of the next picture, waits \(waits)", seconds: 10) { analysis.spotsWereFoundOnOpen }
+            XCTAssertFalse(undo.canUndo)
+        }
+    }
+
     /// A file reopened with a region never had the search: Clear Region, back and forth, brings no spots nobody asked for, and nothing is lost.
     @MainActor func testClearRegionBackAndForthInAReopenedFileFindsNoSpots() async throws {
         let first = FFTAnalysis(), analysis = FFTAnalysis(), undo = UndoManager()
