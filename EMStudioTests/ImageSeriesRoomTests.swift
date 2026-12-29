@@ -117,19 +117,21 @@ nonisolated final class ImageSeriesRoomTests: XCTestCase {
         XCTAssertEqual(copy.session.image?.width, Self.height)
 
         await state.apply(.crop(row: 0, column: 0, height: 10, width: 9999), to: copy)
-        XCTAssertEqual(state.imageRoomTools.refusal(on: copy), "The crop reaches outside the image, which is 96 × 128 px.")
-        XCTAssertNil(state.imageRoomTools.refusal(on: item), "said on the image it was asked for only")
+        XCTAssertEqual(state.editRefusal(on: copy), "The crop reaches outside the image, which is 96 × 128 px.")
+        XCTAssertNil(state.editRefusal(on: item), "said on the image it was asked for only")
         XCTAssertNil(copy.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 1, y: 1), ImagePoint(x: 9, y: 9)]),
                                            on: try XCTUnwrap(copy.session.image)))
         await state.apply(.flipVertical, to: copy)
         XCTAssertEqual(copy.made?.edits.edits, [.turnLeft])
-        XCTAssertTrue(state.imageRoomTools.refusal(on: copy)?.hasPrefix("Marks are drawn on this image") == true)
+        XCTAssertTrue(state.editRefusal(on: copy)?.hasPrefix("Marks are drawn on this image") == true)
         let mark = try XCTUnwrap(copy.measurements.marks.first)
         copy.measurements.remove(mark.id)
-        XCTAssertNil(state.imageRoomTools.refusal(on: copy), "what was in the way is gone")
-        XCTAssertNil(copy.measurements.add(mark, on: try XCTUnwrap(copy.session.image)))
+        XCTAssertNil(state.editRefusal(on: copy), "what was in the way is gone")
+        XCTAssertNil(copy.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 2, y: 2), ImagePoint(x: 9, y: 9)]),
+                                           on: try XCTUnwrap(copy.session.image)))
+        XCTAssertNil(state.editRefusal(on: copy), "nor does it come back with another mark")
         await state.apply(.smooth(sigma: 1), to: copy)
-        XCTAssertNil(state.imageRoomTools.refusal(on: copy), "a smoothing moves nothing")
+        XCTAssertNil(state.editRefusal(on: copy), "a smoothing moves nothing")
         XCTAssertEqual(state.imageRoomTools.editsRunning, 0)
     }
 
@@ -162,7 +164,7 @@ nonisolated final class ImageSeriesRoomTests: XCTestCase {
         _ = await (first, second)
         XCTAssertEqual(state.openItems.items.count, 2)
         XCTAssertFalse(state.isMaking(from: item))
-        XCTAssertNil(state.imageRoomTools.refusal(on: item), "the copy is there, so no text says that it is still opening")
+        XCTAssertNil(state.editRefusal(on: item), "the copy is there, so no text says that it is still opening")
 
         let (other, series) = try await window()
         await series.series?.run()
@@ -221,7 +223,9 @@ nonisolated final class ImageSeriesRoomTests: XCTestCase {
         undo.groupsByEvent = false
         state.undoManager = undo
         let mark = ImageMark(kind: .distance, points: [ImagePoint(x: 1, y: 1), ImagePoint(x: 9, y: 9)])
-        XCTAssertNil(copy.measurements.add(mark, on: try XCTUnwrap(copy.session.image)))
+        XCTAssertNil(copy.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 2, y: 2), ImagePoint(x: 9, y: 9)]),
+                                           on: try XCTUnwrap(copy.session.image)))
+        XCTAssertNil(state.editRefusal(on: copy), "nor does it come back with another mark")
         undo.beginUndoGrouping()
         MarkUndo.remove([mark.id], in: copy.measurements, session: copy.session, undoManager: undo)
         undo.endUndoGrouping()
@@ -244,7 +248,7 @@ nonisolated final class ImageSeriesRoomTests: XCTestCase {
         copy.diffraction.addSpot(image: image, row: 21, column: 24)
         await state.apply(.smooth(sigma: 1), to: copy)
         XCTAssertEqual(copy.made?.edits.edits, [.flipVertical])
-        XCTAssertTrue(state.imageRoomTools.refusal(on: copy)?.hasPrefix("The Diffraction room has work") == true)
+        XCTAssertTrue(state.editRefusal(on: copy)?.hasPrefix("The Diffraction room has work") == true)
         await state.changeEdits(of: copy, .undo)
         XCTAssertEqual(copy.made?.edits.edits, [.flipVertical], "nor is one taken back under them")
         XCTAssertFalse(copy.isUntouched)
@@ -254,7 +258,7 @@ nonisolated final class ImageSeriesRoomTests: XCTestCase {
         undo.beginUndoGrouping()
         copy.diffraction.steps.perform(.removeAllMarks, in: undo) { $0.removeAll() }
         undo.endUndoGrouping()
-        XCTAssertNil(state.imageRoomTools.refusal(on: copy), "removed in another room, so the Image room no longer asks for it")
+        XCTAssertNil(state.editRefusal(on: copy), "removed in another room, so the Image room no longer asks for it")
         await state.apply(.smooth(sigma: 1), to: copy)
         XCTAssertEqual(copy.made?.edits.edits.count, 2)
         if undo.canUndo { undo.undo() }
@@ -264,7 +268,7 @@ nonisolated final class ImageSeriesRoomTests: XCTestCase {
         await state.apply(.smooth(sigma: 1), to: copy)
         XCTAssertEqual(copy.made?.edits.edits.count, 2, "a ring is being fitted on these pixels")
         await fit.value
-        XCTAssertNotEqual(state.imageRoomTools.refusal(on: copy)?.hasPrefix("A ring is being fitted"), true, "the fit is over")
+        XCTAssertNotEqual(state.editRefusal(on: copy)?.hasPrefix("A ring is being fitted"), true, "the fit is over")
         copy.diffraction.removeAll()
 
         copy.diffractionHolder.setTilts(alphaDeg: 12, betaDeg: -3)
@@ -312,6 +316,8 @@ nonisolated final class ImageSeriesRoomTests: XCTestCase {
                                           notes: ["Not finished: 3 of 9 positions"])
         try await ImageTIFFExport.write(simulated, to: url, leaveOutFileNames: false, software: "test")
         XCTAssertEqual(ImageTIFF.info(in: try Data(contentsOf: url)), "Not finished: 3 of 9 positions")
+        try await ImageTIFFExport.write(simulated, to: url, leaveOutFileNames: true, software: "test")
+        XCTAssertNil(ImageTIFF.info(in: try Data(contentsOf: url)), "a note can name the picture placed beside it")
 
         let csv = ExportSnapshot.driftCSV(try XCTUnwrap(sum.shownDrift), of: sum)
         XCTAssertEqual(csv.split(separator: "\n").filter { !$0.hasPrefix("#") }.count, Self.frames + 1, "the titles and a row a frame")

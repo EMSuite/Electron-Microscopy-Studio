@@ -19,14 +19,17 @@ struct ImageRoomEditSection: View {
     let crop: CropDraft
 
     var body: some View {
-        let refusal = appState.imageRoomTools.refusal(on: item), isBusy = appState.imageRoomTools.editsRunning > 0
+        let refusal = appState.editRefusal(on: item), isBusy = appState.imageRoomTools.editsRunning > 0
         let isOpening = item.made == nil && appState.isMaking(from: item)
         InspectorSection("Edit") {
             if crop.isOn(item) {
                 InspectorNote("Drag a rectangle on the image, or type it.")
                 ForEach(CropDraft.Side.allCases, id: \.self) { side in cropRow(side) }
                 InspectorActionRow {
-                    Button("Cancel") { crop.end() }
+                    Button("Cancel") {
+                        crop.end()
+                        appState.refuse(nil, on: item)
+                    }
                         .accessibilityIdentifier("image.edit.crop.cancel")
                     Button("Crop") { PendingEdits.run { applyCrop() } }
                         .disabled(isBusy || isOpening)
@@ -83,13 +86,13 @@ struct ImageRoomEditSection: View {
     private func beginCrop() {
         let image = item.session.imageOrBlank
         let refusal = appState.refusal(of: .crop(row: 0, column: 0, height: image.height, width: image.width), on: item)
-        appState.imageRoomTools.refuse(refusal, on: item)
+        appState.refuse(refusal, on: item)
         if refusal == nil { crop.begin(on: item) }
     }
 
     private func applyCrop() {
         guard let region = crop.region else {
-            appState.imageRoomTools.refuse("There is no rectangle yet. Drag one on the image, or type its numbers.", on: item)
+            appState.refuse("There is no rectangle yet. Drag one on the image, or type its numbers.", on: item)
             return
         }
         crop.end()
@@ -143,6 +146,7 @@ struct ImageRoomEditDetailsSection: View {
     private static let decimal = FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...4))
 
     var body: some View {
+        let isOpening = item.made == nil && appState.isMaking(from: item)
         InspectorSection("More Edits") {
             InspectorRow("Angle") {
                 OptionalNumericField(title: "Angle", value: degrees, format: Self.decimal, unit: "°", prompt: "0") { degrees = $0 }
@@ -151,6 +155,7 @@ struct ImageRoomEditDetailsSection: View {
             }
             InspectorActionRow {
                 Button("Turn by Angle") { make(orSay: "Type the angle first.") { degrees.map { .rotate(degrees: $0, corners: .cut) } } }
+                    .disabled(isOpening)
                     .accessibilityIdentifier("image.edit.rotate")
             }
             InspectorRow("Bin") {
@@ -163,6 +168,7 @@ struct ImageRoomEditDetailsSection: View {
                 .accessibilityIdentifier("image.edit.binMethod")
             InspectorActionRow {
                 Button("Bin") { make { .bin(factor: factor, method: method) } }
+                    .disabled(isOpening)
                     .accessibilityIdentifier("image.edit.bin")
             }
             InspectorRow("Smoothing σ") {
@@ -171,6 +177,7 @@ struct ImageRoomEditDetailsSection: View {
             }
             InspectorActionRow {
                 Button("Smooth") { make { .smooth(sigma: sigma) } }
+                    .disabled(isOpening)
                     .accessibilityIdentifier("image.edit.smooth")
             }
         }
@@ -180,7 +187,7 @@ struct ImageRoomEditDetailsSection: View {
     private func make(orSay missing: String = "", _ edit: @escaping () -> ImageEdit?) {
         PendingEdits.run {
             guard let edit = edit() else {
-                appState.imageRoomTools.refuse(missing, on: item)
+                appState.refuse(missing, on: item)
                 return
             }
             Task { await appState.apply(edit, to: item) }

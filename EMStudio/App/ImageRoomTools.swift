@@ -99,24 +99,16 @@ final class ImageRoomTools {
 
     /// The rectangle being drawn for the Edit section's Crop.
     let crop = CropDraft()
-    /// Why the last edit asked for in this window was not made, with what stood in its way then.
-    private var editRefusal: (itemID: OpenItem.ID, sentence: String, obstacles: OpenItem.EditObstacles, isMaking: Bool, hasCrop: Bool)?
+    /// Why the last edit asked for in this window was not made, with what stood in its way then (`AppState.editRefusal(on:)`).
+    struct EditRefusal {
+        let itemID: OpenItem.ID, sentence: String, obstacles: OpenItem.EditObstacles, isMaking: Bool, hasCrop: Bool
+    }
+
+    var editRefusal: EditRefusal?
     /// Edits asked for and not made yet, a copy that is still opening included.
     var editsRunning = 0
     /// The images a sum or a copy is being made of: another waits until that one is there.
     var makingFrom: Set<OpenItem.ID> = []
-
-    /// Keeps why an edit of `item` was not made; nil after one that was.
-    func refuse(_ sentence: String?, on item: OpenItem) {
-        editRefusal = sentence.map { (item.id, $0, item.editObstacles, makingFrom.contains(item.id), crop.region != nil) }
-    }
-
-    /// Why the last edit asked for on `item` was not made; nil once something it may have been refused for has changed, in any room.
-    func refusal(on item: OpenItem) -> String? {
-        guard let editRefusal, editRefusal.itemID == item.id, editRefusal.obstacles == item.editObstacles,
-              editRefusal.isMaking == makingFrom.contains(item.id), editRefusal.hasCrop == (crop.region != nil) else { return nil }
-        return editRefusal.sentence
-    }
 
     /// The status line's cursor readout over the picture (`ImageReadout`); nil when the pointer is elsewhere.
     var readout: String?

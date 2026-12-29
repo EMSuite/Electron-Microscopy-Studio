@@ -93,18 +93,33 @@ extension AppState {
         return item.refusal(of: moved)
     }
 
+    /// Keeps why an edit of `item` was not made, for the Edit section; nil after one that was.
+    func refuse(_ sentence: String?, on item: OpenItem) {
+        imageRoomTools.editRefusal = sentence.map {
+            ImageRoomTools.EditRefusal(itemID: item.id, sentence: $0, obstacles: item.editObstacles, isMaking: isMaking(from: item),
+                                       hasCrop: imageRoomTools.crop.region != nil)
+        }
+    }
+
+    /// Why the last edit asked for on `item` was not made; nil once something it may have been refused for has changed, in any room.
+    func editRefusal(on item: OpenItem) -> String? {
+        guard let last = imageRoomTools.editRefusal, last.itemID == item.id, last.obstacles == item.editObstacles,
+              last.isMaking == isMaking(from: item), last.hasCrop == (imageRoomTools.crop.region != nil) else { return nil }
+        return last.sentence
+    }
+
     /// Makes `edit`: on an image the app made in place, on a file's image as the first edit of a copy, which opens. What was not made says
-    /// why in the Edit section (`ImageRoomTools.refusal`).
+    /// why in the Edit section (`editRefusal(on:)`).
     func apply(_ edit: ImageEdit, to item: OpenItem) async {
         await editing(item) { await self.made(edit, on: item) }
     }
 
     private func editing(_ item: OpenItem, _ work: () async -> String?) async {
         imageRoomTools.editsRunning += 1
-        imageRoomTools.refuse(nil, on: item)
+        refuse(nil, on: item)
         let refusal = await work()
         imageRoomTools.editsRunning -= 1
-        if let refusal { imageRoomTools.refuse(refusal, on: item) }
+        if let refusal { refuse(refusal, on: item) }
     }
 
     private func made(_ edit: ImageEdit, on item: OpenItem) async -> String? {

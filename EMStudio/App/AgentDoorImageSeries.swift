@@ -6,7 +6,7 @@
 //        `get_image_room` (`madeImage`).
 //
 //        ONE SOURCE PER FACT: the line and the doubts are `ResultHeader`'s words (`SeriesWords`), a frame's row is `DriftRow`, the CSV is
-//        `ExportSnapshot.driftCSV`, a refusal is the section's own (`ImageRoomTools.refusal`).
+//        `ExportSnapshot.driftCSV`, a refusal is the section's own (`AppState.editRefusal(on:)`).
 //
 
 import Foundation

@@ -257,7 +257,7 @@ extension MacTEMAgentDoor {
         answer["images_not_read"] = AgentJSON.orNull(item.notRead)
         answer["made"] = AgentJSON.orNull(madeImage(item))
         answer["editing"] = appState.imageRoomTools.editsRunning > 0 || item.made?.edits.isWorking == true
-        answer["edit_refusal"] = AgentJSON.orNull(appState.imageRoomTools.refusal(on: item))
+        answer["edit_refusal"] = AgentJSON.orNull(appState.editRefusal(on: item))
         if let stack = item.stack {
             answer["stack"] = [
                 "frames": stack.frameCount, "frame": item.frame + 1, "asked_for": item.requestedFrame + 1,

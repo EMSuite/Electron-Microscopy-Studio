@@ -215,12 +215,13 @@ extension OpenItem {
 
     /// What `refusal(of:)` looks at. A refusal shown is out of date once this has changed.
     package struct EditObstacles: Equatable {
-        let marks: Int, handScale: HandScale?, spots: Int, isFitting: Bool, hasDiffractionWork: Bool, hasStage: Bool
+        let marks: [ImageMark.ID], handScale: HandScale?, spots: Int, isFitting: Bool, hasDiffractionWork: Bool, hasStage: Bool, isBehind: Bool
     }
 
     package var editObstacles: EditObstacles {
-        EditObstacles(marks: measurements.marks.count, handScale: measurements.handScale, spots: fft.work?.spots?.count ?? 0,
-                      isFitting: diffraction.isFitting, hasDiffractionWork: diffraction.work != nil, hasStage: diffractionHolder.work != nil)
+        EditObstacles(marks: measurements.marks.map(\.id), handScale: measurements.handScale, spots: fft.work?.spots?.count ?? 0,
+                      isFitting: diffraction.isFitting, hasDiffractionWork: diffraction.work != nil, hasStage: diffractionHolder.work != nil,
+                      isBehind: made?.isBehind ?? false)
     }
 
     private static let diffractionWork = "The Diffraction room has work on this image, and this would change the picture under it. "
