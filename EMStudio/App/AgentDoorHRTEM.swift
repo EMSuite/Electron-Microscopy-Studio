@@ -216,29 +216,31 @@ extension MacTEMAgentDoor {
             beside = new
         }
 
-        // Then apply, as the controls do.
-        analysis.steps.perform(.changeSimulation, in: appState.undoManager) { analysis in
-            if let phase { analysis.setCrystal(DiffractionPhases.crystal(for: phase)) }
-            if let zoneAxis { analysis.setZoneAxis(zoneAxis) }
-            if let mm = number("camera_length_mm") { analysis.setCameraLength(mm: mm) }
-        }
-        model.steps.perform(.changeSpecimen, in: appState.undoManager) { model in
-            if let nm = number("thickness_nm") { model.setThickness(nm: nm) }
-            if arguments["build_with_strain"] == "true", let crystal,
-               case .failure(let refusal) = model.specimen(crystal: crystal, zoneAxis: axis), let strain = refusal.acceptableStrain {
-                model.acceptStrain(strain, crystal: crystal, zoneAxis: axis)
+        // Then apply, as the controls do, in one undo.
+        JointSteps.perform(.changeSimulation, in: appState.undoManager) { steps in
+            steps.change(analysis, analysis.steps, read: \.setup) { analysis in
+                if let phase { analysis.setCrystal(DiffractionPhases.crystal(for: phase)) }
+                if let zoneAxis { analysis.setZoneAxis(zoneAxis) }
+                if let mm = number("camera_length_mm") { analysis.setCameraLength(mm: mm) }
             }
-        }
-        simulation.lens.steps.perform(.changeMicroscope, in: appState.undoManager) { lens in
-            let model = lens.model
-            if optics != model.optics { model.changeOptics { $0 = optics } }
-            // The document's voltage, as the HRTEM image's Microscope section types it, even when the optics already hold it.
-            if number("voltage_kv") != nil { lens.setVoltage(kV: optics.volts / 1000) }
-            if let nm = number("defocus_nm") { model.setDefocus(nm: nm) }
-            if arguments["scherzer"] == "true" { model.useScherzerDefocus() }
-            if let on = arguments["frozen_phonons"] { model.useThermalVibrations(on == "true", crystal: crystal) }
-            if let thermal { model.setThermal(thermal) }
-            if beside != model.beside { model.setBeside(beside) }
+            steps.change(model, model.steps, read: \.setup) { model in
+                if let nm = number("thickness_nm") { model.setThickness(nm: nm) }
+                if arguments["build_with_strain"] == "true", let crystal,
+                   case .failure(let refusal) = model.specimen(crystal: crystal, zoneAxis: axis), let strain = refusal.acceptableStrain {
+                    model.acceptStrain(strain, crystal: crystal, zoneAxis: axis)
+                }
+            }
+            steps.change(simulation.lens, simulation.lens.steps, read: \.setup) { lens in
+                let model = lens.model
+                if optics != model.optics { model.changeOptics { $0 = optics } }
+                // The document's voltage, as the HRTEM image's Microscope section types it, even when the optics already hold it.
+                if number("voltage_kv") != nil { lens.setVoltage(kV: optics.volts / 1000) }
+                if let nm = number("defocus_nm") { model.setDefocus(nm: nm) }
+                if arguments["scherzer"] == "true" { model.useScherzerDefocus() }
+                if let on = arguments["frozen_phonons"] { model.useThermalVibrations(on == "true", crystal: crystal) }
+                if let thermal { model.setThermal(thermal) }
+                if beside != model.beside { model.setBeside(beside) }
+            }
         }
         if let index = arguments["thickness_index"].flatMap(Int.init) { model.setThicknessIndex(index) }
         if let on = arguments["mark_columns"] { model.setMarksColumns(on == "true") }

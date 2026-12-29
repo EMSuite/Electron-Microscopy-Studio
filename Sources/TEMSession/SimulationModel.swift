@@ -187,10 +187,13 @@ package final class SimulationModel {
     }
 
     /// The specimen's steps of Edit > Undo (`SimulationSteps.swift`).
-    @ObservationIgnored package private(set) lazy var steps = UndoRecorder<SimulationModel, PartsChange<SpecimenSetup>>(self, read: {
-        SpecimenSetup(thicknessNM: $0.thicknessNM, acceptedStrain: $0.acceptedStrain,
-                      source: SpecimenSetup.Source(atomModel: $0.atomModel, beamAxis: $0.beamAxis), isDynamical: $0.isDynamical)
-    }, write: { model, setup, _ in model.take(setup) })
+    @ObservationIgnored package private(set) lazy var steps =
+        UndoRecorder<SimulationModel, PartsChange<SpecimenSetup>>(self, read: { $0.setup }, write: { model, setup, _ in model.take(setup) })
+
+    package var setup: SpecimenSetup {
+        SpecimenSetup(thicknessNM: thicknessNM, acceptedStrain: acceptedStrain, source: SpecimenSetup.Source(atomModel: atomModel, beamAxis: beamAxis),
+                      isDynamical: isDynamical)
+    }
 
     package init() {}
 

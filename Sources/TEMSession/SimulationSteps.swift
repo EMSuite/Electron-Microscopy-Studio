@@ -98,13 +98,14 @@ package final class SimulationLens {
     }
 
     /// The image's steps of Edit > Undo.
-    package private(set) lazy var steps = UndoRecorder<SimulationLens, PartsChange<SimulationLensSetup>>(self, read: { lens in
-        SimulationLensSetup(beamKV: lens.analysis.typedBeamKV, optics: lens.model.optics, defocusNM: lens.model.defocusNM,
-                            thermal: lens.model.thermal, beside: lens.model.beside)
-    }, write: { lens, setup, _ in
+    package private(set) lazy var steps = UndoRecorder<SimulationLens, PartsChange<SimulationLensSetup>>(self, read: { $0.setup }, write: { lens, setup, _ in
         if lens.analysis.typedBeamKV != setup.beamKV { lens.analysis.typedBeamKV = setup.beamKV }
         lens.model.take(setup)
     })
+
+    package var setup: SimulationLensSetup {
+        SimulationLensSetup(beamKV: analysis.typedBeamKV, optics: model.optics, defocusNM: model.defocusNM, thermal: model.thermal, beside: model.beside)
+    }
 
     /// The voltage, pattern and image alike; false, and nothing changed, for one no microscope has.
     @discardableResult
@@ -157,8 +158,6 @@ package nonisolated extension UndoName {
     static let changeDetectorBand = UndoName("Change Detector Band")
 
     /// The agent door's tools, which change several settings at once.
-    static let changeSpecimen = UndoName("Change Specimen")
-    static let changeMicroscope = UndoName("Change Microscope")
     static let changeCBEDSettings = UndoName("Change CBED Settings")
     static let changeSTEMSettings = UndoName("Change STEM Settings")
 }

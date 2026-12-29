@@ -72,6 +72,47 @@ nonisolated final class SimulationStepsTests: XCTestCase {
 
     // MARK: Every control
 
+    /// The pattern's, the specimen's and the microscope's settings in one call of an agent. Mutation: a step in each list, so that one undo leaves
+    /// a mixture nobody asked for; an empty undo after a call that changed nothing.
+    @MainActor func testChangesInSeveralListsAreOneUndo() {
+        let room = Room(), lens = room.lens, undo = room.undo
+        undo.groupsByEvent = true
+        func call(kV: Double, thickness: Double, zoneAxis: SIMD3<Int>) {
+            JointSteps.perform(.changeSimulation, in: undo) { steps in
+                steps.change(lens.analysis, lens.analysis.steps, read: \.setup) { $0.setZoneAxis(zoneAxis) }
+                steps.change(lens.model, lens.model.steps, read: \.setup) { $0.setThickness(nm: thickness) }
+                steps.change(lens, lens.steps, read: \.setup) { $0.setVoltage(kV: kV) }
+            }
+        }
+        func now() -> [Double] {
+            let axis = lens.analysis.simulation.zoneAxis
+            return [lens.analysis.typedBeamKV ?? 0, lens.model.optics.volts, lens.model.thicknessNM, Double(axis.x), Double(axis.y), Double(axis.z)]
+        }
+        lens.setVoltage(kV: 200)
+        let before = now()
+        call(kV: 200, thickness: lens.model.thicknessNM, zoneAxis: lens.analysis.simulation.zoneAxis)
+        XCTAssertFalse(undo.canUndo, "nothing changed")
+        XCTAssertTrue(undo.groupsByEvent)
+
+        call(kV: 120, thickness: 7, zoneAxis: SIMD3(1, 1, 1))
+        let after = now()
+        XCTAssertEqual(after, [120, 120_000, 7, 1, 1, 1])
+        XCTAssertTrue(undo.groupsByEvent)
+        XCTAssertEqual(undo.undoActionName, "Change Simulation")
+        undo.undo()
+        XCTAssertEqual(now(), before)
+        XCTAssertFalse(undo.canUndo)
+        XCTAssertEqual(undo.redoActionName, "Change Simulation")
+        call(kV: 200, thickness: lens.model.thicknessNM, zoneAxis: lens.analysis.simulation.zoneAxis)
+        XCTAssertTrue(undo.canRedo, "a call that changes nothing keeps the redo")
+        undo.redo()
+        XCTAssertEqual(now(), after)
+
+        call(kV: 120, thickness: 9, zoneAxis: SIMD3(1, 1, 1))
+        undo.undo()
+        XCTAssertEqual(now(), after, "one list alone")
+    }
+
     @MainActor func testEverySpecimenSettingIsOneNamedStep() throws {
         let room = Room(), model = room.model, undo = room.undo
         let atoms = try AtomModelSpecimen(bytes: Data("2\n\nSi 0 0 0\nSi 1.4 1.4 1.4\n".utf8), fileName: "two.xyz")

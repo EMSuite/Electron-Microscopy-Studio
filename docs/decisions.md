@@ -1132,16 +1132,16 @@ steps: they take nothing away that a person set. The CBED step in the sidebar is
 **Four lists of settings, by where their controls are:** the specimen, the microscope of the HRTEM image, CBED and STEM. Each picture has a
 tab of its own, and a tab its own Edit > Undo; a list used from two tabs forgets the steps of the first, so ⇧⌘Z after an undo that brought
 another tab in front belongs to the tab the undo was pressed in. The voltage is the document's, so its step sets the pattern and the image
-alike. One agent call is a step in each list it changes something in: the pattern, the specimen, the microscope.
+alike. The settings of one agent call are one undo, whichever lists they are in.
 
 **The run shown before is kept beside the one shown,** one each for HRTEM with frozen phonons, CBED and STEM, so Frozen phonons switched off by
-mistake costs one ⌘Z and not the run. It is shown when its settings are back by an undo or a redo, and by Simulate when they were typed.
+mistake costs one ⌘Z and not the run. It is shown when its settings are back by an undo or a redo; typed back, at the latest by Simulate.
 It is as large as the run shown: HRTEM's exit waves, about 256 MiB for most, the CBED patterns, or a STEM scan without its potential. For older
-runs, Simulate again.
+runs, and settings never run, the picture shown stays until the next Simulate.
 
 **An undo ends a frozen-phonon run only when it changes what the run works from,** and the status line says so; the configurations that landed
 come back with a redo, for Continue. A smaller number of configurations ends the run there. A CBED or STEM run goes on to its end; settings
-undone meanwhile then have their earlier picture again, and a redo has the new one.
+undone meanwhile then have their earlier picture again, and a redo has the new one. Until then the picture on screen is the run's.
 
 **What would reverse it.** Runs so long that people compare more than two: more could then be kept, up to a stated size.
 
