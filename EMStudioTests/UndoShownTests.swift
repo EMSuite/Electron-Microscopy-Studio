@@ -152,6 +152,25 @@ nonisolated final class UndoShownTests: XCTestCase {
         XCTAssertFalse(undo.canUndo)
     }
 
+    /// A simulation draws its images again after every undo in it: one with the same pixels and scale keeps the objects found on it.
+    /// Red under: every redraw dropped them.
+    @MainActor func testTheSamePictureDrawnAgainKeepsItsObjects() async throws {
+        let (state, _, _) = try await pattern()
+        await state.open(urls: [DemoDocuments.latticeURL])?.value
+        let item = try XCTUnwrap(state.openItems.selected), image = try XCTUnwrap(item.session.image)
+        await item.particles.analyse(image: image).value
+        XCTAssertNotNil(item.particles.report, "setup")
+        func draw(_ image: CalibratedImage) {
+            state.openItems.showComputed(item, OpenedImage(image: image, canvas: AppState.canvas(for: image), metadata: AcquisitionMetadata(),
+                                                           url: item.url, thumbnail: nil, bookmark: nil))
+        }
+        draw(image)
+        XCTAssertNotNil(item.particles.report)
+        draw(CalibratedImage(width: image.width, height: image.height, stored: image.stored, x: AxisCalibration(scale: 2, unit: "nm"),
+                             y: AxisCalibration(scale: 2, unit: "nm"), fileName: image.fileName, source: image.source, voltage: image.voltage))
+        XCTAssertNil(item.particles.report, "another scale: other sizes")
+    }
+
     /// The FFT room's steps bring it in front, and a filter run the undo ended is said there too. The step undone after it, before the window has
     /// followed, ends nothing, and leaves that line. Red under: the file of the line forgotten by the next step.
     @MainActor func testAnFFTStepIsSeenAndSaysWhatItStopped() async throws {
