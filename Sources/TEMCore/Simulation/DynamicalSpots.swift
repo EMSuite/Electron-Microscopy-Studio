@@ -68,7 +68,7 @@ package nonisolated struct DynamicalBeams: Sendable, Equatable {
     }
 
     /// The faintest beam the overlay draws, as a fraction of the strongest diffracted one: weaker beams are numerical floor, not
-    /// spots (abTEM's `index_diffraction_spots` reports every beam inside the cutoff).
+    /// spots.
     package static let drawnFraction = 1e-4
 
     /// "Dynamical · Si [1 1 0] · 9.98 nm · 200 kV · Lobato, 1 Å slices · static lattice · exact (float64)": the method line names the

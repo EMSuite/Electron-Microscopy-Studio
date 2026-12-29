@@ -129,10 +129,10 @@ package nonisolated struct LaueZoneRing: Sendable, Equatable {
     /// Some of the ring is on the image; false when it is wider than the image's farthest corner.
     package let isOnPattern: Bool
 
-    /// "First-order zone, 2.91 Å⁻¹", the circle's label.
-    package var label: String {
+    /// "First-order zone, 2.91 Å⁻¹", the circle's label, its number in `locale`.
+    package func label(locale: Locale) -> String {
         let name = LaueZones.ordinal(order)
-        return "\(name.prefix(1).uppercased())\(name.dropFirst())-order zone, \(UnitDisplay.number(q, digits: 3)) Å⁻¹"
+        return "\(name.prefix(1).uppercased())\(name.dropFirst())-order zone, \(UnitDisplay.number(q, digits: 3, locale: locale)) Å⁻¹"
     }
 
     /// Where the names of circles about `centre` go in a view of `size`: each name ends on its circle, at the circle's rightmost point or
@@ -153,8 +153,10 @@ package nonisolated struct LaueZoneRing: Sendable, Equatable {
         }
     }
 
-    /// "The ring of the first-order Laue zone lies at 3.83 Å⁻¹, outside this pattern."; nil when it is on the pattern.
-    package var outsideSentence: String? {
-        isOnPattern ? nil : "The ring of the \(LaueZones.ordinal(order))-order Laue zone lies at \(UnitDisplay.number(q, digits: 3)) Å⁻¹, outside this pattern."
+    /// "The ring of the first-order Laue zone lies at 3.83 Å⁻¹, outside this pattern.", without the last words when it is on the pattern; the
+    /// number in `locale`: the reader's in the inspector, the point (the door's) by default (#1039).
+    package func sentence(locale: Locale = UnitDisplay.point) -> String {
+        let radius = UnitDisplay.number(q, digits: 3, locale: locale)
+        return "The ring of the \(LaueZones.ordinal(order))-order Laue zone lies at \(radius) Å⁻¹\(isOnPattern ? "" : ", outside this pattern")."
     }
 }

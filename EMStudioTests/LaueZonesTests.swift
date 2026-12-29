@@ -98,8 +98,12 @@ nonisolated final class LaueZonesTests: XCTestCase {
         XCTAssertEqual(first.q, 2.910, accuracy: 1e-3)
         XCTAssertEqual(first.radiusPixels, first.q / 0.0125, accuracy: 1e-9)
         XCTAssertTrue(first.isOnPattern)
-        XCTAssertNil(first.outsideSentence)
-        XCTAssertEqual(first.label, "First-order zone, 2.91 Å⁻¹")
+        XCTAssertEqual(first.sentence(), "The ring of the first-order Laue zone lies at 2.91 Å⁻¹.")
+        XCTAssertEqual(first.label(locale: UnitDisplay.point), "First-order zone, 2.91 Å⁻¹")
+        // The agent door reads a decimal point on every Mac; the reader sees their own (#1039).
+        let german = Locale(identifier: "de_DE")
+        XCTAssertEqual(first.sentence(locale: german), "The ring of the first-order Laue zone lies at 2,91 Å⁻¹.")
+        XCTAssertEqual(first.label(locale: german), "First-order zone, 2,91 Å⁻¹")
 
         let kinematic = try XCTUnwrap(analysis.simulatedSpots(image: image)).get().filter { $0.laueZone == 1 }
         let dynamical = try XCTUnwrap(analysis.simulatedSpots(image: image, dynamical: beams)).get().filter { $0.laueZone == 1 }
@@ -279,7 +283,7 @@ nonisolated final class LaueZonesTests: XCTestCase {
         let rings = analysis.laueZoneRings(image: image)
         XCTAssertEqual(rings.count, 1)
         XCTAssertEqual(rings.first?.isOnPattern, false)
-        XCTAssertEqual(rings.first?.outsideSentence, "The ring of the first-order Laue zone lies at 3.83 Å⁻¹, outside this pattern.")
+        XCTAssertEqual(rings.first?.sentence(), "The ring of the first-order Laue zone lies at 3.83 Å⁻¹, outside this pattern.")
         let drawn = try XCTUnwrap(analysis.drawnOrientation)
         analysis.turnByHand(to: drawn.tilted(by: SIMD2(0.01, 0)))
         XCTAssertTrue(analysis.laueZoneRings(image: image).isEmpty)

@@ -110,8 +110,9 @@ The rooms:
   reflection is two-beam. Measure Thickness reads a two-beam CBED pattern's diffracted disc, measured or simulated, and fits its
   fringes for the specimen thickness (Kelly et al. 1975), with the profile, the fitted curve and Use in Simulation.
   The STEM step opens the slab's STEM image in the Image room: Simulate scans the probe over one projected unit, the image
-  there in blocks early in the run and sharper to its end, with or without frozen phonons, and Continue goes on where Stop ended, at once unless a round of positions took longer than two seconds; BF, ABF, ADF and HAADF are
-  bands on the scattered intensity against angle, moved after the run with no new run, and the scan step starts at Nyquist.
+  there in blocks early in the run and sharper to its end, with or without frozen phonons, and Continue goes on where Stop
+  ended, at once while the potential is in memory; BF, ABF, ADF and HAADF are bands on the scattered intensity against angle,
+  moved after the run with no new run, and the scan step starts at Nyquist.
 - **Patterns**: the EBSD or TKD scan beside the live pattern, with mean intensity, virtual BSE, image quality and
   average dot product maps. Remove the static and dynamic backgrounds, rescale or normalise, equalise, filter, bin,
   average neighbouring patterns and denoise with NLPAR. Draw the Kikuchi bands of the file's stored orientations over

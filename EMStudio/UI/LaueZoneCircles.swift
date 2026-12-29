@@ -2,7 +2,7 @@
 //  LaueZoneCircles.swift
 //  Role: the circles of the outer Laue zones over a simulated diffraction pattern: thin, dashed and faint (the guides' ink), each named
 //        on its right side, clear of the other names. The radii and the names are the model's (`LaueZoneRing`); drawn while Settings >
-//        Images asks for them (`LaueZoneSettings`).
+//        Images asks for them (`LaueZoneSettings`). Hidden from VoiceOver: the inspector's Simulation section has the same radii in words.
 //
 
 import ShellControls
@@ -31,7 +31,7 @@ struct LaueZoneCircles: View {
                 ctx.stroke(Path(ellipseIn: CGRect(x: centre.x - r, y: centre.y - r, width: 2 * r, height: 2 * r)), with: .color(ink),
                            style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
             }
-            let names = shown.map { ctx.resolve(Text($0.label).font(PictureLook.labelFont).foregroundStyle(.white)) }
+            let names = shown.map { ctx.resolve(Text($0.label(locale: .autoupdatingCurrent)).font(PictureLook.labelFont).foregroundStyle(.white)) }
             let circles = zip(shown, names).map { ring, name in
                 let words = name.measure(in: size)
                 return (radius: ring.radiusPixels * Double(scale), label: SIMD2<Double>(Double(words.width + 2 * Self.labelInset), Double(words.height)))

@@ -537,6 +537,7 @@ private struct DiffractionSimulationSection: View {
     let item: OpenItem
     private var image: CalibratedImage { item.session.imageOrBlank }
     private var analysis: DiffractionAnalysis { item.diffraction }
+    @AppStorage(LaueZoneSettings.circlesKey) private var showsLaueZoneCircles = LaueZoneSettings.circlesDefault
     @Environment(AppState.self) private var appState
     @Environment(\.undoManager) private var undoManager
 
@@ -592,8 +593,11 @@ private struct DiffractionSimulationSection: View {
                     }
                 }
             }
-            if settings.isShown, let outside = item.laueZoneRings(image: image).compactMap(\.outsideSentence).first {
-                InspectorNote(outside).accessibilityIdentifier("diffraction.simulation.laueZone")
+            // A ring outside the pattern is always named, one on it while its circle is drawn: the words for the eyes and for VoiceOver.
+            let rings = settings.isShown ? item.laueZoneRings(image: image).filter { showsLaueZoneCircles || !$0.isOnPattern } : []
+            if !rings.isEmpty {
+                InspectorNote(rings.map { $0.sentence(locale: .autoupdatingCurrent) }.joined(separator: " "))
+                    .accessibilityIdentifier("diffraction.simulation.laueZone")
             }
             if let beams = item.dynamicalBeams {
                 InspectorNote(beams.methodLine(locale: .autoupdatingCurrent)).accessibilityIdentifier("diffraction.simulation.method")

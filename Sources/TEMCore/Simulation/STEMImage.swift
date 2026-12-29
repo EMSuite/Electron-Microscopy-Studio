@@ -4,8 +4,8 @@
 //        defocus=…, Cs=…)`) scanned over one projected unit of the specimen through the slab, with abTEM's `FlexibleAnnularDetector`
 //        (the scattered intensity in 1 mrad rings at every position), so BF, ABF, ADF and HAADF are bands summed after the run
 //        (`ScanMeasurement.integrateRadial`), not four runs. The scan is the kit's `STEMRun`, which pauses between two rounds of
-//        positions: the image fills about once a second, coarse first (`CoarseFirstScan`), and Stop and Continue neither lose a position nor build the potential again.
-//        Every number is the kit's.
+//        positions: the image fills about once a second, coarse first (`CoarseFirstScan`). Stop keeps the positions
+//        done and, unless the round under way takes too long (`STEMModel.stop`), the potential for Continue. Every number is the kit's.
 //
 //        The box: the slab built at least 20 Å across (the design's default for a probe, so it does not overlap its own copies); the
 //        scan covers one orthogonal unit at its origin, and the image is that unit tiled to the field of view. The sampling is the
@@ -343,7 +343,8 @@ package nonisolated enum STEMImage {
     /// Grid points times slices times positions of one round on the GPU: 0.1 to 0.2 s on an M5 Pro (`testTheTimeOfARound`, silicon down
     /// [1 1 0]), where the kit's 512 MB take 2 s at 10 nm and 8 s at 50 nm; the whole image takes about as long either way.
     static let roundWork = 250_000_000
-    /// The fewest positions of a round with frozen phonons: 1 s at 50 nm on that Mac.
+    /// The fewest positions of a round with frozen phonons: 1 s at 50 nm on that Mac, and as long in all as the kit's rounds. Fewer were not
+    /// measured.
     static let phononRound = 8
 
     /// "Grid 480 × 480, 100 slices, 63 positions, 10 configurations, 1.2 GB." Throws `PlanRefusal` when the run does not fit.
