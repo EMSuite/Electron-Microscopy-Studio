@@ -190,6 +190,14 @@ nonisolated class Journey: XCTestCase {
         waitFor("results.table", timeout: timeout)
     }
 
+    /// Opens the bottom area by its toggle unless it is open already: the window puts a new table in front there and leaves a shut area shut
+    /// (#1397).
+    @MainActor
+    func showBottomArea() {
+        if !element("process.tabs").exists { waitFor("status.footer.toggleLog", timeout: 30).click() }
+        waitFor("process.tabs", timeout: 10)
+    }
+
     /// Shows the inspector when the launch left it hidden, and waits for a control of the room that is entered (an identifier of it). The
     /// inspector comes back on the tab the last launch left (MacEMUI keeps it in the app's defaults, so a run after an Info step starts on
     /// Info), and a room's controls are on Settings: Settings is chosen when the control is still not there. The key is pressed only when

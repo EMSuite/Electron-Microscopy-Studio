@@ -169,8 +169,9 @@ nonisolated final class MapsRoomFrameTests: XCTestCase {
         XCTAssertTrue(room.contains(".modifier(MapsOffersTables(session: session, state: state))"))
     }
 
-    /// A fresh window (the area shut) selects Grains with the area open; once the person picks Output, or shuts the area, a second
-    /// offer leaves their choice. Slip is selected once too. Mutation: `offer` selecting a table every time, or never.
+    /// A fresh window (the area shut) selects Grains and marks the area's toggle; once the person picks Output, or shuts the area, a
+    /// second offer leaves their choice. Slip is selected once too. Mutation: `offer` selecting a table every time, never, or opening a
+    /// shut area (#1397).
     @MainActor func testATableIsSelectedOnceAndThePersonsChoiceWins() {
         let state = MapsRoomState()
         let panels = PanelNavigation()
@@ -180,8 +181,9 @@ nonisolated final class MapsRoomFrameTests: XCTestCase {
         XCTAssertEqual(panels.selectedProcessPane, .output)
 
         state.offer(.grains, in: panels)
-        XCTAssertEqual(panels.selectedProcessPane, MapsTable.grains.paneID, "Segment found grains: the Grains tab is shown")
-        XCTAssertTrue(panels.showProcessArea, "the area opens with it")
+        XCTAssertEqual(panels.selectedProcessPane, MapsTable.grains.paneID, "Segment found grains: the Grains tab is in front")
+        XCTAssertFalse(panels.showProcessArea, "a shut area stays shut")
+        XCTAssertEqual(panels.waitingProcessPane, MapsTable.grains.paneID, "and its toggle says that something waits")
 
         panels.selectProcessPane(.output)
         state.offer(.grains, in: panels)
@@ -190,7 +192,8 @@ nonisolated final class MapsRoomFrameTests: XCTestCase {
         panels.showProcessArea = false
         state.offer(.slip, in: panels)
         XCTAssertEqual(panels.selectedProcessPane, MapsTable.slip.paneID, "a grain picked: Slip is selected once")
-        XCTAssertTrue(panels.showProcessArea)
+        panels.showProcessArea = true
+        XCTAssertEqual(panels.selectedProcessPane, MapsTable.slip.paneID, "the area the person opens shows it")
         panels.showProcessArea = false
         state.offer(.slip, in: panels)
         XCTAssertFalse(panels.showProcessArea, "the area the person shut stays shut")

@@ -93,6 +93,7 @@ nonisolated final class DiffractionJourney: Journey {
             let scale = waitValue("diffraction.scale", timeout: 120) { (Journey.number($0) ?? 1) < 0.01255 }
             XCTAssertEqual(Journey.number(scale) ?? .nan, 0.0125, accuracy: 0.0125 * 0.01, "fitted scale: \(scale)")
         }
+        try step("the Readout is in the bottom area, which a person opens") { showBottomArea() }
         try step("drag an annulus on the {200} ring") {
             at(37.5).click(forDuration: 0.1, thenDragTo: at(41.5))
         }

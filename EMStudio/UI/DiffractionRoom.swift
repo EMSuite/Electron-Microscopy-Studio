@@ -111,7 +111,7 @@ struct DiffractionRoom: View {
             appState.settleDiffractionPart(restored: DiffractionPart(rawValue: storedPart))
             offerTable()
         }
-        .onChange(of: DiffractionPart.openingTable(part, hasSpots: Self.hasSpots(item))) { offerTable() }
+        .onChange(of: Self.openingTable(part, of: item)) { offerTable() }
         .onChange(of: item.id) { appState.settleDiffractionPart(restored: nil) }
         .onChange(of: part) { storedPart = part.rawValue }
         // The pattern is shown by its owner (the bind, the extent and the canvas, off the main actor); a quick Log toggle or another
@@ -148,15 +148,18 @@ extension DiffractionRoom {
         return rings + spots
     }
 
-    /// The part's spots can be listed: a Simulation document's, or Index's once it answers (the strip showed its Spots table then).
-    private static func hasSpots(_ item: OpenItem) -> Bool {
-        DemoDocuments.isSimulation(item.url) || item.diffraction.indexOutcome != nil
+    /// The table `part` has something to show in: the spots of a Simulation document with a phase, or Index's once it answers; else the
+    /// readout once a ring or a spot is on the pattern.
+    private static func openingTable(_ part: DiffractionPart, of item: OpenItem) -> DiffractionTable? {
+        let analysis = item.diffraction
+        let isSimulation = DemoDocuments.isSimulation(item.url)
+        return DiffractionPart.openingTable(part, hasMarks: !analysis.rings.isEmpty || !analysis.spots.isEmpty,
+                                            hasSpots: isSimulation ? !SimulationEmptyState.isShown(for: item) : analysis.indexOutcome != nil)
     }
 
     /// Selects the part's opening table in the bottom area if the window has not selected it on its own before.
     private func offerTable() {
-        appState.diffractionRoom.offer(DiffractionPart.openingTable(appState.diffractionPart, hasSpots: Self.hasSpots(item)),
-                                       in: appState.navigation.panels)
+        appState.diffractionRoom.offer(Self.openingTable(appState.diffractionPart, of: item), in: appState.navigation.panels)
     }
 
     private func patternPanel(analysis: DiffractionAnalysis, view: DiffractionViewState, rows: [DiffractionReadoutRow]) -> some View {

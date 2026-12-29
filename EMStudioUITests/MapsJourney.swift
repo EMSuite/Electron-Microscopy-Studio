@@ -92,9 +92,10 @@ nonisolated final class MapsJourney: Journey {
             verb.click()
             waitStatus(containing: ["Segmented"], timeout: 120)
         }
-        try step("the Grains table opens in the bottom area once Segment has grains; a click on the map outlines its grain") {
+        try step("the Grains table is in front in the bottom area once Segment has grains; a click on the map outlines its grain") {
             try requireFrontmost()
             // A tab of the shell's bottom area, selected by the window on its own the first time there are grains (#1095, #1112).
+            showBottomArea()
             waitFor("maps.grains.table", timeout: 30)
             XCTAssertTrue(label("maps.grains.summary").contains("grains"), label("maps.grains.summary"))
             // The mean ECD at the grain table's decimals, two or more ("mean ECD 3.14 µm"), as the ECD column writes each grain.
