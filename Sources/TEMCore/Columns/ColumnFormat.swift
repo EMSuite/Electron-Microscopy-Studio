@@ -16,7 +16,7 @@ package nonisolated enum ColumnFormat {
     // MARK: - Lengths
 
     /// "0.2754 nm" for a mean over many columns, "0.275 nm" for one: `digits` significant digits in the image's unit, or pixels.
-    package static func length(_ pixels: Double, scale: ParticleScale, digits: Int = 3, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func length(_ pixels: Double, scale: ParticleScale, digits: Int = 3, locale: Locale = UnitDisplay.reader) -> String {
         "\(figures(pixels * scale.perPixel, digits: digits, locale: locale)) \(scale.unit)"
     }
 
@@ -29,7 +29,7 @@ package nonisolated enum ColumnFormat {
 
     /// An uncertainty with the digits it deserves, in the unit that makes it readable: "6 pm", "1.4 pm", "0.5 px". Never under a hundredth of a
     /// pixel, which is what a fit of a perfect image is good to.
-    package static func uncertainty(_ pixels: Double, scale: ParticleScale, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func uncertainty(_ pixels: Double, scale: ParticleScale, locale: Locale = UnitDisplay.reader) -> String {
         let value = rounded(max(pixels, 0.01) * scale.perPixel)
         guard scale.isCalibrated else { return "\(UnitDisplay.number(value, digits: 2, locale: locale)) px" }
         let shown = UnitDisplay.pixelSize(value, unit: scale.unit, locale: locale)
@@ -52,7 +52,7 @@ package nonisolated enum ColumnFormat {
     }
 
     /// "0.275 nm, −60°": a direction by its step and its angle, counter-clockwise from the right as the image is seen, from −90° to 90°.
-    package static func direction(_ direction: ColumnDirection, scale: ParticleScale, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func direction(_ direction: ColumnDirection, scale: ParticleScale, locale: Locale = UnitDisplay.reader) -> String {
         "\(length(direction.length, scale: scale, locale: locale)), \(degrees(angle(direction), locale: locale))"
     }
 
@@ -74,7 +74,7 @@ package nonisolated enum ColumnFormat {
     package static func count(_ report: ColumnReport) -> String { "\(report.columns.count) column\(report.columns.count == 1 ? "" : "s")" }
 
     /// "1007 columns · repeat 0.277 nm · positions repeat to ± 6 pm": the shortest step of the lattice, which is not the nearest distance in a dumbbell.
-    package static func headline(_ report: ColumnReport, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func headline(_ report: ColumnReport, locale: Locale = UnitDisplay.reader) -> String {
         var parts = [count(report)]
         if let first = report.directions.first { parts.append("shortest repeat \(length(first.length, scale: report.scale, locale: locale))") }
         if let scatter = report.scatter { parts.append("positions good to ± \(uncertainty(scatter.position, scale: report.scale, locale: locale))") }
@@ -82,7 +82,7 @@ package nonisolated enum ColumnFormat {
     }
 
     /// "Column 501: nearest 0.274 nm", and what its position is.
-    package static func column(_ column: FoundColumn, in report: ColumnReport, locale: Locale = .autoupdatingCurrent) -> (title: String, detail: String) {
+    package static func column(_ column: FoundColumn, in report: ColumnReport, locale: Locale = UnitDisplay.reader) -> (title: String, detail: String) {
         let title = "Column \(column.id)" + (column.nearest.map { ": nearest \(length($0, scale: report.scale, locale: locale))" } ?? "")
         guard column.isFitted else { return (title, "The fit failed: the position is the centre of mass, and there is no width") }
         guard let scatter = report.scatter else { return (title, "Position from a fit") }
@@ -92,7 +92,7 @@ package nonisolated enum ColumnFormat {
     }
 
     /// "Rows 0.2255 nm apart", and the range of the rows' means with the error of the two it names, or that they are all the same.
-    package static func distances(_ distances: ColumnDistances, in report: ColumnReport, locale: Locale = .autoupdatingCurrent) -> (title: String, detail: String) {
+    package static func distances(_ distances: ColumnDistances, in report: ColumnReport, locale: Locale = UnitDisplay.reader) -> (title: String, detail: String) {
         let what = distances.kind == .rowToRow ? "Rows" : "Columns"
         let title = "\(what) \(length(distances.mean, scale: report.scale, digits: 4, locale: locale)) apart"
         var parts: [String] = []
@@ -127,7 +127,7 @@ package nonisolated enum ColumnFormat {
     }
 
     /// "εyy from −1.4 to +1.5 %", of the rows' means.
-    package static func strain(_ map: ColumnStrainMap, _ component: ColumnStrainMap.Component, locale: Locale = .autoupdatingCurrent) -> (title: String, detail: String) {
+    package static func strain(_ map: ColumnStrainMap, _ component: ColumnStrainMap.Component, locale: Locale = UnitDisplay.reader) -> (title: String, detail: String) {
         let sure = map.rows(component).filter { $0.count >= 3 }.map(\.mean)
         let title = if let low = sure.min(), let high = sure.max() {
             "\(component.title) from \(amount(low, component, locale: locale)) to \(amount(high, component, locale: locale))\(joined(component))"
