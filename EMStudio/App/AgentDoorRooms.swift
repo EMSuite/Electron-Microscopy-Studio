@@ -5,8 +5,8 @@
 //        registers them); and the EDS maps as the room's "Maps as PNG…" draws them. Every acting tool runs only while Settings > Agents lets agents run analyses (`acts: true`), goes
 //        through what the window's own control calls, and leaves an Output line that starts "An agent", as mac4DSTEM's do.
 //
-//        ONE SOURCE PER FACT: the room's refusal is `roomUnavailableReason`'s; the maps picture is `EDXMapsFigure.png` of the session's
-//        `figureContent`, the export's own renderer.
+//        ONE SOURCE PER FACT: the room's refusal is `roomUnavailableReason`'s; the maps picture is `EDXMapsFigure.png` of the room's
+//        `mapsContentNow`: the maps as the room draws them, with the export's own renderer.
 //
 
 import Foundation
@@ -87,7 +87,7 @@ extension MacTEMAgentDoor {
         guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
         let session = appState.edx
         guard session.hasImage else { return .refusal(status: 404, message: "No spectrum image is open in the EDS room; open one first.") }
-        guard let content = session.figureContent(), let png = EDXMapsFigure.png(content) else {
+        guard let content = appState.edxRoom.mapsContentNow(of: session, mix: false), let png = EDXMapsFigure.png(content) else {
             return .refusal(status: 404, message: "The EDS room shows no map yet; wait until get_eds says not busy.")
         }
         return .png(smaller(png, side: pictureSide * call.scale) ?? png)
