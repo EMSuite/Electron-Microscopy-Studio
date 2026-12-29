@@ -53,11 +53,11 @@ private struct PadPatternRings: View {
                 if let ellipse = ring.ellipse {
                     // Dashed: the ring that set the scale, as on the Mac.
                     outline(ellipse).strokedOnPicture(.cyan, width: page.view.selection == ring.id ? PictureLook.selectedMarkWidth : PictureLook.markWidth,
-                                                      dash: ring.isCalibrating ? [6, 4] : [])
+                                                      dash: page.isScale(ring.isCalibrating) ? [6, 4] : [])
                 }
             }
             if page.tool == .adjust, let shown = page.shownRing {
-                if page.isCalibrating {
+                if page.isCalibrating || page.ring.reach != nil {
                     // Where the fit looks for the ring.
                     let annulus = shown.ring.annulus
                     circle(annulus.inner, about: shown.centre).strokedOnPicture(.white, width: 1, dash: [4, 3])

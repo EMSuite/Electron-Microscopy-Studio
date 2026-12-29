@@ -23,10 +23,15 @@ struct PadPatternSettings: View {
         } else {
             InspectorSection("Scale") { PadPatternScaleRows(page: page) }
         }
+        InspectorSection("Ring") { PadRingRows(page: page) }
         InspectorSection("Centre") { PadCentreRows(page: page) }
         PadContrastSection(presentation: page.view.presentation)
         InspectorSection("File") {
             InspectorSwitchRow("Logarithmic", isOn: Bindable(page.view).useLog)
+            PadFrameRow(room: room, item: page.item)
+            if !page.rows.isEmpty, page.measuredFrame != page.item.frame {
+                InspectorWarning("The rings and spots were measured on frame \(page.measuredFrame + 1).")
+            }
             ForEach(page.image?.notes ?? [], id: \.self) { InspectorNote($0) }
             PadKindRow(room: room, item: page.item)
             InspectorActionRow {
@@ -59,10 +64,7 @@ private struct PadPatternScaleRows: View {
             if analysis.fileDeltaQ(image) == nil, !analysis.ringCalibrationExists {
                 InspectorRow("Pixel size") {
                     OptionalNumericField(title: "Pixel size", value: analysis.typedDeltaQ,
-                                         format: FloatingPointFormatStyle<Double>.number.grouping(.never).precision(.fractionLength(0...6)), unit: "Å⁻¹") { typed in
-                        guard typed > 0 else { return }
-                        page.set(.changeDeltaQ) { $0.typedDeltaQ = typed }
-                    }
+                                         format: FloatingPointFormatStyle<Double>.number.grouping(.never).precision(.fractionLength(0...6)), unit: "Å⁻¹") { page.setPixelSize($0) }
                     .keyboardType(.decimalPad)
                     .accessibilityIdentifier("pad.pattern.scale.typed")
                 }
@@ -79,7 +81,7 @@ private struct PadPatternScaleRows: View {
     }
 }
 
-/// The standard, its ring and how far the fit looks. The button that calibrates is the bottom line's.
+/// The standard and its ring. The button that calibrates is the bottom line's.
 private struct PadStandardRows: View {
     let page: PadPatternPage
 
@@ -104,15 +106,26 @@ private struct PadStandardRows: View {
             .fixedSize()
             .accessibilityIdentifier("pad.pattern.standardRing")
         }
+        InspectorActionRow {
+            Button("Cancel") { page.cancelCalibrating() }
+                .accessibilityIdentifier("pad.pattern.calibrate.cancel")
+        }
+    }
+}
+
+/// The ring in hand without a finger on the picture, and how far a fit looks for the real one.
+private struct PadRingRows: View {
+    let page: PadPatternPage
+
+    var body: some View {
         let annulus = page.ring.annulus
+        AdjustmentSlider("Radius", value: Binding(get: { page.ring.radius }, set: { page.setRadius($0) }),
+                         in: 2...max(page.ring.radius, hypot(page.size.width, page.size.height) / 2), step: 0.5,
+                         format: .number.precision(.fractionLength(1)), unit: "px")
         AdjustmentSlider("Search",
                          value: Binding(get: { (annulus.outer - annulus.inner) / 2 }, set: { page.setReach($0) }),
                          in: 2...max(20, (page.ring.radius / 2).rounded()), step: 0.5, format: .number.precision(.fractionLength(1)), unit: "px")
-        InspectorNote("The fit looks this far to each side of the yellow ring, between the dashed circles.")
-        InspectorActionRow {
-            Button("Cancel") { page.isCalibrating = false; page.goOn() }
-                .accessibilityIdentifier("pad.pattern.calibrate.cancel")
-        }
+        InspectorNote("A fit looks for the real ring this far to each side of the yellow one.")
     }
 }
 

@@ -157,7 +157,7 @@ final class PadImagePage: Identifiable {
 
     private func comeBack() {
         refusal = nil
-        room?.show(id)
+        room?.show(id, asPattern: false)
         refresh()
     }
 

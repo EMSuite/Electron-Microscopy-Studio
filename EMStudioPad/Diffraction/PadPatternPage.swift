@@ -29,28 +29,49 @@ final class PadPatternPage: Identifiable {
 
     private(set) var ring: RingInHand
     /// The standard's ring is being picked: the bottom line's button calibrates.
-    var isCalibrating = false
+    var isCalibrating: Bool { standardBefore != nil }
+    /// The standard and its ring as they were when Calibrate opened.
+    private var standardBefore: (standard: StandardCrystal, familyIndex: Int)?
 
     func beginCalibrating() {
         tool = .adjust
         view.selection = nil
         goOn()
-        isCalibrating = true
+        standardBefore = (analysis.standard, analysis.familyIndex)
         refresh()
     }
 
-    /// Why the last fit gave no ring or no scale; nil once the person goes on.
-    private(set) var refusal: String?
+    /// Leaves Calibrate as it was entered: no fit lands later, and the rows are compared with the standard they were.
+    func cancelCalibrating() {
+        guard let before = standardBefore else { return }
+        standardBefore = nil
+        analysis.stop()
+        goOn()
+        guard analysis.standard.name != before.standard.name || analysis.familyIndex != before.familyIndex else { return }
+        set(.changeStandard) {
+            $0.setStandard(before.standard)
+            $0.familyIndex = before.familyIndex
+        }
+    }
+
+    /// Why the last step was not taken; nil once the person goes on.
+    private(set) var refusal: Refusal?
+    struct Refusal: Equatable { let title, reason: String }
     var tool = PadPatternTool.adjust {
         didSet {
             guard tool != oldValue else { return }
             canvas.tool = tool == .spot ? .spot : nil
-            if tool == .adjust { select(nil) }
+            // Calibrate works on the ring, which rests while spots are placed.
+            if tool == .adjust { select(nil) } else { cancelCalibrating() }
             goOn()
+            refresh()
         }
     }
 
-    @ObservationIgnored private var isLit = false
+    /// The Log switch the pattern was lit for; nil before the first time.
+    @ObservationIgnored private var litLog: Bool?
+    /// The frame of a stack the rings and spots were measured on.
+    private(set) var measuredFrame = 0
     @ObservationIgnored private let ringID = UUID()
     @ObservationIgnored private lazy var rings = UndoRecorder<PadPatternPage, ValueChange<RingInHand>>(
         self, read: { $0.ring }, write: { page, ring, _ in page.ring = ring })
@@ -62,7 +83,8 @@ final class PadPatternPage: Identifiable {
         canvas = CanvasModel(image: size)
         ring = RingInHand(in: size)
         canvas.onChange = { [weak self] in self?.take($0) }
-        rings.onOutcome = { page, _ in page.room?.show(page.item.id); page.refresh() }
+        rings.onOutcome = { page, _ in page.room?.show(page.item.id, asPattern: true); page.refresh() }
+        measuredFrame = item.requestedFrame
         analysis.bind(image)
         refresh()
     }
@@ -80,11 +102,12 @@ final class PadPatternPage: Identifiable {
         analysis.bind(image)
         analysis.findCentreOnOpen(image)
         await view.show(image: image, generation: item.session.generation, analysis: analysis)
-        guard !Task.isCancelled, !isLit else { return }
-        // Over the full range the beam takes the colours and the rings stay dark: a pattern opens lit, and the person goes on from there.
-        isLit = true
+        guard !Task.isCancelled, litLog != view.useLog else { return }
+        // Over the full range the beam takes the colours and the rings stay dark: a pattern opens lit, and the person goes on from there. The
+        // Log switch changes the values shown and with them the window.
         view.presentation.showMostValues()
-        view.presentation.gamma = 2
+        if litLog == nil { view.presentation.gamma = 2 }
+        litLog = view.useLog
     }
 
     // MARK: The canvas
@@ -92,7 +115,8 @@ final class PadPatternPage: Identifiable {
     /// The canvas shows the ring and the spots again, and what is selected.
     func refresh() {
         var marks: [CanvasMark] = []
-        if let centre { marks.append(CanvasMark(id: ringID, shape: .line, points: [centre, ring.point(about: centre)])) }
+        // With Spot in hand the ring rests: its line would be one more mark among the spots.
+        if tool == .adjust, let centre { marks.append(CanvasMark(id: ringID, shape: .line, points: [centre, ring.point(about: centre)])) }
         for spot in analysis.spots {
             let row = spot.row ?? spot.clickRow, column = spot.column ?? spot.clickColumn
             marks.append(CanvasMark(id: spot.id, shape: .spot, points: [PictureCorner.canvasPoint(ImagePoint(x: column, y: row))]))
@@ -107,8 +131,10 @@ final class PadPatternPage: Identifiable {
 
     /// The ring as it is drawn now, under the finger too: its centre as the canvas counts it, and its radius.
     var shownRing: (centre: CGPoint, ring: RingInHand)? {
-        if let live = canvas.touch.live, live.id == ringID { return (live.points[0], ring.through(live.points[1], about: live.points[0])) }
-        return centre.map { ($0, ring) }
+        guard let centre else { return nil }
+        guard let live = canvas.touch.live, live.id == ringID else { return (centre, ring) }
+        let moved = ring.following(live.points, from: [centre, ring.point(about: centre)])
+        return (moved.centre, moved.ring)
     }
 
     func isRing(_ mark: CanvasMark) -> Bool { mark.id == ringID }
@@ -144,7 +170,7 @@ final class PadPatternPage: Identifiable {
     }
 
     private func moveRing(from: CanvasMark, to: CanvasMark) {
-        let moved = ring.through(to.points[1], about: to.points[0]), centre = to.points[0]
+        let (moved, centre) = ring.following(to.points, from: from.points)
         view.selection = nil
         rings.perform(UndoName.move(.calibrationRing), in: undoManager) { $0.ring = moved }
         guard centre != from.points[0] else { return }
@@ -156,10 +182,23 @@ final class PadPatternPage: Identifiable {
         rings.nudge(UndoName.change(.calibrationRing), in: undoManager) { $0.ring.reach = reach }
     }
 
-    /// The spot nearest to the touch, by the analysis's own fit of its centre.
+    func setRadius(_ radius: Double) {
+        view.selection = nil
+        goOn()
+        rings.nudge(UndoName.change(.calibrationRing), in: undoManager) { $0.ring.radius = radius }
+        refresh()
+    }
+
+    /// The spot nearest to the touch, by the analysis's own fit of its centre. One that is listed already is selected.
     private func addSpot(at point: CGPoint) {
         guard let image else { return }
         let onImage = PictureCorner.imagePoint(point)
+        if let found = DiffractionCompute.refineSpot(in: image, row: onImage.y, column: onImage.x),
+           let listed = analysis.spots.first(where: { hypot(($0.row ?? .infinity) - found.row, ($0.column ?? .infinity) - found.column) < 1 }) {
+            view.selection = listed.id
+            return
+        }
+        measuredFrame = item.frame
         analysis.steps.perform(.addSpot, in: undoManager) { $0.addSpot(image: image, row: onImage.y, column: onImage.x) }
         view.selection = analysis.lastAdded
     }
@@ -201,17 +240,26 @@ final class PadPatternPage: Identifiable {
         view.setAnnulus(inner: annulus.inner, outer: annulus.outer)
         let family = isCalibrating && families.indices.contains(analysis.familyIndex) ? families[analysis.familyIndex].family : nil
         guard !isCalibrating || family != nil else { return }
+        let before = Set(analysis.rings.map(\.id))
         let running = analysis.fitRing(image: image, inner: annulus.inner, outer: annulus.outer, calibrateOn: family, undoManager: undoManager)
         Task {
             await running?.value
-            refusal = analysis.failure
-            if let landed = running == nil ? analysis.rings.last(where: \.isCalibrating)?.id : analysis.lastAdded,
-               analysis.rings.contains(where: { $0.id == landed }) {
-                view.selection = landed
+            // Nil where the fit was stopped: the centre moved, a step was undone or Cancel pressed meanwhile. Then nothing is said.
+            let landed = running == nil ? analysis.rings.last(where: \.isCalibrating) : analysis.rings.last { !before.contains($0.id) }
+            refusal = analysis.failure.map { Refusal(title: family == nil ? "No ring fitted" : "Not calibrated", reason: $0) }
+            if let landed {
+                view.selection = landed.id
+                measuredFrame = item.frame
+                if family != nil, refusal == nil { standardBefore = nil }
             }
-            if family != nil, refusal == nil { isCalibrating = false }
             refresh()
         }
+    }
+
+    /// Types the size of a pixel, Å⁻¹.
+    func setPixelSize(_ deltaQ: Double) {
+        guard deltaQ > 0 else { return refusal = Refusal(title: "Pixel size not set", reason: "It must be more than zero.") }
+        set(.changeDeltaQ) { $0.typedDeltaQ = deltaQ }
     }
 
     /// Takes the pattern's steps off the window's list. For one that closes.
@@ -225,6 +273,9 @@ final class PadPatternPage: Identifiable {
     var calibration: DiffractionCalibration? { image.flatMap { analysis.calibration(for: $0) } }
     var rows: [DiffractionReadoutRow] { image.map { analysis.readout(image: $0) } ?? [] }
     var selected: DiffractionReadoutRow? { rows.first { $0.id == view.selection } }
+
+    /// Whether a ring that calibrated still gives the scale: it may have been removed since.
+    func isScale(_ calibrated: Bool) -> Bool { calibrated && analysis.ringCalibrationExists }
 
     /// Whether the rows are compared with a crystal the person chose: a standard is one once a ring was calibrated on it.
     var expects: Bool { analysis.isCrystalChosen || analysis.ringCalibrationExists }

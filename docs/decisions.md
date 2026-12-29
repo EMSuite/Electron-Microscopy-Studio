@@ -1080,7 +1080,7 @@ decimal sign is the point, and the pixel size came out a third too small without
 ## 2026-12-29 — A diffraction pattern on iPad opens lit, and its ring is dragged by a point (#1308)
 
 **Decided.** On iPad the file's reciprocal axes, or the switch Diffraction Pattern in Settings, take a picture to the Diffraction room, and
-the choice is kept with the file. The first slice is Calibrate: the beam found, the scale from a standard's ring, and the spacing of rings
+a file with a ring, a spot or a scale kept from there opens in it again. The first slice is Calibrate: the beam found, the scale from a standard's ring, and the spacing of rings
 and spots; Index and Thickness say that they are not on iPad yet. The ring in hand hangs on the pattern's centre and one point of the ring,
 and dragging the centre leaves that point where it is. A pattern opens on its 1st to 99th percentile with the gamma at 2, logarithmic. Every
 fit is `DiffractionAnalysis`'s, and the table and the CSV are the Mac's.

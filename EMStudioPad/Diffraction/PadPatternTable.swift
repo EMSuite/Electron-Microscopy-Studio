@@ -1,6 +1,7 @@
 //
 //  PadPatternTable.swift
-//  Role: the fitted rings and the spots with their spacings, in the tray: the Mac's readout with its digits. A press selects one.
+//  Role: the fitted rings and the spots with their spacings, in the tray: the Mac's readout with its digits. A press selects one,
+//        and then it can be deleted there: a ring that was refused has no mark on the picture to hold.
 //
 
 import ShellPad
@@ -11,9 +12,10 @@ import TEMSession
 struct PadPatternTable: View {
     let page: PadPatternPage
     @Environment(\.dynamicTypeSize) private var textSize
+    private static let deleteWidth = 44.0
 
     var body: some View {
-        let rows = page.rows, expects = page.expects
+        let rows = page.rows, hasScale = rows.contains { $0.d != nil }, expects = hasScale && page.expects
         ScrollView {
             // At the accessibility sizes a table becomes one block for each row.
             if textSize.isAccessibilitySize {
@@ -22,7 +24,7 @@ struct PadPatternTable: View {
                         line(row) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(PadPatternFormat.name(row)).fontWeight(.semibold)
-                                ForEach(words(row, expects: expects).filter { !$0.isEmpty }, id: \.self) { Text($0) }
+                                ForEach(words(row, hasScale: hasScale, expects: expects).filter { !$0.isEmpty }, id: \.self) { Text($0) }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -30,7 +32,8 @@ struct PadPatternTable: View {
                 }
             } else {
                 VStack(spacing: 0) {
-                    columns(["", "Spacing", "q", "Radius"] + (expects ? ["Listed", "Difference"] : []))
+                    columns([""] + (hasScale ? ["Spacing", "q"] : []) + ["Radius"] + (expects ? ["Listed", "Difference"] : []))
+                        .padding(.trailing, Self.deleteWidth)
                         .foregroundStyle(.padSecondary)
                         .accessibilityHidden(true)
                     ForEach(rows) { row in
@@ -40,7 +43,7 @@ struct PadPatternTable: View {
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.horizontal, 8)
                             } else {
-                                columns([PadPatternFormat.name(row)] + words(row, expects: expects))
+                                columns([PadPatternFormat.name(row)] + words(row, hasScale: hasScale, expects: expects))
                             }
                         }
                     }
@@ -52,17 +55,29 @@ struct PadPatternTable: View {
 
     private func line(_ row: DiffractionReadoutRow, @ViewBuilder _ content: () -> some View) -> some View {
         let isSelected = page.view.selection == row.id
-        return Button { page.select(isSelected ? nil : row.id) } label: {
-            content()
-                .padding(.vertical, 4)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-                .background(isSelected ? AnyShapeStyle(.tint.opacity(0.25)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 8))
+        return HStack(spacing: 0) {
+            Button { page.select(isSelected ? nil : row.id) } label: {
+                content()
+                    .padding(.vertical, 4)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .accessibilityIdentifier("pad.pattern.row.\(PadPatternFormat.name(row))")
+            // The place is free beside every row, so that the columns stay in line.
+            if isSelected {
+                Button("Delete \(PadPatternFormat.name(row))", systemImage: "trash", role: .destructive) { page.remove(row.id) }
+                    .labelStyle(.iconOnly)
+                    .frame(width: Self.deleteWidth, height: Self.deleteWidth)
+                    .contentShape(Rectangle())
+                    .accessibilityIdentifier("pad.pattern.delete")
+            } else {
+                Color.clear.frame(width: Self.deleteWidth, height: 1)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityIdentifier("pad.pattern.row.\(PadPatternFormat.name(row))")
+        .background(isSelected ? AnyShapeStyle(.tint.opacity(0.25)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 8))
     }
 
     private func columns(_ words: [String]) -> some View {
@@ -75,10 +90,10 @@ struct PadPatternTable: View {
         .padding(.horizontal, 8)
     }
 
-    /// Spacing, q, radius, and against the standard its nearest ring and the difference from it.
-    private func words(_ row: DiffractionReadoutRow, expects: Bool) -> [String] {
+    /// Spacing and q once there is a scale, the radius, and against the standard its nearest ring and the difference from it.
+    private func words(_ row: DiffractionReadoutRow, hasScale: Bool, expects: Bool) -> [String] {
         guard let radius = row.radiusPx else { return [row.verdictWords] }
-        return [row.d.map(PadPatternFormat.spacing) ?? "No scale", row.q.map(PadPatternFormat.q) ?? "", PadPatternFormat.radius(radius)]
+        return (hasScale ? [row.d.map(PadPatternFormat.spacing) ?? "", row.q.map(PadPatternFormat.q) ?? ""] : []) + [PadPatternFormat.radius(radius)]
             + (expects ? [PadPatternFormat.listed(row) ?? "None fits", PadPatternFormat.difference(row) ?? ""] : [])
     }
 }

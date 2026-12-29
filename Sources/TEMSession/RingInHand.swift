@@ -30,6 +30,15 @@ package nonisolated struct RingInHand: Equatable, Sendable {
         return ring
     }
 
+    /// The ring and its centre after the line from its centre to its point went from `before` to `line`. When both ends moved alike (an arrow
+    /// key, VoiceOver, a finger on the line between them) only the point is meant: the centre is the beam's, and stays.
+    package func following(_ line: [CGPoint], from before: [CGPoint]) -> (ring: RingInHand, centre: CGPoint) {
+        let isShifted = line[0] != before[0] && abs((line[1].x - before[1].x) - (line[0].x - before[0].x)) < 1e-6
+            && abs((line[1].y - before[1].y) - (line[0].y - before[0].y)) < 1e-6
+        let centre = isShifted ? before[0] : line[0]
+        return (through(line[1], about: centre), centre)
+    }
+
     package func point(about centre: CGPoint) -> CGPoint {
         CGPoint(x: centre.x + radius * cos(angle), y: centre.y + radius * sin(angle))
     }

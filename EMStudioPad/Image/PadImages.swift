@@ -83,6 +83,8 @@ final class PadImages {
             guard let self, item.keepsWork else { return }
             let restore: (ImageWork, WorkBlobs) -> Task<Void, Never>? = { [weak self, weak item] saved, _ in
                 guard let self, let item else { return nil }
+                // Work on a pattern was kept with the file: it is one, whatever is deleted from here on.
+                if saved.diffraction != nil, saidPattern[item.id] == nil { saidPattern[item.id] = true }
                 return item.restore(saved, in: items)
             }
             work.follow(.image(item.id), file: item.url, name: item.session.image?.fileName ?? item.url.lastPathComponent, section: item.workSection,
@@ -93,16 +95,16 @@ final class PadImages {
             leaveMarks?(item)
         }
         items.onDiffractionStep = { [weak self] item, _, _ in
-            self?.show(item.id)
+            self?.show(item.id, asPattern: true)
             self?.patterns[item.id]?.refresh()
         }
     }
 
-    /// Whether the file is a diffraction pattern: as the person said, else as the file or the work kept with it says.
+    /// Whether the file is a diffraction pattern: as the person or the work kept with it said, else as the file says.
     func isPattern(_ item: OpenItem) -> Bool {
         if let said = saidPattern[item.id] { return said }
         guard let image = item.session.image else { return false }
-        return DiffractionPatternFile.isPattern(image, metadata: item.session.metadata) || item.diffraction.work != nil
+        return DiffractionPatternFile.isPattern(image, metadata: item.session.metadata)
     }
 
     func setPattern(_ isPattern: Bool, _ item: OpenItem) {
@@ -114,7 +116,9 @@ final class PadImages {
     /// The pattern on screen; nil while an image is, or nothing.
     var pattern: PadPatternPage? {
         guard let item = items.selected, isPattern(item), let image = item.session.image else { return nil }
-        if let page = patterns[item.id] { return page }
+        if let page = patterns[item.id], page.size == CGSize(width: image.width, height: image.height) { return page }
+        // The databar's switch has changed the picture's size: the ring in hand starts again on it.
+        patterns[item.id]?.forgetSteps()
         let page = PadPatternPage(item: item, image: image, room: self)
         patterns[item.id] = page
         return page
@@ -164,6 +168,12 @@ final class PadImages {
         return item
     }
 
+    /// Brings an open file on screen, in the room a step was undone in: unseen, an undo looks like none.
+    func show(_ id: OpenItem.ID?, asPattern: Bool) {
+        show(id)
+        if let item = items.item(id ?? UUID()), isPattern(item) != asPattern { setPattern(asPattern, item) }
+    }
+
     func show(_ id: OpenItem.ID?) {
         guard let id, id != items.selectedID, items.item(id) != nil else { return }
         scaleEntry = nil
@@ -184,6 +194,14 @@ final class PadImages {
         items.restoreSelected()
         accesses.removeValue(forKey: item.id)?.release()
         page?.hold(tool)
+    }
+
+    /// Whether closing the file loses marks, rings, spots or a scale: they could not be written. Asks the disk.
+    func losesWork(of item: OpenItem) -> Bool {
+        if item.hasWork, work.losesMarks(of: item) { return true }
+        guard item.keepsWork, item.diffraction.work != nil else { return false }
+        work.flush(.image(item.id))
+        return !work.isKeeping(.image(item.id)) || !work.isOnDisk(.image(item.id))
     }
 
     /// The canvas has put another tool in the Pencil's hand (its double tap or squeeze): the room takes it over. The canvas knows shapes

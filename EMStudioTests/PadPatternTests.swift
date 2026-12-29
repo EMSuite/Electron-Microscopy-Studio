@@ -25,6 +25,14 @@ nonisolated final class PadPatternTests: XCTestCase {
         XCTAssertEqual(ring.point(about: centre).x, held.x, accuracy: 1e-9)
         XCTAssertEqual(ring.point(about: centre).y, held.y, accuracy: 1e-9)
         XCTAssertEqual([ring.annulus.inner, ring.annulus.outer], [36.7, 43.3], "a twelfth of the radius to each side")
+        // The centre's end moved: the point stays where it is on the picture.
+        let dragged = ring.following([CGPoint(x: 261.8, y: 253.2), held], from: [centre, held])
+        XCTAssertEqual(dragged.centre, CGPoint(x: 261.8, y: 253.2))
+        XCTAssertEqual(dragged.ring.radius, 1300.0.squareRoot(), accuracy: 1e-9)
+        // An arrow key moves the whole line: the beam's centre is not meant, the ring's point goes.
+        let nudged = ring.following([CGPoint(x: 258.8, y: 255.2), CGPoint(x: 282.8, y: 223.2)], from: [centre, held])
+        XCTAssertEqual(nudged.centre, centre)
+        XCTAssertEqual(nudged.ring.radius, 1649.0.squareRoot(), accuracy: 1e-9)
         ring.reach = 6
         XCTAssertEqual([ring.annulus.inner, ring.annulus.outer], [34, 46])
         XCTAssertEqual(ring.through(centre, about: centre).radius, 2, "no ring inside the beam")
@@ -32,7 +40,7 @@ nonisolated final class PadPatternTests: XCTestCase {
     }
 
     /// The app's computed gold pattern (0.0125 Å⁻¹ per pixel, a 4.0782 Å, the centre at 256, 256) by the iPad's steps: the ring is dragged
-    /// about a pixel beside {111}, calibrates the scale, and is then dragged beside {220}.
+    /// about a pixel beside {111}, calibrates the scale, and is then dragged beside {200}.
     @MainActor func testARingDraggedNearGoldCalibratesThePattern() async throws {
         let image = DemoDocuments.diffractionPattern(), analysis = DiffractionAnalysis()
         analysis.bind(image)
@@ -46,15 +54,15 @@ nonisolated final class PadPatternTests: XCTestCase {
             opened.through(CGPoint(x: centre.x + radius * 0.6, y: centre.y + radius * 0.8), about: centre).annulus
         }
         let gold = try XCTUnwrap(analysis.standardFamilies().first { $0.name == "{111}" }).family
-        let first = annulus(at: 33), second = annulus(at: 56.5)
+        let first = annulus(at: 33), second = annulus(at: 39.8)
         await analysis.fitRing(image: image, inner: first.inner, outer: first.outer, calibrateOn: gold)?.value
         XCTAssertNil(analysis.failure)
         await analysis.fitRing(image: image, inner: second.inner, outer: second.outer)?.value
         XCTAssertNil(analysis.failure)
         XCTAssertEqual(try XCTUnwrap(analysis.calibration(for: image)).deltaQ, 0.0125, accuracy: 0.0125 * 0.002)
         let rows = analysis.readout(image: image)
-        XCTAssertEqual(rows.map(\.family), ["{111}", "{220}"])
-        XCTAssertEqual(try XCTUnwrap(rows.last?.d), 4.0782 / 8.0.squareRoot(), accuracy: 1.4419 * 0.002)
+        XCTAssertEqual(rows.map(\.family), ["{111}", "{200}"])
+        XCTAssertEqual(try XCTUnwrap(rows.last?.d), 4.0782 / 2, accuracy: 2.0391 * 0.002)
     }
 
     /// Opt-in (see above). Nothing the iPad measured is taken over: the Mac finds the beam, fits every ring between the same radii and every

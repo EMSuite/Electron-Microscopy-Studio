@@ -79,7 +79,7 @@ struct PadPatternRoom: View {
         if page.analysis.isFindingCentre { return PadSentence(.working(nil), "Looking for the beam\u{2026}") }
         let isTouched = page.canvas.touch.isActive
         if !isTouched, let refusal = page.refusal {
-            return PadSentence(.check, page.isCalibrating ? "Not calibrated" : "No ring fitted", detail: refusal.asSentence)
+            return PadSentence(.check, refusal.title, detail: refusal.reason.asSentence)
         }
         if page.isCalibrating {
             let families = page.analysis.standardFamilies(), index = page.analysis.familyIndex
@@ -101,7 +101,7 @@ struct PadPatternRoom: View {
         guard let radius = row.radiusPx else { return PadSentence(.check, "\(name) was not fitted", detail: row.verdictWords.asSentence) }
         guard let d = row.d else { return PadSentence(.result, "\(name): \(PadPatternFormat.radius(radius))", detail: "The pattern has no scale yet.") }
         var detail = PadPatternFormat.radius(radius)
-        if row.isCalibrating {
+        if page.isScale(row.isCalibrating) {
             detail = "It set the scale."
         } else if page.expects, let listed = PadPatternFormat.listed(row), let difference = PadPatternFormat.difference(row) {
             detail = "\(page.analysis.crystal.name) \(listed), \(difference)"

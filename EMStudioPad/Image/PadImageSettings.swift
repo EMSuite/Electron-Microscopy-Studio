@@ -58,6 +58,20 @@ struct PadKindRow: View {
     }
 }
 
+/// Goes through the frames of a stack.
+struct PadFrameRow: View {
+    let room: PadImages
+    let item: OpenItem
+
+    var body: some View {
+        if let stack = item.stack {
+            AdjustmentSlider("Frame", value: Binding(get: { Double(item.requestedFrame + 1) }, set: { room.items.slideFrame(item, to: Int($0.rounded()) - 1) }),
+                             in: 1...Double(max(stack.frameCount, 2)), step: 1, format: .number.precision(.fractionLength(0)), unit: "of \(stack.frameCount)")
+                .accessibilityIdentifier("pad.image.frame")
+        }
+    }
+}
+
 /// Closes the image, and asks first when marks or a scale would be lost.
 struct PadCloseButton: View {
     let room: PadImages
@@ -65,17 +79,18 @@ struct PadCloseButton: View {
     @State private var isAsking = false
 
     var body: some View {
-        Button(room.isPattern(item) ? "Close Pattern" : "Close Image") { if item.hasWork, room.work.losesMarks(of: item) { isAsking = true } else { room.close(item) } }
+        Button(room.isPattern(item) ? "Close Pattern" : "Close Image") { if room.losesWork(of: item) { isAsking = true } else { room.close(item) } }
             .accessibilityIdentifier("pad.image.close")
             .confirmationDialog("Close \(item.url.lastPathComponent)?", isPresented: $isAsking, titleVisibility: .visible) {
-                Button("Close Image", role: .destructive) { room.close(item) }
+                Button("Close Without Them", role: .destructive) { room.close(item) }
             } message: {
-                Text("Its marks and the scale set by hand could not be kept and are lost.")
+                Text(room.isPattern(item) ? "Its rings, spots and scale could not be kept and are lost."
+                    : "Its marks and the scale set by hand could not be kept and are lost.")
             }
     }
 }
 
-private extension OpenItem {
+extension OpenItem {
     var hasWork: Bool { !measurements.marks.isEmpty || measurements.handScale != nil }
 }
 
@@ -252,12 +267,8 @@ private struct PadFileSection: View {
         InspectorSection("File") {
             // While Set Scale is open it has the switch.
             if room.scaleEntry == nil { PadDatabarRows(page: page, title: "Measure with databar") }
-            if let stack = item.stack {
-                AdjustmentSlider("Frame", value: Binding(get: { Double(item.requestedFrame + 1) },
-                                                         set: { room.items.slideFrame(item, to: Int($0.rounded()) - 1) }),
-                                 in: 1...Double(max(stack.frameCount, 2)), step: 1, format: .number.precision(.fractionLength(0)),
-                                 unit: "of \(stack.frameCount)")
-                    .accessibilityIdentifier("pad.image.frame")
+            PadFrameRow(room: room, item: item)
+            if item.stack != nil {
                 InspectorSwitchRow("Same contrast for every frame", isOn: Binding(
                     get: { item.presentation.windowLow != nil || item.presentation.windowHigh != nil },
                     set: { $0 ? item.presentation.holdCurrentRange() : item.presentation.resetWindow() }))
