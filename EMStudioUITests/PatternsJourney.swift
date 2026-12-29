@@ -86,7 +86,7 @@ nonisolated final class PatternsJourney: Journey {
             XCTAssertTrue(beam.contains("20"), "beam: \(beam)")
         }
         try step("the Display section changes the map's colormap") {
-            let popup = waitFor("patterns.colormap", timeout: 20)
+            let popup = inInspector("patterns.colormap", timeout: 20)
             try requireFrontmost()
             popup.click()
             let item = app.menuItems["Viridis"].firstMatch
@@ -95,7 +95,7 @@ nonisolated final class PatternsJourney: Journey {
             waitFor("patterns.map", timeout: 10)
         }
         try step("Virtual images: a tile on the map, the colour mix, the tiles pane") {
-            let choice = waitFor("patterns.map.choice", timeout: 30)
+            let choice = inInspector("patterns.map.choice", timeout: 30)
             let landed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: choice)
             XCTAssertEqual(XCTWaiter().wait(for: [landed], timeout: 60), .completed, "the pass over the scan did not land")
             try requireFrontmost()
@@ -107,7 +107,7 @@ nonisolated final class PatternsJourney: Journey {
             XCTAssertTrue((title.label + (title.value as? String ?? "")).contains("r2 c1"), title.label)
             for (name, tileName) in [("red", "r2 c1"), ("green", "r2 c2"), ("blue", "r2 c3")] {
                 try requireFrontmost()
-                waitFor("patterns.mix.\(name)", timeout: 10).click()
+                inInspector("patterns.mix.\(name)").click()
                 let item = app.menuItems[tileName].firstMatch
                 XCTAssertTrue(item.waitForExistence(timeout: 10), "no \(tileName) in the \(name) menu")
                 item.click()
@@ -115,14 +115,14 @@ nonisolated final class PatternsJourney: Journey {
             let mixed = waitFor("patterns.map.title", timeout: 10)
             XCTAssertTrue((mixed.label + (mixed.value as? String ?? "")).contains("colour mix"), mixed.label)
             try requireFrontmost()
-            waitFor("patterns.tiles", timeout: 10).click()
+            inInspector("patterns.tiles").click()
             waitFor("patterns.tiles.pane", timeout: 20)
             waitFor("patterns.tile.r0-c0", timeout: 20)
         }
         try step("Quality maps: image quality, then the average dot product, on the scan map (north star F3)") {
             for (item, words) in [("Image quality", "image quality"), ("Average dot product", "average dot product")] {
                 try requireFrontmost()
-                waitFor("patterns.map.choice", timeout: 10).click()
+                inInspector("patterns.map.choice").click()
                 let entry = app.menuItems[item].firstMatch
                 XCTAssertTrue(entry.waitForExistence(timeout: 10), "no \(item) in the Map menu")
                 entry.click()
@@ -145,7 +145,7 @@ nonisolated final class PatternsJourney: Journey {
         }
         try step("the Map menu lists the quality maps right after the virtual BSE, before the tiles") {
             try requireFrontmost()
-            let choice = waitFor("patterns.map.choice", timeout: 10)
+            let choice = inInspector("patterns.map.choice")
             XCTAssertEqual(choice.value as? String, "Mean intensity", "the pop-up does not show the chosen map")
             choice.click()
             let quality = app.menuItems["Image quality"].firstMatch

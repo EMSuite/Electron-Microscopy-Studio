@@ -42,17 +42,8 @@ struct PatternsRoom: View {
         let session = appState.ebsd
         let state = appState.patternsRoom
         Group {
-            if session.isOpening {
-                VStack(spacing: 12) {
-                    ProgressView().progressViewStyle(.linear).frame(maxWidth: EDXLayout.openingBarWidth)
-                        .accessibilityLabel("Opening dataset")
-                    Text("Opening dataset").font(.headline)
-                    Button("Stop") { session.stop() }
-                        .keyboardShortcut(.cancelAction)
-                        .accessibilityIdentifier("patterns.opening.stop")
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityIdentifier("patterns.opening")
+            if let file = session.opening {
+                OpeningScreen(file, room: .patterns) { session.stop() }
             } else if let document = session.document {
                 Group {
                     if session.showsTiles {
@@ -69,15 +60,7 @@ struct PatternsRoom: View {
                 .id(document.fileName)
                 .modifier(PatternsKeyedRoom(session: session))
             } else {
-                ContentUnavailableView {
-                    Label("No EBSD dataset open", systemImage: "square.grid.3x3.square")
-                } description: {
-                    Text("Open an h5ebsd pattern file (kikuchipy, Bruker, EDAX or Oxford H5OINA), or try the demo dataset from the Help menu.")
-                } actions: {
-                    Button("Open EBSD Dataset…") { state.requestImport() }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("patterns.openDataset")
-                }
+                EmptyRoomScreen(room: .patterns) { state.requestImport() }
             }
         }
         .onChange(of: state.importRequest) { showImporter = true }
@@ -138,9 +121,17 @@ struct ScanMapPane: View {
     var body: some View {
         VStack(spacing: 6) {
             header
-            GeometryReader { geometry in
-                content(in: geometry.size)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // A quality map is a map of a quantity: its colour bar stands under it. The intensity maps are pictures and have none.
+            let quantity = quantityName
+            MapWithKey(aspect: CGFloat(dataset.scanColumns) / CGFloat(dataset.scanRows), slot: quantity == nil ? .none : .colourBar) {
+                GeometryReader { geometry in
+                    content(in: geometry.size)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                if let quantity {
+                    MapQuantityBar(presentation: session.mapPresentation, unitLabel: quantity)
+                        .accessibilityIdentifier("patterns.map.colourBar")
+                }
             }
         }
         .padding(8)
@@ -178,6 +169,15 @@ struct ScanMapPane: View {
         }
     }
 
+    /// What the colour bar says of the map on screen: the quantity of a quality map, by its usual short name; nil for an intensity map.
+    private var quantityName: String? {
+        switch session.mapChoice {
+        case .imageQuality: "IQ"
+        case .dotProduct: "ADP"
+        case .mean, .bse, .tile, .mix: nil
+        }
+    }
+
     private func content(in size: CGSize) -> some View {
         let box = LayoutPolicy.fitted(in: size, aspect: CGFloat(dataset.scanColumns) / CGFloat(dataset.scanRows))
         let presentation = session.mapPresentation
@@ -212,7 +212,7 @@ struct ScanMapPane: View {
                 }
                 // The picked position, through the shader's own map, so it cannot slip from its scan point at any zoom; zoomed in, its handle.
                 SEMScanMarker(position: session.pinned, geometry: geometry, isHandle: mode == .panAndGrab, identifier: "patterns.map.marker",
-                              pick: { session.pin($0) }, step: { session.step($0) })
+                              onColours: session.mapChoice == .mix, pick: { session.pin($0) }, step: { session.step($0) })
             }
             .frame(width: box.width, height: box.height)
             .coordinateSpace(.named(SEMMapPointer.space))
@@ -229,10 +229,7 @@ struct ScanMapPane: View {
                     .opacity(presentation.showsScaleBar ? 1 : 0)
                     .accessibilityHidden(!presentation.showsScaleBar)
             } trailing: {
-                if let text = ZoomPan.badgeText(zoom: zp.drawZoom), let spoken = ZoomPan.badgeSpoken(zoom: zp.drawZoom) {
-                    Text(text).font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(Color.accentColor).fixedSize()
-                        .accessibilityLabel(spoken)
-                }
+                PictureZoomBadge(zoom: zp.drawZoom, hint: SEMMapPointer.zoomHint, identifier: "patterns.map.zoomBadge")
             }
         }
         .frame(width: box.width, height: box.height)
@@ -362,10 +359,7 @@ struct LivePatternPane: View {
                     .opacity(presentation.showsScaleBar ? 1 : 0)
                     .accessibilityHidden(!presentation.showsScaleBar)
             } trailing: {
-                if let text = ZoomPan.badgeText(zoom: zp.drawZoom), let spoken = ZoomPan.badgeSpoken(zoom: zp.drawZoom) {
-                    Text(text).font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(Color.accentColor).fixedSize()
-                        .accessibilityLabel(spoken)
-                }
+                PictureZoomBadge(zoom: zp.drawZoom, hint: SEMMapPointer.zoomHint, identifier: "patterns.pattern.zoomBadge")
             }
         }
         .frame(width: box.width, height: box.height)
@@ -403,8 +397,8 @@ struct LivePatternPane: View {
 
 // MARK: - The detector grid
 
-/// The grid's lines over the pattern, through the pane's geometry (they keep their place at any zoom); the mix's tiles outlined in red, green
-/// and blue, the tile on the map in the accent colour.
+/// The grid's lines over the pattern, through the pane's geometry (they keep their place at any zoom), as faint as any help to the eye; the
+/// mix's tiles outlined in red, green and blue, the channels they feed, the tile on the map as the region it is (`MarkInk.region`).
 private struct DetectorGridOverlay: View {
     let grid: VirtualBSEGrid
     let dataset: EBSDDataset
@@ -436,18 +430,19 @@ private struct DetectorGridOverlay: View {
             Path { p in
                 for tile in grid.tiles { p.addRect(paneRect(grid.rect(of: tile, patternRows: dataset.patternRows, patternColumns: dataset.patternColumns))) }
             }
-            .stroke(Color.white.opacity(0.55), lineWidth: 1)
+            .stroke(MarkInk.guide.color, lineWidth: 1)
             ForEach(Array(mixTiles.enumerated()), id: \.offset) { channel, tile in
                 if let tile {
                     Path { p in p.addRect(paneRect(grid.rect(of: tile, patternRows: dataset.patternRows, patternColumns: dataset.patternColumns)).insetBy(dx: 1, dy: 1)) }
-                        .stroke(colors[channel], lineWidth: 2)
+                        .strokedOnPicture(colors[channel], width: 2)
                 }
             }
             if let shown {
                 Path { p in p.addRect(paneRect(grid.rect(of: shown, patternRows: dataset.patternRows, patternColumns: dataset.patternColumns)).insetBy(dx: 2.5, dy: 2.5)) }
-                    .stroke(Color.accentColor, lineWidth: 1.5)
+                    .strokedOnPicture(MarkInk.region.color)
             }
         }
+        .pictureMarks()
         .accessibilityHidden(true)
     }
 }

@@ -16,14 +16,14 @@ nonisolated enum SessionEventSpeech {
     /// Whether VoiceOver hears `line`: every event but an empty line and a run's start line ("Opening scan.h5…", "Indexing 4125
     /// patterns with Hough (Ni)…"), whose outcome the line that ends the run says ("Opened …", "Indexed …", "Stopped …",
     /// "Refused: …", "Error: …"). The same rule as the lines the session record keeps (`SEMSessionRecord.note`), but for a line
-    /// whose failure the window also shows as an alert (`alertedPrefix`): the record keeps it, and VoiceOver reads the alert.
+    /// whose failure the window also shows as a problem (`alertedPrefix`): the record keeps it, and VoiceOver reads the panel.
     static func announces(_ line: String) -> Bool {
         !line.isEmpty && !line.hasSuffix("\u{2026}") && !line.hasPrefix(alertedPrefix)
     }
 
-    /// How the line of a failure starts that the session sends to the alert as well ("Master pattern: x.h5 is not an EMsoft master
-    /// pattern file.", `IndexingSession.openMasterPattern`). VoiceOver reads an alert as it opens, so the line spoken too said the
-    /// failure twice, and the alert's own speech waited behind it.
+    /// How the line of a failure starts that the session sends to the window's panel as well ("Master pattern: x.h5 is not an EMsoft master
+    /// pattern file.", `IndexingSession.openMasterPattern`). The panel speaks as it appears, so the line spoken too said the
+    /// failure twice, and the panel's own speech waited behind it.
     static let alertedPrefix = "Master pattern: "
 }
 

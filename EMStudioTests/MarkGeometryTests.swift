@@ -54,4 +54,13 @@ nonisolated final class MarkGeometryTests: XCTestCase {
         XCTAssertEqual(g.pointsPerPixel, 10)
         XCTAssertEqual(geometry(zoom: 3).pointsPerPixel, 30)
     }
+
+    /// The selected profile's 0 and its length stand at its ends while both ends are in the pane and the labels have room; else its length
+    /// stands at the middle. Zoomed in on one end, that end's 0 alone named nothing. Red under: each end decided by itself.
+    @MainActor func testAProfileIsLabelledAtItsEndsOnlyWhereBothShow() {
+        let start = CGRect(x: 10, y: 10, width: 14, height: 16), end = CGRect(x: 120, y: 10, width: 60, height: 16)
+        XCTAssertTrue(ImageMarksOverlay.labelsEnds(start: start, end: end, bothInPane: true))
+        XCTAssertFalse(ImageMarksOverlay.labelsEnds(start: start, end: end, bothInPane: false))
+        XCTAssertFalse(ImageMarksOverlay.labelsEnds(start: start, end: end.offsetBy(dx: -94, dy: 0), bothInPane: true), "2 pt apart")
+    }
 }

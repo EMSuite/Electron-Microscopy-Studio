@@ -125,16 +125,26 @@ nonisolated final class SEMNumberFormatTests: XCTestCase {
     /// in 1 bins".
     func testTheMapsCountsReadOneInTheSingular() {
         let ni = CrystalPhase(name: "Ni", spaceGroup: 225, pointGroup: "m-3m")
-        XCTAssertEqual(MapsRoomFormat.phasePoints(ni, count: 1), "m-3m · 1 point")
-        XCTAssertEqual(MapsRoomFormat.phasePoints(ni, count: 3812), "m-3m · 3812 points", "never grouped")
-        XCTAssertEqual(MapsRoomFormat.phasePoints(ni, count: 3812, of: 4125, locale: Locale(identifier: "en_US")), "m-3m · 3812 points · 92.4 %")
-        XCTAssertEqual(MapsRoomFormat.indexedPoints([PhaseList.notIndexedID: 5, 1: 3, 2: 4]), 7, "a point not indexed is no phase's")
-        XCTAssertEqual(MapsRoomFormat.phasePoints(CrystalPhase(name: "x"), count: 2), "no point group · 2 points")
-        XCTAssertEqual(MapsRoomFormat.phasePoints(CrystalPhase(name: "x"), count: 2, missing: UnitDisplay.noValue), "— · 2 points")
+        XCTAssertEqual(MapsRoomFormat.phasePoints(ni, count: 1, of: 8, locale: en), "m-3m · 1 point · 12.5 %")
+        XCTAssertEqual(MapsRoomFormat.phasePoints(ni, count: 3812, of: 4125, locale: en), "m-3m · 3812 points · 92.4 %", "never grouped")
+        XCTAssertEqual(MapsRoomFormat.phasePoints(CrystalPhase(name: "x"), count: 2, of: 2, locale: de), "no point group · 2 points · 100,0 %")
         XCTAssertEqual(MapsRoomFormat.histogramSpoken(.kam, histogram: AngleHistogram(values: [0.5], edges: [0, 1])),
                        "Histogram of KAM, 1 value in 1 bin")
         XCTAssertEqual(MapsRoomFormat.histogramSpoken(.kam, histogram: AngleHistogram(values: [0.5, 1.5, 1.6], edges: [0, 1, 2])),
                        "Histogram of KAM, 3 values in 2 bins")
+    }
+
+    /// A share is of all the map's points, so the phases and the points not indexed make 100 %. Red before: of the indexed points, a map
+    /// of one phase read "100,0 %" with 124906 of its 2953434 points not indexed. "100.0 %" is all and "0.0 %" is none.
+    func testAShareIsOfAllTheMapsPoints() {
+        XCTAssertEqual(MapsRoomFormat.pointsAndShare(2_828_528, of: 2_953_434, locale: de), "2828528 points · 95,8 %")
+        XCTAssertEqual(MapsRoomFormat.pointsAndShare(124_906, of: 2_953_434, locale: de), "124906 points · 4,2 %")
+        XCTAssertEqual(MapsRoomFormat.share(5, of: 2_953_434, locale: en), "<0.1 %")
+        XCTAssertEqual(MapsRoomFormat.share(2_953_429, of: 2_953_434, locale: en), ">99.9 %")
+        XCTAssertEqual(MapsRoomFormat.share(0, of: 7, locale: en), "0.0 %")
+        XCTAssertEqual(MapsRoomFormat.share(7, of: 7, locale: en), "100.0 %")
+        XCTAssertNil(MapsRoomFormat.share(0, of: 0), "a map without points has no shares")
+        XCTAssertEqual(MapsRoomFormat.pointsAndShare(0, of: 0), "0 points")
     }
 
     /// The Maps and Patterns rooms' typed fields share `Num`'s styles and never group: "12345" where a German field read "12.345", a

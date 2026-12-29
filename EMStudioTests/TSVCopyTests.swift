@@ -1,8 +1,7 @@
 //
 //  TSVCopyTests.swift
 //  ⌘C's lines keep their columns (#287): a tab or a line break inside a cell (a file's name) becomes a space in each of the three
-//  table copies, which write their lines through one helper (`TSV.line`); and the error alert's Copy Details writes through the
-//  app's one pasteboard writer (`SystemPaneTextWriter`).
+//  table copies, which write their lines through one helper (`TSV.line`).
 //
 
 import TEMCore
@@ -42,13 +41,5 @@ nonisolated final class TSVCopyTests: XCTestCase {
             XCTAssertTrue(text.contains("TSV.line("), path)
             XCTAssertFalse(text.contains("joined(separator: \"\\t\")"), "\(path) joins its cells itself")
         }
-    }
-
-    /// The error alert's Copy Details writes through the app's one pasteboard writer, not one of the window's own.
-    /// Red before: the window cleared and set the general pasteboard itself.
-    func testCopyDetailsWritesThroughTheOnePasteboardWriter() throws {
-        let view = try source("EMStudio/UI/ContentView.swift")
-        XCTAssertTrue(view.contains("if action == .copyDetails { SystemPaneTextWriter().write(appState.errorMessage ?? \"\") }"))
-        XCTAssertFalse(view.contains("NSPasteboard"), "the window has no pasteboard code of its own")
     }
 }

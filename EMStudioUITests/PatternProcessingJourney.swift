@@ -31,7 +31,7 @@ nonisolated final class PatternProcessingJourney: Journey {
         }
         try step("Raw shows the stored pattern again") {
             try requireFrontmost()
-            let display = waitFor("patterns.display", timeout: 20)
+            let display = inInspector("patterns.display", timeout: 20)
             let raw0 = display.radioButtons["Raw"].exists ? display.radioButtons["Raw"] : display.buttons["Raw"]
             raw0.firstMatch.click()
             let raw = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !self.patternTitle().contains("processed") }, object: nil)

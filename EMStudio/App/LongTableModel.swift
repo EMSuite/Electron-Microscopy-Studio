@@ -9,12 +9,15 @@
 import CoreGraphics
 import SwiftUI
 
-/// A column: its title as drawn and copied, the words VoiceOver says for it, and its widths.
+/// A column: its title as drawn and copied, the words VoiceOver says for it, and its widths. A number's two widths are one; a name's column may
+/// get narrower than its words.
 nonisolated struct LongTableColumn: Equatable, Sendable {
     let title: String
     let spoken: String
     let minimum: CGFloat
     let ideal: CGFloat
+
+    var mayCut: Bool { minimum < ideal }
 }
 
 /// The column the rows are sorted by, named by its title, and the direction.

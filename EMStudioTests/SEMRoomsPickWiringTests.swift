@@ -83,6 +83,7 @@ nonisolated final class SEMRoomsPickWiringTests: XCTestCase {
         for path in ["EMStudio/UI/PatternsRoom.swift", "EMStudio/UI/IndexingRoom.swift", "EMStudio/UI/MapsRoom.swift"] {
             let text = try code(path)
             XCTAssertTrue(text.contains(".modifier(SEMRoomFocus()) .onKeyPress(phases: .down)")
+                          || text.contains(".modifier(SEMRoomFocus(held: keyboard)) .onKeyPress(phases: .down)")
                           || text.contains(".modifier(SEMRoomFocus(copy: pickedRow == nil ? nil : { copiedPickedRow() })) .onKeyPress(phases: .down)"), path)
             XCTAssertFalse(text.contains(".focusable()"), "\(path) makes its own focusable root")
         }
@@ -90,10 +91,11 @@ nonisolated final class SEMRoomsPickWiringTests: XCTestCase {
         XCTAssertTrue(pick.contains(".focusable() .focusEffectDisabled()"))
         // Bound to a value: a Bool bound with `focused(_:)` reads true while the Results, Bands or Grains table inside the root has the
         // keyboard, so the press would leave the arrows with the table (Apple's `FocusState`, "Nest focusable views").
-        XCTAssertTrue(pick.contains("@FocusState private var focus: Target?"))
-        XCTAssertTrue(pick.contains(".focused($focus, equals: .room)"))
-        XCTAssertTrue(pick.contains(".defaultFocus($focus, .room)"))
-        XCTAssertTrue(pick.contains(".environment(\\.semRoomKeys, SEMRoomKeys { if focus != .room { focus = .room } })"))
+        XCTAssertTrue(pick.contains("@FocusState private var own: Target?"))
+        XCTAssertTrue(pick.contains("let focus = held ?? $own"), "a parent that rebuilds the container holds the state")
+        XCTAssertTrue(pick.contains(".focused(focus, equals: .room)"))
+        XCTAssertTrue(pick.contains(".defaultFocus(focus, .room)"))
+        XCTAssertTrue(pick.contains(".environment(\\.semRoomKeys, SEMRoomKeys { if focus.wrappedValue != .room { focus.wrappedValue = .room } })"))
         XCTAssertFalse(pick.contains("FocusState private var hasKeys: Bool"), "a Bool focus state reads the table's focus as the room's")
         XCTAssertEqual(pick.components(separatedBy: "roomKeys.take()").count - 1, 3, "the scrub, the handle and the map press take the keyboard")
         XCTAssertTrue(pick.contains(".gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(SEMMapPointer.space)).onChanged"))
