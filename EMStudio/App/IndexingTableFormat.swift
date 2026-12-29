@@ -67,18 +67,18 @@ nonisolated enum IndexingTableFormat {
     }
 
     /// An angle (or any value shown to a fixed number of decimals): "12,3"; `UnitDisplay.noValue` where there is none (NaN).
-    static func angle(_ v: Double, digits: Int = 1, locale: Locale = .autoupdatingCurrent) -> String {
+    static func angle(_ v: Double, digits: Int = 1, locale: Locale = UnitDisplay.reader) -> String {
         UnitDisplay.fixed(v, places: digits, locale: locale)
     }
 
     /// A Hough point's confidence index: two decimals, as the status line and the run's mean write it.
-    static func confidence(_ v: Double, locale: Locale = .autoupdatingCurrent) -> String { angle(v, digits: 2, locale: locale) }
+    static func confidence(_ v: Double, locale: Locale = UnitDisplay.reader) -> String { angle(v, digits: 2, locale: locale) }
 
     /// A dictionary's score: three decimals, because the best matches of neighbouring points differ in the third.
-    static func fraction(_ v: Double, locale: Locale = .autoupdatingCurrent) -> String { angle(v, digits: 3, locale: locale) }
+    static func fraction(_ v: Double, locale: Locale = UnitDisplay.reader) -> String { angle(v, digits: 3, locale: locale) }
 
     /// A value of any size (pattern quality): up to four significant digits.
-    static func number(_ v: Double, locale: Locale = .autoupdatingCurrent) -> String { UnitDisplay.number(v, digits: 4, locale: locale) }
+    static func number(_ v: Double, locale: Locale = UnitDisplay.reader) -> String { UnitDisplay.number(v, digits: 4, locale: locale) }
 
     /// A dictionary row's Simulation cell, the dictionary pattern it matched best; `UnitDisplay.noValue` where it matched none.
     static func simulation(_ index: Int) -> String { index >= 0 ? String(index) : UnitDisplay.noValue }
@@ -88,7 +88,7 @@ nonisolated enum IndexingTableFormat {
     static func bandFamily(_ family: String?, isValid: Bool) -> String { family ?? (isValid ? UnitDisplay.noValue : "invalid") }
 
     /// The Bands table's Fit ° cell: two decimals, `UnitDisplay.noValue` for a band the fit did not weigh.
-    static func bandFit(_ degrees: Double?, locale: Locale = .autoupdatingCurrent) -> String { angle(degrees ?? .nan, digits: 2, locale: locale) }
+    static func bandFit(_ degrees: Double?, locale: Locale = UnitDisplay.reader) -> String { angle(degrees ?? .nan, digits: 2, locale: locale) }
 
     /// The Bands table's column titles: the band's rank, ρ and θ, the Radon peak and width, the family matched and the fit.
     static let bandTitles = ["#", "ρ (px)", "θ (°)", "Peak", "Width", "Family", "Fit (°)"]
@@ -97,17 +97,17 @@ nonisolated enum IndexingTableFormat {
 
     /// The Bands table's ρ (px) and θ (°): one decimal, as the Euler angles beside it. The transform steps by about a pixel and by a
     /// degree, and the fit between the steps is good to about a tenth of one.
-    static func bandPlace(_ value: Double, of band: IndexedBand, locale: Locale = .autoupdatingCurrent) -> String {
+    static func bandPlace(_ value: Double, of band: IndexedBand, locale: Locale = UnitDisplay.reader) -> String {
         angle(band.isValid ? value : .nan, locale: locale)
     }
 
     /// The Bands table's Peak at `places` decimals (`peakPlaces`).
-    static func bandPeak(_ band: IndexedBand, places: Int, locale: Locale = .autoupdatingCurrent) -> String {
+    static func bandPeak(_ band: IndexedBand, places: Int, locale: Locale = UnitDisplay.reader) -> String {
         angle(band.isValid ? band.peak : .nan, digits: places, locale: locale)
     }
 
     /// The Bands table's Width, in steps of the transform: two decimals.
-    static func bandWidth(_ band: IndexedBand, locale: Locale = .autoupdatingCurrent) -> String {
+    static func bandWidth(_ band: IndexedBand, locale: Locale = UnitDisplay.reader) -> String {
         angle(band.isValid ? band.width : .nan, digits: 2, locale: locale)
     }
 
@@ -121,7 +121,7 @@ nonisolated enum IndexingTableFormat {
     }
 
     /// A band's cells, as the Bands table shows them, in `bandTitles` order; the rank as it is (never grouped).
-    static func bandCells(_ band: IndexedBand, peakPlaces places: Int, locale: Locale = .autoupdatingCurrent) -> [String] {
+    static func bandCells(_ band: IndexedBand, peakPlaces places: Int, locale: Locale = UnitDisplay.reader) -> [String] {
         [String(band.id), bandPlace(band.rho, of: band, locale: locale), bandPlace(band.thetaDegrees, of: band, locale: locale),
          bandPeak(band, places: places, locale: locale), bandWidth(band, locale: locale), bandFamily(band.family, isValid: band.isValid),
          bandFit(band.fitDegrees, locale: locale)]
@@ -129,7 +129,7 @@ nonisolated enum IndexingTableFormat {
 
     /// ⌘C's text for the Bands table: the header line, then `bands` (in the order given: the table's, strongest first), each its cells
     /// joined by tabs (`TSV.line`). `places` are the table's (`peakPlaces` of all its bands). "" for no bands.
-    static func bandsCopyText(_ bands: [IndexedBand], peakPlaces places: Int, locale: Locale = .autoupdatingCurrent) -> String {
+    static func bandsCopyText(_ bands: [IndexedBand], peakPlaces places: Int, locale: Locale = UnitDisplay.reader) -> String {
         guard !bands.isEmpty else { return "" }
         return ([TSV.line(bandTitles)] + bands.map { TSV.line(bandCells($0, peakPlaces: places, locale: locale)) }).joined(separator: "\n")
     }
@@ -145,7 +145,7 @@ nonisolated enum IndexingTableFormat {
     }
 
     /// A row's cells, as the table shows them, in `titles` order.
-    static func cells(_ row: IndexingResult.Row, method: IndexingMethod, locale: Locale = .autoupdatingCurrent) -> [String] {
+    static func cells(_ row: IndexingResult.Row, method: IndexingMethod, locale: Locale = UnitDisplay.reader) -> [String] {
         let head = [String(row.row), String(row.column), row.phase, angle(row.phi1, locale: locale), angle(row.capitalPhi, locale: locale),
                     angle(row.phi2, locale: locale)]
         switch method {
@@ -159,7 +159,7 @@ nonisolated enum IndexingTableFormat {
 
     /// ⌘C's text: the header line, then `rows` (in the order given: the table's), each its cells joined by tabs; a tab or line break in
     /// a cell (a phase's name) becomes a space (`TSV.line`). "" for no rows.
-    static func copyText(_ rows: [IndexingResult.Row], method: IndexingMethod, scoreTitle: String, locale: Locale = .autoupdatingCurrent) -> String {
+    static func copyText(_ rows: [IndexingResult.Row], method: IndexingMethod, scoreTitle: String, locale: Locale = UnitDisplay.reader) -> String {
         guard !rows.isEmpty else { return "" }
         return ([TSV.line(titles(method: method, scoreTitle: scoreTitle))] + rows.map { TSV.line(cells($0, method: method, locale: locale)) })
             .joined(separator: "\n")

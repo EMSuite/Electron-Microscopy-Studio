@@ -58,7 +58,9 @@ door this one follows (4DSTEM Studio `docs/agent-door.md`). This app hands the d
 | `get_crystal_view` | the Diffraction room's crystal pane: shown or hidden, the phase, the zone axis nearest the drawn orientation and the tilt off it, the orientation as the 3 by 3 matrix the simulated spots are drawn with, the unit cell switch and the scene (atoms and bonds by element, cell lengths); with `picture`, the pane's picture (the first ask starts the drawing and answers 409, ask again); empty, said in words, while the spots are off or a Simulation document has no phase yet |
 
 Every picture and number comes from the code that draws or exports it for the person, so the agent judges what the
-person sees. Numbers in JSON fields use a point; the status and Output lines are the window's own text, in the Mac's Region.
+person sees. Numbers in JSON fields use a point, and so do the sentences written for the answer. A text the window keeps is handed
+on as it stands: the status and Output lines, a room's notices and the refusal of a run. It was written in the Mac's Region
+unless an agent's own call wrote it, so read numbers from the fields, never from these texts.
 
 ## Tools that act
 

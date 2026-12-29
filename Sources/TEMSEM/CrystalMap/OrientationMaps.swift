@@ -147,7 +147,7 @@ nonisolated extension OrientationMaps {
     /// "· not indexed" for a point without a phase; nil off the map or where no point is. `shape` is the map's `gridShape` where the
     /// caller holds it (the hover asks on every move); nil works it out from the coordinates.
     package static func readout(_ map: CrystalMap, grid: [Int], row: Int, column: Int, shape: (rows: Int, columns: Int)? = nil,
-                                locale: Locale = .autoupdatingCurrent) -> String? {
+                                locale: Locale = UnitDisplay.reader) -> String? {
         let (rows, columns) = shape ?? gridShape(map)
         guard row >= 0, row < rows, column >= 0, column < columns, grid.count == rows * columns else { return nil }
         let i = grid[row * columns + column]

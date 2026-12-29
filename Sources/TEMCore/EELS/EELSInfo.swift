@@ -16,7 +16,7 @@ package nonisolated struct EELSInfoRow: Equatable, Sendable, Identifiable {
 package nonisolated enum EELSInfoFormat {
     /// The rows in order; a row the file has no value for is left out.
     package static func rows(_ source: LoadedEELS, beamEnergyKeV: Double?, beamEnergySource: BeamEnergySource?,
-                             locale: Locale = .autoupdatingCurrent) -> [EELSInfoRow] {
+                             locale: Locale = UnitDisplay.reader) -> [EELSInfoRow] {
         func sig(_ v: Double, _ digits: Int) -> String { EELSRoomFormat.sig(v, digits, locale: locale) }
         // The file's axes as read, also after Align has replaced the cubes (`LoadedEELS.fileAxis`).
         let image = source.image, axis = source.fileAxis

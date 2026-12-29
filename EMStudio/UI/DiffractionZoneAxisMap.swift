@@ -239,13 +239,13 @@ nonisolated enum DiffractionZoneAxisMapText {
     }
 
     /// A row's angle from the beam: "45.0°".
-    static func angle(_ row: TiltListRow, locale: Locale = .autoupdatingCurrent) -> String {
+    static func angle(_ row: TiltListRow, locale: Locale = UnitDisplay.reader) -> String {
         "\(Num.fixed(row.angleFromBeamDeg, 1, locale: locale))°"
     }
 
     /// The tilts that bring a row's zone axis onto the beam: "α 24.1°, β -26.6°", with "out of range" where the holder does not reach
     /// them; nil while the tilt axis is not calibrated.
-    static func tilts(_ row: TiltListRow, locale: Locale = .autoupdatingCurrent) -> String? {
+    static func tilts(_ row: TiltListRow, locale: Locale = UnitDisplay.reader) -> String? {
         guard let target = row.target, let reachable = row.reachable else { return nil }
         let text = "α \(Num.fixed(target.alpha, 1, locale: locale))°, β \(Num.fixed(target.beta, 1, locale: locale))°"
         return reachable ? text : text + ", out of range"

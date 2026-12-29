@@ -520,7 +520,7 @@ package nonisolated struct IndexingResult: Sendable {
     /// The status line over the map: "row 12 · col 40 · Ni · φ₁ 12,3° Φ 44,0° φ₂ 271,5° · CI 0,82 · fit 0,6° · bands 9 of 10"; a point
     /// not indexed says so with its band count, a point the run has not reached says "not indexed yet". A dictionary run's point:
     /// "row 12 · col 40 · ni · φ₁ … Φ … φ₂ … · NCC 0,412 · OSM 4,25". nil outside the scan.
-    package func readout(at position: EBSDPosition, locale: Locale = .autoupdatingCurrent) -> String? {
+    package func readout(at position: EBSDPosition, locale: Locale = UnitDisplay.reader) -> String? {
         guard position.isInside(rows: scanRows, columns: scanColumns) else { return nil }
         let head = "row \(position.row) · col \(position.column)"
         guard let s = solution(at: position) else { return head + " · not indexed yet" }

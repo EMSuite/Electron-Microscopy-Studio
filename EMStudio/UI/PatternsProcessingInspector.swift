@@ -45,7 +45,7 @@ struct PatternsProcessingSections: View {
 
     /// NLPAR's λ as the row reads it: three decimals in the reader's locale, as the session report writes it ("0,123" in de_DE, where
     /// `%.3f` always printed a point beside the locale's fields).
-    nonisolated static func lambdaText(_ lambda: Double, locale: Locale = .autoupdatingCurrent) -> String {
+    nonisolated static func lambdaText(_ lambda: Double, locale: Locale = UnitDisplay.reader) -> String {
         Num.fixed(lambda, 3, locale: locale)
     }
 

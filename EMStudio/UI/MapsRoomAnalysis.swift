@@ -300,7 +300,7 @@ nonisolated struct MapsSlipRow: Identifiable, Equatable, Sendable {
     }
 
     /// The Trace cell: "132", or "no trace" for a plane parallel to the map, as `traceText` says it.
-    func traceText(locale: Locale = .autoupdatingCurrent) -> String {
+    func traceText(locale: Locale = UnitDisplay.reader) -> String {
         traceDegrees.isFinite ? MapsRoomFormat.angle(traceDegrees, digits: 0, locale: locale) : "no trace"
     }
 }

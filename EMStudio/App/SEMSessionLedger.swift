@@ -34,7 +34,7 @@ enum SEMSessionLedger {
     }
 
     /// The window's SEM rows, their numbers in `locale` (the session report passes `ExportSnapshot.labelLocale`).
-    static func rows(of appState: AppState, locale: Locale = .autoupdatingCurrent) -> [SEMSessionRow] {
+    static func rows(of appState: AppState, locale: Locale = UnitDisplay.reader) -> [SEMSessionRow] {
         // The room's fit counts only for the SEM file the line table was read from.
         let fit = appState.edx.source?.metadata.filePath == appState.semEDS.path ? appState.edx.fit : nil
         return rows(patterns: appState.ebsd, indexing: appState.indexing, maps: appState.maps, eds: appState.semEDS, edsFit: fit,
@@ -42,7 +42,7 @@ enum SEMSessionLedger {
     }
 
     static func rows(patterns: EBSDSession, indexing: IndexingSession, maps: OrientationMapSession, eds: SEMEDSState,
-                     edsFit: PooledQuantification? = nil, record: SEMSessionRecord, locale: Locale = .autoupdatingCurrent) -> [SEMSessionRow] {
+                     edsFit: PooledQuantification? = nil, record: SEMSessionRecord, locale: Locale = UnitDisplay.reader) -> [SEMSessionRow] {
         var rows: [SEMSessionRow] = []
         var since: Date?
         if let document = patterns.document {
@@ -96,7 +96,7 @@ enum SEMSessionLedger {
 
     /// Each stage the pipeline runs, in the inspector's words, in the order the stages run; every number in `locale`, NLPAR's λ too.
     nonisolated static func processingFields(_ p: PatternPipeline, dataset: EBSDDataset, lambda: Double?,
-                                             locale: Locale = .autoupdatingCurrent) -> [SEMSessionField] {
+                                             locale: Locale = UnitDisplay.reader) -> [SEMSessionField] {
         let n = { (v: Double) in UnitDisplay.number(v, locale: locale) }
         var out: [SEMSessionField] = []
         if p.staticStage.isOn {
@@ -275,7 +275,7 @@ enum SEMSessionLedger {
     }
 
     /// The Hough settings in the inspector's words.
-    nonisolated static func houghFields(_ s: HoughIndexingSettings, locale: Locale = .autoupdatingCurrent) -> [SEMSessionField] {
+    nonisolated static func houghFields(_ s: HoughIndexingSettings, locale: Locale = UnitDisplay.reader) -> [SEMSessionField] {
         let n = { (v: Double) in UnitDisplay.number(v, digits: 4, locale: locale) }
         return [
             SEMSessionField("Bands", "\(s.bands)"),
@@ -323,7 +323,7 @@ enum SEMSessionLedger {
     }
 
     /// The mean GOS over the grain table and the mean KAM over the points that have one, in degrees.
-    nonisolated static func grainMeans(_ means: MapAnalysis.Means, locale: Locale = .autoupdatingCurrent) -> [SEMSessionField] {
+    nonisolated static func grainMeans(_ means: MapAnalysis.Means, locale: Locale = UnitDisplay.reader) -> [SEMSessionField] {
         var out: [SEMSessionField] = []
         if let gos = means.gos {
             out.append(SEMSessionField("Mean GOS", "\(MapsRoomFormat.angle(gos.degrees, digits: 2, locale: locale))° over \(UnitDisplay.count(gos.count, "grain", "grains"))"))
@@ -356,7 +356,7 @@ enum SEMSessionLedger {
     /// fitted area with σ, the numbers on the room's table (walk 2026-11-26: Results showed the window sums of open time under "composition"
     /// beside the room's fit, two answers for one spectrum). Before that, exspy's line windows (Info › Line Windows): each line's energy,
     /// its integration and background windows and the counts in them.
-    static func compositionRows(_ eds: SEMEDSState, fit: PooledQuantification? = nil, locale: Locale = .autoupdatingCurrent) -> [SEMSessionRow] {
+    static func compositionRows(_ eds: SEMEDSState, fit: PooledQuantification? = nil, locale: Locale = UnitDisplay.reader) -> [SEMSessionRow] {
         guard eds.isSEMSpectrum, let path = eds.path else { return [] }
         let url = URL(fileURLWithPath: path)
         if let fit {

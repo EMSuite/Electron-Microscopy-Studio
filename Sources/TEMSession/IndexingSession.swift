@@ -845,7 +845,7 @@ package final class IndexingSession {
     /// `locale` as the Dictionary section's size row writes it (`UnitDisplay.number`): "2,675°" in German, where three significant
     /// digits by FormatStyle read "2,68°".
     nonisolated package static func dictionaryStartLine(points: Int, phases: [String], resolution: Double, metric: String,
-                                                        locale: Locale = .autoupdatingCurrent) -> String {
+                                                        locale: Locale = UnitDisplay.reader) -> String {
         let at = "\(UnitDisplay.number(resolution, locale: locale))° (\(metric))"
         guard phases.count != 1 else { return "Indexing \(points) patterns against the \(phases[0]) dictionary at \(at)…" }
         return "Indexing \(points) patterns against \(phases.count) dictionaries (\(phases.joined(separator: ", "))) at \(at); "
