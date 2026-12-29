@@ -99,6 +99,10 @@ nonisolated final class MarkKeepingTests: XCTestCase {
         let (second, again) = try await open(url, store)
         XCTAssertEqual(again.closedScaleFile, "steel.txt", "setup: still closed")
         XCTAssertNil(ImageInfoFormat.closedScaleFile(again.closedScaleFile, image: try XCTUnwrap(again.session.image)))
+        XCTAssertTrue(MacTEMAgentDoor.imageRoom(second, again)["scale_file_note"] is NSNull, "the agent door asks the same image")
+        again.useFileCalibration()
+        XCTAssertNotNil(ImageInfoFormat.closedScaleFile(again.closedScaleFile, image: try XCTUnwrap(again.session.image)), "without it the sentence is back")
+        XCTAssertNil(again.setScale(try XCTUnwrap(HandScale(pixels: 4, length: 10, unit: "nm"))))
         close(second)
     }
 
