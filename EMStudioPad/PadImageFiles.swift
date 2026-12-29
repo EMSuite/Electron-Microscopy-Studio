@@ -1,13 +1,14 @@
 //
 //  PadImageFiles.swift
-//  Role: what the iPad's Files picker offers: every type the shared readers open (`ImageFile`, #1302). The formats that need HDF5 (Velox
-//        .emd, HyperSpy) follow when FormatoKit's HDF5 builds for iPadOS.
+//  Role: what the iPad's Files picker offers: every image the shared reader opens (`ImageOpening`), but for the formats of HDF5 (Velox and
+//        HyperSpy files), which follow when FormatoKit's HDF5 is in the iPad app.
 //
 
-import TEMImages
+import TEMCore
 import UniformTypeIdentifiers
 
 nonisolated enum PadImageFiles {
-    /// Every type `ImageFile.extensions` names, declared by an app or not.
-    static let contentTypes = ImageFile.extensions.compactMap { UTType(filenameExtension: $0) }
+    static let extensions = ImageOpening.readableExtensions.filter { $0 != "emd" }
+    /// Every type `extensions` names, declared by an app or not.
+    static let contentTypes = extensions.compactMap { UTType(filenameExtension: $0) }
 }

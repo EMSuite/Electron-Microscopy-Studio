@@ -49,11 +49,11 @@ nonisolated final class ExportPanelsTests: XCTestCase {
         XCTAssertNil(ExportPanels.defaultFolder(for: older))
 
         let root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
-        for name in ["ExportSnapshot", "FFTExportSnapshot", "ResultsExportSnapshot"] {
-            let source = try String(contentsOf: root.appendingPathComponent("EMStudio/App/\(name).swift"), encoding: .utf8)
-            XCTAssertFalse(source.contains("directory: url?.deletingLastPathComponent()"), name)
-            XCTAssertFalse(source.contains("directory: item.url.deletingLastPathComponent()"), name)
-            XCTAssertTrue(source.contains("ExportPanels.defaultFolder(for:"), name)
+        for file in ["Sources/TEMSession/ExportSnapshot", "EMStudio/App/FFTExportSnapshot", "EMStudio/App/ResultsExportSnapshot"] {
+            let source = try String(contentsOf: root.appendingPathComponent(file + ".swift"), encoding: .utf8)
+            XCTAssertFalse(source.contains("directory: url?.deletingLastPathComponent()"), file)
+            XCTAssertFalse(source.contains("directory: item.url.deletingLastPathComponent()"), file)
+            XCTAssertTrue(source.contains("defaultFolder(for: "), file)
         }
     }
 }
