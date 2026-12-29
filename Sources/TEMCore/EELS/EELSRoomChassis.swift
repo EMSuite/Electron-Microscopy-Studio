@@ -478,8 +478,13 @@ extension EELSRoomFormat {
         switch choice {
         case .none: nil
         case .given: "given"
-        case .iakoubovskii(let rho, _, _): "Iakoubovskii, \(sig(rho, 4, locale: locale)) g/cm³"
+        case .iakoubovskii(let rho): "Iakoubovskii" + (rho.map { ", \(sig($0, 4, locale: locale)) g/cm³" } ?? "")
         }
+    }
+
+    /// The estimate's factor for the two angles, for the room's λ rows: the thickness in nm is t/λ × factor × λ, as in exSpy; t/λ itself stays as measured.
+    package static func angularCorrectionNote(_ factor: Double) -> String {
+        "The thickness in nm includes Iakoubovskii's correction for the two angles, × \(sig(factor, 3)); t/λ does not."
     }
 
     /// Where a value comes from: the file, typed, or nowhere.

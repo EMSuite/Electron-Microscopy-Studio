@@ -1267,6 +1267,7 @@ package final class OpenItems {
         item.multislice.stop()   // a frozen-phonon run ends with its document (#896), freeing the one-run gate
         item.cbed.stop()         // and a CBED run (#912)
         item.stem.close()        // and a STEM scan (#913)
+        item.diffraction.close() // and the search for the beam (#1477)
         item.measurements.close()
         item.releasePixels()
         queue.removeAll { $0 === item }
