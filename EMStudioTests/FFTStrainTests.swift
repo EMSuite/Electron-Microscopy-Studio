@@ -72,8 +72,8 @@ nonisolated final class FFTStrainTests: XCTestCase {
     // MARK: - The product
 
     /// Each map is the kit's GPA of the same crop with the same reflections and window, εxx its column-column strain, εyy its
-    /// row-row, εxy its row-column, drawn by `FFTStrainWork.drawn`. Red under: εxx and εyy swapped; the window not passed; the crop
-    /// not taken.
+    /// row-row, εxy its row-column, drawn by `FFTStrainWork.drawn` and opened on `openingRange` where both amplitudes show the lattice. Red
+    /// under: εxx and εyy swapped; the window not passed; the crop not taken; one map's range on another.
     func testEachMapIsTheKitsOnTheSameCrop() async throws {
         let image = FFTAnalysisTests.plant()
         let g1 = FFTStrainReflection(try FFTAnalysisTests.measured(row: Self.first.row, col: Self.first.col), spot: 1)
@@ -89,7 +89,9 @@ nonisolated final class FFTStrainTests: XCTestCase {
                                                               (.rotation, kit.rotation)]
         for (component, values) in maps {
             let canvas = product.canvas(component)
-            let expected = FFTStrainWork.drawn(values, width: 64, height: 64)
+            let range = FFTStrainWork.openingRange(of: values, where: FFTStrainWork.latticeIsSeen(kit.amplitude1, kit.amplitude2))
+            XCTAssertEqual(product.range(component, whole: false), range, "\(component)")
+            let expected = FFTStrainWork.drawn(values, width: 64, height: 64, range: range)
             XCTAssertEqual(canvas.width, 64)
             XCTAssertEqual(canvas.height, 64)
             XCTAssertEqual(canvas.normalized, expected.normalized, "\(component)")
@@ -99,20 +101,55 @@ nonisolated final class FFTStrainTests: XCTestCase {
         XCTAssertEqual(product.unmeasured, kit.strainRR.filter { !$0.isFinite }.count)
     }
 
-    /// A map is drawn over the 99th percentile of its magnitudes, symmetric, clipped past it, a NaN masked: one wild pixel at a
-    /// frame edge does not wash out the rest. Red under: the largest magnitude as the range; values past it not clipped; NaN drawn.
-    func testAMapIsDrawnOverItsNinetyNinthPercentile() {
-        var values = (0 ..< 200).map { Double($0 % 2 == 0 ? 1 : -1) * 0.01 * Double($0) / 199 }
-        values[7] = 5                                   // one wild pixel
-        values[8] = .nan
-        let canvas = FFTStrainWork.drawn(values, width: 20, height: 10)
-        let extent = canvas.rawRange?.upperBound ?? 1
-        XCTAssertLessThan(extent, 0.011, "the wild pixel is not the range")
-        XCTAssertEqual(canvas.rawRange?.lowerBound, -extent)
-        XCTAssertEqual(canvas.normalized[7], 1, "clipped to the top of the map")
-        XCTAssertLessThan(canvas.normalized[8], 0, "masked")
+    /// A map holds every value, linear and symmetric about zero, a NaN masked; the range is the window's. A value past 100 000 times the
+    /// opening range is at the end. Red under: values cut at the opening range (Full Range could not show them); an end that is not the
+    /// largest magnitude, positive or negative; NaN drawn; the cap gone (a dislocation leaves the Float32 display values no steps).
+    func testAMapHoldsEveryValueLinearAboutZero() throws {
+        let canvas = FFTStrainWork.drawn([0.01, -0.02, 0, -5, .nan, 2.5], width: 3, height: 2, range: FFTStrainRange(extent: 0.02, beyond: 0.4))
+        XCTAssertEqual(canvas.rawRange, -5...5)
+        XCTAssertEqual(canvas.normalized[0], 0.501, accuracy: 1e-6)
+        XCTAssertEqual(canvas.normalized[1], 0.498, accuracy: 1e-6)
+        XCTAssertEqual(canvas.normalized[2], 0.5)
+        XCTAssertEqual(canvas.normalized[3], 0)
+        XCTAssertLessThan(canvas.normalized[4], 0, "masked")
+        XCTAssertEqual(canvas.normalized[5], 0.75)
+        let wild = FFTStrainWork.drawn([0.0001, 5000], width: 2, height: 1, range: FFTStrainRange(extent: 0.0001, beyond: 0.5))
+        XCTAssertEqual(try XCTUnwrap(wild.rawRange).upperBound, 10, accuracy: 1e-4)
+        XCTAssertEqual(wild.normalized[1], 1)
         XCTAssertEqual(FFTStrainWork.drawn([0, 0, 0, 0], width: 2, height: 2).normalized, [0.5, 0.5, 0.5, 0.5], "no strain is the middle")
         XCTAssertNil(FFTStrainWork.drawn([.nan], width: 1, height: 1).rawRange)
+    }
+
+    /// A crystal with up to 2 % strain across 300 points, noise of up to 80 % in the 700 beside it: the map opens on the crystal's 1st to
+    /// 99th percentile and says how much lies beyond. Red under: the percentiles of all points (±78 %: the crystal is white); a point
+    /// counted where one of the two reflections is missing; `beyond` counted in the crystal only.
+    func testAMapOpensOnTheRangeOfTheLatticeNotOfTheNoiseBesideIt() throws {
+        let crystal = (0 ..< 300).map { -0.02 + 0.04 * Double($0) / 299 }
+        let noise = (0 ..< 700).map { i -> Double in
+            let size = 0.1 + 0.7 * Double(i) / 699
+            return i.isMultiple(of: 2) ? size : -size
+        }
+        let values = crystal + noise + [.nan]
+        let strong = [Double](repeating: 1, count: 300), weak = [Double](repeating: 0.1, count: 701)
+        let one = FFTStrainWork.latticeIsSeen(strong + [1] + weak.dropFirst(), strong + weak)
+        XCTAssertEqual(one, [Bool](repeating: true, count: 300) + [Bool](repeating: false, count: 701), "both reflections, not one")
+        let range = try XCTUnwrap(FFTStrainWork.openingRange(of: values, where: one))
+        XCTAssertEqual(range.extent, 0.0196, accuracy: 1e-6)
+        XCTAssertEqual(range.beyond, 0.706, accuracy: 1e-9, "the noise and three points at either end of the crystal")
+        XCTAssertEqual(try XCTUnwrap(FFTStrainWork.openingRange(of: values, where: [Bool](repeating: false, count: 1001))).extent, 0.78, accuracy: 0.001,
+                       "no lattice anywhere: all points")
+    }
+
+    /// The larger end is the range on both sides, so white stays no strain; a map of zeros has no range to name and nothing beyond it; a map
+    /// without a value has none. Red under: the smaller end, or each end its own.
+    func testTheOpeningRangeIsSymmetricByItsLargerEnd() throws {
+        let values = (0 ... 100).map { -0.05 + 0.0006 * Double($0) }   // −5 % to +1 %
+        let all = [Bool](repeating: true, count: 101)
+        let range = try XCTUnwrap(FFTStrainWork.openingRange(of: values, where: all))
+        XCTAssertEqual(range.extent, 0.0494, accuracy: 1e-6)
+        XCTAssertEqual(range.beyond, 1.0 / 101, accuracy: 1e-9)
+        XCTAssertEqual(FFTStrainWork.openingRange(of: [0, 0], where: [true, true]), FFTStrainRange(extent: 0, beyond: 0))
+        XCTAssertNil(FFTStrainWork.openingRange(of: [.nan], where: [true]))
     }
 
     /// Two collinear spots are the kit's refusal, thrown to the owner. Red under: the run answering maps of a singular basis.

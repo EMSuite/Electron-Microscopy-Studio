@@ -879,13 +879,4 @@ package nonisolated enum IndexingColorKey {
         let region = pointGroup.eulerFundamentalRegion
         return "R φ₁ 0–\(region[0])° · G Φ 0–\(region[1])° · B φ₂ 0–\(region[2])°"
     }
-
-    /// The IPF colour key of a point group as a picture about `side` pixels on its longer edge (orix's TSL key in the stereographic
-    /// projection; pixels outside the sector are transparent).
-    package static func image(_ pointGroup: PointGroup, side: Int = 160) -> IPFKeyImage {
-        let key = DirectionColorKeyTSL(pointGroup)
-        let extent = key.sector.stereographicExtent ?? (-1...1, -1...1)
-        let span = max(extent.x.upperBound - extent.x.lowerBound, extent.y.upperBound - extent.y.lowerBound)
-        return key.keyImage(step: max(span / Double(max(side, 8)), 1e-4), extent: extent)
-    }
 }

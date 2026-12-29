@@ -12,6 +12,7 @@
 import XCTest
 import ImagoCore
 import TEMCore
+import TEMImages
 import TEMSession
 @testable import EMStudio
 
@@ -447,6 +448,19 @@ nonisolated final class SEMImageMetadataTests: XCTestCase {
             XCTAssertNil(try ImageStackSource.open(path: url.path), "tag \(tag): one page is no stack")
             XCTAssertEqual(try ImageOpening.openNow(path: url.path).height, 4, "tag \(tag)")
         }
+    }
+
+    /// Another maker's picture without a scale beside a text file the app may not read (#1460): its scale is in no text file, so none is named.
+    func testAPictureWithAMakersRecordNamesNoTextFile() async throws {
+        XCTAssertNotEqual(geteuid(), 0, "root reads a mode-000 file; run this as a user")
+        let url = try file("steel.tif", tag: 34682, bytes: Array("[Scan]\r\nPixelWidth=abc\r\nPixelHeight=1e-8\r\n".utf8) + [0], width: 8, height: 4)
+        let text = url.deletingPathExtension().appendingPathExtension("txt")
+        try Data("notes".utf8).write(to: text)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: text.path)
+        XCTAssertEqual(SEMTextFile.closed(beside: url), "steel.txt", "setup: the text file is closed")
+        let opened = try await ImageFileReading.read(ReadRequest(url: url, bookmark: nil))
+        XCTAssertNil(opened.image.x)
+        XCTAssertNil(opened.closedScaleFile)
     }
 
     private func file(_ name: String, tag: Int, bytes: [UInt8], width: Int, height: Int, software: String? = nil,

@@ -59,12 +59,20 @@ package nonisolated enum MarkFormat {
             let degrees = UnitDisplay.fixed(angle.degrees, places: 1, locale: locale)
             return angle.plane == .pixel ? "\(degrees)° (pixel grid)" : "\(degrees)°"
         case .profile:
-            let length = ImageMeasurement.distance(p[0], p[1], x: axes.x, y: axes.y)
-            guard let physical = length.physical, let unit = length.unit else {
-                return "Profile · \(UnitDisplay.number(length.pixels, digits: 3, locale: locale)) px"
-            }
-            return "Profile · \(UnitDisplay.number(physical, digits: 3, locale: locale)) \(UnitDisplay.label(unit))"
+            return "Profile · \(length(mark, x: x, y: y, locale: locale))"
         }
+    }
+
+    /// The length of a line alone to three digits, "25.1 nm" or "50 px": a profile's row says it after the kind, and the selected profile
+    /// has it at its end on the picture.
+    package static func length(_ mark: ImageMark, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = UnitDisplay.reader) -> String {
+        guard mark.points.count == 2 else { return "—" }
+        let axes = shown(x: x, y: y)
+        let length = ImageMeasurement.distance(mark.points[0], mark.points[1], x: axes.x, y: axes.y)
+        guard let physical = length.physical, let unit = length.unit else {
+            return "\(UnitDisplay.number(length.pixels, digits: 3, locale: locale)) px"
+        }
+        return "\(UnitDisplay.number(physical, digits: 3, locale: locale)) \(UnitDisplay.label(unit))"
     }
 
     /// The one value beside a mark on the picture: the length in the shown unit, or in pixels without one; the angle.

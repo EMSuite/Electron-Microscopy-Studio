@@ -121,7 +121,7 @@ package nonisolated enum FileRouting {
     /// What a drop on the window asks for: the files of an extension an Open routes (`accepted`, in the drop's order; a dragged web
     /// link ending in .tif is not a file), and the lines that refuse the others (`refusals`): each named once ("notes.txt is a .txt
     /// file."), then what macTEM opens, once (`openableSentence`). A line per file with the whole list of formats in each said it
-    /// three times for three files, in the alert and in the one-line status bar. No lines when every file is routed.
+    /// three times for three files, in the window's panel and in the one-line status bar. No lines when every file is routed.
     package static func dropped(_ urls: [URL]) -> (accepted: [URL], refusals: [String]) {
         func routes(_ url: URL) -> Bool { url.isFileURL && openableExtensions.contains(url.pathExtension.lowercased()) }
         let clauses = urls.filter { !routes($0) }.map {
