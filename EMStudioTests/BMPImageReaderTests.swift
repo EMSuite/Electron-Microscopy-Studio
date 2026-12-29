@@ -11,6 +11,7 @@ import ImagoCore
 import TEMBase
 import TEMCore
 import TEMImages
+import TEMSession
 import XCTest
 
 nonisolated final class BMPImageReaderTests: XCTestCase {
@@ -70,6 +71,40 @@ nonisolated final class BMPImageReaderTests: XCTestCase {
             XCTAssertEqual(image.value(at: Self.width + 3), Float(Self.value(3, 1)))
             XCTAssertTrue(AcquisitionMetadata.read(path: path).isEmpty)
         }
+    }
+
+    /// On an iPad the app may read the picked file alone, and is not told whether another lies beside it.
+    func testATextFileTheAppMayNotReadIsNamed() {
+        func closed(_ picture: String, _ answers: [String: Int32]) -> String? {
+            SEMTextFile.closed(beside: URL(fileURLWithPath: "/scans/" + picture)) { answers[($0 as NSString).lastPathComponent] ?? ENOENT }
+        }
+        XCTAssertEqual(closed("steel.bmp", ["steel.txt": EPERM, "steel.TXT": EPERM]), "steel.txt")
+        XCTAssertEqual(closed("STEEL.TIF", ["STEEL.txt": EPERM, "STEEL.TXT": EPERM]), "STEEL.TXT")
+        XCTAssertEqual(closed("steel.tiff", ["steel.TXT": EACCES]), "steel.TXT")
+        XCTAssertNil(closed("steel.bmp", [:]), "there is none")
+        XCTAssertNil(closed("steel.bmp", ["steel.txt": 0, "steel.TXT": EPERM]), "it was read")
+        XCTAssertNil(closed("steel.dm4", ["steel.txt": EPERM]), "no SEM writes this kind with a text file")
+    }
+
+    /// Red before: the picture opened without a scale and without a word about it.
+    @MainActor func testAPictureKnowsThatItsTextFileIsClosed() async throws {
+        XCTAssertNotEqual(geteuid(), 0, "root reads a mode-000 file; run this as a user")
+        let path = try folder(("steel.bmp", Self.bitmap()), ("steel.txt", Data(Self.hitachi.utf8)))
+        let text = (path as NSString).deletingPathExtension + ".txt"
+        let request = ReadRequest(url: URL(fileURLWithPath: path), bookmark: nil)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: text)
+        let closed = try await ImageFileReading.read(request)
+        XCTAssertNil(closed.image.x)
+        XCTAssertEqual(closed.closedScaleFile, "steel.txt")
+        XCTAssertEqual(closed.image.notes, [PictureImageReader.Note.picture], "exports carry the notes, not advice for the screen")
+        let sentence = try XCTUnwrap(ImageInfoFormat.closedScaleFile(closed.closedScaleFile, image: closed.image))
+        XCTAssertTrue(sentence.contains("If there is a steel.txt"), sentence)
+        let scale = try XCTUnwrap(HandScale(pixels: 100, length: 1, unit: "µm"))
+        XCTAssertNil(ImageInfoFormat.closedScaleFile("steel.txt", image: closed.image.withHandScale(scale)), "it has a scale now")
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: text)
+        let opened = try await ImageFileReading.read(request)
+        XCTAssertEqual(opened.image.x?.scale, 9.921875)
+        XCTAssertNil(opened.closedScaleFile)
     }
 
     /// These SEMs save TIFF as well, with the same text file. Red before: the picture opened without a scale.

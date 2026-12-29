@@ -1254,7 +1254,8 @@ another, and it leaves the EELS signal on the maps it computes, so the axes deci
 writes the unit in words, and its pixels are then in that unit.
 
 **On iPad** a stack opens on its first frame and says that the others are not shown yet (since the Image room of the shared open, it has them all, with a slider). iPadOS gives an app the file picked
-and not the one beside it, so there a picture opened from Files has no scale until its text file can be reached.
+and not the one beside it, and does not say whether there is one. A picture opened from Files without a scale therefore names the text file that
+may hold it, and opens with the scale from its folder in the library (#1460). That sentence is not a note of the image, which exports carry.
 
 **What would reverse it.** A GMS file with an axis in eV and no signal that is not EELS, or a text file that passes the checks and is for
 another picture.
