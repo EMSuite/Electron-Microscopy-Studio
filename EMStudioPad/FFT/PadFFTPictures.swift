@@ -37,6 +37,7 @@ struct PadFFTImagePicture: View {
         .onChange(of: canvas.selection) { page.refresh() }
         .onChange(of: canvas.tool) { page.followCanvas() }
         .onChange(of: page.shown, initial: true) { page.show() }
+        .onChange(of: page.analysis.isSpectrumCurrent) { if $1 { page.transformed() } }
         .onDisappear { page.leave() }
         .accessibilityIdentifier("pad.fft.image")
     }

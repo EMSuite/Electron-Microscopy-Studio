@@ -36,7 +36,7 @@ extension PadFFTPage {
         if let notice { return PadSentence(.check, notice) }
         // While a finger has the box, the box comes first.
         if imageCanvas.touch.isActive, let image, let region = analysis.region, analysis.spectrumFailure == nil {
-            return PadSentence(.result, "Box \(FFTRoomFormat.pixelSize(region, imageWidth: image.width, imageHeight: image.height))",
+            return PadSentence(.empty, "Box \(FFTRoomFormat.pixelSize(region, imageWidth: image.width, imageHeight: image.height))",
                                detail: "Left \(region.col), top \(region.row)")
         }
         if transformCanvas.touch.isActive {

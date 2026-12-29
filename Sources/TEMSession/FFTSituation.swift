@@ -38,7 +38,7 @@ package extension FFTAnalysis {
     }
 }
 
-package extension FFTRoomFormat {
+package nonisolated extension FFTRoomFormat {
     /// Why a measured spacing is one to look at before it is used; nil when nothing speaks against it.
     static func doubt(_ measured: SpotMeasurement, width: Int, height: Int, locale: Locale = UnitDisplay.reader) -> String? {
         if FFTUnits.length(measured.d, unit: measured.units).label == "px" { return "The image has no scale, so this is in pixels." }

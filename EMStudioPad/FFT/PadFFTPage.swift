@@ -27,6 +27,8 @@ final class PadFFTPage {
     /// Why an undo changed nothing; nil once the person goes on.
     private(set) var notice: String?
 
+    /// Find Spots waits for the transform of a box that was typed last.
+    @ObservationIgnored private var findsNext = false
     @ObservationIgnored private let window: () -> UndoManager?
     @ObservationIgnored private let imageZoom = PaneZoomModel()
     @ObservationIgnored private let transformZoom = PaneZoomModel()
@@ -74,6 +76,7 @@ final class PadFFTPage {
     /// The step left the screen: its pictures go, its region and its spots stay.
     func leave() {
         letGo()
+        findsNext = false
         analysis.release()
     }
 
@@ -131,7 +134,10 @@ final class PadFFTPage {
         tool = tool == .adjust ? .pan : .adjust
     }
 
-    func goOn() { notice = nil }
+    func goOn() {
+        notice = nil
+        findsNext = false
+    }
 
     // MARK: The box
 
@@ -250,8 +256,16 @@ final class PadFFTPage {
     }
 
     func findSpots() {
+        // A box still being typed is the one to look in, once it is transformed.
+        PendingEdits.commitAll()
         goOn()
-        analysis.findSpots(undoManager: undoManager)
+        findsNext = !analysis.isSpectrumCurrent
+        if !findsNext { analysis.findSpots(undoManager: undoManager) }
+    }
+
+    /// The transform on screen is the box's again.
+    func transformed() {
+        if findsNext { findSpots() }
     }
 }
 
