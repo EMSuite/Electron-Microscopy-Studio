@@ -14,8 +14,8 @@ import TEMCore
 
 /// The steps as Edit > Undo names them, by the words of their controls; the smoothing's and the region's are the FFT room's.
 package nonisolated extension UndoName {
-    static let findBrightObjects = UndoName("Find Bright Objects")
-    static let findDarkObjects = UndoName("Find Dark Objects")
+    static let chooseBrightObjects = UndoName("Choose Bright Objects")
+    static let chooseDarkObjects = UndoName("Choose Dark Objects")
     static let changeThresholdMethod = UndoName("Change Threshold Method")
     static let changeLevel = UndoName("Change Level")
     static let changeMinimumArea = UndoName("Change Minimum Area")

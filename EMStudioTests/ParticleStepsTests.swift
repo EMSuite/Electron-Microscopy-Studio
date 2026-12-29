@@ -49,7 +49,7 @@ nonisolated final class ParticleStepsTests: XCTestCase {
             undo.redo()
             XCTAssertEqual(analysis.settings, after, "redo \(title)", line: line)
         }
-        check("Find Dark Objects") { analysis.change(.findDarkObjects, undoManager: undo) { $0.polarity = .dark } }
+        check("Choose Dark Objects") { analysis.change(.chooseDarkObjects, undoManager: undo) { $0.polarity = .dark } }
         check("Change Threshold Method") { analysis.change(.changeThresholdMethod, undoManager: undo) { $0.method = .otsu } }
         check("Change Level") { analysis.adjust(.changeLevel, undoManager: undo) { $0.thresholdFraction = 0.25 } }
         check("Change Minimum Area") { analysis.adjust(.changeMinimumArea, undoManager: undo) { $0.minimumArea = 9 } }
@@ -174,6 +174,34 @@ nonisolated final class ParticleStepsTests: XCTestCase {
         room.undo.undo()
         await run.value
         XCTAssertNil(analysis.failure, "the objects shown are those of the settings")
+    }
+
+    /// Also on a file that has no objects yet. Red before: the message stayed after the undo of what caused it.
+    @MainActor func testAFailureGoesWithItsSettingsWithoutObjects() async {
+        let analysis = ParticleAnalysis(), undo = UndoManager()
+        undo.groupsByEvent = false
+        undo.beginUndoGrouping()
+        analysis.dragRegion(to: PixelCrop(row: 0, col: 0, height: 2, width: 2), undoManager: undo)
+        analysis.steps.endDrag()
+        undo.endUndoGrouping()
+        let empty = CalibratedImage(width: 3, height: 2, pixels: [Float](repeating: .nan, count: 6), x: nil, y: nil, fileName: "n.dm4", source: "",
+                                    voltage: nil)
+        await analysis.analyse(image: empty).value
+        XCTAssertNotNil(analysis.failure)
+        undo.undo()
+        XCTAssertNil(analysis.failure)
+    }
+
+    /// The kept objects are as large as the image: they go with its pixels when the file is put aside.
+    @MainActor func testTheKeptObjectsGoWithThePixels() async {
+        let room = Room(), analysis = room.analysis
+        await room.showObjects()
+        room.setMinimumArea(400)
+        await room.showObjects()
+        analysis.releasePixels()
+        XCTAssertTrue(analysis.isCurrent, "the objects shown stay")
+        room.undo.undo()
+        XCTAssertFalse(analysis.isCurrent)
     }
 
     /// Another picture has no objects yet, whatever the settings go back to; the settings' steps stay, for they fit any picture.

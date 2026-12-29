@@ -42,7 +42,7 @@ struct ImageRoomParticlesSection: View {
                 InspectorActionRow { Button("Hide Objects") { analysis.hideObjects() } }
             }
             SegmentedPicker(label: "Objects", items: ParticleSettings.Polarity.allCases.map { ($0, .title($0.title)) },
-                            selection: Binding(get: { settings.polarity }, set: { new in analysis.change(new == .bright ? .findBrightObjects : .findDarkObjects, undoManager: undoManager) { $0.polarity = new } }))
+                            selection: Binding(get: { settings.polarity }, set: { new in analysis.change(new == .bright ? .chooseBrightObjects : .chooseDarkObjects, undoManager: undoManager) { $0.polarity = new } }))
                 .accessibilityIdentifier("particles.polarity")
             SegmentedPicker(label: "Threshold", items: ParticleSettings.Method.allCases.map { ($0, .title($0.title)) },
                             selection: Binding(get: { settings.method }, set: { new in analysis.change(.changeThresholdMethod, undoManager: undoManager) { $0.method = new } }))

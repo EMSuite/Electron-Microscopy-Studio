@@ -57,7 +57,7 @@ nonisolated final class ParticlesJourney: Journey {
         try step("choose dark objects") {
             let objects = waitFor("particles.polarity")
             (objects.radioButtons["Dark"].exists ? objects.radioButtons["Dark"] : objects.buttons["Dark"]).click()
-            editMenuOffers("Undo Find Dark Objects")
+            editMenuOffers("Undo Choose Dark Objects")
             XCTAssertTrue(stale.waitForExistence(timeout: 10), "nothing says that the settings changed")
         }
         try step("⌘Z twice: the choice, then the whole drag; the five discs are there again") {

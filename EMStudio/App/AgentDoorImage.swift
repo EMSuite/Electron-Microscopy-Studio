@@ -432,6 +432,7 @@ extension MacTEMAgentDoor {
             }
         }
 
+        let seen = analysis.report?.settings
         analysis.change(.changeParticleSettings, undoManager: undoManager) { s in
             if let v = a["polarity"].flatMap(ParticleSettings.Polarity.init(rawValue:)) { s.polarity = v }
             s.method = method
@@ -451,7 +452,8 @@ extension MacTEMAgentDoor {
         }
         if a["hide"] == "true" { analysis.hideObjects() }
         if a["show"] == "true" { analysis.analyse(image: image, databarRows: item.databarRowsLeftOut) }
-        if let select = a["select"].flatMap(Int.init) { analysis.selectedLabel = select == 0 ? nil : Int32(select) }
+        // The number is of the objects read before the call: settings that brought others back have none selected.
+        if let select = a["select"].flatMap(Int.init), analysis.report?.settings == seen { analysis.selectedLabel = select == 0 ? nil : Int32(select) }
         return nil
     }
 }

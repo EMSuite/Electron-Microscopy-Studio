@@ -5,6 +5,7 @@
 
 import Foundation
 import ImagoCore
+import ShellUndo
 import XCTest
 import TEMCore
 import TEMSession

@@ -77,14 +77,14 @@ package final class ParticleAnalysis {
     private func take(_ new: ParticleSettings) {
         guard new != settings else { return }
         settings = new
+        // Why a run found nothing with other settings says nothing about these.
+        failure = nil
         if !isCurrent, let kept = keptReport, kept.settings == new {
             keptReport = report
             report = kept
             // A number of the other report names another object.
             selectedLabel = nil
         }
-        // Why a run found nothing with other settings says nothing about the objects shown.
-        if isCurrent { failure = nil }
     }
 
     package func setPreviewsMask(_ on: Bool) {
@@ -167,7 +167,7 @@ package final class ParticleAnalysis {
     private func fail(_ why: String, with asked: ParticleSettings, generation gen: Int) {
         guard gen == runGeneration else { return }
         isComputing = false
-        if !isCurrent || asked == settings { failure = why }
+        if asked == settings { failure = why }
     }
 
     /// The image changed under the item (a re-read with other pixels): the report and the preview belong to the old pixels.

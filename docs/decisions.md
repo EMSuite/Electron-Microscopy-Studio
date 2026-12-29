@@ -1018,7 +1018,7 @@ meanwhile has begun their own list, so ⌘Z takes that spot back and leaves the 
 ## 2026-12-29 — Undo in the Particles view covers every setting, and the objects found before come back without a run (#1408)
 
 **What.** Every setting is a named step: the object choice, the threshold, the smoothing, the areas and distances, the switches, and the region with a
-whole drag as one. The settings of one agent call are one step. The outlines, the tinted mask and the selected object are not steps.
+whole drag as one. Positions of the Level slider or presses of a stepper less than a second apart are one step. The settings of one agent call are one. The outlines, the tinted mask and the selected object are not steps.
 
 **Show Objects is not a step.** It takes nothing away that a person set. Settings that go back to those of the objects found before have them on screen
 again at once. An undo never ends a run: it finishes, and a redo has its objects.
@@ -1027,7 +1027,7 @@ again at once. An undo never ends a run: it finishes, and a redo has its objects
 view says to show the objects again. The kept set goes with the picture, and when the file is put aside.
 
 **A step holds all the settings, not the one it changed,** so a setting added later needs no step of its own. Putting back a databar at the top of the
-picture clears the steps, for their regions would lie on other pixels.
+picture, or leaving it out again, clears the steps, for their regions would lie on other pixels.
 
 **What would reverse it.** Objects that take minutes to find: more sets could then be kept, up to a stated size.
 

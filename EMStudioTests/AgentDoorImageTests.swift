@@ -260,6 +260,23 @@ nonisolated final class AgentDoorImageTests: XCTestCase {
         XCTAssertFalse(undo.canUndo)
     }
 
+    /// `select` names one of the objects read before the call. Red under: the number put on the objects that the call's settings brought back.
+    @MainActor func testANumberIsNotPutOnOtherObjects() async throws {
+        let state = try await imageWindow()
+        let item = try XCTUnwrap(state.openItems.selected)
+        for polarity in ["dark", "bright"] {
+            _ = try await call("set_particles", ["polarity": polarity, "show": true])
+            await item.particles.settled()
+        }
+        let back = try await call("set_particles", ["polarity": "dark", "select": 5])
+        XCTAssertFalse(back.refused, back.text)
+        XCTAssertTrue(item.particles.isCurrent, "the dark objects are there again")
+        XCTAssertNil(item.particles.selectedLabel)
+        let number = Int(try XCTUnwrap(item.particles.report?.objects.first).id)
+        _ = try await call("set_particles", ["select": number])
+        XCTAssertEqual(item.particles.selectedLabel, Int32(number))
+    }
+
     /// Mutation: set_image_room not reaching the window's tool, or moving a frame on a single image - red.
     @MainActor func testToolAndFrames() async throws {
         let state = try await imageWindow()
