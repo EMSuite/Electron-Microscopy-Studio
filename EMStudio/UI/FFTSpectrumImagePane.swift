@@ -139,7 +139,7 @@ nonisolated enum FFTPaneFormat {
     }
 
     static func maskedInversePlate(spots: Int, radius: Double, edge: Double, width: Int, height: Int,
-                                   locale: Locale = .autoupdatingCurrent) -> String {
+                                   locale: Locale = UnitDisplay.reader) -> String {
         let who = spots == 1 ? "1 spot and its Friedel partner" : "\(spots) spots and their Friedel partners"
         let r = UnitDisplay.number(radius, digits: 4, locale: locale)
         let e = UnitDisplay.number(edge, digits: 4, locale: locale)
@@ -155,7 +155,7 @@ nonisolated enum FFTPaneFormat {
     /// taken as g₁ and g₂, the reference window and the size. Strain is unitless and shown in %, the rotation in degrees, clockwise
     /// positive on screen.
     static func strainPlate(_ component: FFTStrainProduct.Component, product: FFTStrainProduct,
-                            locale: Locale = .autoupdatingCurrent) -> String {
+                            locale: Locale = UnitDisplay.reader) -> String {
         let name: String, extent: String
         let largest = Double(product.canvas(component).rawRange?.upperBound ?? 0)
         switch component {
@@ -215,7 +215,7 @@ nonisolated enum FFTPaneFormat {
 
     /// What ⌘C copies for a spot: its number, the inspector row's own text (`FFTRoomFormat.spotValue`: d and |q| in the unit
     /// the room shows them in, nm and nm⁻¹ for a length unit, or the refusal) and, for a measured one, what was transformed.
-    static func copyLine(_ spot: FFTSpot, subject: String, locale: Locale = .autoupdatingCurrent) -> String {
+    static func copyLine(_ spot: FFTSpot, subject: String, locale: Locale = UnitDisplay.reader) -> String {
         let line = "Spot \(spot.number) · \(FFTRoomFormat.spotValue(spot, locale: locale))"
         return spot.measured == nil ? line : "\(line) · \(subject)"
     }
@@ -249,7 +249,7 @@ enum FFTSpectrumLayout {
 
     /// What VoiceOver says for the bar: the number the bar prints and its unit in words — "per nanometre", "per pixel" —
     /// where the shared `ScaleBar` would say "px⁻¹" raw; any other unit as the bar says it. nil when no bar is drawn.
-    static func spokenBar(unitsPerPoint: Double, label: String, locale: Locale = .autoupdatingCurrent) -> String? {
+    static func spokenBar(unitsPerPoint: Double, label: String, locale: Locale = UnitDisplay.reader) -> String? {
         guard unitsPerPoint > 0, unitsPerPoint.isFinite else { return nil }
         let shown = ScaleBarMath.ladder(ScaleBarMath.nice125(unitsPerPoint * barTargetPoints), unit: label)
         let words: String
@@ -485,7 +485,7 @@ nonisolated enum FFTSpectrumReadout {
     static let dc = "|q| 0, the DC"
 
     static func text(row: Int, col: Int, width: Int, height: Int, spacingX: Double, spacingY: Double, unitsX: String, unitsY: String,
-                     locale: Locale = .autoupdatingCurrent) -> String? {
+                     locale: Locale = UnitDisplay.reader) -> String? {
         guard row >= 0, row < height, col >= 0, col < width, unitsX == unitsY,
               spacingX.isFinite, spacingY.isFinite, spacingX > 0, spacingY > 0 else { return nil }
         let qx = Double(col - width / 2) * spacingX, qy = Double(row - height / 2) * spacingY
@@ -498,7 +498,7 @@ nonisolated enum FFTSpectrumReadout {
     }
 
     /// The readout at a pane point of the drawn spectrum.
-    static func text(_ spectrum: FFTSpectrumProduct, at point: CGPoint, in geometry: MarkGeometry, locale: Locale = .autoupdatingCurrent) -> String? {
+    static func text(_ spectrum: FFTSpectrumProduct, at point: CGPoint, in geometry: MarkGeometry, locale: Locale = UnitDisplay.reader) -> String? {
         let p = geometry.imagePoint(atPanePoint: point)
         guard p.x.isFinite, p.y.isFinite, abs(p.x) < 1e9, abs(p.y) < 1e9 else { return nil }
         return text(row: Int(p.y.rounded()), col: Int(p.x.rounded()), width: spectrum.width, height: spectrum.height,
@@ -518,6 +518,7 @@ struct FFTSpectrumImagePane: View {
     @State private var isDimmed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppState.self) private var appState
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         let spectrum = analysis.spectrum
@@ -676,7 +677,7 @@ struct FFTSpectrumImagePane: View {
         switch FFTSpotMarkers.click(at: point, spots: analysis.spots, selection: analysis.selection, spectrum: spectrum,
                                     in: geometry) {
         case .select(let id): analysis.selection = id
-        case .measure(let row, let col): analysis.measureSpot(row: row, col: col)
+        case .measure(let row, let col): analysis.measureSpot(row: row, col: col, undoManager: undoManager)
         }
     }
 }

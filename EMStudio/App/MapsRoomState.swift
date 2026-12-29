@@ -64,14 +64,14 @@ final class MapsRoomState {
 
     func requestImport() { importRequest &+= 1 }
 
-    /// Selects `table`'s tab in the bottom area the first time the window is asked to (`MapsTable.opening`), and opens the area if it
-    /// was shut (`selectProcessPane`). A table asked for again is left as it is, so a tab the person picked since, the area they shut
-    /// or a drag of theirs is never undone. As `DiffractionRoomState.offer`, and as there a selection left when the room or its map
-    /// goes is harmless: the area draws Output for a tab it does not hold (`ProcessAreaLayout.shownTab`).
+    /// Selects `table`'s tab in the bottom area the first time the window is asked to (`MapsTable.opening`); a shut area stays shut and
+    /// its toggle gets a dot (`offerProcessPane`). A table asked for again is left as it is, so a tab the person picked since is never
+    /// undone. As `DiffractionRoomState.offer`, and as there a selection left when the room or its map goes is harmless: the area draws
+    /// Output for a tab it does not hold (`ProcessAreaLayout.shownTab`).
     func offer(_ table: MapsTable?, in panels: PanelNavigation) {
         guard let table, !offeredTables.contains(table) else { return }
         offeredTables.insert(table)
-        panels.selectProcessPane(table.paneID)
+        panels.offerProcessPane(table.paneID)
     }
 
     /// Makes the map figure of the shown layer and opens the save panel, or, with `directory` (the UI journeys' export folder), writes it
@@ -255,7 +255,7 @@ nonisolated enum MapsRoomFormat {
     }
 
     /// The Grains and Misorientation sections' settings an analysis ran with, in their words, the numbers in `locale`.
-    static func analysisFields(_ settings: MapAnalysisSettings, locale: Locale = .autoupdatingCurrent) -> [SEMSessionField] {
+    static func analysisFields(_ settings: MapAnalysisSettings, locale: Locale = UnitDisplay.reader) -> [SEMSessionField] {
         [SEMSessionField("Boundary", "\(UnitDisplay.number(settings.boundaryDegrees, locale: locale))°"),
          SEMSessionField("Smallest", UnitDisplay.count(settings.minimumSize, "point", "points")),
          SEMSessionField("KAM maximum", "\(UnitDisplay.number(settings.kamMaxDegrees, locale: locale))°")]
@@ -351,16 +351,16 @@ nonisolated enum MapsRoomFormat {
     static let decimal = Num.decimalField
     static let whole = Num.wholeField
 
-    static func angle(_ v: Double, digits: Int = 1, locale: Locale = .autoupdatingCurrent) -> String {
+    static func angle(_ v: Double, digits: Int = 1, locale: Locale = UnitDisplay.reader) -> String {
         UnitDisplay.fixed(v, places: digits, locale: locale)
     }
 
-    static func number(_ v: Double, locale: Locale = .autoupdatingCurrent) -> String { UnitDisplay.number(v, digits: 4, locale: locale) }
+    static func number(_ v: Double, locale: Locale = UnitDisplay.reader) -> String { UnitDisplay.number(v, digits: 4, locale: locale) }
 
-    static func fraction(_ v: Double, locale: Locale = .autoupdatingCurrent) -> String { UnitDisplay.fixed(v, places: 3, locale: locale) }
+    static func fraction(_ v: Double, locale: Locale = UnitDisplay.reader) -> String { UnitDisplay.fixed(v, places: 3, locale: locale) }
 
     /// The orientation pane's Bunge angles (`radians`) in degrees, one decimal each, as the Grains table writes them: ["203.3", "38.8", "171.2"].
-    static func eulerValues(_ radians: SIMD3<Double>, locale: Locale = .autoupdatingCurrent) -> [String] {
+    static func eulerValues(_ radians: SIMD3<Double>, locale: Locale = UnitDisplay.reader) -> [String] {
         let d = radians * (180 / Double.pi)
         return [d.x, d.y, d.z].map { angle($0, locale: locale) }
     }
@@ -373,7 +373,7 @@ nonisolated enum MapsRoomFormat {
     /// A grain length in the scan unit (an ECD, a mean intercept) at `places` decimals, one count wherever the room writes one: the
     /// table's column, the summary and the Grains rows read alike ("10,70 · 10,16 · 21,00", where significant digits read "10,7 · 10,16 ·
     /// 21"). The room passes `lengthPlaces(analysis)`.
-    static func length(_ v: Double, places: Int = 2, locale: Locale = .autoupdatingCurrent) -> String {
+    static func length(_ v: Double, places: Int = 2, locale: Locale = UnitDisplay.reader) -> String {
         UnitDisplay.fixed(v, places: places, locale: locale)
     }
 
@@ -396,7 +396,7 @@ nonisolated enum MapsRoomFormat {
 
     /// The orientation pane's Bunge angles from radians, one decimal each as the status line beside it writes them
     /// (`OrientationMaps.degrees`): "φ₁ 12.3°  Φ 44.0°  φ₂ 271.5°", never "-0.0°".
-    static func eulerText(_ radians: SIMD3<Double>, locale: Locale = .autoupdatingCurrent) -> String {
+    static func eulerText(_ radians: SIMD3<Double>, locale: Locale = UnitDisplay.reader) -> String {
         eulerLine(eulerValues(radians, locale: locale))
     }
 
@@ -404,7 +404,7 @@ nonisolated enum MapsRoomFormat {
     /// `missing` stands for a phase without a point group. With `indexed`, the map's indexed points, the phase's share of them follows:
     /// "m-3m · 3812 points · 92.4 %" (#1348).
     static func phasePoints(_ phase: CrystalPhase, count: Int, of indexed: Int? = nil, missing: String = "no point group",
-                            locale: Locale = .autoupdatingCurrent) -> String {
+                            locale: Locale = UnitDisplay.reader) -> String {
         let points = "\(phase.pointGroupName ?? missing) · \(UnitDisplay.count(count, "point", "points"))"
         guard let percent = phasePercent(count, of: indexed) else { return points }
         return points + " · \(UnitDisplay.fixed(percent, places: 1, locale: locale)) %"
@@ -429,7 +429,7 @@ nonisolated enum MapsRoomFormat {
 
     /// What the bars show, for VoiceOver (#299): the range, the tallest bin with its count, and the selected grains' ticks; "0 to 5°, most
     /// values 0.5 to 0.625° (812), selected grain at 1.2°". "no values" for an empty histogram.
-    static func histogramSpeech(_ histogram: AngleHistogram, unit: String, ticks: [Double], locale: Locale = .autoupdatingCurrent) -> String {
+    static func histogramSpeech(_ histogram: AngleHistogram, unit: String, ticks: [Double], locale: Locale = UnitDisplay.reader) -> String {
         let n = { (v: Double) in number(v, locale: locale) }
         let space = unit == "°" ? "" : " "
         let edges = histogram.edges, counts = histogram.counts
@@ -446,7 +446,7 @@ nonisolated enum MapsRoomFormat {
     }
 
     /// "102 grains · mean ECD 3.14 µm · ASTM 14.2", the length as the grain table writes it.
-    static func grainSummary(_ analysis: MapAnalysis, locale: Locale = .autoupdatingCurrent) -> String {
+    static func grainSummary(_ analysis: MapAnalysis, locale: Locale = UnitDisplay.reader) -> String {
         var parts = [UnitDisplay.count(analysis.table.count, "grain", "grains")]
         if let mean = analysis.meanDiameter {
             let places = lengthPlaces(analysis)
@@ -457,7 +457,7 @@ nonisolated enum MapsRoomFormat {
     }
 
     /// The grain statistics as rows, for the session ledger; the lengths at the grain table's decimals (`lengthPlaces`).
-    static func grainRows(_ analysis: MapAnalysis, locale: Locale = .autoupdatingCurrent) -> [EBSDBrowsing.Row] {
+    static func grainRows(_ analysis: MapAnalysis, locale: Locale = UnitDisplay.reader) -> [EBSDBrowsing.Row] {
         let unit = EBSDBrowsing.unitLabel(analysis.scanUnit)
         let places = lengthPlaces(analysis)
         let l = { (v: Double) in Self.length(v, places: places, locale: locale) }
@@ -475,7 +475,7 @@ nonisolated enum MapsRoomFormat {
     /// The Grains tab's heading line (#1066): the five statistics the inspector listed, "102 grains · mean ECD 3.14 µm · area-weighted
     /// 4.20 µm · mean intercept 2.90 µm · ASTM E112 14.2", the lengths at the grain table's decimals; a statistic the analysis has not is
     /// left out.
-    static func grainHeadline(_ analysis: MapAnalysis, locale: Locale = .autoupdatingCurrent) -> String {
+    static func grainHeadline(_ analysis: MapAnalysis, locale: Locale = UnitDisplay.reader) -> String {
         let unit = EBSDBrowsing.unitLabel(analysis.scanUnit)
         let places = lengthPlaces(analysis)
         let l = { (v: Double) in "\(Self.length(v, places: places, locale: locale)) \(unit)" }
@@ -490,7 +490,7 @@ nonisolated enum MapsRoomFormat {
     }
 
     /// "5° · ≥ 10 points · KAM ≤ 2°": the settings a Segment ran with, the Grains tab's secondary line and the ledger's "Made with".
-    static func madeWith(_ s: MapAnalysisSettings, locale: Locale = .autoupdatingCurrent) -> String {
+    static func madeWith(_ s: MapAnalysisSettings, locale: Locale = UnitDisplay.reader) -> String {
         let n = { (v: Double) in Self.number(v, locale: locale) }
         return "\(n(s.boundaryDegrees))° · ≥ \(UnitDisplay.count(s.minimumSize, "point", "points")) · KAM ≤ \(n(s.kamMaxDegrees))°"
     }
@@ -512,7 +512,7 @@ nonisolated enum MapsRoomFormat {
     }
 
     /// "trace 132° in blue", from the trace's angle in radians and DefDAP's colour name; "no trace" for a plane parallel to the map.
-    static func traceText(_ radians: Double, colour: String, locale: Locale = .autoupdatingCurrent) -> String {
+    static func traceText(_ radians: Double, colour: String, locale: Locale = UnitDisplay.reader) -> String {
         guard radians.isFinite else { return "no trace" }
         return "trace \(angle(radians * 180 / .pi, digits: 0, locale: locale))° in \(colourWord(colour))"
     }
@@ -631,7 +631,7 @@ nonisolated enum MapsRoomFormat {
     }
 
     /// The Info tab (design §5): what the map is, where it came from and how its colours are made; the step in `locale`.
-    static func infoRows(_ document: OrientationMapSession.Document, locale: Locale = .autoupdatingCurrent) -> [EBSDBrowsing.Row] {
+    static func infoRows(_ document: OrientationMapSession.Document, locale: Locale = UnitDisplay.reader) -> [EBSDBrowsing.Row] {
         // The document's own numbers: the results list reads these rows on every pass, and counting a large map's points stalls the window (#1395).
         let unit = EBSDBrowsing.unitLabel(document.map.scanUnit)
         var out = [

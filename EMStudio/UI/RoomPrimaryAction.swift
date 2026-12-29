@@ -202,7 +202,7 @@ enum RoomPrimaryAction {
             isRunning: analysis.isFindingSpots,
             operationName: analysis.isFindingSpots ? "Finding the spots…" : nil,
             stop: nil,
-            run: { PendingEdits.run { FFTRegionUndo.findSpots(in: analysis, undoManager: appState.undoManager) } })
+            run: { PendingEdits.run { analysis.findSpots(undoManager: appState.undoManager) } })
     }
 
     /// The Calibrate part's verb: Calibrate on Ring, the Calibration section's own call (`DiffractionRingCalibration`); off with what it
@@ -332,7 +332,8 @@ enum RoomPrimaryAction {
             refusal = model.blocker
             holds = model.holds(run.key)
         }
-        let words = SimulateVerb.stem(refusal: refusal, holdsRun: holds, isComplete: model.scan?.isComplete == true)
+        let words = SimulateVerb.stem(refusal: refusal, holdsRun: holds, isComplete: model.scan?.isComplete == true,
+                                      extent: model.scan?.extentLine ?? "")
         return PrimaryAction(
             title: words.title,
             isEnabled: words.isEnabled,
@@ -470,12 +471,13 @@ nonisolated enum SimulateVerb {
     static let cbedParallelSentence = "The beam is Parallel: choose Convergent in the Simulation section to compute the CBED pattern."
 
     /// A STEM image: Continue while a scan of these settings is held and incomplete, else Simulate; off with `refusal` (the run's
-    /// own refusal or another document's run) or when the image is complete for these settings.
-    static func stem(refusal: String?, holdsRun: Bool, isComplete: Bool) -> Words {
+    /// own refusal or another document's run) or when the image is complete for these settings. `extent` is how far the scan held has
+    /// come (`STEMScan.extentLine`).
+    static func stem(refusal: String?, holdsRun: Bool, isComplete: Bool, extent: String) -> Words {
         let resumes = holdsRun && !isComplete
         let complete = holdsRun && isComplete
         let help = refusal ?? (complete ? "The image is complete for these settings: change one to simulate again"
-            : resumes ? "Scan the positions not yet done; what is finished stays"
+            : resumes ? "Stopped at \(extent): scan the rest"
             : "Scan the probe over one projected unit; the image fills as it is computed")
         return Words(title: resumes ? "Continue" : "Simulate", isEnabled: refusal == nil && !complete, help: help)
     }

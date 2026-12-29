@@ -30,8 +30,8 @@ package nonisolated enum OrientationSimilarityMap {
             case .notAMap(let shape): "An orientation similarity map needs a map of rows and columns, not \(shape)."
             case .pointsNotInData: "An orientation similarity map needs every point of the map indexed."
             case .indicesCount(let e, let g): "There are \(g) simulation indices for \(e) expected."
-            case .nBest(let n, let k): "n_best \(n) cannot be greater than keep_n \(k)."
-            case .fromNBest(let f, let n): "from_n_best \(f) must lie between 1 and n_best \(n)."
+            case .nBest(let n, let k): "The orientation similarity cannot compare \(n) best matches: each pattern keeps \(k)."
+            case .fromNBest(let f, let n): "The orientation similarity is asked for \(f) to \(n) best matches; the first number must lie between 1 and \(n)."
             case .footprint: "The footprint must be a non-empty rectangle of true and false."
             case .centerIndex(let c, let n): "The centre index \(c) is outside the footprint's \(n) points."
             }

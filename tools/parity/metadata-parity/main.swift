@@ -6,9 +6,9 @@
 // Slice S-a: the three format readers `AcquisitionMetadata.tiff(data:)`, `.mrc(data:)` and `.dm(numbers:strings:)`.
 // Slice S-b (the DM wiring and tag 65027): `AcquisitionMetadata.read(path:)`, the entry point that
 // describes a FILE, end to end (`reads` in manifest.json; every check name starts `read:`):
-//   C1  the object the open shows. `ImageOpening.primaryImageObject(in: DM4Experiment.list(path:))` is the ImageList number
-//       the reference expects, and so is the one in `ImageOpening.openNow(path:).source`; where the open shows none (a 3-D
-//       stack, a line scan) the first is nil and the open refuses.
+//   C1  the object the open shows. `ImageOpening.shownObject(in: DM4Experiment.list(path:))` is the ImageList number
+//       the reference expects, and so is the one in `ImageOpening.openNow(path:).source`; where the open shows none (a line
+//       scan) the first is nil and the open refuses.
 //   C2  the maps. The walker's `imageTagNumbers` / `imageTagStrings` of that object equal the manifest's, EXACTLY, keys and
 //       values, both ways: for the real files ncempy's `allTags` maps after two named steps (reference.py `c2_maps`), for a
 //       planted file the maps the plant declared. The tag stream of a DM-saved TIFF (`DM4Experiment.tagTree`) likewise.
@@ -375,7 +375,7 @@ func checkMaps(_ name: String, got: (numbers: [String: Double], strings: [String
 /// first object that is not the thumbnail.
 func describedObject(_ objects: [DM4ImageObject], mutation: String?) -> DM4ImageObject? {
     if mutation == "dm-wrong-object" { return objects.first { $0.role != .thumbnail } }
-    return ImageOpening.primaryImageObject(in: objects)
+    return ImageOpening.shownObject(in: objects)
 }
 
 /// The tag walker's two maps for an object, as `read(path:)` hands them to the DM rules. The other three wiring mutations
@@ -457,7 +457,7 @@ func checkRead(_ c: Manifest.Read, mutation: String?, _ report: inout Report) {
     // C3
     let reading: AcquisitionMetadata
     if c.kind == "dm", let index = c.object, c.shown == nil, let object = objects.first(where: { $0.index == index }) {
-        // The open shows no image (the stack builder's 3-D object): nothing is described, and the object's own tags go
+        // The open shows no image: nothing is described, and the object's own tags go
         // through the walker's list and the DM rules.
         report.check(AcquisitionMetadata.read(path: path).isEmpty, "\(label) nothing described",
                      "read(path:) describes a file the open shows no image of")

@@ -54,6 +54,18 @@ nonisolated final class ImageInfoFormatTests: XCTestCase {
         XCTAssertTrue(ImageInfoFormat.range(0, 16_777_216).hasSuffix("16777216"), "2^24")
     }
 
+    /// A `.ser` that Files hands over comes without its `.emi`, so nobody wrote down its unit: the line under the file's name says so, until a scale
+    /// is set by hand.
+    @MainActor func testAnAssumedUnitIsSaidBesideTheScale() throws {
+        func image(_ notes: [String]) -> CalibratedImage {
+            CalibratedImage(width: 1, height: 1, pixels: [0], x: Self.plantedX, y: Self.plantedX, fileName: "a.ser", source: "TIA", voltage: nil, notes: notes)
+        }
+        let assumed = image([TIAImageReader.unitsAssumedNote]), hand = try XCTUnwrap(HandScale(pixels: 100, length: 10, unit: "nm"))
+        XCTAssertEqual(ImageInfoFormat.sampling(of: assumed, hand: nil), Self.px(12.3, "pm") + ", unit assumed")
+        XCTAssertEqual(ImageInfoFormat.sampling(of: assumed, hand: hand), Self.px(12.3, "pm"))
+        XCTAssertEqual(ImageInfoFormat.sampling(of: image([]), hand: nil), Self.px(12.3, "pm"))
+    }
+
     /// A negative scale is not a length per pixel: the sampling row agrees with the scale bar, which counts pixels.
     @MainActor func testANegativeScaleIsNotACalibration() {
         let negative = AxisCalibration(scale: -0.0123, unit: "nm", origin: 0)

@@ -32,7 +32,7 @@ package enum ScaleUndo {
 
     /// The status line after a step: "Scale set by hand: 0.164 µm/px", or "The file's calibration again: 12.3 pm/px" (": not
     /// calibrated" for a file that states none).
-    package nonisolated static func line(_ scale: HandScale?, fileX: AxisCalibration?, locale: Locale = .autoupdatingCurrent) -> String {
+    package nonisolated static func line(_ scale: HandScale?, fileX: AxisCalibration?, locale: Locale = UnitDisplay.reader) -> String {
         if let scale {
             let size = UnitDisplay.pixelSize(scale.perPixel, unit: scale.unit, locale: locale)
             return "Scale set by hand: \(size.number) \(size.unit)/px"

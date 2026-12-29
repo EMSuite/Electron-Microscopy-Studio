@@ -68,7 +68,7 @@ package nonisolated enum DictionaryIndexing {
         package var errorDescription: String? {
             switch self {
             case .emptyDictionary: return "The dictionary holds no patterns."
-            case .keepN(let n): return "keep_n must be at least 1, not \(n)."
+            case .keepN(let n): return "At least 1 match per pattern must be kept, not \(n)."
             case .patternCount(let v, let p, let px): return "\(v) values are not \(p) patterns of \(px) pixels."
             case .navigationShape(let s, let p): return "The navigation shape \(s) does not hold \(p) patterns."
             case .rotationCount(let r, let p): return "The dictionary has \(p) patterns but \(r) rotations."
@@ -76,7 +76,7 @@ package nonisolated enum DictionaryIndexing {
             case .navigationMaskShape(let m, let p): return "The navigation mask has \(m) points, the scan \(p)."
             case .signalMaskAll: return "The signal mask leaves no pixel to compare."
             case .navigationMaskAll: return "The navigation mask must allow for indexing of at least one pattern."
-            case .patternsPerIteration(let n): return "n_per_iteration must be at least 1, not \(n)."
+            case .patternsPerIteration(let n): return "At least 1 dictionary pattern must be compared at a time, not \(n)."
             }
         }
     }

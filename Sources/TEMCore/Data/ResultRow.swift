@@ -69,8 +69,8 @@ package nonisolated struct ResultRow: Sendable, Equatable, Identifiable {
         }
 
         /// What a ring row's indexing is and what it was compared with.
-        package static let ringMethod = "DiffractoKit's ring indexing (RingIndexing): q matched to the crystal's listed families; compared with "
-            + "a NumPy reading of the rule"
+        package static let ringMethod = "DiffractoKit's ring indexing: q matched to the crystal's listed families; compared with a separate "
+            + "calculation of the same rule in NumPy"
 
         /// The method that made the numbers, in a few words (the Results tray's Info tab); `validation` is its full sentence.
         /// No trust label is written: a method is named, as scientific software names it.
@@ -100,8 +100,8 @@ package nonisolated struct ResultRow: Sendable, Equatable, Identifiable {
 
         /// What an EELS edge row's numbers are, and the method's reference.
         package static let eelsEdgeMethod = "SpectroKit's EELS edge model, fitted to the region's summed spectra as each row's method says: I with "
-            + "its 1 sigma (larger where the model misses the data); at% and wt% from the fitted intensities (EELSQuantification.composition, no "
-            + "uncertainty given); reference: exSpy 7185a4d1 with the dft GOS tables (Segger, Guzzinati and Kohl, v1.5.0)"
+            + "its 1 sigma (larger where the model misses the data); at% and wt% from the fitted intensities, their "
+            + "1 sigma carried over from the intensities' where each has one, cross sections taken as exact; reference: exSpy 7185a4d1 with the dft GOS tables (Segger, Guzzinati and Kohl, v1.5.0)"
     }
 
     /// One number (or one text) of a row. `value` is nil for a text-only entry.
@@ -312,6 +312,7 @@ package nonisolated struct ResultRow: Sendable, Equatable, Identifiable {
                        Entry("thickness", finite(stats.medianThicknessNM), unit: "nm", text: stats.medianThicknessNM != nil ? "median"
                              : (map.meanFreePathNM == nil ? eelsNeedsLambda : eelsNoThickness)),
                        Entry("mean_free_path", finite(map.meanFreePathNM), unit: "nm", text: map.meanFreePathNM == nil ? "λ not set" : (lambdaSource ?? ""))]
+        if let factor = finite(map.angularCorrection) { entries.append(Entry("angular_correction", factor, text: "thickness = t/λ × this × λ (Iakoubovskii)")) }
         if !reasons.isEmpty { entries.append(Entry("unavailable", nil, text: reasons)) }
         if let caveat { entries.append(Entry("caveat", nil, text: caveat)) }
         return ResultRow(id: id, product: .eelsThickness, label: "t/λ · \(region)", entries: entries + tail)
@@ -342,7 +343,14 @@ package nonisolated struct ResultRow: Sendable, Equatable, Identifiable {
                        Entry("at", measured(row.atomicPercent), unit: "at%", text: failed ? "" : (row.atomicUnavailable ?? "")),
                        Entry("wt", measured(row.weightPercent), unit: "wt%"),
                        Entry("exponent_r", measured(row.exponent))]
-        if !failed, row.belowDetection { entries.append(Entry("below_detection", nil, text: eelsBelowDetection)) }
+        // As the room's table shows them: at% ± its 1 sigma; an element the MLLS fit counts as 0 at% is "not detected" before it is under 3 sigma.
+        if let sigma = measured(row.atomicSigma) { entries.append(Entry("at_sigma", sigma, unit: "at%")) }
+        if let sigma = measured(row.weightSigma) { entries.append(Entry("wt_sigma", sigma, unit: "wt%")) }
+        if !failed, row.notDetected {
+            entries.append(Entry("below_detection", nil, text: EELSEdgeRow.notDetectedWords))
+        } else if !failed, row.belowDetection {
+            entries.append(Entry("below_detection", nil, text: eelsBelowDetection))
+        }
         if !failed, row.intensityStd != nil { entries.append(Entry("caveat", nil, text: eelsSigmaCaveat)) }
         if !failed, row.exponentAtBound { entries.append(Entry("exponent_at_bound", nil, text: eelsExponentAtBound)) }
         entries += [Entry("edge", nil, text: row.title), Entry("method", nil, text: method), Entry("region", nil, text: regionName)]

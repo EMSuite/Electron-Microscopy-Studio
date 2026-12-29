@@ -52,15 +52,20 @@ nonisolated final class ImagingStepTests: XCTestCase {
         }
         XCTAssertEqual(particles(nil, current: false), .init(isDone: false, line: "Not counted yet"))
         XCTAssertEqual(particles(24), .init(isDone: true, line: "24 counted"))
+        XCTAssertEqual(particles(0), .init(isDone: false, line: "None counted"), "no tick for nothing found")
         XCTAssertEqual(particles(24, current: false), .init(isDone: false, line: "Settings changed: show again"))
         XCTAssertEqual(particles(24, running: true), .init(isDone: false, line: "Finding…"))
         XCTAssertEqual(particles(nil, failed: true), .init(isDone: false, line: "Could not be found"))
         XCTAssertEqual(ImagingStep.fftStanding(spots: 0, isRunning: false), .init(isDone: false, line: "No spots yet"))
         XCTAssertEqual(ImagingStep.fftStanding(spots: 1, isRunning: false), .init(isDone: true, line: "1 spot"))
         XCTAssertEqual(ImagingStep.fftStanding(spots: 29, isRunning: false), .init(isDone: true, line: "29 spots"))
-        XCTAssertEqual(ImagingStep.scanStanding(isRunning: false, isComplete: nil).isDone, false)
-        XCTAssertEqual(ImagingStep.scanStanding(isRunning: false, isComplete: false), .init(isDone: false, line: "Stopped before the end"))
-        XCTAssertEqual(ImagingStep.scanStanding(isRunning: false, isComplete: true), .init(isDone: true, line: "Simulated"))
+        XCTAssertEqual(ImagingStep.scanStanding(isRunning: false, isComplete: nil, extent: "").isDone, false)
+        XCTAssertEqual(ImagingStep.scanStanding(isRunning: false, isComplete: false, extent: "40 of 63 positions"),
+                       .init(isDone: false, line: "Stopped at 40 of 63 positions"))
+        XCTAssertEqual(ImagingStep.scanStanding(isRunning: true, isComplete: false, extent: "40 of 63 positions"),
+                       .init(isDone: false, line: "40 of 63 positions"), "no tick while it runs")
+        XCTAssertEqual(ImagingStep.scanStanding(isRunning: true, isComplete: nil, extent: "").line, "Scanning…", "no scan of these settings yet")
+        XCTAssertEqual(ImagingStep.scanStanding(isRunning: false, isComplete: true, extent: "63 of 63 positions"), .init(isDone: true, line: "Simulated"))
     }
 
     /// Mutation: no wrap; a step that cannot be entered landed on.

@@ -207,6 +207,7 @@ package final class DiffractionAnalysis {
     @ObservationIgnored private var restoreTask: Task<Void, Never>?
     /// The newest search's number: an older one, for an image of another size, ends without a word.
     @ObservationIgnored private var centreSearch = 0
+    @ObservationIgnored private var centreTask: Task<Void, Never>?
     /// The search is running: the centre is still the image's middle and may move.
     package private(set) var isFindingCentre = false
 
@@ -231,6 +232,7 @@ package final class DiffractionAnalysis {
         centre = .imageCentre(width: image.width, height: image.height)
         centreSearched = false
         centreSearch += 1
+        centreTask?.cancel()
         isFindingCentre = false
         dropFitInFlight()
         let dq = fileDeltaQ(image) ?? 0.0125
@@ -422,13 +424,20 @@ package final class DiffractionAnalysis {
         centreSearched = true
         isFindingCentre = true
         let start = centre, search = centreSearch
-        return Task { [weak self] in
-            let found = await offMainActor { DiffractionCompute.beamCentre(in: image) }
-            guard let self, search == centreSearch else { return }
+        let given = CubeHandoff(image)
+        let task = Task { [weak self] in
+            // The image's pixels are let go before the search itself, which reads its own small pattern (#1477).
+            let found: DiffractionCentre? = await offMainActor {
+                guard !Task.isCancelled, let beam = given.take().map({ DiffractionCompute.BeamSearch($0) }), !Task.isCancelled else { return nil }
+                return beam.centre()
+            }
+            guard let self, !Task.isCancelled, search == centreSearch else { return }
             isFindingCentre = false
             guard let found, centre == start, canTakeFoundCentre else { return }
             centre = found
         }
+        centreTask = task
+        return task
     }
 
     private var canTakeFoundCentre: Bool {
@@ -657,6 +666,14 @@ package final class DiffractionAnalysis {
         stopIndex()
     }
 
+    /// The file closed: the search for the beam and the return of saved work end at their next stage and land nowhere, so its pixels go with
+    /// it (#1477). A ring fit and Index ended before (`OpenItem.forgetDiffractionSteps`).
+    package func close() {
+        restoreTask?.cancel()
+        centreTask?.cancel()
+        isFindingCentre = false
+    }
+
     private func stopIndex() {
         indexTask?.cancel(); indexTask = nil
         indexGeneration += 1
@@ -845,7 +862,7 @@ package final class DiffractionAnalysis {
         guard case .success(let drawn) = simulatedSpots(image: image, dynamical: dynamical), let centre, let calibration = calibration(for: image),
               let volts = volts(for: image) else { return [] }
         return PatternIndexing.simulatedRows(drawn, centreRow: centre.row, centreColumn: centre.column, deltaQ: calibration.deltaQ,
-                                             volts: volts, cameraLengthMM: cameraLengthMM, phase: crystal.name)
+                                             volts: volts, cameraLengthMM: cameraLengthMM, phase: crystal.name, cell: crystal.structure.cell)
     }
 
     /// A Simulation document's Spots CSV: the table's columns and rows under the file and the settings they were simulated at.
@@ -1165,6 +1182,17 @@ package final class DiffractionAnalysis {
                                         dynamical: dynamical)
         simulationCache = (key, result)
         return result
+    }
+
+    /// The rings of the higher-order Laue zones of the zone axis on this image, about the centre, with the beam along the axis exactly;
+    /// empty without a phase, a centre, a scale or a beam energy, and on a tilted pattern, whose rings are not about its centre.
+    package func laueZoneRings(image: CalibratedImage) -> [LaueZoneRing] {
+        guard phaseBlocker == nil, !awaitsPhase, let centre, let calibration = calibration(for: image), calibration.deltaQ.isFinite,
+              calibration.deltaQ > 0, let volts = volts(for: image), let drawn = drawnOrientation,
+              ZoneAxisOverlay.isAlong(drawn, zoneAxis: simulation.zoneAxis, cell: crystal.structure.cell),
+              let zones = LaueZones(crystal.structure, zoneAxis: simulation.zoneAxis) else { return [] }
+        let reach = ZoneAxisOverlay.reach(width: image.width, height: image.height, centre: centre, deltaQ: calibration.deltaQ)
+        return zones.rings(volts: volts, calibration: calibration, reach: reach)
     }
 
     private func makeSimulatedSpots(settings: ZoneAxisOverlay.Settings, calibration: DiffractionCalibration?, volts: Double?, width: Int,

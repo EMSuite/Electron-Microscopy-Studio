@@ -52,6 +52,15 @@ enum DiffractionPhases {
         .phase(PhaseCrystal(id: phase.id, name: phase.name, structure: phase.structure()))
     }
 
+    /// The phase the room uses when the library has none of it: the file's own (the silicon demo's, reopened work's), one an agent chose, or a
+    /// calibration standard chosen as the specimen (gold on the gold demo). The Phases section lists it, so the section never says there are no
+    /// phases over a pattern indexed with one (#1470). Nil for a library phase and for the standard the room only calibrates with.
+    static func inUseBesideLibrary(_ analysis: DiffractionAnalysis, library: [Phase]) -> DiffractionCrystal? {
+        let crystal = analysis.crystal
+        if case .preset = crystal, !analysis.isCrystalChosen { return nil }
+        return library.contains { $0.id == crystal.phaseID } ? nil : crystal
+    }
+
     /// Shows `phase` (it becomes the crystal in use) or hides it (the room returns to its calibration standard), as one step of the window's undo.
     static func set(_ phase: Phase, shown: Bool, in analysis: DiffractionAnalysis, undoManager: UndoManager? = nil) {
         if shown {

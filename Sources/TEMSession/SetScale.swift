@@ -18,7 +18,7 @@ package nonisolated struct ScaleEntry: Equatable {
     /// The typed length, or nil while the text is not a number. A comma is a decimal sign like a point: an iPad's number pad has only one of
     /// them, a keyboard both. It parts thousands only in full groups of three, and alone only where the reader's own decimal sign is the
     /// point ("1,500"). An Arabic or Persian pad's digits and decimal sign count as written.
-    package func length(locale: Locale = .autoupdatingCurrent) -> Double? {
+    package func length(locale: Locale = UnitDisplay.reader) -> Double? {
         let typed = String(text.trimmingCharacters(in: .whitespaces).map { sign in
             if sign == "\u{066B}" { return "." }
             return sign.wholeNumberValue.flatMap { (0...9).contains($0) ? Character(String($0)) : nil } ?? sign
@@ -65,7 +65,7 @@ package enum SetScaleFormat {
     }
 
     /// "0.164 µm/px": the pixel size Apply would set, in the readout's three figures (#1314).
-    package static func preview(_ scale: HandScale, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func preview(_ scale: HandScale, locale: Locale = UnitDisplay.reader) -> String {
         let size = UnitDisplay.pixelSize(scale.perPixel, unit: scale.unit, locale: locale)
         return "\(size.number) \(size.unit)/px"
     }

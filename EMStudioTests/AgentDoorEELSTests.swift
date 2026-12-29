@@ -95,6 +95,16 @@ nonisolated final class AgentDoorEELSTests: XCTestCase {
         XCTAssertTrue(state.activityLog.messages.contains { $0.hasSuffix("An agent used EELS room settings (lambda_nm 100; mfp given).") },
                       "\(state.activityLog.messages)")
 
+        // The estimate asks for the sample's density instead of taking one of its own (#1467).
+        let estimate = try await call("set_eels", ["mfp": "estimate", "beam_energy": 200, "mfp_convergence": 0, "mfp_collection": 10])
+        XCTAssertFalse(estimate.refused, estimate.text)
+        let asked = try await call("get_eels")
+        let processing = try XCTUnwrap(json(asked.text)["processing"] as? [String: Any])
+        XCTAssertEqual(state.eels.meanFreePath, .iakoubovskii(density: nil))
+        XCTAssertEqual((processing["mean_free_path"] as? [String: Any])?["needs"] as? String, "λ and t in nm need the density of your sample.")
+        let typed = try await call("set_eels", ["mfp": "given", "lambda_nm": 100])
+        XCTAssertFalse(typed.refused, typed.text)
+
         let ran = try await call("run_room")
         XCTAssertFalse(ran.refused, ran.text)
         XCTAssertEqual(try json(ran.text)["started"] as? String, "Run")
@@ -133,6 +143,24 @@ nonisolated final class AgentDoorEELSTests: XCTestCase {
         XCTAssertTrue(edge.refused, "no Au edge in the demo's window")
         XCTAssertTrue(edge.text.contains("Au: "), edge.text)
         XCTAssertTrue(state.eels.pickedEdges.isEmpty)
+    }
+
+    /// A file of two core losses: an agent reads that there is no low loss and why Convolve is off, and Align is refused with the reason. Red before
+    /// #1450: low_loss true, no reason and Align started.
+    @MainActor func testAFileWithoutALowLossSaysSoToAnAgent() async throws {
+        let state = try await eelsWindow()
+        let core = try EELSControlsTests.core()
+        let first = try LowLossSpectrumImage(nx: core.nx, ny: core.ny, channels: core.channels, storedCounts: core.storedCounts,
+                                             energyOffsetEV: core.energyOffsetEV + 700, energyScaleEV: core.energyScaleEV)
+        await state.eels.bind(LoadedEELS(fileName: "two-core-losses.dm4", image: first, beamEnergyKeV: 200, convergenceMrad: 0, collectionMrad: 10,
+                                         origin: "planted, first", coreLoss: core, coreLossOrigin: "planted, second")).value
+        await state.eels.settled()
+        let room = try json(try await call("get_eels").text)
+        XCTAssertEqual(room["low_loss"] as? Bool, false)
+        XCTAssertEqual((room["fitting"] as? [String: Any])?["convolve_blocker"] as? String, "No low loss in this file: Convolve is off.")
+        let align = try await call("set_eels", ["align": true])
+        XCTAssertTrue(align.refused, align.text)
+        XCTAssertFalse(state.eels.isBusy, "Align did not start")
     }
 
     /// Mutation: set_eels_region going around drawRegion, selectPin or removePin, or taking a backward rectangle - red.

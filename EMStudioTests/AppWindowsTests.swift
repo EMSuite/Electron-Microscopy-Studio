@@ -7,6 +7,8 @@
 //  last-session record covers every window. The planted fixture (Fixtures/planted-2d.dm4) is copied per test.
 //
 
+import AppKit
+import SwiftUI
 import XCTest
 import ImagoCore
 import ShellLayout
@@ -177,6 +179,65 @@ nonisolated final class AppWindowsTests: XCTestCase {
         XCTAssertNil(windows.takeWaitingURLs())
     }
 
+    /// SwiftUI brings up a window for a Finder open though the one in front holds no file (#1463: `open -g -n` the app, then `open -g -a` a file).
+    /// The file goes to the window that was there and the new one closes. Red before: the new window took the file, and the first stayed as an empty tab.
+    @MainActor func testAWindowBroughtUpForAnOpenBesideAnEmptyOneCloses() async throws {
+        let windows = AppWindows()
+        var done: [String] = []
+        func window(_ name: String) -> AppState {
+            let state = AppState(launch: LaunchOptions(arguments: []))
+            windows.enroll(state)
+            state.showWindow = { done.append("show \(name)") }
+            state.closeWindow = { done.append("close \(name)") }
+            return state
+        }
+        // Two opens in one breath bring up a window each; both close.
+        let first = window("first"), extra = window("extra"), another = window("another")
+        let a = try plantedCopy(named: "a.dm4")
+        windows.openArrived(in: extra)
+        windows.openArrived(in: another)
+        windows.openArrived(in: another)   // a third open reaches the same window: it closes once
+        windows.deliver(urls: [a])
+        await first.lastOpen?.value
+        XCTAssertEqual(first.openItems.items.map(\.url), [a])
+        XCTAssertTrue(extra.openItems.items.isEmpty)
+        XCTAssertEqual(done, ["show first", "close extra", "close another"])
+        XCTAssertTrue(windows.front === first)
+        windows.withdraw(extra)
+        windows.withdraw(another)
+
+        // The window in front holds a file: the one brought up keeps the next, though an empty window stands behind.
+        done = []
+        let behind = window("behind")
+        windows.bringForward(first)
+        let second = window("second")
+        let b = try plantedCopy(named: "b.dm4")
+        windows.openArrived(in: second)
+        windows.deliver(urls: [b])
+        await second.lastOpen?.value
+        XCTAssertEqual(second.openItems.items.map(\.url), [b])
+        XCTAssertTrue(behind.openItems.items.isEmpty)
+        XCTAssertEqual(done, [])
+
+        // A window that has been there a while is the person's own: it takes the file, and none closes.
+        windows.bringForward(behind)
+        let own = window("own")
+        windows.openArrived(in: own, at: .now + AppWindows.broughtUpWithin + .seconds(1))
+        let c = try plantedCopy(named: "c.dm4")
+        windows.deliver(urls: [c])
+        await own.lastOpen?.value
+        XCTAssertEqual(own.openItems.items.map(\.url), [c])
+        XCTAssertEqual(done, [])
+
+        // The two places that tell the registry.
+        let root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
+        func source(_ path: String) throws -> String {
+            try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        }
+        XCTAssertTrue(try source("EMStudio/App/EMStudioApp.swift").contains(".onOpenURL { windows.openArrived(in: appState) OpenURLRelay.shared.add([$0]) }"))
+        XCTAssertTrue(try source("EMStudio/App/WindowTabbing.swift").contains("state?.closeWindow = { [weak window] in window?.close() }"))
+    }
+
     /// One file per window: an empty window takes a batch's first file and each other file gets a tab; a window that holds a file,
     /// or has an Open on its way in, takes none but the files it holds already. Red under: a batch of three in one window; a file
     /// the window holds opened a second time in a tab.
@@ -314,15 +375,43 @@ nonisolated final class AppWindowsTests: XCTestCase {
     @MainActor func testOnlyAWindowOpenedForAFileIsMadeATab() async throws {
         let windows = AppWindows()
         windows.openWindow = {}
-        XCTAssertFalse(windows.takeTabRequest(), "File > New Window and a restored window stay windows of their own")
+        XCTAssertNil(windows.takeTabRequest(), "File > New Window and a restored window stay windows of their own")
         let a = try plantedCopy(named: "a.dm4"), b = try plantedCopy(named: "b.dm4")
         let first = AppState(launch: LaunchOptions(arguments: []))
         windows.enroll(first)
         await first.open(urls: [a, b])?.value
-        XCTAssertTrue(windows.takeTabRequest(), "b's window is a tab")
-        XCTAssertFalse(windows.takeTabRequest(), "once")
+        XCTAssertTrue(windows.takeTabRequest()?.asker === first, "b's window is a tab beside a")
+        XCTAssertNil(windows.takeTabRequest(), "once")
         first.open(urls: [a])
-        XCTAssertFalse(windows.takeTabRequest(), "a is open here: no window, no tab")
+        XCTAssertNil(windows.takeTabRequest(), "a is open here: no window, no tab")
+    }
+
+    /// Three files opened at once: the second and the third window both become tabs of the window that asked, in the files' order, though the second
+    /// one finds the third in front when it looks for its place (#1496). Real windows, on screen before their view enters them, as SwiftUI brings
+    /// them up. Red under: a new window joins the frontmost other one, which left the first alone and made a second window of the other two.
+    @MainActor func testFilesOpenedAtOnceAreTabsOfTheWindowThatAsked() async throws {
+        let windows = AppWindows()
+        var opened: [NSWindow] = []
+        defer { for window in opened { window.close() } }
+        @discardableResult func bringUp() -> AppState {
+            let state = AppState(launch: LaunchOptions(arguments: []))
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled, .closable, .resizable],
+                                  backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.tabbingIdentifier = "files-opened-at-once"
+            window.orderFront(nil)
+            window.contentView = NSHostingView(rootView: WindowTabbing(state: state, windows: windows))
+            window.contentView?.layoutSubtreeIfNeeded()
+            windows.enroll(state)
+            opened.append(window)
+            return state
+        }
+        let first = bringUp()
+        windows.openWindow = { bringUp() }
+        windows.openInTabs(["b.dm4", "c.dm4"].map { URL(fileURLWithPath: "/nowhere/\($0)") }, from: first)
+        XCTAssertEqual(opened.count, 3)
+        for _ in 0..<200 where opened[0].tabGroup?.windows.count != 3 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(opened[0].tabGroup?.windows.map(ObjectIdentifier.init), opened.map(ObjectIdentifier.init), "one window, the tabs in the files' order")
     }
 
     /// Quitting closes every window: the record keeps them all. Red under: the record left with the last window's file (driven

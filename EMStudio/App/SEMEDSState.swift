@@ -26,8 +26,8 @@ final class SEMEDSState {
     private(set) var rows: [SEMEDSLineTable.Row] = []
     /// The sentence for a table that could not be made.
     private(set) var failure: String?
-    /// The room's work as `pickFileElements` left it: the file's elements, which are no work of the person's.
-    private(set) var workAtOpen: EDXWork?
+    /// What was chosen in the room when `pickFileElements` had picked the file's elements (`choices(in:)`): no work of the person's.
+    private var choicesAtOpen: Data?
     /// Whether the file's elements are picked, or were when its kept work was written.
     private(set) var hasFileElements = false
 
@@ -40,7 +40,7 @@ final class SEMEDSState {
 
     func clear() {
         path = nil
-        spectrum = nil; rows = []; failure = nil; workAtOpen = nil; hasFileElements = false
+        spectrum = nil; rows = []; failure = nil; choicesAtOpen = nil; hasFileElements = false
     }
 
     /// Reads `path` when it is an SEM `.hspy` (off the main actor) and builds the table; anything else clears the state.
@@ -72,8 +72,10 @@ final class SEMEDSState {
     /// Picks the elements the file names (`Sample.elements`, exspy's list) in the shared EDS room, once the room is at rest after its open
     /// and Auto ID, and marks the spectrum intensities-only (`intensitiesOnlyReason`): the room's Quantify fits it and reports each
     /// line's area with σ (D-SEM-107). Every file element is fitted and shown, Zr on Zr_La at 10 kV too. Auto ID's picks stay; an
-    /// element already picked is left as it is. Runs once per opened file (the caller's task is keyed by the open image) and not over work that
-    /// came back from an earlier opening (`isRestored`); an element the person has taken out by now is not put back.
+    /// element already picked is left as it is. Auto ID then searches again with the elements listed (#1445): on the empty list of the open it
+    /// named them as uncorroborated, and elements the sample does not have beside them. Runs once per opened file (the caller's task is
+    /// keyed by the open image) and not over work that came back from an earlier opening (`isRestored`); an element the person has taken
+    /// out by now is not put back.
     /// A Bruker `.bcf`/`.spx`, EDAX `.spd`/`.lsd`/`.spc` or JEOL `.pts`/`.asw`/`.eds` or an Oxford `.h5oina` whose mode rsciio reads as SEM is marked
     /// intensities-only too (review 2026-11-26: such files went through thin-film Cliff-Lorimer on a bulk sample, which eXSpy never does);
     /// its elements are left to Auto ID, as the vendor files name none the room reads.
@@ -90,13 +92,30 @@ final class SEMEDSState {
         }
         session.setIntensitiesOnly(Self.intensitiesOnlyReason)
         guard !isRestored else { return }
-        defer { hasFileElements = true }
-        guard let elements = spectrum?.elements, !elements.isEmpty else { return }
-        let isUntouched = session.work == nil
-        for symbol in elements where !session.picks.contains(where: { $0.symbol == symbol }) && !session.dismissed.contains(symbol) {
-            session.toggle(symbol)
+        hasFileElements = true
+        let missing = (spectrum?.elements ?? []).filter { symbol in
+            !session.picks.contains { $0.symbol == symbol } && !session.dismissed.contains(symbol)
         }
-        if isUntouched { workAtOpen = session.work }
+        guard !missing.isEmpty else { return }
+        let isUntouched = session.work == nil
+        for symbol in missing { session.toggle(symbol) }
+        if isUntouched { choicesAtOpen = session.work.flatMap(Self.choices(in:)) }
+        if case .done = session.autoID { await session.runAutoID()?.value }   // not after Stop, nor without a beam energy
+    }
+
+    /// Whether `work` holds nothing but the elements the app picked for the file and what Auto ID added.
+    func isAsOpened(_ work: EDXWork) -> Bool {
+        choicesAtOpen.map { $0 == Self.choices(in: work) } ?? false
+    }
+
+    /// `work` as it is kept, without what Auto ID does by itself: its own picks, and whether it has answered. The room leaves both out too
+    /// when it says whether anything was done (`EDXSession.work`).
+    private static func choices(in work: EDXWork) -> Data? {
+        guard let kept = try? JSONEncoder().encode(work), var fields = try? JSONSerialization.jsonObject(with: kept) as? [String: Any],
+              let picks = fields["picks"] as? [[String: Any]] else { return nil }
+        fields["picks"] = picks.filter { $0["manual"] as? Bool == true }
+        fields["isAutoIDDue"] = nil
+        return try? JSONSerialization.data(withJSONObject: fields, options: .sortedKeys)
     }
 
     private func recompute() {

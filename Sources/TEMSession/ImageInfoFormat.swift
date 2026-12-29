@@ -18,6 +18,12 @@ package enum ImageInfoFormat {
         return "\(size.number) \(size.unit)/px"
     }
 
+    /// The scale in the line under a file's name: a TIA file read without the .emi beside it has units nobody wrote down, and says so.
+    package static func sampling(of image: CalibratedImage, hand: HandScale?) -> String {
+        let isAssumed = hand == nil && image.x?.isCalibrated == true && image.notes.contains(TIAImageReader.unitsAssumedNote)
+        return sampling(image.x) + (isAssumed ? ", unit assumed" : "")
+    }
+
     /// Where the room's calibration comes from: "Set by hand", "The file (Thermo PixelWidth)", "The file", or "None in the file".
     package static func calibrationSource(_ image: CalibratedImage, hand: HandScale?, semSource: String?) -> String {
         if hand != nil { return "Set by hand" }

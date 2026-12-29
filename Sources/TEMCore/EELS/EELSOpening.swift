@@ -1,6 +1,7 @@
-// Opening a low-loss EELS spectrum image: a GMS .dm4 with an EELS spectrum-image object (FormatoKit's `DM4Experiment.readEELSSpectrumImage`)
+// Opening a low-loss EELS spectrum image: a GMS .dm4 or .dm3 with an EELS object, a spectrum image, a line scan or one spectrum (FormatoKit's
+// `DM4Experiment.readEELSSpectrumImage`; a line scan opens as one row of pixels)
 // or a Velox.emd with an EELS stream, or a TIA series of EELS spectra (`.ser`, `TIASpectra`) (`VeloxSpectrumImageSignals`; NOT yet verified on a real Velox EELS file). A single spectrum (a GMS EELS
-// object of dimensions [energy], an EMSA/MSA file of signal type ELS) opens as a 1 x 1 spectrum image.
+// object, an EMSA/MSA file of signal type ELS) opens as a 1 x 1 spectrum image.
 // The counts stay as stored. What the file states (E0, the two angles) rides along for the mean free path; nothing is assumed.
 // The room holds the counts as SpectroKit's `EELSCounts`, at the file's own precision where it can (a GMS float32 cube stays four bytes a count,
 // #620). A file whose cubes would take more than half of the Mac's memory once read is refused in a sentence (`memoryRefusal`): a GMS file
@@ -14,16 +15,56 @@ import FormatoHSPY
 import FormatoMSA
 import SpectroEELS
 import TEMBase
+import TEMImages
 
-/// One EELS cube of a file before its role is known: its energy window decides (a window that holds 0 eV is a low loss, one that starts above
-/// it a core loss).
-private nonisolated struct EELSCube {
+/// One EELS cube of a file before its role is known: its scan and its energy window decide (`lowLoss`).
+package nonisolated struct EELSCube {
     let nx: Int, ny: Int, channels: Int
     /// At the file's own precision: a GMS float32 cube stays four bytes a count (macTEM#571; SpectroKit `EELSCounts`).
     let counts: EELSCounts
     let offsetEV: Double, scaleEV: Double
-    let origin: String
+    package let origin: String
+    /// What its own object states of the scan's step along x and of the microscope: the numbers of the cube the room shows are its own, not
+    /// those of a line scan read before it.
+    fileprivate let pixel: (size: Double, unit: String)?
+    fileprivate let instrument: EELSInstrument
+    /// 2 for a spectrum image, 1 for a line scan, 0 for one spectrum.
+    var scanDimensions: Int { (nx > 1 ? 1 : 0) + (ny > 1 ? 1 : 0) }
     var holdsZeroLoss: Bool { offsetEV <= 0 && offsetEV + scaleEV * Double(channels - 1) >= 0 }
+
+    fileprivate init(nx: Int, ny: Int, channels: Int, counts: EELSCounts, offsetEV: Double, scaleEV: Double, origin: String,
+                     pixel: (size: Double, unit: String)? = nil, instrument: EELSInstrument) {
+        self.nx = nx; self.ny = ny; self.channels = channels; self.counts = counts; self.offsetEV = offsetEV; self.scaleEV = scaleEV
+        self.origin = origin; self.pixel = pixel; self.instrument = instrument
+    }
+
+    /// A cube whose file states nothing of the scan or the microscope.
+    package init(nx: Int, ny: Int, channels: Int, counts: EELSCounts, offsetEV: Double, scaleEV: Double, origin: String) {
+        self.init(nx: nx, ny: ny, channels: channels, counts: counts, offsetEV: offsetEV, scaleEV: scaleEV, origin: origin, pixel: nil,
+                  instrument: EELSInstrument())
+    }
+
+    /// A cube that starts above 0 eV and no further than this is a low loss whose axis needs calibrating; one further up is a core loss. Limit: a core
+    /// loss that starts below it (Li K at 55 eV with its background) is taken for a low loss where another cube lies above it.
+    package static let lowLossStartsBelowEV = 50.0
+
+    /// The cube the room shows and takes for the low loss. A spectrum image goes before a line scan, and either before one spectrum: GMS keeps the
+    /// line profiles and the spectra picked from a spectrum image beside it. Among those of the most scan dimensions: the first that holds 0 eV, else
+    /// the lowest of the first one's scan that starts a few eV above it, whichever is stored first; where all are core losses the first stored. Nil
+    /// without a cube.
+    package static func lowLoss(of cubes: [EELSCube]) -> EELSCube? {
+        let most = cubes.map(\.scanDimensions).max() ?? 0
+        let shown = cubes.filter { $0.scanDimensions == most }
+        guard let first = shown.first else { return nil }
+        let shifted = shown.filter { $0.nx == first.nx && $0.ny == first.ny && (0...lowLossStartsBelowEV).contains($0.offsetEV) }
+        return shown.first(where: \.holdsZeroLoss) ?? shifted.min { $0.offsetEV < $1.offsetEV } ?? first
+    }
+}
+
+/// The microscope as one EELS object states it.
+private nonisolated struct EELSInstrument {
+    var beam: Double?, convergence: Double?, collection: Double?
+    var stated: EELSOpening.Stated?
 }
 
 /// A low-loss spectrum image with what its file says about the instrument.
@@ -106,7 +147,7 @@ package enum EELSOpeningError: Error, Equatable, LocalizedError {
 }
 
 package enum EELSOpening {
-    package static let readableExtensions = ["dm4", "emd", "msa", "hspy", "ser"]
+    package static let readableExtensions = ["dm4", "emd", "msa", "hspy", "ser", "dm3"]
 
     /// The bytes `cubes` EELS cubes of `nx` x `ny` pixels and `channels` channels take as the room holds them: every count a Double, 8 bytes. In
     /// Double, so no file's size overflows it.
@@ -121,7 +162,7 @@ package enum EELSOpening {
     /// The refusal of `name` when its `cubes` EELS cubes, `bytes` once read (`estimatedBytes`, summed over the cubes), take more than `memoryShare`
     /// of a Mac of `physicalMemory` bytes; nil when the file is read. One sentence: what the file holds, what it would take and what the Mac has.
     package static func memoryRefusal(name: String, cubes: Int, bytes: Double, physicalMemory: UInt64,
-                                      locale: Locale = .autoupdatingCurrent) -> EELSOpeningError? {
+                                      locale: Locale = UnitDisplay.reader) -> EELSOpeningError? {
         let memory = Double(physicalMemory)
         guard bytes > memory * memoryShare else { return nil }
         let gb = 1_073_741_824.0
@@ -131,46 +172,37 @@ package enum EELSOpening {
                          + "crop or bin the spectrum image where it was acquired, or open it on a Mac with more memory.")
     }
 
-    /// Reads the EELS spectrum images of the file and gives each its role by its energy window: the first that holds 0 eV is the low loss (what the
-    /// thickness map and the zero-loss alignment work on), the first that starts above it is the core loss (what the edge model fits). A file with
-    /// one cube and no zero loss opens as the low loss, as before (its t/λ says why it has none). Off the main actor; the kit's reasons come through in its words.
+    /// Reads the EELS spectrum images of the file and gives each its role by its scan and its energy window: the room's cube is `EELSCube.lowLoss` (what the
+    /// thickness map and the zero-loss alignment work on), the first other one of its scan that starts above 0 eV is the core loss (what the edge model
+    /// fits). A file with one cube and no zero loss opens as the low loss, as before (its t/λ says why it has none). Off the main actor; the kit's reasons come through in its words.
     /// A file whose cubes would take more than half of `physicalMemory` once read is refused (`memoryRefusal`); a test hands a memory of its own.
     package static func open(url: URL, physicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory) throws -> LoadedEELS {
         let name = url.lastPathComponent
-        var beam: Double?, convergence: Double?, collection: Double?
-        var pixel: (size: Double, unit: String)?
-        var stated: Stated?
         var cubes: [EELSCube] = []
         switch url.pathExtension.lowercased() {
-        case "dm4":
-            let objects = try DM4Experiment.list(path: url.path).filter { $0.role == .eels }
+        case "dm4", "dm3":
+            let objects = Self.objects(in: try DM4Experiment.list(path: url.path))
             guard !objects.isEmpty else { throw EELSOpeningError.notEELS(name) }
-            // Before a cube is read: what the cubes take once read, from the object list (the header only; GMS writes [x, y, energy]).
-            let sized = objects.map(\.dimensions).filter { $0.count == 3 }
-            // A GMS cube is held as read, float32: four bytes a count (macTEM#571).
-            let bytes = sized.reduce(0.0) { $0 + Self.estimatedBytes(nx: $1[0], ny: $1[1], channels: $1[2], bytesPerCount: 4) }
-            if let refusal = memoryRefusal(name: name, cubes: sized.count, bytes: bytes, physicalMemory: physicalMemory) { throw refusal }
+            // Before a cube is read: what the cubes take once read, from the object list (the header only). A GMS cube is held as read,
+            // float32: four bytes a count (macTEM#571).
+            let bytes = objects.reduce(0.0) { total, object in total + object.dimensions.reduce(4.0) { $0 * Double(max($1, 0)) } }
+            if let refusal = memoryRefusal(name: name, cubes: objects.count, bytes: bytes, physicalMemory: physicalMemory) { throw refusal }
             var firstFailure: (any Error)?
             for object in objects {
-                // A spectrum saved alone ([energy]) is a 1 x 1 spectrum image; a line scan ([x, energy]) is refused in words.
-                if object.dimensions.count <= 2 {
-                    do {
-                        let spectrum = try Self.singleSpectrum(object, path: url.path, name: name)
-                        if beam == nil { beam = spectrum.beam; convergence = spectrum.convergence; collection = spectrum.collection }
-                        if stated == nil { stated = Self.stated(numbers: object.imageTagNumbers, strings: object.imageTagStrings) }
-                        cubes.append(spectrum.cube)
-                    } catch { firstFailure = firstFailure ?? error }
+                // A cube, a line scan (one row) or a spectrum saved alone (one pixel). An EELS object without an energy axis in eV (a GMS
+                // "energy in nm" stack) is skipped while another reads; if none does, its reason is raised.
+                let si: DM4EELSSpectrumImage
+                do { si = try DM4Experiment.readEELSSpectrumImage(path: url.path, index: object.index) } catch {
+                    firstFailure = firstFailure ?? Self.named(error, file: name)
                     continue
                 }
-                // An EELS object that is not a spectrum image in eV (a GMS "energy in nm" stack) is skipped while another reads; if none does, its reason is raised.
-                let si: DM4EELSSpectrumImage
-                do { si = try DM4Experiment.readEELSSpectrumImage(path: url.path, index: object.index) } catch { firstFailure = firstFailure ?? error; continue }
-                if beam == nil { beam = si.beamEnergyKeV; convergence = si.convergenceSemiAngleMrad; collection = si.collectionSemiAngleMrad }
-                if stated == nil { stated = Self.stated(numbers: si.object.imageTagNumbers, strings: si.object.imageTagStrings) }
-                if pixel == nil, let x = si.xAxis, x.scale > 0, !x.units.isEmpty { pixel = (x.scale, x.units) }
+                let instrument = EELSInstrument(beam: si.beamEnergyKeV, convergence: si.convergenceSemiAngleMrad, collection: si.collectionSemiAngleMrad,
+                                                stated: Self.stated(numbers: si.object.imageTagNumbers, strings: si.object.imageTagStrings))
+                let kind = si.nx == 1 && si.ny == 1 ? "EELS spectrum" : object.dimensions.filter { $0 > 1 }.count == 2 ? "EELS line scan" : "EELS"
                 cubes.append(EELSCube(nx: si.nx, ny: si.ny, channels: si.channels, counts: EELSCounts(si.counts),
                                       offsetEV: -si.energyAxis.origin * si.energyAxis.scale, scaleEV: si.energyAxis.scale,
-                                      origin: "GMS DM4 object \(object.index) (EELS)"))
+                                      origin: "GMS \(url.pathExtension.uppercased()) object \(object.index) (\(kind))",
+                                      pixel: si.xAxis.flatMap { Self.pixel($0.scale, $0.units) }, instrument: instrument))
             }
             if cubes.isEmpty, let firstFailure { throw firstFailure }
         case "emd":
@@ -191,10 +223,10 @@ package enum EELSOpening {
                 }
                 let axis = signal.axes[2]
                 guard axis.units == "eV" else { throw EELSOpeningError.unsupportedShape("\(name): the energy axis is in \"\(axis.units)\", not eV.") }
-                if beam == nil, let kv = signal.metadata["Acquisition_instrument.TEM.beam_energy"]?.value.number, kv > 0 { beam = kv }
-                if pixel == nil, signal.axes[1].scale > 0, !signal.axes[1].units.isEmpty { pixel = (signal.axes[1].scale, signal.axes[1].units) }
+                let beam = signal.metadata["Acquisition_instrument.TEM.beam_energy"]?.value.number.flatMap { $0 > 0 ? $0 : nil }
                 cubes.append(EELSCube(nx: signal.data.shape[1], ny: signal.data.shape[0], channels: signal.data.shape[2], counts: EELSCounts(stored: signal.data),
-                                      offsetEV: axis.offset, scaleEV: axis.scale, origin: "Velox EMD (EELS stream \(i + 1) of \(count))"))
+                                      offsetEV: axis.offset, scaleEV: axis.scale, origin: "Velox EMD (EELS stream \(i + 1) of \(count))",
+                                      pixel: Self.pixel(signal.axes[1].scale, signal.axes[1].units), instrument: EELSInstrument(beam: beam)))
             }
         case "hspy", "h5", "hdf5":
             // A HyperSpy file (#820): its EELS experiments, each a spectrum image [y, x, energy] or one spectrum, through FormatoKit's reader.
@@ -214,18 +246,15 @@ package enum EELSOpening {
                     throw EELSOpeningError.unsupportedShape("\(name): the energy axis is in \"\(signal.axes.last?.units ?? "")\", not eV.")
                 }
                 func number(_ key: String) -> Double? { signal.metadata[key]?.value.number }
-                if beam == nil, let kv = number("Acquisition_instrument.TEM.beam_energy"), kv > 0 {
-                    beam = kv
-                    convergence = number("Acquisition_instrument.TEM.convergence_angle")
-                    collection = number("Acquisition_instrument.TEM.Detector.EELS.collection_angle")
-                }
+                let instrument = EELSInstrument(beam: number("Acquisition_instrument.TEM.beam_energy").flatMap { $0 > 0 ? $0 : nil },
+                                                convergence: number("Acquisition_instrument.TEM.convergence_angle"),
+                                                collection: number("Acquisition_instrument.TEM.Detector.EELS.collection_angle"))
                 let shape = signal.data.shape.count == 3 ? signal.data.shape : [1, 1] + signal.data.shape
-                if signal.data.shape.count == 3, pixel == nil, signal.axes[1].scale > 0, !signal.axes[1].units.isEmpty {
-                    pixel = (signal.axes[1].scale, signal.axes[1].units)
-                }
                 cubes.append(EELSCube(nx: shape[1], ny: shape[0], channels: shape[2], counts: EELSCounts(stored: signal.data),
                                       offsetEV: axis.offset, scaleEV: axis.scale,
-                                      origin: "HyperSpy file (EELS experiment \(i + 1) of \(names.count))"))
+                                      origin: "HyperSpy file (EELS experiment \(i + 1) of \(names.count))",
+                                      pixel: signal.data.shape.count == 3 ? Self.pixel(signal.axes[1].scale, signal.axes[1].units) : nil,
+                                      instrument: instrument))
             }
         case "msa":
             // An EMSA/MSA file holds one spectrum; FormatoKit's reader names its signal (`#SIGNALTYPE ELS` is EELS) and its axis.
@@ -235,12 +264,12 @@ package enum EELSOpening {
                 throw EELSOpeningError.unsupportedShape("\(name): the energy axis of the EELS spectrum is in \"\(axis.units)\", not eV.")
             }
             func number(_ key: String) -> Double? { signal.metadata[key]?.value.number }
-            beam = number("Acquisition_instrument.TEM.beam_energy").flatMap { $0 > 0 ? $0 : nil }
-            convergence = number("Acquisition_instrument.TEM.convergence_angle")
-            collection = number("Acquisition_instrument.TEM.Detector.EELS.collection_angle")
+            let instrument = EELSInstrument(beam: number("Acquisition_instrument.TEM.beam_energy").flatMap { $0 > 0 ? $0 : nil },
+                                            convergence: number("Acquisition_instrument.TEM.convergence_angle"),
+                                            collection: number("Acquisition_instrument.TEM.Detector.EELS.collection_angle"))
             let counts = signal.data.doubles()
             cubes.append(EELSCube(nx: 1, ny: 1, channels: counts.count, counts: EELSCounts(counts), offsetEV: axis.offset, scaleEV: axis.scale,
-                                  origin: "EMSA/MSA spectrum (EELS)"))
+                                  origin: "EMSA/MSA spectrum (EELS)", instrument: instrument))
         case "ser":
             // A TIA series of spectra (`TIASpectra`): a point, a line profile or a spectrum image, E₀ from its .emi. The counts stay as
             // stored; the scan's pixel size when the file states a length.
@@ -248,56 +277,57 @@ package enum EELSOpening {
             let series = try TIASpectra.read(url: url)
             let bytes = Self.estimatedBytes(nx: series.columns, ny: series.rows, channels: series.channels)
             if let refusal = memoryRefusal(name: name, cubes: 1, bytes: bytes, physicalMemory: physicalMemory) { throw refusal }
-            beam = series.beamEnergyKeV
-            pixel = series.pixel
             cubes.append(EELSCube(nx: series.columns, ny: series.rows, channels: series.channels,
                                   counts: series.stoppedEarly ? EELSCounts(try TIASpectra.counts(series)) : EELSCounts(stored: try TIASpectra.values(series)),
                                   offsetEV: series.energy.offset, scaleEV: series.energy.scale,
-                                  origin: "TIA series \(name) (EELS)" + (series.stoppedEarly ? ", " + TIASpectra.stoppedNote(series) : "")))
+                                  origin: "TIA series \(name) (EELS)" + (series.stoppedEarly ? ", " + TIASpectra.stoppedNote(series) : ""),
+                                  pixel: series.pixel, instrument: EELSInstrument(beam: series.beamEnergyKeV)))
         default:
             throw EELSOpeningError.notEELS(name)
         }
-        let low = cubes.first(where: \.holdsZeroLoss) ?? cubes[0]
+        guard let low = EELSCube.lowLoss(of: cubes) else { throw EELSOpeningError.notEELS(name) }
         let core = cubes.first(where: { !$0.holdsZeroLoss && $0.offsetEV > 0 && $0.nx == low.nx && $0.ny == low.ny && $0.origin != low.origin })
         let image = try LowLossSpectrumImage(nx: low.nx, ny: low.ny, channels: low.channels, storedCounts: low.counts, energyOffsetEV: low.offsetEV, energyScaleEV: low.scaleEV)
         let coreImage = try core.map { try CoreLossSpectrumImage(nx: $0.nx, ny: $0.ny, channels: $0.channels, storedCounts: $0.counts, energyOffsetEV: $0.offsetEV, energyScaleEV: $0.scaleEV) }
-        return LoadedEELS(fileName: name, image: image, beamEnergyKeV: beam, convergenceMrad: convergence, collectionMrad: collection, origin: low.origin,
-                          coreLoss: coreImage, coreLossOrigin: core?.origin, alphaTiltDegrees: stated?.alphaTiltDegrees, betaTiltDegrees: stated?.betaTiltDegrees,
-                          instrument: stated?.instrument, scanPixelSize: pixel?.size, scanPixelUnit: pixel?.unit, filePath: url.path)
+        // The microscope from the cube shown; what it leaves out, from the first object of the file that states it: they are of one session.
+        let instruments = ([low] + cubes).map(\.instrument), pixel = low.pixel ?? core?.pixel
+        func first<Value>(_ value: (EELSInstrument) -> Value?) -> Value? {
+            for instrument in instruments { if let stated = value(instrument) { return stated } }
+            return nil
+        }
+        return LoadedEELS(fileName: name, image: image, beamEnergyKeV: first(\.beam), convergenceMrad: first(\.convergence),
+                          collectionMrad: first(\.collection), origin: low.origin,
+                          coreLoss: coreImage, coreLossOrigin: core?.origin, alphaTiltDegrees: first { $0.stated?.alphaTiltDegrees },
+                          betaTiltDegrees: first { $0.stated?.betaTiltDegrees },
+                          instrument: first { $0.stated?.instrument }, scanPixelSize: pixel?.size, scanPixelUnit: pixel?.unit, filePath: url.path)
     }
 
-    /// One GMS EELS spectrum saved alone (an object of dimensions [energy], what a spectrum picker saves; [energy, 1] reads the same) as a 1 x 1 cube.
-    /// FormatoKit's `readEELSSpectrumImage` reads [x, y, energy] only, so the counts come from its general DM reader (`DMFile.signal`, the data as
-    /// stored), rounded to Float as that reader rounds a cube's; the axis is the object's calibration in eV, as for a cube (offset = -origin x scale);
-    /// E0 and the two semi-angles are the tags `readEELSSpectrumImage` reads, by its rule (`ImageTags.source.Tags at creation.` on a stack-builder object).
-    /// Interim, delete when FormatoKit reads a single EELS spectrum (FormatoKit#77). A line scan ([x, energy]) is refused in a sentence: the room maps a scan of
-    /// two dimensions or shows one spectrum.
-    private static func singleSpectrum(_ object: DM4ImageObject, path: String, name: String) throws
-        -> (cube: EELSCube, beam: Double?, convergence: Double?, collection: Double?) {
-        let dims = object.dimensions
-        guard !dims.isEmpty, dims.allSatisfy({ $0 > 0 }) else {
-            throw EELSOpeningError.unsupportedShape("\(name): the EELS object \(object.index) holds no channels.")
+    /// A scan's step as a file states it; nil without a unit or a size.
+    private static func pixel(_ scale: Double, _ units: String) -> (size: Double, unit: String)? {
+        scale > 0 && !units.isEmpty ? (scale, units) : nil
+    }
+
+    /// The EELS objects of a DigitalMicrograph file: those the file names so, but for a map computed from spectra (an image). In a file with
+    /// none, and no X-ray spectra, a line scan or a spectrum with an axis in eV and no signal of its own counts too: GMS writes no signal on
+    /// a spectrum copied out of another (#535).
+    package static func objects(in objects: [DM4ImageObject]) -> [DM4ImageObject] {
+        let named = objects.filter { $0.role == .eels && !DMImageReader.isMap($0) }
+        guard named.isEmpty, !objects.contains(where: { $0.role == .eds }) else { return named }
+        return objects.filter { object in
+            object.role == .unknown && object.dimensions.filter { $0 > 1 }.count <= 2 && object.axes.contains { $0?.units == "eV" }
+                && ["", "EELS"].contains(object.imageTagStrings["Meta Data.Signal"] ?? "") && object.metaDataFormat != "Image"
         }
-        if dims.count == 2, dims.allSatisfy({ $0 > 1 }) {
-            let energy = object.axes.firstIndex { $0?.units == "eV" } ?? 1
-            throw EELSOpeningError.unsupportedShape(
-                "\(name) holds an EELS line scan (\(dims[1 - energy]) positions of \(dims[energy]) channels): the EELS room opens a spectrum image [x, y, energy] or a single spectrum.")
+    }
+
+    /// The kit's reason for a GMS object it does not read, with the file named.
+    private static func named(_ error: any Error, file name: String) -> any Error {
+        guard let error = error as? DM4Error else { return error }
+        let reason = switch error {
+        case .cannotOpen(let detail): detail
+        case .truncated: "the file ends before its EELS data does."
+        default: error.localizedDescription
         }
-        let energy = dims.firstIndex { $0 > 1 } ?? 0
-        guard energy < object.axes.count, let axis = object.axes[energy] else {
-            throw EELSOpeningError.unsupportedShape("\(name): the EELS spectrum carries no energy calibration.")
-        }
-        guard axis.units == "eV" else {
-            throw EELSOpeningError.unsupportedShape("\(name): the energy axis of the EELS spectrum is in \"\(axis.units)\", not eV.")
-        }
-        let counts = try DMFile(path: path).signal(index: object.index).load().data.doubles().map { Double(Float($0)) }
-        let stack = "source.Tags at creation."
-        let fromStack = object.imageTagNumbers.keys.contains { $0.hasPrefix(stack) } || object.imageTagStrings.keys.contains { $0.hasPrefix(stack) }
-        let base = fromStack ? stack : "", conditions = base + "EELS.Experimental Conditions."
-        let cube = EELSCube(nx: 1, ny: 1, channels: counts.count, counts: EELSCounts(counts), offsetEV: -axis.origin * axis.scale, scaleEV: axis.scale,
-                            origin: "GMS DM4 object \(object.index) (EELS spectrum)")
-        return (cube, object.imageTagNumbers[base + "Microscope Info.Voltage"].map { $0 / 1e3 },
-                object.imageTagNumbers[conditions + "Convergence semi-angle (mrad)"], object.imageTagNumbers[conditions + "Collection semi-angle (mrad)"])
+        return EELSOpeningError.unsupportedShape("\(name) is not read: \(reason)")
     }
 
     /// What a GMS EELS object states about the stage and the instrument.

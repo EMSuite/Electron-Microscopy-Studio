@@ -6,6 +6,7 @@
 # pull-request run's `unit: SKIPPED` lines (2026-11-10): the Metal tests and the security-scoped bookmark tests run on GitHub's macos-26
 # runner, so none of them is listed, and a skip of one fails the gate.
 BenchmarkTests.testTheNightlyBenchmarks	real-data	opt-in (MACTEM_BENCHMARKS=1, which tools/benchmarks/ci.sh sets for the Audit workflow's nightly benchmarks job)
+STEMImageTests.testTheTimeOfARound	real-data	opt-in (MACTEM_BENCHMARKS=1): a measurement of the GPU, run by hand on a Mac (TEST_RUNNER_MACTEM_BENCHMARKS=1)
 CrystalMapParityTests.testFigureF7NeighbourMisorientationHistogramOfTheTiMap	sem-data	figure F7 on orix-data's whole Ti map, References/sem-data/orix/Ti_orientations.ctf (fetch-data.sh)
 EDXRealDataTests.testTheOwnersVeloxSpectrumImageEndToEnd	real-data	opt-in (MACTEM_REAL_DATA=1 or $TMPDIR/macTEM-real-data.flag), then the owner's spectrum images under $MACEM_DATA/stem-edx
 EDXRealDataTests.testTheProposerOnTheThreeLabelledFiles	real-data	opt-in (MACTEM_REAL_DATA=1 or $TMPDIR/macTEM-real-data.flag), then the owner's spectrum images under $MACEM_DATA/stem-edx
@@ -31,6 +32,7 @@ FileRoutingTests.testAVeloxSpectrumImageIsAnImageAndAnEDSCubeAndLandsInEDS	real-
 FileRoutingTests.testOpeningAVeloxSpectrumImageFillsTheImageAndTheEDSRoomsAndLandsInEDS	real-data	the Velox example files under References/mac4DSTEM/velox-parity, which no repository commits
 FileRoutingTests.testTheFEIExampleSpectrumOpensAsASpectrum	real-data	the Velox example files under References/mac4DSTEM/velox-parity, which no repository commits
 FileRoutingTests.testTheStudyFileIsAnImageAndAnEDSCube	real-data	the owner's 1.7 GB study file under $MACEM_DATA/stem-edx
+ImageDatabarTests.testAPublicSEMPictureOpensAsItsScanAlone	real-data	the public SEM picture of Zenodo 7497682 under $MACEM_DATA/sem-public/zenodo-7497682-ni-gain
 OpenItemScanSizeTests.testAVeloxSpectrumImageRowIsTheScanTheEDSRoomReads	real-data	the Velox example files under References/mac4DSTEM/velox-parity, which no repository commits
 PadDistanceTests.testALineAFingerDrewIsAsLongOnTheMac	real-data	the public HAADF survey image of Zenodo 10609594 under $MACEM_DATA/public/zenodo-10609594
 PadExportTwinTests.testEveryProfileTheIPadWroteIsTheMacsOwn	real-data	opt-in ($EMS_PAD_EXPORTS): the CSV files the iPad app wrote, played with EMSuite tools/runner

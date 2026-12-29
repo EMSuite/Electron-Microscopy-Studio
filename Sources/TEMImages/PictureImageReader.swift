@@ -19,7 +19,7 @@ import ImageIO
 import TEMBase
 
 package nonisolated enum PictureImageReader {
-    /// The extensions read here, lower case. PNG and JPEG only: HEIC and BMP are not read (docs/design/files-exports.md).
+    /// The extensions read here, lower case. PNG and JPEG only: a BMP is FormatoKit's (`BMPImageReader`), HEIC is not read.
     package static let extensions = ["png", "jpg", "jpeg"]
 
     /// The most pixels a picture may hold: 16384 × 16384. A larger one is refused in words before its pixels are decoded.

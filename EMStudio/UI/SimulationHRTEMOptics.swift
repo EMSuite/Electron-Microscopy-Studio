@@ -141,7 +141,7 @@ struct SimulationTransferChart: View {
                         .annotation(position: .bottom) { Text(labelled.contains(i) ? spacings[i].label : "").font(.caption) }
                 }
             }
-            .chartXAxisLabel("Spatial frequency (1/nm)")
+            .chartXAxisLabel("Spatial frequency (nm⁻¹)")
             .chartYScale(domain: -1 ... 1)
             .frame(height: 140)   // science: the transfer function plot
             .accessibilityLabel("Transfer function")
