@@ -95,8 +95,15 @@ extension ExportSnapshot {
     /// The Diffraction room's figure of the selected file; nil outside the room, without a pattern on screen, or above the side a
     /// figure takes.
     static func diffractionFigureSnapshot(of appState: AppState, software: String = softwareName()) -> DiffractionFigureSnapshot? {
-        guard appState.navigation.workspaceArea == .diffraction, !appState.imageSession.isLoading, let item = appState.openItems.selected,
-              let image = item.session.image, let canvas = item.diffractionView.presentation.canvas,
+        guard appState.navigation.workspaceArea == .diffraction, !appState.imageSession.isLoading, let item = appState.openItems.selected else {
+            return nil
+        }
+        return diffractionFigureSnapshot(of: item, software: software)
+    }
+
+    /// The figure of `item`'s pattern, on the Mac and on iPad; nil without a pattern on screen, or above the side a figure takes.
+    static func diffractionFigureSnapshot(of item: OpenItem, software: String = softwareName()) -> DiffractionFigureSnapshot? {
+        guard let image = item.session.image, let canvas = item.diffractionView.presentation.canvas,
               canvas.width == image.width, canvas.height == image.height, refusal(width: image.width, height: image.height) == nil else {
             return nil
         }

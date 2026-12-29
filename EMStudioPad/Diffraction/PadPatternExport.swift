@@ -1,0 +1,147 @@
+//
+//  PadPatternExport.swift
+//  Role: the Diffraction room's exports on iPad: the pattern as a figure (PDF, SVG or PNG) with its rings, spots and their spacings, and the
+//        rings and spots as a table. The figure, the table and the methods record in both are the Mac app's own.
+//
+
+import ShellExport
+import SwiftUI
+import TEMBase
+import TEMCore
+import TEMSession
+
+/// What the figure draws: the choices of the Mac's Export Figure panel, and what they start as there.
+struct PadPatternChoices {
+    var format = FigureExport.Format.pdf
+    var width = FigureStyle.Width.mm90
+    var scaleBar: Bool
+    var labels = true
+    var legend = true
+    var table = true
+    var fileName = !PadImageExport.leavesOutFileNames
+}
+
+/// The figure on its way: taken when Export is pressed, so that it is what was on screen then, and written once its sheet is gone.
+@Observable
+final class PadPatternFigure {
+    var choices: PadPatternChoices?
+    var isChoosing = false
+    private(set) var snapshot: DiffractionFigureSnapshot?
+    @ObservationIgnored private var isWanted = false
+
+    /// False where the pattern has a side no figure takes, or is not drawn yet.
+    func choose(for item: OpenItem) -> Bool {
+        guard let snapshot = ExportSnapshot.diffractionFigureSnapshot(of: item) else { return false }
+        self.snapshot = snapshot
+        isWanted = false
+        choices = PadPatternChoices(scaleBar: snapshot.showsScaleBar)
+        isChoosing = true
+        return true
+    }
+
+    func want() { isWanted = true }
+
+    /// Files comes up in the sheet's place.
+    func sheetIsGone(_ export: PadImageExport) {
+        defer {
+            snapshot = nil
+            choices = nil
+        }
+        guard isWanted, let snapshot, let choices else { return }
+        isWanted = false
+        UserDefaults.standard.set(!choices.fileName, forKey: ExportMethods.leaveOutFileNamesKey)
+        export.write(snapshot.defaultName, choices.format.rawValue) { url in
+            let made = try await snapshot.write(to: url, format: choices.format, width: choices.width, scaleBar: choices.scaleBar,
+                                                labels: choices.labels && snapshot.hasLabels, legend: choices.legend && snapshot.hasLegend,
+                                                table: choices.table && !snapshot.table.isEmpty, leaveOutFileNames: !choices.fileName)
+            return made.barLeftOut ? "Without the scale bar: the picture is too small for it." : nil
+        }
+    }
+}
+
+struct PadPatternExportMenu: View {
+    let page: PadPatternPage
+    let items: OpenItems
+    let export: PadImageExport
+    let figure: PadPatternFigure
+
+    var body: some View {
+        Button("Figure\u{2026}", systemImage: "photo", action: chooseFigure)
+            .disabled(page.view.presentation.canvas == nil || export.isWriting)
+            .accessibilityIdentifier("pad.pattern.export.figure")
+        Button("Rings and Spots (CSV)\u{2026}", systemImage: "tablecells", action: writeTable)
+            .disabled(page.rows.isEmpty || export.isWriting)
+            .accessibilityIdentifier("pad.pattern.export.table")
+    }
+
+    private func chooseFigure() {
+        export.forget()
+        if figure.choose(for: page.item) { return }
+        let refusal = page.image.flatMap { ExportSnapshot.refusal(width: $0.width, height: $0.height) }
+        export.failure = refusal.map(ErrorDetail.text) ?? "The pattern is not drawn yet."
+    }
+
+    private func writeTable() {
+        guard let image = page.image else { return }
+        let text = ExportSnapshot.diffractionCSV(page.analysis, image: image, openItems: items)
+        export.write("\((image.fileName as NSString).deletingPathExtension) diffraction", "csv") { url in
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            return nil
+        }
+    }
+}
+
+struct PadPatternFigureSheet: View {
+    @Binding var choices: PadPatternChoices
+    let snapshot: DiffractionFigureSnapshot
+    let export: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    // The segments do not grow with the text.
+                    if textSize.isAccessibilitySize { format.pickerStyle(.menu) } else { format.pickerStyle(.segmented) }
+                    Picker("Width", selection: $choices.width) {
+                        ForEach(FigureStyle.Width.allCases, id: \.self) { Text(ExportImageOptions.widthTitle($0)).tag($0) }
+                    }
+                    .accessibilityIdentifier("pad.export.width")
+                } footer: {
+                    Text(choices.format.isVector ? "The whole pattern. Rings, spots and numbers stay lines and text."
+                        : "The whole pattern at 300 dpi.")
+                }
+                Section {
+                    Toggle("Scale bar", isOn: $choices.scaleBar).accessibilityIdentifier("pad.export.scaleBar")
+                    if snapshot.hasLabels { Toggle("Spacings", isOn: $choices.labels).accessibilityIdentifier("pad.export.labels") }
+                    if snapshot.hasLegend { Toggle("Legend", isOn: $choices.legend).accessibilityIdentifier("pad.export.legend") }
+                    if !snapshot.table.isEmpty { Toggle("Table", isOn: $choices.table).accessibilityIdentifier("pad.export.table") }
+                    Toggle("File name inside", isOn: $choices.fileName).accessibilityIdentifier("pad.export.names")
+                } footer: {
+                    Text("Scale, settings and app version are kept inside the file.")
+                }
+            }
+            .navigationTitle("Export Figure")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark", role: .cancel) { dismiss() }.accessibilityIdentifier("pad.export.cancel")
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Export", role: .confirm) { export(); dismiss() }
+                        .buttonStyle(.glassProminent)
+                        .accessibilityIdentifier("pad.export.go")
+                }
+            }
+        }
+        .presentationSizing(.form)
+    }
+
+    private var format: some View {
+        Picker("Format", selection: $choices.format) {
+            ForEach(FigureExport.Format.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        .accessibilityIdentifier("pad.export.format")
+    }
+}
