@@ -102,13 +102,13 @@ nonisolated enum FFTRoomFormat {
     /// The frequency step between neighbouring bins on each axis, "0.0625 nm⁻¹", in the unit the spectrum was made in
     /// (`PowerSpectrum.unitsX`) brought to the shown one.
     static func frequencySteps(spacingX: Double, unitsX: String, spacingY: Double, unitsY: String,
-                               locale: Locale = .autoupdatingCurrent) -> (x: String, y: String) {
+                               locale: Locale = UnitDisplay.reader) -> (x: String, y: String) {
         (frequency(spacingX, units: unitsX, locale: locale), frequency(spacingY, units: unitsY, locale: locale))
     }
 
     /// The Nyquist frequency of `count` samples with step `spacing`, n · Δq / 2 (n / 2 in Double: an odd side has the same
     /// Nyquist frequency as 1 / (2 · scale)), and the spacing it is, d = 1 / q in the real unit: "10 nm⁻¹ · d 0.1 nm".
-    static func nyquist(spacing: Double, count: Int, units: String, locale: Locale = .autoupdatingCurrent) -> String {
+    static func nyquist(spacing: Double, count: Int, units: String, locale: Locale = UnitDisplay.reader) -> String {
         let q = spacing * Double(count) / 2
         let d = FFTUnits.length(1 / q, unit: realUnit(ofSpectrumUnit: units))
         return "\(frequency(q, units: units, locale: locale)) · d \(UnitDisplay.number(d.value, digits: 4, locale: locale)) \(d.label)"
@@ -137,13 +137,13 @@ nonisolated enum FFTRoomFormat {
     static let neighbourNote = "Another peak within 3 bins: d may be off by up to 0.3 %."
 
     /// A length in the image's unit as shown, "0.4 nm" (R8).
-    static func length(_ d: Double, unit: String, locale: Locale = .autoupdatingCurrent) -> String {
+    static func length(_ d: Double, unit: String, locale: Locale = UnitDisplay.reader) -> String {
         let shown = FFTUnits.length(d, unit: unit)
         return "\(UnitDisplay.number(shown.value, digits: 4, locale: locale)) \(shown.label)"
     }
 
     /// A spatial frequency, in the reciprocal of the image's unit, as shown, "2.5 nm⁻¹" (R8).
-    static func reciprocal(_ q: Double, realUnit unit: String, locale: Locale = .autoupdatingCurrent) -> String {
+    static func reciprocal(_ q: Double, realUnit unit: String, locale: Locale = UnitDisplay.reader) -> String {
         let shown = FFTUnits.reciprocal(q, realUnit: unit)
         return "\(UnitDisplay.number(shown.value, digits: 4, locale: locale)) \(shown.label)"
     }
@@ -151,41 +151,41 @@ nonisolated enum FFTRoomFormat {
     /// A measured spot's d as its row's accessibility value: the number and the unit it was measured in, "0.23514 nm". Five significant
     /// digits, one more than the row draws, in the reader's locale as the row is (#329: the value kept a point under a row that read
     /// "0,2351 nm"). A UI journey reads it and parses the reader's decimal mark.
-    static func spacingValue(d: Double, unit: String, locale: Locale = .autoupdatingCurrent) -> String {
+    static func spacingValue(d: Double, unit: String, locale: Locale = UnitDisplay.reader) -> String {
         "\(UnitDisplay.number(d, digits: 5, locale: locale)) \(unit)"
     }
 
     /// A spot's two numbers, "d 0.4 nm" and "|q| 2.5 nm⁻¹", for a row that stacks them when it is narrow.
-    static func spotParts(d: Double, q: Double, unit: String, locale: Locale = .autoupdatingCurrent) -> (d: String, q: String) {
+    static func spotParts(d: Double, q: Double, unit: String, locale: Locale = UnitDisplay.reader) -> (d: String, q: String) {
         ("d \(length(d, unit: unit, locale: locale))", "|q| \(reciprocal(q, realUnit: unit, locale: locale))")
     }
 
     /// "d 0.4 nm · |q| 2.5 nm⁻¹".
-    static func spotValue(d: Double, q: Double, unit: String, locale: Locale = .autoupdatingCurrent) -> String {
+    static func spotValue(d: Double, q: Double, unit: String, locale: Locale = UnitDisplay.reader) -> String {
         let parts = spotParts(d: d, q: q, unit: unit, locale: locale)
         return "\(parts.d) · \(parts.q)"
     }
 
     /// "+0.23": a found spot's local contrast (its display value above the median of the ring around it), two decimals; nil for a
     /// clicked spot, which the finder did not rank.
-    static func contrastText(_ spot: FFTSpot, locale: Locale = .autoupdatingCurrent) -> String? {
+    static func contrastText(_ spot: FFTSpot, locale: Locale = UnitDisplay.reader) -> String? {
         spot.contrast.map { "+" + Num.fixed(Double($0), 2, locale: locale) }
     }
 
     static let contrastHelp = "Local contrast: how far the peak stands above the median of the ring 3 to 6 bins around it. Find Spots ranks by it."
 
     /// "35.2° to 1": a spot's angle to the reference spot (the first measured one), one decimal.
-    static func angleText(_ angle: FFTSpotAngles.Angle, locale: Locale = .autoupdatingCurrent) -> String {
+    static func angleText(_ angle: FFTSpotAngles.Angle, locale: Locale = UnitDisplay.reader) -> String {
         "\(Num.fixed(angle.degrees, 1, locale: locale))° to \(angle.reference)"
     }
 
     /// The numbers of a measured spot; nil while it is measuring and for a refused one.
-    static func measuredParts(_ spot: FFTSpot, locale: Locale = .autoupdatingCurrent) -> (d: String, q: String)? {
+    static func measuredParts(_ spot: FFTSpot, locale: Locale = UnitDisplay.reader) -> (d: String, q: String)? {
         spot.measured.map { spotParts(d: $0.d, q: $0.q, unit: $0.units, locale: locale) }
     }
 
     /// What a spot's row reads, and what ⌘C copies.
-    static func spotValue(_ spot: FFTSpot, locale: Locale = .autoupdatingCurrent) -> String {
+    static func spotValue(_ spot: FFTSpot, locale: Locale = UnitDisplay.reader) -> String {
         switch spot.outcome {
         case .measuring: "Measuring…"
         case .measured(let m): spotValue(d: m.d, q: m.q, unit: m.units, locale: locale)
@@ -203,7 +203,7 @@ nonisolated enum FFTRoomFormat {
 
     /// What VoiceOver says for the row: the number first, "px" as pixels. The neighbour flag is the glyph's own element, with its
     /// own label.
-    static func spotSpoken(_ spot: FFTSpot, locale: Locale = .autoupdatingCurrent) -> String {
+    static func spotSpoken(_ spot: FFTSpot, locale: Locale = UnitDisplay.reader) -> String {
         var words = ["Spot \(spot.number)"]
         switch spot.outcome {
         case .measuring:
@@ -253,7 +253,7 @@ nonisolated enum FFTRoomFormat {
 
     /// The accuracy `SpotMeasurement` measured under 256 px (1–5 % at 64 px, 0.5–3 % at 128 px), the 0.5 in `locale` (the spots CSV
     /// passes POSIX); nil from 256 px up, where the noise-free band holds. The smaller side decides: a whole image may be any shape.
-    static func accuracyNote(width: Int, height: Int, locale: Locale = .autoupdatingCurrent) -> String? {
+    static func accuracyNote(width: Int, height: Int, locale: Locale = UnitDisplay.reader) -> String? {
         min(width, height) < 256 ? "With noise, d is good to 1–5 % at 64 px and \(UnitDisplay.number(0.5, digits: 1, locale: locale))–3 % at 128 px." : nil
     }
 
@@ -318,19 +318,19 @@ nonisolated enum FFTRoomFormat {
 
     /// "|q| 0.75 – 1 nm⁻¹ · mean |F|² 3.21 × 10⁵ · 128 px": bin k spans [k·w, (k + 1)·w) in the profile's unit. A profile bin
     /// is not a ring, so there is no d here. `binWidth` is in the shown unit.
-    static func readout(_ sample: ChartSample, binWidth: Double, label: String, locale: Locale = .autoupdatingCurrent) -> String {
+    static func readout(_ sample: ChartSample, binWidth: Double, label: String, locale: Locale = UnitDisplay.reader) -> String {
         let low = UnitDisplay.number(Double(sample.bin) * binWidth, digits: 4, locale: locale)
         let high = UnitDisplay.number(Double(sample.bin + 1) * binWidth, digits: 4, locale: locale)
         return "|q| \(low) – \(high) \(label) · mean |F|² \(power(sample.mean, locale: locale)) · \(sample.count) px"
     }
 
     /// "Bin width 0.3125 nm⁻¹ · region 256 × 256 px · bin 0 (the DC) is not drawn".
-    static func caption(binWidth: Double, label: String, what: String, locale: Locale = .autoupdatingCurrent) -> String {
+    static func caption(binWidth: Double, label: String, what: String, locale: Locale = UnitDisplay.reader) -> String {
         "Bin width \(UnitDisplay.number(binWidth, digits: 4, locale: locale)) \(label) · \(what) · bin 0 (the DC) is not drawn"
     }
 
     /// The chart's spoken overview.
-    static func profileSummary(_ samples: [ChartSample], label: String, locale: Locale = .autoupdatingCurrent) -> String {
+    static func profileSummary(_ samples: [ChartSample], label: String, locale: Locale = UnitDisplay.reader) -> String {
         guard let first = samples.first, let last = samples.last,
               let low = samples.map(\.mean).min(), let high = samples.map(\.mean).max() else { return "No bins" }
         return "\(samples.count) \(samples.count == 1 ? "bin" : "bins") from \(UnitDisplay.number(first.q, digits: 4, locale: locale)) to "
@@ -339,7 +339,7 @@ nonisolated enum FFTRoomFormat {
 
     /// A power as three digits and a decade: "3.21 × 10⁵", a whole decade "10⁵", decade 0 the digits alone. The power spans
     /// ten decades, so no fixed-point spelling reads.
-    static func power(_ value: Double, locale: Locale = .autoupdatingCurrent) -> String {
+    static func power(_ value: Double, locale: Locale = UnitDisplay.reader) -> String {
         guard value.isFinite else { return "—" }
         guard value != 0 else { return "0" }
         var exponent = Int(floor(log10(abs(value))))
@@ -412,13 +412,13 @@ nonisolated enum FFTRoomFormat {
         }
 
         /// "0–50 %".
-        func rangeText(locale: Locale = .autoupdatingCurrent) -> String {
+        func rangeText(locale: Locale = UnitDisplay.reader) -> String {
             let low = UnitDisplay.number(range.lowerBound, digits: 4, locale: locale), high = UnitDisplay.number(range.upperBound, digits: 4, locale: locale)
             return "\(low)–\(high)" + (unit.map { " \($0)" } ?? "")
         }
 
         /// What the parameter does, with its range, for the tooltip.
-        func help(locale: Locale = .autoupdatingCurrent) -> String {
+        func help(locale: Locale = UnitDisplay.reader) -> String {
             let what: String
             switch self {
             case .delta: what = "Stop once this percentage of the bins is flagged as background"
@@ -469,7 +469,7 @@ nonisolated enum FFTRoomFormat {
 
     /// "512 × 512 px · 37 passes · 5.1 % flagged": the run's size, its passes and the share of bins flagged when the loop
     /// stopped.
-    static func filterStatus(n: Int, passes: Int, finalDelta: Double, locale: Locale = .autoupdatingCurrent) -> String {
+    static func filterStatus(n: Int, passes: Int, finalDelta: Double, locale: Locale = UnitDisplay.reader) -> String {
         let share = UnitDisplay.fixed(finalDelta, places: 1, locale: locale)
         return "\(n) × \(n) px · \(passes) \(passes == 1 ? "pass" : "passes") · \(share) % flagged"
     }

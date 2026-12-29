@@ -15,19 +15,19 @@ import TEMCore
 nonisolated enum Num {
     /// `value` with exactly `places` decimals ("0,01250" in a comma locale), as `%.<places>f` rounds it; a value that rounds to zero
     /// is zero, never "-0,00" for a tiny negative (or a negative zero).
-    static func fixed(_ value: Double, _ places: Int, locale: Locale = .autoupdatingCurrent) -> String {
+    static func fixed(_ value: Double, _ places: Int, locale: Locale = UnitDisplay.reader) -> String {
         guard value.isFinite else { return value.formatted(.number.locale(locale).grouping(.never).precision(.fractionLength(places))) }
         return UnitDisplay.fixed(value, places: places, locale: locale)
     }
 
     /// `value` with up to `digits` significant digits and no trailing zeros, as `%.<digits>g` rounds it, never with an exponent.
-    static func sig(_ value: Double, _ digits: Int, locale: Locale = .autoupdatingCurrent) -> String {
+    static func sig(_ value: Double, _ digits: Int, locale: Locale = UnitDisplay.reader) -> String {
         guard value.isFinite else { return value.formatted(.number.locale(locale).grouping(.never).precision(.significantDigits(1...max(digits, 1)))) }
         return UnitDisplay.number(value, digits: max(digits, 1), locale: locale)
     }
 
     /// `fixed` with an explicit sign ("+0,05", "−1,00"); a zero has none.
-    static func signed(_ value: Double, _ places: Int, locale: Locale = .autoupdatingCurrent) -> String {
+    static func signed(_ value: Double, _ places: Int, locale: Locale = UnitDisplay.reader) -> String {
         guard value.isFinite else {
             return value.formatted(.number.locale(locale).grouping(.never).precision(.fractionLength(places)).sign(strategy: .always(includingZero: false)))
         }

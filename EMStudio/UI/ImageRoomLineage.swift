@@ -39,7 +39,7 @@ nonisolated struct LineageRowModel: Identifiable, Equatable {
 nonisolated enum LineageFormat {
     /// The rows of `lineage`, in node order. `marks` pairs each live mark with its node id.
     static func rows(lineage: SessionLineage, marks: [(nodeID: String, mark: ImageMark)], x: AxisCalibration?, y: AxisCalibration?,
-                     now: Date = Date(), calendar: Calendar = .current, locale: Locale = .autoupdatingCurrent) -> [LineageRowModel] {
+                     now: Date = Date(), calendar: Calendar = .current, locale: Locale = UnitDisplay.reader) -> [LineageRowModel] {
         let byNode = Dictionary(marks.map { ($0.nodeID, $0.mark) }, uniquingKeysWith: { first, _ in first })
         return lineage.nodes.map { node in
             let recorded = SessionLineage.date(milliseconds: node.recorded)

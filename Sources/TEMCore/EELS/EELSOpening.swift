@@ -121,7 +121,7 @@ package enum EELSOpening {
     /// The refusal of `name` when its `cubes` EELS cubes, `bytes` once read (`estimatedBytes`, summed over the cubes), take more than `memoryShare`
     /// of a Mac of `physicalMemory` bytes; nil when the file is read. One sentence: what the file holds, what it would take and what the Mac has.
     package static func memoryRefusal(name: String, cubes: Int, bytes: Double, physicalMemory: UInt64,
-                                      locale: Locale = .autoupdatingCurrent) -> EELSOpeningError? {
+                                      locale: Locale = UnitDisplay.reader) -> EELSOpeningError? {
         let memory = Double(physicalMemory)
         guard bytes > memory * memoryShare else { return nil }
         let gb = 1_073_741_824.0
