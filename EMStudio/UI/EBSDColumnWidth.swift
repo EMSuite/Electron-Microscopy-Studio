@@ -19,11 +19,13 @@ nonisolated struct EBSDColumnWidth: Equatable, Sendable {
     static let minusSign: CGFloat = 6.1
     /// What a title takes beyond its words in a column: the sort arrow (12 pt), less what a title may run into the gap (5 pt).
     static let sortArrow: CGFloat = 7
+    /// The same in the Bands table, which does not sort: "Family", 33 pt, was cut in 36.
+    static let titleRoom: CGFloat = 8
 
-    /// `title`: how wide the column's title is, for one that is wider than the figures under it.
-    static func number(figures: Int, decimal: Bool = true, signed: Bool = false, title: CGFloat = 0) -> EBSDColumnWidth {
+    /// `title`: how wide the column's title is, for one that is wider than the figures under it, and what it takes beyond its words.
+    static func number(figures: Int, decimal: Bool = true, signed: Bool = false, title: CGFloat = 0, room: CGFloat = sortArrow) -> EBSDColumnWidth {
         let text = CGFloat(figures) * figure + (decimal ? decimalSign : 0) + (signed ? minusSign : 0)
-        let width = Swift.max(text.rounded(.up) + 1, (title + (title > 0 ? sortArrow : 0)).rounded(.up))
+        let width = Swift.max(text.rounded(.up) + 1, title > 0 ? (title + room).rounded(.up) : 0)
         return EBSDColumnWidth(min: width, ideal: width)
     }
 
@@ -34,7 +36,7 @@ nonisolated struct EBSDColumnWidth: Equatable, Sendable {
 
     /// "356.6" or "0.823".
     static let fourFigures = number(figures: 4)
-    /// "0.83" under "CI", and the Bands table's Width and Fit, whose titles take no arrow (it does not sort).
+    /// "0.83" under "CI".
     static let threeFigures = number(figures: 3)
     /// "1.42" under the Results table's "Fit (°)".
     static let fit = number(figures: 3, title: 28)
@@ -52,6 +54,10 @@ nonisolated struct EBSDColumnWidth: Equatable, Sendable {
     static let signedPixels = number(figures: 4, signed: true)
     /// A band's rank: "10".
     static let rank = number(figures: 2, decimal: false)
+    /// "0.78" under the Bands table's "Width".
+    static let bandWidth = number(figures: 3, title: 31, room: titleRoom)
+    /// "0.33" under its "Fit (°)".
+    static let bandFit = number(figures: 3, title: 28, room: titleRoom)
     /// "Ferrite"; a longer name is cut and whole on hover.
     static let phase = EBSDColumnWidth(min: 38, ideal: 46)
     /// The same in the Results, whose columns share out the room that is left: all of it goes here, up to "not indexed".
@@ -60,7 +66,7 @@ nonisolated struct EBSDColumnWidth: Equatable, Sendable {
     static let family = EBSDColumnWidth(min: 36, ideal: 46)
 
     /// The Bands table's columns, in their order.
-    static let bands: [EBSDColumnWidth] = [.rank, .signedPixels, .fourFigures, .peak, .threeFigures, .family, .threeFigures]
+    static let bands: [EBSDColumnWidth] = [.rank, .signedPixels, .fourFigures, .peak, .bandWidth, .family, .bandFit]
 
     // The Grains table's own.
     /// A grain's number among `count`.
@@ -83,20 +89,20 @@ nonisolated struct EBSDColumnWidth: Equatable, Sendable {
     /// What the Indexing room leaves on each side of its two tables.
     static let margin: CGFloat = 8
 
-    /// Where the last of `columns` ends in a table that shows them at their first widths, or squeezed to their least.
-    static func end(of columns: [EBSDColumnWidth], squeezed: Bool = false) -> CGFloat {
-        let widths = columns.reduce(leading) { $0 + (squeezed ? $1.min : $1.ideal) }
-        return widths + between * CGFloat(Swift.max(columns.count - 1, 0))
+    /// Where the last of `columns` ends in a table that shows them at their first widths.
+    static func end(of columns: [EBSDColumnWidth]) -> CGFloat {
+        columns.reduce(leading) { $0 + $1.ideal } + between * CGFloat(Swift.max(columns.count - 1, 0))
     }
 
     /// The Results' share of the Indexing room's lower part, `width` points wide, until its divider is dragged: their ten columns and the seven
     /// of the Bands stand whole beside each other in a new window. In a narrower one the Bands keep the room for theirs, and the Results, whose
-    /// first columns say where, which phase and how it lies, scroll sideways.
+    /// first columns say where, which phase and how it lies, scroll sideways. The Bands have the room for their first widths: the system's
+    /// table does not always squeeze a column that may get narrower, and cut the last one instead.
     static func resultsShare(in width: CGFloat) -> Double {
-        guard width > 0 else { return 0.56 }
+        guard width > 0 else { return 0.55 }
         // The split's divider, and half a point its rounding may give to the Results.
         let tables = Swift.max(width - LayoutPolicy.sciencePaneDividerWidth, 1)
-        return Swift.min(0.56, Swift.max(0.45, 1 - (end(of: bands, squeezed: true) + 2 * margin + 0.5) / tables))
+        return Swift.min(0.56, Swift.max(0.45, 1 - (end(of: bands) + 2 * margin + 0.5) / tables))
     }
 }
 

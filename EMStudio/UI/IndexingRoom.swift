@@ -928,10 +928,10 @@ struct IndexingBandsTable: View {
                 TableColumn(SEMColumnSpeech.header("θ (°)")) { Text(IndexingTableFormat.bandPlace($0.thetaDegrees, of: $0)).monospacedDigit() }
                     .sized(.fourFigures)
                 TableColumn("Peak") { Text(IndexingTableFormat.bandPeak($0, places: places)).monospacedDigit() }.sized(.peak)
-                TableColumn("Width") { Text(IndexingTableFormat.bandWidth($0)).monospacedDigit() }.sized(.threeFigures)
+                TableColumn("Width") { Text(IndexingTableFormat.bandWidth($0)).monospacedDigit() }.sized(.bandWidth)
                 TableColumn("Family") { Text(IndexingTableFormat.bandFamily($0.family, isValid: $0.isValid)) }.sized(.family)
                 TableColumn(SEMColumnSpeech.header("Fit (°)")) { Text(IndexingTableFormat.bandFit($0.fitDegrees)).monospacedDigit() }
-                    .sized(.threeFigures)
+                    .sized(.bandFit)
             }
             .focused($tableFocused)
             .onCopyCommand(perform: selection.isEmpty ? nil : { copiedBands() })

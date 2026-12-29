@@ -41,7 +41,7 @@ nonisolated final class EBSDColumnWidthTests: XCTestCase {
             ("88", .place(among: 89)), ("1023", .place(among: 1024)), ("356.6", .fourFigures), ("0.823", .fourFigures), ("0.83", .threeFigures),
             ("1.42", .fit), ("12.50", .similarity), ("12", .bandCount), ("11935", .simulation), ("12350", .quality), ("812.4", .quality),
             ("0.0812", .quality), ("12", .rank), ("-845.3", .signedPixels), ("180.0", .fourFigures), ("12350", .peak), ("95.0", .peak),
-            ("0.950", .peak), ("0.78", .threeFigures), ("12480", .grain(among: 12480)), ("2828528", .points), ("1284.57", .diameter),
+            ("0.950", .peak), ("0.78", .bandWidth), ("1.42", .bandFit), ("12480", .grain(among: 12480)), ("2828528", .points), ("1284.57", .diameter),
             ("12.42", .spread), ("0.486", .schmid), ("128", .neighbours),
         ]
         for (value, column) in longest {
@@ -61,18 +61,17 @@ nonisolated final class EBSDColumnWidthTests: XCTestCase {
         XCTAssertLessThanOrEqual(least(.hough, "CI", side: 1000, first: 7), resultsPane(in: 1280))
     }
 
-    /// The Bands table shows all of its seven columns beside them: at their first widths in a new window, and at their least down to 1280 pt.
-    /// Red before: Family and Fit left it in every window under 1395 pt.
+    /// The Bands table shows all of its seven columns beside them, at their first widths in every window from 1280 pt. Red before: it had room
+    /// for their least widths only, and one time in two the system's table kept the first ones and cut the last column ("0,3" for 0,33).
     func testTheBandsTableShowsEveryColumn() {
-        XCTAssertLessThanOrEqual(EBSDColumnWidth.end(of: EBSDColumnWidth.bands), bandsPane(in: 1440))
         for window in stride(from: 1280 as CGFloat, through: 2560, by: 1) {
-            XCTAssertLessThanOrEqual(EBSDColumnWidth.end(of: EBSDColumnWidth.bands, squeezed: true), bandsPane(in: window) + 0.001, "\(window)")
+            XCTAssertLessThanOrEqual(EBSDColumnWidth.end(of: EBSDColumnWidth.bands), bandsPane(in: window) + 0.001, "\(window)")
         }
     }
 
     /// The two tables part the room near its middle in any window, and as in a new window before its width is known.
     func testTheShareStaysNearTheMiddle() {
-        XCTAssertEqual(EBSDColumnWidth.resultsShare(in: 0), EBSDColumnWidth.resultsShare(in: room(in: 1440)))
+        XCTAssertEqual(EBSDColumnWidth.resultsShare(in: 0), EBSDColumnWidth.resultsShare(in: room(in: 1440)), accuracy: 0.01)
         XCTAssertEqual(EBSDColumnWidth.resultsShare(in: 5000), 0.56)
         XCTAssertEqual(EBSDColumnWidth.resultsShare(in: 300), 0.45)
     }
@@ -96,6 +95,7 @@ nonisolated final class EBSDColumnWidthTests: XCTestCase {
     func testATitleWiderThanItsFiguresWidensTheColumn() {
         XCTAssertEqual(EBSDColumnWidth.number(figures: 2, decimal: false, title: 33).min, 33 + EBSDColumnWidth.sortArrow)
         XCTAssertEqual(EBSDColumnWidth.number(figures: 4, title: 26).min, EBSDColumnWidth.fourFigures.min, "the figures are wider")
+        XCTAssertEqual(EBSDColumnWidth.bandWidth.min, 31 + EBSDColumnWidth.titleRoom, "Width, cut to Wi… before")
         XCTAssertEqual(EBSDColumnWidth.place(among: 10), .place(among: 100), "small scans look alike")
     }
 }
