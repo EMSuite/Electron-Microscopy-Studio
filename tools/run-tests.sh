@@ -253,7 +253,9 @@ unit_tests() (
       xcrun xcresulttool get test-results tests --path "$work/unit.xcresult" \
         | jq -r '.. | objects | select(.nodeType? == "Test Case" and .result? == "Failed") | "FAILED " + .name' | sort -u | head -40
     fi
-    return $(( failed == 0 ? 0 : 1 ))
+    # No test at all is no pass, and a build or test host that failed says so in xcodebuild's own code alone.
+    if (( total == 0 )); then echo "unit: none of these classes ran"; return $(( rc == 0 ? 1 : rc )); fi
+    return $(( failed == 0 ? rc : 1 ))
   fi
   if ! reconcile_test_names "$work/unit.xcresult" "$ROOT/EMStudioTests"; then
     return $(( rc == 0 ? 1 : rc ))
