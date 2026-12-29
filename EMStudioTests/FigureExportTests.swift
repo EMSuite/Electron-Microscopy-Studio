@@ -355,6 +355,8 @@ nonisolated final class FigureExportTests: XCTestCase {
                     let x: Double = (spot.points[0].x + 0.5) * k, y: Double = (spot.points[0].y + 0.5) * k
                     return HKLLabelPlacement.distance(box, SIMD2(x, y))
                 }
+                // A name that no found spot has is a prediction's own.
+                guard spots.contains(where: { [$0.label, $0.family].contains(text.string) }) else { return text.string }
                 let nearest = spots.min { distance($0) < distance($1) }
                 XCTAssertTrue([nearest?.label, nearest?.family].contains(text.string), "\(mode): \(text.string) stands at \(nearest?.label ?? "")")
                 return text.string
@@ -390,6 +392,11 @@ nonisolated final class FigureExportTests: XCTestCase {
         let ring = Measured(points: circle, label: "d 2.055 Å", family: "{200}")
         XCTAssertEqual(try figureWords([family[0]], [], .strongest, rings: [ring], table: [["1", "{200}", "2.040", "2.039", "0.05"]]).sorted(),
                        ["d 2.040 Å", "{200}"], "a row for the ring, one for the spot")
+        // Flipped since Index: the prediction at the spot of the row 111 writes another name.
+        let flipped = ZoneAxisOverlay.Spot(hkl: MillerIndex(-1, -1, -1), row: 128, column: 305, intensity: 1, relative: 1)
+        let indexed = Measured(points: [ImagePoint(x: 304, y: 128)], label: "d 3.264 Å", family: "111")
+        XCTAssertEqual(try Set(figureWords([indexed], [flipped], .strongest, table: [["1", "111", "3.264", "3.264", "0.00"]])),
+                       ["d 3.264 Å", flipped.label])
         // The upper right of the first is free, but nearer to the second.
         let pair = [Measured(points: [ImagePoint(x: 200, y: 100)], label: "d 1.111 Å"), Measured(points: [ImagePoint(x: 226, y: 105.5)], label: "d 1.222 Å")]
         XCTAssertEqual(try figureWords(pair, [], .all, table: []).count, 2)

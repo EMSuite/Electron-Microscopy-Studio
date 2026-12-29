@@ -494,14 +494,15 @@ package nonisolated enum FigureExport {
             if let box { write(words, in: box) }
             return box != nil
         }
-        // Every hkl before the first d. The spot table lists every d, and an hkl that is written and stands in one row of it finds that row; a
-        // family can stand at several spots and at a ring.
+        // Every hkl before the first d. The spot table lists every d, and an hkl that is written and stands in one row of it finds that row. A
+        // family can stand at several spots and at a ring, and a prediction turned since Index writes another name than the spot's row has.
         let rows = Dictionary((spots + overlay.rings).compactMap(\.family).map { ($0, 1) }, uniquingKeysWith: +)
         var findsItsRow = [Bool](repeating: false, count: spots.count)
         for (i, spot) in spots.enumerated() where overlay.labelMode != .off {
             guard let hkl = spot.family else { continue }
-            let isNamed = placed.contains { !HKLLabelPlacement.clears((place(of: $0.spot), place(of: $0.spot)), rings[i].centre, reach) }
-            findsItsRow[i] = (isNamed || write(hkl, at: i, beside: false)) && hasTable && rows[hkl] == 1
+            let names = placed.filter { !HKLLabelPlacement.clears((place(of: $0.spot), place(of: $0.spot)), rings[i].centre, reach) }
+            let isWritten = names.isEmpty ? write(hkl, at: i, beside: false) : names.contains { $0.spot.label == hkl }
+            findsItsRow[i] = isWritten && hasTable && rows[hkl] == 1
         }
         for (i, spot) in spots.enumerated() where !spot.label.isEmpty && !findsItsRow[i] { _ = write(spot.label, at: i, beside: true) }
         return layers
