@@ -145,7 +145,7 @@ package nonisolated struct EELSSavedWork: FileWork {
 extension EELSSavedWork {
     /// This work with `saved` wherever it is as a file opens. The edges with what belongs to them, and the regions and lines, whose numbers
     /// run on, are each taken whole or not at all; the stages that had run stay this work's own, since they were made from its choices.
-    package nonisolated func filled(from saved: EELSSavedWork) -> EELSSavedWork {
+    nonisolated func filled(from saved: EELSSavedWork) -> EELSSavedWork {
         let fresh = EELSSavedWork()
         var work = self
         func fill<Value: Equatable>(_ field: WritableKeyPath<EELSSavedWork, Value>) {
@@ -163,5 +163,16 @@ extension EELSSavedWork {
             work.issued = saved.issued
         }
         return work
+    }
+
+    /// This work with `saved`, for a file closed before its record was read. Nil where one of the two would take the place of the other's edges, or
+    /// regions and lines: there is no room open any more to see it in. No stage counts as run: with choices added, what ran is no longer theirs.
+    package nonisolated func joined(with saved: EELSSavedWork) -> EELSSavedWork? {
+        func hasEdges(_ work: EELSSavedWork) -> Bool { !work.edges.isEmpty || !work.windows.isEmpty || !work.fitOnly.isEmpty }
+        func hasRegions(_ work: EELSSavedWork) -> Bool { !work.regions.isEmpty || !work.lines.isEmpty }
+        guard !(hasEdges(self) && hasEdges(saved)), !(hasRegions(self) && hasRegions(saved)) else { return nil }
+        var both = filled(from: saved)
+        both.ran = [:]
+        return both
     }
 }

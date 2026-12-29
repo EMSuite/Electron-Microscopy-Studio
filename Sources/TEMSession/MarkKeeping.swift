@@ -210,7 +210,8 @@ extension WorkKeeping {
 
     private func followMarks(of item: OpenItem, follows: @escaping (KeptMarks) -> Bool) {
         follow(.marks(item.id), file: item.url, name: item.session.image?.fileName ?? item.url.lastPathComponent, section: item.marksSection,
-               announces: false, yields: true, follows: follows, read: { [weak item] in item?.measurements.kept }, restore: { _, _ in nil })
+               announces: false, yields: true, follows: follows, read: { [weak item] in item?.measurements.kept },
+               joined: { own, saved in follows(saved) ? own : nil }, restore: { _, _ in nil })
     }
 
     package func leaveMarks(of item: OpenItem) { leave(.marks(item.id)) }

@@ -61,7 +61,7 @@ package final class WorkKeeping {
     /// same file does. `yields` true never writes over work that another document of the same contents (a second copy of the file) has put in
     /// the record: it is not kept then. `follows` tells of saved work whether the document goes on from it; if not, it is left as
     /// it is, and what is done now is not kept. `joined` gives the person's work with what it leaves of the saved work, for a document
-    /// left before `complete` could add that; without it saved work stays as it is, and `onEvent` says that the other is not kept.
+    /// left before `complete` could add that; nil leaves the saved work as it is, and says that the other is not kept (where `announces`).
     @discardableResult
     package func follow<Work: FileWork>(_ slot: WorkSlot, file url: URL, name: String, section: String, announces: Bool = true, yields: Bool = false,
                                         follows: @escaping (Work) -> Bool = { _ in true },
@@ -393,8 +393,9 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
         case .newer: return "Its kept work was saved by a newer version of \(AppName.display) and stays as it is."
         case .unavailable(let why): return why
         }
+        // Never over what another window has put in the record since the look above, whatever `yields` says: a finished run, for one.
         return Self.write(work, to: store, section: section, key: key, order: WorkStore.nextOrder(), makers: makers(for: work),
-                          claim: WorkClaim(from: held, yields: yields))
+                          claim: WorkClaim(from: held, yields: true))
     }
 
     /// What makes the arrays `work` names; the store asks only for those it has not yet.

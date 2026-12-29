@@ -61,6 +61,24 @@ nonisolated final class MarkKeepingTests: XCTestCase {
         if case .none = store.load(KeptMarks.self, section: "marks", of: try WorkKey(ofFileAt: url)) { false } else { true }
     }
 
+    /// Marks that came back and were drawn on are written also when their file closes while its record is looked for once more: nothing here lets
+    /// that end before the close. Mutation: `joined` not given, and the last mark was gone.
+    @MainActor func testMarksGoOnFromThoseThatCameBackAtAnEarlyClose() async throws {
+        let (url, store) = try planted()
+        let (first, drawn) = try await open(url, store)
+        try draw(drawn, to: 4)
+        close(first)
+
+        let (second, item) = try await open(url, store)
+        XCTAssertEqual(ends(item), [4])
+        second.work.followMarks(of: item)
+        try draw(item, to: 6)
+        second.work.leaveMarks(of: item)
+
+        let (_, again) = try await open(url, store)
+        XCTAssertEqual(ends(again), [4, 6])
+    }
+
     /// Red before: Close File asked, and a file closed with Don't Save had lost both. Mutation: the scale left out; the file taken for saved.
     @MainActor func testMarksAndTheScaleComeBackWithoutAQuestion() async throws {
         let (url, store) = try planted()

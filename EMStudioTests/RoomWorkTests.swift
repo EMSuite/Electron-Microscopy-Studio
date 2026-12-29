@@ -556,6 +556,21 @@ nonisolated final class RoomWorkTests: XCTestCase {
         XCTAssertEqual(third.eels.work?.beamEnergyKeV, 123)
     }
 
+    /// Edges or regions on both sides are not joined: one side would be gone unseen. Mutation: the guard left out.
+    @MainActor func testEELSWorkIsJoinedOnlyWhereNothingGoes() {
+        var own = EELSSavedWork(), saved = EELSSavedWork()
+        own.beamEnergyKeV = 200; own.ran = ["align": 1]
+        saved.beamEnergyKeV = 300; saved.convergenceMrad = 10
+        saved.edges = [EELSSavedWork.Edge(CoreLossEdge(element: "Ti", subshell: "L3", onsetEV: 456))]
+        let both = own.joined(with: saved)
+        XCTAssertEqual(both?.beamEnergyKeV, 200)
+        XCTAssertEqual(both?.convergenceMrad, 10)
+        XCTAssertEqual(both?.edges, saved.edges)
+        XCTAssertEqual(both?.ran, [:])
+        own.edges = [EELSSavedWork.Edge(CoreLossEdge(element: "O", subshell: "K", onsetEV: 532))]
+        XCTAssertNil(own.joined(with: saved))
+    }
+
     // MARK: EDS
 
     /// A window with the spectrum at `url` in its EDS room, its kept work back, the SEM additions made as the window makes them.

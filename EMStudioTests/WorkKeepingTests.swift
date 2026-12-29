@@ -346,6 +346,38 @@ nonisolated final class WorkKeepingTests: XCTestCase {
         await reading.value
         XCTAssertEqual(try saved(url), Notes(text: "mine", number: 3))
         XCTAssertEqual(lines.count, 1)
+
+        // Another window writes between the look at the record and the write. Mutation: a claim that does not yield, and its work was gone.
+        let theirs = Notes(text: "theirs")
+        reading = keeping.follow(.eels, file: url, name: "a.dm4", section: "notes", read: { room.work }, joined: { [store] own, _ in
+            try? store?.save(theirs, section: "notes", of: key)
+            return own
+        }) { _, _ in nil }
+        room.text = "mine again"
+        keeping.leave(.eels)
+        await reading.value
+        XCTAssertEqual(try saved(url), theirs)
+        XCTAssertEqual(lines.count, 2)
+
+        // A newer version's record. Mutation: taken for none.
+        try store.save(LaterNotes(text: "later"), section: "notes", of: key)
+        reading = keeping.follow(.eels, file: url, name: "a.dm4", section: "notes", read: { room.work }) { _, _ in nil }
+        keeping.leave(.eels)
+        await reading.value
+        guard case .found(let later) = store.load(LaterNotes.self, section: "notes", of: key) else { return XCTFail("the newer record") }
+        XCTAssertEqual(later.text, "later")
+        XCTAssertEqual(lines.count, 3)
+    }
+
+    /// The large arrays go with it. Mutation: written without their makers.
+    @MainActor func testArraysOfAFileClosedBeforeItsRecordIsReadAreKept() async throws {
+        let url = try file("a.dm4", "one"), key = try WorkKey(ofFileAt: url), keeping = WorkKeeping(store: store)
+        let reading = keeping.follow(.patterns, file: url, name: "a.dm4", section: "scan", read: { Scan(runs: ["one"]) },
+                                     maker: { name in { Data(name.utf8) } }) { _, _ in nil }
+        keeping.leave(.patterns)
+        await reading.value
+        XCTAssertEqual(store.blob("one", section: "scan", of: key), Data("one".utf8))
+        XCTAssertTrue(store.holds(Scan(runs: ["one"]), section: "scan", of: key))
     }
 
     /// What only says what is looked at does not take the record's place. Mutation: `replacesSaved` not asked, so an image opened with its

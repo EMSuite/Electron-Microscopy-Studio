@@ -77,11 +77,7 @@ extension AppState {
             // A document made in memory has no file to find its work by.
             guard let self, let url, !DemoDocuments.isAnyDemo(url), !freshOpens.contains(url) else { return }
             work.follow(.eels, file: url, name: loaded.fileName, section: "eels", read: { [weak eels] in eels?.work },
-                        joined: { own, saved in
-                            var both = own.filled(from: saved)
-                            both.ran = [:]   // as `complete`: with choices added, what ran is no longer theirs
-                            return both
-                        },
+                        joined: { $0.joined(with: $1) },
                         complete: { [weak eels] saved, _ in eels?.complete(from: saved) },
                         restore: { [weak eels] saved, _ in eels?.restore(saved) })
         }
