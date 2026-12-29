@@ -48,7 +48,8 @@ struct FFTRoom: View {
         }
         // The one keyed container of the room: arrows, ⌫, ⌘C and Edit > Copy / Delete (`PaneKeys.swift`).
         .modifier(FFTKeyedRoom(analysis: item.fft, imageWidth: image.width, imageHeight: image.height, active: $keyPane))
-        .task(id: canvas.contentVersion) {
+        // The scale too: Edit > Undo and the agent door change it while the room is shown, with the same pixels.
+        .task(id: FFTAnalysis.Shown(image, contentVersion: canvas.contentVersion)) {
             item.fft.findsSpotsOnOpen = true
             item.fft.show(image, contentVersion: canvas.contentVersion)
         }

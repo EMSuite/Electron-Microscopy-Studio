@@ -19,11 +19,12 @@ struct PadFFTSettings: View {
     var body: some View {
         if let image = page.image {
             Group {
-                if let spot = page.selected { PadFFTSpotSection(page: page, spot: spot, image: image) }
                 PadFFTBoxSection(page: page, image: image)
                 PadFFTContrastSection(analysis: page.analysis)
                 PadFFTFinderSection(page: page, image: image)
                 PadFFTPreprocessSection(page: page)
+                // Last: it goes with the spots, at the first step of a slider above it, which would move under the finger.
+                if let spot = page.selected { PadFFTSpotSection(page: page, spot: spot, image: image) }
             }
             // A number half typed belongs to the image it was typed for.
             .id(ObjectIdentifier(page))

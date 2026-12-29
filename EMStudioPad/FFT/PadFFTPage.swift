@@ -57,12 +57,15 @@ final class PadFFTPage {
 
     // MARK: On screen
 
-    /// What the analysis has to work on; another one when the image is read again or its databar's switch changes it.
-    var shown: Int? { image == nil ? nil : item.presentation.canvas?.contentVersion }
+    /// What the analysis has to work on; another one when the image is read again, or its databar's switch or its scale changes.
+    var shown: FFTAnalysis.Shown? {
+        guard let image, let canvas = item.presentation.canvas else { return nil }
+        return FFTAnalysis.Shown(image, contentVersion: canvas.contentVersion)
+    }
 
     /// The step is on screen, with these pixels.
     func show() {
-        guard let image, let version = shown else { return }
+        guard let image, let version = shown?.contentVersion else { return }
         analysis.findsSpotsOnOpen = true
         analysis.show(image, contentVersion: version)
         refresh()

@@ -50,6 +50,21 @@ extension FFTAnalysis {
         package var y: AxisCalibration?
     }
 
+    /// A picture as the room shows it: its pixels and their scale.
+    package nonisolated struct Shown: Equatable, Sendable {
+        package var contentVersion: Int
+        package var axes: PictureAxes
+
+        package init(contentVersion: Int, axes: PictureAxes) {
+            self.contentVersion = contentVersion
+            self.axes = axes
+        }
+
+        package init(_ image: CalibratedImage, contentVersion: Int) {
+            self.init(contentVersion: contentVersion, axes: PictureAxes(x: image.x, y: image.y))
+        }
+    }
+
     /// The spots, with what goes with the list. An answer that came meanwhile, or another spot selected, is no change by the person; that an
     /// empty list was emptied by hand is, or the file opened again would find its spots anew.
     package nonisolated struct SpotList: Equatable {

@@ -975,6 +975,59 @@ nonisolated final class FFTStepsTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(analysis.spots.first?.measured).d / old.d, 10, accuracy: 1e-9)
     }
 
+    /// Undo and redo of Set Scale with the FFT in front: the spacings of either scale, with nothing done by hand. Red under: `shown` without the
+    /// scale, which is what the room and the agent door go by.
+    @MainActor func testUndoAndRedoOfASetScaleHaveTheSpacingsOfEach() async throws {
+        let analysis = FFTAnalysis(), room = Room(analysis: analysis, runs: Runs(), undo: UndoManager())
+        let bare = FFTAnalysisTests.plant(), scaled = rescaled()
+        analysis.show(bare, contentVersion: 1)
+        try await room.waitForAnswers()
+        analysis.measureSpot(row: 37, col: 60)
+        try await room.waitForAnswers()
+        let old = try XCTUnwrap(analysis.spots.first?.measured?.d)
+        for (image, ratio) in [(scaled, 10.0), (bare, 1), (scaled, 10)] {
+            XCTAssertNotEqual(analysis.shown, FFTAnalysis.Shown(image, contentVersion: 1))
+            analysis.show(image, contentVersion: 1)
+            XCTAssertEqual(analysis.shown, FFTAnalysis.Shown(image, contentVersion: 1))
+            try await room.waitForAnswers()
+            XCTAssertEqual(try XCTUnwrap(analysis.spots.first?.measured?.d) / old, ratio, accuracy: 1e-9)
+            XCTAssertFalse(analysis.isFindingSpots)
+        }
+        analysis.release()
+        XCTAssertNil(analysis.shown)
+    }
+
+    /// The scale changes while a search runs. Red before: neither search listed anything, and nothing said so.
+    @MainActor func testAScaleSetDuringASearchLosesNoSearchInSilence() async throws {
+        for isOnOpen in [true, false] {
+            let runs = Runs()
+            var compute = FFTCompute.live
+            compute.find = { _, _ in
+                await runs.pass()
+                return [FFTSpotFinder.Found(row: 37, column: 60, contrast: 0.5)]
+            }
+            let analysis = FFTAnalysis(compute: compute), room = Room(analysis: analysis, runs: runs, undo: UndoManager())
+            analysis.findsSpotsOnOpen = isOnOpen
+            await runs.hold()
+            analysis.show(FFTAnalysisTests.plant(), contentVersion: 1)
+            try await room.waitForAnswers()
+            if !isOnOpen { analysis.findSpots() }
+            XCTAssertTrue(analysis.isFindingSpots)
+            analysis.show(rescaled(), contentVersion: 1)
+            await runs.letGo()
+            try await room.waitForAnswers()
+            if isOnOpen {
+                try await waitUntil("the search made again", seconds: 5) { !analysis.spots.isEmpty }
+                XCTAssertTrue(analysis.spotsWereFoundOnOpen)
+            } else {
+                XCTAssertFalse(analysis.isFindingSpots)
+                XCTAssertTrue(analysis.spots.isEmpty)
+                guard case .foundNone(let why) = analysis.situation else { return XCTFail("the search that ended is what there is to say") }
+                XCTAssertTrue(why.contains("scale"))
+            }
+        }
+    }
+
     // MARK: What there is to say
 
     /// Red under: "No spots found" standing over the spacing of a spot touched afterwards.
@@ -994,6 +1047,21 @@ nonisolated final class FFTStepsTests: XCTestCase {
         XCTAssertNotNil(spot.measured)
         analysis.selection = nil
         guard case .spots(1) = analysis.situation else { return XCTFail("one spot, none selected") }
+    }
+
+    /// Find Spots lists the strongest first and selects none. Red before: the last, the weakest, stayed selected, and its spacing was the headline.
+    @MainActor func testFindSpotsSaysHowManyAndNotTheWeakest() async throws {
+        var compute = FFTCompute.live
+        compute.find = { _, _ in
+            [FFTSpotFinder.Found(row: 37, column: 60, contrast: 0.5), FFTSpotFinder.Found(row: 37, column: 40, contrast: 0.1)]
+        }
+        let analysis = FFTAnalysis(compute: compute), room = Room(analysis: analysis, runs: Runs(), undo: UndoManager())
+        analysis.show(FFTAnalysisTests.plant(), contentVersion: 1)
+        try await room.waitForAnswers()
+        await analysis.findSpots().value
+        try await room.waitForAnswers()
+        XCTAssertNil(analysis.selection)
+        guard case .spots(2) = analysis.situation else { return XCTFail("two spots, none selected") }
     }
 
     /// The bottom line's doubts: no scale, another peak close by, few pixels. Red under: a spacing in pixels said without a word on it.
