@@ -194,6 +194,7 @@ nonisolated final class AppWindowsTests: XCTestCase {
         let a = try plantedCopy(named: "a.dm4")
         windows.openArrived(in: extra)
         windows.openArrived(in: another)
+        windows.openArrived(in: another)   // a third open reaches the same window: it closes once
         windows.deliver(urls: [a])
         await first.lastOpen?.value
         XCTAssertEqual(first.openItems.items.map(\.url), [a])

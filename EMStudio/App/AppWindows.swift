@@ -158,7 +158,7 @@ final class AppWindows {
         let arrival = arrivals[ObjectIdentifier(state)]
         if let arrival, arrival.time.duration(to: now) > Self.broughtUpWithin { return }
         if broughtUp.isEmpty { frontBefore = arrival == nil ? front : arrival?.before }
-        broughtUp.append(state)
+        if !broughtUp.contains(where: { $0 === state }) { broughtUp.append(state) }
     }
 
     /// A Finder open's batch (`OpenURLRelay`): into the window in front, else the newest; with no window on screen it waits for the

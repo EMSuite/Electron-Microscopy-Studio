@@ -46,7 +46,11 @@ struct WindowTabbing: NSViewRepresentable {
             super.viewDidMoveToWindow()
             guard let window else { return }
             window.tabbingMode = .preferred
-            state?.showWindow = { [weak window] in window?.makeKeyAndOrderFront(nil) }
+            state?.showWindow = { [weak window] in
+                guard let window else { return }
+                if window.isMiniaturized { window.deminiaturize(nil) }
+                window.makeKeyAndOrderFront(nil)
+            }
             state?.closeWindow = { [weak window] in window?.close() }
             state?.sheetWindow = { [weak window] in window }
             if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
