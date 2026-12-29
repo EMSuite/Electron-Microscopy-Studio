@@ -10,6 +10,7 @@
 import Charts
 import ShellControls
 import ShellInspector
+import ShellLayout
 import SwiftUI
 import TEMCore
 import TEMSession
@@ -150,7 +151,9 @@ struct ImageDriftPane: View {
         if let drift = item.shownDrift {
             let rows = DriftRow.rows(drift)
             HStack(spacing: 16) {
-                DriftChart(rows: rows).frame(minWidth: 200, idealWidth: 360, maxWidth: 420)
+                DriftChart(rows: rows)
+                    .frame(minWidth: LayoutPolicy.driftChartWidth.min, idealWidth: LayoutPolicy.driftChartWidth.ideal,
+                           maxWidth: LayoutPolicy.driftChartWidth.max)
                 DriftTable(rows: rows, item: item, items: appState.openItems)
             }
             .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
