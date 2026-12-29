@@ -38,6 +38,21 @@
 		F0000000000000000000000D /* QuickLookPreview.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F00000000000000000000002 /* QuickLookPreview.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		F00000000000000000000012 /* ShellQuickLook in Frameworks */ = {isa = PBXBuildFile; productRef = F00000000000000000000011 /* ShellQuickLook */; };
 		F00000000000000000000014 /* FormatoPeek in Frameworks */ = {isa = PBXBuildFile; productRef = F00000000000000000000013 /* FormatoPeek */; };
+		1A0000000000000000000200 /* TEMCore in Frameworks */ = {isa = PBXBuildFile; productRef = B0000000000000000000000B /* TEMCore */; };
+		1A0000000000000000000201 /* TEMSession in Frameworks */ = {isa = PBXBuildFile; productRef = B0000000000000000000000D /* TEMSession */; };
+		1A0000000000000000000202 /* ShellMetal in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000111 /* ShellMetal */; };
+		1A0000000000000000000203 /* ShellControls in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000121 /* ShellControls */; };
+		1A0000000000000000000204 /* ShellInspector in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000131 /* ShellInspector */; };
+		1A0000000000000000000205 /* ShellLayout in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000141 /* ShellLayout */; };
+		1A0000000000000000000206 /* ShellSpectroscopy in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000151 /* ShellSpectroscopy */; };
+		1A0000000000000000000207 /* ShellEDXAgent in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000192 /* ShellEDXAgent */; };
+		1A0000000000000000000208 /* ShellEDXModel in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000161 /* ShellEDXModel */; };
+		1A0000000000000000000209 /* ShellExport in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000201 /* ShellExport */; };
+		1A000000000000000000020A /* ShellHelp in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000801 /* ShellHelp */; };
+		1A000000000000000000020B /* ShellPhaseLibrary in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000211 /* ShellPhaseLibrary */; };
+		1A000000000000000000020C /* ShellPhaseViews in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000221 /* ShellPhaseViews */; };
+		1A000000000000000000020D /* ShellAgentDoor in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000171 /* ShellAgentDoor */; };
+		1A000000000000000000020E /* ShellCrystal in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000231 /* ShellCrystal */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -107,6 +122,15 @@
 			);
 			target = B00000000000000000000001 /* EMStudio */;
 		};
+		1A0000000000000000000104 /* Exceptions for "EMStudio" folder in "EMStudioPad" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				"Info-Direct.plist",
+				Info.plist,
+				macTEM.icon,
+			);
+			target = 1A0000000000000000000001 /* EMStudioPad */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -114,6 +138,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				B00000000000000000000004 /* Exceptions for "EMStudio" folder in "EMStudio" target */,
+				1A0000000000000000000104 /* Exceptions for "EMStudio" folder in "EMStudioPad" target */,
 			);
 			path = EMStudio;
 			sourceTree = "<group>";
@@ -196,6 +221,21 @@
 		1A0000000000000000000006 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
+				1A0000000000000000000200 /* TEMCore in Frameworks */,
+				1A0000000000000000000201 /* TEMSession in Frameworks */,
+				1A0000000000000000000202 /* ShellMetal in Frameworks */,
+				1A0000000000000000000203 /* ShellControls in Frameworks */,
+				1A0000000000000000000204 /* ShellInspector in Frameworks */,
+				1A0000000000000000000205 /* ShellLayout in Frameworks */,
+				1A0000000000000000000206 /* ShellSpectroscopy in Frameworks */,
+				1A0000000000000000000207 /* ShellEDXAgent in Frameworks */,
+				1A0000000000000000000208 /* ShellEDXModel in Frameworks */,
+				1A0000000000000000000209 /* ShellExport in Frameworks */,
+				1A000000000000000000020A /* ShellHelp in Frameworks */,
+				1A000000000000000000020B /* ShellPhaseLibrary in Frameworks */,
+				1A000000000000000000020C /* ShellPhaseViews in Frameworks */,
+				1A000000000000000000020D /* ShellAgentDoor in Frameworks */,
+				1A000000000000000000020E /* ShellCrystal in Frameworks */,
 				1A0000000000000000000011 /* TEMBase in Frameworks */,
 				1A0000000000000000000013 /* TEMImages in Frameworks */,
 				1A0000000000000000000015 /* ShellUndo in Frameworks */,
@@ -383,9 +423,25 @@
 			);
 			fileSystemSynchronizedGroups = (
 				1A0000000000000000000003 /* EMStudioPad */,
+				B00000000000000000000003 /* EMStudio */,
 			);
 			name = EMStudioPad;
 			packageProductDependencies = (
+				B0000000000000000000000B /* TEMCore */,
+				B0000000000000000000000D /* TEMSession */,
+				B00000000000000000000111 /* ShellMetal */,
+				B00000000000000000000121 /* ShellControls */,
+				B00000000000000000000131 /* ShellInspector */,
+				B00000000000000000000141 /* ShellLayout */,
+				B00000000000000000000151 /* ShellSpectroscopy */,
+				B00000000000000000000192 /* ShellEDXAgent */,
+				B00000000000000000000161 /* ShellEDXModel */,
+				B00000000000000000000201 /* ShellExport */,
+				B00000000000000000000801 /* ShellHelp */,
+				B00000000000000000000211 /* ShellPhaseLibrary */,
+				B00000000000000000000221 /* ShellPhaseViews */,
+				B00000000000000000000171 /* ShellAgentDoor */,
+				B00000000000000000000231 /* ShellCrystal */,
 				1A0000000000000000000010 /* TEMBase */,
 				1A0000000000000000000012 /* TEMImages */,
 				1A0000000000000000000014 /* ShellUndo */,
@@ -1206,6 +1262,7 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM;
+				PRODUCT_MODULE_NAME = EMStudio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_PACKAGE_NAME = "$(SRCROOT:file:lower:c99extidentifier)";
 				SDKROOT = iphoneos;
@@ -1238,6 +1295,7 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM;
+				PRODUCT_MODULE_NAME = EMStudio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_PACKAGE_NAME = "$(SRCROOT:file:lower:c99extidentifier)";
 				SDKROOT = iphoneos;
@@ -1270,6 +1328,7 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.macTEM;
+				PRODUCT_MODULE_NAME = EMStudio;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_PACKAGE_NAME = "$(SRCROOT:file:lower:c99extidentifier)";
 				SDKROOT = iphoneos;
