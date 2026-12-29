@@ -254,10 +254,12 @@ nonisolated enum ResultsFormat {
         if let value = entry.value, value.isFinite, let sigma = row?.entry(quantity + "_sigma")?.value, sigma.isFinite, sigma > 0 {
             let places = EELSRoomFormat.sigmaPlaces(sigma)
             // A power of ten outside 0.01 to 100 000, as `EELSRoomFormat.scientific`; between them nothing is rounded before the decimal mark.
-            guard case .scientific? = fieldDigits[quantity], abs(value) < 0.01 || abs(value) >= 1e5 else { return .places(max(0, min(places, 9))) }
+            guard case .scientific? = fieldDigits[quantity], abs(value) < 0.01 || abs(value) >= 1e5 else { return .places(max(0, min(places, 6))) }
             return .scientific(value == 0 ? 1 : max(1, Int(floor(log10(abs(value)))) + places + 1))
         }
         if row?.product == .spot, ["d", "q", "qx", "qy"].contains(entry.name) { return .significant(4) }
+        // The EDS room's two places without a σ; `fieldDigits` has the EELS room's one.
+        if row?.product == .edsComposition, ["at", "wt"].contains(entry.name) { return .places(2) }
         return fieldDigits[entry.name] ?? (entry.value.map { $0 == $0.rounded() } == true ? .places(0) : .significant(4))
     }
 
@@ -281,10 +283,10 @@ nonisolated enum ResultsFormat {
         return (value, entry.unit == "1/nm²" ? "nm⁻²" : UnitWords(entry.unit).label)
     }
 
-    /// The entries the inspector lists: all, but no at%, wt% or their σ of an edge that is not detected or below detection, whose words stand in
-    /// their place as in the EELS room: never a bare 0. The CSV keeps the numbers.
+    /// The entries the inspector lists: all, but no at%, wt% or their σ of an edge or element that is not detected or below detection, whose words
+    /// stand in their place: never a bare 0. The CSV keeps the numbers.
     static func listed(_ row: ResultRow) -> [ResultRow.Entry] {
-        guard row.entry("below_detection") != nil else { return row.entries }
+        guard row.entry("below_detection") != nil || row.entry("net")?.text == ResultRow.edsAtBound else { return row.entries }
         return row.entries.filter { !["at", "wt", "at_sigma", "wt_sigma"].contains($0.name) }
     }
 
@@ -293,8 +295,8 @@ nonisolated enum ResultsFormat {
     static func field(_ entry: ResultRow.Entry, in row: ResultRow? = nil, x: AxisCalibration? = nil, y: AxisCalibration? = nil,
                       locale: Locale = UnitDisplay.reader) -> (name: String, text: String) {
         var text = entry.value.map { number(shown($0, of: entry, in: row, x: x, y: y).value, digits(entry, in: row), locale: locale) } ?? ""
-        // A difference has its sign, as in the Diffraction room.
-        if ["delta", "fit_vs_file"].contains(entry.name), let value = entry.value, value.isFinite, value > 0 { text = "+" + text }
+        // A difference has its sign, one that rounds to zero has none, as in the Diffraction room.
+        if ["delta", "fit_vs_file"].contains(entry.name), let value = entry.value, value > 0, text.contains(where: { $0 >= "1" && $0 <= "9" }) { text = "+" + text }
         if let value = entry.value, value.isFinite, !entry.unit.isEmpty {
             let unit = shown(value, of: entry, in: row, x: x, y: y).unit
             text += unit == "°" || unit.isEmpty ? unit : " \(unit)"
