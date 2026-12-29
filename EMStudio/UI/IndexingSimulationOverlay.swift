@@ -2,7 +2,7 @@
 //  IndexingSimulationOverlay.swift
 //  Role: the Indexing room's Simulation section (docs/sem/design/simulation-overlay.md §3, after the method's section and before
 //        Export, closed by default; #201): the overlay of the run's solution over the pattern as indexed, on or off, with the
-//        settings the Patterns room's Simulation section shares (Min d, Band width, Zone axes, Labels, Kinematical and Blend). The layer
+//        settings the Patterns room's Simulation section shares (Min d, Band width, Zone axes, Labels, Kinematic and Blend). The layer
 //        is `KikuchiOverlayLayer` (PatternsSimulationOverlay.swift) in the pattern pane; the numbers are
 //        `IndexingSession.simulationOverlay`'s (TEMSession).
 //

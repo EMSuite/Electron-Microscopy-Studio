@@ -189,7 +189,8 @@ private struct LongTableTitles: View {
                         }
                     }
                     .font(.subheadline.weight(sort?.title == column.title ? .semibold : .regular))
-                    .padding(.horizontal, LayoutPolicy.longTableCellInset)
+                    // The arrow may stand up to the column's edge: a title and its arrow need not make the figures' column wider.
+                    .padding(.leading, LayoutPolicy.longTableCellInset)
                     .frame(width: widths[at], height: height, alignment: .leading)
                     .contentShape(Rectangle())
                 }
@@ -256,6 +257,15 @@ private struct LongTableRows<Rows: LongTableSource>: View {
     }
 }
 
+/// A cell whose words may be cut (a phase's name) says them whole under the pointer.
+private struct WholeOnHover: ViewModifier {
+    let text: String?
+
+    func body(content: Content) -> some View {
+        if let text { content.help(text) } else { content }
+    }
+}
+
 private struct LongTableRow<Rows: LongTableSource>: View {
     let rows: Rows
     let place: Int
@@ -269,10 +279,11 @@ private struct LongTableRow<Rows: LongTableSource>: View {
     var body: some View {
         let cells = rows.cells(at: place)
         HStack(spacing: 0) {
-            ForEach(Array(zip(cells, widths).enumerated()), id: \.offset) { _, cell in
+            ForEach(Array(zip(cells, widths).enumerated()), id: \.offset) { at, cell in
                 Text(verbatim: cell.0).monospacedDigit().lineLimit(1).truncationMode(.tail)
                     .padding(.horizontal, LayoutPolicy.longTableCellInset)
                     .frame(width: cell.1, height: height, alignment: .leading)
+                    .modifier(WholeOnHover(text: columns[at].mayCut ? cell.0 : nil))
             }
         }
         .background { shade }

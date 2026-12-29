@@ -42,7 +42,7 @@ let package = Package(
                 .enableUpcomingFeature("MemberImportVisibility"),
             ]
         ),
-        // The image readers that need no HDF5, and a SEM image's metadata (#1302): DM3/DM4, TIFF, MRC, TIA and pictures as a `CalibratedImage`.
+        // The image readers that need no HDF5, and a SEM image's metadata (#1302): DM3/DM4, TIFF, MRC, TIA, NumPy arrays and pictures as a `CalibratedImage`.
         // Kits and TEMBase only; both apps link it.
         .target(
             name: "TEMImages",
@@ -51,6 +51,7 @@ let package = Package(
                 .product(name: "FormatoCore", package: "FormatoKit"),
                 .product(name: "FormatoDM", package: "FormatoKit"),
                 .product(name: "FormatoMRC", package: "FormatoKit"),
+                .product(name: "FormatoNPY", package: "FormatoKit"),
                 .product(name: "FormatoTIA", package: "FormatoKit"),
                 .product(name: "FormatoTIFF", package: "FormatoKit"),
                 .product(name: "ImagoCore", package: "ImagoKit"),
@@ -305,6 +306,7 @@ if Context.environment["MACTEM_PACKAGE_TESTS"] != nil {
             "H5EBSDHeaderBoundsTests.swift",
             "HoughIndexingSettingsTests.swift",
             "HyperSpyOpeningTests.swift",
+            "HyperSpyStoreTests.swift",
             "ImageEditModelTests.swift",
             "ImageEditTests.swift",
             "ImageExportRenderTests.swift",
@@ -333,6 +335,7 @@ if Context.environment["MACTEM_PACKAGE_TESTS"] != nil {
             "MeasurementDragBytesTests.swift",
             "MetadataParityHarnessNotesTests.swift",
             "NORDIFOpeningTests.swift",
+            "NPYImageReaderTests.swift",
             "OffMainActorTests.swift",
             "OpenItemsTests.swift",
             "OrientationMapDoorTests.swift",
@@ -349,6 +352,7 @@ if Context.environment["MACTEM_PACKAGE_TESTS"] != nil {
             "PatternProcessAdmissionTests.swift",
             "PermissionDenialTests.swift",
             "PhaseFindingTests.swift",
+            "PhasePaletteTests.swift",
             "PictureImageReaderTests.swift",
             "PowderTableTests.swift",
             "ProfileCSVTests.swift",
@@ -393,6 +397,7 @@ if Context.environment["MACTEM_PACKAGE_TESTS"] != nil {
             "SimulationSpecimenTests.swift",
             "SlabDrawingTests.swift",
             "SpectrumDisplayTests.swift",
+            "SpotNumberPlacementTests.swift",
             "StandardCrystalsTests.swift",
             "StoredPixelsCanvasTests.swift",
             "TestHDF5Binding.swift",

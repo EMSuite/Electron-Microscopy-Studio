@@ -147,7 +147,7 @@ package enum EELSOpeningError: Error, Equatable, LocalizedError {
 }
 
 package enum EELSOpening {
-    package static let readableExtensions = ["dm4", "emd", "msa", "hspy", "ser", "dm3"]
+    package static let readableExtensions = ["dm4", "emd", "msa", "hspy", "zspy", "ser", "dm3"]
 
     /// The bytes `cubes` EELS cubes of `nx` x `ny` pixels and `channels` channels take as the room holds them: every count a Double, 8 bytes. In
     /// Double, so no file's size overflows it.
@@ -228,7 +228,7 @@ package enum EELSOpening {
                                       offsetEV: axis.offset, scaleEV: axis.scale, origin: "Velox EMD (EELS stream \(i + 1) of \(count))",
                                       pixel: Self.pixel(signal.axes[1].scale, signal.axes[1].units), instrument: EELSInstrument(beam: beam)))
             }
-        case "hspy", "h5", "hdf5":
+        case "hspy", "zspy", "h5", "hdf5":
             // A HyperSpy file (#820): its EELS experiments, each a spectrum image [y, x, energy] or one spectrum, through FormatoKit's reader.
             guard HyperSpySpectrumFile.isHyperSpyFile(path: url.path) else { throw EELSOpeningError.notEELS(name) }
             let experiments = try HyperSpyOpening.experiments(path: url.path)

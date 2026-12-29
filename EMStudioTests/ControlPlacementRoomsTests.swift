@@ -11,6 +11,18 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
 
     private func ui(_ name: String) throws -> String { try FFTRoomWiringTests.squeezedUI(name) }
 
+    /// Both pictures of the FFT room say their zoom in the footer as the Image room's does (§6), and the badge is the shared one in all
+    /// three. Red under: a pane without it, a hand-made badge, the badge given the committed zoom, which stands still while a pinch lives.
+    func testTheZoomIsSaidOnEveryPictureTheSameWay() throws {
+        for (name, identifier) in [("ImagePane.swift", "image.zoomBadge"), ("FFTSourceImagePane.swift", "fft.source.zoomBadge"),
+                                   ("FFTSpectrumImagePane.swift", "fft.spectrum.zoomBadge")] {
+            let pane = try ui(name)
+            XCTAssertTrue(pane.contains("PictureZoomBadge(zoom: zp.drawZoom, hint: "), name)
+            XCTAssertTrue(pane.contains("identifier: \"\(identifier)\")"), name)
+            XCTAssertFalse(pane.contains("ZoomPan.badgeText("), "\(name): the words are the shared badge's")
+        }
+    }
+
     /// The Image room's tools stand beside its picture and nowhere else, the tool in hand is named above it, and every zoomable picture
     /// has zoom buttons (#1346). Red under: the picker back in the inspector, the strip answering the Image menu's keys, a picture
     /// that only a gesture or the menu zooms.
@@ -44,7 +56,7 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
     func testDiffractionToolsStandBesideThePattern() throws {
         let room = try ui("DiffractionRoom.swift")
         XCTAssertTrue(room.contains(".pictureTools(tools, selection: Binding(get: { view.tool }, set: { view.tool = $0 }))"))
-        XCTAssertTrue(room.contains("toolLine: tools.first { $0.id == view.tool }.map { PictureToolLine($0) }"))
+        XCTAssertTrue(room.contains("toolLine: tool.flatMap { plan.toolLine($0) }"))
         XCTAssertTrue(room.contains(".pictureZoomControl(model)"))
         let source = try ui("DiffractionRoomInspector.swift")
         XCTAssertFalse(source.contains("InspectorSection(\"Tools\")") || source.contains("diffraction.tool"), "no second place for the tools")
@@ -60,11 +72,11 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
         // The order is the part's (#1044, `DiffractionPart.mainSections`, then those behind More Settings, #1345, from `DiffractionSections`, #1043).
         XCTAssertTrue(source.contains("ForEach(DiffractionPart.mainSections(part, kind: kind), id: \\.self) { section in self.section(section, kind: kind, part: part, analysis: analysis, view: view) } if !more.isEmpty {"))
         XCTAssertEqual(Array(DiffractionSections.order(.measured).prefix(4)), [.centre, .calibration, .display, .phases])
-        XCTAssertTrue(source.contains("ImageRoomDisplaySection(presentation: view.presentation, colormapID: \"diffraction.colormap\", logID: \"diffraction.log\", log: Binding(get: { view.useLog }, set: { view.useLog = $0 }), startsExpanded: startsExpanded)"))
+        XCTAssertTrue(source.contains("ImageRoomDisplaySection(presentation: view.presentation, colormapID: \"diffraction.colormap\", logID: \"diffraction.log\", log: Binding(get: { view.useLog }, set: { view.useLog = $0 }), isRender: isRender, startsExpanded: startsExpanded)"))
         XCTAssertFalse(source.contains("InspectorRow(\"View\")") || source.contains(".controlSize(.small)"))
         let display = try ui("ImageRoomDisplay.swift")
         XCTAssertTrue(display.contains(".accessibilityIdentifier(logID)") && display.contains(".accessibilityIdentifier(colormapID)"))
-        XCTAssertEqual(DiffractionViewState().presentation.colormap, .viridis, "a pattern reads in viridis by default")
+        XCTAssertEqual(DiffractionViewState().presentation.colormap, .gray, "a pattern reads in gray by default, as every picture of intensity")
     }
 
     /// The pattern zooms with the wheel about its centre, shows a badge off 1×, draws through its own presentation, and has no Stop in its
@@ -73,7 +85,8 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
     func testDiffractionPaneZoomsReadsOutAndRunsInTheInfobar() throws {
         let pane = try ui("DiffractionRoom.swift")
         XCTAssertTrue(pane.contains(".onScrollWheel { event in guard event.delta != 0 else { return } view.zoom(by: Double(ScrollZoom.factor(delta: event.delta, isPrecise: event.isPrecise)), image: image) }"))
-        XCTAssertTrue(pane.contains(".accessibilityIdentifier(\"diffraction.zoomBadge\")"))
+        XCTAssertTrue(pane.contains("PictureZoomBadge(zoom: zoom(half: half),") && pane.contains("identifier: \"diffraction.zoomBadge\")"))
+        XCTAssertTrue(pane.contains("func zoom(half: Double) -> CGFloat { CGFloat(view.fitHalfSide(for: image) / half) }"), "against the whole pattern")
         XCTAssertTrue(pane.contains("colormap: display.colormap, displayLo: display.displayFractions.low"))
         XCTAssertFalse(pane.contains("diffraction.stop") || pane.contains("colormap: .viridis"))
         XCTAssertTrue(pane.contains("appState.diffractionRoom.readout = DiffractionReadoutText.text("))
@@ -141,7 +154,7 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
         let pane = try ui("ImagePane.swift")
         XCTAssertTrue(pane.contains(".zoomPan(zoomModel, box: box, onHover: { phase in hovered(phase, box: box) }) .zoomPanWheel(zoomModel, box: box) .zoomCommandTarget(zoomModel, isTarget: true)"))
         XCTAssertTrue(pane.contains("appState.imageRoomTools.readout = ImageReadout.text(image, at: geometry.imagePoint(atPanePoint: p), particles:"))
-        XCTAssertTrue(pane.contains("if appState.imageRoomStep == .columns { ColumnColourKey(analysis: item.columns) } zoomBadge") && pane.contains(".accessibilityIdentifier(\"image.zoomBadge\")"))
+        XCTAssertTrue(pane.contains("if appState.imageRoomStep == .columns { ColumnColourKey(analysis: item.columns) } zoomBadge") && pane.contains("identifier: \"image.zoomBadge\")"))
         XCTAssertFalse(pane.contains("Crosshair"), "no crosshair over the picture")
         XCTAssertTrue(try ui("WorkspaceView.swift").contains("case .image: appState.imageRoomTools.readout"))
         let app = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()

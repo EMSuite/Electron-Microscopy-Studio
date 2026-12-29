@@ -593,7 +593,7 @@ nonisolated final class EELSRoomTests: XCTestCase {
         XCTAssertTrue(room.contains("state.readout = pixel.map"), "the one cursor goes to the status line")
         XCTAssertFalse(room.contains("EELSHeader"), "no strip over the maps")
         XCTAssertFalse(room.contains("hoverChip"))
-        XCTAssertTrue(room.contains("Text(\"Opening spectrum image\")")); XCTAssertTrue(room.contains("Label(\"No EELS spectrum image open\""))
+        XCTAssertTrue(room.contains("OpeningScreen(file, room: .eels)")); XCTAssertTrue(room.contains("EmptyRoomScreen(room: .eels)"))
         XCTAssertTrue(room.contains("EELSOneAxis("), "one axis with a gap")
         XCTAssertFalse(room.lowercased().contains("validation: none"), "no trust word in the room")
         XCTAssertFalse(room.lowercased().contains("unvalidated"), "no trust word in the room")

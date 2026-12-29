@@ -241,6 +241,16 @@ nonisolated enum MapsKeyKind: Equatable {
 }
 
 nonisolated enum MapsRoomFormat {
+    /// The colour beside the picked point's phase and what it says: the point's own on an IPF map, the phase's on the phase map. None on a
+    /// map whose colours are neither, where an orientation's colour would look like the phase's.
+    static func pointSwatch(_ layer: OrientationMapLayer, orientation: SIMD3<Double>, phase: CrystalPhase) -> (colour: SIMD3<Double>, help: String)? {
+        switch MapsKeyKind.of(layer) {
+        case .ipf(let direction): (orientation, "The point's colour in the IPF-\(direction.rawValue.uppercased()) key")
+        case .phases: (phase.drawnRGB, "The phase's colour on the map")
+        case .grains, .colourBar: nil
+        }
+    }
+
     /// The methods a map figure of `layer` rests on, for the session report (D-SEM-104).
     static func methods(of layer: OrientationMapLayer) -> [SEMMethod] {
         switch layer {
@@ -400,26 +410,41 @@ nonisolated enum MapsRoomFormat {
         eulerLine(eulerValues(radians, locale: locale))
     }
 
-    /// A phase's point group and its points, as the Phases rows, the phase legend and the Info tab write them: "m-3m · 1 point";
-    /// `missing` stands for a phase without a point group. With `indexed`, the map's indexed points, the phase's share of them follows:
-    /// "m-3m · 3812 points · 92.4 %" (#1348).
-    static func phasePoints(_ phase: CrystalPhase, count: Int, of indexed: Int? = nil, missing: String = "no point group",
-                            locale: Locale = UnitDisplay.reader) -> String {
-        let points = "\(phase.pointGroupName ?? missing) · \(UnitDisplay.count(count, "point", "points"))"
-        guard let percent = phasePercent(count, of: indexed) else { return points }
-        return points + " · \(UnitDisplay.fixed(percent, places: 1, locale: locale)) %"
+    // Every share is of all the map's points, those not indexed among them, as orix and MTEX list a crystal map: the phases and
+    // "Not indexed" make 100 %. Shares of the indexed points alone read "100 %" beside a map with black points.
+
+    /// A phase's point group, its points and its share of the map, as the Phases rows, the phase legend and the Info tab write them:
+    /// "m-3m · 3812 points · 92.4 %".
+    static func phasePoints(_ phase: CrystalPhase, count: Int, of total: Int, locale: Locale = UnitDisplay.reader) -> String {
+        "\(phase.pointGroupName ?? "no point group") · \(pointsAndShare(count, of: total, locale: locale))"
     }
 
-    /// A phase's share of the indexed points, percent (the area fraction of a map on a regular grid); nil without any.
-    static func phasePercent(_ count: Int, of indexed: Int?) -> Double? {
-        guard let indexed, indexed > 0 else { return nil }
-        return 100 * Double(count) / Double(indexed)
+    /// A line of the phase map's legend: "Ni · m-3m · 3812 points · 92.4 %"; the points without an orientation belong to no crystal:
+    /// "not indexed · 313 points · 7.6 %".
+    static func legendLine(_ phase: CrystalPhase, id: Int, count: Int, of total: Int, locale: Locale = UnitDisplay.reader) -> String {
+        guard id != PhaseList.notIndexedID else { return "not indexed · \(pointsAndShare(count, of: total, locale: locale))" }
+        return "\(phaseName(phase, id: id)) · \(phasePoints(phase, count: count, of: total, locale: locale))"
     }
 
-    /// The points indexed as any phase, from the counts by phase id: the points not indexed are no phase's.
-    static func indexedPoints(_ counts: [Int: Int]) -> Int {
-        counts.reduce(0) { $0 + ($1.key == PhaseList.notIndexedID ? 0 : $1.value) }
+    /// "3812 points · 92.4 %"; the count alone for a map without points.
+    static func pointsAndShare(_ count: Int, of total: Int, locale: Locale = UnitDisplay.reader) -> String {
+        let points = UnitDisplay.count(count, "point", "points")
+        return share(count, of: total, locale: locale).map { "\(points) · \($0)" } ?? points
     }
+
+    /// `count` of a map's `total` points: "92.4 %". "0.0 %" is none and "100.0 %" is all of them, so a few points of a large map read
+    /// "<0.1 %" and the rest ">99.9 %". nil for a map without points.
+    static func share(_ count: Int, of total: Int, locale: Locale = UnitDisplay.reader) -> String? {
+        guard let percent = sharePercent(count, of: total) else { return nil }
+        let text = { (v: Double) in UnitDisplay.fixed(v, places: 1, locale: locale) }
+        let shown = text(percent)
+        if count > 0, shown == text(0) { return "<\(text(0.1)) %" }
+        if count < total, shown == text(100) { return ">\(text(99.9)) %" }
+        return "\(shown) %"
+    }
+
+    /// The same in percent, as a number.
+    static func sharePercent(_ count: Int, of total: Int) -> Double? { total > 0 ? 100 * Double(count) / Double(total) : nil }
 
     /// The histogram's spoken label: "Histogram of KAM, 1 value in 40 bins".
     static func histogramSpoken(_ kind: MapAnalysis.HistogramKind, histogram: AngleHistogram) -> String {
@@ -655,10 +680,10 @@ nonisolated enum MapsRoomFormat {
             EBSDBrowsing.Row("Map", "\(document.columns) × \(document.rows)"),
             EBSDBrowsing.Row("Step", "\(UnitDisplay.number(document.dx, locale: locale)) \(unit) × \(UnitDisplay.number(document.dy, locale: locale)) \(unit)"),
             EBSDBrowsing.Row("Points", "\(document.size)"),
-            EBSDBrowsing.Row("Not indexed", "\(document.notIndexedCount)"),
+            EBSDBrowsing.Row("Not indexed", pointsAndShare(document.notIndexedCount, of: document.size, locale: locale)),
         ]
         for (id, phase) in indexedPhases(document) {
-            out.append(EBSDBrowsing.Row("Phase", "\(phaseName(phase, id: id)) · \(phasePoints(phase, count: document.phaseCounts[id] ?? 0))"))
+            out.append(EBSDBrowsing.Row("Phase", legendLine(phase, id: id, count: document.phaseCounts[id] ?? 0, of: document.size, locale: locale)))
         }
         out.append(EBSDBrowsing.Row("Euler angles", Self.infoEuler(document)))
         out.append(EBSDBrowsing.Row("IPF colours", "TSL key of each phase's Laue group (Nolze and Hielscher 2016), as orix 0.15.0"))
@@ -691,8 +716,8 @@ nonisolated enum MapsRoomFormat {
 
     private static func infoPhaseColours(_ source: OrientationMapSession.Document.Source) -> String {
         switch source {
-        case .mapFile, .patterns: "orix's phase list (matplotlib Tableau colours)"
-        case .indexing: "The Indexing room's phase colours (orix's names)"
+        case .mapFile, .patterns: "By the names of orix's phase list, drawn in colours that colour-blind readers tell apart (Okabe and Ito)"
+        case .indexing: "The Indexing room's, by orix's names, drawn in colours that colour-blind readers tell apart (Okabe and Ito)"
         }
     }
 }
@@ -733,6 +758,13 @@ nonisolated enum MapsFigure {
         "\(UnitDisplay.number(length, locale: locale)) \(EBSDBrowsing.unitLabel(unit))"
     }
 
+    /// A phase in the legend: "Ni · 95.8 %", its share of the map as the Maps room gives it, and "not indexed · 4.2 %".
+    static func phaseLabel(_ phase: CrystalPhase, id: Int, in map: CrystalMap, locale: Locale = ExportSnapshot.labelLocale) -> String {
+        let name = id == PhaseList.notIndexedID ? "not indexed" : MapsRoomFormat.phaseName(phase, id: id)
+        let count = map.phaseIDs.reduce(0) { $0 + ($1 == id ? 1 : 0) }
+        return ([name] + [MapsRoomFormat.share(count, of: map.size, locale: locale)].compactMap(\.self)).joined(separator: " · ")
+    }
+
     /// A property or derived layer's value range in the legend: "0.5 to 2.25".
     static func rangeLabel(_ range: ClosedRange<Double>, locale: Locale = ExportSnapshot.labelLocale) -> String {
         "\(UnitDisplay.number(range.lowerBound, digits: 4, locale: locale)) to \(UnitDisplay.number(range.upperBound, digits: 4, locale: locale))"
@@ -744,7 +776,7 @@ nonisolated enum MapsFigure {
     }
 
     /// An image of premultiplied RGBA bytes (#331: the IPF colour key has no other builder): each pixel a block where it is drawn larger
-    /// (a map, a figure, the Maps room's key), or smoothed with `interpolate` (the Indexing room's key, `IndexingIPFKey.picture`).
+    /// (a map, a figure), or smoothed with `interpolate` (a room's key, `keyPicture`).
     static func cgImage(premultipliedRGBA rgba: [UInt8], width: Int, height: Int, interpolate: Bool = false) -> CGImage? {
         guard width > 0, height > 0, rgba.count == width * height * 4,
               let provider = CGDataProvider(data: Data(rgba) as CFData),
@@ -754,12 +786,12 @@ nonisolated enum MapsFigure {
                        shouldInterpolate: interpolate, intent: .defaultIntent)
     }
 
-    /// The Maps room's key of `key`'s phase as an image, made once per point group and size (#271): the key is a function of the Laue
-    /// group alone, and rebuilding it on every body pass was linear work for nothing.
-    static func keyPicture(_ key: OrientationMapSession.PhaseKey) -> CGImage? {
-        let name = "\(key.pointGroup) \(key.image.width)x\(key.image.height)" as NSString
+    /// The key of a point group as a room draws it (`IPFKeyCell`), smoothed, made once per point group and size (#271): the key is a
+    /// function of the Laue group alone, and rebuilding it on every body pass was linear work for nothing.
+    static func keyPicture(_ key: IPFKeyImage, pointGroup: String) -> CGImage? {
+        let name = "\(pointGroup) \(key.width)x\(key.height)" as NSString
         if let cached = keyPictures.object(forKey: name) { return cached }
-        guard let made = cgImage(key.image) else { return nil }
+        guard let made = cgImage(key, interpolate: true) else { return nil }
         keyPictures.setObject(made, forKey: name)
         return made
     }
@@ -880,15 +912,13 @@ nonisolated enum MapsFigure {
                 y += h + 22
             }
         case .phase:
-            let ids = map.phaseIDs
             for (id, phase) in map.phasesInData.entries {
-                let rgb = phase.colorRGB ?? .zero
+                let rgb = phase.drawnRGB
                 ctx.setFillColor(CGColor(srgbRed: rgb.x, green: rgb.y, blue: rgb.z, alpha: 1))
                 ctx.fill(CGRect(x: x, y: y, width: 16, height: 16))
                 ctx.setStrokeColor(CGColor(gray: 0, alpha: 0.4))
                 ctx.stroke(CGRect(x: x, y: y, width: 16, height: 16))
-                let count = ids.filter { $0 == id }.count
-                text("\(MapsRoomFormat.phaseName(phase, id: id)) · \(count)", at: CGPoint(x: x + 24, y: y + 1), size: 12, ctx: ctx)
+                text(phaseLabel(phase, id: id, in: map), at: CGPoint(x: x + 24, y: y + 1), size: 12, ctx: ctx)
                 y += 24
             }
         case .property(let name):

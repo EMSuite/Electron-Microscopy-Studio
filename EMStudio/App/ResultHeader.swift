@@ -151,32 +151,32 @@ nonisolated enum ResultHeader {
         return words.isEmpty ? [] : [words]
     }
 
-    /// "102 grains · mean ECD 3.14 µm · ASTM 14.2 · 5 points not indexed · Ferrite 92.4 %, Austenite 7.6 % of indexed points": the shares with
-    /// two phases or more, and last, being the longest.
+    /// "102 grains · mean ECD 3.14 µm · ASTM 14.2 · 5 points not indexed (0.1 %) · Ferrite 92.3 %, Austenite 7.6 % of all points": the
+    /// phases' shares with two phases or more, and last, being the longest.
     static func maps(_ analysis: MapAnalysis, phases: [(id: Int, phase: CrystalPhase)], counts: [Int: Int],
                      locale: Locale = UnitDisplay.reader) -> String {
-        [MapsRoomFormat.grainSummary(analysis, locale: locale), notIndexed(counts), shares(phases, counts: counts, locale: locale)]
+        [MapsRoomFormat.grainSummary(analysis, locale: locale), notIndexed(counts, locale: locale), shares(phases, counts: counts, locale: locale)]
             .compactMap(\.self).joined(separator: " · ")
     }
 
-    /// Each phase's share of the indexed points, the largest first, past the third "and 2 more"; nil for a single phase.
+    /// Each phase's share of all the map's points, as the Phases rows have it, the largest first, past the third "and 2 more"; nil for a
+    /// single phase.
     static func shares(_ phases: [(id: Int, phase: CrystalPhase)], counts: [Int: Int], locale: Locale = UnitDisplay.reader) -> String? {
-        let indexed = MapsRoomFormat.indexedPoints(counts)
+        let total = counts.values.reduce(0, +)
         let present = phases.filter { $0.id != PhaseList.notIndexedID && (counts[$0.id] ?? 0) > 0 }
             .sorted { (counts[$0.id] ?? 0) > (counts[$1.id] ?? 0) }
         guard present.count > 1 else { return nil }
         let shown = present.prefix(3).compactMap { entry in
-            MapsRoomFormat.phasePercent(counts[entry.id] ?? 0, of: indexed).map {
-                "\(MapsRoomFormat.phaseName(entry.phase, id: entry.id)) \(UnitDisplay.fixed($0, places: 1, locale: locale)) %"
-            }
+            MapsRoomFormat.share(counts[entry.id] ?? 0, of: total, locale: locale).map { "\(MapsRoomFormat.phaseName(entry.phase, id: entry.id)) \($0)" }
         }
-        return shown.joined(separator: ", ") + " of indexed points" + (present.count > 3 ? " and \(present.count - 3) more phases" : "")
+        return shown.joined(separator: ", ") + " of all points" + (present.count > 3 ? " and \(present.count - 3) more phases" : "")
     }
 
-    /// "5 points not indexed"; nil when every point is.
-    static func notIndexed(_ counts: [Int: Int]) -> String? {
+    /// "5 points not indexed (0.1 %)"; nil when every point is.
+    static func notIndexed(_ counts: [Int: Int], locale: Locale = UnitDisplay.reader) -> String? {
         let count = counts[PhaseList.notIndexedID] ?? 0
-        return count > 0 ? UnitDisplay.count(count, "point", "points") + " not indexed" : nil
+        guard count > 0, let share = MapsRoomFormat.share(count, of: counts.values.reduce(0, +), locale: locale) else { return nil }
+        return "\(UnitDisplay.count(count, "point", "points")) not indexed (\(share))"
     }
 
     // MARK: Diffraction

@@ -45,8 +45,8 @@ extension ImageExport {
     static func drawColumnKey(_ layout: ColumnKeyLayout, shades: [FigureColor], in context: CGContext, overlayScale u: Int) {
         context.saveGState()
         defer { context.restoreGState() }
-        context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: ColumnFigure.plateOpacity))
-        context.addPath(CGPath(roundedRect: layout.plate, cornerWidth: CGFloat(4 * u), cornerHeight: CGFloat(4 * u), transform: nil))
+        context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: plateOpacity))
+        context.addPath(CGPath(roundedRect: layout.plate, cornerWidth: CGFloat(6 * u), cornerHeight: CGFloat(6 * u), transform: nil))
         context.fillPath()
         draw(layout.title, in: context, x: Double(layout.strip.minX), baseline: Double(layout.plate.minY) + Double(5 * u) + layout.title.ascent)
         for (place, number) in zip([0.0, 0.5, 1.0], layout.numbers) {
@@ -180,8 +180,9 @@ extension FigureExport {
     static func columnKeyLayers(_ figure: ColumnFigure, width: Double, height: Double, typeSize: Double) -> [FigureLayer] {
         let numbers = figure.numbers
         guard figure.shades.count == ColumnPicture.shades, numbers.count == 3 else { return [] }
-        // An estimate of the words' widths (Helvetica's digits are 0.556 em) for the plate; the words are live text.
-        let words = Double(max(figure.title.count, numbers.map(\.count).reduce(0, +) + 4)) * 0.556 * typeSize
+        // The number in the middle stands at the strip's middle, so each half holds the wider outer one, half of it and a gap.
+        let widths = numbers.map { wordWidth($0, typeSize: typeSize) }
+        let words = max(wordWidth(figure.title, typeSize: typeSize), 2 * max(widths[0], widths[2]) + widths[1] + 2 * typeSize)
         let inner = max(words, 80), stripHeight = 5.0
         let plateHeight = 2 * typeSize + stripHeight + 4 + 2 * platePadding, plateWidth = inner + 2 * platePadding
         let plate = FigureRect(x: width - plateMargin - plateWidth, y: height - plateMargin - plateHeight, width: plateWidth, height: plateHeight)
@@ -192,7 +193,7 @@ extension FigureExport {
         for shade in figure.shades { pixels += [shade.red, shade.green, shade.blue].map { UInt8(($0 * 255).rounded()) } }
         let strip = FigureRaster(width: figure.shades.count, height: 1, format: .rgb8, pixels: pixels)
         return [
-            .path(.rectangle(plate, fill: FigureColor(gray: 0, alpha: ColumnFigure.plateOpacity))),
+            .path(.rectangle(plate, fill: plateColor)),
             .raster(strip, frame: FigureRect(x: left, y: stripTop, width: inner, height: stripHeight)),
             .text(FigureText(figure.title, at: FigurePoint(x: left, y: titleBase), color: .white)),
             .text(FigureText(numbers[0], at: FigurePoint(x: left, y: base), color: .white)),

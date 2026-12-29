@@ -46,7 +46,8 @@ final class ExportImageChoices {
 
     enum Kind: Sendable {
         case marks, spots
-        /// The Diffraction room's figure (#822): the d of each ring and spot and the hkl of the simulated spots.
+        /// The Diffraction room's figure (#822): the d of the rings, and the hkl and d of the spots; with the spot table, no d where the hkl
+        /// finds the row.
         case labels
 
         var title: String {
@@ -60,7 +61,7 @@ final class ExportImageChoices {
             switch self {
             case .marks: "Draw the marks the picture shows: distances, angles, profiles and atom columns"
             case .spots: "Draw a ring and the number of each measured spot on the transform"
-            case .labels: "Write the d of each ring and spot and the hkl of the simulated spots"
+            case .labels: "Write the d of the rings and the hkl and d of the spots, where there is room; with the spot table, no d where the hkl finds the row"
             }
         }
         var identifier: String {

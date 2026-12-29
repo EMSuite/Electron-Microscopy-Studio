@@ -12,10 +12,10 @@
 //  with its centres at +0.5. A press beside the picture (zoomed out) picks nothing; a drag past the edge holds the edge's point.
 //  THE VIEWS: `SEMMapScrubLayer` (the whole map picks, and in Maps ⌘-clicks; mounted only at 1× and below, so zoomed in the drag falls
 //  through to the pan),
-//  `SEMScanMarker` (mac4DSTEM's double-stroked circle at mac4DSTEM's sizes, drawn in pane points, so it keeps its size at any zoom; zoomed
-//  in, the grab handle; for VoiceOver the pick itself, adjustable and with four named moves), `SEMMapPress` (a press anywhere on a map
+//  `SEMScanMarker` (the suite's cross with a free middle, drawn in pane points, so it keeps its size at any zoom; zoomed in, the grab
+//  handle; for VoiceOver the pick itself, adjustable and with four named moves), `SEMMapPress` (a press anywhere on a map
 //  gives the room the keyboard) and `SEMRoomFocus` (the keyboard half of the room's root, made explicit as `StackArrowKeys` is).
-//  mac4DSTEM holds its own copy of the policy and the marker; MacEMUI taking them, so both apps hold one, is a follow-up.
+//  mac4DSTEM holds its own copy of the policy; EMSuiteUI taking it, so both apps hold one, is a follow-up.
 //
 
 import ShellControls
@@ -38,6 +38,9 @@ nonisolated enum SEMMapPointer {
     /// The name of a map's coordinate space: its box, the pane points `MarkGeometry` maps. The scrub and the handle read their drags in
     /// it, so a click and a handle drag never disagree about the point under the pointer (a `.position`ed handle's `.local` is its own frame).
     static let space = "sem.map"
+
+    /// How to see the whole map or pattern again, in its zoom badge's tooltip.
+    static let zoomHint = "Double-click, or View › Zoom to Fit."
 
     /// mac4DSTEM's threshold: its epsilon absorbs the float error a pinch or a wheel notch leaves when it lands back on 1×.
     static func mode(zoom: CGFloat) -> Mode {
@@ -136,41 +139,45 @@ struct SEMMapScrubLayer: View {
 
 // MARK: - The marker
 
-/// The picked point: mac4DSTEM's marker, a white circle over a dark halo that reads on any map, drawn in pane points so it keeps its size
-/// at any zoom. Zoomed in it is the grab handle, larger and with a white centre, the one way a drag moves the pick there; otherwise it
-/// takes no hits and the scrub layer under it picks. For VoiceOver it is the pick: adjustable (increment right, decrement left) and with
-/// the four moves by name, the twin of a click and of the arrows.
+/// The picked point: the suite's cross with a free middle, so the point's own colour stays in sight, over a dark edge that reads on any map
+/// and in pane points, so it keeps its size at any zoom. White on a map of colours, where yellow is one of them; the yellow of a reading
+/// (`MarkInk.measure`) on a gray one. Zoomed in it is the grab handle, a ring with a white centre, the one way a drag moves the pick
+/// there; otherwise it takes no hits and the scrub layer under it picks. For VoiceOver it is the pick: adjustable (increment right,
+/// decrement left) and with the four moves by name, the twin of a click and of the arrows.
 struct SEMScanMarker: View {
     let position: EBSDPosition
     let geometry: MarkGeometry
     /// Zoomed in (`SEMMapPointer.Mode.panAndGrab`): the grab handle.
     let isHandle: Bool
     let identifier: String
+    /// The map's own colours carry meaning (orientations, phases, a colour mix): the cross is white.
+    let onColours: Bool
     let pick: (EBSDPosition) -> Void
     let step: (EBSDPosition.Direction) -> Void
     @Environment(\.semRoomKeys) private var roomKeys
 
-    /// mac4DSTEM's values (ImagePanes.swift, the crosshair): white 1.5 pt over black 0.75 at 3.5 pt, 11 pt across; the handle 20 pt across
-    /// with a 12 pt white centre edged in black 0.6 at 1 pt. No division by the zoom: macTEM draws the marker outside the zoomed layer.
-    static let diameter: CGFloat = 11
+    /// The cross reaches 11 pt from the point with arms 2 pt wide; the handle is 20 pt across with a 12 pt white centre. No division by
+    /// the zoom: the marker is drawn outside the zoomed layer.
+    static let reach: CGFloat = 11
+    static let width: CGFloat = 2
     static let handleDiameter: CGFloat = 20
     static let handleCentre: CGFloat = 12
-    static let lineWidth: CGFloat = 1.5
-    static let haloWidth: CGFloat = 3.5
-    static let haloOpacity = 0.75
-    static let handleEdgeOpacity = 0.6
-    static let handleEdgeWidth: CGFloat = 1
 
     var body: some View {
-        let side = isHandle ? Self.handleDiameter : Self.diameter
-        ZStack {
+        // The cross with its dark edge and the round ends of its arms.
+        let side = isHandle ? Self.handleDiameter : 2 * (Self.reach + Self.width + PictureLook.edge)
+        let ink = onColours ? Color.white : MarkInk.measure.color
+        Group {
             if isHandle {
-                Circle().fill(Color.white)
-                    .overlay(Circle().stroke(Color.black.opacity(Self.handleEdgeOpacity), lineWidth: Self.handleEdgeWidth))
-                    .frame(width: Self.handleCentre, height: Self.handleCentre)
+                ZStack {
+                    Circle().strokedOnPicture(ink)
+                    Circle().fill(Color.white).frame(width: Self.handleCentre, height: Self.handleCentre)
+                }
+            } else {
+                Canvas { context, size in
+                    context.drawPoint(at: CGPoint(x: size.width / 2, y: size.height / 2), color: ink, reach: Self.reach, width: Self.width)
+                }
             }
-            Circle().stroke(Color.black.opacity(Self.haloOpacity), lineWidth: Self.haloWidth)
-            Circle().stroke(Color.white, lineWidth: Self.lineWidth)
         }
         .frame(width: side, height: side)
         .contentShape(Circle())
@@ -231,20 +238,23 @@ struct SEMMapPress: ViewModifier {
 /// a click on the map would leave the arrows with the table. `focused(_:equals:)` reads `.room` only while the root itself has it.
 struct SEMRoomFocus: ViewModifier {
     enum Target: Hashable { case room }
-    @FocusState private var focus: Target?
+    @FocusState private var own: Target?
+    /// The focus state of a parent that rebuilds this container (the Maps room, whose arrangement changes); nil: the container's own.
+    var held: FocusState<Target?>.Binding? = nil
     /// ⌘C while the container has the keys (the Indexing room: the picked point's Results row); nil leaves Edit › Copy off. On the
     /// focusable view itself, as `ImageKeyedRoom` places its copy: applied around the focus modifiers it was never asked (drive,
     /// 2026-11-11: the arrows reached the container, ⌘C did nothing).
     var copy: (() -> [NSItemProvider])? = nil
 
     func body(content: Content) -> some View {
+        let focus = held ?? $own
         content
             .focusable()
             .focusEffectDisabled()   // DEVIATION as `FFTKeyedRoom`'s, named there
             .onCopyCommand(perform: copy)
-            .focused($focus, equals: .room)
+            .focused(focus, equals: .room)
             // The DEFAULT focus: the room has the keyboard when nothing else claims it, and never takes it from a field the person is in.
-            .defaultFocus($focus, .room)
-            .environment(\.semRoomKeys, SEMRoomKeys { if focus != .room { focus = .room } })
+            .defaultFocus(focus, .room)
+            .environment(\.semRoomKeys, SEMRoomKeys { if focus.wrappedValue != .room { focus.wrappedValue = .room } })
     }
 }

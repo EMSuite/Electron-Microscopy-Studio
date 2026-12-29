@@ -130,11 +130,10 @@ enum MethodsRecordExport {
     /// The key of the file at `path` as it is on disk now. A source with no file to look at (a cube made in memory, a file gone) is
     /// keyed by its name and shape alone.
     nonisolated static func key(_ path: String, room: String, name: String, shape: [Int]) -> Key {
-        guard !path.isEmpty, let attributes = try? FileManager.default.attributesOfItem(atPath: path),
-              let size = attributes[.size] as? Int, let modified = attributes[.modificationDate] as? Date else {
+        guard !path.isEmpty, let stamp = LinkedFile.stamp(ofFileAt: URL(fileURLWithPath: path)) else {
             return "\(room):memory:\(name):\(shape)"
         }
-        return "\(room):\(path):\(size):\(modified.timeIntervalSinceReferenceDate)"
+        return "\(room):\(path):\(stamp)"
     }
 
     /// The sources read, and the reads running: one read per file at a time. A failure is remembered only to say so; the next
@@ -170,7 +169,7 @@ enum MethodsRecordExport {
                 // The summed spectrum and the shape: a weaker identity than the file's bytes, and the kind says so. The counts go in as the
                 // whole numbers they are, 8 bytes each: `bitPattern` converts nothing, and records already written keep their fingerprint.
                 let values = sum.map(Double.init(bitPattern:)) + shape.map(Double.init)
-                let size = (try? FileManager.default.attributesOfItem(atPath: metadata.filePath)[.size] as? Int) ?? 0
+                let size = LinkedFile.byteCount(ofFileAt: URL(fileURLWithPath: metadata.filePath)) ?? 0
                 return MethodsRecord.Source(fileName: metadata.fileName, byteCount: size,
                                             fingerprint: values.withUnsafeBytes { ExportMethods.fingerprint(ofBytes: $0) },
                                             kind: "EDS spectrum image, by its summed spectrum and shape", shape: shape)

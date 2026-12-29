@@ -1,15 +1,17 @@
 //
 //  MapsRoom.swift
 //  Role: the Maps room (docs/sem/design/orientation-maps-room.md §3, §6; brief P3-04): the map (IPF-Z, IPF-X, IPF-Y, Phase or a
-//        property of the file, one pixel per scan point, the marker at the picked point, the scale bar from the step) beside its Detail.
+//        property of the file, one pixel per scan point, the marker at the picked point, the scale bar from the step) and its Detail.
 //        Presentation only: the pictures and words are `OrientationMaps`' (TEMCore), the state `OrientationMapSession`'s (TEMSession).
 //
-//  THE ROOM is the shell's centre, `WorkspaceCentre` (EMSuiteUI; #1089, #1095), as every room's: the Map panel leads (its heading picks
-//  the map, the value under the pointer in the readout slot) and the Detail panel trails (`MapsDetailPane`: the picked point's
-//  pattern or unit cell with the colour key, the pole figures, the ODF, the histogram), one divider between them remembered per window
-//  under `MapsRoomLayout.centreKey`. The map is fitted to its panel (`MapsRoomLayout.mapBox`) and nothing is drawn over it but what
-//  belongs to it: the boundaries, the picked grain's outline and slip traces, the marker, the scale bar and the zoom badge. The Grains
-//  table and the picked grain's slip planes are tabs of the shell's bottom area (`MapsTable`, supplied by `WorkspaceView`).
+//  THE ROOM is the Map panel (its heading picks the map; the value under the pointer is the status line's alone) and the Detail
+//  (`MapsDetailPane`: the picked point's pattern or unit cell with the colour key, the pole figures, the ODF, the histogram). The map is
+//  the data, so it is drawn as large as the centre allows (`MapArrangement`): a wide map takes the full width and the Detail is a band
+//  under it (`VerticalPaneSplit`, `MapsRoomLayout.bandKey`), a high one stands beside the Detail panel in the shell's centre
+//  (`WorkspaceCentre`, `MapsRoomLayout.centreKey`; #1089, #1095). Each divider is remembered per window. The map is fitted to its panel
+//  (`MapsRoomLayout.mapBox`) and nothing is drawn over it but what belongs to it: the boundaries, the picked grain's outline and slip
+//  traces, the marker, the scale bar and the zoom badge. The Grains table and the picked grain's slip planes are tabs of the shell's
+//  bottom area (`MapsTable`, supplied by `WorkspaceView`).
 //
 //  P5-04 completes it: Segment (the toolbar's verb) adds the grain analysis' layers (Grains, KAM, GOS, GND, Schmid factor), the boundaries
 //  and the selected grain's outline and slip traces over the map, and the Grains and Slip tables, the pole figures and the ODF
@@ -44,59 +46,19 @@ struct MapsRoom: View {
         return dataset
     }
 
-    /// The map in the frame's panel: the title, the map picker and the map's facts at the right, the point under the pointer in the
-    /// readout slot. The panel the keys live on.
-    private func upper(_ document: OrientationMapSession.Document) -> some View {
-        CentrePanel(title: "Map") {
-            MapPane(session: appState.maps, state: appState.mapsRoom, patterns: patternsDataset.map { _ in appState.ebsd }, map: document.map)
-        } controls: {
-            MapsMapControls(session: appState.maps, staleness: appState.mapsStaleness)
-        } readout: {
-            MapsPointerReadout(state: appState.mapsRoom)
-        }
-    }
-
     var body: some View {
         let session = appState.maps
         let state = appState.mapsRoom
         Group {
-            if session.isOpening {
-                VStack(spacing: 12) {
-                    ProgressView().progressViewStyle(.linear).frame(maxWidth: EDXLayout.openingBarWidth)
-                        .accessibilityLabel("Opening orientation map")
-                    Text("Opening orientation map").font(.headline)
-                    Button("Stop") { session.stop() }
-                        .keyboardShortcut(.cancelAction)
-                        .accessibilityIdentifier("maps.opening.stop")
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityIdentifier("maps.opening")
+            if let file = session.opening {
+                OpeningScreen(file, room: .maps) { session.stop() }
             } else if let document = session.document {
-                // The shell's centre (#1095): the map leads, the Detail panel trails; the tables are the bottom area's tabs.
-                WorkspaceCentre(storageKey: MapsRoomLayout.centreKey, defaultFraction: MapsRoomLayout.defaultFraction,
-                                resizeLabel: "Resize the map and the detail", leadingName: "Map") {
-                    upper(document)
-                        // The keys live on the map; the Detail panel and the bottom area's tables sit outside this focusable container, so a
-                        // click in the Grains table keeps the keyboard there (blue rows, ⌘C), as in the EELS room (#353).
-                        .modifier(MapsKeyedRoom(session: session, patterns: patternsDataset.map { _ in appState.ebsd }))
-                } trailing: {
-                    CentrePanel(title: "Detail") {
-                        MapsDetailPane(session: session, state: state, patterns: patternsDataset.map { _ in appState.ebsd })
-                    }
-                }
+                MapsCentre(session: session, state: state, patterns: patternsDataset.map { _ in appState.ebsd }, map: document.map)
                 .id(document.id)
                 // The window shows Grains, then Slip, on its own the first time each has something to list (`MapsRoomState.offer`).
                 .modifier(MapsOffersTables(session: session, state: state))
             } else {
-                ContentUnavailableView {
-                    Label("No orientation map open", systemImage: "map")
-                } description: {
-                    Text("Open an indexed map (.ang, .ctf, an .h5oina saved without patterns, or orix's .h5) or an EBSD pattern file that carries one, or try the demo map from the Help menu.")
-                } actions: {
-                    Button("Open Orientation Map…") { state.requestImport() }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("maps.openMap")
-                }
+                EmptyRoomScreen(room: .maps) { state.requestImport() }
             }
         }
         .onChange(of: state.importRequest) { showImporter = true }
@@ -109,26 +71,97 @@ struct MapsRoom: View {
     }
 }
 
+// MARK: - The centre
+
+/// The map and its Detail in the arrangement that draws the larger map (`MapArrangement`): the Detail in a band under a wide map, or beside
+/// a high one. The map's zoom is held here, so making the window higher or wider keeps the place looked at.
+private struct MapsCentre: View {
+    let session: OrientationMapSession
+    let state: MapsRoomState
+    /// The Patterns room's session when the map is on its scan.
+    let patterns: EBSDSession?
+    let map: CrystalMap
+    @State private var zoomModel = PaneZoomModel()
+    @State private var placedBox = CGSize.zero
+    /// The arrangement on screen, which gives way only to a clearly larger map; nil before the first layout.
+    @State private var shown: MapArrangement?
+    /// The room's keyboard, held above the arrangement: a flip rebuilds the map's panel.
+    @FocusState private var keyboard: SEMRoomFocus.Target?
+    @State private var keys = MapKeysAcrossArrangements()
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        let shape = session.gridShape
+        GeometryReader { geometry in
+            let arrangement = MapArrangement.choose(aspect: MapsRoomLayout.aspect(columns: shape.columns, rows: shape.rows),
+                                                    centre: geometry.size, current: shown)
+            Group {
+                switch arrangement {
+                case .below:
+                    // The band has no title: its tabs name what it shows, and its height is the pictures'.
+                    VerticalPaneSplit(storageKey: MapsRoomLayout.bandKey, defaultFraction: MapArrangement.mapShare,
+                                      resizeLabel: "Resize the map and the detail", topName: "Map",
+                                      minimumTop: MapArrangement.mapMinimum, minimumBottom: MapArrangement.bandMinimum) {
+                        mapPanel(in: .below)
+                    } bottom: {
+                        MapsDetailPane(session: session, state: state, patterns: patterns, arrangement: .below)
+                            .padding(LayoutPolicy.centrePanelPadding)
+                    }
+                case .beside:
+                    WorkspaceCentre(storageKey: MapsRoomLayout.centreKey, defaultFraction: MapsRoomLayout.defaultFraction,
+                                    resizeLabel: "Resize the map and the detail", leadingName: "Map") {
+                        mapPanel(in: .beside)
+                    } trailing: {
+                        CentrePanel(title: "Detail") {
+                            MapsDetailPane(session: session, state: state, patterns: patterns, arrangement: .beside)
+                        }
+                    }
+                }
+            }
+            .onChange(of: geometry.size, initial: true) { _, size in
+                if size.width > 0, size.height > 0 { shown = arrangement }
+            }
+            .onChange(of: keyboard) { _, now in keys.focusChanged(isRoom: now == .room, in: arrangement) }
+        }
+    }
+
+    /// The map in the frame's panel: the title and the map picker at the right. The point under the pointer stands in the status line, as in
+    /// every room; a second time here it was the same words 700 pt above. The keys live on it; the Detail and the bottom area's tables sit
+    /// outside this focusable container, so a click in the Grains table keeps the keyboard there (blue rows, ⌘C), as in the EELS room (#353).
+    private func mapPanel(in arrangement: MapArrangement) -> some View {
+        CentrePanel(title: "Map") {
+            MapPane(session: session, state: state, patterns: patterns, map: map, zoomModel: zoomModel, placedBox: $placedBox)
+        } controls: {
+            MapsMapControls(session: session, staleness: appState.mapsStaleness)
+        }
+        .modifier(MapsKeyedRoom(session: session, patterns: patterns, keyboard: $keyboard))
+        .onAppear {
+            // Once the new panel stands, so the arrows go on after a flip.
+            if keys.panelAppeared(in: arrangement) { Task { keyboard = .room } }
+        }
+    }
+}
+
 // MARK: - The layout
 
-/// Where the Maps room puts what (#1089, #1095): the map in the centre's leading panel, the Detail panel trailing, the Grains and Slip
-/// tables as tabs of the shell's bottom area (`MapsTable`), nothing over the map that is not the map's.
+/// Where the Maps room puts what: the map with its Detail in a band below or in the centre's trailing panel (`MapArrangement`), the Grains
+/// and Slip tables as tabs of the shell's bottom area (`MapsTable`), nothing over the map that is not the map's.
 nonisolated enum MapsRoomLayout {
-    /// What a panel of the centre holds.
-    enum Content: Equatable { case map, detail }
-    static let leading = Content.map
-    static let trailing = Content.detail
-    /// The centre's divider, remembered per window: a key of its own, so the results pane's old half does not size the Detail panel.
+    /// The divider between the map and the Detail panel beside it, remembered per window: a key of its own, so the results pane's old
+    /// half does not size the Detail panel.
     static let centreKey = CentreSplitModel.storageKey(room: "maps")
-    /// The map takes 60 % until the person drags: it is the data, the Detail panel's pictures need less width than the map.
+    /// The divider over the Detail's band, a share of the height, so it never sizes the panels side by side.
+    static let bandKey = "workspace.centre.maps.band"
+    /// Side by side, the map takes 60 % until the person drags: it is the data, the Detail panel's pictures need less width than the map.
     static let defaultFraction = 0.6
 
+    /// The map's width over its height; a map without points counts as one point.
+    static func aspect(columns: Int, rows: Int) -> CGFloat { CGFloat(max(columns, 1)) / CGFloat(max(rows, 1)) }
+
     /// The map's box in a panel of `panel` points (the Map panel under its header): the largest box of the map's aspect (columns over
-    /// rows) that fits, so the map grows with the window and never leaves the panel. Before #1095 the box was the same, but the panel
-    /// was half the centre at its full height beside the results pane, a tall narrow column whose width held a 117 × 100 map to a band
-    /// across its middle, and the insets and the key covered most of that band.
+    /// rows) that fits, so the map grows with the window and never leaves the panel.
     static func mapBox(columns: Int, rows: Int, in panel: CGSize) -> CGSize {
-        LayoutPolicy.fitted(in: panel, aspect: CGFloat(max(columns, 1)) / CGFloat(max(rows, 1)))
+        LayoutPolicy.fitted(in: panel, aspect: aspect(columns: columns, rows: rows))
     }
 }
 
@@ -156,11 +189,12 @@ private struct MapsOffersTables: ViewModifier {
 private struct MapsKeyedRoom: ViewModifier {
     let session: OrientationMapSession
     let patterns: EBSDSession?
+    let keyboard: FocusState<SEMRoomFocus.Target?>.Binding
     @Environment(AppState.self) private var appState
 
     func body(content: Content) -> some View {
         content
-            .modifier(SEMRoomFocus())
+            .modifier(SEMRoomFocus(held: keyboard))
             .onKeyPress(phases: .down) { press in
                 guard let step = PatternsKeys.step(key: press.key, modifiers: press.modifiers) else { return .ignored }
                 session.step(step.direction, by: step.count)
@@ -174,16 +208,14 @@ private struct MapsKeyedRoom: ViewModifier {
 
 // MARK: - The map
 
-/// The map panel's controls, at the right of its header: the map picker, then the map's facts (drawing, the points not indexed, columns
-/// × rows), small (the panel's control size).
+/// The map panel's controls, at the right of its header: the map picker, and a small spinner while the map is drawn. How many points are
+/// not indexed stands with its colour in the map's key (`MapsColourKey`), columns × rows in the toolbar's capsule.
 struct MapsMapControls: View {
     let session: OrientationMapSession
     /// Why the map is stale, when it is an Indexing run the room has moved on from (D-SEM-99).
     let staleness: String?
 
     var body: some View {
-        let shape = session.gridShape
-        let notIndexed = session.notIndexedCount
         HStack(spacing: 8) {
             // DEPARTURE from control-placement §1 (#1065, approved by Paul 25 Nov 2026): the heading is the map picker, a menu of the
             // map kinds on the same property the inspector's Map row set; the heading names what the pane shows, and choosing it there
@@ -209,23 +241,7 @@ struct MapsMapControls: View {
             if session.isDrawing {
                 ProgressView().controlSize(.small).accessibilityLabel("Drawing the map")
             }
-            if notIndexed > 0 {
-                Text(verbatim: "\(notIndexed) not indexed").font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
-                    .accessibilityIdentifier("maps.map.notIndexed")
-            }
-            Text(verbatim: "\(shape.columns) × \(shape.rows)")
-                .help("Map columns × rows")
-                .font(.caption.monospaced()).foregroundStyle(.secondary).fixedSize()
         }
-    }
-}
-
-/// The map panel's readout slot: the point under the pointer, as the status line reads it. A view of its own, so a hover redraws it alone.
-struct MapsPointerReadout: View {
-    let state: MapsRoomState
-
-    var body: some View {
-        Text(verbatim: state.readout ?? "")
     }
 }
 
@@ -238,7 +254,9 @@ struct MapPane: View {
     /// The Patterns room's session when the map came with its patterns: the pick follows there too.
     let patterns: EBSDSession?
     let map: CrystalMap
-    @State var zoomModel = PaneZoomModel()
+    /// The room's, so it outlives a change of the arrangement (`MapsCentre`), and the box the place looked at was last fitted to.
+    let zoomModel: PaneZoomModel
+    @Binding var placedBox: CGSize
     private var zp: ZoomPan { zoomModel.state }
 
     var body: some View {
@@ -290,6 +308,7 @@ struct MapPane: View {
                     SEMMapScrubLayer(geometry: geometry, zoomModel: zoomModel) { pick($0) } commandClick: { toggle($0) }
                 }
                 SEMScanMarker(position: session.pinned, geometry: geometry, isHandle: mode == .panAndGrab, identifier: "maps.map.marker",
+                              onColours: session.rasterRGBA != nil,
                               pick: { pick($0) }, step: { session.step($0); patterns?.pin(session.pinned) })
             }
             .frame(width: box.width, height: box.height)
@@ -306,19 +325,17 @@ struct MapPane: View {
             .zoomPan(zoomModel, box: box, onHover: { phase in hovered(phase, geometry: geometry) })
             .zoomPanWheel(zoomModel, box: box)
             .zoomCommandTarget(zoomModel, isTarget: true)
+            .onChange(of: box, initial: true) { keepPlace(box) }
 
-            // Over the map only what is the map's (#1089): its scale bar and its zoom. The picked point and the colour key are the
-            // Detail panel's (`MapsPointTab`); the points not indexed are a fact in the panel's header.
+            // Over the map only what is the map's (#1089): its scale bar and its zoom. The picked point, the colour key and the number of
+            // points not indexed are the Detail's (`MapsPointTab`).
             PaneFooter {
                 if map.dx > 0 {
                     ScaleBar(unitsPerPoint: ImageScaleBar.unitsPerPoint(perPixel: map.dx, imageWidth: shape.columns, boxWidth: box.width, zoom: zp.drawZoom),
                              unitLabel: EBSDBrowsing.unitLabel(map.scanUnit))
                 }
             } trailing: {
-                if let text = ZoomPan.badgeText(zoom: zp.drawZoom), let spoken = ZoomPan.badgeSpoken(zoom: zp.drawZoom) {
-                    Text(text).font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(Color.accentColor).fixedSize()
-                        .accessibilityLabel(spoken)
-                }
+                PictureZoomBadge(zoom: zp.drawZoom, hint: SEMMapPointer.zoomHint, identifier: "maps.map.zoomBadge")
             }
         }
         .frame(width: box.width, height: box.height)
@@ -326,10 +343,18 @@ struct MapPane: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("maps.map")
         .accessibilityLabel("Orientation map, \(session.layer.title)")
-        .accessibilityValue(SEMMapPointer.spokenMap(rows: shape.rows, columns: shape.columns, at: session.pinned))
+        .modifier(ReadoutAccessibilityValue(readout: { state.readout },
+                                            fallback: SEMMapPointer.spokenMap(rows: shape.rows, columns: shape.columns, at: session.pinned)))
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
         .pictureZoomControl(zoomModel)
+    }
+
+    /// The point in the middle of the pane stays there when the map's box changes: a flip, the window's edge, the divider.
+    private func keepPlace(_ box: CGSize) {
+        var placed = placedBox
+        zoomModel.update { $0.follow(from: &placed, to: box) }
+        placedBox = placed
     }
 
     /// A click, a drag or the handle picks `point`; the live pattern pane follows when the map has patterns.
@@ -357,29 +382,66 @@ struct MapPane: View {
 
 // MARK: - The picked point
 
-/// The Detail panel's Point tab (#1089): the picked point (its pattern or its unit cell), then the colour key of the map shown, both of
-/// which sat on the map before and covered half of it. Scrolls when the panel is short.
+/// The Detail's Point tab (#1089): the picked point (its pattern or its unit cell) and the colour key of the map shown. In the panel
+/// beside the map one stands over the other and they scroll when the panel is short; in the band under the map they stand at its two ends,
+/// as high as the band.
 struct MapsPointTab: View {
     let session: OrientationMapSession
     /// The Patterns room's session when the map is on its scan.
     let patterns: EBSDSession?
+    let arrangement: MapArrangement
 
     var body: some View {
-        ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 12) {
-                MapsPointDetail(session: session, patterns: patterns)
-                Divider()
-                MapsColourKey(session: session)
+        switch arrangement {
+        case .beside:
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 12) {
+                    MapsPointDetail(session: session, patterns: patterns, side: LayoutPolicy.mapsPointSide, isRow: false)
+                    Divider()
+                    MapsColourKey(session: session, room: nil)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .scrollBounceBehavior(.basedOnSize)
+        case .below:
+            GeometryReader { geometry in
+                let key = CGSize(width: geometry.size.width * MapsBandLayout.keyShare, height: geometry.size.height)
+                HStack(alignment: .top, spacing: 16) {
+                    MapsPointDetail(session: session, patterns: patterns, side: MapsBandLayout.pointSide(in: geometry.size), isRow: true)
+                    MapsColourKey(session: session, room: key)
+                        .frame(maxWidth: key.width, alignment: .trailing)
+                        .layoutPriority(1)
+                }
+                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
+            }
         }
-        .scrollBounceBehavior(.basedOnSize)
     }
 }
 
-/// The picked point in the Detail panel (#1089; before, an inset on the map, and before #1064 half the room): the pattern there as the
-/// Patterns room shows it when the map came with its patterns, else (design §3) the point's unit cell as it lies in the map, seen from
-/// above, with its IPF colour, phase and Euler angles.
+/// The sizes in the band under the map: everything as high as the band the person has dragged, the pattern first.
+enum MapsBandLayout {
+    /// The most of the band's width the colour key takes, so two phases' keys leave the pattern and its words their place.
+    static let keyShare: CGFloat = 0.45
+    /// The line under a key with its phase or axis, and the line that names the points not indexed, each with its space.
+    static let line: CGFloat = 17
+
+    /// The pattern's or the unit cell's side: the band's height, and no more than a third of its width.
+    static func pointSide(in band: CGSize) -> CGFloat { max(min(band.height, band.width / 3), 0) }
+
+    /// How wide each of `count` keys of `imageWidth` × `imageHeight` pixels stands beside the others in `room`, with its corner names
+    /// around it and `lines` lines of words under it. Never wider than in the figure, never too small to read.
+    static func keyWidth(imageWidth: Int, imageHeight: Int, count: Int, lines: Int, in room: CGSize) -> CGFloat {
+        let high = (room.height - 2 * MapsKeyLayout.band - CGFloat(lines) * line) * CGFloat(max(imageWidth, 1)) / CGFloat(max(imageHeight, 1))
+        let wide = (room.width - CGFloat(max(count, 1) - 1) * keyGap) / CGFloat(max(count, 1)) - 2 * LayoutPolicy.mapsKeyLabelInset
+        return min(max(min(high, wide), 32), LayoutPolicy.mapsKeyWidth)
+    }
+    /// Between two phases' keys.
+    static let keyGap: CGFloat = 12
+}
+
+/// The picked point in the Detail (#1089; before, an inset on the map, and before #1064 half the room): the pattern there as the Patterns
+/// room shows it when the map came with its patterns, else (design §3) the point's unit cell as it lies in the map, seen from above; with
+/// it the point's place, its colour on the map, its phase and its Euler angles.
 struct MapsPointDetail: View {
     /// What `OrientationMapSession.orientation(at:)` gives for an indexed point.
     typealias PointOrientation = (phase: CrystalPhase, euler: SIMD3<Double>, rotation: SIMD4<Double>, rgb: SIMD3<Double>, direction: SampleDirection)
@@ -387,29 +449,17 @@ struct MapsPointDetail: View {
     let session: OrientationMapSession
     /// The Patterns room's session when the map is on its scan.
     let patterns: EBSDSession?
+    let side: CGFloat
+    /// The words beside the picture (the band under the map), not under it.
+    let isRow: Bool
 
     var body: some View {
-        let point = session.pinned
-        let side = LayoutPolicy.mapsPointSide
-        VStack(alignment: .leading, spacing: 4) {
-            if let patterns {
-                pattern(patterns, side: side)
-                Text(verbatim: "row \(point.row) · col \(point.column)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        let found = session.orientation(at: session.pinned)
+        Group {
+            if isRow {
+                HStack(alignment: .top, spacing: 12) { picture(found); words(found) }
             } else {
-                Text(verbatim: "row \(point.row) col \(point.column)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("maps.orientation.title")
-                if let found = session.orientation(at: point) {
-                    cell(found, side: side)
-                    // The angles' symbols are said in words (`SEMColumnSpeech`, #320); what is drawn is unchanged.
-                    let euler = MapsRoomFormat.eulerValues(found.euler)
-                    Text(verbatim: MapsRoomFormat.eulerLine(euler)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                        .accessibilityLabel(SEMColumnSpeech.spokenEuler(euler))
-                        .accessibilityIdentifier("maps.orientation.values")
-                } else {
-                    Text("No indexed point here").font(.caption).foregroundStyle(.secondary)
-                        .frame(width: side, height: side)
-                }
+                VStack(alignment: .leading, spacing: 6) { picture(found); words(found) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -418,8 +468,46 @@ struct MapsPointDetail: View {
         .accessibilityIdentifier("maps.inset")
     }
 
+    @ViewBuilder private func picture(_ found: PointOrientation?) -> some View {
+        if let patterns {
+            pattern(patterns)
+        } else if let found {
+            cell(found)
+        } else {
+            Text("No indexed point here").font(.caption).foregroundStyle(.secondary)
+                .frame(width: side, height: side)
+        }
+    }
+
+    /// The point's place, then its phase with the point's colour on an IPF or a phase map, and its Euler angles (nothing where the point has no orientation).
+    private func words(_ found: PointOrientation?) -> some View {
+        let point = session.pinned
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: "row \(point.row) col \(point.column)").foregroundStyle(.secondary)
+                .accessibilityIdentifier("maps.orientation.title")
+            if let found {
+                let swatch = MapsRoomFormat.pointSwatch(session.layer, orientation: found.rgb, phase: found.phase)
+                HStack(spacing: 6) {
+                    if let swatch { MapKeySwatch(colour: swatch.colour) }
+                    // A file may leave its phases without names; the swatch then stands alone.
+                    if !found.phase.name.isEmpty { Text(verbatim: found.phase.name).lineLimit(1) }
+                }
+                .help(swatch?.help ?? "")
+                // The angles' symbols are said in words (`SEMColumnSpeech`, #320); what is drawn is unchanged.
+                let euler = MapsRoomFormat.eulerValues(found.euler)
+                Text(verbatim: MapsRoomFormat.eulerLine(euler)).foregroundStyle(.secondary)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .accessibilityLabel(SEMColumnSpeech.spokenEuler(euler))
+                    .accessibilityIdentifier("maps.orientation.values")
+            } else if patterns != nil {
+                Text("not indexed").foregroundStyle(.secondary)
+            }
+        }
+        .font(.caption.monospacedDigit())
+    }
+
     /// The Patterns room's pattern at the point, through its own Display (colormap, window, gamma).
-    @ViewBuilder private func pattern(_ patterns: EBSDSession, side: CGFloat) -> some View {
+    @ViewBuilder private func pattern(_ patterns: EBSDSession) -> some View {
         let presentation = patterns.patternPresentation
         if let canvas = presentation.canvas, canvas.width > 0, canvas.height > 0 {
             let box = LayoutPolicy.fitted(in: CGSize(width: side, height: side), aspect: CGFloat(canvas.width) / CGFloat(canvas.height))
@@ -428,15 +516,14 @@ struct MapsPointDetail: View {
                            displayHi: presentation.displayFractions.high, gamma: Float(presentation.gamma), pixelScale: canvas.scale)
                 .displayTransform(.identity(box))
                 .frame(width: box.width, height: box.height)
-                .frame(width: side, height: side)
                 .accessibilityIdentifier("maps.inset.pattern")
         } else {
             Rectangle().fill(.quaternary).frame(width: side, height: side)
         }
     }
 
-    /// The unit cell of the point's phase as it lies in the map (`MapsRoomFormat.unitCellOnMap`), far edges fainter, beside its IPF colour.
-    private func cell(_ found: PointOrientation, side: CGFloat) -> some View {
+    /// The unit cell of the point's phase as it lies in the map (`MapsRoomFormat.unitCellOnMap`), far edges first and fainter.
+    private func cell(_ found: PointOrientation) -> some View {
         let edges = MapsRoomFormat.unitCellOnMap(phase: found.phase, rotation: found.rotation, sampleX: session.document?.sampleX ?? .up)
         return Canvas { context, size in
             let scale = min(size.width, size.height) * 0.42
@@ -450,12 +537,6 @@ struct MapsPointDetail: View {
             }
         }
         .frame(width: side, height: side)
-        .overlay(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 2)
-                .fill(Color(red: found.rgb.x, green: found.rgb.y, blue: found.rgb.z))
-                .frame(width: LayoutPolicy.mapsPhaseSwatchSize, height: LayoutPolicy.mapsPhaseSwatchSize)
-                .accessibilityHidden(true)
-        }
         .accessibilityLabel("Unit cell of \(found.phase.name) in the sample frame, IPF-\(found.direction.rawValue.uppercased())")
         .accessibilityIdentifier("maps.orientation.cell")
     }
@@ -465,8 +546,7 @@ struct MapsPointDetail: View {
 
 /// Where an IPF key and its corner labels sit in the key cell (#725): the key between two label bands, a corner in the key's upper
 /// half labelled in the band above it, one in the lower half in the band below, so no label covers the key ("[1̄11]" sat on the
-/// triangle's top), and a margin either side for the corners on the key's left and right edges. The key in the Detail panel (#1089) is
-/// `LayoutPolicy.mapsDetailKeyWidth` wide.
+/// triangle's top), and a margin either side for the corners on the key's left and right edges.
 struct MapsKeyLayout {
     let imageWidth: Int
     let imageHeight: Int
@@ -492,29 +572,32 @@ struct MapsKeyLayout {
     }
 }
 
-/// The colour key of the map in front, in the Detail panel's Point tab under the picked point (#1089; on the map's footer it covered the
-/// map, #1065; before that a bottom tab that the strip cut): an IPF layer's TSL key of each indexed phase with its corners labelled, side
-/// by side or stacked as the panel's width allows, Phase's colours with names and point counts, the grain map's one line, or a value
-/// layer's colour bar over its window in the Display section's colormap.
+/// The colour key of the map in front, in the Detail's Point tab with the picked point (#1089; on the map's footer it covered the map,
+/// #1065): an IPF layer's TSL key of each indexed phase with its corners labelled and what the black points are, Phase's colours with
+/// names and point counts, the grain map's one line, or a value layer's colour bar over its window in the Display section's colormap.
 struct MapsColourKey: View {
     let session: OrientationMapSession
+    /// What the band under the map leaves the key, which then fills its height; nil in the panel, where the key has its own size and two
+    /// phases' keys stand over each other when the panel is narrow.
+    let room: CGSize?
 
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 4) {
             switch MapsKeyKind.of(session.layer) {
             case .ipf(let direction):
-                VStack(alignment: .leading, spacing: 6) {
-                    if session.keys.isEmpty, session.hasMap {
-                        Text("No indexed phase with a point group: no colour key").font(.caption).foregroundStyle(.secondary)
-                    }
+                if session.keys.isEmpty, session.hasMap {
+                    Text("No indexed phase with a point group: no colour key").font(.caption).foregroundStyle(.secondary)
+                }
+                if room != nil {
+                    HStack(alignment: .bottom, spacing: MapsBandLayout.keyGap) { keyCells(direction) }
+                } else {
                     ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .bottom, spacing: 12) {
-                            ForEach(session.keys) { key in keyCell(key, direction: direction) }
-                        }
-                        VStack(alignment: .leading, spacing: 8) {
-                            ForEach(session.keys) { key in keyCell(key, direction: direction) }
-                        }
+                        HStack(alignment: .bottom, spacing: MapsBandLayout.keyGap) { keyCells(direction) }
+                        VStack(alignment: .leading, spacing: 8) { keyCells(direction) }
                     }
+                }
+                if session.notIndexedCount > 0 {
+                    MapKeyRow.notIndexed(session.notIndexedCount).accessibilityIdentifier("maps.map.notIndexed")
                 }
             case .phases:
                 phaseLegend
@@ -531,65 +614,39 @@ struct MapsColourKey: View {
         .accessibilityIdentifier("maps.map.key")
     }
 
-    /// The value layer's colour bar (ShellControls', on its own plate) over the window's two ends in the layer's own values.
-    @ViewBuilder private var colourBar: some View {
-        let presentation = session.propertyPresentation
-        if let range = presentation.canvas?.rawRange {
-            let span = Double(range.upperBound - range.lowerBound)
-            let fractions = presentation.displayFractions
-            Colorbar(colormap: presentation.colormap, low: Double(range.lowerBound) + Double(fractions.low) * span,
-                     high: Double(range.lowerBound) + Double(fractions.high) * span, unitLabel: MapsRoomFormat.keyUnit(session.layer),
-                     gamma: Float(presentation.gamma))
-                .allowsHitTesting(false)
-                .accessibilityIdentifier("maps.map.colourBar")
-        }
+    private func keyCells(_ direction: SampleDirection) -> some View {
+        ForEach(session.keys) { key in keyCell(key, direction: direction) }
+    }
+
+    private var colourBar: some View {
+        MapQuantityBar(presentation: session.propertyPresentation, unitLabel: MapsRoomFormat.keyUnit(session.layer))
+            .accessibilityIdentifier("maps.map.colourBar")
     }
 
     private func keyCell(_ key: OrientationMapSession.PhaseKey, direction: SampleDirection) -> some View {
-        let layout = MapsKeyLayout(imageWidth: key.image.width, imageHeight: key.image.height, width: LayoutPolicy.mapsDetailKeyWidth)
-        return VStack(alignment: .leading, spacing: 0) {
-            ZStack(alignment: .topLeading) {
-                if let image = MapsFigure.keyPicture(key) {
-                    Image(decorative: image, scale: 1)
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: layout.keySize.width, height: layout.keySize.height)
-                        .offset(x: layout.keyOrigin.x, y: layout.keyOrigin.y)
-                }
-                ForEach(Array(key.labels.enumerated()), id: \.offset) { _, label in
-                    Text(verbatim: label.text)
-                        .font(.caption2.monospacedDigit())
-                        .fixedSize()
-                        .position(layout.labelCentre(column: label.column, row: label.row))
-                }
-            }
-            .frame(width: layout.cellSize.width, height: layout.cellSize.height, alignment: .topLeading)
-            Text(verbatim: session.keys.count > 1 ? "\(key.name) · IPF-\(direction.rawValue.uppercased())" : "IPF-\(direction.rawValue.uppercased())")
+        let axis = "IPF-\(direction.rawValue.uppercased())"
+        let width = room.map {
+            MapsBandLayout.keyWidth(imageWidth: key.image.width, imageHeight: key.image.height, count: session.keys.count,
+                                    lines: session.notIndexedCount > 0 ? 2 : 1, in: $0)
+        } ?? LayoutPolicy.mapsDetailKeyWidth
+        return VStack(alignment: .center, spacing: 0) {
+            IPFKeyCell(image: key.image, labels: key.labels, pointGroup: key.pointGroup, width: width)
+            Text(verbatim: session.keys.count > 1 ? "\(key.name) · \(axis)" : axis)
                 .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                .frame(width: layout.cellSize.width)
+                .frame(maxWidth: width + 2 * LayoutPolicy.mapsKeyLabelInset)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(IPFKeySpeech.label(title: "Colour key of \(key.name), IPF-\(direction.rawValue.uppercased())",
-                                               corners: key.labels.map { ($0.text, $0.colour) }))
+        .accessibilityLabel(IPFKeySpeech.label(title: "Colour key of \(key.name), \(axis)", corners: key.labels.map { ($0.text, $0.colour) }))
         .accessibilityIdentifier("maps.key.\(key.phaseID)")
     }
 
     private var phaseLegend: some View {
-        let counts = session.phasePointCounts, indexed = MapsRoomFormat.indexedPoints(counts)
+        let counts = session.phasePointCounts, total = session.document?.size ?? 0
         return VStack(alignment: .leading, spacing: 3) {
             ForEach(session.document?.phasesInData ?? [], id: \.id) { entry in
-                let rgb = entry.phase.colorRGB ?? .zero
-                HStack(spacing: 6) {
-                    Rectangle().fill(Color(red: rgb.x, green: rgb.y, blue: rgb.z))
-                        .frame(width: LayoutPolicy.mapsPhaseSwatchSize, height: LayoutPolicy.mapsPhaseSwatchSize)
-                        .overlay(Rectangle().stroke(Color.secondary.opacity(0.5), lineWidth: 0.5))
-                    Text(verbatim: "\(MapsRoomFormat.phaseName(entry.phase, id: entry.id)) · "
-                         + MapsRoomFormat.phasePoints(entry.phase, count: counts[entry.id] ?? 0,
-                                                      of: entry.id == PhaseList.notIndexedID ? nil : indexed, missing: UnitDisplay.noValue))
-                        .font(.caption2.monospacedDigit())
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("maps.legend.\(entry.id)")
+                MapKeyRow(colour: entry.phase.drawnRGB,
+                          text: MapsRoomFormat.legendLine(entry.phase, id: entry.id, count: counts[entry.id] ?? 0, of: total))
+                    .accessibilityIdentifier("maps.legend.\(entry.id)")
             }
         }
     }
