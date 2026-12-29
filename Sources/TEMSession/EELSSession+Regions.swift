@@ -241,7 +241,7 @@ extension EELSSession {
             nil
         }
         plotInterimTask = interim
-        plotTask = Task.detached(priority: .userInitiated) { [weak self] in
+        plotTask = Task.detached(priority: .userInitiated) { [weak self, beforePlotLands] in
             guard let given = cubes.take() else { return }
             let low = given.low, core = given.core, deconvolvedLow = given.deconvolvedLow
             let data = EELSPlotCompute.make(name: name, region: region, low: low, core: core, map: map, mapWarning: mapWarning, threshold: threshold, meanFreePath: lambda, fit: fit,
@@ -250,6 +250,7 @@ extension EELSSession {
                                                                   meanFreePath: lambda, fit: nil, deconvolvedLow: deconvolvedLow, answered: answered, hasLowLoss: hasLowLoss)
             // The quick spectrum, when there is one, goes up first: it never covers the fitted plot.
             await interim?.value
+            await beforePlotLands?()
             if Task.isCancelled { return }
             await self?.landPlot(data, whole: whole, region: region, run: run)
         }

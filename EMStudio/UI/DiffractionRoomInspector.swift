@@ -596,7 +596,7 @@ private struct DiffractionSimulationSection: View {
             // A ring outside the pattern is always named, one on it while its circle is drawn: the words for the eyes and for VoiceOver.
             let rings = settings.isShown ? item.laueZoneRings(image: image).filter { showsLaueZoneCircles || !$0.isOnPattern } : []
             if !rings.isEmpty {
-                InspectorNote(rings.map { $0.sentence(locale: .autoupdatingCurrent) }.joined(separator: " "))
+                InspectorNote(LaueZoneRing.sentence(rings, locale: .autoupdatingCurrent))
                     .accessibilityIdentifier("diffraction.simulation.laueZone")
             }
             if let beams = item.dynamicalBeams {
