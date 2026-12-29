@@ -37,12 +37,14 @@ struct RefusalNote: View {
             view.translatesAutoresizingMaskIntoConstraints = false
             parent.addSubview(view)
         }
+        // The root view's guide: a window's own stays empty at its upper left corner, and the note stood above the screen.
+        let floor = window.rootViewController?.view.keyboardLayoutGuide.topAnchor ?? window.safeAreaLayoutGuide.bottomAnchor
         NSLayoutConstraint.activate([
             content.topAnchor.constraint(equalTo: host.topAnchor), content.bottomAnchor.constraint(equalTo: host.bottomAnchor),
             content.leadingAnchor.constraint(equalTo: host.leadingAnchor), content.trailingAnchor.constraint(equalTo: host.trailingAnchor),
             host.centerXAnchor.constraint(equalTo: window.centerXAnchor),
             host.widthAnchor.constraint(lessThanOrEqualTo: window.widthAnchor), host.widthAnchor.constraint(lessThanOrEqualToConstant: 560),
-            host.bottomAnchor.constraint(equalTo: window.keyboardLayoutGuide.topAnchor),
+            host.bottomAnchor.constraint(equalTo: floor),
         ])
         Task { [weak host] in
             try? await Task.sleep(for: duration(of: why))
