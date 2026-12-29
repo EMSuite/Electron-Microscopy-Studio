@@ -86,9 +86,12 @@ package nonisolated enum ImageFileReading {
         // live scope.
         if request.bookmark == nil { request.stage(.checkingMarks) }
         let sidecar = request.bookmark == nil
-            ? SessionGrants.outcome(source: sessionSource, opened: identity, image: image).with(kept, opened: identity, image: image) {
-                SessionGrants.contents(source: sessionSource)
-            } : SidecarOutcome.none
+            ? SessionGrants.outcome(source: sessionSource, opened: identity, image: image).with(kept, opened: identity, image: image, turned: {
+                // The marks kept decide the picture; the session file may be of the other one, with the databar or without.
+                guard let cut else { return .none }
+                let other = keepsDatabar ? cut.scan(of: image) : cut.whole(with: image)
+                return SessionGrants.outcome(source: sessionSource, opened: SessionSourceIdentity.of(other, fileByteSize: size), image: other)
+            }, file: { SessionGrants.contents(source: sessionSource) }) : SidecarOutcome.none
         try Task.checkCancellation()
         // Nil when none can be made: the item then keeps its pixels for its life (`OpenItems`' memory rule).
         let bookmark = try? SecurityScopedBookmark.make(for: url)

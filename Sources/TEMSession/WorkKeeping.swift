@@ -57,17 +57,19 @@ package final class WorkKeeping {
     /// way included; its task ends when all of it is there. The work is followed from then on, not from the task's end, so what the
     /// person does during a long restore is kept. When the person was faster than the disk theirs stays, and `complete` adds to it what
     /// it does not replace (a run); without it theirs replaces the saved work. `announces` false says nothing in Output: another follower of the
-    /// same file does. `follows` tells of saved work whether the document goes on from it; if not, it is left as
+    /// same file does. `yields` true never writes over work that another document of the same contents (a second copy of the file) has put in
+    /// the record: it is not kept then. `follows` tells of saved work whether the document goes on from it; if not, it is left as
     /// it is, and what is done now is not kept.
     @discardableResult
-    package func follow<Work: FileWork>(_ slot: WorkSlot, file url: URL, name: String, section: String, announces: Bool = true, follows: @escaping (Work) -> Bool = { _ in true },
+    package func follow<Work: FileWork>(_ slot: WorkSlot, file url: URL, name: String, section: String, announces: Bool = true, yields: Bool = false,
+                                        follows: @escaping (Work) -> Bool = { _ in true },
                                         read: @escaping () -> Work?,
                                         maker: @escaping (String) -> WorkBlobMaker? = { _ in nil },
                                         complete: @escaping (Work, WorkBlobs) -> Task<Void, Never>? = { _, _ in nil },
                                         restore: @escaping (Work, WorkBlobs) -> Task<Void, Never>?) -> Task<Void, Never> {
         leave(slot)
         guard let store else { return Task {} }
-        let follower = WorkFollower(store: store, file: url, section: section, interval: interval, read: read, maker: maker)
+        let follower = WorkFollower(store: store, file: url, section: section, interval: interval, yields: yields, read: read, maker: maker)
         follower.onFailure = { [weak self] why in self?.failed(slot, name: name, why, announces: announces) }
         let say: (String) -> Void = { [weak self] in if announces { self?.onEvent?($0) } }
         followers[slot] = follower
@@ -95,7 +97,8 @@ package final class WorkKeeping {
                     failures[slot] = nil
                     store.release(key)
                     return
-                case .unreadable: say("The work kept with \(name) could not be read")
+                // Said by every follower: what is done now takes its place.
+                case .unreadable: onEvent?("The work kept with \(name) could not be read")
                 case .found(let work):
                     saved = work
                     let blobs = WorkBlobs(store: store, section: section, key: key)
@@ -246,10 +249,13 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
     private let file: URL
     private let section: String
     private let interval: Duration
+    private let yields: Bool
     private let read: () -> Work?
     private let maker: (String) -> WorkBlobMaker?
     /// The work as the store holds it, or as the write on its way will leave it.
     private var saved: Work?
+    /// The work as the last write that ended left it.
+    private var written: Work?
     /// The work as last read.
     private var latest: Work?
     private(set) var isFollowing = false
@@ -258,12 +264,13 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
     /// Writes on their way off the main actor.
     private var onTheirWay = 0
 
-    init(store: WorkStore, file: URL, section: String, interval: Duration, read: @escaping () -> Work?,
+    init(store: WorkStore, file: URL, section: String, interval: Duration, yields: Bool, read: @escaping () -> Work?,
          maker: @escaping (String) -> WorkBlobMaker?) {
         self.store = store
         self.file = file
         self.section = section
         self.interval = interval
+        self.yields = yields
         self.read = read
         self.maker = maker
     }
@@ -273,6 +280,7 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
     func begin(key: WorkKey, saved: Work?) {
         self.key = key
         self.saved = saved
+        written = saved
         latest = saved
         isFollowing = true
         onFailure?(nil)
@@ -299,11 +307,12 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
         writing = nil
         guard isFollowing, let key, latest != saved else { return }
         let work = latest, store = store, section = section, order = WorkStore.nextOrder()
-        let before = saved, makers = makers(for: work)
+        let before = saved, makers = makers(for: work), own = own(with: work)
         saved = work
         onTheirWay += 1
-        let failure = await offMainActor { Self.write(work, to: store, section: section, key: key, order: order, makers: makers) }
+        let failure = await offMainActor { Self.write(work, to: store, section: section, key: key, order: order, makers: makers, own: own) }
         onTheirWay -= 1
+        if failure == nil { written = work }
         // Not written: it is asked again with the next change, the next flush or the close.
         if failure != nil, saved == work { saved = before }
         // The document may have been left meanwhile, and another be in its slot.
@@ -321,8 +330,12 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
         latest = read()
         // Written again while a write of it is on its way: the app could end before that one does.
         guard latest != saved || onTheirWay > 0 else { return }
-        let failure = Self.write(latest, to: store, section: section, key: key, order: WorkStore.nextOrder(), makers: makers(for: latest))
-        if failure == nil { saved = latest }
+        let failure = Self.write(latest, to: store, section: section, key: key, order: WorkStore.nextOrder(), makers: makers(for: latest),
+                                 own: own(with: latest))
+        if failure == nil {
+            saved = latest
+            written = latest
+        }
         onFailure?(failure)
     }
 
@@ -352,8 +365,14 @@ private final class WorkFollower<Work: FileWork>: WorkFollowing {
         return makers
     }
 
+    /// What may be in the record as `work` is written: this document's own, a write on its way counted. Nil when whatever is there goes.
+    private func own(with work: Work?) -> [Work]? { yields ? [saved, written, work].compactMap { $0 } : nil }
+
     private nonisolated static func write(_ work: Work?, to store: WorkStore, section: String, key: WorkKey, order: UInt64,
-                                          makers: [String: WorkBlobMaker]) -> String? {
+                                          makers: [String: WorkBlobMaker], own: [Work]?) -> String? {
+        if let own, case .found(let held) = store.load(Work.self, section: section, of: key), !own.contains(held) {
+            return "Another copy of this file has work of its own in the record."
+        }
         do {
             if let work {
                 try store.save(work, section: section, of: key, order: order, makers: makers)

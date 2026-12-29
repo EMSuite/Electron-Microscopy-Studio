@@ -327,6 +327,32 @@ nonisolated final class MarkKeepingTests: XCTestCase {
         XCTAssertNotNil(state.closeRequest)
     }
 
+    /// Of two copies open at once, one is closed with a mark, which the record then holds: a mark drawn on the other afterwards, or its save,
+    /// leaves the record alone. Red before: the last one to write took the other's mark away without a question.
+    @MainActor func testMarksOfACopyAreNotWrittenOver() async throws {
+        for saves in [false, true] {
+            let (url, store) = try planted()
+            let copy = url.deletingLastPathComponent().appendingPathComponent("copy.dm4")
+            try FileManager.default.copyItem(at: url, to: copy)
+            let (state, item) = try await open(url, store)
+            let (second, twin) = try await open(copy, store)
+            try draw(twin, to: 2)
+            close(second)
+            try draw(item, to: 4)
+            state.work.flush()
+            XCTAssertFalse(state.work.keepsMarks(of: item), "the room does not say that they are kept")
+            if saves {
+                try await save(item)
+                close(state)
+            } else {
+                state.requestCloseSelected()
+                state.answerClose(.discard, to: try XCTUnwrap(state.closeRequest, "the mark drawn last would be lost"))
+            }
+            let (_, again) = try await open(copy, store)
+            XCTAssertEqual(ends(again), [2])
+        }
+    }
+
     /// The session file is out of reach for one opening: the marks still go on from it afterwards, and the save does not ask.
     /// Mutation: what they go on from forgotten with the file.
     @MainActor func testTheSessionFileAwayForOneOpening() async throws {

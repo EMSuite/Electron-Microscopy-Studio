@@ -51,9 +51,9 @@ package nonisolated struct KeptMarksRestore: Sendable, Equatable {
 extension SidecarOutcome {
     /// This, the outcome of the session file, with the marks the app kept for the image; the session file's alone when those are not this
     /// picture's, or say the same. `file` reads what the session file holds, for one that is of another picture of the same image (with its
-    /// databar, or without): the marks kept may still go on from it.
+    /// databar, or without): the marks kept may still go on from it. `turned` is the outcome for that other picture.
     package nonisolated func with(_ kept: KeptMarks?, opened: SessionSourceIdentity, image: CalibratedImage,
-                                  file: () -> SessionSidecarFile.Contents?) -> SidecarOutcome {
+                                  turned: () -> SidecarOutcome = { .none }, file: () -> SessionSidecarFile.Contents?) -> SidecarOutcome {
         guard let kept, let restored = kept.restored(on: opened, x: image.x, y: image.y) else { return self }
         let beside: KeptMarksRestore.Beside
         switch self {
@@ -62,6 +62,8 @@ extension SidecarOutcome {
         case .refused(let why):
             if let base = kept.base, let held = file(), held.lineage == base, let source = held.source {
                 beside = .same(lineage: base, source: source)
+            } else if case .restored(let file) = turned(), !file.lineage.isReadOnly {
+                beside = .other   // marks to go back to, on that picture
             } else {
                 beside = .refused(why)
             }
@@ -172,7 +174,7 @@ extension WorkKeeping {
 
     private func followMarks(of item: OpenItem, follows: @escaping (KeptMarks) -> Bool) {
         follow(.marks(item.id), file: item.url, name: item.session.image?.fileName ?? item.url.lastPathComponent, section: item.marksSection,
-               announces: false, follows: follows, read: { [weak item] in item?.measurements.kept }, restore: { _, _ in nil })
+               announces: false, yields: true, follows: follows, read: { [weak item] in item?.measurements.kept }, restore: { _, _ in nil })
     }
 
     package func leaveMarks(of item: OpenItem) { leave(.marks(item.id)) }
@@ -186,7 +188,7 @@ extension WorkKeeping {
 
     /// Whether closing `item` now loses marks or a scale set by hand: they are not in its session file, and not in the app's record of the
     /// file either. Writes what is not written yet, and looks at the disk: the file may have been changed, or a second copy of it, open at
-    /// the same time, have written over the record.
+    /// the same time, have marks of its own in the record.
     package func losesMarks(of item: OpenItem) -> Bool {
         guard item.measurements.isDirty else { return false }
         flush(.marks(item.id))

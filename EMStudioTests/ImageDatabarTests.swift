@@ -414,6 +414,45 @@ nonisolated final class ImageDatabarTests: XCTestCase {
         XCTAssertEqual(again.measurements.marks.map(\.points), [mark.points])
     }
 
+    /// Marks kept on the picture without its databar, and a session file someone else saved with it: both stay, a save asks, and Go Back shows
+    /// the file's on its picture. Red before: "was not used", with neither Save nor Go Back.
+    @MainActor func testKeptMarksBesideAFileOfTheOtherPicture() async throws {
+        let url = try file(), store = WorkStore(folder: url.deletingLastPathComponent().appendingPathComponent("Work"))
+        func window() async throws -> (AppState, OpenItem) {
+            let state = AppState(launch: LaunchOptions(arguments: []), workStore: store)
+            await state.open(urls: [url])?.value
+            try await waitUntil("the records looked for") { state.work.restoring.isEmpty }
+            return (state, try XCTUnwrap(state.openItems.selected))
+        }
+        let (state, item) = try await window()
+        let mine = ImageMark(kind: .distance, points: [ImagePoint(x: 3, y: 4), ImagePoint(x: 5, y: 6)])
+        item.measurements.add(mine, on: try XCTUnwrap(item.session.image))
+        state.requestCloseSelected()
+        XCTAssertTrue(state.openItems.items.isEmpty)
+        let theirs = try await opened(url)
+        await theirs.setKeepsDatabar(true)?.value
+        let mark = ImageMark(kind: .distance, points: [ImagePoint(x: 10, y: 20), ImagePoint(x: 60, y: 40)])
+        theirs.measurements.add(mark, on: try XCTUnwrap(theirs.session.image))
+        let sidecar = try SessionSidecarFile.sidecarURL(forSource: url)
+        _ = try await SessionSaving.save(theirs, to: .url(sidecar))
+
+        let (_, again) = try await window()
+        XCTAssertEqual(again.session.image?.height, 160)
+        XCTAssertEqual(again.measurements.marks.map(\.points), [mine.points])
+        XCTAssertEqual(again.measurements.notes, [.sessionFileDiffers])
+        XCTAssertTrue(again.canSave && again.canGoBack)
+        do {
+            _ = try await SessionSaving.save(again, to: .url(sidecar))
+            XCTFail("a session file with other marks was written over")
+        } catch let failure as SessionSaving.Failure {
+            XCTAssertTrue(failure.offersReplace)
+        }
+        let (wentBack, _) = await again.goBackToSessionFile()
+        XCTAssertTrue(wentBack)
+        XCTAssertEqual(again.session.image?.height, 190)
+        XCTAssertEqual(again.measurements.marks.map(\.points), [mark.points])
+    }
+
     /// Marks the app kept (#1378) belong to the picture they were drawn on: drawn with the databar in it, they bring that picture back.
     /// Mutation: only the session file asked for its picture; the session file saved without the databar refused under the marks that go on
     /// from it.

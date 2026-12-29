@@ -390,4 +390,39 @@ nonisolated final class WorkKeepingTests: XCTestCase {
         keeping.leave(.eels)
         XCTAssertTrue(keeping.failures.isEmpty)
     }
+
+    /// A document that yields never takes away what another of the same contents has put in the record, neither with its own work nor by having
+    /// none left; it says so, and writes again once the record is free. Its own writes, one after the other, are no such work. Mutation: the
+    /// record not looked at; only the last write that ended counted as its own.
+    @MainActor func testAYieldingDocumentLeavesTheOthersWork() async throws {
+        let url = try file("a.dm4", "one"), copy = try file("copy.dm4", "one")
+        let one = Room(), two = Room()
+        let first = WorkKeeping(store: store, interval: .milliseconds(1)), second = WorkKeeping(store: store, interval: .milliseconds(1))
+        func follow(_ room: Room, _ url: URL, _ keeping: WorkKeeping) async {
+            await keeping.follow(.eels, file: url, name: url.lastPathComponent, section: "notes", yields: true, read: { room.work },
+                                 restore: { notes, _ in room.text = notes.text; return nil }).value
+        }
+        await follow(one, url, first)
+        await follow(two, copy, second)
+        for n in 0..<50 {
+            two.text = "theirs \(n)"
+            if n % 7 == 0 { second.flush() } else { await Task.yield() }
+        }
+        second.leave(.eels)
+        XCTAssertEqual(try saved(url)?.text, "theirs 49")
+
+        one.text = "mine"
+        first.flush()
+        XCTAssertFalse(first.isKeeping(.eels))
+        XCTAssertNotNil(first.failures[.eels])
+        one.text = ""
+        first.flush()
+        XCTAssertEqual(try saved(url)?.text, "theirs 49")
+
+        try store.remove(section: "notes", of: try WorkKey(ofFileAt: url))
+        one.text = "mine"
+        first.flush()
+        XCTAssertTrue(first.isKeeping(.eels))
+        XCTAssertEqual(try saved(url)?.text, "mine")
+    }
 }
