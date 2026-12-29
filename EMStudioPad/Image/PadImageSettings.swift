@@ -84,8 +84,8 @@ private struct PadMarkSection: View {
                 if pixels != length { InspectorValueRow("In pixels", pixels) }
             }
             if mark.kind == .profile {
-                AdjustmentSlider("Width", help: "The mean over this many pixels across the line.", value: width, in: 1...50, step: 1,
-                                 format: .number.precision(.fractionLength(0)), unit: "px", defaultValue: 1)
+                AdjustmentSlider("Width", help: "The mean over this many pixels across the line.", value: width,
+                                 in: 1...Double(ImageMeasurements.maximumWidth), step: 1, format: .number.precision(.fractionLength(0)), unit: "px", defaultValue: 1)
             }
             InspectorActionRow {
                 Button("Delete", systemImage: "trash", role: .destructive) { page.remove(mark.id) }
