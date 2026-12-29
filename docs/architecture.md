@@ -110,6 +110,7 @@ EBSD patterns, orientation maps and SEM-EDS files take their own path into their
 | The histogram, the line-profile seam, the signposts (the FFT and its display rules are ImagoKit's) | `Sources/TEMCore/Compute/` |
 | The FFT room's preprocessing over ImagoKit | `Sources/TEMCore/FFT/` |
 | The particle pass over ImagoKit | `Sources/TEMCore/Particles/` |
+| The atom columns over ImagoKit: the pass, its words and tables | `Sources/TEMCore/Columns/` |
 | Drift-corrected sums of a series and the basic edits (crop, turns, flips, bin, smooth), over ImagoKit's registration and filters; no screen uses them yet | `Sources/TEMCore/Imaging/` |
 | The Diffraction room's pure core (the standards, calling DiffractoKit directly) | `Sources/TEMCore/Diffraction/` |
 | Opening an EDS spectrum image (the room itself is MacEMUI's) | `Sources/TEMCore/EDX/` |
@@ -120,6 +121,7 @@ EBSD patterns, orientation maps and SEM-EDS files take their own path into their
 | What TEMCore and TEMSEM share (`AppName`, `CalibratedImage`, `StoredPixels`, `UnitDisplay`, `CheckedConversion`, `ScanRowWork`, `ErrorDetail`) | `Sources/TEMBase/` |
 | The work kept with each file: the store (`WorkStore`, TEMCore), what follows the rooms and writes it (`WorkKeeping`), each room's record (`…SavedWork`, `ImageWork`, `PatternsWork`), wired in `AppState+Work.swift` | `Sources/TEMCore/Data/`, `Sources/TEMSession/`, `EMStudio/App/` |
 | Session owners (`@Observable`), no SwiftUI, the SEM rooms' `EBSDSession`, `IndexingSession` and `OrientationMapSession` among them | `Sources/TEMSession/` |
+| What the agent door reads of the Atom Columns step and does with it (`AgentDoorColumns.swift`), beside the owner so that both apps' doors say the same | `Sources/TEMSession/` |
 | Unit tests; committed fixtures (≤ 1 MiB) in `Fixtures/` | `EMStudioTests/` |
 | Reference harnesses, the SEM reference bundles, their fixtures and scripts | `tools/parity/<name>/`, each folder in one array of `tools/run-tests.sh`; the gate and release scripts in `tools/`, their libraries in `tools/lib/` |
 | Docs | `docs/` |
@@ -304,6 +306,7 @@ Which of the two each writer uses:
 | EELS CSV and MSA | `EELSExports` (`Sources/TEMCore/EELS/EELSExports.swift`) | `%.9g`; the `.msa` is FormatoKit's `MSAWriter`. The results CSV's thickness, fit quality and deconvolution lines are made in `en_US_POSIX` (`EELSSession.resultsCSV`, `EELSDeconvolveCompute.recordLine`). |
 | Diffraction CSV | `DiffractionExport` (`Sources/TEMCore/Diffraction/DiffractionExport.swift`) | `%.9g`. |
 | Particles CSV | `ParticleFormat.csv` (`Sources/TEMCore/Particles/ParticleCompute.swift`) | `String(format:)`. |
+| Atom columns, distances and strain CSV | `ColumnFormat.csv` (`Sources/TEMCore/Columns/ColumnFormat.swift`) | ImagoKit's `CSVText.number`, every digit. |
 | EDX CSV and MSA | MacEMUI's `ShellEDXModel` | `String(format:)` in the CSVs; the `.msa` is FormatoKit's `MSAWriter` (`EDXExports.msa`). |
 | Session report, Markdown and PDF | `SEMSessionReport` (`Sources/TEMSEM/Report/SEMSessionReport.swift`), from `ExportPanels.exportSessionReport` | Rows: `SEMSessionLedger.rows(of:locale:)` with `labelLocale`, which reaches the Refine words and the dictionary's master and energy words (`SEMSessionLedger.refineField` and `dictionaryFields`). Dates: `SEMSessionReport.Clock`, a `DateFormatter` in `en_US_POSIX` on the Gregorian calendar ("2026-11-07 16:42"). |
 | Session sidecar | `SessionSidecarFile` and `SessionLineage` (`Sources/TEMCore/Data/`) | `JSONEncoder`: integers, times as milliseconds. |
