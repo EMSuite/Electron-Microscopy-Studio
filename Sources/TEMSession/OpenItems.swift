@@ -908,7 +908,7 @@ package final class OpenItems {
     }
 
     /// Told of every read that failed — a file that could not be opened (its item is removed) and an evicted file that
-    /// could not be read again (its item stays, cold) — except a read that was dropped. The app shows its alert.
+    /// could not be read again (its item stays, cold) — except a read that was dropped. The app says why in its window.
     @ObservationIgnored package var onReadFailure: (@MainActor (URL, any Error) -> Void)?
     /// Told of every frame of an image stack that could not be read, with the sentence the item keeps in `frameFailure`, except
     /// the failure of a request a newer one replaced. The app puts it in the status line.

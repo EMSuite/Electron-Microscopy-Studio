@@ -114,18 +114,8 @@ struct EELSRoom: View {
         let session = appState.eels
         @Bindable var state = appState.eelsRoom
         Group {
-            if session.isOpening {
-                // Opening: a bar in the centre and Stop (the toolbar's Stop and ⌘. do the same).
-                VStack(spacing: 12) {
-                    ProgressView().progressViewStyle(.linear).frame(maxWidth: EDXLayout.openingBarWidth)
-                        .accessibilityLabel("Opening spectrum image")
-                    Text("Opening spectrum image").font(.headline)
-                    Button("Stop") { session.stop() }
-                        .keyboardShortcut(.cancelAction)
-                        .accessibilityIdentifier("eels.opening.stop")
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityIdentifier("eels.opening")
+            if let file = session.opening {
+                OpeningScreen(file, room: .eels) { session.stop() }
             } else if session.hasImage && session.isSingleSpectrum {
                 // One pixel has no maps: the spectrum and its results are the whole room (the EDS room's `isSingleSpectrum`).
                 EELSLowerPane(session: session, state: state)
@@ -141,15 +131,7 @@ struct EELSRoom: View {
                     EELSLowerPane(session: session, state: state)
                 }
             } else {
-                ContentUnavailableView {
-                    Label("No EELS spectrum image open", systemImage: "chart.xyaxis.line")
-                } description: {
-                    Text("Open a spectrum image, a line scan or a spectrum that holds an EELS signal: GMS .dm3 or .dm4, Velox .emd, TIA .ser, HyperSpy .hspy or .msa.")
-                } actions: {
-                    Button("Open EELS Spectrum Image…") { state.requestImport() }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("eels.openImage")
-                }
+                EmptyRoomScreen(room: .eels) { state.requestImport() }
             }
         }
         .onChange(of: state.importRequest) { showImporter = true }
@@ -200,17 +182,7 @@ struct EELSMapsBlock: View {
         let running = session.isComputing
         Group {
             if composition.anchor == nil && composition.rest.isEmpty {
-                VStack(spacing: 8) {
-                    if let failure = session.failure {
-                        Label(failure, systemImage: "xmark.octagon.fill").font(.callout).foregroundStyle(.red).multilineTextAlignment(.center)
-                            .accessibilityIdentifier("eels.failure")
-                    } else {
-                        ProgressView().controlSize(.regular).accessibilityLabel("Mapping the thickness")
-                        Text("Mapping the thickness…").foregroundStyle(.secondary)
-                    }
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                FirstMapScreen(session: session)
             } else {
                 let maps = EELSMixComposition.maps(anchor: composition.anchor, rest: composition.rest)
                 let chosen = Set(EELSMixComposition.selection(state.appearance.mix, maps: maps))

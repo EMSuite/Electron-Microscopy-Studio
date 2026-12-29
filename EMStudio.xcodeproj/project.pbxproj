@@ -26,6 +26,7 @@
 		B00000000000000000000202 /* ShellExport in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000201 /* ShellExport */; };
 		B00000000000000000000802 /* ShellHelp in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000801 /* ShellHelp */; };
 		B00000000000000000000812 /* ShellUndo in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000811 /* ShellUndo */; };
+		B00000000000000000000822 /* ShellStates in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000821 /* ShellStates */; };
 		C00000000000000000000806 /* ShellSnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = C00000000000000000000805 /* ShellSnapshotTesting */; };
 		B00000000000000000000212 /* ShellPhaseLibrary in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000211 /* ShellPhaseLibrary */; };
 		B00000000000000000000222 /* ShellPhaseViews in Frameworks */ = {isa = PBXBuildFile; productRef = B00000000000000000000221 /* ShellPhaseViews */; };
@@ -161,6 +162,7 @@
 				B00000000000000000000202 /* ShellExport in Frameworks */,
 				B00000000000000000000802 /* ShellHelp in Frameworks */,
 				B00000000000000000000812 /* ShellUndo in Frameworks */,
+				B00000000000000000000822 /* ShellStates in Frameworks */,
 				B00000000000000000000212 /* ShellPhaseLibrary in Frameworks */,
 				B00000000000000000000222 /* ShellPhaseViews in Frameworks */,
 				B00000000000000000000172 /* ShellAgentDoor in Frameworks */,
@@ -272,6 +274,7 @@
 				B00000000000000000000201 /* ShellExport */,
 				B00000000000000000000801 /* ShellHelp */,
 				B00000000000000000000811 /* ShellUndo */,
+				B00000000000000000000821 /* ShellStates */,
 				B00000000000000000000211 /* ShellPhaseLibrary */,
 				B00000000000000000000221 /* ShellPhaseViews */,
 				B00000000000000000000171 /* ShellAgentDoor */,
@@ -1427,6 +1430,10 @@
 		B00000000000000000000811 /* ShellUndo */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ShellUndo;
+		};
+		B00000000000000000000821 /* ShellStates */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ShellStates;
 		};
 		B00000000000000000000211 /* ShellPhaseLibrary */ = {
 			isa = XCSwiftPackageProductDependency;

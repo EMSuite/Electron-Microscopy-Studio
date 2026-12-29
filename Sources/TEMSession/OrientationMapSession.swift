@@ -115,7 +115,9 @@ package final class OrientationMapSession {
     /// Patterns room's dataset, the Indexing room's run on it handed over by `Open in Maps`. `Source` picks among them; the dataset's
     /// two go with the dataset.
     package private(set) var sources: [Document] = []
-    package private(set) var isOpening = false
+    /// The file being read; nil when none is.
+    package private(set) var opening: OpeningFile?
+    package var isOpening: Bool { opening != nil }
     /// What the map pane draws.
     package private(set) var layer = OrientationMapLayer.ipf(.z)
     /// The picture of `layer` once made; its version for the Metal view.
@@ -235,18 +237,18 @@ package final class OrientationMapSession {
     @discardableResult
     package func open(url: URL) -> Task<Void, Never> {
         openTask?.cancel()
-        isOpening = true
+        opening = OpeningFile(url)
         onEvent?("Opening \(url.lastPathComponent)…")
         let task = Task { [weak self] in
             do {
                 let document = try await Self.read(url)
                 guard let self, !Task.isCancelled else { return }
-                self.isOpening = false
+                self.opening = nil
                 await self.bind(document).value
             } catch {
                 guard let self, !Task.isCancelled else { return }
-                self.isOpening = false
-                if !(error is CancellationError) { self.onFailure?(FileOpenFailure(error)) }
+                self.opening = nil
+                if !(error is CancellationError) { self.onFailure?(FileOpenFailure(error, url: url)) }
             }
         }
         openTask = task
@@ -345,7 +347,7 @@ package final class OrientationMapSession {
         generation += 1
         mapGeneration += 1
         openTask?.cancel()
-        isOpening = false
+        opening = nil
         self.document = document
         sources.removeAll { $0.source.kind == document.source.kind }
         sources.append(document)
@@ -382,7 +384,7 @@ package final class OrientationMapSession {
         openTask?.cancel(); drawTask?.cancel(); keyTask?.cancel()
         resetAnalysis()
         slipFiles = [:]
-        document = nil; sources = []; isOpening = false; isDrawing = false
+        document = nil; sources = []; opening = nil; isDrawing = false
         raster = nil; rasterRGBA = nil; grid = []; keys = []
         propertyPresentation.releaseCanvas()
         pinned = .origin; layer = .ipf(.z)
@@ -424,7 +426,7 @@ package final class OrientationMapSession {
     /// texture's own loops run on to their end, but what they make is dropped; the session remembers it was stopped (`textureStopped`),
     /// and Compute Texture or the texture pane's next appearance asks again.
     package func stop() {
-        if isOpening { openTask?.cancel(); isOpening = false; onEvent?("Stopped opening") }
+        if isOpening { openTask?.cancel(); opening = nil; onEvent?("Stopped opening") }
         if isSegmenting, let task = segmentTask, !task.isCancelled {
             segmentGeneration += 1
             task.cancel()

@@ -176,7 +176,7 @@ extension MacTEMAgentDoor {
                        summary: "The Measure section's marks on the file shown. add (distance, angle or profile) with points "
                            + "\"x0 y0 x1 y1\" in image pixels (an angle's three: A, the vertex, C) adds a mark as a drag does, "
                            + "selected; select picks a mark by number; remove takes a number, several (\"2, 3\") or all; width sets the "
-                           + "selected profile's width in pixels. The record can refuse an add or a width; the refusal is the alert's.",
+                           + "selected profile's width in pixels. The record can refuse an add or a width; the refusal is get_window's error.",
                        input: .window,
                        parameters: [
                            AgentParameter("add", .choice(ImageMark.Kind.allCases.map(\.rawValue)), summary: "The kind of mark to add."),
