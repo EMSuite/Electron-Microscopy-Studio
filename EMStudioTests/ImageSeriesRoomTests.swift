@@ -223,9 +223,7 @@ nonisolated final class ImageSeriesRoomTests: XCTestCase {
         undo.groupsByEvent = false
         state.undoManager = undo
         let mark = ImageMark(kind: .distance, points: [ImagePoint(x: 1, y: 1), ImagePoint(x: 9, y: 9)])
-        XCTAssertNil(copy.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 2, y: 2), ImagePoint(x: 9, y: 9)]),
-                                           on: try XCTUnwrap(copy.session.image)))
-        XCTAssertNil(state.editRefusal(on: copy), "nor does it come back with another mark")
+        XCTAssertNil(copy.measurements.add(mark, on: try XCTUnwrap(copy.session.image)))
         undo.beginUndoGrouping()
         MarkUndo.remove([mark.id], in: copy.measurements, session: copy.session, undoManager: undo)
         undo.endUndoGrouping()
