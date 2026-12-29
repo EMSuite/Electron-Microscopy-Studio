@@ -234,10 +234,12 @@ extension WorkKeeping {
     }
 
     /// Whether the marks of `item` that are not in its session file come back when the file opens again, as far as is known without a look
-    /// at the disk: what the room says. Marks that came back and were not touched since are in their record.
+    /// at the disk: what the room says. Marks that came back and were not touched since are in their record,
+    /// unless another copy of the file has put its own there.
     package func keepsMarks(of item: OpenItem) -> Bool {
         let isKeeping = isKeeping(.marks(item.id))   // read whatever the rest says: a view follows it
-        return item.measurements.canBeKept(for: item.openedIdentity) && (isKeeping || keeps(.marks(item.id)) && item.measurements.isAsItCameBack)
+        let isInRecord = keeps(.marks(item.id)) && !hasFailed(.marks(item.id)) && item.measurements.isAsItCameBack
+        return item.measurements.canBeKept(for: item.openedIdentity) && (isKeeping || isInRecord)
     }
 
     /// Whether closing `item` now loses marks or a scale set by hand: they are not in its session file, and not in the app's record of the

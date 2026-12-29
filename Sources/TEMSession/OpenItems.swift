@@ -470,11 +470,11 @@ package final class OpenItem: Identifiable {
         (try? SessionSidecarFile.sidecarURL(forSource: sessionSource))?.lastPathComponent
     }
 
-    /// Whether a save could be taken: the pixels are held and no read runs, the sidecar is not hidden, refused or newer.
+    /// Whether a save could be taken: the pixels are held and no read runs, the sidecar is not hidden, refused or newer, and the file is no demo.
     /// Whether one is writing or something changed is `canSave`'s and `SessionSaving.save`'s own question.
     package var canTakeASave: Bool {
         residency == .resident && session.image != nil && !session.isLoading && openedIdentity != nil
-            && !sidecarNeedsAccess && measurements.savingRefusal == nil
+            && !sidecarNeedsAccess && measurements.savingRefusal == nil && !DemoDocuments.isAnyDemo(url)
     }
 
     /// Whether File > Save to Session would save now: a save could be taken, none is writing, and something changed since

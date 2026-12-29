@@ -139,6 +139,9 @@ package final class WorkKeeping {
         return follower.isFollowing
     }
 
+    /// Whether the last write of the document `slot` failed, its record being open: what the record holds is not known to be its work.
+    package func hasFailed(_ slot: WorkSlot) -> Bool { failures[slot] != nil && followers[slot]?.isFollowing == true }
+
     /// Whether the record of the document `slot` still holds its work as last written, and the file is still the one the record is found by.
     /// True while the record is looked for.
     package func isOnDisk(_ slot: WorkSlot) -> Bool { followers[slot]?.isOnDisk ?? true }

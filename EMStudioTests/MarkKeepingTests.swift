@@ -343,6 +343,25 @@ nonisolated final class MarkKeepingTests: XCTestCase {
         XCTAssertEqual(ends(again), [4])
     }
 
+    /// The same for marks that came back and were not touched in this window since. Red before: the room went on saying that they are kept while
+    /// the record held the other copy's. Mutation: marks as they came back taken for kept whatever the last write said.
+    @MainActor func testMarksThatCameBackAndWereTakenByACopyAreNotCalledKept() async throws {
+        let (url, store) = try planted()
+        let copy = url.deletingLastPathComponent().appendingPathComponent("copy.dm4")
+        try FileManager.default.copyItem(at: url, to: copy)
+        let (earlier, drawn) = try await open(url, store)
+        try draw(drawn, to: 4)
+        close(earlier)
+        let (state, item) = try await open(url, store)
+        XCTAssertTrue(item.measurements.isAsItCameBack)
+        let (second, twin) = try await open(copy, store)
+        try draw(twin, to: 2)
+        second.work.flush()
+        state.work.flush()
+        XCTAssertFalse(state.work.keepsMarks(of: item))
+        XCTAssertNotNil(state.quitQuestion)
+    }
+
     /// `kept` as drawn on a picture one pixel wider.
     private func ofAnotherSize(_ kept: KeptMarks) -> KeptMarks {
         let drawnOn = kept.identity
@@ -414,6 +433,10 @@ nonisolated final class MarkKeepingTests: XCTestCase {
         XCTAssertFalse(state.canStartOver)
         let said = SessionFormat.tail(SessionTailInput(item: item)).lines.map(\.text)
         XCTAssertTrue(said.contains { $0.contains("newer version") }, "\(said)")
+        // Also where the tail has something else to say first.
+        var behind = SessionTailInput(item: item)
+        behind.needsAccess = true
+        XCTAssertTrue(SessionFormat.tail(behind).lines.contains { $0.text.contains("by a newer version") })
         try draw(item, to: 4)
         XCTAssertTrue(state.work.losesMarks(of: item))
         XCTAssertTrue(store.holds(LaterMarks(text: "later"), section: "marks", of: key))

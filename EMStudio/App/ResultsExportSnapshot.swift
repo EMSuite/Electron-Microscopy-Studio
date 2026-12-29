@@ -34,8 +34,8 @@ nonisolated struct ExportResultsSnapshot: Sendable {
 
 extension SessionTailInput {
     /// The tail's input from the file's own owners: one place, for the Image room's tail and for the results CSV's header.
-    /// A demo image made in memory can never be saved (its read gives no identity and there is no folder to keep a session
-    /// file in); every file read from disk, an image stack's too, can.
+    /// A demo is never saved: one made in memory has no folder to keep a session file in, and the others lie in the app or in the temporary
+    /// folder. Every file of the person's, an image stack's too, can be.
     init(item: OpenItem, isKept: Bool = false) {
         let measurements = item.measurements
         self.init(fileName: item.sessionFileName, sidecar: measurements.sidecar, notes: measurements.notes,
@@ -43,7 +43,7 @@ extension SessionTailInput {
                   newerVersion: measurements.lineage.isReadOnly ? measurements.lineage.fileVersion : nil,
                   hasMarks: !measurements.marks.isEmpty, hasScale: measurements.handScale != nil, isDirty: measurements.isDirty, canSave: item.canSave,
                   isSaving: item.isSaving, savedAt: item.lastSavedAt, recording: measurements.recordingRefusal,
-                  canEverSave: !DemoDocuments.isDemo(item.url), isKept: isKept, keptMarksLeft: item.keptMarksLeft)
+                  canEverSave: !DemoDocuments.isAnyDemo(item.url), isKept: isKept, keptMarksLeft: item.keptMarksLeft)
     }
 }
 

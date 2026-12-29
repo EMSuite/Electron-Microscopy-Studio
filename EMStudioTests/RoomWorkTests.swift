@@ -599,11 +599,34 @@ nonisolated final class RoomWorkTests: XCTestCase {
             return !second.edx.isBusy && second.work.restoring.isEmpty
         }
         XCTAssertNotNil(second.edx.fit)
-        XCTAssertTrue(second.isEDSReturning)
-        second.edx.toggle("Ag")
-        XCTAssertFalse(second.isEDSReturning)
+        try await waitUntil("the return is over") { !second.isEDSReturning }
+        // The same Quantify again, by the person now: nothing in the work tells it apart.
         let fit = second.edx.quantify()
-        XCTAssertTrue(second.edx.isBusy)
+        XCTAssertTrue(try XCTUnwrap(second.quitQuestion).contains("still working"))
+        await fit?.value
+        await second.edx.settled()
+    }
+
+    /// A step the work that came back does not ask for is the person's, though a fit or a map that is not done is not in the room's work yet: Quit
+    /// asks while it runs. Red before (within #1532): the work was equal to what came back, so a slow fit went without a question.
+    /// Mutation: the work alone compared.
+    @MainActor func testAStepStartedWhileEDSWorkComesBackIsAskedFor() async throws {
+        let folder = try temporaryFolder(), store = WorkStore(folder: folder.appendingPathComponent("Work"))
+        let url = folder.appendingPathComponent("spectrum.msa")
+        try FileManager.default.copyItem(at: try DemoDocuments.spectrumFile(), to: url)
+        let first = try await edsWindow(url, store)
+        first.edx.toggle("Cu")
+        let steps = try XCTUnwrap(EDSSavedWork(room: try XCTUnwrap(first.edsWork), hasFileElements: false).steps)
+        XCTAssertFalse(steps.isQuantified || steps.hasMaps || steps.isAutoIDDue)
+        first.edx.close()
+
+        let second = try await edsWindow(url, store)
+        try await waitUntil("the return is over") { !second.isEDSReturning }
+        second.edsReturned = second.edx.work   // as while its last step is still being made
+        XCTAssertTrue(second.isEDSReturning)
+        let fit = second.edx.quantify()
+        XCTAssertTrue(second.edx.isFitting)
+        XCTAssertEqual(second.edx.work, second.edsReturned, "setup: a fit that is not done is not in the work")
         XCTAssertTrue(try XCTUnwrap(second.quitQuestion).contains("still working"))
         await fit?.value
         await second.edx.settled()
@@ -722,6 +745,7 @@ nonisolated final class RoomWorkTests: XCTestCase {
 
     /// A demo opens the same way each time, whatever was done on it: shipped, written to the temporary folder, or made in memory. Red before:
     /// the spot pattern came back with the work done on it, so a reference measurement on it could start on an earlier one's.
+    /// A demo takes no session file either.
     @MainActor func testADemoKeepsNoWork() async throws {
         let pattern = try XCTUnwrap(DemoDocuments.Shipped.nanowirePattern.url, "DemoData/ is not in the bundle")
         for url in [pattern, try DemoDocuments.stackFile(), DemoDocuments.latticeURL] {
@@ -736,6 +760,8 @@ nonisolated final class RoomWorkTests: XCTestCase {
                 XCTAssertNil(item.work, url.path)
                 item.diffractionHolder.setTilts(alphaDeg: 12, betaDeg: -3)
                 XCTAssertNotNil(item.work)
+                XCTAssertFalse(item.canTakeASave, url.path)
+                XCTAssertFalse(SessionTailInput(item: item).canEverSave)
                 state.openItems.close(item.id)
             }
         }

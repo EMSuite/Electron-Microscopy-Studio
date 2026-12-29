@@ -73,6 +73,10 @@ enum SessionFormat {
     static func tail(_ input: SessionTailInput, locale: Locale = UnitDisplay.reader, savedTime: ((Date) -> String)? = nil) -> SessionTail {
         let name = input.fileName ?? "the session file"
         var tail = SessionTail()
+        let left: [SessionTailLine] = input.keptMarksLeft.map { left in
+            let wayOut = if case .otherPicture = left { " File > Start Over… deletes them." } else { "" }
+            return [SessionTailLine(kind: .note, text: left.sentence + wayOut)]
+        } ?? []
         if input.needsAccess {
             tail.lines = [
                 .init(kind: .warning(symbol: "lock.fill"),
@@ -80,6 +84,7 @@ enum SessionFormat {
                 .init(kind: .note, text: "Saving is off until you choose it, so its marks are not overwritten."),
             ]
             if input.isKept, input.isDirty, input.hasMarks || input.hasScale { tail.lines.append(.init(kind: .note, text: "What you set here is kept in \(AppName.display).")) }
+            tail.lines += left
             tail.chooseFile = input.hasMarks && !input.isKept ? "Remove the marks drawn here to restore the session file's marks." : ""
             return tail
         }
@@ -89,6 +94,7 @@ enum SessionFormat {
                       text: "\(name) was written by a newer \(AppName.display) (lineage version \(version)); its marks are not shown."),
                 .init(kind: .note, text: savingOff(name, refused: false)),
             ]
+            tail.lines += left
             tail.showsFinder = true
             return tail
         }
@@ -98,6 +104,7 @@ enum SessionFormat {
                 .init(kind: .note, text: capitalised(reason)),
                 .init(kind: .note, text: savingOff(name, refused: true, isKept: input.isKept)),
             ]
+            tail.lines += left
             tail.showsFinder = true
             return tail
         }
@@ -144,10 +151,7 @@ enum SessionFormat {
                 tail.lines.append(.init(kind: .warning(symbol: "exclamationmark.triangle.fill"), text: note.sentence))
             }
         }
-        if let left = input.keptMarksLeft {
-            let wayOut = if case .otherPicture = left { " File > Start Over… deletes them." } else { "" }
-            tail.lines.append(.init(kind: .note, text: left.sentence + wayOut))
-        }
+        tail.lines += left
         if let refusal = input.recording {
             tail.lines.append(.init(kind: .warning(symbol: "exclamationmark.triangle.fill"),
                                     text: MarkRefusalText.standing(refusal)))
@@ -157,7 +161,7 @@ enum SessionFormat {
         return tail
     }
 
-    /// The state line for marks on a file that can never be saved to a session file (a demo image made in memory).
+    /// The state line for marks on a file that can never be saved to a session file (a demo).
     static let notKept = "Marks on demo images are not kept in a session file."
 
     /// The Replace alert's two sentences, for a session file another app changed since this window read it.

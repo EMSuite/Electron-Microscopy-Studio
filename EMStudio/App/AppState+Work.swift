@@ -105,6 +105,12 @@ extension AppState {
                                          guard let coming = edx.restore(saved.room, on: source) else { return nil }
                                          edsCameBack = saved.hasFileElements
                                          edsReturned = edx.work
+                                         edsSteps = saved.steps
+                                         Task { [weak self] in
+                                             await coming.value
+                                             await self?.edx.settled()
+                                             self?.edsReturned = nil   // from here on what runs is the person's
+                                         }
                                          return coming
                                      })
         }
@@ -156,9 +162,14 @@ extension AppState {
         return holdingFolder(of: url) { edx.open(url: $0) }
     }
 
-    /// Whether the EDS room still makes again what came back with its file: the check of the fit and the composition maps go on once the work is
-    /// there. All of it is kept, until something else is done in the room.
-    var isEDSReturning: Bool { work.restoring.contains(.eds) || (edsReturned != nil && edx.work == edsReturned) }
+    /// Whether all that runs in the EDS room is what it makes again of the work that came back with its file, which is kept: the check of the fit and
+    /// the composition maps go on once the work is there. A step the work does not ask for is the person's: a slow one is not in `EDXSession.work`.
+    var isEDSReturning: Bool {
+        guard let edsReturned else { return work.restoring.contains(.eds) }
+        guard let steps = edsSteps, edx.work == edsReturned else { return false }
+        return (steps.isQuantified || !(edx.isFitting || edx.isChecking)) && (steps.hasMaps || edx.mapsState != .running)
+            && (steps.isAutoIDDue || edx.autoID != .running)
+    }
 
     /// A line of the EDS room. As the work comes back the room says again that the file opened, over the line that names the work; it is said
     /// only where it tells what could not be used.

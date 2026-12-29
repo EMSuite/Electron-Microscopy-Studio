@@ -66,8 +66,9 @@ final class AppState {
     @ObservationIgnored var edsRestore: Task<Void, Never>?
     /// Work kept from an earlier opening came back to the EDS room with the elements an SEM file names already picked: they are not picked over it.
     @ObservationIgnored var edsCameBack = false
-    /// The work given back to the EDS room, while it has not been changed (`isEDSReturning`).
+    /// The work given back to the EDS room, until its last step has been made again, and those steps (`isEDSReturning`).
     @ObservationIgnored var edsReturned: EDXWork?
+    @ObservationIgnored var edsSteps: EDSSavedWork.Steps?
     /// The EDS room is being given its work, in this very call.
     @ObservationIgnored var isRestoringEDS = false
     let eels = EELSSession()
