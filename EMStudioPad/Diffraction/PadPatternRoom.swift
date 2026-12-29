@@ -55,9 +55,12 @@ struct PadPatternRoom: View {
         }
     }
 
+    /// The rings kept with the file are being fitted again: until then nothing can be said of its scale.
+    private var isComingBack: Bool { room.work.restoring.contains(.image(page.item.id)) }
+
     private var document: PadDocument? {
         guard let image = page.image else { return PadDocument(name: page.item.url.lastPathComponent, detail: "Opening\u{2026}") }
-        let scale = page.calibration.map { PadPatternFormat.scale($0.deltaQ) } ?? "no scale"
+        let scale = isComingBack ? "\u{2026}" : page.calibration.map { PadPatternFormat.scale($0.deltaQ) } ?? "no scale"
         return PadDocument(name: image.fileName, detail: "\(image.width) \u{00D7} \(image.height) px, \(scale)")
     }
 
@@ -75,6 +78,7 @@ struct PadPatternRoom: View {
         if let failure = room.failure { return PadSentence(.check, failure.title, detail: failure.reason) }
         if export.isWriting { return PadSentence(.working(nil), "Writing the export\u{2026}") }
         if let outcome = export.outcome { return outcome }
+        if isComingBack { return PadSentence(.working(nil), "Bringing the rings and spots back\u{2026}") }
         if page.analysis.isFitting { return PadSentence(.working(nil), "Fitting the ring\u{2026}") }
         if page.analysis.isFindingCentre { return PadSentence(.working(nil), "Looking for the beam\u{2026}") }
         let isTouched = page.canvas.touch.isActive
@@ -110,7 +114,7 @@ struct PadPatternRoom: View {
     }
 
     private var verb: PadVerb? {
-        guard page.tool == .adjust, !page.analysis.isFitting else { return nil }
+        guard page.tool == .adjust, !page.analysis.isFitting, !isComingBack else { return nil }
         if page.isCalibrating {
             return PadVerb("Calibrate", disabledReason: page.analysis.standardFamilies().isEmpty ? "The standard lists no ring." : nil) { page.fit() }
         }
