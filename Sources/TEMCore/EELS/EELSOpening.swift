@@ -26,11 +26,23 @@ package nonisolated struct EELSCube {
     package let origin: String
     /// What its own object states of the scan's step along x and of the microscope: the numbers of the cube the room shows are its own, not
     /// those of a line scan read before it.
-    fileprivate var pixel: (size: Double, unit: String)?
-    fileprivate var instrument = EELSInstrument()
+    fileprivate let pixel: (size: Double, unit: String)?
+    fileprivate let instrument: EELSInstrument
     /// 2 for a spectrum image, 1 for a line scan, 0 for one spectrum.
     var scanDimensions: Int { (nx > 1 ? 1 : 0) + (ny > 1 ? 1 : 0) }
     var holdsZeroLoss: Bool { offsetEV <= 0 && offsetEV + scaleEV * Double(channels - 1) >= 0 }
+
+    fileprivate init(nx: Int, ny: Int, channels: Int, counts: EELSCounts, offsetEV: Double, scaleEV: Double, origin: String,
+                     pixel: (size: Double, unit: String)? = nil, instrument: EELSInstrument) {
+        self.nx = nx; self.ny = ny; self.channels = channels; self.counts = counts; self.offsetEV = offsetEV; self.scaleEV = scaleEV
+        self.origin = origin; self.pixel = pixel; self.instrument = instrument
+    }
+
+    /// A cube whose file states nothing of the scan or the microscope.
+    package init(nx: Int, ny: Int, channels: Int, counts: EELSCounts, offsetEV: Double, scaleEV: Double, origin: String) {
+        self.init(nx: nx, ny: ny, channels: channels, counts: counts, offsetEV: offsetEV, scaleEV: scaleEV, origin: origin, pixel: nil,
+                  instrument: EELSInstrument())
+    }
 
     /// A cube that starts above 0 eV and no further than this is a low loss whose axis needs calibrating; one further up is a core loss. Limit: a core
     /// loss that starts below it (Li K at 55 eV with its background) is taken for a low loss where another cube lies above it.
@@ -46,14 +58,6 @@ package nonisolated struct EELSCube {
         guard let first = shown.first else { return nil }
         let shifted = shown.filter { $0.nx == first.nx && $0.ny == first.ny && (0...lowLossStartsBelowEV).contains($0.offsetEV) }
         return shown.first(where: \.holdsZeroLoss) ?? shifted.min { $0.offsetEV < $1.offsetEV } ?? first
-    }
-}
-
-nonisolated extension EELSCube {
-    /// A cube whose file states nothing of the scan or the microscope. Beside the memberwise initialiser, which the readers below use.
-    package init(nx: Int, ny: Int, channels: Int, counts: EELSCounts, offsetEV: Double, scaleEV: Double, origin: String) {
-        self.init(nx: nx, ny: ny, channels: channels, counts: counts, offsetEV: offsetEV, scaleEV: scaleEV, origin: origin, pixel: nil,
-                  instrument: EELSInstrument())
     }
 }
 
