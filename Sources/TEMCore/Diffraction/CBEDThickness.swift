@@ -96,11 +96,12 @@ package nonisolated enum CBEDThickness {
 
         /// "Two-beam CBED thickness · Si 2 2 0 · 200 kV · whole-profile fit, extinction distance free within 0.7 to 1.15 of the
         /// two-beam value · Kelly et al. 1975"
-        package var methodLine: String {
+        package func methodLine(locale: Locale = UnitDisplay.point) -> String {
             let w = TwoBeamThickness.extinctionWindow
-            return ["Two-beam CBED thickness", "\(phase) \(ZoneAxisText.label(discs.hkl))", "\(UnitDisplay.number(volts / 1000, digits: 4)) kV",
-                    "whole-profile fit, extinction distance free within \(UnitDisplay.number(w.lowerBound, digits: 3)) to "
-                        + "\(UnitDisplay.number(w.upperBound, digits: 3)) of the two-beam value", "Kelly et al. 1975"]
+            func n(_ v: Double, _ digits: Int = 3) -> String { UnitDisplay.number(v, digits: digits, locale: locale) }
+            return ["Two-beam CBED thickness", "\(phase) \(ZoneAxisText.label(discs.hkl))", "\(n(volts / 1000, 4)) kV",
+                    "whole-profile fit, extinction distance free within \(n(w.lowerBound)) to "
+                        + "\(n(w.upperBound)) of the two-beam value", "Kelly et al. 1975"]
                 .joined(separator: " · ")
         }
 

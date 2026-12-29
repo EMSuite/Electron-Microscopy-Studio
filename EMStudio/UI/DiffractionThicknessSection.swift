@@ -65,7 +65,7 @@ struct DiffractionThicknessSection: View {
         }
         ThicknessProfileChart(measurement: m)
             .frame(height: Self.chartHeight)
-        InspectorNote(m.methodLine).accessibilityIdentifier("diffraction.thickness.method")
+        InspectorNote(m.methodLine(locale: .autoupdatingCurrent)).accessibilityIdentifier("diffraction.thickness.method")
         if m.thicknessNM != nil, !m.isPoor, let refusal = appState.useInSimulationRefusal(of: item) {
             InspectorNote(refusal).accessibilityIdentifier("diffraction.thickness.useInSimulationRefusal")
         } else if let nm = m.thicknessNM, !m.isPoor, let simulation = appState.thicknessSimulation(of: item) {

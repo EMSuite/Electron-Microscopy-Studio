@@ -25,6 +25,8 @@ nonisolated enum DiffractionEventLine {
             // (EMSuiteUI's `ActivityLog.record`).
             let count = solutions == 1 ? " · 1 solution" : solutions > 1 ? " · \(solutions) solutions" : ""
             return "Index on \(fileName): \(PatternIndexing.header(outcome, locale: locale))" + count
+        case .indexStopped: return "Index on \(fileName) stopped: an undo or redo changed what it works from."
+        case .ringFitStopped: return "The ring fit on \(fileName) stopped: an undo or redo changed what it works from."
         }
     }
 }

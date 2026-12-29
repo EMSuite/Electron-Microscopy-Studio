@@ -70,9 +70,10 @@ package nonisolated struct DynamicalBeams: Sendable, Equatable {
 
     /// "Dynamical · Si [1 1 0] · 9.98 nm · 200 kV · Lobato, 1 Å slices · static lattice · exact (float64)": the method line names the
     /// thickness.
-    package var methodLine: String {
-        ["Dynamical", specimen, "\(UnitDisplay.number(thicknessNM, digits: 3)) nm", "\(UnitDisplay.number(volts / 1000, digits: 4)) kV",
-         "Lobato, infinite projection, \(UnitDisplay.number(SimulationSpecimen.sliceThickness, digits: 3)) Å slices", "static lattice",
-         "exact (float64)"].joined(separator: " · ")
+    package func methodLine(locale: Locale = UnitDisplay.point) -> String {
+        func n(_ v: Double, _ digits: Int = 3) -> String { UnitDisplay.number(v, digits: digits, locale: locale) }
+        return ["Dynamical", specimen, "\(n(thicknessNM)) nm", "\(n(volts / 1000, 4)) kV",
+                "Lobato, infinite projection, \(n(SimulationSpecimen.sliceThickness)) Å slices", "static lattice",
+                "exact (float64)"].joined(separator: " · ")
     }
 }

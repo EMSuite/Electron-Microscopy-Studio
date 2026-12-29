@@ -91,13 +91,14 @@ struct SimulationEmptyStateView: View {
 struct SimulationPhaseChoices: View {
     let phases: [Phase]
     let analysis: DiffractionAnalysis
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         ScrollView {
             VStack(spacing: 8) {
                 ForEach(phases) { phase in
                     let lattice = DiffractionPhases.latticeText(phase.structure().cell, locale: .autoupdatingCurrent)
-                    Button { DiffractionPhases.set(phase, shown: true, in: analysis) } label: {
+                    Button { DiffractionPhases.set(phase, shown: true, in: analysis, undoManager: undoManager) } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(phase.name).lineLimit(1)
                             Text(lattice).font(.caption).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
@@ -121,6 +122,8 @@ struct SimulationPhaseChoices: View {
 /// door's add_phase, the Phases section's checkbox) takes the sheet down.
 struct DiffractionAddPhaseSheet: ViewModifier {
     let item: OpenItem
+    /// The room's window's: the sheet has one of its own.
+    @Environment(\.undoManager) private var undoManager
     @State private var importing = false
     @State private var addModel = AddPhaseModel(library: PhaseServices.library, client: PhaseServices.client,
                                                 keyStore: PhaseServices.keyStore)
@@ -132,7 +135,7 @@ struct DiffractionAddPhaseSheet: ViewModifier {
             .sheet(isPresented: Binding(get: { view.isAddingPhase },
                                         set: { if !$0 { SimulationEmptyState.cancel(view) } })) {
                 AddPhaseSheet(model: addModel, onOpenCIF: { importing = true }) { phase in
-                    DiffractionPhases.set(phase, shown: true, in: analysis)
+                    DiffractionPhases.set(phase, shown: true, in: analysis, undoManager: undoManager)
                 }
             }
             .onChange(of: analysis.crystal.phaseID) { _, id in
@@ -146,7 +149,7 @@ struct DiffractionAddPhaseSheet: ViewModifier {
                             let (loaded, bytes) = try await DiffractionCIF.loadWithBytes(url)
                             let phase = try DiffractionPhases.addCIF(loaded, bytes: bytes, fileName: url.lastPathComponent,
                                                                      to: PhaseServices.library)
-                            DiffractionPhases.set(phase, shown: true, in: analysis)
+                            DiffractionPhases.set(phase, shown: true, in: analysis, undoManager: undoManager)
                         } catch {
                             analysis.crystalRefused(error.localizedDescription)
                         }

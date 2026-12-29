@@ -1,6 +1,6 @@
 //
 //  EELSReferenceUndo.swift
-//  Role: Edit > Undo for removing an EELS reference (#325, after `MarkUndo`, `FFTSpotUndo` and `DiffractionUndo`): the References
+//  Role: Edit > Undo for removing an EELS reference (#325, after `MarkUndo` and `FFTSpotUndo`): the References
 //        section's Remove. The window's `UndoManager` comes from SwiftUI (`@Environment(\.undoManager)`) and is handed in by the view; a
 //        nil manager registers nothing. The target is the room's `EELSSession`, never captured by the handler.
 //

@@ -226,6 +226,7 @@ if Context.environment["MACTEM_PACKAGE_TESTS"] != nil {
             .product(name: "DiffractoScattering", package: "DiffractoKit"),
             .product(name: "ShellEDXModel", package: "EMSuiteUI"),
             .product(name: "ShellMetal", package: "EMSuiteUI"),
+            .product(name: "ShellUndo", package: "EMSuiteUI"),
             .product(name: "FormatoCore", package: "FormatoKit"),
             .product(name: "FormatoDM", package: "FormatoKit"),
             .product(name: "FormatoHDF5", package: "FormatoKit"),
