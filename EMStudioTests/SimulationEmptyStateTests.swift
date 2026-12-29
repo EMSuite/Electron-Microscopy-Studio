@@ -112,7 +112,7 @@ nonisolated final class SimulationEmptyStateTests: XCTestCase {
 
         let file = try Self.source("EMStudio/UI/DiffractionAddPhase.swift")
         XCTAssertTrue(file.contains("if !phases.isEmpty { SimulationPhaseChoices(phases: phases, analysis: item.diffraction) }"))
-        XCTAssertTrue(file.contains("Button { DiffractionPhases.set(phase, shown: true, in: analysis) } label: {"))
+        XCTAssertTrue(file.contains("Button { DiffractionPhases.set(phase, shown: true, in: analysis, undoManager: undoManager) } label: {"))
         XCTAssertTrue(file.contains("minHeight: LayoutPolicy.touchRowHeight"), "a row is at least a finger high")
     }
 

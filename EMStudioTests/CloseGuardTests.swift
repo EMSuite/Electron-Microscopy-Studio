@@ -55,12 +55,13 @@ nonisolated final class CloseGuardTests: XCTestCase {
         XCTAssertEqual(CloseGuard.question(dirtyFiles: ["scan.dm4"], busyRooms: []),
                        "The marks on “scan.dm4” are not saved to its session file.")
         XCTAssertEqual(CloseGuard.question(dirtyFiles: [], busyRooms: ["Indexing"]), "Indexing is still working.")
-        XCTAssertEqual(CloseGuard.question(dirtyFiles: [], busyRooms: ["Indexing"], keepsRows: true),
+        XCTAssertEqual(CloseGuard.question(dirtyFiles: [], busyRooms: ["Indexing"], runs: [.kept, .kept]),
                        "Indexing is still working. The rows indexed so far are kept.")
         // A demo scan's run in another window is lost, so nothing is promised. Mutation: promised when any run is kept.
-        XCTAssertTrue(CloseGuard.keepsRows([true, true]))
-        XCTAssertFalse(CloseGuard.keepsRows([true, false]))
-        XCTAssertFalse(CloseGuard.keepsRows([]))
+        XCTAssertNil(CloseGuard.rowsSentence([.kept, .lost]))
+        XCTAssertNil(CloseGuard.rowsSentence([]))
+        XCTAssertEqual(CloseGuard.rowsSentence([.behindFinished]), "The rows indexed so far are lost: the finished run before them is kept with the file.")
+        XCTAssertEqual(CloseGuard.rowsSentence([.kept, .behindFinished]), "Where a finished run is kept with its file, the rows indexed since are lost.")
         XCTAssertEqual(CloseGuard.question(dirtyFiles: [], unkept: ["scan.h5"], busyRooms: []), "Not all the work on “scan.h5” could be kept.")
         XCTAssertEqual(CloseGuard.question(dirtyFiles: ["a.dm4", "b.dm4"], busyRooms: ["Indexing", "Maps"]),
                        "The marks on “a.dm4” and “b.dm4” are not saved to their session files. Indexing and Maps are still working.")
@@ -217,6 +218,10 @@ nonisolated final class CloseGuardTests: XCTestCase {
         state.ebsd.editPipeline { $0.binning = 2 }
         try await waitUntil("the failed write") { !state.work.failures.isEmpty }
         XCTAssertEqual(state.quitQuestion, "Not all the work on “scan.h5” could be kept.")
+        // Red before: "You don't have permission to save the file “patterns.json” in the folder “136f9d…”": names only the app knows.
+        let why = try XCTUnwrap(state.work.failures.values.first?.why)
+        XCTAssertFalse(why.contains(".json"), why)
+        XCTAssertTrue(why.contains(blocked.path), why)
         state.requestCloseDocument(.ebsdDataset)
         let request = try XCTUnwrap(state.roomCloseRequest)
         XCTAssertTrue(state.ebsd.hasDataset)

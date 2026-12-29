@@ -91,6 +91,27 @@ nonisolated final class WorkKeepingTests: XCTestCase {
         XCTAssertNil(try saved(moved))
     }
 
+    /// A failure is said in the person's terms: the disk or the app's folder, and what to do; never the name of a file in it. Red before: the
+    /// system's sentence, with “notes.json” and the folder's fingerprint. Mutation: one of the causes left to the last sentence.
+    func testAFailureSaysWhatThePersonCanDo() {
+        func cocoa(_ code: CocoaError.Code, under posix: Int32? = nil) -> NSError {
+            var info: [String: Any] = [NSFilePathErrorKey: folder.appendingPathComponent("136f9d/notes.json").path]
+            if let posix { info[NSUnderlyingErrorKey] = NSError(domain: NSPOSIXErrorDomain, code: Int(posix)) }
+            return NSError(domain: NSCocoaErrorDomain, code: code.rawValue, userInfo: info)
+        }
+        for full in [cocoa(.fileWriteOutOfSpace), cocoa(.fileWriteUnknown, under: ENOSPC)] {
+            XCTAssertEqual(store.why(full), "The disk is full. Free some space, and it is kept with the next change.")
+        }
+        for denied in [cocoa(.fileWriteNoPermission, under: EACCES), cocoa(.fileReadNoPermission), cocoa(.fileWriteVolumeReadOnly),
+                       cocoa(.fileWriteUnknown, under: EPERM)] {
+            XCTAssertTrue(store.why(denied).hasPrefix("\(AppName.display) may not use its own folder for it."), store.why(denied))
+            XCTAssertFalse(store.why(denied).contains("notes.json"))
+        }
+        XCTAssertEqual(store.why(cocoa(.fileWriteFileExists)),
+                       "\(AppName.display) could not write or read it in its own folder, \(store.folder.path) (\(NSCocoaErrorDomain) 516).")
+        XCTAssertEqual(store.why(WorkStoreRefusal("A part of it is missing.")), "A part of it is missing.")
+    }
+
     /// Mutation: the order ignored, so a slow write lands over the one made as the file closed.
     func testAnOlderWriteNeverReplacesANewerOne() throws {
         let url = try file("a.dm4", "one"), key = try WorkKey(ofFileAt: url)

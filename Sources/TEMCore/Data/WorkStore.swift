@@ -1,7 +1,7 @@
 //
 //  WorkStore.swift
-//  Role: the work done on each file, kept by the app itself (#1378): a file opened again comes back with its FFT, diffraction, EELS and
-//        EBSD work, without a session file to save, a panel to answer or anything written beside the data. Each file has one folder in
+//  Role: the work done on each file, kept by the app itself (#1378): a file opened again comes back with its FFT, diffraction, EDS, EELS
+//        and EBSD work, without a session file to save, a panel to answer or anything written beside the data. Each file has one folder in
 //        Application Support, named by the file's fingerprint (`LinkedFile.fingerprint`: its size, its first and its last MiB), so a
 //        file renamed or moved keeps its work, and another file under the same name does not take it.
 //
@@ -147,13 +147,35 @@ package nonisolated final class WorkStore: Sendable {
         }
     }
 
+    /// Why work was not written or read, and what the person can do: the folder, never the names of the files in it, which are the app's.
+    package func why(_ error: any Error) -> String {
+        if let refusal = error as? WorkStoreRefusal { return refusal.errorDescription ?? "" }
+        let system = error as NSError
+        let cause = (system.userInfo[NSUnderlyingErrorKey] as? NSError).flatMap { $0.domain == NSPOSIXErrorDomain ? Int32($0.code) : nil }
+        let cocoa = system.domain == NSCocoaErrorDomain ? CocoaError.Code(rawValue: system.code) : nil
+        if cocoa == .fileWriteOutOfSpace || cause == ENOSPC || cause == EDQUOT {
+            return "The disk is full. Free some space, and it is kept with the next change."
+        }
+        if cocoa == .fileWriteNoPermission || cocoa == .fileReadNoPermission || cocoa == .fileWriteVolumeReadOnly
+            || [EACCES, EPERM, EROFS].contains(cause) {
+            #if os(macOS)
+            var place = folder   // the first that is there: before the first work is kept, one around it
+            while place.path != "/", !FileManager.default.fileExists(atPath: place.path) { place.deleteLastPathComponent() }
+            return "\(AppName.display) may not use its own folder for it. Allow that in Finder with Get Info on \(place.path)."
+            #else
+            return "\(AppName.display) may not use its own folder for it."
+            #endif
+        }
+        return "\(AppName.display) could not write or read it in its own folder, \(folder.path) (\(system.domain) \(system.code))."
+    }
+
     // MARK: Sections
 
     package func load<Work: FileWork>(_ type: Work.Type, section: String, of key: WorkKey) -> Loaded<Work> {
         let record = file(section, "json", of: key)
         guard FileManager.default.fileExists(atPath: record.path) else { return .none }
         let data: Data
-        do { data = try Data(contentsOf: record) } catch { return .unavailable(ErrorDetail.text(error)) }
+        do { data = try Data(contentsOf: record) } catch { return .unavailable(why(error)) }
         let decoder = Self.decoder
         guard let header = try? decoder.decode(Header.self, from: data), header.kind == WorkEnvelope<Work>.kindName, header.section == section
         else { return .unreadable }
