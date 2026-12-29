@@ -1112,3 +1112,21 @@ missed. The second warning is one press further away than it was; the button say
 
 **What would reverse it.** People who do not find their table. Then the line above the picture names it with a button; the area still does
 not open by itself.
+
+## 2026-12-29 — A map knows how the sample lies on it (#1497)
+
+**What.** Slip traces and the picked point's unit cell are drawn as they lie in the map. Each map says where the sample's X points on its
+picture: up for EDAX's `.ang` and HDF5, EMsoft, orix, kikuchipy and our own indexing, left for Oxford, Bruker and NanoMegas ASTAR. Y is a
+quarter turn counter-clockwise from X, because Z points at the reader. The Slip section shows it and changes it.
+
+**Why.** Up to 2.6.1 every map was drawn as if X pointed right and Y down, which no maker uses, and it is a mirror image: with Z towards the
+reader there is no such frame. DefDAP's numbers were right; its arrows have Y up on the screen and ours had it down. On straight twin
+boundaries, which lie along the trace of a plane both grains share, the drawn trace was off by 45° (median) on an Oxford map and 36° on
+kikuchipy's nickel scan. It is now 2.3° and 2.2° (`SampleXOnMapTests`). D-SEM-101 took no frame change so as to show one frame throughout; the
+frame is now the map's own, stated.
+
+**What stays open.** No file says where X points, and EDAX exports have four settings. A trace looks the same after a half turn, so the
+boundaries tell up from left but not up from down: that part follows kikuchipy's reference frames and MTEX's defaults. An Oxford file
+with an acquisition surface or a scan rotation other than zero is not corrected.
+
+**What would reverse it.** A map of a known crystal whose drawn cell is a half turn off.

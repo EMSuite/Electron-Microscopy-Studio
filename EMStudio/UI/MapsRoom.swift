@@ -378,8 +378,8 @@ struct MapsPointTab: View {
 }
 
 /// The picked point in the Detail panel (#1089; before, an inset on the map, and before #1064 half the room): the pattern there as the
-/// Patterns room shows it when the map came with its patterns, else (design §3) the point's unit cell in the sample frame seen down z
-/// (x to the right, y down, as the map) with its IPF colour, phase and Euler angles.
+/// Patterns room shows it when the map came with its patterns, else (design §3) the point's unit cell as it lies in the map, seen from
+/// above, with its IPF colour, phase and Euler angles.
 struct MapsPointDetail: View {
     /// What `OrientationMapSession.orientation(at:)` gives for an indexed point.
     typealias PointOrientation = (phase: CrystalPhase, euler: SIMD3<Double>, rotation: SIMD4<Double>, rgb: SIMD3<Double>, direction: SampleDirection)
@@ -435,19 +435,18 @@ struct MapsPointDetail: View {
         }
     }
 
-    /// The unit cell of the point's phase in the sample frame, far edges first and fainter, beside its IPF colour.
+    /// The unit cell of the point's phase as it lies in the map (`MapsRoomFormat.unitCellOnMap`), far edges fainter, beside its IPF colour.
     private func cell(_ found: PointOrientation, side: CGFloat) -> some View {
-        let edges = OrientationMaps.unitCellEdges(phase: found.phase, rotation: found.rotation)
+        let edges = MapsRoomFormat.unitCellOnMap(phase: found.phase, rotation: found.rotation, sampleX: session.document?.sampleX ?? .up)
         return Canvas { context, size in
             let scale = min(size.width, size.height) * 0.42
             let centre = CGPoint(x: size.width / 2, y: size.height / 2)
-            // Far edges first and fainter, so the cell reads in depth (z into the sample is away from the viewer).
-            for (a, b) in edges.sorted(by: { $0.0.z + $0.1.z > $1.0.z + $1.1.z }) {
+            for (a, b) in edges {
                 var path = Path()
                 path.move(to: CGPoint(x: centre.x + a.x * scale, y: centre.y + a.y * scale))
                 path.addLine(to: CGPoint(x: centre.x + b.x * scale, y: centre.y + b.y * scale))
                 let depth = (a.z + b.z) / 2
-                context.stroke(path, with: .color(.primary.opacity(depth > 0 ? 0.35 : 0.9)), lineWidth: depth > 0 ? 1 : 2)
+                context.stroke(path, with: .color(.primary.opacity(depth < 0 ? 0.35 : 0.9)), lineWidth: depth < 0 ? 1 : 2)
             }
         }
         .frame(width: side, height: side)

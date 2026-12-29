@@ -77,6 +77,8 @@ package final class OrientationMapSession {
         package let size: Int
         package let notIndexedCount: Int
         package let phaseCounts: [Int: Int]
+        /// How the sample's axes lie on the map: the usual way of whoever wrote it (`usualSampleX`), until the person says otherwise.
+        package var sampleX: SampleXOnMap
 
         package init(fileName: String, url: URL?, map: CrystalMap, source: Source, format: String) {
             self.fileName = fileName; self.url = url; self.map = map; self.source = source; self.format = format
@@ -90,6 +92,7 @@ package final class OrientationMapSession {
             for id in map.phaseIDs { counts[id, default: 0] += 1 }
             phaseCounts = counts
             notIndexedCount = counts[PhaseList.notIndexedID] ?? 0
+            sampleX = OrientationMapSession.usualSampleX(format: format)
         }
 
         package var id: ID { ID(fileName: fileName, source: source) }
@@ -313,6 +316,16 @@ package final class OrientationMapSession {
         case .orix: ".ang (orix)"
         case .unknown: ".ang"
         }
+    }
+
+    /// How the sample's X usually lies on the map of a file of this format (`Document.format`). No file states it. EDAX TSL's frame, which
+    /// EMsoft, orix, kikuchipy and so the Indexing room share, has X up and Y to the left (MTEX's setting 2 of an `.ang`, by its
+    /// documentation by far the most common; kikuchipy's reference frames). Oxford's, Bruker's and NanoMegas ASTAR's has X to the left
+    /// and Y down (MTEX's rotation of a `.ctf` and its setting 4; kikuchipy).
+    package nonisolated static func usualSampleX(format: String) -> SampleXOnMap {
+        let left = format.hasPrefix(".ctf") || format == angFormat(.astar) || format == h5oinaFormat || format == brukerFormat
+            || [EBSDFileFormat.oxfordH5OINA, .oxfordBinary, .brukerH5EBSD].contains { $0.rawValue == format }
+        return left ? .left : .up
     }
 
     /// The Format row of a `.ctf` map, the writer in words (#522: the vendor's code name, "oxford_or_bruker", reached the screen).
@@ -776,6 +789,13 @@ package final class OrientationMapSession {
         guard direction != loadDirection else { return }
         loadDirection = direction
         updateSlip()
+    }
+
+    /// Says how the sample's X lies on the map shown (`Document.sampleX`); the map keeps it while the room holds it.
+    package func setSampleX(_ direction: SampleXOnMap) {
+        guard let shown = document, shown.sampleX != direction else { return }
+        document?.sampleX = direction
+        for i in sources.indices where sources[i].id == shown.id { sources[i].sampleX = direction }
     }
 
     private func updateSlip() {
