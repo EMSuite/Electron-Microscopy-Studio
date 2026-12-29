@@ -434,6 +434,10 @@ nonisolated final class AppWindowsTests: XCTestCase {
             for _ in 0..<200 where tabs.count != count || self.front != front { try await Task.sleep(for: .milliseconds(10)) }
         }
 
+        func wait(for order: [Int], front: Int) async throws {
+            for _ in 0..<200 where tabs != order || self.front != front { try await Task.sleep(for: .milliseconds(10)) }
+        }
+
         func close() { for (window, _) in opened { window.close() } }
     }
 
@@ -492,6 +496,37 @@ nonisolated final class AppWindowsTests: XCTestCase {
         for at in 1...2 { app.take(at) }
         try await app.wait(forTabs: 3, front: 2)
         XCTAssertEqual(app.tabs, [0, 1, 2])
+    }
+
+    /// The system also shows each tab it makes, so the tab shown is one of the new windows when it looks for its place. Red before: that window took its
+    /// asker for closed and stayed where it was.
+    @MainActor func testATabTheSystemShowsStillFindsItsPlace() async throws {
+        let app = TabbedWindows(files: 3)
+        defer { app.close() }
+        for at in 1...3 {
+            app.opened[at - 1].window.addTabbedWindow(app.opened[at].window, ordered: .above)
+            app.opened[at].window.makeKeyAndOrderFront(nil)
+        }
+        XCTAssertEqual(app.front, 3)
+        for at in 1...3 { app.enter(at) }
+        for at in [3, 1, 2] { app.take(at) }
+        try await app.wait(for: [0, 3, 1, 2], front: 2)
+        XCTAssertEqual(app.tabs, [0, 3, 1, 2])
+        XCTAssertEqual(app.front, 2, "the last file")
+    }
+
+    /// The same with one file and another window on screen. Red before: the tab moved into that other window.
+    @MainActor func testATabTheSystemShowsStaysWithTheWindowThatAsked() async throws {
+        let app = TabbedWindows(files: 1), other = TabbedWindows(files: 0)
+        defer { app.close(); other.close() }
+        app.opened[0].window.addTabbedWindow(app.opened[1].window, ordered: .above)
+        app.opened[1].window.makeKeyAndOrderFront(nil)
+        app.enter(1)
+        app.take(1)
+        try await Task.sleep(for: .milliseconds(100))   // nothing is to change, so there is nothing to wait for
+        XCTAssertEqual(app.tabs, [0, 1])
+        XCTAssertEqual(app.front, 1)
+        XCTAssertEqual(other.tabs, [0])
     }
 
     /// A launch with three `--open` files: the first window asks for the tabs of the other two, and then looks for what waits, as every new window does.
