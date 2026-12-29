@@ -122,6 +122,8 @@ nonisolated final class DiffractionCrystalPaneTests: XCTestCase {
         XCTAssertTrue(room.contains("} else { WorkspaceCentre { patternPanel(analysis: analysis, view: view, rows: rows) } }"), "hidden, the pattern takes the room")
         XCTAssertEqual(DiffractionCrystalSplit.storageKey, "diffraction.crystalSplit")
         XCTAssertTrue(try FFTRoomWiringTests.squeezedUI("DiffractionSidePane.swift").contains("DiffractionCrystalPane(analysis: analysis, showsUnitCell: view.showsUnitCell, appearance: view.crystalAppearance,"))
+        // Red before: a slab's words lay over the picture and hid the axes in its corner.
+        XCTAssertFalse(try FFTRoomWiringTests.squeezedUI("DiffractionCrystalPane.swift").contains(".overlay("), "nothing lies over the crystal")
         let a = DiffractionAnalysis()
         a.simulation.isShown = false
         view.showsCrystal = true

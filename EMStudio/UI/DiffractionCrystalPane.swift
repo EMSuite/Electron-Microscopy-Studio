@@ -37,22 +37,22 @@ struct DiffractionCrystalPane: View {
         Group {
             if let orientation = DiffractionCrystalScenes.shown(analysis) {
                 let label = CrystalPaneModel.label(phase: analysis.crystal.name, orientation: orientation, cell: analysis.crystal.structure.cell)
-                CrystalView(slab.map(DiffractionCrystalScenes.coordination(for:)) ?? DiffractionCrystalScenes.coordination(for: analysis.crystal),
-                            appearance: appearance,
-                            orientation: CrystalPaneModel.view(orientation),
-                            showsUnitCell: showsUnitCell,
-                            accessibilityLabel: slab.map { "\(label). \($0.caption)" } ?? label,
-                            onOrientationChange: { turned(to: $0.orientation, isFinal: $0.isFinal) })
-                .onDisappear { analysis.steps.endDrag(); isTurning = false }
-                .overlay(alignment: .bottom) {
+                VStack(spacing: 0) {
+                    CrystalView(slab.map(DiffractionCrystalScenes.coordination(for:)) ?? DiffractionCrystalScenes.coordination(for: analysis.crystal),
+                                appearance: appearance,
+                                orientation: CrystalPaneModel.view(orientation),
+                                showsUnitCell: showsUnitCell,
+                                accessibilityLabel: slab.map { "\(label). \($0.caption)" } ?? label,
+                                onOrientationChange: { turned(to: $0.orientation, isFinal: $0.isFinal) })
+                    .onDisappear { analysis.steps.endDrag(); isTurning = false }
+                    // Under the picture, not over it: in a narrow pane it takes two lines, and over the picture it hid the axes.
                     if let slab {
                         Text(slab.caption)
-                            .font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                            .padding(.horizontal, 8).padding(.vertical, 4)
-                            .background(.regularMaterial, in: .rect(cornerRadius: 6))
-                            .padding(8)
+                            .font(.caption).foregroundStyle(.secondary).monospacedDigit().multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity)
+                            .padding(.horizontal, 8).padding(.vertical, 6)
                             .accessibilityHidden(true)   // said in the view's label
-                            .allowsHitTesting(false)
                     }
                 }
             } else {
