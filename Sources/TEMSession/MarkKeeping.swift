@@ -159,8 +159,8 @@ extension WorkKeeping {
     /// left as they are, and those drawn now are then not kept (`keepsMarks`).
     package func followMarks(of item: OpenItem) {
         guard item.keepsWork, !item.leavesKeptMarks else { return }
-        // A record the read did not see (written by another window meanwhile, or out of its reach) is not this window's to change.
-        followMarks(of: item) { [weak item] in item?.measurements.cameBack ?? false || item?.measurements.goesOn(from: $0) ?? false }
+        // A record the read did not see (written or changed by another window meanwhile, or out of its reach) is not this window's to change.
+        followMarks(of: item) { [weak item] in item?.measurements.wereBroughtBack(from: $0) ?? false || item?.measurements.goesOn(from: $0) ?? false }
     }
 
     /// The file of `item` was read again. When it was written anew meanwhile, the marks are kept for the file as it is now; those kept for

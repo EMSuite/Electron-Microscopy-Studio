@@ -7,6 +7,7 @@
 
 import XCTest
 import Observation
+import Synchronization
 import TEMCore
 import TEMSession
 
@@ -391,38 +392,117 @@ nonisolated final class WorkKeepingTests: XCTestCase {
         XCTAssertTrue(keeping.failures.isEmpty)
     }
 
+    /// Two documents of the same contents, open at once, each with its room and its app's keeping.
+    @MainActor private func followYielding(_ room: Room, _ url: URL, _ keeping: WorkKeeping) async {
+        await keeping.follow(.eels, file: url, name: url.lastPathComponent, section: "notes", yields: true, read: { room.work },
+                             restore: { notes, _ in room.text = notes.text; return nil }).value
+    }
+
     /// A document that yields never takes away what another of the same contents has put in the record, neither with its own work nor by having
-    /// none left; it says so, and writes again once the record is free. Its own writes, one after the other, are no such work. Mutation: the
-    /// record not looked at; only the last write that ended counted as its own.
+    /// none left; it says so, and writes again once the record is free. Mutation: the record not looked at, for a write or for a removal.
     @MainActor func testAYieldingDocumentLeavesTheOthersWork() async throws {
         let url = try file("a.dm4", "one"), copy = try file("copy.dm4", "one")
+        try store.save(Notes(text: "before"), section: "notes", of: try WorkKey(ofFileAt: url))
         let one = Room(), two = Room()
-        let first = WorkKeeping(store: store, interval: .milliseconds(1)), second = WorkKeeping(store: store, interval: .milliseconds(1))
-        func follow(_ room: Room, _ url: URL, _ keeping: WorkKeeping) async {
-            await keeping.follow(.eels, file: url, name: url.lastPathComponent, section: "notes", yields: true, read: { room.work },
-                                 restore: { notes, _ in room.text = notes.text; return nil }).value
-        }
-        await follow(one, url, first)
-        await follow(two, copy, second)
-        for n in 0..<50 {
-            two.text = "theirs \(n)"
-            if n % 7 == 0 { second.flush() } else { await Task.yield() }
-        }
+        let first = WorkKeeping(store: store, interval: .seconds(60)), second = WorkKeeping(store: store, interval: .seconds(60))
+        await followYielding(one, url, first)
+        await followYielding(two, copy, second)
+        two.text = "theirs"
         second.leave(.eels)
-        XCTAssertEqual(try saved(url)?.text, "theirs 49")
+        XCTAssertEqual(try saved(url)?.text, "theirs")
 
-        one.text = "mine"
-        first.flush()
-        XCTAssertFalse(first.isKeeping(.eels))
-        XCTAssertNotNil(first.failures[.eels])
         one.text = ""
         first.flush()
-        XCTAssertEqual(try saved(url)?.text, "theirs 49")
+        XCTAssertEqual(try saved(url)?.text, "theirs", "taken away by a document that has none left")
+        XCTAssertFalse(first.isKeeping(.eels))
+        one.text = "mine"
+        first.flush()
+        XCTAssertEqual(try saved(url)?.text, "theirs")
+        XCTAssertFalse(first.isKeeping(.eels))
 
         try store.remove(section: "notes", of: try WorkKey(ofFileAt: url))
-        one.text = "mine"
         first.flush()
         XCTAssertTrue(first.isKeeping(.eels))
         XCTAssertEqual(try saved(url)?.text, "mine")
+    }
+
+    /// One document alone, its work changing while writes are on their way: none of its own is taken for another copy's. Red before: a write
+    /// that a newer one had overtaken was, and the work was said not to be kept.
+    @MainActor func testAYieldingDocumentKnowsItsOwnWrites() async throws {
+        let url = try file("a.dm4", "one"), room = Room(), keeping = WorkKeeping(store: store, interval: .zero)
+        var events: [String] = []
+        keeping.onEvent = { events.append($0) }
+        await followYielding(room, url, keeping)
+        for n in 0..<300 {
+            room.text = n % 11 == 0 ? "" : "\(n)"
+            if n % 7 == 0 { keeping.flush() } else { await Task.yield() }
+            XCTAssertNil(keeping.failures[.eels])
+        }
+        keeping.flush()
+        XCTAssertTrue(keeping.isKeeping(.eels))
+        XCTAssertEqual(events, [])
+        XCTAssertEqual(try saved(url)?.text, "299")
+    }
+
+    /// The same of the store: a document's writes land in any order, the newest stays, and none is refused. Mutation: the record looked at
+    /// before the order; what a document left there taken from the write it asked for last.
+    func testAClaimKnowsItsOwnWrites() throws {
+        let url = try file("a.dm4", "one"), key = try WorkKey(ofFileAt: url), claim = WorkClaim<Notes>(from: nil, yields: true)
+        func save(_ text: String, _ order: UInt64) throws { try store.save(Notes(text: text), section: "notes", of: key, order: order, claim: claim) }
+        try save("first", 101)
+        try save("third", 103)
+        try save("second", 102)
+        XCTAssertEqual(try saved(url)?.text, "third")
+        XCTAssertEqual(claim.work?.text, "third")
+        try store.remove(section: "notes", of: key, order: 105, claim: claim)
+        try save("fourth", 104)
+        XCTAssertNil(try saved(url))
+        XCTAssertNil(claim.work)
+        try save("sixth", 106)
+        XCTAssertEqual(try saved(url)?.text, "sixth")
+    }
+
+    /// The record is looked at while it is held: a write that waits for another document's sees what that one left. Red before: both had
+    /// looked first, and the second wrote over the first. Mutation: the look outside the lock.
+    func testAWriteThatWaitedSeesTheOthersWork() async throws {
+        let url = try file("a.dm4", "one"), key = try WorkKey(ofFileAt: url), store = try XCTUnwrap(store)
+        let late = Mutex<Task<Bool, Never>?>(nil)
+        // Making the array holds the record, and the other document's write begins meanwhile.
+        try store.save(Scan(runs: ["a"]), section: "scan", of: key, makers: ["a": {
+            late.withLock { $0 = Task.detached {
+                (try? store.save(Scan(runs: []), section: "scan", of: key, claim: WorkClaim<Scan>(from: nil, yields: true))) != nil
+            } }
+            Thread.sleep(forTimeInterval: 0.3)
+            return Data([1])
+        }], claim: WorkClaim<Scan>(from: nil, yields: true))
+        let landed = await late.withLock { $0 }?.value
+        XCTAssertEqual(landed, false)
+        guard case .found(let held) = store.load(Scan.self, section: "scan", of: key) else { return XCTFail("no record") }
+        XCTAssertEqual(held.runs, ["a"])
+    }
+
+    /// A write asked for before another document's, and landing after it, is refused and not dropped without a word; so is one over a record
+    /// that a newer version wrote, or that the disk will not give now. Mutation: each of the three let through or taken for done.
+    func testAClaimIsToldWhatItCannotWrite() throws {
+        let url = try file("a.dm4", "one"), key = try WorkKey(ofFileAt: url)
+        func refused(_ message: String, line: UInt = #line) {
+            let claim = WorkClaim<Notes>(from: Notes(text: "before"), yields: true)
+            XCTAssertThrowsError(try store.save(Notes(text: "mine"), section: "notes", of: key, order: 1, claim: claim), message, line: line)
+            XCTAssertThrowsError(try store.remove(section: "notes", of: key, order: 2, claim: claim), message, line: line)
+            XCTAssertEqual(claim.work?.text, "before", message, line: line)
+        }
+        try store.save(Notes(text: "theirs"), section: "notes", of: key)
+        refused("another document's")
+        XCTAssertEqual(try saved(url)?.text, "theirs")
+        try store.save(LaterNotes(text: "later"), section: "notes", of: key)
+        refused("a newer version's")
+        guard case .newer = store.load(Notes.self, section: "notes", of: key) else { return XCTFail("written over") }
+        try store.remove(section: "notes", of: key)
+        // A folder where the record should be: there, and not to be read.
+        let record = store.folder.appending(path: key.fingerprint).appending(path: "notes.json")
+        try FileManager.default.createDirectory(at: record, withIntermediateDirectories: true)
+        guard case .unavailable = store.load(Notes.self, section: "notes", of: key) else { return XCTFail("the record can be read") }
+        refused("out of reach")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: record.path))
     }
 }

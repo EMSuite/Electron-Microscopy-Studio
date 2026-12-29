@@ -139,7 +139,9 @@ package final class ImageMeasurements {
     package private(set) var sidecar = Sidecar.none
     package private(set) var notes: [Note] = []
     /// The app gave back marks it had kept as the file opened.
-    package private(set) var cameBack = false
+    package var cameBack: Bool { broughtBack != nil }
+    /// Those marks, as they were read.
+    private var broughtBack: KeptMarksRestore?
     /// Raised by every change to the lineage; the file is saved when the sidecar holds this revision.
     package private(set) var revision = 0
     package private(set) var savedRevision = 0
@@ -488,7 +490,7 @@ package final class ImageMeasurements {
     /// it describes is the one the marks are drawn on, and the notes are answered.
     package func didSave(_ request: SessionSave.Request, opened identity: SessionSourceIdentity) {
         savedRevision = request.revision
-        cameBack = false
+        broughtBack = nil
         keptBase = nil
         onDisk = request.lineage
         sourceOnDisk = request.source
@@ -562,7 +564,7 @@ package final class ImageMeasurements {
         notes.removeAll { if case .renamed = $0 { true } else { false } }
         if case .adoptPixelsDiffer = kept.restored.verdict { drawnOn = kept.identity }
         revision += 1
-        cameBack = true
+        broughtBack = kept
         sidecar = .none
         onDisk = nil
         sourceOnDisk = nil
@@ -602,6 +604,13 @@ package final class ImageMeasurements {
         kept.lineage == lineage && kept.identity.pixelSHA256 == drawnOn?.pixelSHA256
     }
 
+    /// Whether these marks are, or were before the person went on, the ones `kept` holds: the read gave them back. Not when another window
+    /// has changed the record since that read.
+    package func wereBroughtBack(from kept: KeptMarks) -> Bool {
+        guard let broughtBack else { return false }
+        return kept == KeptMarks(identity: broughtBack.identity, lineage: broughtBack.restored.lineage, base: broughtBack.base)
+    }
+
     /// Whether marks kept now come back with the picture `opened`: they are of its shape, and no newer version's.
     package func canBeKept(for opened: SessionSourceIdentity?) -> Bool {
         guard !lineage.isReadOnly else { return false }
@@ -623,7 +632,7 @@ package final class ImageMeasurements {
         scaleNode = nil
         notes = []
         sidecar = .none
-        cameBack = false
+        broughtBack = nil
         keptBase = nil
         onDisk = nil
         sourceOnDisk = nil
