@@ -67,6 +67,18 @@ nonisolated final class SampleXOnMapTests: XCTestCase {
         }
     }
 
+    /// The Indexing room's `.ctf` holds the run's angles, in EDAX's frame, not Oxford's. Its `Author` line tells it from Oxford's own.
+    func testTheAppsOwnCTFLiesAsTheRunItCameFrom() {
+        for author in ["Electron Microscopy Studio 2.6.1 (57)", "Electron Microscopy Studio", "macEM 2.1.0 (42)"] {
+            let format = OrientationMapSession.ctfFormat(.oxfordOrBruker, header: ["Channel Text File", "Prj\tni", "Author\t" + author])
+            XCTAssertEqual(OrientationMapSession.usualSampleX(format: format), .up, author)
+        }
+        for author in ["[Unknown]", "macEMission", ""] {
+            let format = OrientationMapSession.ctfFormat(.oxfordOrBruker, header: ["Channel Text File", "Prj\tni", "Author\t" + author])
+            XCTAssertEqual(OrientationMapSession.usualSampleX(format: format), .left, author)
+        }
+    }
+
     /// The picture is only ever turned, never mirrored: X points where it says, Y a quarter turn counter-clockwise, Z at the reader.
     func testTheFrameIsTurnedNeverMirrored() {
         let places: [SampleXOnMap: SIMD3<Double>] = [.up: SIMD3(0, -1, 0), .left: SIMD3(-1, 0, 0), .down: SIMD3(0, 1, 0), .right: SIMD3(1, 0, 0)]

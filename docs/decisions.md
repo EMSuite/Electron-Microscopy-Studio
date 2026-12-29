@@ -1125,7 +1125,9 @@ boundaries, which lie along the trace of a plane both grains share, the drawn tr
 kikuchipy's nickel scan. It is now 2.3° and 2.2° (`SampleXOnMapTests`). D-SEM-101 took no frame change so as to show one frame throughout; the
 frame is now the map's own, stated.
 
-**What stays open.** No file says where X points, and EDAX exports have four settings. A trace looks the same after a half turn, so the
+**What stays open.** An `.ang` or `.ctf` does not say where X points, and EDAX exports have four settings. EDAX's HDF5 (`Coordinate System`)
+and Oxford's `.h5oina` (`Scanning Rotation Angle`) can say it; the reader does not pass it on yet. The boundaries prove it for cubic metals only.
+The app's own `.ctf` holds the Indexing room's angles unchanged, so it opens with X up like the run it came from. A trace looks the same after a half turn, so the
 boundaries tell up from left but not up from down: that part follows kikuchipy's reference frames and MTEX's defaults. An Oxford file
 with an acquisition surface or a scan rotation other than zero is not corrected.
 

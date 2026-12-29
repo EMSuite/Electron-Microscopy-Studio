@@ -1,7 +1,7 @@
 //
 //  SampleXOnMap.swift
 //  Role: how the sample's axes, the ones an orientation's Bunge angles are measured from, lie on the map's picture. A map file gives the
-//        points from left to right and from the top down, but not how X and Y lie on that picture, and the makers differ. What is
+//        points from left to right and from the top down; how X and Y lie on that picture differs by its maker. What is
 //        drawn on the map from an orientation (slip traces, the unit cell) goes through here (macEM#1497).
 //
 

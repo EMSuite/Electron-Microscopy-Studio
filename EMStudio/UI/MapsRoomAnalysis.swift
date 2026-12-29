@@ -690,7 +690,7 @@ struct MapsSlipSection: View {
                     .help("Where the sample's X points on the map; Y is a quarter turn counter-clockwise from it. The slip traces and the unit cell follow it.")
                     .accessibilityIdentifier("maps.slip.sampleX")
                 }
-                InspectorNote("Map files don't say where the sample's X points. Up is usual for EDAX, left for Oxford and Bruker.")
+                InspectorNote("Set by the file's maker: up for EDAX, left for Oxford and Bruker. Change it if the traces look turned.")
                 ForEach(MapsRoomFormat.indexedPhases(document), id: \.id) { entry in
                     InspectorRow(MapsRoomFormat.phaseName(entry.phase, id: entry.id)) {
                         Picker("Slip systems of \(entry.phase.name)",

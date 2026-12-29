@@ -110,7 +110,7 @@ extension MacTEMAgentDoor {
         AgentParameter("load", .choice(SampleDirection.allCases.map(\.rawValue)), summary: "The uniaxial load's sample axis."),
         AgentParameter("sample_x_on_map", .choice(SampleXOnMap.allCases.map(\.rawValue)),
                        summary: "Where the sample's X points on the map (Y a quarter turn counter-clockwise from it): the slip traces and the unit cell follow. "
-                           + "No file states it; a map opens as its maker usually has it, EDAX up, Oxford and Bruker left."),
+                           + "A map opens as its maker usually has it, EDAX up, Oxford and Bruker left; the app does not read it from the file."),
         AgentParameter("slip_phase", .integer(-1...1_000), summary: "With slip_systems: the phase id, as get_maps lists it."),
         AgentParameter("slip_systems", .choice(["none"] + SlipSystemFile.allCases.map(\.rawValue)), summary: "DefDAP's slip-system file, or none."),
         AgentParameter("show_slip_traces", .boolean, summary: "The selected grain's slip traces over the map."),
