@@ -219,6 +219,8 @@ private struct MeasureProfileDetail: View {
 /// under the image (`ImageTablePane`, #864), the width and height the bottom area's.
 struct MeasureProfileChart: View {
     let profile: LineProfile
+    /// The line the profile is taken along.
+    let mark: ImageMark
     let x: AxisCalibration?
     let y: AxisCalibration?
 
@@ -263,7 +265,7 @@ struct MeasureProfileChart: View {
             .chartYAxisLabel("Value")
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityLabel("Line profile")
-            .accessibilityValue(MarkFormat.profileSummary(profile, positions: shown.positions, unit: shown.unit))
+            .accessibilityValue(MarkFormat.profileSummary(profile, of: mark, x: x, y: y))
         }
     }
 }

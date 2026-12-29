@@ -241,7 +241,7 @@ package enum ExportSnapshot {
     /// The infobar, and the VoiceOver announcement, when a vector figure is written (#822).
     package nonisolated static func figureDoneLine(name: String, widthMM: Double, barLeftOut: Bool) -> String {
         let width = "\(Int(widthMM.rounded())) mm wide"
-        return barLeftOut ? "Exported \(name) without the scale bar (the image has no scale) — \(width)" : "Exported \(name) — \(width)"
+        return barLeftOut ? "Exported \(name) without the scale bar (the picture is too small for it) — \(width)" : "Exported \(name) — \(width)"
     }
 
     /// The infobar, and the VoiceOver announcement, when the CSV is written.

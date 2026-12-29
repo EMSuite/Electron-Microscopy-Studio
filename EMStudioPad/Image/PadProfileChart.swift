@@ -25,7 +25,7 @@ struct PadProfileChart: View {
     }
 
     var body: some View {
-        if let profile = page.profile, let image = page.image, !profile.samples.isEmpty {
+        if let profile = page.profile, let mark = page.current, let image = page.image, !profile.samples.isEmpty {
             let shown = MarkFormat.chartPositions(profile, x: image.x, y: image.y)
             // A line across a picture of 19,000 px has as many samples; the chart is drawn anew with every move of the finger.
             let samples = MarkFormat.chartedSamples(profile.samples, columns: 600).map { Sample(id: $0, position: shown.positions[$0], value: profile.samples[$0]) }
@@ -38,7 +38,7 @@ struct PadProfileChart: View {
                     Text("Intensity").foregroundStyle(.padSecondary)
                     Spacer()
                     if let reading {
-                        Text("\(UnitDisplay.number(reading.position, digits: 4)) \(shown.unit) \u{00B7} \(UnitDisplay.number(reading.value, digits: 5))")
+                        Text("\(MarkFormat.position(reading.position, along: mark, x: image.x, y: image.y)) \(shown.unit) \u{00B7} \(UnitDisplay.number(reading.value, digits: 5))")
                             .monospacedDigit()
                     }
                 }
@@ -76,7 +76,7 @@ struct PadProfileChart: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Line profile")
-            .accessibilityValue(MarkFormat.profileSummary(profile, positions: shown.positions, unit: shown.unit))
+            .accessibilityValue(MarkFormat.profileSummary(profile, of: mark, x: image.x, y: image.y))
             .accessibilityIdentifier("pad.image.profile")
         }
     }

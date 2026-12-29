@@ -341,7 +341,7 @@ enum ExportPanels {
     }
 
     static func resultsPanel(for snapshot: ExportResultsSnapshot) -> SavePanel {
-        savePanel(type: .commaSeparatedText, name: snapshot.defaultName, directory: snapshot.directory, message: snapshot.message)
+        savePanel(type: .commaSeparatedText, name: snapshot.defaultName, directory: snapshot.directory, message: ResultsFormat.exportMessage(snapshot.rows))
     }
 
     static func profilePanel(for snapshot: ExportProfileSnapshot) -> SavePanel {

@@ -2,7 +2,7 @@
 //  ResultsFormat.swift
 //  Role: every sentence and number the Results tray shows of a file's measurements: the
 //        group names, a row's Value, Source, Record and badge, the header count, the Info fields, the spoken row, and
-//        the export's name and words. Pure, `nonisolated`, so a test pins each as `MarkFormat` does.
+//        the export's words. Pure, `nonisolated`, so a test pins each as `MarkFormat` does.
 //
 //        THE TRAY AUTHORS NO CLAIM OF TRUST: the Info tab's Method is `ResultRow.Product.badge` (the method's name) and its tooltip is
 //        `ResultRow.Product.validation` (the producer's constant); no trust label is added. Values are the owners' Doubles brought
@@ -49,14 +49,14 @@ nonisolated enum ResultsFormat {
     /// The Value column: a mark as the Image room's row reads (`MarkFormat.value`), a spot as the FFT room's (`FFTRoomFormat`),
     /// a refusal its words. `x`, `y`: the FILE's axes, which decide the unit a metre length is shown in.
     static func value(_ row: ResultRow, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = UnitDisplay.reader) -> String {
-        if let refusal = row.refusal { return refusal.prefix(1).uppercased() + refusal.dropFirst() }
+        if let refusal = row.refusal { return words(refusal.prefix(1).uppercased() + refusal.dropFirst(), locale: locale) }
         switch row.product {
         case .distance:
             guard let pixels = row.entry("length_px")?.value else { return "—" }
-            let px = "\(UnitDisplay.number(pixels, digits: 4, locale: locale)) px"
+            let px = "\(MarkFormat.lengthNumber(pixels, pixels: pixels, locale: locale)) px"
             guard let length = row.entry("length"), let physical = length.value else { return px }
             let shown = lengthShown(physical, unit: length.unit, x: x, y: y)
-            return "\(UnitDisplay.number(shown.value, digits: 4, locale: locale)) \(shown.unit) · \(px)"
+            return "\(MarkFormat.lengthNumber(shown.value, pixels: pixels, locale: locale)) \(shown.unit) · \(px)"
         case .angle:
             guard let angle = row.entry("angle"), let degrees = angle.value else { return "—" }
             let text = UnitDisplay.fixed(degrees, places: 1, locale: locale)
@@ -64,10 +64,10 @@ nonisolated enum ResultsFormat {
         case .profile:
             guard let pixels = row.entry("length_px")?.value else { return "—" }
             guard let length = row.entry("length"), let physical = length.value else {
-                return "Profile · \(UnitDisplay.number(pixels, digits: 3, locale: locale)) px"
+                return "Profile · \(MarkFormat.lengthNumber(pixels, pixels: pixels, locale: locale)) px"
             }
             let shown = lengthShown(physical, unit: length.unit, x: x, y: y)
-            return "Profile · \(UnitDisplay.number(shown.value, digits: 3, locale: locale)) \(shown.unit)"
+            return "Profile · \(MarkFormat.lengthNumber(shown.value, pixels: pixels, locale: locale)) \(shown.unit)"
         case .spot:
             guard let d = row.entry("d"), let dv = d.value, let q = row.entry("q")?.value else { return "—" }
             return FFTRoomFormat.spotValue(d: dv, q: q, unit: d.unit, locale: locale)
@@ -118,7 +118,7 @@ nonisolated enum ResultsFormat {
             parts.append("\(EELSRoomFormat.percent(value, row.entry(name + "_sigma")?.value, locale: locale)) \(name)%")
         }
         if let intensity { parts.append(intensity) }
-        if row.entry("at")?.value == nil, let why = row.entry("at")?.text, !why.isEmpty { parts.append("at%: \(why)") }
+        if row.entry("at")?.value == nil, let why = row.entry("at")?.text, !why.isEmpty { parts.append("at%: \(words(why, locale: locale))") }
         return parts.isEmpty ? "—" : parts.joined(separator: " · ")
     }
 
@@ -136,7 +136,7 @@ nonisolated enum ResultsFormat {
         let parts = ["at", "wt"].compactMap { name in measured(name).map { "\($0) \(name)%" } }
         if !parts.isEmpty { return parts.joined(separator: " · ") }
         guard let net = measured("net") else { return "—" }
-        let why = row.entry("at")?.text ?? ""
+        let why = words(row.entry("at")?.text ?? "", locale: locale)
         return "net \(net) counts" + (why.isEmpty ? "" : " · at%: \(why)")
     }
 
@@ -196,7 +196,7 @@ nonisolated enum ResultsFormat {
         }
     }
 
-    /// One sentence for VoiceOver: "Distance 1, 12.43 nm, 50.02 pixels, <badge>, recorded as s7".
+    /// One sentence for VoiceOver: "Distance 1, 12.4 nm, 50 pixels, <badge>, recorded as s7".
     static func spoken(_ row: ResultRow, value: String, badge: String) -> String {
         let words = value.replacing(" · ", with: ", ").replacing(" px", with: " pixels").replacing("Å⁻¹/px", with: UnitWords("Å⁻¹/px").spoken)
         return "\(row.label), \(FFTRoomFormat.spoken(words)), \(badge.replacing(" · ", with: " ")), \(row.lineage.map { "recorded as \($0)" } ?? "not recorded")"
@@ -306,10 +306,15 @@ nonisolated enum ResultsFormat {
     /// A text longer than this is a note over the section's whole width, not a value at its right edge.
     private static let noteLength = 40
 
-    /// `text` with the reader's decimal mark: a row's words have a point, for the CSV that shares them. A version ("v1.5.0") stays, and so does a name.
+    /// An entry's words; a name keeps its point.
     private static func words(_ entry: ResultRow.Entry, locale: Locale) -> String {
-        guard !["region", "standard", "crystal", "line", "edge", "family"].contains(entry.name), let mark = locale.decimalSeparator, mark != "." else { return entry.text }
-        return entry.text.replacing(/\w+(?:\.\w+)+/) { found -> String in
+        ["region", "standard", "crystal", "line", "edge", "family"].contains(entry.name) ? entry.text : words(entry.text, locale: locale)
+    }
+
+    /// `text` with the reader's decimal mark: a row's words have a point, for the CSV that shares them. A version ("v1.5.0") stays.
+    private static func words(_ text: String, locale: Locale) -> String {
+        guard let mark = locale.decimalSeparator, mark != "." else { return text }
+        return text.replacing(/\w+(?:\.\w+)+/) { found -> String in
             let token = String(found.output)
             return token.wholeMatch(of: /\d+\.\d+(?:e\d*)?/) == nil ? token : token.replacing(".", with: mark)
         }
@@ -327,7 +332,14 @@ nonisolated enum ResultsFormat {
     /// file's axes, which decide the unit of a length as in `value`.
     static func field(_ entry: ResultRow.Entry, in row: ResultRow? = nil, x: AxisCalibration? = nil, y: AxisCalibration? = nil,
                       locale: Locale = UnitDisplay.reader) -> (name: String, text: String) {
-        var text = entry.value.map { number(shown($0, of: entry, in: row, x: x, y: y).value, digits(entry, in: row), locale: locale) } ?? ""
+        var text = entry.value.map { value -> String in
+            let value = shown(value, of: entry, in: row, x: x, y: y).value
+            // A line's length as the Image room's row and Value above have it.
+            if ["length", "length_px"].contains(entry.name), let pixels = row?.entry("length_px")?.value {
+                return MarkFormat.lengthNumber(value, pixels: pixels, locale: locale)
+            }
+            return number(value, digits(entry, in: row), locale: locale)
+        } ?? ""
         if entry.value != nil, ["intensity", "intensity_sigma"].contains(entry.name), let i = row?.entry("intensity")?.value {
             let shown = EELSRoomFormat.intensity(i, row?.entry("intensity_sigma")?.value, locale: locale)
             text = entry.name == "intensity" ? shown.value : shown.sigma ?? text
@@ -356,9 +368,6 @@ nonisolated enum ResultsFormat {
 
     static func count(_ n: Int) -> String { n == 1 ? "1 result" : "\(n) results" }
 
-    /// The results CSV's session line: the Image room's state line (what is saved), or this when there is no mark to save.
-    static func session(firstLine: String?) -> String { firstLine ?? "No marks in this file's session record." }
-
     static let emptyTitle = "No results yet"
     /// Every room that sends rows here, from the groups' own owners (`owner`), in the groups' order (#1031): "Measure in the Image,
     /// FFT, Diffraction, EDS or EELS room; the numbers appear here."
@@ -374,8 +383,9 @@ nonisolated enum ResultsFormat {
 
     // MARK: Export
 
-    /// The name the save panel starts as: "scan.results" (the panel's content type adds ".csv"). Never an extension.
-    static func exportName(fileName: String) -> String { "\(ExportSnapshot.stem(of: fileName)).results" }
+    static func exportMessage(_ rows: [ResultRow]) -> String {
+        exportMessage(rows: rows.count, groups: ResultRow.Group.allCases.filter { group in rows.contains { $0.group == group } })
+    }
 
     static func exportMessage(rows: Int, groups: [ResultRow.Group]) -> String {
         "\(count(rows)) · \(groups.map(title).joined(separator: " and ")) · numbers exact, one line per quantity"

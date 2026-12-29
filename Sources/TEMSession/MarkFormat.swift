@@ -9,8 +9,7 @@ import ImagoCore
 import TEMBase
 import TEMCore
 
-/// What a mark's value reads as, pure so a test pins it. A length is `UnitDisplay.number` at 4
-/// significant digits (a profile's at 3), an angle one decimal; the unit label is `UnitDisplay.label`. Every function takes
+/// What a mark's value reads as, pure so a test pins it. A length has the digits its pixels support (`lengthDigits`), an angle one decimal; the unit label is `UnitDisplay.label`. Every function takes
 /// the FILE's axes and does the display conversion itself (a metre axis in nm, µm or mm): a caller cannot forget it.
 package nonisolated enum MarkFormat {
     /// The file's axes as shown: both in one unit, and the way from the file's unit to it.
@@ -41,7 +40,27 @@ package nonisolated enum MarkFormat {
                          factor: unit.perMetre, unit: unit.label)
     }
 
-    /// The row's text: "12.43 nm · 50.02 px", or "50.02 px" uncalibrated; "63.2°", with " (pixel grid)" when the angle
+    /// How many significant digits of a length are shown (#1440): at most four, and no decimal finer than a twentieth of a pixel: that rule
+    /// moves a length by a quarter of a pixel at most, and 5.185 nm in pixels of 26 pm reads "5.19 nm". A length in pixels has one decimal at most
+    /// (two below one pixel). Two digits are always shown, and whole units are never rounded away for the pixel's sake (a line of 4 px set to 55 nm reads "55 nm").
+    /// `value` is in the unit shown, `pixels` the same line's length in pixels. A length along a line drawn on an image takes its digits here,
+    /// in the row, on the picture, beside its profile's chart and in the Results tray. Files keep every digit.
+    package static func lengthDigits(_ value: Double, pixels: Double) -> Int {
+        guard value.isFinite, value != 0, pixels.isFinite, pixels > 0 else { return 4 }
+        // The margin is for a pixel of 0.2 computed as 0.2 + 1e-17.
+        let finest = (log10(abs(value) / pixels / 20) - 1e-9).rounded(.up)
+        let digits = log10(abs(value)).rounded(.down) + 1 + max(0, -finest)
+        return Int(min(max(digits, 2), 4))
+    }
+
+    /// A length as text, without its unit: `lengthDigits`, in the reader's spelling. The value is taken to twelve digits first: a file in metres is
+    /// brought to nm before the line is measured or after it, which differ in the last bit, and 9 px of 0.25 nm lie half way between 2.2 and 2.3.
+    package static func lengthNumber(_ value: Double, pixels: Double, locale: Locale = UnitDisplay.reader) -> String {
+        let value = value.isFinite ? Double(String(format: "%.12g", value)) ?? value : value
+        return UnitDisplay.number(value, digits: lengthDigits(value, pixels: pixels), locale: locale)
+    }
+
+    /// The row's text: "12.4 nm · 50 px", or "50 px" uncalibrated; "63.2°", with " (pixel grid)" when the angle
     /// was taken on the pixel grid (no common physical unit); "Profile · 25.1 nm" / "Profile · 50 px"; "—" for an angle
     /// with an arm of zero length.
     package static func value(_ mark: ImageMark, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = UnitDisplay.reader) -> String {
@@ -51,9 +70,9 @@ package nonisolated enum MarkFormat {
         switch mark.kind {
         case .distance:
             let length = ImageMeasurement.distance(p[0], p[1], x: axes.x, y: axes.y)
-            let pixels = "\(UnitDisplay.number(length.pixels, digits: 4, locale: locale)) px"
+            let pixels = "\(lengthNumber(length.pixels, pixels: length.pixels, locale: locale)) px"
             guard let physical = length.physical, let unit = length.unit else { return pixels }
-            return "\(UnitDisplay.number(physical, digits: 4, locale: locale)) \(UnitDisplay.label(unit)) · \(pixels)"
+            return "\(lengthNumber(physical, pixels: length.pixels, locale: locale)) \(UnitDisplay.label(unit)) · \(pixels)"
         case .angle:
             guard let angle = ImageMeasurement.angle(p[0], vertex: p[1], p[2], x: axes.x, y: axes.y) else { return "—" }
             let degrees = UnitDisplay.fixed(angle.degrees, places: 1, locale: locale)
@@ -63,16 +82,16 @@ package nonisolated enum MarkFormat {
         }
     }
 
-    /// The length of a line alone to three digits, "25.1 nm" or "50 px": a profile's row says it after the kind, and the selected profile
+    /// The length of a line alone, "25.1 nm" or "50 px": a profile's row says it after the kind, and the selected profile
     /// has it at its end on the picture.
     package static func length(_ mark: ImageMark, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = UnitDisplay.reader) -> String {
         guard mark.points.count == 2 else { return "—" }
         let axes = shown(x: x, y: y)
         let length = ImageMeasurement.distance(mark.points[0], mark.points[1], x: axes.x, y: axes.y)
         guard let physical = length.physical, let unit = length.unit else {
-            return "\(UnitDisplay.number(length.pixels, digits: 3, locale: locale)) px"
+            return "\(lengthNumber(length.pixels, pixels: length.pixels, locale: locale)) px"
         }
-        return "\(UnitDisplay.number(physical, digits: 3, locale: locale)) \(UnitDisplay.label(unit))"
+        return "\(lengthNumber(physical, pixels: length.pixels, locale: locale)) \(UnitDisplay.label(unit))"
     }
 
     /// The one value beside a mark on the picture: the length in the shown unit, or in pixels without one; the angle.
@@ -123,13 +142,22 @@ package nonisolated enum MarkFormat {
         return kept
     }
 
-    /// The chart's spoken overview: how many samples, how long the line, the lowest and the highest value.
-    package static func profileSummary(_ profile: LineProfile, positions: [Double], unit: String,
-                               locale: Locale = UnitDisplay.reader) -> String {
+    /// A position along `mark`, in the unit of `chartPositions`, with the digits a length of that size has (`lengthDigits`).
+    package static func position(_ value: Double, along mark: ImageMark, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = UnitDisplay.reader) -> String {
+        guard mark.points.count == 2 else { return UnitDisplay.number(value, digits: 4, locale: locale) }
+        let axes = shown(x: x, y: y)
+        let line = ImageMeasurement.distance(mark.points[0], mark.points[1], x: axes.x, y: axes.y)
+        return lengthNumber(value, pixels: line.physical.map { value * line.pixels / $0 } ?? value, locale: locale)
+    }
+
+    /// The chart's spoken overview: how many samples, how long the line (the row's digits), the lowest and the highest value.
+    package static func profileSummary(_ profile: LineProfile, of mark: ImageMark, x: AxisCalibration?, y: AxisCalibration?,
+                                       locale: Locale = UnitDisplay.reader) -> String {
         guard let low = profile.samples.min(), let high = profile.samples.max() else { return "No samples" }
-        let length = positions.last ?? 0
+        let (positions, unit) = chartPositions(profile, x: x, y: y)
+        let length = position(positions.last ?? 0, along: mark, x: x, y: y, locale: locale)
         let spokenUnit = unit == "px" ? "pixels" : unit
-        return "\(profile.samples.count) samples over \(UnitDisplay.number(length, digits: 3, locale: locale)) \(spokenUnit); "
+        return "\(profile.samples.count) samples over \(length) \(spokenUnit); "
             + "lowest \(UnitDisplay.number(low, digits: 6, locale: locale)), highest \(UnitDisplay.number(high, digits: 6, locale: locale))"
     }
 }

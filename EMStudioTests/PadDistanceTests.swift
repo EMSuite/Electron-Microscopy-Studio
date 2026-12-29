@@ -40,7 +40,7 @@ nonisolated final class PadDistanceTests: XCTestCase {
         try XCTSkipUnless(FileManager.default.fileExists(atPath: path), "zenodo-10609594 is not in the data folder ($MACEM_DATA)")
         let mac = try AppState.decode(URL(fileURLWithPath: path)).0
         let line = ImageMark(kind: .distance, points: [CGPoint(x: 76.76, y: 98.34), CGPoint(x: 179.24, y: 165.75)].map(PictureCorner.imagePoint))
-        XCTAssertEqual(MarkFormat.value(line, x: mac.x, y: mac.y, locale: Locale(identifier: "de_DE")), "5,509 nm \u{00B7} 122,7 px")
+        XCTAssertEqual(MarkFormat.value(line, x: mac.x, y: mac.y, locale: Locale(identifier: "de_DE")), "5,51 nm \u{00B7} 122,7 px")
     }
 
     /// Red under: a peak lost where a long profile is thinned for the chart, a sample out of order, or a short profile thinned at all.

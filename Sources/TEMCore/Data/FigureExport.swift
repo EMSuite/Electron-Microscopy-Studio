@@ -60,8 +60,8 @@ package nonisolated enum FigureExport {
     }
 
     /// The figure of the image: its picture across the style's width, then the marks (when `options.marks`) and the scale bar
-    /// (when `options.scaleBar` and the image is calibrated) as vectors. `barLeftOut` is true when the bar was asked for and the
-    /// image has no scale for it. Throws `ExportFile.Failure.tooLarge` above `ImageExport.maximumSide`, as the PNG does.
+    /// (when `options.scaleBar`) as vectors. `barLeftOut` is true when the bar was asked for and the picture is too small for it
+    /// (`barPlan`). Throws `ExportFile.Failure.tooLarge` above `ImageExport.maximumSide`, as the PNG does.
     package static func scene(source: ExportSource, display: ImageExport.Display, marks: [ImageExport.Mark], options: ImageExport.Options,
                               width: FigureStyle.Width) throws -> (scene: FigureScene, barLeftOut: Bool) {
         guard display.width <= ImageExport.maximumSide, display.height <= ImageExport.maximumSide else {
@@ -73,7 +73,7 @@ package nonisolated enum FigureExport {
         let k = style.widthPoints / Double(display.width)
         let height = Double(display.height) * k
         var layers: [FigureLayer] = [.raster(raster, frame: FigureRect(x: 0, y: 0, width: style.widthPoints, height: height))]
-        let plan = options.scaleBar ? ImageExport.scaleBarPlan(x: source.x, y: source.y, width: display.width, height: display.height) : nil
+        let plan = options.scaleBar ? barPlan(source: source, display: display, pointsPerPixel: k, height: height, typeSize: style.typeSize) : nil
         if options.marks {
             layers += markLayers(marks, pointsPerPixel: k, picture: CGSize(width: style.widthPoints, height: height), typeSize: style.typeSize,
                                  bar: plan.map { barPlate($0, pointsPerPixel: k, height: height, typeSize: style.typeSize) })
@@ -215,6 +215,15 @@ package nonisolated enum FigureExport {
         let ticks = ends.count == 2 ? MarkDrawing.ticks(from: ends[0], to: ends[1], length: endTick) : []
         let lines = [points] + ticks.map { [FigurePoint(x: $0.0.x, y: $0.0.y), FigurePoint(x: $0.1.x, y: $0.1.y)] }
         return edged(lines.map { FigurePath(points: $0, stroke: markColor, lineWidth: markLineWidth) })
+    }
+
+    /// The bar's length and label (ImagoKit's `ScaleBarMath`, as the PNG's), or nil when its plate is wider than half the picture or higher than
+    /// all of it. Measured in the figure's points: a 64-pixel image has no room for a bar in the PNG's pixels, and plenty across 90 mm (#1217).
+    static func barPlan(source: ExportSource, display: ImageExport.Display, pointsPerPixel k: Double, height: Double, typeSize: Double) -> ScaleBarPlan? {
+        guard let plan = ScaleBarMath.plan(x: source.x, y: source.y, width: display.width, height: display.height, unitLabel: UnitDisplay.label)
+        else { return nil }
+        let plate = barPlate(plan, pointsPerPixel: k, height: height, typeSize: typeSize)
+        return plate.width <= Double(display.width) * k / 2 && plate.y >= 0 ? plan : nil
     }
 
     /// The scale bar's plate at the bottom left of a picture `height` points high.
@@ -410,7 +419,7 @@ package nonisolated enum FigureExport {
             layers += edged([FigureMarkers(shape: .cross, centers: unexplained, size: spotRing, stroke: unexplainedColor, lineWidth: markLineWidth)])
         }
         let typeSize = made.scene.style.typeSize, height = made.scene.heightPoints
-        let plan = scaleBar ? ImageExport.scaleBarPlan(x: source.x, y: source.y, width: display.width, height: display.height) : nil
+        let plan = scaleBar ? barPlan(source: source, display: display, pointsPerPixel: k, height: height, typeSize: typeSize) : nil
         if labels {
             layers += patternWords(overlay, spots: spots, hasTable: !extras.table.isEmpty,
                                    bar: plan.map { barPlate($0, pointsPerPixel: k, height: height, typeSize: typeSize) },
