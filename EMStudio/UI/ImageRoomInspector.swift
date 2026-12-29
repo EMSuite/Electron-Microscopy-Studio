@@ -254,6 +254,9 @@ struct ImageInfoSection: View {
             // What the reader must say beyond the numbers ("frame 1 of 212", "8-bit render, not counts"): the
             // pane's header carries them too, so they are never off screen.
             ForEach(image.notes, id: \.self) { InspectorNote($0) }
+            if let closed = ImageInfoFormat.closedScaleFile(appState.openItems.selected?.closedScaleFile, image: image) {
+                InspectorNote(closed + " Set Scale measures the picture without it.")
+            }
         }
     }
 }
