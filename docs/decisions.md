@@ -1105,12 +1105,12 @@ another picture.
 (Iakoubovskii) the density, the beam energy and both angles, typed or the file's. The room names the missing ones and fills in none: it no
 longer starts at 2.7 g/cm³ or at a λ of 100 nm.
 
-Align looks for the zero-loss peak in the Signal range, ±5 eV at first; a typed range is always the one searched. Where the axis starts
-above 0 eV and ±5 eV holds no peak, it looks within 5 eV of the map's highest point, and a warning beside t/λ names that energy, since it
-can be a plasmon. exSpy searches the whole axis there; a thick pixel would then be lined up by its plasmon. Where the axis holds 0 eV but
-the strongest peak lies outside the range, and the range has none of its own, Align runs as asked and a warning beside t/λ names the peak's
-place; the range is not widened by itself. The subpixel pass compares with the first pixel that has a clear peak (exSpy: with the first
-pixel).
+Align looks for the zero-loss peak in the Signal range, ±5 eV at first. A typed range is the one searched, unless it holds no channel of the
+axis. Where the axis starts above 0 eV and ±5 eV holds no peak of its own, Align looks within 5 eV of the map's highest point, and a warning
+beside t/λ names that energy, since it can be a plasmon. exSpy searches the whole axis there; a thick pixel would then be lined up by its
+plasmon. Where the axis holds 0 eV but the highest point lies outside the range, and the range has no peak of its own, Align runs as asked
+and a warning names that place; the range is not widened by itself. The subpixel pass compares with the first pixel that has a clear peak
+(exSpy: with the first pixel); with a range away from 0 eV it is left out, and the readout says so.
 
 **Limit.** This is for a low loss with a core loss beside it. A file of one cube that starts above 0 eV stays a core loss without Align or t/λ:
 nothing in it says whether its axis is off or its zero-loss peak was never recorded.

@@ -442,30 +442,34 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
         XCTAssertEqual(EELSAlignChoice().search(in: near).options.signalRangeEV, 1...5)
         XCTAssertNil(EELSAlignChoice().search(in: near).takenForPeakEV, "the range has a peak of its own")
         // The start of a background that only falls is named too.
-        let falling = try LowLossSpectrumImage(nx: 1, ny: 1, channels: 200, counts: (0..<200).map { 1e6 * pow(Double($0 + 40), -2) },
-                                               energyOffsetEV: 20, energyScaleEV: 0.5)
-        XCTAssertEqual(EELSAlignChoice().search(in: falling).options.signalRangeEV, 20...25)
-        XCTAssertEqual(EELSAlignChoice().search(in: falling).takenForPeakEV, 20)
-        // A typed range off the axis can't be searched.
+        for offset in [1.0, 20] {
+            let falling = try LowLossSpectrumImage(nx: 1, ny: 1, channels: 200, counts: (0..<200).map { 1e6 * pow(Double($0 + 40), -2) },
+                                                   energyOffsetEV: offset, energyScaleEV: 0.5)
+            XCTAssertEqual(EELSAlignChoice().search(in: falling).options.signalRangeEV, offset...(offset + 5))
+            XCTAssertEqual(EELSAlignChoice().search(in: falling).takenForPeakEV, offset)
+        }
+        // A range without a channel of the axis can't be searched: a typed one off it, and the default one on an axis that starts just below 5 eV.
         XCTAssertEqual(try EELSAlignChoice(signalRangeEV: 200...210).search(in: image(from: -5)).takenForPeakEV, 15)
+        XCTAssertEqual(try XCTUnwrap(try EELSAlignChoice().search(in: image(from: 4.8)).takenForPeakEV), 24.8, accuracy: 1e-9)
     }
 
-    /// One pixel is so thick that its plasmon is higher than its zero-loss peak: every pixel's peak is still found at the same energy, with the peak near
-    /// the end of the default range and with one outside it. Red under: the whole axis searched, which takes that pixel's plasmon for its peak.
+    /// One pixel is so thick that its plasmon is higher than its zero-loss peak: every pixel's peak is still found, with the peaks about the end
+    /// of the default range and outside it. Red under: the whole axis searched, which takes that pixel's plasmon for its peak; the default range kept
+    /// for holding the highest point, which cuts the peak of the pixel that drifted.
     func testAThickPixelIsNotAlignedByItsPlasmon() throws {
-        for (offset, channel, range) in [(2.0, 11, 2.0...5.0), (4, 20, 4...14)] {     // the peak at 4.75 and at 9 eV
+        for (offset, channel, range) in [(2.0, 11, 2.0...9.75), (4, 20, 4...14)] {    // the peak at 4.75 and at 9 eV
             let pixels = 8, n = 200
             var counts = [Double](repeating: 1, count: pixels * n)
             for p in 0..<pixels {
-                let height = p == 5 ? 400.0 : 1400
-                counts[p * n + channel - 1] = height / 5; counts[p * n + channel] = height; counts[p * n + channel + 1] = height / 5
+                let height = p == 5 ? 400.0 : 1400, at = p * n + channel + (p == 2 ? 2 : 0)  // pixel 2 drifted by 0.5 eV
+                counts[at - 1] = height / 5; counts[at] = height; counts[at + 1] = height / 5
             }
             for k in 58..<63 { counts[5 * n + channel + k] = 1500 }                    // a plasmon 15 eV after the peak
             let image = try LowLossSpectrumImage(nx: 4, ny: 2, channels: n, counts: counts, energyOffsetEV: offset, energyScaleEV: 0.25)
             let searched = EELSAlignChoice().search(in: image).options.signalRangeEV
             XCTAssertEqual(searched, range)
             let centres = try EELSAlignment.zeroLossPeakCentre(image, signalRangeEV: searched)
-            XCTAssertEqual(centres, [Double?](repeating: offset + 0.25 * Double(channel), count: pixels), "axis from \(offset) eV")
+            XCTAssertEqual(centres, (0..<pixels).map { offset + 0.25 * Double(channel + ($0 == 2 ? 2 : 0)) }, "axis from \(offset) eV")
         }
     }
 
@@ -509,7 +513,7 @@ nonisolated final class EELSAlignOptionsTests: XCTestCase {
             counts[peak] += zeroLoss
             for k in 45..<60 { counts[k] += 1000 }          // a plasmon at 12.5 to 19.5 eV
             let image = try LowLossSpectrumImage(nx: 1, ny: 1, channels: n, counts: counts, energyOffsetEV: -10, energyScaleEV: 0.5)
-            return EELSAlignNotes.highestAway(image, signalRangeEV: -5...5)
+            return EELSAlignChoice().search(in: image).peakOutsideEV
         }
         XCTAssertNil(try outside(zeroLoss: 5000, at: 20))
         XCTAssertNil(try outside(zeroLoss: 200, at: 20), "weaker than the plasmon, and a peak")
