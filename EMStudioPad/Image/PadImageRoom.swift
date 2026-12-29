@@ -17,12 +17,9 @@ import TEMSession
 struct PadImageRoom: View {
     @Bindable var room: PadImages
     let library: LibraryModel
-    @State private var frame = PadFrameState()
-    @State private var export = PadImageExport()
+    let frame: PadFrameState
+    let export: PadImageExport
     @State private var step = Step.measure
-    /// The library's row of each image opened from it.
-    @State private var rows: [OpenItem.ID: UUID] = [:]
-    @Environment(\.undoManager) private var undoManager
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     enum Step: String, CaseIterable { case measure = "Measure", particles = "Particles", fft = "FFT" }
@@ -30,9 +27,7 @@ struct PadImageRoom: View {
     var body: some View {
         // Set Scale opens at the top of the settings, wherever they were scrolled to: its field is what comes next.
         ScrollViewReader { settings in
-            withLibrary
-                .followsWindowUndo(room.undo)
-                .onChange(of: undoManager.map(ObjectIdentifier.init), initial: true) { room.undoManager = undoManager }
+            framed
                 .onChange(of: room.scaleEntry == nil) { _, isClosed in
                     if !isClosed { settings.scrollTo(PadImageSettings.scaleEntryID, anchor: .top) }
                 }
@@ -66,37 +61,10 @@ struct PadImageRoom: View {
         .onChange(of: room.tool) { forget() }
         .onChange(of: page?.item.frame) { forget() }
         // "Exported" makes room as soon as the person looks at something else.
-        .onChange(of: page?.id) { export.forget() }
         .onChange(of: page?.measurements.selection) { export.forget() }
         .onChange(of: room.scaleEntry == nil) { export.forget() }
         .onChange(of: page?.canvas.touch.isActive) { _, isActive in if isActive == true { export.forget() } }
         .onChange(of: page?.canvas.tool) { _, shape in room.followCanvas(shape ?? nil) }
-        .sheet(isPresented: $export.isChoosing, onDismiss: export.sheetIsGone) {
-            if let choices = Binding($export.choices) { PadPictureSheet(choices: choices, export: export.want) }
-        }
-        .fileMover(isPresented: $export.isMoving, file: export.file) { export.moved($0) }
-    }
-
-    private var withLibrary: some View {
-        framed
-            // The panel belongs to the picture: over the start page, which is the library itself, it would show the same list twice.
-            .accessibilityHidden(room.hasPicture && frame.isLibraryOpen)
-            .overlay {
-                if room.hasPicture {
-                    Color.clear
-                        .allowsHitTesting(false)
-                        .libraryPanel(isPresented: $frame.isLibraryOpen, model: library) {
-                            LibraryView(model: library, contentTypes: PadImageFiles.contentTypes) { frame.isLibraryOpen = false }
-                        }
-                }
-            }
-            // The library marks the image on screen, also after one was closed or an undo brought another one back.
-            .onChange(of: library.openFile) { if let id = room.page?.id, let row = library.openFile { rows[id] = row } }
-            .onChange(of: room.page?.id) { _, id in library.openFile = id.flatMap { rows[$0] } }
-            .onChange(of: frame.isLibraryOpen) { if !room.hasPicture { frame.isLibraryOpen = false } }
-            .dropDestination(for: URL.self) { urls, _ in library.open(urls) }
-            .onOpenURL { library.open([$0]) }
-            .libraryWindow()
     }
 
     private func forget() {
@@ -163,7 +131,7 @@ struct PadImageRoom: View {
     }
 
     /// What happened, and beside it what to do about it.
-    private static func check(_ text: String) -> PadSentence {
+    static func check(_ text: String) -> PadSentence {
         guard let end = text.firstRange(of: ". ") else { return PadSentence(.check, text) }
         return PadSentence(.check, String(text[..<end.lowerBound]), detail: String(text[end.upperBound...]))
     }
@@ -174,12 +142,12 @@ struct PadImageRoom: View {
     }
 }
 
-private extension String {
+extension String {
     /// "Not calibrated" inside a sentence: "not calibrated"; a number stays.
     var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
 }
 
-private extension PadUndo {
+extension PadUndo {
     /// The window's undo in the frame's top row. The availability has the menu's words ("Undo Add Distance"); the frame wants the step's alone.
     init(_ undo: UndoAvailability) {
         func step(_ title: String, _ verb: String) -> String? { title.hasPrefix(verb + " ") ? String(title.dropFirst(verb.count + 1)) : nil }

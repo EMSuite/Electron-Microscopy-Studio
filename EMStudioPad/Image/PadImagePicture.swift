@@ -42,7 +42,7 @@ struct PadImagePicture: View {
 }
 
 /// The pixels as the item's display settings draw them.
-private struct PadImagePixels: View {
+struct PadImagePixels: View {
     let presentation: ImagePresentation
     let geometry: CanvasGeometry
 
@@ -132,7 +132,7 @@ private struct PadMarkButtons: View {
     }
 }
 
-private struct PadMarkButtonStyle: ButtonStyle {
+struct PadMarkButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.body)

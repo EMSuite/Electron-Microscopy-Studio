@@ -87,6 +87,13 @@ final class PadImageExport {
         write(snapshot.defaultName, "csv") { try await snapshot.write(to: $0, leaveOutFileNames: leavesOutNames); return nil }
     }
 
+    /// A pattern's rings and spots, as the Mac's Export Table writes them.
+    func rings(of page: PadPatternPage) {
+        guard !isWriting, let image = page.image, let text = page.exportText else { return }
+        forget()
+        write("\((image.fileName as NSString).deletingPathExtension) diffraction", "csv") { try text.write(to: $0, atomically: true, encoding: .utf8); return nil }
+    }
+
     /// What Files did with the file. A cancelled move says nothing.
     func moved(_ result: Result<URL, any Error>) {
         switch result {

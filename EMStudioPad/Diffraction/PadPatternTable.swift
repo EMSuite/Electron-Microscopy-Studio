@@ -1,0 +1,84 @@
+//
+//  PadPatternTable.swift
+//  Role: the fitted rings and the spots with their spacings, in the tray: the Mac's readout with its digits. A press selects one.
+//
+
+import ShellPad
+import SwiftUI
+import TEMCore
+import TEMSession
+
+struct PadPatternTable: View {
+    let page: PadPatternPage
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        let rows = page.rows, expects = page.expects
+        ScrollView {
+            // At the accessibility sizes a table becomes one block for each row.
+            if textSize.isAccessibilitySize {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(rows) { row in
+                        line(row) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(PadPatternFormat.name(row)).fontWeight(.semibold)
+                                ForEach(words(row, expects: expects).filter { !$0.isEmpty }, id: \.self) { Text($0) }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+            } else {
+                VStack(spacing: 0) {
+                    columns(["", "Spacing", "q", "Radius"] + (expects ? ["Listed", "Difference"] : []))
+                        .foregroundStyle(.padSecondary)
+                        .accessibilityHidden(true)
+                    ForEach(rows) { row in
+                        line(row) {
+                            if row.radiusPx == nil {
+                                Text("\(PadPatternFormat.name(row)): \(row.verdictWords.asSentence)")
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 8)
+                            } else {
+                                columns([PadPatternFormat.name(row)] + words(row, expects: expects))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .font(.subheadline.monospacedDigit())
+    }
+
+    private func line(_ row: DiffractionReadoutRow, @ViewBuilder _ content: () -> some View) -> some View {
+        let isSelected = page.view.selection == row.id
+        return Button { page.select(isSelected ? nil : row.id) } label: {
+            content()
+                .padding(.vertical, 4)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+                .background(isSelected ? AnyShapeStyle(.tint.opacity(0.25)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("pad.pattern.row.\(PadPatternFormat.name(row))")
+    }
+
+    private func columns(_ words: [String]) -> some View {
+        HStack(spacing: 8) {
+            ForEach(words.indices, id: \.self) { index in
+                Text(words[index]).lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, alignment: index == 0 ? .leading : .trailing)
+            }
+        }
+        .padding(.horizontal, 8)
+    }
+
+    /// Spacing, q, radius, and against the standard its nearest ring and the difference from it.
+    private func words(_ row: DiffractionReadoutRow, expects: Bool) -> [String] {
+        guard let radius = row.radiusPx else { return [row.verdictWords] }
+        return [row.d.map(PadPatternFormat.spacing) ?? "No scale", row.q.map(PadPatternFormat.q) ?? "", PadPatternFormat.radius(radius)]
+            + (expects ? [PadPatternFormat.listed(row) ?? "None fits", PadPatternFormat.difference(row) ?? ""] : [])
+    }
+}

@@ -57,16 +57,67 @@ final class PadImages {
     @ObservationIgnored private var refusal: (any Error)?
     @ObservationIgnored private var accesses: [OpenItem.ID: LibraryAccess] = [:]
     @ObservationIgnored private var pages: [OpenItem.ID: PadImagePage] = [:]
+    @ObservationIgnored private var patterns: [OpenItem.ID: PadPatternPage] = [:]
+    /// What the person said a file is, where the file does not say it itself.
+    private var saidPattern: [OpenItem.ID: Bool] = [:]
 
     init(workStore: WorkStore? = .standard()) {
         work = WorkKeeping(store: workStore)
         work.keepMarks(of: items)
+        keepPatterns()
         items.onReadFailure = { [weak self] url, error in
             guard let self else { return }
             // The library says what is wrong with a file it opens, in the file's row; an open image that could not be read again has none.
             if url == opening { refusal = error } else { failure = Failure(file: url.lastPathComponent, error) }
         }
         items.onFrameFailure = { [weak self] in self?.failure = Failure($0) }
+    }
+
+    // MARK: Diffraction patterns
+
+    /// The rings, spots, centre and scale of a pattern are kept with its file as the Mac keeps them.
+    private func keepPatterns() {
+        let followMarks = items.onFirstRead, leaveMarks = items.onClose
+        items.onFirstRead = { [weak self] item in
+            followMarks?(item)
+            guard let self, item.keepsWork else { return }
+            let restore: (ImageWork, WorkBlobs) -> Task<Void, Never>? = { [weak self, weak item] saved, _ in
+                guard let self, let item else { return nil }
+                return item.restore(saved, in: items)
+            }
+            work.follow(.image(item.id), file: item.url, name: item.session.image?.fileName ?? item.url.lastPathComponent, section: item.workSection,
+                        read: { [weak item] in item?.work }, complete: restore, restore: restore)
+        }
+        items.onClose = { [weak self] item in
+            self?.work.leave(.image(item.id))
+            leaveMarks?(item)
+        }
+        items.onDiffractionStep = { [weak self] item, _, _ in
+            self?.show(item.id)
+            self?.patterns[item.id]?.refresh()
+        }
+    }
+
+    /// Whether the file is a diffraction pattern: as the person said, else as the file or the work kept with it says.
+    func isPattern(_ item: OpenItem) -> Bool {
+        if let said = saidPattern[item.id] { return said }
+        guard let image = item.session.image else { return false }
+        return DiffractionPatternFile.isPattern(image, metadata: item.session.metadata) || item.diffraction.work != nil
+    }
+
+    func setPattern(_ isPattern: Bool, _ item: OpenItem) {
+        failure = nil
+        scaleEntry = nil
+        saidPattern[item.id] = isPattern
+    }
+
+    /// The pattern on screen; nil while an image is, or nothing.
+    var pattern: PadPatternPage? {
+        guard let item = items.selected, isPattern(item), let image = item.session.image else { return nil }
+        if let page = patterns[item.id] { return page }
+        let page = PadPatternPage(item: item, image: image, room: self)
+        patterns[item.id] = page
+        return page
     }
 
     /// Whether any image has come on screen: until then the window shows the library, with the row of the file on its way.
@@ -126,6 +177,8 @@ final class PadImages {
         failure = nil
         scaleEntry = nil
         pages.removeValue(forKey: item.id)?.forgetSteps()
+        patterns.removeValue(forKey: item.id)?.forgetSteps()
+        saidPattern[item.id] = nil
         undo.refresh()
         items.close(item.id)
         items.restoreSelected()

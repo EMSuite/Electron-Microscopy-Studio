@@ -27,7 +27,7 @@ struct PadImageSettings: View {
                 if let mark = page.current, mark.kind == .profile { PadProfileSection(page: page, mark: mark) }
                 PadScaleSection(room: room, page: page, image: image)
             }
-            PadContrastSection(presentation: page.item.presentation, item: page.item)
+            PadContrastSection(presentation: page.item.presentation, rows: page.item.rowsBesideDatabar)
             PadFileSection(room: room, page: page)
             if page.measurements.marks.count > 1 { PadMarksSection(page: page, image: image) }
         } else if let item = room.items.selected {
@@ -47,14 +47,25 @@ struct PadImageSettings: View {
     }
 }
 
+/// Many cameras do not say that they recorded a diffraction pattern: the person does.
+struct PadKindRow: View {
+    let room: PadImages
+    let item: OpenItem
+
+    var body: some View {
+        InspectorSwitchRow("Diffraction pattern", isOn: Binding(get: { room.isPattern(item) }, set: { room.setPattern($0, item) }))
+            .accessibilityIdentifier("pad.file.isPattern")
+    }
+}
+
 /// Closes the image, and asks first when marks or a scale would be lost.
-private struct PadCloseButton: View {
+struct PadCloseButton: View {
     let room: PadImages
     let item: OpenItem
     @State private var isAsking = false
 
     var body: some View {
-        Button("Close Image") { if item.hasWork, room.work.losesMarks(of: item) { isAsking = true } else { room.close(item) } }
+        Button(room.isPattern(item) ? "Close Pattern" : "Close Image") { if item.hasWork, room.work.losesMarks(of: item) { isAsking = true } else { room.close(item) } }
             .accessibilityIdentifier("pad.image.close")
             .confirmationDialog("Close \(item.url.lastPathComponent)?", isPresented: $isAsking, titleVisibility: .visible) {
                 Button("Close Image", role: .destructive) { room.close(item) }
@@ -193,9 +204,10 @@ private struct PadScaleEntryRows: View {
 }
 
 /// The histogram with the window's two edges, the colour maps and the gamma.
-private struct PadContrastSection: View {
+struct PadContrastSection: View {
     @Bindable var presentation: ImagePresentation
-    let item: OpenItem
+    /// The rows Auto counts: those beside a databar; nil: all.
+    var rows: Range<Int>?
     /// Grey first, as microscopes show it.
     private static let maps: [(ColormapKind, String)] = [(.gray, "Gray"), (.inferno, "Inferno"), (.viridis, "Viridis"), (.rdbu, "RdBu")]
 
@@ -210,7 +222,7 @@ private struct PadContrastSection: View {
                                reset: presentation.resetWindow)
                     .accessibilityIdentifier("pad.image.histogram")
                 InspectorActionRow {
-                    Button("Auto") { presentation.showMostValues(rows: item.rowsBesideDatabar) }
+                    Button("Auto") { presentation.showMostValues(rows: rows) }
                         .accessibilityHint("Shows the greys from the first to the ninety-ninth percentile")
                         .accessibilityIdentifier("pad.image.auto")
                 }
@@ -252,6 +264,7 @@ private struct PadFileSection: View {
             }
             if let failure = item.readFailure { InspectorWarning(failure) }
             notes
+            PadKindRow(room: room, item: item)
             InspectorActionRow {
                 if item.canGoBack { PadGoBackButton(page: page) }
                 PadCloseButton(room: room, item: item)
