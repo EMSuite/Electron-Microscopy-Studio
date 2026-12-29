@@ -24,7 +24,7 @@ EMStudio/App/Doors/PanelDoor.swift	PanelAnswer	stand-in	how a panel ended; on iP
 EMStudio/App/Doors/PanelDoor.swift	PanelRules	stand-in	the rule a chosen place is held to; the iPad asks nothing yet	plan 2.1b
 EMStudio/App/Doors/PanelDoor.swift	PanelAccessory	stand-in	an export's options inside the panel; kept and not shown on iPad	plan 2.1b
 EMStudio/App/Doors/PanelDoor.swift	PanelDoor	stand-in	puts a panel up, and the beep of a refused action; the iPad does neither	plan 2.1b
-EMStudio/App/Doors/PasteboardDoor.swift	copy	real	the general pasteboard of either system	-
+EMStudio/App/Doors/PasteboardDoor.swift	copy ×2	real	the general pasteboard of either system	-
 EMStudio/App/Doors/QuestionDoor.swift	QuestionSheet	stand-in	a question in the middle of an action; the iPad keeps its words and buttons	plan 2.1b
 EMStudio/App/Doors/QuestionDoor.swift	QuestionDoor	stand-in	puts a question up; on iPad every question ends as Cancel	plan 2.1b
 EMStudio/App/Doors/ScopedBookmarksOnPad.swift	withSecurityScope	real	an iPad bookmark carries its grant without an option	-
