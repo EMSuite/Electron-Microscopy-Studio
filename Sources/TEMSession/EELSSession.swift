@@ -233,8 +233,14 @@ package final class EELSSession {
         guard let image = source?.image else { return false }
         return image.energyOffsetEV <= 0 && image.energy(ofChannel: image.channels - 1) >= 0
     }
-    /// A file whose only cube is a core loss: no t/λ, no t, no zero-loss peak to align (the room's "only core loss" state).
-    package var onlyCoreLoss: Bool { hasImage && !hasLowLoss && source?.coreLoss == nil }
+    /// A file without a low loss: no t/λ, no t, no zero-loss peak to align (the room's "only core loss" state). Its only cube is a core loss, or
+    /// both start far from 0 eV; a low loss that only needs calibrating starts near it, and Align is what calibrates it.
+    package var onlyCoreLoss: Bool {
+        guard let source, !hasLowLoss else { return false }
+        return source.coreLoss == nil || source.image.energyOffsetEV > Self.lowLossStartsBelowEV
+    }
+    /// The first edges recorded as a core loss lie above this (Al L at 73 eV, Li K at 55 eV); no energy axis of a low loss is this far off.
+    private static let lowLossStartsBelowEV = 50.0
     package var selectedPin: EDXPin? { selectedPinID.flatMap { id in pins.first { $0.id == id } } }
     /// The name of what the results panel's rows belong to (`resultRows`): the selected region, else the whole map ("Spectrum" for a file of one pixel). The
     /// results header says it, not the plot's name, which is a drag's shape while one runs (the 2026-11-11 drive read "Results · Selection").

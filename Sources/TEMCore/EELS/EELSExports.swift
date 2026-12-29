@@ -57,9 +57,10 @@ package nonisolated enum EELSExports {
         var out = ["# \(AppName.writer) EELS spectrum, file: \(CSVText.headerValue(fileName)), region: \(CSVText.headerValue(plot.regionName)), \(plot.pixels) px, "
                    + "counts summed over the region",
                    "segment,energy_eV,counts,model"]
-        // A file's only cube, a core loss, is written once, as the core loss it is.
-        if plot.hasLowLoss || plot.core == nil {
-            for (i, c) in plot.low.counts.enumerated() { out.append("low_loss,\(g(plot.low.energy(i))),\(g(c)),") }
+        // A file's only cube, a core loss, is written once, as the core loss it is; the first of two core losses under a name of its own.
+        if plot.hasLowLoss || plot.core == nil || plot.core?.origin != plot.low.origin {
+            let segment = plot.hasLowLoss || plot.core == nil ? "low_loss" : "core_loss_first"
+            for (i, c) in plot.low.counts.enumerated() { out.append("\(segment),\(g(plot.low.energy(i))),\(g(c)),") }
         }
         if let d = plot.lowDeconvolved {
             for (i, c) in d.counts.enumerated() { out.append("low_loss_deconvolved,\(g(d.energy(i))),\(g(c)),") }

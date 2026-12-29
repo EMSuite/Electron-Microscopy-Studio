@@ -198,7 +198,7 @@
 		     the other one (EMStudio/App/RelatedFileAccess.swift); the extensions declared do not change. -->
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>EBSD dataset</string>
+			<string>SEM dataset</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>

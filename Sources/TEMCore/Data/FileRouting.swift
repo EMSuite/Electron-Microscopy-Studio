@@ -9,6 +9,7 @@ import FormatoCore
 import FormatoDM
 import FormatoEBSD
 import FormatoEMD
+import FormatoHDF5
 import FormatoMSA
 import SpectroCore
 import TEMBase
@@ -138,6 +139,8 @@ package nonisolated enum FileRouting {
         // A file that cannot be read at all is not judged by its format: its bytes were never seen (a sandboxed app reads the files a
         // person picks, drops or opens from the Finder, and those it holds a bookmark for; a path handed over any other way is closed).
         if let why = accessRefusal(path: path) { return FileInventory(refusal: why) }
+        // Before any reader's guess: to each of them a cut-off HDF5 file looks like one of a layout it does not know.
+        if let why = damagedHDF5Refusal(path: path) { return FileInventory(refusal: why) }
         // SEM-EDS map files (Bruker, EDAX, JEOL; FormatoKit's sniff knows none of them), by extension: a spectrum image or one spectrum for
         // the EDS room, a JEOL image or element map for the Image room. The readers say in words what a file lacks when it is opened.
         if SEMEDSOpening.isImageFile(path: path) { return FileInventory(image: true) }
@@ -237,6 +240,23 @@ package nonisolated enum FileRouting {
             // A `.dat` whose `Setting.txt` is there but may not be read (the sandbox granted the file, not its folder) says so.
             if let why = NORDIFOpening.unreadableSettingsRefusal(url) { return FileInventory(refusal: why.inAppWords.text) }
             return FileInventory(refusal: "\(name) is not a format \(AppName.display) opens (or its extension and its first bytes disagree).")
+        }
+    }
+
+    /// Why an HDF5 file (Velox, HyperSpy, EBSD) does not open although it begins as one: cut off by a copy or an acquisition that stopped, or
+    /// held by the program that writes it. Nil for one that opens, and for any other file.
+    package static func damagedHDF5Refusal(path: String) -> String? {
+        guard HyperSpySpectrumFile.beginsAsHDF5(path: path) else { return nil }
+        let name = (path as NSString).lastPathComponent
+        do {
+            _ = try HDF5RootAttributes.read([], from: URL(fileURLWithPath: path), refuseDenseStorage: false)
+            return nil
+        } catch HDF5FileError.cannotOpen(let detail) {
+            if detail.contains("unable to lock") { return "\(name) is still being written by another program. Open it once that has closed it." }
+            return "\(name) is damaged or not complete: it begins as an HDF5 file and cannot be opened as one. A copy or an acquisition that "
+                + "stopped early leaves such a file; copy it again from where it was recorded."
+        } catch {
+            return nil
         }
     }
 

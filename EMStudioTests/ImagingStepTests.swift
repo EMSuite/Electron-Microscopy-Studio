@@ -52,6 +52,7 @@ nonisolated final class ImagingStepTests: XCTestCase {
         }
         XCTAssertEqual(particles(nil, current: false), .init(isDone: false, line: "Not counted yet"))
         XCTAssertEqual(particles(24), .init(isDone: true, line: "24 counted"))
+        XCTAssertEqual(particles(0), .init(isDone: false, line: "None counted"), "no tick for nothing found")
         XCTAssertEqual(particles(24, current: false), .init(isDone: false, line: "Settings changed: show again"))
         XCTAssertEqual(particles(24, running: true), .init(isDone: false, line: "Finding…"))
         XCTAssertEqual(particles(nil, failed: true), .init(isDone: false, line: "Could not be found"))

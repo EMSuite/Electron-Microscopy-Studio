@@ -446,4 +446,33 @@ nonisolated final class EELSControlsTests: XCTestCase {
         XCTAssertNotNil(session.model, session.failure ?? session.fitRefusal ?? "no fit")
         XCTAssertFalse(session.canRun, "every stage this file has is current")
     }
+    /// A file whose two cubes are both core losses holds no low loss either: no Align, no t/λ, and its first cube is written under a name of its
+    /// own. A low loss whose axis is a few eV off stays one. Red before: a t/λ made from the first core loss.
+    @MainActor func testAFileOfTwoCoreLossesHasNoThickness() async throws {
+        let planted = try Self.core()
+        func loaded(startingAt offset: Double) throws -> LoadedEELS {
+            let first = try LowLossSpectrumImage(nx: planted.nx, ny: planted.ny, channels: planted.channels, storedCounts: planted.storedCounts,
+                                                 energyOffsetEV: offset, energyScaleEV: planted.energyScaleEV)
+            let second = try CoreLossSpectrumImage(nx: planted.nx, ny: planted.ny, channels: planted.channels, storedCounts: planted.storedCounts,
+                                                   energyOffsetEV: planted.energyOffsetEV + 700, energyScaleEV: planted.energyScaleEV)
+            return LoadedEELS(fileName: "two-core-losses.dm4", image: first, beamEnergyKeV: 200, convergenceMrad: 0, collectionMrad: 10,
+                              origin: "planted", coreLoss: second, coreLossOrigin: "planted, second")
+        }
+        let session = EELSSession()
+        await session.bind(try loaded(startingAt: planted.energyOffsetEV)).value
+        await session.settled()
+        XCTAssertTrue(session.onlyCoreLoss)
+        XCTAssertNil(session.align(), "no zero-loss peak to align")
+        XCTAssertNil(session.plot?.thickness)
+        XCTAssertNil(session.diagnosticsCSV)
+        XCTAssertEqual(session.workingCoreLoss?.energyOffsetEV, planted.energyOffsetEV + 700, "the edges are fitted to the second")
+        let rows = try XCTUnwrap(session.spectrumCSV).split(separator: "\n")
+        XCTAssertEqual(rows.count { $0.hasPrefix("core_loss_first,") }, planted.channels)
+        XCTAssertEqual(rows.count { $0.hasPrefix("core_loss,") }, planted.channels)
+        XCTAssertFalse(rows.contains { $0.hasPrefix("low_loss") })
+
+        await session.bind(try loaded(startingAt: 4)).value
+        await session.settled()
+        XCTAssertFalse(session.onlyCoreLoss, "a low loss that needs calibrating")
+    }
 }

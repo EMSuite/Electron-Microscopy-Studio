@@ -72,6 +72,26 @@ nonisolated final class FileRoutingTests: XCTestCase {
         XCTAssertTrue(why.hasSuffix("If this one holds 4D-STEM data, open it in 4DSTEM Studio."), why)
     }
 
+    /// An HDF5 file cut off by a copy or an acquisition that stopped is called damaged, whichever program wrote it, and one another program holds
+    /// is called busy. Red before: "an HDF5 file with a layout … does not know. … open it in 4DSTEM Studio" for a cut-off Velox file.
+    func testACutOffHDF5FileIsCalledDamaged() throws {
+        let folder = try Self.temp("placeholder.txt", Data()).deletingLastPathComponent()
+        let whole = folder.appendingPathComponent("whole.h5")
+        try HDF5NewFile.write(to: whole) {
+            try $0.writeDataset("frames", FormatoArray(dataType: .uint16, shape: [3, 64, 64], bytes: Data(count: 3 * 64 * 64 * 2)))
+        }
+        XCTAssertNil(FileRouting.damagedHDF5Refusal(path: whole.path), "a whole file opens")
+        let bytes = try Data(contentsOf: whole)
+        for (name, length) in [("scan.emd", bytes.count / 2), ("cube.hspy", bytes.count - 1), ("map.h5oina", 600), ("patterns.h5", 40)] {
+            let cut = folder.appendingPathComponent(name)
+            try bytes.prefix(length).write(to: cut)
+            let why = try XCTUnwrap(FileRouting.inventory(path: cut.path).refusal, name)
+            XCTAssertTrue(why.hasPrefix("\(name) is damaged or not complete"), why)
+            XCTAssertFalse(why.contains("4DSTEM"), why)
+        }
+        XCTAssertNil(FileRouting.damagedHDF5Refusal(path: try Self.temp("notes.txt", Data("text".utf8)).path), "no HDF5 file")
+    }
+
     /// A file that cannot be read at all is refused for what happened, never for its format: one gone from where it was, and one macTEM
     /// may not read (the sandbox closes a path that came neither from the Open panel, a drop, the Finder nor a bookmark; here the
     /// file's own permissions close it the same way). Red before: both "is not a format macEM opens", the format blamed for bytes
