@@ -39,9 +39,9 @@ and under the one in front its rooms. What the file holds decides the room it op
   EELS spectrum images, line scans and single spectra from GMS, TIA spectra and spectrum images in the EDS or EELS room, and single .msa spectra.
 - **HyperSpy**: a .hspy or .zspy file's images, EELS and EDS spectrum images and spectra, each in its room (several in one file
   open together, as a Velox file's do), read with FormatoKit's reader. A .zspy opens as the folder HyperSpy writes or packed in one zip.
-- **NumPy arrays**: a .npy file of two dimensions as an image, of three as an image series, one frame at a time. The frames are the
-  first dimension, or the last where only the first two are equal (512 × 512 × 20) or the array is in Fortran order, as MATLAB's are.
-  The file states no scale, so it is typed or fitted. A 4D-STEM scan in a .npy file opens in 4DSTEM Studio.
+- **NumPy arrays**: a .npy file of two dimensions as an image, of three as an image series, one frame at a time. Two equal
+  dimensions are the image and the third its frames (20 × 512 × 512, or 512 × 512 × 20); of three different ones the frames are the
+  first, or the last in an array in Fortran order, as MATLAB's are, and the image says when they are the last. The file states no scale, so it is typed or fitted. A 4D-STEM scan in a .npy file opens in 4DSTEM Studio.
 - **Pictures**: a pattern or image saved as PNG or JPEG (from a paper or a camera export) opens as a picture, not counts;
   its scale is typed or fitted to a ring of a known phase.
 - **SEM images**: TIFF from Thermo Fisher (FEI), Zeiss and Tescan, read with the microscope's settings, JEOL .img

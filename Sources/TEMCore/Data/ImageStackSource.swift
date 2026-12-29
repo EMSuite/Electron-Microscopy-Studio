@@ -1,6 +1,6 @@
 // An image stack read on demand: a multi-page TIFF (or an ImageJ stack), a DigitalMicrograph image stack (#536) and a NumPy array of images open as one frame at a
 // time (`ImageFrames`, TEMImages, which the iPad app shares). The kit reads the bytes of ONE frame, so showing frame N touches that frame
-// and no other (a memory-peak test pins it). A Velox image of several frames (`openVelox`, #1202) is the same: one HDF5 hyperslab a frame. The file's sandbox scope is
+// and no other (a memory-peak test pins it); only of a NumPy array whose frames are not in one piece it passes over the whole file. A Velox image of several frames (`openVelox`, #1202) is the same: one HDF5 hyperslab a frame. The file's sandbox scope is
 // held for the source's life (`ScopeHold`), because frames are read long after the open that granted it. The kit does the reading and the calibration; this file is the seam to `CalibratedImage`.
 import Foundation
 import Synchronization

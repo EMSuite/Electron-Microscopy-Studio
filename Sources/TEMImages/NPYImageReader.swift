@@ -118,8 +118,8 @@ package nonisolated enum NPYImageReader {
 
     /// Whether the frames of a series of `shape` are its last dimension. Two equal dimensions beside a third are a square image's: the
     /// third is the frames. Otherwise the order of the values says it, in which a frame lies in one piece: a script's own series has its
-    /// frames first, an array from MATLAB (`scipy.io.loadmat`) or a transposed one is in Fortran order and has them last. (3 or 4 in the
-    /// first dimension are then a transposed picture's colours, and those the frames.)
+    /// frames first, an array from MATLAB (`scipy.io.loadmat`) or a transposed one is in Fortran order and has them last. (Up to 4 in the
+    /// first dimension are no image's rows: a transposed picture's colours, most likely, which are then the frames.)
     static func framesAreLast(_ shape: [Int], isFortran: Bool) -> Bool {
         let byOrder = isFortran && shape[0] > 4
         if shape[0] == shape[1] { return shape[1] != shape[2] || byOrder }

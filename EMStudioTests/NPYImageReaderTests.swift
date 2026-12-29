@@ -92,23 +92,27 @@ nonisolated final class NPYImageReaderTests: XCTestCase {
         XCTAssertEqual(try stack.frame(1).notes.last, NPYImageReader.Note.framesLast)
     }
 
-    /// Two equal dimensions are the image's, whatever the order of the values: `a[:, :, k]` of 5 × 5 × 2 and `a[k]` of 2 × 5 × 5.
+    /// Two equal dimensions are the image's, whatever the order of the values: `a[:, :, k]` of 5 × 5 × 2 and `a[k]` of 6 × 5 × 5.
     /// Mutation: the order alone asked (slices across the images) - red.
     func testTwoEqualDimensionsAreTheImage() throws {
-        let values = Self.ramp(50)
-        func frame(_ shape: [Int], fortran: Bool) throws -> CalibratedImage {
-            let stack = try XCTUnwrap(try ImageStackSource.open(path: try file("s.npy", shape, values, type: "<u2", fortran: fortran)))
-            XCTAssertEqual([stack.frameCount, stack.width, stack.height], [2, 5, 5], "\(shape), Fortran order \(fortran)")
-            return try stack.frame(1)
+        let values = Self.ramp(150)
+        func stack(_ shape: [Int], fortran: Bool) throws -> ImageStackSource {
+            let count = shape.reduce(1, *)
+            return try XCTUnwrap(try ImageStackSource.open(path: try file("s.npy", shape, Array(values.prefix(count)), type: "<u2", fortran: fortran)))
         }
-        let last = try frame([5, 5, 2], fortran: false)
-        XCTAssertEqual(last.stored, .uint16((0..<25).map { (pixel: Int) -> UInt16 in values[pixel * 2 + 1] }))
-        XCTAssertEqual(last.notes.last, NPYImageReader.Note.framesLast)
-        // The first index runs fastest: a[k, y, x] lies at k + 2 (y + 5 x).
-        let first = try frame([2, 5, 5], fortran: true)
-        let places: [Int] = (0..<25).map { (pixel: Int) -> Int in 1 + 2 * (pixel / 5 + 5 * (pixel % 5)) }
-        XCTAssertEqual(first.stored, .uint16(places.map { values[$0] }))
-        XCTAssertEqual(first.notes, ["frame 2 of 2", NPYImageReader.Note.noScale])
+        let last = try stack([5, 5, 2], fortran: false)
+        XCTAssertEqual([last.frameCount, last.width, last.height], [2, 5, 5])
+        XCTAssertEqual(try last.frame(1).stored, .uint16((0..<25).map { (pixel: Int) -> UInt16 in values[pixel * 2 + 1] }))
+        XCTAssertEqual(try last.frame(1).notes.last, NPYImageReader.Note.framesLast)
+        // The first index runs fastest: a[k, y, x] lies at k + 6 (y + 5 x).
+        let first = try stack([6, 5, 5], fortran: true)
+        XCTAssertEqual([first.frameCount, first.width, first.height], [6, 5, 5])
+        let places: [Int] = (0..<25).map { (pixel: Int) -> Int in 1 + 6 * (pixel / 5 + 5 * (pixel % 5)) }
+        XCTAssertEqual(try first.frame(1).stored, .uint16(places.map { values[$0] }))
+        XCTAssertEqual(try first.frame(1).notes, ["frame 2 of 6", NPYImageReader.Note.noScale])
+        // Three equal ones: the order of the values says it.
+        XCTAssertEqual(try stack([5, 5, 5], fortran: true).frame(1).stored, .uint16((0..<25).map { (pixel: Int) -> UInt16 in values[25 + pixel / 5 + 5 * (pixel % 5)] }))
+        XCTAssertEqual(try stack([5, 5, 5], fortran: false).frame(1).stored, .uint16(Array(values[25..<50])))
         // A colour picture transposed: its three colours, not slices across them.
         let colours = try XCTUnwrap(try ImageStackSource.open(path: try file("c.npy", [3, 5, 6], Self.ramp(90), type: "<u2", fortran: true)))
         XCTAssertEqual([colours.frameCount, colours.width, colours.height], [3, 6, 5])

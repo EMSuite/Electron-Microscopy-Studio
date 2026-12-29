@@ -109,22 +109,23 @@ nonisolated final class HyperSpyStoreTests: XCTestCase {
         XCTAssertEqual(try HyperSpySpectrumFile.read(path: url.path).counts, [0, 1, 2, 3, 4])
     }
 
-    /// A store packed in one zip by HyperSpy's own writer, its blocks compressed with Blosc and Zstandard as by default: the signals of
-    /// `hyperspy-image-and-eels.hspy`, read alike. Fixture: tools/parity/sem-readers/make_zspy_zip_fixture.py.
-    func testAPackedStoreReadsAsTheHSPYFileOfItsSignals() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/hspy")
-        let packed = fixtures.appendingPathComponent("hyperspy-image-and-eels.zspy"), hspy = fixtures.appendingPathComponent("hyperspy-image-and-eels.hspy")
+    /// A store packed in one zip by HyperSpy's own writer, its blocks compressed with Blosc and Zstandard as by default.
+    /// Fixture: tools/parity/sem-readers/make_zspy_zip_fixture.py. Mutation: a zip not taken for a store - red.
+    func testAPackedStoreOpensToo() throws {
+        let packed = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/hspy/hyperspy-packed.zspy")
         XCTAssertFalse(FileRouting.isFolderFile(packed))
         XCTAssertEqual(FileRouting.inventory(path: packed.path), FileInventory(image: true, eelsSpectrumImage: true))
-        let image = try ImageOpening.openNow(path: packed.path), known = try ImageOpening.openNow(path: hspy.path)
-        XCTAssertEqual(image.stored, known.stored)
-        XCTAssertEqual([image.width, image.height], [known.width, known.height])
-        XCTAssertEqual(image.x, known.x)
-        let eels = try EELSOpening.open(url: packed), knownEELS = try EELSOpening.open(url: hspy)
-        XCTAssertEqual(eels.image.storedCounts.doubles, knownEELS.image.storedCounts.doubles)
-        XCTAssertEqual(eels.image.energyOffsetEV, knownEELS.image.energyOffsetEV)
-        XCTAssertEqual(eels.beamEnergyKeV, knownEELS.beamEnergyKeV)
+        let image = try ImageOpening.openNow(path: packed.path)
+        XCTAssertEqual([image.width, image.height], [32, 48])
+        XCTAssertEqual(image.stored, .uint16((0..<1536).map { UInt16($0) }))
+        XCTAssertEqual(image.x, AxisCalibration(scale: 0.5, unit: "nm", origin: 0))
+        let eels = try EELSOpening.open(url: packed)
+        XCTAssertEqual([eels.image.ny, eels.image.nx, eels.image.channels], [4, 3, 64])
+        XCTAssertEqual(eels.image.storedCounts.doubles, (0..<768).map { 0.5 * Double($0) })
+        XCTAssertEqual(eels.image.energyOffsetEV, -1)
+        XCTAssertEqual(eels.beamEnergyKeV, 200)
         XCTAssertEqual(try LinkedFile.fingerprint(ofFileAt: packed).byteCount, LinkedFile.byteCount(ofFileAt: packed))
+        XCTAssertEqual(RoomSizeRule.readBytes(path: packed.path), UInt64(1536 * 2 + 768 * 4))
     }
 
     /// Mutation: a scan refused without the app that opens it, or a folder of another kind read as a store - red.
