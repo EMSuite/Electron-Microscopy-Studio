@@ -180,7 +180,8 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
         }
         XCTAssertTrue(edsBlock.contains("Button(\"Pin Region\") { appState.edx.pinRegion() } .disabled(appState.edx.selectedPin != nil)"))
         // The Image menu is never empty: its tools are always listed, but carry ⌃⌘1…4 and are enabled only in the Image room.
-        XCTAssertTrue(app.contains("let inImageRoom = appState?.navigation.workspaceArea == .image ForEach(ImageRoomTools.Tool.allCases)"))
+        XCTAssertTrue(app.contains("let inImageRoom = appState?.navigation.workspaceArea == .image && appState?.columnsTakePresses != true "
+                                   + "ForEach(ImageRoomTools.Tool.allCases)"))
         XCTAssertTrue(app.contains(".keyboardShortcut(inImageRoom ? KeyboardShortcut(KeyEquivalent(tool.shortcutDigit), "
                                    + "modifiers: [.command, .control]) : nil) .disabled(!inImageRoom || appState?.hasImage != true)"),
                       "the Image room's tools take their keys only while that room is shown")

@@ -159,8 +159,10 @@ extension FigureExport {
             }
         }
         if picture.showsEllipses(pointsPerPixel: k) {
-            for ellipse in picture.ellipses {
-                layers.append(.path(FigurePath(points: outline(ellipse).map(point), closed: true, stroke: ColumnFigure.dotColor, lineWidth: markLineWidth)))
+            for (colour, wider) in [(black, 2 * edge), (ColumnFigure.dotColor, 0)] {
+                for ellipse in picture.ellipses {
+                    layers.append(.path(FigurePath(points: outline(ellipse).map(point), closed: true, stroke: colour, lineWidth: markLineWidth + wider)))
+                }
             }
         }
         if !picture.dots.isEmpty {
@@ -169,8 +171,10 @@ extension FigureExport {
             layers.append(.markers(FigureMarkers(shape: .circle, centers: picture.dots.map(point), size: size, stroke: nil, fill: ColumnFigure.dotColor)))
         }
         if !picture.failed.isEmpty {
-            layers.append(.markers(FigureMarkers(shape: .cross, centers: picture.failed.map(point), size: spotRing, stroke: ColumnFigure.failedColor,
-                                                 lineWidth: 2 * markLineWidth)))
+            for (colour, wider) in [(black, 2 * edge), (ColumnFigure.failedColor, 0)] {
+                layers.append(.markers(FigureMarkers(shape: .cross, centers: picture.failed.map(point), size: spotRing + wider, stroke: colour,
+                                                     lineWidth: 2 * markLineWidth + wider)))
+            }
         }
         return layers
     }
