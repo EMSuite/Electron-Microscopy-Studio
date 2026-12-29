@@ -144,7 +144,7 @@ struct EELSRoom: View {
                 ContentUnavailableView {
                     Label("No EELS spectrum image open", systemImage: "chart.xyaxis.line")
                 } description: {
-                    Text("Open a GMS .dm4 or Velox .emd spectrum image that holds an EELS signal.")
+                    Text("Open a spectrum image, a line scan or a spectrum that holds an EELS signal: GMS .dm3 or .dm4, Velox .emd, TIA .ser, HyperSpy .hspy or .msa.")
                 } actions: {
                     Button("Open EELS Spectrum Image…") { state.requestImport() }
                         .buttonStyle(.borderedProminent)
