@@ -792,6 +792,26 @@ nonisolated final class SessionUITests: XCTestCase {
         XCTAssertTrue(changed.showsSave)
     }
 
+    /// Marks the app keeps are said to be kept, and a session file with others offers its own (#1378). Red under: "Not saved" said of marks
+    /// that come back; Go Back offered with nothing changed, or without a session file.
+    @MainActor func testTheTailSaysWhatTheAppKeeps() {
+        let kept = SessionFormat.tail(input { $0.isKept = true })
+        XCTAssertEqual(texts(kept), ["Kept in \(AppName.display). Save to Session (⌘S) also writes the marks to scan.dm4.mactem.h5, beside the image."])
+        XCTAssertTrue(kept.showsSave)
+        XCTAssertFalse(kept.goesBack)
+        // A mark drawn and removed again leaves nothing to keep, and nothing to say.
+        XCTAssertEqual(texts(SessionFormat.tail(input { $0.isKept = true; $0.hasMarks = false })), [])
+        XCTAssertEqual(texts(SessionFormat.tail(input { $0.isKept = true; $0.hasMarks = false; $0.hasScale = true })),
+                       ["Kept in \(AppName.display). Save to Session (⌘S) also writes the scale to scan.dm4.mactem.h5, beside the image."])
+        let changed = SessionFormat.tail(input { $0.isKept = true; $0.sidecar = .restored })
+        XCTAssertEqual(texts(changed), ["Changed since restored from scan.dm4.mactem.h5. The changes are kept in \(AppName.display)."])
+        XCTAssertTrue(changed.goesBack)
+        XCTAssertFalse(SessionFormat.tail(input { $0.sidecar = .restored; $0.isDirty = false; $0.canSave = false }).goesBack)
+        let differs = SessionFormat.tail(input { $0.isKept = true; $0.notes = [.sessionFileDiffers] })
+        XCTAssertEqual(differs.lines.last?.text, "scan.dm4.mactem.h5 holds other marks than these. Save to Session asks before it replaces them.")
+        XCTAssertTrue(differs.goesBack)
+    }
+
     /// Red under: a note's sentence changed, or a note shown as a plain line (no warning symbol).
     @MainActor func testTheTailCarriesTheRestoreNotes() {
         let tail = SessionFormat.tail(input {
@@ -837,6 +857,8 @@ nonisolated final class SessionUITests: XCTestCase {
         let blocked = SessionFormat.tail(input { $0.needsAccess = true; $0.canSave = false })
         XCTAssertEqual(blocked.chooseFile, "Remove the marks drawn here to restore the session file's marks.")
         XCTAssertFalse(blocked.showsSave)
+        let kept = SessionFormat.tail(input { $0.needsAccess = true; $0.canSave = false; $0.isKept = true })
+        XCTAssertEqual(kept.chooseFile, "", "marks the app keeps stay, so the file can be read under them")
     }
 
     @MainActor func testTheInfobarSuffixes() {

@@ -475,18 +475,21 @@ extension AppState {
     static func sessionSuffix(of item: OpenItem) -> String {
         sessionSuffix(sidecar: item.measurements.sidecar, marks: item.measurements.marks.count,
                       notes: item.measurements.notes, needsAccess: item.sidecarNeedsAccess,
-                      readOnly: item.measurements.lineage.isReadOnly)
+                      readOnly: item.measurements.lineage.isReadOnly,
+                      cameBack: item.measurements.cameBack && !(item.measurements.marks.isEmpty && item.measurements.handScale == nil))
     }
 
     nonisolated static func sessionSuffix(sidecar: ImageMeasurements.Sidecar, marks: Int,
-                                          notes: [ImageMeasurements.Note], needsAccess: Bool, readOnly: Bool) -> String {
+                                          notes: [ImageMeasurements.Note], needsAccess: Bool, readOnly: Bool, cameBack: Bool = false) -> String {
+        let differs = notes.contains(.pixelsDiffer) ? " (image differs)" : ""
+        let restored = " · restored " + (cameBack && marks == 0 ? "the scale set by hand" : "\(marks) \(marks == 1 ? "mark" : "marks")") + differs
+        // Marks the app kept are there whatever became of the session file, which the Measure section tells.
+        if cameBack { return restored }
         if needsAccess { return " · session file needs access" }
         if readOnly { return " · session file is newer" }
         switch sidecar {
         case .refused: return " · session file not used"
-        case .restored:
-            let differs = notes.contains(.pixelsDiffer) ? " (image differs)" : ""
-            return " · restored \(marks) \(marks == 1 ? "mark" : "marks")\(differs)"
+        case .restored: return restored
         case .none, .saved: return ""
         }
     }
