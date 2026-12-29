@@ -1007,6 +1007,9 @@ An undo that returns to the settings of a finished run shows its result again.
 is made again by itself, with the running sign of any run: a list of steps that held every picture would fill the memory of a Mac with 4k
 images. Back in a room that was left, as in a file reopened, only a filter run of up to 10 s is made again; a longer one waits for Filter. An undo ends a run only when it changes what the run reads, and the status line says so.
 
+**A drag of the region that ends where it began changes nothing.** Its samples take the results away while the region is elsewhere; back at the start they
+return, for a drag that changed nothing is no step and could not be undone.
+
 **What would reverse it.** Runs so long that people wait for an older one after an undo: more results could then be kept, up to a stated size.
 
 ## 2026-12-28 — The scan's results have a table of our own (#1416)

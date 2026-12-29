@@ -577,7 +577,9 @@ package final class FFTAnalysis {
     /// The room's Edit > Undo (`FFTSetupChange`): every control changes the room through it.
     @ObservationIgnored package private(set) lazy var steps = UndoRecorder<FFTAnalysis, FFTSetupChange>(
         self, scope: { $0.contentVersion }, read: { $0.setup }, write: { analysis, setup, _ in analysis.take(setup) },
-        commit: { if $0.region != $0.committedRegion { $0.setRegion($0.region, committed: true) } })
+        commit: { if $0.region != $0.committedRegion || $0.beforeDrag != nil { $0.setRegion($0.region, committed: true) } })
+    /// The room as a drag of the region found it, from the first sample that left the committed region until the region is committed.
+    @ObservationIgnored private var beforeDrag: Setup?
     /// The runs the last undo or redo ended, for the status line.
     @ObservationIgnored package private(set) var stoppedByUndo: [StoppedRun] = []
 
@@ -713,6 +715,8 @@ package final class FFTAnalysis {
             spectrumFailure = nil
             dropDerivedProducts()
             forgetKeptResults()                             // after the drop, which keeps what it takes
+            committedRegion = region                        // of a drag still going: its steps are forgotten, the region shown stays
+            beforeDrag = nil
             leftWith = nil
         }
         if let region, !FFTRegion.isValid(region, width: image.width, height: image.height) {
@@ -854,9 +858,13 @@ package final class FFTAnalysis {
 
     /// A region drag's sample (`committed` false: the spectrum follows, live), or a committed region (a drag's end, a
     /// typed field, Clear Region, Use Centred Square): the spots, the masked inverse and the filters' result go when it
-    /// differs from the last committed region.
+    /// differs from the last committed region. A drag that ends where it began brings back what its samples took away: it is no
+    /// step, so no undo could.
     package func setRegion(_ crop: PixelCrop?, committed: Bool) {
         isOpenFindDue = false
+        if !committed, crop != committedRegion, beforeDrag == nil { beforeDrag = setup }
+        let before = committed ? beforeDrag : nil
+        if committed { beforeDrag = nil }
         region = crop
         // The filters' result, and a run asked for, belong to the crop they were made for: any change of region — a drag's
         // sample as much as a committed one — takes them away, so none is published for a region no longer transformed.
@@ -878,6 +886,7 @@ package final class FFTAnalysis {
         }
         requestSpectrum()
         reconcileMask()
+        if let before, before.region == crop { take(before) }
     }
 
     /// A new preprocess: the spectrum is asked for again, and the spots, the masked inverse and the filters' result, which belong to
@@ -971,11 +980,13 @@ package final class FFTAnalysis {
     }
 
     package func removeSpot(_ id: FFTSpot.ID) {
-        guard spots.contains(where: { $0.id == id }) else { return }
+        guard let index = spots.firstIndex(where: { $0.id == id }) else { return }
         remove(spotWithID: id)
         clearedByHand = spots.isEmpty
         reconcileMask()
         reconcileStrain()
+        if strainIsDue, index < 2 { dropStrainResult() }    // most likely one of the two the maps were made from
+        runDueStrain()                                      // the spot they waited for may be the one taken away
     }
 
     package func removeAllSpots() {
@@ -1376,10 +1387,10 @@ package final class FFTAnalysis {
         filterFailure = nil
         wantedFilterKey = nil
         isFiltering = false
-        viewToReturnTo = nil
         leftWith?.isFiltered = false
         leftWith?.filterSeconds = nil
         if sourceView == .absf || sourceView == .wiener { sourceView = .original }
+        returnToView(whileGoing: isComputingStrain || strainIsDue)
     }
 
     /// Results of another picture, or of a room that shows the file no longer.
@@ -1395,9 +1406,17 @@ package final class FFTAnalysis {
         wantedStrainKey = nil
         isComputingStrain = false
         strainIsDue = false
-        viewToReturnTo = nil
         leftWith?.isStrained = false
         if sourceView.strainComponent != nil { sourceView = .original }
+        returnToView(whileGoing: isFiltering)
+    }
+
+    /// One result was dropped: the view to come back to stays for the other, `whileGoing`, or that would show itself as a new run does.
+    /// If it was a view of the dropped one, it is the view shown now.
+    private func returnToView(whileGoing: Bool) {
+        guard whileGoing, let view = viewToReturnTo else { viewToReturnTo = nil; return }
+        let isOfTheFilter = view == .absf || view == .wiener
+        if isOfTheFilter ? !isFiltering : view.strainComponent != nil && !isComputingStrain && !strainIsDue { viewToReturnTo = sourceView }
     }
 
     // MARK: Words

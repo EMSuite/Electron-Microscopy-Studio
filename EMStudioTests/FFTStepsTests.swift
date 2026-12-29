@@ -232,6 +232,53 @@ nonisolated final class FFTStepsTests: XCTestCase {
         XCTAssertFalse(undo.canUndo)
     }
 
+    /// Back at the place it began, a drag is no step, so what its samples took away has to come back by itself.
+    @MainActor func testADragBackToWhereItBeganLeavesEverything() async throws {
+        let room = try await room(), analysis = room.analysis, undo = room.undo
+        try await room.mapStrain()
+        try await room.filter()
+        analysis.setSourceView(.wiener)
+        for cancels in [false, true] {
+            analysis.dragRegion(to: FFTAnalysisTests.regionB, undoManager: undo)
+            XCTAssertNil(analysis.filtered)
+            analysis.dragRegion(to: FFTAnalysisTests.regionA, undoManager: undo)
+            if cancels { analysis.steps.cancelDrag() }
+            analysis.steps.endDrag()
+            XCTAssertNotNil(analysis.filtered)
+            XCTAssertNotNil(analysis.strain)
+            XCTAssertEqual(analysis.sourceView, .wiener)
+        }
+        XCTAssertFalse(undo.canUndo)
+        let runs = await [room.runs.filters, room.runs.strains]
+        XCTAssertEqual(runs, [1, 1], "the results kept, not made again")
+        // The filter still running when the drag began goes on.
+        await room.runs.hold()
+        analysis.setFilterParameters({ var p = analysis.filterParameters; p.order += 1; return p }())
+        analysis.runFilter()
+        analysis.dragRegion(to: FFTAnalysisTests.regionB, undoManager: undo)
+        XCTAssertFalse(analysis.isFiltering)
+        analysis.dragRegion(to: FFTAnalysisTests.regionA, undoManager: undo)
+        analysis.steps.endDrag()
+        XCTAssertTrue(analysis.isFiltering)
+        await room.runs.letGo()
+        try await waitUntil("the filter", seconds: 5) { analysis.filtered != nil }
+        XCTAssertEqual(analysis.sourceView, .absf)
+    }
+
+    /// Another frame in mid-drag: the region shown stays, and no later undo of something else moves it.
+    @MainActor func testAnotherPictureInMidDragKeepsTheRegionShown() async throws {
+        let room = try await room(), analysis = room.analysis, undo = room.undo
+        analysis.dragRegion(to: FFTAnalysisTests.regionB, undoManager: undo)
+        analysis.show(FFTAnalysisTests.plant(), contentVersion: 2)
+        analysis.steps.endDrag()
+        XCTAssertEqual(analysis.region, FFTAnalysisTests.regionB)
+        XCTAssertFalse(undo.canUndo)
+        room.act { analysis.setMaskRadius(5, undoManager: undo) }
+        undo.undo()
+        XCTAssertEqual(analysis.region, FFTAnalysisTests.regionB)
+        XCTAssertFalse(undo.canUndo)
+    }
+
     // MARK: Long calculations
 
     /// Red before: the undo ran the filter again, which takes a minute on a large region.
@@ -329,6 +376,48 @@ nonisolated final class FFTStepsTests: XCTestCase {
         XCTAssertEqual(analysis.sourceView, .original)
         try await waitUntil("the filter", seconds: 5) { analysis.filtered != nil }
         XCTAssertEqual(analysis.sourceView, .wiener)
+    }
+
+    /// Two undos in a row, the second while the first one's filter run goes: it takes the strain maps' spot away, not the view to come back to.
+    @MainActor func testTheViewStaysWhenAnotherUndoComesDuringTheRunMadeAgain() async throws {
+        let room = try await room(), analysis = room.analysis, undo = room.undo
+        let second = try XCTUnwrap(analysis.spots.last)
+        room.act { analysis.remove([second.id], undoManager: undo) }
+        room.act { analysis.measureSpot(row: second.row, col: second.col, undoManager: undo) }
+        try await room.waitForAnswers()
+        try await room.filter()
+        analysis.setSourceView(.maskedInverse)
+        room.act { analysis.commitRegion(FFTAnalysisTests.regionB, .changeRegion, undoManager: undo) }
+        try await room.filter()
+        analysis.setSourceView(.original)
+        room.act { analysis.commitRegion(FFTAnalysisTests.regionC, .changeRegion, undoManager: undo) }
+        await room.runs.hold()
+        undo.undo()
+        undo.undo()
+        XCTAssertTrue(analysis.isFiltering)
+        XCTAssertEqual(analysis.sourceView, .maskedInverse)
+        undo.undo()
+        XCTAssertEqual(analysis.spots.count, 1)
+        XCTAssertTrue(analysis.isFiltering, "the spots are nothing the filter reads")
+        await room.runs.letGo()
+        try await waitUntil("the filter", seconds: 5) { analysis.filtered != nil }
+        XCTAssertEqual(analysis.sourceView, .maskedInverse)
+    }
+
+    /// The other way round: the strain maps are on their way back while the filter's result goes.
+    @MainActor func testTheViewStaysWhenTheFilterGoesWhileStrainMapsComeBack() async throws {
+        let room = try await room(slowRow: 27), analysis = room.analysis, undo = room.undo
+        try await room.mapStrain()
+        analysis.setSourceView(.region)
+        let work = try XCTUnwrap(analysis.work)
+        analysis.restore(work)
+        await room.runs.hold()
+        room.act { analysis.measureSpot(row: 27, col: 24, undoManager: undo) }
+        analysis.setFilterParameters({ var p = analysis.filterParameters; p.order += 1; return p }())
+        XCTAssertNil(analysis.strain)
+        await room.runs.letGo()
+        try await waitUntil("the strain maps", seconds: 5) { analysis.strain != nil }
+        XCTAssertEqual(analysis.sourceView, .region)
     }
 
     /// The maps kept are of two other spots than those the undo returns to: they are not shown as theirs.
@@ -517,6 +606,49 @@ nonisolated final class FFTStepsTests: XCTestCase {
         XCTAssertEqual(analysis.filtered?.key.spectrum.crop, FFTAnalysisTests.regionA)
         XCTAssertEqual(analysis.sourceView, .absf)
         XCTAssertEqual(analysis.spectrum?.key.crop, FFTAnalysisTests.regionA)
+    }
+
+    /// A spot removed by hand while it was still measuring holds the strain maps of a file reopened up no longer.
+    @MainActor func testStrainMapsOnTheirWayBackDoNotWaitForASpotRemoved() async throws {
+        let room = try await room(slowRow: 27), analysis = room.analysis, undo = room.undo
+        try await room.mapStrain()
+        let work = try XCTUnwrap(analysis.work)
+        await room.runs.hold()
+        analysis.restore(work)
+        room.act { analysis.measureSpot(row: 27, col: 24, undoManager: undo) }
+        try await waitUntil("the restored spots", seconds: 5) { analysis.spots.prefix(2).allSatisfy { $0.measured != nil } }
+        let third = try XCTUnwrap(analysis.spots.last)
+        room.act { analysis.remove([third.id], undoManager: undo) }
+        try await waitUntil("the strain maps", seconds: 5) { analysis.strain != nil }
+        await room.runs.letGo()
+    }
+
+    /// Every spot removed by hand stays removed after the undo of something else, also when the file is opened again.
+    @MainActor func testSpotsRemovedByHandStayRemovedAfterAnotherUndo() async throws {
+        let analysis = FFTAnalysis(), undo = UndoManager()
+        undo.groupsByEvent = false
+        func act(_ body: () -> Void) { undo.beginUndoGrouping(); body(); undo.endUndoGrouping() }
+        analysis.findsSpotsOnOpen = true
+        analysis.show(FFTAnalysisTests.plant(width: 64, height: 64), contentVersion: 1)
+        try await waitUntil("the spots found on open", seconds: 10) { analysis.spotsWereFoundOnOpen }
+        act { analysis.remove(analysis.spots.map(\.id), undoManager: undo) }
+        XCTAssertEqual(analysis.work?.spots, [])
+        act { analysis.setPreprocess(FFTPreprocess(window: .hann), .changeWindow, undoManager: undo) }
+        undo.undo()
+        XCTAssertTrue(analysis.spots.isEmpty)
+        XCTAssertEqual(analysis.work?.spots, [], "opened again, the file has no spots")
+        undo.undo()
+        XCTAssertFalse(analysis.spots.isEmpty)
+        XCTAssertNil(analysis.work)
+    }
+
+    /// Remove with nothing to remove does nothing: no step, and the finder's message stays.
+    @MainActor func testRemovingNoSpotChangesNothing() {
+        let analysis = FFTAnalysis(), undo = UndoManager()
+        analysis.show(FFTAnalysisTests.plant(width: 64, height: 64), contentVersion: 1)
+        analysis.remove([], undoManager: undo)
+        XCTAssertFalse(undo.canUndo)
+        XCTAssertNil(analysis.work, "not a list emptied by hand")
     }
 
     @MainActor func testStartOverAndAnotherPictureLeaveNoStep() async throws {

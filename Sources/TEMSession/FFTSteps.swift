@@ -47,7 +47,8 @@ extension FFTAnalysis {
         }
     }
 
-    /// The spots, with what goes with the list. An answer that came meanwhile, or another spot selected, is no change by the person.
+    /// The spots, with what goes with the list. An answer that came meanwhile, or another spot selected, is no change by the person; that an
+    /// empty list was emptied by hand is, or the file opened again would find its spots anew.
     package nonisolated struct SpotList: Equatable {
         package var spots: [FFTSpot]
         package var selection: FFTSpot.ID?
@@ -60,7 +61,7 @@ extension FFTAnalysis {
         package var clearedByHand: Bool
 
         package static func == (a: SpotList, b: SpotList) -> Bool {
-            a.spots.elementsEqual(b.spots) { $0.id == $1.id && $0.inMask == $1.inMask }
+            a.clearedByHand == b.clearedByHand && a.spots.elementsEqual(b.spots) { $0.id == $1.id && $0.inMask == $1.inMask }
         }
 
         var reflections: [FFTStrainReflection]? {
@@ -211,6 +212,7 @@ package extension FFTAnalysis {
     /// Removes the spots `ids`, as one step.
     func remove(_ ids: [FFTSpot.ID], undoManager: UndoManager?) {
         let count = spots.count { ids.contains($0.id) }
+        guard count > 0 else { return }
         steps.perform(.remove(.spot, count: count, of: spots.count), in: undoManager) { analysis in
             if count == analysis.spots.count { analysis.removeAllSpots() } else { ids.forEach(analysis.removeSpot) }
         }
