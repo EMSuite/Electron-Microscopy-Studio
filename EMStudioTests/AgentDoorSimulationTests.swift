@@ -176,11 +176,11 @@ nonisolated final class AgentDoorSimulationTests: XCTestCase {
         // The outer Laue zones (#1413): the ring's radius, and the inspector's sentence where it lies outside the pattern.
         XCTAssertEqual(spots.first?["laue_zone"] as? Int, 0, "the strongest spot is of the zero-order zone")
         let ring = try XCTUnwrap((read["laue_zone_rings"] as? [[String: Any]])?.first, "\(read)")
-        let shown = try XCTUnwrap(item.laueZoneRings(image: XCTUnwrap(item.session.image)).first)
+        let drawn = try XCTUnwrap(item.laueZoneRings(image: XCTUnwrap(item.session.image)).first)
         XCTAssertEqual(ring["order"] as? Int, 1)
-        XCTAssertEqual(try XCTUnwrap(ring["q_per_angstrom"] as? Double), shown.q, accuracy: 1e-9)
-        XCTAssertEqual(ring["on_pattern"] as? Bool, shown.isOnPattern)
-        XCTAssertEqual(ring["sentence"] as? String, shown.outsideSentence)
+        XCTAssertEqual(try XCTUnwrap(ring["q_per_angstrom"] as? Double), drawn.q, accuracy: 1e-9)
+        XCTAssertEqual(ring["on_pattern"] as? Bool, drawn.isOnPattern)
+        XCTAssertEqual(ring["sentence"] as? String, drawn.outsideSentence)
         // R in mm = λ L |g|: twice L at a shorter λ (300 kV against 200 kV), as the table computes it.
         let image = try XCTUnwrap(item.session.image)
         let expected = try XCTUnwrap(analysis.simulatedSpotRows(image: image).first?.radiusMM)
