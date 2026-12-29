@@ -1,7 +1,8 @@
 //
 //  RippleScaleQuestion.swift
 //  Role: the energy scale and the beam energy of a Ripple map that states none (#1403, `RippleOpening`): File > Open asks for them on a sheet, once
-//        for all such files it holds and before the first of them opens (maps known to differ in scale are asked about one after the other). The scale is typed, or taken from a spectrum of the same measurement
+//        for all such files it holds and before the first of them opens (maps of which something different is known, one after the
+//        other). The scale is typed, or taken from a spectrum of the same measurement
 //        (`.msa`), as HyperSpy's users do; of a map that states its energies the beam energy alone is asked. Every Open asks, with the last
 //        answer filled in, so that a wrong one is put right by opening the file again. The answer waits for the Open that follows, here or in a
 //        tab of its own (`RippleOpening.takeFresh`); the agent door brings its own the same way and asks nothing.
@@ -160,8 +161,9 @@ extension AppState {
         guard !maps.isEmpty else { return nil }
         opensInFlight += 1
         statusText = maps.count == 1 ? "Opening \(maps[0].lastPathComponent)…" : "Opening \(maps.count) files…"
+        let closes = windowCloses
         let task = Task {
-            let left = await askRippleScales(maps)
+            let left = await askRippleScales(maps, closes: closes)
             // In one turn with the Open that follows, which looks whether this window is taken.
             opensInFlight -= 1
             statusText = ""
@@ -175,18 +177,23 @@ extension AppState {
     }
 
     /// Asks for the energies of those of `urls` that state none, and keeps the answers for the Open that follows. One question for all, except
-    /// maps known to differ in scale: one map's scale is never offered for another without a word. Returns those the person leaves closed. A
+    /// maps of which something different is known (the scale of before, a spectrum beside it, the energies in the header): one map's scale is
+    /// never offered for another without a word. Returns those the person leaves closed. A
     /// question that is up already is waited for, and what it was answered counts.
-    private func askRippleScales(_ urls: [URL]) async -> Set<URL> {
+    private func askRippleScales(_ urls: [URL], closes: Int) async -> Set<URL> {
         let asked = await Self.inventories(urls, memory: physicalMemory).filter { $0.inventory.asksForEnergyScale }.map(\.url)
         guard !asked.isEmpty else { return [] }
         let before = rippleAsking
+        rippleAsks += 1
         let asking = Task { () -> Set<URL> in
             await before?.value
-            defer { rippleScaleQuestion = nil }
+            defer {
+                rippleAsks -= 1
+                if rippleAsks == 0 { rippleScaleQuestion = nil }   // else the next question takes its place in the sheet
+            }
             var left: Set<URL> = []
             for group in await Self.rippleGroups(asked) {
-                guard !windowClosed, windows != nil else { left.formUnion(group.urls); continue }
+                guard windowCloses == closes, windows != nil else { left.formUnion(group.urls); continue }
                 let filled = switch (group.filled, RippleScaleQuestion.last()) {
                 case (.nothing, let last?): RippleScaleQuestion.Filled.lastMap(last)
                 case (let known, _): known

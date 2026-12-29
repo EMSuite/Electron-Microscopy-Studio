@@ -166,7 +166,7 @@ nonisolated final class RippleScaleQuestionTests: XCTestCase {
         defer { withExtendedLifetime(windows) {} }
         let first = try await asked(state, [a])
         let open = state.open(urls: [b])
-        try await Task.sleep(for: .milliseconds(100))
+        try await waitUntil("the second Open to wait") { state.rippleAsks == 2 }
         XCTAssertTrue(state.rippleScaleQuestion === first.question)
         first.question.finish(nil)
         try await waitUntil("the second question") { state.rippleScaleQuestion.map { $0 !== first.question } ?? false }
@@ -175,6 +175,7 @@ nonisolated final class RippleScaleQuestionTests: XCTestCase {
         await first.open?.value
         await open?.value
         XCTAssertNil(state.edx.source)
+        XCTAssertNil(state.rippleScaleQuestion)
     }
 
     /// Don't Open leaves the map closed without a message, and a file beside it opens. Mutation: the whole batch dropped.
@@ -191,14 +192,19 @@ nonisolated final class RippleScaleQuestionTests: XCTestCase {
         XCTAssertNil(state.errorMessage)
     }
 
-    /// The window closes under the question: the Open ends. Mutation: the question left waiting.
+    /// The window closes under the question: the Open ends, and a second that waited asks nothing. Mutation: the question left waiting, or the
+    /// next one put up where nobody sees it.
     @MainActor func testAClosedWindowEndsTheOpen() async throws {
-        let url = try RipplePlant.write("map", in: try folder())
+        let folder = try folder()
         let (state, windows) = state()
-        let asked = try await asked(state, [url])
+        let asked = try await asked(state, [try RipplePlant.write("map", in: folder)])
+        let second = state.open(urls: [try RipplePlant.write("second", in: folder)])
+        try await waitUntil("the second Open to wait") { state.rippleAsks == 2 }
         windows.windowWillClose(state)
+        await second?.value
         await asked.open?.value
         XCTAssertNil(state.edx.source)
+        XCTAssertNil(state.rippleScaleQuestion)
         XCTAssertEqual(state.opensInFlight, 0)
     }
 

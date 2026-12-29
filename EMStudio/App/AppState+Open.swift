@@ -46,7 +46,7 @@ extension AppState {
             return open(urls: rest, refused: refused + sessions.refusals)
         }
         errorMessage = nil   // the last Open's: a new one answers it
-        // Ripple maps without an energy scale are asked about before the batch goes to this window and to tabs: once for all of them.
+        // Ripple maps without an energy scale are asked about before the batch goes to this window and to tabs, not by each of them.
         return openAfterRippleScales(picked, refused: refused) ?? openLooked(picked, refused: refused)
     }
 

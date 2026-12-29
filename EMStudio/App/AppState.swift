@@ -203,6 +203,10 @@ final class AppState {
     var rippleScaleQuestion: RippleScaleQuestion?
     /// The question asked last, or being asked: the next one waits for it.
     @ObservationIgnored var rippleAsking: Task<Void, Never>?
+    /// The Opens that ask or wait to ask; the sheet stays up between two of them.
+    @ObservationIgnored var rippleAsks = 0
+    /// How often the window closed: an Open that asked before asks nothing more, also in a state that is parked and opens again.
+    @ObservationIgnored var windowCloses = 0
     /// Exports of this window being rendered and written right now (never more than one: a second is refused with a beep). Per window,
     /// so a write in one window never blocks an export in another (#625).
     @ObservationIgnored var exportsWriting = 0

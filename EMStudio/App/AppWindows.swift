@@ -127,6 +127,7 @@ final class AppWindows {
     /// AppState <- AppWindows.openWindow's context), so a state left holding them keeps them for the app's life. A state parked for
     /// what it would lose keeps everything; nothing is released while the app quits.
     func windowWillClose(_ state: AppState) {
+        state.windowCloses += 1
         state.rippleScaleQuestion?.finish(nil)   // the Open that waits for it ends
         // Before the question: a write that fails now is one it must know of.
         state.work.flush()

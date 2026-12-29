@@ -206,7 +206,8 @@ FormatoKit's sniff decides, since the sniff knows none of these formats (an h5eb
   the zip alone, and an EELS export's methods record names the counts held, not the folder.
 - A Ripple `.rpl` goes by its extension too (`RippleOpening`, #1403): a spectrum image for the EDS room, its counts in the `.raw` of its name.
   The energy scale is the header's, else that of the `.msa` of its name, else the person's (`RippleOpening.scaleInUse`). `AppState.open` asks
-  once for all such files of a batch (`FileInventory.asksForEnergyScale`, `RippleScaleQuestion`) before it gives them to windows; each file's Open
+  about all such files of a batch (`FileInventory.asksForEnergyScale`, `RippleScaleQuestion`) before it gives them to windows, once for those of
+  which the same is known; each file's Open
   then takes its answer (`RippleOpening.takeFresh`), as it takes the one the agent door brings as parameters. `LinkedFile` fingerprints header and
   counts together, `WorkKey` adds the scale, so work done on a wrong scale does not come back on the right one, and `RoomSizeRule` counts the `.raw`.
 - The vendors' EBSD files (`EBSDOpening.isVendorFile`: EDAX `.up1`/`.up2`/`.ang`, Oxford `.ebsp`/`.ctf`, and a `.dat` with a
