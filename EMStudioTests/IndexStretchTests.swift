@@ -152,17 +152,20 @@ nonisolated final class IndexStretchTests: XCTestCase {
         }
     }
 
-    /// A crystal whose match is slow already is matched once: β″ took six times as long with the room.
+    /// A crystal whose match is slow already is matched once: the room takes three to seven times the strict match.
     func testALargeCellIsMatchedOnce() throws {
         func cell(_ a: Double, _ b: Double, _ c: Double, alpha: Double = 90, beta: Double, gamma: Double = 90) -> CrystalStructure {
             CrystalStructure.detectingSymmetry(cell: UnitCell(a: a, b: b, c: c, alphaDeg: alpha, betaDeg: beta, gammaDeg: gamma),
                                                sites: [AtomSite(z: 13, fractional: SIMD3(0, 0, 0))], conventional: false)
         }
-        XCTAssertTrue(PatternIndexing.isQuick(Self.gold.structure))
-        XCTAssertTrue(PatternIndexing.isQuick(cell(5.15, 5.21, 5.32, beta: 99.2)), "monoclinic ZrO2's cell")
-        XCTAssertFalse(PatternIndexing.isQuick(cell(15.16, 4.05, 6.74, beta: 105.3)), "β″'s cell")
+        XCTAssertTrue(PatternIndexing.hasRoom(Self.gold.structure))
+        let primitive = cell(4.5, 4.5, 4.9, beta: 95)
+        XCTAssertGreaterThan(primitive.cell.volume, 24 * Double(primitive.laueGroup.order), "just under the limit")
+        XCTAssertTrue(PatternIndexing.hasRoom(primitive))
+        XCTAssertFalse(PatternIndexing.hasRoom(cell(5.15, 5.21, 5.32, beta: 99.2)), "monoclinic ZrO2's cell")
+        XCTAssertFalse(PatternIndexing.hasRoom(cell(15.16, 4.05, 6.74, beta: 105.3)), "β″'s cell")
         let large = Crystal(name: "large", structure: cell(5.1, 5.3, 5.6, alpha: 82, beta: 95, gamma: 101))
-        XCTAssertFalse(PatternIndexing.isQuick(large.structure))
+        XCTAssertFalse(PatternIndexing.hasRoom(large.structure))
         var asked = false
         let marks = try self.marks(Self.gold, zone: SIMD3(0, 1, 1), count: 16)
         let o = PatternIndexing.index(marks: marks, centre: Self.centre, calibration: Self.calibration, indexer: try indexer(large, floorPixels: 0.5),

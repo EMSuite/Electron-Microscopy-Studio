@@ -300,7 +300,7 @@ package nonisolated enum PatternIndexing {
     /// Found spots that `indexer` leaves unexplained, with an agreement under `wellExplained`, are matched again with `roomier`'s wider window (`roomyFloor`), and, unless
     /// a ring's `ellipse` is already taken out, a stretch of the detector up to `stretchLimit`. That answer stands when it explains more spots,
     /// and is `.found` only where `indexer` alone found the same orientation, so no crystal reads "found" that did not without the room (`settled`).
-    /// A crystal with a large cell of low symmetry (`isQuick`) keeps the strict match.
+    /// A crystal with a large cell of low symmetry (`roomCell`) keeps the strict match.
     package static func index(marks: [Mark], centre: DiffractionCentre, calibration: DiffractionCalibration,
                               indexer: PatternOrientation, phase: String, ellipse: RingEllipse? = nil,
                               roomier: (() throws -> PatternOrientation)? = nil) -> Outcome {
@@ -357,7 +357,7 @@ package nonisolated enum PatternIndexing {
             let explains = strict?.best.positions.agreement ?? 0
             hint = explains >= indexer.solver.settings.minimumAgreement ? nil : scaleHint(spots: spots.map(\.q), solver: indexer.solver)
             let isExplained = explains >= wellExplained || strict?.best.positions.matched == measured.count
-            let roomy = isExplained || !isQuick(indexer.solver.structure) || hint != nil || Task.isCancelled ? nil
+            let roomy = isExplained || !hasRoom(indexer.solver.structure) || hint != nil || Task.isCancelled ? nil
                 : (try? roomier?()).flatMap { more($0, measured, intensities, than: strict, stretches: ellipse == nil) }
             let solver = indexer.solver
             let reading = settled(strict: strict.map { Match($0, solver: solver) }, roomy: roomy.map { Match($0, solver: solver) }) {
@@ -482,19 +482,21 @@ package nonisolated enum PatternIndexing {
     /// scale for 37 of 1120 patterns read as another crystal of the matrix: a hint to check, not a finding.
     package static let hintAgreement = 0.85
     package static let hintSpots = 10
-    /// The spots are matched once, at no other scale and with no more room, past this cell volume over the Laue group's order, Å³: the solver's
-    /// time grows with the reflections it cannot fold (at another scale a monoclinic 8 Å cell takes most of a minute, a 6 Å one 2.5 s; with more
-    /// room β″ takes six times its strict match), and Index answers in seconds.
-    package static let quickCell = 60.0
-    /// Whether a second match of this crystal is quick enough to be made.
-    package static func isQuick(_ structure: CrystalStructure) -> Bool {
-        structure.cell.volume <= quickCell * Double(structure.laueGroup.order)
+    /// No other scale is tried past this cell volume over the Laue group's order, Å³: the solver's time grows with the reflections it cannot
+    /// fold (a monoclinic 8 Å cell takes most of a minute, a 6 Å one 2.5 s), and Index answers in seconds.
+    package static let hintCell = 60.0
+    /// The match with more room is not made past this cell volume over the Laue group's order, Å³. It costs three to seven times the strict one: in
+    /// a Linux build cementite (19) took 4 s more, monoclinic ZrO2 (35) 11 s and forsterite (36) 21 s.
+    package static let roomCell = 25.0
+    /// Whether the match with more room of this crystal is quick enough to be made.
+    package static func hasRoom(_ structure: CrystalStructure) -> Bool {
+        structure.cell.volume <= roomCell * Double(structure.laueGroup.order)
     }
 
     /// The better of `hintFactors` that explains the found spots; nil when neither does. Positions only (the kit's zone-axis solver):
     /// the question is the spacing, and half a pixel is the solver's floor at the scale tried too.
     package static func scaleHint(spots: [SIMD2<Double>], solver: ZoneAxisSolver) -> ScaleHint? {
-        guard isQuick(solver.structure) else { return nil }
+        guard solver.structure.cell.volume <= hintCell * Double(solver.structure.laueGroup.order) else { return nil }
         return hintFactors.compactMap { factor -> (hint: ScaleHint, agreement: Double)? in
             let read = spots.map { factor * $0 }.filter { ($0.x * $0.x + $0.y * $0.y).squareRoot() <= reach }
             var settings = solver.settings

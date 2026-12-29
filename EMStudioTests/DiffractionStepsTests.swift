@@ -260,6 +260,11 @@ nonisolated final class DiffractionStepsTests: XCTestCase {
         undo.undo()
         XCTAssertEqual(analysis.solutionIndex, 0)
         XCTAssertEqual(analysis.drawnOrientation, drawn)
+        XCTAssertNil(analysis.otherSolutionNote)
+        analysis.selectSolution(1)
+        XCTAssertNotNil(analysis.otherSolutionNote)
+        analysis.flip()
+        XCTAssertNil(analysis.otherSolutionNote, "turned by hand, it is no solution of Index's")
     }
 
     /// The same phase with another structure, from the library's editor, is an update of it.

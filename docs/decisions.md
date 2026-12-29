@@ -962,8 +962,8 @@ and the stretch it explains the spots at. "The same orientation" is one of the o
 match lists stay two, however near. The line above the picture
 names the stretch and how far it puts d off; none is looked for once a ring's ellipse is calibrated, and there is no second match where twice or
 half the scale explains the spots. A scale at its limit and a poor agreement are said before a tie.
-A crystal whose cell is over 60 Å³ per symmetry operation of its Laue group (β″) is matched once, as before: the second match would take half a
-minute. The line, the spots explained and the Spots table are the first solution's, and the line says so while another is drawn.
+A crystal whose cell is over 25 Å³ per symmetry operation of its Laue group (monoclinic ZrO2, β″) is matched once, as before: the second match takes
+three to seven times as long as the first. The line, the spots explained and the Spots table are the first solution's, and the line says so while another is drawn.
 
 **Why.** A detector's stretch of 4 to 5 % left the public MgO and zirconium patterns mostly unexplained. More room also fits wrong
 crystals: when such answers could read "found" at a high agreement, 97 of 2800 planted patterns read as a wrong crystal did, against 45 before. With

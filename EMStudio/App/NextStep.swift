@@ -158,7 +158,7 @@ extension AppState {
                NextStep.isDoubtful(outcome), !item.diffraction.indexAnswerIsStale,
                let image = item.session.image, item.diffraction.indexBlocker(image: image) == nil {
                 return NextStep(kind: .blocked, text: indexText(standing, outcome: outcome, locale: locale),
-                                warnings: ResultHeader.index(outcome, locale: locale))
+                                warnings: indexWarnings(outcome, of: item, locale: locale))
             }
             // A measurement without one thickness to use says why, and what to do about it.
             if step == .thickness, !standing.isDone, let measurement = currentThickness {
@@ -166,8 +166,8 @@ extension AppState {
             }
             guard standing.isDone else { return nil }
             let next = nextDiffractionStep(after: step).map { NextStep.Destination.diffraction($0.part) }
-            if step == .index, let outcome = openItems.selected?.diffraction.indexOutcome {
-                return .done(indexText(standing, outcome: outcome, locale: locale), warnings: ResultHeader.index(outcome, locale: locale), next: next)
+            if step == .index, let item = openItems.selected, let outcome = item.diffraction.indexOutcome {
+                return .done(indexText(standing, outcome: outcome, locale: locale), warnings: indexWarnings(outcome, of: item, locale: locale), next: next)
             }
             return .done("\(step.part.title): \(standing.line)",
                          warnings: step == .thickness ? currentThickness.map(ResultHeader.thickness) ?? [] : [], next: next)
@@ -234,6 +234,11 @@ extension AppState {
     private func indexText(_ standing: DiffractionStep.Standing, outcome: PatternIndexing.Outcome, locale: Locale) -> String {
         ["\(DiffractionStep.index.part.title): \(standing.line)", ResultHeader.indexFit(outcome, locale: locale)].compactMap(\.self)
             .joined(separator: " · ")
+    }
+
+    /// What to know about Index's answer, and which solution is drawn when it is not the one the line gives.
+    private func indexWarnings(_ outcome: PatternIndexing.Outcome, of item: OpenItem, locale: Locale) -> [String] {
+        ResultHeader.index(outcome, locale: locale) + (item.diffraction.otherSolutionNote.map { [$0] } ?? [])
     }
 
     /// The regions the line's numbers can be switched between, the whole map first (nil its id); empty where there is nothing to switch.

@@ -907,11 +907,17 @@ package final class DiffractionAnalysis {
         return PatternIndexing.header(outcome, locale: locale) + solutionText + indexChangedSince
     }
 
-    /// Which solution is drawn, " · solution 2 of 3 drawn, the numbers are solution 1's"; empty for the only one. The line's place, its spots
-    /// explained and the Spots table are the first solution's.
+    /// Which solution is stepped to, " · solution 2 of 3 drawn, the numbers are solution 1's"; empty for the only one.
     private var solutionText: String {
         guard solutions.count > 1 else { return "" }
-        return " · solution \(solutionIndex + 1) of \(solutions.count)" + (solutionIndex > 0 ? " drawn, the numbers are solution 1's" : "")
+        return " · " + (otherSolutionNote ?? "solution \(solutionIndex + 1) of \(solutions.count)")
+    }
+
+    /// "solution 2 of 3 drawn, the numbers are solution 1's": Index's line and the Spots table are the first solution's, whichever is drawn. nil while
+    /// the first one is, or none of them (the overlay off, a typed zone axis, a turn by hand).
+    package var otherSolutionNote: String? {
+        guard solutionIndex > 0, solutions.count > 1, simulation.isShown, simulation.indexed != nil, !isTurnedByHand else { return nil }
+        return "solution \(solutionIndex + 1) of \(solutions.count) drawn, the numbers are solution 1's"
     }
 
     /// What changed since Index answered, each as " · … : Index again"; empty when its answer still fits the pattern.
@@ -1284,7 +1290,7 @@ package final class DiffractionAnalysis {
 
     /// The stretch the simulated spots and the variants are drawn with: Index's, while its scale is the room's.
     package var drawnStretch: PatternStretch? { indexIsStale ? nil : simulation.stretch }
-    /// The scale they are drawn at: Index's, while its scale is the room's.
+    /// The scale the simulated spots are drawn at: Index's, while its scale is the room's.
     package var drawnScale: Double { indexIsStale ? 1 : simulation.scale }
 
     /// The Simulation section's settings as the overlay draws them: without the scale and stretch of an answer to another scale.
