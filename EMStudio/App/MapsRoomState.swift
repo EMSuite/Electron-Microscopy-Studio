@@ -64,14 +64,14 @@ final class MapsRoomState {
 
     func requestImport() { importRequest &+= 1 }
 
-    /// Selects `table`'s tab in the bottom area the first time the window is asked to (`MapsTable.opening`), and opens the area if it
-    /// was shut (`selectProcessPane`). A table asked for again is left as it is, so a tab the person picked since, the area they shut
-    /// or a drag of theirs is never undone. As `DiffractionRoomState.offer`, and as there a selection left when the room or its map
-    /// goes is harmless: the area draws Output for a tab it does not hold (`ProcessAreaLayout.shownTab`).
+    /// Selects `table`'s tab in the bottom area the first time the window is asked to (`MapsTable.opening`); a shut area stays shut and
+    /// its toggle gets a dot (`offerProcessPane`). A table asked for again is left as it is, so a tab the person picked since is never
+    /// undone. As `DiffractionRoomState.offer`, and as there a selection left when the room or its map goes is harmless: the area draws
+    /// Output for a tab it does not hold (`ProcessAreaLayout.shownTab`).
     func offer(_ table: MapsTable?, in panels: PanelNavigation) {
         guard let table, !offeredTables.contains(table) else { return }
         offeredTables.insert(table)
-        panels.selectProcessPane(table.paneID)
+        panels.offerProcessPane(table.paneID)
     }
 
     /// Makes the map figure of the shown layer and opens the save panel, or, with `directory` (the UI journeys' export folder), writes it

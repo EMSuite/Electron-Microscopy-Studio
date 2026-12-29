@@ -32,6 +32,9 @@ tools/run-tests.sh inventory    # repository checks (notices, large files, harne
 The unit tests run inside the app, built under an identifier of its own (`MACEM_APP_ID` for Debug in `Config/Version.xcconfig`),
 so a run, ⌘U included, leaves the settings, windows and files of the app installed on your Mac alone.
 
+A test that needs neither the app nor its sources also runs in the iPad Simulator: add its file to `TEMPackageTests` in `Package.swift`
+(`tools/lib/package_tests.py` fails if one is missing there), and run them all with `tools/lib/ipad-package-tests.sh <work folder>`.
+
 Everything under `tools/` finds its own toolchain through `tools/lib/developer-dir.sh`: an explicit `DEVELOPER_DIR`
 wins, then `xcode-select`, then any Xcode in `/Applications`.
 
