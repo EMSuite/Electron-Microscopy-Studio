@@ -92,10 +92,7 @@ final class PadImagePage: Identifiable {
     }
 
     func hold(_ tool: PadImageTool) {
-        if self.tool != tool {
-            refusal = nil
-            measurements.noteNotBroughtBack(0)
-        }
+        if self.tool != tool { refusal = nil }
         self.tool = tool
         canvas.tool = tool.shape
         if tool != .value, read != nil { read = nil; show(on: canvas) }
@@ -116,7 +113,13 @@ final class PadImagePage: Identifiable {
         let id = measurements.mark(id)?.id
         guard measurements.selection != id else { return }
         measurements.selection = id
+        goOn()
+    }
+
+    /// The person goes on: what the last step or undo said about marks is answered.
+    func goOn() {
         refusal = nil
+        measurements.noteNotBroughtBack(0)
     }
 
     // MARK: Steps, each with its undo
@@ -162,6 +165,7 @@ final class PadImagePage: Identifiable {
         let session = item.session
         switch change {
         case .added(let mark) where mark.shape == .spot:
+            goOn()
             probe = mark
         case .added(let mark):
             guard let drawn = Self.imageMark(mark, kind: tool.kind) else { break }
@@ -171,6 +175,7 @@ final class PadImagePage: Identifiable {
                     .map { MarkRefusalText.refused($0, .added) }
             }
         case .changed(_, let mark) where mark.id == probe?.id:
+            goOn()
             probe = mark
         case .changed(_, let mark):
             guard let before = measurements.mark(mark.id), let moved = Self.imageMark(mark, kind: before.kind, width: before.width) else { break }

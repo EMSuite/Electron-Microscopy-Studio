@@ -107,6 +107,8 @@ package enum MarkUndo {
 
     private static func removeAgain(_ removed: [(index: Int, mark: ImageMark)], in measurements: ImageMeasurements) -> Bool {
         let ids = removed.map(\.mark.id).filter { measurements.mark($0) != nil }
+        // Also with nothing to take away: the marks a note speaks of are gone for good then.
+        measurements.noteNotBroughtBack(0)
         guard !ids.isEmpty else { return false }
         for id in ids { measurements.remove(id) }
         return true
