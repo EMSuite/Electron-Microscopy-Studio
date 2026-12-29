@@ -146,19 +146,21 @@ nonisolated final class ResultHeaderTests: XCTestCase {
         XCTAssertEqual(ResultHeader.particleWarnings(try report(), scale: pixels, notes: []).count, 1, "sizes in pixels")
     }
 
-    /// Phases as shares of the indexed points, said so, never of the whole scan; past the third a count; one phase needs none.
+    /// Phases as shares of all points, said so, as the Phases rows have them: with the points not indexed they make 100 %. Past the third
+    /// a count; one phase needs none.
     func testPhaseSharesInPercent() {
         func phase(_ name: String) -> CrystalPhase {
             CrystalPhase(name: name, spaceGroup: 225, pointGroup: "m-3m", lattice: [3.6, 3.6, 3.6, 90, 90, 90])
         }
         let two = [(id: 0, phase: phase("Austenite")), (id: 1, phase: phase("Ferrite"))]
         XCTAssertEqual(ResultHeader.shares(two, counts: [0: 25, 1: 75, PhaseList.notIndexedID: 100], locale: Self.en),
-                       "Ferrite 75.0 %, Austenite 25.0 % of indexed points")
+                       "Ferrite 37.5 %, Austenite 12.5 % of all points")
         XCTAssertNil(ResultHeader.shares(two, counts: [1: 75], locale: Self.en))
         let five = ["A", "B", "C", "D", "E"].enumerated().map { (id: $0.offset, phase: phase($0.element)) }
         XCTAssertEqual(ResultHeader.shares(five, counts: [0: 40, 1: 30, 2: 15, 3: 10, 4: 5], locale: Self.en),
-                       "A 40.0 %, B 30.0 %, C 15.0 % of indexed points and 2 more phases")
-        XCTAssertEqual(ResultHeader.notIndexed([0: 10, PhaseList.notIndexedID: 1]), "1 point not indexed")
+                       "A 40.0 %, B 30.0 %, C 15.0 % of all points and 2 more phases")
+        XCTAssertEqual(ResultHeader.notIndexed([0: 25, 1: 75, PhaseList.notIndexedID: 100], locale: Self.en), "100 points not indexed (50.0 %)")
+        XCTAssertEqual(ResultHeader.notIndexed([0: 10, PhaseList.notIndexedID: 1], locale: Self.en), "1 point not indexed (9.1 %)")
         XCTAssertNil(ResultHeader.notIndexed([0: 10]))
     }
 

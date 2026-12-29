@@ -191,12 +191,27 @@ package nonisolated struct OpenedImage: Sendable {
     /// Whether a grant for the session file is stored after this read (its first read may drop one that no longer
     /// resolves); nil leaves the item's `hasGrant` as it was.
     package let hasGrant: Bool?
+    /// The measured image that stands beside a computed one in `image` (Place Beside); nil for any other image.
+    package let beside: Beside?
+
+    /// What the pair's contrast takes from its measured image: the file's notes (which rule it opens on), and which image it is.
+    package nonisolated struct Beside: Sendable, Equatable {
+        package let notes: [String]
+        /// Of the pixels, so the same image read again is the same one.
+        package let key: String?
+
+        package init(notes: [String], key: String?) {
+            self.notes = notes
+            self.key = key
+        }
+    }
 
     package init(image: CalibratedImage, canvas: CanvasPixels, metadata: AcquisitionMetadata,
                  url: URL, thumbnail: Thumbnail?, bookmark: Data?,
                  identity: SessionSourceIdentity? = nil, sidecar: SidecarOutcome = .none, stack: ImageStackSource? = nil,
                  hasGrant: Bool? = nil, sem: SEMImageMetadata? = nil, databar: CanvasPixels? = nil,
-                 databarCut: ImageDatabar? = nil, keepsDatabar: Bool = false) {
+                 databarCut: ImageDatabar? = nil, keepsDatabar: Bool = false, beside: Beside? = nil) {
+        self.beside = beside
         self.sem = sem
         self.databar = databar
         self.databarCut = databarCut
@@ -358,6 +373,8 @@ package final class OpenItem: Identifiable {
     package private(set) var pictureHoldsDatabar = false
     @ObservationIgnored private var databarGeneration = 0
     @ObservationIgnored private var databarTask: Task<Void, Never>?
+    /// The measured image beside the computed one shown (`publishComputed`).
+    @ObservationIgnored private var beside: OpenedImage.Beside?
     /// The image stack this item reads on demand (a multi-page TIFF, a Velox frame series), and the frame shown now (from 0); nil for a single image.
     package fileprivate(set) var stack: ImageStackSource?
     package fileprivate(set) var frame = 0
@@ -426,6 +443,7 @@ package final class OpenItem: Identifiable {
         self.notRead = notRead
         self.lastSelected = lastSelected
         diffraction.isSimulationDocument = DemoDocuments.isSimulation(url)
+        if DemoDocuments.isSimulated(url) { diffractionView.opensOnFullRange() }
     }
 
     /// The URL the session file is named and granted by: the file's, or for another image of a file of several one of its own
@@ -557,8 +575,15 @@ package final class OpenItem: Identifiable {
             fileIdentity = movedTo
         }
         // The scale bar starts as the file's kind says (`ImagePresentation.startsWithScaleBar`: hidden on a render, whose own bar
-        // may be in its pixels), on the first read only: a re-read keeps the person's choice, which `goCold` carried over.
-        if first { presentation.showsScaleBar = ImagePresentation.startsWithScaleBar(notes: opened.image.notes) }
+        // may be in its pixels), in the Image room and over the pattern alike, on the first read only: a re-read keeps the person's
+        // choice, which `goCold` carried over.
+        if first {
+            let showsBar = ImagePresentation.startsWithScaleBar(notes: opened.image.notes)
+            presentation.showsScaleBar = showsBar
+            diffractionView.presentation.showsScaleBar = showsBar
+        }
+        // An image opens without its half percent of outliers, a render or a simulated image on its full range.
+        presentation.defaultQuantiles = ImagePresentation.openingQuantiles(url: url, notes: opened.image.notes)
         presentation.show(opened.canvas)
         databar = opened.databar
         databarCut = opened.databarCut
@@ -615,6 +640,14 @@ package final class OpenItem: Identifiable {
     /// marks stay and are refreshed on the new pixels, as a frame of a stack. Only while the item holds its pixels.
     fileprivate func publishComputed(_ opened: OpenedImage) {
         guard residency == .resident else { return }
+        // A simulated image that gets a measured one beside it, loses it or gets another starts over: a window set by hand is in the
+        // counts of the picture it was set on. A move of the simulation's own settings keeps it.
+        let quantiles = ImagePresentation.openingQuantiles(url: url, notes: opened.image.notes, beside: opened.beside?.notes)
+        if opened.beside != beside || quantiles != presentation.defaultQuantiles {
+            presentation.resetWindow()
+            presentation.defaultQuantiles = quantiles
+        }
+        beside = opened.beside
         replaceImage(with: opened)
     }
 

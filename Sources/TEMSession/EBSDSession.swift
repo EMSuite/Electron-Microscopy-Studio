@@ -374,7 +374,15 @@ package final class EBSDSession {
 
     /// The pattern on screen and the position it is of (the pane keeps the last pattern until the next one arrives: never a blank).
     package private(set) var patternPosition: EBSDPosition?
-    package let patternPresentation = ImagePresentation()
+    /// The pattern's Display: it opens on its 0.5th to 99.5th percentile, so a few hot or dead detector pixels do not take the contrast from
+    /// the bands. Display only, and a window the person sets stays.
+    package let patternPresentation: ImagePresentation = {
+        let presentation = ImagePresentation()
+        presentation.defaultQuantiles = EBSDSession.patternQuantiles
+        return presentation
+    }()
+    /// The share of a pattern's pixels its opening window keeps, in the Patterns and Indexing rooms alike.
+    package nonisolated static let patternQuantiles = 0.005...0.995
     /// How the map is drawn; its canvas is the mean map once it has landed. It opens on its 1st to 99th percentile, as a map does.
     package let mapPresentation: ImagePresentation = {
         let presentation = ImagePresentation()

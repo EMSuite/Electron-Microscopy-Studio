@@ -1,8 +1,8 @@
 //
 //  PatternsSimulationOverlay.swift
 //  Role: the geometrical Kikuchi simulation over the Patterns room's pattern (docs/sem/design/simulation-overlay.md §2, §4) and its
-//        inspector section (§3): the bands' centre lines in the accent colour, each family's {hkl} where the line leaves the pattern,
-//        the zone axes as small rings with [uvw]. Drawn through the pane's `MarkGeometry`, so the lines keep their place on the bands
+//        inspector section (§3): the bands' centre lines in the ink of a spot that is explained (`MarkInk.spot`), each family's {hkl} where
+//        the line leaves the pattern, the zone axes as small dots with [uvw]. Drawn through the pane's `MarkGeometry`, so the lines keep their place on the bands
 //        at any zoom; with `Band width`, each band's two edges at ±θ (the Bragg angle for the file's beam energy) as thinner arcs;
 //        redrawn with the solution (the shown position), not with the pattern's pixels. The design puts the layer in the
 //        Indexing room's pattern pane and, once a solution exists, the Patterns room's: a dataset whose file carries its orientations
@@ -25,6 +25,9 @@ struct KikuchiOverlayLayer: View {
     let size: CGSize
     /// The room's accessibility identifiers.
     var ids = OverlayIdentifiers.patterns
+    /// Dotted centre lines: the Indexing room draws the detected bands' solid and dashed lines over them, and no line there is told apart
+    /// by its colour alone.
+    var isDotted = false
 
     /// A line's ends in pane points.
     private func ends(_ line: GeometricalKikuchiSimulation.Line) -> (CGPoint, CGPoint) {
@@ -43,7 +46,6 @@ struct KikuchiOverlayLayer: View {
 
     var body: some View {
         let rect = CGRect(origin: .zero, size: size)
-        let accent = Color.accentColor
         let simulatedPicture = settings.kinematical ? picture.image(for: pattern) : nil
         Canvas { context, _ in
             if let simulated = simulatedPicture {
@@ -56,15 +58,13 @@ struct KikuchiOverlayLayer: View {
                 layer.draw(Image(decorative: simulated, scale: 1).interpolation(.none),
                            in: CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y))
             }
-            var halo = Path(), lines = Path()
+            var lines = Path()
             for line in pattern.simulation.lines {
                 let (a, b) = ends(line)
                 guard let (p, q) = KikuchiOverlayExport.clipped(a, b, to: rect) else { continue }
-                halo.move(to: p); halo.addLine(to: q)
                 lines.move(to: p); lines.addLine(to: q)
             }
-            context.stroke(halo, with: .color(.black.opacity(0.55)), lineWidth: 2.5)
-            context.stroke(lines, with: .color(accent), lineWidth: 1.2)
+            context.strokeOnPicture(lines, with: MarkInk.spot.color, dash: isDotted ? [1, 4] : [], cap: isDotted ? .round : .butt)
             if settings.bandWidth {
                 // The band edges: each visible arc of the two small circles at π/2 ∓ θ, thinner than the centre line.
                 var edges = Path()
@@ -77,30 +77,31 @@ struct KikuchiOverlayLayer: View {
                 }
                 var clipped = context
                 clipped.clip(to: Path(rect))
-                clipped.stroke(edges, with: .color(.black.opacity(0.45)), lineWidth: 1.8)
-                clipped.stroke(edges, with: .color(accent.opacity(0.85)), lineWidth: 0.8)
+                clipped.strokeOnPicture(edges, with: MarkInk.spot.color, width: 0.75)
             }
+            var labels: [(text: String, at: CGPoint, anchor: UnitPoint)] = []
             if settings.zoneAxes {
                 for axis in pattern.simulation.zoneAxes {
                     let c = geometry.panePoint(of: ImagePoint(x: axis.pixel.x, y: axis.pixel.y))
                     guard rect.contains(c) else { continue }
-                    let ring = Path(ellipseIn: CGRect(x: c.x - 3, y: c.y - 3, width: 6, height: 6))
-                    context.fill(ring, with: .color(.white))
-                    context.stroke(ring, with: .color(.black.opacity(0.7)), lineWidth: 1)
-                    if settings.labels {
-                        context.draw(Text(KikuchiOverlay.millerText(axis.uvw, brackets: "[]")).font(.caption2).foregroundStyle(.white),
-                                     at: CGPoint(x: c.x, y: c.y - 5), anchor: .bottom)
-                    }
+                    let dot = Path(ellipseIn: CGRect(x: c.x - 3, y: c.y - 3, width: 6, height: 6))
+                    context.fill(dot, with: .color(.white))
+                    context.stroke(dot, with: .color(.black.opacity(PictureLook.edgeOpacity)), lineWidth: PictureLook.edge)
+                    labels.append((KikuchiOverlay.millerText(axis.uvw, brackets: "[]"), CGPoint(x: c.x, y: c.y - 5), .bottom))
                 }
             }
-            if settings.labels {
-                // Each line's family where it leaves the pattern, held a little inside the edge.
-                let inner = rect.insetBy(dx: 14, dy: 8)
-                for (line, label) in zip(pattern.simulation.lines, pattern.lineLabels) {
-                    let (a, b) = ends(line)
-                    guard let (_, q) = KikuchiOverlayExport.clipped(a, b, to: rect) else { continue }
-                    let at = CGPoint(x: min(max(q.x, inner.minX), inner.maxX), y: min(max(q.y, inner.minY), inner.maxY))
-                    context.draw(Text(label).font(.caption2.weight(.semibold)).foregroundStyle(accent), at: at)
+            guard settings.labels else { return }
+            // Each line's family where it leaves the pattern, held a little inside the edge.
+            let inner = rect.insetBy(dx: 14, dy: 8)
+            for (line, label) in zip(pattern.simulation.lines, pattern.lineLabels) {
+                let (a, b) = ends(line)
+                guard let (_, q) = KikuchiOverlayExport.clipped(a, b, to: rect) else { continue }
+                labels.append((label, CGPoint(x: min(max(q.x, inner.minX), inner.maxX), y: min(max(q.y, inner.minY), inner.maxY)), .center))
+            }
+            // Many small words straight on the pattern: white with a tight dark outline, all in one layer.
+            context.labelsOnPicture { layer in
+                for label in labels {
+                    layer.draw(Text(verbatim: label.text).font(PictureLook.labelFont).foregroundStyle(.white), at: label.at, anchor: label.anchor)
                 }
             }
         }
@@ -157,7 +158,7 @@ struct PatternsSimulationSection: View {
 }
 
 /// The Simulation section's controls (simulation-overlay.md §3) for a room's overlay: its own on or off, and the settings both rooms share
-/// (Min d, Band width, Zone axes, Labels, Kinematical and Blend). `ids` are the room's accessibility identifiers.
+/// (Min d, Band width, Zone axes, Labels, Kinematic and Blend). `ids` are the room's accessibility identifiers.
 struct SimulationOverlayControls: View {
     let ids: OverlayIdentifiers
     let isOn: Bool
@@ -177,8 +178,8 @@ struct SimulationOverlayControls: View {
         InspectorSection("Simulation", startsExpanded: false) {
             SegmentedPicker(label: "Overlay", items: [
                 (0, .title("Off", help: "The pattern alone")),
-                (1, .title("Geometrical", help: "The Kikuchi bands and zone axes of the orientation at this point (kikuchipy's geometrical simulation)")),
-                (2, .title("Kinematical", help: "The kinematical simulation of the pattern at this point under the bands, blended over the experimental one")),
+                (1, .title("Geometric", help: "The Kikuchi bands and zone axes of the orientation at this point (kikuchipy's geometric simulation)")),
+                (2, .title("Kinematic", help: "The kinematic simulation of the pattern at this point under the bands, blended over the experimental one")),
             ], selection: Binding(get: { isOn ? (settings.kinematical ? 2 : 1) : 0 }, set: { v in
                 var s = settings; s.kinematical = v == 2; setSettings(s)
                 setOn(v != 0)
@@ -193,12 +194,12 @@ struct SimulationOverlayControls: View {
                     InspectorRow("Master") {
                         Image(decorative: image, scale: 1).resizable().interpolation(.medium).aspectRatio(1, contentMode: .fit)
                             .frame(maxWidth: LayoutPolicy.overlayMasterPictureWidth)
-                            .help("The kinematical master pattern of \(picture.phase), upper hemisphere, stereographic: every band down to Min d at the file's beam energy, each of intensity 1")
-                            .accessibilityLabel("Kinematical master pattern of \(picture.phase)")
+                            .help("The kinematic master pattern of \(picture.phase), upper hemisphere, stereographic: every band down to Min d at the file's beam energy, each of intensity 1")
+                            .accessibilityLabel("Kinematic master pattern of \(picture.phase)")
                             .accessibilityIdentifier(ids.master)
                     }
                 } else if !canDrawBandWidth {
-                    InspectorNote("The file states no beam energy, so the Bragg angles of the kinematical simulation are unknown.")
+                    InspectorNote("The file states no beam energy, so the Bragg angles of the kinematic simulation are unknown.")
                 }
             }
             InspectorRow("Min d") {

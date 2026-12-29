@@ -96,4 +96,22 @@ nonisolated final class LengthReadingTests: XCTestCase {
         XCTAssertEqual(window.lowerBound, 1, accuracy: 1)
         XCTAssertLessThanOrEqual(window.upperBound, 99)
     }
+
+    /// The iPad opens an image as the Mac does: without its half percent of outliers, a picture exported with its contrast on every value it
+    /// holds, and an image that leaves Auto no span on its range. Red under: the whole range for every file (one hot pixel drew it black),
+    /// or another share than the Mac's.
+    func testAnImageOpensWithoutItsOutliersAndAPhotoWhole() throws {
+        func image(_ pixels: [Float], notes: [String] = []) -> CalibratedImage {
+            CalibratedImage(width: pixels.count, height: 1, pixels: pixels, x: nil, y: nil, fileName: "a", source: "", voltage: nil, notes: notes)
+        }
+        let hot = image((0..<999).map { Float($0) } + [60000])
+        let window = try XCTUnwrap(GreyPicture.openingWindow(of: hot))
+        let mac = try XCTUnwrap(DisplayWindow.quantileWindow(of: CanvasPixels.make(image: hot), ImagePresentation.imageQuantiles))
+        XCTAssertEqual(window.lowerBound, 4.995, accuracy: 0.05)
+        XCTAssertEqual(window.upperBound, 994.005, accuracy: 0.05)
+        XCTAssertEqual(window.lowerBound, mac.lowerBound, accuracy: 0.05)
+        XCTAssertEqual(window.upperBound, mac.upperBound, accuracy: 0.05)
+        XCTAssertEqual(GreyPicture.openingWindow(of: image(hot.pixels, notes: [PictureImageReader.Note.picture])), 0...60000)
+        XCTAssertEqual(GreyPicture.openingWindow(of: image([Float](repeating: 0, count: 9999) + [1])), 0...1)
+    }
 }

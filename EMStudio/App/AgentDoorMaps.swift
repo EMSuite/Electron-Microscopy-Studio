@@ -21,9 +21,10 @@ extension MacTEMAgentDoor {
     static let mapsTools: [AgentTool] = [
         AgentTool(name: "get_maps", title: "Maps room",
                   summary: "What the Maps room holds: the map (file, format, grid, steps, points not indexed) and its source (a map file, "
-                      + "the pattern file's own map, or the Indexing room's run, and whether that run is stale), the phases, the layer "
-                      + "and the layers on offer, the picked point's phase, orientation, grain and KAM, the segmentation's settings and "
-                      + "summary (grains, mean size, ASTM number), the selected grains, Slip and Texture, and what is running.",
+                      + "the pattern file's own map, or the Indexing room's run, and whether that run is stale), the phases with their "
+                      + "share of all points, the layer and the layers on offer, the picked point's phase, orientation, grain and KAM, the "
+                      + "segmentation's settings and summary (grains, mean size, ASTM number), the selected grains, Slip and Texture, and "
+                      + "what is running.",
                   input: .window) { call in
             guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
             return maps(appState)
@@ -141,12 +142,12 @@ extension MacTEMAgentDoor {
                      "step_y": AgentJSON.number(document.dy), "unit": map.scanUnit] as [String: Any],
             "points": document.size,
             "not_indexed": document.notIndexedCount,
+            "not_indexed_percent": AgentJSON.number(MapsRoomFormat.sharePercent(document.notIndexedCount, of: document.size)),
             "phases": MapsRoomFormat.indexedPhases(map).map { entry -> [String: Any] in
                 ["id": entry.id, "name": MapsRoomFormat.phaseName(entry.phase, id: entry.id),
                  "point_group": AgentJSON.orNull(entry.phase.pointGroupName), "space_group": AgentJSON.orNull(entry.phase.spaceGroup),
                  "points": document.phaseCounts[entry.id] ?? 0,
-                 "percent_of_indexed": AgentJSON.number(MapsRoomFormat.phasePercent(document.phaseCounts[entry.id] ?? 0,
-                                                                                    of: MapsRoomFormat.indexedPoints(document.phaseCounts)))]
+                 "percent_of_points": AgentJSON.number(MapsRoomFormat.sharePercent(document.phaseCounts[entry.id] ?? 0, of: document.size))]
             },
             "layer": session.layer.id,
             "layers": session.layers.map(\.id),

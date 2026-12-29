@@ -120,8 +120,8 @@ struct PadImageRoom: View {
         }
     }
 
-    /// The contrast window: what is drawn black and what white, in the file's own values. It opens on every value the file holds, as on
-    /// the Mac, and changes no number.
+    /// The contrast window: what is drawn black and what white, in the file's own values. It opens as on the Mac, on Auto, or on the full
+    /// range of a picture that was exported with its contrast (`GreyPicture.openingWindow`), and changes no number.
     @ViewBuilder private var contrast: some View {
         if let range = model.range, let window = model.window, range.upperBound > range.lowerBound {
             VStack(alignment: .leading, spacing: 16) {

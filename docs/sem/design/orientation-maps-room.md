@@ -37,6 +37,23 @@ Since #1064 (approved 25 Nov 2026, decisions.md): the map leads, the results tak
 and the live pattern pane is a small inset on the map, opposite the scale bar, hidden from Display › Pattern inset. The sketch below
 is the first design.
 
+Since #1089, #1095 and 2026-12-28 (`MapArrangement`, `MapWithKey`):
+
+- **Nothing on the map but the map's**: its scale bar, its zoom, the boundaries, the picked point. The rest is the **Detail**, with the
+  tabs `Point · Pole figures · ODF · Histogram`; `Grains` and `Slip` are tabs of the window's bottom area.
+- **The map is as large as the centre allows**: a wide map takes the full width with the Detail in a band under it (74 % to 26 % of the
+  height, at least 192 pt), a high one stands beside the Detail (60 % of the width). The larger map wins, and the other arrangement has to
+  draw it a tenth larger to take over, so dragging the window's edge does not switch to and fro. Each arrangement remembers its divider.
+  Across a switch the point in the middle of a zoomed map stays there and the arrow keys go on.
+- **The key** is in the Point tab, beside the picked point: the IPF keys as high as the band, the points not indexed with their black. In
+  Indexing it stands under the map or at its right, on the ground, in a strip or a column of one size for every layer, so choosing
+  another layer never moves the map; a narrow strip shows smaller keys and the points not indexed on a line of their own.
+- **Pole figures and ODF** share one colour bar, each figure from 0 to its own maximum, which stands over it. In the band their words
+  stand at their right, so the figures take its height: four pole figures in a row at 120 pt in the smallest band.
+- **Phase colours** are the palette both apps share (`PhasePalette`; Okabe and Ito, and two of Tol's for the ninth and tenth phase), not
+  orix's Tableau colours, whose red and green look alike to many readers. The stored colour names stay orix's. The swatch beside the picked
+  point's phase is the point's colour on an IPF map and the phase's on the phase map; other maps have none.
+
 ```
 ┌──────────────────────────────┬───────────────────────────────┐
 │ Maps block (main pane)       │ Live pattern pane (open by    │
@@ -89,7 +106,8 @@ control: an IPF tile carries the colour key, a scalar tile the colour bar.
 the Grains table, the pole figures, the histogram and the statistics to its points.
 
 **Phases** (closed): the phase list with colours (shared with Indexing); `Point group` value row per phase (the
-symmetry orix uses, named).
+symmetry orix uses, named), with its points and their share of all the map's points, and a `Not indexed` row where there are
+such points, so the shares make 100 % as in orix's and MTEX's lists.
 
 **Orientation** (open): `Reference frame` segmented `X Y Z · RD TD ND`; `IPF direction` is the `Anchor`'s (`Z`) with a
 `Custom…` row `u v w` fields; `Colour key` pop-up `TSL · Euler · Axis-angle`; `Convention` pop-up for the Euler angles
@@ -150,7 +168,7 @@ opens straight into Maps with two phases and no patterns, the pane showing the u
   diameter by number and by area, the histogram's bins) equal orix's tutorial numbers on the demo Ni dataset within
   north-star.md's tolerance; the pole figures' point positions equal orix's `Vector3d` stereographic projection within
   float32.
-- The two-phase `.ang` shows the phase map with both phases named and coloured as orix reads them.
+- The two-phase `.ang` shows the phase map with both phases named as orix reads them and coloured by `PhasePalette`.
 - Screenshot: the room on the indexed demo data, IPF-Z anchor with boundaries, Grains tab open with a grain selected.
 
 ## 9. Journeys

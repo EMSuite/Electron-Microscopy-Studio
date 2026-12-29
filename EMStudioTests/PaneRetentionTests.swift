@@ -32,7 +32,9 @@ nonisolated final class PaneRetentionTests: XCTestCase {
         let views = [("FFTRoom", "EMStudio/UI/FFTRoom.swift"), ("FFTSourceImagePane", "EMStudio/UI/FFTSourceImagePane.swift"),
                      ("ResultsTrayTable", "EMStudio/UI/ResultsTray.swift"), ("MeasurementInfo", "EMStudio/UI/ResultsTrayInfo.swift"),
                      ("DiffractionRoom", "EMStudio/UI/DiffractionRoom.swift"), ("DiffractionHeaderScale", "EMStudio/UI/DiffractionRoom.swift"),
-                     ("DiffractionHeaderFacts", "EMStudio/UI/DiffractionRoom.swift"), ("DiffractionTableContent", "EMStudio/UI/DiffractionRoom.swift"),
+                     ("DiffractionHeaderFacts", "EMStudio/UI/DiffractionRoom.swift"), ("DiffractionMarkKey", "EMStudio/UI/DiffractionRoom.swift"),
+                     ("DiffractionTableContent", "EMStudio/UI/DiffractionRoom.swift"),
+                     ("DiffractionPatternPanel", "EMStudio/UI/DiffractionRoom.swift"),
                      ("DiffractionPatternPane", "EMStudio/UI/DiffractionRoom.swift"), ("DiffractionZoomCommands", "EMStudio/UI/DiffractionRoom.swift")]
         for (type, path) in views {
             let stored = Self.storedProperties(of: type, in: try Self.source(path))

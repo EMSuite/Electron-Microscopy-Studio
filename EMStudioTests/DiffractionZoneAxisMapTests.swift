@@ -5,6 +5,7 @@
 //  45° off at tan(22.5°); three plane families; and the map says how many it shows and which is picked. Red before: no map.
 //
 
+import SwiftUI
 import XCTest
 import DiffractoCore
 import DiffractoGeometry
@@ -47,6 +48,31 @@ nonisolated final class DiffractionZoneAxisMapTests: XCTestCase {
                        "\(plan.rows.count) zone axes and 3 plane families (\(named))")
         XCTAssertEqual(DiffractionZoneAxisMapText.spoken(plan, selected: SIMD3(0, 1, 1)),
                        "\(plan.rows.count) zone axes and 3 plane families (\(named)); [0 1 1] picked, 45.0° from the beam")
+    }
+
+    /// A plane family's trace is a thin line on the window, so its colour keeps 3 to 1 against it, light and dark, and 4.5 to 1 with
+    /// Increase Contrast. Red before: one value for both, orange 1.9 and sky blue 2.0 to 1 on a light window.
+    func testThePlaneFamiliesReadOnBothWindows() {
+        func luminance(_ ink: UInt32) -> Double {
+            func linear(_ byte: UInt32) -> Double {
+                let c = Double(byte & 0xFF) / 255
+                return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear(ink >> 16) + 0.7152 * linear(ink >> 8) + 0.0722 * linear(ink)
+        }
+        func contrast(_ a: UInt32, _ b: UInt32) -> Double {
+            let (x, y) = (luminance(a), luminance(b))
+            return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+        }
+        for (scheme, grounds) in [(ColorScheme.light, [0xFFFFFF, 0xECECEC] as [UInt32]), (.dark, [0x1E1E1E, 0x323232])] {
+            for (increased, least) in [(false, 3.0), (true, 4.5)] {
+                let inks = (0 ..< 3).map { DiffractionZoneAxisMap.familyInk($0, scheme: scheme, increasedContrast: increased) }
+                XCTAssertEqual(Set(inks).count, 3)
+                for ink in inks {
+                    for ground in grounds { XCTAssertGreaterThanOrEqual(contrast(ink, ground), least, "\(String(ink, radix: 16)) on \(String(ground, radix: 16))") }
+                }
+            }
+        }
     }
 
     /// Red before (#1351): a pole was picked within 12 pt, labels were drawn over each other, and the map shared the crystal's third of

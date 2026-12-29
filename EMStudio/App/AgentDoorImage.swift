@@ -94,7 +94,7 @@ extension MacTEMAgentDoor {
         said(AgentTool(name: "set_image_room", title: "Image room settings",
                        summary: "The Measure section's tool (pan, distance, angle, profile: what a drag on the picture draws for the "
                            + "person; an agent adds marks with set_marks), image (which image of a file of several is shown), a stack's Stack section: frame (from 1), step (next or "
-                           + "previous, as the arrows), hold_contrast (Same contrast for every frame), databar (the Calibration section's Databar switch: true leaves the databar out of every measurement, false measures the image with it; get_image_room's databar says changing until the picture is made), and the Calibration section's Set "
+                           + "previous, as the arrows), hold_contrast (Same contrast for every frame), contrast (the Display section's Contrast), databar (the Calibration section's Databar switch: true leaves the databar out of every measurement, false measures the image with it; get_image_room's databar says changing until the picture is made), and the Calibration section's Set "
                            + "Scale (scale_pixels, scale_length and scale_unit together: a line of that many pixels spans that length; "
                            + "get_image_room's calibration_source then reads Set by hand) and use_file_calibration. Only those given.",
                        input: .window,
@@ -104,7 +104,11 @@ extension MacTEMAgentDoor {
                                               + "them (a Velox file's detectors). Asked before the other settings."),
                            AgentParameter("frame", .integer(1...1_000_000), summary: "The stack's frame to show, from 1."),
                            AgentParameter("step", .choice(["next", "previous"]), summary: "One frame on or back."),
-                           AgentParameter("hold_contrast", .boolean, summary: "Pin the contrast window at this frame's range."),
+                           AgentParameter("hold_contrast", .boolean, summary: "true keeps this frame's contrast window for every frame; "
+                                              + "false lets go of a window held or set by hand, back to auto or to the full range asked for before it."),
+                           AgentParameter("contrast", .choice(["auto", "full_range"]),
+                                          summary: "auto leaves out the darkest and brightest half percent of the pixels (a render and a simulated image have no "
+                                              + "outliers to leave out: auto is their full range); full_range shows every value. It changes the picture, no number."),
                            AgentParameter("databar", .boolean, summary: "true leaves the databar out, false keeps it in the image."),
                            AgentParameter("scale_pixels", .number(1e-6...1e9),
                                           summary: "Set Scale: the length in image pixels of a line over a known length (with scale_length and scale_unit)."),
@@ -158,8 +162,13 @@ extension MacTEMAgentDoor {
             if let tool = a["tool"].flatMap(ImageRoomTools.Tool.init(rawValue:)) { appState.imageRoomTools.tool = tool }
             if let frame = a["frame"].flatMap(Int.init) { appState.openItems.slideFrame(item, to: frame - 1) }
             if let step = a["step"] { appState.openItems.stepFrame(item, by: step == "next" ? 1 : -1) }
+            // The contrast asked for first, then the hold: `hold_contrast: true` holds that window, and `false` lets go only of a window
+            // that is held or set by hand, so it never undoes the `contrast` beside it.
+            if let contrast = a["contrast"] {
+                if contrast == "auto" { item.presentation.resetWindow() } else { item.presentation.showFullRange() }
+            }
             if let hold = a["hold_contrast"] {
-                if hold == "true" { item.presentation.holdCurrentRange() } else { item.presentation.resetWindow() }
+                if hold == "true" { item.presentation.holdCurrentRange() } else { item.presentation.releaseRange() }
             }
             return .json(imageRoom(appState, item))
         }),
@@ -245,6 +254,7 @@ extension MacTEMAgentDoor {
             "selected_mark": AgentJSON.orNull(item.measurements.marks.firstIndex { $0.id == item.measurements.selection }.map { $0 + 1 }),
             "particles": particles(item, image: image),
             "loading": item.session.isLoading,
+            "contrast": contrast(item.presentation),
             "databar": AgentJSON.orNull(item.databarCut.map { bar in
                 ["rows": bar.rows, "edge": bar.edge.rawValue, "found_from": bar.source.rawValue,
                  "left_out": item.databarRowsLeftOut > 0, "changing": item.isChangingDatabar,
@@ -259,7 +269,7 @@ extension MacTEMAgentDoor {
             answer["stack"] = [
                 "frames": stack.frameCount, "frame": item.frame + 1, "asked_for": item.requestedFrame + 1,
                 "failed_frame": AgentJSON.orNull(item.failedFrame.map { $0 + 1 }), "frame_failure": AgentJSON.orNull(item.frameFailure),
-                "hold_contrast": item.presentation.windowLow != nil || item.presentation.windowHigh != nil,
+                "hold_contrast": item.presentation.contrast == .own,
             ] as [String: Any]
         } else {
             answer["stack"] = NSNull()
@@ -278,6 +288,18 @@ extension MacTEMAgentDoor {
             answer["sem"] = NSNull()
         }
         return answer
+    }
+
+    /// The Display section's contrast: where the window comes from (auto, full_range or by_hand) and its two edges in raw values.
+    private static func contrast(_ presentation: ImagePresentation) -> [String: Any] {
+        let mode = switch presentation.contrast {
+        case .automatic: "auto"
+        case .fullRange: "full_range"
+        case .own: "by_hand"
+        }
+        let range = presentation.canvas?.rawRange
+        return ["mode": mode, "low": AgentJSON.number(presentation.windowLow ?? range?.lowerBound),
+                "high": AgentJSON.number(presentation.windowHigh ?? range?.upperBound)]
     }
 
     private static func marks(_ measurements: ImageMeasurements, image: CalibratedImage) -> [[String: Any]] {

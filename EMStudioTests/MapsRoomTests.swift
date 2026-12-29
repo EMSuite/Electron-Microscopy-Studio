@@ -39,8 +39,11 @@ nonisolated final class MapsRoomTests: XCTestCase {
             SEMAssertParity(flat(try XCTUnwrap(raster.rgb)), try ref.array(name), shape: [100, 117, 3])
             XCTAssertTrue(raster.inData.allSatisfy { $0 })
         }
-        let phase = OrientationMaps.raster(.phase, of: map)
-        SEMAssertParity(flat(try XCTUnwrap(phase.rgb)), try ref.array("phase_image"), shape: [100, 117, 3])
+        // The phase map's colours are orix's by name (the parity fact); what the raster draws for a name is the shared palette.
+        SEMAssertParity(flat(OrientationMaps.image(OrientationMaps.phaseColors(map), of: map)), try ref.array("phase_image"), shape: [100, 117, 3])
+        let phase = try XCTUnwrap(OrientationMaps.raster(.phase, of: map).rgb)
+        XCTAssertEqual(phase, OrientationMaps.image(map.phaseIDs.map { map.phases[id: $0]?.drawnRGB ?? .zero }, of: map))
+        XCTAssertEqual(Set(phase.map { [$0.x, $0.y, $0.z] }), Set(["tab:blue", "tab:orange"].compactMap(PhasePalette.drawn).map { [$0.x, $0.y, $0.z] }))
         // The bundle's IPF-Z is F6's numbers (m3/ipf-sdss-ferrite-austenite), the same colours point by point.
         let f6 = try SEMParityReference.load("m3/ipf-sdss-ferrite-austenite")
         SEMAssertParity(flat(OrientationMaps.ipfColors(map, direction: Vector3.z)), try f6.array("ipf_z_rgb"))
@@ -98,9 +101,10 @@ nonisolated final class MapsRoomTests: XCTestCase {
             let rows = MapsRoomFormat.infoRows(document, locale: en)
             func value(_ label: String) -> String? { rows.first { $0.label == label }?.value }
             XCTAssertEqual(value("Points"), "\(map.size)")
-            XCTAssertEqual(value("Not indexed"), "\(map.phaseIDs.filter { $0 == PhaseList.notIndexedID }.count)")
+            XCTAssertEqual(value("Not indexed"),
+                           MapsRoomFormat.pointsAndShare(map.phaseIDs.filter { $0 == PhaseList.notIndexedID }.count, of: map.size, locale: en))
             XCTAssertEqual(rows.filter { $0.label == "Phase" }.map(\.value), MapsRoomFormat.indexedPhases(map).map { id, phase in
-                "\(MapsRoomFormat.phaseName(phase, id: id)) · \(MapsRoomFormat.phasePoints(phase, count: map.phaseIDs.filter { $0 == id }.count))"
+                MapsRoomFormat.legendLine(phase, id: id, count: map.phaseIDs.filter { $0 == id }.count, of: map.size, locale: en)
             })
         }
         let document = OrientationMapSession.Document(fileName: "large.ang", url: nil, map: large, source: .mapFile, format: ".ang")
@@ -110,6 +114,28 @@ nonisolated final class MapsRoomTests: XCTestCase {
         }
         XCTAssertGreaterThan(words, 0)
         XCTAssertLessThan(took, .seconds(5))
+    }
+
+    /// Oxford's map of 12 points holds two phases of 6 and 5 points and one point not indexed: every place that gives a share gives it of
+    /// all 12, so the shares make 100 %. Red before: "54.5 %" and "45.5 %" of the indexed points under Phases, the twelfth point unsaid.
+    @MainActor func testEveryShareOfAMapIsOfAllItsPoints() async throws {
+        let document = try await OrientationMapSession.read(Self.fixtures.appendingPathComponent("ebsd-oxford-map.h5oina"))
+        let en = Locale(identifier: "en_US")
+        let phases = MapsRoomFormat.indexedPhases(document)
+        let names = phases.map { MapsRoomFormat.phaseName($0.phase, id: $0.id) }
+        XCTAssertEqual(phases.map { document.phaseCounts[$0.id] }, [6, 5])
+        let rows = MapsRoomFormat.infoRows(document, locale: en)
+        XCTAssertEqual(rows.first { $0.label == "Not indexed" }?.value, "1 point · 8.3 %")
+        for (value, words) in zip(rows.filter { $0.label == "Phase" }.map(\.value), ["6 points · 50.0 %", "5 points · 41.7 %"]) {
+            XCTAssertTrue(value.hasSuffix(words), value)
+        }
+        XCTAssertEqual(ResultHeader.shares(document.phasesInData, counts: document.phaseCounts, locale: en),
+                       "\(names[0]) 50.0 %, \(names[1]) 41.7 % of all points")
+        XCTAssertEqual(ResultHeader.notIndexed(document.phaseCounts, locale: en), "1 point not indexed (8.3 %)")
+        XCTAssertEqual(Set(document.phasesInData.map { MapsFigure.phaseLabel($0.phase, id: $0.id, in: document.map) }),
+                       ["\(names[0]) · 50.0 %", "\(names[1]) · 41.7 %", "not indexed · 8.3 %"])
+        let shares = document.phaseCounts.values.compactMap { MapsRoomFormat.sharePercent($0, of: document.size) }
+        XCTAssertEqual(shares.reduce(0, +), 100, accuracy: 1e-9)
     }
 
     /// The key of a cubic phase: the TSL key image of m-3m, its longer side the key's pixels, its three corners labelled.
@@ -129,19 +155,17 @@ nonisolated final class MapsRoomTests: XCTestCase {
 
     /// #298: a cubic key says which colour means which direction, as mac4DSTEM's does ("001 red, 101 green, 111 blue"), from the TSL
     /// key's own colour at each corner; a key that is not cubic has no labelled corners and keeps its title. Red before: no colour on a
-    /// label, no `keyCorners`, no `IPFKeySpeech`; VoiceOver heard "Colour key of Ni, IPF-Z" alone.
+    /// label, no `IPFKeySpeech`; VoiceOver heard "Colour key of Ni, IPF-Z" alone.
     func testACubicKeySaysWhichColourIsWhichDirection() throws {
         let group = try XCTUnwrap(PointGroup.named("m-3m"))
         let want = ["[001]": "red", "[101]": "green", "[111]": "blue"]
         let labels = OrientationMaps.keyImage(for: group).1
         XCTAssertEqual(Dictionary(uniqueKeysWithValues: labels.map { ($0.text, $0.colour) }), want)
-        let corners = OrientationMaps.keyCorners(for: group)
-        XCTAssertEqual(Dictionary(uniqueKeysWithValues: corners.map { ($0.direction, $0.colour) }), want)
-        XCTAssertTrue(OrientationMaps.keyCorners(for: try XCTUnwrap(PointGroup.named("6/mmm"))).isEmpty, "a hexagonal key has no labelled corners")
+        XCTAssertTrue(OrientationMaps.keyImage(for: try XCTUnwrap(PointGroup.named("6/mmm"))).1.isEmpty, "a hexagonal key has no labelled corners")
         XCTAssertEqual(OrientationMaps.colourWord(SIMD3(0.9, 0.1, 0.05)), "red")
         XCTAssertEqual(OrientationMaps.colourWord(SIMD3(0.95, 0.95, 0.9)), "white")
 
-        let sorted = corners.sorted { $0.direction < $1.direction }
+        let sorted = labels.map { (direction: $0.text, colour: $0.colour) }.sorted { $0.direction < $1.direction }
         XCTAssertEqual(IPFKeySpeech.label(title: "Colour key of Ni, IPF-Z", corners: sorted),
                        "Colour key of Ni, IPF-Z: [001] red, [101] green, [111] blue")
         XCTAssertEqual(IPFKeySpeech.label(title: "Colour key of Ti, IPF-Z", corners: []), "Colour key of Ti, IPF-Z")
@@ -208,7 +232,7 @@ nonisolated final class MapsRoomTests: XCTestCase {
         SEMAssertParity(flat(try XCTUnwrap(session.raster?.rgb)), try ref.array("ipf_z_image"))
         XCTAssertEqual(session.rasterRGBA?.count, 100 * 117 * 4)
         await session.setLayer(.phase).value
-        SEMAssertParity(flat(try XCTUnwrap(session.raster?.rgb)), try ref.array("phase_image"))
+        XCTAssertEqual(session.raster?.rgb, OrientationMaps.raster(.phase, of: try XCTUnwrap(session.map)).rgb)
         await session.setLayer(.property("iq")).value
         XCTAssertNil(session.rasterRGBA)
         XCTAssertEqual(session.propertyPresentation.canvas?.width, 117)
