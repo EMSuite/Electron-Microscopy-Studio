@@ -59,8 +59,6 @@ nonisolated final class BMPImageReaderTests: XCTestCase {
         let recorded = AcquisitionMetadata.read(path: path)
         XCTAssertEqual(recorded.highTensionKV?.value, 5)
         XCTAssertEqual(recorded.magnification?.value, 10_000)
-        let pad = try ImageFile.open(path: path).scan
-        XCTAssertEqual(pad.x, image.x, "the iPad reads the same")
     }
 
     func testABMPAloneIsAPictureWithoutAScale() throws {
@@ -92,9 +90,6 @@ nonisolated final class BMPImageReaderTests: XCTestCase {
         let cut = try folder(("cut.bmp", Self.bitmap().dropLast(1)))
         XCTAssertThrowsError(try ImageOpening.openNow(path: cut)) {
             XCTAssertEqual($0.localizedDescription, "cut.bmp is not read: the file ends before its image does.")
-        }
-        XCTAssertThrowsError(try ImageFile.open(path: cut)) {
-            XCTAssertEqual(ImageFile.words($0, file: "cut.bmp"), "cut.bmp could not be opened: the file ends before its image does.")
         }
         let other = try folder(("note.bmp", Data("no picture".utf8)))
         XCTAssertThrowsError(try ImageOpening.openNow(path: other)) {

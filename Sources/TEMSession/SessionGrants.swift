@@ -11,51 +11,50 @@
 
 import Foundation
 import TEMCore
-import TEMSession
 
-nonisolated enum SessionGrants {
+package nonisolated enum SessionGrants {
     private static let keyPrefix = "session.grant."
 
     /// The key for the grant of `source`'s sidecar: the image's path as the open resolved it.
-    static func key(forSource source: URL) -> String {
+    package static func key(forSource source: URL) -> String {
         keyPrefix + source.standardizedFileURL.path
     }
 
-    static func bookmark(forSource source: URL, defaults: UserDefaults = .standard) -> Data? {
+    package static func bookmark(forSource source: URL, defaults: UserDefaults = .standard) -> Data? {
         defaults.data(forKey: key(forSource: source))
     }
 
     /// Stores `bookmark`, or drops the grant when nil.
-    static func store(_ bookmark: Data?, forSource source: URL, defaults: UserDefaults = .standard) {
+    package static func store(_ bookmark: Data?, forSource source: URL, defaults: UserDefaults = .standard) {
         if let bookmark { defaults.set(bookmark, forKey: key(forSource: source)) }
         else { drop(forSource: source, defaults: defaults) }
     }
 
-    static func drop(forSource source: URL, defaults: UserDefaults = .standard) {
+    package static func drop(forSource source: URL, defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: key(forSource: source))
     }
 
     /// Stores `bookmark` for `item`'s file (or drops the grant when nil) and says so on the item, whose `hasGrant` the
     /// Save titles observe (the defaults are not observed).
-    @MainActor static func store(_ bookmark: Data?, for item: OpenItem, defaults: UserDefaults = .standard) {
+    @MainActor package static func store(_ bookmark: Data?, for item: OpenItem, defaults: UserDefaults = .standard) {
         store(bookmark, forSource: item.sessionSource, defaults: defaults)
         item.hasGrant = bookmark != nil
     }
 
-    @MainActor static func drop(for item: OpenItem, defaults: UserDefaults = .standard) {
+    @MainActor package static func drop(for item: OpenItem, defaults: UserDefaults = .standard) {
         drop(forSource: item.sessionSource, defaults: defaults)
         item.hasGrant = false
     }
 
     /// The Save command's title: with an ellipsis while a save will ask where (no grant stored, or no file selected).
-    @MainActor static func saveTitle(for item: OpenItem?) -> String {
+    @MainActor package static func saveTitle(for item: OpenItem?) -> String {
         item?.hasGrant == true ? "Save to Session" : "Save to Session…"
     }
 
     /// What the sidecar beside `source` made of its first read, off the main actor: through the stored grant when there is
     /// one (its scope held for the read), else the derived name beside the image. A grant that no longer resolves is
     /// no grant, and the derived name is tried (the sandbox then says `needsAccess`).
-    static func outcome(source: URL, opened: SessionSourceIdentity, image: CalibratedImage,
+    package static func outcome(source: URL, opened: SessionSourceIdentity, image: CalibratedImage,
                         defaults: UserDefaults = .standard) -> SidecarOutcome {
         var granted: URL?
         if let data = bookmark(forSource: source, defaults: defaults) {

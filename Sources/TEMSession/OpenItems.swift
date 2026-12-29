@@ -323,7 +323,7 @@ package final class OpenItem: Identifiable {
     /// This item's own session and presentation, touched only through the item and the list. Swapped for fresh ones when
     /// the item goes cold (neither owner can release its pixels), carrying the display settings over; whoever shows an item
     /// reads them through the item each time.
-    package fileprivate(set) var session = ImageSession()
+    package fileprivate(set) var session = ImageSession() { didSet { measurements.session = session } }
     package fileprivate(set) var presentation = ImagePresentation()
     /// The marks on this file. Never swapped: they hold no pixels, so they stay while the item is cold; its
     /// profiles are computed again when the file is read again (`publish`).
@@ -442,6 +442,7 @@ package final class OpenItem: Identifiable {
         self.part = part
         self.notRead = notRead
         self.lastSelected = lastSelected
+        measurements.session = session
         diffraction.isSimulationDocument = DemoDocuments.isSimulation(url)
         if DemoDocuments.isSimulated(url) { diffractionView.opensOnFullRange() }
     }
@@ -614,6 +615,8 @@ package final class OpenItem: Identifiable {
         if let granted = opened.hasGrant { hasGrant = granted }
         readFailure = nil
         residency = .resident
+        // An undo that came while the image was out of memory.
+        measurements.runWaiting()
     }
 
     /// A re-read ended without pixels (failed, or dropped by the selection leaving): back to cold, saying why if it failed.
@@ -1214,6 +1217,7 @@ package final class OpenItems {
         item.cbed.stop()         // and a CBED run (#912)
         item.stem.close()        // and a STEM scan (#913)
         item.diffraction.close() // and the search for the beam (#1477)
+        item.measurements.close()
         item.releasePixels()
         queue.removeAll { $0 === item }
         guard let index = items.firstIndex(where: { $0 === item }) else { return }

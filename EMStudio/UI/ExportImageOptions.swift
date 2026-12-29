@@ -14,6 +14,7 @@
 import ShellExport
 import SwiftUI
 import TEMCore
+import TEMSession
 
 /// What the panel's checkboxes are now. Lives as long as the panel does (`ExportPanels` holds it across the await).
 @Observable

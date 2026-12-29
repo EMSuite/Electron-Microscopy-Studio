@@ -2,8 +2,8 @@
 //  ImageFrames.swift
 //  Role: the frames of a file whose picture is a stack, one read at a time as a `CalibratedImage`: a TIFF of several pages (or an ImageJ
 //        stack) through FormatoKit's `TIFFSignals`, a DigitalMicrograph image stack (an in-situ, focal or tilt series) through its
-//        `DM4ImageStack` (#536), a NumPy array of three dimensions (`NPYImageReader`). Opening reads headers only; a frame reads that frame's bytes. The Mac app steps through them
-//        (`ImageStackSource`, TEMCore), the iPad app shows the first (`ImageFile`).
+//        `DM4ImageStack` (#536), a NumPy array of three dimensions (`NPYImageReader`). Opening reads headers only; a frame reads that
+//        frame's bytes. Both apps step through them (`ImageStackSource`, TEMCore).
 //
 
 import Foundation
