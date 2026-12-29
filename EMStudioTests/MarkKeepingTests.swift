@@ -353,6 +353,39 @@ nonisolated final class MarkKeepingTests: XCTestCase {
         }
     }
 
+    /// A copy adds a mark and closes while this one is still being opened: the record has marks that this one was not given, and stays. Red
+    /// before: this one's older marks were written over it. Mutation: any marks that came back taken for the record's.
+    @MainActor func testMarksChangedWhileACopyOpensAreNotWrittenOver() async throws {
+        let (url, store) = try planted()
+        let copy = url.deletingLastPathComponent().appendingPathComponent("copy.dm4")
+        try FileManager.default.copyItem(at: url, to: copy)
+        let (first, item) = try await open(url, store)
+        try draw(item, to: 4)
+        close(first)
+
+        let (second, twin) = try await open(copy, store)
+        let state = AppState(launch: LaunchOptions(arguments: []), workStore: store)
+        let begin = try XCTUnwrap(state.openItems.onFirstRead)
+        var closing: Result<Void, any Error>?
+        state.openItems.onFirstRead = { [self] opened in   // its read has answered, its record is not followed yet
+            closing = Result { try draw(twin, to: 2) }
+            close(second)
+            begin(opened)
+        }
+        await state.open(urls: [url])?.value
+        try await waitUntil("the records looked for") { state.work.restoring.isEmpty }
+        try XCTUnwrap(closing).get()
+        let late = try XCTUnwrap(state.openItems.selected)
+        XCTAssertEqual(ends(late), [4])
+        try draw(late, to: 3)
+        state.work.flush()
+        XCTAssertFalse(state.work.keepsMarks(of: late), "the room does not say that they are kept")
+        state.requestCloseSelected()
+        state.answerClose(.discard, to: try XCTUnwrap(state.closeRequest, "the mark drawn last would be lost"))
+        let (_, again) = try await open(copy, store)
+        XCTAssertEqual(ends(again), [4, 2])
+    }
+
     /// The session file is out of reach for one opening: the marks still go on from it afterwards, and the save does not ask.
     /// Mutation: what they go on from forgotten with the file.
     @MainActor func testTheSessionFileAwayForOneOpening() async throws {
