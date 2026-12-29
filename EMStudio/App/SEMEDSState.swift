@@ -100,7 +100,7 @@ final class SEMEDSState {
         let isUntouched = session.work == nil
         for symbol in missing { session.toggle(symbol) }
         if isUntouched { choicesAtOpen = session.work.flatMap(Self.choices(in:)) }
-        await session.runAutoID()?.value
+        if case .done = session.autoID { await session.runAutoID()?.value }   // not after Stop, nor without a beam energy
     }
 
     /// Whether `work` holds nothing but the elements the app picked for the file and what Auto ID added.

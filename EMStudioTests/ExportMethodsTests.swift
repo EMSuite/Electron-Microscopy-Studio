@@ -266,21 +266,25 @@ nonisolated final class ExportMethodsSEMTests: XCTestCase {
         XCTAssertTrue(ExportMethods.edsRecord(app: Self.app, exportKind: "x", source: source, methodJSON: nil).steps.isEmpty)
     }
 
-    /// The density the absorption correction took is in the record: the typed one with its units, else the rule in words; none without a
-    /// thickness, where nothing is corrected. Red before (#1429): a composition moved by a typed density, and the record did not say so.
+    /// The density the absorption correction took is in the record: the typed one with its units, else the rule in words. Where the fit was
+    /// not corrected there is none, and the correction reads as off though the method asks for it. Red before (#1429): a composition moved
+    /// by a typed density, and the record did not say so.
     func testTheEDSRecordNamesTheDensity() {
         let source = MethodsRecord.Source(fileName: "map.emd", byteCount: 10, fingerprint: Self.fingerprint, kind: "EDS spectrum image",
                                           shape: [4, 4, 2048])
-        func density(_ fields: String) -> [MethodsRecord.Quantity] {
-            ExportMethods.edsRecord(app: Self.app, exportKind: "x", source: source, methodJSON: "{\"method\":{\(fields)}}").steps[0].settings
-                .filter { $0.name == "density" }
+        func settings(_ fields: String, _ isApplied: Bool?) -> [MethodsRecord.Quantity] {
+            ExportMethods.edsRecord(app: Self.app, exportKind: "x", source: source, methodJSON: "{\"method\":{\(fields)}}",
+                                    isAbsorptionApplied: isApplied).steps[0].settings
         }
-        let thickness = #""absorptionCorrection":true,"thickness":{"nanometres":100,"sigmaNanometres":10}"#
-        XCTAssertEqual(density(thickness + #","densityGPerCm3":3.58"#),
-                       [MethodsRecord.Quantity(name: "density", value: .number(3.58), units: "g/cm³")])
-        XCTAssertEqual(density(thickness), [MethodsRecord.Quantity(name: "density", value: .text("the weight mean of the pure elements' densities"))])
-        XCTAssertTrue(density(#""absorptionCorrection":true,"densityGPerCm3":3.58"#).isEmpty)
-        XCTAssertTrue(density(thickness.replacingOccurrences(of: "true", with: "false")).isEmpty)
+        let rule = #""absorptionCorrection":true,"thickness":{"nanometres":100,"sigmaNanometres":10}"#, typed = rule + #","densityGPerCm3":3.58"#
+        let on = MethodsRecord.Quantity(name: "absorption correction", value: .flag(true))
+        let off = MethodsRecord.Quantity(name: "absorption correction", value: .flag(false))
+        let thickness = MethodsRecord.Quantity(name: "thickness", value: .number(100), units: "nm")
+        XCTAssertEqual(settings(typed, true), [on, thickness, MethodsRecord.Quantity(name: "density", value: .number(3.58), units: "g/cm³")])
+        XCTAssertEqual(settings(rule, true),
+                       [on, thickness, MethodsRecord.Quantity(name: "density", value: .text("the weight mean of the pure elements' densities"))])
+        XCTAssertEqual(settings(typed, false), [off, thickness])
+        XCTAssertEqual(settings(typed, nil), [on, thickness])
     }
 }
 
