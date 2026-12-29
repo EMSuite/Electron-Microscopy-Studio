@@ -127,7 +127,6 @@
 			membershipExceptions = (
 				"Info-Direct.plist",
 				Info.plist,
-				macTEM.icon,
 			);
 			target = 1A0000000000000000000001 /* EMStudioPad */;
 		};
@@ -1247,6 +1246,7 @@
 		1A0000000000000000000009 /* Debug configuration for PBXNativeTarget "EMStudioPad" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = macTEM;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -1280,6 +1280,7 @@
 		1A000000000000000000000F /* Develop configuration for PBXNativeTarget "EMStudioPad" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = macTEM;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -1313,6 +1314,7 @@
 		1A000000000000000000000A /* Release configuration for PBXNativeTarget "EMStudioPad" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = macTEM;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;

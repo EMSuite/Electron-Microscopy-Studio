@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Holds docs/ipad-doors.tsv to the code: every place where the app's folder differs between the Mac and the iPad has a row, and no row is left over.
+
+    tools/lib/ipad_doors.py [--print | --self-test]
+
+EMStudio/ is one folder for both apps. Where the two differ, an `#if` on the system says so, and the table says what the iPad does there:
+`mac` (the Mac's alone, the iPad has no such thing), `stand-in` (does nothing yet, or less; the last column names the work that replaces it) or
+`real` (works there in its own way). A place is a file and a name: the declaration an `#if` holds, or the one it stands in; `*` is a file the iPad app
+compiles nothing of. `--print` lists the places the code has. Exits 1 with one line for each difference.
+"""
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+TABLE = "docs/ipad-doors.tsv"
+KINDS = {"mac", "stand-in", "real"}
+SYSTEM = re.compile(r"\b(?:os\(|canImport\((?:AppKit|UIKit|Cocoa)\)|targetEnvironment\()")
+WORDS = r"(?:(?:@\w+(?:\([^)]*\))?|public|package|internal|fileprivate|private(?:\(set\))?|nonisolated(?:\(unsafe\))?|static|final|override|mutating|weak|lazy|indirect)\s+)*"
+DECLARED = re.compile(r"^( *)" + WORDS + r"(func|var|let|struct|class|enum|protocol|typealias|extension|actor)\s+([\w.]+)")
+
+
+def places(source):
+    """The names `source` has a platform `#if` for, in order; `["*"]` when the iPad app compiles nothing of it."""
+    names, open_blocks, enclosing = [], [], []   # a block: [is about the system, its names, a line of code in it, its indent]
+    outside, whole = False, None
+    for line in source.split("\n"):
+        text = line.strip()
+        if not text or text.startswith("//"):
+            continue
+        if word := re.match(r"\s*#(if|elseif|else|endif)\b(.*)", line):
+            if word[1] == "if":
+                system = bool(SYSTEM.search(word[2]))
+                if system and not open_blocks and whole is None:
+                    whole = word[2].strip()
+                elif system and not open_blocks:
+                    whole = ""
+                open_blocks.append([system, [], False, len(line) - len(line.lstrip())])
+            elif word[1] == "endif":
+                system, held, code, indent = open_blocks.pop()
+                if system and code:
+                    inside = [(name, kind) for depth, name, kind in enclosing if depth < indent]
+                    in_body = inside and inside[-1][1] in ("func", "var")   # what a body declares is its own
+                    names += held if held and not in_body else [inside[-1][0]] if inside else ["(top)"]
+            elif len(open_blocks) == 1:
+                whole = ""
+            continue
+        in_system = [block for block in open_blocks if block[0]]
+        outside = outside or not in_system
+        if in_system and not text.startswith("import "):
+            for block in in_system:
+                block[2] = True
+        if found := DECLARED.match(line):
+            depth, kind, name = len(found[1]), found[2], found[3]
+            enclosing = [entry for entry in enclosing if entry[0] < depth]
+            if in_system and depth <= in_system[-1][3] + 4 and kind != "extension" and (depth == in_system[-1][3] or [entry[::2] for entry in enclosing[-1:]] == [(depth - 4, "extension")]):
+                in_system[-1][1].append(name)
+            enclosing.append((depth, name, kind))
+    if whole == "os(macOS)" and not outside:
+        return ["*"]
+    return list(dict.fromkeys(names))
+
+
+def rows(text):
+    """(file, name, kind, why, replaced by) of each row; the first line is the header."""
+    return [line.split("\t") for line in text.rstrip("\n").split("\n")[1:]]
+
+
+def differences(sources, table):
+    """What is wrong between {path: source} and the table, a sentence each."""
+    here = {(path, name) for path, source in sources.items() for name in places(source)}
+    listed = set()
+    for row in rows(table):
+        if len(row) != 5 or not all(cell.strip() for cell in row):
+            yield f"{TABLE}: a row needs five filled columns: {row}"
+            continue
+        path, name, kind, _, after = row
+        if (path, name) in listed:
+            yield f"{TABLE}: {path} {name} is there twice"
+        listed.add((path, name))
+        if kind not in KINDS:
+            yield f"{TABLE}: {path} {name}: {kind} is none of {', '.join(sorted(KINDS))}"
+        if kind == "stand-in" and after == "-":
+            yield f"{TABLE}: {path} {name} is a stand-in, so its last column names what replaces it"
+    for path, name in sorted(here - listed):
+        yield f"{path}: {name} differs between the Mac and the iPad and has no row in {TABLE}"
+    for path, name in sorted(listed - here):
+        yield f"{TABLE}: {path} {name} is listed, but the code has no such place"
+
+
+def self_test():
+    mac = "import A\n"
+    cases = {
+        "a whole Mac file": ("// a\n#if os(macOS)\nimport AppKit\nfinal class A {}\n#endif\n", ["*"]),
+        "a Mac file with a line outside": ("import B\n#if os(macOS)\nfinal class A {}\n#endif\n", ["A"]),
+        "an import alone": ("#if os(macOS)\nimport AppKit\n#endif\nstruct A {}\n", []),
+        "two branches": ("#if os(macOS)\ntypealias A = B\n#else\nstruct A {\n    var b = 1\n}\n#endif\n", ["A"]),
+        "in a function": ("enum A {\n    static func b() {\n        #if os(macOS)\n        c()\n        #endif\n    }\n}\n", ["b"]),
+        "a local in a function": ("var a: Int {\n    #if os(macOS)\n    let b = 1\n    return b\n    #else\n    return 0\n    #endif\n}\n", ["a"]),
+        "in an extension": ("#if !os(macOS)\nextension View {\n    func a() {}\n    nonisolated static var b: Int { 1 }\n}\n#endif\n", ["a", "b"]),
+        "another condition": ("#if DEBUG\nlet a = 1\n#endif\n", []),
+        "an attribute": ("#if os(iOS)\n@MainActor enum A {}\n#endif\n", ["A"]),
+    }
+    wrong = [f"{what}: {places(source)}, not {wanted}" for what, (source, wanted) in cases.items() if places(source) != wanted]
+    head = "file\tplace\ton iPad\twhy\treplaced by\n"
+    code = {"a.swift": cases["in a function"][0], "b.swift": mac}
+    for what, table, count in [("a true table", head + "a.swift\tb\tstand-in\tx\t2.1b\n", 0), ("a missing row", head.rstrip("\n"), 1),
+                               ("a row too many", head + "a.swift\tb\treal\tx\t-\nb.swift\tc\tmac\tx\t-\n", 1),
+                               ("a stand-in for ever", head + "a.swift\tb\tstand-in\tx\t-\n", 1), ("a kind of its own", head + "a.swift\tb\tnone\tx\t-\n", 1)]:
+        found = list(differences(code, table))
+        if len(found) != count:
+            wrong.append(f"{what}: {found}")
+    return wrong
+
+
+def main(argument=None):
+    if argument == "--self-test":
+        problems = self_test()
+    else:
+        sources = {str(path.relative_to(ROOT)): path.read_text(encoding="utf-8") for path in sorted((ROOT / "EMStudio").rglob("*.swift"))}
+        if argument == "--print":
+            print("\n".join(f"{path}\t{name}" for path, source in sources.items() for name in places(source)))
+            return 0
+        problems = list(differences(sources, (ROOT / TABLE).read_text(encoding="utf-8")))
+    print("\n".join(problems) or "ok")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(*sys.argv[1:2]))

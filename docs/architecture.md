@@ -229,6 +229,15 @@ runner, on a change under `tools/parity/sem`, it rebuilds the stack, fetches the
 the reader fixtures and their truth with the references' own readers. The harness's rules are in
 `tools/parity/sem/README.md`.
 
+## One folder, two apps
+
+`EMStudio/` is compiled by the Mac app and by the iPad app (target `EMStudioPad`, whose own files are in `EMStudioPad/`), both as the
+module `EMStudio`. Where the systems differ, the difference is in a door under `EMStudio/App/Doors/` and not in the room that
+needs it: save and open panels (`PanelDoor`), questions (`QuestionDoor`), the pasteboard, text drawn into a bitmap, Show in Finder,
+and the SwiftUI calls iPadOS lacks, under their own names (`MacCommandsOnPad`), so a room's file reads the same for both. A door may
+have a stand-in on iPad that does nothing yet. `docs/ipad-doors.tsv` lists every such place with its reason and, for a stand-in, the
+work that replaces it; `tools/lib/ipad_doors.py` fails the lint job when a place is missing from the list or the list names one that is gone.
+
 ## The UI contract
 
 mac4DSTEM's, unchanged (its `docs/architecture.md`, "The UI contract"):
