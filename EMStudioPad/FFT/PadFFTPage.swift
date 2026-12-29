@@ -28,7 +28,7 @@ final class PadFFTPage {
     private(set) var notice: String?
 
     /// Find Spots waits for the transform of a box that was typed last.
-    @ObservationIgnored private var findsNext = false
+    private(set) var findsNext = false
     @ObservationIgnored private let window: () -> UndoManager?
     @ObservationIgnored private let imageZoom = PaneZoomModel()
     @ObservationIgnored private let transformZoom = PaneZoomModel()
@@ -49,6 +49,7 @@ final class PadFFTPage {
         analysis.steps.onOutcome = { [weak self] _, outcome in
             comeBack()
             self?.notice = outcome.ran ? nil : outcome.sentence
+            self?.findsNext = false
             self?.refresh()
         }
     }
@@ -134,10 +135,7 @@ final class PadFFTPage {
         tool = tool == .adjust ? .pan : .adjust
     }
 
-    func goOn() {
-        notice = nil
-        findsNext = false
-    }
+    func goOn() { notice = nil }
 
     // MARK: The box
 
@@ -157,6 +155,7 @@ final class PadFFTPage {
             // A touch that rests has drawn no box yet, and has moved none.
             guard before.map({ $0.bounds != live.bounds }) ?? (live.bounds.width * canvas.geometry.pointsPerPixel >= Self.leastBox) else { return }
             goOn()
+            findsNext = false
             gesture = FFTBoxGesture(start: before == nil ? nil : analysis.region, box: live.points)
         }
         propose(live)
@@ -183,6 +182,7 @@ final class PadFFTPage {
     /// The canvas has changed the box: a finger lifted, or a key or VoiceOver moved it.
     private func take(_ change: CanvasChange) {
         goOn()
+        findsNext = false
         switch change {
         case .added(let box):
             finish(box) { analysis.commitRegion($0, .drawRegion, undoManager: undoManager) }
@@ -216,6 +216,7 @@ final class PadFFTPage {
     /// Sets the region from the settings; nil is the whole image.
     func set(_ region: PixelCrop?, _ name: UndoName) {
         goOn()
+        findsNext = false
         guard region != analysis.region else { return }
         analysis.commitRegion(region, name, undoManager: undoManager)
         refresh()
@@ -265,7 +266,10 @@ final class PadFFTPage {
 
     /// The transform on screen is the box's again.
     func transformed() {
-        if findsNext { findSpots() }
+        guard findsNext else { return }
+        findsNext = false
+        // Not `findSpots()`: a number begun since then is not finished.
+        analysis.findSpots(undoManager: undoManager)
     }
 }
 

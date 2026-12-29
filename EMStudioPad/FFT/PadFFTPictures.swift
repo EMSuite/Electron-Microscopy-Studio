@@ -22,7 +22,7 @@ struct PadFFTImagePicture: View {
 
     var body: some View {
         let canvas = page.imageCanvas, presentation = page.item.presentation
-        PictureCanvas(canvas, fit: context.fit, clear: context.clear, label: { _ in label }, value: { _ in nil }) { geometry in
+        PictureCanvas(canvas, fit: context.fit, clear: context.clear, color: MarkInk.region.color, label: { _ in label }, value: { _ in nil }) { geometry in
             if let pixels = presentation.canvas {
                 PadCanvasPixels(pixels: pixels, colormap: presentation.colormap, window: presentation.displayFractions, gamma: Float(presentation.gamma), geometry: geometry)
             }

@@ -130,6 +130,7 @@ final class PadImages {
         failure = nil
         scaleEntry = nil
         pages.removeValue(forKey: item.id)?.forgetSteps()
+        item.fft.steps.forget()
         undo.refresh()
         items.close(item.id)
         items.restoreSelected()

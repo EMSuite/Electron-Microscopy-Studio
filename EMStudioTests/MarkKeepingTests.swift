@@ -105,7 +105,8 @@ nonisolated final class MarkKeepingTests: XCTestCase {
     }
 
     /// Someone else saves a session file while marks of one's own are kept: one's own are shown, the file is not written over without a
-    /// yes, and Go Back shows its marks. Mutation: the session file first, so the kept marks go; the save not asking.
+    /// yes, and Go Back shows its marks. Mutation: the session file first, so the kept marks go; the save not asking; a spacing measured in the
+    /// FFT that stays in the scale that went.
     @MainActor func testASessionFileOfSomeoneElseAndKeptMarksBothStay() async throws {
         let (url, store) = try planted()
         let (state, item) = try await open(url, store)
@@ -128,8 +129,16 @@ nonisolated final class MarkKeepingTests: XCTestCase {
         close(second)
 
         let (third, back) = try await open(url, store)
+        let mine = try XCTUnwrap(back.session.image), plant = FFTAnalysisTests.plant()
+        back.fft.show(CalibratedImage(width: plant.width, height: plant.height, pixels: plant.pixels, x: mine.x, y: mine.y, fileName: "", source: "", voltage: nil),
+                      contentVersion: 1)
+        try await waitUntil("the transform", seconds: 60) { back.fft.isSpectrumCurrent }
+        back.fft.measureSpot(row: 37, col: 60)
+        try await waitUntil("the spot", seconds: 60) { back.fft.spots.last?.measured != nil }
+        back.fft.release()
         let wentBack = await SessionPanels.goBack(back, name: "planted.dm4.mactem.h5", appState: third)
         XCTAssertTrue(wentBack)
+        XCTAssertTrue(back.fft.spots.allSatisfy { $0.measured == nil })
         XCTAssertEqual(ends(back), [2])
         XCTAssertNil(back.measurements.handScale)
         XCTAssertEqual(back.session.image?.x, back.session.fileImage?.x)

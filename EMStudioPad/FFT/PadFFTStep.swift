@@ -27,7 +27,7 @@ extension PadFFTPage {
     /// Find Spots measures the new place after the box has moved: that is the next thing to do while there are no spots.
     var verb: PadVerb {
         PadVerb("Find Spots", isQuiet: !spots.isEmpty,
-                disabledReason: analysis.isFindingSpots ? "The spots are being looked for." : analysis.isSpectrumCurrent ? nil : "The transform is not ready yet.") {
+                disabledReason: analysis.isFindingSpots || findsNext ? "The spots are being looked for." : analysis.isSpectrumCurrent ? nil : "The transform is not ready yet.") {
             self.findSpots()
         }
     }
@@ -42,6 +42,7 @@ extension PadFFTPage {
         if transformCanvas.touch.isActive {
             return analysis.isSpectrumCurrent ? PadSentence(.empty, "Lift to measure here") : PadSentence(.working(nil), "Transforming\u{2026}")
         }
+        if findsNext, analysis.spectrumFailure == nil { return PadSentence(.working(nil), "Finding spots\u{2026}") }
         return switch analysis.situation {
         case .failed(let failure): PadSentence(.check, "No transform", detail: failure)
         case .transforming: PadSentence(.working(nil), "Transforming\u{2026}")

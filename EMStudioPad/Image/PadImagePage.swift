@@ -176,10 +176,9 @@ final class PadImagePage: Identifiable {
         refresh()
     }
 
-    /// Takes the image's steps off the window's list. For an image that closes.
+    /// Takes the steps of the image and its marks off the window's list; those of the FFT stay.
     func forgetSteps() {
         widths.forget()
-        item.fft.steps.forget()
         undoManager?.removeAllActions(withTarget: measurements)
         undoManager?.removeAllActions(withTarget: item)
         undoManager?.removeAllActions(withTarget: self)
