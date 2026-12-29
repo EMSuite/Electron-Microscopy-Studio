@@ -1497,7 +1497,7 @@ package final class FFTAnalysis {
         case .invalidSize:
             "The region is too small to map strain: it needs at least 8 × 8 px."
         case .invalidReferenceWindow:
-            "The reference window holds no pixel with a phase (or does not lie inside the region): choose the other reference."
+            "Nowhere in the reference do the fringes of both spots show together: pick two spots of one crystal, or a region inside it."
         case .nonPositiveSigma, .reflectionsNotFound:
             "Strain could not be mapped (\(failure))."
         case .fftSetup:
