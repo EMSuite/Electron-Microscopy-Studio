@@ -20,7 +20,11 @@ nonisolated final class SettingsWindowTests: XCTestCase {
     private func squeezed(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
 
     func testTheSectionsAreImagesThenAgents() {
+        #if os(macOS)
         XCTAssertEqual(Array(SettingsSection.allCases.prefix(2)), [.images, .agents])
+        #else
+        XCTAssertEqual(SettingsSection.allCases, [.images, .materialsProject], "no agent door on iPad")
+        #endif
         XCTAssertEqual(SettingsSection.images.title, "Images")
         XCTAssertEqual(Set(SettingsSection.allCases.map(\.id)).count, SettingsSection.allCases.count, "one id each")
     }

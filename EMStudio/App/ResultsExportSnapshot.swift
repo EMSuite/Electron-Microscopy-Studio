@@ -43,7 +43,8 @@ extension SessionTailInput {
                   newerVersion: measurements.lineage.isReadOnly ? measurements.lineage.fileVersion : nil,
                   hasMarks: !measurements.marks.isEmpty, hasScale: measurements.handScale != nil, isDirty: measurements.isDirty, canSave: item.canSave,
                   isSaving: item.isSaving, savedAt: item.lastSavedAt, recording: measurements.recordingRefusal,
-                  canEverSave: !DemoDocuments.isAnyDemo(item.url), isKept: isKept, keptMarksLeft: item.keptMarksLeft)
+                  canEverSave: !DemoDocuments.isAnyDemo(item.url), isKept: isKept, keptMarksLeft: item.keptMarksLeft,
+                  isMade: item.made != nil)
     }
 }
 
@@ -79,7 +80,7 @@ extension ExportSnapshot {
             rows: rows, source: ExportSource(image: image, software: software), session: sessionHeader(tail),
             sessionWithoutName: sessionHeader(unnamed),
             defaultName: ResultsFormat.exportName(fileName: image.fileName),
-            directory: ExportPanels.defaultFolder(for: item.url),
+            directory: ExportPanels.defaultFolder(for: item.fileURL),
             message: ResultsFormat.exportMessage(rows: rows.count, groups: groups), methods: methods)
     }
 

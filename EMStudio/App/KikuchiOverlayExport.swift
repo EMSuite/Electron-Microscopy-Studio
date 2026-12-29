@@ -3,12 +3,10 @@
 //  Role: `Pattern with overlay…` (docs/sem/design/simulation-overlay.md §4): the pattern as the pane shows it (its colormap, window and
 //        gamma, through the Image room's exporter) enlarged by whole pixels so the drawing is legible, with the Kikuchi overlay drawn as
 //        the pane draws it: the kinematical simulation at the Blend opacity when it is on, the band centre lines, the band edges when
-//        `Band width` is on, the zone axes as rings, the {hkl} and [uvw] labels. The numbers are `KikuchiOverlay`'s (TEMCore); this only draws them. AppKit draws the text (`NSString.draw` in an
-//        `NSGraphicsContext` on the bitmap), as SwiftUI has no off-screen text renderer that writes into a CGContext.
+//        `Band width` is on, the zone axes as rings, the {hkl} and [uvw] labels. The numbers are `KikuchiOverlay`'s (TEMCore); this only draws them, the
+//        text through `TextDrawingDoor`, as SwiftUI has no off-screen text renderer that writes into a CGContext.
 //
 
-import AppKit
-import Foundation
 import ImageIO
 import ShellControls
 import SwiftUI
@@ -64,7 +62,7 @@ nonisolated enum KikuchiOverlayExport {
         }
         let rect = CGRect(x: 0, y: 0, width: width, height: height)
         let lineWidth = max(1.2, k * 0.2)
-        let ink = NSColor(MarkInk.spot.color).cgColor
+        let ink = DrawnColor(MarkInk.spot.color).cgColor
 
         let lines = CGMutablePath(), edges = CGMutablePath()
         for line in overlay.simulation.lines {
@@ -91,35 +89,33 @@ nonisolated enum KikuchiOverlayExport {
             context.strokePath()
         }
 
-        let graphics = NSGraphicsContext(cgContext: context, flipped: true)
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = graphics
-        defer { NSGraphicsContext.restoreGraphicsState() }
-        let fontSize = max(10, k * 1.4)
-        if settings.zoneAxes {
-            for axis in overlay.simulation.zoneAxes {
-                let c = point(axis.pixel.x, axis.pixel.y)
-                guard rect.contains(c) else { continue }
-                let r = max(3, k * 0.45)
-                let ring = CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)
-                context.setFillColor(.white)
-                context.fillEllipse(in: ring)
-                context.setStrokeColor(CGColor(gray: 0, alpha: 0.7))
-                context.setLineWidth(1)
-                context.strokeEllipse(in: ring)
-                if settings.labels {
-                    draw(KikuchiOverlay.millerText(axis.uvw, brackets: "[]"), centredAt: CGPoint(x: c.x, y: c.y - r - fontSize * 0.7),
-                         size: fontSize * 0.85, color: .white, bold: false)
+        TextDrawingDoor.draw(in: context) {
+            let fontSize = max(10, k * 1.4)
+            if settings.zoneAxes {
+                for axis in overlay.simulation.zoneAxes {
+                    let c = point(axis.pixel.x, axis.pixel.y)
+                    guard rect.contains(c) else { continue }
+                    let r = max(3, k * 0.45)
+                    let ring = CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)
+                    context.setFillColor(CGColor(gray: 1, alpha: 1))
+                    context.fillEllipse(in: ring)
+                    context.setStrokeColor(CGColor(gray: 0, alpha: 0.7))
+                    context.setLineWidth(1)
+                    context.strokeEllipse(in: ring)
+                    if settings.labels {
+                        draw(KikuchiOverlay.millerText(axis.uvw, brackets: "[]"), centredAt: CGPoint(x: c.x, y: c.y - r - fontSize * 0.7),
+                             size: fontSize * 0.85, color: .white, bold: false)
+                    }
                 }
             }
-        }
-        if settings.labels {
-            let inner = rect.insetBy(dx: fontSize * 1.4, dy: fontSize * 0.8)
-            for (line, label) in zip(overlay.simulation.lines, overlay.lineLabels) {
-                let a = point(line.pixel[0], line.pixel[1]), b = point(line.pixel[2], line.pixel[3])
-                guard let (_, q) = clipped(a, b, to: rect) else { continue }
-                let at = CGPoint(x: min(max(q.x, inner.minX), inner.maxX), y: min(max(q.y, inner.minY), inner.maxY))
-                draw(label, centredAt: at, size: fontSize, color: .white, bold: true)
+            if settings.labels {
+                let inner = rect.insetBy(dx: fontSize * 1.4, dy: fontSize * 0.8)
+                for (line, label) in zip(overlay.simulation.lines, overlay.lineLabels) {
+                    let a = point(line.pixel[0], line.pixel[1]), b = point(line.pixel[2], line.pixel[3])
+                    guard let (_, q) = clipped(a, b, to: rect) else { continue }
+                    let at = CGPoint(x: min(max(q.x, inner.minX), inner.maxX), y: min(max(q.y, inner.minY), inner.maxY))
+                    draw(label, centredAt: at, size: fontSize, color: .white, bold: true)
+                }
             }
         }
         guard let image = context.makeImage() else { return nil }
@@ -130,13 +126,13 @@ nonisolated enum KikuchiOverlayExport {
     }
 
     /// A label centred on `point` with a dark shadow, so it reads on any part of the pattern.
-    @MainActor private static func draw(_ text: String, centredAt point: CGPoint, size: CGFloat, color: NSColor, bold: Bool) {
+    @MainActor private static func draw(_ text: String, centredAt point: CGPoint, size: CGFloat, color: DrawnColor, bold: Bool) {
         let shadow = NSShadow()
-        shadow.shadowColor = NSColor.black.withAlphaComponent(0.8)
+        shadow.shadowColor = DrawnColor.black.withAlphaComponent(0.8)
         shadow.shadowBlurRadius = 2
         shadow.shadowOffset = .zero
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: size, weight: bold ? .semibold : .regular),
+            .font: DrawnFont.systemFont(ofSize: size, weight: bold ? .semibold : .regular),
             .foregroundColor: color, .shadow: shadow,
         ]
         let string = text as NSString

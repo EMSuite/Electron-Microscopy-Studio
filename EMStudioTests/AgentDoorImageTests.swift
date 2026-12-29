@@ -322,8 +322,8 @@ nonisolated final class AgentDoorImageTests: XCTestCase {
     /// Same contrast for every frame through the door, beside the Contrast: false lets go of a held window alone, so the full range asked
     /// for in the same call, or before the hold, stays; true holds the window the Contrast just set. Mutation: false as Auto - red.
     @MainActor func testLettingGoOfTheHeldContrastKeepsTheFullRange() async throws {
-        let url = try ImageStackTests.tempStack(frames: 3)
-        addTeardownBlock { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let url = try folderOfThisTest().appendingPathComponent("stack.tif")
+        try ImageStackTests.writeStack(frames: 3, width: 64, height: 48, to: url)
         let state = try await imageWindow()
         await state.open(urls: [url])?.value
         try await waitUntil("the stack to open", seconds: 30) { state.openItems.selected?.stack != nil }
@@ -384,6 +384,43 @@ nonisolated final class AgentDoorImageTests: XCTestCase {
         try await waitUntil("the whole picture") { !item.isChangingDatabar }
         XCTAssertEqual(item.session.image?.height, 190)
         XCTAssertEqual(item.databarRowsLeftOut, 0)
+    }
+
+    /// A series is summed and an image edited through the door (#1382), by the calls the room's controls make; one image is no series.
+    /// Mutation: set_series summing around `alignAndSum`; a frame left out not said; edit_image changing the file's own image.
+    @MainActor func testASeriesIsSummedAndAnImageEdited() async throws {
+        let state = try await imageWindow()
+        let none = try await call("get_series")
+        XCTAssertTrue(none.refused && none.text.contains("not a series"), none.text)
+        let missing = try await call("edit_image", ["edit": "crop", "x": 1])
+        XCTAssertTrue(missing.refused && missing.text.contains("width"), missing.text)
+
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("door-series-\(UUID().uuidString).tif")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try DemoDocuments.writeStackTIFF(to: url, frames: 4, width: ImageSeriesRoomTests.width, height: ImageSeriesRoomTests.height,
+                                         pixel: ImageSeriesRoomTests.pixel)
+        await state.open(urls: [url])?.value
+        let item = try XCTUnwrap(state.openItems.selected)
+        XCTAssertNotNil(item.series)
+        let wrong = try await call("set_series", ["leave_out": "5"])
+        XCTAssertTrue(wrong.refused && wrong.text.contains("1 to 4"), wrong.text)
+        let run = try await call("set_series", ["leave_out": "2", "value": "mean", "run": true])
+        XCTAssertFalse(run.refused, run.text)
+        try await waitUntil("the sum to open", seconds: 60) { state.openItems.selected?.made?.kind == .sum }
+        let made = try json(try await call("get_series").text)
+        XCTAssertEqual(made["is_the_sum"] as? Bool, true)
+        XCTAssertEqual(made["left_out"] as? [Int], [2])
+        let sum = try XCTUnwrap(made["sum"] as? [String: Any])
+        XCTAssertTrue((sum["line"] as? String)?.hasPrefix("Mean of 3 of 4 frames") == true, "\(sum)")
+        XCTAssertEqual((sum["warnings"] as? [String])?.first, "Frame 2 is left out.")
+        XCTAssertEqual((made["frames"] as? [[String: Any]])?.map { $0["in_the_sum"] as? Bool }, [true, false, true, true])
+
+        let edit = try await call("edit_image", ["edit": "turn_right"])
+        XCTAssertFalse(edit.refused, edit.text)
+        try await waitUntil("the turn") { state.imageRoomTools.editsRunning == 0 && state.openItems.selected?.made?.edits.canUndo == true }
+        let room = try json(try await call("get_image_room").text)
+        XCTAssertEqual((room["made"] as? [String: Any])?["edits"] as? [String], ["Turned 90° right"])
+        XCTAssertEqual(room["editing"] as? Bool, false)
     }
 
     /// Mutation: get_image_room leaving out an SEM file's rows or its databar - red.

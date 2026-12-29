@@ -493,7 +493,7 @@ nonisolated final class DriftSumTests: XCTestCase {
             XCTAssertLessThan(try XCTUnwrap(errors.max()), 1, "\(reference): \(errors)")
             XCTAssertTrue(moved.doubted.isEmpty && moved.loose.isEmpty, "\(moved.frames)")
         }
-        // In a small window nothing of the first frame is left from the sixth on.
+        // In a small window nothing of the first frame is left from the twelfth on.
         let (errors, _) = try movedWindow("nanocrystals-tem", side: 112, step: (11, 8))
         XCTAssertLessThan(try XCTUnwrap(errors.max()), 1.5, "\(errors)")
     }

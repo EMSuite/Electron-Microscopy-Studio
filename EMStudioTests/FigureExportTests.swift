@@ -13,7 +13,6 @@
 //  Red before: the pattern's scene had no legend or table, and nothing drew a figure for the clipboard.
 //
 
-import AppKit
 import CoreGraphics
 import DiffractoCore
 import Foundation
@@ -22,6 +21,7 @@ import ImagoCore
 import PDFKit
 import ShellControls
 import ShellExport
+import SwiftUI
 import TEMCore
 import TEMSession
 import XCTest
@@ -405,7 +405,7 @@ nonisolated final class FigureExportTests: XCTestCase {
     /// A plate is as wide as its word and a point at each side: the width is Helvetica's own, an index's bar rides on its digit. Red before:
     /// every character counted as a digit, so "d 1.638 Å · 222" stood at the left of a plate a quarter too wide.
     func testAPlateIsAsWideAsItsWord() throws {
-        let font = try XCTUnwrap(NSFont(name: "Helvetica", size: 7))
+        let font = try XCTUnwrap(DrawnFont(name: "Helvetica", size: 7))
         for word in ["d 1.638 Å · 222", "d 2.355 Å · {200}", "1347 nm · 819.2 px", "90.0°", "12", "-0.75 mrad", "0.5 µm"] {
             let measured = Double((word as NSString).size(withAttributes: [.font: font, .kern: 0]).width)
             XCTAssertEqual(FigureExport.wordWidth(word, typeSize: 7), measured, accuracy: 0.4, word)

@@ -29,6 +29,10 @@ final class PadImages {
             if oldValue != tool { lastTools.removeAll { $0 == oldValue }; lastTools.insert(oldValue, at: 0) }
         }
     }
+    /// What is done with the image on screen.
+    var step = PadImageStep.measure {
+        didSet { if step != .measure { scaleEntry = nil } }
+    }
     /// Set Scale while it is open: the known length as typed.
     var scaleEntry: ScaleEntry?
     /// The window's undo manager, handed in by the room's view.
@@ -134,6 +138,7 @@ final class PadImages {
         failure = nil
         scaleEntry = nil
         pages.removeValue(forKey: item.id)?.forgetSteps()
+        item.fft.steps.forget()
         undo.refresh()
         items.close(item.id)
         items.restoreSelected()
@@ -175,6 +180,9 @@ final class PadImages {
         scaleEntry = nil
     }
 }
+
+/// The steps of the Image room.
+nonisolated enum PadImageStep: String, CaseIterable { case measure = "Measure", particles = "Particles", fft = "FFT" }
 
 extension PadImageTool {
     var pictureTool: PictureTool<PadImageTool> {

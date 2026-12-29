@@ -12,6 +12,7 @@ import XCTest
 
 nonisolated final class RelatedFileAccessTests: XCTestCase {
 
+    #if os(macOS)   // the Mac app's Info.plist; the iPad app has no related types
     /// Mutation: drop NSIsRelatedItemType from the EBSD, SEM-EDS or companion type in EMStudio/Info.plist, or add a companion to
     /// the code's list that no related type declares - red. Red before: no type was related.
     func testEveryCompanionExtensionIsARelatedItemTypeOfTheBuiltApp() throws {
@@ -24,6 +25,7 @@ nonisolated final class RelatedFileAccessTests: XCTestCase {
         XCTAssertEqual(needed, ["ang", "up1", "up2", "ebsp", "ctf", "spc", "ipr", "csv", "txt"])
         XCTAssertTrue(needed.isSubset(of: related), "not declared related: \(needed.subtracting(related).sorted())")
     }
+    #endif
 
     /// Mutation: map "ebsp" to anything but "ctf", forget a direction of a pair, or lose the upper case - red.
     func testEachVendorFileAsksForItsSiblingBesideThePickedFile() {

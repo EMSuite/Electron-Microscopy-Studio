@@ -44,7 +44,8 @@ Since #1089, #1095 and 2026-12-28 (`MapArrangement`, `MapWithKey`):
 - **The map is as large as the centre allows**: a wide map takes the full width with the Detail in a band under it (74 % to 26 % of the
   height, at least 192 pt), a high one stands beside the Detail (60 % of the width). The larger map wins, and the other arrangement has to
   draw it a tenth larger to take over, so dragging the window's edge does not switch to and fro. Each arrangement remembers its divider.
-  Across a switch the point in the middle of a zoomed map stays there and the arrow keys go on.
+  Across a switch a zoomed map keeps its size on screen and its place from the top of the pane, and the arrow keys
+  go on.
 - **The key** is in the Point tab, beside the picked point: the IPF keys as high as the band, the points not indexed with their black. In
   Indexing it stands under the map or at its right, on the ground, in a strip or a column of one size for every layer, so choosing
   another layer never moves the map; a narrow strip shows smaller keys and the points not indexed on a line of their own.

@@ -180,8 +180,7 @@ nonisolated final class ShippedDemoDataTests: XCTestCase {
         XCTAssertEqual(loaded.image.sum(mask: nil).reduce(0, +), DemoDocuments.Shipped.semEDSTotalCounts)
         XCTAssertTrue(FileRouting.openableExtensions.contains("hspy"))
         XCTAssertTrue(EDXOpening.readableExtensions.contains("hspy"))
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("hspy-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = try folderOfThisTest()
         let fake = dir.appendingPathComponent("fake.hspy")
         try Data("not an HDF5 file".utf8).write(to: fake)
         XCTAssertFalse(HyperSpySpectrumFile.isHyperSpyFile(path: fake.path))
@@ -192,9 +191,7 @@ nonisolated final class ShippedDemoDataTests: XCTestCase {
     /// does (FormatoKit 0.19.0's sniff finds the layout). Red before: "spectrum.hdf5 is a 4D dataset or an HDF5 file that is neither ...".
     func testTheSpectrumSavedAsHDF5RoutesAsTheHSPYDoes() throws {
         let url = try XCTUnwrap(DemoDocuments.Shipped.semEDSSpectrum.url)
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("hspy-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = try folderOfThisTest()
         let copy = dir.appendingPathComponent("spectrum.hdf5")
         try FileManager.default.copyItem(at: url, to: copy)
         XCTAssertTrue(HyperSpySpectrumFile.isHyperSpyFile(path: copy.path))
