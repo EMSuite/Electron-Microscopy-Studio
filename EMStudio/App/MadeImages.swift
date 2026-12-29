@@ -168,7 +168,7 @@ extension AppState {
         // The window closed meanwhile: there is nobody to show it to.
         guard !hadWindow || windows != nil else { return }
         let document = MadeDocument(made: made, opened: opened)
-        if windows?.openMadeInTab(document) != true { show(document) }
+        if windows?.openMadeInTab(document, from: self) != true { show(document) }
     }
 
     private func bringForward(_ item: OpenItem) {

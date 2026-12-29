@@ -55,6 +55,9 @@ extension ExportSnapshot {
     static func sessionHeader(_ input: SessionTailInput, timeZone: TimeZone = .current) -> String {
         let formatter = ISO8601DateFormatter()
         formatter.timeZone = timeZone
+        // What an undo left out is for the person at the screen; it says nothing about where the marks are kept.
+        var input = input
+        input.notes.removeAll(where: \.isAboutAnUndo)
         return ResultsFormat.session(firstLine: SessionFormat.tail(input, savedTime: { formatter.string(from: $0) }).lines.first?.text)
     }
 

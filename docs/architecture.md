@@ -6,10 +6,16 @@ mac4DSTEM is held.
 ## Layers and the dependency rule
 
 ```text
+EMStudioPad/ (the iPad app)      SwiftUI views over TEMCore and TEMSession, as the Mac   app target
+                                 app's are: the frame and the canvas come from EMSuiteUI
+                                 (ShellPad, ShellCanvas); no reader, scale or geometry
+                                 of its own
 SwiftUI views (EMStudio/UI/)     present state, send user intent                      app target
 EMStudio/App/ (AppState, …)      own the window, compose the owners, dispatch           app target
 Sources/TEMSession             the owners of session state: the open files, each      package
-                               image, its presentation and marks, the sidecar,
+                               image, its presentation and marks, the sidecar, the
+                               read of an image file, the words of a length, undo of
+                               marks and scale, the exports of an image and a profile,
                                lineage and results, the SEM rooms' sessions — no
                                SwiftUI, no AppState
 Sources/TEMCore                readers, the rooms' compute over the kits, writers;    package
@@ -20,8 +26,7 @@ Sources/TEMSEM                 the SEM program's own ports and their two Metal  
                                TEMCore or TEMSession
 Sources/TEMImages              the image readers that need no HDF5 (DM, TIFF, MRC, TIA, package
                                pictures) and a SEM image's metadata — kits and
-                               TEMBase only; with TEMBase what the iPad target
-                               links (#1302)
+                               TEMBase only (#1302)
 Sources/TEMBase                what TEMCore and TEMSEM share: the app name, the       package
                                calibrated image and its stored pixels, unit
                                display, text lines, checked conversions, a scan
@@ -335,7 +340,7 @@ instead.
 
 - Reads 2D images and image stacks from DM3/DM4 and TIFF (with the Thermo/FEI, Zeiss and Tescan SEM records, and ImageJ's units), BMP (the scale from a Hitachi or JEOL SEM's
   `.txt` beside it, which a TIFF without a scale takes too), one-image MRC, TIA `.ser`/`.emi` (images and patterns; the first frame of a series; an `.emi` opens each of its series), Velox `.emd` and
-  JEOL `.img`/`.map`; a stack opens at "frame 1 of N" and steps through its frames with ← and → (on iPad its first frame opens). Reads spectrum images and
+  JEOL `.img`/`.map`; a stack opens at "frame 1 of N" and steps through its frames with ← and → (on iPad with a slider). Reads spectrum images and
   single spectra from Velox `.emd`, GMS `.dm4` (EELS from `.dm3` too, and EELS line scans), `.msa`, HyperSpy `.hspy`, TIA `.ser` (EDS or EELS by its `.emi`, asked once without one), Bruker `.bcf`/`.spx`, EDAX `.spd`/`.lsd`/`.spc`
   JEOL `.pts`/`.eds`/`.asw` and Oxford `.h5oina`; EBSD and TKD patterns from h5ebsd (kikuchipy, Bruker, EDAX, Oxford H5OINA), EDAX
   `.up1`/`.up2`, Oxford `.ebsp` and NORDIF `Pattern.dat`; orientation maps from `.ang`, `.ctf` and map-only `.h5oina`. A hexagonal EBSD grid is

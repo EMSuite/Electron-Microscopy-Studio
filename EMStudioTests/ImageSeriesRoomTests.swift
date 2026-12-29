@@ -149,6 +149,7 @@ nonisolated final class ImageSeriesRoomTests: XCTestCase {
         await state.alignAndSum(item)
         XCTAssertEqual(state.openItems.items.count, 1)
         XCTAssertEqual(windows.waitingMade.map(\.opened.url.lastPathComponent), ["Sum of drift.tif"])
+        XCTAssertTrue(windows.takeTabRequest()?.asker === state, "a tab beside its series")
         let tab = try XCTUnwrap(made.first)
         XCTAssertNil(windows.handWaiting(to: tab), "it is there at once")
         XCTAssertEqual(tab.openItems.selected?.url.lastPathComponent, "Sum of drift.tif")

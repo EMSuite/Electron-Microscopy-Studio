@@ -7,6 +7,7 @@
 //  that claims nothing. Also the launch environment that returns closed files' memory.
 //
 
+import UniformTypeIdentifiers
 import XCTest
 import TEMCore
 @testable import EMStudio
@@ -22,6 +23,26 @@ nonisolated final class InfoPlistTypesTests: XCTestCase {
             .flatMap { ($0["CFBundleTypeExtensions"] as? [String]) ?? [] }
         XCTAssertEqual(Set(declared), Set(FileRouting.openableExtensions))
         XCTAssertEqual(declared.count, Set(declared).count, "an extension is declared once")
+    }
+
+    /// The iPad app takes from Files what the Mac's Image room opens, but for the kinds its Info.plist gives a reason to leave out. Red before: BMP
+    /// came to the Mac app alone.
+    func testTheIPadTakesFromFilesWhatTheMacsImageRoomOpens() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("EMStudioPad-Info.plist"))
+        let plist = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        let types = try XCTUnwrap(plist["CFBundleDocumentTypes"] as? [[String: Any]])
+        let taken = Set(types.flatMap { ($0["LSItemContentTypes"] as? [String]) ?? [] })
+        var names: [String: String] = [:]
+        for type in try XCTUnwrap(plist["UTImportedTypeDeclarations"] as? [[String: Any]]) {
+            let tags = try XCTUnwrap(type["UTTypeTagSpecification"] as? [String: Any])
+            for name in try XCTUnwrap(tags["public.filename-extension"] as? [String]) { names[name] = type["UTTypeIdentifier"] as? String }
+        }
+        let leftOut: Set = ["emi", "img", "map", "emd"]
+        for name in ImageOpening.readableExtensions where !leftOut.contains(name) {
+            let type = try XCTUnwrap(names[name] ?? UTType(filenameExtension: name)?.identifier, name)
+            XCTAssertTrue(taken.contains(type), "\(name) is \(type)")
+        }
     }
 
     /// The Open dialog and Finder show the type's name as the file's kind: of an .h5 file it says only that it is HDF5 (#1386). Red before: every

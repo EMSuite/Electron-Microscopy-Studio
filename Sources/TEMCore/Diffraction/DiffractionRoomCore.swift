@@ -125,16 +125,27 @@ package nonisolated enum DiffractionCompute {
     /// is the pattern's symmetry centre too); nil where the kit refuses: no beam, or one behind a stop whose arm cuts the rings (beside
     /// a thin arm it still answers). A pattern longer than `beamSearchSide` is searched on its mean over whole blocks; the centroid keeps the centre
     /// to a fraction of a block.
-    package static func beamCentre(in image: CalibratedImage) -> DiffractionCentre? {
-        let pattern = pattern(of: image)
-        let block = (max(image.width, image.height) + beamSearchSide - 1) / beamSearchSide
-        guard block > 1 else {
-            return PatternCentre.find(pattern: pattern).map { DiffractionCentre(row: $0.row, column: $0.column, source: .beam) }
+    package static func beamCentre(in image: CalibratedImage) -> DiffractionCentre? { BeamSearch(image).centre() }
+
+    /// `beamCentre` in its two steps: what it searches, then the search. The first is all that needs the image, so a caller can let go of
+    /// a large one before the slow second.
+    package nonisolated struct BeamSearch: Sendable {
+        /// The pattern, or its mean over whole blocks; no side over `beamSearchSide`.
+        package let pattern: DiffractoGeometry.DiffractionPattern
+        private let block: Int
+
+        package init(_ image: CalibratedImage) {
+            block = (max(image.width, image.height) + beamSearchSide - 1) / beamSearchSide
+            let whole = DiffractionCompute.pattern(of: image)
+            pattern = block > 1 ? blockMean(whole, block: block) : whole
         }
-        guard let coarse = PatternCentre.find(pattern: blockMean(pattern, block: block)) else { return nil }
-        // Block k covers the pixels k * block to (k + 1) * block - 1: its middle is half a block less half a pixel in.
-        let middle = Double(block - 1) / 2
-        return DiffractionCentre(row: coarse.row * Double(block) + middle, column: coarse.column * Double(block) + middle, source: .beam)
+
+        package func centre() -> DiffractionCentre? {
+            guard let found = PatternCentre.find(pattern: pattern) else { return nil }
+            // Block k covers the pixels k * block to (k + 1) * block - 1: its middle is half a block less half a pixel in.
+            let middle = Double(block - 1) / 2
+            return DiffractionCentre(row: found.row * Double(block) + middle, column: found.column * Double(block) + middle, source: .beam)
+        }
     }
 
     /// The mean of each whole `block` x `block` square of the pattern; rows and columns past the last whole one are left out.
