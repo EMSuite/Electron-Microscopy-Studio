@@ -37,6 +37,18 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
         }
     }
 
+    /// A zoomed picture keeps its scale when its pane changes size, and stands on the shared ground (#1397). Red under: a pane whose picture
+    /// shrinks as the bottom area opens.
+    func testZoomedPicturesKeepTheirScaleOnTheSharedGround() throws {
+        for (name, zooms, grounds) in [("ImagePane.swift", 1, 1), ("FFTSourceImagePane.swift", 1, 0), ("FFTSpectrumImagePane.swift", 1, 0),
+                                       ("FFTRoom.swift", 0, 1), ("DiffractionRoom.swift", 0, 1), ("MapsRoom.swift", 1, 1),
+                                       ("PatternsRoom.swift", 2, 1), ("IndexingRoom.swift", 3, 2), ("IndexingCompare.swift", 1, 0)] {
+            let source = try ui(name)
+            XCTAssertEqual(source.components(separatedBy: ".zoomKeepsScale(zoomModel, box: box)").count - 1, zooms, name)
+            XCTAssertEqual(source.components(separatedBy: ".background(PictureStage(), ignoresSafeAreaEdges: [])").count - 1, grounds, name)
+        }
+    }
+
     /// Every segmented control of the Image room is the full-width `SegmentedPicker`, none a `Picker` in a row; ids kept.
     /// Red under: a `.pickerStyle(.segmented)` back, a leading `InspectorRow` label, an identifier dropped.
     func testImageRoomSegmentedControlsAreSegmentedPickers() throws {

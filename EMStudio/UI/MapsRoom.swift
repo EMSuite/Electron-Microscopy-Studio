@@ -63,7 +63,8 @@ struct MapsRoom: View {
                 .accessibilityIdentifier("maps.opening")
             } else if let document = session.document {
                 MapsCentre(session: session, state: state, patterns: patternsDataset.map { _ in appState.ebsd }, map: document.map)
-                .id(document.id)
+                    .background(PictureStage(), ignoresSafeAreaEdges: [])
+                    .id(document.id)
                 // The window shows Grains, then Slip, on its own the first time each has something to list (`MapsRoomState.offer`).
                 .modifier(MapsOffersTables(session: session, state: state))
             } else {
@@ -91,7 +92,7 @@ struct MapsRoom: View {
 // MARK: - The centre
 
 /// The map and its Detail in the arrangement that draws the larger map (`MapArrangement`): the Detail in a band under a wide map, or beside
-/// a high one. The map's zoom is held here, so making the window higher or wider keeps the place looked at.
+/// a high one. The map's zoom is held here, so a flip keeps the place looked at and its size on screen.
 private struct MapsCentre: View {
     let session: OrientationMapSession
     let state: MapsRoomState
@@ -274,6 +275,7 @@ struct MapPane: View {
     /// The room's, so it outlives a change of the arrangement (`MapsCentre`), and the box the place looked at was last fitted to.
     let zoomModel: PaneZoomModel
     @Binding var placedBox: CGSize
+    @State private var isPlaced = false
     private var zp: ZoomPan { zoomModel.state }
 
     var body: some View {
@@ -341,6 +343,7 @@ struct MapPane: View {
             .border(.separator)
             .zoomPan(zoomModel, box: box, onHover: { phase in hovered(phase, geometry: geometry) })
             .zoomPanWheel(zoomModel, box: box)
+            .zoomKeepsScale(zoomModel, box: box)
             .zoomCommandTarget(zoomModel, isTarget: true)
             .onChange(of: box, initial: true) { keepPlace(box) }
 
@@ -356,7 +359,6 @@ struct MapPane: View {
             }
         }
         .frame(width: box.width, height: box.height)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("maps.map")
         .accessibilityLabel("Orientation map, \(session.layer.title)")
@@ -364,14 +366,18 @@ struct MapPane: View {
                                             fallback: SEMMapPointer.spokenMap(rows: shape.rows, columns: shape.columns, at: session.pinned)))
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: LayoutPolicy.pictureAlignment)
         .pictureZoomControl(zoomModel)
     }
 
-    /// The point in the middle of the pane stays there when the map's box changes: a flip, the window's edge, the divider.
+    /// A flip of the arrangement builds a new pane, so its first box counts from the last pane's; `zoomKeepsScale` follows every later one.
     private func keepPlace(_ box: CGSize) {
-        var placed = placedBox
-        zoomModel.update { $0.follow(from: &placed, to: box) }
-        placedBox = placed
+        guard box.width > 0, box.height > 0 else { return }
+        if !isPlaced {
+            isPlaced = true
+            zoomModel.update { $0 = $0.keepingScale(from: placedBox, to: box) }
+        }
+        placedBox = box
     }
 
     /// A click, a drag or the handle picks `point`; the live pattern pane follows when the map has patterns.
