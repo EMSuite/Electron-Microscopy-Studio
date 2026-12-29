@@ -1,7 +1,7 @@
 //
 //  PadImageExport.swift
 //  Role: the exports of the Image room: the picture as PNG, PDF or SVG with what the person wants drawn on it, the profile and all measurements as CSV,
-//        written by the Mac app's own export code into a temporary folder, then handed to Files, where the person says where it goes.
+//        written by the Mac app's own export code.
 //
 
 import Foundation
@@ -21,32 +21,25 @@ struct PadPictureChoices {
     var marks: Bool
     let offersMarks: Bool
     /// The source's name in the file's record, for the tables too; remembered once something is exported.
-    var fileName = !PadImageExport.leavesOutFileNames
+    var fileName = !PadExport.leavesOutFileNames
     /// "1280 × 960 px": the export is the whole image, whatever part of it is on screen.
     let size: String
 }
 
+/// The picture's export while its choices are asked for.
 @Observable
-final class PadImageExport {
+final class PadPictureExport {
     /// The picture's choices, asked for in a sheet.
     var choices: PadPictureChoices?
     var isChoosing = false
-    /// A written file on its way to Files.
-    private(set) var file: URL?
-    var isMoving = false
-    private(set) var isWriting = false
-    var failure: String?
-    /// What to say once the file is in its place.
-    private(set) var outcome: PadSentence?
     @ObservationIgnored private var snapshot: ExportImageSnapshot?
     @ObservationIgnored private var isWanted = false
-    @ObservationIgnored private var leftOut: String?
 
-    func choosePicture(of item: OpenItem) {
-        guard let image = item.session.image, !isWriting else { return }
-        forget()
+    func choose(for item: OpenItem, export: PadExport) {
+        guard let image = item.session.image, !export.isWriting else { return }
+        export.forget()
         if let refusal = ExportSnapshot.refusal(width: image.width, height: image.height) {
-            failure = ErrorDetail.text(refusal)
+            export.failure = ErrorDetail.text(refusal)
             return
         }
         guard let snapshot = ExportSnapshot.imageSnapshot(of: item) else { return }
@@ -60,7 +53,7 @@ final class PadImageExport {
     /// Export was pressed: the file is written once the sheet is gone, as Files comes up in its place.
     func want() { isWanted = true }
 
-    func sheetIsGone() {
+    func sheetIsGone(_ export: PadExport) {
         defer {
             snapshot = nil
             choices = nil
@@ -70,7 +63,7 @@ final class PadImageExport {
         let options = ExportSnapshot.options(scaleBar: choices.scaleBar, marks: choices.marks, offersMarks: choices.offersMarks)
         let leavesOutNames = !choices.fileName
         UserDefaults.standard.set(leavesOutNames, forKey: ExportMethods.leaveOutFileNamesKey)
-        write(snapshot.defaultName, choices.format.rawValue) { url in
+        export.write(snapshot.defaultName, choices.format.rawValue) { url in
             guard choices.format.isVector else {
                 let made = try await snapshot.write(to: url, options: options, leaveOutFileNames: leavesOutNames)
                 return made.barLeftOut ? Self.withoutBar : nil
@@ -82,7 +75,9 @@ final class PadImageExport {
 
     /// An image without a scale has its bar in pixels: only a small picture goes without.
     private nonisolated static let withoutBar = "Without the scale bar: the picture is too small for it."
+}
 
+extension PadExport {
     func profile(of item: OpenItem) {
         guard let snapshot = ExportSnapshot.profileSnapshot(of: item) else { return }
         let leavesOutNames = Self.leavesOutFileNames
@@ -94,48 +89,6 @@ final class PadImageExport {
         guard let snapshot = ExportSnapshot.resultsSnapshot(of: item) else { return }
         let leavesOutNames = Self.leavesOutFileNames
         write(snapshot.defaultName, "csv") { try await snapshot.write(to: $0, leaveOutFileNames: leavesOutNames); return nil }
-    }
-
-    /// What Files did with the file. A cancelled move says nothing.
-    func moved(_ result: Result<URL, any Error>) {
-        switch result {
-        case .success(let url):
-            let said = PadSentence(leftOut == nil ? .result : .check, "Exported \(url.lastPathComponent)", detail: leftOut)
-            outcome = said
-            // The bottom line announces a doubt itself, but not one result after another.
-            if leftOut == nil { AccessibilityNotification.Announcement(said.spoken).post() }
-        case .failure(let error): failure = "The export failed. \(ErrorDetail.text(error))"
-        }
-    }
-
-    /// The person goes on.
-    func forget() {
-        failure = nil
-        outcome = nil
-    }
-
-    /// Whether the exports without a sheet leave the source's name out: the choice made for the last picture.
-    static var leavesOutFileNames: Bool { UserDefaults.standard.bool(forKey: ExportMethods.leaveOutFileNamesKey) }
-
-    /// `body` answers what the file had to go without.
-    func write(_ name: String, _ type: String, _ body: @escaping @Sendable (URL) async throws -> String?) {
-        guard !isWriting else { return }
-        forget()
-        isWriting = true
-        Task {
-            defer { isWriting = false }
-            do {
-                // A folder of its own, so the file keeps its name; iPadOS empties the place.
-                let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let url = folder.appending(path: name).appendingPathExtension(type)
-                leftOut = try await body(url)
-                file = url
-                isMoving = true
-            } catch {
-                failure = "The export failed. \(ErrorDetail.text(error))"
-            }
-        }
     }
 }
 

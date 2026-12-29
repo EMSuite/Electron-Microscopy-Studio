@@ -42,7 +42,7 @@ nonisolated enum TIASpectraRooms {
     @MainActor
     static func ask(names: [String], appState: AppState) async -> TIASpectra.Room? {
         guard let window = ExportPanels.hostWindow(for: appState) else {
-            PanelDoor.beep()
+            PanelDoor.refuse(ExportPanels.windowIsAsking)
             return nil
         }
         let alert = QuestionSheet()

@@ -7,7 +7,7 @@ import SwiftUI
 import TEMCore
 import TEMSession
 
-extension PadImageExport {
+extension PadExport {
     /// In the shape it has on screen, also where the image is not square: there is no panel that could offer one pixel for a bin instead.
     func transform(in items: OpenItems) {
         guard let snapshot = ExportSnapshot.transformSnapshot(in: items) else { return }
@@ -32,7 +32,7 @@ extension PadImageExport {
 struct PadFFTExportMenu: View {
     let page: PadFFTPage
     let items: OpenItems
-    let export: PadImageExport
+    let export: PadExport
 
     var body: some View {
         let analysis = page.analysis
