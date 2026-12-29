@@ -320,7 +320,9 @@ private struct DiffractionPhasesSection: View {
 
     var body: some View {
         InspectorSection("Phases") {
-            if library.phases.isEmpty {
+            if let inUse = DiffractionPhases.inUseBesideLibrary(analysis, library: library.phases) {
+                DiffractionPhaseInUseRow(crystal: inUse, analysis: analysis)
+            } else if library.phases.isEmpty {
                 InspectorNote("No phases yet. Add Phase… searches the Materials Project or opens a CIF.")
             }
             ForEach(Array(DiffractionPhases.ordered(library.phases).enumerated()), id: \.element.id) { index, phase in
@@ -352,6 +354,30 @@ private struct DiffractionPhasesSection: View {
         }
         .task { await PhaseServices.loadLibrary() }
         .sheet(isPresented: $findingPhases) { DiffractionFindPhasesSheet(item: item) }
+    }
+}
+
+/// The phase in use that is not in the library (`DiffractionPhases.inUseBesideLibrary`): its name, its lattice and the switch that hides it.
+private struct DiffractionPhaseInUseRow: View {
+    let crystal: DiffractionCrystal
+    let analysis: DiffractionAnalysis
+    @Environment(\.undoManager) private var undoManager
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Toggle(isOn: Binding(get: { true }, set: { if !$0 { analysis.show(nil, undoManager: undoManager) } })) {
+                Text(crystal.name).lineLimit(1)
+            }
+            .toggleStyle(.checkbox)
+            .help("Shown: Index, the readout and the simulated spots use this phase")
+            .accessibilityLabel("Show \(crystal.name)")
+            .accessibilityIdentifier("diffraction.phases.show.inUse")
+            Text(DiffractionCrystal.latticeText(crystal.structure.cell, locale: UnitDisplay.reader))
+                .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            Text("In use for this pattern; not in My Phases.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 2)
     }
 }
 
@@ -597,7 +623,7 @@ private struct DiffractionSimulationSection: View {
             // A ring outside the pattern is always named, one on it while its circle is drawn: the words for the eyes and for VoiceOver.
             let rings = settings.isShown ? item.laueZoneRings(image: image).filter { showsLaueZoneCircles || !$0.isOnPattern } : []
             if !rings.isEmpty {
-                InspectorNote(rings.map { $0.sentence(locale: .autoupdatingCurrent) }.joined(separator: " "))
+                InspectorNote(LaueZoneRing.sentence(rings, locale: .autoupdatingCurrent))
                     .accessibilityIdentifier("diffraction.simulation.laueZone")
             }
             if let beams = item.dynamicalBeams {

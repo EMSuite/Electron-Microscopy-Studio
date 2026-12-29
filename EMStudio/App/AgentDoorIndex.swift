@@ -39,7 +39,8 @@ extension MacTEMAgentDoor {
                       + "(twice or half the scale explains the spots: check the calibration), centre_off_px (the spots are symmetric "
                       + "about a point that far from the centre: check it), zone_axis_only "
                       + "(clicked spots: no tilt), scale_changed, centre_changed and spots_changed (Index again), the rows (spot, hkl, R px, R mm, "
-                      + "q, d, d expected, Δd/d %, phase, the dynamical intensity) and every spot marked, found (with its intensity) "
+                      + "q, d, d expected, Δd/d %, phase, the dynamical intensity, laue_zone: 0 for the zero-order zone, null where it is not "
+                      + "known, on a measured pattern always) and every spot marked, found (with its intensity) "
                       + "or clicked. A Simulation document's rows are its simulated spots, strongest first, as its Spots table "
                       + "lists them. With csv true, the Spots CSV as Export Spots CSV… writes it.",
                   input: .window,
@@ -155,7 +156,8 @@ extension MacTEMAgentDoor {
                            + "0.02 by default; spots up to 3σ are kept; 0.001 to 1). Answers with the "
                            + "simulation: the zone axis, the turn, whether Index's orientation is drawn, and the spots on the pattern "
                            + "(hkl, row, column, relative intensity, laue_zone, off_ewald_sphere) or why there are none, and laue_zone_rings, the "
-                           + "radius of each outer Laue zone's ring in Å⁻¹ and whether it is on the pattern.",
+                           + "radius of each outer Laue zone's ring in Å⁻¹ and whether it is on the pattern (empty means not known, not none: "
+                           + "on a measured pattern, with the crystal tilted off the zone axis, and without a phase, a scale or a beam energy).",
                        input: .window,
                        parameters: [
                            AgentParameter("overlay", .boolean, summary: "Show the simulated spots."),
