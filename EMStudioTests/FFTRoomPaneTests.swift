@@ -963,10 +963,10 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
         let markers = points.enumerated().map {
             FFTSpotMarkers.Marker(id: UUID(), number: $0.offset + 1, point: $0.element, isMeasured: true, isSelected: false)
         }
-        func drawn(bar: CGRect) -> [FFTSpotMarkers.Drawn] {
+        func marks(under bar: CGRect) -> [FFTSpotMarkers.Drawn] {
             FFTSpotMarkers.drawn(markers, textSizes: markers.map { _ in text }, centre: CGPoint(x: 208, y: 208), in: pane, bar: bar)
         }
-        let drawn = drawn(bar: .zero)
+        let drawn = marks(under: .zero)
         XCTAssertEqual(drawn.map(\.radius), [4, 4, 4, 4, 7, 7])
         XCTAssertEqual(drawn.filter { $0.line != nil }.count, 2, "the two in the middle of the row")
         for mark in drawn.prefix(5) {
@@ -980,7 +980,7 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
 
         // The scale bar where a number would stand: the number goes elsewhere. The pane hands over the plate its footer draws.
         let bar = try XCTUnwrap(drawn[4].plate)
-        let kept = try XCTUnwrap(drawn(bar: bar)[4].plate).intersection(bar)
+        let kept = try XCTUnwrap(marks(under: bar)[4].plate).intersection(bar)
         XCTAssertTrue(kept.isNull || kept.width * kept.height == 0, "a number under the scale bar")
         let source = try FFTRoomWiringTests.squeezedUI("FFTSpectrumImagePane.swift")
         XCTAssertTrue(source.contains("bar: PicturePlates.scaleBar(unitsPerPoint: bar.unitsPerPoint, unit: bar.label, in: box))"))
