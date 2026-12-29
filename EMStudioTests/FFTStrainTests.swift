@@ -166,8 +166,8 @@ nonisolated final class FFTStrainTests: XCTestCase {
         }
     }
 
-    /// A region without fringes has no strain to show: the kit refuses it (ImagoKit#115), where it gave a constant 90 % before. Red under: an ImagoKit
-    /// older than that.
+    /// A region of one constant value has no fringes and no strain to show: the kit refuses it (ImagoKit#115), where the maps were zero everywhere
+    /// before. Red under: an ImagoKit older than that.
     func testARegionWithoutFringesIsRefused() async throws {
         let key = FFTStrainKey(spectrum: FFTSpectrumKey(contentVersion: 1, crop: FFTAnalysisTests.regionA),
                                g1: FFTStrainReflection(row: 5.0 / 64, column: 8.0 / 64, spot: 1),

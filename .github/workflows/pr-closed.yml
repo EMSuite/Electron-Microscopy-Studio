@@ -1,19 +1,21 @@
 name: Pull request closed
 
 # On `integration` a pull request goes in on a full run on a Mac, often before GitHub's own run has found one of its few Macs. That run then
-# waits on for a commit nobody merges any more, and holds up the pull requests behind it. So when a pull request closes, what still waits or
-# runs for its last commit is cancelled. Runs started by hand and the runs of `main` are never touched.
+# waits on, or runs, for a commit nobody merges any more, and holds up the pull requests behind it. So when a pull request into `integration`
+# closes, what still waits or runs for its last commit is cancelled. Runs started by hand are never touched, nor those of another open pull
+# request with the same commit, nor what a reopened one starts.
 
 on:
   pull_request:
     types: [closed]
+    branches: [integration]
 
 permissions:
   actions: write
 
 jobs:
   cancel:
-    name: Cancel the runs still waiting
+    name: Cancel what still waits or runs
     if: ${{ !github.event.pull_request.head.repo.fork }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -23,13 +25,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          CLOSED_AT: ${{ github.event.pull_request.closed_at }}
           OWN_RUN: ${{ github.run_id }}
         run: |
           set -euo pipefail
           runs=$(gh api --paginate "repos/$REPO/actions/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100" \
-            --jq '.workflow_runs[] | select(.status != "completed") | "\(.id) \(.name)"')
+            --jq '.workflow_runs[] | select(.status != "completed" and .created_at <= env.CLOSED_AT)
+                  | select(all(.pull_requests[]; .number == (env.NUMBER | tonumber))) | "\(.id) \(.name)"')
+          failed=0
           while read -r id name; do
             [ -n "$id" ] && [ "$id" != "$OWN_RUN" ] || continue
             echo "$name, run $id"
-            gh api -X POST "repos/$REPO/actions/runs/$id/cancel" --silent || echo "  it was already ending"
+            if ! answer=$(gh api -X POST "repos/$REPO/actions/runs/$id/cancel" 2>&1); then
+              case "$answer" in
+                *409*) echo "  it was already ending" ;;
+                *) echo "::warning::run $id could not be cancelled: $answer"; failed=1 ;;
+              esac
+            fi
           done <<< "$runs"
+          exit "$failed"
