@@ -414,6 +414,19 @@ nonisolated final class SimulationStepsTests: XCTestCase {
         room.undo.undo()
         model.close()
         XCTAssertFalse(room.takeKept())
+
+        // Closed while the static lattice, which would put the run beside it, is on its way.
+        let other = Room(), held = other.model
+        other.setVibrations(0.1, configurations: 1)
+        await other.simulate()
+        other.turnPhonons(on: false)
+        let landing = Task.immediate { await held.updateExitWaves(crystal: other.crystal, zoneAxis: Self.axis) }
+        XCTAssertTrue(held.isComputing, "setup")
+        held.close()
+        await landing.value
+        other.undo.undo()
+        other.setVibrations(0.1, configurations: 1)
+        XCTAssertFalse(other.takeKept())
     }
 
     /// More configurations that start over, undone while the first of them runs: that run is not the one of the number before.

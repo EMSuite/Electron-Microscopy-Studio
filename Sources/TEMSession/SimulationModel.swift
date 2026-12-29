@@ -79,6 +79,7 @@ package final class SimulationModel {
     /// The configurations the run going was asked for, and the planes it stores.
     @ObservationIgnored private var thermalTotal = 0
     @ObservationIgnored private var thermalPlanes: [Int] = []
+    @ObservationIgnored private var isClosed = false
     /// The vibrations set before frozen phonons were last turned off.
     @ObservationIgnored private var lastThermal: HRTEMThermal?
     @ObservationIgnored private var thermalCache: (key: Key, result: Result<SimulationSpecimen.Built, SimulationSpecimen.Refusal>)?
@@ -532,6 +533,7 @@ package final class SimulationModel {
         guard let source = source(crystal: crystal, zoneAxis: zoneAxis), !exitWavesAreCurrent(crystal: crystal, zoneAxis: zoneAxis) else {
             // The stored waves are what is asked for (or there is nothing to ask): a run for anything else must not land over them.
             cancelRun()
+            dropFailure(ofOthersThan: source(crystal: crystal, zoneAxis: zoneAxis).map { exitKeyFor($0) })
             return
         }
         guard case .success(let built) = specimen(crystal: crystal, zoneAxis: zoneAxis) else {
@@ -607,7 +609,7 @@ package final class SimulationModel {
 
     /// Keeps the stored frozen-phonon run before others take its place. A static lattice's waves are not kept: they are computed again at once.
     private func keepRun() {
-        guard let exitWaves, let exitKey, exitWaves.thermal != nil, !exitWaves.configurations.isEmpty else { return }
+        guard !isClosed, let exitWaves, let exitKey, exitWaves.thermal != nil, !exitWaves.configurations.isEmpty else { return }
         kept = KeptRun(key: exitKey, waves: exitWaves, convergence: convergence, thicknessIndex: thicknessIndex)
     }
 
@@ -868,7 +870,9 @@ package final class SimulationModel {
 
     /// The document closes: something may hold the model a while longer, but not the run kept for an undo.
     package func close() {
+        isClosed = true
         stop()
+        cancelRun()
         kept = nil
     }
 
