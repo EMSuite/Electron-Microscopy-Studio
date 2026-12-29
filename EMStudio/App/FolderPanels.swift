@@ -12,6 +12,7 @@
 //
 
 import AppKit
+import TEMSession
 
 @MainActor
 enum FolderPanels {

@@ -10,14 +10,13 @@
 
 import Foundation
 import TEMCore
-import TEMSession
 
 @MainActor
-enum MarkEdits {
+package enum MarkEdits {
     /// Moves point `index` of mark `id` to `point`. True when the record refused (the mark is where it was and `point`,
     /// held inside the image as the owner holds it, is somewhere else).
     @discardableResult
-    static func move(_ id: ImageMark.ID, point index: Int, to point: ImagePoint, on image: CalibratedImage,
+    package static func move(_ id: ImageMark.ID, point index: Int, to point: ImagePoint, on image: CalibratedImage,
                      in measurements: ImageMeasurements) -> Bool {
         guard let before = measurements.mark(id)?.points[safe: index], point.x.isFinite, point.y.isFinite else { return false }
         measurements.move(id, point: index, to: point, on: image)
@@ -28,7 +27,7 @@ enum MarkEdits {
 
     /// Sets a profile's width. True when the record refused.
     @discardableResult
-    static func setWidth(_ id: ImageMark.ID, _ width: Int, on image: CalibratedImage, in measurements: ImageMeasurements) -> Bool {
+    package static func setWidth(_ id: ImageMark.ID, _ width: Int, on image: CalibratedImage, in measurements: ImageMeasurements) -> Bool {
         guard let before = measurements.mark(id), before.kind == .profile else { return false }
         measurements.setWidth(id, width, on: image)
         let wanted = min(max(width, 1), ImageMeasurements.maximumWidth)
