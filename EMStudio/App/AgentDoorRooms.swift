@@ -5,8 +5,8 @@
 //        registers them); and the EDS maps as the room's "Maps as PNG…" draws them. Every acting tool runs only while Settings > Agents lets agents run analyses (`acts: true`), goes
 //        through what the window's own control calls, and leaves an Output line that starts "An agent", as mac4DSTEM's do.
 //
-//        ONE SOURCE PER FACT: the room's refusal is `roomUnavailableReason`'s; the maps picture is `EDXMapsFigure.png` of the session's
-//        `figureContent`, the export's own renderer.
+//        ONE SOURCE PER FACT: the room's refusal is `roomUnavailableReason`'s; the maps picture is `EDXMapsFigure.png` of the room's
+//        `mapsContentNow`, which draws the same pictures as "Maps as PNG…".
 //
 
 import Foundation
@@ -81,13 +81,14 @@ extension MacTEMAgentDoor {
 
     static let edsMapsTool = AgentTool(
         name: "get_eds_maps", title: "EDS maps picture",
-        summary: "The EDS room's maps as its Maps as PNG… export draws them: the shown element tiles in a grid with their titles, the kept "
-            + "regions and the selected one, and the scale bar. Run quantify first for composition tiles.",
+        summary: "The EDS room's maps as its Maps as PNG… export draws them: the colour mix if one is chosen, the shown element tiles in a grid with "
+            + "their titles, colours and display filter, the kept regions and the selected one, and the scale bar. Run quantify first for "
+            + "composition tiles.",
         input: .windowPicture) { call in
         guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
         let session = appState.edx
         guard session.hasImage else { return .refusal(status: 404, message: "No spectrum image is open in the EDS room; open one first.") }
-        guard let content = session.figureContent(), let png = EDXMapsFigure.png(content) else {
+        guard let content = appState.edxRoom.mapsContentNow(of: session), let png = EDXMapsFigure.png(content) else {
             return .refusal(status: 404, message: "The EDS room shows no map yet; wait until get_eds says not busy.")
         }
         return .png(smaller(png, side: pictureSide * call.scale) ?? png)

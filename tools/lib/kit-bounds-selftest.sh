@@ -1,7 +1,8 @@
 #!/bin/zsh
 # Self-test of tools/lib/kit-bounds.sh (#806): on planted manifests, bounds equal to both Package.resolved files pass and name each
 # package once; a Package.swift bound below the root pin fails, and so does one below the workspace pin only; Sparkle's project
-# minimum below the workspace pin fails; a requirement that is not a lower bound (exact:, .upToNextMinor) fails; a package no
+# minimum below the workspace pin fails; a requirement that is not a lower bound (exact:, .upToNextMinor) fails; a commit passes when
+# both files pin it, and fails against another commit, against a version and when it is cut short; a package no
 # Package.resolved pins fails; a manifest with no package is "NOT CHECKED", never a pass. Needs no build; the inventory runs it on
 # every push.
 set -euo pipefail
@@ -88,6 +89,28 @@ manifest 'exact: "0.18.1"' '.upToNextMinor(from: "1.0.0")'
 out="$(check)" && fail "exact: and .upToNextMinor must fail"
 [[ "$out" == *"Package.swift takes formatokit by a requirement other than a lower bound"* \
    && "$out" == *"Package.swift takes emsuiteui by a requirement other than a lower bound"* ]] || fail "the other requirements are not named"
+
+# A commit: the same one in both files passes; another commit, a pin of a version and a short commit fail.
+commit=0123456789abcdef0123456789abcdef01234567 other=89abcdef0123456789abcdef0123456789abcdef
+# EMSuiteUI's pin at the commit given, without its version.
+bare() {
+  awk -v c="$2" '/"emsuiteui"/ { on = 1 } on && /"version" *: *"/ { on = 0; next } on && /"revision"/ { sub(/[0-9a-f]+",/, c "\"") } { print }' \
+    "$1" > "$1.bare"
+  mv "$1.bare" "$1"
+}
+manifest 'from: "0.18.1"' "revision: \"$commit\""
+bare "$work/root.resolved" "$commit"; bare "$work/ws.resolved" "$commit"
+out="$(check)" || fail "a commit both files pin must pass"
+[[ "$out" == $'  formatokit 0.18.1\n  emsuiteui revision:'"$commit"$'\n  sparkle 2.10.1' ]] || fail "the green run does not name the commit"
+resolved "$work/ws.resolved" "formatokit 0.18.1" "emsuiteui 1.0.0" "sparkle 2.10.1"
+out="$(check)" && fail "a workspace pin of a version under a commit must fail"
+bare "$work/ws.resolved" "$other"
+out="$(check)" && fail "another commit in the workspace's file must fail"
+[[ "$out" == *"emsuiteui: Package.swift's lower bound is revision:$commit, the workspace Package.resolved pins revision:$other"* ]] \
+  || fail "the other commit is not named"
+manifest 'from: "0.18.1"' 'revision: "0123456"'
+out="$(check)" && fail "a short commit must fail"
+[[ "$out" == *"Package.swift takes emsuiteui by a requirement other than a lower bound"* ]] || fail "the short commit is not named"
 
 # A package no Package.resolved pins.
 manifest 'from: "0.18.1"' 'from: "1.0.0"'

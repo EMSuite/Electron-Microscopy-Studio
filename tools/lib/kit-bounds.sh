@@ -6,19 +6,22 @@
 # with a kit it was never built or tested with, so each bound must equal the resolved version exactly, in every Package.resolved
 # that pins the package. A package update (`chore(deps):`) therefore moves the bound and the pin together.
 #
+# A patch release can take a package by one commit, `revision: "<40 digits>"`: then both files must pin that very commit.
+#
 # kit_bounds <Package.swift> <Package.resolved> <project.pbxproj> <workspace Package.resolved>: prints one line per package checked
-# and one per mismatch; exits 1 on a mismatch, on a package whose requirement is not a `from:` range or an up-to-next-major
-# minimum, on a package no Package.resolved pins, or when it read no package at all. Plain POSIX awk: macOS's awk runs it, and so
+# and one per mismatch; exits 1 on a mismatch, on a package whose requirement is not a `from:` range, an up-to-next-major
+# minimum or a commit, on a package no Package.resolved pins, or when it read no package at all. Plain POSIX awk: macOS's awk runs it, and so
 # does Linux's mawk.
 kit_bounds() {
   local swift="$1" resolved="$2" pbxproj="$3" workspace="$4" f
   for f in "$swift" "$resolved" "$pbxproj" "$workspace"; do
     [[ -r "$f" ]] || { echo "  NOT CHECKED  cannot read $f"; return 1; }
   done
-  # "identity version" per pin: the identity is SwiftPM's (the URL's last part, lower case, without .git).
-  local pins_root pins_ws
-  pins_root="$(awk -F'"' '/"identity"/ { id = $4 } /"version" *: *"/ { print id, $4 }' "$resolved")"
-  pins_ws="$(awk -F'"' '/"identity"/ { id = $4 } /"version" *: *"/ { print id, $4 }' "$workspace")"
+  # "identity version" per pin, or "identity revision:<commit>" where it has no version: the identity is SwiftPM's (the URL's last part, lower case, without .git).
+  local pins_root pins_ws read_pins='/"identity"/ { id = $4; rev = "" } /"revision" *: *"/ { rev = $4 }
+    /"version" *: *"/ { print id, $4; rev = "" } /}/ && rev != "" { print id, "revision:" rev; rev = "" }'
+  pins_root="$(awk -F'"' "$read_pins" "$resolved")"
+  pins_ws="$(awk -F'"' "$read_pins" "$workspace")"
   # "where identity bound" per requirement: Package.swift's `.package(url:` lines, then the project's remote references.
   local wants
   wants="$(
@@ -26,7 +29,9 @@ kit_bounds() {
            url = $0; sub(/.*url: *"/, "", url); sub(/".*/, "", url)
            id = url; sub(/.*\//, "", id); sub(/\.git$/, "", id); id = tolower(id)
            if (match($0, /, from: *"[0-9][0-9.]*"/)) { v = substr($0, RSTART, RLENGTH); gsub(/[^0-9.]/, "", v) }
-           else v = "-"
+           else if (match($0, /, revision: *"[0-9a-f]+"\)/)) {
+             v = substr($0, RSTART, RLENGTH); sub(/^[^"]*"/, "", v); sub(/".*/, "", v); v = (length(v) == 40 ? "revision:" v : "-")
+           } else v = "-"
            print "Package.swift", id, v
          }' "$swift"
     awk '/isa = XCRemoteSwiftPackageReference;/ { inref = 1; url = ""; kind = ""; min = ""; next }
@@ -44,7 +49,7 @@ kit_bounds() {
     [[ -n "$id" ]] || continue
     n=$(( n + 1 ))
     if [[ "$bound" == "-" ]]; then
-      echo "  $where takes $id by a requirement other than a lower bound (from: / up to next major)"; rc=1; continue
+      echo "  $where takes $id by a requirement other than a lower bound (from: / up to next major) or a commit"; rc=1; continue
     fi
     found=0 bad=0
     for file in root workspace; do
