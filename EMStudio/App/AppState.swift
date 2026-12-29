@@ -240,6 +240,13 @@ final class AppState {
         // A stack frame that could not be read: the status line, Output and VoiceOver say which and why (the slider is back on the frame shown).
         openItems.onFrameFailure = { [weak self] in self?.report(event: $0, in: nil) }
         // A Diffraction room result (#1113): Calibrate on Ring and Index leave their line in Output, as the EBSD rooms' runs do.
+        openItems.onPictureChanged = { [weak self] item, moved in
+            guard let self else { return }
+            if moved, imageRoomTools.crop.isOn(item) { imageRoomTools.crop.end() }
+            // A mark is measured again on the new values; a spot or a ring is not.
+            let targets: [AnyObject] = [item.fft] + (moved ? [item, item.measurements] : [])
+            for target in targets { undoManager?.removeAllActions(withTarget: target) }
+        }
         openItems.onDiffractionEvent = { [weak self] item, event in self?.report(event, on: item) }
         openItems.onDiffractionStep = { [weak self] item, model, outcome in self?.showDiffractionStep(of: item, in: model, outcome) }
         // Every session's event line: the infobar, the SEM rooms' session record, and VoiceOver for a line that ends something.

@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import ImagoCore
 import SpectroEDX
 import TEMCore
 import TEMSession
@@ -114,6 +115,15 @@ nonisolated enum ResultHeader {
         let isWhole = ParticleRegion.clamped(report.settings.region, width: report.width, height: report.height) == nil
         return [summary.medianLengthPx == nil ? ParticleFormat.sizes(summary, scale: scale) : ParticleFormat.uncalibratedNote(scale),
                 isWhole ? ParticleFormat.renderNote(notes: notes) : nil].compactMap(\.self)
+    }
+
+    // MARK: An image series
+
+    /// "Sum of 18 of 20 frames · drift up to 12.3 px (2.46 nm)", with the frames left out, doubted or held loosely below it. A sum with a
+    /// doubted frame in it has no tick.
+    static func sum(_ sum: DriftSum.Result, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = UnitDisplay.reader) -> NextStep {
+        NextStep(kind: SeriesWords.holdsDoubted(sum) ? .blocked : .done, text: SeriesWords.line(sum, x: x, y: y, locale: locale),
+                 warnings: SeriesWords.warnings(sum, locale: locale))
     }
 
     // MARK: EBSD

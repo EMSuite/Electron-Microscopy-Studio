@@ -97,6 +97,16 @@ final class ImageRoomTools {
         }
     }
 
+    /// The rectangle being drawn for the Edit section's Crop.
+    let crop = CropDraft()
+    /// Why the last edit asked for in this window was not made, for the image it was asked on; nil after one that was.
+    var editRefusal: (itemID: OpenItem.ID, sentence: String)?
+    /// Edits asked for and not made yet, a copy that is still opening included.
+    var editsRunning = 0
+    /// The images a sum or a copy is being made of: another waits until that one is there.
+    var makingFrom: Set<OpenItem.ID> = []
+
+    func refusal(on item: OpenItem) -> String? { editRefusal?.itemID == item.id ? editRefusal?.sentence : nil }
     /// The status line's cursor readout over the picture (`ImageReadout`); nil when the pointer is elsewhere.
     var readout: String?
     /// The FFT room's readout over the power spectrum (`FFTSpectrumReadout`): the frequency under the pointer; nil when it is elsewhere.

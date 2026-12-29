@@ -370,6 +370,10 @@ package final class OpenItem: Identifiable {
     package fileprivate(set) var failedFrame: Int?
     @ObservationIgnored fileprivate var frameGeneration = 0
     @ObservationIgnored fileprivate var frameTask: Task<Void, Never>?
+    /// The sum of this stack's frames with their drift taken out: its settings, run and result; nil for a single image.
+    package fileprivate(set) var series: DriftSumModel?
+    /// What this item is made of, when the app made its image from another one; nil for a file's.
+    package fileprivate(set) var made: MadeImage?
     /// Opaque to every view, and re-made by every read: a renewed one is no news, so it is not observed.
     @ObservationIgnored package fileprivate(set) var bookmark: Data?
     /// The work of an earlier opening on its way back (`restore(_:in:)`, #1378): the item's `work` until the image has it.
@@ -578,6 +582,8 @@ package final class OpenItem: Identifiable {
         if let source = opened.stack {
             stack?.release()
             stack = source
+            series?.close()
+            series = DriftSumModel(series: FrameSeries(source))
             frame = 0
             requestedFrame = 0
             frameFailure = nil
@@ -803,6 +809,8 @@ package final class OpenItem: Identifiable {
     fileprivate func closeStack() {
         frameTask?.cancel()
         frameTask = nil
+        series?.close()
+        series = nil
         stack?.release()
     }
 
@@ -828,6 +836,8 @@ package final class OpenItem: Identifiable {
     /// the particle analysis after the item is closed or goes cold (#562, #617).
     fileprivate func releasePixels() {
         session.release()
+        made?.edits.close()
+        made = nil
         presentation.releaseCanvas()
         fft.release()
         diffractionView.presentation.releaseCanvas()
@@ -881,6 +891,9 @@ package final class OpenItems {
     /// Told of each Diffraction room result that lands on an item (#1113): a calibration on a ring, an Index answer
     /// (`DiffractionAnalysis.onEvent`). The app writes it as an Output line.
     @ObservationIgnored package var onDiffractionEvent: (@MainActor (OpenItem, DiffractionEvent) -> Void)?
+    /// Told when an image the app made shows another picture, and whether its places moved (a turn, a crop, a new sum; not a smoothing): what
+    /// Edit > Undo would put back on it was measured on the picture before.
+    @ObservationIgnored package var onPictureChanged: (@MainActor (OpenItem, _ moved: Bool) -> Void)?
     /// Told of each step of Edit > Undo in the Diffraction room, on whichever item it was made (#1408). The app brings that item in front.
     @ObservationIgnored package var onDiffractionStep: (@MainActor (OpenItem, OpenItem.DiffractionModel, UndoOutcome) -> Void)?
 
@@ -917,10 +930,10 @@ package final class OpenItems {
         item.requestFrame(frame, reader: frameReader, owner: self)
     }
 
-    /// Replaces the pixels of an item the app computes (an HRTEM image, `DemoDocuments.isHRTEM`) with `opened`; nothing for a file's
-    /// item, whose pixels are only ever the file's.
+    /// Replaces the pixels of an item the app computes (an HRTEM image, `DemoDocuments.isHRTEM`; one made from another image,
+    /// `OpenItem.made`) with `opened`; nothing for a file's item, whose pixels are only ever the file's.
     package func showComputed(_ item: OpenItem, _ opened: OpenedImage) {
-        guard DemoDocuments.isHRTEM(item.url) || DemoDocuments.isCBED(item.url) || DemoDocuments.isSTEM(item.url) else { return }
+        guard item.made != nil || DemoDocuments.isHRTEM(item.url) || DemoDocuments.isCBED(item.url) || DemoDocuments.isSTEM(item.url) else { return }
         item.publishComputed(opened)
     }
 
@@ -995,12 +1008,7 @@ package final class OpenItems {
                     continue
                 }
                 let item = OpenItem(url: url, fileIdentity: identity, part: part, notRead: held?.notRead, lastSelected: tick())
-                item.diffraction.onEvent = { [weak self, weak item] event in
-                    guard let item else { return }
-                    self?.onDiffractionEvent?(item, event)
-                }
-                item.tellDiffractionSteps { [weak self] item, model, outcome in self?.onDiffractionStep?(item, model, outcome) }
-                items.append(item)
+                add(item)
                 opened.append(item)
                 first = first ?? item
             }
@@ -1011,6 +1019,28 @@ package final class OpenItems {
         for item in opened { enqueue(item, atFront: false) }
         restoreSelected()
         return OpenOutcome(opened: opened.map(\.id), alreadyOpen: alreadyOpen)
+    }
+
+    /// Adds an image the app made (`MadeImage`) as an item of its own and selects it. Nothing is read: `opened` is the image.
+    @discardableResult
+    package func open(_ made: MadeImage, _ opened: OpenedImage) -> OpenItem {
+        let item = OpenItem(url: opened.url, fileIdentity: FileIdentity(path: opened.url.path), part: nil, notRead: nil, lastSelected: tick())
+        item.made = made
+        made.opens()
+        add(item)
+        item.beginReading()
+        item.publish(opened, movedTo: nil)
+        select(item.id)
+        return item
+    }
+
+    private func add(_ item: OpenItem) {
+        item.diffraction.onEvent = { [weak self, weak item] event in
+            guard let item else { return }
+            self?.onDiffractionEvent?(item, event)
+        }
+        item.tellDiffractionSteps { [weak self] item, model, outcome in self?.onDiffractionStep?(item, model, outcome) }
+        items.append(item)
     }
 
     // MARK: Closing and selecting

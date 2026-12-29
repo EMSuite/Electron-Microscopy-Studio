@@ -171,8 +171,8 @@ enum ExportSnapshot {
     static func imageMethods(of item: OpenItem, image: CalibratedImage, exportKind: String, drawn: [String],
                              software: String) -> MethodsRecord? {
         guard let source = imageSource(of: item, image: image, software: software) else { return nil }
-        return ExportMethods.imageRecord(app: methodsApp(), exportKind: exportKind, source: source,
-                                         lineage: item.measurements.lineage, drawn: drawn)
+        return withMadeSteps(ExportMethods.imageRecord(app: methodsApp(), exportKind: exportKind, source: source,
+                                                       lineage: item.measurements.lineage, drawn: drawn), of: item)
     }
 
     /// `text` (a CSV of the selected file's image) with its methods record inside (#817), the record made from the file's source by
@@ -183,12 +183,22 @@ enum ExportSnapshot {
               let source = imageSource(of: item, image: image, software: software) else {
             return text
         }
-        return (try? ExportMethods.embedding(record(methodsApp(), source), inText: text)) ?? text
+        return (try? ExportMethods.embedding(withMadeSteps(record(methodsApp(), source), of: item), inText: text)) ?? text
+    }
+
+    /// `record` with how the image was made before anything was measured on it: a series' sum, the edits. As it is for a file's.
+    static func withMadeSteps(_ record: MethodsRecord, of item: OpenItem) -> MethodsRecord {
+        guard let made = item.made else { return record }
+        var record = record
+        record.steps.insert(contentsOf: made.steps, at: 0)
+        return record
     }
 
     /// A file's image as a record's source: its name, size, pixel fingerprint and calibrations; nil for a file read from nothing
     /// (a demo in memory).
     static func imageSource(of item: OpenItem, image: CalibratedImage, software: String) -> MethodsRecord.Source? {
+        // An image the app made is of the file it was made from; its steps say how (`withMadeSteps`).
+        if let made = item.made { return made.source }
         guard let identity = item.openedIdentity else { return nil }
         return ExportMethods.source(ExportSource(image: image, software: software), byteCount: Int(identity.byteSize),
                                     fingerprint: identity.pixelSHA256, kind: "image")
@@ -470,7 +480,7 @@ enum ExportSnapshot {
     /// One item's snapshots: its own owners and nothing else.
     static func imageSnapshot(of item: OpenItem, software: String = softwareName()) -> ExportImageSnapshot? {
         guard let image = item.session.image,
-              var snapshot = imageSnapshot(image: image, url: item.url, presentation: item.presentation,
+              var snapshot = imageSnapshot(image: image, url: item.fileURL, presentation: item.presentation,
                                            measurements: item.measurements, software: software) else { return nil }
         snapshot.methods = imageMethods(of: item, image: image, exportKind: "image-png", drawn: [], software: software)
         return snapshot
@@ -478,7 +488,7 @@ enum ExportSnapshot {
 
     static func profileSnapshot(of item: OpenItem, software: String = softwareName()) -> ExportProfileSnapshot? {
         guard let image = item.session.image,
-              var snapshot = profileSnapshot(image: image, url: item.url, measurements: item.measurements, software: software)
+              var snapshot = profileSnapshot(image: image, url: item.fileURL, measurements: item.measurements, software: software)
         else { return nil }
         snapshot.methods = imageMethods(of: item, image: image, exportKind: "profile-csv",
                                         drawn: ["the selected line profile's samples"], software: software)

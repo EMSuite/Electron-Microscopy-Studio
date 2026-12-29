@@ -70,6 +70,13 @@ package final class ImageEditModel {
         await render()
     }
 
+    /// Back to `list`, which the image showed before, when the newest edits could not be shown. They cannot be redone.
+    package func goBack(to list: [ImageEdit]) async {
+        (edits, undone) = (list, [])
+        (firstNew, heldRedo) = (nil, [])
+        await render()
+    }
+
     private func giveRedoBack() {
         undone = heldRedo + undone
         (firstNew, heldRedo) = (nil, [])

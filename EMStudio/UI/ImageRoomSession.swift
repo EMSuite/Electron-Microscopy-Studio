@@ -39,6 +39,8 @@ struct SessionTailInput: Equatable {
     /// Whether the file can ever be saved to a session file: false for a demo image made in memory, which has no file beside
     /// which one could be kept. The tail then says so instead of promising Save to Session.
     var canEverSave = true
+    /// The app made the image from another one: a sum, an edited copy.
+    var isMade = false
 }
 
 /// One line of the tail.
@@ -101,7 +103,7 @@ enum SessionFormat {
             case .none:
                 if input.hasMarks {
                     tail.lines.append(.init(kind: .note, text: input.canEverSave
-                        ? "Not saved. Save to Session (⌘S) keeps the marks in \(name), beside the image." : notKept))
+                        ? "Not saved. Save to Session (⌘S) keeps the marks in \(name), beside the image." : input.isMade ? madeNotKept : notKept))
                 }
             case .restored:
                 tail.lines.append(.init(kind: .note, text: input.isDirty
@@ -138,6 +140,7 @@ enum SessionFormat {
 
     /// The state line for marks on a file that can never be saved to a session file (a demo image made in memory).
     static let notKept = "Marks on demo images are not kept in a session file."
+    static let madeNotKept = "Marks on a sum or a copy are not kept in a session file. Export Results… writes them down."
 
     /// The Replace alert's two sentences, for a session file another app changed since this window read it.
     static func replaceTitle(name: String) -> String { "\(name) has changed since this window read it." }

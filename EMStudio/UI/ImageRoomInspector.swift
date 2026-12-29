@@ -61,6 +61,16 @@ struct ImageRoomSettings: View {
         case .stack:
             // An image stack read on demand (a multi-page TIFF, a Velox frame series): the frame shown and the slider that moves it.
             if let item, item.stack != nil { ImageRoomStackSection(item: item, items: appState.openItems) }
+        case .series:
+            // An image series: how its frames are aligned and added; Align and Sum is the toolbar's (#1382).
+            if let item, item.series != nil { ImageRoomSeriesSection(item: item) }
+        case .seriesDetails:
+            if let item, item.series != nil { ImageRoomSeriesDetailsSection(item: item) }
+        case .edit:
+            // Crop, turn, flip, bin and smooth a single image: a file's on a copy of it (#1382).
+            if let item, item.stack == nil { ImageRoomEditSection(item: item, crop: appState.imageRoomTools.crop) }
+        case .editDetails:
+            if let item, item.stack == nil { ImageRoomEditDetailsSection(item: item) }
         case .display:
             // A render's bar starts hidden (`ImagePresentation.startsWithScaleBar`), and its Display section says why.
             ImageRoomDisplaySection(presentation: appState.presentation, databarRows: item?.databarRowsLeftOut ?? 0,
@@ -108,7 +118,8 @@ struct ImageRoomCalibrationSection: View {
             InspectorValueRow("Horizontal (x)", ImageInfoFormat.sampling(image.x))
             InspectorValueRow("Vertical (y)", ImageInfoFormat.sampling(image.y))
             // An SEM file names the vendor field the pixel size came from (design §4: "The file (Thermo PixelWidth)").
-            InspectorValueRow("Source", ImageInfoFormat.calibrationSource(image, hand: session.handScale, semSource: sem?.pixelSizeSource))
+            InspectorValueRow("Source", ImageInfoFormat.calibrationSource(image, hand: session.handScale, semSource: sem?.pixelSizeSource,
+                                                                                 made: appState.openItems.selected?.made))
             if image.x?.isCalibrated != true {
                 // While Set Scale is open its own sentence says what to do next; two would be one too many (#1322).
                 if appState.imageRoomTools.scaleEntry == nil { InspectorWarning("Not calibrated: the scale bar counts pixels.") }
@@ -300,8 +311,9 @@ enum ImageInfoFormat {
     }
 
     /// Where the room's calibration comes from: "Set by hand", "The file (Thermo PixelWidth)", "The file", or "None in the file".
-    static func calibrationSource(_ image: CalibratedImage, hand: HandScale?, semSource: String?) -> String {
-        if hand != nil { return "Set by hand" }
+    /// An image the app made keeps the source of the one it was made from.
+    static func calibrationSource(_ image: CalibratedImage, hand: HandScale?, semSource: String?, made: MadeImage? = nil) -> String {
+        if hand != nil || made?.handScale != nil { return "Set by hand" }
         guard image.x?.isCalibrated == true || image.y?.isCalibrated == true else { return "None in the file" }
         return semSource.map { "The file (\($0))" } ?? "The file"
     }

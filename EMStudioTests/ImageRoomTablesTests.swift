@@ -17,8 +17,8 @@ nonisolated final class ImageRoomTablesTests: XCTestCase {
         let ids = ImageTable.allCases.map(\.paneID)
         XCTAssertEqual(Set(ids).count, ImageTable.allCases.count)
         XCTAssertFalse(ids.contains(.output))
-        XCTAssertEqual(ids.map(\.rawValue), ["image.profile", "image.objects"])
-        XCTAssertEqual(ImageTable.allCases.map(\.title), ["Profile", "Objects"])
+        XCTAssertEqual(ids.map(\.rawValue), ["image.profile", "image.objects", "image.drift"])
+        XCTAssertEqual(ImageTable.allCases.map(\.title), ["Profile", "Objects", "Drift"])
         XCTAssertTrue(ImageTable.allCases.allSatisfy { !$0.systemImage.isEmpty })
         XCTAssertTrue(Set(ids).isDisjoint(with: DiffractionTable.allCases.map(\.paneID) + MapsTable.allCases.map(\.paneID)))
     }

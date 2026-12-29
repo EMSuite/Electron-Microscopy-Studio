@@ -1021,6 +1021,24 @@ switch for every document is not a room's (control-placement).
 
 **What would reverse it.** Patterns on which the outer names hide the zero-order ones people look for.
 
+## 2026-12-28 — A sum and an edited image are images of their own
+
+**What.** Align and Sum opens the sum as a new image, in a tab of its own; the first edit of a file (crop, turn, flip, bin, smooth) opens a copy and is made there.
+Both are measured and exported in every room as any image is. The methods record names the file they come from and lists how they were made.
+The file, its marks and its saved work stay untouched. A new sum takes the place of the last one while nothing was done with that one;
+otherwise it opens beside it. An edit that moves the picture is refused while marks are on it, and every edit while FFT spots or work in the Diffraction room are.
+What to doubt about a sum is said in the Image, FFT and Diffraction rooms, and a pixel size set by hand on the file stays "set by hand" on the copy.
+
+**Why.** Marks and spots are places in pixels. An image whose pixels change under them would show old numbers on a new picture. ImageJ
+and HyperSpy make a new image for the same reasons. Moving marks along with a crop or a turn would work for some edits and not for a turn by an angle or a bin
+with a scale set by hand, so one rule holds for all.
+For the same reason an edit that moves the picture, taken back or made, ends the steps of Edit > Undo that would put marks, spots or a scale from the picture before
+on it, and the Diffraction room looks for the beam again.
+
+**Not kept.** A sum or a copy is not saved with the file's work: Export TIFF… or Export HyperSpy File… keeps it.
+
+**What would reverse it.** People who measure first and crop later: marks can then move with the edits that keep them exact.
+
 ## 2026-12-28 — Undo in the Diffraction room covers every change, and Index's answer comes back (#1408)
 
 **What.** Each change a person makes in the Diffraction room, and the settings of one agent call, is one named step in Edit > Undo (a ring fit or

@@ -113,7 +113,7 @@ extension AppState {
     /// opened, closed, or read again).
     func besideKey(of simulation: OpenItem) -> String? {
         guard let item = besideMeasuredItem(of: simulation), let image = item.session.image else { return nil }
-        return "\(item.id) \(item.openedIdentity?.pixelSHA256 ?? "") \(image.x?.scale ?? 0) \(image.x?.unit ?? "") \(image.y?.scale ?? 0) \(image.y?.unit ?? "")"
+        return "\(item.id) \(item.session.generation) \(item.openedIdentity?.pixelSHA256 ?? "") \(image.x?.scale ?? 0) \(image.x?.unit ?? "") \(image.y?.scale ?? 0) \(image.y?.unit ?? "")"
     }
 
     /// The open item Place Beside names for `simulation`, in any window.

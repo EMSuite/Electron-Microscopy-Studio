@@ -85,6 +85,16 @@ extension AppState {
 
     /// `nextStep` with the numbers of a result in `locale` (the door's have a decimal point).
     func nextStep(locale: Locale) -> NextStep? {
+        // A sum has no verb of its own in Measure, and what to doubt about it is said in every room that measures on it.
+        guard let line = madeSumLine(locale: locale) else { return roomStep(locale: locale) }
+        if navigation.workspaceArea == .image, imagingStep == .measure { return line }
+        guard !line.warnings.isEmpty else { return roomStep(locale: locale) }
+        guard var step = roomStep(locale: locale) else { return line }
+        step.warnings += line.warnings
+        return step
+    }
+
+    private func roomStep(locale: Locale) -> NextStep? {
         guard let action = RoomPrimaryAction.current(self), let verb = action.title else { return nil }
         if action.isRunning {
             guard navigation.workspaceArea == .edx, !edx.isOpening else { return nil }
@@ -100,7 +110,8 @@ extension AppState {
     /// The last run of the room shown failed: its own words, until the next run. The verb stays in the toolbar.
     private var failedStep: NextStep? {
         let failure: String? = switch navigation.workspaceArea {
-        case .image: imageRoomStep == .particles ? openItems.selected?.particles.failure : nil
+        case .image: imageRoomStep == .particles ? openItems.selected?.particles.failure
+            : imageRoomStep == .measure ? openItems.selected?.series?.failure : nil
         // Stopped by the person is no failure: the verb is what comes next.
         case .edx: edx.fitFailure == "Stopped." ? nil : edx.fitFailure
         case .diffraction: diffractionPart == .thickness ? thicknessFailure : nil
@@ -201,6 +212,9 @@ extension AppState {
                                       of: subject, locale: locale)
         case .image, .fft:
             // The steps are jobs of their own, not a sequence, so none is offered as the next.
+            if imagingStep == .measure, let item = openItems.selected, let series = item.series, series.isCurrent, let sum = series.result {
+                return ResultHeader.sum(sum, x: item.session.image?.x, y: item.session.image?.y, locale: locale)
+            }
             guard let standing = imagingStanding(imagingStep), standing.isDone else { return nil }
             if imagingStep == .particles, let item = openItems.selected, let image = item.session.image, let report = item.particles.report {
                 let scale = ParticleCompute.scale(of: image)
@@ -209,6 +223,13 @@ extension AppState {
             }
             return .done("\(imagingStep.title): \(standing.line)")
         }
+    }
+
+    /// The line of a series' sum on screen: how many frames, how far they drifted, and what to doubt. Its lengths are the
+    /// series' own, whatever the sum was binned to since.
+    private func madeSumLine(locale: Locale) -> NextStep? {
+        guard [.image, .fft, .diffraction].contains(navigation.workspaceArea), let made = openItems.selected?.made, let sum = made.sum else { return nil }
+        return ResultHeader.sum(sum, x: made.edits.original.x, y: made.edits.original.y, locale: locale)
     }
 
     /// "Index: Al [001] · 22 of 24 spots explained · misfit 0.07 %".

@@ -19,7 +19,8 @@ package nonisolated extension DriftSum {
 
     /// The drift of every frame: frame from 1, the way the specimen went since the first frame (right and down are positive) in pixels and in
     /// the file's unit, the match with the other frames, how far the frame can go before it matches clearly less, why it is doubted or that it is loose, and whether it is in the sum.
-    static func csv(_ measurement: Measurement, sum: SumSettings, source: ExportSource) -> String {
+    /// `sum`: of the sum made with this drift; nil when there is none, and then no frame is said to be in one.
+    static func csv(_ measurement: Measurement, sum: SumSettings?, source: ExportSource) -> String {
         let axes = [source.x, source.y].map { $0.flatMap { $0.isCalibrated ? $0 : nil } }
         var lines = ["\(AppName.writer) drift of an image series", "software: \(source.software)", "file: \(source.fileName)",
                      "reference: \(measurement.settings.reference.words)",
@@ -27,6 +28,7 @@ package nonisolated extension DriftSum {
                      "smoothing: \(CSVText.number(measurement.settings.smoothing)) px",
                      "compared on: \(measurement.block == 1 ? "single pixels" : "means of \(measurement.block) × \(measurement.block) pixels")",
                      "validation: \(validation)"]
+        if sum == nil { lines.append("sum: none was made with this drift, so in_sum is empty") }
         lines += source.notes.filter { !$0.hasPrefix("frame ") }.map { "reader note: \($0)" }
         let units = axes.map { $0?.unit ?? "" }
         var columns = ["frame", "drift_x_px", "drift_y_px"]
@@ -40,7 +42,7 @@ package nonisolated extension DriftSum {
             let drift = [frame.drift.x, frame.drift.y]
             var cells = ["\(frame.index + 1)"] + drift.map(CSVText.number)
             if columns.contains("drift_x") { cells += zip(drift, axes).map { v, a in a.map { CSVText.number(v * $0.scale) } ?? "" } }
-            cells += [frame.match.map(CSVText.number) ?? "", frame.spread.isFinite ? CSVText.number(frame.spread) : "not held", CSVText.quoted(frame.doubt?.words ?? (loose.contains(frame.index) ? DriftSum.looseWords : "")), sum.leftOut.contains(frame.index) ? "no" : "yes"]
+            cells += [frame.match.map(CSVText.number) ?? "", frame.spread.isFinite ? CSVText.number(frame.spread) : "not held", CSVText.quoted(frame.doubt?.words ?? (loose.contains(frame.index) ? DriftSum.looseWords : "")), sum.map { $0.leftOut.contains(frame.index) ? "no" : "yes" } ?? ""]
             return cells.joined(separator: ",")
         }
         return (lines.map { "# " + CSVText.headerValue($0) } + [columns.joined(separator: ",")] + rows).joined(separator: "\n") + "\n"
@@ -53,6 +55,10 @@ package nonisolated extension DriftSum {
     static func steps(_ result: Result) -> [MethodsRecord.Step] {
         let measurement = result.measurement, settings = measurement.settings
         let added = Set(result.framesAdded), leftOut = measurement.frames.map(\.index).filter { !added.contains($0) }
+        let doubted = measurement.doubted.map(\.index).filter(added.contains), loose = measurement.loose.map(\.index).filter(added.contains)
+        func names(_ name: String, _ frames: [Int]) -> [MethodsRecord.Quantity] {
+            frames.isEmpty ? [] : [.init(name: name, value: .text(frames.map { "\($0 + 1)" }.joined(separator: ", ")))]
+        }
         return [
             MethodsRecord.Step(
                 name: "Drift measurement",
@@ -69,7 +75,8 @@ package nonisolated extension DriftSum {
                     + (result.settings.area == .common ? ", over the area in all of them"
                        : ", over the first frame's area, a pixel some frames miss scaled to their full number"),
                 settings: [.init(name: "frames", value: .number(Double(result.framesAdded.count)))]
-                    + (leftOut.isEmpty ? [] : [.init(name: "frames left out", value: .text(leftOut.map { "\($0 + 1)" }.joined(separator: ", ")))])),
+                    + names("frames left out", leftOut) + names("doubted frames in it", doubted)
+                    + names("frames held loosely", loose)),
         ]
     }
 }

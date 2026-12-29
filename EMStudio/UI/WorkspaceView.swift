@@ -76,7 +76,7 @@ struct WorkspaceView: View {
     /// image; none elsewhere. The window selects each once it has something to show (`ImageTableOffers`).
     private var imageTabs: [ProcessTab] {
         guard appState.navigation.workspaceArea == .image, appState.openItems.selected?.session.image != nil else { return [] }
-        return ImageTable.allCases.map { table in
+        return (appState.openItems.selected.map(ImageTable.shown) ?? []).map { table in
             ProcessTab(id: table.paneID, title: table.title, systemImage: table.systemImage) {
                 ImageTablePane(table: table)
             }

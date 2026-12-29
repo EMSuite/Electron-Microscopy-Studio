@@ -2,7 +2,7 @@
 //  RoomPrimaryAction.swift
 //  Role: the toolbar's one verb for the room that has one (design 2026-10-22, §2.2): EDS has Quantify, EELS has Run (the stages that are not current,
 //        in order), Patterns has Process, Indexing has Index, Maps has Segment, the Imaging workspace's is its step's (#1345): Simulate for a
-//        frozen-phonon HRTEM image (#896) and a STEM image (#1047), Show Objects in Particles, Find Spots in FFT, none in Measure. The Diffraction room's verb is the main action of the part shown (#1044), never another
+//        frozen-phonon HRTEM image (#896) and a STEM image (#1047), Show Objects in Particles, Find Spots in FFT, Align and Sum in Measure for an image series (#1382), none for a single image. The Diffraction room's verb is the main action of the part shown (#1044), never another
 //        part's: Calibrate (Calibrate on Ring) in Calibrate, Index (#783) in Index, Simulate in Simulate for a CBED pattern of a
 //        Simulation document (#1047), Measure (Measure Thickness) in Thickness; a Simulation document's Simulate (live), Tilt Plan and
 //        Powder have none. The Results tray has none yet. The
@@ -32,6 +32,7 @@ enum RoomProgress {
         case .image:
             appState.simulatingDocument?.multislice.thermalProgress.map(BusyOperation.simulationFraction)
                 ?? appState.scanningSTEMDocument?.stem.progress.map { min(max($0, 0), 1) }
+                ?? appState.summingItem?.series?.progress
         case .diffraction: appState.runningCBEDDocument?.cbed.progress.map { min(max($0, 0), 1) }
         default: nil
         }
@@ -141,6 +142,8 @@ enum RoomPrimaryAction {
             if let action = simulateAction(appState) ?? stemAction(appState), action.isRunning || appState.imageRoomStep == .simulate {
                 return action
             }
+            // Align and Sum is Measure's verb for an image series; its run keeps its Stop in the other steps.
+            if let action = seriesAction(appState), action.isRunning || appState.imageRoomStep == .measure { return action }
             if appState.imageRoomStep == .particles, let action = particlesAction(appState) { return action }
             return backgroundCancel(appState)
         case .fft:
@@ -186,6 +189,23 @@ enum RoomPrimaryAction {
             operationName: analysis.isComputing ? "Finding the objects…" : nil,
             stop: nil,
             run: { PendingEdits.run { analysis.analyse(image: image, databarRows: item.databarRowsLeftOut) } })
+    }
+
+    /// An image series' verb: Align and Sum takes the drift out of the frames and adds them (#1382); off with the reason as help.
+    @MainActor
+    private static func seriesAction(_ appState: AppState) -> PrimaryAction? {
+        let running = appState.summingItem
+        guard let item = running ?? appState.openItems.selected, let model = item.series, item.session.image != nil else { return nil }
+        let blocker = appState.seriesBlocker(of: item)
+        return PrimaryAction(
+            title: "Align and Sum",
+            isEnabled: blocker == nil,
+            help: blocker ?? "Find the drift of the \(model.series.count) frames, take it out and add them",
+            hint: "Finds how far each frame drifted, moves the frames back onto each other and adds them",
+            isRunning: model.isRunning,
+            operationName: model.isRunning ? BusyOperation.name(room: .image, appState: appState) : nil,
+            stop: { model.stop() },
+            run: { PendingEdits.run { Task { await appState.alignAndSum(item) } } })
     }
 
     /// The FFT step's verb (#1345): Find Spots, undone in one step; off while the transform is not there yet.
@@ -423,7 +443,13 @@ enum RoomPrimaryAction {
         case .diffraction:
             if let cbed = appState.runningCBEDDocument?.cbed { cbed.stop() } else { appState.openItems.selected?.diffraction.stop() }
         case .image:
-            if let simulating = appState.simulatingDocument { simulating.multislice.stop() } else { appState.scanningSTEMDocument?.stem.stop() }
+            if let simulating = appState.simulatingDocument {
+                simulating.multislice.stop()
+            } else if let scanning = appState.scanningSTEMDocument {
+                scanning.stem.stop()
+            } else {
+                appState.summingItem?.series?.stop()
+            }
         default: break
         }
     }
@@ -452,7 +478,7 @@ enum RoomPrimaryAction {
         case .maps: appState.maps.isOpening || appState.maps.isSegmenting || appState.maps.isTexturing
         case .diffraction: appState.openItems.selected.map { $0.diffraction.isFitting || $0.diffraction.isIndexing } ?? false
             || appState.runningCBEDDocument != nil
-        case .image: appState.simulatingDocument != nil || appState.scanningSTEMDocument != nil
+        case .image: appState.simulatingDocument != nil || appState.scanningSTEMDocument != nil || appState.summingItem != nil
         default: false
         }
     }

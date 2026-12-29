@@ -238,6 +238,14 @@ package final class DiffractionAnalysis {
         openingKMax = kMax
     }
 
+    /// The image shows other places than before at what may be the same size (a sum or a copy that was turned): the centre and a search
+    /// still running are of the picture before. Nothing before the first `bind`.
+    package func pictureMoved(to image: CalibratedImage) {
+        guard boundSize != nil else { return }
+        boundSize = nil
+        bind(image)
+    }
+
     // MARK: The work kept with the file (#1378)
 
     /// What the person did here, nil when it is nothing: the pattern as it opens, whose centre and k_max the room sets itself. The work

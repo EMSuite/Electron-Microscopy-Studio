@@ -69,7 +69,7 @@ written beside your data. File > Start Over… clears it. The Maps room does not
 
 The rooms:
 
-- **Image**: calibration (the file's, or Set Scale: a line over a known length gives the pixel size), colormap, contrast and gamma; distances, angles, line profiles and particles (in the whole image or a region; touching ones are split); image stacks.
+- **Image**: calibration (the file's, or Set Scale: a line over a known length gives the pixel size), colormap, contrast and gamma; distances, angles, line profiles and particles (in the whole image or a region; touching ones are split); image stacks, and their sum with the drift taken out; crop, turn, flip, bin and smooth on a copy; TIFF for ImageJ, HyperSpy and GMS.
   Your marks are saved in a session file next to the image. An SEM TIFF shows the microscope's settings. A databar is
   found on any image and left out of every measurement; a switch puts it back, and Settings > Images shows it under the picture.
 - **FFT**: the transform of the image or a region, spots and their d-spacings, the radial profile, a masked inverse,

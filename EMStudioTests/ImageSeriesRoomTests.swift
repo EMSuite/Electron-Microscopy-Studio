@@ -1,0 +1,300 @@
+//
+//  ImageSeriesRoomTests.swift
+//  An image series in the Image room (#1382), through what the room's controls call: a TIFF of four frames whose specimen moves by a known
+//  drift opens, Align and Sum is the toolbar's verb, the sum opens as an image of its own with its line, its tab and its files; the Edit
+//  section's edits go to a copy of a file, and are refused where they would move the picture under a mark.
+//
+
+import Foundation
+import ImagoCore
+import ShellExport
+import ShellLayout
+import ShellUndo
+import TEMCore
+import TEMSession
+import XCTest
+@testable import EMStudio
+
+nonisolated final class ImageSeriesRoomTests: XCTestCase {
+    static let width = 128, height = 96, frames = 4
+
+    /// Frame `f` of a specimen of round particles that moves 2 px right and 1 px down a frame.
+    static func pixel(_ f: Int, _ x: Int, _ y: Int) -> UInt16 {
+        let particles: [(x: Double, y: Double, r: Double, v: Double)] = [(30, 22, 4, 900), (71, 35, 6, 700), (98, 60, 5, 800), (44, 66, 7, 600),
+                                                                        (20, 48, 3, 1000), (84, 14, 3, 950), (62, 80, 4, 850), (110, 30, 4, 750)]
+        var value = 200.0
+        for p in particles {
+            let dx = Double(x - 2 * f) - p.x, dy = Double(y - f) - p.y
+            value += p.v * exp(-(dx * dx + dy * dy) / (2 * p.r * p.r))
+        }
+        return UInt16(value.rounded())
+    }
+
+    private func folder() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("ImageSeriesRoomTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
+    /// A window with the series, or with one image, open.
+    @MainActor private func window(frames: Int = ImageSeriesRoomTests.frames) async throws -> (AppState, OpenItem) {
+        let url = try folder().appendingPathComponent("drift.tif")
+        try DemoDocuments.writeStackTIFF(to: url, frames: frames, width: Self.width, height: Self.height, pixel: Self.pixel)
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.open(urls: [url])?.value
+        let item = try XCTUnwrap(state.openItems.selected)
+        XCTAssertNotNil(item.session.image)
+        state.selectImagingStep(.measure)
+        return (state, item)
+    }
+
+    /// Mutation: the verb missing for a series, or offered for one image; the sum opened over the series; its line without the drift.
+    @MainActor func testAlignAndSumOpensTheSumAsAnImageOfItsOwn() async throws {
+        let (state, item) = try await window()
+        let verb = try XCTUnwrap(RoomPrimaryAction.current(state))
+        XCTAssertEqual(verb.title, "Align and Sum")
+        XCTAssertTrue(verb.isEnabled, verb.help)
+        XCTAssertEqual(ImageTable.shown(for: item), [.profile, .objects, .drift])
+        XCTAssertNil(item.shownDrift)
+
+        await state.alignAndSum(item)
+        XCTAssertNil(item.series?.failure)
+        let sum = try XCTUnwrap(state.openItems.selected)
+        XCTAssertFalse(sum === item)
+        XCTAssertEqual(state.openItems.items.count, 2)
+        XCTAssertEqual(sum.url.lastPathComponent, "Sum of drift.tif")
+        XCTAssertEqual(sum.session.image?.width, Self.width - 2 * (Self.frames - 1), "what every frame shows")
+        XCTAssertEqual(sum.session.image?.height, Self.height - (Self.frames - 1))
+        XCTAssertEqual(item.stack?.frameCount, Self.frames, "the series is as it was")
+        let line = try XCTUnwrap(state.nextStep(locale: Locale(identifier: "en_US")))
+        XCTAssertEqual(line.kind, .done)
+        XCTAssertTrue(line.text.hasPrefix("Sum of 4 frames · drift up to 6.7 px"), line.text)
+        XCTAssertNil(RoomPrimaryAction.current(state)?.title, "the sum is no series")
+        let rows = DriftRow.rows(try XCTUnwrap(sum.shownDrift))
+        XCTAssertEqual(rows.map(\.id), [0, 1, 2, 3])
+        XCTAssertEqual(try XCTUnwrap(rows.last).right, 6, accuracy: 0.2)
+        XCTAssertEqual(try XCTUnwrap(rows.last).down, 3, accuracy: 0.2)
+    }
+
+    /// Other settings replace a sum nothing was done with, and never one that was edited. Mutation: every sum a new image; an edited sum lost.
+    @MainActor func testANewSumReplacesOnlyAnUntouchedOne() async throws {
+        let (state, item) = try await window()
+        await state.alignAndSum(item)
+        let sum = try XCTUnwrap(state.openItems.selected)
+        let added = try XCTUnwrap(sum.session.image).pixels[0]
+        XCTAssertNotNil(state.seriesBlocker(of: item), "the sum is of these settings")
+        XCTAssertTrue(item.series?.changeSum { $0.value = .mean } == true)
+        XCTAssertNil(state.seriesBlocker(of: item))
+        await state.alignAndSum(item)
+        XCTAssertEqual(state.openItems.items.count, 2)
+        XCTAssertTrue(state.openItems.selected === sum)
+        XCTAssertEqual(try XCTUnwrap(sum.session.image).pixels[0], added / 4, accuracy: 0.01)
+
+        await state.apply(.turnLeft, to: sum)
+        XCTAssertEqual(sum.session.image?.width, Self.height - (Self.frames - 1))
+        XCTAssertTrue(item.series?.setLeftOut(3, true) == true)
+        await state.alignAndSum(item)
+        XCTAssertEqual(state.openItems.items.map(\.url.lastPathComponent), ["drift.tif", "Sum of drift.tif", "Sum 2 of drift.tif"])
+        XCTAssertEqual(state.openItems.selected?.made?.sum?.framesAdded, [0, 1, 2])
+        XCTAssertTrue(state.nextStep(locale: Locale(identifier: "en_US"))?.warnings.contains("Frame 4 is left out.") == true)
+    }
+
+    /// Mutation: an edit written into the file's own image; an edit that moves the picture under a mark; Undo that leaves the turn.
+    @MainActor func testAnEditOfAFileGoesToACopy() async throws {
+        let (state, item) = try await window(frames: 1)
+        XCTAssertNil(item.stack)
+        XCTAssertNil(RoomPrimaryAction.current(state)?.title, "one image has nothing to align")
+        await state.apply(.turnLeft, to: item)
+        XCTAssertEqual(item.session.image?.width, Self.width)
+        let copy = try XCTUnwrap(state.openItems.selected)
+        XCTAssertEqual(copy.url.lastPathComponent, "Copy of drift.tif")
+        XCTAssertEqual(copy.session.image?.width, Self.height)
+        await state.apply(.crop(row: 0, column: 0, height: 10, width: 20), to: copy)
+        XCTAssertEqual(state.openItems.items.count, 2, "a copy is edited in place")
+        XCTAssertEqual(copy.session.image?.width, 20)
+        await state.changeEdits(of: copy, .undo)
+        XCTAssertEqual(copy.session.image?.width, Self.height)
+
+        await state.apply(.crop(row: 0, column: 0, height: 10, width: 9999), to: copy)
+        XCTAssertEqual(state.imageRoomTools.refusal(on: copy), "The crop reaches outside the image, which is 96 × 128 px.")
+        XCTAssertNil(state.imageRoomTools.refusal(on: item), "said on the image it was asked for only")
+        XCTAssertNil(copy.measurements.add(ImageMark(kind: .distance, points: [ImagePoint(x: 1, y: 1), ImagePoint(x: 9, y: 9)]),
+                                           on: try XCTUnwrap(copy.session.image)))
+        await state.apply(.flipVertical, to: copy)
+        XCTAssertEqual(copy.made?.edits.edits, [.turnLeft])
+        XCTAssertTrue(state.imageRoomTools.refusal(on: copy)?.hasPrefix("Marks are drawn on this image") == true)
+        await state.apply(.smooth(sigma: 1), to: copy)
+        XCTAssertNil(state.imageRoomTools.refusal(on: copy), "a smoothing moves nothing")
+        XCTAssertEqual(state.imageRoomTools.editsRunning, 0)
+    }
+
+    /// In the app each opens in a tab of its own, and what is open there is brought forward, not made again. Mutation: the asking window's list.
+    @MainActor func testTheSumOpensInATabOfItsOwn() async throws {
+        let (state, item) = try await window()
+        let windows = AppWindows()
+        var made: [AppState] = []
+        windows.openWindow = {
+            let tab = AppState(launch: LaunchOptions(arguments: []))
+            windows.enroll(tab)
+            made.append(tab)
+        }
+        windows.enroll(state)
+        await state.alignAndSum(item)
+        XCTAssertEqual(state.openItems.items.count, 1)
+        XCTAssertEqual(windows.waitingMade.map(\.opened.url.lastPathComponent), ["Sum of drift.tif"])
+        let tab = try XCTUnwrap(made.first)
+        XCTAssertNil(windows.handWaiting(to: tab), "it is there at once")
+        XCTAssertEqual(tab.openItems.selected?.url.lastPathComponent, "Sum of drift.tif")
+        XCTAssertEqual(tab.navigation.workspaceArea, .image)
+        XCTAssertTrue(windows.waitingMade.isEmpty)
+    }
+
+    /// A second press while the copy or the sum is on its way. Mutation: two copies, the second without the first's edit.
+    @MainActor func testADoubleClickMakesOneCopyAndOneSum() async throws {
+        let (state, item) = try await window(frames: 1)
+        async let first: Void = state.apply(.turnLeft, to: item)
+        async let second: Void = state.apply(.turnLeft, to: item)
+        _ = await (first, second)
+        XCTAssertEqual(state.openItems.items.count, 2)
+        XCTAssertEqual(state.imageRoomTools.refusal(on: item), "The copy is still opening. Make the next edit there.")
+        XCTAssertFalse(state.isMaking(from: item))
+
+        let (other, series) = try await window()
+        await series.series?.run()
+        async let one: Void = other.showSum(of: series)
+        async let two: Void = other.showSum(of: series)
+        _ = await (one, two)
+        XCTAssertEqual(other.openItems.items.count, 2)
+    }
+
+    /// What to doubt about a sum is said in every room that measures on it, and its steps are in every room's record.
+    /// Mutation: a sum with a frame left out that reads as a plain image in the FFT room.
+    @MainActor func testTheSumsDoubtsAndStepsFollowItIntoEveryRoom() async throws {
+        let (state, item) = try await window()
+        XCTAssertTrue(item.series?.setLeftOut(3, true) == true)
+        await state.alignAndSum(item)
+        let sum = try XCTUnwrap(state.openItems.selected), made = ["Drift measurement", "Sum"]
+        sum.fft.show(try XCTUnwrap(sum.session.image), contentVersion: 1)
+        try await waitUntil("the transform", seconds: 60) { sum.fft.isSpectrumCurrent }
+        // The Diffraction room has a record once something is measured.
+        sum.diffraction.bind(try XCTUnwrap(sum.session.image))
+        sum.diffraction.addSpot(image: try XCTUnwrap(sum.session.image), row: 21, column: 24)
+        for area in [WorkspaceArea.image, .fft, .diffraction] {
+            state.selectWorkspace(area)
+            XCTAssertTrue(state.nextStep(locale: Locale(identifier: "en_US"))?.warnings.contains("Frame 4 is left out.") == true, "\(area)")
+            let record = try XCTUnwrap(MethodsRecordExport.record(of: state, software: "test"), "\(area)")
+            XCTAssertEqual(record.steps.prefix(2).map(\.name), made, "\(area)")
+            XCTAssertEqual(record.steps.filter { made.contains($0.name) }.count, 2, "said once, \(area)")
+            XCTAssertFalse(record.steps.contains { $0.method.contains("as read") }, "\(area)")
+        }
+    }
+
+    /// Mutation: Show Sum that brings back the sum with the scale from before, or a record that still states it.
+    @MainActor func testAScaleSetAfterSummingReachesTheSum() async throws {
+        let (state, item) = try await window()
+        await state.alignAndSum(item)
+        let sum = try XCTUnwrap(state.openItems.selected), before = try XCTUnwrap(sum.made?.source)
+        XCTAssertFalse(state.sumHasOldScale(item))
+        XCTAssertNil(item.setScale(try XCTUnwrap(HandScale(pixels: 10, length: 1, unit: "nm"))))
+        XCTAssertTrue(state.sumHasOldScale(item))
+        await state.showSum(of: item)
+        XCTAssertTrue(state.openItems.selected === sum, "nothing was done with it, so it takes the new scale")
+        XCTAssertFalse(state.sumHasOldScale(item))
+        XCTAssertEqual(try XCTUnwrap(sum.session.image?.x).scale, 0.1, accuracy: 1e-12)
+        let now = try XCTUnwrap(sum.made?.source)
+        XCTAssertNotEqual(now.calibrations, before.calibrations)
+        XCTAssertEqual(now.shape, before.shape)
+        XCTAssertEqual(now.shape.last, Self.frames)
+    }
+
+    /// Edit > Undo puts back what was on the picture before a turn, so a turn ends it; a smoothing does not.
+    /// Mutation: a removed mark back at its old place on the turned picture.
+    @MainActor func testATurnEndsTheUndoOfWhatWasOnThePictureBefore() async throws {
+        let (state, item) = try await window(frames: 1)
+        await state.apply(.smooth(sigma: 1), to: item)
+        let copy = try XCTUnwrap(state.openItems.selected), undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        let mark = ImageMark(kind: .distance, points: [ImagePoint(x: 1, y: 1), ImagePoint(x: 9, y: 9)])
+        XCTAssertNil(copy.measurements.add(mark, on: try XCTUnwrap(copy.session.image)))
+        undo.beginUndoGrouping()
+        MarkUndo.remove([mark.id], in: copy.measurements, session: copy.session, undoManager: undo)
+        undo.endUndoGrouping()
+        await state.apply(.smooth(sigma: 1), to: copy)
+        XCTAssertTrue(undo.canUndo)
+        await state.apply(.turnLeft, to: copy)
+        XCTAssertEqual(copy.made?.edits.edits.count, 3)
+        if undo.canUndo { undo.undo() }
+        XCTAssertTrue(copy.measurements.marks.isEmpty)
+    }
+
+    /// Spots are measured from the pixels' values, so a smoothing under them would leave a record of what was never measured.
+    /// Mutation: only an edit that moves the picture refused; the room's own find counted as the person's work.
+    @MainActor func testMeasuredSpotsHoldTheirPixels() async throws {
+        let (state, item) = try await window(frames: 1)
+        await state.apply(.flipVertical, to: item)
+        let copy = try XCTUnwrap(state.openItems.selected), image = try XCTUnwrap(copy.session.image)
+        copy.diffraction.bind(image)
+        XCTAssertNil(copy.refusal(of: .smooth(sigma: 1)), "a room that was only opened has no work")
+        copy.diffraction.addSpot(image: image, row: 21, column: 24)
+        await state.apply(.smooth(sigma: 1), to: copy)
+        XCTAssertEqual(copy.made?.edits.edits, [.flipVertical])
+        XCTAssertTrue(state.imageRoomTools.refusal(on: copy)?.hasPrefix("The Diffraction room has work") == true)
+        await state.changeEdits(of: copy, .undo)
+        XCTAssertEqual(copy.made?.edits.edits, [.flipVertical], "nor is one taken back under them")
+        XCTAssertFalse(copy.isUntouched)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        undo.beginUndoGrouping()
+        copy.diffraction.steps.perform(.removeAllMarks, in: undo) { $0.removeAll() }
+        undo.endUndoGrouping()
+        await state.apply(.smooth(sigma: 1), to: copy)
+        XCTAssertEqual(copy.made?.edits.edits.count, 2)
+        if undo.canUndo { undo.undo() }
+        XCTAssertTrue(copy.diffraction.spots.isEmpty)
+
+        copy.diffractionHolder.setTilts(alphaDeg: 12, betaDeg: -3)
+        XCTAssertNil(copy.refusal(of: .smooth(sigma: 1)), "the stage has nothing to do with the values")
+        XCTAssertNotNil(copy.refusal(of: .turnLeft), "its axis is a direction on the picture")
+    }
+
+    /// A flipped pattern of the same size has its beam elsewhere. Mutation: the centre found before the flip kept after it.
+    @MainActor func testAFlipLetsGoOfTheBeamCentre() async throws {
+        let (state, item) = try await window(frames: 1)
+        await state.apply(.smooth(sigma: 1), to: item)
+        let copy = try XCTUnwrap(state.openItems.selected), analysis = copy.diffraction
+        await state.apply(.flipVertical, to: copy)
+        XCTAssertNil(analysis.centre, "nothing for a room never opened")
+        analysis.bind(try XCTUnwrap(copy.session.image))
+        let middle = try XCTUnwrap(analysis.centre)
+        let search = try XCTUnwrap(analysis.findCentreOnOpen(try XCTUnwrap(copy.session.image)))
+        await state.apply(.flipHorizontal, to: copy)
+        XCTAssertFalse(analysis.isFindingCentre)
+        await search.value
+        XCTAssertEqual(analysis.centre, middle, "the search was of the picture before")
+        XCTAssertNotNil(analysis.findCentreOnOpen(try XCTUnwrap(copy.session.image)), "it is looked for again")
+    }
+
+    /// Mutation: the TIFF written with the display's contrast, without its record, or the drift's CSV without its frames.
+    @MainActor func testTheSumsFiles() async throws {
+        let (state, item) = try await window()
+        await state.alignAndSum(item)
+        let sum = try XCTUnwrap(state.openItems.selected)
+        for export in [RoomExport.imageTIFF, .drift] { XCTAssertNil(RoomExportList.blocker(export, in: state), export.title) }
+        let snapshot = try XCTUnwrap(ImageTIFFExport.snapshot(of: state, software: "test"))
+        XCTAssertEqual(snapshot.name, "Sum of drift")
+        XCTAssertEqual(snapshot.record?.steps.map(\.name), ["Drift measurement", "Sum"])
+        XCTAssertEqual(snapshot.record?.sources.first?.fileName, "drift.tif", "the record names the file, not the sum")
+        let url = try folder().appendingPathComponent("sum.tif")
+        try await ImageTIFFExport.write(snapshot, to: url, leaveOutFileNames: false, software: "test")
+        let again = AppState(launch: LaunchOptions(arguments: []))
+        await again.open(urls: [url])?.value
+        XCTAssertEqual(again.openItems.selected?.session.image?.pixels, sum.session.image?.pixels)
+
+        let csv = ExportSnapshot.driftCSV(try XCTUnwrap(sum.shownDrift), of: sum)
+        XCTAssertEqual(csv.split(separator: "\n").filter { !$0.hasPrefix("#") }.count, Self.frames + 1, "the titles and a row a frame")
+        XCTAssertTrue(csv.contains("drift.tif"))
+    }
+}
