@@ -323,7 +323,7 @@ package final class OpenItem: Identifiable {
     /// This item's own session and presentation, touched only through the item and the list. Swapped for fresh ones when
     /// the item goes cold (neither owner can release its pixels), carrying the display settings over; whoever shows an item
     /// reads them through the item each time.
-    package fileprivate(set) var session = ImageSession()
+    package fileprivate(set) var session = ImageSession() { didSet { measurements.session = session } }
     package fileprivate(set) var presentation = ImagePresentation()
     /// The marks on this file. Never swapped: they hold no pixels, so they stay while the item is cold; its
     /// profiles are computed again when the file is read again (`publish`).
@@ -442,6 +442,7 @@ package final class OpenItem: Identifiable {
         self.part = part
         self.notRead = notRead
         self.lastSelected = lastSelected
+        measurements.session = session
         diffraction.isSimulationDocument = DemoDocuments.isSimulation(url)
         if DemoDocuments.isSimulated(url) { diffractionView.opensOnFullRange() }
     }
@@ -614,6 +615,8 @@ package final class OpenItem: Identifiable {
         if let granted = opened.hasGrant { hasGrant = granted }
         readFailure = nil
         residency = .resident
+        // An undo that came while the image was out of memory.
+        measurements.runWaiting()
     }
 
     /// A re-read ended without pixels (failed, or dropped by the selection leaving): back to cold, saying why if it failed.
@@ -664,6 +667,8 @@ package final class OpenItem: Identifiable {
         // The particle report and the mask preview belong to the pixels they were measured on: another frame or a recomputed
         // image drops them, as a re-read with other pixels does (#1203).
         particles.reset()
+        // The FFT room drops its spots when it next shows this picture: a step on the one before has nothing to go back to.
+        fft.forgetSteps(unlessOn: opened.canvas.contentVersion)
         summary = ImageSummary(image, thumbnail: opened.thumbnail ?? summary?.thumbnail)
         return true
     }
@@ -914,8 +919,8 @@ package final class OpenItems {
     /// Told of each Diffraction room result that lands on an item (#1113): a calibration on a ring, an Index answer
     /// (`DiffractionAnalysis.onEvent`). The app writes it as an Output line.
     @ObservationIgnored package var onDiffractionEvent: (@MainActor (OpenItem, DiffractionEvent) -> Void)?
-    /// Told of each step of Edit > Undo in the Diffraction room, on whichever item it was made (#1408). The app brings that item in front.
-    @ObservationIgnored package var onDiffractionStep: (@MainActor (OpenItem, OpenItem.DiffractionModel, UndoOutcome) -> Void)?
+    /// Told of each step of Edit > Undo in a room of an image, on whichever item it was made (#1408). The app brings that item in front.
+    @ObservationIgnored package var onStep: (@MainActor (OpenItem, OpenItem.StepModel, UndoOutcome) -> Void)?
 
     /// Told when an item's first read has answered: the app then gives the image the work kept from its last opening (#1378).
     @ObservationIgnored package var onFirstRead: ((OpenItem) -> Void)?
@@ -1032,7 +1037,7 @@ package final class OpenItems {
                     guard let item else { return }
                     self?.onDiffractionEvent?(item, event)
                 }
-                item.tellDiffractionSteps { [weak self] item, model, outcome in self?.onDiffractionStep?(item, model, outcome) }
+                item.tellSteps { [weak self] item, model, outcome in self?.onStep?(item, model, outcome) }
                 items.append(item)
                 opened.append(item)
                 first = first ?? item
@@ -1205,12 +1210,13 @@ package final class OpenItems {
 
     private func remove(_ item: OpenItem, selectionPreferred: OpenItem.ID?) {
         onClose?(item)
-        item.forgetDiffractionSteps()
+        item.forgetSteps()
         item.cancelRead()
         item.closeStack()
         item.multislice.stop()   // a frozen-phonon run ends with its document (#896), freeing the one-run gate
         item.cbed.stop()         // and a CBED run (#912)
         item.stem.close()        // and a STEM scan (#913)
+        item.measurements.close()
         item.releasePixels()
         queue.removeAll { $0 === item }
         guard let index = items.firstIndex(where: { $0 === item }) else { return }

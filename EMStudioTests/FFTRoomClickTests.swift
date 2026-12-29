@@ -16,6 +16,7 @@ import TEMCore
 import ImagoCore
 import ImagoFFT
 @testable import EMStudio
+import TEMSession
 
 nonisolated final class FFTRoomClickTests: XCTestCase {
 
