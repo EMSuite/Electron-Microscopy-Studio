@@ -73,12 +73,22 @@ nonisolated final class RoomMemoryTests: XCTestCase {
         await state.openItems.settled()
         host.layoutSubtreeIfNeeded()
         host.display()
-        let released = try await conditionHolds(within: 10) {
-            watched.item.value == nil && watched.session.value == nil && watched.presentation.value == nil
+        let isReleased = { watched.item.value == nil && watched.session.value == nil && watched.presentation.value == nil }
+        if try await !conditionHolds(within: 10, isReleased) {
+            let held = "item \(watched.item.value != nil), session \(watched.session.value != nil) (with its image: "
+                + "\(watched.session.value?.image != nil)), presentation \(watched.presentation.value != nil)"
+            XCTFail("after the close, still held: \(held); \(try await Self.later(isReleased))")
         }
-        XCTAssertTrue(released, "after the close, still held: item \(watched.item.value != nil), session \(watched.session.value != nil), "
-                      + "presentation \(watched.presentation.value != nil)")
         return (peak, pixels)
+    }
+
+    /// What became of a wait that failed, for its message: the test has failed either way, and whether what it waited for came late or not
+    /// at all says where to look (#1477).
+    @MainActor private static func later(_ condition: () -> Bool) async throws -> String {
+        let clock = ContinuousClock(), limit = clock.now
+        let came = try await conditionHolds(within: 30, condition)
+        let seconds = String(format: "%.1f s", (clock.now - limit) / .seconds(1))
+        return came ? "let go \(seconds) after the limit, so late" : "still held \(seconds) after the limit"
     }
 
     /// Red under: a room's view, closure or preference keeping the image or its canvas after the close (#574 kept a 375 MB TIFF's
@@ -103,7 +113,8 @@ nonisolated final class RoomMemoryTests: XCTestCase {
         let stored = Self.side * Self.side * 2
         // An FFT stage already running when the file closed holds its copy until the stage ends (it stops between stages, #618): the
         // footprint is asked again for a few seconds, as the other rooms' check asks it (#713: one immediate read saw 9.5 to 12 MB).
-        let back = try await conditionHolds(within: 5) { Self.settledRegions() - regionsBefore < stored / 2 }
+        let isBack = { Self.settledRegions() - regionsBefore < stored / 2 }
+        let back = try await conditionHolds(within: 5, isBack)
         let after = Self.settledFootprint()
         let regionsAfter = Self.settledRegions()
         let held = Self.parts().minus(partsBefore)
@@ -115,8 +126,12 @@ nonisolated final class RoomMemoryTests: XCTestCase {
         // much memory was reused, not whether the image was open.
         print("RoomMemoryTests image rooms: the open image's footprint over the baseline \(open.peak - before) bytes (stored \(stored))")
         XCTAssertEqual(open.pixels, Self.side * Self.side, "the large image is held while the rooms show it")
-        XCTAssertTrue(back, "after the close the regions hold \(regionsAfter - regionsBefore) bytes over the baseline (footprint \(after - before)); "
-                      + "the image is \(stored) bytes as stored; of it over their baselines (bytes): \(held.words) (#713: names which one holds it)")
+        if !back {
+            let when = try await Self.later(isBack)
+            XCTFail("after the close the regions hold \(regionsAfter - regionsBefore) bytes over the baseline (footprint \(after - before)); "
+                    + "the image is \(stored) bytes as stored; of it over their baselines (bytes): \(held.words) (#713: names which one holds it); "
+                    + when)
+        }
     }
 
     /// The footprint once malloc has handed its free pages back: a parse of many small values (an `.ang`'s 250 000 lines) leaves
