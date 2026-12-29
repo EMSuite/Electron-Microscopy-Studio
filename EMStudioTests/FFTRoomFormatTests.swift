@@ -245,6 +245,10 @@ nonisolated final class FFTRoomFormatTests: XCTestCase {
             "Not measured: the click is outside the spectrum.",
             "Not measured: one of the spots is at the zero frequency.",      // the kit's angle between two spots; the room never asks
         ])
+        // On iPad nobody clicks. Red under: the click left standing.
+        XCTAssertEqual(FFTRoomFormat.touchRefusal(.nearDC), "Not measured: the peak nearest your touch is within 3 bins of the centre.")
+        XCTAssertEqual(FFTRoomFormat.touchRefusal(.outside(row: 5, col: 6)), "Not measured: your touch is outside the spectrum.")
+        XCTAssertFalse(failures.map(FFTRoomFormat.touchRefusal).contains { $0.contains("click") })
     }
 
     /// VoiceOver hears the number first, "px" as pixels, "px⁻¹" as per pixel, and a refusal and a measuring spot by their words.

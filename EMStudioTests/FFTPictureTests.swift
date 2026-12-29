@@ -59,6 +59,19 @@ nonisolated final class FFTPictureTests: XCTestCase {
         XCTAssertEqual(region(down, CGPoint(x: 200, y: 100), CGPoint(x: 150, y: 50)), PixelCrop(row: 50, col: 150, height: 50, width: 50), "past the corner that stays")
     }
 
+    /// The canvas gives a box and not what the finger does to it. Red under: a corner taken for the one across from it, or a resize for a move.
+    func testABoxSaysWhichCornerIsInHand() {
+        for (corner, at) in corners {
+            let across = CGPoint(x: 464 - at.x, y: 264 - at.y)
+            for by in [-3.5, 3.5] {
+                let hand = CGPoint(x: at.x + (at.x > across.x ? by : -by), y: at.y + (at.y > across.y ? by : -by))
+                XCTAssertEqual(FFTBoxGesture(start: start, box: [across, hand]).grip, .resize(corner), "\(corner) by \(by)")
+            }
+        }
+        XCTAssertEqual(FFTBoxGesture(start: start, box: [CGPoint(x: 203.7, y: 100.1), CGPoint(x: 203.7 + 64, y: 164.1)]).grip, .move)
+        XCTAssertEqual(FFTBoxGesture(start: nil, box: [CGPoint(x: 1, y: 2), CGPoint(x: 90, y: 91)]).grip, .draw)
+    }
+
     /// 200 pixels to the right with 48 of them below: the canvas has moved the square up into the picture, corner that stays and all. Red
     /// under: that corner's old place kept, or the corner in hand looked for by its distance.
     func testABoxThatMovedIntoThePictureIsTheRegion() {
@@ -73,10 +86,16 @@ nonisolated final class FFTPictureTests: XCTestCase {
     func testTheTransformHasTheShapeOfItsFrequencies() {
         // 512 x 256 pixels of 0.1 nm: the same highest frequency on both axes, in twice as many bins across.
         let wide = FFTSpectrumPicture(width: 512, height: 256, spacingX: 1 / 51.2, unitsX: "1/nm", spacingY: 1 / 25.6, unitsY: "1/nm")
-        XCTAssertEqual(wide.size.width, 512)
-        XCTAssertEqual(wide.size.height, 512, accuracy: 1e-9)
+        XCTAssertEqual(wide.size, CGSize(width: 1000, height: 1000))
         let square = FFTSpectrumPicture(width: 256, height: 256, spacingX: 0.02, unitsX: "1/nm", spacingY: 0.02, unitsY: "1/nm")
-        XCTAssertEqual(square.size, CGSize(width: 256, height: 256))
+        XCTAssertEqual(square.size, CGSize(width: 1000, height: 1000))
+        let flat = FFTSpectrumPicture(width: 512, height: 256, spacingX: 0.02, unitsX: "1/nm", spacingY: 0.02, unitsY: "1/nm")
+        XCTAssertEqual(flat.size, CGSize(width: 1000, height: 500), "pixels twice as high as they are wide")
+        // Red under: a new canvas, and its zoom's shape, for every size a box is dragged through.
+        for side in stride(from: 32, through: 2048, by: 2) {
+            let step = 1 / (Double(side) * 0.0137)
+            XCTAssertEqual(FFTSpectrumPicture(width: side, height: side, spacingX: step, unitsX: "1/nm", spacingY: step, unitsY: "1/nm").size, square.size)
+        }
     }
 
     /// Red under: a touch that names the bin beside the one it lies on, or a row counted in the picture's units instead of bins.
@@ -84,16 +103,57 @@ nonisolated final class FFTPictureTests: XCTestCase {
         let wide = FFTSpectrumPicture(width: 512, height: 256, spacingX: 1 / 51.2, unitsX: "1/nm", spacingY: 1 / 25.6, unitsY: "1/nm")
         for (row, col) in [(0, 0), (128, 256), (255, 511), (17, 400)] {
             let middle = wide.point(row: Double(row), column: Double(col))
-            for (dx, dy) in [(0.0, 0.0), (0.4, 0.9), (-0.4, -0.9)] {
+            for (dx, dy) in [(0.0, 0.0), (0.9, 1.9), (-0.9, -1.9)] {
                 let bin = wide.bin(at: CGPoint(x: middle.x + dx, y: middle.y + dy))
                 XCTAssertEqual(bin.row, row)
                 XCTAssertEqual(bin.col, col)
             }
         }
-        let beyond = wide.bin(at: CGPoint(x: 700, y: -5))
+        let beyond = wide.bin(at: CGPoint(x: 1100, y: -5))
         XCTAssertEqual(beyond.row, 0)
         XCTAssertEqual(beyond.col, 511)
         // The zero frequency is the middle of the picture, half a bin on.
-        XCTAssertEqual(wide.point(row: 128, column: 256), CGPoint(x: 256.5, y: 257))
+        let middle = wide.point(row: 128, column: 256)
+        XCTAssertEqual(middle.x, 500 + 500 / 512, accuracy: 1e-9)
+        XCTAssertEqual(middle.y, 500 + 500 / 256, accuracy: 1e-9)
+    }
+
+    private func spot(_ number: Int, row: Double, column: Double, side: Int = 256, isMeasured: Bool = true) -> FFTSpot {
+        let bin = (row: Int(row.rounded()), col: Int(column.rounded()))
+        let measured = SpotMeasurement(clickedRow: bin.row, clickedCol: bin.col, snappedRow: bin.row, snappedCol: bin.col, centroidRow: row,
+                                       centroidCol: column, width: side, height: side, qx: 1, qy: 0, q: 1, d: 1, units: "nm",
+                                       reciprocalUnits: "1/nm", neighbour: false, precision: .float32)
+        return FFTSpot(number: number, row: bin.row, col: bin.col, spectrumKey: FFTSpectrumKey(contentVersion: 1, crop: nil),
+                       outcome: isMeasured ? .measured(measured) : .refused(.nearDC))
+    }
+
+    /// Red under: a partner mirrored through the picture's middle instead of the zero frequency, one bin off.
+    func testThePartnerIsAcrossTheZeroFrequency() throws {
+        for side in [256, 255] {
+            let picture = FFTSpectrumPicture(width: side, height: side, spacingX: 0.02, unitsX: "1/nm", spacingY: 0.02, unitsY: "1/nm")
+            let zero = Double(side / 2)
+            let spot = spot(1, row: zero - 20.25, column: zero + 31.5, side: side)
+            let partner = try XCTUnwrap(picture.partner(of: spot)), expected = picture.point(row: zero + 20.25, column: zero - 31.5)
+            XCTAssertEqual(partner.x, expected.x, accuracy: 1e-9)
+            XCTAssertEqual(partner.y, expected.y, accuracy: 1e-9)
+        }
+        let picture = FFTSpectrumPicture(width: 256, height: 256, spacingX: 0.02, unitsX: "1/nm", spacingY: 0.02, unitsY: "1/nm")
+        let refused = spot(2, row: 129, column: 130, isMeasured: false)
+        XCTAssertNil(picture.partner(of: refused))
+        XCTAssertEqual(picture.point(of: refused), picture.point(row: 129, column: 130), "where it was touched")
+    }
+
+    /// Red under: a second spot measured on top of one there is, the farther of two spots selected, or a spot out of reach selected.
+    func testATouchSelectsTheSpotItMeansOrMeasures() {
+        let picture = FFTSpectrumPicture(width: 256, height: 256, spacingX: 0.02, unitsX: "1/nm", spacingY: 0.02, unitsY: "1/nm")
+        let spots = [spot(1, row: 100, column: 150), spot(2, row: 100, column: 156)]
+        func touch(_ row: Double, _ column: Double) -> FFTSpectrumPicture.Touch {
+            picture.touch(at: picture.point(row: row, column: column), spots: spots, reach: 20)
+        }
+        XCTAssertEqual(touch(101, 152), .select(spots[0].id))
+        XCTAssertEqual(touch(101, 154), .select(spots[1].id))
+        XCTAssertEqual(touch(156, 100), .select(spots[1].id), "by the partner")
+        XCTAssertEqual(touch(100, 162), .measure(row: 100, col: 162), "23 units away")
+        XCTAssertEqual(picture.touch(at: picture.point(row: 7, column: 9), spots: [], reach: 20), .measure(row: 7, col: 9))
     }
 }

@@ -239,6 +239,9 @@ package nonisolated enum FFTRoomFormat {
         }
     }
 
+    /// `refusal` for a spot that a finger or the Pencil put there: nobody clicks an iPad.
+    package static func touchRefusal(_ failure: SpotMeasurementError) -> String { refusal(failure).replacing("the click", with: "your touch") }
+
     /// "Measured on a Hann-windowed copy of region 256 × 256 px." — what the spots' spectrum is of, no position.
     /// With a preprocess on (#1204) the copy is of the preprocessed region: "… of region 256 × 256 px after Gaussian σ 2 px."
     package static func measuredOn(_ crop: PixelCrop?, imageWidth: Int, imageHeight: Int, preprocess: FFTPreprocess = FFTPreprocess()) -> String {

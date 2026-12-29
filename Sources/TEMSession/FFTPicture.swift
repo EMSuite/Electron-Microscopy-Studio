@@ -38,6 +38,19 @@ package nonisolated struct FFTBoxGesture: Equatable, Sendable {
         grip = .resize(FFTRegion.Corner.allCases.min { distance($0) < distance($1) } ?? .bottomRight)
     }
 
+    /// The gesture a box on the canvas shows once it has changed: a box of the region's size moves, any other is resized by the corner across
+    /// from the one that stays.
+    ///
+    /// - Parameter box: As in `region(of:width:height:)`, at its first change.
+    package init(start: PixelCrop?, box: [CGPoint]) {
+        guard let start, box.count == 2, abs(abs(box[1].x - box[0].x) - Double(start.width)) > 1e-6 else {
+            self.init(start: start, handle: nil)
+            return
+        }
+        let middle = CGPoint(x: Double(start.col) + Double(start.width) / 2, y: Double(start.row) + Double(start.height) / 2)
+        self.init(start: start, handle: CGPoint(x: 2 * middle.x - box[0].x, y: 2 * middle.y - box[0].y))
+    }
+
     /// The region the box stands for now. Nil when `box` is no box, or when the image is too small for any region.
     ///
     /// - Parameter box: Two opposite corners as the canvas has them: the one that stays, then the one in hand. While the whole box moves
@@ -68,19 +81,22 @@ package nonisolated struct FFTBoxGesture: Equatable, Sendable {
 }
 
 /// The transform as a picture on a canvas. Its bins are as wide as they are high only where the image is square, so the picture gets the
-/// shape of its frequencies: a ring is a circle.
+/// shape of its frequencies: a ring is a circle. Its width is always the same, so a canvas and its zoom stay while a box is resized.
 package nonisolated struct FFTSpectrumPicture: Equatable, Sendable {
+    package static let side = 1000.0
+
     /// The bins.
     package let width: Int
     package let height: Int
-    /// What the canvas takes for the picture's size: one unit is a bin across, and as much frequency down.
+    /// What the canvas takes for the picture's size: as much frequency across as down for the same length.
     package let size: CGSize
 
     package init(width: Int, height: Int, spacingX: Double, unitsX: String, spacingY: Double, unitsY: String) {
         self.width = width
         self.height = height
         let aspect = SpectrumShape.aspect(width: width, height: height, spacingX: spacingX, unitsX: unitsX, spacingY: spacingY, unitsY: unitsY)
-        size = CGSize(width: Double(width), height: Double(width) / aspect)
+        // Rounded: every square region has the same shape, whatever its steps are rounded to.
+        size = CGSize(width: Self.side, height: (Self.side / aspect * 1000).rounded() / 1000)
     }
 
     package init(_ spectrum: FFTSpectrumProduct) {
@@ -88,15 +104,48 @@ package nonisolated struct FFTSpectrumPicture: Equatable, Sendable {
                   spacingY: spectrum.spacingY, unitsY: spectrum.unitsY)
     }
 
+    private var binWidth: Double { width > 0 ? size.width / Double(width) : 1 }
     private var binHeight: Double { height > 0 ? size.height / Double(height) : 1 }
 
     /// The bin a touch lies on; past the picture's edge, the last one.
     package func bin(at point: CGPoint) -> (row: Int, col: Int) {
-        SpectrumBin.at(PictureCorner.imagePoint(CGPoint(x: point.x, y: point.y / binHeight)).pixelPoint, width: width, height: height)
+        SpectrumBin.at(PictureCorner.imagePoint(CGPoint(x: point.x / binWidth, y: point.y / binHeight)).pixelPoint, width: width, height: height)
     }
 
     /// Where a place in the transform is drawn: a spot's centroid lies between bins.
-    package func point(row: Double, column: Double) -> CGPoint { CGPoint(x: column + 0.5, y: (row + 0.5) * binHeight) }
+    package func point(row: Double, column: Double) -> CGPoint { CGPoint(x: (column + 0.5) * binWidth, y: (row + 0.5) * binHeight) }
+
+    // MARK: Spots
+
+    /// A spot's place: its measured centroid, or the bin that was touched while it has none.
+    package func point(of spot: FFTSpot) -> CGPoint {
+        guard let measured = spot.measured else { return point(row: Double(spot.row), column: Double(spot.col)) }
+        return point(row: measured.centroidRow, column: measured.centroidCol)
+    }
+
+    /// The other spot of the pair: a real image has every reflection twice, across from each other. Nil for a spot that was not measured.
+    package func partner(of spot: FFTSpot) -> CGPoint? {
+        spot.measured.map { point(row: Double(2 * (height / 2)) - $0.centroidRow, column: Double(2 * (width / 2)) - $0.centroidCol) }
+    }
+
+    package enum Touch: Equatable, Sendable {
+        case select(FFTSpot.ID)
+        case measure(row: Int, col: Int)
+    }
+
+    /// What a touch at `point` does: it selects the nearest spot no farther than `reach` from it, itself or by its partner, else it measures.
+    ///
+    /// - Parameters:
+    ///   - spots: Those of the transform shown.
+    ///   - reach: In the units of `size`, so that it is one distance on screen at every zoom.
+    package func touch(at point: CGPoint, spots: [FFTSpot], reach: Double) -> Touch {
+        func distance(_ spot: FFTSpot) -> Double {
+            [self.point(of: spot), partner(of: spot)].compactMap { $0.map { hypot($0.x - point.x, $0.y - point.y) } }.min() ?? .infinity
+        }
+        if let nearest = spots.min(by: { distance($0) < distance($1) }), distance(nearest) <= reach { return .select(nearest.id) }
+        let bin = bin(at: point)
+        return .measure(row: bin.row, col: bin.col)
+    }
 }
 
 extension FFTSpectrumProduct {
