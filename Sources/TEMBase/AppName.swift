@@ -9,9 +9,14 @@ import Foundation
 
 public nonisolated enum AppName {
     /// "Electron Microscopy Studio": CFBundleDisplayName, else CFBundleName, else the app's name. Only an app's own bundle
-    /// names it: under `swift test` the main bundle is the xctest tool.
+    /// names it: under `swift test` the main bundle is the xctest tool. On iPad the bundle's name is the label under the icon,
+    /// short as the Mac's menu bar name is, so sentences there take the app's name itself.
+    #if os(macOS)
     public static let display: String = Bundle.main.bundleURL.pathExtension == "app"
         ? display(from: Bundle.main.infoDictionary) : fallback
+    #else
+    public static let display: String = fallback
+    #endif
 
     /// Pure, so it is tested.
     public static func display(from info: [String: Any]?) -> String {
