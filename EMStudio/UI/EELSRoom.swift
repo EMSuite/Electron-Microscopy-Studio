@@ -857,7 +857,7 @@ private struct EELSSpectrumView: View {
             var rule = Path(); rule.move(to: CGPoint(x: jx, y: area.minY)); rule.addLine(to: CGPoint(x: jx, y: area.maxY))
             context.stroke(rule, with: .color(.secondary), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
             let names = EELSSpectrumLayout.sectionLabelCentres(area: area, junction: jx)
-            context.draw(Text(EELSSpectrumLayout.lowLossName).font(.caption2).foregroundStyle(.secondary), at: names.low, anchor: .trailing)
+            context.draw(Text(plot.hasLowLoss ? EELSSpectrumLayout.lowLossName : EELSSpectrumLayout.coreLossName).font(.caption2).foregroundStyle(.secondary), at: names.low, anchor: .trailing)
             context.draw(Text(EELSSpectrumLayout.coreLossName).font(.caption2).foregroundStyle(.secondary), at: names.core, anchor: .leading)
         }
         context.stroke(path(plot.low, values: plot.low.counts, within: axis.lowShown), with: .color(.primary), lineWidth: 1)

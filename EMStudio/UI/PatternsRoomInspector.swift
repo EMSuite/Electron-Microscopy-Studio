@@ -21,7 +21,7 @@ struct PatternsRoomSettings: View {
         let session = appState.ebsd
         if let dataset = session.dataset {
             InspectorSection("Calibration") {
-                ForEach(EBSDBrowsing.calibrationRows(dataset)) { row in
+                ForEach(EBSDBrowsing.calibrationRows(dataset, phases: session.document?.crystalMap?.phases)) { row in
                     InspectorValueRow(row.label, row.value)
                         .accessibilityIdentifier("patterns.calibration.\(row.key)")
                 }
@@ -103,7 +103,7 @@ struct PatternsRoomInfo: View {
         let session = appState.ebsd
         if let document = session.document {
             InspectorSection("Dataset") {
-                ForEach(EBSDBrowsing.infoRows(document.dataset, fileName: document.fileName)) { row in
+                ForEach(EBSDBrowsing.infoRows(document.dataset, fileName: document.fileName, phases: document.crystalMap?.phases)) { row in
                     InspectorValueRow(row.label, row.value)
                 }
                 if document.dataset.format == .generated {

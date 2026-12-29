@@ -141,6 +141,16 @@ package nonisolated enum DemoDocuments {
     package static func simulationURL(_ number: Int) -> URL { URL(fileURLWithPath: "/macTEM-demo/Simulation \(number)") }
     package static func isSimulation(_ url: URL) -> Bool { url.path.hasPrefix("/macTEM-demo/Simulation ") }
 
+    /// The title of a simulation's window and tab: what is simulated, then which document it is, so several open simulations are told
+    /// apart: "Si [1 1 0], Simulation 1", "STEM of Si [1 1 0], Simulation 1". `source` is the phase down its zone axis or the atom
+    /// model (`SimulationModel.sourceName`), nil without one; `savedAs` the name of the file the document is saved in, in place of
+    /// "Simulation 1".
+    package static func simulationTitle(_ url: URL, source: String?, savedAs: String?) -> String {
+        let name = url.lastPathComponent
+        let step = ["HRTEM of ", "CBED of ", "STEM of "].first { name.hasPrefix($0) } ?? ""
+        return step + [source, savedAs ?? String(name.dropFirst(step.count))].compactMap(\.self).joined(separator: ", ")
+    }
+
     /// What a simulation is drawn on: no measured pattern, an empty 512 x 512 canvas with the demo pattern's Δq (0.0125 Å⁻¹/px, its
     /// axis in 1/nm), the centre in the middle. No beam energy of its own: the room's typed one is the simulation's, set when it lands.
     package static func simulationCanvas(name: String) -> CalibratedImage {

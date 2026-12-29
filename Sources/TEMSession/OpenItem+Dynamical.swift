@@ -53,6 +53,11 @@ extension OpenItem {
     package func simulatedSpots(image: CalibratedImage) -> DiffractionAnalysis.SimulatedSpots? {
         diffraction.simulatedSpots(image: image, dynamical: dynamicalBeams)
     }
+
+    /// A Simulation document's Laue zone rings (`DiffractionAnalysis.laueZoneRings`); none on a measured pattern, which may be stretched.
+    package func laueZoneRings(image: CalibratedImage) -> [LaueZoneRing] {
+        DemoDocuments.isSimulation(url) ? diffraction.laueZoneRings(image: image) : []
+    }
 }
 
 /// What a change of runs a Simulation document's Dynamical multislice again (`OpenItem.dynamicalRunKey`).

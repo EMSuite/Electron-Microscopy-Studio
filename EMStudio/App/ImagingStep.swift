@@ -114,13 +114,13 @@ nonisolated enum ImagingStep: String, CaseIterable, Identifiable, Sendable {
         return Standing(isDone: true, line: marks == 1 ? "1 mark" : "\(marks) marks")
     }
 
-    /// Particles: the count. Done while it is the count for the settings now (`isCurrent`).
+    /// Particles: the count. Done while it is the count for the settings now (`isCurrent`) and there is one.
     static func particlesStanding(counted: Int?, isRunning: Bool, isCurrent: Bool, failed: Bool) -> Standing {
         if isRunning { return Standing(isDone: false, line: "Finding…") }
         if failed { return Standing(isDone: false, line: "Could not be found") }
         guard let counted else { return Standing(isDone: false, line: "Not counted yet") }
         guard isCurrent else { return Standing(isDone: false, line: "Settings changed: show again") }
-        return Standing(isDone: true, line: "\(counted) counted")
+        return Standing(isDone: counted > 0, line: counted > 0 ? "\(counted) counted" : "None counted")
     }
 
     /// FFT: the spots on the transform.
@@ -130,11 +130,11 @@ nonisolated enum ImagingStep: String, CaseIterable, Identifiable, Sendable {
         return Standing(isDone: true, line: spots == 1 ? "1 spot" : "\(spots) spots")
     }
 
-    /// Simulate for a STEM image: whether a scan is held and complete.
-    static func scanStanding(isRunning: Bool, isComplete: Bool?) -> Standing {
-        if isRunning { return Standing(isDone: false, line: "Scanning…") }
+    /// Simulate for a STEM image: whether a scan is held and complete, and how far it has come (`STEMScan.extentLine`).
+    static func scanStanding(isRunning: Bool, isComplete: Bool?, extent: String) -> Standing {
+        if isRunning { return Standing(isDone: false, line: extent.isEmpty ? "Scanning…" : extent) }
         guard let isComplete else { return Standing(isDone: false, line: "Not simulated yet") }
-        return isComplete ? Standing(isDone: true, line: "Simulated") : Standing(isDone: false, line: "Stopped before the end")
+        return isComplete ? Standing(isDone: true, line: "Simulated") : Standing(isDone: false, line: "Stopped at \(extent)")
     }
 }
 
@@ -207,7 +207,8 @@ extension AppState {
         if simulation.stem.scan != nil, case .success(let run) = stemRun(of: simulation), simulation.stem.holds(run.key) {
             isComplete = simulation.stem.scan?.isComplete == true
         }
-        return ImagingStep.scanStanding(isRunning: simulation.stem.isRunning, isComplete: isComplete)
+        return ImagingStep.scanStanding(isRunning: simulation.stem.isRunning, isComplete: isComplete,
+                                        extent: isComplete == nil ? "" : simulation.stem.scan?.extentLine ?? "")
     }
 
     /// Where the HRTEM image of `simulation` stands. Live with a static lattice: nothing to finish, so no tick; a finished
