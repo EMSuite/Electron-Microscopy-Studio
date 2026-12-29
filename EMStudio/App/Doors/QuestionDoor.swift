@@ -1,7 +1,7 @@
 //
 //  QuestionDoor.swift
 //  Role: a question asked in the middle of an action, as a sheet, and the button that ended it. `NSAlert` on the Mac, under a name both
-//        systems have; on iPad a stand-in that keeps the words and the buttons and answers none of them (docs/ipad-doors.tsv).
+//        systems have; on iPad a sheet of the same words and buttons, shown as the system's own alert.
 //
 
 #if os(macOS)
@@ -30,6 +30,7 @@ enum QuestionDoor {
     }
 }
 #else
+import UIKit
 
 @MainActor
 final class QuestionSheet {
@@ -57,7 +58,27 @@ final class QuestionSheet {
 
 @MainActor
 enum QuestionDoor {
-    /// An index outside the buttons: every caller takes it as Cancel.
-    static func button(_ alert: QuestionSheet, on window: PanelWindow) async -> Int { -1 }
+    /// `question` as an alert on `window`, and the index of the button that ended it (0 the first). An alert that is gone without a button is
+    /// an index outside the buttons, which every caller takes as Cancel.
+    static func button(_ question: QuestionSheet, on window: PanelWindow) async -> Int {
+        await window.answer(cancelled: -1) { alert(question, pending: $0) }
+    }
+
+    /// The Mac's rules in the iPad's words: the button on Esc, or named Cancel, is the one that cancels, and Return takes the first button unless
+    /// it destroys something.
+    static func alert(_ question: QuestionSheet, pending: PendingAnswer<Int>) -> UIAlertController {
+        let alert = UIAlertController(title: question.messageText, message: question.informativeText, preferredStyle: .alert)
+        for (index, button) in question.buttons.enumerated() {
+            let action = UIAlertAction(title: button.title, style: style(of: button)) { _ in pending.end(index) }
+            alert.addAction(action)
+            if index == 0, action.style != .destructive { alert.preferredAction = action }
+        }
+        return alert
+    }
+
+    private static func style(of button: QuestionSheet.Button) -> UIAlertAction.Style {
+        if button.hasDestructiveAction { return .destructive }
+        return button.keyEquivalent == "\u{1b}" || button.title == "Cancel" ? .cancel : .default
+    }
 }
 #endif

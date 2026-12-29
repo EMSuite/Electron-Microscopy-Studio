@@ -22,7 +22,7 @@ enum LinkedFilePanels {
     /// as for a refused action).
     static func locate(_ link: LinkedFile, appState: AppState) async -> URL? {
         guard let window = ExportPanels.hostWindow(for: appState) else {
-            PanelDoor.beep()
+            PanelDoor.refuse(ExportPanels.windowIsAsking)
             return nil
         }
         let panel = OpenPanel()

@@ -35,7 +35,7 @@ enum SessionPanels {
     /// the first, or one whose grant no longer resolves, asks for the file.
     static func save(appState: AppState) {
         guard appState.navigation.workspaceArea == .image, let item = appState.openItems.selected, item.canSave else {
-            PanelDoor.beep()
+            PanelDoor.refuse("There is nothing to save to a session file here.")
             return
         }
         Task.immediate { await run(item, appState: appState) }
@@ -62,7 +62,7 @@ enum SessionPanels {
         guard panelItems.insert(item.id).inserted else { return }
         defer { panelItems.remove(item.id) }
         guard let window = ExportPanels.hostWindow(for: appState) else {
-            PanelDoor.beep()
+            PanelDoor.refuse(ExportPanels.windowIsAsking)
             return
         }
         guard let expected = try? SessionSidecarFile.sidecarURL(forSource: item.sessionSource) else { return }
@@ -200,7 +200,7 @@ enum SessionPanels {
     /// Save closes them; Cancel keeps them. With another sheet up nothing can be asked: a beep, and the files stay open.
     static func askToClose(_ request: CloseRequest, appState: AppState) {
         guard let window = ExportPanels.hostWindow(for: appState) else {
-            PanelDoor.beep()
+            PanelDoor.refuse(ExportPanels.windowIsAsking)
             appState.answerClose(.cancel, to: request)
             return
         }
@@ -238,7 +238,7 @@ enum SessionPanels {
     /// sheet and not SwiftUI's alert, as the answer to one question can bring up the next.
     static func askToCloseRoom(_ request: RoomCloseRequest, appState: AppState) {
         guard let window = ExportPanels.hostWindow(for: appState) else {
-            PanelDoor.beep()
+            PanelDoor.refuse(ExportPanels.windowIsAsking)
             appState.roomCloseRequest = nil
             return
         }
@@ -283,7 +283,7 @@ enum SessionPanels {
 
     /// Go Back to Session File…: asks, then shows the marks and the scale the session file holds now in place of those in the window.
     static func goBack(_ item: OpenItem, undoManager: UndoManager?, appState: AppState) {
-        guard let window = ExportPanels.hostWindow(for: appState) else { PanelDoor.beep(); return }
+        guard let window = ExportPanels.hostWindow(for: appState) else { PanelDoor.refuse(ExportPanels.windowIsAsking); return }
         let name = item.sessionFileName ?? "the session file"
         Task.immediate {
             guard await confirm(title: SessionFormat.goBackTitle(name: name), detail: SessionFormat.goBackDetail, action: "Go Back", on: window)
@@ -348,5 +348,29 @@ enum SessionPanels {
             return
         }
         appState.statusText = SessionFormat.chosenLine(outcome, adopted: adopted, name: name) + (adopted ? AppState.sessionSuffix(of: item) : "")
+    }
+}
+
+extension View {
+    /// The window of `appState`: a close of files with unsaved marks (`AppState.requestClose`) and of a room's file waits for the answer, asked
+    /// as a sheet on it. On the Mac `WindowTabbing` names the window; on iPad this does, so every panel and question of a state goes to its own.
+    func asksBeforeClosing(_ appState: AppState) -> some View {
+        namesPanelWindow(of: appState)
+            .onChange(of: appState.closeRequest) { _, request in
+                if let request { SessionPanels.askToClose(request, appState: appState) }
+            }
+            .onChange(of: appState.roomCloseRequest) { _, request in
+                if let request { SessionPanels.askToCloseRoom(request, appState: appState) }
+            }
+    }
+
+    private func namesPanelWindow(of appState: AppState) -> some View {
+        #if os(macOS)
+        self
+        #else
+        background(PanelWindowReader { window in
+            appState.sheetWindow = window.map { window in { [weak window] in window } }
+        })
+        #endif
     }
 }

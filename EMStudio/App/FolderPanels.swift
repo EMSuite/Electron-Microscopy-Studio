@@ -20,7 +20,7 @@ enum FolderPanels {
     /// the window has a sheet up already (a beep, as for a refused action).
     static func askForFolder(of file: URL, appState: AppState) async -> URL? {
         guard let window = ExportPanels.hostWindow(for: appState) else {
-            PanelDoor.beep()
+            PanelDoor.refuse(ExportPanels.windowIsAsking)
             return nil
         }
         let rule = FolderRule(file: file)

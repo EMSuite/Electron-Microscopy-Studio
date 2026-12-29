@@ -59,7 +59,7 @@ enum SimulationSessions {
     /// File > Save Simulation (⌘S).
     static func save(appState: AppState) {
         guard canSave(appState), let item = appState.openItems.selected else {
-            PanelDoor.beep()
+            PanelDoor.refuse("There is no simulation to save here.")
             return
         }
         Task.immediate { await run(item, appState: appState) }
@@ -71,7 +71,7 @@ enum SimulationSessions {
             return
         }
         guard let window = ExportPanels.hostWindow(for: appState) else {
-            PanelDoor.beep()
+            PanelDoor.refuse(ExportPanels.windowIsAsking)
             return
         }
         let panel = SavePanel()

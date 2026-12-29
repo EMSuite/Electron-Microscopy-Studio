@@ -80,7 +80,7 @@ extension PhaseCIF {
     /// or an export still writing beeps, as the other exports do.
     @MainActor static func save(_ phase: Phase, appState: AppState) {
         guard appState.exportsWriting == 0, let window = ExportPanels.hostWindow(for: appState) else {
-            PanelDoor.beep()
+            PanelDoor.refuse(ExportPanels.whyNoPanel(for: appState))
             return
         }
         let outcome: CIFExport.Outcome
