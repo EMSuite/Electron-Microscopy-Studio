@@ -202,7 +202,8 @@ extension ImageExport {
     private static func spotRadius(_ kind: MarkKind) -> Double { kind == .simulatedSpot ? 2.5 : 7 }
 
     /// The rings and the numbers of an FFT's spots (`.spot`) in the picture, by their index in `marks`: a radius in points, and the number's
-    /// plate with its line in image pixels, placed as the FFT room places them (`SpotNumberPlacement`). The zero frequency is the middle.
+    /// plate with its line in image pixels, placed as the FFT room places them (`SpotNumberPlacement`); none for a spot without a word. The zero
+    /// frequency is the middle.
     private static func fftSpots(_ marks: [Mark], font: CTFont, width: Int, height: Int, overlayScale u: Int)
         -> [Int: (radius: Double, number: SpotNumberPlacement.Placed?)] {
         let scale = Double(u), spots = marks.indices.filter { marks[$0].kind == .spot && isDrawn(marks[$0]) }
@@ -216,7 +217,7 @@ extension ImageExport {
         let radii = SpotNumberPlacement.radii(points), bounds = SIMD2(Double(width), Double(height)) / scale
         let placed = SpotNumberPlacement.place(points, radii: radii, sizes: sizes, centre: bounds / 2, in: bounds)
         return Dictionary(uniqueKeysWithValues: spots.indices.map { k in
-            let number = placed[k].map { at in
+            let number = marks[spots[k]].label.isEmpty ? nil : placed[k].map { at in
                 SpotNumberPlacement.Placed(low: at.low * scale, high: at.high * scale,
                                            line: at.line.map { SpotNumberPlacement.Line(from: $0.from * scale, to: $0.to * scale) })
             }
@@ -332,7 +333,7 @@ extension ImageExport {
         }
         // The words come last, over every line.
         for (index, mark) in marks.enumerated() {
-            guard let text = textLine(mark.label, font: font) else { continue }
+            guard !mark.label.isEmpty, let text = textLine(mark.label, font: font) else { continue }
             let plate = spots[index]?.number.map { CGRect(x: $0.low.x, y: $0.low.y, width: $0.high.x - $0.low.x, height: $0.high.y - $0.low.y) }
             guard let box = plate ?? labelBox(mark, text: text, width: width, height: height, overlayScale: u) else { continue }
             let radius = min(4 * scale, box.width / 2, box.height / 2)
