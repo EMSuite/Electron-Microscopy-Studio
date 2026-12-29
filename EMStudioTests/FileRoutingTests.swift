@@ -21,10 +21,8 @@ nonisolated final class FileRoutingTests: XCTestCase {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/\(name)").path
     }
 
-    static func temp(_ name: String, _ data: Data) throws -> URL {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("route-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent(name)
+    private func temp(_ name: String, _ data: Data) throws -> URL {
+        let url = try folderOfThisTest().appendingPathComponent(name)
         try data.write(to: url)
         return url
     }
@@ -49,7 +47,7 @@ nonisolated final class FileRoutingTests: XCTestCase {
         XCTAssertEqual(FileRouting.inventory(path: Self.fixture("planted-2d.dm4")), FileInventory(image: true))
         XCTAssertEqual(FileRouting.inventory(path: Self.fixture("velox-aniso.emd")), FileInventory(image: true))
         XCTAssertEqual(FileRouting.inventory(path: Self.fixture("velox-single-spectrum.emd")), FileInventory(singleSpectrum: true))
-        let mib = try Self.temp("scan.mib", Data("x".utf8))
+        let mib = try temp("scan.mib", Data("x".utf8))
         guard let fourD = FileRouting.inventory(path: mib.path).refusal else { return XCTFail("a MIB file is a 4D dataset") }
         XCTAssertTrue(fourD.contains("scan.mib") && fourD.contains("4D dataset") && fourD.contains("4DSTEM Studio"), fourD)
         // A NanoMEGAS blockfile, the first part of a TVIPS recording and a NumPy array are named by their first bytes, and nobody is sent to an app that
@@ -57,28 +55,28 @@ nonisolated final class FileRoutingTests: XCTestCase {
         for (file, head, says) in [("scan.blo", Array("IMGBLO".utf8) + [2, 1], "scan.blo is a 4D-STEM scan"),
                                    ("scan_000.tvips", [0, 1, 0, 0, 2, 0, 0, 0], "scan_000.tvips is a TVIPS camera recording"),
                                    ("scan.npy", [0x93] + Array("NUMPY".utf8) + [1, 0], "scan.npy is a NumPy array")] {
-            let url = try Self.temp(file, Data(head))
+            let url = try temp(file, Data(head))
             defer { try? FileManager.default.removeItem(at: url) }
             XCTAssertEqual(FileRouting.inventory(path: url.path).refusal, "\(says): Electron Microscopy Studio opens images, spectra and EBSD patterns.")
         }
         // A .zspy is HyperSpy's too, in a form no room reads; "open it once more" would never help.
-        let zarr = try Self.temp("map.zspy", Data("PK".utf8) + Data([3, 4]))
+        let zarr = try temp("map.zspy", Data("PK".utf8) + Data([3, 4]))
         XCTAssertEqual(FileRouting.inventory(path: zarr.path).refusal, "map.zspy is a HyperSpy file in the .zspy form: Electron Microscopy Studio opens the .hspy form. "
                        + "Save it as .hspy in HyperSpy.")
-        let other = try Self.temp("other.blo", Data("hello".utf8))
+        let other = try temp("other.blo", Data("hello".utf8))
         XCTAssertEqual(FileRouting.inventory(path: other.path).refusal,
                        "other.blo is not a format Electron Microscopy Studio opens (or its extension and its first bytes disagree).")
-        let unknown = try Self.temp("notes.xyz", Data("hello".utf8))
+        let unknown = try temp("notes.xyz", Data("hello".utf8))
         XCTAssertEqual(FileRouting.inventory(path: unknown.path).refusal,
                        "notes.xyz is not a format Electron Microscopy Studio opens (or its extension and its first bytes disagree).")
-        let liar = try Self.temp("fake.dm4", Data("this is not a DM file".utf8))
+        let liar = try temp("fake.dm4", Data("this is not a DM file".utf8))
         XCTAssertNotNil(FileRouting.inventory(path: liar.path).refusal, "bytes that disagree with the extension are refused")
     }
 
     /// A plain stack of images in HDF5 is refused for what is known of it, and 4DSTEM Studio is named only for a file with 4D-STEM data (#1386).
     /// Red before: "a 4D dataset or an HDF5 file that is neither … open it in 4DSTEM Studio", which does not open it either.
     func testAPlainHDF5StackIsNotCalled4DSTEMData() throws {
-        let url = try Self.temp("placeholder.txt", Data()).deletingLastPathComponent().appendingPathComponent("frames.h5")
+        let url = try temp("placeholder.txt", Data()).deletingLastPathComponent().appendingPathComponent("frames.h5")
         try HDF5NewFile.write(to: url) {
             try $0.writeDataset("frames", FormatoArray(dataType: .uint16, shape: [3, 8, 8], bytes: Data(count: 3 * 8 * 8 * 2)))
         }
@@ -91,7 +89,7 @@ nonisolated final class FileRoutingTests: XCTestCase {
     /// An HDF5 file cut off by a copy or an acquisition that stopped is called damaged, whichever program wrote it, and one another program holds
     /// is called busy. Red before: "an HDF5 file with a layout … does not know. … open it in 4DSTEM Studio" for a cut-off Velox file.
     func testACutOffHDF5FileIsCalledDamaged() throws {
-        let folder = try Self.temp("placeholder.txt", Data()).deletingLastPathComponent()
+        let folder = try temp("placeholder.txt", Data()).deletingLastPathComponent()
         let whole = folder.appendingPathComponent("whole.h5")
         try HDF5NewFile.write(to: whole) {
             try $0.writeDataset("frames", FormatoArray(dataType: .uint16, shape: [3, 64, 64], bytes: Data(count: 3 * 64 * 64 * 2)))
@@ -105,7 +103,7 @@ nonisolated final class FileRoutingTests: XCTestCase {
             XCTAssertTrue(why.hasPrefix("\(name) is damaged or not complete"), why)
             XCTAssertFalse(why.contains("4DSTEM"), why)
         }
-        XCTAssertNil(FileRouting.damagedHDF5Refusal(path: try Self.temp("notes.txt", Data("text".utf8)).path), "no HDF5 file")
+        XCTAssertNil(FileRouting.damagedHDF5Refusal(path: try temp("notes.txt", Data("text".utf8)).path), "no HDF5 file")
 
         let writer = open(whole.path, O_RDWR)
         defer { close(writer) }
@@ -124,7 +122,7 @@ nonisolated final class FileRoutingTests: XCTestCase {
 
     /// The master file of a DECTRIS ARINA scan is an HDF5 file the kit knows by its detector group: named as a scan, not as an unknown layout.
     func testAnARINAScanIsNamed() throws {
-        let url = try Self.temp("placeholder.txt", Data()).deletingLastPathComponent().appendingPathComponent("scan_master.h5")
+        let url = try temp("placeholder.txt", Data()).deletingLastPathComponent().appendingPathComponent("scan_master.h5")
         try HDF5NewFile.write(to: url) {
             try $0.writeDataset("entry/instrument/detector/detectorSpecific/ntrigger", FormatoArray(dataType: .uint32, shape: [1], bytes: Data([4, 0, 0, 0])))
             try $0.writeDataset("entry/data/data_000001", FormatoArray(dataType: .uint16, shape: [4, 8, 8], bytes: Data(count: 4 * 8 * 8 * 2)))
@@ -138,7 +136,7 @@ nonisolated final class FileRoutingTests: XCTestCase {
     /// file's own permissions close it the same way). Red before: both "is not a format macEM opens", the format blamed for bytes
     /// that were never read (driven 2026-11-11: a Ceta TIFF and a Velox EMD given by path at launch).
     func testAFileThatCannotBeReadIsRefusedForThatNotForItsFormat() throws {
-        let tiff = try Self.temp("ceta.tif", Data("II*\0 not read".utf8))
+        let tiff = try temp("ceta.tif", Data("II*\0 not read".utf8))
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: tiff.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: tiff.path) }
         XCTAssertEqual(FileRouting.inventory(path: tiff.path).refusal,
@@ -167,7 +165,7 @@ nonisolated final class FileRoutingTests: XCTestCase {
     func testAnMSAFileIsAOnePixelSpectrumImage() throws {
         let counts: [UInt64] = (0..<256).map { UInt64($0 % 17) * 3 + 1 }
         let axis = EnergyAxis(offset: -0.1, scale: 0.01, size: counts.count)
-        let url = try Self.temp("planted.msa", try EDXExports.msa(counts: counts, axis: axis, title: "planted", beamEnergyKeV: 200, host: .macTEM))
+        let url = try temp("planted.msa", try EDXExports.msa(counts: counts, axis: axis, title: "planted", beamEnergyKeV: 200, host: .macTEM))
         XCTAssertEqual(FileRouting.inventory(path: url.path), FileInventory(singleSpectrum: true))
         XCTAssertTrue(FileRouting.isSingleSpectrum(path: url.path))
         let loaded = try FileRouting.spectrumFile(path: url.path)
@@ -177,12 +175,12 @@ nonisolated final class FileRoutingTests: XCTestCase {
         XCTAssertEqual(loaded.energyAxis.offset, -0.1, accuracy: 1e-9); XCTAssertEqual(loaded.energyAxis.scale, 0.01, accuracy: 1e-9)
         XCTAssertEqual(loaded.metadata.energyDispersionEV, 10, accuracy: 1e-6)
         XCTAssertEqual(loaded.image.sum(mask: nil), counts, "the counts, exactly")
-        let negative = try Self.temp("neg.msa", try EDXExports.msa(counts: [1, 2, 3], axis: axis, title: "x", beamEnergyKeV: nil, host: .macTEM).replacingBytes("1.000000", with: "-1.000000"))
+        let negative = try temp("neg.msa", try EDXExports.msa(counts: [1, 2, 3], axis: axis, title: "x", beamEnergyKeV: nil, host: .macTEM).replacingBytes("1.000000", with: "-1.000000"))
         XCTAssertThrowsError(try FileRouting.spectrumFile(path: negative.path)) {
             XCTAssertEqual(($0 as? LocalizedError)?.errorDescription, "The spectrum holds negative or non-finite values: it is not a count spectrum.")
         }
         // A fractional value is refused, never rounded (#1213). Red before: 0.3 opened as 0 and the total changed without a word.
-        let fractional = try Self.temp("frac.msa", try EDXExports.msa(counts: [1, 2, 3], axis: axis, title: "x", beamEnergyKeV: nil, host: .macTEM).replacingBytes("1.000000", with: "0.300000"))
+        let fractional = try temp("frac.msa", try EDXExports.msa(counts: [1, 2, 3], axis: axis, title: "x", beamEnergyKeV: nil, host: .macTEM).replacingBytes("1.000000", with: "0.300000"))
         XCTAssertThrowsError(try FileRouting.spectrumFile(path: fractional.path)) {
             XCTAssertEqual(($0 as? LocalizedError)?.errorDescription, "The spectrum " + FileRouting.fractionalValues)
         }
@@ -207,7 +205,7 @@ nonisolated final class FileRoutingTests: XCTestCase {
     /// (no room change); a refused file raises the alert with its sentence. Red under: everything opened as an image.
     @MainActor func testTheAppsOpenRoutesASpectrumToTheEDXRoomAndAnImageToTheImageRoom() async throws {
         let counts: [UInt64] = (0..<512).map { UInt64($0 % 23) * 2 + 1 }
-        let msa = try Self.temp("spectrum.msa", try EDXExports.msa(counts: counts, axis: EnergyAxis(offset: 0, scale: 0.01, size: counts.count), title: "t", beamEnergyKeV: 200, host: .macTEM))
+        let msa = try temp("spectrum.msa", try EDXExports.msa(counts: counts, axis: EnergyAxis(offset: 0, scale: 0.01, size: counts.count), title: "t", beamEnergyKeV: 200, host: .macTEM))
         let state = AppState(launch: LaunchOptions(arguments: []))
         XCTAssertEqual(state.navigation.workspaceArea, .image)
         await state.open(urls: [msa])?.value
@@ -219,13 +217,13 @@ nonisolated final class FileRoutingTests: XCTestCase {
         XCTAssertEqual(state.edx.totalCounts, counts.reduce(0, +))
         XCTAssertTrue(state.openItems.items.isEmpty, "a spectrum is not an open image")
 
-        let dm = try Self.temp("planted.dm4", Data(contentsOf: URL(fileURLWithPath: Self.fixture("planted-2d.dm4"))))
+        let dm = try temp("planted.dm4", Data(contentsOf: URL(fileURLWithPath: Self.fixture("planted-2d.dm4"))))
         await state.open(urls: [dm])?.value
         XCTAssertEqual(state.openItems.items.count, 1)
         XCTAssertEqual(state.navigation.workspaceArea, .image, "an image opened from a spectrum room lands on the image")
         XCTAssertTrue(state.edx.hasImage, "the spectrum is still there")
 
-        let mib = try Self.temp("scan.mib", Data("x".utf8))
+        let mib = try temp("scan.mib", Data("x".utf8))
         await state.open(urls: [mib])?.value
         XCTAssertTrue(state.errorMessage?.contains("4D dataset") == true, "the alert says what the file is: \(state.errorMessage ?? "none")")
         XCTAssertEqual(state.openItems.items.count, 1, "a refused file opens nothing")
@@ -236,7 +234,7 @@ nonisolated final class FileRoutingTests: XCTestCase {
     @MainActor func testOpeningTheHeldSpectrumAgainKeepsItsPicks() async throws {
         let counts: [UInt64] = (0..<512).map { UInt64($0 % 23) * 2 + 1 }
         let axis = EnergyAxis(offset: 0, scale: 0.01, size: counts.count)
-        let msa = try Self.temp("held.msa", try EDXExports.msa(counts: counts, axis: axis, title: "t", beamEnergyKeV: 200, host: .macTEM))
+        let msa = try temp("held.msa", try EDXExports.msa(counts: counts, axis: axis, title: "t", beamEnergyKeV: 200, host: .macTEM))
         let state = AppState(launch: LaunchOptions(arguments: []))
         await state.open(urls: [msa])?.value
         try await waitUntil("the spectrum to land in the EDS room", seconds: 10) { state.edx.hasImage && !state.edx.isOpening }

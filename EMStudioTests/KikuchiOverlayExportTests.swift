@@ -45,7 +45,7 @@ nonisolated final class KikuchiOverlayExportTests: XCTestCase {
         XCTAssertTrue(session.canOverlay)
         XCTAssertTrue(session.canDrawBandWidth, "the demo file states 20 kV")
         let state = PatternsRoomState()
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("overlay-export-\(UUID().uuidString)")
+        let dir = try folderOfThisTest().appendingPathComponent("export")
         var reports: [String] = []
 
         await state.export(.overlayCSV, from: session, directory: dir) { reports.append($0) }
@@ -137,7 +137,7 @@ nonisolated final class KikuchiOverlayExportTests: XCTestCase {
         let picture = try XCTUnwrap(session.overlayMasterPicture)
         XCTAssertEqual(picture.side, 201)
         XCTAssertEqual(picture.phase, "ni")
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("overlay-kinematical-\(UUID().uuidString)")
+        let dir = try folderOfThisTest().appendingPathComponent("export")
         var reports: [String] = []
         await PatternsRoomState().export(.overlayPNG, from: session, directory: dir) { reports.append($0) }
         XCTAssertTrue(reports.last?.hasPrefix("Exported ") == true, reports.last ?? "")
