@@ -313,6 +313,11 @@ nonisolated final class ResultsWiringTests: XCTestCase {
         input.needsAccess = false
         input.isSaving = true
         XCTAssertEqual(ExportSnapshot.sessionHeader(input), "Not saved in a session file.", "a save under way has kept nothing yet; red before: \"Saving…\"")
+        // Only a scale set by hand is left, and the session file beside the image holds other marks. Red before: "… holds other marks than these. Save
+        // to Session asks before it replaces them."
+        input = SessionTailInput(fileName: "a.dm4.mactem.h5", sidecar: .none, notes: [.sessionFileDiffers], needsAccess: false, newerVersion: nil,
+                                 hasMarks: false, hasScale: true, isDirty: true, canSave: true, isSaving: false, savedAt: nil)
+        XCTAssertEqual(ExportSnapshot.sessionHeader(input), "No marks in this file's session record.")
     }
 
     /// "Leave out file names" leaves the image's name out of the whole results CSV, the session line's file name included, and changes no other

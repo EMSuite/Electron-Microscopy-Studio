@@ -303,6 +303,11 @@ nonisolated final class ResultsFormatTests: XCTestCase {
         }
         XCTAssertEqual("\(try field("length")) · \(try field("length_px"))", "5.19 nm · 199.4 px")
         XCTAssertEqual(ResultsFormat.value(short, x: fine, y: fine, locale: Self.en), "5.19 nm · 199.4 px")
+        // 9 px of 0.25 nm lie half way between 2.2 and 2.3: the row, Value and the field round to the same one.
+        let quarter = AxisCalibration(scale: 2.5e-10, unit: "m", origin: 0)
+        let half = distance(ImagePoint(x: 0, y: 0), ImagePoint(x: 9, y: 0), x: quarter, y: quarter)
+        XCTAssertEqual(ResultsFormat.value(half, x: quarter, y: quarter, locale: Self.en), "2.2 nm · 9 px")
+        XCTAssertEqual(ResultsFormat.field(try XCTUnwrap(half.entry("length")), in: half, x: quarter, y: quarter, locale: Self.en).text, "2.2 nm")
         let spot = ResultRow(id: "s", product: .spot, label: "Spot 1", entries: [.init("d", 2.351449e-10, unit: "m"), .init("q", 4.252697e9, unit: "1/m")])
         XCTAssertEqual(try text("d", spot), "0.2351 nm")
         XCTAssertEqual(try text("q", spot), "4.253 nm⁻¹")

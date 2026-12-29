@@ -60,13 +60,15 @@ extension ExportSnapshot {
         formatter.timeZone = timeZone
         if input.needsAccess { return "A session file beside the image was not read." }
         if input.newerVersion == nil, input.sidecar == .none, input.hasMarks, input.canEverSave { return "Not saved in a session file." }
-        // What an undo left out, and what the app itself keeps, is for the person at the screen; it says nothing about the session file.
+        // The notes, a full record and what the app itself keeps are for the person at the screen: with no mark to keep, one of them would be the
+        // first line, and tell what to press.
         var input = input
         // A save under way has kept nothing yet: the line says what was so before it.
         input.isSaving = false
         input.isKept = false
         input.leavesKeptMarks = false
-        input.notes.removeAll(where: \.isAboutAnUndo)
+        input.notes = []
+        input.recording = nil
         return SessionFormat.tail(input, savedTime: { formatter.string(from: $0) }).lines.first?.text ?? "No marks in this file's session record."
     }
 

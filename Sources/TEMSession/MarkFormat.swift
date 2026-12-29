@@ -41,8 +41,8 @@ package nonisolated enum MarkFormat {
     }
 
     /// How many significant digits of a length are shown (#1440): at most four, and no decimal finer than a twentieth of a pixel: that rule
-    /// moves a length by a quarter of a pixel at most, and 5.185 nm in pixels of 26 pm reads "5.19 nm". A length in pixels has one decimal. Two
-    /// digits are always shown, and whole units are never rounded away for the pixel's sake (a line of 4 px set to 55 nm reads "55 nm").
+    /// moves a length by a quarter of a pixel at most, and 5.185 nm in pixels of 26 pm reads "5.19 nm". A length in pixels has one decimal at most
+    /// (two below one pixel). Two digits are always shown, and whole units are never rounded away for the pixel's sake (a line of 4 px set to 55 nm reads "55 nm").
     /// `value` is in the unit shown, `pixels` the same line's length in pixels. A length along a line drawn on an image takes its digits here,
     /// in the row, on the picture, beside its profile's chart and in the Results tray. Files keep every digit.
     package static func lengthDigits(_ value: Double, pixels: Double) -> Int {
@@ -53,9 +53,11 @@ package nonisolated enum MarkFormat {
         return Int(min(max(digits, 2), 4))
     }
 
-    /// A length as text, without its unit: `lengthDigits`, in the reader's spelling.
+    /// A length as text, without its unit: `lengthDigits`, in the reader's spelling. The value is taken to twelve digits first: a file in metres is
+    /// brought to nm before the line is measured or after it, which differ in the last bit, and 9 px of 0.25 nm lie half way between 2.2 and 2.3.
     package static func lengthNumber(_ value: Double, pixels: Double, locale: Locale = UnitDisplay.reader) -> String {
-        UnitDisplay.number(value, digits: lengthDigits(value, pixels: pixels), locale: locale)
+        let value = value.isFinite ? Double(String(format: "%.12g", value)) ?? value : value
+        return UnitDisplay.number(value, digits: lengthDigits(value, pixels: pixels), locale: locale)
     }
 
     /// The row's text: "12.4 nm · 50 px", or "50 px" uncalibrated; "63.2°", with " (pixel grid)" when the angle
@@ -140,7 +142,7 @@ package nonisolated enum MarkFormat {
         return kept
     }
 
-    /// A position along `mark`, in the unit of `chartPositions`, with the digits of the mark's own length.
+    /// A position along `mark`, in the unit of `chartPositions`, with the digits a length of that size has (`lengthDigits`).
     package static func position(_ value: Double, along mark: ImageMark, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = UnitDisplay.reader) -> String {
         guard mark.points.count == 2 else { return UnitDisplay.number(value, digits: 4, locale: locale) }
         let axes = shown(x: x, y: y)

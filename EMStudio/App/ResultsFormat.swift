@@ -2,7 +2,7 @@
 //  ResultsFormat.swift
 //  Role: every sentence and number the Results tray shows of a file's measurements: the
 //        group names, a row's Value, Source, Record and badge, the header count, the Info fields, the spoken row, and
-//        the export's name and words. Pure, `nonisolated`, so a test pins each as `MarkFormat` does.
+//        the export's words. Pure, `nonisolated`, so a test pins each as `MarkFormat` does.
 //
 //        THE TRAY AUTHORS NO CLAIM OF TRUST: the Info tab's Method is `ResultRow.Product.badge` (the method's name) and its tooltip is
 //        `ResultRow.Product.validation` (the producer's constant); no trust label is added. Values are the owners' Doubles brought
@@ -249,11 +249,7 @@ nonisolated enum ResultsFormat {
 
     /// The digits of `entry` in `row`: with a 1σ beside it, σ to two significant digits and the value to the same decimal place, at most
     /// six (an EELS intensity: `EELSRoomFormat.intensity`); an FFT spot's four, as in the FFT room (its d is good to some 0.3 %); else `fieldDigits`.
-    /// A line's length has the Image room's digits (`MarkFormat.lengthDigits`), for the value in the unit shown.
-    static func digits(_ entry: ResultRow.Entry, in row: ResultRow?, shown: Double? = nil) -> Digits {
-        if ["length", "length_px"].contains(entry.name), let value = shown ?? entry.value, let pixels = row?.entry("length_px")?.value {
-            return .significant(MarkFormat.lengthDigits(value, pixels: pixels))
-        }
+    static func digits(_ entry: ResultRow.Entry, in row: ResultRow?) -> Digits {
         let quantity = entry.name.hasSuffix("_sigma") ? String(entry.name.dropLast(6)) : entry.name
         if let value = entry.value, value.isFinite, let sigma = row?.entry(quantity + "_sigma")?.value, sigma.isFinite, sigma > 0 {
             // At most three for an EELS percentage, as `EELSRoomFormat.percent`.
@@ -338,7 +334,11 @@ nonisolated enum ResultsFormat {
                       locale: Locale = UnitDisplay.reader) -> (name: String, text: String) {
         var text = entry.value.map { value -> String in
             let value = shown(value, of: entry, in: row, x: x, y: y).value
-            return number(value, digits(entry, in: row, shown: value), locale: locale)
+            // A line's length as the Image room's row and Value above have it.
+            if ["length", "length_px"].contains(entry.name), let pixels = row?.entry("length_px")?.value {
+                return MarkFormat.lengthNumber(value, pixels: pixels, locale: locale)
+            }
+            return number(value, digits(entry, in: row), locale: locale)
         } ?? ""
         if entry.value != nil, ["intensity", "intensity_sigma"].contains(entry.name), let i = row?.entry("intensity")?.value {
             let shown = EELSRoomFormat.intensity(i, row?.entry("intensity_sigma")?.value, locale: locale)

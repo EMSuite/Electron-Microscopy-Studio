@@ -195,6 +195,17 @@ nonisolated final class MarkFormatTests: XCTestCase {
             XCTAssertEqual(MarkFormat.profileSummary(line, of: mark, x: x, y: y, locale: Self.posix), "2 samples over \(text) nm; lowest 0, highest 1")
             XCTAssertEqual(MarkFormat.position(px * sx, along: mark, x: x, y: y, locale: Self.posix), text)
         }
+        // Whole pixels of a file in metres often lie half way between two decimals, and the chart brings the measured length to nm where the row
+        // measures in nm. Red before: 9 px of 2.5e-10 m, "2.2" in the row and "2.3" in the summary and the Results tray.
+        for scale in [2.5e-10, 2.5e-11, 5e-11, 1.25e-10] {
+            let axis = Self.axis(scale, "m")
+            for px in 1...400 {
+                let mark = Self.mark(.profile, [(0, 0), (Double(px), 0)])
+                let line = LineProfile(samples: [0, 1], positions: [0, Double(px) * scale], unit: "m", isPhysical: true, width: 1)
+                let summary = MarkFormat.profileSummary(line, of: mark, x: axis, y: axis, locale: Self.posix)
+                XCTAssertEqual("Profile · " + (summary.components(separatedBy: "over ").last?.components(separatedBy: ";").first ?? ""), value(mark, axis, axis))
+            }
+        }
         let plain = Self.mark(.profile, [(0, 0), (30, 40)])
         XCTAssertEqual(MarkFormat.position(12.34567, along: plain, x: nil, y: nil, locale: Self.posix), "12.3")
         XCTAssertEqual(MarkFormat.position(0, along: plain, x: nil, y: nil, locale: Self.posix), "0")
