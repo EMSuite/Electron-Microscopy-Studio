@@ -100,6 +100,7 @@ nonisolated final class IndexingMapsHandOffTests: XCTestCase {
         XCTAssertEqual(state.mapsStaleness, "Stale: the Indexing room's phases or settings changed since this run.")
         XCTAssertEqual(state.nextStep?.warnings, ["Stale: the Indexing room's phases or settings changed since this run."],
                        "the grains' line says the map they are of is stale (#1348)")
+        XCTAssertEqual(state.nextStep?.kind, .blocked, "no tick on the grains of a stale map")
         XCTAssertFalse(state.indexing.showsFinishedRun)
         state.indexing.editSettings { $0.bands = 10 }
         XCTAssertNil(state.mapsStaleness)
