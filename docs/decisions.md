@@ -1188,7 +1188,8 @@ not open by itself.
 finder, the measured spacing, the refusals, the undo steps and the three exports are the Mac app's (`FFTAnalysis`, `FFTSteps`, `FFTRoomFormat`,
 `ExportSnapshot`). New is what turns touches into them: `FFTBoxGesture` makes a drawn, moved or resized box the region that is transformed,
 and `FFTSpectrumPicture` makes a touch on the transform a bin. The step opens on the whole image with its strongest spots found, as on the Mac.
-A touch within 14 pt of a ring, or of the place across the centre, selects that spot; any other touch measures there.
+A touch within 14 pt of a ring, or of the place across the centre, selects that spot; any other touch measures there. The angle is the Mac's, to the first measured spot, not from the horizontal as in the design's
+picture. A scale set by hand measures the spots again on the same bins, on the Mac too: they kept the spacings of the old scale before.
 
 **Why.** The same image and the same box have to give the same spacing on both. `PadFFTTwinTests` checks it from outside, as the Image room's
 test does: the Mac app transforms the region an iPad CSV names, finds and measures the same spots and writes the same CSV. A finger is

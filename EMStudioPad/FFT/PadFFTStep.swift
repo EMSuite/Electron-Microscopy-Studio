@@ -21,8 +21,8 @@ extension PadFFTPage {
                 PadPane(id: Self.transformPane, name: "Transform", size: transform.image, zoom: transform.zoom)]
     }
 
-    /// While the person measures nothing there is no table, and the tray has no room to give away.
-    var results: PadResults { spots.isEmpty ? .none : .fitting }
+    /// Also without a spot: a new box empties the table, and a tray that closed then would move the picture under the finger.
+    var results: PadResults { .fitting }
 
     /// Find Spots measures the new place after the box has moved: that is the next thing to do while there are no spots.
     var verb: PadVerb {
@@ -34,19 +34,23 @@ extension PadFFTPage {
 
     var sentence: PadSentence {
         if let notice { return PadSentence(.check, notice) }
-        if let failure = analysis.spectrumFailure { return PadSentence(.check, "No transform", detail: failure) }
-        guard let image, analysis.spectrum != nil else { return PadSentence(.working(nil), "Transforming\u{2026}") }
         // While a finger has the box, the box comes first.
-        if imageCanvas.touch.isActive, let region = analysis.region {
+        if imageCanvas.touch.isActive, let image, let region = analysis.region, analysis.spectrumFailure == nil {
             return PadSentence(.result, "Box \(FFTRoomFormat.pixelSize(region, imageWidth: image.width, imageHeight: image.height))",
                                detail: "Left \(region.col), top \(region.row)")
         }
-        if transformCanvas.touch.isActive { return PadSentence(.empty, "Lift to measure here") }
-        if analysis.isFindingSpots { return PadSentence(.working(nil), "Finding spots\u{2026}") }
-        if let failure = analysis.findSpotsFailure { return PadSentence(.check, "No spots found", detail: failure) }
-        if let selected { return Self.sentence(for: selected, hint: boxHint) }
-        if !spots.isEmpty { return PadSentence(.result, spots.count == 1 ? "1 spot" : "\(spots.count) spots", detail: "Touch one to read its spacing.") }
-        return PadSentence(.empty, "Touch a spot to measure it", detail: boxHint)
+        if transformCanvas.touch.isActive {
+            return analysis.isSpectrumCurrent ? PadSentence(.empty, "Lift to measure here") : PadSentence(.working(nil), "Transforming\u{2026}")
+        }
+        return switch analysis.situation {
+        case .failed(let failure): PadSentence(.check, "No transform", detail: failure)
+        case .transforming: PadSentence(.working(nil), "Transforming\u{2026}")
+        case .findingSpots: PadSentence(.working(nil), "Finding spots\u{2026}")
+        case .foundNone(let failure): PadSentence(.check, "No spots found", detail: failure)
+        case .spot(let spot): sentence(for: spot)
+        case .spots(let count): PadSentence(.result, count == 1 ? "1 spot" : "\(count) spots", detail: "Touch one to read its spacing.")
+        case .empty: PadSentence(.empty, "Touch a spot to measure it", detail: boxHint)
+        }
     }
 
     private var boxHint: String {
@@ -54,16 +58,17 @@ extension PadFFTPage {
         return analysis.region == nil ? "Drag on the image to transform only a part." : "Drag the box to compare places."
     }
 
-    private static func sentence(for spot: FFTSpot, hint: String) -> PadSentence {
+    private func sentence(for spot: FFTSpot) -> PadSentence {
         switch spot.outcome {
         case .measuring: return PadSentence(.working(nil), "Measuring the spot\u{2026}")
         case .refused(let failure):
             let words = FFTRoomFormat.touchRefusal(failure), prefix = "Not measured: "
             return PadSentence(.check, "Not measured", detail: words.hasPrefix(prefix) ? String(words.dropFirst(prefix.count)) : words)
-        case .measured(let spot):
-            let d = FFTRoomFormat.length(spot.d, unit: spot.units), q = FFTRoomFormat.reciprocal(spot.q, realUnit: spot.units)
-            return PadSentence(spot.neighbour ? .check : .result, "Spacing \(d)", detail: spot.neighbour ? "\(q). \(FFTRoomFormat.neighbourNote)" : "\(q). \(hint)",
-                               spokenTitle: FFTRoomFormat.spoken("Spacing \(d)"))
+        case .measured(let measured):
+            let d = FFTRoomFormat.length(measured.d, unit: measured.units), q = FFTRoomFormat.reciprocal(measured.q, realUnit: measured.units)
+            let crop = spot.spectrumKey.crop
+            let doubt = FFTRoomFormat.doubt(measured, width: crop?.width ?? image?.width ?? 0, height: crop?.height ?? image?.height ?? 0)
+            return PadSentence(doubt == nil ? .result : .check, "Spacing \(d)", detail: "\(q). \(doubt ?? boxHint)", spokenTitle: FFTRoomFormat.spoken("Spacing \(d)"))
         }
     }
 }

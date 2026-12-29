@@ -16,7 +16,12 @@ struct PadFFTSpots: View {
 
     var body: some View {
         let spots = page.spots, angles = FFTSpotAngles.angles(spots)
-        if !spots.isEmpty {
+        if spots.isEmpty {
+            Text("Touch a spot in the transform to measure it, or press Find Spots.")
+                .foregroundStyle(.padSecondary)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, 12)
+        } else {
             // One choice for all rows, so the columns stay in line.
             ViewThatFits(in: .horizontal) {
                 VStack(spacing: 0) {

@@ -148,7 +148,7 @@ private struct PadFFTFinderSection: View {
             if analysis.spotsWereFoundOnOpen, !page.spots.isEmpty { InspectorNote(FFTRoomFormat.foundOnOpen) }
             AdjustmentSlider("Threshold", help: "How far above the darkest value a spot must rise, as a part of the range.",
                              value: Binding(get: { analysis.spotFinder.thresholdFraction }, set: { new in change { $0.setSpotFinder(thresholdFraction: new) } }), in: 0.05...0.99)
-            AdjustmentSlider("Least distance", help: "Between two spots.",
+            AdjustmentSlider("Minimum distance", help: "Between two spots.",
                              value: Binding(get: { Double(analysis.spotFinder.minDistance) }, set: { new in change { $0.setSpotFinder(minDistance: Int(new.rounded())) } }),
                              in: 2...64, step: 1, format: .number.precision(.fractionLength(0)), unit: "px")
             AdjustmentSlider("Most spots", value: Binding(get: { Double(analysis.spotFinder.count) }, set: { new in change { $0.setSpotFinder(count: Int(new.rounded())) } }),

@@ -14,7 +14,7 @@ import XCTest
 @testable import EMStudio
 
 nonisolated final class PadFFTTwinTests: XCTestCase {
-    /// A row without its first column: the spots' numbers go on counting on an iPad where a region was drawn before.
+    /// A row without its first column: after a touched spot was removed the iPad's numbers have a gap that the Mac's do not.
     private func row(_ line: String) -> String { line.split(separator: ",", maxSplits: 1).last.map(String.init) ?? line }
 
     /// Red under: another pixel in the region, a finder at other settings, a touch read as another bin, or an export of its own on iPad.

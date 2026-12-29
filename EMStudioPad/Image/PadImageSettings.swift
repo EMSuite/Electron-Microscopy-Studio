@@ -59,13 +59,13 @@ private struct PadCloseButton: View {
             .confirmationDialog("Close \(item.url.lastPathComponent)?", isPresented: $isAsking, titleVisibility: .visible) {
                 Button("Close Image", role: .destructive) { room.close(item) }
             } message: {
-                Text("Its marks and the scale set by hand are not saved.")
+                Text("Its marks, the scale set by hand and the work in FFT are not saved.")
             }
     }
 }
 
 private extension OpenItem {
-    var hasUnsavedWork: Bool { !measurements.marks.isEmpty || measurements.handScale != nil }
+    var hasUnsavedWork: Bool { !measurements.marks.isEmpty || measurements.handScale != nil || fft.work != nil }
 }
 
 /// The mark in hand: its length, its direction, and a profile's width.
@@ -252,7 +252,7 @@ private struct PadFileSection: View {
         }
         if case .refused(let reason) = page.measurements.sidecar { InspectorWarning("The session file beside this image was not used. \(reason)") }
         ForEach(page.measurements.notes.map(\.sentence), id: \.self) { InspectorWarning($0) }
-        if page.item.hasUnsavedWork { InspectorNote("Marks and a scale set by hand stay until the image or the app closes. They are not saved on iPad yet.") }
+        if page.item.hasUnsavedWork { InspectorNote("Marks, a scale set by hand and the work in FFT stay until the image or the app closes. They are not saved on iPad yet.") }
     }
 }
 

@@ -34,8 +34,9 @@ final class PadFFTPage {
     @ObservationIgnored private var transformHeld: CanvasModel?
     /// The box keeps its identity while it changes its place, so the canvas keeps it in hand.
     @ObservationIgnored private var boxID = UUID()
-    /// What the finger does to the box, from its first change to the lift.
+    /// What the finger does to the box, from its first change to the lift, and which finger or Pencil it is.
     @ObservationIgnored private var gesture: FFTBoxGesture?
+    @ObservationIgnored private var hand: Int?
 
     /// - Parameters:
     ///   - window: The undo manager of the window the step stands in.
@@ -139,6 +140,9 @@ final class PadFFTPage {
             return
         }
         guard let canvas = imageHeld else { return }
+        // The Pencil took the box out of a palm's hold: what the palm did is no step, and the Pencil begins anew.
+        if canvas.touch.contact?.id != hand { letGo() }
+        hand = canvas.touch.contact?.id
         if gesture == nil {
             let before = canvas.marks.first { $0.id == live.id }
             // A touch that rests has drawn no box yet, and has moved none.
@@ -210,11 +214,7 @@ final class PadFFTPage {
 
     // MARK: Spots
 
-    /// The spots of the transform on screen: one of another region belongs to a transform that is gone.
-    var spots: [FFTSpot] {
-        guard let key = analysis.spectrum?.key else { return [] }
-        return analysis.spots.filter { $0.spectrumKey == key }
-    }
+    var spots: [FFTSpot] { analysis.shownSpots }
 
     var selected: FFTSpot? { spots.first { $0.id == analysis.selection } }
 
@@ -226,6 +226,10 @@ final class PadFFTPage {
         canvas.marks = []
         goOn()
         guard let transform, let point = mark.points.first else { return }
+        guard analysis.isSpectrumCurrent else {
+            notice = "The transform was not ready. Touch the spot again."
+            return
+        }
         switch transform.touch(at: point, spots: spots, reach: Self.reach / max(canvas.geometry.pointsPerPixel, .leastNonzeroMagnitude)) {
         case .select(let id): analysis.selection = id
         case .measure(let row, let col): analysis.measureSpot(row: row, col: col, undoManager: undoManager)
