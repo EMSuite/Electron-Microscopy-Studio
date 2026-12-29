@@ -9,6 +9,7 @@ import Foundation
 import TEMCore
 import XCTest
 @testable import EMStudio
+import TEMSession
 
 nonisolated final class CountWordsTests: XCTestCase {
 

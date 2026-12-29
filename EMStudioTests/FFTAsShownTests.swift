@@ -9,6 +9,7 @@ import ImagoFFT
 import TEMCore
 import XCTest
 @testable import EMStudio
+import TEMSession
 
 nonisolated final class FFTAsShownTests: XCTestCase {
     private func header(width: Int, height: Int, dx: Double, dy: Double) -> FFTExportHeader {
