@@ -211,11 +211,11 @@ package nonisolated enum DemoDocuments {
 
     /// What a STEM item holds before its first positions land: the HRTEM placeholder's 64 pixels, its note saying whether a run is
     /// going. Show STEM Image does not start one (a scan takes minutes), so before Simulate it says so instead of "computing" (#1022).
-    package static func stemPlaceholder(name: String, computing: Bool) -> CalibratedImage {
+    package static func stemPlaceholder(name: String, computing: Bool, note: String? = nil) -> CalibratedImage {
         let axis = AxisCalibration(scale: 0.05, unit: "nm")
         return CalibratedImage(width: 64, height: 64, stored: .uint8([UInt8](repeating: 0, count: 64 * 64)), x: axis, y: axis,
                                fileName: name, source: "simulation", voltage: nil,
-                               notes: ["simulated image, no measured data", computing ? "computing" : stemNotComputedNote])
+                               notes: ["simulated image, no measured data", note ?? (computing ? "computing" : stemNotComputedNote)])
     }
 
     /// The STEM placeholder's note before a run (#1022).

@@ -10,6 +10,7 @@
 //
 
 import Foundation
+import ShellUndo
 import TEMCore
 import TEMSession
 
@@ -138,8 +139,8 @@ extension AppState {
     @discardableResult
     func selectSimulationStep(_ step: SimulationStep) -> Task<Void, Never>? {
         guard simulationStepUnavailableReason(step) == nil, let simulation = simulationFamily else { return nil }
-        // The step is the convergent beam's pattern; a parallel beam has none.
-        if step == .cbed { simulation.cbed.setConvergent(true) }
+        // The step is the convergent beam's pattern; a parallel beam has none. It changes the beam a person set, so Undo has it back.
+        if step == .cbed { simulation.cbed.steps.perform(.useConvergentBeam, in: undoManager) { $0.setConvergent(true) } }
         let url = step.url(of: simulation.url)
         let held = pairedItem(at: url)
         if let held {

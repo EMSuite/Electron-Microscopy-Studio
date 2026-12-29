@@ -126,8 +126,8 @@ extension AppState {
 
     /// Puts the image of `simulation`'s run, for its band at the HRTEM field of view, into its STEM item, in whichever window holds
     /// it: the placeholder while a new run has no position yet, so the last run's image never stands for this one ("computing" while
-    /// the run goes, else "not computed yet", #1022). Nothing while the band gives no image (the section says why:
-    /// `STEMModel.bandRefusal`) or the item is closed.
+    /// the run goes, else "not computed yet", #1022), and while the band gives no image of a run just shown again. Nothing while the band
+    /// gives none of the run on screen (the section says why: `STEMModel.bandRefusal`) or the item is closed.
     func refreshSTEMImage(of simulation: OpenItem) {
         let url = DemoDocuments.stemURL(of: simulation.url)
         guard let held = pairedItem(at: url) else { return }
@@ -137,9 +137,13 @@ extension AppState {
         } else if case .success(let drawn)? = simulation.stem.image(fieldOfViewNM: simulation.multislice.optics.fieldOfViewNM,
                                                                      name: url.lastPathComponent) {
             image = drawn
+        } else if let refusal = simulation.stem.bandRefusal, !simulation.stem.isDrawn {
+            // Another run's image must not stand for this one.
+            image = DemoDocuments.stemPlaceholder(name: url.lastPathComponent, computing: false, note: refusal)
         } else {
             return
         }
+        simulation.stem.markDrawn()
         let canvas = Self.canvas(for: image)
         held.state.openItems.showComputed(held.item, OpenedImage(image: image, canvas: canvas, metadata: AcquisitionMetadata(), url: url,
                                                                  thumbnail: canvas.thumbnail(maxSide: Thumbnail.defaultMaxSide),

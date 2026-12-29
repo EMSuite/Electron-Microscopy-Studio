@@ -19,8 +19,8 @@ extension AppState {
         var stopped = Self.stoppedLines(item, model: model)
         if DemoDocuments.isSimulation(item.url) {
             // The pattern's voltage is the image's too.
-            item.multislice.adoptVoltage(kV: item.diffraction.typedBeamKV)
-            if item.multislice.endsRun(crystal: item.diffraction.simulatedPhase, zoneAxis: item.diffraction.simulation.zoneAxis) {
+            if item.multislice.followUndo(kV: item.diffraction.typedBeamKV, crystal: item.diffraction.simulatedPhase,
+                                          zoneAxis: item.diffraction.simulation.zoneAxis) {
                 stopped.append("Simulate on \(Self.fileName(of: item)) stopped: an undo or redo changed what it works from.")
             }
             showKeptRuns(of: item)

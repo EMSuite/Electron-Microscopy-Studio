@@ -80,11 +80,15 @@ extension AppState {
         Task {
             await simulation.multislice.modelSlabsBuilt()
             let analysis = simulation.diffraction
-            simulation.multislice.takeKept(crystal: analysis.simulatedPhase, zoneAxis: analysis.simulation.zoneAxis)
             takeKeptSTEM(of: simulation)
             takeKeptCBED(of: simulation)
-            refreshHRTEMImage(of: simulation)
             refreshSTEMImage(of: simulation)
+            // The run kept, or the static lattice's image, which its section follows only while the inspector is shown.
+            if hrtemItem(of: simulation) == nil {
+                simulation.multislice.takeKept(crystal: analysis.simulatedPhase, zoneAxis: analysis.simulation.zoneAxis)
+            } else {
+                await computeHRTEMImage(of: simulation)
+            }
         }
     }
 

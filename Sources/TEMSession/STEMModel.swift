@@ -30,6 +30,12 @@ package final class STEMModel {
     @ObservationIgnored private var scanKey: RunKey?
     @ObservationIgnored private var running: (number: Int, task: Task<Void, Never>, stop: STEMImage.StopRequest)?
     @ObservationIgnored private var runNumber = 0
+    /// Counts the runs shown, and the one whose image was drawn last: a band that gives no image leaves the last one only while it is of the
+    /// same run.
+    @ObservationIgnored private var scanNumber = 0
+    @ObservationIgnored private var drawnScanNumber = 0
+    package var isDrawn: Bool { drawnScanNumber == scanNumber }
+    package func markDrawn() { drawnScanNumber = scanNumber }
     /// The run a newer one replaced, without its potential: of the settings before.
     @ObservationIgnored private var kept: (key: RunKey, scan: STEMScan)?
     /// The steps of Edit > Undo (`SimulationSteps.swift`).
@@ -190,6 +196,7 @@ package final class STEMModel {
                     self.keepScan()
                     self.scan = current
                     self.scanKey = key
+                    self.scanNumber += 1
                     landed()
                 }
                 while !current.isComplete, !stop.isRequested, !Task.isCancelled {
@@ -224,6 +231,7 @@ package final class STEMModel {
         keepsPotential = false
         scan = run.scan
         scanKey = run.key
+        scanNumber += 1
         failure = nil
         return true
     }

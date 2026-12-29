@@ -64,11 +64,14 @@ nonisolated final class SimulationJourney: Journey {
         try step("switch frozen phonons off: the static lattice") {
             waitFor("simulation.thermal.frozenPhonons").click()
             waitGone("simulation.thermal.convergence")
+            // The static lattice's own run, a few hundredths of a second here, is over before the Edit menu below is read.
+            waitValue("simulation.step.hrtem") { $0 == "Follows the settings" }
         }
         try step("one ⌘Z shows the finished run again") {
             editMenuOffers("Undo Turn Off Frozen Phonons")
             app.typeKey("z", modifierFlags: .command)
             waitFor("simulation.thermal.convergence", timeout: 20)
+            waitValue("simulation.step.hrtem") { $0 == "Done, Simulated" }
         }
     }
 }

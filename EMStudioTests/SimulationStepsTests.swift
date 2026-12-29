@@ -65,6 +65,9 @@ nonisolated final class SimulationStepsTests: XCTestCase {
 
         func simulate() async { await model.simulate(crystal: crystal, zoneAxis: axis) }
         @discardableResult func takeKept() -> Bool { model.takeKept(crystal: crystal, zoneAxis: axis) }
+
+        /// What the app does after an undo or a redo.
+        func followUndo(zoneAxis: SIMD3<Int> = axis) -> Bool { model.followUndo(kV: lens.analysis.typedBeamKV, crystal: crystal, zoneAxis: zoneAxis) }
     }
 
     // MARK: Every control
@@ -79,6 +82,10 @@ nonisolated final class SimulationStepsTests: XCTestCase {
         room.check("Use Dynamical Intensities", { model.isDynamical }) {
             model.steps.perform(.useDynamicalIntensities, in: undo) { $0.setDynamical(true) }
         }
+        room.check("Use Kinematic Intensities", { model.isDynamical }) {
+            model.steps.perform(.useKinematicIntensities, in: undo) { $0.setDynamical(false) }
+        }
+        model.setDynamical(true)
         // An atom model has no dynamical spots: opening one switches them off, and its undo has them again.
         room.check("Open Atom Model", { [model.atomModel?.name, "\(model.isDynamical)"] }) {
             model.steps.perform(.openAtomModel, in: undo) { $0.useAtomModel(atoms) }
@@ -111,9 +118,31 @@ nonisolated final class SimulationStepsTests: XCTestCase {
         room.check("Turn On Frozen Phonons", { model.thermal }) {
             lens.steps.perform(.turnOnFrozenPhonons, in: undo) { $0.model.useThermalVibrations(true, crystal: room.crystal) }
         }
+        room.check("Change σ", { model.thermal }) {
+            lens.steps.perform(.changeVibration, in: undo) { $0.model.setThermal(HRTEMThermal(sigmas: [14: 0.2], configurations: 10)) }
+        }
+        room.check("Change Configurations", { model.thermal }) {
+            lens.steps.perform(.changeConfigurations, in: undo) { $0.model.setThermal(HRTEMThermal(sigmas: [14: 0.2], configurations: 4)) }
+        }
+        room.check("Turn Off Frozen Phonons", { model.thermal }) {
+            lens.steps.perform(.turnOffFrozenPhonons, in: undo) { $0.model.useThermalVibrations(false, crystal: room.crystal) }
+        }
         room.check("Change Place Beside", { model.beside }) {
             lens.steps.perform(.changePlaceBeside, in: undo) { $0.model.setBeside(HRTEMBeside(measured: URL(fileURLWithPath: "/a.dm4"))) }
         }
+        func beside(_ title: String, _ name: UndoName, line: UInt = #line, _ edit: (inout HRTEMBeside) -> Void) {
+            room.check(title, { model.beside }, line: line) {
+                lens.steps.perform(name, in: undo) { lens in
+                    var beside = lens.model.beside ?? HRTEMBeside(measured: URL(fileURLWithPath: "/a.dm4"))
+                    edit(&beside)
+                    lens.model.setBeside(beside)
+                }
+            }
+        }
+        beside("Change Place Beside Layout", .changeBesideLayout) { $0.layout = .inset }
+        beside("Change Place Beside Rotation", .changeBesideRotation) { $0.rotationDegrees = 12 }
+        beside("Change Inset Size", .changeInsetSize) { $0.insetCells.x = 5 }
+        beside("Link Measured Image", .linkMeasuredImage) { $0.link = LinkedFile(name: "a.dm4", byteCount: 10, fingerprint: "f") }
         while undo.canUndo { undo.undo() }
         XCTAssertEqual(model.optics, HRTEMOptics())
         XCTAssertEqual(lens.analysis.typedBeamKV, 200)
@@ -129,6 +158,7 @@ nonisolated final class SimulationStepsTests: XCTestCase {
             room.check(title, { stem.settings }, line: line) { stem.steps.perform(name, in: undo) { $0.changeSettings(edit) } }
         }
         room.check("Use Convergent Beam", { cbed.isConvergent }) { cbed.steps.perform(.useConvergentBeam, in: undo) { $0.setConvergent(true) } }
+        room.check("Use Parallel Beam", { cbed.isConvergent }) { cbed.steps.perform(.useParallelBeam, in: undo) { $0.setConvergent(false) } }
         typed("Change Semiangle", .changeSemiangle) { $0.semiangleMrad = 3 }
         typed("Change Largest Thickness", .changeLargestThickness) { $0.largestThicknessNM = 40 }
         typed("Change Angular Step", .changeAngularStep) { $0.angularStepMrad = 1 }
@@ -137,7 +167,9 @@ nonisolated final class SimulationStepsTests: XCTestCase {
 
         set("Change Semiangle", .changeSemiangle) { $0.semiangleMrad = 20 }
         set("Change Defocus", .changeDefocus) { $0.defocusNM = 5 }
+        set("Use Scherzer Defocus", .useScherzerDefocus) { $0.defocusNM = nil }
         set("Change Scan Step", .changeScanStep) { $0.scanStepAngstrom = 0.5 }
+        set("Change Collection Angle", .changeCollectionAngle) { $0.collectMrad = 250 }
         room.check("Change Detector", { [stem.band.inner, stem.band.outer] }) { stem.steps.perform(.changeDetector, in: undo) { $0.setDetector(.bf) } }
         room.check("Change Detector Band", { [stem.band.inner, stem.band.outer] }) {
             stem.steps.perform(.changeDetectorBand, in: undo) { $0.setBand(STEMBand(inner: 33, outer: 77)) }
@@ -245,9 +277,10 @@ nonisolated final class SimulationStepsTests: XCTestCase {
         XCTAssertTrue(model.isSimulating, "setup")
         undo.undo()
         XCTAssertNil(model.defocusNM)
-        XCTAssertFalse(model.endsRun(crystal: room.crystal, zoneAxis: Self.axis), "the defocus is not the run's")
+        XCTAssertFalse(room.followUndo(), "the defocus is not the run's")
         undo.undo()
-        XCTAssertTrue(model.endsRun(crystal: room.crystal, zoneAxis: Self.axis), "its vibrations are gone")
+        XCTAssertTrue(room.followUndo(), "its vibrations are gone")
+        XCTAssertFalse(room.followUndo(), "said once")
         await run.value
         XCTAssertFalse(model.isSimulating)
     }
@@ -257,10 +290,116 @@ nonisolated final class SimulationStepsTests: XCTestCase {
         let room = Room(), model = room.model
         model.setThermal(HRTEMThermal(sigmas: [14: 0.1], configurations: 3))
         let run = Task.immediate { await room.simulate() }
-        XCTAssertFalse(model.endsRun(crystal: room.crystal, zoneAxis: Self.axis))
-        XCTAssertTrue(model.endsRun(crystal: room.crystal, zoneAxis: SIMD3(0, 0, 1)))
+        XCTAssertFalse(room.followUndo())
+        XCTAssertTrue(room.followUndo(zoneAxis: SIMD3(0, 0, 1)))
         await run.value
         XCTAssertFalse(model.isSimulating)
+    }
+
+    /// A change by hand stops the run without a word of Undo; a thickness that builds the same periods leaves it alone when undone.
+    @MainActor func testOnlyWhatAnUndoEndedIsSaid() async {
+        let room = Room(), model = room.model
+        model.setThickness(nm: 10)
+        room.act { model.steps.perform(.changeThickness, in: room.undo) { $0.setThickness(nm: 10.1) } }
+        model.setThermal(HRTEMThermal(sigmas: [14: 0.1], configurations: 1))
+        let first = Task.immediate { await room.simulate() }
+        room.undo.undo()
+        XCTAssertEqual(model.thicknessNM, 10)
+        XCTAssertFalse(room.followUndo(), "10 and 10.1 nm are the same periods")
+        model.setThickness(nm: 0.5)
+        XCTAssertFalse(room.followUndo(), "stopped by hand")
+        await first.value
+    }
+
+    /// The run before is on screen as soon as the one an undo ended is over. Red under: the kept run asked for only at the undo, while the
+    /// other was still going.
+    @MainActor func testTheRunBeforeIsShownWhenTheOneUndoneHasEnded() async throws {
+        let room = Room(), model = room.model
+        model.setThermal(HRTEMThermal(sigmas: [14: 0.1], configurations: 2))
+        await room.simulate()
+        let first = try XCTUnwrap(model.exitWaves)
+        room.setVibrations(0.2, configurations: 4)
+        var landings = 0
+        await model.simulate(crystal: room.crystal, zoneAxis: Self.axis, landed: {
+            landings += 1
+            guard landings == 2 else { return }
+            room.undo.undo()
+            XCTAssertTrue(room.followUndo())
+            XCTAssertFalse(room.takeKept(), "the run is still winding down")
+        })
+        XCTAssertEqual(landings, 3, "two configurations, then the run before")
+        XCTAssertEqual(model.exitWaves, first)
+        room.undo.redo()
+        XCTAssertTrue(room.takeKept())
+        XCTAssertEqual(model.exitWaves?.configurations.count, 2, "for Continue")
+        XCTAssertTrue(model.canContinue(crystal: room.crystal, zoneAxis: Self.axis))
+    }
+
+    /// Frozen phonons undone while a configuration is being finished: the static lattice stays. Red under: the vibrations not read again after
+    /// the convergence, which takes as long as the static lattice's own run.
+    @MainActor func testNoConfigurationLandsOverTheStaticLattice() async throws {
+        for configurations in [2, 4, 8] {
+            let room = Room(), model = room.model
+            room.setVibrations(0.1, configurations: configurations)
+            var isUndone = false
+            // The zone axis is read last just before a configuration lands: there the undo comes.
+            var reads = 0
+            await model.simulate(crystal: room.crystal, zoneAxis: Self.axis, current: {
+                reads += 1
+                if reads == 2, !isUndone {
+                    isUndone = true
+                    room.undo.undo()
+                    _ = room.followUndo()
+                }
+                return (room.crystal, Self.axis)
+            })
+            XCTAssertTrue(isUndone, "setup")
+            XCTAssertNil(model.thermal)
+            XCTAssertNil(model.exitWaves?.thermal, "\(configurations) configurations")
+        }
+    }
+
+    /// More configurations can store fewer planes, and that run starts over (#1235): the finished one is kept and comes back with its number.
+    @MainActor func testTheRunOfFewerConfigurationsComesBack() async throws {
+        let room = Room(), model = room.model
+        model.setThickness(nm: 5)
+        model.setThermal(HRTEMThermal(sigmas: [14: 0.1], configurations: 2))
+        await room.simulate()
+        let first = try XCTUnwrap(model.exitWaves)
+        room.act {
+            room.lens.steps.perform(.changeConfigurations, in: room.undo) {
+                $0.model.setThermal(HRTEMThermal(sigmas: [14: 0.1], configurations: 100))
+            }
+        }
+        XCTAssertFalse(model.canContinue(crystal: room.crystal, zoneAxis: Self.axis), "setup: other planes")
+        await model.simulate(crystal: room.crystal, zoneAxis: Self.axis, landed: { model.stop() })
+        let more = try XCTUnwrap(model.exitWaves)
+        XCTAssertEqual(more.configurations.count, 1)
+        room.undo.undo()
+        XCTAssertTrue(room.takeKept())
+        XCTAssertEqual(model.exitWaves, first)
+        XCTAssertFalse(room.takeKept(), "shown already")
+        room.undo.redo()
+        XCTAssertTrue(room.takeKept())
+        XCTAssertEqual(model.exitWaves, more)
+    }
+
+    /// The number of configurations undone during the run: it ends at the number asked for now.
+    @MainActor func testARunEndsAtTheNumberAskedForNow() async throws {
+        let room = Room(), model = room.model
+        model.setThermal(HRTEMThermal(sigmas: [14: 0.1], configurations: 2))
+        room.act {
+            room.lens.steps.perform(.changeConfigurations, in: room.undo) {
+                $0.model.setThermal(HRTEMThermal(sigmas: [14: 0.1], configurations: 6))
+            }
+        }
+        var landings = 0
+        await model.simulate(crystal: room.crystal, zoneAxis: Self.axis, landed: {
+            landings += 1
+            if landings == 1 { room.undo.undo() }
+        })
+        XCTAssertEqual(model.thermal?.configurations, 2, "setup")
+        XCTAssertEqual(model.exitWaves?.configurations.count, 2)
     }
 
     // MARK: CBED
@@ -357,5 +496,13 @@ nonisolated final class SimulationStepsTests: XCTestCase {
         await model.simulate(key(), slice: .zero, isWanted: { true }, prepare: { throw RunTwice() })
         XCTAssertNil(model.failure)
         XCTAssertEqual(model.scan?.radialProfile().intensities, second)
+
+        // Another run is shown than the one drawn: a band that gives no image must not leave the other's.
+        XCTAssertFalse(model.isDrawn)
+        model.markDrawn()
+        XCTAssertTrue(model.isDrawn)
+        room.undo.undo()
+        XCTAssertTrue(model.takeKept(key()))
+        XCTAssertFalse(model.isDrawn)
     }
 }

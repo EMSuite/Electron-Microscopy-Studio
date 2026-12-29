@@ -1083,17 +1083,20 @@ picture, or leaving it out again, clears the steps, for their regions would lie 
 
 **What.** Every control of the steps Crystal, Diffraction, HRTEM, CBED and STEM is a named step in Edit > Undo; positions of the Defocus slider
 less than a second apart are one. Simulate, the stored thickness shown, the ringed atom columns and opening the measured image again are not
-steps: they take nothing away that a person set.
+steps: they take nothing away that a person set. The CBED step in the sidebar is one where it switches a parallel beam to a convergent one.
 
 **Four lists of settings, by where their controls are:** the specimen, the microscope of the HRTEM image, CBED and STEM. Each picture has a tab
 of its own, and a tab its own Edit > Undo; a list used from two tabs forgets the steps of the first. The voltage is the document's, so its step sets the
 pattern and the image alike. One agent call is a step in each list it changes something in, three at most.
 
-**One finished run is kept beside the one shown,** each for HRTEM with frozen phonons, CBED and STEM, so Frozen phonons switched off by
-mistake costs one ⌘Z and not the run. It is shown when the settings are its own again, by an undo, a redo or by hand. HRTEM's exit waves are kept up
-to 256 MiB, a STEM scan without its potential. For older runs, Simulate again.
+**The run shown before is kept beside the one shown,** one each for HRTEM with frozen phonons, CBED and STEM, so Frozen phonons switched off by
+mistake costs one ⌘Z and not the run. It is shown when its settings are back by an undo or a redo, and by Simulate when they were typed.
+It is as large as the run shown: HRTEM's exit waves, about 256 MiB for most, the CBED patterns, or a STEM scan without its potential. For older
+runs, Simulate again.
 
-**An undo ends a run only when it changes what the run works from,** and the status line says so. Its finished configurations stay for Continue.
+**An undo ends a frozen-phonon run only when it changes what the run works from,** and the status line says so; the configurations that landed
+come back with a redo, for Continue. A smaller number of configurations ends the run there. A CBED or STEM run goes on to its end; settings
+undone meanwhile then have their earlier picture again, and a redo has the new one.
 
 **What would reverse it.** Runs so long that people compare more than two: more could then be kept, up to a stated size.
 

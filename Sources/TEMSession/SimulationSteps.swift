@@ -138,8 +138,8 @@ package nonisolated extension UndoName {
     static let changeVibration = UndoName("Change σ")
     static let changeConfigurations = UndoName("Change Configurations")
     static let changePlaceBeside = UndoName("Change Place Beside")
-    static let changeBesideLayout = UndoName("Change Layout")
-    static let changeBesideRotation = UndoName("Change Rotation")
+    static let changeBesideLayout = UndoName("Change Place Beside Layout")
+    static let changeBesideRotation = UndoName("Change Place Beside Rotation")
     static let changeInsetSize = UndoName("Change Inset Size")
     static let linkMeasuredImage = UndoName("Link Measured Image")
 

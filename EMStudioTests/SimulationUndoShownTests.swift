@@ -112,6 +112,49 @@ nonisolated final class SimulationUndoShownTests: XCTestCase {
         XCTAssertNil(model.exitWaves?.thermal, "no configuration of settings that are gone")
     }
 
+    /// The run before is shown again by the undo itself, with the HRTEM image open: no inspector is on screen here to ask for it.
+    @MainActor func testAnUndoShowsTheRunBefore() async throws {
+        let (state, simulation, undo) = try await silicon()
+        await state.selectSimulationStep(.hrtem)?.value
+        let model = simulation.multislice
+        func set(_ sigma: Double) {
+            step(undo) {
+                simulation.lens.steps.perform(.changeVibration, in: undo) { $0.model.setThermal(HRTEMThermal(sigmas: [14: sigma], configurations: 1)) }
+            }
+        }
+        set(0.1)
+        await state.simulateHRTEM(of: simulation)
+        let first = try XCTUnwrap(model.exitWaves)
+        XCTAssertNotNil(first.thermal, "setup")
+        set(0.2)
+        await state.simulateHRTEM(of: simulation)
+        XCTAssertNotEqual(model.exitWaves, first, "setup")
+        undo.undo()
+        try await waitUntil("the run before", seconds: 30) { model.exitWaves == first }
+        undo.undo()
+        XCTAssertNil(model.thermal, "setup")
+        try await waitUntil("the static lattice", seconds: 30) { model.exitWaves != nil && model.exitWaves?.thermal == nil }
+    }
+
+    /// The CBED step in the sidebar switches a parallel beam to a convergent one, which a person may want back.
+    @MainActor func testTheBeamTheSidebarSwitchedComesBack() async throws {
+        let (state, simulation, undo) = try await silicon()
+        state.undoManager = undo
+        undo.beginUndoGrouping()
+        let opening = state.selectSimulationStep(.cbed)
+        undo.endUndoGrouping()
+        await opening?.value
+        XCTAssertTrue(simulation.cbed.isConvergent)
+        XCTAssertEqual(undo.undoActionName, "Use Convergent Beam")
+        undo.undo()
+        XCTAssertFalse(simulation.cbed.isConvergent)
+        undo.removeAllActions()
+        simulation.cbed.setConvergent(true)
+        state.selectSimulationStep(.crystal)
+        state.selectSimulationStep(.cbed)
+        XCTAssertFalse(undo.canUndo, "going to the step alone is none")
+    }
+
     /// Closing the document takes the steps of all its pictures with it.
     @MainActor func testAClosedSimulationLeavesNoStep() async throws {
         let (state, simulation, undo) = try await silicon()
