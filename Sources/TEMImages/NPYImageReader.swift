@@ -68,6 +68,7 @@ package nonisolated enum NPYImageReader {
 
     package enum Note {
         package static let noScale = "a NumPy array: the file states no scale"
+        package static let framesFirst = "the array's first dimension is taken as the frames"
         package static let framesLast = "the array's last dimension is taken as the frames"
     }
 
@@ -96,6 +97,8 @@ package nonisolated enum NPYImageReader {
         }
         let isSeries = shape.count == 3, framesLast = isSeries && framesAreLast(shape, isFortran: file.isTransposed)
         let frames = isSeries ? (framesLast ? long[2] : long[0]) : nil
+        // Said unless the array says it itself: a square image after the number of its frames.
+        let taken = !isSeries || (shape[1] == shape[2] && shape[0] != shape[1]) ? [] : [framesLast ? Note.framesLast : Note.framesFirst]
         let picture = long.filter { $0 != frames }, height = saved[picture[0]], width = saved[picture[1]]
         let frameCount = frames.map { saved[$0] } ?? 1
         // An array of more than two dimensions in Fortran order comes from the kit with its dimensions in reverse, so each frame turned over.
@@ -112,7 +115,7 @@ package nonisolated enum NPYImageReader {
             let pixels = StoredPixels(slab)
             return CalibratedImage(width: width, height: height, stored: isReversed ? pixels.turned(width: width, height: height) : pixels, x: nil, y: nil,
                                    fileName: fileName, source: place.first ?? "NumPy array", voltage: nil,
-                                   notes: place + [Note.noScale] + (framesLast ? [Note.framesLast] : []))
+                                   notes: place + [Note.noScale] + taken)
         }
     }
 

@@ -81,11 +81,17 @@ package nonisolated struct LinkedFile: Codable, Equatable, Hashable, Sendable {
         return (hasher.finalize().map { String(format: "%02x", $0) }.joined(), size)
     }
 
-    /// The files of a folder and its subfolders by path, each with its size. What the Finder leaves in a folder (`.DS_Store`) does not count.
+    /// The files of a folder and its subfolders by path, each with its size, a link to a file as that file. What the Finder leaves in a
+    /// folder (`.DS_Store`) does not count.
     private static func files(inFolder folder: URL) throws -> [(path: String, size: Int)] {
         let manager = FileManager.default
         return try manager.subpathsOfDirectory(atPath: folder.resolvingSymlinksInPath().path).sorted().compactMap { path in
-            let name = (path as NSString).lastPathComponent, attributes = try manager.attributesOfItem(atPath: folder.appendingPathComponent(path).path)
+            let name = (path as NSString).lastPathComponent
+            let item = folder.appendingPathComponent(path)
+            var attributes = try manager.attributesOfItem(atPath: item.path)
+            if attributes[.type] as? FileAttributeType == .typeSymbolicLink {
+                attributes = (try? manager.attributesOfItem(atPath: item.resolvingSymlinksInPath().path)) ?? attributes
+            }
             guard attributes[.type] as? FileAttributeType == .typeRegular, name != ".DS_Store", !name.hasPrefix("._") else { return nil }
             return (path, (attributes[.size] as? NSNumber)?.intValue ?? 0)
         }
@@ -95,6 +101,20 @@ package nonisolated struct LinkedFile: Codable, Equatable, Hashable, Sendable {
     package static func byteCount(ofFileAt url: URL) -> Int? {
         if FileRouting.isFolderFile(url) { return (try? files(inFolder: url))?.reduce(0) { $0 + $1.size } }
         return (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int
+    }
+
+    /// The size and the date of the file at `url` in one string, another once the file was changed; nil when it cannot be looked at. Of a
+    /// `.zspy` folder the newest date down to its arrays' folders: a block written anew dates the folder it is in, not the store.
+    package static func stamp(ofFileAt url: URL) -> String? {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path), let size = attributes[.size] as? Int,
+              var modified = attributes[.modificationDate] as? Date else { return nil }
+        if FileRouting.isFolderFile(url), let walk = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.contentModificationDateKey]) {
+            for case let item as URL in walk {
+                if walk.level >= 3 { walk.skipDescendants() }   // Experiments/<signal>/data: its blocks can be thousands
+                modified = max(modified, (try? item.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? modified)
+            }
+        }
+        return "\(size):\(modified.timeIntervalSinceReferenceDate)"
     }
 
     /// Whether a file read as `print` is this one: the same size and fingerprint.

@@ -126,11 +126,10 @@ enum MethodsRecordExport {
     /// The key of the file at `path` as it is on disk now. A source with no file to look at (a cube made in memory, a file gone) is
     /// keyed by its name and shape alone.
     nonisolated static func key(_ path: String, room: String, name: String, shape: [Int]) -> Key {
-        guard !path.isEmpty, let attributes = try? FileManager.default.attributesOfItem(atPath: path),
-              let size = attributes[.size] as? Int, let modified = attributes[.modificationDate] as? Date else {
+        guard !path.isEmpty, let stamp = LinkedFile.stamp(ofFileAt: URL(fileURLWithPath: path)) else {
             return "\(room):memory:\(name):\(shape)"
         }
-        return "\(room):\(path):\(size):\(modified.timeIntervalSinceReferenceDate)"
+        return "\(room):\(path):\(stamp)"
     }
 
     /// The sources read, and the reads running: one read per file at a time. A failure is remembered only to say so; the next

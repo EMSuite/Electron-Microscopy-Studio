@@ -128,6 +128,17 @@ nonisolated final class AgentDoorFolderTests: XCTestCase {
         XCTAssertFalse(storeAnswer.refused, storeAnswer.text)
         await state.lastOpen?.value
         XCTAssertTrue(state.openItems.items.isEmpty)
+
+        // A block that is a link to a file outside would show an agent that file as pixels.
+        let link = store.appendingPathComponent("Experiments/0.0")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: root.appendingPathComponent("sub/map.ang"))
+        XCTAssertTrue(AgentFolder.linksStay(in: AgentFolder.canonical(root), store: AgentFolder.canonical(store)))
+        XCTAssertFalse(AgentFolder.linksStay(in: AgentFolder.canonical(root), store: AgentFolder.canonical(store), visitLimit: 1))
+        try FileManager.default.removeItem(at: link)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside.appendingPathComponent("secret.ang"))
+        let linked = try await call("open_file", ["path": "scan.zspy"])
+        XCTAssertTrue(linked.refused)
+        XCTAssertTrue(linked.text.contains("leads outside the Agent folder"), linked.text)
     }
 
     /// The walk runs from a background thread and lists what the door lists, so a folder on a share is not walked on the main

@@ -76,7 +76,7 @@ nonisolated final class NPYImageReaderTests: XCTestCase {
         let stack = try XCTUnwrap(try ImageStackSource.open(path: path))
         XCTAssertEqual([stack.frameCount, stack.width, stack.height, stack.framesRead], [5, 6, 2, 0])
         XCTAssertEqual(try stack.frame(3).stored, .uint16(Array(Self.ramp(60)[36..<48])))
-        XCTAssertEqual(try stack.frame(3).notes, ["frame 4 of 5", NPYImageReader.Note.noScale])
+        XCTAssertEqual(try stack.frame(3).notes, ["frame 4 of 5", NPYImageReader.Note.noScale, NPYImageReader.Note.framesFirst])
         XCTAssertEqual(try ImageOpening.openNow(path: path).notes.first, "frame 1 of 5")
         XCTAssertEqual(try ImageFile.open(path: path).scan.notes.last, ImageFile.firstFrameNote)
         let size = try XCTUnwrap((try FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?.uint64Value)
@@ -113,6 +113,10 @@ nonisolated final class NPYImageReaderTests: XCTestCase {
         // Three equal ones: the order of the values says it.
         XCTAssertEqual(try stack([5, 5, 5], fortran: true).frame(1).stored, .uint16((0..<25).map { (pixel: Int) -> UInt16 in values[25 + pixel / 5 + 5 * (pixel % 5)] }))
         XCTAssertEqual(try stack([5, 5, 5], fortran: false).frame(1).stored, .uint16(Array(values[25..<50])))
+        // Three different ones are read by that order too, and the image says how it was taken.
+        let slices = try stack([4, 5, 6], fortran: false)
+        XCTAssertEqual([slices.frameCount, slices.width, slices.height], [4, 6, 5])
+        XCTAssertEqual(try slices.frame(1).notes.last, NPYImageReader.Note.framesFirst)
         // A colour picture transposed: its three colours, not slices across them.
         let colours = try XCTUnwrap(try ImageStackSource.open(path: try file("c.npy", [3, 5, 6], Self.ramp(90), type: "<u2", fortran: true)))
         XCTAssertEqual([colours.frameCount, colours.width, colours.height], [3, 6, 5])

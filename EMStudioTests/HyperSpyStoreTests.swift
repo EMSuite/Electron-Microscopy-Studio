@@ -173,6 +173,28 @@ nonisolated final class HyperSpyStoreTests: XCTestCase {
         try FileManager.default.copyItem(at: url, to: renamed)
         try FileManager.default.moveItem(at: renamed.appendingPathComponent("Experiments/survey"), to: renamed.appendingPathComponent("Experiments/surveys"))
         XCTAssertNotEqual(try LinkedFile.fingerprint(ofFileAt: renamed).fingerprint, print.fingerprint, "another tree")
+        // A block that is a link counts as the block it leads to.
+        let linked = folder.appendingPathComponent("linked.zspy"), link = linked.appendingPathComponent("Experiments/survey/data/0.0")
+        try FileManager.default.copyItem(at: url, to: linked)
+        try FileManager.default.removeItem(at: link)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: block)
+        XCTAssertEqual(try LinkedFile.fingerprint(ofFileAt: linked).fingerprint, try LinkedFile.fingerprint(ofFileAt: copy).fingerprint)
+    }
+
+    /// A block written anew inside an open store is another state of the file, though neither the store's folder nor its size changed: an Open
+    /// reads it again. Mutation: the store's own date alone - red.
+    func testABlockWrittenAnewChangesTheStamp() throws {
+        let url = try write("run.zspy", [Self.eels]), data = url.appendingPathComponent("Experiments/core loss/data")
+        let past = Date(timeIntervalSinceReferenceDate: 700_000_000)
+        for path in [""] + (try FileManager.default.subpathsOfDirectory(atPath: url.path)) {
+            try FileManager.default.setAttributes([.modificationDate: past], ofItemAtPath: path.isEmpty ? url.path : url.appendingPathComponent(path).path)
+        }
+        let before = LinkedFile.stamp(ofFileAt: url)
+        XCTAssertNotNil(before)
+        XCTAssertEqual(LinkedFile.stamp(ofFileAt: url), before)
+        // As Zarr writes a block: a new file put in the old one's place.
+        try Data(count: 48).write(to: data.appendingPathComponent("0.0.0"), options: .atomic)
+        XCTAssertNotEqual(LinkedFile.stamp(ofFileAt: url), before)
     }
 
     /// At most one MiB is read from either end, across the files. Mutation: each file's own ends read (a store has thousands) - red.
