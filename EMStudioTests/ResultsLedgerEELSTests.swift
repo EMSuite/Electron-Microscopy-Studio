@@ -152,7 +152,7 @@ nonisolated final class ResultsLedgerEELSTests: XCTestCase {
         await blind.bind(try Self.loaded(beam: nil)).value
         await blind.settled()
         XCTAssertNotNil(ResultsLedger.EELSResults.settled(blind)?.map)
-        blind.setMeanFreePath(.iakoubovskii(density: 2.3, convergenceMrad: 0, collectionMrad: 10))
+        blind.setMeanFreePath(.iakoubovskii(density: 2.3))
         await blind.settled()
         XCTAssertNotNil(blind.failure, "the λ estimate needs the beam energy")
         XCTAssertNotNil(blind.map, "the room keeps the previous map")

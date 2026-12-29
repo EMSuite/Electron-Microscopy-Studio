@@ -160,9 +160,9 @@ extension MacTEMAgentDoor {
         AgentParameter("zlp_fwhm_estimate", .boolean, summary: "true: the FWHM estimated from the zero-loss peak."),
         AgentParameter("mfp", .choice(["none", "given", "estimate"]), summary: "The mean free path λ."),
         AgentParameter("lambda_nm", .number(0.001...1_000_000), summary: "With mfp given: λ in nm."),
-        AgentParameter("density", .number(0.001...100), summary: "With mfp estimate: the density, g/cm³."),
-        AgentParameter("mfp_convergence", .number(0...1_000), summary: "With mfp estimate: α, mrad."),
-        AgentParameter("mfp_collection", .number(0...1_000), summary: "With mfp estimate: β, mrad."),
+        AgentParameter("density", .number(0.001...100), summary: "With mfp estimate: your sample's density, g/cm³; without it there is no t in nm."),
+        AgentParameter("mfp_convergence", .number(0...1_000), summary: "With mfp estimate: the microscope's α, mrad (the fit takes it too)."),
+        AgentParameter("mfp_collection", .number(0...1_000), summary: "With mfp estimate: the microscope's β, mrad (the fit takes it too)."),
         AgentParameter("model", .choice(EELSFitModel.allCases.map(\.rawValue)), summary: "exactNNLS or mlls."),
         AgentParameter("fit_to", .number(0...100_000), summary: "Where the fit ends, eV; fit_to_default true restores the default."),
         AgentParameter("fit_to_default", .boolean, summary: "true: the fit ends where the room's default puts it."),
@@ -181,7 +181,6 @@ extension MacTEMAgentDoor {
         let session = appState.eels
         guard let source = session.source else { return noEELS }
         let availability = session.mapsAvailability
-        let file = EELSFileMicroscope(source)
         let picked = session.pickedEdges.map { edge -> [String: Any] in
             let w = session.windows(for: edge)
             return ["id": EELSFitCompute.id(edge), "element": edge.element, "onset_ev": AgentJSON.number(edge.onsetEV),
@@ -200,8 +199,8 @@ extension MacTEMAgentDoor {
             "low_loss": session.hasLowLoss, "core_loss": session.workingCoreLoss != nil,
             "beam_energy_kev": AgentJSON.number(session.beamEnergyKeV),
             "beam_energy_typed": session.typedBeamEnergyKeV != nil,
-            "convergence_mrad": AgentJSON.number(session.typedConvergenceMrad ?? file?.convergenceMrad),
-            "collection_mrad": AgentJSON.number(session.typedCollectionMrad ?? file?.collectionMrad),
+            "convergence_mrad": AgentJSON.number(session.convergenceMrad),
+            "collection_mrad": AgentJSON.number(session.collectionMrad),
             "stages": session.stages.map { ["stage": $0.stage.rawValue, "state": stateWord($0.state)] },
             "processing": processingAnswer(session),
             "fitting": [
@@ -257,10 +256,12 @@ extension MacTEMAgentDoor {
         switch session.meanFreePath {
         case .none: mfp = ["mfp": "none"]
         case .given(let nm): mfp = ["mfp": "given", "lambda_nm": AgentJSON.number(nm)]
-        case .iakoubovskii(let rho, let alpha, let beta):
-            mfp = ["mfp": "estimate", "density": AgentJSON.number(rho), "mfp_convergence": AgentJSON.number(alpha),
-                   "mfp_collection": AgentJSON.number(beta), "blocker": AgentJSON.orNull(session.lambdaEstimateBlocker)]
+        case .iakoubovskii(let density):
+            mfp = ["mfp": "estimate", "density": AgentJSON.number(density), "mfp_convergence": AgentJSON.number(session.convergenceMrad),
+                   "mfp_collection": AgentJSON.number(session.collectionMrad), "blocker": AgentJSON.orNull(session.lambdaEstimateBlocker)]
         }
+        mfp["needs"] = AgentJSON.orNull(session.lambdaNeeds)
+        mfp["angular_correction"] = AgentJSON.number(session.map?.angularCorrection)
         var iterations: Any = NSNull()
         if case .richardsonLucy(let n) = session.deconvolutionChoice { iterations = n }
         let range = session.alignChoice.signalRangeEV
@@ -316,6 +317,10 @@ extension MacTEMAgentDoor {
             session.setDeconvolution(.richardsonLucy(iterations: n))
         }
         if flag("zlp_fwhm_estimate") == true { session.setZeroLossFWHM(nil) } else if let v = number("zlp_fwhm") { session.setZeroLossFWHM(v) }
+        // The microscope first: the λ estimate asks for its beam energy.
+        if let v = number("beam_energy") { session.setBeamEnergy(v) }
+        if let v = number("convergence") { session.setConvergence(v) }
+        if let v = number("collection") { session.setCollection(v) }
         if let refusal = applyMeanFreePath(a, to: session) { return refusal }
         if let v = a["model"].flatMap(EELSFitModel.init(rawValue:)) { session.setFitModel(v) }
         if flag("fit_to_default") == true { session.setFitTo(nil) } else if let v = number("fit_to") { session.setFitTo(v) }
@@ -324,9 +329,6 @@ extension MacTEMAgentDoor {
             session.setBackground(v)
         }
         if let v = flag("convolve") { session.setConvolveLowLoss(v) }
-        if let v = number("beam_energy") { session.setBeamEnergy(v) }
-        if let v = number("convergence") { session.setConvergence(v) }
-        if let v = number("collection") { session.setCollection(v) }
         if let v = a["maps"].flatMap(EELSMapsSegment.init(rawValue:)) {
             if let why = session.mapsAvailability.disabledReason(v) { return .refusal(status: 409, message: "\(v.title) maps are off: \(why)") }
             appState.eelsRoom.maps = v
@@ -342,8 +344,14 @@ extension MacTEMAgentDoor {
 
     private static func applyMeanFreePath(_ a: [String: String], to session: EELSSession) -> AgentToolOutput? {
         let number = { (key: String) -> Double? in a[key].flatMap(Double.init) }
-        var rho = 2.7, alpha = 0.0, beta = 0.0
-        if case .iakoubovskii(let r, let c, let b) = session.meanFreePath { rho = r; alpha = c; beta = b }
+        var density = number("density")
+        if density == nil, case .iakoubovskii(let typed) = session.meanFreePath { density = typed }
+        // The angles are the microscope's: the fit takes the same two.
+        func setEstimate() {
+            if let alpha = number("mfp_convergence") { session.setConvergence(alpha) }
+            if let beta = number("mfp_collection") { session.setCollection(beta) }
+            session.setMeanFreePath(.iakoubovskii(density: density))
+        }
         switch a["mfp"] {
         case "none": session.setMeanFreePath(.none)
         case "given":
@@ -353,16 +361,14 @@ extension MacTEMAgentDoor {
             session.setMeanFreePath(.given(nanometres: nm))
         case "estimate":
             if let why = session.lambdaEstimateBlocker { return .refusal(status: 409, message: why) }
-            session.setMeanFreePath(.iakoubovskii(density: number("density") ?? rho, convergenceMrad: number("mfp_convergence") ?? alpha,
-                                                  collectionMrad: number("mfp_collection") ?? beta))
+            setEstimate()
         default:
             if let nm = number("lambda_nm") { session.setMeanFreePath(.given(nanometres: nm)) }
             if a["density"] != nil || a["mfp_convergence"] != nil || a["mfp_collection"] != nil {
                 guard case .iakoubovskii = session.meanFreePath else {
                     return .refusal(status: 409, message: "density, mfp_convergence and mfp_collection are the estimate's; set mfp estimate with them.")
                 }
-                session.setMeanFreePath(.iakoubovskii(density: number("density") ?? rho, convergenceMrad: number("mfp_convergence") ?? alpha,
-                                                      collectionMrad: number("mfp_collection") ?? beta))
+                setEstimate()
             }
         }
         return nil

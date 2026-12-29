@@ -68,8 +68,8 @@ extension EELSSession {
     /// the angles the room uses and the stage tilt the file states. Nil before there is a spectrum.
     package func spectrumMSA() throws -> Data? {
         guard let plot else { return nil }
-        let microscope = EELSExports.MSAMicroscope(beamEnergyKeV: beamEnergyKeV, convergenceMrad: typedConvergenceMrad ?? source?.convergenceMrad,
-                                                   collectionMrad: typedCollectionMrad ?? source?.collectionMrad, alphaTiltDegrees: source?.alphaTiltDegrees)
+        let microscope = EELSExports.MSAMicroscope(beamEnergyKeV: beamEnergyKeV, convergenceMrad: convergenceMrad,
+                                                   collectionMrad: collectionMrad, alphaTiltDegrees: source?.alphaTiltDegrees)
         return try EELSExports.spectrumMSA(plot, fileName: fileName, microscope: microscope)
     }
 

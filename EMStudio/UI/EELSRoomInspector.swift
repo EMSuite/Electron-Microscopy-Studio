@@ -300,7 +300,7 @@ struct EELSProcessingSection: View {
     /// λ: none (t/λ only), a typed value, or the estimate (Iakoubovskii, from E₀, α, β and a density). The result says which it is.
     @ViewBuilder private var lambdaRows: some View {
         SegmentedPicker(label: "Mean free path λ", items: [(Kind.none, .title("No λ", help: "t/λ only")), (.given, .title("Typed λ", help: "Type λ in nm: t = λ · t/λ")),
-                                                          (.estimate, .title("Estimate λ", help: session.lambdaEstimateBlocker ?? "Iakoubovskii's λ from E₀, α, β and a density"))],
+                                                          (.estimate, .title("Estimate λ", help: session.lambdaEstimateBlocker ?? "Iakoubovskii's λ from E₀, α, β and your sample's density"))],
                         selection: Binding(get: { kind }, set: { select($0) }))   // a closure: Swift 6.3.3 crashes in IRGen on `set: select`
             .accessibilityIdentifier("eels.mfp")
         switch session.meanFreePath {
@@ -309,38 +309,40 @@ struct EELSProcessingSection: View {
         case .given(let nm):
             InspectorRow("λ (nm)") {
                 OptionalNumericField(title: "Mean free path", value: nm, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...6)),
-                                     unit: "nm", prompt: "100") { v in session.setMeanFreePath(.given(nanometres: v)) }
+                                     unit: "nm", prompt: "Not set") { v in session.setMeanFreePath(.given(nanometres: v)) }
                     .accessibilityIdentifier("eels.lambda")
             }
-        case .iakoubovskii(let rho, let alpha, let beta):
-            InspectorValueRow("λ", session.map?.meanFreePathNM.map { "\(EELSRoomFormat.sig($0, 3)) nm · estimated" } ?? "estimated once the map has run")
+        case .iakoubovskii(let density):
+            InspectorValueRow("λ", session.map?.meanFreePathNM.map { "\(EELSRoomFormat.sig($0, 3)) nm · estimated" }
+                              ?? (session.lambdaNeeds == nil ? "estimated once the map has run" : "not set"))
                 .accessibilityIdentifier("eels.lambda")
             InspectorRow("Density") {
-                OptionalNumericField(title: "Density", value: rho, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...6)),
-                                     unit: "g/cm³", prompt: "2.7") { v in session.setMeanFreePath(.iakoubovskii(density: v, convergenceMrad: alpha, collectionMrad: beta)) }
+                OptionalNumericField(title: "Density", value: density, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...6)),
+                                     unit: "g/cm³", prompt: "Not set") { v in session.setMeanFreePath(.iakoubovskii(density: v)) }
             }
-            InspectorRow("Convergence") {
-                OptionalNumericField(title: "Convergence semi-angle", value: alpha, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...6)),
-                                     unit: "mrad", prompt: "0") { v in session.setMeanFreePath(.iakoubovskii(density: rho, convergenceMrad: v, collectionMrad: beta)) }
+            // The microscope's two angles, the ones the fit takes too: one number, shown in both places.
+            InspectorRow("Convergence α") {
+                OptionalNumericField(title: "Convergence semi-angle", value: session.convergenceMrad, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...6)),
+                                     unit: "mrad", prompt: "Not set") { v in session.setConvergence(v) }
             }
-            InspectorRow("Collection") {
-                OptionalNumericField(title: "Collection semi-angle", value: beta, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...6)),
-                                     unit: "mrad", prompt: "0") { v in session.setMeanFreePath(.iakoubovskii(density: rho, convergenceMrad: alpha, collectionMrad: v)) }
+            InspectorRow("Collection β") {
+                OptionalNumericField(title: "Collection semi-angle", value: session.collectionMrad, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...6)),
+                                     unit: "mrad", prompt: "Not set") { v in session.setCollection(v) }
             }
         }
-        if let lambdaNotice { InspectorNote(lambdaNotice).accessibilityIdentifier("eels.lambda.notice") }
+        if let notice = lambdaNotice ?? session.lambdaNeeds { InspectorNote(notice).accessibilityIdentifier("eels.lambda.notice") }
+        if let factor = session.map?.angularCorrection { InspectorNote(EELSRoomFormat.angularCorrectionNote(factor)) }
     }
 
     private func select(_ new: Kind) {
-        let file = EELSFileMicroscope(session.source)
         lambdaNotice = nil
+        guard new != kind else { return }
         switch new {
         case .none: session.setMeanFreePath(.none)
-        case .given: session.setMeanFreePath(.given(nanometres: 100))
+        case .given: session.setMeanFreePath(.given(nanometres: nil))
         case .estimate:
             if let why = session.lambdaEstimateBlocker { lambdaNotice = why; return }
-            session.setMeanFreePath(.iakoubovskii(density: 2.7, convergenceMrad: session.typedConvergenceMrad ?? file?.convergenceMrad ?? 0,
-                                                  collectionMrad: session.typedCollectionMrad ?? file?.collectionMrad ?? 0))
+            session.setMeanFreePath(.iakoubovskii(density: nil))
         }
     }
 }
@@ -419,12 +421,12 @@ struct EELSFittingSection: View {
                     .accessibilityIdentifier("eels.beamEnergy")
             }
             InspectorRow("Convergence α") {
-                OptionalNumericField(title: "Convergence semi-angle", value: session.typedConvergenceMrad ?? file?.convergenceMrad,
+                OptionalNumericField(title: "Convergence semi-angle", value: session.convergenceMrad,
                                      format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...6)), unit: "mrad", prompt: "Not set") { v in session.setConvergence(v) }
                     .accessibilityIdentifier("eels.convergence")
             }
             InspectorRow("Collection β") {
-                OptionalNumericField(title: "Collection semi-angle", value: session.typedCollectionMrad ?? file?.collectionMrad,
+                OptionalNumericField(title: "Collection semi-angle", value: session.collectionMrad,
                                      format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...6)), unit: "mrad", prompt: "Not set") { v in session.setCollection(v) }
                     .accessibilityIdentifier("eels.collection")
             }

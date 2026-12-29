@@ -478,8 +478,13 @@ extension EELSRoomFormat {
         switch choice {
         case .none: nil
         case .given: "given"
-        case .iakoubovskii(let rho, _, _): "Iakoubovskii, \(sig(rho, 4, locale: locale)) g/cm³"
+        case .iakoubovskii(let rho): "Iakoubovskii" + (rho.map { ", \(sig($0, 4, locale: locale)) g/cm³" } ?? "")
         }
+    }
+
+    /// The estimate's factor on t/λ, for the room's λ rows: with the estimate chosen every t/λ is multiplied by it, as exSpy does.
+    package static func angularCorrectionNote(_ factor: Double) -> String {
+        "t/λ includes Iakoubovskii's correction for the two angles, × \(sig(factor, 3))."
     }
 
     /// Where a value comes from: the file, typed, or nowhere.

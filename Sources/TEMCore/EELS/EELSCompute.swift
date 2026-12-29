@@ -23,11 +23,13 @@ package nonisolated enum EELSThresholdChoice: Codable, Equatable, Sendable {
     }
 }
 
-/// Where λ comes from, as the room offers it; E0 and the angles come from the file or are typed.
+/// Where λ comes from, as the room offers it; E0 and the angles are the microscope's (typed, or the file's). A nil number is one nobody has typed:
+/// the room starts with none, as exSpy does, and gives t/λ alone until there is one, never a t in nm that stands on a number of its own.
 package nonisolated enum EELSMeanFreePathChoice: Codable, Equatable, Sendable {
     case none
-    case given(nanometres: Double)
-    case iakoubovskii(density: Double, convergenceMrad: Double, collectionMrad: Double)
+    case given(nanometres: Double?)
+    /// Iakoubovskii's λ and angular correction for a sample of this density (g/cm³).
+    case iakoubovskii(density: Double?)
 }
 
 /// One map of the room, as a tile shows it: values over the scan grid, NaN where the kit has none.
@@ -82,15 +84,34 @@ package enum EELSCompute {
         try EELSThickness.logRatio(image, threshold: threshold.rule, meanFreePath: meanFreePath, cancelled: cancelled, progress: progress)
     }
 
-    /// The kit's source for a choice and the file's or typed beam energy; nil for none. Throws a sentence when the beam energy is missing.
-    package static func source(_ choice: EELSMeanFreePathChoice, beamEnergyKeV: Double?) throws -> MeanFreePathSource? {
+    /// The kit's source for a choice and the microscope's beam energy and angles (the file's or typed); nil for none, and for a choice that still
+    /// needs a number (`needs`). Throws a sentence when the beam energy is missing.
+    package static func source(_ choice: EELSMeanFreePathChoice, beamEnergyKeV: Double?, convergenceMrad: Double?,
+                               collectionMrad: Double?) throws -> MeanFreePathSource? {
         switch choice {
         case .none: return nil
-        case .given(let nm): return .given(nm)
-        case .iakoubovskii(let rho, let alpha, let beta):
+        case .given(let nm): return nm.map { .given($0) }
+        case .iakoubovskii(let density):
             guard let e0 = beamEnergyKeV, e0 > 0 else { throw EELSRoomRefusal.needsBeamEnergy }
-            return .iakoubovskii(density: rho, beamEnergyKeV: e0, convergenceMrad: alpha, collectionMrad: beta)
+            guard let density, let convergenceMrad, let collectionMrad, collectionMrad > 0 else { return nil }
+            return .iakoubovskii(density: density, beamEnergyKeV: e0, convergenceMrad: convergenceMrad, collectionMrad: collectionMrad)
         }
+    }
+
+    /// What a choice still needs before there is a t in nm, in a sentence; nil when it has all, and without λ. exSpy gives no thickness in nm without
+    /// the density and both angles either.
+    package static func needs(_ choice: EELSMeanFreePathChoice, convergenceMrad: Double?, collectionMrad: Double?) -> String? {
+        var missing: [String] = []
+        switch choice {
+        case .none: return nil
+        case .given(let nm): return nm == nil ? "t in nm needs the mean free path of your sample." : nil
+        case .iakoubovskii(let density):
+            if density == nil { missing.append("the density of your sample") }
+            if convergenceMrad == nil { missing.append("the convergence angle (0 for a parallel beam)") }
+            if (collectionMrad ?? 0) <= 0 { missing.append("the collection angle") }
+        }
+        guard let last = missing.popLast() else { return nil }
+        return "λ and t in nm need " + (missing.isEmpty ? last : missing.joined(separator: ", ") + " and " + last) + "."
     }
 
     /// The five tiles of the design: t/λ, t (when λ is given), the zero-loss peak's centre, I_0 and I_total.

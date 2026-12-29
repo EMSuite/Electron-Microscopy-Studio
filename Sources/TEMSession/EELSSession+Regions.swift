@@ -171,7 +171,7 @@ extension EELSSession {
         let microscope = microscope, convolve = effectiveConvolve, edgeWindows = fitWindows
         let kind = fitModel, fitOnly = fitOnlyElements, answered = shownAnswered, fitTo = fitModel == .mlls ? fitToEV : nil, refs = fitReferences
         let rawCounts = !deconvolutionChoice.feedsTheFit, hasLowLoss = !onlyCoreLoss
-        let threshold = threshold, lambda = try? EELSCompute.source(meanFreePath, beamEnergyKeV: beamEnergyKeV)
+        let threshold = threshold, lambda = try? lambdaChoice()
         // What `EELSRegionCompute.row` needs to fit a region's edges, as this refresh takes them (the results say "Fitting" only then).
         isFittingRegions = !edges.isEmpty && microscope != nil && fitCore.map { $0.nx == low.nx && $0.ny == low.ny } == true
         // The cubes go to the task in a box it empties, never captured by value (`CubeHandoff`).
@@ -216,7 +216,7 @@ extension EELSSession {
         plotInterimTask = nil
         guard let low = workingLowLoss else { plot = nil; wholeMapPlot = nil; isPreviewing = false; plottedRegion = nil; return }
         let run = plotRun, core = shownCoreLoss, map = map, mapWarning = mapWarning, threshold = threshold, deconvolvedLow = shownDeconvolvedLow, answered = shownAnswered
-        let lambda = (try? EELSCompute.source(meanFreePath, beamEnergyKeV: beamEnergyKeV)) ?? nil
+        let lambda = (try? lambdaChoice()) ?? nil
         let pin = selectedPin, hasLowLoss = !onlyCoreLoss
         let region = pin?.region ?? .wholeMap, name = selectedRegionName
         // A drag's live spectrum is on screen until a plot of the selected shape lands (`isPreviewing` is cleared there, not here), so a second
@@ -332,7 +332,7 @@ extension EELSSession {
         previewDone = false
         let name = editing.flatMap { id in pins.first { $0.id == id }?.name } ?? "Region \(regionsIssued + 1)"
         let core = shownCoreLoss, map = map, mapWarning = mapWarning, threshold = threshold, answered = shownAnswered, hasLowLoss = !onlyCoreLoss
-        let lambda = (try? EELSCompute.source(meanFreePath, beamEnergyKeV: beamEnergyKeV)) ?? nil
+        let lambda = (try? lambdaChoice()) ?? nil
         let cubes = CubeHandoff((low: low, core: core))
         let task = Task.detached(priority: .userInitiated) { [weak self] in
             guard let given = cubes.take() else { return }
