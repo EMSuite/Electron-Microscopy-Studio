@@ -41,7 +41,7 @@ struct WindowTabbing: NSViewRepresentable {
         /// Runs when the view enters its window. The mode alone came too late: AppKit had already decided the window was not a tab
         /// (driven 2026-11-10, System Settings' "Prefer tabs" at its default). So a window asked for as a tab (`AppWindows.openInTabs`)
         /// is added to the tab group of the window that asked for it once it is on screen, AppKit's own `addTabbedWindow(_:ordered:)`, after the
-        /// tab shown there, so the files of one open keep their order. The asker closed or minimised meanwhile: the window in front takes its place.
+        /// tab shown there, so the files of one open keep their order. The asker closed meanwhile: the window in front takes its place.
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window else { return }
@@ -61,12 +61,13 @@ struct WindowTabbing: NSViewRepresentable {
             guard let request = windows?.takeTabRequest() else { return }
             Task { @MainActor [weak window] in
                 guard let window, (window.tabbedWindows?.count ?? 1) <= 1 else { return }
-                let takesTabs: (NSWindow) -> Bool = {
+                // A tab behind another is not on screen: the tab shown stands for its group. A minimised asker comes back from the Dock with its new tab.
+                let asker = (request.asker?.sheetWindow?() as? NSWindow).map { $0.tabGroup?.selectedWindow ?? $0 }
+                if let asker, asker.isMiniaturized { asker.deminiaturize(nil) }
+                let front = NSApp.orderedWindows.first {
                     $0 !== window && $0.isVisible && !($0 is NSPanel) && $0.tabbingIdentifier == window.tabbingIdentifier
                 }
-                // A tab behind another is not on screen: the tab shown stands for its group.
-                let asker = (request.asker?.sheetWindow?() as? NSWindow).map { $0.tabGroup?.selectedWindow ?? $0 }
-                guard let host = asker.flatMap({ takesTabs($0) ? $0 : nil }) ?? NSApp.orderedWindows.first(where: takesTabs) else { return }
+                guard let host = asker ?? front, host !== window else { return }
                 host.addTabbedWindow(window, ordered: .above)
                 window.makeKeyAndOrderFront(nil)
             }
