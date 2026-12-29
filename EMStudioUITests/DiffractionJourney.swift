@@ -38,6 +38,8 @@ nonisolated final class DiffractionJourney: Journey {
         try step("launch with the demo pattern") {
             launch(["--demo-diffraction-fixture", "--export-dir", "macTEM-ui-export"])
             waitFor("diffraction.pane", timeout: 60)
+            // The file brings a scale, so the room opens on Index (`DiffractionPart.opening`).
+            waitFor("diffraction.part.calibrate", timeout: 20).click()
             showInspector(waitingFor: "diffraction.calibrate")
         }
         try step("the pane opens on the pattern, not on the whole frame") {
@@ -156,7 +158,7 @@ nonisolated final class DiffractionJourney: Journey {
             waitFor("diffraction.pane", timeout: 60)
             XCTAssertEqual(tilt(), 0, "the spots open on the zone axis")
         }
-        var dragged = 0.0
+        var dragged = 0.0, pressed = 0.0
         try step("drag the simulated spots 100 points along the columns: about 5°") {
             waitFor("diffraction.tool.tilt").click()
             try requireFrontmost()
@@ -166,19 +168,19 @@ nonisolated final class DiffractionJourney: Journey {
             XCTAssertEqual(dragged, 5, accuracy: 1)
         }
         try step("ten ⌥→ keys tilt them 1° further") {
-            var slowest = 0.0
-            for _ in 0..<10 {
-                let start = ProcessInfo.processInfo.systemUptime
-                app.typeKey(.rightArrow, modifierFlags: .option)
-                slowest = max(slowest, ProcessInfo.processInfo.systemUptime - start)
+            // In one go: `typeKey` waits for the app after each key, 2.5 s on GitHub's Mac, and keys a second or more apart are steps of
+            // their own.
+            let start = ProcessInfo.processInfo.systemUptime
+            XCUIElement.perform(withKeyModifiers: .option) {
+                app.typeText(String(repeating: XCUIKeyboardKey.rightArrow.rawValue, count: 10))
             }
+            pressed = ProcessInfo.processInfo.systemUptime - start
             XCTAssertEqual(tilt { $0 > dragged + 0.85 }, dragged + 1, accuracy: 0.11)
-            // Keys a second or more apart are steps of their own, so this machine must have pressed them faster.
-            XCTAssertLessThan(slowest, 1, "too slow a machine for one run of keys")
         }
         try step("one ⌘Z takes all ten back and leaves the drag, the next takes the drag") {
             app.typeKey("z", modifierFlags: .command)
-            XCTAssertEqual(tilt { $0 < dragged + 0.85 }, dragged, accuracy: 0.01, "one ⌘Z stands at the end of the drag")
+            XCTAssertEqual(tilt { $0 < dragged + 0.85 }, dragged, accuracy: 0.01,
+                           "one ⌘Z stands at the end of the drag (the ten keys took \(pressed) s)")
             app.typeKey("z", modifierFlags: .command)
             XCTAssertEqual(tilt { $0 < 1 }, 0, "the second ⌘Z stands on the zone axis")
         }

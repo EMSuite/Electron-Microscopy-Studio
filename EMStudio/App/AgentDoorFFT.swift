@@ -22,6 +22,7 @@ import ImagoFFT
 import ImagoFilters
 import ShellAgentDoor
 import ShellMetal
+import ShellUndo
 import TEMCore
 import TEMSession
 
@@ -97,7 +98,7 @@ extension MacTEMAgentDoor {
             switch fftItem(appState) {
             case .refused(let refusal): return refusal
             case .item(let item):
-                if let refusal = applyFFT(call.arguments, to: item) { return refusal }
+                if let refusal = applyFFT(call.arguments, to: item, undoManager: appState.undoManager) { return refusal }
                 return .json(fft(item))
             }
         }),
@@ -346,8 +347,8 @@ extension MacTEMAgentDoor {
     // MARK: Acting
 
     /// `set_fft`: every check first, so a refused call changes nothing; then the region, the preprocess, the view, the mask, the
-    /// finder and the filters through the analysis' intents.
-    static func applyFFT(_ a: [String: String], to item: OpenItem) -> AgentToolOutput? {
+    /// finder and the filters through the analysis' intents, as one step of Edit > Undo.
+    static func applyFFT(_ a: [String: String], to item: OpenItem, undoManager: UndoManager? = nil) -> AgentToolOutput? {
         let analysis = item.fft
         guard let image = item.session.image else { return noFFTImage }
         let number = { (key: String) -> Double? in a[key].flatMap(Double.init) }
@@ -387,6 +388,13 @@ extension MacTEMAgentDoor {
             return .refusal(status: 409, message: "\(entry.title) is not available yet: it needs " + needs(view) + ".")
         }
 
+        analysis.steps.perform(.changeFFTSettings, in: undoManager) { set(a, region: region, on: $0) }
+        return nil
+    }
+
+    private static func set(_ a: [String: String], region: PixelCrop??, on analysis: FFTAnalysis) {
+        let number = { (key: String) -> Double? in a[key].flatMap(Double.init) }
+        let band = a["bandpass"] ?? bandWord(analysis.preprocess.bandpass)
         if let region { analysis.setRegion(region, committed: true) }
         var p = analysis.preprocess
         if let w = a["taper"].flatMap(FFTPreprocess.Window.init(rawValue:)) { p.window = w }
@@ -421,7 +429,6 @@ extension MacTEMAgentDoor {
         if let r = a["strain_reference"].flatMap(FFTStrainReference.init(rawValue:)) { analysis.setStrainReference(r) }
         if a["strain"] == "true" { analysis.runStrain() }
         if let view = a["view"].flatMap(FFTAnalysis.SourceView.init(rawValue:)) { analysis.setSourceView(view) }
-        return nil
     }
 
     private static func isGaussian(_ s: FFTPreprocess.Smoothing) -> Bool { if case .gaussian = s { true } else { false } }
@@ -485,12 +492,21 @@ extension MacTEMAgentDoor {
             return .refusal(status: 404, message: "There is no spot \(n); get_fft lists the spots.")
         }
 
-        for id in lists["in_mask"] ?? [] { analysis.setInMask(id, true) }
-        for id in lists["out_of_mask"] ?? [] { analysis.setInMask(id, false) }
         if let n = a["select"].flatMap(Int.init) { analysis.selection = analysis.spots.first { $0.number == n }?.id }
-        if let ids = lists["remove"] { FFTSpotUndo.remove(ids, in: analysis, undoManager: undoManager) }
-        if a["find"] == "true" { analysis.findSpots() }
-        if let bin = measureBin { analysis.measureSpot(row: bin.row, col: bin.col) }
+        // One step for the call, named as the room's own control where it does one thing. Find Spots is a step of its own, when it lands.
+        let masked = (lists["in_mask"] ?? []).count + (lists["out_of_mask"] ?? []).count
+        switch (masked, lists["remove"], measureBin) {
+        case (0, let ids?, nil): analysis.remove(ids, undoManager: undoManager)
+        case (0, nil, let bin?): analysis.measureSpot(row: bin.row, col: bin.col, undoManager: undoManager)
+        default:
+            analysis.steps.perform(.changeSpots, in: undoManager) { analysis in
+                for id in lists["in_mask"] ?? [] { analysis.setInMask(id, true) }
+                for id in lists["out_of_mask"] ?? [] { analysis.setInMask(id, false) }
+                for id in lists["remove"] ?? [] { analysis.removeSpot(id) }
+                if let bin = measureBin { analysis.measureSpot(row: bin.row, col: bin.col) }
+            }
+        }
+        if a["find"] == "true" { analysis.findSpots(undoManager: undoManager) }
         return nil
     }
 }

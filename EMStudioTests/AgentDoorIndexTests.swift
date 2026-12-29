@@ -263,6 +263,33 @@ nonisolated final class AgentDoorIndexTests: XCTestCase {
         XCTAssertFalse(undo.canUndo)
     }
 
+    /// What one call sets is one step, also when it sets two things (#1408). Red before: each was a step of its own, one undo only while both
+    /// were registered in one event.
+    @MainActor func testACallThatSetsTwoThingsIsOneNamedUndo() async throws {
+        let (state, item) = try await diffractionWindow()
+        let analysis = item.diffraction, undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        try await undoable(undo, "simulate_pattern", ["double_diffraction": true, "excitation_error": 0.01])
+        XCTAssertEqual(undo.undoActionName, "Change Simulation")
+        try await undoable(undo, "set_diffraction_marks", ["add_spot": "200 200"])
+        XCTAssertEqual(undo.undoActionName, "Add Spot")
+        let first = analysis.spots.map(\.id)
+        try await undoable(undo, "set_diffraction_marks", ["add_spot": "300 300", "remove": "spot 1"])
+        XCTAssertEqual(undo.undoActionName, "Change Rings and Spots")
+        XCTAssertEqual(analysis.spots.count, 1)
+        XCTAssertNotEqual(analysis.spots.map(\.id), first)
+
+        undo.undo()
+        XCTAssertEqual(analysis.spots.map(\.id), first)
+        undo.undo()
+        XCTAssertTrue(analysis.spots.isEmpty)
+        undo.undo()
+        XCTAssertFalse(analysis.simulation.doubleDiffraction)
+        XCTAssertNotEqual(analysis.simulation.excitationError, 0.01)
+        XCTAssertFalse(undo.canUndo)
+    }
+
     /// #1003: the picture is the pattern shown now, with the room's display. A CBED item's pixels replaced at the same size (another
     /// stored thickness) and the Log switch each give another picture, with the room never drawn on screen. Red before: the door
     /// refused while the room had not drawn the pattern, and once it had, it drew that first canvas whatever pixels or Log followed.

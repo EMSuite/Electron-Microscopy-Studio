@@ -30,6 +30,7 @@
 import ShellControls
 import ShellInspector
 import ShellLayout
+import ShellUndo
 import SwiftUI
 import Charts
 import TEMCore
@@ -110,13 +111,13 @@ private struct FFTRegionSection: View {
             }
             InspectorActionRow {
                 Button("Clear Region") {
-                    PendingEdits.run { FFTRegionUndo.commit(nil, in: analysis, undoManager: undoManager, actionName: "Clear Region") }
+                    PendingEdits.run { analysis.commitRegion(nil, .clearRegion, undoManager: undoManager) }
                 }
                     .disabled(region == nil)
                     .accessibilityIdentifier("fft.region.clear")
                 Button("Use Centred Square") {
                     PendingEdits.run {
-                        FFTRegionUndo.commit(centred, in: analysis, undoManager: undoManager, actionName: "Use Centred Square")
+                        analysis.commitRegion(centred, .useCentredSquare, undoManager: undoManager)
                     }
                 }
                 .disabled(centred == nil || centred == region)
@@ -153,7 +154,7 @@ private struct FFTRegionSection: View {
               let crop = FFTRoomFormat.region(typing: typed, into: field, current: current,
                                               width: image.width, height: image.height),
               crop != current else { return }
-        FFTRegionUndo.commit(crop, in: analysis, undoManager: undoManager, actionName: "Change Region")
+        analysis.commitRegion(crop, .changeRegion, undoManager: undoManager)
     }
 }
 
@@ -161,14 +162,33 @@ private struct FFTRegionSection: View {
 /// puts on the spectrum), Gaussian smoothing and a band-pass, ImagoKit's.
 private struct FFTPreprocessRows: View {
     let analysis: FFTAnalysis
+    @Environment(\.undoManager) private var undoManager
 
     private enum SmoothingKind: Hashable { case none, gaussian }
     private enum BandKind: Hashable { case none, differenceOfGaussians, highPass, lowPass }
 
+    /// One control's change, on what is set now, as one step.
+    private func change(_ name: UndoName, _ edit: (inout FFTPreprocess) -> Void) {
+        var new = analysis.preprocess
+        edit(&new)
+        analysis.setPreprocess(new, name, undoManager: undoManager)
+    }
+
+    private func choose(_ kind: BandKind) {
+        change(.changeBandPass) {
+            switch kind {
+            case .none: $0.bandpass = .none
+            case .differenceOfGaussians: $0.bandpass = .differenceOfGaussians(lowSigma: lowSigma($0))
+            case .highPass: $0.bandpass = .butterworth(cutoff: cutoff($0), highPass: true)
+            case .lowPass: $0.bandpass = .butterworth(cutoff: cutoff($0), highPass: false)
+            }
+        }
+    }
+
     var body: some View {
         let p = analysis.preprocess
         InspectorRow("Window") {
-            Picker("Window", selection: Binding(get: { p.window }, set: { new in var n = p; n.window = new; analysis.setPreprocess(n) })) {
+            Picker("Window", selection: Binding(get: { p.window }, set: { new in change(.changeWindow) { $0.window = new } })) {
                 ForEach(FFTPreprocess.Window.allCases) { Text($0.title).tag($0) }
             }
             .labelsHidden().fixedSize()
@@ -177,7 +197,7 @@ private struct FFTPreprocessRows: View {
         }
         InspectorRow("Smoothing") {
             Picker("Smoothing", selection: Binding(get: { smoothingKind(p) }, set: { kind in
-                var n = p; n.smoothing = kind == .gaussian ? .gaussian(sigma: sigma(p)) : .none; analysis.setPreprocess(n)
+                change(.changeSmoothing) { $0.smoothing = kind == .gaussian ? .gaussian(sigma: sigma($0)) : .none }
             })) {
                 Text("None").tag(SmoothingKind.none)
                 Text("Gaussian").tag(SmoothingKind.gaussian)
@@ -189,21 +209,12 @@ private struct FFTPreprocessRows: View {
             InspectorRow("σ") {
                 OptionalNumericField(title: "Smoothing sigma", value: sigma, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...3)),
                                      unit: "px", prompt: "1") { v in
-                    var n = p; n.smoothing = .gaussian(sigma: min(max(v, 0.1), 50)); analysis.setPreprocess(n)
+                    change(.changeSmoothing) { $0.smoothing = .gaussian(sigma: min(max(v, 0.1), 50)) }
                 }
             }
         }
         InspectorRow("Band-pass") {
-            Picker("Band-pass", selection: Binding(get: { bandKind(p) }, set: { kind in
-                var n = p
-                switch kind {
-                case .none: n.bandpass = .none
-                case .differenceOfGaussians: n.bandpass = .differenceOfGaussians(lowSigma: lowSigma(p))
-                case .highPass: n.bandpass = .butterworth(cutoff: cutoff(p), highPass: true)
-                case .lowPass: n.bandpass = .butterworth(cutoff: cutoff(p), highPass: false)
-                }
-                analysis.setPreprocess(n)
-            })) {
+            Picker("Band-pass", selection: Binding(get: { bandKind(p) }, set: { choose($0) })) {
                 Text("None").tag(BandKind.none)
                 Text("Difference of Gaussians").tag(BandKind.differenceOfGaussians)
                 Text("Butterworth high-pass").tag(BandKind.highPass)
@@ -218,14 +229,14 @@ private struct FFTPreprocessRows: View {
             InspectorRow("Low σ") {
                 OptionalNumericField(title: "Low sigma", value: low, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...3)),
                                      unit: "px", prompt: "2") { v in
-                    var n = p; n.bandpass = .differenceOfGaussians(lowSigma: min(max(v, 0.1), 50)); analysis.setPreprocess(n)
+                    change(.changeBandPass) { $0.bandpass = .differenceOfGaussians(lowSigma: min(max(v, 0.1), 50)) }
                 }
             }
         case .butterworth(let c, let high):
             InspectorRow("Cutoff") {
                 OptionalNumericField(title: "Cutoff frequency ratio", value: c, format: FloatingPointFormatStyle<Double>.number.precision(.significantDigits(1...3)),
                                      unit: FFTPreprocess.cutoffUnit, prompt: "0.1") { v in
-                    var n = p; n.bandpass = .butterworth(cutoff: min(max(v, 0.001), 0.5), highPass: high); analysis.setPreprocess(n)
+                    change(.changeBandPass) { $0.bandpass = .butterworth(cutoff: min(max(v, 0.001), 0.5), highPass: high) }
                 }
                 .help(FFTPreprocess.cutoffHelp)
             }
@@ -314,7 +325,7 @@ private struct FFTSpotsSection: View {
                 InspectorNote("Yellow ring: a measured spot; blue: the selected one; dashed: not measured. ⚠ marks a spot with another peak close by.")
                 notes(for: spots)
                 InspectorActionRow {
-                    Button("Remove All") { FFTSpotUndo.remove(spots.map(\.id), in: analysis, undoManager: undoManager) }
+                    Button("Remove All") { analysis.remove(spots.map(\.id), undoManager: undoManager) }
                 }
             }
             if let spectrum {
@@ -364,7 +375,7 @@ private struct FFTSpotsList: View {
         .focusable()
         .focused($hasFocus)
         .simultaneousGesture(TapGesture().onEnded { hasFocus = true })
-        .onDeleteCommand { if let selection { FFTSpotUndo.remove([selection], in: analysis, undoManager: undoManager) } }
+        .onDeleteCommand { if let selection { analysis.remove([selection], undoManager: undoManager) } }
         .onCopyCommand { copyProviders() }
         .onMoveCommand { move($0) }
     }
@@ -420,7 +431,7 @@ private struct FFTSpotRow: View {
                 .toggleStyle(.checkbox)
                 .disabled(spot.measured == nil)
                 .help(spot.measured == nil ? "Only a measured spot can be in the mask" : "Pass this spot in the masked inverse")
-            Button("Remove", systemImage: "xmark") { FFTSpotUndo.remove([spot.id], in: analysis, undoManager: undoManager) }
+            Button("Remove", systemImage: "xmark") { analysis.remove([spot.id], undoManager: undoManager) }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
                 .help("Remove")
@@ -492,7 +503,7 @@ private struct FFTSpotRow: View {
 
     /// A refused or measuring spot has no centroid, so it is never in the mask.
     private var inMask: Binding<Bool> {
-        Binding(get: { spot.inMask && spot.measured != nil }, set: { analysis.setInMask(spot.id, $0) })
+        Binding(get: { spot.inMask && spot.measured != nil }, set: { analysis.setInMask(spot.id, $0, undoManager: undoManager) })
     }
 }
 
@@ -501,6 +512,7 @@ private struct FFTMeasureAt: View {
     let analysis: FFTAnalysis
     let width: Int
     let height: Int
+    @Environment(\.undoManager) private var undoManager
     @State private var isOpen = false
     @State private var kx = 0
     @State private var ky = 0
@@ -533,7 +545,7 @@ private struct FFTMeasureAt: View {
 
     private func measure() {
         guard let bin = SpectrumBin.at(kx: kx, ky: ky, width: width, height: height) else { return }
-        analysis.measureSpot(row: bin.row, col: bin.col)
+        analysis.measureSpot(row: bin.row, col: bin.col, undoManager: undoManager)
     }
 }
 
@@ -638,6 +650,7 @@ struct FFTRadialChart: View {
 /// The mask's Radius and Edge in bins, and how many spots it takes. Shown once a spot is measured (a refused spot has no centroid).
 private struct FFTMaskSection: View {
     let analysis: FFTAnalysis
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         let spots = analysis.spots
@@ -661,11 +674,11 @@ private struct FFTMaskSection: View {
     private static let step = 0.5
 
     private var radius: Binding<Double> {
-        Binding(get: { analysis.maskRadius }, set: { analysis.setMask(radius: $0, edge: analysis.maskEdge) })
+        Binding(get: { analysis.maskRadius }, set: { analysis.setMaskRadius($0, undoManager: undoManager) })
     }
 
     private var edge: Binding<Double> {
-        Binding(get: { analysis.maskEdge }, set: { analysis.setMask(radius: analysis.maskRadius, edge: $0) })
+        Binding(get: { analysis.maskEdge }, set: { analysis.setMaskEdge($0, undoManager: undoManager) })
     }
 }
 
@@ -675,6 +688,11 @@ private struct FFTMaskSection: View {
 /// window, Map Strain, the last run's ranges and any refusal. Shown once a spot is measured, as the Masked Inverse is.
 private struct FFTStrainSection: View {
     let analysis: FFTAnalysis
+    @Environment(\.undoManager) private var undoManager
+
+    private func setReference(_ new: FFTStrainReference) {
+        analysis.steps.perform(.changeStrainReference, in: undoManager) { $0.setStrainReference(new) }
+    }
 
     var body: some View {
         if analysis.hasMeasuredSpot {
@@ -685,7 +703,7 @@ private struct FFTStrainSection: View {
                 InspectorValueRow("g₁, g₂", reflections.map { "spots \($0.0.spot) and \($0.1.spot)" } ?? "measure a second spot at an angle")
                 InspectorRow("Reference") {
                     Picker("Reference", selection: Binding(get: { analysis.strainReference },
-                                                           set: { analysis.setStrainReference($0) })) {
+                                                           set: { setReference($0) })) {
                         ForEach(FFTStrainReference.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .labelsHidden().fixedSize()
@@ -771,7 +789,7 @@ private struct FFTFiltersSection: View {
                     InspectorActionRow {
                         Button("Use Centred Square") {
                             PendingEdits.run {
-                                FFTRegionUndo.commit(centred, in: analysis, undoManager: undoManager, actionName: "Use Centred Square")
+                                analysis.commitRegion(centred, .useCentredSquare, undoManager: undoManager)
                             }
                         }
                         .disabled(centred == nil)
@@ -818,7 +836,9 @@ private struct FFTFiltersSection: View {
     /// A typed parameter, clamped into the range the filter accepts, on top of the parameters as they are now; the owner drops the
     /// last run's result.
     private func commit(_ parameter: FFTRoomFormat.FilterParameter, _ typed: Double) {
-        analysis.setFilterParameters(parameter.applying(typed, to: analysis.filterParameters))
+        analysis.steps.perform(.changeFilterParameters, in: undoManager) {
+            $0.setFilterParameters(parameter.applying(typed, to: $0.filterParameters))
+        }
     }
 
     private var smoothing: Binding<Bool> {
@@ -826,7 +846,7 @@ private struct FFTFiltersSection: View {
                 set: {
                     var parameters = analysis.filterParameters
                     parameters.smoothing = $0
-                    analysis.setFilterParameters(parameters)
+                    analysis.steps.perform(.changeFilterParameters, in: undoManager) { $0.setFilterParameters(parameters) }
                 })
     }
 }
@@ -929,22 +949,23 @@ struct FFTRoomInspectorInfo: View {
 /// between two peaks, and how many spots to put on the spectrum. They apply at the next Find Spots.
 private struct FFTSpotFinderRows: View {
     let analysis: FFTAnalysis
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         let finder = analysis.spotFinder
         InspectorRow("Threshold") {
-            OptionalNumericField(title: "Finder threshold", value: finder.thresholdFraction, format: .number.precision(.fractionLength(0...2)), unit: "of range") {
-                analysis.setSpotFinder(thresholdFraction: $0)
+            OptionalNumericField(title: "Finder threshold", value: finder.thresholdFraction, format: .number.precision(.fractionLength(0...2)), unit: "of range") { new in
+                analysis.steps.perform(.changeSpotFinder, in: undoManager) { $0.setSpotFinder(thresholdFraction: new) }
             }
         }
         InspectorRow("Distance") {
-            OptionalNumericField(title: "Finder minimum distance", value: finder.minDistance, format: IntegerFormatStyle<Int>.number, unit: "bins") {
-                analysis.setSpotFinder(minDistance: $0)
+            OptionalNumericField(title: "Finder minimum distance", value: finder.minDistance, format: IntegerFormatStyle<Int>.number, unit: "bins") { new in
+                analysis.steps.perform(.changeSpotFinder, in: undoManager) { $0.setSpotFinder(minDistance: new) }
             }
         }
         InspectorRow("Most spots") {
-            OptionalNumericField(title: "Finder spot count", value: finder.count, format: IntegerFormatStyle<Int>.number) {
-                analysis.setSpotFinder(count: $0)
+            OptionalNumericField(title: "Finder spot count", value: finder.count, format: IntegerFormatStyle<Int>.number) { new in
+                analysis.steps.perform(.changeSpotFinder, in: undoManager) { $0.setSpotFinder(count: new) }
             }
         }
     }
