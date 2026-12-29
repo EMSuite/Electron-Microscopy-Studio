@@ -443,6 +443,7 @@ nonisolated enum AgentDoorCoverage {
         "maps.slip.sampleX": .tool("set_maps"),
         "maps.slip.table": .tool("get_maps"),
         "maps.slip.title": .tool("get_maps"),
+        "maps.slip.traceOrigin": .tool("get_maps"),
         "maps.slip.traces": .tool("set_maps"),
         "maps.source": .tool("set_maps"),
         "maps.source.indexingOffer": .tool("get_maps"),

@@ -56,6 +56,17 @@ nonisolated final class SampleXOnMapTests: XCTestCase {
         XCTAssertGreaterThan(try Self.misfits("oxford_ctf", sampleX: .up)[4], 60, "a quarter turn off")
     }
 
+    /// The line over the slip table says where a trace angle starts: the words for a trace of 0° name the way that trace is drawn (#1505).
+    func testTheWordsForATraceAngleSayWhereItStarts() {
+        let words = ["to the left": SIMD2(-1.0, 0), "to the right": SIMD2(1.0, 0), "up": SIMD2(0, -1.0), "down": SIMD2(0, 1.0)]
+        for direction in SampleXOnMap.allCases {
+            let line = MapsRoomFormat.traceOrigin(direction), start = MapsRoomFormat.traceDirection(0, sampleX: direction)
+            let named = words.filter { line.contains("points \($0.key) on the map") }
+            XCTAssertEqual(named.count, 1, line)
+            XCTAssertLessThan(named.first.map { abs($0.value.x - start.x) + abs($0.value.y - start.y) } ?? 9, 1e-12, line)
+        }
+    }
+
     /// Who wrote the map says how the sample usually lies on it.
     func testAMapOpensAsItsMakerUsuallyHasIt() {
         for format in [".ang (EDAX TSL)", ".ang (EMsoft)", ".ang (orix)", ".h5 (EDAX OIM)", ".h5 (orix)", "kikuchipy h5ebsd", "EDAX h5ebsd",

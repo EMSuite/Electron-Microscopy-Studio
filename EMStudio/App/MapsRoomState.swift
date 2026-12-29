@@ -578,6 +578,17 @@ nonisolated enum MapsRoomFormat {
         return edges.map { (sampleX.onPicture($0.0), sampleX.onPicture($0.1)) }.sorted { ($0.0.z + $0.1.z) < ($1.0.z + $1.1.z) }
     }
 
+    /// Where a trace angle is counted from (#1505): the sample's Y, a quarter turn counter-clockwise from X on the map.
+    static func traceOrigin(_ sampleX: SampleXOnMap) -> String {
+        let y = switch sampleX {
+        case .up: "to the left"
+        case .left: "down"
+        case .down: "to the right"
+        case .right: "up"
+        }
+        return "Trace: the angle from the sample's Y, which points \(y) on the map, counter-clockwise."
+    }
+
     /// "Up", for the inspector's menu.
     static func sampleXTitle(_ direction: SampleXOnMap) -> String { direction.rawValue.capitalized }
 
@@ -686,7 +697,9 @@ nonisolated enum MapsRoomFormat {
             out.append(EBSDBrowsing.Row("Phase", legendLine(phase, id: id, count: document.phaseCounts[id] ?? 0, of: document.size, locale: locale)))
         }
         out.append(EBSDBrowsing.Row("Euler angles", Self.infoEuler(document)))
-        out.append(EBSDBrowsing.Row("IPF colours", "TSL key of each phase's Laue group (Nolze and Hielscher 2016), as orix 0.15.0"))
+        let turned = indexedPhases(document).contains { document.axes.hasXAlongAStar($0.phase) }
+        out.append(EBSDBrowsing.Row("IPF colours", "TSL key of each phase's Laue group (Nolze and Hielscher 2016), as orix 0.15.0"
+                + (turned ? "; hexagonal cells read as Oxford writes them, x along [10-10], where orix takes x along [2-1-10]" : "")))
         out.append(EBSDBrowsing.Row("Phase colours", Self.infoPhaseColours(document.source)))
         return out
     }

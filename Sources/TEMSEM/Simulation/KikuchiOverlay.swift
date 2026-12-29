@@ -216,7 +216,8 @@ package nonisolated enum KikuchiOverlay {
         let id = map.allPhaseIDs[index]
         guard id != PhaseList.notIndexedID, let phase = map.phases[id: id] else { return .failure(.notIndexed) }
         guard let b = bands(id, phase) else { return .failure(.noLattice(phase: phase.name)) }
-        return .success(pattern(phase: phase.name, rotation: map.rotations[index], bands: b, detector: dataset.detector, pc: pc, maxR: maxR,
+        let rotation = PatternFrame.rotation(map.rotations[index], phase: phase, format: dataset.format)
+        return .success(pattern(phase: phase.name, rotation: rotation, bands: b, detector: dataset.detector, pc: pc, maxR: maxR,
                                 beamEnergyKeV: beamEnergyKeV, master: master?(id, phase, b)))
     }
 

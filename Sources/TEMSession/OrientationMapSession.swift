@@ -61,8 +61,13 @@ package final class OrientationMapSession {
 
         package var fileName: String
         package var url: URL?
-        /// The map, fixed once the document is made: the numbers below are worked out from it then.
+        /// The map as its file gives it, fixed once the document is made: the numbers below are worked out from it then.
         package let map: CrystalMap
+        /// How the file's orientations take a hexagonal cell (#1505).
+        package let axes: MakerAxes
+        /// `map` with x along a in hexagonal phases: what the colours, the pole figures and the unit cell are made from. Made anew on each
+        /// call where something turns, which walks every point: ask for it off the main actor.
+        package var oriented: CrystalMap { axes.alongA(map) }
         package var source: Source
         /// "EDAX TSL .ang", "Oxford .ctf", "kikuchipy h5ebsd": who wrote the map, for Info.
         package var format: String
@@ -93,6 +98,7 @@ package final class OrientationMapSession {
             phaseCounts = counts
             notIndexedCount = counts[PhaseList.notIndexedID] ?? 0
             sampleX = OrientationMapSession.usualSampleX(format: format)
+            axes = OrientationMapSession.makerAxes(format: format)
         }
 
         package var id: ID { ID(fileName: fileName, source: source) }
@@ -328,9 +334,8 @@ package final class OrientationMapSession {
     package nonisolated static func usualSampleX(format: String) -> SampleXOnMap {
         // The app's own `.ctf` holds the Indexing room's angles as they are, in EDAX's frame.
         guard format != ownCTFFormat else { return .up }
-        let left = format.hasPrefix(".ctf") || format == angFormat(.astar) || format == h5oinaFormat || format == brukerFormat
-            || [EBSDFileFormat.oxfordH5OINA, .oxfordBinary, .brukerH5EBSD].contains { $0.rawValue == format }
-        return left ? .left : .up
+        if let patterns = EBSDFileFormat(rawValue: format) { return SampleXOnMap(patterns) }
+        return format.hasPrefix(".ctf") || [angFormat(.astar), h5oinaFormat, brukerFormat].contains(format) ? .left : .up
     }
 
     nonisolated static let ownCTFFormat = ".ctf (\(AppName.writer))"
@@ -339,6 +344,16 @@ package final class OrientationMapSession {
     nonisolated static func isOwnCTF(_ header: [String]) -> Bool {
         guard let author = header.first(where: { $0.hasPrefix("Author\t") })?.dropFirst("Author\t".count) else { return false }
         return [AppName.writer, "macEM"].contains { author == $0 || author.hasPrefix($0 + " ") }
+    }
+
+    /// The axes of a hexagonal cell in a file of this format: Oxford's x along a* in `.h5oina` and `.ebsp`, and in a `.ctf` by Oxford,
+    /// Bruker or MTEX, whose format is Oxford's; EMsoft's `.ctf` is its own case; x along a in every other, the app's own `.ctf` among them.
+    /// ASTAR's, Bruker's `.h5` and a map orix saved from an Oxford file do not say, and are read as x along a.
+    package nonisolated static func makerAxes(format: String) -> MakerAxes {
+        if format == ctfFormat(.emsoft, header: []) { return .emsoftCTF }
+        let oxford = [ctfFormat(.oxfordOrBruker, header: []), ctfFormat(.mtex, header: []), h5oinaFormat,
+                      EBSDFileFormat.oxfordH5OINA.rawValue, EBSDFileFormat.oxfordBinary.rawValue]
+        return oxford.contains(format) ? .xAlongAStar : .xAlongA
     }
 
     /// The Format row of a `.ctf` map, the writer in words (#522: the vendor's code name, "oxford_or_bruker", reached the screen).
@@ -491,7 +506,6 @@ package final class OrientationMapSession {
         generation += 1
         let gen = generation
         let layer = self.layer
-        let map = document.map
         let analysis = self.analysis
         let slip = self.slip
         drawTask?.cancel()
@@ -500,8 +514,10 @@ package final class OrientationMapSession {
             let raster: OrientationMapRaster
             if case .derived(let derived) = layer, let analysis {
                 raster = analysis.raster(derived, slip: slip)
+            } else if case .ipf = layer {
+                raster = OrientationMaps.raster(layer, of: document.oriented)
             } else {
-                raster = OrientationMaps.raster(layer, of: map)
+                raster = OrientationMaps.raster(layer, of: document.map)
             }
             // A newer draw, a new map or a close cancelled this one while its raster was made: the rest of the work is skipped (#622).
             // The draw that replaced it lands and ends `isDrawing`; a close ends it itself.
@@ -590,16 +606,18 @@ package final class OrientationMapSession {
         return out
     }
 
-    /// What the orientation pane draws for the point at `position`: its phase, Bunge angles (radians) and rotation, and its colour on the
-    /// shown IPF layer (IPF-Z when the layer is not an IPF one); nil for a cell without an indexed point.
+    /// What the orientation pane draws for the point at `position`: its phase, the file's Bunge angles (radians), its
+    /// rotation with x along a in a hexagonal phase, and its colour on the shown IPF layer (IPF-Z when the layer is not an IPF one); nil
+    /// for a cell without an indexed point.
     package func orientation(at position: EBSDPosition) -> (phase: CrystalPhase, euler: SIMD3<Double>, rotation: SIMD4<Double>, rgb: SIMD3<Double>, direction: SampleDirection)? {
-        guard let map else { return nil }
+        guard let map, let axes = document?.axes else { return nil }
         let (rows, columns) = gridShape
         guard position.isInside(rows: rows, columns: columns), grid.count == rows * columns else { return nil }
         let i = grid[position.index(columns: columns)]
         guard i >= 0 else { return nil }
         let id = map.allPhaseIDs[i]
         guard id != PhaseList.notIndexedID, let phase = map.phases[id: id] else { return nil }
+        let rotation = axes.alongA(map.rotations[i], phase: phase)
         var direction = SampleDirection.z
         if case .ipf(let d) = layer { direction = d }
         // The shown IPF picture's colour when it is the one drawn; else the point's IPF-Z colour, made for this one point.
@@ -607,9 +625,9 @@ package final class OrientationMapSession {
         if case .ipf = layer, let colours = raster?.rgb, colours.count == rows * columns {
             rgb = colours[position.index(columns: columns)]
         } else {
-            rgb = phase.pointGroup.map { IPFColorKeyTSL($0, direction: direction.vector).color(of: [map.rotations[i]])[0] } ?? .zero
+            rgb = phase.pointGroup.map { IPFColorKeyTSL($0, direction: direction.vector).color(of: [rotation])[0] } ?? .zero
         }
-        return (phase, map.euler[i], map.rotations[i], rgb, direction)
+        return (phase, map.euler[i], rotation, rgb, direction)
     }
 
     // MARK: Segment
@@ -648,7 +666,7 @@ package final class OrientationMapSession {
         segmentGeneration += 1
         let gen = segmentGeneration
         let settings = analysisSettings
-        let map = document.map
+        let map = document.axes.forGrains(document.map)
         isSegmenting = true
         onEvent?("Segmenting grains…")
         let task = Task { [weak self] in
@@ -777,6 +795,12 @@ package final class OrientationMapSession {
     /// The selected grains' rows, in grain order.
     package var selectedRows: [GrainRow] { analysis?.table.filter { selectedGrains.contains($0.id) } ?? [] }
 
+    /// The mean orientations of the selected grains of phase `phaseID`, with x along a in a hexagonal phase as the pole figures have it.
+    package func selectedOrientations(phaseID: Int) -> [SIMD4<Double>] {
+        guard let document, let phase = document.map.phases[id: phaseID] else { return [] }
+        return selectedRows.filter { $0.phaseID == phaseID }.map { document.axes.alongA($0.orientation, phase: phase) }
+    }
+
     /// The selected grain's row and slip.
     package var selectedRow: GrainRow? { selectedGrain.flatMap { g in analysis?.table.first { $0.id == g } } }
     package var selectedSlip: GrainSlip? { selectedGrain.flatMap { g in slip.first { $0.grain == g } } }
@@ -813,8 +837,8 @@ package final class OrientationMapSession {
     }
 
     private func updateSlip() {
-        guard let analysis, let map else { slip = []; return }
-        slip = analysis.slip(load: loadDirection.vector, files: slipFiles, phases: map.phases)
+        guard let analysis, let document else { slip = []; return }
+        slip = analysis.slip(load: loadDirection.vector, files: slipFiles, phases: document.map.phases, axes: document.axes.slipAxes)
         if case .derived(.schmid) = layer {
             if slip.isEmpty { layer = .derived(.grains) }
             draw()
@@ -846,7 +870,6 @@ package final class OrientationMapSession {
         textureStopped = false
         textureFailure = nil
         textureTask?.cancel()
-        let map = document.map
         // The map this texture belongs to: a new map, even one from a file of the same name, or the same map from another source, is
         // a new generation (#622).
         let gen = mapGeneration
@@ -854,7 +877,7 @@ package final class OrientationMapSession {
             var made: MapTexture?
             var failure = ""
             do {
-                made = try await MapTexture.computeAsync(map, phaseID: id)
+                made = try await Self.texture(of: document, phaseID: id)
             } catch {
                 failure = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             }
@@ -869,6 +892,11 @@ package final class OrientationMapSession {
         }
         textureTask = task
         return task
+    }
+
+    @concurrent
+    nonisolated private static func texture(of document: Document, phaseID: Int) async throws -> MapTexture {
+        try MapTexture.compute(document.oriented, phaseID: phaseID)
     }
 
     /// The histogram of `kind` for the analysis shown (`MapAnalysis.histogram`, 40 bins), binned once per analysis; nil before Segment.

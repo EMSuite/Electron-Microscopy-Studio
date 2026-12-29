@@ -61,6 +61,8 @@ package nonisolated struct IndexingComparison: Sendable {
         package var phaseIndices: [Int]
         /// Per scan point: the unit quaternion (lab to crystal, orix's), the identity where the phase index is −1.
         package var rotations: [SIMD4<Double>]
+        /// The rotations are a file's, turned into the frame a run's are in (`PatternFrame`, #1526): not the angles the file states.
+        package var isTurned = false
 
         package init(phases: [Phase], phaseIndices: [Int], rotations: [SIMD4<Double>]) {
             precondition(phaseIndices.count == rotations.count, "one rotation per point")
