@@ -8,6 +8,7 @@
 import DiffractoGeometry
 import DiffractoOrientation
 import Foundation
+import TEMCore
 import TEMSEM
 import TEMSession
 import XCTest
