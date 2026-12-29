@@ -109,6 +109,9 @@ extension MacTEMAgentDoor {
         AgentParameter("kam_max", .number(0.1...90), summary: "KAM drops a neighbour more misoriented than this, degrees (Segment)."),
         AgentParameter("show_boundaries", .boolean, summary: "The grain and phase boundaries over the map."),
         AgentParameter("load", .choice(SampleDirection.allCases.map(\.rawValue)), summary: "The uniaxial load's sample axis."),
+        AgentParameter("sample_x_on_map", .choice(SampleXOnMap.allCases.map(\.rawValue)),
+                       summary: "Where the sample's X points on the map (Y a quarter turn counter-clockwise from it): the slip traces and the unit cell follow. "
+                           + "A map opens as its maker usually has it, EDAX up, Oxford and Bruker left; the app does not read it from the file."),
         AgentParameter("slip_phase", .integer(-1...1_000), summary: "With slip_systems: the phase id, as get_maps lists it."),
         AgentParameter("slip_systems", .choice(["none"] + SlipSystemFile.allCases.map(\.rawValue)), summary: "DefDAP's slip-system file, or none."),
         AgentParameter("show_slip_traces", .boolean, summary: "The selected grain's slip traces over the map."),
@@ -202,6 +205,7 @@ extension MacTEMAgentDoor {
     private static func slipAnswer(_ session: OrientationMapSession, map: CrystalMap) -> [String: Any] {
         var slip: [String: Any] = [
             "load": session.loadDirection.rawValue,
+            "sample_x_on_map": AgentJSON.orNull(session.document?.sampleX.rawValue),
             "show_slip_traces": session.showsSlipTraces,
             "phases": MapsRoomFormat.indexedPhases(map).map { entry -> [String: Any] in
                 ["id": entry.id, "slip_systems": session.slipFiles[entry.id]?.rawValue ?? "none",
@@ -301,6 +305,7 @@ extension MacTEMAgentDoor {
         }
         if let v = flag("show_boundaries") { session.showsBoundaries = v }
         if let v = a["load"].flatMap(SampleDirection.init(rawValue:)) { session.setLoadDirection(v) }
+        if let v = a["sample_x_on_map"].flatMap(SampleXOnMap.init(rawValue:)) { session.setSampleX(v) }
         if let word = a["slip_systems"] {
             guard let map = session.map, let id = a["slip_phase"].flatMap(Int.init),
                   let entry = MapsRoomFormat.indexedPhases(map).first(where: { $0.id == id }) else {
