@@ -49,7 +49,7 @@ nonisolated enum ResultsFormat {
     /// The Value column: a mark as the Image room's row reads (`MarkFormat.value`), a spot as the FFT room's (`FFTRoomFormat`),
     /// a refusal its words. `x`, `y`: the FILE's axes, which decide the unit a metre length is shown in.
     static func value(_ row: ResultRow, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = UnitDisplay.reader) -> String {
-        if let refusal = row.refusal { return refusal.prefix(1).uppercased() + refusal.dropFirst() }
+        if let refusal = row.refusal { return words(refusal.prefix(1).uppercased() + refusal.dropFirst(), locale: locale) }
         switch row.product {
         case .distance:
             guard let pixels = row.entry("length_px")?.value else { return "—" }
@@ -118,7 +118,7 @@ nonisolated enum ResultsFormat {
             parts.append("\(EELSRoomFormat.percent(value, row.entry(name + "_sigma")?.value, locale: locale)) \(name)%")
         }
         if let intensity { parts.append(intensity) }
-        if row.entry("at")?.value == nil, let why = row.entry("at")?.text, !why.isEmpty { parts.append("at%: \(why)") }
+        if row.entry("at")?.value == nil, let why = row.entry("at")?.text, !why.isEmpty { parts.append("at%: \(words(why, locale: locale))") }
         return parts.isEmpty ? "—" : parts.joined(separator: " · ")
     }
 
@@ -136,7 +136,7 @@ nonisolated enum ResultsFormat {
         let parts = ["at", "wt"].compactMap { name in measured(name).map { "\($0) \(name)%" } }
         if !parts.isEmpty { return parts.joined(separator: " · ") }
         guard let net = measured("net") else { return "—" }
-        let why = row.entry("at")?.text ?? ""
+        let why = words(row.entry("at")?.text ?? "", locale: locale)
         return "net \(net) counts" + (why.isEmpty ? "" : " · at%: \(why)")
     }
 
@@ -306,10 +306,15 @@ nonisolated enum ResultsFormat {
     /// A text longer than this is a note over the section's whole width, not a value at its right edge.
     private static let noteLength = 40
 
-    /// `text` with the reader's decimal mark: a row's words have a point, for the CSV that shares them. A version ("v1.5.0") stays, and so does a name.
+    /// An entry's words; a name keeps its point.
     private static func words(_ entry: ResultRow.Entry, locale: Locale) -> String {
-        guard !["region", "standard", "crystal", "line", "edge", "family"].contains(entry.name), let mark = locale.decimalSeparator, mark != "." else { return entry.text }
-        return entry.text.replacing(/\w+(?:\.\w+)+/) { found -> String in
+        ["region", "standard", "crystal", "line", "edge", "family"].contains(entry.name) ? entry.text : words(entry.text, locale: locale)
+    }
+
+    /// `text` with the reader's decimal mark: a row's words have a point, for the CSV that shares them. A version ("v1.5.0") stays.
+    private static func words(_ text: String, locale: Locale) -> String {
+        guard let mark = locale.decimalSeparator, mark != "." else { return text }
+        return text.replacing(/\w+(?:\.\w+)+/) { found -> String in
             let token = String(found.output)
             return token.wholeMatch(of: /\d+\.\d+(?:e\d*)?/) == nil ? token : token.replacing(".", with: mark)
         }

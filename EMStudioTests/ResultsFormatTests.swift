@@ -251,6 +251,15 @@ nonisolated final class ResultsFormatTests: XCTestCase {
         XCTAssertEqual(ResultsFormat.note(.init("method", nil, text: "Window 0.5 to 1.25 eV, exSpy 0.3.2, tables v1.5.0, 20.5 mrad."), locale: de),
                        "Method in full: Window 0,5 to 1,25 eV, exSpy 0.3.2, tables v1.5.0, 20,5 mrad.")
         XCTAssertEqual(ResultsFormat.field(.init("region", nil, text: "Grain 1.2"), locale: de).text, "Grain 1.2", "a name")
+        let why = "no line of B lies in the fitted range (0.2–20 keV)"
+        let noAt = ResultRow(id: "n", product: .edsComposition, label: "B", entries: [.init("net", 900, unit: "counts"), .init("at", nil, unit: "at%", text: why)])
+        XCTAssertEqual(ResultsFormat.value(noAt, x: nil, y: nil, locale: de), "net 900 counts · at%: no line of B lies in the fitted range (0,2–20 keV)")
+        let refused = ResultRow(id: "r", product: .edsComposition, label: "B", entries: [], refusal: why)
+        XCTAssertEqual(ResultsFormat.value(refused, x: nil, y: nil, locale: de), "No line of B lies in the fitted range (0,2–20 keV)")
+        XCTAssertEqual(ResultsFormat.value(refused, x: nil, y: nil, locale: Self.en), "No line of B lies in the fitted range (0.2–20 keV)")
+        // Value and the field round alike, also half way between two decimals. Red before: "0.524" over "0.523".
+        let thick = ResultRow(id: "t", product: .eelsThickness, label: "t", entries: [.init("t_over_lambda", 0.5235)])
+        XCTAssertEqual(ResultsFormat.value(thick, x: nil, y: nil, locale: Self.en), "t/λ " + ResultsFormat.field(thick.entries[0], in: thick, locale: Self.en).text)
 
         let bound = ResultRow(id: "b", product: .edsComposition, label: "Cu", entries: [.init("net", 0, unit: "counts", text: ResultRow.edsAtBound), .init("net_sigma", 12, unit: "counts")])
         let net = ResultsFormat.listed(bound)
