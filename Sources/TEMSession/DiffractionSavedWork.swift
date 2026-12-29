@@ -105,9 +105,10 @@ package nonisolated struct DiffractionSavedWork: Codable, Equatable, Sendable {
         package var followsIndex = false
         /// The orientation turned by hand; nil when it was not.
         package var orientation: CrystalOrientation?
-        /// The orientation turned by hand is drawn at the scale and stretch of Index's answer; false after a typed zone axis, which has neither.
-        /// Nil in work saved before, and when nothing was turned by hand.
-        package var isPlaced: Bool?
+        /// The scale the orientation turned by hand is drawn at, and whether under the stretch Index measured: that one comes back with Index's
+        /// answer, so without an answer to make again the spots are drawn unstretched. Nil in work saved before, and when nothing was turned by hand.
+        package var scale: Double?
+        package var isStretched: Bool?
 
         package init(_ settings: ZoneAxisOverlay.Settings = .init(), isTurnedByHand: Bool = false) {
             isShown = settings.isShown
@@ -118,7 +119,8 @@ package nonisolated struct DiffractionSavedWork: Codable, Equatable, Sendable {
             excitationError = settings.excitationError
             followsIndex = settings.indexed != nil && !isTurnedByHand
             orientation = isTurnedByHand ? settings.indexed : nil
-            isPlaced = isTurnedByHand ? settings.scale != 1 || settings.stretch != nil : nil
+            scale = isTurnedByHand ? settings.scale : nil
+            isStretched = isTurnedByHand ? settings.stretch != nil : nil
         }
 
         package var axis: SIMD3<Int> { zoneAxis.count == 3 ? SIMD3(zoneAxis[0], zoneAxis[1], zoneAxis[2]) : SIMD3(0, 0, 1) }

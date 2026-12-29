@@ -957,7 +957,8 @@ on fewer than 12 spots. Where the second match cannot tell the first one's find 
 spots with another orientation and does not list the find, the answer is "unsure" and lists both. So some answers that read "found" before no
 longer do. A tie of the first match stays one when the second shows any of its orientations, and is listed under "unsure" when it shows none. A
 second match that is itself unsure (poor, its scale at the limit) leaves a find or a tie as it was. Every orientation listed is drawn with the scale
-and the stretch it explains the spots at. The line above the picture
+and the stretch it explains the spots at. "The same orientation" is one of the one match for one of the other, the nearest within 2°: two that one
+match lists stay two, however near. The line above the picture
 names the stretch and how far it puts d off; none is looked for once a ring's ellipse is calibrated, and there is no second match where twice or
 half the scale explains the spots. A scale at its limit and a poor agreement are said before a tie.
 

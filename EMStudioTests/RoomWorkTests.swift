@@ -354,6 +354,15 @@ nonisolated final class RoomWorkTests: XCTestCase {
         analysis.remove(try XCTUnwrap(analysis.spots.last?.id))
         XCTAssertTrue(analysis.indexSpotsChanged)
         XCTAssertEqual(analysis.work?.isIndexed, false)
+
+        // Index's orientation turned by hand keeps the scale it was drawn at, though the answer it came from is not made again.
+        analysis.selectSolution(0)
+        analysis.flip()
+        let fifth = DiffractionAnalysis()
+        await fifth.restore(try reread(XCTUnwrap(analysis.work)), on: image).value
+        XCTAssertNil(fifth.indexOutcome)
+        XCTAssertNotEqual(analysis.simulation.scale, 1)
+        XCTAssertEqual(fifth.simulation.scale, analysis.simulation.scale)
     }
 
     /// Start Over is the pattern as it opened. Mutation: any of the room's choices left.

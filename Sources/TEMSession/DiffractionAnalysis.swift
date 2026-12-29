@@ -267,7 +267,7 @@ package final class DiffractionAnalysis {
         // An answer to other spots, another scale or centre is not made again: Index waits, with what it would read in place.
         work.isIndexed = isIndexing || (indexOutcome != nil && !indexIsStale && !indexCentreMoved && !indexSpotsChanged)
         work.solution = solutionIndex
-        work.simulation = DiffractionSavedWork.Simulation(simulation, isTurnedByHand: isTurnedByHand)
+        work.simulation = DiffractionSavedWork.Simulation(drawnSettings, isTurnedByHand: isTurnedByHand)
         if !work.isIndexed, work.simulation.followsIndex, simulation.indexed != nil { work.simulation.isShown = false }
         // The centre the room found itself is kept only with something measured about it: alone, a later version may find a better one.
         if let kept = centre.map(DiffractionSavedWork.Centre.init), !kept.isTheRoomsOwn || !rings.isEmpty || !spots.isEmpty || work.isIndexed {
@@ -304,10 +304,9 @@ package final class DiffractionAnalysis {
             // The overlay as it was left: at Index's orientation, at one turned by hand, or at the zone axis typed since.
             if let orientation = work.simulation.orientation {
                 turnByHand(to: orientation)
-                if work.simulation.isPlaced == false {
-                    simulation.scale = 1
-                    simulation.stretch = nil
-                }
+                // Placed as it was, whether Index ran again or not.
+                if let scale = work.simulation.scale, scale.isFinite, scale > 0 { simulation.scale = scale }
+                if work.simulation.isStretched == false { simulation.stretch = nil }
             } else if !work.simulation.followsIndex {
                 setZoneAxis(work.simulation.axis)
                 setTurn(degrees: work.simulation.turnDegrees)
@@ -1174,9 +1173,7 @@ package final class DiffractionAnalysis {
         if let why = phaseBlocker { return .failure(SimulationAbsence(sentence: why)) }
         let calibration = calibration(for: image)
         let volts = volts(for: image)
-        var settings = simulation
-        settings.stretch = drawnStretch
-        if indexIsStale { settings.scale = 1 }
+        let settings = drawnSettings
         let key = SimulationKey(settings: settings, crystal: crystal, centre: centre, calibration: calibration, volts: volts,
                                 width: image.width, height: image.height, dynamical: dynamical, ellipse: calibratingEllipse)
         if let simulationCache, simulationCache.key == key { return simulationCache.result }
@@ -1271,6 +1268,17 @@ package final class DiffractionAnalysis {
 
     /// The stretch the simulated spots and the variants are drawn with: Index's, while its scale is the room's.
     package var drawnStretch: PatternStretch? { indexIsStale ? nil : simulation.stretch }
+
+    /// The Simulation section's settings as the overlay draws them: without the scale and stretch of an answer to another scale.
+    private var drawnSettings: ZoneAxisOverlay.Settings {
+        var settings = simulation
+        settings.stretch = drawnStretch
+        if indexIsStale { settings.scale = 1 }
+        return settings
+    }
+
+    /// The stretch at `indexedOrientation`: the overlay's while that draws one of Index's orientations, else the first answer's.
+    package var indexedStretch: PatternStretch? { simulation.indexed == nil && !indexIsStale ? indexOutcome?.stretch : drawnStretch }
 
     /// The calibrating ring's ellipse: what the readout, Index, Find Phases and the simulated spots correct a spot's place by (#1231).
     package var calibratingEllipse: RingEllipse? { rings.first(where: \.isCalibrating)?.ellipse }

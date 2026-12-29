@@ -347,7 +347,7 @@ package nonisolated enum PatternIndexing {
                 : (try? roomier?()).flatMap { more($0, measured, intensities, than: strict, stretches: ellipse == nil) }
             let solver = indexer.solver
             let reading = settled(strict: strict.map { Match($0, solver: solver) }, roomy: roomy.map { Match($0, solver: solver) }) {
-                solver.angle(between: $0, and: $1, includingHalfTurn: false) <= sameOrientation
+                solver.angle(between: $0, and: $1, includingHalfTurn: false)
             }
             guard let answer = reading, let result = answer.showsRoomy ? roomy : strict else {
                 // No start explains two spots: the solver says why (one row, no pair, too little).
@@ -424,8 +424,9 @@ package nonisolated enum PatternIndexing {
 
     /// Which match is Index's answer, the strict one or the one with more room (nil: none explains more spots), and what may be said of it: the
     /// strict match's own words where it gave the same orientation by itself, "possible" where only the room gives one, and where the two differ
-    /// every orientation of both. `isSame`: two orientations are one answer (`sameOrientation`, under the crystal's symmetry). Nil without a match.
-    package static func settled(strict: Match?, roomy: Match?, isSame: (CrystalOrientation, CrystalOrientation) -> Bool)
+    /// every orientation of both. `apart`: the angle between two orientations under the crystal's symmetry; within `sameOrientation` one of each
+    /// match are one answer. Nil without a match.
+    package static func settled(strict: Match?, roomy: Match?, apart: (CrystalOrientation, CrystalOrientation) -> Double)
         -> (showsRoomy: Bool, verdict: Verdict, alternatives: [Solution], needsRoom: Bool)? {
         guard let roomy else { return strict.map { (false, $0.verdict, $0.others, false) } }
         guard let strict, strict.isAnswer else {
@@ -434,25 +435,27 @@ package nonisolated enum PatternIndexing {
         }
         // A room without an answer (little explained, the scale at its limit, an unsure tilt on few spots) changes nothing.
         guard roomy.isAnswer else { return (false, strict.verdict, strict.others, false) }
-        func same(_ a: Solution, _ b: Solution) -> Bool { isSame(a.orientation, b.orientation) }
-        // The strict match's orientations first, each as the room places it where the room lists it too, then what the room adds. Which of
-        // equal orientations comes first is chance: the one the room shows is dropped from the list wherever it stands.
-        var listed = [strict.shown] + strict.others
-        let isConfirmed: Bool
-        if let shown = listed.firstIndex(where: { same($0, roomy.shown) }) {
-            listed.remove(at: shown)
-            isConfirmed = true
-        } else {
-            isConfirmed = false
+        // One orientation of the one match for one of the other, the nearest first: a match can list two that are less than `sameOrientation`
+        // apart, tilted to either side of a zone axis, and each stays an answer of its own.
+        let own = [strict.shown] + strict.others, read = [roomy.shown] + roomy.others
+        var pairs: [(own: Int, read: Int, angle: Double)] = []
+        for i in own.indices {
+            for j in read.indices { pairs.append((i, j, apart(own[i].orientation, read[j].orientation))) }
         }
-        let known = [strict.shown] + strict.others
-        let added = roomy.others.filter { other in !known.contains { same($0, other) } }
-        let others = listed.map { one in roomy.others.first { same($0, one) } ?? one } + added
+        var partner: [Int: Int] = [:], taken: Set<Int> = []
+        for pair in pairs.filter({ $0.angle <= sameOrientation }).sorted(by: { ($0.angle, $0.own, $0.read) < ($1.angle, $1.own, $1.read) })
+            where partner[pair.own] == nil && !taken.contains(pair.read) {
+            partner[pair.own] = pair.read
+            taken.insert(pair.read)
+        }
+        // The strict match's orientations but the one the room shows (which of equal ones comes first is chance), each as the room places it
+        // where the room has it too, then what the room adds.
+        let added = read.indices.dropFirst().filter { !taken.contains($0) }.map { read[$0] }
+        let others = own.indices.filter { partner[$0] != 0 }.map { i in partner[i].map { read[$0] } ?? own[i] } + added
         // Neither match is sure where the room shows an orientation the strict one does not know. It cannot tell the two apart when it lists
         // one of the strict match's beside its own; else they do not explain the pattern equally.
-        let isTie = isConfirmed || added.count < roomy.others.count
         let count = others.count + 1
-        return (true, count == 1 ? strict.verdict : isTie ? .tied(count: count) : .unsure(count: count), others, !isConfirmed || !added.isEmpty)
+        return (true, count == 1 ? strict.verdict : taken.isEmpty ? .unsure(count: count) : .tied(count: count), others, !taken.contains(0) || !added.isEmpty)
     }
 
     /// `roomier`'s answer when it explains more spots than `strict`.
@@ -780,7 +783,7 @@ package nonisolated enum PatternIndexing {
         case .poor:
             return "\(place ?? o.phase) · found but poor" + tail
         case .tied(let n):
-            return "\(place ?? o.phase) · tied: \(n) orientations explain the pattern equally" + tail
+            return "\(place ?? o.phase) · tied: \(countText(n)) explain the pattern equally" + tail
         case .unsure(let n):
             return "\(place ?? o.phase) · \(unsureText(n))" + tail
         case .scaleAtLimit:
@@ -827,7 +830,7 @@ package nonisolated enum PatternIndexing {
         case .found: nil
         case .poor: "found but poor: the orientation explains too little of the pattern, or rests on few spots"
         case .possible: "possible: a wrong crystal can fit this well too; confirm it with a second pattern"
-        case .tied(let n): "tied: \(n) orientations explain the pattern equally"
+        case .tied(let n): "tied: \(countText(n)) explain the pattern equally"
         case .unsure(let n): unsureText(n)
         case .scaleAtLimit: scaleLimitText(o, locale: locale)
         case .oneRow: oneRowText
@@ -835,8 +838,13 @@ package nonisolated enum PatternIndexing {
         }
     }
 
+    /// "3 orientations"; "7 orientations (5 listed)" with more than a person can step through.
+    private static func countText(_ count: Int) -> String {
+        "\(count) orientations" + (count > solutionLimit ? " (\(solutionLimit) listed)" : "")
+    }
+
     private static func unsureText(_ count: Int) -> String {
-        "unsure between \(count) orientations: a looser match explains more spots with another one than the strict match"
+        "unsure between \(countText(count)): a looser match explains more spots with another one than the strict match"
     }
 
     private static let oneRowText = "the spots lie on one row through the beam, which fixes no zone axis"

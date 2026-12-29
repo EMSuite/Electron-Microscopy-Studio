@@ -193,6 +193,8 @@ nonisolated final class ResultHeaderTests: XCTestCase {
                        ["tied: 2 orientations explain the pattern equally", "the spots fit only loosely"])
         XCTAssertEqual(ResultHeader.index(outcome(.unsure(count: 2)), locale: Self.en),
                        ["unsure between 2 orientations: a looser match explains more spots with another one than the strict match", "the spots fit only loosely"])
+        XCTAssertEqual(ResultHeader.index(outcome(.tied(count: 7)), locale: Self.en).first, "tied: 7 orientations (5 listed) explain the pattern equally",
+                       "as many as a person can step through")
         XCTAssertEqual(PatternIndexing.shortHeader(outcome(.unsure(count: 2))), "MgO [001] · unsure: 2 orientations")
     }
 
