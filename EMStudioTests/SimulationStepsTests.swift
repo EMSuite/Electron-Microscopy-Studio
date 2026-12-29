@@ -384,6 +384,23 @@ nonisolated final class SimulationStepsTests: XCTestCase {
         XCTAssertEqual(model.exitWaves, more)
     }
 
+    /// More configurations that start over, undone while the first of them runs: that run is not the one of the number before.
+    /// Red under: it went on, for its result to be put aside.
+    @MainActor func testARunOfOtherPlanesIsEnded() async throws {
+        let room = Room(), model = room.model
+        model.setThickness(nm: 5)
+        model.setThermal(HRTEMThermal(sigmas: [14: 0.1], configurations: 2))
+        await room.simulate()
+        let first = try XCTUnwrap(model.exitWaves)
+        room.setVibrations(0.1, configurations: 100)
+        let run = Task.immediate { await room.simulate() }
+        XCTAssertFalse(room.followUndo(), "its own number")
+        room.undo.undo()
+        XCTAssertTrue(room.followUndo())
+        await run.value
+        XCTAssertEqual(model.exitWaves, first)
+    }
+
     /// The number of configurations undone during the run: it ends at the number asked for now.
     @MainActor func testARunEndsAtTheNumberAskedForNow() async throws {
         let room = Room(), model = room.model
@@ -396,10 +413,18 @@ nonisolated final class SimulationStepsTests: XCTestCase {
         var landings = 0
         await model.simulate(crystal: room.crystal, zoneAxis: Self.axis, landed: {
             landings += 1
-            if landings == 1 { room.undo.undo() }
+            guard landings == 1 else { return }
+            XCTAssertEqual(model.thermalProgress?.configurations, 6, "setup")
+            room.undo.undo()
+            XCTAssertEqual(model.thermalProgress?.configurations, 2)
         })
         XCTAssertEqual(model.thermal?.configurations, 2, "setup")
-        XCTAssertEqual(model.exitWaves?.configurations.count, 2)
+        let waves = try XCTUnwrap(model.exitWaves)
+        XCTAssertEqual(waves.configurations.count, 2)
+        XCTAssertTrue(HRTEMImage.lattice(waves).contains("frozen phonons, 2 configurations"), HRTEMImage.lattice(waves))
+        XCTAssertEqual(landings, 3, "drawn again with its number")
+        room.undo.redo()
+        XCTAssertTrue(model.canContinue(crystal: room.crystal, zoneAxis: Self.axis), "the other four can be added")
     }
 
     // MARK: CBED
@@ -454,6 +479,49 @@ nonisolated final class SimulationStepsTests: XCTestCase {
         room.undo.undo()
         XCTAssertTrue(model.isCurrent(key()))
         XCTAssertNil(model.failure)
+
+        // Undone before the refusal: it is of settings that are gone.
+        room.undo.redo()
+        let run = Task.immediate { await model.update(key(), built: built, specimen: "Si [1 1 0]", shortestG: 0.5) }
+        XCTAssertTrue(model.isComputing, "setup")
+        room.undo.undo()
+        await run.value
+        XCTAssertNotNil(model.failure, "setup: refused")
+        XCTAssertFalse(model.takeKept(key()))
+        XCTAssertNil(model.failure)
+    }
+
+    /// Two undos while a run goes. Red under: the patterns gone back to waited for the run to land, and it took their place.
+    @MainActor func testTwoUndosDuringARunHaveTheFirstPatterns() async throws {
+        let room = Room(), model = room.cbed
+        let built = try SimulationSpecimen.build(CrystalPresets.silicon, zoneAxis: Self.axis, thicknessNM: 2).get()
+        func key() -> CBEDModel.RunKey {
+            model.key(source: "Si", zoneAxis: Self.axis, maximumStrain: 0.001, volts: 200_000, semiangleMrad: model.settings.semiangleMrad ?? 2)
+        }
+        func origin(_ degrees: Double) -> CBEDModel.Origin {
+            CBEDModel.Origin(crystal: room.crystal, zoneAxis: Self.axis, beamKV: 200, inPlaneDegrees: degrees, tiltMrad: .zero)
+        }
+        func set(_ semiangle: Double) {
+            room.act { model.steps.perform(.changeSemiangle, in: room.undo) { $0.changeSettings { $0.semiangleMrad = semiangle } } }
+        }
+        model.changeSettings { $0 = Self.smallCBED() }
+        await model.update(key(), built: built, specimen: "Si [1 1 0]", origin: origin(1))
+        let first = try XCTUnwrap(model.pattern, model.failure ?? "")
+        set(3)
+        await model.update(key(), built: built, specimen: "Si [1 1 0]", origin: origin(2))
+        XCTAssertEqual(model.origin?.inPlaneDegrees, 2)
+        set(4)
+        let run = Task.immediate { await model.update(key(), built: built, specimen: "Si [1 1 0]", origin: origin(3)) }
+        XCTAssertTrue(model.isComputing, "setup")
+        room.undo.undo()
+        XCTAssertFalse(model.takeKept(key()), "shown already")
+        room.undo.undo()
+        XCTAssertTrue(model.takeKept(key()))
+        XCTAssertEqual(model.pattern, first)
+        await run.value
+        model.takeKept(key())
+        XCTAssertEqual(model.pattern, first)
+        XCTAssertEqual(model.origin?.inPlaneDegrees, 1, "the overlay of its own run")
     }
 
     // MARK: STEM
@@ -504,5 +572,16 @@ nonisolated final class SimulationStepsTests: XCTestCase {
         room.undo.undo()
         XCTAssertTrue(model.takeKept(key()))
         XCTAssertFalse(model.isDrawn)
+
+        // A run that fails after its settings are gone says nothing about these.
+        room.act { model.steps.perform(.changeSemiangle, in: room.undo) { $0.changeSettings { $0.semiangleMrad = 12 } } }
+        let failing = Task.immediate { await model.simulate(key(), slice: .zero, isWanted: { true }, prepare: { throw RunTwice() }) }
+        XCTAssertTrue(model.isRunning, "setup")
+        room.undo.undo()
+        await failing.value
+        XCTAssertNotNil(model.failure, "setup")
+        XCTAssertTrue(model.hasKept)
+        model.takeKept(key())
+        XCTAssertNil(model.failure)
     }
 }

@@ -116,7 +116,7 @@ struct SimulationCBEDRows: View {
             if pattern.patterns.count > 1 {
                 Slider(value: Binding(get: { Double(index) }, set: {
                     model.setThicknessIndex(Int($0.rounded()))
-                    appState.refreshCBEDPattern(of: item)
+                    appState.refreshCBEDPattern(of: item, thicknessOnly: true)
                 }), in: 0 ... Double(pattern.patterns.count - 1), step: 1) {
                     Text("CBED thickness")
                 }

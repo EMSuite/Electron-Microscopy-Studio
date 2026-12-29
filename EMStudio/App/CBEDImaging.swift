@@ -159,18 +159,21 @@ extension AppState {
     func computeCBEDPattern(of simulation: OpenItem) async {
         // The pattern's Simulate is off and says why for each refusal (`cbedBlocker`).
         guard case .success(let run) = cbedRun(of: simulation) else { return }
-        await simulation.cbed.update(run.key, built: run.built, specimen: run.specimen, shortestG: run.shortestG)
+        let analysis = simulation.diffraction
+        let origin = CBEDModel.Origin(crystal: simulation.multislice.atomModel == nil ? analysis.crystal : nil,
+                                      zoneAxis: analysis.simulation.zoneAxis, beamKV: analysis.typedBeamKV,
+                                      inPlaneDegrees: run.built.inPlaneAngle * 180 / .pi, tiltMrad: run.key.tiltMrad)
+        await simulation.cbed.update(run.key, built: run.built, specimen: run.specimen, shortestG: run.shortestG, origin: origin)
         // Settings undone while it ran have the patterns before; these wait for a redo.
-        guard !takeKeptCBED(of: simulation) else { return }
-        refreshCBEDPattern(of: simulation, inPlaneDegrees: run.built.inPlaneAngle * 180 / .pi, tiltMrad: run.key.tiltMrad)
+        if !takeKeptCBED(of: simulation) { refreshCBEDPattern(of: simulation) }
     }
 
-    /// The patterns the settings now have from before, in place of those shown (`CBEDModel.takeKept`), drawn with their own turn and tilt.
+    /// The patterns the settings now have from before, in place of those shown (`CBEDModel.takeKept`).
     /// Returns whether there were any.
     @discardableResult
     func takeKeptCBED(of simulation: OpenItem) -> Bool {
-        guard case .success(let run) = cbedRun(of: simulation), simulation.cbed.takeKept(run.key) else { return false }
-        refreshCBEDPattern(of: simulation, inPlaneDegrees: run.built.inPlaneAngle * 180 / .pi, tiltMrad: run.key.tiltMrad)
+        guard simulation.cbed.hasKept, case .success(let run) = cbedRun(of: simulation), simulation.cbed.takeKept(run.key) else { return false }
+        refreshCBEDPattern(of: simulation)
         return true
     }
 
@@ -183,8 +186,8 @@ extension AppState {
         if openItems.selected?.id != item.id { openItems.select(item.id) }
         selectWorkspace(.diffraction)
         guard let simulation = simulationDocument(ofCBED: item) else { return nil }
-        // Current patterns, and those of a run already going (Show CBED Pattern's), go through the verb: it computes nothing again and
-        // draws them with the slab's turn and the run's tilt. Older ones are shown as they are.
+        // Current patterns, and those of a run already going (Show CBED Pattern's), go through the verb: it computes nothing again.
+        // Older ones are shown as they are.
         return Task {
             if cbedVerbRefusal(of: simulation) == nil, case .success(let run) = cbedRun(of: simulation),
                simulation.cbed.isComputing || simulation.cbed.isCurrent(run.key) {
@@ -195,26 +198,15 @@ extension AppState {
         }
     }
 
-    /// Puts the shown stored pattern of `simulation` into its CBED item, in whichever window holds it, with the document's phase, zone
-    /// axis, beam and the slab's turn on the item's overlay, tilted by the run's `tiltMrad` (`CBEDTilt.orientation`) so the overlay's
-    /// excited spots are the run's. An atom model's pattern has no overlay: its spots and hkl labels would be the phase's
-    /// (`SimulationModel.modelLabelsSentence`, #953). Nothing while either is missing or before the first run.
-    func refreshCBEDPattern(of simulation: OpenItem, inPlaneDegrees: Double? = nil, tiltMrad: SIMD2<Double>? = nil) {
+    /// Puts the shown stored pattern of `simulation` into its CBED item, in whichever window holds it, with the phase, zone axis, beam and
+    /// slab's turn of its own run on the item's overlay, tilted by that run's tilt (`CBEDTilt.orientation`) so the overlay's excited spots
+    /// are the run's. An atom model's pattern has no overlay: its spots and hkl labels would be the phase's
+    /// (`SimulationModel.modelLabelsSentence`, #953). Another thickness of the same run (`thicknessOnly`) leaves the overlay as a person
+    /// may have turned it. Nothing while either is missing or before the first run.
+    func refreshCBEDPattern(of simulation: OpenItem, thicknessOnly: Bool = false) {
         let url = DemoDocuments.cbedURL(of: simulation.url)
         guard let held = pairedItem(at: url), let image = simulation.cbed.image(name: url.lastPathComponent) else { return }
-        let source = simulation.diffraction, target = held.item.diffraction
-        target.typedBeamKV = source.typedBeamKV
-        if simulation.multislice.atomModel != nil {
-            target.simulation.isShown = false
-        } else {
-            if target.crystal != source.crystal { target.setCrystal(source.crystal) }
-            if target.simulation.zoneAxis != source.simulation.zoneAxis { target.setZoneAxis(source.simulation.zoneAxis) }
-            if let inPlaneDegrees { target.setTurn(degrees: inPlaneDegrees) }
-            if let tiltMrad, tiltMrad != .zero, let slab = target.drawnOrientation {
-                target.turnByHand(to: CBEDTilt.orientation(slab: slab, tiltMrad: tiltMrad))
-            }
-            target.simulation.isShown = true
-        }
+        if !thicknessOnly, let origin = simulation.cbed.origin { Self.draw(origin, on: held.item.diffraction) }
         let canvas = Self.canvas(for: image)
         held.state.openItems.showComputed(held.item, OpenedImage(image: image, canvas: canvas, metadata: AcquisitionMetadata(),
                                                                  url: held.item.url,
@@ -222,6 +214,21 @@ extension AppState {
                                                                  bookmark: nil))
         // The open's line was written for the placeholder (64 × 64 px): say the pattern's size and scale (#1005).
         held.state.restateOpenedLine(of: held.item, image: image)
+    }
+
+    private static func draw(_ origin: CBEDModel.Origin, on target: DiffractionAnalysis) {
+        target.typedBeamKV = origin.beamKV
+        guard let crystal = origin.crystal else {
+            target.simulation.isShown = false
+            return
+        }
+        if target.crystal != crystal { target.setCrystal(crystal) }
+        target.setZoneAxis(origin.zoneAxis)
+        target.setTurn(degrees: origin.inPlaneDegrees)
+        if origin.tiltMrad != .zero, let slab = target.drawnOrientation {
+            target.turnByHand(to: CBEDTilt.orientation(slab: slab, tiltMrad: origin.tiltMrad))
+        }
+        target.simulation.isShown = true
     }
 }
 

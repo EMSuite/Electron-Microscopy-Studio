@@ -136,6 +136,38 @@ nonisolated final class SimulationUndoShownTests: XCTestCase {
         try await waitUntil("the static lattice", seconds: 30) { model.exitWaves != nil && model.exitWaves?.thermal == nil }
     }
 
+    /// The simulated spots on a CBED pattern are drawn as its own run was tilted. Red under: those of the tilt whose run was stopped, whether
+    /// the tilt was undone before the Stop or after it.
+    @MainActor func testTheSpotsStayThoseOfThePatternShown() async throws {
+        let (state, simulation, undo) = try await silicon()
+        await state.selectSimulationStep(.cbed)?.value
+        simulation.cbed.changeSettings {
+            $0.semiangleMrad = 2
+            $0.largestThicknessNM = 2
+            $0.angularStepMrad = 2
+            $0.edgeMrad = 20
+        }
+        await state.computeCBEDPattern(of: simulation)
+        XCTAssertNotNil(simulation.cbed.pattern, simulation.cbed.failure ?? "")
+        let pattern = try XCTUnwrap(state.pairedItem(at: DemoDocuments.cbedURL(of: simulation.url))?.item.diffraction)
+        let drawn = try XCTUnwrap(pattern.drawnOrientation)
+        for undoFirst in [true, false] {
+            step(undo) { simulation.diffraction.steps.perform(.tiltSpots, in: undo) { $0.tilt(down: 0.3, across: 0) } }
+            let run = Task.immediate { await state.computeCBEDPattern(of: simulation) }
+            XCTAssertTrue(simulation.cbed.isComputing, "setup")
+            if undoFirst { undo.undo() }
+            simulation.cbed.stop()
+            if !undoFirst { undo.undo() }
+            await run.value
+            XCTAssertEqual(pattern.drawnOrientation, drawn, "undo first: \(undoFirst)")
+        }
+        step(undo) { simulation.diffraction.steps.perform(.tiltSpots, in: undo) { $0.tilt(down: 0.3, across: 0) } }
+        await state.computeCBEDPattern(of: simulation)
+        XCTAssertNotEqual(pattern.drawnOrientation, drawn, "a finished run has its own")
+        undo.undo()
+        try await waitUntil("the pattern before") { pattern.drawnOrientation == drawn }
+    }
+
     /// The CBED step in the sidebar switches a parallel beam to a convergent one, which a person may want back.
     @MainActor func testTheBeamTheSidebarSwitchedComesBack() async throws {
         let (state, simulation, undo) = try await silicon()

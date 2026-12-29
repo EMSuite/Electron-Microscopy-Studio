@@ -165,7 +165,7 @@ extension MacTEMAgentDoor {
             }
             if let index {
                 model.setThicknessIndex(index)
-                appState.refreshCBEDPattern(of: simulation)
+                appState.refreshCBEDPattern(of: simulation, thicknessOnly: true)
             }
             return .json(cbedState(simulation, in: appState))
         }),

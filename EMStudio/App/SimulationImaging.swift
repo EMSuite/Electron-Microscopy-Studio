@@ -73,16 +73,18 @@ extension AppState {
         await refreshHRTEMImage(of: simulation)?.value
     }
 
-    /// Shows the finished runs that settings brought back by an undo or a redo have (`SimulationModel.takeKept` and its likes), and draws the
-    /// images again. An atom model's slabs are built first.
+    /// Shows the finished runs that settings brought back by an undo or a redo in `model` have (`SimulationModel.takeKept` and its likes), and
+    /// draws the images it can have changed. An atom model's slabs are built first.
     @discardableResult
-    func showKeptRuns(of simulation: OpenItem) -> Task<Void, Never> {
+    func showKeptRuns(of simulation: OpenItem, after model: OpenItem.StepModel) -> Task<Void, Never> {
         Task {
             await simulation.multislice.modelSlabsBuilt()
             let analysis = simulation.diffraction
-            takeKeptSTEM(of: simulation)
+            if simulation.stem.hasKept { takeKeptSTEM(of: simulation) }
             takeKeptCBED(of: simulation)
-            refreshSTEMImage(of: simulation)
+            // The field of view is the HRTEM image's too.
+            if !simulation.stem.isDrawn || model == .stem || model == .lens { refreshSTEMImage(of: simulation) }
+            guard model != .stem, model != .cbed else { return }
             // The run kept, or the static lattice's image, which its section follows only while the inspector is shown.
             if hrtemItem(of: simulation) == nil {
                 simulation.multislice.takeKept(crystal: analysis.simulatedPhase, zoneAxis: analysis.simulation.zoneAxis)

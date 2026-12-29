@@ -74,6 +74,9 @@ package final class SimulationModel {
     @ObservationIgnored private var thermalTask: Task<Void, Never>?
     /// What the frozen-phonon run going is of.
     @ObservationIgnored private var thermalKey: ExitKey?
+    /// The configurations the run going was asked for, and the planes it stores.
+    @ObservationIgnored private var thermalTotal = 0
+    @ObservationIgnored private var thermalPlanes: [Int] = []
     /// The vibrations set before frozen phonons were last turned off.
     @ObservationIgnored private var lastThermal: HRTEMThermal?
     @ObservationIgnored private var thermalCache: (key: Key, result: Result<SimulationSpecimen.Built, SimulationSpecimen.Refusal>)?
@@ -81,7 +84,7 @@ package final class SimulationModel {
     package nonisolated struct ThermalProgress: Sendable, Equatable {
         /// The configuration running, from 1.
         package let configuration: Int
-        package let configurations: Int
+        package var configurations: Int
         /// How far through it, 0...1; nil before the kit counts.
         package var fraction: Double?
 
@@ -204,15 +207,21 @@ package final class SimulationModel {
         optics.volts = volts
         defocusNM = setup.defocusNM
         thermal = setup.thermal
+        if let progress = thermalProgress, let thermal {
+            thermalProgress?.configurations = max(progress.configuration, min(thermalTotal, thermal.configurations))
+        }
         if setup.beside != beside { setBeside(setup.beside) }
     }
 
     /// After an undo or a redo in the document: takes the document's voltage, and stops the frozen-phonon run going when it is of another
-    /// specimen, optics or vibrations than the ones now. Returns whether it stopped one.
+    /// specimen, optics or vibrations than the ones now, or stores other planes than the number of configurations now (#1235). Returns
+    /// whether it stopped one.
     package func followUndo(kV: Double?, crystal: DiffractionCrystal?, zoneAxis: SIMD3<Int>) -> Bool {
         if let kV, kV.isFinite, kV > 0, optics.volts != kV * 1000 { optics.volts = kV * 1000 }
         guard isSimulating, thermalTask?.isCancelled == false,
-              source(crystal: crystal, zoneAxis: zoneAxis).map({ exitKeyFor($0) }) != thermalKey else { return false }
+              source(crystal: crystal, zoneAxis: zoneAxis).map({ exitKeyFor($0) }) != thermalKey
+                || thermalPlanesNow(crystal: crystal, zoneAxis: zoneAxis).map({ $0 != thermalPlanes }) == true
+        else { return false }
         stop()
         return true
     }
@@ -601,9 +610,8 @@ package final class SimulationModel {
         guard let run = kept, !isSimulating, let source = source(crystal: crystal, zoneAxis: zoneAxis), exitKeyFor(source) == run.key
         else { return false }
         if exitKey == run.key {
-            guard let thermal, case .success(let built) = thermalSpecimen(crystal: crystal, zoneAxis: zoneAxis),
-                  let planes = try? HRTEMImage.thermalPlanePeriods(built, optics: optics, thermal: thermal),
-                  run.waves.planePeriods == planes, exitWaves?.planePeriods != planes else { return false }
+            guard let planes = thermalPlanesNow(crystal: crystal, zoneAxis: zoneAxis), run.waves.planePeriods == planes,
+                  exitWaves?.planePeriods != planes else { return false }
         }
         cancelRun()
         kept = nil
@@ -612,6 +620,12 @@ package final class SimulationModel {
         computeFailure = nil
         store(run.waves, key: run.key, convergence: run.convergence)
         return true
+    }
+
+    /// The planes a frozen-phonon run of the settings now stores.
+    private func thermalPlanesNow(crystal: DiffractionCrystal?, zoneAxis: SIMD3<Int>) -> [Int]? {
+        guard let thermal, case .success(let built) = thermalSpecimen(crystal: crystal, zoneAxis: zoneAxis) else { return nil }
+        return try? HRTEMImage.thermalPlanePeriods(built, optics: optics, thermal: thermal)
     }
 
     /// The stored wave the image shows: the one set, kept in range, else the thickest; nil before the first run.
@@ -782,6 +796,8 @@ package final class SimulationModel {
         _ = SimulationGate.shared.acquire(id)
         thermalKey = key
         let total = thermal.configurations
+        thermalTotal = total
+        thermalPlanes = start.planePeriods
         let asked = current ?? { (crystal: crystal, zoneAxis: zoneAxis) }
         thermalProgress = ThermalProgress(configuration: start.configurations.count + 1, configurations: total)
         let task = Task { [weak self] in
@@ -789,7 +805,7 @@ package final class SimulationModel {
             for index in start.configurations.count ..< total {
                 // A smaller count, from an undo, ends the run there.
                 guard !Task.isCancelled, let model = self, index < model.thermal?.configurations ?? 0 else { break }
-                model.thermalProgress = ThermalProgress(configuration: index + 1, configurations: total)
+                model.thermalProgress = ThermalProgress(configuration: index + 1, configurations: min(total, model.thermal?.configurations ?? total))
                 let progress: @Sendable (Double?) -> Void = { [weak model] fraction in
                     Task { @MainActor in
                         guard let model, model.thermalProgress?.configuration == index + 1 else { return }
@@ -818,6 +834,7 @@ package final class SimulationModel {
                 }
                 if case .failure = made { break }
             }
+            if self?.endedShort(of: total, key: key) == true { landed() }
             SimulationGate.shared.release(id)
             self?.endSimulation()
         }
@@ -834,6 +851,16 @@ package final class SimulationModel {
 
     /// Stop: ends the frozen-phonon run within a slice; the configurations that finished stay, and Continue adds the rest.
     package func stop() { thermalTask?.cancel() }
+
+    /// A run that a smaller number ended has every configuration asked for, so its image is of so many, not "2 of 6". Returns whether it is.
+    private func endedShort(of total: Int, key: ExitKey) -> Bool {
+        guard let now = thermal, now.configurations < total, exitKey == key, let waves = exitWaves, var ran = waves.thermal,
+              ran.sigmas == now.sigmas, ran.configurations == total, (now.configurations ..< total).contains(waves.configurations.count) else { return false }
+        ran.configurations = waves.configurations.count
+        store(HRTEMExitWaves(configurations: waves.configurations, planePeriods: waves.planePeriods, periodNM: waves.periodNM, volts: waves.volts,
+                             apertureMrad: waves.apertureMrad, specimen: waves.specimen, thermal: ran), key: key, convergence: convergence)
+        return true
+    }
 
     private func shownIndex(of waves: HRTEMExitWaves) -> Int {
         min(thicknessIndex ?? (waves.planePeriods.count - 1), waves.planePeriods.count - 1)

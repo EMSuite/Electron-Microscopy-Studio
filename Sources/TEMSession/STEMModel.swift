@@ -28,6 +28,8 @@ package final class STEMModel {
     /// Why the last run gave no image, in the kit's or the plan's words.
     package private(set) var failure: String?
     @ObservationIgnored private var scanKey: RunKey?
+    /// The settings the failure is about.
+    @ObservationIgnored private var failureKey: RunKey?
     @ObservationIgnored private var running: (number: Int, task: Task<Void, Never>, stop: STEMImage.StopRequest)?
     @ObservationIgnored private var runNumber = 0
     /// Counts the runs shown, and the one whose image was drawn last: a band that gives no image leaves the last one only while it is of the
@@ -172,6 +174,7 @@ package final class STEMModel {
         }
         guard SimulationGate.shared.acquire(ObjectIdentifier(self)) else {
             failure = SimulationGate.busySentence
+            failureKey = key
             return
         }
         runNumber += 1
@@ -179,6 +182,7 @@ package final class STEMModel {
         isRunning = true
         progress = nil
         failure = nil
+        failureKey = key
         let held = holds(key) ? scan : nil
         // The potential of another run would lie beside the new one's.
         if held == nil { releasePreparation() }
@@ -221,10 +225,14 @@ package final class STEMModel {
         kept = (scanKey, scan)
     }
 
+    /// Whether `takeKept` can do anything: a run is kept, or a failure may be of other settings.
+    package var hasKept: Bool { kept != nil || failure != nil }
+
     /// Shows the run kept when it is of `key`; the one shown is kept in its place. Returns whether it did. Nothing while a run goes: it lands
-    /// first.
+    /// first. A failure of other settings goes.
     @discardableResult
     package func takeKept(_ key: RunKey) -> Bool {
+        if failureKey != key { failure = nil }
         guard let run = kept, run.key == key, scanKey != key, !isRunning else { return false }
         kept = nil
         keepScan()

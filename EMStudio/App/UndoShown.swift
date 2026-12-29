@@ -23,7 +23,7 @@ extension AppState {
                                           zoneAxis: item.diffraction.simulation.zoneAxis) {
                 stopped.append("Simulate on \(Self.fileName(of: item)) stopped: an undo or redo changed what it works from.")
             }
-            showKeptRuns(of: item)
+            showKeptRuns(of: item, after: model)
         }
         if let step = Self.simulationStep(of: model, step: outcome.name) {
             return window.show(step, of: item, saying: stopped.isEmpty ? outcome.sentence + "." : stopped.joined(separator: " "),

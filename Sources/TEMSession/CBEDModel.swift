@@ -29,11 +29,15 @@ package final class CBEDModel {
     /// Why the last run gave no pattern, in the kit's or the plan's words.
     package private(set) var failure: String?
     @ObservationIgnored private var patternKey: RunKey?
+    /// What the patterns shown were made of, which their picture's overlay draws.
+    @ObservationIgnored package private(set) var origin: Origin?
+    /// The settings the failure is about.
+    @ObservationIgnored private var failureKey: RunKey?
     /// The run going: its key, its number (told apart from a cancelled run of the same key) and its task.
     @ObservationIgnored private var running: (key: RunKey, number: Int, task: Task<Void, Never>)?
     @ObservationIgnored private var runNumber = 0
     /// The patterns a newer run replaced: of the settings before.
-    @ObservationIgnored private var kept: (key: RunKey, pattern: CBEDPattern, thicknessIndex: Int?)?
+    @ObservationIgnored private var kept: (key: RunKey, pattern: CBEDPattern, thicknessIndex: Int?, origin: Origin?)?
     /// The steps of Edit > Undo (`SimulationSteps.swift`).
     @ObservationIgnored package private(set) lazy var steps = UndoRecorder<CBEDModel, PartsChange<Setup>>(self, read: {
         Setup(isConvergent: $0.isConvergent, settings: $0.settings)
@@ -59,6 +63,24 @@ package final class CBEDModel {
         /// zone axis. A new tilt is a new run (#1013).
         package let tiltMrad: SIMD2<Double>
         let settings: CBEDSettings
+    }
+
+    /// The specimen, beam and orientation of a run. The document may ask for others by the time its patterns are drawn.
+    package nonisolated struct Origin: Sendable {
+        /// Nil for an atom model, whose spots are not the phase's.
+        package let crystal: DiffractionCrystal?
+        package let zoneAxis: SIMD3<Int>
+        package let beamKV: Double?
+        package let inPlaneDegrees: Double
+        package let tiltMrad: SIMD2<Double>
+
+        package init(crystal: DiffractionCrystal?, zoneAxis: SIMD3<Int>, beamKV: Double?, inPlaneDegrees: Double, tiltMrad: SIMD2<Double>) {
+            self.crystal = crystal
+            self.zoneAxis = zoneAxis
+            self.beamKV = beamKV
+            self.inPlaneDegrees = inPlaneDegrees
+            self.tiltMrad = tiltMrad
+        }
     }
 
     package init() {}
@@ -119,14 +141,18 @@ package final class CBEDModel {
     /// call for the run going waits for it; a call for another key cancels it and starts its own (newest wins, whoever calls: the
     /// section's task, Show CBED Pattern, the door). It holds `SimulationGate` while it runs; with another document's run going it
     /// starts nothing and says so. `shortestG` is the first ring the edge must hold (`CBEDRun.edgeSentence`).
-    package func update(_ key: RunKey, built: SimulationSpecimen.Built, specimen: String, shortestG: Double? = nil) async {
-        guard !isCurrent(key), !takeKept(key) else { return }
+    package func update(_ key: RunKey, built: SimulationSpecimen.Built, specimen: String, shortestG: Double? = nil, origin: Origin? = nil) async {
+        guard !isCurrent(key) else { return }
+        if takeKept(key) {
+            if running != nil { stop() }
+            return
+        }
         if let running, running.key == key {
             await running.task.value
             return
         }
         guard SimulationGate.shared.acquire(ObjectIdentifier(self)) else {
-            failure = SimulationGate.busySentence
+            fail(SimulationGate.busySentence, key: key)
             return
         }
         running?.task.cancel()
@@ -144,25 +170,35 @@ package final class CBEDModel {
                 Result { try CBEDRun.run(built, settings: settings, semiangleMrad: key.semiangleMrad, volts: key.volts, specimen: specimen,
                                          shortestG: shortestG, tiltMrad: key.tiltMrad, zoneAxis: key.zoneAxis, progress: report) }
             }
-            self?.land(result, key: key, number: number)
+            self?.land(result, key: key, origin: origin, number: number)
         }
         running = (key, number, task)
         await task.value
     }
 
     private func keepPattern() {
-        if let pattern, let patternKey { kept = (patternKey, pattern, thicknessIndex) }
+        if let pattern, let patternKey { kept = (patternKey, pattern, thicknessIndex, origin) }
     }
 
-    /// Shows the patterns kept when they are of `key`; those shown are kept in their place. Returns whether it did. Nothing while a run goes:
-    /// it lands first.
+    private func fail(_ sentence: String, key: RunKey) {
+        failure = sentence
+        failureKey = key
+    }
+
+    /// Whether `takeKept` can do anything: a run is kept, or a failure may be of other settings.
+    package var hasKept: Bool { kept != nil || failure != nil }
+
+    /// Shows the patterns kept when they are of `key`; those shown are kept in their place. Returns whether it did. A failure of other
+    /// settings goes.
     @discardableResult
     package func takeKept(_ key: RunKey) -> Bool {
-        guard let run = kept, run.key == key, patternKey != key, running == nil else { return false }
+        if failureKey != key { failure = nil }
+        guard let run = kept, run.key == key, patternKey != key else { return false }
         kept = nil
         keepPattern()
         pattern = run.pattern
         patternKey = run.key
+        origin = run.origin
         thicknessIndex = run.thicknessIndex
         failure = nil
         return true
@@ -178,7 +214,7 @@ package final class CBEDModel {
     }
 
     /// Lands run `number`'s answer while it is still the run going (a stopped or replaced run's answer is dropped).
-    private func land(_ result: Result<CBEDPattern, any Error>, key: RunKey, number: Int) {
+    private func land(_ result: Result<CBEDPattern, any Error>, key: RunKey, origin: Origin?, number: Int) {
         guard running?.number == number else { return }
         running = nil
         isComputing = false
@@ -189,11 +225,12 @@ package final class CBEDModel {
             keepPattern()
             pattern = made
             patternKey = key
+            self.origin = origin
             failure = nil
             if let thicknessIndex, thicknessIndex >= made.patterns.count { self.thicknessIndex = nil }
         case .failure(let error):
             guard !(error is CancellationError) else { return }
-            failure = ErrorDetail.text(error)
+            fail(ErrorDetail.text(error), key: key)
         }
     }
 
