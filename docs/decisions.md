@@ -1141,7 +1141,7 @@ runs, and settings never run, the picture shown stays until the next Simulate.
 
 **An undo ends a frozen-phonon run only when it changes what the run works from,** and the status line says so; the configurations that landed
 come back with a redo, for Continue. A smaller number of configurations ends the run there. A CBED or STEM run goes on to its end; settings
-undone meanwhile then have their earlier picture again, and a redo has the new one. Until then the picture on screen is the run's.
+undone meanwhile then have their earlier picture again, and a redo has the new one.
 
 **What would reverse it.** Runs so long that people compare more than two: more could then be kept, up to a stated size.
 
