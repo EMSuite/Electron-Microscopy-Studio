@@ -111,8 +111,8 @@ EBSD patterns, orientation maps and SEM-EDS files take their own path into their
 | The histogram, the line-profile seam, the signposts (the FFT and its display rules are ImagoKit's) | `Sources/TEMCore/Compute/` |
 | The FFT room's preprocessing over ImagoKit | `Sources/TEMCore/FFT/` |
 | The particle pass over ImagoKit | `Sources/TEMCore/Particles/` |
+| Drift-corrected sums of a series and the basic edits (crop, turns, flips, bin, smooth), over ImagoKit's registration and filters; their models and the image each makes are `Sources/TEMSession/` (`DriftSumModel`, `ImageEditModel`, `MadeImage`) | `Sources/TEMCore/Imaging/` |
 | The atom columns over ImagoKit: the pass, its words and tables | `Sources/TEMCore/Columns/` |
-| Drift-corrected sums of a series and the basic edits (crop, turns, flips, bin, smooth), over ImagoKit's registration and filters; no screen uses them yet | `Sources/TEMCore/Imaging/` |
 | The Diffraction room's pure core (the standards, calling DiffractoKit directly) | `Sources/TEMCore/Diffraction/` |
 | Opening an EDS spectrum image (the room itself is MacEMUI's) | `Sources/TEMCore/EDX/` |
 | The EELS room's compute: SpectroKit called with the room's choices (stages, windows, fits, regions, exports) | `Sources/TEMCore/EELS/` |
@@ -242,6 +242,16 @@ runner, on a change under `tools/parity/sem`, it rebuilds the stack, fetches the
 the reader fixtures and their truth with the references' own readers. The harness's rules are in
 `tools/parity/sem/README.md`.
 
+## One folder, two apps
+
+`EMStudio/` is compiled by the Mac app and by the iPad app (target `EMStudioPad`, whose own files are in `EMStudioPad/`), both as the
+module `EMStudio`. Where the systems differ, the difference is in a door under `EMStudio/App/Doors/` and not in the room that
+needs it: save and open panels (`PanelDoor`), questions (`QuestionDoor`), the pasteboard, text drawn into a bitmap, Show in Finder,
+and the SwiftUI calls iPadOS lacks, under their own names (`MacCommandsOnPad`), so a room's file reads the same for both. A door may
+have a stand-in on iPad that does nothing yet. `docs/ipad-doors.tsv` lists every such place with its reason and, for a stand-in, the
+work that replaces it; `tools/lib/ipad_doors.py` fails the lint job when a place is missing from the list or the list names one that is gone. It also fails
+for an `import AppKit` or a type of AppKit's outside `#if os(macOS)`.
+
 ## The UI contract
 
 mac4DSTEM's, unchanged (its `docs/architecture.md`, "The UI contract"):
@@ -312,6 +322,7 @@ Which of the two each writer uses:
 | EELS CSV and MSA | `EELSExports` (`Sources/TEMCore/EELS/EELSExports.swift`) | `%.9g`; the `.msa` is FormatoKit's `MSAWriter`. The results CSV's thickness, fit quality and deconvolution lines are made in `en_US_POSIX` (`EELSSession.resultsCSV`, `EELSDeconvolveCompute.recordLine`). |
 | Diffraction CSV | `DiffractionExport` (`Sources/TEMCore/Diffraction/DiffractionExport.swift`) | `%.9g`. |
 | Particles CSV | `ParticleFormat.csv` (`Sources/TEMCore/Particles/ParticleCompute.swift`) | `String(format:)`. |
+| Drift CSV, image TIFF | `DriftSum.csv` and `ImageTIFF` (`Sources/TEMCore/`), from `ExportSnapshot.driftCSV` and `ImageTIFFExport` | `CSVText.number`; a TIFF's texts are written without a locale. |
 | Atom columns, distances and strain CSV | `ColumnFormat.csv` (`Sources/TEMCore/Columns/ColumnFormat.swift`) | ImagoKit's `CSVText.number`, every digit. |
 | EDX CSV and MSA | MacEMUI's `ShellEDXModel` | `String(format:)` in the CSVs; the `.msa` is FormatoKit's `MSAWriter` (`EDXExports.msa`). |
 | Session report, Markdown and PDF | `SEMSessionReport` (`Sources/TEMSEM/Report/SEMSessionReport.swift`), from `ExportPanels.exportSessionReport` | Rows: `SEMSessionLedger.rows(of:locale:)` with `labelLocale`, which reaches the Refine words and the dictionary's master and energy words (`SEMSessionLedger.refineField` and `dictionaryFields`). Dates: `SEMSessionReport.Clock`, a `DateFormatter` in `en_US_POSIX` on the Gregorian calendar ("2026-11-07 16:42"). |

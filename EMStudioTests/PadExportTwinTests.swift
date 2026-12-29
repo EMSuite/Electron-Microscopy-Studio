@@ -35,7 +35,7 @@ nonisolated final class PadExportTwinTests: XCTestCase {
             XCTAssertNil(measurements.add(mark, on: image))
             measurements.selection = mark.id
             let snapshot = try XCTUnwrap(ExportSnapshot.profileSnapshot(image: image, url: source, measurements: measurements, software: try header("software")))
-            let written = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).csv")
+            let written = try folderOfThisTest().appendingPathComponent("profile.csv")
             try await snapshot.write(to: written)
             let mac = try String(contentsOf: written, encoding: .utf8).components(separatedBy: "\n")
             // The methods record names the app's build and the time; the numbers are in the other lines.

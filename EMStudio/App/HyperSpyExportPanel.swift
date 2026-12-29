@@ -10,11 +10,11 @@
 //        before anything is written).
 //
 
-import AppKit
 import FormatoCore
 import FormatoHSPY
 import ShellExport
 import SpectroEELS
+import SwiftUI
 import TEMCore
 import TEMSession
 import UniformTypeIdentifiers
@@ -97,15 +97,16 @@ enum HyperSpyExportPanel {
         }
         guard let item = appState.openItems.selected, let image = item.session.image else { return nil }
         let name = HyperSpyExport.stem(image.fileName)
-        let directory = ExportPanels.defaultFolder(for: item.url)
+        let directory = ExportPanels.defaultFolder(for: item.fileURL)
         let beam = image.voltage.map { $0 / 1000 }
         if appState.navigation.workspaceArea == .diffraction {
             let analysis = item.diffraction
             let header = analysis.exportHeader(image: image)
             let scale = header.deltaQ.map { HyperSpyExport.PatternScale(deltaQ: $0, centreRow: header.centreRow, centreColumn: header.centreColumn) }
             let record = ExportSnapshot.imageSource(of: item, image: image, software: software).map {
-                ExportMethods.diffractionRecord(app: ExportSnapshot.methodsApp(), source: $0, header: header,
-                                                rows: analysis.readout(image: image), exportKind: "diffraction-hspy")
+                ExportSnapshot.withMadeSteps(ExportMethods.diffractionRecord(app: ExportSnapshot.methodsApp(), source: $0, header: header,
+                                                                             rows: analysis.readout(image: image), exportKind: "diffraction-hspy"),
+                                             of: item)
             }
             return Snapshot(content: .image(image, .electronDiffraction, scale: scale), record: record,
                             beamEnergyKeV: beam ?? analysis.volts(for: image).map { $0 / 1000 }, name: name, directory: directory)
@@ -170,7 +171,7 @@ enum HyperSpyExportPanel {
             }
         }
         guard let window = ExportPanels.hostWindow(for: appState), appState.exportsWriting == 0 else {
-            NSSound.beep()
+            PanelDoor.beep()
             return nil
         }
         let fileNames = ExportPanels.rememberedFileNameChoice()

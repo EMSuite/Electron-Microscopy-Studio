@@ -25,8 +25,9 @@ package enum ImageInfoFormat {
     }
 
     /// Where the room's calibration comes from: "Set by hand", "The file (Thermo PixelWidth)", "The file", or "None in the file".
-    package static func calibrationSource(_ image: CalibratedImage, hand: HandScale?, semSource: String?) -> String {
-        if hand != nil { return "Set by hand" }
+    /// An image the app made keeps the source of the one it was made from.
+    package static func calibrationSource(_ image: CalibratedImage, hand: HandScale?, semSource: String?, made: MadeImage? = nil) -> String {
+        if hand != nil || made?.handScale != nil { return "Set by hand" }
         guard image.x?.isCalibrated == true || image.y?.isCalibrated == true else { return "None in the file" }
         return semSource.map { "The file (\($0))" } ?? "The file"
     }

@@ -47,6 +47,7 @@ nonisolated final class DiffractionCrystalSplitTests: XCTestCase {
         XCTAssertLessThan(wide, third)
     }
 
+    #if os(macOS)   // the Mac window's sizes; the iPad's bars are larger
     /// The pattern's fitted side in a 1400 × 876 window, the sidebar and the inspector at their ideal widths: the centre is
     /// 1400 − 230 − 320 − 2 dividers wide; the column's height loses the toolbar (52 pt, macOS 26's unified title bar and toolbar)
     /// and the infobar, and the bottom area, which holds the tables since #1094, takes its ideal share of the rest; the pattern's
@@ -70,4 +71,5 @@ nonisolated final class DiffractionCrystalSplitTests: XCTestCase {
         XCTAssertLessThan(halfAndHalf, 430, "before: half the centre less the 8 pt margin each side")
         XCTAssertFalse(try squeezed("EMStudio/UI/DiffractionRoom.swift").contains("} .padding(8) // The pattern's keyboard"), "no fixed margin")
     }
+    #endif
 }

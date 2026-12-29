@@ -162,7 +162,7 @@ nonisolated final class PatternsProcessingTests: XCTestCase {
         let session = EBSDSession()
         await session.bind(try DemoDocuments.ebsd()).value
         let state = PatternsRoomState()
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("patterns-method-\(UUID().uuidString)")
+        let dir = try folderOfThisTest().appendingPathComponent("export")
         var reports: [String] = []
         await state.export(.methodJSON, from: session, directory: dir) { reports.append($0) }
         XCTAssertEqual(reports, ["Exported Demo EBSD processing method.json"])

@@ -23,6 +23,8 @@ package final class DriftSumModel {
     package private(set) var stage: Stage?
     /// The fraction of `stage` done.
     package private(set) var progress = 0.0
+    /// The drift is measured a second time, without the frames that matched nothing.
+    package private(set) var isMeasuringAgain = false
     /// Why the last run gave no sum, in words; nil after one that did or was stopped.
     package private(set) var failure: String?
     @ObservationIgnored private var running: (number: Int, task: Task<Void, Never>)?
@@ -70,6 +72,9 @@ package final class DriftSumModel {
     @discardableResult
     package func leaveOutDoubted() -> Bool { changeSum { $0.leftOut.formUnion(doubted.map(\.index)) } }
 
+    /// Whether these frames may be left out too: two have to stay.
+    package func canLeaveOut(_ frames: some Sequence<Int>) -> Bool { series.count - sumSettings.leftOut.union(frames).count >= 2 }
+
     // MARK: - Running
 
     /// Measures the drift, unless it is measured with these settings, and adds the frames. Returns when the run ends; nothing while one goes.
@@ -83,6 +88,8 @@ package final class DriftSumModel {
         let report: @Sendable (Stage, Double) -> Void = { [weak self] stage, fraction in
             Task { @MainActor in
                 guard let self, self.running?.number == number, self.stage == stage else { return }
+                // The one time the fraction goes back from its end is the second measurement.
+                if stage == .measuring, !self.isMeasuringAgain, self.progress >= 1, fraction < 1 { (self.isMeasuringAgain, self.progress) = (true, 0) }
                 self.progress = max(self.progress, fraction)
             }
         }
@@ -126,6 +133,7 @@ package final class DriftSumModel {
     private func begin(_ stage: Stage) {
         self.stage = stage
         progress = 0
+        isMeasuringAgain = false
     }
 
     private func end(_ number: Int, failure: String?) {

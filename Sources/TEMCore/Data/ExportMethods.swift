@@ -139,9 +139,10 @@ package nonisolated enum ExportMethods {
     }
 
     /// The FFT room's record of one export: the transform of the region (numpy's `fft2`, as ImagoKit's parity tests hold it) with its
-    /// region and frequency steps, then the radial profile or the spot measurement it was read from.
+    /// region and frequency steps, then the radial profile or the spot measurement it was read from. `isMade`: the image is a sum or an
+    /// edited copy, whose steps come first.
     package static func fftRecord(app: MethodsRecord.Software, exportKind: String, source: MethodsRecord.Source, header: FFTExportHeader,
-                                  product: FFTProduct, drawn: [String]) -> MethodsRecord {
+                                  product: FFTProduct, drawn: [String], isMade: Bool = false) -> MethodsRecord {
         let numpy = MethodsRecord.Software(name: "numpy", version: "2.5.4")
         var region = [MethodsRecord.Quantity(name: "width", value: .number(Double(header.spectrumWidth)), units: "px"),
                       MethodsRecord.Quantity(name: "height", value: .number(Double(header.spectrumHeight)), units: "px")]
@@ -160,7 +161,7 @@ package nonisolated enum ExportMethods {
         }
         steps.append(MethodsRecord.Step(name: header.crop == nil ? "FFT of the whole image" : "FFT of a region",
                                         method: preprocess == nil
-                                            ? "unnormalised forward 2D FFT of the pixels as read, no window, the mean not removed; |F|² centred"
+                                            ? "unnormalised forward 2D FFT of the \(isMade ? "image so made" : "pixels as read"), no window, the mean not removed; |F|² centred"
                                             : "unnormalised forward 2D FFT of the preprocessed pixels, the mean not removed; |F|² centred",
                                         reference: numpy, settings: region))
         var results: [MethodsRecord.Quantity] = []

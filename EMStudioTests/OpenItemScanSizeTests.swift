@@ -44,7 +44,8 @@ nonisolated final class OpenItemScanSizeTests: XCTestCase {
 
     /// The app's Open keeps the scan of the file it opened, for its row. Red under: the scan dropped at Open.
     @MainActor func testTheAppsOpenKeepsTheScanForTheRow() async throws {
-        let url = try FileRoutingTests.temp("eels.dm4", Data(contentsOf: Self.planted))
+        let url = try folderOfThisTest().appendingPathComponent("eels.dm4")
+        try Data(contentsOf: Self.planted).write(to: url)
         let state = AppState(launch: LaunchOptions(arguments: []))
         await state.open(urls: [url])?.value
         XCTAssertEqual(state.spectrumFiles.scans[url]?.width, 3)

@@ -52,7 +52,8 @@ nonisolated final class InspectorSectionOrderTests: XCTestCase {
     }
 
     func testEveryImagePutsDisplaySecondAndTheJobInDependencyOrder() {
-        XCTAssertEqual(ImageSections.order(.measured), [.calibration, .images, .stack, .display, .particles, .particleDetails, .measure, .lineage])
+        XCTAssertEqual(ImageSections.order(.measured), [.calibration, .images, .stack, .display, .series, .seriesDetails, .particles, .particleDetails, .measure, .edit,
+                                                         .editDetails, .lineage])
         XCTAssertEqual(ImageSections.order(.hrtem),
                        [.calibration, .images, .stack, .display, .microscope, .hrtem, .thermalVibrations, .besideMeasured, .particles, .particleDetails, .measure, .lineage])
         XCTAssertEqual(ImageSections.order(.stem), [.calibration, .images, .stack, .display, .stem, .particles, .particleDetails, .measure, .lineage])

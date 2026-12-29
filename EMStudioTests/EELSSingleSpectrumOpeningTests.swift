@@ -121,10 +121,8 @@ nonisolated final class EELSSingleSpectrumOpeningTests: XCTestCase {
         return PlantedDM4.object(name: "EELS Spectrum core", dims: [core.count], calibrations: [(-200, 1, "eV")], counts: core, tags: PlantedDM4.eelsTags())
     }
 
-    static func temp(_ name: String, _ data: Data) throws -> URL {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("eels-single-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent(name)
+    private func temp(_ name: String, _ data: Data) throws -> URL {
+        let url = try folderOfThisTest().appendingPathComponent(name)
         try data.write(to: url)
         return url
     }
@@ -134,7 +132,7 @@ nonisolated final class EELSSingleSpectrumOpeningTests: XCTestCase {
     /// A GMS spectrum saved alone ([energy]) opens as a 1 x 1 spectrum image with the file's axis, counts, beam and angles, and an Open lands in the
     /// EELS room. Red under: the kit's "an EELS spectrum image is [x, y, energy]" refusal reaching the person.
     func testAGMSSingleSpectrumOpensAsOneByOne() throws {
-        let url = try Self.temp("point.dm4", PlantedDM4.file([try Self.lowObject(convergence: 12.5, collection: 25)]))
+        let url = try temp("point.dm4", PlantedDM4.file([try Self.lowObject(convergence: 12.5, collection: 25)]))
         let loaded = try EELSOpening.open(url: url)
         XCTAssertEqual([loaded.image.nx, loaded.image.ny, loaded.image.channels], [1, 1, EELSRoomTests.channels])
         XCTAssertEqual(loaded.image.energyOffsetEV, -5, accuracy: 1e-12)
@@ -153,7 +151,7 @@ nonisolated final class EELSSingleSpectrumOpeningTests: XCTestCase {
     /// A low-loss and a core-loss spectrum in one file pair as a Dual-EELS spectrum image does: the window holding 0 eV is the low loss whatever the
     /// order of the objects. Red under: the first object taken as the low loss; the core loss dropped.
     func testALowLossAndACoreLossSpectrumPair() throws {
-        let url = try Self.temp("dual-point.dm4", PlantedDM4.file([try Self.coreObject(), try Self.lowObject()]))
+        let url = try temp("dual-point.dm4", PlantedDM4.file([try Self.coreObject(), try Self.lowObject()]))
         let loaded = try EELSOpening.open(url: url)
         XCTAssertEqual([loaded.image.nx, loaded.image.ny], [1, 1])
         XCTAssertEqual(loaded.image.energyOffsetEV, -5, accuracy: 1e-12)
@@ -171,7 +169,7 @@ nonisolated final class EELSSingleSpectrumOpeningTests: XCTestCase {
     func testALowLossThatNeedsCalibratingIsFoundBehindTheCoreLoss() throws {
         let low = try Self.lowSpectrum()
         let shifted = PlantedDM4.object(name: "EELS Spectrum", dims: [low.count], calibrations: [(-8, 0.5, "eV")], counts: low, tags: PlantedDM4.eelsTags())
-        let loaded = try EELSOpening.open(url: try Self.temp("shifted.dm4", PlantedDM4.file([try Self.coreObject(), shifted])))
+        let loaded = try EELSOpening.open(url: try temp("shifted.dm4", PlantedDM4.file([try Self.coreObject(), shifted])))
         XCTAssertEqual(loaded.image.energyOffsetEV, 4, accuracy: 1e-12)
         XCTAssertEqual(try XCTUnwrap(loaded.coreLoss).energyOffsetEV, 200, accuracy: 1e-12)
     }
@@ -179,7 +177,7 @@ nonisolated final class EELSSingleSpectrumOpeningTests: XCTestCase {
     /// The room opened on the file is in its single-spectrum state, and its thickness and its fit run: t/λ is the planted 0.5 and the fit finds the
     /// planted composition (C 44.4, N 22.2, O 33.3 at%). Red under: the file refused; a 1 x 1 file not in the single-spectrum state.
     @MainActor func testThicknessAndTheFitRunOnASingleSpectrum() async throws {
-        let session = try await Self.room()
+        let session = try await room()
         XCTAssertTrue(session.isSingleSpectrum)
         XCTAssertEqual(session.plot?.regionName, "Spectrum")
         let map = try XCTUnwrap(session.map, session.failure ?? "no thickness")
@@ -200,8 +198,8 @@ nonisolated final class EELSSingleSpectrumOpeningTests: XCTestCase {
         }
     }
 
-    @MainActor static func room() async throws -> EELSSession {
-        let url = try temp("dual-point.dm4", PlantedDM4.file([try lowObject(), try coreObject()]))
+    @MainActor private func room() async throws -> EELSSession {
+        let url = try temp("dual-point.dm4", PlantedDM4.file([try Self.lowObject(), try Self.coreObject()]))
         let session = EELSSession()
         await session.bind(try EELSOpening.open(url: url)).value
         session.setThreshold(.fixed(2.5))
@@ -224,7 +222,7 @@ nonisolated final class EELSSingleSpectrumOpeningTests: XCTestCase {
                                                               entry("Acquisition_instrument.TEM.convergence_angle", 12.5, "mrad"),
                                                               entry("Acquisition_instrument.TEM.Detector.EELS.collection_angle", 25, "mrad")]),
                                    data: try FormatoArray(dataType: .float64, shape: [low.count], bytes: bytes))
-        let url = try Self.temp("point.msa", try MSAWriter.encode(signal, creator: "test"))
+        let url = try temp("point.msa", try MSAWriter.encode(signal, creator: "test"))
 
         let inventory = FileRouting.inventory(path: url.path)
         XCTAssertEqual(inventory, FileInventory(eelsSpectrumImage: true))
@@ -238,7 +236,7 @@ nonisolated final class EELSSingleSpectrumOpeningTests: XCTestCase {
         XCTAssertEqual(loaded.beamEnergyKeV, 200); XCTAssertEqual(loaded.convergenceMrad, 12.5); XCTAssertEqual(loaded.collectionMrad, 25)
         XCTAssertEqual(loaded.origin, "EMSA/MSA spectrum (EELS)")
 
-        let eds = try Self.temp("eds.msa", try EDXExports.msa(counts: [1, 2, 3], axis: EnergyAxis(offset: 0, scale: 0.01, size: 3), title: "x",
+        let eds = try temp("eds.msa", try EDXExports.msa(counts: [1, 2, 3], axis: EnergyAxis(offset: 0, scale: 0.01, size: 3), title: "x",
                                                             beamEnergyKeV: 200, host: .macTEM))
         XCTAssertEqual(FileRouting.inventory(path: eds.path), FileInventory(singleSpectrum: true))
         XCTAssertThrowsError(try EELSOpening.open(url: eds)) {
@@ -252,14 +250,14 @@ nonisolated final class EELSSingleSpectrumOpeningTests: XCTestCase {
     func testAnotherAxisAndAFileWithoutEELSAreRefusedInASentence() throws {
         let low = try Self.lowSpectrum()
         let notInEV = PlantedDM4.object(name: "EELS Spectrum", dims: [low.count], calibrations: [(10, 0.5, "nm")], counts: low, tags: PlantedDM4.eelsTags())
-        XCTAssertThrowsError(try EELSOpening.open(url: try Self.temp("nm.dm4", PlantedDM4.file([notInEV])))) {
+        XCTAssertThrowsError(try EELSOpening.open(url: try temp("nm.dm4", PlantedDM4.file([notInEV])))) {
             let sentence = $0.localizedDescription
             XCTAssertTrue(sentence.hasPrefix("nm.dm4 is not read: ") && sentence.contains("no axis in eV (units: 'nm')"), sentence)
         }
 
         let xray = PlantedDM4.object(name: "Spectrum", dims: [low.count], calibrations: [(0, 0.01, "keV")], counts: low,
                                      tags: PlantedDM4.eelsTags(signal: "X-ray"))
-        let xrayURL = try Self.temp("xray.dm4", PlantedDM4.file([xray]))
+        let xrayURL = try temp("xray.dm4", PlantedDM4.file([xray]))
         XCTAssertFalse(FileRouting.inventory(path: xrayURL.path).eelsSpectrumImage)
         XCTAssertThrowsError(try EELSOpening.open(url: xrayURL)) {
             XCTAssertEqual(($0 as? LocalizedError)?.errorDescription, "xray.dm4 holds no EELS spectrum or spectrum image.")
@@ -271,7 +269,7 @@ nonisolated final class EELSSingleSpectrumOpeningTests: XCTestCase {
     /// The room on the opened single spectrum after a fit: the spectrum and its results beside Processing and Fitting, rendered offscreen. Writes
     /// `macTEM-98fix2.png` when MACEM_SHOT_DIR is set (TEST_RUNNER_MACEM_SHOT_DIR); otherwise only checks that it renders.
     @MainActor func testTheOpenedSingleSpectrumRendersOffscreen() async throws {
-        let session = try await Self.room()
+        let session = try await room()
         session.setConvolveLowLoss(false)
         for (edge, _) in EELSControlsTests.amounts { session.toggleEdge(edge) }
         await session.fit()?.value

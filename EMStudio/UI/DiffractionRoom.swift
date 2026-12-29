@@ -99,7 +99,8 @@ struct DiffractionRoom: View {
         .background(PictureStage(), ignoresSafeAreaEdges: [])
         // A computed pattern's centre is known; only a measured one is looked for (#1350). Here, not in the inspector, which may be hidden or
         // on its Info tab.
-        .task(id: item.session.image.map { [item.id.uuidString, "\($0.width)", "\($0.height)"] }) {
+        // `made`'s edits count: a turned square is another picture of the same size.
+        .task(id: item.session.image.map { [item.id.uuidString, "\($0.width)", "\($0.height)", "\(item.made == nil ? 0 : item.session.generation)"] }) {
             guard let image = item.session.image, DiffractionSections.kind(of: item.url) == .measured,
                   DiffractionSections.notAPattern(item.url) == nil else { return }
             item.diffraction.bind(image)
