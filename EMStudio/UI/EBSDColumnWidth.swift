@@ -37,8 +37,8 @@ nonisolated struct EBSDColumnWidth: Equatable, Sendable {
     static let threeFigures = number(figures: 3)
     /// "1.42" under the Results table's "Fit (°)".
     static let fit = number(figures: 3, title: 28)
-    /// "0.83" under "OSM".
-    static let similarity = number(figures: 3, title: 25)
+    /// "12.50" under "OSM": how many of its kept matches a point shares with its neighbours, on average.
+    static let similarity = number(figures: 4, title: 25)
     /// "9" under "Bands".
     static let bandCount = number(figures: 2, decimal: false, title: 33)
     /// "11935" under "Simulation".
@@ -58,6 +58,9 @@ nonisolated struct EBSDColumnWidth: Equatable, Sendable {
     /// "{200}", "{10-11}".
     static let family = EBSDColumnWidth(min: 36, ideal: 46)
 
+    /// The Bands table's columns, in their order.
+    static let bands: [EBSDColumnWidth] = [.rank, .signedPixels, .fourFigures, .peak, .threeFigures, .family, .threeFigures]
+
     // The Grains table's own.
     /// A grain's number among `count`.
     static func grain(among count: Int) -> EBSDColumnWidth { number(figures: String(Swift.max(count, 1)).count, decimal: false, title: 30) }
@@ -76,9 +79,21 @@ nonisolated struct EBSDColumnWidth: Equatable, Sendable {
     static let leading: CGFloat = 18
     static let between: CGFloat = 17
 
-    /// Where the last of `columns` ends in a table that shows them at their first widths.
-    static func end(of columns: [EBSDColumnWidth]) -> CGFloat {
-        columns.reduce(leading) { $0 + $1.ideal } + between * CGFloat(Swift.max(columns.count - 1, 0))
+    /// What the Indexing room leaves on each side of its two tables.
+    static let margin: CGFloat = 8
+
+    /// Where the last of `columns` ends in a table that shows them at their first widths, or squeezed to their least.
+    static func end(of columns: [EBSDColumnWidth], squeezed: Bool = false) -> CGFloat {
+        let widths = columns.reduce(leading) { $0 + (squeezed ? $1.min : $1.ideal) }
+        return widths + between * CGFloat(Swift.max(columns.count - 1, 0))
+    }
+
+    /// The Results' share of the Indexing room's lower part, `width` points wide, until its divider is dragged: their ten columns and the seven
+    /// of the Bands stand whole beside each other in a new window. In a narrower one the Bands keep the room for theirs, and the Results, whose
+    /// first columns say where, which phase and how it lies, scroll sideways.
+    static func resultsShare(in width: CGFloat) -> Double {
+        guard width > 0 else { return 0.56 }
+        return Swift.min(0.56, Swift.max(0.45, 1 - (end(of: bands, squeezed: true) + 2 * margin) / width))
     }
 }
 

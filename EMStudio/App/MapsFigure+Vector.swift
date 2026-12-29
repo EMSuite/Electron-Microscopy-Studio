@@ -2,9 +2,9 @@
 //  MapsFigure+Vector.swift
 //  Role: the Maps room's map as a vector figure (#902, plan row X10): the map's picture at one pixel per point, the boundaries the
 //        pane shows as lines over it, a vector scale bar on a plate at its bottom left and the key below (EMSuiteUI's
-//        `FigurePlot.map`): a box per phase with its count, a colour ramp with the layer's range for a property or derived layer, and
-//        for an IPF layer each phase's colour key as a picture with its corner labels as text. Written as PDF or SVG through
-//        ShellExport's `FigureRenderer`, with the room's methods record. The PNG stays `MapsFigure.png`.
+//        `FigurePlot.map`): a box per phase with its share of all points, a colour ramp with the layer's range for a property or
+//        derived layer, and for an IPF layer each phase's colour key as a picture with its corner labels as text. Written as PDF or SVG
+//        through ShellExport's `FigureRenderer`, with the room's methods record. The PNG stays `MapsFigure.png`.
 //
 
 import DiffractoOrientation

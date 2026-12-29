@@ -5,14 +5,21 @@
 //
 
 import CoreGraphics
+import TEMCore
 import XCTest
 @testable import EMStudio
 
 nonisolated final class EBSDColumnWidthTests: XCTestCase {
-    /// The Results and the Bands pane: half the centre of a 1440 pt window (the opening size) less the padding, and of a 1280 pt one.
-    private static let pane: CGFloat = 420, narrowPane: CGFloat = 359
+    /// What the sidebar, the settings and the lines beside them leave the room of a window `window` points wide.
+    private func room(in window: CGFloat) -> CGFloat { window - 220 - 310 - 20 }
 
-    private static let bands: [EBSDColumnWidth] = [.rank, .signedPixels, .fourFigures, .peak, .threeFigures, .family, .threeFigures]
+    private func resultsPane(in window: CGFloat) -> CGFloat {
+        room(in: window) * EBSDColumnWidth.resultsShare(in: room(in: window)) - 2 * EBSDColumnWidth.margin
+    }
+
+    private func bandsPane(in window: CGFloat) -> CGFloat {
+        room(in: window) * (1 - EBSDColumnWidth.resultsShare(in: room(in: window))) - 2 * EBSDColumnWidth.margin
+    }
 
     /// The width of a number in the table's text.
     private func width(_ number: String) -> CGFloat {
@@ -29,7 +36,7 @@ nonisolated final class EBSDColumnWidthTests: XCTestCase {
     func testNoNumberIsCut() {
         let longest: [(String, EBSDColumnWidth)] = [
             ("88", .place(among: 89)), ("1023", .place(among: 1024)), ("356.6", .fourFigures), ("0.823", .fourFigures), ("0.83", .threeFigures),
-            ("1.42", .fit), ("0.83", .similarity), ("12", .bandCount), ("11935", .simulation), ("12350", .quality), ("812.4", .quality),
+            ("1.42", .fit), ("12.50", .similarity), ("12", .bandCount), ("11935", .simulation), ("12350", .quality), ("812.4", .quality),
             ("0.0812", .quality), ("12", .rank), ("-845.3", .signedPixels), ("180.0", .fourFigures), ("12350", .peak), ("95.0", .peak),
             ("0.950", .peak), ("0.78", .threeFigures), ("12480", .grain(among: 12480)), ("2828528", .points), ("1284.57", .diameter),
             ("12.42", .spread), ("0.486", .schmid), ("128", .neighbours),
@@ -40,32 +47,46 @@ nonisolated final class EBSDColumnWidthTests: XCTestCase {
         }
     }
 
-    /// The Results show all their columns in a new window, beside the Bands table with all of its own; in a window of 1280 pt the first nine,
-    /// down to the matched bands.
+    /// The Results show all their columns in a new window (1440 pt); in a window of 1280 pt the first seven, down to the confidence.
     @MainActor func testTheResultsShowEveryColumnInANewWindow() {
         func least(_ method: IndexingMethod, _ score: String, side: Int, first: Int = 10) -> CGFloat {
-            IndexingTableFormat.columns(method: method, scoreTitle: score, scan: (side, side))
-                .prefix(first).reduce(0) { $0 + $1.minimum }
+            let columns: [LongTableColumn] = IndexingTableFormat.columns(method: method, scoreTitle: score, scan: (side, side))
+            return columns.prefix(first).reduce(0) { sum, column in sum + column.minimum }
         }
-        let share = IndexingTableFormat.resultsShare
-        func results(_ half: CGFloat) -> CGFloat { 2 * (half + 16) * share - 16 }
-        XCTAssertLessThanOrEqual(least(.hough, "CI", side: 1000), results(Self.pane))
-        XCTAssertLessThanOrEqual(least(.dictionary, "NCC", side: 10_000), results(Self.pane))
-        XCTAssertLessThanOrEqual(least(.hough, "CI", side: 1000, first: 9), results(Self.narrowPane))
-        XCTAssertLessThanOrEqual(EBSDColumnWidth.end(of: Self.bands), 2 * (Self.pane + 16) * (1 - share) - 16)
+        XCTAssertLessThanOrEqual(least(.hough, "CI", side: 1000), resultsPane(in: 1440))
+        XCTAssertLessThanOrEqual(least(.dictionary, "NCC", side: 10_000), resultsPane(in: 1440))
+        XCTAssertLessThanOrEqual(least(.hough, "CI", side: 1000, first: 7), resultsPane(in: 1280))
     }
 
-    /// The Bands table shows all of its seven columns in half a window, in a 1280 pt window at their least widths.
+    /// The Bands table shows all of its seven columns beside them: at their first widths in a new window, and at their least down to 1280 pt.
+    /// Red before: Family and Fit left it in every window under 1395 pt.
     func testTheBandsTableShowsEveryColumn() {
-        XCTAssertLessThanOrEqual(EBSDColumnWidth.end(of: Self.bands), Self.pane)
-        XCTAssertLessThanOrEqual(EBSDColumnWidth.end(of: Self.bands.map { EBSDColumnWidth(min: $0.min, ideal: $0.min) }), Self.narrowPane)
+        XCTAssertLessThanOrEqual(EBSDColumnWidth.end(of: EBSDColumnWidth.bands), bandsPane(in: 1440))
+        for window in stride(from: 1280 as CGFloat, through: 2560, by: 40) {
+            XCTAssertLessThanOrEqual(EBSDColumnWidth.end(of: EBSDColumnWidth.bands, squeezed: true), bandsPane(in: window) + 0.001, "\(window)")
+        }
+    }
+
+    /// The two tables part the room near its middle in any window, and as in a new window before its width is known.
+    func testTheShareStaysNearTheMiddle() {
+        XCTAssertEqual(EBSDColumnWidth.resultsShare(in: 0), EBSDColumnWidth.resultsShare(in: room(in: 1440)))
+        XCTAssertEqual(EBSDColumnWidth.resultsShare(in: 5000), 0.56)
+        XCTAssertEqual(EBSDColumnWidth.resultsShare(in: 300), 0.45)
+    }
+
+    /// A phase's name may be cut and is whole under the pointer; no number is.
+    @MainActor func testOnlyThePhaseMayBeCut() {
+        for (method, score) in [(IndexingMethod.hough, "CI"), (.dictionary, "NCC")] {
+            let cut = IndexingTableFormat.columns(method: method, scoreTitle: score, scan: (200, 150)).filter(\.mayCut).map(\.title)
+            XCTAssertEqual(cut, ["Phase"])
+        }
     }
 
     /// The Grains table's ten columns fit the bottom area of a 1280 pt window (750 pt less the padding).
     func testTheGrainsTableShowsEveryColumn() {
         let grains: [EBSDColumnWidth] = [.grain(among: 12480), .phase, .points, .diameter, .fourFigures, .fourFigures, .fourFigures, .spread, .schmid,
                                          .neighbours]
-        XCTAssertLessThanOrEqual(EBSDColumnWidth.end(of: grains), 1280 - 220 - 310 - 20)
+        XCTAssertLessThanOrEqual(EBSDColumnWidth.end(of: grains), room(in: 1280))
     }
 
     /// A title wider than the figures under it widens the column, with room for the sort arrow.

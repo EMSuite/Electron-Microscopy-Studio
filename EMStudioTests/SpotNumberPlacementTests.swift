@@ -106,7 +106,10 @@ nonisolated final class SpotNumberPlacementTests: XCTestCase {
             return Double(state >> 40) / Double(1 << 24)
         }
         for round in 0..<60 {
-            let points = (0..<6).map { _ in SIMD2(200 + 60 * random(), 150 + 60 * random()) }
+            let points: [SIMD2<Double>] = (0..<6).map { _ -> SIMD2<Double> in
+                let x = 200 + 60 * random(), y = 150 + 60 * random()
+                return SIMD2<Double>(x, y)
+            }
             _ = try check(points, centre: SIMD2(200, 200), in: SIMD2(400, 400), "round \(round)")
         }
     }
@@ -114,10 +117,16 @@ nonisolated final class SpotNumberPlacementTests: XCTestCase {
     /// Eighty spots in a square of 90 points have no room for eighty numbers: each still has one, inside the picture.
     /// Red under: a number left out.
     func testACrowdedNetStillNumbersEverySpot() {
-        let points = (0..<80).map { SIMD2(150 + 10 * Double($0 % 10), 150 + 10 * Double($0 / 10)) }
+        let points: [SIMD2<Double>] = (0..<80).map { spot -> SIMD2<Double> in
+            let x = 150 + 10 * Double(spot % 10), y = 150 + 10 * Double(spot / 10)
+            return SIMD2<Double>(x, y)
+        }
         let placed = SpotNumberPlacement.place(points, radii: SpotNumberPlacement.radii(points), sizes: points.map { _ in plate },
                                                centre: SIMD2(200, 200), in: SIMD2(400, 400))
         XCTAssertEqual(placed.compactMap { $0 }.count, 80)
-        XCTAssertTrue(placed.compactMap { $0 }.allSatisfy { $0.low.x >= 0 && $0.low.y >= 0 && $0.high.x <= 400 && $0.high.y <= 400 })
+        for number in placed.compactMap({ $0 }) {
+            XCTAssertGreaterThanOrEqual(number.low.min(), 0)
+            XCTAssertLessThanOrEqual(number.high.max(), 400)
+        }
     }
 }

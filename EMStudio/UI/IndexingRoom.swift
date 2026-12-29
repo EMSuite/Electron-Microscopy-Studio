@@ -70,12 +70,7 @@ struct IndexingRoom: View {
                         IndexingComparePane(session: session, state: state, dataset: document.dataset)
                             .modifier(IndexingKeyedRoom(session: session, followsThePick: false))
                     } else {
-                        PaneSplit(storageKey: "indexing.tablesSplit", resizeLabel: "Resize the results and the bands", leadingName: "Results",
-                                  defaultFraction: IndexingTableFormat.resultsShare) {
-                            IndexingResultsTable(session: session, dataset: document.dataset)
-                        } trailing: {
-                            IndexingBesideTheResults(session: session)
-                        }
+                        IndexingTables(session: session, dataset: document.dataset)
                     }
                 }
                 .id(document.fileName)
@@ -610,6 +605,23 @@ private struct DetectedBandsOverlay: View {
 
 // MARK: - The tables
 
+/// The Results and what stands beside them, each as wide as its columns need until the divider is dragged.
+private struct IndexingTables: View {
+    let session: IndexingSession
+    let dataset: EBSDDataset
+
+    var body: some View {
+        GeometryReader { room in
+            PaneSplit(storageKey: "indexing.tablesSplit", resizeLabel: "Resize the results and the bands", leadingName: "Results",
+                      defaultFraction: EBSDColumnWidth.resultsShare(in: room.size.width)) {
+                IndexingResultsTable(session: session, dataset: dataset)
+            } trailing: {
+                IndexingBesideTheResults(session: session)
+            }
+        }
+    }
+}
+
 /// Beside the Results: the best match of a dictionary run, the bands of a Hough run. A view of its own, so that the room's body, which
 /// lays out every pane, does not run each time a run lands rows (#1395).
 private struct IndexingBesideTheResults: View {
@@ -708,7 +720,7 @@ struct IndexingResultsTable: View {
                 .overlay { IndexingResultsEmpty(session: session) }
                 .accessibilityIdentifier("indexing.results")
         }
-        .padding(8)
+        .padding(EBSDColumnWidth.margin)
         .modifier(FollowsTheRun(session: session, sort: sort, refresh: refresh))
         .onChange(of: selection) { old, new in
             // A row's id is its point's index in map order: its position without a search of the rows (#623).
@@ -925,7 +937,7 @@ struct IndexingBandsTable: View {
             .onCopyCommand(perform: selection.isEmpty ? nil : { copiedBands() })
             .accessibilityIdentifier("indexing.bands")
         }
-        .padding(8)
+        .padding(EBSDColumnWidth.margin)
         .onChange(of: session.detectedBands) { selection = [] }
         // Only the person writes this selection (new bands clear it), so a selection takes the keyboard, as the EELS edges table (#353).
         .onChange(of: selection) { _, picked in if !picked.isEmpty { tableFocused = true } }

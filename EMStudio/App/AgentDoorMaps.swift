@@ -21,9 +21,10 @@ extension MacTEMAgentDoor {
     static let mapsTools: [AgentTool] = [
         AgentTool(name: "get_maps", title: "Maps room",
                   summary: "What the Maps room holds: the map (file, format, grid, steps, points not indexed) and its source (a map file, "
-                      + "the pattern file's own map, or the Indexing room's run, and whether that run is stale), the phases, the layer "
-                      + "and the layers on offer, the picked point's phase, orientation, grain and KAM, the segmentation's settings and "
-                      + "summary (grains, mean size, ASTM number), the selected grains, Slip and Texture, and what is running.",
+                      + "the pattern file's own map, or the Indexing room's run, and whether that run is stale), the phases with their "
+                      + "share of all points, the layer and the layers on offer, the picked point's phase, orientation, grain and KAM, the "
+                      + "segmentation's settings and summary (grains, mean size, ASTM number), the selected grains, Slip and Texture, and "
+                      + "what is running.",
                   input: .window) { call in
             guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
             return maps(appState)

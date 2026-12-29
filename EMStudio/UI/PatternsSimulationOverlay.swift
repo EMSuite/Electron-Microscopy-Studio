@@ -178,8 +178,8 @@ struct SimulationOverlayControls: View {
         InspectorSection("Simulation", startsExpanded: false) {
             SegmentedPicker(label: "Overlay", items: [
                 (0, .title("Off", help: "The pattern alone")),
-                (1, .title("Geometrical", help: "The Kikuchi bands and zone axes of the orientation at this point (kikuchipy's geometrical simulation)")),
-                (2, .title("Kinematical", help: "The kinematical simulation of the pattern at this point under the bands, blended over the experimental one")),
+                (1, .title("Geometric", help: "The Kikuchi bands and zone axes of the orientation at this point (kikuchipy's geometrical simulation)")),
+                (2, .title("Kinematic", help: "The kinematical simulation of the pattern at this point under the bands, blended over the experimental one")),
             ], selection: Binding(get: { isOn ? (settings.kinematical ? 2 : 1) : 0 }, set: { v in
                 var s = settings; s.kinematical = v == 2; setSettings(s)
                 setOn(v != 0)

@@ -18,9 +18,6 @@ nonisolated enum IndexingTableFormat {
         isRunning ? result.rowsDone - result.rowsDone % max(result.scanRows / 20, 1) : result.rowsDone
     }
 
-    /// The Results table's share of the room's lower part: its ten columns beside the Bands table's seven, all of them whole in a new window.
-    static let resultsShare = 0.56
-
     /// The table's columns for a scan of `scan` points: `titles`, in words for VoiceOver, each as wide as its longest value and its title need.
     @MainActor static func columns(method: IndexingMethod, scoreTitle: String, scan: (rows: Int, columns: Int)) -> [LongTableColumn] {
         titles(method: method, scoreTitle: scoreTitle).map { title in
