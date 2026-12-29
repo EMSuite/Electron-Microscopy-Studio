@@ -109,9 +109,9 @@ package nonisolated enum MarkFormat {
         return (profile.positions, profile.isPhysical ? UnitDisplay.label(profile.unit) : "px")
     }
 
-    /// Which of a long profile's samples a chart needs to look the same: the lowest and the highest of every stretch, and both ends, at most
-    /// two a column. All of them when there are no more. A pixel without a value is neither low nor high; one a column stays, where the curve
-    /// breaks.
+    /// Which of a long profile's samples a chart needs to look the same: the lowest and the highest of every stretch, and both ends: two a
+    /// column. All of them when there are no more. A pixel without a value is neither low nor high; one a column stays as a third, where the
+    /// curve breaks.
     package static func chartedSamples(_ values: [Double], columns: Int) -> [Int] {
         guard columns > 0, values.count > 2 * columns + 2 else { return Array(values.indices) }
         var kept = [0]
