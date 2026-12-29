@@ -159,4 +159,14 @@ package nonisolated struct LaueZoneRing: Sendable, Equatable {
         let radius = UnitDisplay.number(q, digits: 3, locale: locale)
         return "The ring of the \(LaueZones.ordinal(order))-order Laue zone lies at \(radius) Å⁻¹\(isOnPattern ? "" : ", outside this pattern")."
     }
+
+    /// The sentences of `rings`, one after another; more than two are one sentence, from the first to the last: with a long repeat along
+    /// the beam ten rings fit on a pattern, and each has its name on its circle (#1454).
+    package static func sentence(_ rings: [LaueZoneRing], locale: Locale) -> String {
+        guard rings.count > 2, let first = rings.first, let last = rings.last else {
+            return rings.map { $0.sentence(locale: locale) }.joined(separator: " ")
+        }
+        func place(_ ring: LaueZoneRing) -> String { "\(LaueZones.ordinal(ring.order)) at \(UnitDisplay.number(ring.q, digits: 3, locale: locale)) Å⁻¹" }
+        return "The rings of \(rings.count) Laue zones are on this pattern, from the \(place(first)) to the \(place(last))."
+    }
 }
