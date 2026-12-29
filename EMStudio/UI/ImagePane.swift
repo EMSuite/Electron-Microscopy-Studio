@@ -153,18 +153,10 @@ struct ImagePane: View {
         }
     }
 
-    /// The zoom, once it is not 1× (control placement §6, mac4DSTEM's `zoomBadge`).
-    @ViewBuilder
+    /// The zoom, once it is not 1× (control placement §6), on the pictures' plate.
     private var zoomBadge: some View {
-        if let text = ZoomPan.badgeText(zoom: zp.drawZoom), let spoken = ZoomPan.badgeSpoken(zoom: zp.drawZoom) {
-            Text(text)
-                .font(.caption.weight(.semibold).monospacedDigit())
-                .foregroundStyle(Color.accentColor)
-                .fixedSize()
-                .help("\(spoken). Double-click, or View \u{203A} Zoom to Fit, to see the whole image.")
-                .accessibilityLabel(spoken)
-                .accessibilityIdentifier("image.zoomBadge")
-        }
+        PictureZoomBadge(zoom: zp.drawZoom,
+                         hint: "Double-click, or View \u{203A} Zoom to Fit, to see the whole image.", identifier: "image.zoomBadge")
     }
 
     /// The picture the cursor's points are set on: its size and its pixels' version.
@@ -345,7 +337,8 @@ struct ImagePane: View {
                     measurements: item.measurements,
                     angleArm: cursor.armBinding,
                     tool: appState.imageRoomTools.tool,
-                    label: { [x = image.x, y = image.y] in MarkFormat.value($0, x: x, y: y) })
+                    label: { [x = image.x, y = image.y] in MarkFormat.value($0, x: x, y: y) },
+                    length: { [x = image.x, y = image.y] in MarkFormat.length($0, x: x, y: y) })
                 // With a measuring tool the overlay takes every press, so the pane's double-click reset (ZoomPan, a
                 // verbatim copy) never sees one: the same reset here (the 2026-10-13 drive).
                 .simultaneousGesture(TapGesture(count: 2).onEnded { resetZoom() },
@@ -411,45 +404,6 @@ struct ImagePane: View {
         // While a tool is chosen the hint also names the element whose actions set the points (the twin).
         .accessibilityHint(MarkCursor.paneHint(ZoomPan.accessibilityHint, kind: appState.imageRoomTools.tool.markKind))
         .zoomPanAccessibilityActions(zoomModel, box: box)
-    }
-}
-
-/// The status line's readout over a picture: the pixel under the pointer and its raw value (the file's numbers, not the display
-/// range), in the EDS maps' words ("x 96, y 412 · 9744"). nil off the pixels.
-nonisolated enum ImageReadout {
-    static func text(_ image: CalibratedImage, at q: ImagePoint) -> String? {
-        let c = Int(q.x.rounded()), r = Int(q.y.rounded())
-        guard c >= 0, c < image.width, r >= 0, r < image.height else { return nil }
-        return "x \(c), y \(r) · \(Num.sig(Double(image.value(at: r * image.width + c)), 5))"
-    }
-
-    /// The pixel readout, then the found object under the pointer when there is one: "x 30, y 30 · 100 · object 2: 15.9 × 6.1 nm", its
-    /// length and width (ImagoKit's moments) in the scale's unit, "(edge)" when it is cut by the image edge. `particles` nil: the pixel alone.
-    static func text(_ image: CalibratedImage, at q: ImagePoint, particles: ParticleReport?, scale: ParticleScale) -> String? {
-        guard let pixel = text(image, at: q) else { return nil }
-        guard let report = particles, report.width == image.width, report.height == image.height else { return pixel }
-        let c = Int(q.x.rounded()), r = Int(q.y.rounded())
-        let label = report.labels.labels[r * report.width + c]
-        guard label > 0, let object = report.objects.first(where: { $0.id == label }) else { return pixel }
-        let m = object.moments
-        let size = "\(ParticleFormat.number(m.lengthPx * scale.perPixel)) × \(ParticleFormat.number(m.widthPx * scale.perPixel)) \(scale.unit)"
-        return pixel + " · object \(label): " + size + (object.touchesEdge ? " (edge)" : "")
-    }
-}
-
-/// What the image pane's scale bar measures, pure so a test pins the pane's own numbers.
-enum ImageScaleBar {
-    /// The sampling along the screen horizontal: x's, or pixels when x is not calibrated. A metre axis is measured in
-    /// the unit the image's width reads in (`DisplaySampling`), so the bar says "10 nm", not "1e-08 m"; `ScaleBar`
-    /// then re-reads its length in the unit that suits it (nm, µm or mm), so this unit is where the bar STARTS.
-    static func sampling(_ image: CalibratedImage) -> (perPixel: Double, label: String) {
-        let s = ScaleBarMath.sampling(x: image.x, y: image.y, width: image.width, height: image.height, unitLabel: UnitDisplay.label)
-        return (s.perPixel, s.unit)
-    }
-
-    /// Physical units per screen point: at zoom 1 the box's width spans the image's `imageWidth` pixels.
-    static func unitsPerPoint(perPixel: Double, imageWidth: Int, boxWidth: CGFloat, zoom: CGFloat) -> Double {
-        perPixel * Double(imageWidth) / Double(boxWidth) / Double(zoom)
     }
 }
 

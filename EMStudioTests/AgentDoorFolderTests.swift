@@ -110,6 +110,43 @@ nonisolated final class AgentDoorFolderTests: XCTestCase {
         XCTAssertLessThanOrEqual(capped.files.count, 2)
     }
 
+    /// HyperSpy writes a .zspy as a folder of thousands of small files: it is one entry, and open_file takes it for a file (this one holds
+    /// no signal, so nothing opens). Mutation: its insides listed, a link that leads out listed, or the folder refused as one - red.
+    @MainActor func testAZspyFolderIsOneFile() async throws {
+        let store = root.appendingPathComponent("scan.zspy")
+        try FileManager.default.createDirectory(at: store.appendingPathComponent("Experiments"), withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: store.appendingPathComponent("Experiments/zarr.json"))
+        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("out.zspy"), withDestinationURL: outside)
+        MacTEMAgentDoor.folder.use(folder: root)
+        let files = try XCTUnwrap(MacTEMAgentDoor.folder.listing()).files
+        XCTAssertEqual(files.compactMap { $0["path"] as? String }, ["scan.zspy", "sub/map.ang"])
+        XCTAssertTrue(files.first?["bytes"] is NSNull)
+        let state = window()
+        let folderAnswer = try await call("open_file", ["path": "sub"]), storeAnswer = try await call("open_file", ["path": "scan.zspy"])
+        XCTAssertTrue(folderAnswer.refused)
+        XCTAssertTrue(folderAnswer.text.contains("There is no file"), folderAnswer.text)
+        XCTAssertFalse(storeAnswer.refused, storeAnswer.text)
+        await state.lastOpen?.value
+        XCTAssertTrue(state.openItems.items.isEmpty)
+
+        // A block that is a link shows an agent the file it leads to as pixels, outside the folder too, there perhaps over a second link.
+        XCTAssertTrue(AgentFolder.isFreeOfLinks(store))
+        XCTAssertFalse(AgentFolder.isFreeOfLinks(store, visitLimit: 1))
+        let link = store.appendingPathComponent("Experiments/0.0")
+        for target in [outside.appendingPathComponent("secret.ang"), root.appendingPathComponent("sub")] {
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+            let linked = try await call("open_file", ["path": "scan.zspy"])
+            XCTAssertTrue(linked.refused)
+            XCTAssertTrue(linked.text.contains("scan.zspy holds a symbolic link"), linked.text)
+            try FileManager.default.removeItem(at: link)
+        }
+        // A folder that may be entered but not listed would hide its links.
+        let shut = store.appendingPathComponent("Experiments").path
+        try FileManager.default.setAttributes([.posixPermissions: 0o111], ofItemAtPath: shut)
+        XCTAssertFalse(AgentFolder.isFreeOfLinks(store))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shut)
+    }
+
     /// The walk runs from a background thread and lists what the door lists, so a folder on a share is not walked on the main
     /// actor once the door can wait (#926). Mutation: the walk reading the object's state, or listing another way - red.
     @MainActor func testTheWalkRunsOffTheMainActor() async throws {

@@ -407,10 +407,6 @@ nonisolated final class DiffractionIndexTests: XCTestCase {
         a.remove(weakest.id)
         XCTAssertTrue(a.indexSpotsChanged)
         XCTAssertTrue(try XCTUnwrap(a.indexLine).hasSuffix(" · the spots changed since: Index again"))
-        // The pattern's own header (#1348) is the place and the verdict and keeps what changed since.
-        let short = try XCTUnwrap(a.indexShortLine(locale: UnitDisplay.point))
-        XCTAssertFalse(short.contains("spots explained"), short)
-        XCTAssertTrue(short.hasSuffix(" · the spots changed since: Index again"), short)
         await a.index(image: image)?.value
         XCTAssertFalse(a.indexSpotsChanged)
         XCTAssertEqual(a.spots, found.filter { $0.id != weakest.id }, "Index read the marks left and searched no new ones")

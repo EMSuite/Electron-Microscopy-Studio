@@ -358,17 +358,52 @@ nonisolated final class AgentDoorIndexTests: XCTestCase {
         let marked = [MeasuredSpot(clickRow: 5, clickColumn: 6, row: 5.2, column: 6.1, radius: nil, refusal: nil)]
         let marks = DiffractionPicture.marks(annulus: DiffractionPicture.Annulus(centre: ImagePoint(x: 32, y: 30), inner: 28, outer: 40),
                                              rings: [ring], spots: marked, simulated: simulated, labelMode: .off)
-        XCTAssertEqual(marks.map(\.kind), [.simulatedSpot, .annulus, .annulus, .ring, .spot])
+        XCTAssertEqual(marks.map(\.kind), [.simulatedSpot, .annulus, .annulus, .ring, .foundSpot])
         XCTAssertEqual(marks[1].points.count, DiffractionPicture.annulusPoints)
         XCTAssertEqual(marks[1].points[0].x, 60, accuracy: 1e-12, "the inner edge 28 px right of the centre")
         XCTAssertEqual(marks[2].points[0].x, 72, accuracy: 1e-12, "the outer edge 40 px right of the centre")
         XCTAssertEqual(marks[3].points, ring.points)
         XCTAssertEqual(marks[3].label, "d 2.355 Å · {111}")
+        // A spot Index left unexplained has the mark the room gives it.
+        let unexplained = DiffractionPicture.marks(spots: marked, unexplained: Set(marked.map(\.id)), simulated: [], labelMode: .off)
+        XCTAssertEqual(unexplained.map(\.kind), [.unexplainedSpot])
+        XCTAssertEqual(unexplained.map(\.label), ["1"], "numbered as the Spots table numbers it")
     }
 
-    func testThePictureDrawsTheSimulatedSpotsUnderTheMarkedOnes() {
-        let simulated = (0..<70).map { i in
-            ZoneAxisOverlay.Spot(hkl: MillerIndex(i, 0, 0), row: Double(i), column: 10, intensity: Double(100 - i), relative: Double(100 - i) / 100)
+    /// In the picture the hkl keep clear of a ring's d and the found spots' numbers of the hkl, and none is cut by the edge. Red before: the
+    /// numbers' plates covered the names; then the numbers came first and took the names' places, and one name was left.
+    func testThePicturesNamesKeepClearOfTheNumbers() throws {
+        var simulated: [ZoneAxisOverlay.Spot] = [], marked: [MeasuredSpot] = []
+        for h in -4 ... 4 {
+            for k in -4 ... 4 where (h, k) != (0, 0) {
+                let strength = 1 / Double(h * h + k * k), row = 160 + 38 * Double(k), column = 160 + 38 * Double(h)
+                simulated.append(ZoneAxisOverlay.Spot(hkl: MillerIndex(h, k, 0), row: row, column: column, intensity: strength, relative: strength))
+                marked.append(MeasuredSpot(clickRow: row, clickColumn: column, row: row, column: column + 0.6, radius: nil, refusal: nil))
+            }
+        }
+        let ring = DiffractionPicture.Ring(points: (0 ..< 90).map { i in
+            let phi = Double(i) / 90 * 2 * .pi
+            return ImagePoint(x: 160 + 60 * cos(phi), y: 160 + 60 * sin(phi))
+        }, label: "d 2.355 Å · {111}")
+        let marks = DiffractionPicture.marks(rings: [ring], spots: marked, simulated: simulated, labelMode: .all, centre: ImagePoint(x: 160, y: 160),
+                                             size: (320, 320))
+        func plates(_ isNamed: (ImageExport.MarkKind) -> Bool) -> [CGRect] {
+            marks.filter { isNamed($0.kind) }.compactMap { ImageExport.labelPlate($0, width: 320, height: 320) }
+        }
+        let names = plates { $0 == .simulatedSpot }, others = plates { $0 != .simulatedSpot }
+        XCTAssertGreaterThan(names.count, 50)
+        XCTAssertEqual(others.count, marked.count + 1)
+        for name in names {
+            XCTAssertTrue(CGRect(x: 0, y: 0, width: 320, height: 320).contains(name), "\(name)")
+            // The room's words are 11 points and the export's 10, each rounded up to whole pixels.
+            for other in others { XCTAssertFalse(name.insetBy(dx: 1, dy: 1).intersects(other), "\(name) under \(other)") }
+        }
+    }
+
+    func testThePictureDrawsTheSimulatedSpotsUnderTheMarkedOnes() throws {
+        let simulated = (0..<70).map { (i: Int) -> ZoneAxisOverlay.Spot in
+            let strength = Double(100 - i)
+            return ZoneAxisOverlay.Spot(hkl: MillerIndex(i, 0, 0), row: Double(i), column: 10, intensity: strength, relative: strength / 100)
         }
         let marked = [MeasuredSpot(clickRow: 5, clickColumn: 6, row: 5.2, column: 6.1, radius: nil, refusal: nil),
                       MeasuredSpot(clickRow: 9, clickColumn: 9, row: nil, column: nil, radius: nil, refusal: "no signal near the click")]
@@ -377,12 +412,20 @@ nonisolated final class AgentDoorIndexTests: XCTestCase {
         XCTAssertEqual(marks.prefix(70).map(\.kind), Array(repeating: .simulatedSpot, count: 70))
         // The 70 spots sit one pixel apart down a column: the room's placement labels those whose boxes meet no other (#1053).
         let placed = HKLLabelPlacement.place(simulated, mode: .strongest, point: { SIMD2($0.column, $0.row) },
-                                             radius: { 3 + 6 * $0.relative.squareRoot() }, beam: nil)
+                                             radius: { _ in ImageExport.spotReach(.simulatedSpot) }, beam: nil,
+                                             found: [.init(centre: SIMD2(6.1, 5.2), radius: ImageExport.spotReach(.foundSpot), isExplained: true)],
+                                             picture: nil)
         XCTAssertEqual(Set(marks.prefix(70).filter { !$0.label.isEmpty }.map(\.label)), Set(placed.map(\.spot.label)), "the room's placement")
         XCTAssertLessThanOrEqual(placed.count, HKLLabelPlacement.strongestCap)
+        // The label is drawn where the placement put it, not beside its own dot, where it could lie on the next (#1053).
+        for label in placed {
+            let mark = try XCTUnwrap(marks.first { $0.label == label.spot.label && $0.kind == .simulatedSpot })
+            XCTAssertEqual(mark.labelCentre, ImagePoint(x: label.middle.x, y: label.middle.y))
+        }
+        XCTAssertTrue(marks.filter(\.label.isEmpty).allSatisfy { $0.labelCentre == nil })
         let all = DiffractionPicture.marks(spots: [], simulated: simulated, labelMode: .all)
         XCTAssertGreaterThanOrEqual(all.filter { !$0.label.isEmpty }.count, placed.count, "All labels at least as many as Strongest")
-        XCTAssertEqual(marks.last?.kind, .spot)
+        XCTAssertEqual(marks.last?.kind, .foundSpot)
         XCTAssertEqual(marks.last?.label, "1")
         XCTAssertEqual(marks.last?.points, [ImagePoint(x: 6.1, y: 5.2)])
         XCTAssertTrue(DiffractionPicture.marks(spots: [], simulated: simulated, labelMode: .off).allSatisfy(\.label.isEmpty))

@@ -23,6 +23,8 @@ package nonisolated enum SidecarOutcome: Sendable, Equatable {
     case refused(String)
     /// There, and macOS does not let the app read it.
     case needsAccess
+    /// The app kept marks that are not in the session file (`MarkKeeping`): ready to adopt.
+    case kept(KeptMarksRestore)
 }
 
 package nonisolated enum SessionOpening {
@@ -96,6 +98,12 @@ package nonisolated enum SessionSaving {
         /// The image was read again with other pixels: the one refusal the user may answer with Save Anyway.
         package var offersSaveAnyway: Bool {
             if case .refused(_, .pixelsChanged) = self { return true }
+            return false
+        }
+
+        /// The system did not let the file be written.
+        package var isDenied: Bool {
+            if case .refused(_, let refusal) = self { return refusal.isPermissionDenied }
             return false
         }
 

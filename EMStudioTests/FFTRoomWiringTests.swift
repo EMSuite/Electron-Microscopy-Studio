@@ -432,10 +432,12 @@ nonisolated final class FFTRoomWiringTests: XCTestCase {
         XCTAssertTrue(bar.contains(".accessibilityElement(children: .ignore) .accessibilityLabel(spoken) } else {"))
         XCTAssertEqual(bar.components(separatedBy: ".accessibility").count - 1, 2, "one element, one label, nothing over them: \(bar)")
         let rest = squeezed(pane.replacingOccurrences(of: declared, with: ""))
-        XCTAssertTrue(rest.contains("PaneFooter { FFTSpectrumBar(unitsPerPoint: bar.unitsPerPoint, label: bar.label) }"),
-                      "the footer's bar is the spoken one")
-        XCTAssertTrue(rest.contains("trailing: { FFTRefusalNote(analysis: analysis) } } .frame(width: box.width, height: box.height)"),
-                      "nothing modifies the footer after it")
+        let spoken = "FFTSpectrumBar(unitsPerPoint: bar.unitsPerPoint, label: bar.label)"
+        XCTAssertTrue(rest.contains("PaneFooter { if !barIsAtTop { \(spoken) } }"), "the footer's bar is the spoken one")
+        XCTAssertTrue(rest.contains("identifier: \"fft.spectrum.zoomBadge\") FFTRefusalNote(analysis: analysis) } } if barIsAtTop { \(spoken) "
+                          + ".padding(PicturePlates.footerMargin) .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) "
+                          + ".allowsHitTesting(false) } } .frame(width: box.width, height: box.height)"),
+                      "and the one in the top corner; nothing else modifies the footer or it")
         XCTAssertFalse(rest.contains("ScaleBar("), "no bare ScaleBar elsewhere in the pane")
     }
 
@@ -512,7 +514,7 @@ nonisolated final class FFTRoomWiringTests: XCTestCase {
         XCTAssertTrue(inspector.contains("InspectorRow(\"View\") { FFTSourceViewControl(analysis: analysis) }"), "the View row draws the picker")
         let pane = try Self.squeezedUI("FFTSourceImagePane.swift")
         // The header is the frame's `CentrePanel`: its controls and readout run from `} controls: {` to the pane's press modifier.
-        let panel = try XCTUnwrap(pane.range(of: "CentrePanel(title: image.fileName) {")).upperBound
+        let panel = try XCTUnwrap(pane.range(of: "CentrePanel(title: FFTPaneFormat.paneName(of: view)) {")).upperBound
         let header = try XCTUnwrap(pane.range(of: "} controls: {", range: panel..<pane.endIndex)).upperBound
         let end = try XCTUnwrap(pane.range(of: ".modifier(FFTPanePress(pane: .source", range: header..<pane.endIndex)).lowerBound
         let body = pane[header..<end]
@@ -536,7 +538,8 @@ nonisolated final class FFTRoomWiringTests: XCTestCase {
         XCTAssertEqual(FFTRoomLayout.defaultFraction, 0.5)
 
         let source = try Self.squeezedUI("FFTSourceImagePane.swift")
-        XCTAssertTrue(source.contains("CentrePanel(title: image.fileName) {"), "the source pane's header names the file")
+        XCTAssertTrue(source.contains("CentrePanel(title: FFTPaneFormat.paneName(of: view)) {"), "the source pane's header names the picture")
+        XCTAssertFalse(source.contains("title: image.fileName"), "the file's name is the tab's and the title's")
         XCTAssertTrue(source.contains("} controls: { FFTFilteringIndicator(analysis: analysis) } readout: { size(layer) } .modifier(FFTPanePress(pane: .source"),
                       "the spinner at the right, the size in the readout")
         let spectrum = try Self.squeezedUI("FFTSpectrumImagePane.swift")

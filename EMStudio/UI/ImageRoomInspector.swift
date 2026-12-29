@@ -218,36 +218,6 @@ struct ImageRoomSetScale: View {
     }
 }
 
-/// Set Scale's line, arithmetic and words, pure so a test pins them.
-enum SetScaleFormat {
-    /// The length in pixels of the line Set Scale uses: the selected distance mark, else the last distance drawn; nil without one
-    /// or for a line of no length.
-    static func linePixels(_ measurements: ImageMeasurements) -> Double? {
-        let selected = measurements.mark(measurements.selection).flatMap { $0.kind == .distance ? $0 : nil }
-        guard let mark = selected ?? measurements.marks.last(where: { $0.kind == .distance }), mark.points.count == 2 else { return nil }
-        let pixels = HandScale.pixels(from: mark.points[0], to: mark.points[1])
-        return pixels > 0 ? pixels : nil
-    }
-
-    static func scale(pixels: Double?, entry: ImageRoomTools.ScaleEntry) -> HandScale? {
-        guard let pixels, let length = entry.length() else { return nil }
-        return HandScale(pixels: pixels, length: length, unit: entry.unit)
-    }
-
-    /// "0.164 µm/px": the pixel size Apply would set, in the readout's three figures (#1314).
-    static func preview(_ scale: HandScale, locale: Locale = .autoupdatingCurrent) -> String {
-        let size = UnitDisplay.pixelSize(scale.perPixel, unit: scale.unit, locale: locale)
-        return "\(size.number) \(size.unit)/px"
-    }
-
-    /// The panel's one sentence: what is still missing, or which line counts.
-    static func hint(hasLine: Bool, hasLength: Bool) -> String {
-        if !hasLine { return "Drag a line on the image over a known length, such as the scale bar in the picture." }
-        if !hasLength { return "Type the length the selected line spans. Drag a new line to replace it." }
-        return "Uses the selected line; drag a new one to replace it."
-    }
-}
-
 /// The file, the object it came from, its size, voltage and both axes as stored (a metre axis in nm, µm or mm),
 /// and the value range the display spans.
 struct ImageInfoSection: View {
@@ -288,40 +258,6 @@ struct ImageInfoSection: View {
     }
 }
 
-/// The wording of the rows above, pure so a test can pin it.
-enum ImageInfoFormat {
-    /// "12.3 pm/px", or "Not calibrated" (no unit, or a scale that is not a positive length per pixel). Three figures in the
-    /// unit that reads best (`UnitDisplay.pixelSize`, #1314).
-    static func sampling(_ axis: AxisCalibration?) -> String {
-        if let q = UnitDisplay.reciprocalAngstromsPerPixel(axis) { return "\(UnitDisplay.number(q)) Å⁻¹/px" }
-        guard let axis, axis.isCalibrated else { return "Not calibrated" }
-        let size = UnitDisplay.pixelSize(axis.scale, unit: axis.unit)
-        return "\(size.number) \(size.unit)/px"
-    }
-
-    /// Where the room's calibration comes from: "Set by hand", "The file (Thermo PixelWidth)", "The file", or "None in the file".
-    static func calibrationSource(_ image: CalibratedImage, hand: HandScale?, semSource: String?) -> String {
-        if hand != nil { return "Set by hand" }
-        guard image.x?.isCalibrated == true || image.y?.isCalibrated == true else { return "None in the file" }
-        return semSource.map { "The file (\($0))" } ?? "The file"
-    }
-
-    /// "0.0123 nm/px · origin 12 px": the scale and the DM origin (the pixel index of the physical zero).
-    static func axis(_ axis: AxisCalibration?) -> String {
-        if let q = UnitDisplay.reciprocalAngstromsPerPixel(axis), let axis {
-            return "\(UnitDisplay.number(q)) Å⁻¹/px · origin \(UnitDisplay.number(axis.origin)) px"
-        }
-        guard let axis else { return "No calibration" }
-        let size = UnitDisplay.pixelSize(axis.scale, unit: axis.unit)
-        return "\(size.number) \(axis.unit.isEmpty ? "(no unit)" : size.unit)/px · origin \(UnitDisplay.number(axis.origin)) px"
-    }
-
-    /// "−12000 … 11039": 9 significant digits, so every integer a Float32 holds exactly (up to 2^24) prints exactly.
-    static func range(_ low: Float, _ high: Float) -> String {
-        "\(UnitDisplay.number(Double(low), digits: 9)) … \(UnitDisplay.number(Double(high), digits: 9))"
-    }
-}
-
 /// The images of a file that holds several (a Velox file's detectors, #1202): a pop-up picks the one shown, each an open item with its
 /// own marks, display and zoom. A pop-up for any count, not segments up to five: a detector's name does not always fit one. The note
 /// names the images of the file that did not open, and why.
@@ -357,6 +293,16 @@ struct ImageRoomStackSection: View {
     let item: OpenItem
     let items: OpenItems
 
+    /// What the section says of the contrast from frame to frame.
+    static func contrastNote(_ contrast: ImagePresentation.Contrast) -> String {
+        let steps = "← and → step through the frames; frames are read one at a time."
+        return switch contrast {
+        case .automatic: "Each frame gets a contrast window of its own, from its own values. \(steps)"
+        case .fullRange: "Each frame is drawn from its own lowest to its own highest value. \(steps)"
+        case .own: "The contrast window stays at the same values from frame to frame (Reset Range under the histogram releases it)."
+        }
+    }
+
     var body: some View {
         if let stack = item.stack {
             let shown = item.frame, wanted = item.requestedFrame
@@ -378,13 +324,11 @@ struct ImageRoomStackSection: View {
                         .disabled(at >= stack.frameCount - 1).accessibilityIdentifier("image.stack.next")
                 }
                 Toggle("Same contrast for every frame", isOn: Binding(
-                    get: { item.presentation.windowLow != nil || item.presentation.windowHigh != nil },
-                    set: { on in if on { item.presentation.holdCurrentRange() } else { item.presentation.resetWindow() } }))
-                    .help("Pin the contrast window at the range of this frame, so a change of brightness between frames shows")
+                    get: { item.presentation.contrast == .own },
+                    set: { on in if on { item.presentation.holdCurrentRange() } else { item.presentation.releaseRange() } }))
+                    .help("Keep the contrast window of this frame, so a change of brightness between frames shows")
                     .accessibilityIdentifier("image.stack.holdContrast")
-                InspectorNote(item.presentation.windowLow == nil && item.presentation.windowHigh == nil
-                              ? "Each frame is contrast-scaled on its own range. ← and → step through the frames; frames are read one at a time."
-                              : "The contrast window stays at the same values from frame to frame (Reset Range under the histogram releases it).")
+                InspectorNote(Self.contrastNote(item.presentation.contrast))
             }
         }
     }

@@ -8,6 +8,7 @@
 import XCTest
 import ImagoCore
 import TEMCore
+import TEMSession
 @testable import EMStudio
 
 nonisolated final class PixelSizeDisplayTests: XCTestCase {

@@ -192,6 +192,95 @@ nonisolated final class OpenItemsTests: XCTestCase {
         return (items, a, b, c)
     }
 
+    /// Red under: an undo whose image is out of memory lost (the step's session is the one from before the eviction, and it has no image):
+    /// removed marks, a drawn mark's redo, a moved mark and a scale all come back once the file is read again, in their order.
+    @MainActor func testUndoOfAColdItemIsDoneWhenItsImageIsReadAgain() async throws {
+        let (items, _, b, _) = try await threeWithBCold(FakeReader())
+        items.select(b.id)
+        items.restoreSelected()
+        await items.settled()
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        func step(_ body: () -> Void) { undo.beginUndoGrouping(); body(); undo.endUndoGrouping() }
+        let line = ImageMark(kind: .distance, points: [ImagePoint(x: 0, y: 0), ImagePoint(x: 3, y: 0)])
+        let scale = try XCTUnwrap(HandScale(pixels: 10, length: 20, unit: "nm"))
+        step { MarkUndo.add(line, in: b.measurements, session: b.session, undoManager: undo) }
+        step { ScaleUndo.set(scale, on: b, undoManager: undo) { _ in } }
+        step { MarkUndo.remove([line.id], in: b.measurements, session: b.session, undoManager: undo) }
+
+        items.select(try item(items, Self.a).id)
+        items.restoreSelected()
+        await items.settled()
+        items.budgetBytes = 1
+        XCTAssertEqual(b.residency, .cold, "setup")
+        undo.undo()
+        undo.undo()
+        XCTAssertTrue(undo.canRedo)
+        XCTAssertEqual(b.measurements.marks, [], "nothing to draw them on yet")
+
+        items.select(b.id)
+        items.restoreSelected()
+        await items.settled()
+        XCTAssertEqual(b.measurements.marks, [line])
+        XCTAssertNil(b.measurements.handScale)
+        XCTAssertNil(b.session.handScale)
+        undo.redo()
+        undo.redo()
+        XCTAssertEqual(b.measurements.marks, [])
+        XCTAssertEqual(b.session.handScale, scale)
+    }
+
+    /// Red under: every waiting step given the image as it was when the read ended. The scale's undo gives it other axes, and a profile that
+    /// comes back after it was then measured in the scale just taken back.
+    @MainActor func testAProfileThatWaitedIsMeasuredInTheScaleOfNow() async throws {
+        let (items, _, b, _) = try await threeWithBCold(FakeReader())
+        items.select(b.id)
+        items.restoreSelected()
+        await items.settled()
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        func step(_ body: () -> Void) { undo.beginUndoGrouping(); body(); undo.endUndoGrouping() }
+        let line = ImageMark(kind: .profile, points: [ImagePoint(x: 0, y: 0), ImagePoint(x: 3, y: 0)])
+        XCTAssertNil(b.measurements.add(line, on: try XCTUnwrap(b.session.image)))
+        let drawn = try XCTUnwrap(b.measurements.profiles[line.id])
+        step { MarkUndo.remove([line.id], in: b.measurements, session: b.session, undoManager: undo) }
+        step { ScaleUndo.set(HandScale(pixels: 10, length: 20, unit: "nm"), on: b, undoManager: undo) { _ in } }
+
+        items.select(try item(items, Self.a).id)
+        items.restoreSelected()
+        await items.settled()
+        items.budgetBytes = 1
+        XCTAssertEqual(b.residency, .cold, "setup")
+        undo.undo()
+        undo.undo()
+        items.select(b.id)
+        items.restoreSelected()
+        await items.settled()
+        let back = try XCTUnwrap(b.measurements.profiles[line.id])
+        XCTAssertEqual(back.positions, drawn.positions)
+        XCTAssertEqual(back.isPhysical, drawn.isPhysical)
+    }
+
+    /// Red under: an undo for a file that is closed waiting for a read that never comes, with a Redo that does nothing.
+    @MainActor func testUndoOfAClosedFileWaitsForNothing() async throws {
+        let (items, _, b, _) = try await threeWithBCold(FakeReader())
+        items.select(b.id)
+        items.restoreSelected()
+        await items.settled()
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        let session = b.session
+        undo.beginUndoGrouping()
+        MarkUndo.add(ImageMark(kind: .distance, points: [ImagePoint(x: 0, y: 0), ImagePoint(x: 3, y: 0)]), in: b.measurements, session: session,
+                     undoManager: undo)
+        undo.endUndoGrouping()
+        items.close(b.id)
+        undo.undo()
+        XCTAssertNil(session.image)
+        XCTAssertFalse(undo.canRedo)
+        XCTAssertEqual(b.measurements.marks.count, 1)
+    }
+
     /// Waits for the read of `url` to reach its gate; a read that never does ends the test instead of hanging it.
     private func waitUntilHeld(_ fake: FakeReader, _ url: URL) async throws {
         let isHeld = await fake.untilHeld(url)
@@ -713,8 +802,11 @@ nonisolated final class OpenItemsTests: XCTestCase {
         XCTAssertFalse(render.presentation.showsScaleBar, "a render's own bar may be in its pixels, where macEM draws its own")
         XCTAssertTrue(a.presentation.showsScaleBar, "a file without notes")
         XCTAssertTrue(c.presentation.showsScaleBar, "a file whose notes say nothing of a render")
+        XCTAssertFalse(render.diffractionView.presentation.showsScaleBar, "a pattern exported with its bar burned in has the same two bars")
+        XCTAssertTrue(a.diffractionView.presentation.showsScaleBar)
         items.select(render.id)
         render.presentation.showsScaleBar = true   // the person's Show Scale Bar
+        render.diffractionView.presentation.showsScaleBar = true   // and the Diffraction room's
         items.select(c.id)
         items.select(a.id)
         items.budgetBytes = 250   // 144 + 96 + 96 held: the render, the least recently selected, goes
@@ -726,6 +818,7 @@ nonisolated final class OpenItemsTests: XCTestCase {
         XCTAssertEqual(render.residency, .resident, "setup: read again")
         XCTAssertEqual(render.session.image?.notes.first, TIFFImageReader.Note.render, "setup: the re-read is a render too")
         XCTAssertTrue(render.presentation.showsScaleBar, "the re-read keeps the person's choice")
+        XCTAssertTrue(render.diffractionView.presentation.showsScaleBar, "in the Diffraction room too")
         XCTAssertTrue(a.presentation.showsScaleBar)
     }
 
@@ -751,6 +844,9 @@ nonisolated final class OpenItemsTests: XCTestCase {
         XCTAssertTrue(display.contains("if isRender { InspectorNote(ImagePresentation.renderScaleBarNote) }"))
         let inspector = try FFTRoomWiringTests.squeezedUI("ImageRoomInspector.swift")
         XCTAssertTrue(inspector.contains("isRender: !ImagePresentation.startsWithScaleBar(notes: image.notes))"))
+        let pattern = try FFTRoomWiringTests.squeezedUI("DiffractionRoomInspector.swift")
+        XCTAssertTrue(pattern.contains("DiffractionDisplaySection(view: view, isRender: !ImagePresentation.startsWithScaleBar(notes: image.notes),"))
+        XCTAssertTrue(pattern.contains("isRender: isRender,"), "handed on to the section both rooms share")
         #endif
     }
 

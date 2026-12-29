@@ -244,12 +244,14 @@ extension AppState {
         return simulation.multislice.render(name: url.lastPathComponent, prepare: { simulated in
             // Place Beside: the pair as one picture; the simulation alone when the measured image is closed or has no calibration
             // (the section says which).
-            let image = beside.flatMap {
+            let pair = beside.flatMap {
                 try? $0.settings.composite(simulated: simulated, measured: $0.measured, cellNM: $0.cellNM, measuredKey: $0.key)
-            } ?? simulated
+            }
+            let image = pair ?? simulated
             let canvas = AppState.canvas(for: image)
             return OpenedImage(image: image, canvas: canvas, metadata: AcquisitionMetadata(), url: url,
-                               thumbnail: canvas.thumbnail(maxSide: Thumbnail.defaultMaxSide), bookmark: nil)
+                               thumbnail: canvas.thumbnail(maxSide: Thumbnail.defaultMaxSide), bookmark: nil,
+                               beside: pair == nil ? nil : beside.map { OpenedImage.Beside(notes: $0.measured.notes, key: $0.key) })
         }, deliver: { [weak self] opened in
             guard let self, let held = self.pairedItem(at: url) else { return }
             held.state.openItems.showComputed(held.item, opened)

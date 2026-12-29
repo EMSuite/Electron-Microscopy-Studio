@@ -312,6 +312,7 @@ package nonisolated struct ResultRow: Sendable, Equatable, Identifiable {
                        Entry("thickness", finite(stats.medianThicknessNM), unit: "nm", text: stats.medianThicknessNM != nil ? "median"
                              : (map.meanFreePathNM == nil ? eelsNeedsLambda : eelsNoThickness)),
                        Entry("mean_free_path", finite(map.meanFreePathNM), unit: "nm", text: map.meanFreePathNM == nil ? "λ not set" : (lambdaSource ?? ""))]
+        if let factor = finite(map.angularCorrection) { entries.append(Entry("angular_correction", factor, text: "thickness = t/λ × this × λ (Iakoubovskii)")) }
         if !reasons.isEmpty { entries.append(Entry("unavailable", nil, text: reasons)) }
         if let caveat { entries.append(Entry("caveat", nil, text: caveat)) }
         return ResultRow(id: id, product: .eelsThickness, label: "t/λ · \(region)", entries: entries + tail)

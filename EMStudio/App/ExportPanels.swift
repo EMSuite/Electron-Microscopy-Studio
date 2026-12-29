@@ -68,7 +68,8 @@ enum ExportPanels {
         guard let snapshot = ExportSnapshot.diffractionFigureSnapshot(of: appState) else { return }
         guard let window = hostWindowOrBeep(for: appState) else { return }
         Task.immediate {
-            let choices = ExportImageChoices(scaleBar: true, marks: true, offersMarks: snapshot.hasLabels, kind: .labels, offersFigure: true)
+            let choices = ExportImageChoices(scaleBar: snapshot.showsScaleBar, marks: true, offersMarks: snapshot.hasLabels, kind: .labels,
+                                             offersFigure: true)
             choices.pngIsFigure = true
             choices.offersLegend = snapshot.hasLegend
             choices.offersTable = !snapshot.table.isEmpty
@@ -264,16 +265,7 @@ enum ExportPanels {
         return SEMReportFile.doneLine(name: url.lastPathComponent, document: document)
     }
 
-    /// The folder a panel opens in for a file the session read: the file's own, or nil (the system's choice) for a shipped demo,
-    /// whose folder is inside the app's bundle (an App Store install cannot be written to, and a write would change the signed
-    /// bundle), for a generated demo, whose `/macTEM-demo/` path does not exist, and for an on-disk demo in the temporary folder
-    /// (`DemoDocuments.isWrittenDemo`), where an export would be lost. Every export snapshot takes its folder from here (#507).
-    nonisolated static func defaultFolder(for file: URL?) -> URL? {
-        guard let file, !DemoDocuments.isDemo(file), !DemoDocuments.isWrittenDemo(file) else { return nil }
-        let folder = file.deletingLastPathComponent()
-        let bundle = Bundle.main.bundleURL.resolvingSymlinksInPath().standardizedFileURL.pathComponents
-        return folder.resolvingSymlinksInPath().standardizedFileURL.pathComponents.starts(with: bundle) ? nil : folder
-    }
+    nonisolated static func defaultFolder(for file: URL?) -> URL? { ExportSnapshot.defaultFolder(for: file) }
 
     /// The window the sheet is presented on: `appState`'s own window (`AppState.sheetWindow`), the main window for a state no window
     /// shows yet (a test, a launch before the first window); nil when that window has a sheet already.

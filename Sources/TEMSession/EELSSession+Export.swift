@@ -58,18 +58,21 @@ extension EELSSession {
     /// which a file of the stored counts does not hold. nil before Align.
     private var alignmentRecord: [String: Any]? {
         guard let alignment, let with = alignedWith else { return nil }
+        let searched = alignmentNotes.takenForPeakEV.map { EELSAlignChoice.around($0) } ?? with.signalRangeEV
         return ["method": "zero-loss peak alignment (exSpy align_zero_loss_peak)",
-                "signal_range_low_eV": with.signalRangeEV.lowerBound, "signal_range_high_eV": with.signalRangeEV.upperBound,
+                "signal_range_low_eV": searched.lowerBound, "signal_range_high_eV": searched.upperBound,
                 "crop": with.crop, "subpixel": alignment.shiftEV.count > 1 && alignmentNotes.coarseOnly == nil, "masked_pixels_without_counts": alignmentNotes.emptyPixels,
-                "crop_cuts_the_zero_loss_peak": alignmentNotes.cropCutsThePeak, "channels_kept": alignment.aligned.channels,
+                "crop_cuts_the_zero_loss_peak": alignmentNotes.cropCutsThePeak, "peak_outside_signal_range": alignmentNotes.peakOutsideEV != nil,
+                "taken_for_zero_loss_peak_eV": alignmentNotes.takenForPeakEV.map { $0 as Any } ?? NSNull(),
+                "channels_kept": alignment.aligned.channels,
                 "offset_after_eV": alignment.aligned.energyOffsetEV, "state": alignState.word]
     }
     /// The shown spectrum as an EMSA/MAS file (`EELSExports.spectrumMSA`): the core loss when the file has one, else the low loss, with the beam energy and
     /// the angles the room uses and the stage tilt the file states. Nil before there is a spectrum.
     package func spectrumMSA() throws -> Data? {
         guard let plot else { return nil }
-        let microscope = EELSExports.MSAMicroscope(beamEnergyKeV: beamEnergyKeV, convergenceMrad: typedConvergenceMrad ?? source?.convergenceMrad,
-                                                   collectionMrad: typedCollectionMrad ?? source?.collectionMrad, alphaTiltDegrees: source?.alphaTiltDegrees)
+        let microscope = EELSExports.MSAMicroscope(beamEnergyKeV: beamEnergyKeV, convergenceMrad: convergenceMrad,
+                                                   collectionMrad: collectionMrad, alphaTiltDegrees: source?.alphaTiltDegrees)
         return try EELSExports.spectrumMSA(plot, fileName: fileName, microscope: microscope)
     }
 

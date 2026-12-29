@@ -99,7 +99,7 @@ package nonisolated enum ZoneAxisOverlay {
         /// The intensity over the strongest drawn spot's, 0...1 (0 for a spot of double diffraction).
         package let relative: Double
         /// A spot double diffraction adds (#786): g₁ + g₂ where the kinematical pattern has none (a forbidden reflection). It has
-        /// no intensity (kinematical theory gives none) and is drawn as an open ring. In a dynamical pattern (#911) it is a beam the
+        /// no intensity (kinematical theory gives none) and is drawn as a hollow dot. In a dynamical pattern (#911) it is a beam the
         /// multislice gives where the kinematical pattern has none, with its intensity, drawn the same way.
         package let isDoubleDiffraction: Bool
         /// The order of the Laue zone the spot's reflection lies in (`LaueZones`): 0 for the zero-order zone, 1 for the first ring out;
@@ -205,7 +205,7 @@ package nonisolated enum ZoneAxisOverlay {
     ///
     /// With `dynamical` (#911) the spots are the multislice's beams at its thickness instead, each at the place the
     /// orientation puts its g: a beam the kinematical pattern also has is a spot, one it has not (a forbidden reflection made by
-    /// double diffraction) an open ring, and a beam below `DynamicalBeams.drawnFraction` of the strongest is left out.
+    /// double diffraction) a hollow dot, and a beam below `DynamicalBeams.drawnFraction` of the strongest is left out.
     package static func spots(simulator: SpotPatternSimulator, settings: Settings, volts: Double, calibration: DiffractionCalibration,
                               centre: DiffractionCentre, width: Int, height: Int, dynamical: DynamicalBeams? = nil,
                               ellipse: RingEllipse? = nil) throws -> [Spot] {

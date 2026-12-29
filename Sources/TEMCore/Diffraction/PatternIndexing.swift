@@ -602,7 +602,7 @@ package nonisolated enum PatternIndexing {
         func strongestFirst(_ a: ZoneAxisOverlay.Spot, _ b: ZoneAxisOverlay.Spot) -> Bool {
             a.intensity != b.intensity ? a.intensity > b.intensity : (a.hkl.h, a.hkl.k, a.hkl.l) < (b.hkl.h, b.hkl.k, b.hkl.l)
         }
-        // The kinematical spots, then the forbidden beams a dynamical pattern gives (#1157, the dashed rings with an intensity),
+        // The kinematical spots, then the forbidden beams a dynamical pattern gives (#1157, the hollow dots with an intensity),
         // named "<phase> · double diffraction" as Index names them. Kinematical double diffraction's rings have no intensity and
         // stay out (#907). A reflection of an outer zone says so, "<phase> · first-order Laue zone", and, well off
         // the sphere, "…, off the Ewald sphere".
@@ -793,24 +793,6 @@ package nonisolated enum PatternIndexing {
         case .notFound(let why):
             return "\(o.phase) · not found: \(why)" + advice
         }
-    }
-
-    /// The pattern's own header (#1348): the place, the verdict and what to check, each in a word or two, "Al · 2.1° from [001] · found but poor ·
-    /// check the centre". How well the answer fits and the numbers behind the check are in Index's line above the picture.
-    package static func shortHeader(_ o: Outcome, locale: Locale = UnitDisplay.point) -> String {
-        var place = o.phase
-        if let uvw = o.zoneAxis, let angle = o.zoneAxisAngle { place = Self.place(phase: o.phase, zoneAxis: uvw, angle: angle, locale: locale) }
-        let word: String? = switch o.verdict {
-        case .found: tiltWord(o)
-        case .poor: "found but poor"
-        case .possible: "possible"
-        case .tied(let n): "tied: \(n) orientations"
-        case .unsure(let n): "unsure: \(n) orientations"
-        case .scaleAtLimit: "scale at its limit"
-        case .oneRow: "one row"
-        case .notFound: "not found"
-        }
-        return [place, word, checkWord(o)].compactMap(\.self).joined(separator: " · ")
     }
 
     /// What to check before the answer is used, in a word or two: the scale before the centre; nil for neither.

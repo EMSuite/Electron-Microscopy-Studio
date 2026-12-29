@@ -28,7 +28,7 @@ import TEMSEM
 package nonisolated enum ImageOpening {
     /// File extensions macTEM reads today, lower case.
     package static let readableExtensions = ["dm4", "dm3", "tif", "tiff", "mrc", "emd"] + TIAImageReader.extensions
-        + SEMEDSOpening.imageExtensions + pictureExtensions
+        + NPYImageReader.extensions + SEMEDSOpening.imageExtensions + pictureExtensions
 
     /// The ones that hold a picture: an image any program can write.
     package static let pictureExtensions = PictureImageReader.extensions + BMPImageReader.extensions
@@ -44,6 +44,7 @@ package nonisolated enum ImageOpening {
         case bmp(file: String, BMPImage.Refusal)
         case dmStack(file: String, DMImageReader.StackNotRead)
         case tia(file: String, TIAImageReader.Refusal)
+        case npy(file: String, NPYImageReader.Refusal)
 
         /// "notes.txt is a .txt file.", "README is a file without an extension.": what names a file of an extension macTEM does not
         /// open, without the formats it does. A drop of several such files names each with it and the formats once after them
@@ -78,6 +79,8 @@ package nonisolated enum ImageOpening {
             case .dmStack(let file, let stack):
                 return "\(file) is not read: " + stack.reason
             case .tia(let file, let refusal):
+                return "\(file) is not read: " + refusal.reason
+            case .npy(let file, let refusal):
                 return "\(file) is not read: " + refusal.reason
             }
         }
@@ -120,6 +123,11 @@ package nonisolated enum ImageOpening {
         if TIAImageReader.extensions.contains(ext) {
             do { return try TIAImageReader.read(path: path) } catch let refusal as TIAImageReader.Refusal {
                 throw Refusal.tia(file: formatoDisplayFileName(path), refusal)
+            }
+        }
+        if NPYImageReader.extensions.contains(ext) {
+            do { return try NPYImageReader.read(path: path) } catch let refusal as NPYImageReader.Refusal {
+                throw Refusal.npy(file: formatoDisplayFileName(path), refusal)
             }
         }
         if ext == "emd" {

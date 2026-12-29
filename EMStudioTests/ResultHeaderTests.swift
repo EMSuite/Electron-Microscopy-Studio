@@ -146,19 +146,21 @@ nonisolated final class ResultHeaderTests: XCTestCase {
         XCTAssertEqual(ResultHeader.particleWarnings(try report(), scale: pixels, notes: []).count, 1, "sizes in pixels")
     }
 
-    /// Phases as shares of the indexed points, said so, never of the whole scan; past the third a count; one phase needs none.
+    /// Phases as shares of all points, said so, as the Phases rows have them: with the points not indexed they make 100 %. Past the third
+    /// a count; one phase needs none.
     func testPhaseSharesInPercent() {
         func phase(_ name: String) -> CrystalPhase {
             CrystalPhase(name: name, spaceGroup: 225, pointGroup: "m-3m", lattice: [3.6, 3.6, 3.6, 90, 90, 90])
         }
         let two = [(id: 0, phase: phase("Austenite")), (id: 1, phase: phase("Ferrite"))]
         XCTAssertEqual(ResultHeader.shares(two, counts: [0: 25, 1: 75, PhaseList.notIndexedID: 100], locale: Self.en),
-                       "Ferrite 75.0 %, Austenite 25.0 % of indexed points")
+                       "Ferrite 37.5 %, Austenite 12.5 % of all points")
         XCTAssertNil(ResultHeader.shares(two, counts: [1: 75], locale: Self.en))
         let five = ["A", "B", "C", "D", "E"].enumerated().map { (id: $0.offset, phase: phase($0.element)) }
         XCTAssertEqual(ResultHeader.shares(five, counts: [0: 40, 1: 30, 2: 15, 3: 10, 4: 5], locale: Self.en),
-                       "A 40.0 %, B 30.0 %, C 15.0 % of indexed points and 2 more phases")
-        XCTAssertEqual(ResultHeader.notIndexed([0: 10, PhaseList.notIndexedID: 1]), "1 point not indexed")
+                       "A 40.0 %, B 30.0 %, C 15.0 % of all points and 2 more phases")
+        XCTAssertEqual(ResultHeader.notIndexed([0: 25, 1: 75, PhaseList.notIndexedID: 100], locale: Self.en), "100 points not indexed (50.0 %)")
+        XCTAssertEqual(ResultHeader.notIndexed([0: 10, PhaseList.notIndexedID: 1], locale: Self.en), "1 point not indexed (9.1 %)")
         XCTAssertNil(ResultHeader.notIndexed([0: 10]))
     }
 
@@ -178,7 +180,7 @@ nonisolated final class ResultHeaderTests: XCTestCase {
         XCTAssertEqual(ResultHeader.index(outcome(.notFound("No pair matches.")), locale: Self.en), ["No pair matches."])
     }
 
-    /// An answer only a looser match gives says so in the line above the picture, and in a word on the pattern (#1393). A stretch is in
+    /// An answer only a looser match gives says so in the line above the picture (#1393). A stretch is in
     /// `DiffractionIndexTests`, on a measured one.
     func testIndexSaysWhatItsAnswerNeeds() {
         func outcome(_ verdict: PatternIndexing.Verdict) -> PatternIndexing.Outcome {
@@ -188,14 +190,12 @@ nonisolated final class ResultHeaderTests: XCTestCase {
         }
         XCTAssertEqual(ResultHeader.index(outcome(.possible), locale: Self.en),
                        ["possible: a wrong crystal can fit this well too; confirm it with a second pattern", "the spots fit only loosely"])
-        XCTAssertEqual(PatternIndexing.shortHeader(outcome(.possible)), "MgO [001] · possible")
         XCTAssertEqual(ResultHeader.index(outcome(.tied(count: 2)), locale: Self.en),
                        ["tied: 2 orientations explain the pattern equally", "the spots fit only loosely"])
         XCTAssertEqual(ResultHeader.index(outcome(.unsure(count: 2)), locale: Self.en),
                        ["unsure between 2 orientations: a looser match explains more spots with another one than the strict match", "the spots fit only loosely"])
         XCTAssertEqual(ResultHeader.index(outcome(.tied(count: 7)), locale: Self.en).first, "tied: 7 orientations (5 listed) explain the pattern equally",
                        "as many as a person can step through")
-        XCTAssertEqual(PatternIndexing.shortHeader(outcome(.unsure(count: 2))), "MgO [001] · unsure: 2 orientations")
     }
 
     /// A pattern that was left out is said, and nothing when none was.

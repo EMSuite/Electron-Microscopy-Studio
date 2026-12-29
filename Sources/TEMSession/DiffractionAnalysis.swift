@@ -207,6 +207,7 @@ package final class DiffractionAnalysis {
     @ObservationIgnored private var restoreTask: Task<Void, Never>?
     /// The newest search's number: an older one, for an image of another size, ends without a word.
     @ObservationIgnored private var centreSearch = 0
+    @ObservationIgnored private var centreTask: Task<Void, Never>?
     /// The search is running: the centre is still the image's middle and may move.
     package private(set) var isFindingCentre = false
 
@@ -231,6 +232,7 @@ package final class DiffractionAnalysis {
         centre = .imageCentre(width: image.width, height: image.height)
         centreSearched = false
         centreSearch += 1
+        centreTask?.cancel()
         isFindingCentre = false
         dropFitInFlight()
         let dq = fileDeltaQ(image) ?? 0.0125
@@ -425,13 +427,20 @@ package final class DiffractionAnalysis {
         centreSearched = true
         isFindingCentre = true
         let start = centre, search = centreSearch
-        return Task { [weak self] in
-            let found = await offMainActor { DiffractionCompute.beamCentre(in: image) }
-            guard let self, search == centreSearch else { return }
+        let given = CubeHandoff(image)
+        let task = Task { [weak self] in
+            // The image's pixels are let go before the search itself, which reads its own small pattern (#1477).
+            let found: DiffractionCentre? = await offMainActor {
+                guard !Task.isCancelled, let beam = given.take().map({ DiffractionCompute.BeamSearch($0) }), !Task.isCancelled else { return nil }
+                return beam.centre()
+            }
+            guard let self, !Task.isCancelled, search == centreSearch else { return }
             isFindingCentre = false
             guard let found, centre == start, canTakeFoundCentre else { return }
             centre = found
         }
+        centreTask = task
+        return task
     }
 
     private var canTakeFoundCentre: Bool {
@@ -661,6 +670,14 @@ package final class DiffractionAnalysis {
         stopIndex()
     }
 
+    /// The file closed: the search for the beam and the return of saved work end at their next stage and land nowhere, so its pixels go with
+    /// it (#1477). A ring fit and Index ended before (`OpenItem.forgetDiffractionSteps`).
+    package func close() {
+        restoreTask?.cancel()
+        centreTask?.cancel()
+        isFindingCentre = false
+    }
+
     private func stopIndex() {
         indexTask?.cancel(); indexTask = nil
         indexGeneration += 1
@@ -880,8 +897,8 @@ package final class DiffractionAnalysis {
         return ranAt.row != centre.row || ranAt.column != centre.column
     }
 
-    /// The header's line for Index's answer, with what changed since: a scale (a ring calibrated, Δq typed), the centre or the spots. The CSV
-    /// and the door read it with a decimal point; the header row draws `indexShortLine(locale:)` in the reader's (#1039).
+    /// The line for Index's answer, with what changed since: a scale (a ring calibrated, Δq typed), the centre or the spots. The CSV and the
+    /// door read it with a decimal point (#1039).
     package var indexLine: String? { indexHeaderLine(locale: UnitDisplay.point) }
 
     /// `indexLine` with its numbers in `locale`; nil before Index answered.
@@ -892,11 +909,6 @@ package final class DiffractionAnalysis {
 
     /// Which solution is shown, " · solution 2 of 3"; empty for the only one.
     private var solutionText: String { solutions.count > 1 ? " · solution \(solutionIndex + 1) of \(solutions.count)" : "" }
-
-    /// The pattern's own header: the place, the verdict, what to check, the solution shown and what changed since (`PatternIndexing.shortHeader`, #1348).
-    package func indexShortLine(locale: Locale) -> String? {
-        indexOutcome.map { PatternIndexing.shortHeader($0, locale: locale) + solutionText + indexChangedSince }
-    }
 
     /// What changed since Index answered, each as " · … : Index again"; empty when its answer still fits the pattern.
     private var indexChangedSince: String {
