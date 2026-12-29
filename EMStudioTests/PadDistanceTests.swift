@@ -56,7 +56,7 @@ nonisolated final class PadDistanceTests: XCTestCase {
         XCTAssertEqual(MarkFormat.chartedSamples([1, 2, 3], columns: 600), [0, 1, 2])
     }
 
-    /// Pixels without a value (#1511). Red before: `<` is never true for one, so it stood for the lowest and the highest of its stretch and the
+    /// Pixels without a value. Red before: `<` is never true for one, so it stood for the lowest and the highest of its stretch and the
     /// peak beside it was gone, or it was left out and the curve ran on across the gap.
     func testAPixelWithoutAValueHidesNoPeakAndStaysAGap() {
         var values = Array(repeating: 100.0, count: 12_000)
