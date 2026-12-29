@@ -8,6 +8,7 @@
 //  fit, then View > Zoom In and Zoom to Fit from the menu bar (the fit's Stop is the infobar's; the unit tests pin that the header has none).
 //  The second journey tilts the shipped silicon simulation: a drag, ten ⌥ arrow keys, and what one ⌘Z leaves. Only the real app shows
 //  it: there the undo manager makes its groups from real events, which the unit tests' host never does.
+//  The third opens the crystal's Style menu on the same simulation: only the open menu shows whether Polyhedra is dimmed.
 //
 
 import XCTest
@@ -190,6 +191,42 @@ nonisolated final class DiffractionJourney: Journey {
             XCTAssertEqual(tilt { $0 > 1 }, dragged, accuracy: 0.01)
             app.typeKey("z", modifierFlags: [.command, .shift])
             XCTAssertEqual(tilt { $0 > dragged + 0.85 }, dragged + 1, accuracy: 0.11)
+        }
+    }
+
+    /// The slab of a simulation has no polyhedra (`DiffractionCrystalScenes.noPolyhedra`), so the menu offers the other two styles.
+    @MainActor func testTheStyleMenuDimsPolyhedraWhereTheCrystalHasNone() throws {
+        try step("launch with no file and open the silicon simulation") {
+            launch()
+            try openDemoData("Silicon Simulation (CIF)")
+            bringToFront(room: "diffraction", in: "diffraction", timeout: 10)
+            waitFor("diffraction.pane", timeout: 60)
+            _ = tilt()      // the simulated spots are there, so the crystal is drawn
+        }
+        try step("Crystal View is behind More Settings") {
+            showInspector(waitingFor: "diffraction.moreSettings")
+            let more = waitFor("diffraction.moreSettings")
+            // The window remembers whether they are open.
+            if ![more.label, more.title].contains("Fewer Settings") { more.click() }
+            let style = element("diffraction.crystal.style")
+            let window = app.windows.firstMatch.frame
+            for dy in [-120.0, -120, -120, 120, 120, 120, 120, 120, 120] where !style.exists || style.frame.maxY > window.maxY - 40 {
+                more.scroll(byDeltaX: 0, deltaY: dy)
+            }
+            waitFor("diffraction.crystal.style")
+            XCTAssertLessThan(style.frame.maxY, window.maxY - 40, "the Style menu is not inside the window: \(style.frame) in \(window)")
+        }
+        try step("the open menu offers two styles and dims Polyhedra") {
+            try requireFrontmost()
+            element("diffraction.crystal.style").click()
+            let polyhedra = app.menuItems["Polyhedra"].firstMatch
+            XCTAssertTrue(polyhedra.waitForExistence(timeout: 10), "no Polyhedra in the Style menu")
+            XCTAssertFalse(polyhedra.isEnabled, "Polyhedra can be chosen for a slab, which has none")
+            XCTAssertTrue(app.menuItems["Ball and Stick"].firstMatch.isEnabled, "Ball and Stick is dimmed")
+            let filling = app.menuItems["Space Filling"].firstMatch
+            XCTAssertTrue(filling.isEnabled, "Space Filling is dimmed")
+            filling.click()
+            waitValue("diffraction.crystal.style") { $0.contains("Space Filling") }
         }
     }
 }
