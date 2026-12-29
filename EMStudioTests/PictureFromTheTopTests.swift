@@ -17,22 +17,21 @@ nonisolated final class PictureFromTheTopTests: XCTestCase {
         let demo: DemoDocument
         let area: WorkspaceArea
         let pictures: Int
-        /// At 1280 x 800 the height limits the picture, so it gets lower as the area opens.
-        var getsLower = false
         /// In a low pane the map's colour key may go to its side, or the Detail from under the map to beside it: the map's middle moves along.
         var middleMoves = false
     }
 
-    /// The six rooms with their pictures, at 1280 x 800 and in a high window whose panes leave room under every picture.
+    /// The six rooms with their pictures, without the sidebar and the inspector: at 1280 x 800, where the height limits every picture, and in
+    /// a high window, where the width does and the open area still leaves room under each.
     /// Mutation: `LayoutPolicy.pictureAlignment` is the centre, or one pane's `alignment:` is gone.
     @MainActor func testTheBottomAreaLeavesThePicturesTop() async throws {
-        let rooms = [Room(demo: .lattice, area: .image, pictures: 1, getsLower: true), Room(demo: .lattice, area: .fft, pictures: 2),
-                     Room(demo: .diffraction, area: .diffraction, pictures: 1, getsLower: true),
+        let rooms = [Room(demo: .lattice, area: .image, pictures: 1), Room(demo: .lattice, area: .fft, pictures: 2),
+                     Room(demo: .diffraction, area: .diffraction, pictures: 1),
                      Room(demo: .ebsd, area: .patterns, pictures: 2, middleMoves: true),
-                     Room(demo: .ebsd, area: .indexing, pictures: 2, getsLower: true, middleMoves: true),
-                     Room(demo: .orientationMap, area: .maps, pictures: 1, getsLower: true, middleMoves: true)]
+                     Room(demo: .ebsd, area: .indexing, pictures: 2, middleMoves: true),
+                     Room(demo: .orientationMap, area: .maps, pictures: 1, middleMoves: true)]
         for room in rooms {
-            for size in [CGSize(width: 1280, height: 800), CGSize(width: 900, height: 1200)] {
+            for size in [CGSize(width: 1280, height: 800), CGSize(width: 600, height: 1400)] {
                 let state = AppState(launch: LaunchOptions(arguments: []))
                 await state.openDemo(room.demo)?.value
                 state.navigation.workspaceArea = room.area
@@ -47,12 +46,12 @@ nonisolated final class PictureFromTheTopTests: XCTestCase {
         defer { window.close() }
         let shut = try await window.pictures(room.pictures, name)
         if isHigh {
-            for picture in shut { XCTAssertLessThan(picture.maxY, 0.8 * window.height, "\(name): no room under the picture, so this proves nothing") }
+            for picture in shut { XCTAssertLessThan(picture.maxY, 0.6 * window.height, "\(name): no room under the picture, so this proves nothing") }
         }
         panels.showProcessArea = true
-        // A picture that gets lower shows that the area did open.
+        // A picture that gets lower in the low window shows that the area did open.
         let open = try await window.pictures(room.pictures, "\(name), the area open") { now in
-            isHigh || !room.getsLower || zip(shut, now).contains { $1.height < $0.height - 1 }
+            isHigh || zip(shut, now).contains { $1.height < $0.height - 1 }
         }
         for (before, after) in zip(shut, open) {
             XCTAssertEqual(after.minY, before.minY, accuracy: 0.5, "\(name): the top edge")
