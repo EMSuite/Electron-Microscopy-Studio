@@ -56,6 +56,8 @@ extension FFTAnalysis {
         package var foundOnOpenWith: FFTSavedWork.Finder?
         package var wereFoundOnOpen: Bool
         package var clearedByHand: Bool
+        /// The search on open had still to come, or was running.
+        package var isFindDue: Bool
         /// The picture's rows and columns: the size of a transform without a region.
         package var pictureRows: Int
         package var pictureColumns: Int

@@ -474,9 +474,12 @@ package final class FFTAnalysis {
     /// The room finds the spots itself, once, on the first transform of a file it opens (#1350); off for an analysis with no room.
     @ObservationIgnored package var findsSpotsOnOpen = false
     /// That search is due: the file is shown, its transform has not landed, and nobody chose a region, a preprocess or a spot since.
-    @ObservationIgnored private var isOpenFindDue = false
-    /// No search has begun since the file opened, neither the room's own nor the person's.
-    @ObservationIgnored private var hasNotSearched = false
+    @ObservationIgnored private var openFind = OpenFind.none
+
+    /// The search the room makes by itself when a file opens: it waits for the first transform, then runs. A change of the transform or
+    /// the person's own Find Spots calls it off; an undo of that change has it again (`SpotList.isFindDue`).
+    private enum OpenFind { case none, due, running }
+
     /// The rows and columns of the picture last shown.
     @ObservationIgnored private var pictureSize = (rows: 0, columns: 0)
     /// The spots listed are the ones found when the file opened.
@@ -617,7 +620,7 @@ package final class FFTAnalysis {
             case .success(let product):
                 spectrum = product
                 spectrumFailure = nil
-                if isOpenFindDue { findSpots(onOpen: true) }
+                if openFind == .due { findSpots(onOpen: true) }
             case .failure(let error):
                 spectrum = nil
                 spectrumFailure = Self.words(error)
@@ -714,8 +717,7 @@ package final class FFTAnalysis {
         self.contentVersion = contentVersion
         if changed {
             steps.forget()
-            isOpenFindDue = findsSpotsOnOpen
-            hasNotSearched = true
+            openFind = findsSpotsOnOpen ? .due : .none
             dropSpots()
             spectrum = nil
             spectrumFailure = nil
@@ -842,14 +844,14 @@ package final class FFTAnalysis {
         leftWith = nil
         take(Setup(region: work.region?.crop, preprocess: work.preprocess.settings,
                    spots: SpotList(spots: kept, selection: nil, lastNumber: kept.map(\.number).max() ?? 0, foundOnOpen: [], foundOnOpenWith: nil,
-                                   wereFoundOnOpen: false, clearedByHand: work.spots?.isEmpty ?? false,
+                                   wereFoundOnOpen: false, clearedByHand: work.spots?.isEmpty ?? false, isFindDue: false,
                                    pictureRows: pictureSize.rows, pictureColumns: pictureSize.columns),
                    finder: work.finder.settings, maskRadius: maskRadius, maskEdge: maskEdge, filterParameters: work.filter.parameters,
                    strainReference: FFTStrainReference(rawValue: work.strainReference) ?? .whole,
                    made: Made(isFiltered: runsFilter, isStrained: work.isStrained, filterSeconds: runsFilter ? work.filterSeconds : nil, view: view)))
         // Nil spots are the ones the room finds itself: it finds them again.
-        isOpenFindDue = work.spots == nil && findsSpotsOnOpen && work.region == nil && preprocess.isNone
-        if isOpenFindDue, isSpectrumCurrent { findSpots(onOpen: true) }
+        openFind = work.spots == nil && findsSpotsOnOpen && work.region == nil && preprocess.isNone ? .due : .none
+        findOnOpenIfDue()
     }
 
     /// A restored strain run waits for its two reflections to be measured again.
@@ -869,8 +871,8 @@ package final class FFTAnalysis {
     /// differs from the last committed region. A drag that ends where it began brings back what its samples took away: it is no
     /// step, so no undo could.
     package func setRegion(_ crop: PixelCrop?, committed: Bool) {
-        isOpenFindDue = false
         if !committed, crop != committedRegion, beforeDrag == nil { beforeDrag = setup }
+        openFind = .none
         let before = committed ? beforeDrag : nil
         if committed { beforeDrag = nil }
         region = crop
@@ -901,7 +903,7 @@ package final class FFTAnalysis {
     /// the old transform, go with it.
     package func setPreprocess(_ new: FFTPreprocess) {
         guard new != preprocess else { return }
-        isOpenFindDue = false
+        openFind = .none
         preprocess = new
         dropSpots()
         dropDerivedProducts()
@@ -927,8 +929,7 @@ package final class FFTAnalysis {
     /// `onOpen`: the search the room runs by itself when a file opens; it leaves spots put on the transform meanwhile alone, and selects none.
     @discardableResult
     package func findSpots(onOpen: Bool = false, undoManager: UndoManager? = nil) -> Task<Void, Never> {
-        isOpenFindDue = false
-        hasNotSearched = false
+        openFind = .none
         findSpotsFailure = nil
         findRun?.cancel()
         guard isSpectrumCurrent, let product = spectrum else { findRun = nil; isFindingSpots = false; return Task {} }
@@ -936,6 +937,7 @@ package final class FFTAnalysis {
         // The canvas holds native levels (#685): its Float copy is made off the main actor with the finder (#928).
         let canvas = product.canvas, width = product.width, height = product.height
         isFindingSpots = true
+        if onOpen { openFind = .running }
         let run = Task { [weak self, weak undoManager] in
             let found: Result<[FFTSpotFinder.Found], any Error> = await offMainActor {
                 let interval = Signposts.begin("fft.find"); defer { Signposts.end(interval) }
@@ -945,6 +947,7 @@ package final class FFTAnalysis {
             isFindingSpots = false
             // The transform changed while the finder ran: its peaks belong to the old one.
             guard isSpectrumCurrent, spectrum?.key == key else { return }
+            if onOpen, openFind == .running { openFind = .none }
             if onOpen, !spots.isEmpty { return }
             switch found {
             case .success(let peaks):
@@ -1029,19 +1032,21 @@ package final class FFTAnalysis {
         if viewToReturnTo == nil, isComputingStrain { made.view = .strainXX }
         return Setup(region: committedRegion, preprocess: preprocess,
                      spots: SpotList(spots: spots, selection: selection, lastNumber: lastSpotNumber, foundOnOpen: foundOnOpen,
-                                     foundOnOpenWith: foundOnOpenWith, wereFoundOnOpen: spotsWereFoundOnOpen, clearedByHand: clearedByHand,
+                                     foundOnOpenWith: foundOnOpenWith, wereFoundOnOpen: spotsWereFoundOnOpen, clearedByHand: clearedByHand, isFindDue: openFind != .none,
                                      pictureRows: pictureSize.rows, pictureColumns: pictureSize.columns),
                      finder: spotFinder, maskRadius: maskRadius, maskEdge: maskEdge, filterParameters: filterParameters,
                      strainReference: strainReference, made: made)
     }
 
-    /// `take` for an undo, a redo, and a drag that ends where it began. Back at the file as it opened, before the room looked for spots
-    /// there, it looks for them after all.
+    /// `take` for an undo, a redo, and a drag that ends where it began.
     private func bringBack(_ setup: Setup) {
         take(setup)
-        guard hasNotSearched, findsSpotsOnOpen, image != nil, region == nil, preprocess.isNone, spots.isEmpty, !clearedByHand else { return }
-        isOpenFindDue = true
-        if isSpectrumCurrent { findSpots(onOpen: true) }
+        findOnOpenIfDue()
+    }
+
+    /// With the transform here already, no landing of it starts the search.
+    private func findOnOpenIfDue() {
+        if openFind == .due, isSpectrumCurrent { findSpots(onOpen: true) }
     }
 
     /// Sets the room to `new`, changing only what differs. A result made from something that differs goes, and one `new` had is there again: the
@@ -1061,7 +1066,6 @@ package final class FFTAnalysis {
         strainReference = new.strainReference
         let isAnotherTransform = region != new.region || committedRegion != new.region || preprocess != new.preprocess
         if isAnotherTransform {
-            isOpenFindDue = false
             region = new.region
             committedRegion = new.region
             preprocess = new.preprocess
@@ -1109,7 +1113,7 @@ package final class FFTAnalysis {
     }
 
     private func take(_ list: SpotList) {
-        isOpenFindDue = false
+        openFind = list.isFindDue ? .due : .none
         findSpotsFailure = nil
         spots = list.spots
         lastSpotNumber = list.lastNumber
@@ -1266,6 +1270,7 @@ package final class FFTAnalysis {
     package func stopFinding() {
         findRun?.cancel()
         isFindingSpots = false
+        openFind = .none
     }
 
     /// A new reference window removes the last run's maps.
@@ -1288,6 +1293,7 @@ package final class FFTAnalysis {
         spotGeneration += 1
         spotQueue = []
         spotRunning = nil
+        if openFind == .running { openFind = .due }         // what it finds has no transform to go on now
         image = nil
         spectrum = nil
         spectrumFailure = nil

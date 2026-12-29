@@ -698,6 +698,62 @@ nonisolated final class FFTStepsTests: XCTestCase {
         }
     }
 
+    /// The first region drawn while the finder runs, and taken back: the file has its spots found on open. Also from another room.
+    @MainActor func testAChangeUndoneWhileTheFinderRunsLeavesTheSpotsFoundOnOpen() async throws {
+        for leaves in [false, true] {
+            let analysis = FFTAnalysis(), undo = UndoManager()
+            undo.groupsByEvent = false
+            analysis.findsSpotsOnOpen = true
+            analysis.show(FFTAnalysisTests.plant(width: 64, height: 64), contentVersion: 1)
+            try await waitUntil("the finder", seconds: 5) { analysis.isFindingSpots }
+            undo.beginUndoGrouping()
+            analysis.commitRegion(PixelCrop(row: 0, col: 0, height: 32, width: 32), .drawRegion, undoManager: undo)
+            undo.endUndoGrouping()
+            try await waitUntil("the region's transform, and the finder gone", seconds: 5) { analysis.isSpectrumCurrent && !analysis.isFindingSpots }
+            if leaves { analysis.release() }
+            undo.undo()
+            if leaves { analysis.show(FFTAnalysisTests.plant(width: 64, height: 64), contentVersion: 1) }
+            XCTAssertNil(analysis.region)
+            try await waitUntil("the spots found on open, leaves \(leaves)", seconds: 10) { analysis.spotsWereFoundOnOpen }
+            XCTAssertNil(analysis.work)
+        }
+    }
+
+    /// A file reopened with a region never had the search: Clear Region, back and forth, brings no spots nobody asked for, and nothing is lost.
+    @MainActor func testClearRegionBackAndForthInAReopenedFileFindsNoSpots() async throws {
+        let first = FFTAnalysis(), analysis = FFTAnalysis(), undo = UndoManager()
+        undo.groupsByEvent = false
+        func act(_ body: () -> Void) { undo.beginUndoGrouping(); body(); undo.endUndoGrouping() }
+        first.setRegion(FFTAnalysisTests.regionA, committed: true)
+        first.show(FFTAnalysisTests.plant(), contentVersion: 1)
+        try await waitUntil("the transform", seconds: 5) { first.isSpectrumCurrent }
+        await first.findSpots().value
+        XCTAssertFalse(first.spots.isEmpty)
+        // The file opened again: its work waits for the room to show it.
+        analysis.findsSpotsOnOpen = true
+        analysis.restore(try XCTUnwrap(first.work))
+        analysis.show(FFTAnalysisTests.plant(), contentVersion: 1)
+        let ids = analysis.spots.map(\.id)
+        XCTAssertEqual(ids.count, first.spots.count)
+        act { analysis.commitRegion(nil, .clearRegion, undoManager: undo) }
+        for _ in 0..<2 {
+            undo.undo()
+            XCTAssertEqual(analysis.region, FFTAnalysisTests.regionA)
+            XCTAssertEqual(analysis.spots.map(\.id), ids)
+            undo.redo()
+            XCTAssertNil(analysis.region)
+            try await waitUntil("the transform, and no finder", seconds: 5) { analysis.isSpectrumCurrent && !analysis.isFindingSpots }
+            XCTAssertTrue(analysis.spots.isEmpty)
+        }
+        act { analysis.setMaskRadius(5, undoManager: undo) }
+        undo.undo()
+        try await waitUntil("no finder", seconds: 5) { !analysis.isFindingSpots }
+        XCTAssertTrue(analysis.spots.isEmpty)
+        undo.undo()
+        XCTAssertEqual(analysis.region, FFTAnalysisTests.regionA)
+        XCTAssertEqual(analysis.work?.spots?.count, ids.count)
+    }
+
     /// Start Over in mid-drag: what the drag began from is gone for good, also when that region is typed again.
     @MainActor func testStartOverInMidDragBringsNothingBack() async throws {
         let room = try await room(), analysis = room.analysis, undo = room.undo
