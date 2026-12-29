@@ -229,16 +229,16 @@ package enum EELSOpening {
                                       pixel: Self.pixel(signal.axes[1].scale, signal.axes[1].units), instrument: EELSInstrument(beam: beam)))
             }
         case "hspy", "zspy", "h5", "hdf5":
-            // A HyperSpy file (#820): its EELS experiments, each a spectrum image [y, x, energy] or one spectrum, through FormatoKit's reader.
+            // A HyperSpy file (#820): its EELS experiments, each a spectrum image [y, x, energy], a line scan [x, energy] (one row of pixels, #1529)
+            // or one spectrum, through FormatoKit's reader.
             guard HyperSpySpectrumFile.isHyperSpyFile(path: url.path) else { throw EELSOpeningError.notEELS(name) }
             let experiments = try HyperSpyOpening.experiments(path: url.path)
             let names = HyperSpyOpening.contents(of: experiments).eels
             guard !names.isEmpty else { throw EELSOpeningError.notEELS(name) }
-            let shapes = experiments.filter { names.contains($0.name) }.map(\.shape)
-            let bytes = shapes.reduce(0.0) { total, shape in
-                let cube = shape.count == 3 ? shape : [1, 1] + shape
-                return total + Self.estimatedBytes(nx: cube[1], ny: cube[0], channels: cube[2])
-            }
+            /// [y, x, energy], an axis the scan does not have taken as one pixel.
+            func cube(_ shape: [Int]) -> [Int] { [Int](repeating: 1, count: 3 - shape.count) + shape }
+            let shapes = experiments.filter { names.contains($0.name) }.map { cube($0.shape) }
+            let bytes = shapes.reduce(0.0) { $0 + Self.estimatedBytes(nx: $1[1], ny: $1[0], channels: $1[2]) }
             if let refusal = memoryRefusal(name: name, cubes: shapes.count, bytes: bytes, physicalMemory: physicalMemory) { throw refusal }
             for (i, experiment) in names.enumerated() {
                 let signal = try HSPYReader.readStored(url: url, experiment: experiment)
@@ -249,11 +249,11 @@ package enum EELSOpening {
                 let instrument = EELSInstrument(beam: number("Acquisition_instrument.TEM.beam_energy").flatMap { $0 > 0 ? $0 : nil },
                                                 convergence: number("Acquisition_instrument.TEM.convergence_angle"),
                                                 collection: number("Acquisition_instrument.TEM.Detector.EELS.collection_angle"))
-                let shape = signal.data.shape.count == 3 ? signal.data.shape : [1, 1] + signal.data.shape
+                let shape = cube(signal.data.shape), step = signal.axes.dropLast().last
                 cubes.append(EELSCube(nx: shape[1], ny: shape[0], channels: shape[2], counts: EELSCounts(stored: signal.data),
                                       offsetEV: axis.offset, scaleEV: axis.scale,
                                       origin: "HyperSpy file (EELS experiment \(i + 1) of \(names.count))",
-                                      pixel: signal.data.shape.count == 3 ? Self.pixel(signal.axes[1].scale, signal.axes[1].units) : nil,
+                                      pixel: step.flatMap { Self.pixel($0.scale, $0.units) },
                                       instrument: instrument))
             }
         case "msa":

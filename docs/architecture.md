@@ -25,7 +25,7 @@ Sources/TEMSEM                 the SEM program's own ports and their two Metal  
                                paths (#849) — kits and TEMBase only, never
                                TEMCore or TEMSession
 Sources/TEMImages              the image readers that need no HDF5 (DM, TIFF, MRC, TIA, package
-                               pictures) and a SEM image's metadata — kits and
+                               NumPy, pictures) and a SEM image's metadata — kits and
                                TEMBase only (#1302)
 Sources/TEMBase                what TEMCore and TEMSEM share: the app name, the       package
                                calibrated image and its stored pixels, unit
@@ -197,8 +197,8 @@ FormatoKit's sniff decides, since the sniff knows none of these formats (an h5eb
 - SEM-EDS files go by extension (`SEMEDSOpening`): a Bruker `.bcf`, an EDAX `.spd`/`.lsd` or a JEOL `.pts`/`.asw` is an EDS
   spectrum image and a `.spx`/`.spc`/`.eds` one spectrum, both for the EDS room (`EDXOpening.open`); a JEOL `.img`/`.map`
   is an image for the Image room (`ImageOpening`). A HyperSpy file (`.hspy`, HyperSpy's layout as `.h5`/`.hdf5`, or `.zspy`) is read with
-  FormatoKit's `HSPYReader` (`HyperSpyOpening`): each experiment goes to its room (an image to the Image room, an EELS signal to
-  the EELS room, an EDS spectrum image or a spectrum to the EDS room, `HyperSpySpectrumFile` for the spectrum). A `.zspy` is a Zarr
+  FormatoKit's `HSPYReader` (`HyperSpyOpening`): each experiment goes to its room (an image or an image series to the Image room, an
+  EELS signal to the EELS room, an EDS spectrum image, line scan or spectrum to the EDS room, `HyperSpySpectrumFile` for the spectrum). A `.zspy` is a Zarr
   store: a folder of small files, or a zip. `FileRouting.isFolderFile` names the folder, which the app takes for one
   file: Info.plist declares it a package (`org.hyperspy.zspy-folder`) beside the zip's type, `UTType.openable` gives File > Open and the
   EELS room's panel both, `LinkedFile` fingerprints it by its files in path order, `AgentFolder` lists it as one entry, and
@@ -348,7 +348,7 @@ instead.
 - Reads 2D images and image stacks from DM3/DM4 and TIFF (with the Thermo/FEI, Zeiss and Tescan SEM records, and ImageJ's units), BMP (the scale from a Hitachi or JEOL SEM's
   `.txt` beside it, which a TIFF without a scale takes too), one-image MRC, NumPy `.npy` (an image or a series of them; the file states no scale), TIA `.ser`/`.emi` (images and patterns; the first frame of a series; an `.emi` opens each of its series), Velox `.emd` and
   JEOL `.img`/`.map`; a stack opens at "frame 1 of N" and steps through its frames with ← and → (on iPad with a slider). Reads spectrum images and
-  single spectra from Velox `.emd`, GMS `.dm4` (EELS from `.dm3` too, and EELS line scans), `.msa`, HyperSpy `.hspy` and `.zspy`, TIA `.ser` (EDS or EELS by its `.emi`, asked once without one), Bruker `.bcf`/`.spx`, EDAX `.spd`/`.lsd`/`.spc`
+  single spectra from Velox `.emd`, GMS `.dm4` (EELS from `.dm3` too, and EELS line scans), `.msa`, HyperSpy `.hspy` and `.zspy` (their images, image series and line scans too), TIA `.ser` (EDS or EELS by its `.emi`, asked once without one), Bruker `.bcf`/`.spx`, EDAX `.spd`/`.lsd`/`.spc`
   JEOL `.pts`/`.eds`/`.asw` and Oxford `.h5oina`; EBSD and TKD patterns from h5ebsd (kikuchipy, Bruker, EDAX, Oxford H5OINA), EDAX
   `.up1`/`.up2`, Oxford `.ebsp` and NORDIF `Pattern.dat`; orientation maps from `.ang`, `.ctf` and map-only `.h5oina`. A hexagonal EBSD grid is
   refused (D-SEM-9).

@@ -125,7 +125,7 @@ struct PadImageRoom: View {
         if let failure = room.failure { return PadSentence(.check, failure.title, detail: failure.reason) }
         if export.isWriting { return PadSentence(.working(nil), "Writing the export\u{2026}") }
         guard let page = room.page, let image = page.image else {
-            guard let item = room.items.selected else { return PadSentence(.empty, "Open an image", detail: "DM, TIFF, MRC, TIA or a picture from Files.") }
+            guard let item = room.items.selected else { return PadSentence(.empty, "Open an image", detail: "DM, TIFF, MRC, TIA, NumPy or a picture from Files.") }
             if let failure = item.readFailure { return Self.check(failure) }
             return PadSentence(.working(nil), item.openStage?.sentence ?? "Opening\u{2026}")
         }

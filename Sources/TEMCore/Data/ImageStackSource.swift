@@ -1,6 +1,6 @@
 // An image stack read on demand: a multi-page TIFF (or an ImageJ stack), a DigitalMicrograph image stack (#536) and a NumPy array of images open as one frame at a
 // time (`ImageFrames`, TEMImages, which the iPad app shares). The kit reads the bytes of ONE frame, so showing frame N touches that frame
-// and no other (a memory-peak test pins it); only of a NumPy array whose frames are not in one piece it passes over the whole file. A Velox image of several frames (`openVelox`, #1202) is the same: one HDF5 hyperslab a frame. The file's sandbox scope is
+// and no other (a memory-peak test pins it); only of a NumPy array whose frames are not in one piece it passes over the whole file. A Velox image of several frames (`openVelox`, #1202) and a HyperSpy image series (`openHyperSpy`, #1529) are the same: one HDF5 hyperslab a frame. The file's sandbox scope is
 // held for the source's life (`ScopeHold`), because frames are read long after the open that granted it. The kit does the reading and the calibration; this file is the seam to `CalibratedImage`.
 import Foundation
 import Synchronization
@@ -99,6 +99,14 @@ package nonisolated final class ImageStackSource: Sendable {
                 throw ImageOpening.Refusal.velox(file: fileName, refusal)
             }
         }
+    }
+
+    /// The images of the series the HyperSpy file at `path` opens on; nil when that is one image, for a file of another kind and for one the
+    /// single-image reader refuses in words.
+    package static func openHyperSpy(path: String, hold: ScopeHold? = nil) -> ImageStackSource? {
+        guard HyperSpySpectrumFile.isHyperSpyFile(path: path), let images = try? HyperSpyOpening.images(path: path), images.count > 1 else { return nil }
+        return ImageStackSource(path: path, frameCount: images.count, width: images.width, height: images.height, x: images.x, y: images.y, hold: hold,
+                                readFrame: images.image)
     }
 
     /// The identity of the stack whose first frame is `image`: the stack as the object (`SessionSourceIdentity.ofStack`), or for a

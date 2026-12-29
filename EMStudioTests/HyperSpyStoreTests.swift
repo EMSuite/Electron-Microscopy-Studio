@@ -128,6 +128,28 @@ nonisolated final class HyperSpyStoreTests: XCTestCase {
         XCTAssertEqual(RoomSizeRule.readBytes(path: packed.path), UInt64(1536 * 2 + 768 * 4))
     }
 
+    /// An image series, an EELS line scan and an EDS line scan in one store (#1529): each in its room, the series an image at a time, a line
+    /// scan as one row. Red before: the store opened in no room.
+    func testAStoreOfASeriesAndTwoLineScansOpens() throws {
+        let series = Signal(title: "series", navigates: 1, axes: [(3, 2, -2, "s"), (2, 0.5, 0, "nm"), (4, 0.5, 0, "nm")])
+        let eels = Signal(title: "interface", type: "EELS", navigates: 1, axes: [(3, 2, 0, "nm"), (4, 0.25, -5, "eV")])
+        let eds = Signal(title: "profile", type: "EDS_TEM", navigates: 1, axes: [(3, 4, 0, "nm"), (8, 10, -100, "eV")])
+        let url = try write("run.zspy", [series, eels, eds])
+        XCTAssertEqual(FileRouting.inventory(path: url.path), FileInventory(image: true, edsSpectrumImage: true, eelsSpectrumImage: true))
+        XCTAssertEqual(RoomSizeRule.readBytes(path: url.path), UInt64((8 + 12 + 24) * 2), "an open reads one image of the series")
+
+        let stack = try XCTUnwrap(ImageStackSource.openHyperSpy(path: url.path))
+        XCTAssertEqual([stack.frameCount, stack.width, stack.height], [3, 4, 2])
+        XCTAssertEqual(try stack.frame(2).stored, .uint16((16..<24).map(UInt16.init)))
+        XCTAssertEqual(try stack.frame(2).notes, ["frame 3 of 3, axis 0 2 s"])
+        let line = try EELSOpening.open(url: url)
+        XCTAssertEqual([line.image.ny, line.image.nx, line.image.channels], [1, 3, 4])
+        XCTAssertEqual(line.scanPixelSize, 2)
+        let profile = try EDXOpening.open(url: url)
+        XCTAssertEqual([profile.ny, profile.nx, profile.channels], [1, 3, 8])
+        XCTAssertEqual(profile.metadata.scanPixelSize, 4)
+    }
+
     /// Mutation: a scan refused without the app that opens it, or a folder of another kind read as a store - red.
     func testWhatNoRoomOpensIsRefusedInWords() throws {
         let scan = Signal(title: "scan", navigates: 2, axes: [(2, 1, 0, "nm"), (2, 1, 0, "nm"), (3, 1, 0, "nm"), (3, 1, 0, "nm")])

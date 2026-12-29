@@ -2,9 +2,10 @@
 //  HyperSpyOpening.swift
 //  Role: what a HyperSpy file (`.hspy`, layouts 1.2 to 3.3, or `.zspy`, the same tree as a Zarr store: a folder or a zip) opens as,
 //        through FormatoKit's reader (`HSPYReader`, pinned exact to RosettaSciIO 0.14.0; #820, plan row X4). Each experiment of the file goes to its room, as a Velox file's images and streams do:
-//        a two-dimensional signal (Signal2D, pyxem's ElectronDiffraction2D) to the Image room, an EELS spectrum or spectrum image to
-//        the EELS room, an EDS spectrum image (EDS_SEM, EDS_TEM) or a single spectrum to the EDS room. The files the app's own
-//        Export as HyperSpy File… writes (#819) open again with their counts, type and axes as written.
+//        a two-dimensional signal (Signal2D, pyxem's ElectronDiffraction2D) or a series of them (a time, focal or tilt series, read an
+//        image at a time) to the Image room, an EELS spectrum, line scan or spectrum image to the EELS room, an EDS line scan or
+//        spectrum image (EDS_SEM, EDS_TEM) or a single spectrum to the EDS room (#1529). Which axes are the scan's the file states
+//        (`navigate`). The files the app's own Export as HyperSpy File… writes (#819) open again with their counts, type and axes as written.
 //        A file none of whose experiments a room takes is refused naming what it holds (a 4D-STEM file: 4DSTEM Studio).
 //
 
@@ -26,7 +27,7 @@ package nonisolated enum HyperSpyOpening {
         }
     }
 
-    /// The experiments a room takes, by room, in the file's order (group names).
+    /// The experiments a room takes, by room, in the file's order (group names); `images` holds image series too.
     package struct Contents: Equatable, Sendable {
         package var images: [String] = []
         package var eels: [String] = []
@@ -36,19 +37,20 @@ package nonisolated enum HyperSpyOpening {
         package var isEmpty: Bool { images.isEmpty && eels.isEmpty && edsSpectrumImages.isEmpty && spectra.isEmpty }
     }
 
-    /// Sorts `experiments` into the rooms: an image has two signal axes and no navigation axis, an EELS signal one signal axis over
-    /// none or two navigation axes, an EDS spectrum image one signal axis over two navigation axes, a spectrum one axis.
+    /// Sorts `experiments` into the rooms: an image has two signal axes over no navigation axis or, a series, over one; an EELS or an EDS
+    /// signal one signal axis over none, one (a line scan) or two navigation axes; a spectrum is one axis. The navigation axes come first, as
+    /// HyperSpy writes them.
     package static func contents(of experiments: [HSPYExperiment]) -> Contents {
         var found = Contents()
         for experiment in experiments where experiment.refusal == nil {
-            let rank = experiment.shape.count, navigation = experiment.axes.filter(\.navigate).count
+            let isScan = experiment.axes.map(\.navigate), isScanOfSpectra = isScan == [true, false] || isScan == [true, true, false]
             if experiment.signalType == "EELS" {
-                if rank == 1 || (rank == 3 && navigation == 2) { found.eels.append(experiment.name) }
-            } else if rank == 2, navigation == 0 {
+                if isScan.count == 1 || isScanOfSpectra { found.eels.append(experiment.name) }
+            } else if isScan == [false, false] || isScan == [true, false, false] {
                 found.images.append(experiment.name)
-            } else if rank == 3, navigation == 2, experiment.signalType.hasPrefix("EDS") {
+            } else if isScanOfSpectra, experiment.signalType.hasPrefix("EDS") {
                 found.edsSpectrumImages.append(experiment.name)
-            } else if rank == 1 {
+            } else if isScan.count == 1 {
                 found.spectra.append(experiment.name)
             }
         }
@@ -69,8 +71,9 @@ package nonisolated enum HyperSpyOpening {
             if let refusal = first?.refusal { return FileInventory(refusal: "\(name) is not read: \(refusal.localizedDescription)") }
             let rank = first?.shape.count ?? 0
             let elsewhere = rank == 4 ? " Open a 4D-STEM file in 4DSTEM Studio." : ""
-            return FileInventory(refusal: "\(name) holds \(HyperSpySpectrumFile.dimensionWords(rank)), which no room of "
-                                 + "\(AppName.display) opens: it opens images, spectra and spectrum images from HyperSpy files." + elsewhere)
+            return FileInventory(refusal: "\(name) holds \(first.map(words) ?? HyperSpySpectrumFile.dimensionWords(rank)), which no room of \(AppName.display) "
+                                 + "opens: it opens images, image series, and EELS and EDS spectra, line scans and spectrum images from HyperSpy files."
+                                 + elsewhere)
         }
         var inventory = FileInventory(image: !found.images.isEmpty, edsSpectrumImage: !found.edsSpectrumImages.isEmpty,
                                       eelsSpectrumImage: !found.eels.isEmpty)
@@ -79,47 +82,74 @@ package nonisolated enum HyperSpyOpening {
         return inventory
     }
 
+    /// What an experiment that no room takes holds, in words. Spectra over a scan are named by the signal type they lack: HyperSpy's `set_signal_type`
+    /// gives them one.
+    private static func words(_ experiment: HSPYExperiment) -> String {
+        let isScan = experiment.axes.map(\.navigate)
+        guard isScan == [true, false] || isScan == [true, true, false] else { return HyperSpySpectrumFile.dimensionWords(experiment.shape.count) }
+        return (isScan.count == 2 ? "a line scan" : "a spectrum image")
+            + (experiment.signalType.isEmpty ? " without a signal type" : " of the signal type \(experiment.signalType)")
+    }
+
     /// The experiment's title as the app shows it: the stated one, else the group's name; HyperSpy's "__unnamed__" is the file's stem.
     static func title(of experiment: HSPYExperiment, path: String) -> String {
         if !experiment.title.isEmpty, experiment.title != "__unnamed__" { return experiment.title }
         return experiment.name == "__unnamed__" ? ((path as NSString).lastPathComponent as NSString).deletingPathExtension : experiment.name
     }
 
-    /// The bytes the rooms read from the `.zspy` store at `path`, its blocks unpacked (the first image, the EELS signals, the first EDS
-    /// cube); nil for any other file. A store is mostly a folder, whose own size says nothing, and HyperSpy packs its blocks unless told
+    /// The bytes the rooms read from the `.zspy` store at `path`, its blocks unpacked (the first image, one of a series; the EELS signals; the
+    /// first EDS cube); nil for any other file. A store is mostly a folder, whose own size says nothing, and HyperSpy packs its blocks unless told
     /// otherwise; a block that is missing counts too, since it is read as zeros.
     package static func storeBytes(path: String) -> UInt64? {
         guard (path as NSString).pathExtension.lowercased() == "zspy", let experiments = try? experiments(path: path) else { return nil }
         let found = contents(of: experiments), read = Set(Array(found.images.prefix(1)) + found.eels + Array(found.edsSpectrumImages.prefix(1)))
         let bytes = experiments.filter { read.contains($0.name) }.reduce(0.0) { sum, experiment in
-            sum + experiment.shape.reduce(Double(experiment.dataType?.byteSize ?? 0)) { $0 * Double($1) }
+            let shape = found.images.contains(experiment.name) ? experiment.shape.suffix(2) : experiment.shape[...]
+            return sum + shape.reduce(Double(experiment.dataType?.byteSize ?? 0)) { $0 * Double($1) }
         }
         return UInt64(min(bytes, 1e18))
     }
 
     // MARK: - An image
 
-    /// The file's first image, at its stored type where the app holds that type (uint8, uint16, float32) and as Float32 otherwise; each
-    /// axis's calibration from the file (zero at `-offset / scale`), an axis of scale 1 without a unit as uncalibrated. Off the main actor.
-    package static func image(path: String) throws -> CalibratedImage {
+    /// The file's first image, or the first image of its first series ("frame 1 of N"). Off the main actor.
+    package static func image(path: String) throws -> CalibratedImage { try images(path: path).image(0) }
+
+    /// The file's first image or image series: its axes, and `image(_:)`, which reads one of its images.
+    struct Images: Sendable {
+        let count: Int, width: Int, height: Int
+        /// Each axis's calibration from the file (zero at `-offset / scale`); an axis of scale 1 without a unit is uncalibrated.
+        let x: AxisCalibration?, y: AxisCalibration?
+        /// Image `index`, from 0, at its stored type where the app holds that type (uint8, uint16, float32) and as Float32 otherwise.
+        let image: @Sendable (_ index: Int) throws -> CalibratedImage
+    }
+
+    static func images(path: String) throws -> Images {
         let name = (path as NSString).lastPathComponent
         guard let first = contents(of: try experiments(path: path)).images.first else {
             throw HyperSpySpectrumFile.Refusal(text: "\(name) holds no image: its experiments open in the EELS or EDS room.")
         }
-        let signal = try HSPYReader.readStored(url: URL(fileURLWithPath: path), experiment: first)
-        let data = signal.data
-        let height = data.shape[0], width = data.shape[1]
-        let stored: StoredPixels
-        switch data.dataType {
-        case .uint8: stored = .uint8([UInt8](data.bytes))
-        case .uint16: stored = .uint16(data.bytes.withUnsafeBytes { p in (0..<data.count).map { UInt16(littleEndian: p.loadUnaligned(fromByteOffset: $0 * 2, as: UInt16.self)) } })
-        default: stored = .float32(data.floats())
-        }
+        let signal = try HSPYReader.read(url: URL(fileURLWithPath: path), experiment: first)
+        let array = signal.array, shape = array.shape, isSeries = shape.count == 3
+        let count = isSeries ? shape[0] : 1, height = shape[shape.count - 2], width = shape[shape.count - 1]
+        let x = calibration(signal.axes[shape.count - 1]), y = calibration(signal.axes[shape.count - 2])
         let beam = signal.metadata["Acquisition_instrument.TEM.beam_energy"]?.value.number
             ?? signal.metadata["Acquisition_instrument.SEM.beam_energy"]?.value.number
-        let title = signal.title.isEmpty ? first : signal.title
-        return CalibratedImage(width: width, height: height, stored: stored, x: calibration(signal.axes[1]), y: calibration(signal.axes[0]),
-                               fileName: name, source: "HyperSpy experiment \(title)", voltage: beam.flatMap { $0 > 0 ? $0 * 1000 : nil })
+        let voltage = beam.flatMap { $0 > 0 ? $0 * 1000 : nil }
+        let source = "HyperSpy experiment \(signal.title.isEmpty ? first : signal.title)"
+        return Images(count: count, width: width, height: height, x: x, y: y) { index in
+            let pixels = try array.read(start: isSeries ? [index, 0, 0] : [0, 0], count: isSeries ? [1, height, width] : [height, width])
+            return CalibratedImage(width: width, height: height, stored: StoredPixels(pixels), x: x, y: y, fileName: name, source: source, voltage: voltage,
+                                   notes: count > 1 ? [note(index, of: count, along: signal.axes[0])] : [])
+        }
+    }
+
+    /// "frame 3 of 41, tilt -20 deg": which image of a series this is, and where it stands on the axis the series runs along when that axis has a
+    /// unit. One note, since a drift sum leaves its first frame's behind.
+    private static func note(_ index: Int, of count: Int, along axis: FormatoAxis) -> String {
+        guard !axis.units.isEmpty else { return ImageFrames.note(index, of: count) }
+        let value = "\(UnitDisplay.number(axis.offset + Double(index) * axis.scale, locale: UnitDisplay.point)) \(axis.units)"
+        return ImageFrames.note(index, of: count) + ", " + (axis.name.map { "\($0) \(value)" } ?? value)
     }
 
     /// An axis's calibration: nil for HyperSpy's default (scale 1, offset 0, no unit).
@@ -131,7 +161,7 @@ package nonisolated enum HyperSpyOpening {
 
     // MARK: - An EDS spectrum image
 
-    /// The file's first EDS spectrum image as the EDS room holds it: whole counts (a float cube of whole values; fractional, negative or non-finite
+    /// The file's first EDS spectrum image or line scan (one row of pixels) as the EDS room holds it: whole counts (a float cube of whole values; fractional, negative or non-finite
     /// values refused), the energy axis in keV, the scan step and the beam energy where the file states them. Off the main actor.
     package static func edsSpectrumImage(path: String) throws -> LoadedSpectrumImage {
         let name = (path as NSString).lastPathComponent
@@ -139,8 +169,9 @@ package nonisolated enum HyperSpyOpening {
             throw HyperSpySpectrumFile.Refusal(text: "\(name) holds no EDS spectrum image.")
         }
         let signal = try HSPYReader.readStored(url: URL(fileURLWithPath: path), experiment: first)
-        let ny = signal.data.shape[0], nx = signal.data.shape[1], channels = signal.data.shape[2]
-        let axis = signal.axes[2]
+        let shape = signal.data.shape.count == 2 ? [1] + signal.data.shape : signal.data.shape
+        let ny = shape[0], nx = shape[1], channels = shape[2]
+        let axis = signal.axes[signal.axes.count - 1], step = signal.axes[signal.axes.count - 2]
         let toKeV = axis.units.lowercased() == "kev" ? 1.0 : 0.001
         guard axis.scale > 0 else { throw HyperSpySpectrumFile.Refusal(text: "\(name): the energy axis's channel width is not positive.") }
         let image: DenseSpectrumImage
@@ -159,7 +190,6 @@ package nonisolated enum HyperSpyOpening {
             }
             image = DenseSpectrumImage(ny: ny, nx: nx, channels: channels, counts: counts)
         }
-        let step = signal.axes[1]
         let calibrated = step.scale > 0 && !step.units.isEmpty
         var meta = SpectrumImageMetadata(fileName: name, filePath: path, scanWidth: nx, scanHeight: ny, channelCount: channels,
                                          energyOffsetEV: axis.offset * toKeV * 1000, energyDispersionEV: axis.scale * toKeV * 1000,

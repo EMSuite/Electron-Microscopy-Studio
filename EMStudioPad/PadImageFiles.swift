@@ -1,7 +1,7 @@
 //
 //  PadImageFiles.swift
-//  Role: what the iPad's Files picker offers: every image the shared reader opens (`ImageOpening`), but for the formats of HDF5 (Velox and
-//        HyperSpy files), which follow when FormatoKit's HDF5 is in the iPad app.
+//  Role: what the iPad's Files picker offers: every image the shared reader opens (`ImageOpening`), but for Velox and HyperSpy files (`.emd`,
+//        `.hspy` and `.zspy`), which follow when FormatoKit's HDF5 is in the iPad app.
 //
 
 import TEMCore
