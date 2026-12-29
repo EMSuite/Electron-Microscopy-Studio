@@ -48,6 +48,16 @@ extension FFTAnalysis {
     package nonisolated struct PictureAxes: Equatable, Sendable {
         package var x: AxisCalibration?
         package var y: AxisCalibration?
+
+        package init(x: AxisCalibration? = nil, y: AxisCalibration? = nil) {
+            self.x = Self.known(x)
+            self.y = Self.known(y)
+        }
+
+        /// A damaged file can give a scale that is not a number. It is no scale, and it would differ from itself at every look.
+        private static func known(_ axis: AxisCalibration?) -> AxisCalibration? {
+            axis.flatMap { $0.scale.isFinite && $0.origin.isFinite ? $0 : nil }
+        }
     }
 
     /// A picture as the room shows it: its pixels and their scale.

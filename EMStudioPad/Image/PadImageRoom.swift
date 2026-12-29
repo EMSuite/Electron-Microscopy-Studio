@@ -66,6 +66,7 @@ struct PadImageRoom: View {
         .onChange(of: room.step) { forget() }
         .onChange(of: fft?.analysis.region) { forget() }
         .onChange(of: fft?.analysis.selection) { forget() }
+        .onChange(of: fft?.analysis.isFindingSpots) { forget() }
         .onChange(of: page?.item.frame) { forget() }
         .onChange(of: page?.canvas.tool) { _, shape in room.followCanvas(shape ?? nil) }
         .fileMover(isPresented: $export.isMoving, file: export.file) { result in

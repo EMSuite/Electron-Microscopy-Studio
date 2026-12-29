@@ -21,9 +21,9 @@ struct PadFFTSettings: View {
             Group {
                 PadFFTBoxSection(page: page, image: image)
                 PadFFTContrastSection(analysis: page.analysis)
-                PadFFTFinderSection(page: page, image: image)
                 PadFFTPreprocessSection(page: page)
-                // Last: it goes with the spots, at the first step of a slider above it, which would move under the finger.
+                // Below the transform's sliders: the first step of one empties the list, and what goes with it would move the slider under the finger.
+                PadFFTFinderSection(page: page, image: image)
                 if let spot = page.selected { PadFFTSpotSection(page: page, spot: spot, image: image) }
             }
             // A number half typed belongs to the image it was typed for.

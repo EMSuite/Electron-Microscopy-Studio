@@ -760,6 +760,7 @@ package final class OpenItem: Identifiable {
         guard let image = session.image else { return }
         measurements.restate(on: image)
         particles.reset()
+        fft.scaleChanged(to: image)
         summary = ImageSummary(image, thumbnail: summary?.thumbnail)
     }
 

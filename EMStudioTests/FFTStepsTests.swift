@@ -1024,8 +1024,49 @@ nonisolated final class FFTStepsTests: XCTestCase {
                 XCTAssertTrue(analysis.spots.isEmpty)
                 guard case .foundNone(let why) = analysis.situation else { return XCTFail("the search that ended is what there is to say") }
                 XCTAssertTrue(why.contains("scale"))
+                analysis.measureSpot(row: 37, col: 60)
+                try await room.waitForAnswers()
+                await runs.hold()
+                analysis.findSpots()
+                analysis.show(FFTAnalysisTests.plant(), contentVersion: 1)
+                await runs.letGo()
+                try await room.waitForAnswers()
+                analysis.selection = nil
+                XCTAssertEqual(analysis.spots.count, 1, "the spot from before")
+                guard case .foundNone = analysis.situation else { return XCTFail("the listed spots are not what the search found") }
             }
         }
+    }
+
+    /// Set Scale from another room: the results list must not have the old spacings beside marks in the new scale, and the undo of the scale has
+    /// nothing left to measure anew by hand. Red before: the spots kept their answers until the FFT was shown.
+    @MainActor func testAScaleSetFromAnotherRoomTakesTheOldAnswers() async throws {
+        let analysis = FFTAnalysis(), room = Room(analysis: analysis, runs: Runs(), undo: UndoManager())
+        let bare = FFTAnalysisTests.plant(), scaled = rescaled()
+        analysis.show(bare, contentVersion: 1)
+        try await room.waitForAnswers()
+        analysis.measureSpot(row: 37, col: 60)
+        try await room.waitForAnswers()
+        let old = try XCTUnwrap(analysis.spots.first?.measured?.d)
+        analysis.scaleChanged(to: scaled)
+        XCTAssertNotNil(analysis.spots.first?.measured, "on screen, the room shows the new scale itself")
+        analysis.release()
+        for (image, ratio) in [(scaled, 10.0), (bare, 1)] {
+            analysis.scaleChanged(to: image)
+            XCTAssertNil(try XCTUnwrap(analysis.spots.first).measured)
+            analysis.show(image, contentVersion: 1)
+            try await room.waitForAnswers()
+            XCTAssertEqual(try XCTUnwrap(analysis.spots.first?.measured?.d) / old, ratio, accuracy: 1e-9)
+            analysis.release()
+        }
+    }
+
+    /// A damaged file's scale that is not a number is no scale. Red before: it differed from itself, and the room started anew at every look.
+    @MainActor func testAScaleThatIsNoNumberStaysEqualToItself() {
+        let plant = FFTAnalysisTests.plant(), broken = AxisCalibration(scale: .nan, unit: "nm", origin: 0)
+        let image = CalibratedImage(width: plant.width, height: plant.height, pixels: plant.pixels, x: broken, y: plant.y, fileName: "plant", source: "", voltage: nil)
+        XCTAssertEqual(FFTAnalysis.Shown(image, contentVersion: 1), FFTAnalysis.Shown(image, contentVersion: 1))
+        XCTAssertNil(FFTAnalysis.PictureAxes(x: broken, y: plant.y).x)
     }
 
     // MARK: What there is to say

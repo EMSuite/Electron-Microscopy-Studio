@@ -1014,6 +1014,7 @@ package final class FFTAnalysis {
             stopFinding()
             openFind = .none
         }
+        findSpotsFailure = nil                              // a spot is there now
         lastSpotNumber += 1
         let spot = FFTSpot(number: lastSpotNumber, row: row, col: col, spectrumKey: key, contrast: contrast)
         spots.append(spot)
@@ -1409,6 +1410,15 @@ package final class FFTAnalysis {
         spotGeneration += 1
         spotQueue = []
         spotRunning = nil
+        spots = spots.map(\.unanswered)
+    }
+
+    /// The scale was changed while another room is in front: the spots' answers, which the results list has too, are of the old one. They are
+    /// asked again when the room is shown, or are there again when the undo of the scale comes first.
+    package func scaleChanged(to image: CalibratedImage) {
+        let axes = PictureAxes(x: image.x, y: image.y)
+        guard self.image == nil, axes != pictureAxes else { return }
+        pictureAxes = axes
         spots = spots.map(\.unanswered)
     }
 

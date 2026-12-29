@@ -12,7 +12,7 @@ package nonisolated enum FFTSituation {
     case failed(String)
     case transforming
     case findingSpots
-    /// The search listed nothing, and nobody has put a spot there since.
+    /// The search listed nothing or came to no end, and why. A spot put there since takes the sentence away.
     case foundNone(String)
     /// The selected spot, measured or not.
     case spot(FFTSpot)
@@ -33,8 +33,8 @@ package extension FFTAnalysis {
         if isFindingSpots { return .findingSpots }
         let shown = shownSpots
         if let spot = shown.first(where: { $0.id == selection }) { return .spot(spot) }
-        if !shown.isEmpty { return .spots(shown.count) }
-        return findSpotsFailure.map(FFTSituation.foundNone) ?? .empty
+        if let findSpotsFailure { return .foundNone(findSpotsFailure) }
+        return shown.isEmpty ? .empty : .spots(shown.count)
     }
 }
 

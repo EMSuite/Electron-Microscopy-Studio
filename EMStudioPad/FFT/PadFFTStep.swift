@@ -46,7 +46,7 @@ extension PadFFTPage {
         case .failed(let failure): PadSentence(.check, "No transform", detail: failure)
         case .transforming: PadSentence(.working(nil), "Transforming\u{2026}")
         case .findingSpots: PadSentence(.working(nil), "Finding spots\u{2026}")
-        case .foundNone(let failure): PadSentence(.check, "No spots found", detail: failure)
+        case .foundNone(let failure): PadSentence(.check, spots.isEmpty ? "No spots found" : "These are the earlier spots", detail: failure)
         case .spot(let spot): sentence(for: spot)
         case .spots(let count): PadSentence(.result, count == 1 ? "1 spot" : "\(count) spots", detail: "Touch one to read its spacing.")
         case .empty: PadSentence(.empty, "Touch a spot to measure it", detail: boxHint)
