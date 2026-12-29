@@ -61,6 +61,8 @@ package nonisolated extension UndoName {
     static let addSpot = UndoName.add(.spot)
     static let removeSpots = UndoName("Remove Spots")
     static let removeAllMarks = UndoName("Remove All Rings and Spots")
+    /// The agent door's `set_diffraction_marks`, when it adds a spot and removes a mark.
+    static let changeMarks = UndoName("Change Rings and Spots")
     static let fitRing = UndoName("Fit Ring")
     static let calibrateOnRing = UndoName("Calibrate on Ring")
     static let clearCalibration = UndoName("Clear Calibration")

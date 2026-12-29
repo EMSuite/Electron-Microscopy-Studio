@@ -261,12 +261,14 @@ a question without an AppKit window delegate.
 ## 2026-11-10 — One file per window: a second opened file comes up as a tab
 
 **What.** A file opened while the window holds one already (the panel, a drop, Finder, Open Recent, Reopen Last Session, a
-room's own Open) opens in a window of its own, which the system shows as a tab of the window in front; of a batch, an empty
+room's own Open) opens in a window of its own, which the system shows as a tab of the window that asked for it (#1496); of a batch, an empty
 window takes the first file and each other file gets its tab (`OpenBatch.perWindow`, `AppWindows.openInTabs`). A file that a
 window holds already comes forward there and is not read twice. Each tab carries its window's title, the file's name. The
 last-session record covers every window on screen. Close reads "Close File" in every room (#1349). Windows prefer tabs
 through `NSWindow.tabbingMode` (`WindowTabbing`): AppKit, named, because SwiftUI has no modifier for it and without it a new
-window is a tab only for someone whose System Settings say so. The launch arguments' documents (`--open`, the demos) still
+window is a tab only for someone whose System Settings say so. SwiftUI can, as far as the code shows, bring up a window for a
+Finder open though the one in front holds no file; that window then closes again and the one in front takes the file (#1463).
+The launch arguments' documents (`--open`, the demos) still
 open together in the first window, which is what the UI journeys drive. The Open Files list stays until the next step.
 
 **Why.** Paul, 2026-11-10: "in EMStudio/EM I see tabs like Finder or safari. Mac4DSTEM usually opens only one dataset at a time
@@ -946,6 +948,34 @@ never run unasked.
 
 **What would reverse it.** Files on which the found spots or centre are more often removed than kept.
 
+## 2026-12-28 — The iPad app opens with the shared library, in one window (#1302)
+
+**What.** `EMStudioPad/Shell/PadLibrary.swift` hands EMSuiteUI's `LibraryModel` this app's file kinds, its opening and its row pictures; the
+app has no list, picker or folder code of its own. The library is the empty window's page until a first picture is on screen, and a panel
+over the picture after that. The app's folder stands in Files, and a file opens in place, never as a copy. `UIApplicationSupportsMultipleScenes`
+is off: the open images belong to the app, not to a window.
+
+**Why.** 4DSTEM Studio's iPad app opens with the same library, so a person learns it once. A second window on the same open images would move
+the first window's selection.
+
+**What would reverse it.** The open images split by window; then the key in `EMStudioPad-Info.plist` goes.
+
+## 2026-12-28 — The iPad's Image room is the Mac's session with other views (#1302)
+
+**What.** The iPad app opens, scales, measures, undoes and exports an image through the code the Mac app uses: `OpenItems` with
+`ImageFileReading`, `ImageMeasurements`, `MarkFormat`, `MarkUndo`, `ScaleUndo` and `ExportSnapshot` moved from the Mac app into
+`TEMSession`. `EMStudioPad/` holds views and the one thing a finger needs beyond them, a mark while it is drawn. The iPad's own open,
+grey picture and length words of #1384 are gone.
+
+**Why.** Two apps that measure the same image have to give the same number. A second model would need a test for every way they could
+part; one model needs none. `PadExportTwinTests` checks it from outside: the Mac app measures the line each iPad CSV names and writes
+the same CSV.
+
+**Not yet.** Marks and a scale set by hand are read from the session file beside an image and are not written: iPadOS gives an app the file a
+person picks, not its neighbours. They go with the image or the app, and the room says so. Where they are kept on iPad is the next step.
+
+**What would reverse it.** A room whose iPad version works on other state, not only with other controls.
+
 ## 2026-12-28 — A file opens again with the work done on it (#1378, #1210)
 
 **What.** The app keeps the work done on a file in the Image, FFT, Particles, Diffraction, EDS, EELS, Patterns and Indexing rooms (not yet
@@ -1036,11 +1066,29 @@ way, neither blocks it nor is lost. An undo stops a ring fit or an Index that is
 or writes, and the status line says that it stopped.
 
 **An undo is seen.** A window has one Edit > Undo for all its files. A step of a file, a room or a part that is not on screen brings it in front;
-one that no longer fits changes nothing, and the status line says so (`DiffractionUndoShown.swift`).
+one that no longer fits changes nothing, and the status line says so (`UndoShown.swift`).
 
 **Start Over is not a step.** It asks first, and clears the steps with the work, as do another image and the work of an earlier opening on its way back.
 
 **What would reverse it.** Steps whose values grow to megabytes: the answer would then have to be calculated again from its choices, as a file's work is.
+
+## 2026-12-28 — Undo in the FFT room covers every change, and finished results come back without a run (#1408)
+
+**What.** The region (a whole drag, a held arrow key), the window, smoothing and band-pass, the finder, the spots found, added, removed or put in
+the mask, the mask, the filter's parameters and the strain reference are each one named step, as in the Diffraction room. The settings of one agent
+call are one step, and Find Spots is one when its spots land. Which picture is shown, its colours, the zoom and the selected spot are not steps.
+
+**Filter and Map Strain are not steps.** They change nothing the person set, so there is nothing to take back; the steps carry their results.
+An undo that returns to the settings of a finished run shows its result again.
+
+**One filter run and one set of strain maps are kept beside the ones shown.** Going back and forth over one change needs no run. An older result
+is made again by itself, with the running sign of any run: a list of steps that held every picture would fill the memory of a Mac with 4k
+images. Back in a room that was left, as in a file reopened, only a filter run of up to 10 s is made again; a longer one waits for Filter. An undo ends a run only when it changes what the run reads, and the status line says so.
+
+**A drag of the region that ends where it began changes nothing.** Its samples take the results away while the region is elsewhere; back at the start they
+return, for a drag that changed nothing is no step and could not be undone. A filter run still going starts again.
+
+**What would reverse it.** Runs so long that people wait for an older one after an undo: more results could then be kept, up to a stated size.
 
 ## 2026-12-28 — The scan's results have a table of our own (#1416)
 
@@ -1067,7 +1115,7 @@ person can save. The panel is the system's and can change with macOS while our c
 
 **Decided.** The Debug configuration builds the app as `com.mac4dstem.macTEM.testhost` (`MACEM_APP_ID` in `Config/Version.xcconfig`). Develop
 and Release keep `com.mac4dstem.macTEM`, and `tools/release.sh` checks it as `tools/release-store.sh` does. The UI journeys keep the app's
-when `tools/run-tests.sh ui` runs them; ⌘U on that scheme in Xcode does not.
+when `tools/run-tests.sh ui` runs them; ⌘U on the `EMStudioUI` scheme in Xcode does not.
 
 **Why.** macOS keeps settings, saved windows and Application Support under the identifier, so a test run on a person's Mac changed those of
 their own copy. A setting on the command line would miss ⌘U; defaults of its own would leave AppKit's window keys behind.
@@ -1093,11 +1141,32 @@ the same microscopes save both, but only a TIFF that states no scale itself. A F
 another, and it leaves the EELS signal on the maps it computes, so the axes decide. RosettaSciIO reads an ImageJ scale only in microns, but Fiji
 writes the unit in words, and its pixels are then in that unit.
 
-**On iPad** a stack opens on its first frame and says that the others are not shown yet. iPadOS gives an app the file picked
+**On iPad** a stack opens on its first frame and says that the others are not shown yet (since the Image room of the shared open, it has them all, with a slider). iPadOS gives an app the file picked
 and not the one beside it, so there a picture opened from Files has no scale until its text file can be reached.
 
 **What would reverse it.** A GMS file with an axis in eV and no signal that is not EELS, or a text file that passes the checks and is for
 another picture.
+
+## 2026-12-29 — An EELS thickness in nm needs numbers somebody stated, and Align says where it looked (#1467, #1461)
+
+**What.** t/λ needs nothing and stands at once. A thickness in nm appears when its numbers are there: the λ typed, or for the estimated λ
+(Iakoubovskii) the density, the beam energy and both angles, typed or the file's. The room names the missing ones and fills in none: it no
+longer starts at 2.7 g/cm³ or at a λ of 100 nm.
+
+Align looks for the zero-loss peak in the Signal range, ±5 eV at first. A typed range is the one searched, unless it holds no channel of the
+axis. Where the axis starts above 0 eV and ±5 eV holds no peak of its own, Align looks within 5 eV of the map's highest point, and a warning
+beside t/λ names that energy, since it can be a plasmon. exSpy searches the whole axis there; a thick pixel would then be lined up by its
+plasmon. Where the axis holds 0 eV but the highest point lies outside the range, and the range has no peak of its own, Align runs as asked
+and a warning names that place; the range is not widened by itself. The subpixel pass compares with the first pixel that has a clear peak
+(exSpy: with the first pixel); with a range away from 0 eV it is left out, and the readout says so.
+
+**Limit.** This is for a low loss with a core loss beside it. A file of one cube that starts above 0 eV stays a core loss without Align or t/λ:
+nothing in it says whether its axis is off or its zero-loss peak was never recorded.
+
+**Why.** A density nobody typed made a thickness that is wrong by tens of percent for gold and looked measured. A peak outside the range was
+lined up by its background without a word. Widening the range unasked would take a plasmon for the peak in a file that holds no zero-loss peak.
+
+**What would reverse it.** A phase or an element list the room can take the density from: then it is stated, with its source.
 
 ## 2026-12-29 — Words and new tables leave the picture where it is (#1397)
 

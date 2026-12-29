@@ -494,10 +494,10 @@ nonisolated final class FFTAnalysisTests: XCTestCase {
         XCTAssertFalse(rig.owner.isFiltering)
     }
 
-    /// A drag that takes the region away and brings it back to where it began does not bring the result back, and a sample
-    /// at the very crop of the result keeps it. Red under: the result kept across the sample (an uncommitted change
-    /// ignored by the filters); dropped by a sample that changes nothing.
-    @MainActor func testAFilterResultGoesWithAnyRegionChangeAndStaysGone() async throws {
+    /// A drag's sample away from the result's region takes the result, and a drag that ends where it began brings it back (#1408: that is no
+    /// step, so no undo could). A sample at the very crop of the result keeps it. Red under: the result kept across the sample (an
+    /// uncommitted change ignored by the filters); dropped by a sample that changes nothing; gone after the drag.
+    @MainActor func testAFilterResultGoesWithADragAndComesBackWhereItBegan() async throws {
         let rig = try await landed()
         rig.owner.runFilter()
         try await waitUntil("the filter starts", seconds: 8) { await rig.filters.asked.count == 1 }
@@ -511,8 +511,8 @@ nonisolated final class FFTAnalysisTests: XCTestCase {
         XCTAssertNil(rig.owner.filtered, "region B is not what the result was made for")
         XCTAssertEqual(rig.owner.sourceView, .original, "the ABSF view falls back with its result")
         rig.owner.setRegion(Self.regionA, committed: true)          // the drag ended where it began: the last committed region
-        XCTAssertNil(rig.owner.filtered, "not brought back")
-        XCTAssertEqual(rig.owner.sourceView, .original)
+        XCTAssertNotNil(rig.owner.filtered)
+        XCTAssertEqual(rig.owner.sourceView, .absf)
     }
 
     // MARK: - A read, and the room's coming and going

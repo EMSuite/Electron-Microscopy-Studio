@@ -345,32 +345,26 @@ extension MacTEMAgentDoor {
             }
             selectID = id
         }
-        var removeIDs: [UUID]?
-        if let words = a["remove"] {
-            if words.trimmingCharacters(in: .whitespaces) == "all" {
-                removeIDs = []
-            } else {
-                guard let id = markID(words, in: analysis) else {
-                    return .refusal(status: 404, message: "No \(words); get_diffraction numbers the rings and spots.")
-                }
-                removeIDs = [id]
+        let removesAll = a["remove"]?.trimmingCharacters(in: .whitespaces) == "all"
+        var removeID: UUID?
+        if let words = a["remove"], !removesAll {
+            guard let id = markID(words, in: analysis) else {
+                return .refusal(status: 404, message: "No \(words); get_diffraction numbers the rings and spots.")
             }
+            removeID = id
         }
 
-        if let spotAt {
-            analysis.steps.perform(.addSpot, in: undoManager) { $0.addSpot(image: image, row: spotAt.row, column: spotAt.column) }
+        // One call is one undo.
+        let removed: UndoName? = removesAll ? .removeAllMarks : removeID.map { id in .remove(analysis.rings.contains { $0.id == id } ? .ring : .spot) }
+        let name: UndoName = if spotAt != nil, removed != nil { .changeMarks } else { removed ?? .addSpot }
+        analysis.steps.perform(name, in: undoManager) { analysis in
+            if let spotAt { analysis.addSpot(image: image, row: spotAt.row, column: spotAt.column) }
+            if removesAll { analysis.removeAll() } else if let removeID { analysis.remove(removeID) }
         }
         if let selectID { view.selection = selectID }
-        if let removeIDs {
-            if removeIDs.isEmpty {
-                analysis.steps.perform(.removeAllMarks, in: undoManager) { $0.removeAll() }
-            } else {
-                for id in removeIDs { analysis.remove(id, undoManager: undoManager) }
-            }
-            if let selection = view.selection, !analysis.rings.contains(where: { $0.id == selection }),
-               !analysis.spots.contains(where: { $0.id == selection }) {
-                view.selection = nil
-            }
+        if removed != nil, let selection = view.selection, !analysis.rings.contains(where: { $0.id == selection }),
+           !analysis.spots.contains(where: { $0.id == selection }) {
+            view.selection = nil
         }
         return nil
     }

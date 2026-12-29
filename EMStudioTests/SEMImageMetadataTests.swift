@@ -422,6 +422,23 @@ nonisolated final class SEMImageMetadataTests: XCTestCase {
         XCTAssertEqual(opened.sem?.vendor, .zeiss)
     }
 
+    /// The table a Zeiss SEM can write beside its 8-bit scan, the grey ramp but for 27 colours of its annotations, at 9, 18, … 243, is a grey picture
+    /// (RosettaSciIO's `test_tiff_Zeiss_SEM_512pix.tif` has it). Red before: "1 sample(s) per pixel, photometric 3, planar 1" (FormatoKit#234).
+    func testAZeissPictureWithItsAnnotationColoursOpens() async throws {
+        let ref = try SEMParityReference.load("m1/read-sem-tiff-zeiss")
+        var ramp = [[Int]](repeating: (0..<256).map { $0 * 257 }, count: 3)
+        for entry in stride(from: 9, through: 243, by: 9) { (ramp[0][entry], ramp[1][entry], ramp[2][entry]) = (65535, 0, entry * 100) }
+        let bytes = try ref.array("vendor_tag").values.map { UInt8($0) }
+        let opened = try await AppState.read(ReadRequest(url: file("colours.tif", tag: 34118, bytes: bytes, width: 512, height: 384, table: ramp.flatMap(\.self)),
+                                                         bookmark: nil))
+        XCTAssertEqual(opened.image.height, 384)
+        assertClose(opened.image.x?.scale, 1.1649976e-08, "the pixel size RosettaSciIO reads", rtol: 1e-6)
+        // One more colour is a colour table, whose values are no greys.
+        ramp[0][100] = 0
+        let coloured = try file("false-colours.tif", tag: 34118, bytes: bytes, width: 512, height: 384, table: ramp.flatMap(\.self))
+        XCTAssertThrowsError(try ImageOpening.openNow(path: coloured.path))
+    }
+
     /// The other makers the kit names and does not port open as any TIFF does.
     func testAPictureWithAnotherMakersTagsOpens() throws {
         for (tag, text) in [(37706, "0"), (33560, "0"), (33471, "0"), (271, "JEOL Ltd."), (315, "Copyright Hamamatsu Photonics")] {
@@ -432,12 +449,13 @@ nonisolated final class SEMImageMetadataTests: XCTestCase {
         }
     }
 
-    private func file(_ name: String, tag: Int, bytes: [UInt8], width: Int, height: Int, software: String? = nil) throws -> URL {
+    private func file(_ name: String, tag: Int, bytes: [UInt8], width: Int, height: Int, software: String? = nil,
+                      table: [Int]? = nil) throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sem-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         let url = folder.appendingPathComponent(name)
-        try PlantedSEMTIFF(width: width, height: height, tag: tag, bytes: bytes, software: software).build().write(to: url)
+        try PlantedSEMTIFF(width: width, height: height, tag: tag, bytes: bytes, software: software, table: table).build().write(to: url)
         return url
     }
 
@@ -473,17 +491,20 @@ nonisolated struct PlantedSEMTIFF {
     let bytes: [UInt8]
     /// Tag 305, the program that wrote the file.
     var software: String?
+    /// Tag 320, a colour table of 3 × 256 values (red, green, blue): the picture is then a palette one.
+    var table: [Int]?
 
     func build() -> Data {
         func le16(_ v: Int) -> [UInt8] { [UInt8(v & 0xFF), UInt8((v >> 8) & 0xFF)] }
         func le32(_ v: Int) -> [UInt8] { [UInt8(v & 0xFF), UInt8((v >> 8) & 0xFF), UInt8((v >> 16) & 0xFF), UInt8((v >> 24) & 0xFF)] }
         var entries: [(Int, Int, Int, [UInt8])] = [   // code, type, count, payload (inline when ≤ 4 bytes)
             (256, 4, 1, le32(width)), (257, 4, 1, le32(height)), (258, 3, 1, le16(8) + [0, 0]), (259, 3, 1, le16(1) + [0, 0]),
-            (262, 3, 1, le16(1) + [0, 0]), (273, 4, 1, []), (277, 3, 1, le16(1) + [0, 0]), (278, 4, 1, le32(height)),
+            (262, 3, 1, le16(table == nil ? 1 : 3) + [0, 0]), (273, 4, 1, []), (277, 3, 1, le16(1) + [0, 0]), (278, 4, 1, le32(height)),
             (279, 4, 1, le32(width * height)),
         ]
         if let tag { entries.append((tag, 2, bytes.count, bytes)) }
         if let software { entries.append((305, 2, software.utf8.count + 1, Array(software.utf8) + [0])) }
+        if let table { entries.append((320, 3, table.count, table.flatMap(le16))) }
         entries.sort { $0.0 < $1.0 }
         let ifdStart = 8, heapStart = ifdStart + 2 + 12 * entries.count + 4
         var heap: [UInt8] = []
