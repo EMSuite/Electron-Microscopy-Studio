@@ -69,8 +69,8 @@ nonisolated final class RoomSizeRuleTests: XCTestCase {
 
     /// A TIFF stack is read a frame at a time: the rule counts one frame, not the file; a single image counts the file.
     func testAStackCountsOneFrame() throws {
-        let stack = try ImageStackTests.tempStack(frames: 8)
-        defer { try? FileManager.default.removeItem(at: stack) }
+        let stack = try folderOfThisTest().appendingPathComponent("stack.tif")
+        try ImageStackTests.writeStack(frames: 8, width: 64, height: 48, to: stack)
         let size = try XCTUnwrap(try FileManager.default.attributesOfItem(atPath: stack.path)[.size] as? NSNumber).uint64Value
         XCTAssertEqual(RoomSizeRule.readBytes(path: stack.path), size / 8)
     }

@@ -23,7 +23,6 @@
 //
 
 import SwiftUI
-import AppKit
 import TEMCore
 import TEMSession
 
@@ -36,7 +35,7 @@ enum SessionPanels {
     /// the first, or one whose grant no longer resolves, asks for the file.
     static func save(appState: AppState) {
         guard appState.navigation.workspaceArea == .image, let item = appState.openItems.selected, item.canSave else {
-            NSSound.beep()
+            PanelDoor.beep()
             return
         }
         Task.immediate { await run(item, appState: appState) }
@@ -63,12 +62,12 @@ enum SessionPanels {
         guard panelItems.insert(item.id).inserted else { return }
         defer { panelItems.remove(item.id) }
         guard let window = ExportPanels.hostWindow(for: appState) else {
-            NSSound.beep()
+            PanelDoor.beep()
             return
         }
         guard let expected = try? SessionSidecarFile.sidecarURL(forSource: item.sessionSource) else { return }
         let delegate = PanelRule(expected: expected)
-        let panel = NSSavePanel()
+        let panel = SavePanel()
         panel.nameFieldStringValue = expected.lastPathComponent
         panel.nameFieldLabel = "Save As:"
         panel.prompt = "Save"
@@ -133,7 +132,7 @@ enum SessionPanels {
 
     /// The image was read again with other pixels: the alert says so and offers Save Anyway (the marks are then written
     /// against the image as it is now) and Cancel.
-    private static func saveAnyway(item: OpenItem, target: () -> SessionSaving.Target, on window: NSWindow,
+    private static func saveAnyway(item: OpenItem, target: () -> SessionSaving.Target, on window: PanelWindow,
                                    appState: AppState) async {
         let name = item.sessionFileName ?? "the session file"
         guard await confirm(title: SessionFormat.pixelsChangedTitle(image: item.url.lastPathComponent),
@@ -148,17 +147,17 @@ enum SessionPanels {
         }
     }
 
-    /// WHY APPKIT: SwiftUI's alert cannot be raised from here, the window's panel asks nothing, and `NSAlert` gives the destructive role
-    /// and the sheet. True when the user chose Replace.
-    private static func confirmReplace(name: String, on window: NSWindow) async -> Bool {
+    /// WHY A PANEL: SwiftUI's alert cannot be raised from here, the window's panel asks nothing, and `NSAlert` gives the destructive role
+    /// and the sheet on the Mac. True when the user chose Replace.
+    private static func confirmReplace(name: String, on window: PanelWindow) async -> Bool {
         await confirm(title: SessionFormat.replaceTitle(name: name), detail: SessionFormat.replaceDetail,
                       action: "Replace", on: window)
     }
 
     /// A warning sheet with a destructive `action` and Cancel (Esc); true when the user chose `action`. A window closed under it
     /// is Cancel (`sheetButton`), so the save that asked ends, and the file's next ⌘S asks again.
-    static func confirm(title: String, detail: String, action: String, on window: NSWindow) async -> Bool {
-        let alert = NSAlert()
+    static func confirm(title: String, detail: String, action: String, on window: PanelWindow) async -> Bool {
+        let alert = QuestionSheet()
         alert.alertStyle = .warning
         alert.messageText = title
         alert.informativeText = detail
@@ -169,22 +168,10 @@ enum SessionPanels {
         return await sheetButton(alert, on: window) == 0
     }
 
-    /// `alert` as a sheet on `window`, and the index of the button that ended it (0 the first). A window that closes under its
-    /// sheet takes the sheet with it and never calls the completion handler (`ExportPanels.present`), so the await would hang for
-    /// the life of the process, holding the save that asked and its file's place in `panelItems`: the sheet is ended as `.cancel`
-    /// when the window is about to close, an index outside the buttons, and the observer goes when the sheet is over.
-    static func sheetButton(_ alert: NSAlert, on window: NSWindow) async -> Int {
-        let observer = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window,
-                                                              queue: .main) { _ in
-            MainActor.assumeIsolated {
-                if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .cancel) }
-            }
-        }
-        defer { NotificationCenter.default.removeObserver(observer) }
-        let response: Int = await withCheckedContinuation { continuation in
-            alert.beginSheetModal(for: window) { continuation.resume(returning: $0.rawValue) }
-        }
-        return response - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+    /// `alert` as a sheet on `window`, and the index of the button that ended it (0 the first); a window that closes under it gives
+    /// an index outside the buttons (`QuestionDoor.button`).
+    static func sheetButton(_ alert: QuestionSheet, on window: PanelWindow) async -> Int {
+        await QuestionDoor.button(alert, on: window)
     }
 
     private static func finish(_ saved: SessionSaving.Saved, item: OpenItem, appState: AppState) {
@@ -195,7 +182,7 @@ enum SessionPanels {
     }
 
     /// Holds the panel to the derived name and folder (`SessionSaving.panelRefusal`).
-    private final class PanelRule: NSObject, NSOpenSavePanelDelegate {
+    private final class PanelRule: NSObject, PanelRules {
         let expected: URL
         init(expected: URL) { self.expected = expected }
 
@@ -213,7 +200,7 @@ enum SessionPanels {
     /// Save closes them; Cancel keeps them. With another sheet up nothing can be asked: a beep, and the files stay open.
     static func askToClose(_ request: CloseRequest, appState: AppState) {
         guard let window = ExportPanels.hostWindow(for: appState) else {
-            NSSound.beep()
+            PanelDoor.beep()
             appState.answerClose(.cancel, to: request)
             return
         }
@@ -232,8 +219,8 @@ enum SessionPanels {
     /// The close question as a warning sheet, its buttons `CloseGuard.closeButtons`' (Save to Session, the destructive Don't Save,
     /// Cancel on Esc; with no save offered Cancel comes first and takes Return). A window that closes under its sheet is Cancel
     /// (`sheetButton`).
-    private static func closeAnswer(_ request: CloseRequest, on window: NSWindow) async -> CloseGuard.Answer {
-        let alert = NSAlert()
+    private static func closeAnswer(_ request: CloseRequest, on window: PanelWindow) async -> CloseGuard.Answer {
+        let alert = QuestionSheet()
         alert.alertStyle = .warning
         alert.messageText = request.title
         alert.informativeText = request.detail
@@ -251,12 +238,12 @@ enum SessionPanels {
     /// sheet and not SwiftUI's alert, as the answer to one question can bring up the next.
     static func askToCloseRoom(_ request: RoomCloseRequest, appState: AppState) {
         guard let window = ExportPanels.hostWindow(for: appState) else {
-            NSSound.beep()
+            PanelDoor.beep()
             appState.roomCloseRequest = nil
             return
         }
         Task.immediate {
-            let alert = NSAlert()
+            let alert = QuestionSheet()
             alert.alertStyle = .warning
             alert.messageText = request.title
             alert.informativeText = request.question
@@ -296,7 +283,7 @@ enum SessionPanels {
 
     /// Go Back to Session File…: asks, then shows the marks and the scale the session file holds now in place of those in the window.
     static func goBack(_ item: OpenItem, undoManager: UndoManager?, appState: AppState) {
-        guard let window = ExportPanels.hostWindow(for: appState) else { NSSound.beep(); return }
+        guard let window = ExportPanels.hostWindow(for: appState) else { PanelDoor.beep(); return }
         let name = item.sessionFileName ?? "the session file"
         Task.immediate {
             guard await confirm(title: SessionFormat.goBackTitle(name: name), detail: SessionFormat.goBackDetail, action: "Go Back", on: window)

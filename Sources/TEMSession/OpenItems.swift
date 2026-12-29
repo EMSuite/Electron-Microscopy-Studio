@@ -196,6 +196,8 @@ package nonisolated struct OpenedImage: Sendable {
     /// Whether a grant for the session file is stored after this read (its first read may drop one that no longer
     /// resolves); nil leaves the item's `hasGrant` as it was.
     package let hasGrant: Bool?
+    /// The text file that may hold the scale of a picture without one, when the system does not let the app read it (`SEMTextFile.closed`).
+    package let closedScaleFile: String?
     /// The measured image that stands beside a computed one in `image` (Place Beside); nil for any other image.
     package let beside: Beside?
 
@@ -215,9 +217,11 @@ package nonisolated struct OpenedImage: Sendable {
                  url: URL, thumbnail: Thumbnail?, bookmark: Data?,
                  identity: SessionSourceIdentity? = nil, sidecar: SidecarOutcome = .none, stack: ImageStackSource? = nil,
                  hasGrant: Bool? = nil, sem: SEMImageMetadata? = nil, databar: CanvasPixels? = nil,
-                 databarCut: ImageDatabar? = nil, keepsDatabar: Bool = false, beside: Beside? = nil, leavesKeptMarks: Bool = false) {
+                 databarCut: ImageDatabar? = nil, keepsDatabar: Bool = false, beside: Beside? = nil, leavesKeptMarks: Bool = false,
+                 closedScaleFile: String? = nil) {
         self.beside = beside
         self.leavesKeptMarks = leavesKeptMarks
+        self.closedScaleFile = closedScaleFile
         self.sem = sem
         self.databar = databar
         self.databarCut = databarCut
@@ -393,6 +397,10 @@ package final class OpenItem: Identifiable {
     package fileprivate(set) var failedFrame: Int?
     @ObservationIgnored fileprivate var frameGeneration = 0
     @ObservationIgnored fileprivate var frameTask: Task<Void, Never>?
+    /// The sum of this stack's frames with their drift taken out: its settings, run and result; nil for a single image.
+    package fileprivate(set) var series: DriftSumModel?
+    /// What this item is made of, when the app made its image from another one; nil for a file's.
+    package fileprivate(set) var made: MadeImage?
     /// Opaque to every view, and re-made by every read: a renewed one is no news, so it is not observed.
     @ObservationIgnored package fileprivate(set) var bookmark: Data?
     /// The work of an earlier opening on its way back (`restore(_:in:)`, #1378): the item's `work` until the image has it.
@@ -414,6 +422,8 @@ package final class OpenItem: Identifiable {
     /// A session file is beside the image and macOS has not given the app access to read it: saving is off until the
     /// user chooses it.
     package var sidecarNeedsAccess = false
+    /// The text file that may hold this picture's scale and that the app may not read; nil for a picture that opened with a scale.
+    package fileprivate(set) var closedScaleFile: String?
     /// A grant for the session file is stored, so a save writes without asking where ("Save to Session" without the
     /// ellipsis). Observed, unlike the defaults it mirrors: set by a read and wherever the app stores or drops a grant.
     package var hasGrant = false
@@ -508,6 +518,7 @@ package final class OpenItem: Identifiable {
         // Also without pixels: the item can go cold while a chosen file is read.
         particles.reset()
         guard let scaled = session.image else { return }
+        fft.scaleChanged(to: scaled)
         measurements.refresh(on: scaled)
         summary = ImageSummary(scaled, thumbnail: summary?.thumbnail)
     }
@@ -559,6 +570,7 @@ package final class OpenItem: Identifiable {
         guard adopt(outcome, identity: identity, on: image) else { return false }
         if hadScale {
             particles.reset()
+            fft.scaleChanged(to: image)
             summary = ImageSummary(image, thumbnail: summary?.thumbnail)
         }
         takeRestoredScale()
@@ -617,8 +629,9 @@ package final class OpenItem: Identifiable {
             presentation.showsScaleBar = showsBar
             diffractionView.presentation.showsScaleBar = showsBar
         }
-        // An image opens without its half percent of outliers, a render or a simulated image on its full range.
-        presentation.defaultQuantiles = ImagePresentation.openingQuantiles(url: url, notes: opened.image.notes)
+        // An image opens without its half percent of outliers, a render or a simulated image on its full range, and so does a copy of one.
+        presentation.defaultQuantiles = ImagePresentation.openingQuantiles(url: fileURL, notes: opened.image.notes)
+        closedScaleFile = opened.closedScaleFile
         presentation.show(opened.canvas)
         databar = opened.databar
         databarCut = opened.databarCut
@@ -641,6 +654,8 @@ package final class OpenItem: Identifiable {
         if let source = opened.stack {
             stack?.release()
             stack = source
+            series?.close()
+            series = DriftSumModel(series: FrameSeries(source))
             frame = 0
             requestedFrame = 0
             frameFailure = nil
@@ -682,7 +697,7 @@ package final class OpenItem: Identifiable {
         guard residency == .resident else { return }
         // A simulated image that gets a measured one beside it, loses it or gets another starts over: a window set by hand is in the
         // counts of the picture it was set on. A move of the simulation's own settings keeps it.
-        let quantiles = ImagePresentation.openingQuantiles(url: url, notes: opened.image.notes, beside: opened.beside?.notes)
+        let quantiles = ImagePresentation.openingQuantiles(url: fileURL, notes: opened.image.notes, beside: opened.beside?.notes)
         if opened.beside != beside || quantiles != presentation.defaultQuantiles {
             presentation.resetWindow()
             presentation.defaultQuantiles = quantiles
@@ -870,6 +885,7 @@ package final class OpenItem: Identifiable {
         guard let image = session.image else { return }
         measurements.restate(on: image)
         particles.reset()
+        fft.scaleChanged(to: image)
         summary = ImageSummary(image, thumbnail: summary?.thumbnail)
     }
 
@@ -918,6 +934,8 @@ package final class OpenItem: Identifiable {
     fileprivate func closeStack() {
         frameTask?.cancel()
         frameTask = nil
+        series?.close()
+        series = nil
         stack?.release()
     }
 
@@ -943,6 +961,8 @@ package final class OpenItem: Identifiable {
     /// the particle analysis after the item is closed or goes cold (#562, #617).
     fileprivate func releasePixels() {
         session.release()
+        made?.edits.close()
+        made = nil
         presentation.releaseCanvas()
         fft.release()
         diffractionView.presentation.releaseCanvas()
@@ -996,6 +1016,9 @@ package final class OpenItems {
     /// Told of each Diffraction room result that lands on an item (#1113): a calibration on a ring, an Index answer
     /// (`DiffractionAnalysis.onEvent`). The app writes it as an Output line.
     @ObservationIgnored package var onDiffractionEvent: (@MainActor (OpenItem, DiffractionEvent) -> Void)?
+    /// Told when an image the app made shows another picture, and whether its places moved (a turn, a crop, a new sum; not a smoothing): what
+    /// Edit > Undo would put back on it was measured on the picture before.
+    @ObservationIgnored package var onPictureChanged: (@MainActor (OpenItem, _ moved: Bool) -> Void)?
     /// Told of each step of Edit > Undo in a room of an image, on whichever item it was made (#1408). The app brings that item in front.
     @ObservationIgnored package var onStep: (@MainActor (OpenItem, OpenItem.StepModel, UndoOutcome) -> Void)?
 
@@ -1042,10 +1065,10 @@ package final class OpenItems {
         item.requestFrame(frame, reader: frameReader, owner: self)
     }
 
-    /// Replaces the pixels of an item the app computes (an HRTEM image, `DemoDocuments.isHRTEM`) with `opened`; nothing for a file's
-    /// item, whose pixels are only ever the file's.
+    /// Replaces the pixels of an item the app computes (an HRTEM image, `DemoDocuments.isHRTEM`; one made from another image,
+    /// `OpenItem.made`) with `opened`; nothing for a file's item, whose pixels are only ever the file's.
     package func showComputed(_ item: OpenItem, _ opened: OpenedImage) {
-        guard DemoDocuments.isHRTEM(item.url) || DemoDocuments.isCBED(item.url) || DemoDocuments.isSTEM(item.url) else { return }
+        guard item.made != nil || DemoDocuments.isHRTEM(item.url) || DemoDocuments.isCBED(item.url) || DemoDocuments.isSTEM(item.url) else { return }
         item.publishComputed(opened)
     }
 
@@ -1120,12 +1143,7 @@ package final class OpenItems {
                     continue
                 }
                 let item = OpenItem(url: url, fileIdentity: identity, part: part, notRead: held?.notRead, lastSelected: tick())
-                item.diffraction.onEvent = { [weak self, weak item] event in
-                    guard let item else { return }
-                    self?.onDiffractionEvent?(item, event)
-                }
-                item.tellSteps { [weak self] item, model, outcome in self?.onStep?(item, model, outcome) }
-                items.append(item)
+                add(item)
                 opened.append(item)
                 first = first ?? item
             }
@@ -1136,6 +1154,29 @@ package final class OpenItems {
         for item in opened { enqueue(item, atFront: false) }
         restoreSelected()
         return OpenOutcome(opened: opened.map(\.id), alreadyOpen: alreadyOpen)
+    }
+
+    /// Adds an image the app made (`MadeImage`) as an item of its own and selects it. Nothing is read: `opened` is the image.
+    @discardableResult
+    package func open(_ made: MadeImage, _ opened: OpenedImage) -> OpenItem {
+        let item = OpenItem(url: opened.url, fileIdentity: FileIdentity(path: opened.url.path), part: nil, notRead: nil, lastSelected: tick())
+        item.made = made
+        if DemoDocuments.isSimulated(item.fileURL) { item.diffractionView.opensOnFullRange() }
+        made.opens()
+        add(item)
+        item.beginReading()
+        item.publish(opened, movedTo: nil)
+        select(item.id)
+        return item
+    }
+
+    private func add(_ item: OpenItem) {
+        item.diffraction.onEvent = { [weak self, weak item] event in
+            guard let item else { return }
+            self?.onDiffractionEvent?(item, event)
+        }
+        item.tellSteps { [weak self] item, model, outcome in self?.onStep?(item, model, outcome) }
+        items.append(item)
     }
 
     // MARK: Closing and selecting

@@ -57,6 +57,7 @@ struct PatternsRoom: View {
                         upper(document.dataset)
                     }
                 }
+                .background(PictureStage(), ignoresSafeAreaEdges: [])
                 .id(document.fileName)
                 .modifier(PatternsKeyedRoom(session: session))
             } else {
@@ -221,6 +222,7 @@ struct ScanMapPane: View {
             .border(.separator)
             .zoomPan(zoomModel, box: box, onHover: { phase in hovered(phase, geometry: geometry) })
             .zoomPanWheel(zoomModel, box: box)
+            .zoomKeepsScale(zoomModel, box: box)
             .zoomCommandTarget(zoomModel, isTarget: true)
 
             PaneFooter {
@@ -233,7 +235,6 @@ struct ScanMapPane: View {
             }
         }
         .frame(width: box.width, height: box.height)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("patterns.map")
         .accessibilityLabel("Scan map")
@@ -242,6 +243,7 @@ struct ScanMapPane: View {
                                                            map: session.mapValue(at: session.pinned)))
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: LayoutPolicy.pictureAlignment)
         .pictureZoomControl(zoomModel)
     }
 
@@ -352,6 +354,7 @@ struct LivePatternPane: View {
             .border(.separator)
             .zoomPan(zoomModel, box: box, onHover: { phase in hovered(phase, geometry: geometry, canvas: presentation.canvas) })
             .zoomPanWheel(zoomModel, box: box)
+            .zoomKeepsScale(zoomModel, box: box)
 
             PaneFooter {
                 ScaleBar(unitsPerPoint: ImageScaleBar.unitsPerPoint(perPixel: 1, imageWidth: dataset.patternColumns, boxWidth: box.width, zoom: zp.drawZoom),
@@ -363,7 +366,6 @@ struct LivePatternPane: View {
             }
         }
         .frame(width: box.width, height: box.height)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("patterns.pattern")
         .accessibilityLabel("Pattern")
@@ -371,6 +373,7 @@ struct LivePatternPane: View {
         .modifier(ReadoutAccessibilityValue(readout: { state.patternReadout }, fallback: title))
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: LayoutPolicy.pictureAlignment)
         .pictureZoomControl(zoomModel)
     }
 

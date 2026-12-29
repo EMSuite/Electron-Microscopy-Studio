@@ -344,7 +344,7 @@ extension AppState {
         case .patterns: ebsd.isBusy && ebsd.returning == nil
         case .indexing: indexing.isBusy
         case .maps: maps.isBusy
-        case .image: simulatingDocument != nil || openItems.items.contains(where: { $0.stem.isRunning })
+        case .image: simulatingDocument != nil || summingItem != nil || openItems.items.contains(where: { $0.stem.isRunning })
         case .fft: false
         }
     }

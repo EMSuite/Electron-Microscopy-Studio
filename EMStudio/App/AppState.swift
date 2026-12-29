@@ -196,6 +196,10 @@ final class AppState {
     @ObservationIgnored var showWindow: (() -> Void)?
     /// Closes this state's window (`WindowTabbing`); nil while no window shows it.
     @ObservationIgnored var closeWindow: (() -> Void)?
+    /// This window was asked for as a tab: where it stands (`AppWindows.handWaiting`). nil for a window of its own.
+    @ObservationIgnored var tabRequest: AppWindows.TabRequest?
+    /// Puts this state's window where its `tabRequest` says (`WindowTabbing`); nil while no window shows it.
+    @ObservationIgnored var joinTabs: (() -> Void)?
     /// This state's own window (an `NSWindow`, from `WindowTabbing`; typed `AnyObject` so this file needs no AppKit): the window a
     /// save panel, an alert or a question this state asks is a sheet on, never whichever window is main (#625). nil while none shows it.
     @ObservationIgnored var sheetWindow: (() -> AnyObject?)?
@@ -252,6 +256,14 @@ final class AppState {
         // A stack frame that could not be read: the status line, Output and VoiceOver say which and why (the slider is back on the frame shown).
         openItems.onFrameFailure = { [weak self] in self?.report(event: $0, in: nil) }
         // A Diffraction room result (#1113): Calibrate on Ring and Index leave their line in Output, as the EBSD rooms' runs do.
+        openItems.onPictureChanged = { [weak self] item, moved in
+            guard let self else { return }
+            if moved, imageRoomTools.crop.isOn(item) { imageRoomTools.crop.end() }
+            // A mark is measured again on the new values, so a smoothing leaves its steps. The Particles view, the FFT and the Diffraction
+            // room forget theirs themselves (`OpenItem.forgetSteps`).
+            guard moved else { return }
+            for target in [item, item.measurements] as [AnyObject] { undoManager?.removeAllActions(withTarget: target) }
+        }
         openItems.onDiffractionEvent = { [weak self] item, event in self?.report(event, on: item) }
         openItems.onStep = { [weak self] item, model, outcome in self?.showStep(of: item, in: model, outcome) }
         // Every session's event line: the infobar, the SEM rooms' session record, and VoiceOver for a line that ends something.

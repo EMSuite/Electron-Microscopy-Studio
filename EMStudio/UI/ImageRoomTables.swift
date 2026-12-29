@@ -27,6 +27,7 @@ struct ImageTablePane: View {
             switch table {
             case .profile: ImageProfilePane(session: item.session, measurements: appState.measurements)
             case .objects: ImageObjectsPane(item: item)
+            case .drift: ImageDriftPane(item: item)
             }
         }
     }
@@ -35,6 +36,7 @@ struct ImageTablePane: View {
 /// The words of the tabs before they have something to show. Pure, so a test pins them.
 nonisolated enum ImageTableWords {
     static let noProfile = "Draw a line with the Profile tool, or select a profile in Measure, to see the intensity along it."
+    static let noDrift = "Choose Align and Sum in the toolbar to see how far each frame drifted."
     static let noObjects = "Choose the Particles step, then Show Objects in the toolbar, to count and list them here."
 }
 
@@ -98,7 +100,7 @@ struct ImageObjectsSummary: View {
 }
 
 /// A tab with nothing to show yet: what to do, centred.
-private struct ImageTableEmpty: View {
+struct ImageTableEmpty: View {
     let text: String
 
     var body: some View {
@@ -110,7 +112,7 @@ private struct ImageTableEmpty: View {
 }
 
 /// Selects a tab under the image the first time it has something to show (`ImageRoomTools.offer`): Profile when a profile is selected,
-/// Objects when objects are found. Hung on the Image room's pane, so it runs only in that room.
+/// Objects when objects are found, Drift when a series' drift is measured. Hung on the Image room's pane, so it runs only in that room.
 struct ImageTableOffers: ViewModifier {
     let item: OpenItem
     @Environment(AppState.self) private var appState
@@ -123,6 +125,7 @@ struct ImageTableOffers: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onChange(of: profileSelected, initial: true) { if profileSelected { offer(.profile) } }
+            .onChange(of: item.series?.measurement != nil, initial: true) { if item.series?.measurement != nil { offer(.drift) } }
             .onChange(of: item.particles.report != nil, initial: true) { if item.particles.report != nil { offer(.objects) } }
     }
 

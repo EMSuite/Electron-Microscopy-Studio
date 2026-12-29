@@ -6,6 +6,7 @@
 
 import AppKit
 import ShellEDXModel
+import ShellLayout
 import SpectroEDX
 import SwiftUI
 import TEMCore
@@ -69,6 +70,36 @@ nonisolated final class NextStepPlaceTests: XCTestCase {
         XCTAssertFalse(state.keepsNextStepPlace, "Measure has no verb")
         state.selectImagingStep(.particles)
         XCTAssertTrue(state.keepsNextStepPlace)
+    }
+
+    /// An image series in Measure (#1382): the line's place is there before Align and Sum, while it runs, with its result, and over the sum,
+    /// whose line has no verb; one image has none. Red before: the line went while the frames were summed, and the picture moved up and back.
+    @MainActor func testThePictureStaysWhereItIsWhileASeriesIsSummed() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("NextStepPlaceTests-\(UUID().uuidString).tif")
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        try DemoDocuments.writeStackTIFF(to: url, frames: ImageSeriesRoomTests.frames, width: ImageSeriesRoomTests.width,
+                                         height: ImageSeriesRoomTests.height, pixel: ImageSeriesRoomTests.pixel)
+        let state = AppState(launch: LaunchOptions(arguments: []))
+        await state.open(urls: [url])?.value
+        let item = try XCTUnwrap(state.openItems.selected), series = try XCTUnwrap(item.series)
+        state.selectImagingStep(.measure)
+        let stage = LineStage(state: state, width: 1000), resting = stage.picture()
+        XCTAssertGreaterThanOrEqual(resting.minY, 44, "the line has its place")
+        let run = Task { await state.alignAndSum(item) }
+        while !series.isRunning, series.result == nil { await Task.yield() }
+        XCTAssertTrue(series.isRunning)
+        XCTAssertNil(state.nextStep, "a run has no words here")
+        XCTAssertTrue(state.keepsNextStepPlace, "and leaves the place")
+        XCTAssertEqual(stage.picture(), resting, "while the frames are summed")
+        await run.value
+        let sum = try XCTUnwrap(state.openItems.selected)
+        XCTAssertFalse(sum === item)
+        XCTAssertNil(RoomPrimaryAction.current(state)?.title, "a sum has no verb")
+        XCTAssertNotNil(state.nextStep)
+        XCTAssertEqual(stage.picture(), resting, "over the sum")
+        state.openItems.select(item.id)
+        XCTAssertNotNil(state.nextStep)
+        XCTAssertEqual(stage.picture(), resting, "over the series with its result")
     }
 }
 

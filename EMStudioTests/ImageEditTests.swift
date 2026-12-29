@@ -179,5 +179,6 @@ nonisolated final class ImageEditTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode([ImageEdit].self, from: JSONEncoder().encode(edits)), edits)
         XCTAssertEqual(edits.map(\.title), ["Cropped to 4 × 3 px from column 2, row 1", "Turned 90° left", "Turned 1.5° right, empty corners cut",
                                             "Binned 2 × 2, summed", "Smoothed with a Gaussian of 1.5 px"])
+        XCTAssertEqual(edits[4].title(locale: Locale(identifier: "de_DE")), "Smoothed with a Gaussian of 1,5 px", "the list on screen has the reader's mark")
     }
 }

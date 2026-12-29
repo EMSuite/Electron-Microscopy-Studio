@@ -321,6 +321,38 @@ nonisolated enum AgentDoorCoverage {
         "image.tool.\\(rawValue)": .tool("set_image_room"),
         "image.view": .tool("get_image"),
         "image.zoomBadge": .personOnly(zoomReason),
+        "image.edit.angle": .tool("edit_image"),
+        "image.edit.bin": .tool("edit_image"),
+        "image.edit.binFactor": .tool("edit_image"),
+        "image.edit.binMethod": .tool("edit_image"),
+        "image.edit.crop": .tool("edit_image"),
+        "image.edit.crop.apply": .tool("edit_image"),
+        "image.edit.crop.cancel": .tool("edit_image"),
+        "image.edit.crop.\\(side.rawValue)": .tool("edit_image"),
+        "image.edit.flipHorizontal": .tool("edit_image"),
+        "image.edit.flipVertical": .tool("edit_image"),
+        "image.edit.list": .tool("get_image_room"),
+        "image.edit.redo": .tool("edit_image"),
+        "image.edit.refusal": .tool("get_image_room"),
+        "image.edit.revert": .tool("edit_image"),
+        "image.edit.rotate": .tool("edit_image"),
+        "image.edit.sigma": .tool("edit_image"),
+        "image.edit.smooth": .tool("edit_image"),
+        "image.edit.turnLeft": .tool("edit_image"),
+        "image.edit.turnRight": .tool("edit_image"),
+        "image.edit.undo": .tool("edit_image"),
+        "image.series.addAll": .tool("set_series"),
+        "image.series.area": .tool("set_series"),
+        "image.series.chart": .tool("get_series"),
+        "image.series.frame.\\(row.id + 1)": .tool("set_series"),
+        "image.series.leaveOutDoubted": .tool("set_series"),
+        "image.series.partPixels": .tool("set_series"),
+        "image.series.reference": .tool("set_series"),
+        "image.series.refines": .tool("set_series"),
+        "image.series.showSum": .tool("set_series"),
+        "image.series.smoothing": .tool("set_series"),
+        "image.series.table": .tool("get_series"),
+        "image.series.value": .tool("set_series"),
         "indexing.addCIF": .personOnly(openReason),
         "indexing.addPreset": .tool("set_indexing_phase"),
         "indexing.bands": .tool("get_indexing"),
@@ -654,6 +686,7 @@ nonisolated enum AgentDoorCoverage {
         "Image · HRTEM image with frozen phonons · Simulate": .tool("run_simulation"),
         "Image · STEM image · Simulate": .tool("run_stem"),
         "Image · Particles step · Show Objects": .tool("set_particles"),
+        "Image · image series, Measure step · Align and Sum": .tool("set_series"),
         "FFT · Find Spots": .tool("set_fft_spots"),
         "Diffraction · measured pattern, Calibrate part · Calibrate": .tool("set_diffraction"),
         "Diffraction · measured pattern · Index": .tool("index_pattern"),
@@ -737,8 +770,9 @@ nonisolated enum AgentDoorCoverage {
         case .tiltList: .tool("plan_tilt")
         case .powderCSV, .powderXY: .tool("powder_pattern")
         case .phaseCIF: .gap(821)
+        case .drift: .tool("get_series")
         case .methodsRecord: .tool("get_methods_record")
-        case .imageFigure, .profile, .particles, .transform, .radialProfile, .measuredSpots, .results, .sessionReport, .hyperSpy, .hyperSpyCoreLoss,
+        case .imageFigure, .imageTIFF, .profile, .particles, .transform, .radialProfile, .measuredSpots, .results, .sessionReport, .hyperSpy, .hyperSpyCoreLoss,
              .eds, .eels, .patterns, .indexing, .maps:
             .personOnly(exportReason)
         }

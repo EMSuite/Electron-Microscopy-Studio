@@ -25,10 +25,19 @@ package enum ImageInfoFormat {
     }
 
     /// Where the room's calibration comes from: "Set by hand", "The file (Thermo PixelWidth)", "The file", or "None in the file".
-    package static func calibrationSource(_ image: CalibratedImage, hand: HandScale?, semSource: String?) -> String {
-        if hand != nil { return "Set by hand" }
+    /// An image the app made keeps the source of the one it was made from.
+    package static func calibrationSource(_ image: CalibratedImage, hand: HandScale?, semSource: String?, made: MadeImage? = nil) -> String {
+        if hand != nil || made?.handScale != nil { return "Set by hand" }
         guard image.x?.isCalibrated == true || image.y?.isCalibrated == true else { return "None in the file" }
         return semSource.map { "The file (\($0))" } ?? "The file"
+    }
+
+    /// Said of a picture without a scale whose text file the app may not read (`OpenItem.closedScaleFile`); nil once it has a scale, from
+    /// wherever. The system does not tell whether the file is there, so the sentence does not claim it. Not a note of the image: those go into
+    /// exports.
+    package static func closedScaleFile(_ name: String?, image: CalibratedImage) -> String? {
+        guard let name, image.x?.isCalibrated != true else { return nil }
+        return "A Hitachi or JEOL SEM saves a picture's scale in a text file beside it. If there is a \(name), \(AppName.display) may not read it."
     }
 
     /// "0.0123 nm/px · origin 12 px": the scale and the DM origin (the pixel index of the physical zero).
