@@ -60,6 +60,11 @@ package nonisolated struct CalibratedImage: Sendable, Equatable {
     /// Pixel `index` (row-major) as Float32, without widening the image.
     package func value(at index: Int) -> Float { stored[index] }
 
+    /// The same pixels at the same scale, so that anything measured on one holds on the other, whatever their notes say.
+    package func measuresLike(_ other: CalibratedImage) -> Bool {
+        width == other.width && height == other.height && x == other.x && y == other.y && stored == other.stored
+    }
+
     /// This image with other axes (the SEM record's pixel size), the same pixels.
     package func withAxes(x: AxisCalibration?, y: AxisCalibration?) -> CalibratedImage {
         CalibratedImage(width: width, height: height, stored: stored, x: x, y: y, fileName: fileName, source: source,

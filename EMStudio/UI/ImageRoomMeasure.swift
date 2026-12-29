@@ -3,10 +3,7 @@
 //  Role: the Image room's Measure section (Settings tab, under Display): the list of marks on the open file and, for a
 //        selected profile, its width (its chart is the Profile tab under the image, #864). Presentation only: the marks and their profiles are the file's
 //        `ImageMeasurements` (TEMSession), the numbers TEMCore's (`ImageMeasurement`, `LineProfile`). The tool is the
-//        window's `ImageRoomTools`, chosen in the strip beside the picture (#1346); its words are here. What a mark's value READS as is `MarkFormat`, pure so a test pins it.
-//
-//        The units are the FILE's (Velox writes metres): `MarkFormat` brings a metre axis to nm, µm or mm
-//        (`DisplaySampling`) before it measures, so every length comes out in the unit it is shown in.
+//        window's `ImageRoomTools`, chosen in the strip beside the picture (#1346); its words are here. What a mark's value READS as is `MarkFormat` (TEMSession).
 //
 
 import ShellControls
@@ -268,109 +265,5 @@ struct MeasureProfileChart: View {
             .accessibilityLabel("Line profile")
             .accessibilityValue(MarkFormat.profileSummary(profile, positions: shown.positions, unit: shown.unit))
         }
-    }
-}
-
-// MARK: - MarkFormat
-
-/// What a mark's value reads as, pure so a test pins it. A length is `UnitDisplay.number` at 4
-/// significant digits (a profile's at 3), an angle one decimal; the unit label is `UnitDisplay.label`. Every function takes
-/// the FILE's axes and does the display conversion itself (a metre axis in nm, µm or mm): a caller cannot forget it.
-nonisolated enum MarkFormat {
-    /// The file's axes as shown: both in one unit, and the way from the file's unit to it.
-    nonisolated struct ShownAxes {
-        let x: AxisCalibration?
-        let y: AxisCalibration?
-        /// Multiply a length in the file's unit by this to read it in `unit`.
-        let factor: Double
-        /// The unit lengths are shown in; nil when they are pixels (not both axes calibrated in one unit).
-        let unit: String?
-    }
-
-    /// A metre axis pair in the unit one of its pixels reads in (`DisplaySampling.unit(forMetres:)`), the same unit for
-    /// both axes: `DisplaySampling.perPixel` picks per axis, so a pair of pixels either side of a unit's boundary (0.9 and
-    /// 1.1 µm) would land in two units, which `ImageMeasurement` takes for no common unit and answers in pixels. The
-    /// reference is the larger pixel. Any other unit passes through, spelled by `UnitDisplay.label`.
-    static func shown(x: AxisCalibration?, y: AxisCalibration?) -> ShownAxes {
-        guard let scales = ImageMeasurement.physicalScales(x: x, y: y) else {
-            return ShownAxes(x: x, y: y, factor: 1, unit: nil)
-        }
-        guard DisplaySampling.isMetres(scales.unit) else {
-            return ShownAxes(x: x, y: y, factor: 1, unit: UnitDisplay.label(scales.unit))
-        }
-        let reference = max(scales.sx, scales.sy)
-        let unit = DisplaySampling.unit(forMetres: reference)
-        return ShownAxes(x: x.map { ScaleBarMath.shown($0, reference: reference) },
-                         y: y.map { ScaleBarMath.shown($0, reference: reference) },
-                         factor: unit.perMetre, unit: unit.label)
-    }
-
-    /// The row's text: "12.43 nm · 50.02 px", or "50.02 px" uncalibrated; "63.2°", with " (pixel grid)" when the angle
-    /// was taken on the pixel grid (no common physical unit); "Profile · 25.1 nm" / "Profile · 50 px"; "—" for an angle
-    /// with an arm of zero length.
-    static func value(_ mark: ImageMark, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = .autoupdatingCurrent) -> String {
-        guard mark.points.count == mark.kind.pointCount else { return "—" }
-        let axes = shown(x: x, y: y)
-        let p = mark.points
-        switch mark.kind {
-        case .distance:
-            return LengthReading.words(from: p[0].pixelPoint, to: p[1].pixelPoint, x: x, y: y, locale: locale)
-        case .angle:
-            guard let angle = ImageMeasurement.angle(p[0], vertex: p[1], p[2], x: axes.x, y: axes.y) else { return "—" }
-            let degrees = UnitDisplay.fixed(angle.degrees, places: 1, locale: locale)
-            return angle.plane == .pixel ? "\(degrees)° (pixel grid)" : "\(degrees)°"
-        case .profile:
-            return "Profile · \(length(mark, x: x, y: y, locale: locale))"
-        }
-    }
-
-    /// The length of a line alone to three digits, "25.1 nm" or "50 px": a profile's row says it after the kind, and the selected profile
-    /// has it at its end on the picture.
-    static func length(_ mark: ImageMark, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = .autoupdatingCurrent) -> String {
-        guard mark.points.count == 2 else { return "—" }
-        let axes = shown(x: x, y: y)
-        let length = ImageMeasurement.distance(mark.points[0], mark.points[1], x: axes.x, y: axes.y)
-        guard let physical = length.physical, let unit = length.unit else {
-            return "\(UnitDisplay.number(length.pixels, digits: 3, locale: locale)) px"
-        }
-        return "\(UnitDisplay.number(physical, digits: 3, locale: locale)) \(UnitDisplay.label(unit))"
-    }
-
-    /// The word for a kind.
-    static func kindName(_ kind: ImageMark.Kind) -> String {
-        switch kind {
-        case .distance: "Distance"
-        case .angle: "Angle"
-        case .profile: "Profile"
-        }
-    }
-
-    /// What VoiceOver says for the row: the kind first (a profile's value starts with it), "px" as "pixels" (read as
-    /// letters otherwise), the separator a pause.
-    static func spoken(_ mark: ImageMark, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = .autoupdatingCurrent) -> String {
-        let text = value(mark, x: x, y: y, locale: locale)
-            .replacing(" · ", with: ", ")
-            .replacing(" px", with: " pixels")
-        return mark.kind == .profile ? text : "\(kindName(mark.kind)), \(text)"
-    }
-
-    /// A profile's positions as charted — in the shown unit, the file's metres brought to nm, µm or mm like every other
-    /// length — and the axis label ("px" when the profile is in pixels).
-    static func chartPositions(_ profile: LineProfile, x: AxisCalibration?, y: AxisCalibration?) -> (positions: [Double], unit: String) {
-        let axes = shown(x: x, y: y)
-        if profile.isPhysical, let unit = axes.unit {
-            return (profile.positions.map { $0 * axes.factor }, unit)
-        }
-        return (profile.positions, profile.isPhysical ? UnitDisplay.label(profile.unit) : "px")
-    }
-
-    /// The chart's spoken overview: how many samples, how long the line, the lowest and the highest value.
-    static func profileSummary(_ profile: LineProfile, positions: [Double], unit: String,
-                               locale: Locale = .autoupdatingCurrent) -> String {
-        guard let low = profile.samples.min(), let high = profile.samples.max() else { return "No samples" }
-        let length = positions.last ?? 0
-        let spokenUnit = unit == "px" ? "pixels" : unit
-        return "\(profile.samples.count) samples over \(UnitDisplay.number(length, digits: 3, locale: locale)) \(spokenUnit); "
-            + "lowest \(UnitDisplay.number(low, digits: 6, locale: locale)), highest \(UnitDisplay.number(high, digits: 6, locale: locale))"
     }
 }

@@ -6,7 +6,7 @@ import PackageDescription
 
 let package = Package(
     name: "EMStudio",
-    // Every target builds for iPadOS too (#1302). The iPad app links TEMBase and TEMImages so far.
+    // Every target builds for iPadOS too (#1302). The iPad app links TEMBase, TEMImages, TEMCore and TEMSession.
     platforms: [.macOS(.v26), .iOS(.v26)],
     products: [
         .library(name: "TEMBase", targets: ["TEMBase"]),
@@ -43,7 +43,7 @@ let package = Package(
             ]
         ),
         // The image readers that need no HDF5, and a SEM image's metadata (#1302): DM3/DM4, TIFF, MRC, TIA and pictures as a `CalibratedImage`.
-        // Kits and TEMBase only; with TEMBase the part of the package that the iPad app links so far.
+        // Kits and TEMBase only; both apps link it.
         .target(
             name: "TEMImages",
             dependencies: [
@@ -111,6 +111,7 @@ let package = Package(
                 .product(name: "DiffractoGeometry", package: "DiffractoKit"),
                 .product(name: "DiffractoOrientation", package: "DiffractoKit"),
                 .product(name: "ImagoAlignment", package: "ImagoKit"),
+                .product(name: "ImagoColumns", package: "ImagoKit"),
                 .product(name: "ImagoCore", package: "ImagoKit"),
                 .product(name: "ImagoFFT", package: "ImagoKit"),
                 .product(name: "ImagoFilters", package: "ImagoKit"),
@@ -136,12 +137,16 @@ let package = Package(
         .target(
             name: "TEMSession",
             dependencies: [
+                "TEMBase",
                 "TEMCore",
+                "TEMImages",
+                "TEMSEM",
                 .product(name: "FormatoCore", package: "FormatoKit"),
                 .product(name: "DiffractoCore", package: "DiffractoKit"),
                 .product(name: "DiffractoScattering", package: "DiffractoKit"),
                 .product(name: "DiffractoGeometry", package: "DiffractoKit"),
                 .product(name: "DiffractoOrientation", package: "DiffractoKit"),
+                .product(name: "ImagoColumns", package: "ImagoKit"),
                 .product(name: "ImagoCore", package: "ImagoKit"),
                 .product(name: "ImagoFFT", package: "ImagoKit"),
                 .product(name: "ImagoFilters", package: "ImagoKit"),
@@ -150,6 +155,7 @@ let package = Package(
                 .product(name: "SpectroEELS", package: "SpectroKit"),
                 .product(name: "ShellMetal", package: "EMSuiteUI"),
                 .product(name: "ShellEDXModel", package: "EMSuiteUI"),
+                .product(name: "ShellExport", package: "EMSuiteUI"),
                 .product(name: "ShellUndo", package: "EMSuiteUI"),
             ],
             swiftSettings: [
@@ -232,7 +238,9 @@ if Context.environment["MACTEM_PACKAGE_TESTS"] != nil {
             .product(name: "FormatoHDF5", package: "FormatoKit"),
             .product(name: "FormatoHSPY", package: "FormatoKit"),
             .product(name: "FormatoMSA", package: "FormatoKit"),
+            .product(name: "FormatoTIFF", package: "FormatoKit"),
             .product(name: "ImagoAlignment", package: "ImagoKit"),
+            .product(name: "ImagoColumns", package: "ImagoKit"),
             .product(name: "ImagoCore", package: "ImagoKit"),
             .product(name: "ImagoFFT", package: "ImagoKit"),
             .product(name: "ImagoFilters", package: "ImagoKit"),
@@ -257,6 +265,10 @@ if Context.environment["MACTEM_PACKAGE_TESTS"] != nil {
             "CBEDTiltTests.swift",
             "CIFThroughTheKitTests.swift",
             "CanvasRawPixelsTests.swift",
+            "ColumnAnalysisTests.swift",
+            "ColumnComputeTests.swift",
+            "ColumnDoorTests.swift",
+            "ColumnPictureTests.swift",
             "CrystalLoadingTests.swift",
             "CrystalMapCoordinateTests.swift",
             "CrystalMapParityTests.swift",
@@ -285,6 +297,7 @@ if Context.environment["MACTEM_PACKAGE_TESTS"] != nil {
             "FFTExportTests.swift",
             "FFTRoomMathTests.swift",
             "FFTSpectrumPeakTests.swift",
+            "FFTStepsTests.swift",
             "FFTStrainTests.swift",
             "FixtureReadTests.swift",
             "GeneratedFiles.swift",
@@ -313,6 +326,7 @@ if Context.environment["MACTEM_PACKAGE_TESTS"] != nil {
             "LauePairingAndODFSampleTests.swift",
             "LaueZonesTests.swift",
             "LineProfileTests.swift",
+            "MarksInBackgroundTests.swift",
             "MasterPatternMemoryTests.swift",
             "MasterPatternParityTests.swift",
             "MeasurementDragBytesTests.swift",
@@ -334,6 +348,7 @@ if Context.environment["MACTEM_PACKAGE_TESTS"] != nil {
             "PatternProcessAdmissionTests.swift",
             "PermissionDenialTests.swift",
             "PhaseFindingTests.swift",
+            "PhasePaletteTests.swift",
             "PictureImageReaderTests.swift",
             "PowderTableTests.swift",
             "ProfileCSVTests.swift",
@@ -378,6 +393,7 @@ if Context.environment["MACTEM_PACKAGE_TESTS"] != nil {
             "SimulationSpecimenTests.swift",
             "SlabDrawingTests.swift",
             "SpectrumDisplayTests.swift",
+            "SpotNumberPlacementTests.swift",
             "StandardCrystalsTests.swift",
             "StoredPixelsCanvasTests.swift",
             "TestHDF5Binding.swift",

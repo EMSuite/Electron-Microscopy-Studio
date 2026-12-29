@@ -95,6 +95,16 @@ nonisolated final class AgentDoorEELSTests: XCTestCase {
         XCTAssertTrue(state.activityLog.messages.contains { $0.hasSuffix("An agent used EELS room settings (lambda_nm 100; mfp given).") },
                       "\(state.activityLog.messages)")
 
+        // The estimate asks for the sample's density instead of taking one of its own (#1467).
+        let estimate = try await call("set_eels", ["mfp": "estimate", "beam_energy": 200, "mfp_convergence": 0, "mfp_collection": 10])
+        XCTAssertFalse(estimate.refused, estimate.text)
+        let asked = try await call("get_eels")
+        let processing = try XCTUnwrap(json(asked.text)["processing"] as? [String: Any])
+        XCTAssertEqual(state.eels.meanFreePath, .iakoubovskii(density: nil))
+        XCTAssertEqual((processing["mean_free_path"] as? [String: Any])?["needs"] as? String, "λ and t in nm need the density of your sample.")
+        let typed = try await call("set_eels", ["mfp": "given", "lambda_nm": 100])
+        XCTAssertFalse(typed.refused, typed.text)
+
         let ran = try await call("run_room")
         XCTAssertFalse(ran.refused, ran.text)
         XCTAssertEqual(try json(ran.text)["started"] as? String, "Run")

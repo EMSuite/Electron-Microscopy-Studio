@@ -4,3 +4,4 @@ com.mac4dstem.macTEM	the bundle identifier, unchanged so settings and updates ca
 /macTEM-demo/	the demo documents' internal paths, never on disk
 olderWrittenFolders = ["macEM-demo-	the folders 2.1.0 and earlier wrote the demo data to, still recognised
 domain: "macTEM.	an NSError domain, never shown
+[AppName.writer, "macEM"]	the author 2.1.0 and earlier wrote into a .ctf, still recognised

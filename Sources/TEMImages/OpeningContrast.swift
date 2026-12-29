@@ -1,7 +1,7 @@
 //
 //  OpeningContrast.swift
-//  Role: the contrast an image opens on, one rule for the Mac's rooms (`ImagePresentation` in TEMSession) and the iPad's Image room
-//        (`GreyPicture.openingWindow`). Display only: no number and no readout reads it.
+//  Role: the contrast an image opens on, one rule for the Mac's rooms and the iPad's Image room (`ImagePresentation` in
+//        TEMSession). Display only: no number and no readout reads it.
 //
 
 package nonisolated enum OpeningContrast {

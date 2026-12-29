@@ -564,8 +564,22 @@ nonisolated enum MapsRoomFormat {
         return drawn.isEmpty ? nil : "traces " + drawn.joined(separator: ", ")
     }
 
-    /// A trace's direction on the map (x right, y down): `angle` from +y counter-clockwise, as DefDAP's `calc_slip_traces`.
-    static func traceDirection(_ angle: Double) -> SIMD2<Double> { SIMD2(-sin(angle), cos(angle)) }
+    /// A trace's direction on the map (to the right, down). `angle` is DefDAP's (`calc_slip_traces`): from the sample's Y,
+    /// counter-clockwise as seen with Z towards the reader. `sampleX` says how the sample lies on the map (#1497).
+    static func traceDirection(_ angle: Double, sampleX: SampleXOnMap) -> SIMD2<Double> {
+        let onPicture = sampleX.onPicture(SIMD3(-sin(angle), cos(angle), 0))
+        return SIMD2(onPicture.x, onPicture.y)
+    }
+
+    /// The unit cell's edges as they lie in the map: to the right, down, and towards the reader (#1497), those farthest from the reader
+    /// first, so nearer ones are drawn over them.
+    static func unitCellOnMap(phase: CrystalPhase, rotation: SIMD4<Double>, sampleX: SampleXOnMap) -> [(SIMD3<Double>, SIMD3<Double>)] {
+        let edges = OrientationMaps.unitCellEdges(phase: phase, rotation: rotation)
+        return edges.map { (sampleX.onPicture($0.0), sampleX.onPicture($0.1)) }.sorted { ($0.0.z + $0.1.z) < ($1.0.z + $1.1.z) }
+    }
+
+    /// "Up", for the inspector's menu.
+    static func sampleXTitle(_ direction: SampleXOnMap) -> String { direction.rawValue.capitalized }
 
     /// What a derived layer shows, in one sentence.
     static func derivedNote(_ layer: DerivedMapLayer, load: SampleDirection) -> String {

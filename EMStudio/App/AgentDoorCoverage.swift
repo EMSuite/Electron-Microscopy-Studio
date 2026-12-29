@@ -38,6 +38,7 @@ nonisolated enum AgentDoorCoverage {
     /// demo documents with open_demo instead.
     static let openReason = "opens a file the person picks in the open panel; the agent uses open_file (its Agent folder) or open_demo"
     static let openCloseReason = "opens or closes the window's files, which stay the person's; the agent uses open_file (its Agent folder) or open_demo"
+    static let goBackReason = "lets go of marks in the person's window for the session file's, which cannot be undone"
     static let startOverReason = "clears the work kept with the person's file; open_file with fresh opens a file as new and leaves that work alone"
     static let displayTargetReason = "picks which picture the person's Display rows set; the agent's pictures are drawn as the panes show them"
     /// The crash report offer (#801): the person's own report of the app's crash, sent from their own mail app or browser.
@@ -53,6 +54,27 @@ nonisolated enum AgentDoorCoverage {
     static let controls: [String: Reach] = [
         "\\(identifier).results.row.\\(place)": .tool("get_indexing"),
         "\\(room).display.target": .personOnly(displayTargetReason),
+        // The Atom Columns step is in no room yet; its two tools come with the pull request that puts it into the Image room.
+        "columns.chart": .gap(1443),
+        "columns.colourKey": .gap(1443),
+        "columns.delete": .gap(1443),
+        "columns.direction": .gap(1443),
+        "columns.distance": .gap(1443),
+        "columns.drawReference": .gap(1443),
+        "columns.fitRadius": .gap(1443),
+        "columns.levelsBackground": .gap(1443),
+        "columns.polarity": .gap(1443),
+        "columns.readSeparation": .gap(1443),
+        "columns.readWeakest": .gap(1443),
+        "columns.reference": .gap(1443),
+        "columns.result": .gap(1443),
+        "columns.separation": .gap(1443),
+        "columns.setSeparation": .gap(1443),
+        "columns.show": .gap(1443),
+        "columns.strain": .gap(1443),
+        "columns.tableView": .gap(1443),
+        "columns.weakest": .gap(1443),
+        "columns.wholeImage": .gap(1443),
         "diffraction.calibrate": .tool("set_diffraction"),
         "diffraction.calibration.clear": .tool("set_diffraction"),
         "diffraction.camera": .tool("set_diffraction"),
@@ -113,6 +135,7 @@ nonisolated enum AgentDoorCoverage {
         "diffraction.phases.lattice.\\(phase.id)": .tool("list_phases"),
         "diffraction.phases.show.\\(phase.id)": .tool("add_phase"),
         "diffraction.phases.update.\\(phase.id)": .tool("set_phase_lattice"),
+        "diffraction.phases.show.inUse": .tool("add_phase"),
         "diffraction.notAPattern": .tool("get_diffraction"),
         "diffraction.notAPattern.fft": .tool("select_room"),
         "diffraction.notAPattern.image": .tool("select_room"),
@@ -189,6 +212,7 @@ nonisolated enum AgentDoorCoverage {
         "eels.collection": .tool("set_eels"),
         "eels.convergence": .tool("set_eels"),
         "eels.convolve": .tool("set_eels"),
+        "eels.density": .tool("set_eels"),
         "eels.deconvolution": .tool("set_eels"),
         "eels.deconvolution.fwhm": .tool("set_eels"),
         "eels.deconvolution.fwhmEstimate": .tool("set_eels"),
@@ -292,6 +316,7 @@ nonisolated enum AgentDoorCoverage {
         "image.sem.databarNote": .tool("get_image_room"),
         "image.sem.databarStrip": .tool("get_image"),
         "image.sem.vendorFields": .tool("get_image_room"),
+        "image.session.goBack": .personOnly(goBackReason),
         "image.stack.frame": .tool("get_image_room"),
         "image.stack.holdContrast": .tool("set_image_room"),
         "image.stack.next": .tool("set_image_room"),
@@ -426,6 +451,7 @@ nonisolated enum AgentDoorCoverage {
         "maps.slip.load": .tool("set_maps"),
         "maps.slip.phase.\\(entry.id)": .tool("set_maps"),
         "maps.slip.empty": .tool("get_maps"),
+        "maps.slip.sampleX": .tool("set_maps"),
         "maps.slip.table": .tool("get_maps"),
         "maps.slip.title": .tool("get_maps"),
         "maps.slip.traces": .tool("set_maps"),

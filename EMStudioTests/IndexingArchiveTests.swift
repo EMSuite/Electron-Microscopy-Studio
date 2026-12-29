@@ -51,11 +51,12 @@ nonisolated final class IndexingArchiveTests: XCTestCase {
     }
 
     private func block(rows: Range<Int>, columns: Int, seed: Double) -> DictionaryIndexing.Result {
-        let points = rows.count * columns, keep = 2
+        let points = rows.count * columns, keep = 2, first = Int(seed * 100)
+        let scores: [Double] = (0..<(points * keep)).map { $0 == 2 ? .nan : 0.9 - seed * Double($0) }
+        let indices: [Int] = (0..<(points * keep)).map { $0 * 3 + first }
+        let rotations: [SIMD4<Double>] = (0..<(points * keep)).map { SIMD4(1, Double($0) * seed, 0, 0) }
         return DictionaryIndexing.Result(navigationShape: [rows.count, columns], keepN: keep, isInData: Array(repeating: true, count: points),
-                                         scores: (0..<(points * keep)).map { $0 == 2 ? .nan : 0.9 - seed * Double($0) },
-                                         simulationIndices: (0..<(points * keep)).map { $0 * 3 + Int(seed * 100) },
-                                         rotations: (0..<(points * keep)).map { SIMD4(1, Double($0) * seed, 0, 0) })
+                                         scores: scores, simulationIndices: indices, rotations: rotations)
     }
 
     /// Against two phases, with a point whose score is not a number: the matches, each phase's indices and the OSM come back, and the

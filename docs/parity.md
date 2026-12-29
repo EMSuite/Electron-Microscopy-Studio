@@ -58,6 +58,15 @@ The references are the harness bundles `m1/read-sem-tiff-*` (`tools/parity/sem/e
 **Counts change** with the default split and with the databar left out: an image counted before #1315 gives other numbers unless Split
 touching particles is off and the Databar switch is off. The CSV and the methods record name both.
 
+## Atom columns
+
+| Function | Reference | Test | Tolerance | State |
+|---|---|---|---|---|
+| `ColumnCompute.find`, `.distances`, `.strain`: the order of ImagoKit's calls | Atomap 0.4.2 (M. Nord et al., Adv. Struct. Chem. Imaging 3, 9 (2017)) as its tutorial uses it: the brightest pixels, a centre of mass, a 2D Gaussian in 0.4 of the distance to the nearest column. The numbers against Atomap are ImagoKit's (`docs/parity.md` there, `ImagoColumns`) | `ColumnComputeTests`: planted lattices | positions 0.02 px, distances 0.01 px, a planted strain of 3 % to 0.3 %, a turn of 0.03 rad to 0.004 rad | live; no screen yet |
+| `ColumnReport.scatter`, "positions repeat to": how far a column lies from the middle of its two neighbours in the row | none: Atomap reports no uncertainty | `ColumnScatter`'s tests in ImagoKit | there | live. Known limits: a real alternation from column to column counts as scatter; a jitter that moves whole rows is seen only in part. One distance is good to √2 times that; from row to row this is up to 15 % too large where the rows stand half a step apart |
+| `ColumnCompute.edited(adding:)`, a column added by hand: uphill from the tap, then the same centre of mass and fit | none: Atomap adds a point where the mouse was and leaves it there until the next fit | `testAColumnIsDeletedAndAddedAndTheOthersKeepTheirNumbers`, `testAColumnAddedInANoisyImage`, `testAWeakColumnBetweenCloseOnesIsAdded` | 0.8 px for nine in ten where the noise is 20 % of a column's height | live. Known limit: a tap in an empty hollow of a noisy image, most of all with columns under 12 px apart, may find a weak column in the noise |
+| A distance to the next row counts only where that row is: one of its columns within 0.6 steps of the end, the end a tenth of the usual nearest distance away or more, and the column in one row only. With under a quarter left there is no answer | none: Atomap measures to the line through the next row however far that is | `testMissingColumnsMakeNoDistances`, `testRowsAcrossAFault`, `testRowsThatShareColumnsHaveNoZeroDistances` | exact | live. Known limit: beside a missing column the next piece in order is often at the other side of the image, and the distance is then left out and counted, though a row is there; with one column in ten missing there is often no answer at all. Across a fault, the mean along a long direction (the fourth or later) was 5 to 8 % off in 18 of 12,000 made-up lattices |
+
 ## Drift-corrected sums, image edits and TIFF export
 
 ImagoKit's `docs/parity.md` holds `PhaseCorrelation.register` to scikit-image's `phase_cross_correlation`, `ImageResampling` and `ImageShift` to

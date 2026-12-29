@@ -13,6 +13,7 @@ import ImageIO
 import ShellControls
 import SwiftUI
 import TEMCore
+import TEMSession
 
 nonisolated enum KikuchiOverlayExport {
     /// The smallest side the figure is enlarged to (a 60 px pattern becomes 480 px): whole-pixel enlargement, at least 1.

@@ -27,6 +27,7 @@ import Synchronization
 import ImagoCore
 import ImagoFFT
 import ImagoFilters
+import ShellUndo
 import TEMCore
 
 // MARK: - Keys
@@ -222,6 +223,9 @@ package nonisolated struct FFTCompute: Sendable {
     package var maskedInverse: @Sendable (_ image: CalibratedImage, _ key: FFTMaskKey) async throws
         -> FFTMaskedInverseProduct
     package var filter: @Sendable (_ image: CalibratedImage, _ key: FFTFilterKey) async throws -> FFTFilterProduct
+    /// Find Spots on a transform; a test holds it to act while it runs.
+    package var find: @Sendable (_ transform: FFTSpectrumProduct, _ settings: FFTSpotFinder.Settings) async throws -> [FFTSpotFinder.Found]
+        = { try await FFTWork.find($0, $1) }
 
     package init(spectrum: @escaping @Sendable (CalibratedImage, FFTSpectrumKey) async throws -> FFTSpectrumProduct,
                  keyedSpot: @escaping @Sendable (CalibratedImage, FFTSpectrumKey, Int, Int) async -> FFTSpot.Outcome,
@@ -341,6 +345,12 @@ nonisolated enum FFTWork {
         }
     }
 
+    /// The canvas holds native levels (#685): its Float copy is made here too, off the main actor (#928).
+    @concurrent static func find(_ transform: FFTSpectrumProduct, _ settings: FFTSpotFinder.Settings) async throws -> [FFTSpotFinder.Found] {
+        let interval = Signposts.begin("fft.find"); defer { Signposts.end(interval) }
+        return try FFTSpotFinder.find(values: transform.canvas.normalized, width: transform.width, height: transform.height, settings: settings)
+    }
+
     @concurrent static func maskedInverse(_ image: CalibratedImage, _ key: FFTMaskKey) async throws
         -> FFTMaskedInverseProduct {
         let source = try transformed(image, key.spectrum.crop)
@@ -445,6 +455,9 @@ package final class FFTAnalysis {
 
         /// This view where there is no filter run to show.
         fileprivate var withoutFilter: SourceView { self == .absf || self == .wiener ? .original : self }
+
+        /// A product of Filter or Map Strain.
+        fileprivate var isOfARun: Bool { strainComponent != nil || withoutFilter != self }
     }
 
     // Settings, kept while the file is cold.
@@ -469,8 +482,15 @@ package final class FFTAnalysis {
     @ObservationIgnored private var findRun: Task<Void, Never>?
     /// The room finds the spots itself, once, on the first transform of a file it opens (#1350); off for an analysis with no room.
     @ObservationIgnored package var findsSpotsOnOpen = false
-    /// That search is due: the file is shown, its transform has not landed, and nobody chose a region, a preprocess or a spot since.
-    @ObservationIgnored private var isOpenFindDue = false
+    @ObservationIgnored private var openFind = OpenFind.none
+
+    /// Where that search is: it waits for the first transform (due), then runs. A region or a preprocess calls it off, and the undo of that
+    /// has it again (`SpotList.isFindDue`). A spot clicked meanwhile, or the person's own Find Spots, ends it for good: its spots would take
+    /// the place the redo of a click needs.
+    private enum OpenFind { case none, due, running }
+
+    /// The rows and columns of the picture last shown.
+    @ObservationIgnored private var pictureSize = (rows: 0, columns: 0)
     /// The spots listed are the ones found when the file opened.
     package private(set) var spotsWereFoundOnOpen = false
     /// The spots the search on open listed, while it is the last thing that made the list: a list that still is these, all in the mask,
@@ -559,16 +579,25 @@ package final class FFTAnalysis {
     private var leftWith: Made?
     /// The view to come back to when products made again land, instead of the one a new run shows; nil after any choice since.
     private var viewToReturnTo: SourceView?
-    /// How long the person's last filter run took, or a kept one had: only a quick one is made again by itself (`FFTSavedWork.quickSeconds`).
+    /// How long the filter run shown took, or the one it is made again from: with the file opened or its room entered anew, only a quick one is
+    /// made again by itself (`FFTSavedWork.quickSeconds`).
     private var filterSeconds: Double?
     @ObservationIgnored private var filterBegan = ContinuousClock.now
+    /// The last filter run and the last strain maps that a change took away, while the room shows the file: an undo, or the same run asked for
+    /// again, has them back at once. One of each: older ones are made again, for a list of steps must not keep pictures alive.
+    @ObservationIgnored private var keptFilter: FFTFilterProduct?
+    @ObservationIgnored private var keptStrain: FFTStrainProduct?
+    /// How long `keptFilter`'s run took.
+    @ObservationIgnored private var keptFilterSeconds: Double?
 
-    /// The products that take a run, and the view shown.
-    private struct Made: Equatable {
-        var isFiltered = false
-        var isStrained = false
-        var view = SourceView.original
-    }
+    /// The room's Edit > Undo (`FFTSetupChange`): every control changes the room through it.
+    @ObservationIgnored package private(set) lazy var steps = UndoRecorder<FFTAnalysis, FFTSetupChange>(
+        self, scope: { $0.contentVersion }, read: { $0.setup }, write: { analysis, setup, _ in analysis.bringBack(setup) },
+        commit: { if $0.region != $0.committedRegion || $0.beforeDrag != nil { $0.setRegion($0.region, committed: true) } })
+    /// The room as a drag of the region found it, from the first sample that left the committed region until the region is committed.
+    @ObservationIgnored private var beforeDrag: Setup?
+    /// The runs the last undo or redo ended, for the status line.
+    @ObservationIgnored package private(set) var stoppedByUndo: [StoppedRun] = []
 
     @ObservationIgnored private let spectrumLane = Lane<FFTSpectrumKey, FFTSpectrumProduct>()
     @ObservationIgnored private let maskLane = Lane<FFTMaskKey, FFTMaskedInverseProduct>()
@@ -600,7 +629,7 @@ package final class FFTAnalysis {
             case .success(let product):
                 spectrum = product
                 spectrumFailure = nil
-                if isOpenFindDue { findSpots(onOpen: true) }
+                if openFind == .due { findSpots(onOpen: true) }
             case .failure(let error):
                 spectrum = nil
                 spectrumFailure = Self.words(error)
@@ -692,14 +721,19 @@ package final class FFTAnalysis {
     /// spots and products go when `contentVersion` differs from the last one shown, and the spectrum is asked for.
     package func show(_ image: CalibratedImage, contentVersion: Int) {
         self.image = image
+        pictureSize = (image.height, image.width)
         let changed = contentVersion != self.contentVersion
         self.contentVersion = contentVersion
         if changed {
-            isOpenFindDue = findsSpotsOnOpen
+            steps.forget()
+            openFind = findsSpotsOnOpen ? .due : .none
             dropSpots()
             spectrum = nil
             spectrumFailure = nil
             dropDerivedProducts()
+            forgetKeptResults()                             // after the drop, which keeps what it takes
+            committedRegion = region                        // of a drag still going: its steps are forgotten, the region shown stays
+            beforeDrag = nil
             leftWith = nil
         }
         if let region, !FFTRegion.isValid(region, width: image.width, height: image.height) {
@@ -721,11 +755,12 @@ package final class FFTAnalysis {
         if let left = leftWith {
             leftWith = nil
             let runsFilter = left.isFiltered && filterIsQuick
-            if runsFilter { runFilter() }
+            if runsFilter { runFilterAgain(tookBefore: filterSeconds) }
             strainIsDue = left.isStrained
             viewToReturnTo = left.isFiltered && !runsFilter ? left.view.withoutFilter : left.view
             runDueStrain()
         }
+        findOnOpenIfDue()
     }
 
     // MARK: The work kept with the file (#1378)
@@ -769,7 +804,7 @@ package final class FFTAnalysis {
 
     private var made: Made {
         Made(isFiltered: filtered != nil || isFiltering, isStrained: strain != nil || isComputingStrain || strainIsDue,
-             view: viewToReturnTo ?? sourceView)
+             filterSeconds: filtered != nil || isFiltering ? secondsNow : nil, view: viewToReturnTo ?? sourceView)
     }
 
     private var filterIsQuick: Bool { filterSeconds.map { $0 <= FFTSavedWork.quickSeconds } ?? false }
@@ -785,6 +820,8 @@ package final class FFTAnalysis {
 
     /// Takes the work of an earlier opening, done on `picture`: set at once when the room shows that picture, else when it next shows one.
     package func restore(_ work: FFTSavedWork, on picture: Int? = nil) {
+        steps.forget()
+        beforeDrag = nil
         if image != nil, picture == nil || picture == contentVersion {
             workToRestore = nil
             apply(work)
@@ -795,21 +832,12 @@ package final class FFTAnalysis {
     }
 
     /// Sets the room to `work`: its spots are measured again on the same bins of the same pixels, and the masked inverse, a quick filter
-    /// run and the strain maps it had are asked for again, as an undo asks for them (`restore(_ step:)`). A long filter run waits for Filter.
+    /// run and the strain maps it had are asked for again, as an undo asks for them (`take`). A long filter run waits for Filter.
     private func apply(_ work: FFTSavedWork) {
         guard let contentVersion else { return }
-        isOpenFindDue = false
-        leftWith = nil
-        findRun?.cancel()
-        isFindingSpots = false
-        spotFinder = work.finder.settings
-        setMask(radius: work.maskRadius, edge: work.maskEdge)
-        filterParameters = work.filter.parameters
-        strainReference = FFTStrainReference(rawValue: work.strainReference) ?? .whole
-        spectrumWindowLow = work.windowLow
-        spectrumWindowHigh = work.windowHigh
-        preprocess = work.preprocess.settings
-        let key = FFTSpectrumKey(contentVersion: contentVersion, crop: work.region?.crop, preprocess: preprocess)
+        steps.forget()
+        stopFinding()
+        let key = FFTSpectrumKey(contentVersion: contentVersion, crop: work.region?.crop, preprocess: work.preprocess.settings)
         let kept = (work.spots ?? []).map {
             FFTSpot(number: $0.number, row: $0.row, col: $0.column, spectrumKey: key, inMask: $0.inMask, contrast: $0.contrast)
         }
@@ -817,17 +845,23 @@ package final class FFTAnalysis {
         let runsFilter = work.isFiltered && filterIsQuick
         var view = SourceView(rawValue: work.view) ?? .original
         if work.isFiltered, !runsFilter { view = view.withoutFilter }
-        let step = RegionStep(region: work.region?.crop, spots: kept, selection: nil, showedMaskedInverse: view == .maskedInverse,
-                              hadFilter: runsFilter, hadStrain: false, contentVersion: contentVersion, preprocess: preprocess)
-        guard restore(step) else { return }
-        clearedByHand = work.spots?.isEmpty ?? false
+        if view == .region, work.region == nil { view = .original }
+        spectrumWindowLow = work.windowLow
+        spectrumWindowHigh = work.windowHigh
+        setMask(radius: work.maskRadius, edge: work.maskEdge)
+        dropSpots()
+        dropDerivedProducts()
+        leftWith = nil
+        take(Setup(region: work.region?.crop, preprocess: work.preprocess.settings,
+                   spots: SpotList(spots: kept, selection: nil, lastNumber: kept.map(\.number).max() ?? 0, foundOnOpen: [], foundOnOpenWith: nil,
+                                   wereFoundOnOpen: false, clearedByHand: work.spots?.isEmpty ?? false, isFindDue: false,
+                                   pictureRows: pictureSize.rows, pictureColumns: pictureSize.columns),
+                   finder: work.finder.settings, maskRadius: maskRadius, maskEdge: maskEdge, filterParameters: work.filter.parameters,
+                   strainReference: FFTStrainReference(rawValue: work.strainReference) ?? .whole,
+                   made: Made(isFiltered: runsFilter, isStrained: work.isStrained, filterSeconds: runsFilter ? work.filterSeconds : nil, view: view)))
         // Nil spots are the ones the room finds itself: it finds them again.
-        isOpenFindDue = work.spots == nil && findsSpotsOnOpen && work.region == nil && preprocess.isNone
-        if isOpenFindDue, isSpectrumCurrent { findSpots(onOpen: true) }
-        if view == .region, region != nil { sourceView = .region } else if sourceView == .region { sourceView = .original }
-        strainIsDue = work.isStrained
-        viewToReturnTo = view
-        runDueStrain()
+        openFind = work.spots == nil && findsSpotsOnOpen && work.region == nil && preprocess.isNone ? .due : .none
+        findOnOpenIfDue()
     }
 
     /// A restored strain run waits for its two reflections to be measured again.
@@ -835,16 +869,23 @@ package final class FFTAnalysis {
         guard strainIsDue, !spots.contains(where: { if case .measuring = $0.outcome { true } else { false } }) else { return }
         strainIsDue = false
         guard strainReflections != nil else { return }
-        let view = viewToReturnTo
+        let view = viewToReturnTo, shown = sourceView
         runStrain()
         viewToReturnTo = view
+        // The maps kept are here at once: the view is the one to come back to, as when a run lands.
+        if strain != nil, let view { sourceView = view.strainComponent == nil ? shown : view }
     }
 
     /// A region drag's sample (`committed` false: the spectrum follows, live), or a committed region (a drag's end, a
     /// typed field, Clear Region, Use Centred Square): the spots, the masked inverse and the filters' result go when it
-    /// differs from the last committed region.
+    /// differs from the last committed region. A drag that ends where it began brings back what its samples took away: it is no
+    /// step, so no undo could.
     package func setRegion(_ crop: PixelCrop?, committed: Bool) {
-        isOpenFindDue = false
+        if !committed, crop != committedRegion, beforeDrag == nil { beforeDrag = setup }
+        // The region there already changes nothing the room's own search reads.
+        if crop != committedRegion || beforeDrag != nil { openFind = .none }
+        let before = committed ? beforeDrag : nil
+        if committed { beforeDrag = nil }
         region = crop
         // The filters' result, and a run asked for, belong to the crop they were made for: any change of region — a drag's
         // sample as much as a committed one — takes them away, so none is published for a region no longer transformed.
@@ -866,13 +907,14 @@ package final class FFTAnalysis {
         }
         requestSpectrum()
         reconcileMask()
+        if let before, before.region == crop { bringBack(before) }
     }
 
     /// A new preprocess: the spectrum is asked for again, and the spots, the masked inverse and the filters' result, which belong to
     /// the old transform, go with it.
     package func setPreprocess(_ new: FFTPreprocess) {
         guard new != preprocess else { return }
-        isOpenFindDue = false
+        openFind = .none
         preprocess = new
         dropSpots()
         dropDerivedProducts()
@@ -894,34 +936,29 @@ package final class FFTAnalysis {
     /// Find spots: the finder's strongest reflections on the spectrum shown, each measured as a click would be (the existing spot
     /// lane). Replaces the spots already there; a spectrum not yet current finds none. The finder scans the whole spectrum, so it runs
     /// off the main actor (#623); its peaks land only on the spectrum they were found on, and a newer Find Spots supersedes it.
+    /// One step of Edit > Undo on `undoManager`, made when the peaks land.
     /// `onOpen`: the search the room runs by itself when a file opens; it leaves spots put on the transform meanwhile alone, and selects none.
     @discardableResult
-    package func findSpots(onOpen: Bool = false) -> Task<Void, Never> {
-        isOpenFindDue = false
+    package func findSpots(onOpen: Bool = false, undoManager: UndoManager? = nil) -> Task<Void, Never> {
+        openFind = .none
         findSpotsFailure = nil
         findRun?.cancel()
         guard isSpectrumCurrent, let product = spectrum else { findRun = nil; isFindingSpots = false; return Task {} }
         let settings = spotFinder, key = product.key
-        // The canvas holds native levels (#685): its Float copy is made off the main actor with the finder (#928).
-        let canvas = product.canvas, width = product.width, height = product.height
+        let find = compute.find
         isFindingSpots = true
-        let run = Task { [weak self] in
-            let found: Result<[FFTSpotFinder.Found], any Error> = await offMainActor {
-                let interval = Signposts.begin("fft.find"); defer { Signposts.end(interval) }
-                return Result { try FFTSpotFinder.find(values: canvas.normalized, width: width, height: height, settings: settings) }
-            }
+        if onOpen { openFind = .running }
+        let run = Task { [weak self, weak undoManager] in
+            let found = await Self.attempt { try await find(product, settings) }
             guard let self, !Task.isCancelled else { return }
             isFindingSpots = false
             // The transform changed while the finder ran: its peaks belong to the old one.
             guard isSpectrumCurrent, spectrum?.key == key else { return }
+            if onOpen, openFind == .running { openFind = .none }
             if onOpen, !spots.isEmpty { return }
             switch found {
             case .success(let peaks):
-                dropSpots()
-                reconcileMask()
-                reconcileStrain()
-                if peaks.isEmpty { findSpotsFailure = "No spot stands out of the transform: lower the threshold or the minimum distance." }
-                for p in peaks { measureSpot(row: p.row, col: p.column, contrast: p.contrast) }
+                if onOpen { list(peaks) } else { steps.perform(.findSpots, in: undoManager) { $0.list(peaks) } }
                 if onOpen {
                     selection = nil
                     spotsWereFoundOnOpen = !peaks.isEmpty
@@ -936,6 +973,17 @@ package final class FFTAnalysis {
         return run
     }
 
+    /// The finder's peaks as the spots, instead of the ones there.
+    private func list(_ peaks: [FFTSpotFinder.Found]) {
+        let wasClearedByHand = clearedByHand
+        dropSpots()
+        clearedByHand = wasClearedByHand && peaks.isEmpty       // none before, none now: no change
+        reconcileMask()
+        reconcileStrain()
+        if peaks.isEmpty { findSpotsFailure = "No spot stands out of the transform: lower the threshold or the minimum distance." }
+        for p in peaks { measureSpot(row: p.row, col: p.column, contrast: p.contrast) }
+    }
+
     /// A click on the spectrum shown (or Measure at…): a new spot at that bin, measured off the main actor. A click on
     /// the bin of a spot already there selects that spot.
     package func measureSpot(row: Int, col: Int, contrast: Float? = nil) {
@@ -943,6 +991,10 @@ package final class FFTAnalysis {
         if let existing = spots.first(where: { $0.row == row && $0.col == col && $0.spectrumKey == key }) {
             selection = existing.id
             return
+        }
+        if openFind != .none {
+            stopFinding()
+            openFind = .none
         }
         lastSpotNumber += 1
         let spot = FFTSpot(number: lastSpotNumber, row: row, col: col, spectrumKey: key, contrast: contrast)
@@ -954,10 +1006,13 @@ package final class FFTAnalysis {
 
     package func removeSpot(_ id: FFTSpot.ID) {
         guard spots.contains(where: { $0.id == id }) else { return }
+        let pair = strainIsDue ? setup.spots.strainPair : nil
         remove(spotWithID: id)
         clearedByHand = spots.isEmpty
         reconcileMask()
         reconcileStrain()
+        if strainIsDue, setup.spots.strainPair != pair { dropStrainResult() }
+        runDueStrain()                                      // the spot they waited for may be the one taken away
     }
 
     package func removeAllSpots() {
@@ -980,79 +1035,130 @@ package final class FFTAnalysis {
         if !held(key.g1) || !held(key.g2) { dropStrainResult() }
     }
 
-    /// Edit > Undo of a removal (#325): puts the spots back at their places in the list, with their ids, numbers, answers and In Mask; a
-    /// spot that was still measuring is asked again. Refused, changing nothing, when a spot is not on the spectrum asked for now (a new
-    /// region or file since), is back already, or its number is taken by a spot added since.
-    @discardableResult
-    package func restoreSpots(_ removed: [(index: Int, spot: FFTSpot)]) -> Bool {
-        guard !removed.isEmpty, let key = wantedSpectrumKey else { return false }
-        let ids = Set(spots.map(\.id)), numbers = Set(spots.map(\.number))
-        guard removed.allSatisfy({ $0.spot.spectrumKey == key && !ids.contains($0.spot.id) && !numbers.contains($0.spot.number) })
-        else { return false }
-        for entry in removed.sorted(by: { $0.index < $1.index }) {
-            spots.insert(entry.spot, at: min(max(entry.index, 0), spots.count))
-            lastSpotNumber = max(lastSpotNumber, entry.spot.number)
-            if case .measuring = entry.spot.outcome, entry.spot.id != spotRunning, !spotQueue.contains(entry.spot.id) {
-                spotQueue.append(entry.spot.id)
-            }
-        }
-        reconcileMask()
-        runNextSpot()
-        return true
+    /// What the person sets here now, and the results that stand with it, for Edit > Undo.
+    package var setup: Setup {
+        var made = image == nil ? leftWith ?? Made(view: sourceView) : made
+        // A run going shows its product when it lands, unless it is one made again.
+        if viewToReturnTo == nil, isFiltering { made.view = .absf }
+        if viewToReturnTo == nil, isComputingStrain { made.view = .strainXX }
+        return Setup(region: committedRegion, preprocess: preprocess,
+                     spots: SpotList(spots: spots, selection: selection, lastNumber: lastSpotNumber, foundOnOpen: foundOnOpen,
+                                     foundOnOpenWith: foundOnOpenWith, wereFoundOnOpen: spotsWereFoundOnOpen, clearedByHand: clearedByHand, isFindDue: openFind != .none,
+                                     pictureRows: pictureSize.rows, pictureColumns: pictureSize.columns),
+                     finder: spotFinder, maskRadius: maskRadius, maskEdge: maskEdge, filterParameters: filterParameters,
+                     strainReference: strainReference, made: made)
     }
 
-    /// What a committed region change or Find Spots takes away, kept for Edit > Undo (#1223): the committed region, its spots with
-    /// their answers, the selection, and whether a filter run and strain maps were on it. The results themselves are not held (an
-    /// undo stack must not keep images alive): `restore` asks for them again.
-    package nonisolated struct RegionStep: Sendable {
-        package let region: PixelCrop?
-        package let spots: [FFTSpot]
-        package let selection: FFTSpot.ID?
-        package let showedMaskedInverse: Bool
-        package let hadFilter: Bool
-        package let hadStrain: Bool
-        let contentVersion: Int?
-        let preprocess: FFTPreprocess
-
-        /// The same region with the same spots: nothing an undo could bring back.
-        package func isSame(as other: RegionStep) -> Bool {
-            region == other.region && spots.map(\.id) == other.spots.map(\.id)
-        }
+    /// `take` for an undo, a redo, and a drag that ends where it began.
+    private func bringBack(_ setup: Setup) {
+        take(setup)
+        findOnOpenIfDue()
     }
 
-    /// The state an undo of the next committed region change, or of Find Spots, would bring back. During a drag it names the
-    /// region last committed, whose spots are still on the list.
-    package var regionStep: RegionStep {
-        RegionStep(region: committedRegion, spots: spots, selection: selection, showedMaskedInverse: sourceView == .maskedInverse,
-                   hadFilter: filtered != nil || wantedFilterKey != nil, hadStrain: strain != nil || wantedStrainKey != nil,
-                   contentVersion: contentVersion, preprocess: preprocess)
+    /// With the transform here already, no landing of it starts the search.
+    private func findOnOpenIfDue() {
+        if openFind == .due, isSpectrumCurrent { findSpots(onOpen: true) }
     }
 
-    /// Edit > Undo of a committed region change or of Find Spots (#1223): the region is the step's again, with its spots (ids,
-    /// numbers, answers, In Mask) and its selection; the spectrum is asked for again, and so are the masked inverse, the filter
-    /// run and the strain maps the step had. Refused, changing nothing, when the file was read again or the preprocess changed
-    /// since: the spots' bins would belong to another transform.
-    @discardableResult
-    package func restore(_ step: RegionStep) -> Bool {
-        guard step.contentVersion == contentVersion, step.preprocess == preprocess else { return false }
-        if let image, let crop = step.region, !FFTRegion.isValid(crop, width: image.width, height: image.height) { return false }
-        region = step.region
-        committedRegion = step.region
-        dropSpots()
-        dropDerivedProducts()
-        if image != nil, let contentVersion {
-            wantedSpectrumKey = FFTSpectrumKey(contentVersion: contentVersion, crop: step.region, preprocess: preprocess)
+    /// Sets the room to `new`, changing only what differs. A result made from something that differs goes, and one `new` had is there again: the
+    /// one kept, or a new run. The spots keep their answers; one that was still measuring is asked again.
+    func take(_ new: Setup) {
+        let old = setup, results = Results(from: old, to: new)
+        let wasFiltering = isFiltering, wasMapping = isComputingStrain
+        // Taken before the results that go now are kept in their place.
+        let filterAgain = results.endsFilter && new.made.isFiltered ? keptFilter.flatMap { isOf(new, $0) ? $0 : nil } : nil
+        let strainAgain = results.endsStrain && new.made.isStrained ? keptStrain.flatMap { isOf(new, $0) ? $0 : nil } : nil
+        spotFinder = new.finder
+        maskRadius = new.maskRadius
+        maskEdge = new.maskEdge
+        if results.endsFilter { dropFilterResult() }
+        if results.endsStrain { dropStrainResult() }
+        filterParameters = new.filterParameters
+        strainReference = new.strainReference
+        let isAnotherTransform = region != new.region || committedRegion != new.region || preprocess != new.preprocess
+        if isAnotherTransform {
+            region = new.region
+            committedRegion = new.region
+            preprocess = new.preprocess
+            maskedInverse = nil
+            maskFailure = nil
         }
-        spots = step.spots
-        lastSpotNumber = step.spots.map(\.number).max() ?? 0
-        selection = step.spots.contains { $0.id == step.selection } ? step.selection : nil
+        // Also with the transform as it was: a file reopened (`apply`) has asked for none yet, and its spots wait for it.
+        if image != nil { wantedSpectrumKey = spectrumKey(of: new) }
+        if isAnotherTransform || old.spots != new.spots || old.spots.isFindDue != new.spots.isFindDue { take(new.spots) }
+        if let filterAgain { show(again: filterAgain, tookBefore: new.made.filterSeconds) }
+        if let strainAgain { show(again: strainAgain) }
         requestSpectrum()
         measureSpotsWaiting()
-        if step.showedMaskedInverse { sourceView = .maskedInverse }
+        bringBack(new.made, from: old.made,
+                  endsResult: (results.endsFilter && old.made.isFiltered) || (results.endsStrain && old.made.isStrained))
+        runDueStrain()                                      // the spot they waited for may be the one taken away
         reconcileMask()
-        if step.hadFilter { runFilter() }
-        if step.hadStrain { runStrain() }
-        return true
+        stoppedByUndo = (wasFiltering && results.endsFilter ? [.filter] : []) + (wasMapping && results.endsStrain ? [.strain] : [])
+    }
+
+    private func isOf(_ setup: Setup, _ product: FFTFilterProduct) -> Bool {
+        product.key.spectrum == spectrumKey(of: setup) && product.key.parameters == setup.filterParameters
+    }
+
+    private func isOf(_ setup: Setup, _ product: FFTStrainProduct) -> Bool {
+        product.key.spectrum == spectrumKey(of: setup) && product.key.reference == setup.strainReference
+            && setup.spots.reflections == [product.key.g1, product.key.g2]
+    }
+
+    private func spectrumKey(of setup: Setup) -> FFTSpectrumKey? {
+        contentVersion.map { FFTSpectrumKey(contentVersion: $0, crop: setup.region, preprocess: setup.preprocess) }
+    }
+
+    private func show(again product: FFTFilterProduct, tookBefore seconds: Double?) {
+        if keptFilter?.key == product.key { keptFilter = nil }
+        wantedFilterKey = product.key
+        filtered = product
+        filterSeconds = seconds
+    }
+
+    private func show(again product: FFTStrainProduct) {
+        if keptStrain?.key == product.key { keptStrain = nil }
+        wantedStrainKey = product.key
+        strain = product
+    }
+
+    private func take(_ list: SpotList) {
+        openFind = list.isFindDue ? .due : .none
+        findSpotsFailure = nil
+        spots = list.spots
+        lastSpotNumber = list.lastNumber
+        if !spots.contains(where: { $0.id == selection }) { selection = spots.first { $0.id == list.selection }?.id }
+        foundOnOpen = list.foundOnOpen
+        foundOnOpenWith = list.foundOnOpenWith
+        spotsWereFoundOnOpen = list.wereFoundOnOpen
+        clearedByHand = list.clearedByHand
+    }
+
+    /// Asks for the results of `made` that are not here, and shows its view.
+    private func bringBack(_ made: Made, from old: Made, endsResult: Bool) {
+        guard image != nil else {                           // the room makes them when it shows the file (`show`)
+            leftWith = made == Made() ? nil : made
+            if made.isFiltered { filterSeconds = made.filterSeconds }
+            sourceView = made.view.isOfARun ? .original : made.view
+            return
+        }
+        let needsFilter = made.isFiltered && filtered == nil && !isFiltering
+        let needsStrain = made.isStrained && strain == nil && !isComputingStrain && !strainIsDue
+        guard needsFilter || needsStrain || endsResult || made.view != old.view else { return }
+        if needsFilter { runFilterAgain(tookBefore: made.filterSeconds) }
+        if needsStrain {
+            strainIsDue = true
+            runDueStrain()
+        }
+        let isWaiting = isFiltering || isComputingStrain || strainIsDue
+        let isHere = switch made.view {
+        case .absf, .wiener: filtered != nil
+        case .strainXX, .strainYY, .strainXY, .rotation: strain != nil
+        case .original, .region, .maskedInverse: true
+        }
+        if isHere { sourceView = made.view } else if made.view != old.view { sourceView = .original }
+        viewToReturnTo = isWaiting ? made.view : nil
     }
 
     package func setInMask(_ id: FFTSpot.ID, _ inMask: Bool) {
@@ -1105,9 +1211,24 @@ package final class FFTAnalysis {
             return
         }
         wantedFilterKey = key
+        if let kept = keptFilter, kept.key == key {
+            keptFilter = nil
+            filtered = kept
+            filterSeconds = keptFilterSeconds
+            isFiltering = false
+            sourceView = .absf
+            return
+        }
         filterBegan = .now
+        filterSeconds = nil
         isFiltering = true
         filterLane.request(key)
+    }
+
+    /// The same for a run made before, which took `seconds`.
+    private func runFilterAgain(tookBefore seconds: Double?) {
+        runFilter()
+        if isFiltering { filterSeconds = seconds }
     }
 
     /// New parameters remove the last run's result.
@@ -1138,8 +1259,29 @@ package final class FFTAnalysis {
             return
         }
         wantedStrainKey = key
+        if let kept = keptStrain, kept.key == key {
+            keptStrain = nil
+            strain = kept
+            isComputingStrain = false
+            sourceView = .strainXX
+            return
+        }
         isComputingStrain = true
         strainLane.request(key)
+    }
+
+    /// Another picture is shown in the file: the room's steps go, unless it is the one they were made on.
+    package func forgetSteps(unlessOn picture: Int) {
+        guard contentVersion != picture else { return }
+        stopFinding()
+        steps.forget()
+    }
+
+    /// A Find Spots still running lists nothing. The room's own search has to be made again when the picture is shown.
+    package func stopFinding() {
+        findRun?.cancel()
+        isFindingSpots = false
+        if openFind == .running { openFind = .due }
     }
 
     /// A new reference window removes the last run's maps.
@@ -1162,6 +1304,7 @@ package final class FFTAnalysis {
         spotGeneration += 1
         spotQueue = []
         spotRunning = nil
+        if openFind == .running { stopFinding() }           // what it finds has no transform to go on now
         image = nil
         spectrum = nil
         spectrumFailure = nil
@@ -1170,6 +1313,7 @@ package final class FFTAnalysis {
         maskFailure = nil
         dropFilterResult()
         dropStrainResult()
+        forgetKeptResults()
         leftWith = left == Made() ? nil : left
     }
 
@@ -1274,24 +1418,44 @@ package final class FFTAnalysis {
     }
 
     private func dropFilterResult() {
+        if let filtered {
+            keptFilter = filtered
+            keptFilterSeconds = filterSeconds
+        }
         filtered = nil
         filterFailure = nil
         wantedFilterKey = nil
         isFiltering = false
-        viewToReturnTo = nil
         leftWith?.isFiltered = false
+        leftWith?.filterSeconds = nil
         if sourceView == .absf || sourceView == .wiener { sourceView = .original }
+        returnToView(whileGoing: isComputingStrain || strainIsDue)
+    }
+
+    /// Results of another picture, or of a room that shows the file no longer.
+    private func forgetKeptResults() {
+        keptFilter = nil
+        keptStrain = nil
     }
 
     private func dropStrainResult() {
+        keptStrain = strain ?? keptStrain
         strain = nil
         strainFailure = nil
         wantedStrainKey = nil
         isComputingStrain = false
         strainIsDue = false
-        viewToReturnTo = nil
         leftWith?.isStrained = false
         if sourceView.strainComponent != nil { sourceView = .original }
+        returnToView(whileGoing: isFiltering)
+    }
+
+    /// One result was dropped: the view to come back to stays for the other, `whileGoing`, or that would show itself as a new run does.
+    /// If it was a view of the dropped one, it is the view shown now.
+    private func returnToView(whileGoing: Bool) {
+        guard whileGoing, let view = viewToReturnTo else { viewToReturnTo = nil; return }
+        let isOfTheFilter = view == .absf || view == .wiener
+        if isOfTheFilter ? !isFiltering : view.strainComponent != nil && !isComputingStrain && !strainIsDue { viewToReturnTo = sourceView }
     }
 
     // MARK: Words

@@ -6,10 +6,16 @@ mac4DSTEM is held.
 ## Layers and the dependency rule
 
 ```text
+EMStudioPad/ (the iPad app)      SwiftUI views over TEMCore and TEMSession, as the Mac   app target
+                                 app's are: the frame and the canvas come from EMSuiteUI
+                                 (ShellPad, ShellCanvas); no reader, scale or geometry
+                                 of its own
 SwiftUI views (EMStudio/UI/)     present state, send user intent                      app target
 EMStudio/App/ (AppState, …)      own the window, compose the owners, dispatch           app target
 Sources/TEMSession             the owners of session state: the open files, each      package
-                               image, its presentation and marks, the sidecar,
+                               image, its presentation and marks, the sidecar, the
+                               read of an image file, the words of a length, undo of
+                               marks and scale, the exports of an image and a profile,
                                lineage and results, the SEM rooms' sessions — no
                                SwiftUI, no AppState
 Sources/TEMCore                readers, the rooms' compute over the kits, writers;    package
@@ -20,8 +26,7 @@ Sources/TEMSEM                 the SEM program's own ports and their two Metal  
                                TEMCore or TEMSession
 Sources/TEMImages              the image readers that need no HDF5 (DM, TIFF, MRC, TIA, package
                                pictures) and a SEM image's metadata — kits and
-                               TEMBase only; with TEMBase what the iPad target
-                               links (#1302)
+                               TEMBase only (#1302)
 Sources/TEMBase                what TEMCore and TEMSEM share: the app name, the       package
                                calibrated image and its stored pixels, unit
                                display, text lines, checked conversions, a scan
@@ -105,6 +110,7 @@ EBSD patterns, orientation maps and SEM-EDS files take their own path into their
 | The histogram, the line-profile seam, the signposts (the FFT and its display rules are ImagoKit's) | `Sources/TEMCore/Compute/` |
 | The FFT room's preprocessing over ImagoKit | `Sources/TEMCore/FFT/` |
 | The particle pass over ImagoKit | `Sources/TEMCore/Particles/` |
+| The atom columns over ImagoKit: the pass, its words and tables | `Sources/TEMCore/Columns/` |
 | Drift-corrected sums of a series and the basic edits (crop, turns, flips, bin, smooth), over ImagoKit's registration and filters; no screen uses them yet | `Sources/TEMCore/Imaging/` |
 | The Diffraction room's pure core (the standards, calling DiffractoKit directly) | `Sources/TEMCore/Diffraction/` |
 | Opening an EDS spectrum image (the room itself is MacEMUI's) | `Sources/TEMCore/EDX/` |
@@ -115,6 +121,7 @@ EBSD patterns, orientation maps and SEM-EDS files take their own path into their
 | What TEMCore and TEMSEM share (`AppName`, `CalibratedImage`, `StoredPixels`, `UnitDisplay`, `CheckedConversion`, `ScanRowWork`, `ErrorDetail`) | `Sources/TEMBase/` |
 | The work kept with each file: the store (`WorkStore`, TEMCore), what follows the rooms and writes it (`WorkKeeping`), each room's record (`…SavedWork`, `ImageWork`, `PatternsWork`), wired in `AppState+Work.swift` | `Sources/TEMCore/Data/`, `Sources/TEMSession/`, `EMStudio/App/` |
 | Session owners (`@Observable`), no SwiftUI, the SEM rooms' `EBSDSession`, `IndexingSession` and `OrientationMapSession` among them | `Sources/TEMSession/` |
+| What the agent door reads of the Atom Columns step and does with it (`AgentDoorColumns.swift`), beside the owner so that both apps' doors say the same | `Sources/TEMSession/` |
 | Unit tests; committed fixtures (≤ 1 MiB) in `Fixtures/` | `EMStudioTests/` |
 | Reference harnesses, the SEM reference bundles, their fixtures and scripts | `tools/parity/<name>/`, each folder in one array of `tools/run-tests.sh`; the gate and release scripts in `tools/`, their libraries in `tools/lib/` |
 | Docs | `docs/` |
@@ -299,6 +306,7 @@ Which of the two each writer uses:
 | EELS CSV and MSA | `EELSExports` (`Sources/TEMCore/EELS/EELSExports.swift`) | `%.9g`; the `.msa` is FormatoKit's `MSAWriter`. The results CSV's thickness, fit quality and deconvolution lines are made in `en_US_POSIX` (`EELSSession.resultsCSV`, `EELSDeconvolveCompute.recordLine`). |
 | Diffraction CSV | `DiffractionExport` (`Sources/TEMCore/Diffraction/DiffractionExport.swift`) | `%.9g`. |
 | Particles CSV | `ParticleFormat.csv` (`Sources/TEMCore/Particles/ParticleCompute.swift`) | `String(format:)`. |
+| Atom columns, distances and strain CSV | `ColumnFormat.csv` (`Sources/TEMCore/Columns/ColumnFormat.swift`) | ImagoKit's `CSVText.number`, every digit. |
 | EDX CSV and MSA | MacEMUI's `ShellEDXModel` | `String(format:)` in the CSVs; the `.msa` is FormatoKit's `MSAWriter` (`EDXExports.msa`). |
 | Session report, Markdown and PDF | `SEMSessionReport` (`Sources/TEMSEM/Report/SEMSessionReport.swift`), from `ExportPanels.exportSessionReport` | Rows: `SEMSessionLedger.rows(of:locale:)` with `labelLocale`, which reaches the Refine words and the dictionary's master and energy words (`SEMSessionLedger.refineField` and `dictionaryFields`). Dates: `SEMSessionReport.Clock`, a `DateFormatter` in `en_US_POSIX` on the Gregorian calendar ("2026-11-07 16:42"). |
 | Session sidecar | `SessionSidecarFile` and `SessionLineage` (`Sources/TEMCore/Data/`) | `JSONEncoder`: integers, times as milliseconds. |
@@ -334,7 +342,7 @@ instead.
 
 - Reads 2D images and image stacks from DM3/DM4 and TIFF (with the Thermo/FEI, Zeiss and Tescan SEM records, and ImageJ's units), BMP (the scale from a Hitachi or JEOL SEM's
   `.txt` beside it, which a TIFF without a scale takes too), one-image MRC, TIA `.ser`/`.emi` (images and patterns; the first frame of a series; an `.emi` opens each of its series), Velox `.emd` and
-  JEOL `.img`/`.map`; a stack opens at "frame 1 of N" and steps through its frames with ← and → (on iPad its first frame opens). Reads spectrum images and
+  JEOL `.img`/`.map`; a stack opens at "frame 1 of N" and steps through its frames with ← and → (on iPad with a slider). Reads spectrum images and
   single spectra from Velox `.emd`, GMS `.dm4` (EELS from `.dm3` too, and EELS line scans), `.msa`, HyperSpy `.hspy`, TIA `.ser` (EDS or EELS by its `.emi`, asked once without one), Bruker `.bcf`/`.spx`, EDAX `.spd`/`.lsd`/`.spc`
   JEOL `.pts`/`.eds`/`.asw` and Oxford `.h5oina`; EBSD and TKD patterns from h5ebsd (kikuchipy, Bruker, EDAX, Oxford H5OINA), EDAX
   `.up1`/`.up2`, Oxford `.ebsp` and NORDIF `Pattern.dat`; orientation maps from `.ang`, `.ctf` and map-only `.h5oina`. A hexagonal EBSD grid is

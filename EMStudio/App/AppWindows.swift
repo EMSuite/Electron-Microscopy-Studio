@@ -4,7 +4,7 @@
 //        dataset per window), and what the app must know across them. Three jobs, all plain bookkeeping with no science:
 //          1. the window a Finder open or a File-menu action goes to (`front`: the window last brought forward);
 //          2. the question at quit, over every window (`quitQuestion`);
-//          3. nothing is lost by closing a window: a window closed with marks not saved to their session file, or with a room
+//          3. nothing is lost by closing a window: a window closed with marks the app could not keep, or with a room
 //             still working, is PARKED, not released, and the next window made takes it over (`stateForNewWindow`). The single
 //             window made the same promise by keeping its state on the app (ADR 007); with several windows the registry keeps it.
 //             A window closed with nothing to lose lets go of its files at once.
@@ -61,11 +61,27 @@ final class AppWindows {
     /// a window has appeared; files then open in the window they were given to (`canOpenTabs`).
     @ObservationIgnored var openWindow: (() -> Void)?
     var canOpenTabs: Bool { openWindow != nil }
-    /// Windows asked for by `openInTabs` that have not come up yet: each one, when it enters its window, is put in the front
-    /// window's tab group (`takeTabRequest`, `WindowTabbing`). A window from File > New Window or a restored launch is not.
-    @ObservationIgnored private var tabRequests = 0
+    /// A window asked for as a tab, and the window it belongs to: the one that asked, not whichever is in front when it comes up. Of three files
+    /// opened at once the second one's window found the third's in front, and the two left the first alone (#1496).
+    struct TabRequest {
+        weak var asker: AppState?
+    }
+    /// Windows asked for by `openInTabs` that have not come up yet, oldest first: each one, when it enters its window, is put in its asker's tab group
+    /// (`takeTabRequest`, `WindowTabbing`). A window from File > New Window or a restored launch is not.
+    @ObservationIgnored private var tabRequests: [TabRequest] = []
     /// Files the agent door opens as new, whichever window takes them.
     @ObservationIgnored let freshOpens = FreshOpens()
+    /// When a window came up, and the one in front until then.
+    private struct Arrival {
+        let time: ContinuousClock.Instant
+        weak var before: AppState?
+    }
+    @ObservationIgnored private var arrivals: [ObjectIdentifier: Arrival] = [:]
+    /// The windows that came up with the Finder open now on its way (`openArrived`), and the one in front until the first of them.
+    @ObservationIgnored private var broughtUp: [AppState] = []
+    @ObservationIgnored private weak var frontBefore: AppState?
+    /// A window that gets an open event this soon after it came up was brought up for it.
+    static let broughtUpWithin = Duration.seconds(1)
     /// The app is quitting (`AppDelegate`): the windows closing on the way out leave the last-session record as it is, so it keeps
     /// every window's files, not the last one's (driven 2026-11-10: Reopen Last Session brought back one of two files).
     @ObservationIgnored var isTerminating = false
@@ -73,7 +89,10 @@ final class AppWindows {
     /// A window appeared (or came back): it is known, and it is the front one.
     func enroll(_ state: AppState) {
         parked.removeAll { $0 === state }
-        if !onScreen.contains(where: { $0 === state }) { onScreen.append(state) }
+        if !onScreen.contains(where: { $0 === state }) {
+            onScreen.append(state)
+            arrivals[ObjectIdentifier(state)] = Arrival(time: .now, before: front)
+        }
         state.windows = self
         state.freshOpens = freshOpens
         state.windowClosed = false
@@ -90,8 +109,10 @@ final class AppWindows {
     func withdraw(_ state: AppState) {
         state.work.flush()
         onScreen.removeAll { $0 === state }
+        arrivals[ObjectIdentifier(state)] = nil
         state.windows = nil
         state.showWindow = nil
+        state.closeWindow = nil
         state.sheetWindow = nil
         if front === state { front = onScreen.last }
         if state.quitQuestion != nil, !parked.contains(where: { $0 === state }) { parked.append(state) }
@@ -115,15 +136,16 @@ final class AppWindows {
 
     /// Each file in a tab of its own (one file per window): a file a window on screen holds already comes forward there, not read
     /// twice; every other waits as a batch of one for the window opened for it (`takeWaitingURLs`). The system makes that window a
-    /// tab of the one in front (`WindowTabbing`).
-    func openInTabs(_ urls: [URL]) {
+    /// tab of the one that asked, or, with none named, of the one in front now (`WindowTabbing`).
+    func openInTabs(_ urls: [URL], from asker: AppState? = nil) {
+        let asker = asker ?? front   // read once: each window that comes up is the front one
         for url in urls {
             if let holder = holder(of: url) {
                 holder.open(urls: [url])
                 holder.showWindow?()
             } else if let openWindow {
                 waiting.append(.files([url]))
-                tabRequests += 1
+                tabRequests.append(TabRequest(asker: asker))
                 openWindow()
             }
         }
@@ -135,18 +157,32 @@ final class AppWindows {
         return onScreen.first { $0.heldFiles.contains(path) }
     }
 
-    /// A Finder open's batch (`OpenURLRelay`): into the window in front, else the newest; with no window on screen it waits for the
-    /// one the open brings up (`takeWaitingURLs`).
-    func deliver(urls: [URL]) {
-        if let target = front ?? onScreen.last { target.open(urls: urls) } else { waiting.append(.files(urls)) }
+    /// A Finder open's event reached `state`'s window (`.onOpenURL`). SwiftUI may bring up a window for it though one without a file is there: the
+    /// app started by `open -g`, then `open -g -a` with a file, left the first window as an empty tab (#1463). A window that came up only now
+    /// counts as brought up for the event, whatever the reason; so does one whose event arrives before its `onAppear` (`enroll`).
+    func openArrived(in state: AppState, at now: ContinuousClock.Instant = .now) {
+        let arrival = arrivals[ObjectIdentifier(state)]
+        if let arrival, arrival.time.duration(to: now) > Self.broughtUpWithin { return }
+        if broughtUp.isEmpty { frontBefore = arrival == nil ? front : arrival?.before }
+        if !broughtUp.contains(where: { $0 === state }) { broughtUp.append(state) }
     }
 
-    /// Whether the window coming up was asked for as a tab (`openInTabs`), once per request.
-    func takeTabRequest() -> Bool {
-        guard tabRequests > 0 else { return false }
-        tabRequests -= 1
-        return true
+    /// A Finder open's batch (`OpenURLRelay`): into the window in front, else the newest; with no window on screen it waits for the
+    /// one the open brings up (`takeWaitingURLs`). A window SwiftUI brought up for it (`openArrived`) closes again when the one in front until then
+    /// holds no file: that one takes it.
+    func deliver(urls: [URL]) {
+        let extra = broughtUp.filter { !$0.isTaken }
+        broughtUp = []
+        if !extra.isEmpty, let before = frontBefore, onScreen.contains(where: { $0 === before }), !before.isTaken, !before.windowClosed {
+            before.showWindow?()   // first, or AppKit picks which tab comes forward when the others close
+            front = before
+            before.open(urls: urls)
+            for state in extra where state !== before { state.closeWindow?() }
+        } else if let target = front ?? onScreen.last { target.open(urls: urls) } else { waiting.append(.files(urls)) }
     }
+
+    /// The oldest request for a tab (`openInTabs`), once, for the window coming up; nil when it was not asked for as one.
+    func takeTabRequest() -> TabRequest? { tabRequests.isEmpty ? nil : tabRequests.removeFirst() }
 
     /// The oldest batch waiting for a window, once: a new window takes one.
     func takeWaitingURLs() -> [URL]? {
@@ -156,11 +192,11 @@ final class AppWindows {
     }
 
     /// A generated demo in a tab of its own: it waits for the window opened for it (`handWaiting`), which the system makes a tab of
-    /// the one in front. False, with nothing asked for, while no window can open another (a test's bare state).
-    func openDemoInTab(_ demo: DemoDocument) -> Bool {
+    /// the one that asked. False, with nothing asked for, while no window can open another (a test's bare state).
+    func openDemoInTab(_ demo: DemoDocument, from asker: AppState) -> Bool {
         guard let openWindow else { return false }
         waiting.append(.demo(demo))
-        tabRequests += 1
+        tabRequests.append(TabRequest(asker: asker))
         openWindow()
         return true
     }
@@ -227,9 +263,9 @@ extension AppState {
         maps.close()
     }
 
-    /// The open files whose marks are not saved to their session file, by the sidebar's titles (the quit question's names).
+    /// The open files whose marks closing would lose, by the sidebar's titles (the quit question's names).
     var unsavedFileNames: [String] {
         let titles = openItems.displayTitles
-        return openItems.items.filter { $0.measurements.isDirty }.map { titles[$0.id] ?? $0.url.lastPathComponent }
+        return openItems.items.filter(work.losesMarks).map { titles[$0.id] ?? $0.url.lastPathComponent }
     }
 }

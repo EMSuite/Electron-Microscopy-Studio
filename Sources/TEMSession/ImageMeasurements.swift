@@ -102,14 +102,24 @@ package final class ImageMeasurements {
         case pixelsDiffer
         /// The marks were saved for a file of another name.
         case renamed(from: String)
+        /// The session file beside the image holds other marks than these, which the app kept.
+        case sessionFileDiffers
         /// A restored mark was measured with other scales or units than the file has now.
         case calibrationDiffers
+        /// An undo left this many marks out: a part of each lies on rows that are not shown (the databar's).
+        case notBroughtBack(Int)
+
+        package var isAboutAnUndo: Bool { if case .notBroughtBack = self { true } else { false } }
 
         package var sentence: String {
             switch self {
             case .pixelsDiffer: "The image differs from when the marks were drawn."
             case .renamed(let name): "The marks were saved for “\(name)”."
+            case .sessionFileDiffers: "The session file beside the image holds other marks."
             case .calibrationDiffers: "The image's calibration differs from when the marks were measured."
+            case .notBroughtBack(let count):
+                count == 1 ? "1 mark was not brought back: it reaches beyond the picture shown."
+                    : "\(count) marks were not brought back: they reach beyond the picture shown."
             }
         }
     }
@@ -128,6 +138,10 @@ package final class ImageMeasurements {
     @ObservationIgnored package private(set) var lineageEncodes = 0
     package private(set) var sidecar = Sidecar.none
     package private(set) var notes: [Note] = []
+    /// The app gave back marks it had kept as the file opened.
+    package var cameBack: Bool { broughtBack != nil }
+    /// Those marks, as they were read.
+    private var broughtBack: KeptMarksRestore?
     /// Raised by every change to the lineage; the file is saved when the sidecar holds this revision.
     package private(set) var revision = 0
     package private(set) var savedRevision = 0
@@ -212,6 +226,8 @@ package final class ImageMeasurements {
     @ObservationIgnored private var onDisk: String?
     /// The source attribute the sidecar on disk held then; a save checks it too.
     @ObservationIgnored private var sourceOnDisk: String?
+    /// The lineage of the session file that kept marks go on from, while that file is not there or out of reach.
+    @ObservationIgnored private var keptBase: String?
     @ObservationIgnored private var replacing = false
     /// The pixels the user chose Save Anyway for after a re-read: a save of exactly those takes the new image.
     @ObservationIgnored private var acceptedPixels: String?
@@ -261,6 +277,7 @@ package final class ImageMeasurements {
         marks.append(mark)
         selection = mark.id
         if let profile { profiles[mark.id] = profile }
+        noteNotBroughtBack(0)
         return nil
     }
 
@@ -306,6 +323,7 @@ package final class ImageMeasurements {
         marks.removeAll { $0.id == id }
         profiles[id] = nil
         if selection == id { selection = nil }
+        noteNotBroughtBack(0)
     }
 
     /// Removes every mark and its node; nodes of other kinds stay (a cited mark node stays dated, as `remove` keeps it).
@@ -321,6 +339,7 @@ package final class ImageMeasurements {
         marks = []
         profiles = [:]
         selection = nil
+        noteNotBroughtBack(0)
     }
 
     // MARK: The scale set by hand
@@ -371,12 +390,65 @@ package final class ImageMeasurements {
         for mark in marks where mark.kind == .profile { profiles[mark.id] = Self.profile(of: mark, on: image) }
     }
 
+    // MARK: What an undo needs
+
+    /// The session whose image the marks are drawn on. `OpenItem` puts a fresh one here when its image goes out of memory; nil where
+    /// marks have no item.
+    @ObservationIgnored package weak var session: ImageSession?
+    /// How many rows the picture has moved down under the marks since it was opened: a databar at the top, put back or left out.
+    @ObservationIgnored package private(set) var rowsMoved = 0
+    @ObservationIgnored private var waiting: [@MainActor (CalibratedImage) -> Void] = []
+    @ObservationIgnored private var isClosed = false
+
+    /// Keeps an undo's step until the image, which is out of memory, is read again. False when it will not be: the file is closed, or the
+    /// marks belong to none.
+    package func whenRead(_ step: @escaping @MainActor (CalibratedImage) -> Void) -> Bool {
+        guard session != nil, !isClosed else { return false }
+        waiting.append(step)
+        return true
+    }
+
+    /// The image was read again: the steps that waited for it run, in their order, each on the image as the one before left it (a scale
+    /// gives it other axes).
+    package func runWaiting() {
+        let steps = waiting
+        waiting = []
+        for step in steps {
+            guard let image = session?.image else { return }
+            step(image)
+        }
+    }
+
+    /// The file closes: nothing waits for its image any more.
+    package func close() {
+        isClosed = true
+        waiting = []
+    }
+
+    /// Says how many marks an undo could not bring back; 0 takes the note away, as the next change of a mark or of the picture does.
+    package func noteNotBroughtBack(_ count: Int) {
+        if let index = notes.firstIndex(where: \.isAboutAnUndo) { notes.remove(at: index) }
+        if count > 0 { notes.append(.notBroughtBack(count)) }
+    }
+
+    /// `mark`, noted when the picture had moved by `rows`, at its place on the picture as it is now. Nil when a point of it lies on rows
+    /// that are not shown: it would come back cut short.
+    package func placed(_ mark: ImageMark, since rows: Int, on image: CalibratedImage) -> ImageMark? {
+        var mark = mark
+        let by = Double(rowsMoved - rows)
+        if by != 0 { mark.points = mark.points.map { ImagePoint(x: $0.x, y: $0.y + by) } }
+        // A hair of tolerance: a point on the picture's own edge may have moved there and back.
+        return mark.points.allSatisfy { abs($0.y - Self.clamped($0, to: image).y) < 1e-6 && abs($0.x - Self.clamped($0, to: image).x) < 1e-6 } ? mark : nil
+    }
+
     /// The picture the marks are drawn on was given its databar back, or left without it (#1315): the marks move `rows` down with
     /// their pixels (a databar at the top moves the picture; one at the bottom moves nothing, 0), and `identity` is now the image
     /// they are drawn on, so nothing says that the image differs and a save describes the picture shown. Marks drawn on other pixels
     /// than `old`'s (a file changed on disk) stay marked as such.
     package func pictureChanged(from old: SessionSourceIdentity?, to identity: SessionSourceIdentity?, shiftedBy rows: Int, on image: CalibratedImage) {
+        noteNotBroughtBack(0)
         if rows != 0 {
+            rowsMoved += rows
             for i in marks.indices {
                 let before = marks[i]
                 for k in before.points.indices {
@@ -418,6 +490,8 @@ package final class ImageMeasurements {
     /// it describes is the one the marks are drawn on, and the notes are answered.
     package func didSave(_ request: SessionSave.Request, opened identity: SessionSourceIdentity) {
         savedRevision = request.revision
+        broughtBack = nil
+        keptBase = nil
         onDisk = request.lineage
         sourceOnDisk = request.source
         replacing = false
@@ -481,6 +555,93 @@ package final class ImageMeasurements {
         savedRevision = revision
     }
 
+    /// Adopts marks the app kept, by `restore`'s rules: they are not in the session file, so the file is unsaved. A save goes on from the session
+    /// file beside the image only when it is the one they were made on.
+    package func restore(_ kept: KeptMarksRestore, opened identity: SessionSourceIdentity,
+                         on image: CalibratedImage) throws(RestoreRefusal) {
+        try restore(kept.restored, opened: identity, on: image)
+        // Found by the file's contents: another name is no news.
+        notes.removeAll { if case .renamed = $0 { true } else { false } }
+        if case .adoptPixelsDiffer = kept.restored.verdict { drawnOn = kept.identity }
+        revision += 1
+        broughtBack = kept
+        sidecar = .none
+        onDisk = nil
+        sourceOnDisk = nil
+        keptBase = kept.base
+        take(kept.beside)
+    }
+
+    /// What is beside the image, for marks that are not the session file's. They stay as they are.
+    func take(_ beside: KeptMarksRestore.Beside) {
+        switch beside {
+        case .nothing, .needsAccess: break
+        case .same(let lineage, let source):
+            sidecar = .restored
+            onDisk = lineage
+            sourceOnDisk = source
+        case .other:
+            sidecar = .none
+            if !notes.contains(.sessionFileDiffers) { notes.append(.sessionFileDiffers) }
+        case .refused(let why): sidecar = .refused(why)
+        }
+    }
+
+    /// Whether the session file beside the image has marks to go back to: marks here were changed, and it was restored, saved, or holds others.
+    package static func canGoBack(sidecar: Sidecar, notes: [Note], isDirty: Bool) -> Bool {
+        isDirty && (sidecar == .restored || sidecar == .saved || notes.contains(.sessionFileDiffers))
+    }
+
+    /// The marks and the hand scale for the app to keep; nil when they are saved, or none was ever drawn.
+    package var kept: KeptMarks? {
+        guard isDirty, !lineage.isReadOnly, let drawnOn else { return nil }
+        let base = onDisk ?? keptBase
+        return base != nil || !lineage.liveNodes.isEmpty ? KeptMarks(identity: drawnOn, lineage: lineage, base: base) : nil
+    }
+
+    /// Whether these marks are the ones `kept` holds.
+    package func goesOn(from kept: KeptMarks) -> Bool {
+        kept.lineage == lineage && kept.identity.pixelSHA256 == drawnOn?.pixelSHA256
+    }
+
+    /// Whether these marks are, or were before the person went on, the ones `kept` holds: the read gave them back. Not when another window
+    /// has changed the record since that read.
+    package func wereBroughtBack(from kept: KeptMarks) -> Bool {
+        guard let broughtBack else { return false }
+        return kept == KeptMarks(identity: broughtBack.identity, lineage: broughtBack.restored.lineage, base: broughtBack.base)
+    }
+
+    /// Whether marks kept now come back with the picture `opened`: they are of its shape, and no newer version's.
+    package func canBeKept(for opened: SessionSourceIdentity?) -> Bool {
+        guard !lineage.isReadOnly else { return false }
+        guard let drawnOn, let opened else { return true }
+        return drawnOn.width == opened.width && drawnOn.height == opened.height
+    }
+
+    /// Whether the marks are those the app gave back, untouched since.
+    package var isAsItCameBack: Bool { cameBack && revision == savedRevision + 1 }
+
+    /// Lets go of every mark, the hand scale and the record, for the session file's in their place.
+    func clear() {
+        marks = []
+        selection = nil
+        profiles = [:]
+        nodeIDs = [:]
+        lineage = SessionLineage()
+        handScale = nil
+        scaleNode = nil
+        notes = []
+        sidecar = .none
+        broughtBack = nil
+        keptBase = nil
+        onDisk = nil
+        sourceOnDisk = nil
+        drawnOn = nil
+        replacing = false
+        acceptedPixels = nil
+        savedRevision = revision
+    }
+
     /// The sidecar beside the file was refused or could not be read when the file was opened: saving waits for the
     /// user's choice to replace it.
     package func sidecarRefused(_ reason: String) {
@@ -492,6 +653,7 @@ package final class ImageMeasurements {
     /// Records the change of `mark` in its node (R3). False, changing nothing, when the replaced node would take the saved
     /// text past the budget: the caller puts the mark back.
     private func changed(_ mark: ImageMark, on image: CalibratedImage) -> Bool {
+        noteNotBroughtBack(0)
         let profile = Self.profile(of: mark, on: image)
         guard let node = nodeIDs[mark.id] else { profiles[mark.id] = profile; return true }
         let session = mark.sessionMark
@@ -519,7 +681,8 @@ package final class ImageMeasurements {
         return true
     }
 
-    private static func profile(of mark: ImageMark, on image: CalibratedImage) -> LineProfile? {
+    /// The samples along a profile mark; nil for another kind.
+    package static func profile(of mark: ImageMark, on image: CalibratedImage) -> LineProfile? {
         guard mark.kind == .profile else { return nil }
         return LineProfile.sample(image, from: mark.points[0], to: mark.points[1], width: mark.width)
     }
