@@ -78,11 +78,12 @@ final class SEMEDSState {
     /// out by now is not put back.
     /// A Bruker `.bcf`/`.spx`, EDAX `.spd`/`.lsd`/`.spc` or JEOL `.pts`/`.asw`/`.eds` or an Oxford `.h5oina` whose mode rsciio reads as SEM is marked
     /// intensities-only too (review 2026-11-26: such files went through thin-film Cliff-Lorimer on a bulk sample, which eXSpy never does);
+    /// so is a Ripple map (`.rpl`) of a beam up to 30 kV;
     /// its elements are left to Auto ID, as the vendor files name none the room reads.
     func pickFileElements(in session: EDXSession, isRestored: Bool = false) async {
         guard let path else { return }
         hasFileElements = isRestored
-        let vendorFile = !isSEMSpectrum && SEMEDSOpening.isVendorFile(path: path)
+        let vendorFile = !isSEMSpectrum && (SEMEDSOpening.isVendorFile(path: path) || RippleOpening.isRipple(path: path))
         guard isSEMSpectrum || vendorFile else { return }
         await session.settled()
         guard let source = session.source, source.metadata.filePath == path else { return }

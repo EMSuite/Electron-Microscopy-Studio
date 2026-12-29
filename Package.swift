@@ -73,6 +73,8 @@ let package = Package(
                 .product(name: "FormatoEBSD", package: "FormatoKit"),
                 .product(name: "FormatoEDS", package: "FormatoKit"),
                 .product(name: "FormatoHDF5", package: "FormatoKit"),
+                .product(name: "FormatoMSA", package: "FormatoKit"),
+                .product(name: "FormatoRipple", package: "FormatoKit"),
                 .product(name: "FormatoTIFF", package: "FormatoKit"),
                 .product(name: "DiffractoCore", package: "DiffractoKit"),
                 .product(name: "DiffractoGeometry", package: "DiffractoKit"),

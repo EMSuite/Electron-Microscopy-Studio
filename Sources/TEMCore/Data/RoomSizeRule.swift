@@ -57,7 +57,7 @@ package nonisolated enum RoomSizeRule {
     /// `storedBytes` is what the room reads (a TIFF stack's one frame, `readBytes`).
     package static func refusal(fileName: String, inventory: FileInventory, storedBytes: UInt64, memory: UInt64) -> String? {
         var rooms: [Room] = []
-        if inventory.edsSpectrumImage { rooms.append(.eds) }
+        if inventory.edsSpectrumImage || inventory.asksForEnergyScale { rooms.append(.eds) }
         if inventory.eelsSpectrumImage { rooms.append(.eels) }
         if inventory.image, wholeImageExtensions.contains((fileName as NSString).pathExtension.lowercased()) { rooms.append(.image) }
         return rooms.lazy.compactMap { refusal(fileName: fileName, storedBytes: storedBytes, room: $0, memory: memory) }.first
@@ -65,9 +65,10 @@ package nonisolated enum RoomSizeRule {
 
     /// The bytes an Open reads whole from the file at `path`: the file's size, less the frames of an image stack that are read later, one at a
     /// time (a TIFF's pages and a NumPy file's frames are counted as equal: the size over the frames). Of a HyperSpy `.zspy`, what its signals
-    /// hold unpacked. From the file's own directory only; no pixel is read.
+    /// hold unpacked; of a Ripple `.rpl`, the counts in its `.raw`. From the file's own directory only; no pixel is read.
     package static func readBytes(path: String) -> UInt64 {
         if let store = HyperSpyOpening.storeBytes(path: path) { return store }
+        if let counts = RippleOpening.countBytes(path: path) { return counts }
         let size = ((try? FileManager.default.attributesOfItem(atPath: path)[.size]) as? NSNumber)?.uint64Value ?? 0
         guard let stack = try? ImageFrames.open(path: path) else { return size }
         guard let frame = stack.frameBytes else { return size / UInt64(max(stack.frameCount, 1)) }

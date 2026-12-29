@@ -38,6 +38,9 @@ package nonisolated struct FileInventory: Equatable, Sendable {
     /// A TIA series of spectra whose `.emi` does not say EDS or EELS (`TIASpectra.room(of:)`): the Open asks once which room, and the
     /// answer sets `edsSpectrumImage` or `eelsSpectrumImage`.
     package var asksForSpectraRoom = false
+    /// A Ripple map that states no energy scale, nor a spectrum of its name beside it (`RippleOpening`): the Open asks for the scale, and the
+    /// answer sets `edsSpectrumImage`.
+    package var asksForEnergyScale = false
     /// The scan of a DM4 spectrum image, from its header: the size the file's Open Files row shows. The image the Image room draws from the
     /// same file is the survey (2048 x 2048 beside a 432 x 172 scan), so its size is not the scan's. Nil for any other file (a Velox
     /// spectrum image's image is the scan image itself).
@@ -159,6 +162,14 @@ package nonisolated enum FileRouting {
         if NPYImageReader.isNPY(path: path) {
             guard let refusal = NPYImageReader.refusal(path: path) else { return FileInventory(image: true) }
             return FileInventory(refusal: "\(name) is not read: " + refusal.reason)
+        }
+        if RippleOpening.isRipple(path: path) {
+            do {
+                let map = try RippleOpening.look(url: URL(fileURLWithPath: path))
+                var found = FileInventory(edsSpectrumImage: !map.asksForScale, scan: FileInventory.Scan(width: map.width, height: map.height))
+                found.asksForEnergyScale = map.asksForScale
+                return found
+            } catch { return FileInventory(refusal: error.localizedDescription) }
         }
         if SEMEDSOpening.isSingleSpectrumFile(path: path) { return FileInventory(singleSpectrum: true) }
         if SEMEDSOpening.opensInEDS(path: path) { return FileInventory(edsSpectrumImage: true) }
