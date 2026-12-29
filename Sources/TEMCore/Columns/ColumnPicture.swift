@@ -33,8 +33,9 @@ package nonisolated struct ColumnRange: Equatable, Sendable {
 /// The marks of one view of the step. Made once for a result and drawn at any zoom.
 package nonisolated final class ColumnPicture: Sendable {
     package struct Line: Equatable, Sendable {
-        package let from: ColumnPosition
-        package let to: ColumnPosition
+        package let from: ImagePoint
+        package let to: ImagePoint
+        package init(from: ImagePoint, to: ImagePoint) { self.from = from; self.to = to }
     }
 
     /// Lines of one colour: `shade` counts along the diverging map from 0 to `shades` − 1.
@@ -44,21 +45,25 @@ package nonisolated final class ColumnPicture: Sendable {
     }
 
     package struct Ellipse: Equatable, Sendable {
-        package let centre: ColumnPosition
+        package let centre: ImagePoint
         /// Half the axes: twice the Gaussian's two widths.
         package let major: Double, minor: Double
         /// The larger axis, in radians counter-clockwise from the right as the image is seen.
         package let angle: Double
+
+        package init(centre: ImagePoint, major: Double, minor: Double, angle: Double) {
+            self.centre = centre; self.major = major; self.minor = minor; self.angle = angle
+        }
     }
 
     /// An odd number, so there is a white one in the middle.
     package static let shades = 65
 
     /// Columns without a colour of their own: the points a search starts from, or the fitted positions.
-    package let dots: [ColumnPosition]
+    package let dots: [ImagePoint]
     package let ellipses: [Ellipse]
     /// Columns whose fit failed: there is a centre of mass and no width.
-    package let failed: [ColumnPosition]
+    package let failed: [ImagePoint]
     package let groups: [Group]
     package let range: ColumnRange?
     /// The width of a coloured mark in image pixels: a line's, or a disc's diameter where a line's two ends are one place.
@@ -66,20 +71,20 @@ package nonisolated final class ColumnPicture: Sendable {
     /// The usual distance to the nearest column in pixels; the ellipses are drawn once it is wide enough on screen.
     package let spacing: Double
 
-    private init(dots: [ColumnPosition] = [], ellipses: [Ellipse] = [], failed: [ColumnPosition] = [], groups: [Group] = [], range: ColumnRange? = nil,
+    private init(dots: [ImagePoint] = [], ellipses: [Ellipse] = [], failed: [ImagePoint] = [], groups: [Group] = [], range: ColumnRange? = nil,
                  markWidth: Double = 0, spacing: Double = 0) {
         self.dots = dots; self.ellipses = ellipses; self.failed = failed; self.groups = groups; self.range = range
         self.markWidth = markWidth; self.spacing = spacing
     }
 
     /// The points a search would start from.
-    package convenience init(_ preview: ColumnPreview) { self.init(dots: preview.points) }
+    package convenience init(_ preview: ColumnPreview) { self.init(dots: preview.points.map(Self.point)) }
 
     /// The fitted columns.
     package convenience init(_ report: ColumnReport) {
         let fitted = report.columns.filter(\.isFitted)
-        self.init(dots: fitted.map(\.column.position), ellipses: fitted.map { Self.ellipse($0.column) },
-                  failed: report.columns.filter { !$0.isFitted }.map(\.column.position), spacing: Self.spacing(report))
+        self.init(dots: fitted.map { Self.point($0.column.position) }, ellipses: fitted.map { Self.ellipse($0.column) },
+                  failed: report.columns.filter { !$0.isFitted }.map { Self.point($0.column.position) }, spacing: Self.spacing(report))
     }
 
     /// The distances, each a line shortened at both ends so it touches no other, coloured by its length around the mean.
@@ -89,7 +94,7 @@ package nonisolated final class ColumnPicture: Sendable {
         let reach = ColumnRange.readable(max(2 * distances.deviation, 1e-3 * distances.mean) * scale)
         let range = ColumnRange(middle: distances.mean * scale, reach: reach, unit: report.scale.unit)
         let lines = distances.links.map { link in
-            (value: link.length * scale, line: Self.shortened(from: link.from, to: link.to))
+            (value: link.length * scale, line: Self.shortened(from: Self.point(link.from), to: Self.point(link.to)))
         }
         self.init(groups: Self.grouped(lines, range), range: range, markWidth: 0.3 * min(spacing, distances.mean), spacing: spacing)
     }
@@ -98,7 +103,7 @@ package nonisolated final class ColumnPicture: Sendable {
     package convenience init(_ map: ColumnStrainMap, _ component: ColumnStrainMap.Component, in report: ColumnReport) {
         let factor = ColumnFormat.factor(component), spacing = Self.spacing(report)
         let values = map.values.map { value in
-            (value: factor * ColumnStrainMap.value(component, of: value), line: Self.dot(at: report.columns[value.column].column.position))
+            (value: factor * ColumnStrainMap.value(component, of: value), line: Self.dot(at: Self.point(report.columns[value.column].column.position)))
         }
         let sorted = values.map { abs($0.value) }.sorted()
         let reach = sorted.isEmpty ? 1 : ColumnRange.readable(max(sorted[(sorted.count - 1) * 49 / 50], 0.01))
@@ -106,15 +111,30 @@ package nonisolated final class ColumnPicture: Sendable {
         self.init(groups: Self.grouped(values, range), range: range, markWidth: 0.7 * spacing, spacing: spacing)
     }
 
+    // MARK: How it is drawn, in points on screen
+
+    /// How dark the image is under coloured marks, so that white among them is seen.
+    package static let dimming = 0.45
+    /// How far from a column a press still means it.
+    package static let reach = 12.0
+
+    /// Whether neighbours are far enough apart on screen for their ellipses to stand free of each other.
+    package func showsEllipses(pointsPerPixel: Double) -> Bool { !ellipses.isEmpty && spacing * pointsPerPixel > 58 }
+
+    /// The width of a coloured mark: it grows with the image, stays visible in a small one and does not cover a large one.
+    package func width(pointsPerPixel: Double) -> Double { min(max(markWidth * pointsPerPixel, 2.5), 24) }
+
     package static func ellipse(_ column: AtomColumn) -> Ellipse {
-        Ellipse(centre: column.position, major: 2 * column.majorSigma, minor: 2 * column.minorSigma, angle: column.majorAxisAngle)
+        Ellipse(centre: point(column.position), major: 2 * column.majorSigma, minor: 2 * column.minorSigma, angle: column.majorAxisAngle)
     }
 
-    private static func dot(at place: ColumnPosition) -> Line { Line(from: place, to: place) }
+    private static func point(_ place: ColumnPosition) -> ImagePoint { ImagePoint(x: place.x, y: place.y) }
 
-    private static func shortened(from a: ColumnPosition, to b: ColumnPosition) -> Line {
+    private static func dot(at place: ImagePoint) -> Line { Line(from: place, to: place) }
+
+    private static func shortened(from a: ImagePoint, to b: ImagePoint) -> Line {
         let dx = 0.22 * (b.x - a.x), dy = 0.22 * (b.y - a.y)
-        return Line(from: ColumnPosition(x: a.x + dx, y: a.y + dy), to: ColumnPosition(x: b.x - dx, y: b.y - dy))
+        return Line(from: ImagePoint(x: a.x + dx, y: a.y + dy), to: ImagePoint(x: b.x - dx, y: b.y - dy))
     }
 
     private static func spacing(_ report: ColumnReport) -> Double {
@@ -218,4 +238,26 @@ package nonisolated struct ColumnRow: Equatable, Hashable, Sendable, Identifiabl
     package var majorOrder: Double { major ?? -1 }
     package var minorOrder: Double { minor ?? -1 }
     package var nearestOrder: Double { nearest ?? -1 }
+}
+
+/// The table's titles and cells, the same on screen and copied.
+package nonisolated enum ColumnTableFormat {
+    package static func titles(unit: String) -> [String] {
+        ["Column", "x (\(unit))", "y (\(unit))", "Larger Width (\(unit))", "Smaller Width (\(unit))", "Nearest (\(unit))", "Note"]
+    }
+
+    /// Decimals down to a tenth of a pixel and beyond, not to where only noise is.
+    package static func places(_ scale: ParticleScale) -> Int {
+        guard scale.perPixel > 0, scale.perPixel.isFinite else { return 1 }
+        return min(max(1 - Int(floor(log10(scale.perPixel))), 0), 6)
+    }
+
+    /// A length in the image's unit; a width that a failed fit does not have is a dash.
+    package static func length(_ value: Double?, _ scale: ParticleScale, locale: Locale = UnitDisplay.reader) -> String {
+        value.map { UnitDisplay.fixed($0, places: places(scale), locale: locale) } ?? UnitDisplay.noValue
+    }
+
+    package static func cells(_ row: ColumnRow, _ scale: ParticleScale, locale: Locale = UnitDisplay.reader) -> [String] {
+        ["\(row.id)"] + [row.x, row.y, row.major, row.minor, row.nearest].map { length($0, scale, locale: locale) } + [row.note]
+    }
 }

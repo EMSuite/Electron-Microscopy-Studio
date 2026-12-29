@@ -7,6 +7,7 @@
 import Foundation
 import ImagoColumns
 import ImagoCore
+import TEMBase
 import TEMCore
 import XCTest
 
@@ -25,7 +26,7 @@ nonisolated final class ColumnPictureTests: XCTestCase {
         XCTAssertTrue(picture.groups.isEmpty)
         XCTAssertNil(picture.range)
         for (ellipse, column) in zip(picture.ellipses, report.columns) {
-            XCTAssertEqual(ellipse.centre, column.column.position)
+            XCTAssertEqual(ellipse.centre, ImagePoint(x: column.column.x, y: column.column.y))
             XCTAssertEqual(ellipse.major, 2 * column.column.majorSigma)
             XCTAssertEqual(ellipse.minor, 2 * column.column.minorSigma)
         }
@@ -35,7 +36,7 @@ nonisolated final class ColumnPictureTests: XCTestCase {
     func testAnEllipseTurnsCounterClockwiseAsTheImageIsSeen() {
         let column = AtomColumn(x: 10, y: 20, sigmaX: 2, sigmaY: 5, rotation: 0.3, volume: 1, origin: .gaussian)
         let ellipse = ColumnPicture.ellipse(column)
-        XCTAssertEqual(ellipse.centre, ColumnPosition(x: 10, y: 20))
+        XCTAssertEqual(ellipse.centre, ImagePoint(x: 10, y: 20))
         XCTAssertEqual(ellipse.major, 10)
         XCTAssertEqual(ellipse.minor, 4)
         XCTAssertEqual(ellipse.angle, 0.3 + .pi / 2, accuracy: 1e-12)
@@ -113,6 +114,18 @@ nonisolated final class ColumnPictureTests: XCTestCase {
         XCTAssertEqual(ColumnPicture.shade(.nan, range), 32)
     }
 
+    func testMarksGrowWithTheImageWithinTheirLimits() throws {
+        let (_, report) = try report()
+        let columns = ColumnPicture(report)
+        XCTAssertFalse(columns.showsEllipses(pointsPerPixel: 1))
+        XCTAssertTrue(columns.showsEllipses(pointsPerPixel: 4))
+        let bars = ColumnPicture(try ColumnCompute.distances(report, kind: .rowToRow, direction: 0), in: report)
+        XCTAssertFalse(bars.showsEllipses(pointsPerPixel: 100))
+        XCTAssertEqual(bars.width(pointsPerPixel: 0.01), 2.5)
+        XCTAssertEqual(bars.width(pointsPerPixel: 2), 2 * bars.markWidth, accuracy: 1e-12)
+        XCTAssertEqual(bars.width(pointsPerPixel: 1000), 24)
+    }
+
     func testTheEndsOfAScaleAreReadable() {
         let wanted: [(Double, Double)] = [(1, 1), (1.01, 1.5), (0.0031, 0.005), (2, 2), (7.6, 10), (0.03, 0.03), (55, 75), (0, 1), (.nan, 1)]
         for (value, end) in wanted { XCTAssertEqual(ColumnRange.readable(value), end, accuracy: 1e-9 * end, "\(value)") }
@@ -151,5 +164,18 @@ nonisolated final class ColumnPictureTests: XCTestCase {
         XCTAssertTrue(strain.marksZero)
         XCTAssertFalse(strain.points.isEmpty)
         XCTAssertEqual(strain.yTitle, "εyy (%), mean of each row")
+    }
+
+    func testTheTableShowsATenthOfAPixelAndADashWhereThereIsNone() {
+        let scale = ParticleScale(perPixel: 0.0124, unit: "nm"), here = Locale(identifier: "en_US")
+        XCTAssertEqual(ColumnTableFormat.places(scale), 3)
+        XCTAssertEqual(ColumnTableFormat.places(ParticleScale(perPixel: 1, unit: "px")), 1)
+        XCTAssertEqual(ColumnTableFormat.places(ParticleScale(perPixel: 124, unit: "pm")), 0)
+        XCTAssertEqual(ColumnTableFormat.length(1.23456, scale, locale: here), "1.235")
+        XCTAssertEqual(ColumnTableFormat.length(1.23456, scale, locale: Locale(identifier: "de_DE")), "1,235")
+        let failed = FoundColumn(id: 7, column: AtomColumn(x: 100, y: 200, volume: 0, origin: .failedFit), isAdded: false, nearest: 20)
+        let cells = ColumnTableFormat.cells(ColumnRow(failed, scale: scale), scale, locale: here)
+        XCTAssertEqual(cells, ["7", "1.240", "2.480", UnitDisplay.noValue, UnitDisplay.noValue, "0.248", "fit failed"])
+        XCTAssertEqual(cells.count, ColumnTableFormat.titles(unit: "nm").count)
     }
 }

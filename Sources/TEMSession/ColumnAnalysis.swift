@@ -13,6 +13,7 @@ import ImagoColumns
 import ImagoCore
 import Observation
 import ShellUndo
+import TEMBase
 import TEMCore
 
 @Observable
@@ -28,6 +29,17 @@ package final class ColumnAnalysis {
             case .strain: "Strain"
             }
         }
+    }
+
+    /// What a press on the picture does.
+    package enum Tool: String, Sendable, CaseIterable, Identifiable {
+        /// Selects a column; a drag moves the picture.
+        case select
+        /// Fits a column where the press is.
+        case add
+        /// A drag draws the part of the image that counts as unstrained.
+        case reference
+        package nonisolated var id: String { rawValue }
     }
 
     package private(set) var settings = ColumnSettings()
@@ -53,6 +65,7 @@ package final class ColumnAnalysis {
     package private(set) var reference: PixelCrop?
     /// The number of the column selected.
     package private(set) var selected: Int?
+    private var toolInHand = Tool.select
     /// The changes made by hand, in their order. Undo brings an earlier list back. The columns shown follow a moment later (`report.edits`).
     package private(set) var edits: [ColumnEdit] = []
 
@@ -90,6 +103,13 @@ package final class ColumnAnalysis {
     package var isCurrent: Bool { report?.settings == settings }
 
     // MARK: Settings
+
+    /// The smallest distance in use, in pixels: the one set, else the image's own reading. Nil where the image gives none.
+    package var separation: Int? { settings.separation ?? preview?.search?.separation ?? (isCurrent ? report?.search.separation : nil) }
+    /// Where a control for it ends: as far as the image was read, or the distance set.
+    package var largestSeparation: Int { max(preview?.reading.separations.last ?? 0, separation ?? 0, 10) }
+    /// The weakest column in use, as a part of the brightest pixel.
+    package var weakest: Double { settings.weakest ?? preview?.search?.relativeThreshold ?? 0.02 }
 
     package func setSettings(_ edit: (inout ColumnSettings) -> Void) {
         var s = settings
@@ -240,6 +260,17 @@ package final class ColumnAnalysis {
 
     // MARK: Changes by hand
 
+    /// The tool in hand, where the view shown has a use for it: Add among the columns, the reference in Strain.
+    package var tool: Tool {
+        switch toolInHand {
+        case .select: .select
+        case .add: report != nil && show == .columns && !showsPreview ? .add : .select
+        case .reference: report != nil && show == .strain ? .reference : .select
+        }
+    }
+
+    package func setTool(_ new: Tool) { toolInHand = new }
+
     package func select(_ id: Int?) { selected = id.flatMap { report?.column($0) == nil ? nil : $0 } }
 
     /// The column nearest to a place in pixels, within `reach` pixels: what a tap selects.
@@ -322,7 +353,7 @@ package final class ColumnAnalysis {
 
     // MARK: What is shown
 
-    package func setShow(_ new: Show) { show = new; updateView() }
+    package func setShow(_ new: Show) { if new != show { toolInHand = .select }; show = new; updateView() }
 
     package func setDistances(kind: ColumnDistances.Kind? = nil, direction new: Int? = nil) {
         if let kind { distanceKind = kind }
@@ -402,6 +433,23 @@ package final class ColumnAnalysis {
         return drawn.chart(of: preview) { ColumnChart(preview, scale: ColumnCompute.scale(of: image)) }
     }
 
+    /// What the line at the picture says: the column selected, or the result of the view shown. Nil before there is anything to say.
+    package func words(locale: Locale = UnitDisplay.reader) -> (title: String, detail: String)? {
+        if showsPreview {
+            guard let preview, preview.search != nil else { return nil }
+            let count = preview.points.count
+            return (count == 1 ? "1 place to start from" : "\(count) places to start from", "Find Columns fits each. The curve is flat where a smallest distance suits the image.")
+        }
+        guard let report else { return nil }
+        switch show {
+        case .columns:
+            if let column = selected.flatMap(report.column) { return ColumnFormat.column(column, in: report, locale: locale) }
+            return (ColumnFormat.headline(report, locale: locale), "")
+        case .distances: return distances.map { ColumnFormat.distances($0, in: report, locale: locale) }
+        case .strain: return strain.map { ColumnFormat.strain($0, component, locale: locale) }
+        }
+    }
+
     /// The table's rows, in the columns' own order.
     package var rows: [ColumnRow] { report.map { one in drawn.rows(of: one) { ColumnRow.rows(one) } } ?? [] }
 
@@ -413,7 +461,7 @@ package final class ColumnAnalysis {
         undo.forget()
         viewTask?.cancel(); viewGeneration += 1
         report = nil; distances = nil; strain = nil; awaitsPixels = false
-        failure = nil; changeFailure = nil; viewFailure = nil; selected = nil; edits = []; reference = nil; direction = 0
+        failure = nil; changeFailure = nil; viewFailure = nil; selected = nil; edits = []; reference = nil; direction = 0; toolInHand = .select
         drawn.forget()
     }
 
