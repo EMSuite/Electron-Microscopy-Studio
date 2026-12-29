@@ -44,7 +44,7 @@ package nonisolated enum MarkFormat {
     /// The row's text: "12.43 nm · 50.02 px", or "50.02 px" uncalibrated; "63.2°", with " (pixel grid)" when the angle
     /// was taken on the pixel grid (no common physical unit); "Profile · 25.1 nm" / "Profile · 50 px"; "—" for an angle
     /// with an arm of zero length.
-    package static func value(_ mark: ImageMark, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func value(_ mark: ImageMark, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = UnitDisplay.reader) -> String {
         guard mark.points.count == mark.kind.pointCount else { return "—" }
         let axes = shown(x: x, y: y)
         let p = mark.points
@@ -68,7 +68,7 @@ package nonisolated enum MarkFormat {
     }
 
     /// The one value beside a mark on the picture: the length in the shown unit, or in pixels without one; the angle.
-    package static func short(_ mark: ImageMark, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func short(_ mark: ImageMark, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = UnitDisplay.reader) -> String {
         let parts = value(mark, x: x, y: y, locale: locale).components(separatedBy: " \u{00B7} ")
         return (mark.kind == .profile ? parts.last : parts.first) ?? ""
     }
@@ -84,7 +84,7 @@ package nonisolated enum MarkFormat {
 
     /// What VoiceOver says for the row: the kind first (a profile's value starts with it), "px" as "pixels" (read as
     /// letters otherwise), the separator a pause.
-    package static func spoken(_ mark: ImageMark, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func spoken(_ mark: ImageMark, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = UnitDisplay.reader) -> String {
         let text = value(mark, x: x, y: y, locale: locale)
             .replacing(" · ", with: ", ")
             .replacing(" px", with: " pixels")
@@ -117,7 +117,7 @@ package nonisolated enum MarkFormat {
 
     /// The chart's spoken overview: how many samples, how long the line, the lowest and the highest value.
     package static func profileSummary(_ profile: LineProfile, positions: [Double], unit: String,
-                               locale: Locale = .autoupdatingCurrent) -> String {
+                               locale: Locale = UnitDisplay.reader) -> String {
         guard let low = profile.samples.min(), let high = profile.samples.max() else { return "No samples" }
         let length = positions.last ?? 0
         let spokenUnit = unit == "px" ? "pixels" : unit

@@ -125,16 +125,13 @@ nonisolated final class NumberFormatTests: XCTestCase {
     }
 
     /// A text on screen takes `UnitDisplay.reader`, never the Mac's region itself, as the default of its `locale`: with the region an agent
-    /// would read a comma (#1432). The Image room's five files keep theirs until the iPad's Image room
-    /// has landed, which moves some of them to `MarkFormat.swift` and `SetScale.swift`.
+    /// would read a comma (#1432).
     func testNoLocaleDefaultsToTheMacsRegionItself() throws {
-        let later: Set = ["ImageRoomTools.swift", "ScaleUndo.swift", "ImageRoomInspector.swift", "ImageRoomMeasure.swift", "LengthReading.swift",
-                          "MarkFormat.swift", "SetScale.swift"]
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         var read = 0, found: [String] = []
         for folder in ["Sources", "EMStudio"] {
             let files = FileManager.default.enumerator(at: root.appendingPathComponent(folder), includingPropertiesForKeys: nil)
-            for case let file as URL in try XCTUnwrap(files) where file.pathExtension == "swift" && !later.contains(file.lastPathComponent) {
+            for case let file as URL in try XCTUnwrap(files) where file.pathExtension == "swift" {
                 read += 1
                 for (index, line) in try String(contentsOf: file, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false).enumerated()
                 where line.contains("Locale = .autoupdatingCurrent") || line.contains("Locale = .current") {

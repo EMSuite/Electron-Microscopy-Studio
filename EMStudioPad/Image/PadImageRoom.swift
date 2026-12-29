@@ -103,7 +103,7 @@ struct PadImageRoom: View {
     private var document: PadDocument? {
         guard let item = room.items.selected else { return nil }
         guard let image = item.session.image else { return PadDocument(name: item.url.lastPathComponent, detail: item.openStage?.sentence ?? "Opening\u{2026}") }
-        return PadDocument(name: image.fileName, detail: "\(image.width) \u{00D7} \(image.height) px, " + ImageInfoFormat.sampling(image.x).lowercasedFirst)
+        return PadDocument(name: image.fileName, detail: "\(image.width) \u{00D7} \(image.height) px, " + ImageInfoFormat.sampling(of: image, hand: item.measurements.handScale).lowercasedFirst)
     }
 
     private var steps: [PadStep<Step>] {

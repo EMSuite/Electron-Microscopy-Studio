@@ -16,7 +16,7 @@ package nonisolated struct ScaleEntry: Equatable {
     package var unit: String
 
     /// The typed length, or nil while the text is not a number: a comma is read in the reader's locale, a point as written.
-    package func length(locale: Locale = .autoupdatingCurrent) -> Double? {
+    package func length(locale: Locale = UnitDisplay.reader) -> Double? {
         let typed = text.trimmingCharacters(in: .whitespaces)
         guard !typed.isEmpty else { return nil }
         if typed.contains(","), let value = try? FloatingPointFormatStyle<Double>.number.locale(locale).parseStrategy.parse(typed) {
@@ -58,7 +58,7 @@ package enum SetScaleFormat {
     }
 
     /// "0.164 µm/px": the pixel size Apply would set, in the readout's three figures (#1314).
-    package static func preview(_ scale: HandScale, locale: Locale = .autoupdatingCurrent) -> String {
+    package static func preview(_ scale: HandScale, locale: Locale = UnitDisplay.reader) -> String {
         let size = UnitDisplay.pixelSize(scale.perPixel, unit: scale.unit, locale: locale)
         return "\(size.number) \(size.unit)/px"
     }

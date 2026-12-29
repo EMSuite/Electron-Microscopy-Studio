@@ -13,6 +13,16 @@ import TEMSession
 nonisolated final class ImageDatabarTests: XCTestCase {
     private func found(_ pixels: [Float]) -> DatabarDetector.Found? { DatabarDetector.find(in: DatabarPicture.image(pixels)) }
 
+    /// A real SEM picture of 2560 × 1920 px opens without its databar; this one records no pixel size (Zenodo 7497682).
+    func testAPublicSEMPictureOpensAsItsScanAlone() throws {
+        let path = RealDataFolder.path + "/sem-public/zenodo-7497682-ni-gain/backscatter_electron_image.tif"
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: path), "zenodo-7497682 is not in the data folder ($MACEM_DATA)")
+        let image = try AppState.decode(URL(fileURLWithPath: path)).0
+        XCTAssertEqual(image.width, 2560)
+        XCTAssertLessThan(image.height, 1920)
+        XCTAssertNil(image.x)
+    }
+
     // MARK: Finding it
 
     /// Red before: a databar was cut only where a Thermo or Tescan record named its rows.
