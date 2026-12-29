@@ -55,4 +55,20 @@ nonisolated final class PadDistanceTests: XCTestCase {
         XCTAssertEqual(kept, Array(Set(kept)).sorted())
         XCTAssertEqual(MarkFormat.chartedSamples([1, 2, 3], columns: 600), [0, 1, 2])
     }
+
+    /// Pixels without a value (#1511). Red before: `<` is never true for one, so it stood for the lowest and the highest of its stretch and the
+    /// peak beside it was gone, or it was left out and the curve ran on across the gap.
+    func testAPixelWithoutAValueHidesNoPeakAndStaysAGap() {
+        var values = Array(repeating: 100.0, count: 12_000)
+        values[5000] = .nan
+        values[5004] = 9000
+        for i in 7001...7009 { values[i] = .nan }
+        let kept = MarkFormat.chartedSamples(values, columns: 600)
+        XCTAssertTrue(kept.contains(5000) && kept.contains(5004), "the gap and the peak in one stretch of 20")
+        XCTAssertTrue(kept.contains { (7001...7009).contains($0) }, "a gap of nine")
+        XCTAssertLessThanOrEqual(kept.count, 1204)
+        XCTAssertEqual(kept, Array(Set(kept)).sorted())
+        let none = MarkFormat.chartedSamples(Array(repeating: .nan, count: 5000), columns: 600)
+        XCTAssertEqual(none.count, 601, "one a stretch, and the end")
+    }
 }

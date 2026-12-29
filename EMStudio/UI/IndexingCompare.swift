@@ -263,7 +263,7 @@ private struct IndexingCompareHistogram: View {
         }
         .chartXSelection(value: $pointerX)
         .plotAxes(x: .spanning("Disorientation (°)", 0 ... (histogram.edges.last ?? 1), locale: UnitDisplay.reader),
-                  y: .fitting("Points", bins.map { Double($0.count) }, locale: UnitDisplay.reader),
+                  y: IndexingCompareFormat.pointsAxis(bins.map(\.count)),
                   key: lines.map { PlotKeyEntry($0.words, ink: Self.ink($0.id)) })
         .spokenChart("Disorientation histogram", IndexingCompareFormat.footer(comparison, a: session.compareA, b: session.compareB))
         .accessibilityIdentifier("indexing.compare.histogram")

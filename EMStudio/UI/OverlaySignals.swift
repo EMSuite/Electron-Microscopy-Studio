@@ -11,7 +11,7 @@
 //          families are solid, dashed and dotted in the map and its legend (#923).
 //        - Powder: the compared phase's sticks are dashed, the room's crystal's solid, in the chart and its legend (#923).
 //        - HRTEM: the transfer chart's aperture rule is dashed and named "aperture", the point resolution solid and named, the
-//          strong spacings short rules in the secondary colour, each named by its hkl (#923).
+//          strong spacings thin lines up to a dot on the curve, named by their hkl where the names have room (#923).
 //        - EBSD: matched Kikuchi bands solid and labelled, unmatched dashed (SEMOverlayStyle); phase boundaries twice the width of
 //          grain boundaries; each slip trace carries its plane's label at its end; the phase colours sit beside their names in the
 //          legend.

@@ -45,7 +45,7 @@
 //   - the no-peak sentence changed, or a peakless spot read as a measurement or as a refusal: testASpotWithNoPeakIsNotMeasuredInOneSentence
 //   - "1/1/nm" for an axis already reciprocal; its Å not converted: testAnAxisAlreadyReciprocalIsShownInTheUnitAfterTheSlash
 //   - "px⁻¹" read as it is written (no "per pixel"); " px" left as letters: testSpokenTextSaysPerPixelAndPixels
-//   - a label on every decade; the first mark off the data: testTheRadialChartLabelsEveryNthDecade
+//   - the radial chart's axes: testTheRadialChartRunsFromTheCentreAndOverWholeDecades
 //   - the region hint without the pan clause: testTheDesignsWordsAreExact; the fields' spoken titles without "in pixels":
 //     testATypedFieldReplacesOneOfLeftTopSize
 //

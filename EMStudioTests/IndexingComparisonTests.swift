@@ -9,6 +9,7 @@
 //
 
 import DiffractoOrientation
+import ShellControls
 import XCTest
 import TEMCore
 import TEMSession
@@ -192,6 +193,20 @@ nonisolated final class IndexingComparisonTests: XCTestCase {
                                           IndexingComparison.Side(phases: [nickel], phaseIndices: [0], rotations: [Self.q1]))
         XCTAssertEqual(IndexingCompareFormat.nothingCompared(none, a: .hough, b: .file),
                        "No point is indexed in both as phases that pair (Hough: ni; File: Nickel)")
+    }
+
+    /// The histogram counts points, so its axis has whole numbers only. Red before: "0.5" and "1.5" points beside a bar of two, "7.5" beside
+    /// one of twelve.
+    func testTheHistogramsAxisCountsWholePoints() {
+        func numbers(_ count: Int) -> [String] { IndexingCompareFormat.pointsAxis([1, count], locale: Locale(identifier: "de_DE")).ticks.map(\.label) }
+        XCTAssertEqual(numbers(1), ["0", "1"])
+        XCTAssertEqual(numbers(2), ["0", "1", "2"])
+        XCTAssertEqual(numbers(12), ["0", "5", "10"])
+        XCTAssertEqual(numbers(1234), ["0", "250", "500", "750", "1000", "1250"])
+        for count in 0...3000 {
+            let axis = IndexingCompareFormat.pointsAxis([count])
+            XCTAssertTrue(axis.ticks.count > 1 && axis.ticks.allSatisfy { $0.value == $0.value.rounded() }, "\(count): \(axis.ticks.map(\.label))")
+        }
     }
 
     /// The footer and the bar's status line write their counts as the Info words do, never grouped, in every locale. Red before:

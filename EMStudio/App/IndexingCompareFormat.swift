@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import ShellControls
 import TEMCore
 import TEMSession
 
@@ -29,6 +30,15 @@ nonisolated enum IndexingCompareFormat {
     /// disorientations sit under 2° drew a row of 60 dots along 0 (drive 2026-11-08). The hover readout still names an empty bin.
     static func drawnBins(_ histogram: AngleHistogram) -> [Bin] {
         bins(histogram).filter { $0.count > 0 }
+    }
+
+    /// The axis of the bars' heights. A count has no fractions, so it takes the most numbers, up to five, that are all whole: at two points,
+    /// or at twelve, five round numbers are 0.5 or 2.5 apart.
+    static func pointsAxis(_ counts: [Int], locale: Locale = UnitDisplay.reader) -> PlotAxis {
+        let heights = counts.map(Double.init)
+        let axes = (1...5).reversed().lazy.map { PlotAxis.fitting("Points", heights, about: $0, locale: locale) }
+        let whole = axes.first { axis in axis.ticks.allSatisfy { $0.value == $0.value.rounded() } }
+        return whole ?? PlotAxis.fitting("Points", heights, about: 1, locale: locale)
     }
 
     /// A line across the histogram with its words in the chart's key.

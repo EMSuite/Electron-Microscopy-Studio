@@ -500,52 +500,6 @@ nonisolated final class FFTRoomMathTests: XCTestCase {
         XCTAssertEqual(tiny.points, [])
     }
 
-    /// The log axis is labelled on every n-th decade, from ⌊log₁₀ of the smallest mean⌋, n the least that keeps two labels
-    /// `minimumSpacing` points apart on a plot `plotHeight` points tall (a decade is plotHeight / span points). At 16 pt on
-    /// 48 pt: up to 3 decades one label each, 4 and 6 every second, 7 and 9 every third, 10 every fourth. The spacing is
-    /// checked in points at the floor of the plot, and at the 57 pt it measures. Red under: a label on every decade (the
-    /// finding's 8 labels in 57 pt: 8.1 pt apart); the step rounded down; the span taken from the smallest mean to the
-    /// largest instead of whole decades; the first mark at the data's own smallest value.
-    func testTheLogAxisIsLabelledOnEveryNthDecadeSoNoTwoLabelsAreCloserThanTheMinimum() {
-        func marks(_ first: Int, _ span: Int, plot: Double = 48, gap: Double = 16) -> [Double] {
-            // Smallest mean 1.5 × 10^first, largest 0.5 × 10^(first + span): whole decades first … first + span.
-            RadialChartScale.decadeMarks(lowest: 1.5 * pow(10, Double(first)), highest: 0.5 * pow(10, Double(first + span)),
-                                    plotHeight: plot, minimumSpacing: gap)
-        }
-        func exponents(_ m: [Double]) -> [Int] { m.map { Int(log10($0).rounded()) } }
-        let expected: [Int: [Int]] = [1: [4, 5], 2: [4, 5, 6], 3: [4, 5, 6, 7], 4: [4, 6, 8], 6: [4, 6, 8, 10], 7: [4, 7, 10],
-                                      9: [4, 7, 10, 13], 10: [4, 8, 12]]
-        for span in [1, 2, 3, 4, 6, 7, 9, 10] {
-            XCTAssertEqual(exponents(marks(4, span)), expected[span], "\(span) decades from 10⁴")
-        }
-        XCTAssertEqual(marks(4, 9), [1e4, 1e7, 1e10, 1e13])
-        XCTAssertEqual(exponents(marks(-3, 4)), [-3, -1, 1], "below one, too")
-        for span in 1...14 {
-            let m = marks(2, span)
-            XCTAssertEqual(m.first, 100, "\(span)")
-            let exp = exponents(m)
-            XCTAssertEqual(exp, exp.sorted())
-            XCTAssertTrue(m.allSatisfy { abs(log10($0) - log10($0).rounded()) < 1e-9 }, "powers of ten")
-            for plot in [48.0, 57.0] {
-                let decade = plot / Double(span)
-                for i in 1..<max(m.count, 1) {
-                    let gap = (log10(m[i]) - log10(m[i - 1])) * decade
-                    XCTAssertGreaterThanOrEqual(gap, 16 - 1e-9, "\(span) decades on \(plot) pt: labels \(i - 1) and \(i) are \(gap) pt apart")
-                }
-            }
-            XCTAssertLessThanOrEqual(m.count, 4, "\(span) decades: at most four labels on a plot 48 pt tall")
-        }
-        // A span under one decade is one decade; a series on one decade's edge, too.
-        XCTAssertEqual(RadialChartScale.decadeMarks(lowest: 5e3, highest: 5e3, plotHeight: 48, minimumSpacing: 16), [1e3, 1e4])
-        XCTAssertEqual(RadialChartScale.decadeMarks(lowest: 1e3, highest: 1e3, plotHeight: 48, minimumSpacing: 16), [1e3, 1e4])
-        // Nothing usable draws nothing.
-        for (lo, hi, plot, gap) in [(0.0, 1.0, 48.0, 16.0), (-1.0, 1.0, 48, 16), (Double.nan, 1, 48, 16), (1, Double.infinity, 48, 16),
-                                    (2, 1, 48, 16), (1, 10, 0, 16), (1, 10, 48, 0), (1, 10, .nan, 16)] {
-            XCTAssertEqual(RadialChartScale.decadeMarks(lowest: lo, highest: hi, plotHeight: plot, minimumSpacing: gap), [],
-                           "\(lo) … \(hi), plot \(plot), gap \(gap)")
-        }
-    }
-
     // MARK: R7, the spectrum drawn
 
     /// The box is (w·Δq_x) : (h·Δq_y), so that one point is the same frequency along x and y. On a 300 × 200 image at

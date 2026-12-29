@@ -1084,7 +1084,7 @@ private struct SimulatedSpotsOverlay: View {
     let drag: (Double, Double)?
     /// The Ring tool's annulus is drawn: never on a simulated pattern (#1149).
     let showsAnnulus: Bool
-    /// The plates of the words that stand on the pattern already: no label under one.
+    /// The plates of the words that stand on the pattern already, and the zoom buttons: no label under one.
     let taken: [CGRect]
     @Environment(\.colorSchemeContrast) private var contrast
 

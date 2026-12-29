@@ -105,7 +105,8 @@ enum HyperSpyExportPanel {
             let scale = header.deltaQ.map { HyperSpyExport.PatternScale(deltaQ: $0, centreRow: header.centreRow, centreColumn: header.centreColumn) }
             let record = ExportSnapshot.imageSource(of: item, image: image, software: software).map {
                 ExportMethods.diffractionRecord(app: ExportSnapshot.methodsApp(), source: $0, header: header,
-                                                rows: analysis.readout(image: image), exportKind: "diffraction-hspy")
+                                                rows: analysis.figureReadout(image: image), exportKind: "diffraction-hspy",
+                                                isCompared: analysis.familiesNameThePattern)
             }
             return Snapshot(content: .image(image, .electronDiffraction, scale: scale), record: record,
                             beamEnergyKeV: beam ?? analysis.volts(for: image).map { $0 / 1000 }, name: name, directory: directory)

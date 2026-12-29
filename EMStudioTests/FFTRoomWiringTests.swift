@@ -1,6 +1,6 @@
-// The FFT room's call sites that the pure tests cannot reach: the View menu read from its owner (C13), the radial chart's
-// decade labels (C8) and the two spoken units (C14). Each fix of the 2026-10-14 review was right in its pure function while
-// reverting the one line that used it left every test green; these go red when that line reverts.
+// The FFT room's call sites that the pure tests cannot reach: the View menu read from its owner (C13) and the two spoken units (C14). Each fix of
+// the 2026-10-14 review was right in its pure function while reverting the one line that used it left every test green; these go red when that
+// line reverts.
 import ShellControls
 import ShellInspector
 import ShellLayout
