@@ -16,13 +16,14 @@ import TEMSession
 
 struct PadImageSettings: View {
     let room: PadImages
+    let isTypingLength: FocusState<Bool>.Binding
     static let scaleEntryID = "Set Scale"
 
     var body: some View {
         if let page = room.page, let image = page.image {
             // Set Scale has the panel's top while it is open: its field must be in sight, over the keyboard.
             if room.scaleEntry != nil {
-                InspectorSection("Set Scale") { PadScaleEntryRows(room: room, page: page) }.id(Self.scaleEntryID)
+                InspectorSection("Set Scale") { PadScaleEntryRows(room: room, page: page, hasFocus: isTypingLength) }.id(Self.scaleEntryID)
             } else {
                 if let mark = page.current, mark.kind == .profile { PadProfileSection(page: page, mark: mark) }
                 PadScaleSection(room: room, page: page, image: image)
@@ -149,7 +150,7 @@ private struct PadScaleSection: View {
 private struct PadScaleEntryRows: View {
     @Bindable var room: PadImages
     let page: PadImagePage
-    @FocusState private var hasFocus: Bool
+    let hasFocus: FocusState<Bool>.Binding
 
     var body: some View {
         if let entry = room.scaleEntry {
@@ -176,8 +177,8 @@ private struct PadScaleEntryRows: View {
                     .accessibilityIdentifier("pad.image.scale.cancel")
             }
             // Back at the picture, the keyboard would cover half of it.
-            .onChange(of: room.tool) { hasFocus = false }
-            .onChange(of: page.measurements.marks) { hasFocus = false }
+            .onChange(of: room.tool) { hasFocus.wrappedValue = false }
+            .onChange(of: page.measurements.marks) { hasFocus.wrappedValue = false }
         }
     }
 
@@ -187,7 +188,7 @@ private struct PadScaleEntryRows: View {
             .textFieldStyle(.roundedBorder)
             .multilineTextAlignment(.trailing)
             .frame(width: 110)
-            .focused($hasFocus)
+            .focused(hasFocus)
             .onSubmit { close { room.applyScale() } }
             .accessibilityIdentifier("pad.image.scale.length")
     }
@@ -200,7 +201,7 @@ private struct PadScaleEntryRows: View {
 
     /// Lets go of the keyboard before its field goes: iPadOS otherwise keeps the keyboard's room free in the next window size.
     private func close(_ action: () -> Void) {
-        hasFocus = false
+        hasFocus.wrappedValue = false
         action()
     }
 }

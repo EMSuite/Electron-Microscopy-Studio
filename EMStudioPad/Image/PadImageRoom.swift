@@ -18,6 +18,8 @@ struct PadImageRoom: View {
     let frame: PadFrameState
     let export: PadExport
     @State private var pictureExport = PadPictureExport()
+    /// The keyboard is up for Set Scale's length: the button on the bottom line lets go of it too.
+    @FocusState private var isTypingLength: Bool
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     var body: some View {
@@ -39,7 +41,7 @@ struct PadImageRoom: View {
         } results: {
             if let fft { PadFFTSpots(page: fft) } else if let page { PadProfileChart(page: page) }
         } settings: {
-            if let fft { PadFFTSettings(page: fft) } else { PadImageSettings(room: room) }
+            if let fft { PadFFTSettings(page: fft) } else { PadImageSettings(room: room, isTypingLength: $isTypingLength) }
         } export: {
             if let fft {
                 PadFFTExportMenu(page: fft, items: room.items, export: export)
@@ -167,7 +169,11 @@ struct PadImageRoom: View {
     private var verb: PadVerb? {
         if let fft { return fft.verb }
         guard room.scaleEntry != nil else { return nil }
-        return PadVerb("Set Scale", disabledReason: room.typedScale == nil ? "It needs a line and its length." : nil) { room.applyScale() }
+        return PadVerb("Set Scale", disabledReason: room.typedScale == nil ? "It needs a line and its length." : nil) {
+            // As Return and Cancel do: with its field gone first, the keyboard's room stays free and the new scale is behind it.
+            isTypingLength = false
+            room.applyScale()
+        }
     }
 }
 
