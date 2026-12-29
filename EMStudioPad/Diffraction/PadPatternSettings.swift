@@ -29,8 +29,8 @@ struct PadPatternSettings: View {
         InspectorSection("File") {
             InspectorSwitchRow("Logarithmic", isOn: Bindable(page.view).useLog)
             PadFrameRow(room: room, item: page.item)
-            if !page.rows.isEmpty, page.measuredFrame != page.item.frame {
-                InspectorWarning("The rings and spots were measured on frame \(page.measuredFrame + 1).")
+            if !page.otherFrames.isEmpty {
+                InspectorWarning("Rings or spots in the table were measured on frame \(page.otherFrames.map(String.init).formatted(.list(type: .and))).")
             }
             ForEach(page.image?.notes ?? [], id: \.self) { InspectorNote($0) }
             PadKindRow(room: room, item: page.item)
@@ -73,6 +73,10 @@ private struct PadPatternScaleRows: View {
         InspectorActionRow {
             Button("Calibrate with a Standard\u{2026}") { page.beginCalibrating() }
                 .accessibilityIdentifier("pad.pattern.calibrate")
+            if analysis.typedDeltaQ != nil, !analysis.ringCalibrationExists {
+                Button("Remove Pixel Size") { page.set(.changeDeltaQ) { $0.typedDeltaQ = nil } }
+                    .accessibilityIdentifier("pad.pattern.scale.remove")
+            }
             if analysis.ringCalibrationExists {
                 Button("Remove Calibration") { page.set(.clearCalibration) { $0.clearCalibration() } }
                     .accessibilityIdentifier("pad.pattern.calibration.clear")
@@ -135,20 +139,35 @@ private struct PadCentreRows: View {
     var body: some View {
         let analysis = page.analysis
         if let centre = analysis.centre {
-            InspectorValueRow("Position", "x \(UnitDisplay.fixed(centre.column, places: 1)), y \(UnitDisplay.fixed(centre.row, places: 1)) px")
+            InspectorRow("Row") {
+                OptionalNumericField(title: "Centre row", value: centre.row, format: Self.format, unit: "px") { page.setCentre(row: $0, column: centre.column) }
+                    .keyboardType(.decimalPad)
+                    .accessibilityIdentifier("pad.pattern.centre.row")
+            }
+            InspectorRow("Column") {
+                OptionalNumericField(title: "Centre column", value: centre.column, format: Self.format, unit: "px") { page.setCentre(row: centre.row, column: $0) }
+                    .keyboardType(.decimalPad)
+                    .accessibilityIdentifier("pad.pattern.centre.column")
+            }
             InspectorNote(Self.source(centre.source))
-            InspectorActionRow {
-                if let ring = analysis.rings.first(where: { $0.id == page.view.selection }), ring.fit?.fit != nil {
-                    Button("Use Ring\u{2019}s Centre") { page.set(.useRingsCentre) { $0.useCentre(ofRing: ring.id) } }
-                        .accessibilityIdentifier("pad.pattern.centre.useRing")
-                }
-                if centre.source != .fileCentre {
-                    Button("Use Image Centre") { page.set(.resetCentre) { $0.useImageCentre() } }
-                        .accessibilityIdentifier("pad.pattern.centre.reset")
+            let ring = analysis.rings.first { $0.id == page.view.selection && $0.fit?.fit != nil }
+            // Without a button the row would be an empty box.
+            if ring != nil || centre.source != .fileCentre {
+                InspectorActionRow {
+                    if let ring {
+                        Button("Use Ring\u{2019}s Centre") { page.set(.useRingsCentre) { $0.useCentre(ofRing: ring.id) } }
+                            .accessibilityIdentifier("pad.pattern.centre.useRing")
+                    }
+                    if centre.source != .fileCentre {
+                        Button("Use Image Centre") { page.set(.resetCentre) { $0.useImageCentre() } }
+                            .accessibilityIdentifier("pad.pattern.centre.reset")
+                    }
                 }
             }
         }
     }
+
+    private static let format = FloatingPointFormatStyle<Double>.number.grouping(.never).precision(.fractionLength(1))
 
     private static func source(_ source: DiffractionCentre.Source) -> String {
         switch source {

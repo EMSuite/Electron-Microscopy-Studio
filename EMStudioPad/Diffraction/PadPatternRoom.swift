@@ -46,13 +46,18 @@ struct PadPatternRoom: View {
             export.forget()
             if old == 0, new > 0 { withAnimation(reducesMotion ? nil : .smooth) { frame.show(.results) } }
         }
+        // A failure and "Exported" stand until the person goes on.
         .onChange(of: page.view.selection) { export.forget() }
-        .onChange(of: page.tool) { export.forget() }
-        .onChange(of: page.canvas.touch.isActive) { _, isActive in
-            guard isActive else { return }
-            export.forget()
-            room.failure = nil
-        }
+        .onChange(of: page.tool) { forget() }
+        .onChange(of: page.isCalibrating) { forget() }
+        .onChange(of: page.item.frame) { forget() }
+        .onChange(of: page.canvas.touch.isActive) { _, isActive in if isActive { forget() } }
+        .onChange(of: isComingBack, initial: true) { _, isComingBack in if !isComingBack { page.noteFrames() } }
+    }
+
+    private func forget() {
+        room.failure = nil
+        export.forget()
     }
 
     /// The rings kept with the file are being fitted again: until then nothing can be said of its scale.

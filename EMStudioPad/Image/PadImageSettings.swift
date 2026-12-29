@@ -77,15 +77,19 @@ struct PadCloseButton: View {
     let room: PadImages
     let item: OpenItem
     @State private var isAsking = false
+    @State private var lost = ""
 
     var body: some View {
-        Button(room.isPattern(item) ? "Close Pattern" : "Close Image") { if room.losesWork(of: item) { isAsking = true } else { room.close(item) } }
+        Button(room.isPattern(item) ? "Close Pattern" : "Close Image") {
+            guard let words = room.lostWork(of: item) else { return room.close(item) }
+            lost = words
+            isAsking = true
+        }
             .accessibilityIdentifier("pad.image.close")
             .confirmationDialog("Close \(item.url.lastPathComponent)?", isPresented: $isAsking, titleVisibility: .visible) {
                 Button("Close Without Them", role: .destructive) { room.close(item) }
             } message: {
-                Text(room.isPattern(item) ? "Its rings, spots and scale could not be kept and are lost."
-                    : "Its marks and the scale set by hand could not be kept and are lost.")
+                Text(lost)
             }
     }
 }

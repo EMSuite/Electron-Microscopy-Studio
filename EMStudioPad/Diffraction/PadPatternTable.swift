@@ -24,7 +24,10 @@ struct PadPatternTable: View {
                         line(row) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(PadPatternFormat.name(row)).fontWeight(.semibold)
-                                ForEach(words(row, hasScale: hasScale, expects: expects).filter { !$0.isEmpty }, id: \.self) { Text($0) }
+                                if row.radiusPx == nil { Text(row.verdictWords.asSentence) }
+                                ForEach(cells(row, hasScale: hasScale, expects: expects).filter { !$0.value.isEmpty }, id: \.title) {
+                                    Text("\($0.title) \($0.value)")
+                                }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -32,7 +35,8 @@ struct PadPatternTable: View {
                 }
             } else {
                 VStack(spacing: 0) {
-                    columns([""] + (hasScale ? ["Spacing", "q"] : []) + ["Radius"] + (expects ? ["Listed", "Difference"] : []))
+                    // Refused rings alone have no columns.
+                    columns([""] + (rows.contains { $0.radiusPx != nil } ? titles(hasScale: hasScale, expects: expects) : []))
                         .padding(.trailing, Self.deleteWidth)
                         .foregroundStyle(.padSecondary)
                         .accessibilityHidden(true)
@@ -43,7 +47,12 @@ struct PadPatternTable: View {
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.horizontal, 8)
                             } else {
-                                columns([PadPatternFormat.name(row)] + words(row, hasScale: hasScale, expects: expects))
+                                let cells = cells(row, hasScale: hasScale, expects: expects)
+                                columns([PadPatternFormat.name(row)] + cells.map(\.value))
+                                    // The headings are hidden from VoiceOver: each value says its own.
+                                    .accessibilityElement(children: .ignore)
+                                    .accessibilityLabel(([PadPatternFormat.name(row)] + cells.filter { !$0.value.isEmpty }.map { "\($0.title) \($0.value)" })
+                                        .joined(separator: ", "))
                             }
                         }
                     }
@@ -91,9 +100,14 @@ struct PadPatternTable: View {
     }
 
     /// Spacing and q once there is a scale, the radius, and against the standard its nearest ring and the difference from it.
-    private func words(_ row: DiffractionReadoutRow, hasScale: Bool, expects: Bool) -> [String] {
-        guard let radius = row.radiusPx else { return [row.verdictWords] }
-        return (hasScale ? [row.d.map(PadPatternFormat.spacing) ?? "", row.q.map(PadPatternFormat.q) ?? ""] : []) + [PadPatternFormat.radius(radius)]
+    private func cells(_ row: DiffractionReadoutRow, hasScale: Bool, expects: Bool) -> [(title: String, value: String)] {
+        guard let radius = row.radiusPx else { return [] }
+        let values = (hasScale ? [row.d.map(PadPatternFormat.spacing) ?? "", row.q.map(PadPatternFormat.q) ?? ""] : []) + [PadPatternFormat.radius(radius)]
             + (expects ? [PadPatternFormat.listed(row) ?? "None fits", PadPatternFormat.difference(row) ?? ""] : [])
+        return zip(titles(hasScale: hasScale, expects: expects), values).map { ($0, $1) }
+    }
+
+    private func titles(hasScale: Bool, expects: Bool) -> [String] {
+        (hasScale ? ["Spacing", "q"] : []) + ["Radius"] + (expects ? ["Listed", "Difference"] : [])
     }
 }

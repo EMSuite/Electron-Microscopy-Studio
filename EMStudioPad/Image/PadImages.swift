@@ -96,7 +96,7 @@ final class PadImages {
         }
         items.onDiffractionStep = { [weak self] item, _, _ in
             self?.show(item.id, asPattern: true)
-            self?.patterns[item.id]?.refresh()
+            self?.patterns[item.id]?.stepped()
         }
     }
 
@@ -196,12 +196,20 @@ final class PadImages {
         page?.hold(tool)
     }
 
-    /// Whether closing the file loses marks, rings, spots or a scale: they could not be written. Asks the disk.
-    func losesWork(of item: OpenItem) -> Bool {
-        if item.hasWork, work.losesMarks(of: item) { return true }
-        guard item.keepsWork, item.diffraction.work != nil else { return false }
-        work.flush(.image(item.id))
-        return !work.isKeeping(.image(item.id)) || !work.isOnDisk(.image(item.id))
+    /// What closing the file loses, in words: it could not be written. Nil where all is kept. Asks the disk.
+    func lostWork(of item: OpenItem) -> String? {
+        let losesMarks = item.hasWork && work.losesMarks(of: item)
+        var losesPattern = false
+        if item.keepsWork, item.diffraction.work != nil {
+            work.flush(.image(item.id))
+            losesPattern = !work.isKeeping(.image(item.id)) || !work.isOnDisk(.image(item.id))
+        }
+        return switch (losesMarks, losesPattern) {
+        case (true, true): "Its marks, rings, spots and scales could not be kept and are lost."
+        case (true, false): "Its marks and the scale set by hand could not be kept and are lost."
+        case (false, true): "Its rings, spots, centre and scale could not be kept and are lost."
+        case (false, false): nil
+        }
     }
 
     /// The canvas has put another tool in the Pencil's hand (its double tap or squeeze): the room takes it over. The canvas knows shapes

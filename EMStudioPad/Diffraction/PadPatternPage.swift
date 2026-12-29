@@ -68,10 +68,10 @@ final class PadPatternPage: Identifiable {
         }
     }
 
-    /// The Log switch the pattern was lit for; nil before the first time.
-    @ObservationIgnored private var litLog: Bool?
-    /// The frame of a stack the rings and spots were measured on.
-    private(set) var measuredFrame = 0
+    /// The pixels and the Log switch the pattern was lit for; nil before the first time.
+    @ObservationIgnored private var lit: DiffractionViewState.CanvasSource?
+    /// The frame of a stack each ring and spot was measured on.
+    private var frames: [UUID: Int] = [:]
     @ObservationIgnored private let ringID = UUID()
     @ObservationIgnored private lazy var rings = UndoRecorder<PadPatternPage, ValueChange<RingInHand>>(
         self, read: { $0.ring }, write: { page, ring, _ in page.ring = ring })
@@ -83,8 +83,7 @@ final class PadPatternPage: Identifiable {
         canvas = CanvasModel(image: size)
         ring = RingInHand(in: size)
         canvas.onChange = { [weak self] in self?.take($0) }
-        rings.onOutcome = { page, _ in page.room?.show(page.item.id, asPattern: true); page.refresh() }
-        measuredFrame = item.requestedFrame
+        rings.onOutcome = { page, _ in page.room?.show(page.item.id, asPattern: true); page.stepped() }
         analysis.bind(image)
         refresh()
     }
@@ -102,12 +101,12 @@ final class PadPatternPage: Identifiable {
         analysis.bind(image)
         analysis.findCentreOnOpen(image)
         await view.show(image: image, generation: item.session.generation, analysis: analysis)
-        guard !Task.isCancelled, litLog != view.useLog else { return }
-        // Over the full range the beam takes the colours and the rings stay dark: a pattern opens lit, and the person goes on from there. The
-        // Log switch changes the values shown and with them the window.
+        guard !Task.isCancelled, lit != view.canvasSource else { return }
+        // Over the full range the beam takes the colours and the rings stay dark: a pattern opens lit, and the person goes on from there. New
+        // pixels (another frame) and the Log switch open the whole range again.
         view.presentation.showMostValues()
-        if litLog == nil { view.presentation.gamma = 2 }
-        litLog = view.useLog
+        if lit == nil { view.presentation.gamma = 2 }
+        lit = view.canvasSource
     }
 
     // MARK: The canvas
@@ -155,6 +154,20 @@ final class PadPatternPage: Identifiable {
     /// The person goes on: what was refused is answered.
     func goOn() { refusal = nil }
 
+    /// A step was undone or redone.
+    func stepped() {
+        goOn()
+        refresh()
+    }
+
+    /// The frames other than the one shown that rings or spots were measured on, counted from 1.
+    var otherFrames: [Int] { Set(rows.compactMap { frames[$0.id] }).subtracting([item.frame]).map { $0 + 1 }.sorted() }
+
+    /// The rings and spots kept with the file are back: they were fitted again on the frame shown.
+    func noteFrames() {
+        for row in rows where frames[row.id] == nil { frames[row.id] = item.frame }
+    }
+
     // MARK: Steps
 
     private func take(_ change: CanvasChange) {
@@ -179,7 +192,11 @@ final class PadPatternPage: Identifiable {
     }
 
     func setReach(_ reach: Double) {
+        // The button that fits comes back with the ring in hand, after a refusal too.
+        view.selection = nil
+        goOn()
         rings.nudge(UndoName.change(.calibrationRing), in: undoManager) { $0.ring.reach = reach }
+        refresh()
     }
 
     func setRadius(_ radius: Double) {
@@ -198,9 +215,9 @@ final class PadPatternPage: Identifiable {
             view.selection = listed.id
             return
         }
-        measuredFrame = item.frame
         analysis.steps.perform(.addSpot, in: undoManager) { $0.addSpot(image: image, row: onImage.y, column: onImage.x) }
         view.selection = analysis.lastAdded
+        noteFrames()
     }
 
     private func moveSpot(_ id: UUID, to point: CGPoint) {
@@ -211,15 +228,18 @@ final class PadPatternPage: Identifiable {
             $0.addSpot(image: image, row: onImage.y, column: onImage.x)
         }
         view.selection = analysis.lastAdded
+        noteFrames()
     }
 
     func remove(_ id: UUID) {
+        goOn()
         analysis.remove(id, undoManager: undoManager)
         if view.selection == id { view.selection = nil }
         refresh()
     }
 
     func removeAll() {
+        goOn()
         analysis.steps.perform(.removeAllMarks, in: undoManager) { $0.removeAll() }
         view.selection = nil
         refresh()
@@ -240,7 +260,7 @@ final class PadPatternPage: Identifiable {
         view.setAnnulus(inner: annulus.inner, outer: annulus.outer)
         let family = isCalibrating && families.indices.contains(analysis.familyIndex) ? families[analysis.familyIndex].family : nil
         guard !isCalibrating || family != nil else { return }
-        let before = Set(analysis.rings.map(\.id))
+        let before = Set(analysis.rings.map(\.id)), frame = item.frame
         let running = analysis.fitRing(image: image, inner: annulus.inner, outer: annulus.outer, calibrateOn: family, undoManager: undoManager)
         Task {
             await running?.value
@@ -249,7 +269,7 @@ final class PadPatternPage: Identifiable {
             refusal = analysis.failure.map { Refusal(title: family == nil ? "No ring fitted" : "Not calibrated", reason: $0) }
             if let landed {
                 view.selection = landed.id
-                measuredFrame = item.frame
+                frames[landed.id] = frame
                 if family != nil, refusal == nil { standardBefore = nil }
             }
             refresh()
@@ -261,6 +281,8 @@ final class PadPatternPage: Identifiable {
         guard deltaQ > 0 else { return refusal = Refusal(title: "Pixel size not set", reason: "It must be more than zero.") }
         set(.changeDeltaQ) { $0.typedDeltaQ = deltaQ }
     }
+
+    func setCentre(row: Double, column: Double) { set(.changeCentre) { $0.setCentre(row: row, column: column) } }
 
     /// Takes the pattern's steps off the window's list. For one that closes.
     func forgetSteps() {

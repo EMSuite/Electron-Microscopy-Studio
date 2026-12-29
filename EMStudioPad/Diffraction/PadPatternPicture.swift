@@ -103,8 +103,11 @@ private struct PadSpotButtons: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Button("Copy", systemImage: "document.on.document") { UIPasteboard.general.string = page.value(of: mark) }
-                .accessibilityIdentifier("pad.pattern.spot.copy")
+            // A spot that was not fitted has no number.
+            if let value = page.value(of: mark) {
+                Button("Copy", systemImage: "document.on.document") { UIPasteboard.general.string = value }
+                    .accessibilityIdentifier("pad.pattern.spot.copy")
+            }
             Button("Delete", systemImage: "trash", role: .destructive) { page.remove(mark.id) }
                 .accessibilityIdentifier("pad.pattern.spot.delete")
         }
