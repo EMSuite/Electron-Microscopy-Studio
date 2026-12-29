@@ -245,7 +245,7 @@ fields once a release is tagged, starting with 2.0.0.
 mac4DSTEM's dataset windows do), File > New Window (⌘N) opens another, and macOS's own window tabs work (the tab bar, Window >
 Merge All Windows). The app knows its windows through `AppWindows`: a Finder open goes to the window in front; the quit question
 is asked over every window; the launch arguments' documents open in the first window only; the Objects window shows the front
-window's table. A window closed with marks not saved to their session file, or with a room still working, is parked and shown
+window's table. A window closed with marks the app could not keep, or with a room still working, is parked and shown
 again by the next window made, so closing a window still loses nothing, which was the single window's promise (ADR 007); a
 window with nothing to lose lets go of its files when it closes. Open Recent's list and the last session's record are the app's,
 shared by the windows (the last session is the record of the window that changed last). In this step a file still opens into the
@@ -320,7 +320,8 @@ not counts") opens with Show Scale Bar off, on screen and in Export Image's scal
 before. That includes an export with a burned-in bar stored as single-channel grey, which nothing tells from counts. The rule is
 `ImagePresentation.startsWithScaleBar(notes:)`, applied once, at the file's first read (`OpenItem.publish`): a file read again
 after it went cold keeps what the person chose. The Image room's Display section says why under Show Scale Bar, which brings the
-bar back; Export Image follows the toggle as before. The bar is not moved to another corner, and nothing looks for a bar in the
+bar back; Export Image follows the toggle as before. The Diffraction room's pattern and its figure follow the same rule and the same
+toggle (#1422). The bar is not moved to another corner, and nothing looks for a bar in the
 pixels. The calibration stays in Calibration and Info, Particles still finds a burned-in bar as objects (#110), and no number,
 calibration or exported pixel of any other file changes. Since #110 the Particles section says so on a render and offers a region to analyse (ImageJ's
 rectangle selection) that leaves the burned-in bar and labels out; with no region its numbers are as before.
@@ -351,7 +352,7 @@ instead. If renders without a bar of their own turn out to be the common case, r
 **What.** Before its format is asked, a file is opened once for reading (`FileRouting.accessRefusal`): one that is gone is
 refused as "no longer where it was", one macTEM may not read as "macTEM was not given access to … open it with File > Open…,
 drop it on the window or open it from the Finder". A file of a batch that would get a tab of its own is looked at first
-(`tabsChecked`): a refused one is named in the alert of the window it came from and gets no tab.
+(`tabsChecked`): a refused one is named in the message of the window it came from and gets no tab.
 
 **Why.** Driven 2026-11-11: a Ceta TIFF and a Velox EMD given by path at launch (`--open`, which the sandbox does not grant)
 were refused as "not a format macTEM opens", the sniff having read no bytes, and each left an empty tab. Preview opens no
@@ -971,8 +972,8 @@ grey picture and length words of #1384 are gone.
 part; one model needs none. `PadExportTwinTests` checks it from outside: the Mac app measures the line each iPad CSV names and writes
 the same CSV.
 
-**Not yet.** Marks and a scale set by hand are read from the session file beside an image and are not written: iPadOS gives an app the file a
-person picks, not its neighbours. They go with the image or the app, and the room says so. Where they are kept on iPad is the next step.
+**Marks.** Marks and a scale set by hand are read from the session file beside an image and are not written there: iPadOS gives an app the
+file a person picks, not its neighbours. The app keeps them (2026-12-28, "Marks are kept").
 
 **What would reverse it.** A room whose iPad version works on other state, not only with other controls.
 
@@ -997,6 +998,16 @@ place. Both say so before it happens. File > Start Over… clears a file's work.
 
 **Why its own folder, not a session file beside the data.** Data folders are often read-only, on a server, or shared, and the sandbox
 asks before the app may write beside a file. The marks' session file stays what it was: the one to share.
+
+**Marks are kept.** Marks and a scale set by hand that are not in the session file are kept the same way, on the Mac and on iPad, in a
+record of their own that holds the session file's two texts (`KeptMarks`). Close File and Quit ask about marks only when the app could not
+keep them. Save to Session writes the session file as before, and the record then goes. When both exist, the kept marks are shown and the
+session file stays as it is: a save over one that has changed since asks first, and Go Back to Session File… shows its marks instead. The
+other rule, the session file first, would have dropped unsaved marks without a word whenever a colleague had saved theirs.
+A file written anew while its image is open is another file to the record: read again, its marks are kept for what it is now, unless it has
+kept marks already, which stay; not read again, the close asks. A second copy of the same bytes shares the record. Marks in it are
+never written over by the other copy's: that one's are then not kept, the room says so, and its close asks. A session file from a newer version is never written over nor gone back to. One that macOS keeps from the app can be chosen
+under kept marks, which stay; iPad offers Go Back to Session File too, as deleting every mark there would otherwise hide the file's for good.
 
 **The demo scans keep nothing**, so a tutorial starts the same way each time. Nor does a file the agent door opens with `fresh`.
 
@@ -1146,6 +1157,64 @@ the pane, and a title's edge drags its column. It names no AppKit view, so the i
 
 **What would reverse it.** A `Table` that takes its rows by place. The other tables of the app are short and stay `Table`s.
 
+## 2026-12-28 — The EBSD rooms in the shared look: the larger map, its key beside it, one set of marks
+
+**What.** Maps draws its map with the Detail in a band under it, or beside it as before, whichever gives the larger map at the dividers'
+first places (`MapArrangement`); the arrangement on screen stays until the other one is 10 % larger, so dragging a window's edge does not
+flicker, and each has a divider of its own. The band has no title, its tabs name what it shows, and the pattern, its words and the colour
+key are as high as the band. In Maps, Indexing and Compare one view draws the IPF key with its corner names (`IPFKeyCell`); keys, phase
+legends, colour bars and "not indexed" with its number stand on the ground under or beside the map (`MapWithKey`), in a place kept before
+a run, so neither Index nor another layer moves the map. The picked point is a cross, white on a map in colours and yellow on a gray one.
+Detected bands that match are cyan and solid, unmatched ones orange and dashed, the simulation cyan (dotted in Indexing), and "Pattern with
+overlay" exports the same inks. EBSD patterns open on their 0.5th to 99.5th percentile; maps of quantities stay at the 1st to 99th. Phases
+drawn in matplotlib's Tableau colours appear in the suite's palette in the map, its legend, the exported figure and the Indexing room
+(`PhasePalette`).
+
+**Why.** The walk of 28 Dec 2026: a scan wider than high stood small in the left half of the window beside a mostly empty panel, the
+indexing legend covered the map's corner, and each room drew its own circles, labels and zoom text. The stored colour names stay orix's
+(`tab:blue` and so on), so a file written here still opens there with the same names; only the drawing changes, because Tableau's
+red and green are one colour to many readers.
+
+**Grain and phase boundaries keep no dark edge**: at one map pixel a grain it would cover the grain.
+
+**What would reverse it.** A drive in which the band's pictures are too small to read a pattern; then the pattern gets a larger share.
+
+## 2026-12-28 — Images and patterns open without their outliers
+
+**What.** A picture opens on a contrast window made from its own values, and the Contrast row above its histogram says Auto, Full Range or
+Set by Hand. Auto is the 0.5th to 99.5th percentile of an image of a detector and of an EBSD pattern, everything up to the 99.8th of a
+diffraction pattern (its dark end is the background, and nothing is cut there), and the 1st to 99th of a map of a quantity, as before. The
+iPad's Image room opens the same way (`OpeningContrast`). Images and patterns open in gray. The window is read from about 65 536 pixels
+spread over every column.
+
+On its full range, without the row, opens what holds no outliers to leave out: a picture that was exported with its contrast (a TIFF of the
+screen, a colour TIFF, a PNG, a JPEG), whose author has chosen it already, and an image the app computed. A simulated image with a measured
+one beside it (Place Beside) opens as the measured image does, since its hot pixels are in the picture; when the measured image goes, the
+simulation has its full range again. A window set by hand on the pair is in the measured image's counts and goes with it, also when another
+image takes its place.
+
+In the FFT room the Region, Masked Inverse, ABSF and Wiener views follow the file's rule over their own values: a filtered image is made of
+the detector's pixels, a hot one included, and drawn over its whole range it stood dark beside an Original that leaves the pixel out. They
+follow Full Range too, but not a window set by hand, which is in the file's values. A strain map opens on the 1st to 99th percentile as
+every map of a quantity, made symmetric about zero by its larger end, of the points where the lattice is seen: both reflections' fringe
+amplitudes reach half their own 99th percentile. Beside a crystal the phase is noise and its slope takes any value; over all points that noise
+set the range (±63 % on a real image) and the crystal stood nearly white. Every point is drawn, the words under the map say how many lie
+beyond the bar, and with the image's Contrast on Full Range the map shows every value.
+
+Reset Range under the histogram has two steps: a window set by hand goes back to Auto, and Auto opens to the full range. Same contrast for
+every frame holds the window shown; switched off, it goes back to what was chosen before it, Auto or Full Range.
+
+**Why.** One hot pixel took the whole contrast: a file of 35 to 60000 whose picture lies between 146 and 352 opened black, and its window had
+to be set by hand first. Percentiles, not a multiple of the standard deviation: they are the same for a narrow and a long-tailed
+distribution, a hot pixel does not move them, and they can be said in one sentence. Half a percent of an image is lost to the eye at each
+end; a pattern's brightest 0.2 % are its spots, so more would flatten them.
+
+**No number changes.** Measurements, profiles and exports of data read the pixels. An exported figure is drawn on the window on screen and
+states it.
+
+**What would reverse it.** Images whose few extreme pixels are the finding, such as single bright atoms on a dark support: then their kind
+opens on its full range, as a render does.
+
 ## 2026-12-28 — Saving and exporting is walked through the save panel once a week (#1442)
 
 **Decided.** `SaveExportJourney` runs every Sunday on GitHub's Mac, on `main`; the other journeys stay by hand (2026-11-10).
@@ -1225,3 +1294,36 @@ missed. The second warning is one press further away than it was; the button say
 
 **What would reverse it.** People who do not find their table. Then the line above the picture names it with a button; the area still does
 not open by itself.
+
+## 2026-12-29 — An error is part of the window, not an alert
+
+**What.** A file that did not open, a failed export or a refused mark stands as a panel at the foot of the window (EMSuiteUI's `problemPanel`): what
+did not happen, why in one sentence, the ways out that fit the cause, and Copy Details with the system's codes. It stays until it is closed or
+answered, and the next Open takes it away. Where the centre has nothing else to show (a file that can't be read again, a first EELS map that was
+refused) the same words fill it. An open the person stopped says nothing. Questions that need an answer first (Start Over, closing files with
+unsaved marks) stay alerts.
+
+**Why.** The alert held the whole window for a file that did not open, over data that was still good, and OK was its only answer. HIG, Alerts:
+"Avoid using an alert merely to provide information."
+
+**What would reverse it.** People missing the panel, or an error after which nothing in the window may be used.
+
+## 2026-12-29 — A map knows how the sample lies on it (#1497)
+
+**What.** Slip traces and the picked point's unit cell are drawn as they lie in the map. Each map says where the sample's X points on its
+picture: up for EDAX's `.ang` and HDF5, EMsoft, orix, kikuchipy and our own indexing, left for Oxford, Bruker and NanoMegas ASTAR. Y is a
+quarter turn counter-clockwise from X, because Z points at the reader. The Slip section shows it and changes it.
+
+**Why.** Up to 2.6.1 every map was drawn as if X pointed right and Y down, which no maker uses, and it is a mirror image: with Z towards the
+reader there is no such frame. DefDAP's numbers were right; its arrows have Y up on the screen and ours had it down. On straight twin
+boundaries, which lie along the trace of a plane both grains share, the drawn trace was off by 45° (median) on an Oxford map and 36° on
+kikuchipy's nickel scan. It is now 2.3° and 2.2° (`SampleXOnMapTests`). D-SEM-101 took no frame change so as to show one frame throughout; the
+frame is now the map's own, stated.
+
+**What stays open.** An `.ang` or `.ctf` does not say where X points, and EDAX exports have four settings. EDAX's HDF5 (`Coordinate System`)
+and Oxford's `.h5oina` (`Scanning Rotation Angle`) can say it; the reader does not pass it on yet. The boundaries prove it for cubic metals only.
+The app's own `.ctf` holds the Indexing room's angles unchanged, so it opens with X up like the run it came from. A trace looks the same after a half turn, so the
+boundaries tell up from left but not up from down: that part follows kikuchipy's reference frames and MTEX's defaults. An Oxford file
+with an acquisition surface or a scan rotation other than zero is not corrected.
+
+**What would reverse it.** A map of a known crystal whose drawn cell is a half turn off.

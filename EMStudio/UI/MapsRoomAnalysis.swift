@@ -17,8 +17,10 @@ import TEMSession
 
 // MARK: - The overlay on the map
 
-/// Grain boundaries (white), phase boundaries (black), the selected grain's outline (the accent colour) and its slip traces through its
-/// centroid (each plane in DefDAP's trace colour), drawn in the map's own pixel coordinates through the pane's zoom. The traces carry no
+/// Grain boundaries (white), phase boundaries (black), the selected grain's outline (the ink of a region) and its slip traces through its
+/// centroid (each plane in DefDAP's trace colour), drawn in the map's own pixel coordinates through the pane's zoom. The outline and the
+/// traces have the dark edge of every mark on a picture; the boundaries have none, because on a map of small grains it would cover the
+/// grains, and their white and black already say which kind each is. The traces carry no
 /// labels on the map (#1095: a grain's thirty plates piled over the map's corner): the Slip table names each plane with its trace's
 /// angle and colour, which tell the lines apart without the colours too (#799).
 struct MapsAnalysisOverlay: View {
@@ -39,18 +41,18 @@ struct MapsAnalysisOverlay: View {
                                lineWidth: boundary * OverlaySignal.phaseBoundary.widthScale)
             }
             if !session.selectedOutline.isEmpty {
-                context.stroke(path(session.selectedOutline), with: .color(.accentColor),
-                               lineWidth: OverlaySignal.width(LayoutPolicy.mapsOutlineLineWidth, increasedContrast: high))
+                context.strokeOnPicture(path(session.selectedOutline), with: MarkInk.region.color,
+                                        width: OverlaySignal.width(LayoutPolicy.mapsOutlineLineWidth, increasedContrast: high))
             }
-            if session.showsSlipTraces, let row = session.selectedRow, let slip = session.selectedSlip {
+            if session.showsSlipTraces, let sampleX = session.document?.sampleX, let row = session.selectedRow, let slip = session.selectedSlip {
                 let half = max(3, (Double(row.points)).squareRoot() / 2)
                 for plane in slip.planes where plane.traceAngle.isFinite {
-                    let d = MapsRoomFormat.traceDirection(plane.traceAngle) * half
+                    let d = MapsRoomFormat.traceDirection(plane.traceAngle, sampleX: sampleX) * half
                     var p = Path()
                     p.move(to: geometry.panePoint(of: ImagePoint(x: row.centroid.x - d.x, y: row.centroid.y - d.y)))
                     p.addLine(to: geometry.panePoint(of: ImagePoint(x: row.centroid.x + d.x, y: row.centroid.y + d.y)))
-                    context.stroke(p, with: .color(Self.traceColour(plane.colour)),
-                                   lineWidth: OverlaySignal.width(LayoutPolicy.mapsTraceLineWidth, increasedContrast: high))
+                    context.strokeOnPicture(p, with: Self.traceColour(plane.colour),
+                                            width: OverlaySignal.width(LayoutPolicy.mapsTraceLineWidth, increasedContrast: high))
                 }
             }
         }
@@ -106,32 +108,33 @@ struct MapsAnalysisOverlay: View {
 
 // MARK: - The Detail panel
 
-/// The Detail panel's content, the centre's trailing panel (#1089, #1095): the pictures that sat on the map (the picked point, the
-/// colour key) and the results pane's pictures (pole figures with the IPF density, ODF sections, histogram), one at a time behind the
-/// panel's tabs (`MapsDetailTab`). The Grains table and the slip planes are tables of the bottom area (`MapsTablePane`).
+/// The Detail of the map: the pictures that sat on it (the picked point, the colour key) and the results pane's pictures (pole figures
+/// with the IPF density, ODF sections, histogram), one at a time behind the tabs (`MapsDetailTab`), in a band under the map or in the
+/// centre's trailing panel beside it (`MapArrangement`). The Grains table and the slip planes are tables of the bottom area
+/// (`MapsTablePane`).
 struct MapsDetailPane: View {
     let session: OrientationMapSession
     @Bindable var state: MapsRoomState
     /// The Patterns room's session when the map is on its scan: the Point tab shows its pattern.
     let patterns: EBSDSession?
+    let arrangement: MapArrangement
 
     var body: some View {
-        VStack(spacing: 6) {
-            HStack {
-                // Full width, as every segmented control (control-placement §3, #629): MacEMUI's `SegmentedControl`, because a
-                // segmented `Picker` keeps its own width whatever frame it is given (the drive of 16 Nov saw it stay 480 pt and centred).
-                // Alone in its row, so the tabs keep their width whichever is chosen (#1060): a tab's one choice (the histogram's
-                // kind, the texture's phase) is on that tab's own header line.
-                SegmentedControl(label: "Detail", segments: MapsDetailTab.allCases.map { .title($0.rawValue) },
-                                 selection: Binding(get: { MapsDetailTab.allCases.firstIndex(of: state.detailTab) ?? 0 },
-                                                    set: { if MapsDetailTab.allCases.indices.contains($0) { state.detailTab = MapsDetailTab.allCases[$0] } }))
-                    .frame(maxWidth: .infinity)
-                    .accessibilityIdentifier("maps.results.tabs")
-            }
-            .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 6) {
+            // The panel's full width, as every segmented control (control-placement §3, #629): MacEMUI's `SegmentedControl`, because a
+            // segmented `Picker` keeps its own width whatever frame it is given (the drive of 16 Nov saw it stay 480 pt and centred). Across
+            // the whole centre it would be a stripe, so in the band it ends where its four names have their room. Alone in its row, so the
+            // tabs keep their width whichever is chosen (#1060): a tab's one choice (the histogram's kind, the texture's phase) is on that
+            // tab's own header line.
+            SegmentedControl(label: "Detail", segments: MapsDetailTab.allCases.map { .title($0.rawValue) },
+                             selection: Binding(get: { MapsDetailTab.allCases.firstIndex(of: state.detailTab) ?? 0 },
+                                                set: { if MapsDetailTab.allCases.indices.contains($0) { state.detailTab = MapsDetailTab.allCases[$0] } }))
+                .frame(maxWidth: arrangement == .below ? LayoutPolicy.mapsBandTabsWidth : .infinity)
+                .accessibilityIdentifier("maps.results.tabs")
+                .fixedSize(horizontal: false, vertical: true)
             Group {
                 switch state.detailTab {
-                case .point: MapsPointTab(session: session, patterns: patterns)
+                case .point: MapsPointTab(session: session, patterns: patterns, arrangement: arrangement)
                 case .poleFigures: MapsTextureFigures(session: session, odf: false)
                 case .odf: MapsTextureFigures(session: session, odf: true)
                 case .histogram: MapsHistogramPane(session: session, state: state)
@@ -142,7 +145,7 @@ struct MapsDetailPane: View {
         // The tabs stay at the top of the panel whatever its height: centred, they moved with each tab's content and, with the Output pane
         // open, a figure taller than the pane pushed them out of view (drive 2026-11-08). The minimum height of 0 keeps a tall figure from
         // moving the split; the texture figures size themselves to the panel (`MapsTextureLayout`, #1060).
-        .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)   // science: no minimum, never a size
+        .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)   // science: no minimum, never a size
         .clipped()
     }
 }
@@ -213,19 +216,26 @@ struct MapsGrainsTable: View {
                         session.selectGrains(picked)
                     }), sortOrder: $sortOrder) {
                         TableColumn("Grain", value: \.id) { Text(verbatim: "\($0.id)").monospacedDigit() }
-                        TableColumn("Phase", value: \.phaseName)
-                        TableColumn("Points", value: \.points) { Text(verbatim: "\($0.points)").monospacedDigit() }
+                            .sized(.grain(among: analysis.table.count))
+                        TableColumn("Phase", value: \.phaseName) { Text(verbatim: $0.phaseName).help($0.phaseName) }.sized(.phase)
+                        TableColumn("Points", value: \.points) { Text(verbatim: "\($0.points)").monospacedDigit() }.sized(.points)
                         TableColumn(SEMColumnSpeech.header("ECD (\(unit))"), value: \.diameter) {
                             Text(MapsRoomFormat.length($0.diameter, places: places)).monospacedDigit()
                         }
+                        .sized(.diameter)
                         TableColumn(SEMColumnSpeech.header("φ₁ (°)"), value: \.phi1) { Text(MapsRoomFormat.angle($0.phi1)).monospacedDigit() }
+                            .sized(.fourFigures)
                         TableColumn(SEMColumnSpeech.header("Φ (°)"), value: \.capitalPhi) { Text(MapsRoomFormat.angle($0.capitalPhi)).monospacedDigit() }
+                            .sized(.fourFigures)
                         TableColumn(SEMColumnSpeech.header("φ₂ (°)"), value: \.phi2) { Text(MapsRoomFormat.angle($0.phi2)).monospacedDigit() }
+                            .sized(.fourFigures)
                         TableColumn(SEMColumnSpeech.header("GOS (°)"), value: \.gosDegrees) {
                             Text(MapsRoomFormat.angle($0.gosDegrees, digits: 2)).monospacedDigit()
                         }
+                        .sized(.spread)
                         TableColumn("Schmid") { row in Text(GrainTableFormat.schmid(row, byGrain: session.schmidByGrain)).monospacedDigit() }
-                        TableColumn("Neighbours", value: \.neighbours) { Text(verbatim: "\($0.neighbours)").monospacedDigit() }
+                            .sized(.schmid)
+                        TableColumn("Neighbours", value: \.neighbours) { Text(verbatim: "\($0.neighbours)").monospacedDigit() }.sized(.neighbours)
                     }
                     .focused($tableFocused)
                     .onCopyCommand(perform: session.selectedGrains.isEmpty ? nil : { copied(unit: unit, places: places) })
@@ -272,7 +282,7 @@ nonisolated struct MapsSlipRow: Identifiable, Equatable, Sendable {
     /// DefDAP's trace colour name, as the map draws the trace.
     let colour: String
     let schmid: Double
-    /// Degrees from the map's +y axis, counter-clockwise; NaN for a plane parallel to the map (no trace).
+    /// Degrees from the sample's Y, counter-clockwise; NaN for a plane parallel to the map (no trace).
     let traceDegrees: Double
     /// Degrees between the plane and the map plane.
     let inclinationDegrees: Double
@@ -364,7 +374,8 @@ extension GrainRow {
 // MARK: The texture figures
 
 /// The pole figures and the IPF-Z density (Pole figures tab), or the ODF's φ₂ sections (ODF tab), of one phase, each in the inferno
-/// colormap from 0 to its largest density (multiples of a random distribution), with that maximum under it.
+/// colormap from 0 to its own largest density (multiples of a random distribution), which stands over it at the right. The figures share
+/// one colour bar, with the phase and how they were made in the words beside or under them (`MapsTextureLayout`).
 struct MapsTextureFigures: View {
     let session: OrientationMapSession
     let odf: Bool
@@ -373,38 +384,40 @@ struct MapsTextureFigures: View {
         Group {
             if let texture = session.texture {
                 let figures = odf ? texture.odfSections : texture.poleFigures + (texture.inversePoleFigure.map { [$0] } ?? [])
-                let selected = session.selectedRows.filter { $0.phaseID == texture.phaseID }.map(\.orientation)
                 let aspect = figures.map { CGFloat($0.raster.height) / CGFloat(max($0.raster.width, 1)) }.max() ?? 1
-                VStack(alignment: .leading, spacing: 0) {
-                    // The tab's own header line (#1060): the phase, when the map has more than one.
-                    MapsTexturePhasePicker(session: session)
-                        .padding(.horizontal, MapsTextureLayout.padding).padding(.top, 6)
-                    // The figures take the pane's size, aspect kept, in as many columns as make them largest; the caption wraps under
-                    // them (#1060: at a fixed 150 pt the strip cut their lower third and the caption mid-word).
-                    GeometryReader { proxy in
-                        let arrangement = MapsTextureLayout.arrangement(count: figures.count, aspect: aspect, in: proxy.size)
-                        ScrollView(.vertical) {
-                            VStack(alignment: .leading, spacing: MapsTextureLayout.spacing) {
-                                Grid(alignment: .topLeading, horizontalSpacing: MapsTextureLayout.spacing, verticalSpacing: MapsTextureLayout.spacing) {
-                                    ForEach(Array(stride(from: 0, to: figures.count, by: arrangement.columns)), id: \.self) { start in
-                                        GridRow {
-                                            ForEach(start..<min(start + arrangement.columns, figures.count), id: \.self) { index in
-                                                MapsTextureFigureCell(figure: figures[index], odf: odf, side: arrangement.side,
-                                                                      markers: MapTexture.poleMarkers(figures[index], orientations: selected))
-                                                    .accessibilityIdentifier("maps.\(odf ? "odf" : "pole").\(index)")
-                                            }
-                                        }
-                                    }
+                let selected = session.selectedRows.filter { $0.phaseID == texture.phaseID }.map(\.orientation)
+                let picksPhase = session.texturePhases.count > 1
+                // The figures take the pane's size, aspect kept, in as many columns as make them largest (#1060: at a fixed 150 pt the
+                // strip cut their lower third and the caption mid-word).
+                GeometryReader { proxy in
+                    let arrangement = MapsTextureLayout.arrangement(count: figures.count, aspect: aspect, picksPhase: picksPhase, in: proxy.size)
+                    switch arrangement.words {
+                    case .beside:
+                        HStack(alignment: .top, spacing: MapsTextureLayout.spacing) {
+                            grid(figures, selected: selected, in: arrangement)
+                            ScrollView(.vertical) {
+                                VStack(alignment: .leading, spacing: MapsTextureLayout.wordsSpacing) {
+                                    MapsTexturePhasePicker(session: session)
+                                    words(texture)
                                 }
-                                Text(verbatim: MapsRoomFormat.textureCaption(texture, odf: odf))
-                                    .font(.caption).foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .accessibilityIdentifier("maps.texture.caption")
                             }
-                            .padding(MapsTextureLayout.padding)
+                            .scrollBounceBehavior(.basedOnSize)
+                            .frame(minWidth: MapsTextureLayout.wordsWidth, maxWidth: MapsTextureLayout.wordsWidth * 2, alignment: .leading)
                         }
-                        .scrollBounceBehavior(.basedOnSize)
+                    case .under:
+                        VStack(alignment: .leading, spacing: 0) {
+                            // The tab's own header line (#1060): the phase, when the map has more than one.
+                            MapsTexturePhasePicker(session: session)
+                                .padding(.horizontal, MapsTextureLayout.padding).padding(.top, MapsTextureLayout.wordsSpacing)
+                            ScrollView(.vertical) {
+                                VStack(alignment: .leading, spacing: MapsTextureLayout.spacing) {
+                                    grid(figures, selected: selected, in: arrangement)
+                                    words(texture)
+                                }
+                                .padding(MapsTextureLayout.padding)
+                            }
+                            .scrollBounceBehavior(.basedOnSize)
+                        }
                     }
                 }
             } else if session.isTexturing {
@@ -425,19 +438,67 @@ struct MapsTextureFigures: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(odf ? "maps.odf" : "maps.poleFigures")
     }
+
+    private func grid(_ figures: [MapTexture.Figure], selected: [SIMD4<Double>], in arrangement: MapsTextureLayout.Arrangement) -> some View {
+        Grid(alignment: .topLeading, horizontalSpacing: MapsTextureLayout.spacing, verticalSpacing: MapsTextureLayout.spacing) {
+            ForEach(Array(stride(from: 0, to: figures.count, by: arrangement.columns)), id: \.self) { start in
+                GridRow {
+                    ForEach(start..<min(start + arrangement.columns, figures.count), id: \.self) { index in
+                        MapsTextureFigureCell(figure: figures[index], odf: odf, side: arrangement.side,
+                                              markers: MapTexture.poleMarkers(figures[index], orientations: selected))
+                            .accessibilityIdentifier("maps.\(odf ? "odf" : "pole").\(index)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// The scale the figures share and how they were made; the caption wraps.
+    private func words(_ texture: MapTexture) -> some View {
+        VStack(alignment: .leading, spacing: MapsTextureLayout.wordsSpacing) {
+            VStack(spacing: 2) {
+                MapsColourBar().frame(height: LayoutPolicy.mapsColourBarHeight)
+                HStack(spacing: 4) {
+                    Text(verbatim: "0")
+                    Spacer(minLength: 0)
+                    Text("each figure's maximum")
+                }
+                .font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(maxWidth: MapsTextureLayout.wordsWidth)
+            .accessibilityHidden(true)   // each figure says its maximum
+            Text(verbatim: MapsRoomFormat.textureCaption(texture, odf: odf))
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("maps.texture.caption")
+        }
+    }
 }
 
 /// How the Pole figures and ODF tabs fit their figures to the pane (#1060): every figure the same width, aspect kept, in the number of
-/// columns that makes them largest while all of them, each with its title, colour bar and maximum, and the caption under them fit the
-/// pane. Below `minimumSide` they keep that width and the pane scrolls. Pure, so a test pins it.
+/// columns that makes them largest while all of them and their words fit the pane. The words (the phase, the shared scale, how the figures
+/// were made) stand under the figures or in a column at their right, which leaves the whole height of a low, wide pane, the band under the
+/// map, to the figures. Where not even `minimumSide` fits, the figures take the width in as many columns as it holds and the pane scrolls.
+/// Pure, so a test pins it.
 nonisolated enum MapsTextureLayout {
-    /// Between two figures, and around them.
+    enum Words { case under, beside }
+
+    /// Between two figures, and around them when their words stand under them.
     static let spacing: CGFloat = 16
     static let padding: CGFloat = 10
-    /// A figure's lines besides its picture: the title, the colour bar and the maximum, with the gaps between them.
-    static let cellChrome: CGFloat = 16 + 4 + 8 + 4 + 14
-    /// The caption under the figures: three lines of caption text.
-    static let captionReserve: CGFloat = 48
+    /// The line over a figure, with its title and its maximum, and the gap to the picture.
+    static let titleLine: CGFloat = 14
+    static let titleSpacing: CGFloat = 3
+    /// The words under the figures: the colour bar with its line, and three lines of caption.
+    static let wordsReserve: CGFloat = 8 + 2 + 14 + wordsSpacing + 48
+    static let wordsSpacing: CGFloat = 6
+    /// The line with the phase, over figures whose words are under them.
+    static let phaseLine: CGFloat = 22 + wordsSpacing
+    /// The words' column at the figures' right.
+    static let wordsWidth: CGFloat = 160
+    /// The words go beside the figures only for pictures this much larger, so a pane near the limit keeps its arrangement.
+    static let gain: CGFloat = 1.1
     /// A figure narrower than this is not read; the pane scrolls instead.
     static let minimumSide: CGFloat = 64
     /// A figure wider than this gains nothing.
@@ -447,30 +508,53 @@ nonisolated enum MapsTextureLayout {
         let columns: Int
         /// Each figure's width; its picture is `side × aspect` tall.
         let side: CGFloat
+        let words: Words
     }
 
-    /// The largest arrangement of `count` figures, each `aspect` times as tall as wide, that fits `size`.
-    static func arrangement(count: Int, aspect: CGFloat, in size: CGSize) -> Arrangement {
-        guard count > 0 else { return Arrangement(columns: 1, side: minimumSide) }
-        var best = Arrangement(columns: 1, side: 0)
-        for columns in 1...count {
-            let rows = rowCount(count, columns: columns)
-            let byWidth = (size.width - 2 * padding - CGFloat(columns - 1) * spacing) / CGFloat(columns)
-            let pictures = size.height - 2 * padding - captionReserve - spacing - CGFloat(rows - 1) * spacing - CGFloat(rows) * cellChrome
-            let byHeight = pictures / CGFloat(rows) / max(aspect, 0.01)
-            let side = min(byWidth, byHeight, maximumSide)
-            if side > best.side { best = Arrangement(columns: columns, side: side) }
+    /// The largest arrangement of `count` figures, each `aspect` times as tall as wide, that fits `size`; `picksPhase` when the words
+    /// hold the choice of the phase.
+    static func arrangement(count: Int, aspect: CGFloat, picksPhase: Bool = false, in size: CGSize) -> Arrangement {
+        guard count > 0 else { return Arrangement(columns: 1, side: minimumSide, words: .under) }
+        let tall = max(aspect, 0.01)
+        func best(_ words: Words) -> Arrangement {
+            let room = room(words, picksPhase: picksPhase, in: size)
+            return (1...count).reduce(Arrangement(columns: 1, side: 0, words: words)) { best, columns in
+                let rows = CGFloat(rowCount(count, columns: columns))
+                let byWidth = (room.width - CGFloat(columns - 1) * spacing) / CGFloat(columns)
+                let byHeight = ((room.height - (rows - 1) * spacing) / rows - titleLine - titleSpacing) / tall
+                let side = min(byWidth, byHeight, maximumSide)
+                return side > best.side ? Arrangement(columns: columns, side: side, words: words) : best
+            }
         }
-        return best.side >= minimumSide ? best : Arrangement(columns: best.columns, side: minimumSide)
+        let under = best(.under), beside = best(.beside)
+        let larger = beside.side > gain * under.side ? beside : under
+        if larger.side >= minimumSide { return larger }
+        let width = max(size.width - 2 * padding, minimumSide)
+        let columns = min(max(Int((width + spacing) / (minimumSide + spacing)), 1), count)
+        let byWidth = (width - CGFloat(columns - 1) * spacing) / CGFloat(columns)
+        let row = (size.height - 2 * padding - (picksPhase ? phaseLine : 0) - titleLine - titleSpacing) / tall
+        return Arrangement(columns: columns, side: max(min(byWidth, row, maximumSide), minimumSide), words: .under)
     }
 
-    /// The size the figures and the caption take in `arrangement`, padding included.
-    static func contentSize(count: Int, aspect: CGFloat, arrangement: Arrangement) -> CGSize {
-        let rows = rowCount(count, columns: arrangement.columns)
-        let columns = min(arrangement.columns, max(count, 1))
-        return CGSize(width: 2 * padding + CGFloat(columns) * arrangement.side + CGFloat(columns - 1) * spacing,
-                      height: 2 * padding + CGFloat(rows) * (arrangement.side * aspect + cellChrome) + CGFloat(rows - 1) * spacing
-                          + spacing + captionReserve)
+    /// What `size` leaves the figures with their words in their place.
+    private static func room(_ words: Words, picksPhase: Bool, in size: CGSize) -> CGSize {
+        switch words {
+        case .under: CGSize(width: size.width - 2 * padding,
+                            height: size.height - 2 * padding - (picksPhase ? phaseLine : 0) - spacing - wordsReserve)
+        case .beside: CGSize(width: size.width - spacing - wordsWidth, height: size.height)
+        }
+    }
+
+    /// The size the figures and their words take in `arrangement`, padding included.
+    static func contentSize(count: Int, aspect: CGFloat, picksPhase: Bool = false, arrangement: Arrangement) -> CGSize {
+        let rows = CGFloat(rowCount(count, columns: arrangement.columns)), columns = CGFloat(min(arrangement.columns, max(count, 1)))
+        let figures = CGSize(width: columns * arrangement.side + (columns - 1) * spacing,
+                             height: rows * (arrangement.side * aspect + titleLine + titleSpacing) + (rows - 1) * spacing)
+        return switch arrangement.words {
+        case .under: CGSize(width: figures.width + 2 * padding,
+                            height: figures.height + 2 * padding + (picksPhase ? phaseLine : 0) + spacing + wordsReserve)
+        case .beside: CGSize(width: figures.width + spacing + wordsWidth, height: figures.height)
+        }
     }
 
     private static func rowCount(_ count: Int, columns: Int) -> Int { (max(count, 1) + columns - 1) / columns }
@@ -486,9 +570,14 @@ struct MapsTextureFigureCell: View {
 
     var body: some View {
         let aspect = CGFloat(figure.raster.height) / CGFloat(max(figure.raster.width, 1))
-        VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: figure.title).font(.caption).lineLimit(1)
-                .frame(width: side, alignment: .leading)
+        VStack(alignment: .leading, spacing: MapsTextureLayout.titleSpacing) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(verbatim: figure.title).font(.caption).layoutPriority(1)
+                Spacer(minLength: 0)
+                Text(verbatim: "max \(MapsRoomFormat.number(figure.maximum))").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+            .frame(width: side, height: MapsTextureLayout.titleLine)
             if let image = MapsFigure.textureImage(figure.raster) {
                 Image(decorative: image, scale: 1)
                     .resizable()
@@ -513,11 +602,6 @@ struct MapsTextureFigureCell: View {
                         }
                     }
             }
-            MapsColourBar()
-                .frame(width: side, height: LayoutPolicy.mapsColourBarHeight)
-            Text(verbatim: "0 to \(MapsRoomFormat.number(figure.maximum)) MRD").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
-                .lineLimit(1)
-                .frame(width: side, alignment: .leading)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(figure.title), maximum \(MapsRoomFormat.number(figure.maximum)) multiples of random"
@@ -682,6 +766,15 @@ struct MapsSlipSection: View {
                 .accessibilityIdentifier("maps.slip.load")
             }
             if let document = session.document {
+                InspectorRow("X on the map") {
+                    Picker("The sample's X on the map", selection: Binding(get: { document.sampleX }, set: { session.setSampleX($0) })) {
+                        ForEach(SampleXOnMap.allCases, id: \.self) { Text(MapsRoomFormat.sampleXTitle($0)).tag($0) }
+                    }
+                    .labelsHidden()
+                    .help("Where the sample's X points on the map; Y is a quarter turn counter-clockwise from it. The slip traces and the unit cell follow it.")
+                    .accessibilityIdentifier("maps.slip.sampleX")
+                }
+                InspectorNote("The maker's usual way, not read from the file: up for EDAX and for maps indexed here, left for Oxford and Bruker.")
                 ForEach(MapsRoomFormat.indexedPhases(document), id: \.id) { entry in
                     InspectorRow(MapsRoomFormat.phaseName(entry.phase, id: entry.id)) {
                         Picker("Slip systems of \(entry.phase.name)",

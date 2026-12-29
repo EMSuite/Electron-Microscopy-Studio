@@ -49,9 +49,8 @@ nonisolated final class SEMStatusLineNumberTests: XCTestCase {
                        "row 1 · col 0 · ni · φ₁ 0,0° Φ 0,0° φ₂ 0,0° · NCC 0,823 · OSM 0,00")
     }
 
-    /// A Hough point's line: the Euler angles and the fit are the row's cells; the CI, which the line writes to two places where the
-    /// table writes three, rounds as the table's formatter does at two. CI 0.835 and fit 0.615° are ties whose binary values lie under
-    /// them, so `%.2f` writes "0.83" and "0.61".
+    /// A Hough point's line: the Euler angles, the CI and the fit are the row's cells. CI 0.835 and fit 0.615° are ties whose binary
+    /// values lie under them, so `%.2f` writes "0.83" and "0.61".
     func testAHoughPointsStatusLineRoundsAsItsTableRowDoes() throws {
         var solution = HoughIndexer.Solution()
         solution.quaternion = identity
@@ -68,7 +67,7 @@ nonisolated final class SEMStatusLineNumberTests: XCTestCase {
         XCTAssertEqual(line, "row 0 · col 0 · ni · φ₁ 0.0° Φ 0.0° φ₂ 0.0° · CI 0.83 · fit 0.61° · bands 9 of 10")
         XCTAssertTrue(line.contains(" · φ₁ \(cells[3])° Φ \(cells[4])° φ₂ \(cells[5])° · "), line)
         XCTAssertTrue(line.contains(" · fit \(cells[7])° · "), line)
-        XCTAssertTrue(line.contains(" · CI " + IndexingTableFormat.angle(row.confidence, digits: 2, locale: en) + " · "), line)
+        XCTAssertTrue(line.contains(" · CI \(cells[6]) · "), line)
         XCTAssertEqual(result.readout(at: row.position, locale: de),
                        "row 0 · col 0 · ni · φ₁ 0,0° Φ 0,0° φ₂ 0,0° · CI 0,83 · fit 0,61° · bands 9 of 10")
     }

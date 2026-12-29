@@ -77,6 +77,8 @@ package final class OrientationMapSession {
         package let size: Int
         package let notIndexedCount: Int
         package let phaseCounts: [Int: Int]
+        /// How the sample's axes lie on the map: the usual way of whoever wrote it (`usualSampleX`), until the person says otherwise.
+        package var sampleX: SampleXOnMap
 
         package init(fileName: String, url: URL?, map: CrystalMap, source: Source, format: String) {
             self.fileName = fileName; self.url = url; self.map = map; self.source = source; self.format = format
@@ -90,6 +92,7 @@ package final class OrientationMapSession {
             for id in map.phaseIDs { counts[id, default: 0] += 1 }
             phaseCounts = counts
             notIndexedCount = counts[PhaseList.notIndexedID] ?? 0
+            sampleX = OrientationMapSession.usualSampleX(format: format)
         }
 
         package var id: ID { ID(fileName: fileName, source: source) }
@@ -115,7 +118,9 @@ package final class OrientationMapSession {
     /// Patterns room's dataset, the Indexing room's run on it handed over by `Open in Maps`. `Source` picks among them; the dataset's
     /// two go with the dataset.
     package private(set) var sources: [Document] = []
-    package private(set) var isOpening = false
+    /// The file being read; nil when none is.
+    package private(set) var opening: OpeningFile?
+    package var isOpening: Bool { opening != nil }
     /// What the map pane draws.
     package private(set) var layer = OrientationMapLayer.ipf(.z)
     /// The picture of `layer` once made; its version for the Metal view.
@@ -235,18 +240,18 @@ package final class OrientationMapSession {
     @discardableResult
     package func open(url: URL) -> Task<Void, Never> {
         openTask?.cancel()
-        isOpening = true
+        opening = OpeningFile(url)
         onEvent?("Opening \(url.lastPathComponent)…")
         let task = Task { [weak self] in
             do {
                 let document = try await Self.read(url)
                 guard let self, !Task.isCancelled else { return }
-                self.isOpening = false
+                self.opening = nil
                 await self.bind(document).value
             } catch {
                 guard let self, !Task.isCancelled else { return }
-                self.isOpening = false
-                if !(error is CancellationError) { self.onFailure?(FileOpenFailure(error)) }
+                self.opening = nil
+                if !(error is CancellationError) { self.onFailure?(FileOpenFailure(error, url: url)) }
             }
         }
         openTask = task
@@ -269,7 +274,7 @@ package final class OrientationMapSession {
         case "ctf":
             do {
                 let ctf = try CTFReader.read(path: url.path)
-                return Document(fileName: url.lastPathComponent, url: url, map: try ctf.map.crystalMap(), source: .mapFile, format: Self.ctfFormat(ctf.vendor))
+                return Document(fileName: url.lastPathComponent, url: url, map: try ctf.map.crystalMap(), source: .mapFile, format: Self.ctfFormat(ctf.vendor, header: ctf.header))
             } catch let refusal as CTFReader.Refusal {
                 throw MapReadError(text: "\(url.lastPathComponent): \(refusal.reason)")
             }
@@ -315,9 +320,31 @@ package final class OrientationMapSession {
         }
     }
 
+    /// How the sample's X usually lies on the map of a file of this format (`Document.format`): the frame its maker documents. EDAX's HDF5
+    /// and Oxford's `.h5oina` can state it, which the reader does not pass on yet. EDAX TSL's frame, which
+    /// EMsoft, orix, kikuchipy and so the Indexing room share, has X up and Y to the left (MTEX's setting 2 of an `.ang`, by its
+    /// documentation by far the most common; kikuchipy's reference frames). Oxford's, Bruker's and NanoMegas ASTAR's has X to the left
+    /// and Y down (MTEX's rotation of a `.ctf` and its setting 4; kikuchipy).
+    package nonisolated static func usualSampleX(format: String) -> SampleXOnMap {
+        // The app's own `.ctf` holds the Indexing room's angles as they are, in EDAX's frame.
+        guard format != ownCTFFormat else { return .up }
+        let left = format.hasPrefix(".ctf") || format == angFormat(.astar) || format == h5oinaFormat || format == brukerFormat
+            || [EBSDFileFormat.oxfordH5OINA, .oxfordBinary, .brukerH5EBSD].contains { $0.rawValue == format }
+        return left ? .left : .up
+    }
+
+    nonisolated static let ownCTFFormat = ".ctf (\(AppName.writer))"
+
+    /// Whether this app wrote the `.ctf`: its `Author` line holds the app's name and version ("macEM" up to 2.1.0).
+    nonisolated static func isOwnCTF(_ header: [String]) -> Bool {
+        guard let author = header.first(where: { $0.hasPrefix("Author\t") })?.dropFirst("Author\t".count) else { return false }
+        return [AppName.writer, "macEM"].contains { author == $0 || author.hasPrefix($0 + " ") }
+    }
+
     /// The Format row of a `.ctf` map, the writer in words (#522: the vendor's code name, "oxford_or_bruker", reached the screen).
-    nonisolated static func ctfFormat(_ vendor: CTFReader.Vendor) -> String {
+    package nonisolated static func ctfFormat(_ vendor: CTFReader.Vendor, header: [String]) -> String {
         switch vendor {
+        case .oxfordOrBruker where isOwnCTF(header): ownCTFFormat
         case .oxfordOrBruker: ".ctf (Oxford or Bruker)"
         case .emsoft: ".ctf (EMsoft)"
         case .astar: ".ctf (NanoMegas ASTAR)"
@@ -345,7 +372,7 @@ package final class OrientationMapSession {
         generation += 1
         mapGeneration += 1
         openTask?.cancel()
-        isOpening = false
+        opening = nil
         self.document = document
         sources.removeAll { $0.source.kind == document.source.kind }
         sources.append(document)
@@ -382,7 +409,7 @@ package final class OrientationMapSession {
         openTask?.cancel(); drawTask?.cancel(); keyTask?.cancel()
         resetAnalysis()
         slipFiles = [:]
-        document = nil; sources = []; isOpening = false; isDrawing = false
+        document = nil; sources = []; opening = nil; isDrawing = false
         raster = nil; rasterRGBA = nil; grid = []; keys = []
         propertyPresentation.releaseCanvas()
         pinned = .origin; layer = .ipf(.z)
@@ -424,7 +451,7 @@ package final class OrientationMapSession {
     /// texture's own loops run on to their end, but what they make is dropped; the session remembers it was stopped (`textureStopped`),
     /// and Compute Texture or the texture pane's next appearance asks again.
     package func stop() {
-        if isOpening { openTask?.cancel(); isOpening = false; onEvent?("Stopped opening") }
+        if isOpening { openTask?.cancel(); opening = nil; onEvent?("Stopped opening") }
         if isSegmenting, let task = segmentTask, !task.isCancelled {
             segmentGeneration += 1
             task.cancel()
@@ -776,6 +803,13 @@ package final class OrientationMapSession {
         guard direction != loadDirection else { return }
         loadDirection = direction
         updateSlip()
+    }
+
+    /// Says how the sample's X lies on the map shown (`Document.sampleX`); the map keeps it while the room holds it.
+    package func setSampleX(_ direction: SampleXOnMap) {
+        guard let shown = document, shown.sampleX != direction else { return }
+        document?.sampleX = direction
+        for i in sources.indices where sources[i].id == shown.id { sources[i].sampleX = direction }
     }
 
     private func updateSlip() {

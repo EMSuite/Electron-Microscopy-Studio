@@ -64,7 +64,8 @@ struct DiffractionRoomSettings: View {
         case .simulatedCalibration: DiffractionSimulatedCalibrationSection(session: item.session, analysis: analysis)
         case .display:
             // Closed where the part's job is not the picture; remembered per part, so closing it in Index leaves Calibrate's open.
-            DiffractionDisplaySection(view: view, startsExpanded: !DiffractionPart.startsClosed(.display, in: part))
+            DiffractionDisplaySection(view: view, isRender: !ImagePresentation.startsWithScaleBar(notes: image.notes),
+                                      startsExpanded: !DiffractionPart.startsClosed(.display, in: part))
                 .environment(\.inspectorScope, "settings.diffraction.\(part.rawValue)")
         case .microscope: DiffractionMicroscopeSection(analysis: analysis)
         case .phases: DiffractionPhasesSection(item: item, analysis: analysis)
@@ -557,7 +558,7 @@ private struct DiffractionCrystalViewSection: View {
 /// beam the Calibration's, the orientation the Index section's; the overlay is drawn again on every change of any of them.
 ///
 /// A Simulation document adds Kinematic | Dynamical (#911, MA8): Dynamical draws the multislice's beams at the thickness the
-/// slider picks (the same stored exit waves as the HRTEM image, so moving it is a lookup), forbidden reflections as open rings, and
+/// slider picks (the same stored exit waves as the HRTEM image, so moving it is a lookup), forbidden reflections as hollow dots, and
 /// the method line names the thickness.
 private struct DiffractionSimulationSection: View {
     let item: OpenItem
@@ -602,7 +603,7 @@ private struct DiffractionSimulationSection: View {
                         analysis.steps.perform(.changeDoubleDiffraction, in: undoManager) { $0.simulation.doubleDiffraction = isOn }
                     }))
                         .toggleStyle(.switch).labelsHidden()
-                        .help("Also draws, as dashed rings, the spots a twice-diffracted beam adds (g₁ + g₂) where the crystal forbids a reflection, such as 002 in silicon down [1 1 0]")
+                        .help("Also draws, as hollow dots, the spots a twice-diffracted beam adds (g₁ + g₂) where the crystal forbids a reflection, such as 002 in silicon down [1 1 0]")
                         .accessibilityIdentifier("diffraction.simulation.doubleDiffraction")
                 }
                 InspectorRow("Excitation error") {
@@ -770,10 +771,13 @@ private struct DiffractionRingsSection: View {
 /// window, gamma, and the log switch. The zoom is the pane's own (its buttons, the wheel, a pinch, a double-click), not here (§6).
 private struct DiffractionDisplaySection: View {
     let view: DiffractionViewState
+    /// A render's bar starts hidden (`ImagePresentation.startsWithScaleBar`), and the section says why, as in the Image room.
+    let isRender: Bool
     var startsExpanded = true
 
     var body: some View {
         ImageRoomDisplaySection(presentation: view.presentation, colormapID: "diffraction.colormap", logID: "diffraction.log",
-                                log: Binding(get: { view.useLog }, set: { view.useLog = $0 }), startsExpanded: startsExpanded)
+                                log: Binding(get: { view.useLog }, set: { view.useLog = $0 }), isRender: isRender,
+                                startsExpanded: startsExpanded)
     }
 }

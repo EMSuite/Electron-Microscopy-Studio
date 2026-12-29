@@ -90,7 +90,12 @@ nonisolated final class AgentDoorMapsTests: XCTestCase {
         let grid = try XCTUnwrap(room["grid"] as? [String: Any])
         XCTAssertEqual(grid["rows"] as? Int, document.rows)
         XCTAssertEqual(grid["columns"] as? Int, document.columns)
-        XCTAssertEqual((room["phases"] as? [[String: Any]])?.count, MapsRoomFormat.indexedPhases(document.map).count)
+        let phases = try XCTUnwrap(room["phases"] as? [[String: Any]])
+        XCTAssertEqual(phases.count, MapsRoomFormat.indexedPhases(document.map).count)
+        // Shares of all the map's points, as the Phases rows: with the points not indexed they make 100 %.
+        let shares = phases.compactMap { $0["percent_of_points"] as? Double } + [room["not_indexed_percent"] as? Double].compactMap(\.self)
+        XCTAssertEqual(shares.count, phases.count + 1)
+        XCTAssertEqual(shares.reduce(0, +), 100, accuracy: 1e-6)
         XCTAssertEqual(room["layer"] as? String, "ipf-z")
         XCTAssertEqual(room["layers"] as? [String], state.maps.layers.map(\.id))
 
@@ -169,6 +174,13 @@ nonisolated final class AgentDoorMapsTests: XCTestCase {
         XCTAssertFalse(slip.refused, slip.text)
         XCTAssertEqual(state.maps.slipFiles[entry.id], file)
         XCTAssertEqual(state.maps.loadDirection, .y)
+        // How the sample lies on the map (#1497): the file's usual way, and what the door or the inspector says instead.
+        XCTAssertEqual(state.maps.document?.sampleX, .up, "an .ang")
+        let turned = try await call("set_maps", ["sample_x_on_map": "right"])
+        XCTAssertFalse(turned.refused, turned.text)
+        XCTAssertEqual(state.maps.document?.sampleX, .right)
+        XCTAssertEqual((try json(turned.text)["slip"] as? [String: Any])?["sample_x_on_map"] as? String, "right")
+        state.maps.setSampleX(.up)
         let unfit = SlipSystemFile.allCases.first { !MapsRoomFormat.slipChoices(entry.phase).contains($0) }
         if let unfit {
             let refused = try await call("set_maps", ["slip_phase": entry.id, "slip_systems": unfit.rawValue])

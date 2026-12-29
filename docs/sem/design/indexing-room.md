@@ -44,7 +44,8 @@ takes the phase whose best match scores highest, as kikuchipy's `merge_crystal_m
 ```
 
 - **Indexed map**: the result picked in `Display › Map` (`IPF-Z · IPF-X · IPF-Y · Phase · CI · OSM · Fit`), one pixel
-  per scan point, the IPF colour key as the legend in the pane's footer beside the scale bar (`OrientationColorKey`);
+  per scan point, the IPF colour key with its corner names, or the layer's colour bar, under or beside the map, never on
+  it (`MapWithKey`, `IPFKeyCell`), with the colour and the number of the points not indexed;
   before `Index` runs it is the Patterns room's virtual BSE dimmed, with the empty-state sentence "Index to see the
   orientations" (the one verb that fills it). Regions pick where to index (`Apply to · Scan · Region`).
 - **Live pattern pane**: as in Patterns (a click or drag on the map or on a compared map picks and the pane follows,

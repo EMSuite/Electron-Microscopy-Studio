@@ -27,11 +27,7 @@ package final class SpectrumFiles {
     package init() {}
 
     /// The file's size and modification date in one string; nil for a file that cannot be looked at.
-    package nonisolated static func stamp(of url: URL) -> String? {
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path), let size = attributes[.size] as? Int,
-              let modified = attributes[.modificationDate] as? Date else { return nil }
-        return "\(size):\(modified.timeIntervalSinceReferenceDate)"
-    }
+    package nonisolated static func stamp(of url: URL) -> String? { LinkedFile.stamp(ofFileAt: url) }
 
     /// A room is about to read `url`.
     package func noteOpened(_ url: URL) { roomFileStamps[Self.key(url)] = Self.stamp(of: url) }

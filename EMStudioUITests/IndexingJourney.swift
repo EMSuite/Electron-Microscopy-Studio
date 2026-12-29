@@ -104,7 +104,7 @@ nonisolated final class IndexingJourney: Journey {
         }
         try step("Method · Dictionary names the dictionary's size against the shipped master pattern") {
             showInspector(waitingFor: "indexing.method")
-            let method = waitFor("indexing.method", timeout: 10)
+            let method = inInspector("indexing.method")
             try requireFrontmost()
             (method.radioButtons["Dictionary"].exists ? method.radioButtons["Dictionary"] : method.buttons["Dictionary"]).click()
             waitFor("indexing.dictionary.master.ni", timeout: 30)
@@ -126,7 +126,7 @@ nonisolated final class IndexingJourney: Journey {
         }
         try step("Display › Compare: Hough against the file's indexing on one zoom, the median under 1°") {
             showInspector(waitingFor: "indexing.showCompare")
-            let compare = waitFor("indexing.showCompare", timeout: 10)
+            let compare = inInspector("indexing.showCompare")
             try requireFrontmost()
             compare.click()
             waitFor("indexing.compare", timeout: 30)
@@ -140,7 +140,7 @@ nonisolated final class IndexingJourney: Journey {
             XCTAssertTrue(line.contains("°"), line)
         }
         try step("B · Dictionary compares the two runs; the median reads the dictionary's grid") {
-            let b = waitFor("indexing.compareB", timeout: 10)
+            let b = inInspector("indexing.compareB")
             try requireFrontmost()
             b.click()
             let item = app.menuItems["Dictionary"].firstMatch

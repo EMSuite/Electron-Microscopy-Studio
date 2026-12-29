@@ -7,8 +7,8 @@ A `scientific` gate (`tools/run-tests.sh scientific`) with the checks P1, P3, P4
 the check P7, below. Run
 `tools/parity/export-parity/run.sh`, redirect it to a log, and read the exit code on its own line.
 
-Pass lines: one `ok` line per check family, `export-parity: all passed — …`, then `extra controls: 13 of 13
-caught by their checks` and, last, `negative controls: 36 of 36 caught by their checks`. The `ok` lines carry the measured numbers
+Pass lines: one `ok` line per check family, `export-parity: all passed — …`, then `extra controls (not registered): 8 of 8
+caught by their checks` and, last, `negative controls: 16 of 16 caught by their checks`. The `ok` lines carry the measured numbers
 (the largest pixel difference, the largest bar, centroid, band and label errors).
 
 ## How the pieces fit
@@ -46,9 +46,9 @@ one final LF. A profile of no samples writes no file.
 and unit, and the planned length (nice / per pixel) equal the case's hand-worked ones (1e-12 relative); Python finds the longest
 run of exact white in the bottom-left W/2 × H/3 region itself, and run × x scale equals the label's length within one export pixel
 (measured ≤ 0.500, the exact tie of `tie512`; predicted ≤ 0.5), with the unit conversion (nm, µm, mm, m, Å, pm, 1/nm, px) in Python; the run equals the
-metadata's `drawn_px` on every one of the bar's 2u rows, exactly, with no white beside it, above or below; `drawn_px` is the
+metadata's `drawn_px` on every one of the bar's 3u rows, exactly, with no white beside it, above or below; `drawn_px` is the
 planned length rounded half up (`tie512` plants an exact tie, 62.5 → 63, which half-to-even gets wrong; `frac40` plants 74.40 → 74,
-which a bias of +0.2 px gets wrong; a bias below 0.095 px cannot be seen at any fraction); x₀ = 16u, top = H − 15u, height = 2u;
+which a bias of +0.2 px gets wrong; a bias below 0.095 px cannot be seen at any fraction); x₀ = 16u, top = H − 16u, height = 3u;
 the plan `render` returned equals the metadata. A case whose plate cannot fit is left out and says so.
 
 **P4, the PNG** (`P4-format`, `P4-pixels`). The container, parsed here chunk by chunk: signature, every CRC (the three text
@@ -67,15 +67,16 @@ evaluated once per distinct canvas value with `math.pow`, the C library's `pow` 
 (canvas j/256, gamma 1, the gray LUT: t = ½ between two texels, the value i + ½ exactly), where round half up and round half to
 even part.
 
-**P5, marks** (`P5-stroke`, `P5-ring`). On black 512² and 1024² plants (u = 1 and 2, no labels): the yellow-weighted centroid
-(the red channel) across a horizontal, a vertical, and a 30° stroke in both senses, at every cross-section away from the end
-rings, lies within 0.15 export px of the line through the points' pixel centres (the perpendicular offset; measured ≤ 0.066), and
-the stroke's weight is 1.5u/cos θ; each ring's centre, on a ring-only plant (a mark whose two points coincide, so no stroke
-biases it), within 0.15 px (measured ≤ 0.017), at sub-pixel positions.
+**P5, marks** (`P5-stroke`, `P5-tick`, `P5-ring`). On black 512² and 1024² plants (u = 1 and 2, no labels): the yellow-weighted
+centroid (the red channel) across a horizontal, a vertical, and a 30° distance in both senses, at every cross-section away from the
+ticks at its ends, lies within 0.15 export px of the line through the points' pixel centres (the perpendicular offset), and the
+stroke's weight is 1.5u/cos θ; the tick across each end is 10u long, as far to one side of the line as to the other (its weight on
+each side within 30 %), and stands on the end within 0.15 px along the line; each spot's ring, which has nothing else near it, has
+its centre within 0.15 px of the spot, at sub-pixel positions.
 
 **P5-band, a profile's band and an angle's arms** (added by a review; `p5x-u1`, `p5x-u2`, black, no labels). Three profile marks of
 width 7, 9 and 11 (× u) at sub-pixel positions (a horizontal, a vertical and a 30° one), and an angle of three non-collinear
-points. Away from the line itself and the end rings, every pixel's red channel equals 45.9 times the share of that pixel the
+points. Away from the line itself and the ticks, every pixel's red channel equals 45.9 times the share of that pixel the
 width × length rectangle covers (an 8 × 8 supersample worked out in Python), within 12 levels (measured ≤ 3.8): a band twice as
 wide, a band along the line instead of across it, a band scaled by u or no band at all differs by 34 to 46 levels. The angle's
 two arms are checked as strokes with P5's own test (`P5-stroke/p5x-u1/angle-arm-1` and `-arm-2`, centroids within 0.15 px), so
@@ -83,15 +84,17 @@ an angle drawn through the wrong vertex leaves its first arm with no yellow at t
 
 **P7, the label** (`P7-label`; `p7-u1`, `p7-u2`, black, three labelled marks and the bar). The harness draws each label alone and
 UPRIGHT in a plain CoreGraphics context with the settings the export draws text under (the bytes read top to bottom are the
-picture as a person sees it; it does not use `draw`), and `reference.py` cuts the PNG at the place the app puts the
-label (a mark's box at x = min(max(ax + 6u, 2u), …); the bar's label 3u above the bar at x = 16u; the anchors are whole pixels)
-and compares: within 2 levels (measured 0). A label never drawn, drawn without its unit, drawn one point off, or drawn upside
-down differs by 229 to 255 levels, and a constant bias of 0.04 px in every mark moves the label's crop (P5's 0.15 px band does not
-see it). What it shares with the export: the two fonts (`markFont`, `scaleBarFont`), so a changed font size is not caught here
+picture as a person sees it; it does not use `draw`), and `reference.py` cuts the PNG at the place the rule gives and compares, within
+2 levels (measured 0). A mark's label leaves the middle of a line on one side (above a line flatter than 45°, to the right of a steeper
+one) and the vertex of an angle on the outside of its arms, its nearest side or corner 7u off, and stays 2u inside the image; the bar's
+label stands 3u above the bar at x = 16u. The plants put each box on whole rows, and on a whole or a half column (a label is centred on
+its mark, so by the parity of its width; the harness draws both). A label never drawn, drawn without its unit, drawn one point off, or
+drawn upside down differs by 229 to 255 levels, and a constant bias of 0.04 px in every mark moves the label's crop (P5's 0.15 px band
+does not see it). What it shares with the export: the two fonts (`markFont`, `scaleBarFont`), so a changed font size is not caught here
 (a look, not a number).
 
 **P6, the footprint** (`P6-footprint`). Outside the plate's and the marks' grown boxes (the plate's box is the largest the fit
-rule allows around a generous bound on the label, not the writer's own layout numbers; the marks' boxes grow by the ring, the
+rule allows around a generous bound on the label, not the writer's own layout numbers; the marks' boxes grow by the ticks, the
 stroke, the band and a generous label box, plus 3 px), the export with both overlays equals the overlay-free export bit for bit;
 with the marks off, the marks' boxes equal it; with the bar off, the plate's box does; the export with both equals the three
 composed (plain, the bar's box from the bar-only export, the marks' boxes from the marks-only export); and each overlay does
@@ -147,9 +150,9 @@ The bar each case must draw is worked by hand in `reference.py` (target T = min(
 | `mid1024` | 1024², 2 | 0.3 nm | gray, full, 1; three marks | 50 nm, 166.67, 167 |
 | `tiny64` | 64 × 48, 1 | none | gray | left out (the plate is at least 16 + 20 px wide, the image allows 32) |
 | `planted2d`, `stem` | 40 × 24, 68 × 68 | the DM fixture (0.0123 nm); `test_STEM_image.dm3` (0.2485 nm) | gray | left out (8 + 16 > 20; 20 + 16 > 34); opened by `ImageOpening` |
-| `p5-u1`, `p5-u2` | 512², 1024² | none | gray, black pixels | no bar; four strokes (horizontal, vertical, 30° down and up) and four rings, no labels |
+| `p5-u1`, `p5-u2` | 512², 1024² | none | gray, black pixels | no bar; four distances (horizontal, vertical, 30° down and up) and four spots' rings, no labels |
 | `p5x-u1`, `p5x-u2` | 512², 1024² | none | gray, black pixels | no bar; three profile marks (widths 7, 9, 11 × u) and an angle, no labels (P5-band, the angle's arms) |
-| `p7-u1`, `p7-u2` | 512², 1024² | none | gray, black pixels | 50 px (u = 1), 100 px (u = 2); a distance, a profile and an angle, each with a label, anchors on whole pixels (P7) |
+| `p7-u1`, `p7-u2` | 512², 1024² | none | gray, black pixels | 50 px (u = 1), 100 px (u = 2); a distance, a profile and an angle, each with a label, the boxes on whole rows and whole or half columns (P7) |
 
 `aniso512`, `mid1024` and `ang1000` also render with the marks (a distance, an angle, a profile of width 5, each with its label)
 for P6; `p5-u1`'s strokes are 160–200 px long at sub-pixel positions (y = 80.3, x = 300.6, a 30° line from (60.4, 300.2)). The CSV
@@ -161,13 +164,14 @@ file), `csv-dm4` (the planted DM fixture, analytic) and `csv-stem` (the real ima
 
 ## Negative controls
 
-Forty-nine SOURCE mutations: each edits a COPY of `ProfileCSV.swift`, `ImageExport.swift`,
-`ImageExport+Overlays.swift`, `ResultsCSV.swift` or `ResultRow.swift` in the scratch directory (the edit must match its target text exactly once, so a changed line fails
+SOURCE mutations, twenty-four of them here (sixteen registered, eight extra): each edits a COPY of `ImageExport.swift`,
+`ImageExport+Overlays.swift` or `ResultRow.swift` in the scratch directory (the edit must match its target text exactly once, so a changed line fails
 loudly instead of testing nothing; the build has `-warnings-as-errors`), the harness is compiled against it and run on the case
 and variants the mutation is aimed at (the optional arguments of `main.swift` and `reference.py check`), and the mutant counts as
 caught only when `reference.py` exits 1 and its log holds a `  FAIL  ` line of EVERY check the mutation targets (a target also
 names the checks below it: `P5-ring/p5-u1` is every ring of that plant). A harness that fails to render is not a catch. The
-mutants build and run six at a time (the whole gate takes about two minutes on this Mac).
+mutants build and run six at a time (the whole gate takes about two minutes on this Mac). The table lists every mutation the gate has had;
+those of the CSV writers, the bar's arithmetic and the colour's rounding moved to the kits with their code.
 
 | # | Mutation | Check that must fail | Planted case that makes it red |
 |---|---|---|---|
@@ -191,7 +195,7 @@ mutants build and run six at a time (the whole gate takes about two minutes on t
 | 18 | a masked pixel through the LUT | `P4-pixels/nan400` | `nan400`: 2 % non-finite |
 | 19 | the colour tag dropped | `P4-format/aniso512/plain/srgb` | `aniso512`: the bitmap in `genericRGBLinear`, so an iCCP and no sRGB chunk |
 | 20 | RGBA written | `P4-format/aniso512/plain/ihdr` and `/pillow` | `aniso512`: colour type 6, mode RGBA |
-| 21 | a mark at the pixel's corner (no + 0.5) | `P5-stroke/p5-u1/horizontal` and `P5-ring/p5-u1` | `p5-u1`: 0.57 px off (the 30° strokes 0.20, the rings 0.5) |
+| 21 | a mark at the pixel's corner (no + 0.5) | `P5-stroke/p5-u1/horizontal` and `P5-ring/p5-u1` | `p5-u1`: 0.5 px off (the 30° strokes 0.2) |
 | 22 | a mark's x and y swapped | `P5-stroke/p5-u1/30deg` and `P5-ring/p5-u1` | `p5-u1`: the 30° stroke is not symmetric about the diagonal, so it moves |
 | 23 | a plate over the whole image | `P6-footprint/aniso512/outside` | `aniso512`, both overlays on |
 | 24 | the marks option ignored | `P6-footprint/aniso512/bar-only-marks-untouched` | `aniso512`, bar on and marks off: marks drawn anyway |
@@ -210,10 +214,11 @@ mutants build and run six at a time (the whole gate takes about two minutes on t
 | 37 | *extra:* a band along the line instead of across it | `P5-band/p5x-u1` | `p5x-u1`: a degenerate band |
 | 38 | *extra:* a band scaled by u | `P5-band/p5x-u2` | `p5x-u2`: u = 2, the band twice as wide |
 | 39 | *extra:* a label drawn without its unit | `P7-label/p7-u1/mark-0` | `p7-u1`: "75.3" for "75.3 nm" |
-| 40 | *extra:* a label one point further right | `P7-label/p7-u1/mark-0` | `p7-u1`: the box is one pixel off |
+| 40 | *extra:* a label one point further off its mark | `P7-label/p7-u1/mark-0` | `p7-u1`: the box is one pixel off |
 | 41 | *extra:* every mark biased by 0.04 px | `P7-label/p7-u1/mark-0` | `p7-u1`: P5's 0.15 px band does not see it; the label's crop does |
 | 42 | *extra:* `anisotropic` ignores the units | `P4-format/unitsmix512` | `unitsmix512`: 0.5 nm against 0.5 Å, `anisotropic` false instead of true |
 | 43 | *extra:* `y_scale` hidden when x has no calibration | `P4-format/yonly512` | `yonly512`: `y_scale` null instead of the file's |
+| 44 | *extra:* the ticks at a distance's ends not drawn | `P5-tick/p5-u1` | `p5-u1`: no yellow beside the line at its ends |
 
 Notes on the readings. **(19)**: a DEVICE RGB context is not a mutation: ImageIO tags it with an sRGB chunk as well (measured on macOS 27.0.1), so the control puts the bitmap in another colour space. The check accepts only the standard `sRGB`
 chunk or an `iCCP` named `sRGB IEC61966-2.1` (a profile named "Linear sRGB" is not sRGB). **(8)**: with the bar computed from the
