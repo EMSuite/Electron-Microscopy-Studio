@@ -42,6 +42,15 @@ nonisolated final class OverlaySignalTests: XCTestCase {
 
     // MARK: - The 2.4 overlays, charts and sheets (#923)
 
+    /// Diffraction: a precipitate's variants were pink rings against the matrix's cyan rings; the matrix's spots are rings and dots now.
+    func testVariantSpotsAreDiamondsAgainstTheMatrixsRingsAndDots() {
+        let diamond = OverlaySignal.diamond(centre: CGPoint(x: 10, y: 10), radius: 4)
+        XCTAssertEqual(diamond.boundingBoxOfPath.minX, 6, accuracy: 1e-9, "its corners reach the radius, so the size still reads the intensity")
+        XCTAssertEqual(diamond.boundingBoxOfPath.maxY, 14, accuracy: 1e-9)
+        XCTAssertTrue(diamond.contains(CGPoint(x: 11.5, y: 11.5)))
+        XCTAssertFalse(diamond.contains(CGPoint(x: 12.5, y: 12.5)), "a diamond leaves the corners a circle covers")
+    }
+
     /// Zone-axis map: the three plane families were orange, green and purple, and the legend's swatches colour only.
     func testTheZoneAxisFamiliesDifferByDash() {
         let strokes = (0..<3).map(OverlaySignal.zoneAxisFamily)
@@ -61,21 +70,20 @@ nonisolated final class OverlaySignalTests: XCTestCase {
     /// Red under: rings back for the variants, a colour-only trace or swatch, a `.caption2` label, an orange sentence in the sheet.
     func testTheViewsDrawTheSecondSignal() throws {
         let room = try FFTRoomWiringTests.squeezedUI("DiffractionRoom.swift")
-        // EMSuiteUI's diamond (its PictureMarksTests hold the shapes apart), hollow for double diffraction as the matrix's dots are.
-        XCTAssertTrue(room.contains("ctx.drawSpots(.secondPhase, at: points, strengths: strengths, hollow: isHollow)"))
-        XCTAssertTrue(room.contains("ctx.drawSpots(.predicted, at: points(added), hollow: true)"))
+        XCTAssertTrue(room.contains("ctx.drawDiamonds(marks, color: .pink, width: width, dash: dashed ? [2, 2] : [])"))
+        let marks = try FFTRoomWiringTests.squeezedUI("DiffractionMarks.swift")
+        XCTAssertTrue(marks.contains("path.addPath(Path(OverlaySignal.diamond(centre: mark.point, radius: mark.radius)))"))
         let map = try FFTRoomWiringTests.squeezedUI("DiffractionZoneAxisMap.swift")
         XCTAssertTrue(map.contains("style: Self.traceStyle(i, increasedContrast: increasedContrast))"))
         XCTAssertTrue(map.contains("dash: OverlaySignal.zoneAxisFamily(i).dash)"), "the legend's line has the family's dash")
         XCTAssertFalse(map.contains(".caption2") || map.contains("Rectangle().fill("), "no label under caption, no colour swatch")
         let powder = try FFTRoomWiringTests.squeezedUI("DiffractionPowderSection.swift")
-        XCTAssertTrue(powder.contains("dash: OverlaySignal.powderPhase(phaseIndex).dash)"))
-        XCTAssertTrue(powder.contains(".lineStyle(Self.line(row.phaseIndex, contrast))"), "a stick has its phase's dash")
-        XCTAssertTrue(powder.contains("PlotKeyEntry(phase.name, style: Self.ink(i), line: Self.line(i, contrast))"), "and so has its line in the key")
+        XCTAssertTrue(powder.contains(".lineStyle(StrokeStyle(lineWidth: 1.5, dash: OverlaySignal.powderPhase(stick.phaseIndex).dash))"))
+        XCTAssertTrue(powder.contains("LegendLine(colour: Self.phaseColours[i % Self.phaseColours.count], dash: OverlaySignal.powderPhase(i).dash)"))
         XCTAssertFalse(powder.contains(".foregroundStyle(by:"), "the chart's own legend is colour swatches only")
         let transfer = try FFTRoomWiringTests.squeezedUI("SimulationHRTEMOptics.swift")
-        XCTAssertTrue(transfer.contains("dash: [2, 2])) .ruleWord(\"aperture\""), "the aperture's line is dashed and named")
-        XCTAssertTrue(transfer.contains("if let indices = drop.indices { Text(indices)"), "a spacing has its indices at its foot")
+        XCTAssertTrue(transfer.contains("RuleMark(x: .value(\"Aperture\", edge)).foregroundStyle(.red).lineStyle(StrokeStyle(dash: [2, 2])) .annotation(position: .top, alignment: .trailing) { Text(\"aperture\")"))
+        XCTAssertTrue(transfer.contains("yEnd: .value(\"Transfer\", -0.8)) .foregroundStyle(.secondary) .annotation(position: .bottom) { Text(labelled.contains(i) ? spacings[i].label : \"\")"))
         let sheet = try FFTRoomWiringTests.squeezedUI("DiffractionFindPhasesSheet.swift")
         XCTAssertTrue(sheet.contains("if let refusal = finder.refusal { InspectorWarning(refusal, font: .callout) }"))
         XCTAssertTrue(sheet.contains("if let weak = result.weakSentence { InspectorWarning(weak, font: .callout) }"))

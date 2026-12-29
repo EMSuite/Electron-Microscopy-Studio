@@ -132,14 +132,13 @@ extension ExportSnapshot {
                                                   simulated: simulated, labelMode: mode)
         var snapshot = DiffractionFigureSnapshot(
             source: source, display: display(canvas: canvas, presentation: item.diffractionView.presentation), overlay: overlay,
-            defaultName: imageName(fileName: image.fileName), directory: ExportPanels.defaultFolder(for: item.url),
+            defaultName: imageName(fileName: image.fileName), directory: ExportPanels.defaultFolder(for: item.fileURL),
             hasLabels: !rows.isEmpty || (mode != .off && !simulated.isEmpty), table: FigureExport.tableRows(rows),
             showsScaleBar: item.diffractionView.presentation.showsScaleBar)
-        if let identity = item.openedIdentity {
-            let methodsSource = ExportMethods.source(ExportSource(image: image, software: software), byteCount: Int(identity.byteSize),
-                                                     fingerprint: identity.pixelSHA256, kind: "image")
-            snapshot.methods = ExportMethods.diffractionRecord(app: methodsApp(), source: methodsSource, header: header, rows: rows,
-                                                               exportKind: "diffraction-figure", isCompared: analysis.familiesNameThePattern)
+        if let methodsSource = imageSource(of: item, image: image, software: software) {
+            snapshot.methods = withMadeSteps(ExportMethods.diffractionRecord(app: methodsApp(), source: methodsSource, header: header, rows: rows,
+                                                                             exportKind: "diffraction-figure",
+                                                                             isCompared: analysis.familiesNameThePattern), of: item)
         }
         return snapshot
     }

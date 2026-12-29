@@ -9,7 +9,6 @@
 //
 
 import DiffractoOrientation
-import ShellControls
 import XCTest
 import TEMCore
 import TEMSession
@@ -158,9 +157,6 @@ nonisolated final class IndexingComparisonTests: XCTestCase {
                        "2 of 4 points · median 5.25° · 50.0 % over 2° · 1 without a Hough orientation · 1 without a File orientation")
         XCTAssertEqual(IndexingCompareFormat.footer(c, a: .hough, b: .file, locale: de),
                        "2 of 4 points · median 5,25° · 50,0 % over 2° · 1 without a Hough orientation · 1 without a File orientation")
-        // The chart's lines, each named in its key; a picked point that is not compared has none.
-        XCTAssertEqual(IndexingCompareFormat.lines(c, picked: 10.5, locale: de).map(\.words), ["Median 5,25°", "Limit 2°", "Picked point 10,50°"])
-        XCTAssertEqual(IndexingCompareFormat.lines(c, picked: nil, locale: us).map(\.id), [.median, .threshold])
         XCTAssertEqual(IndexingCompareFormat.mapsTitle(a: .hough, b: .file, layer: .ipfZ), "Compare · Hough against File · IPF-Z")
         XCTAssertEqual(IndexingCompareFormat.tileTitle("B", .dictionary, layer: .ipfX, stale: true), "B · Dictionary · IPF-X · stale")
         XCTAssertEqual(IndexingCompareFormat.tileTitle("A", .hough, layer: .ipfZ, stale: false, ended: "failed"), "A · Hough · IPF-Z · failed")
@@ -193,20 +189,6 @@ nonisolated final class IndexingComparisonTests: XCTestCase {
                                           IndexingComparison.Side(phases: [nickel], phaseIndices: [0], rotations: [Self.q1]))
         XCTAssertEqual(IndexingCompareFormat.nothingCompared(none, a: .hough, b: .file),
                        "No point is indexed in both as phases that pair (Hough: ni; File: Nickel)")
-    }
-
-    /// The histogram counts points, so its axis has whole numbers only. Red before: "0.5" and "1.5" points beside a bar of two, "7.5" beside
-    /// one of twelve.
-    func testTheHistogramsAxisCountsWholePoints() {
-        func numbers(_ count: Int) -> [String] { IndexingCompareFormat.pointsAxis([1, count], locale: Locale(identifier: "de_DE")).ticks.map(\.label) }
-        XCTAssertEqual(numbers(1), ["0", "1"])
-        XCTAssertEqual(numbers(2), ["0", "1", "2"])
-        XCTAssertEqual(numbers(12), ["0", "5", "10"])
-        XCTAssertEqual(numbers(1234), ["0", "250", "500", "750", "1000", "1250"])
-        for count in 0...3000 {
-            let axis = IndexingCompareFormat.pointsAxis([count])
-            XCTAssertTrue(axis.ticks.count > 1 && axis.ticks.allSatisfy { $0.value == $0.value.rounded() }, "\(count): \(axis.ticks.map(\.label))")
-        }
     }
 
     /// The footer and the bar's status line write their counts as the Info words do, never grouped, in every locale. Red before:

@@ -7,11 +7,11 @@
 //          regions are marks.
 //        - Diffraction: the ring a calibration runs on is dashed, the fitted rings solid; found spots are rings (dashed where Index
 //          left one unexplained), predicted spots dots (hollow for double diffraction), the centre a cross with a free middle
-//          (`DiffractionMarks`). A precipitate's variants are diamonds (hollow for double diffraction), and the zone-axis map's plane
+//          (`DiffractionMarks`). A precipitate's variants are diamonds (dashed for double diffraction), and the zone-axis map's plane
 //          families are solid, dashed and dotted in the map and its legend (#923).
 //        - Powder: the compared phase's sticks are dashed, the room's crystal's solid, in the chart and its legend (#923).
 //        - HRTEM: the transfer chart's aperture rule is dashed and named "aperture", the point resolution solid and named, the
-//          strong spacings thin lines up to a dot on the curve, named by their hkl where the names have room (#923).
+//          strong spacings short rules in the secondary colour, each named by its hkl (#923).
 //        - EBSD: matched Kikuchi bands solid and labelled, unmatched dashed (SEMOverlayStyle); phase boundaries twice the width of
 //          grain boundaries; each slip trace carries its plane's label at its end; the phase colours sit beside their names in the
 //          legend.
@@ -39,6 +39,16 @@ nonisolated enum OverlaySignal {
 
     /// A fitted ring: solid; the one a calibration runs on (orange): dashed.
     static func diffractionRing(calibrating: Bool) -> Stroke { calibrating ? Stroke(dash: [6, 3]) : Stroke() }
+
+    /// A precipitate variant's spot: a square on its point, `r` from the middle to each corner. The matrix's own spots are rings and dots,
+    /// so the two never differ by colour alone.
+    static func diamond(centre: CGPoint, radius r: CGFloat) -> CGPath {
+        let path = CGMutablePath()
+        path.addLines(between: [CGPoint(x: centre.x, y: centre.y - r), CGPoint(x: centre.x + r, y: centre.y),
+                                CGPoint(x: centre.x, y: centre.y + r), CGPoint(x: centre.x - r, y: centre.y)])
+        path.closeSubpath()
+        return path
+    }
 
     /// The zone-axis map's plane families, in the kit's order (orange, sky blue, green): solid, dashed and dotted, in the map and
     /// in its legend.

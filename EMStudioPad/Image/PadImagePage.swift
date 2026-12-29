@@ -37,6 +37,8 @@ final class PadImagePage: Identifiable {
     /// The kind the line in hand draws.
     @ObservationIgnored private var tool = PadImageTool.pan
     @ObservationIgnored private let zoom = PaneZoomModel()
+    /// The same image in the FFT step.
+    @ObservationIgnored private(set) lazy var fft = PadFFTPage(item: item, window: { [weak self] in self?.undoManager }, comeBack: { [weak self] in self?.comeBack(to: .fft) })
 
     init(item: OpenItem, room: PadImages) {
         self.item = item
@@ -147,13 +149,34 @@ final class PadImagePage: Identifiable {
         }
     }
 
-    private func comeBack() {
+    private func comeBack(to step: PadImageStep = .measure) {
         refusal = nil
         room?.show(id)
+        room?.step = step
         refresh()
     }
 
-    /// Takes the image's steps off the window's list. For an image that closes.
+    /// The marks and the scale of the session file beside the image in place of those here. Their steps go too: an undo would put marks back
+    /// into another record.
+    func goBackToSessionFile() async {
+        refusal = nil
+        let (wentBack, outcome) = await item.goBackToSessionFile()
+        guard wentBack else {
+            refusal = switch outcome {
+            case .none, .needsAccess: "The session file beside the image could not be read. The marks here are unchanged."
+            case .restored(let file) where !file.lineage.isReadOnly:
+                "The picture or its marks changed while the session file was read. Go back again."
+            case .refused, .restored, .kept: "The marks of the session file could not be shown on this picture. The marks here are unchanged."
+            }
+            return
+        }
+        forgetSteps()
+        knownWidths = []
+        room?.undo.refresh()
+        refresh()
+    }
+
+    /// Takes the steps of the image and its marks off the window's list; those of the FFT stay.
     func forgetSteps() {
         widths.forget()
         undoManager?.removeAllActions(withTarget: measurements)

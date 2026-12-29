@@ -535,16 +535,14 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
                                   words: strainWords)
         }
         typealias Place = FFTSourceGround.Place
-        let buttons = PictureControlMetrics.zoomCorner.width
         XCTAssertEqual(place(460, in: 460, 860), Place(frame: CGRect(x: 0, y: 468, width: 460, height: 52), words: .beside))
         XCTAssertEqual(place(334, in: 334, 622), Place(frame: CGRect(x: 0, y: 342, width: 334, height: 52), words: .beside), "a 1280 pt window")
         XCTAssertEqual(place(300, in: 300, 800), Place(frame: CGRect(x: 0, y: 308, width: 300, height: 86), words: .under))
-        XCTAssertEqual(place(300, in: 300, 430), Place(frame: CGRect(x: 0, y: 308, width: 300, height: 52), words: .inHeader))
+        XCTAssertEqual(place(300, in: 300, 440), Place(frame: CGRect(x: 0, y: 308, width: 300, height: 52), words: .inHeader))
         XCTAssertEqual(place(460, in: 460, 860, hasBar: false)?.frame.height, 26, "words alone take less")
         XCTAssertNil(place(460, in: 460, 519), "1 pt too low")
-        XCTAssertEqual(place(468, in: 468, 548), Place(frame: CGRect(x: 0, y: 476, width: 468 - buttons, height: 52), words: .beside), "beside the buttons")
-        XCTAssertEqual(place(440, in: 440, 520), Place(frame: CGRect(x: 0, y: 448, width: 440 - buttons, height: 52), words: .inHeader), "only the bar beside them")
-        XCTAssertEqual(place(620, in: 620, 700)?.frame.width, 620 - buttons, "beside the zoom buttons")
+        XCTAssertEqual(place(460, in: 460, 540), Place(frame: CGRect(x: 0, y: 468, width: 308, height: 52), words: .inHeader), "beside the buttons")
+        XCTAssertEqual(place(620, in: 620, 700)?.frame.width, 468, "beside the zoom buttons")
         XCTAssertNil(place(600, in: 900, 600), "a wide pane: its ground is beside the picture")
         XCTAssertNil(place(0, in: 0, 0))
     }
@@ -573,8 +571,7 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
                         let pane = CGSize(width: width, height: height)
                         let picture = CGSize(width: min(width, height * aspect), height: min(height, width / aspect))
                         guard let frame = FFTSourceGround.place(picture: picture, in: pane, hasBar: hasBar, words: strainWords)?.frame else { continue }
-                        let corner = PictureControlMetrics.zoomCorner
-                        let isLeftOfTheButtons = frame.maxX <= width - corner.width + 0.001, isAboveThem = frame.maxY <= height - corner.height + 0.001
+                        let isLeftOfTheButtons = frame.maxX <= width - 152 + 0.001, isAboveThem = frame.maxY <= height - 64 + 0.001
                         XCTAssertGreaterThanOrEqual(frame.minY, picture.height, "\(pane) \(aspect)")
                         XCTAssertTrue(CGRect(origin: .zero, size: pane).contains(frame), "\(pane) \(aspect)")
                         XCTAssertTrue(isLeftOfTheButtons || isAboveThem, "\(pane) \(aspect)")
@@ -1014,8 +1011,8 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
         let markers = points.enumerated().map {
             FFTSpotMarkers.Marker(id: UUID(), number: $0.offset + 1, point: $0.element, isMeasured: true, isSelected: false)
         }
-        func marks(under plate: CGRect) -> [FFTSpotMarkers.Drawn] {
-            FFTSpotMarkers.drawn(markers, textSizes: markers.map { _ in text }, centre: CGPoint(x: 208, y: 208), in: pane, taken: [.zero, plate])
+        func marks(under bar: CGRect) -> [FFTSpotMarkers.Drawn] {
+            FFTSpotMarkers.drawn(markers, textSizes: markers.map { _ in text }, centre: CGPoint(x: 208, y: 208), in: pane, bar: bar)
         }
         let drawn = marks(under: .zero)
         XCTAssertEqual(drawn.map(\.radius), [4, 4, 4, 4, 7, 7])
@@ -1029,14 +1026,13 @@ nonisolated final class FFTRoomPaneTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(drawn[4].plate).maxX, 163 - 7, "outward: left of a ring left of the centre")
         XCTAssertNil(drawn[5].plate, "its ring is off the pane")
 
-        // The scale bar or the zoom buttons where a number would stand: the number goes elsewhere. The pane hands over both plates.
+        // The scale bar where a number would stand: the number goes elsewhere. The pane hands over the plate its footer draws.
         let bar = try XCTUnwrap(drawn[4].plate)
         let kept = try XCTUnwrap(marks(under: bar)[4].plate).intersection(bar)
         XCTAssertTrue(kept.isNull || kept.width * kept.height == 0, "a number under the scale bar")
         let source = try FFTRoomWiringTests.squeezedUI("FFTSpectrumImagePane.swift")
-        XCTAssertTrue(source.contains("taken: [PicturePlates.scaleBar(unitsPerPoint: bar.unitsPerPoint, unit: bar.label, in: box, at: barCorner), "
-                + "PicturePlates.zoomButtons(over: box, in: size)])"))
-        XCTAssertTrue(source.contains("centre: centre, in: size, taken: taken)"))
+        XCTAssertTrue(source.contains("bar: PicturePlates.scaleBar(unitsPerPoint: bar.unitsPerPoint, unit: bar.label, in: box, at: barCorner))"))
+        XCTAssertTrue(source.contains("centre: centre, in: size, bar: bar)"))
     }
 
     // MARK: A double-click on the transform

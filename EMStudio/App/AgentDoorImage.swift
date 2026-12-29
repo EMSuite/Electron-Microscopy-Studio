@@ -26,7 +26,7 @@ extension MacTEMAgentDoor {
                       + "file of several (a Velox file's detectors) and those not read, the stack's frame, the measuring "
                       + "tool, the marks (numbered from 1, each with its points in image pixels and its value as the Measure section "
                       + "words it), the databar found and whether it is left out, an SEM file's rows and vendor fields, and the Particles section: every setting (in set_particles' "
-                      + "names), the region, the image's raw range, and the last Show Objects' counts, sizes and areal density.",
+                      + "names), the region, the image's raw range, the last Show Objects' counts, sizes and areal density, and for an image the app made (a series' sum, an edited copy) what it is made of.",
                   input: .window) { call in
             guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
             guard let item = appState.openItems.selected, item.session.image != nil else { return noImage }
@@ -176,7 +176,7 @@ extension MacTEMAgentDoor {
                        summary: "The Measure section's marks on the file shown. add (distance, angle or profile) with points "
                            + "\"x0 y0 x1 y1\" in image pixels (an angle's three: A, the vertex, C) adds a mark as a drag does, "
                            + "selected; select picks a mark by number; remove takes a number, several (\"2, 3\") or all; width sets the "
-                           + "selected profile's width in pixels. The record can refuse an add or a width; the refusal is the alert's.",
+                           + "selected profile's width in pixels. The record can refuse an add or a width; the refusal is get_window's error.",
                        input: .window,
                        parameters: [
                            AgentParameter("add", .choice(ImageMark.Kind.allCases.map(\.rawValue)), summary: "The kind of mark to add."),
@@ -213,11 +213,13 @@ extension MacTEMAgentDoor {
                            AgentParameter("tint_mask", .boolean, summary: "Tint the object side of the threshold while editing."),
                            AgentParameter("show", .boolean, summary: "Show Objects: find, count and outline the objects."),
                            AgentParameter("hide", .boolean, summary: "Hide the objects' outlines."),
-                           AgentParameter("select", .integer(0...10_000_000), summary: "The object to outline heavier, by number; 0 none."),
+                           AgentParameter("select", .integer(0...10_000_000), summary: "The object to outline heavier, by its number in the last table read; "
+                               + "0 none. Not in a call that changes settings, whose objects have other numbers."),
                        ], acts: true) { call in
             guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
             guard let item = appState.openItems.selected, let image = item.session.image else { return noImage }
-            if let refusal = applyParticles(call.arguments, item: item, image: image, rawRange: item.presentation.canvas?.rawRange) {
+            if let refusal = applyParticles(call.arguments, item: item, image: image, rawRange: item.presentation.canvas?.rawRange,
+                                             undoManager: appState.undoManager) {
                 return refusal
             }
             return .json(imageRoom(appState, item))
@@ -244,7 +246,8 @@ extension MacTEMAgentDoor {
             "width": image.width, "height": image.height,
             "x_calibration": calibration(image.x), "y_calibration": calibration(image.y),
             "calibration_source": ImageInfoFormat.calibrationSource(image, hand: item.session.handScale,
-                                                                    semSource: item.session.sem?.pixelSizeSource),
+                                                                    semSource: item.session.sem?.pixelSizeSource, made: item.made),
+            "scale_file_note": AgentJSON.orNull(ImageInfoFormat.closedScaleFile(item.closedScaleFile, image: image)),
             "hand_scale": AgentJSON.orNull(item.session.handScale.map { scale in
                 ["pixels": AgentJSON.number(scale.pixels), "length": AgentJSON.number(scale.length), "unit": scale.unit,
                  "per_pixel": AgentJSON.number(scale.perPixel), "sentence": scale.sentence] as [String: Any]
@@ -265,6 +268,9 @@ extension MacTEMAgentDoor {
             image.part.map { ["name": $0.name, "shown": image === item] as [String: Any] }
         }
         answer["images_not_read"] = AgentJSON.orNull(item.notRead)
+        answer["made"] = AgentJSON.orNull(madeImage(item))
+        answer["editing"] = appState.imageRoomTools.editsRunning > 0 || item.made?.edits.isWorking == true
+        answer["edit_refusal"] = AgentJSON.orNull(appState.editRefusal(on: item))
         if let stack = item.stack {
             answer["stack"] = [
                 "frames": stack.frameCount, "frame": item.frame + 1, "asked_for": item.requestedFrame + 1,
@@ -409,8 +415,9 @@ extension MacTEMAgentDoor {
         return nil
     }
 
-    /// `set_particles`: the settings through the section's own `setSettings`, then Show Objects or Hide and the selection.
-    static func applyParticles(_ a: [String: String], item: OpenItem, image: CalibratedImage, rawRange: ClosedRange<Float>?) -> AgentToolOutput? {
+    /// `set_particles`: the settings through the section's own `change`, as one step of Edit > Undo, then Show Objects or Hide and the selection.
+    static func applyParticles(_ a: [String: String], item: OpenItem, image: CalibratedImage, rawRange: ClosedRange<Float>?,
+                               undoManager: UndoManager?) -> AgentToolOutput? {
         let analysis = item.particles
         let number = { (key: String) -> Double? in a[key].flatMap(Double.init) }
         // Every check before any change, so a refused call changes nothing.
@@ -452,18 +459,22 @@ extension MacTEMAgentDoor {
             }
         }
 
-        analysis.setSettings { s in
-            if let v = a["polarity"].flatMap(ParticleSettings.Polarity.init(rawValue:)) { s.polarity = v }
-            s.method = method
-            if let fraction { s.thresholdFraction = fraction }
-            if let v = number("sigma") { s.sigma = v }
-            if let v = a["connectivity"].flatMap(Int.init).flatMap(Segmentation.Connectivity.init(rawValue:)) { s.connectivity = v }
-            if let v = a["minimum_area"].flatMap(Int.init) { s.minimumArea = v }
-            if let v = a["split_touching"] { s.splitsTouching = v == "true" }
-            if let v = a["centre_distance"].flatMap(Int.init) { s.minimumCentreDistance = v }
-            if let v = a["leave_out_edge"] { s.leavesOutEdge = v == "true" }
-            if let region { s.region = region }
+        var new = analysis.settings
+        if let v = a["polarity"].flatMap(ParticleSettings.Polarity.init(rawValue:)) { new.polarity = v }
+        new.method = method
+        if let fraction { new.thresholdFraction = fraction }
+        if let v = number("sigma") { new.sigma = v }
+        if let v = a["connectivity"].flatMap(Int.init).flatMap(Segmentation.Connectivity.init(rawValue:)) { new.connectivity = v }
+        if let v = a["minimum_area"].flatMap(Int.init) { new.minimumArea = v }
+        if let v = a["split_touching"] { new.splitsTouching = v == "true" }
+        if let v = a["centre_distance"].flatMap(Int.init) { new.minimumCentreDistance = v }
+        if let v = a["leave_out_edge"] { new.leavesOutEdge = v == "true" }
+        if let region { new.region = region }
+        // Another run lists other objects, so a number read before it would outline the wrong one, or none.
+        if a["select"].map({ $0 != "0" }) == true, new != analysis.settings || (a["show"] == "true" && !analysis.isCurrent) {
+            return .refusal(status: 409, message: "These settings find other objects, with other numbers: show them first, then select one from get_particles.")
         }
+        analysis.change(.changeParticleSettings, undoManager: undoManager) { $0 = new }
         if region != nil { analysis.setDrawingRegion(false) }
         if let tint = a["tint_mask"] {
             analysis.setPreviewsMask(tint == "true")

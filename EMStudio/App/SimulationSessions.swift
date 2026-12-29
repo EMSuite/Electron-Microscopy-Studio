@@ -3,7 +3,7 @@
 //  Role: a Simulation document's session file in the app (#908): File > Save Simulation (⌘S in the Diffraction room) writes the
 //        document's phase and settings (`SimulationSessionFile`, TEMCore; the owner's side in TEMSession), and an Open of an `.emsim`
 //        file (the panel, a drop, Finder, the door's open_file) reopens it as a new Simulation document with the same pattern and spot
-//        list. A file this build cannot read, or one from a newer build, is refused by name in the Open's alert and nothing opens.
+//        list. A file this build cannot read, or one from a newer build, is refused by name in the Open's message and nothing opens.
 //
 //  The first save asks where (the save panel); later saves of the same document, and of a document reopened from a file, write that
 //  file again with no panel. A reopened file is read here, then waits in `pending` under its document's URL until the document lands
@@ -16,7 +16,6 @@
 //  Not kept: Open Recent and Reopen Last Session do not list a session file yet, and closing a changed Simulation document asks nothing.
 //
 
-import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 import TEMCore
@@ -60,7 +59,7 @@ enum SimulationSessions {
     /// File > Save Simulation (⌘S).
     static func save(appState: AppState) {
         guard canSave(appState), let item = appState.openItems.selected else {
-            NSSound.beep()
+            PanelDoor.beep()
             return
         }
         Task.immediate { await run(item, appState: appState) }
@@ -72,10 +71,10 @@ enum SimulationSessions {
             return
         }
         guard let window = ExportPanels.hostWindow(for: appState) else {
-            NSSound.beep()
+            PanelDoor.beep()
             return
         }
-        let panel = NSSavePanel()
+        let panel = SavePanel()
         panel.nameFieldStringValue = files.byItem[item.id]?.deletingPathExtension().lastPathComponent ?? item.url.lastPathComponent
         panel.allowedContentTypes = [contentType]
         panel.prompt = "Save"

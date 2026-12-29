@@ -19,6 +19,8 @@ import TEMSession
 
 @Observable
 final class PadImages {
+    /// Keeps the marks and the hand scale of each image (#1378).
+    let work: WorkKeeping
     let items = OpenItems(frameReader: ImageFileReading.readFrame(_:_:), reader: ImageFileReading.read(_:))
     var tool = PadImageTool.pan {
         didSet {
@@ -26,6 +28,10 @@ final class PadImages {
             if oldValue != tool { page?.goOn() }
             if oldValue != tool { lastTools.removeAll { $0 == oldValue }; lastTools.insert(oldValue, at: 0) }
         }
+    }
+    /// What is done with the image on screen.
+    var step = PadImageStep.measure {
+        didSet { if step != .measure { scaleEntry = nil } }
     }
     /// Set Scale while it is open: the known length as typed.
     var scaleEntry: ScaleEntry?
@@ -56,7 +62,9 @@ final class PadImages {
     @ObservationIgnored private var accesses: [OpenItem.ID: LibraryAccess] = [:]
     @ObservationIgnored private var pages: [OpenItem.ID: PadImagePage] = [:]
 
-    init() {
+    init(workStore: WorkStore? = .standard()) {
+        work = WorkKeeping(store: workStore)
+        work.keepMarks(of: items)
         items.onReadFailure = { [weak self] url, error in
             guard let self else { return }
             // The library says what is wrong with a file it opens, in the file's row; an open image that could not be read again has none.
@@ -122,6 +130,7 @@ final class PadImages {
         failure = nil
         scaleEntry = nil
         pages.removeValue(forKey: item.id)?.forgetSteps()
+        item.fft.steps.forget()
         undo.refresh()
         items.close(item.id)
         items.restoreSelected()
@@ -163,6 +172,9 @@ final class PadImages {
         scaleEntry = nil
     }
 }
+
+/// The steps of the Image room.
+nonisolated enum PadImageStep: String, CaseIterable { case measure = "Measure", particles = "Particles", fft = "FFT" }
 
 extension PadImageTool {
     var pictureTool: PictureTool<PadImageTool> {

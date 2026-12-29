@@ -56,7 +56,7 @@ nonisolated final class RealFileSweepTests: XCTestCase {
                                                             options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { continue }
             for case let url as URL in walk where claimed.contains(url.pathExtension.lowercased()) {
                 guard !url.lastPathComponent.hasPrefix("._"),
-                      (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
+                      FileRouting.isFolderFile(url) || (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
                 found.append(url)
             }
         }

@@ -6,6 +6,8 @@
 //        `AgentDoorCoverageTests` reads the app's sources and fails when a control has no row here, a row names a tool the door does not
 //        have, or a row outlives its control, so a new control cannot ship undecided.
 //
+//        The opening, empty and error screens are EMSuiteUI's (`state.…`): the agent reads the opening and the error in `get_window` and the
+//        rooms' own tools, opens with open_file and stops with stop_run.
 //        The EDS room's own controls are MacEMUI's and are reached through its shared tools (`get_eds`, `set_eds`, `run_eds`,
 //        `EDXAgentTools`); the room itself is `workspace.\(room.id)` (select_room). Identifiers built at run time are listed as written
 //        in the source ("workspace.\(room.id)").
@@ -38,6 +40,7 @@ nonisolated enum AgentDoorCoverage {
     /// demo documents with open_demo instead.
     static let openReason = "opens a file the person picks in the open panel; the agent uses open_file (its Agent folder) or open_demo"
     static let openCloseReason = "opens or closes the window's files, which stay the person's; the agent uses open_file (its Agent folder) or open_demo"
+    static let goBackReason = "lets go of marks in the person's window for the session file's, which cannot be undone"
     static let startOverReason = "clears the work kept with the person's file; open_file with fresh opens a file as new and leaves that work alone"
     static let displayTargetReason = "picks which picture the person's Display rows set; the agent's pictures are drawn as the panes show them"
     /// The crash report offer (#801): the person's own report of the app's crash, sent from their own mail app or browser.
@@ -53,6 +56,27 @@ nonisolated enum AgentDoorCoverage {
     static let controls: [String: Reach] = [
         "\\(identifier).results.row.\\(place)": .tool("get_indexing"),
         "\\(room).display.target": .personOnly(displayTargetReason),
+        // The Atom Columns step is in no room yet; its two tools come with the pull request that puts it into the Image room.
+        "columns.chart": .gap(1443),
+        "columns.colourKey": .gap(1443),
+        "columns.delete": .gap(1443),
+        "columns.direction": .gap(1443),
+        "columns.distance": .gap(1443),
+        "columns.drawReference": .gap(1443),
+        "columns.fitRadius": .gap(1443),
+        "columns.levelsBackground": .gap(1443),
+        "columns.polarity": .gap(1443),
+        "columns.readSeparation": .gap(1443),
+        "columns.readWeakest": .gap(1443),
+        "columns.reference": .gap(1443),
+        "columns.result": .gap(1443),
+        "columns.separation": .gap(1443),
+        "columns.setSeparation": .gap(1443),
+        "columns.show": .gap(1443),
+        "columns.strain": .gap(1443),
+        "columns.tableView": .gap(1443),
+        "columns.weakest": .gap(1443),
+        "columns.wholeImage": .gap(1443),
         "diffraction.calibrate": .tool("set_diffraction"),
         "diffraction.calibration.clear": .tool("set_diffraction"),
         "diffraction.camera": .tool("set_diffraction"),
@@ -114,9 +138,6 @@ nonisolated enum AgentDoorCoverage {
         "diffraction.phases.show.\\(phase.id)": .tool("add_phase"),
         "diffraction.phases.update.\\(phase.id)": .tool("set_phase_lattice"),
         "diffraction.phases.show.inUse": .tool("add_phase"),
-        "diffraction.notAPattern": .tool("get_diffraction"),
-        "diffraction.notAPattern.fft": .tool("select_room"),
-        "diffraction.notAPattern.image": .tool("select_room"),
         "diffraction.readout": .tool("get_diffraction"),
         "diffraction.remove": .tool("set_diffraction_marks"),
         "diffraction.row.\\(row.kind.rawValue)\\(row.number).d": .tool("get_diffraction"),
@@ -200,7 +221,6 @@ nonisolated enum AgentDoorCoverage {
         "eels.edges.picked": .tool("get_eels"),
         "\\(room).export.regions": .personOnly(exportReason),
         "\\(room).export.scaleBar": .personOnly(exportReason),
-        "eels.failure": .tool("get_eels"),
         "eels.fitBlocker": .tool("get_eels"),
         "eels.fitQuality": .tool("get_eels"),
         "eels.fitRefusal": .tool("get_eels"),
@@ -219,9 +239,6 @@ nonisolated enum AgentDoorCoverage {
         "eels.mixPopover": .tool("get_eels_maps"),
         "eels.model": .tool("set_eels"),
         "eels.notes": .tool("get_eels"),
-        "eels.openImage": .personOnly(openReason),
-        "eels.opening": .tool("get_eels"),
-        "eels.opening.stop": .tool("stop_run"),
         "eels.periodicTable": .tool("set_eels_edges"),
         "eels.pipeline": .tool("get_eels"),
         "eels.processing.failure": .tool("get_eels"),
@@ -294,6 +311,7 @@ nonisolated enum AgentDoorCoverage {
         "image.sem.databarNote": .tool("get_image_room"),
         "image.sem.databarStrip": .tool("get_image"),
         "image.sem.vendorFields": .tool("get_image_room"),
+        "image.session.goBack": .personOnly(goBackReason),
         "image.stack.frame": .tool("get_image_room"),
         "image.stack.holdContrast": .tool("set_image_room"),
         "image.stack.next": .tool("set_image_room"),
@@ -303,6 +321,38 @@ nonisolated enum AgentDoorCoverage {
         "image.tool.\\(rawValue)": .tool("set_image_room"),
         "image.view": .tool("get_image"),
         "image.zoomBadge": .personOnly(zoomReason),
+        "image.edit.angle": .tool("edit_image"),
+        "image.edit.bin": .tool("edit_image"),
+        "image.edit.binFactor": .tool("edit_image"),
+        "image.edit.binMethod": .tool("edit_image"),
+        "image.edit.crop": .tool("edit_image"),
+        "image.edit.crop.apply": .tool("edit_image"),
+        "image.edit.crop.cancel": .tool("edit_image"),
+        "image.edit.crop.\\(side.rawValue)": .tool("edit_image"),
+        "image.edit.flipHorizontal": .tool("edit_image"),
+        "image.edit.flipVertical": .tool("edit_image"),
+        "image.edit.list": .tool("get_image_room"),
+        "image.edit.redo": .tool("edit_image"),
+        "image.edit.refusal": .tool("get_image_room"),
+        "image.edit.revert": .tool("edit_image"),
+        "image.edit.rotate": .tool("edit_image"),
+        "image.edit.sigma": .tool("edit_image"),
+        "image.edit.smooth": .tool("edit_image"),
+        "image.edit.turnLeft": .tool("edit_image"),
+        "image.edit.turnRight": .tool("edit_image"),
+        "image.edit.undo": .tool("edit_image"),
+        "image.series.addAll": .tool("set_series"),
+        "image.series.area": .tool("set_series"),
+        "image.series.chart": .tool("get_series"),
+        "image.series.frame.\\(row.id + 1)": .tool("set_series"),
+        "image.series.leaveOutDoubted": .tool("set_series"),
+        "image.series.partPixels": .tool("set_series"),
+        "image.series.reference": .tool("set_series"),
+        "image.series.refines": .tool("set_series"),
+        "image.series.showSum": .tool("set_series"),
+        "image.series.smoothing": .tool("set_series"),
+        "image.series.table": .tool("get_series"),
+        "image.series.value": .tool("set_series"),
         "indexing.addCIF": .personOnly(openReason),
         "indexing.addPreset": .tool("set_indexing_phase"),
         "indexing.bands": .tool("get_indexing"),
@@ -358,10 +408,7 @@ nonisolated enum AgentDoorCoverage {
         "indexing.map.zoomBadge": .personOnly(zoomReason),
         "indexing.method": .tool("set_indexing"),
         "indexing.method.caption": .tool("get_indexing"),
-        "indexing.openDataset": .personOnly(openReason),
         "indexing.openInMaps": .tool("open_in_maps"),
-        "indexing.opening": .tool("get_indexing"),
-        "indexing.opening.stop": .tool("stop_run"),
         "indexing.pattern": .tool("get_indexing_picture"),
         "indexing.pattern.overlay": .tool("get_indexing"),
         "indexing.pattern.title": .tool("get_indexing_picture"),
@@ -415,9 +462,6 @@ nonisolated enum AgentDoorCoverage {
         "maps.minimumSize": .tool("set_maps"),
         "maps.inset": .tool("get_maps"),
         "maps.inset.pattern": .tool("get_patterns_picture"),
-        "maps.openMap": .personOnly(openReason),
-        "maps.opening": .tool("get_maps"),
-        "maps.opening.stop": .tool("stop_run"),
         "maps.orientation.cell": .tool("get_maps"),
         "maps.orientation.title": .tool("get_maps"),
         "maps.orientation.values": .tool("get_maps"),
@@ -428,6 +472,7 @@ nonisolated enum AgentDoorCoverage {
         "maps.slip.load": .tool("set_maps"),
         "maps.slip.phase.\\(entry.id)": .tool("set_maps"),
         "maps.slip.empty": .tool("get_maps"),
+        "maps.slip.sampleX": .tool("set_maps"),
         "maps.slip.table": .tool("get_maps"),
         "maps.slip.title": .tool("get_maps"),
         "maps.slip.traces": .tool("set_maps"),
@@ -492,9 +537,6 @@ nonisolated enum AgentDoorCoverage {
         "patterns.nlpar.lambda": .tool("get_patterns"),
         "patterns.nlpar.on": .tool("set_pattern_processing"),
         "patterns.nlpar.radius": .tool("set_pattern_processing"),
-        "patterns.openDataset": .personOnly(openReason),
-        "patterns.opening": .tool("get_patterns"),
-        "patterns.opening.stop": .tool("stop_run"),
         "patterns.overlay.absence": .tool("get_patterns"),
         "patterns.pattern": .tool("get_patterns_picture"),
         "patterns.pattern.title": .tool("get_patterns_picture"),
@@ -611,16 +653,12 @@ nonisolated enum AgentDoorCoverage {
         "welcome.crashReport": .personOnly(crashReportReason),
         "welcome.crashReport.dismiss": .personOnly(crashReportReason),
         "welcome.crashReport.report": .personOnly(crashReportReason),
-        "welcome.loadingStage": .seen,
         "welcome.recent": .personOnly(openReason),
         "welcome.recent.\\(index)": .personOnly(openReason),
-        "welcome.loadingStatus": .seen,
         "welcome.openImage": .tool("open_file"),
-        "welcome.stopOpening": .personOnly(openCloseReason),
         "welcome.tryDemo": .tool("open_demo"),
         "welcome.newSimulation": .tool("new_simulation"),
         "welcome.tutorials": .personOnly(browserReason),
-        "welcome.unreadableStatus": .seen,
         "nextStep.text": .seen,
         "nextStep.go": .tool("select_room"),
         "nextStep.subject": .seen,
@@ -648,6 +686,7 @@ nonisolated enum AgentDoorCoverage {
         "Image · HRTEM image with frozen phonons · Simulate": .tool("run_simulation"),
         "Image · STEM image · Simulate": .tool("run_stem"),
         "Image · Particles step · Show Objects": .tool("set_particles"),
+        "Image · image series, Measure step · Align and Sum": .tool("set_series"),
         "FFT · Find Spots": .tool("set_fft_spots"),
         "Diffraction · measured pattern, Calibrate part · Calibrate": .tool("set_diffraction"),
         "Diffraction · measured pattern · Index": .tool("index_pattern"),
@@ -731,8 +770,9 @@ nonisolated enum AgentDoorCoverage {
         case .tiltList: .tool("plan_tilt")
         case .powderCSV, .powderXY: .tool("powder_pattern")
         case .phaseCIF: .gap(821)
+        case .drift: .tool("get_series")
         case .methodsRecord: .tool("get_methods_record")
-        case .imageFigure, .profile, .particles, .transform, .radialProfile, .measuredSpots, .results, .sessionReport, .hyperSpy, .hyperSpyCoreLoss,
+        case .imageFigure, .imageTIFF, .profile, .particles, .transform, .radialProfile, .measuredSpots, .results, .sessionReport, .hyperSpy, .hyperSpyCoreLoss,
              .eds, .eels, .patterns, .indexing, .maps:
             .personOnly(exportReason)
         }

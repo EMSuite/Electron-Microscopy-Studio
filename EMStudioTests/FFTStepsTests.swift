@@ -848,6 +848,16 @@ nonisolated final class FFTStepsTests: XCTestCase {
         XCTAssertEqual(analysis.work?.spots?.count, ids.count)
     }
 
+    /// The region that is there already, asked for again right after opening (an agent's `whole_image`), leaves the search on open going.
+    @MainActor func testTheSameRegionAgainKeepsTheSearchOnOpen() async throws {
+        let analysis = FFTAnalysis()
+        analysis.findsSpotsOnOpen = true
+        analysis.show(FFTAnalysisTests.plant(width: 64, height: 64), contentVersion: 1)
+        analysis.commitRegion(nil, .clearRegion, undoManager: nil)
+        try await waitUntil("the spots found on open", seconds: 10) { analysis.spotsWereFoundOnOpen }
+        XCTAssertFalse(analysis.spots.isEmpty)
+    }
+
     /// Start Over in mid-drag: what the drag began from is gone for good, also when that region is typed again.
     @MainActor func testStartOverInMidDragBringsNothingBack() async throws {
         let room = try await room(), analysis = room.analysis, undo = room.undo
@@ -925,5 +935,194 @@ nonisolated final class FFTStepsTests: XCTestCase {
         undo.undo()
         XCTAssertTrue(analysis.spotsWereFoundOnOpen)
         XCTAssertNil(analysis.work)
+    }
+
+    // MARK: Another scale
+
+    /// The plant's pixels in a scale ten times larger, as Set Scale gives them.
+    private func rescaled() -> CalibratedImage {
+        let plant = FFTAnalysisTests.plant()
+        return CalibratedImage(width: plant.width, height: plant.height, pixels: plant.pixels, x: AxisCalibration(scale: 0.5, unit: "nm", origin: 0),
+                               y: AxisCalibration(scale: 0.4, unit: "nm", origin: 0), fileName: "plant", source: "", voltage: nil)
+    }
+
+    /// Red before: the spots kept the spacings of the old scale beside a transform in the new one, and the CSV held both.
+    @MainActor func testAScaleSetByHandMeasuresTheSpotsAgain() async throws {
+        for isReleased in [true, false] {
+            let analysis = FFTAnalysis(), room = Room(analysis: analysis, runs: Runs(), undo: UndoManager())
+            analysis.show(FFTAnalysisTests.plant(), contentVersion: 1)
+            try await room.waitForAnswers()
+            analysis.measureSpot(row: 37, col: 60)
+            try await room.waitForAnswers()
+            let spot = try XCTUnwrap(analysis.spots.first), old = try XCTUnwrap(spot.measured), step = try XCTUnwrap(analysis.spectrum).spacingX
+            if isReleased { analysis.release() }
+            analysis.show(rescaled(), contentVersion: 1)
+            try await room.waitForAnswers()
+            let new = try XCTUnwrap(analysis.spots.first?.measured)
+            XCTAssertEqual(new.d / old.d, 10, accuracy: 1e-9)
+            XCTAssertEqual(try XCTUnwrap(analysis.spectrum).spacingX * 10, step, accuracy: 1e-12)
+            XCTAssertEqual(analysis.spots.map(\.id), [spot.id], "the same spot, not a new one")
+            XCTAssertEqual(new.centroidCol, old.centroidCol, "on the same bins")
+        }
+    }
+
+    /// An undo over a Set Scale brings the spots back in the scale of now. Red before: with the old spacings, which the step had kept.
+    @MainActor func testAnUndoAfterASetScaleMeasuresInTheNewScale() async throws {
+        let analysis = FFTAnalysis(), undo = UndoManager()
+        undo.groupsByEvent = false
+        let room = Room(analysis: analysis, runs: Runs(), undo: undo)
+        analysis.show(FFTAnalysisTests.plant(), contentVersion: 1)
+        try await room.waitForAnswers()
+        analysis.measureSpot(row: 37, col: 60)
+        try await room.waitForAnswers()
+        let old = try XCTUnwrap(analysis.spots.first?.measured)
+        room.act { analysis.remove(analysis.spots.map(\.id), undoManager: undo) }
+        XCTAssertTrue(analysis.spots.isEmpty)
+        analysis.release()
+        analysis.show(rescaled(), contentVersion: 1)
+        undo.undo()
+        try await room.waitForAnswers()
+        XCTAssertEqual(try XCTUnwrap(analysis.spots.first?.measured).d / old.d, 10, accuracy: 1e-9)
+    }
+
+    /// Undo and redo of Set Scale with the FFT in front: the spacings of either scale, with nothing done by hand. Red under: `shown` without the
+    /// scale, which is what the room and the agent door go by.
+    @MainActor func testUndoAndRedoOfASetScaleHaveTheSpacingsOfEach() async throws {
+        let analysis = FFTAnalysis(), room = Room(analysis: analysis, runs: Runs(), undo: UndoManager())
+        let bare = FFTAnalysisTests.plant(), scaled = rescaled()
+        analysis.show(bare, contentVersion: 1)
+        try await room.waitForAnswers()
+        analysis.measureSpot(row: 37, col: 60)
+        try await room.waitForAnswers()
+        let old = try XCTUnwrap(analysis.spots.first?.measured?.d)
+        for (image, ratio) in [(scaled, 10.0), (bare, 1), (scaled, 10)] {
+            XCTAssertNotEqual(analysis.shown, FFTAnalysis.Shown(image, contentVersion: 1))
+            analysis.show(image, contentVersion: 1)
+            XCTAssertEqual(analysis.shown, FFTAnalysis.Shown(image, contentVersion: 1))
+            try await room.waitForAnswers()
+            XCTAssertEqual(try XCTUnwrap(analysis.spots.first?.measured?.d) / old, ratio, accuracy: 1e-9)
+            XCTAssertFalse(analysis.isFindingSpots)
+        }
+        analysis.release()
+        XCTAssertNil(analysis.shown)
+    }
+
+    /// The scale changes while a search runs. Red before: neither search listed anything, and nothing said so.
+    @MainActor func testAScaleSetDuringASearchLosesNoSearchInSilence() async throws {
+        for isOnOpen in [true, false] {
+            let runs = Runs()
+            var compute = FFTCompute.live
+            compute.find = { _, _ in
+                await runs.pass()
+                return [FFTSpotFinder.Found(row: 37, column: 60, contrast: 0.5)]
+            }
+            let analysis = FFTAnalysis(compute: compute), room = Room(analysis: analysis, runs: runs, undo: UndoManager())
+            analysis.findsSpotsOnOpen = isOnOpen
+            await runs.hold()
+            analysis.show(FFTAnalysisTests.plant(), contentVersion: 1)
+            try await room.waitForAnswers()
+            if !isOnOpen { analysis.findSpots() }
+            XCTAssertTrue(analysis.isFindingSpots)
+            analysis.show(rescaled(), contentVersion: 1)
+            await runs.letGo()
+            try await room.waitForAnswers()
+            if isOnOpen {
+                try await waitUntil("the search made again", seconds: 5) { !analysis.spots.isEmpty }
+                XCTAssertTrue(analysis.spotsWereFoundOnOpen)
+            } else {
+                XCTAssertFalse(analysis.isFindingSpots)
+                XCTAssertTrue(analysis.spots.isEmpty)
+                guard case .foundNone(let why) = analysis.situation else { return XCTFail("the search that ended is what there is to say") }
+                XCTAssertTrue(why.contains("scale"))
+                analysis.measureSpot(row: 37, col: 60)
+                try await room.waitForAnswers()
+                await runs.hold()
+                analysis.findSpots()
+                analysis.show(FFTAnalysisTests.plant(), contentVersion: 1)
+                await runs.letGo()
+                try await room.waitForAnswers()
+                analysis.selection = nil
+                XCTAssertEqual(analysis.spots.count, 1, "the spot from before")
+                guard case .foundNone = analysis.situation else { return XCTFail("the listed spots are not what the search found") }
+            }
+        }
+    }
+
+    /// Set Scale from another room: the results list must not have the old spacings beside marks in the new scale, and the undo of the scale has
+    /// nothing left to measure anew by hand. Red before: the spots kept their answers until the FFT was shown.
+    @MainActor func testAScaleSetFromAnotherRoomTakesTheOldAnswers() async throws {
+        let analysis = FFTAnalysis(), room = Room(analysis: analysis, runs: Runs(), undo: UndoManager())
+        let bare = FFTAnalysisTests.plant(), scaled = rescaled()
+        analysis.show(bare, contentVersion: 1)
+        try await room.waitForAnswers()
+        analysis.measureSpot(row: 37, col: 60)
+        try await room.waitForAnswers()
+        let old = try XCTUnwrap(analysis.spots.first?.measured?.d)
+        analysis.scaleChanged(to: scaled)
+        XCTAssertNotNil(analysis.spots.first?.measured, "on screen, the room shows the new scale itself")
+        analysis.release()
+        for (image, ratio) in [(scaled, 10.0), (bare, 1)] {
+            analysis.scaleChanged(to: image)
+            XCTAssertNil(try XCTUnwrap(analysis.spots.first).measured)
+            analysis.show(image, contentVersion: 1)
+            try await room.waitForAnswers()
+            XCTAssertEqual(try XCTUnwrap(analysis.spots.first?.measured?.d) / old, ratio, accuracy: 1e-9)
+            analysis.release()
+        }
+    }
+
+    /// A damaged file's scale that is not a number is no scale. Red before: it differed from itself, and the room started anew at every look.
+    @MainActor func testAScaleThatIsNoNumberStaysEqualToItself() {
+        let plant = FFTAnalysisTests.plant(), broken = AxisCalibration(scale: .nan, unit: "nm", origin: 0)
+        let image = CalibratedImage(width: plant.width, height: plant.height, pixels: plant.pixels, x: broken, y: plant.y, fileName: "plant", source: "", voltage: nil)
+        XCTAssertEqual(FFTAnalysis.Shown(image, contentVersion: 1), FFTAnalysis.Shown(image, contentVersion: 1))
+        XCTAssertNil(FFTAnalysis.PictureAxes(x: broken, y: plant.y).x)
+    }
+
+    // MARK: What there is to say
+
+    /// Red under: "No spots found" standing over the spacing of a spot touched afterwards.
+    @MainActor func testASpotTouchedAfterASearchForNothingIsWhatThereIsToSay() async throws {
+        var compute = FFTCompute.live
+        compute.find = { _, _ in [] }
+        let analysis = FFTAnalysis(compute: compute), room = Room(analysis: analysis, runs: Runs(), undo: UndoManager())
+        guard case .transforming = analysis.situation else { return XCTFail("before the first transform") }
+        analysis.show(FFTAnalysisTests.plant(), contentVersion: 1)
+        try await room.waitForAnswers()
+        guard case .empty = analysis.situation else { return XCTFail("nothing measured yet") }
+        await analysis.findSpots().value
+        guard case .foundNone = analysis.situation else { return XCTFail("the search found nothing") }
+        analysis.measureSpot(row: 37, col: 60)
+        try await room.waitForAnswers()
+        guard case .spot(let spot) = analysis.situation else { return XCTFail("the spot comes first") }
+        XCTAssertNotNil(spot.measured)
+        analysis.selection = nil
+        guard case .spots(1) = analysis.situation else { return XCTFail("one spot, none selected") }
+    }
+
+    /// Find Spots lists the strongest first and selects none. Red before: the last, the weakest, stayed selected, and its spacing was the headline.
+    @MainActor func testFindSpotsSaysHowManyAndNotTheWeakest() async throws {
+        var compute = FFTCompute.live
+        compute.find = { _, _ in
+            [FFTSpotFinder.Found(row: 37, column: 60, contrast: 0.5), FFTSpotFinder.Found(row: 37, column: 40, contrast: 0.1)]
+        }
+        let analysis = FFTAnalysis(compute: compute), room = Room(analysis: analysis, runs: Runs(), undo: UndoManager())
+        analysis.show(FFTAnalysisTests.plant(), contentVersion: 1)
+        try await room.waitForAnswers()
+        await analysis.findSpots().value
+        try await room.waitForAnswers()
+        XCTAssertNil(analysis.selection)
+        guard case .spots(2) = analysis.situation else { return XCTFail("two spots, none selected") }
+    }
+
+    /// The bottom line's doubts: no scale, another peak close by, few pixels. Red under: a spacing in pixels said without a word on it.
+    func testASpacingNamesItsDoubt() throws {
+        let measured = try FFTAnalysisTests.measured(row: 37, col: 40)
+        XCTAssertNil(FFTRoomFormat.doubt(measured, width: 256, height: 256))
+        XCTAssertEqual(FFTRoomFormat.doubt(measured, width: 64, height: 512), FFTRoomFormat.accuracyNote(width: 64, height: 512))
+        let plant = FFTAnalysisTests.plant()
+        let bare = CalibratedImage(width: plant.width, height: plant.height, pixels: plant.pixels, x: nil, y: nil, fileName: "plant", source: "", voltage: nil)
+        let pixels = try SpotMeasurement.measure(bare.micrograph, crop: FFTAnalysisTests.regionA, clickRow: 37, clickColumn: 40)
+        XCTAssertEqual(FFTRoomFormat.doubt(pixels, width: 256, height: 256), "The image has no scale, so this is in pixels.")
     }
 }

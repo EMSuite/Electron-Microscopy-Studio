@@ -34,6 +34,8 @@ extension LayoutPolicy {
     static let longTableEdgeWidth: CGFloat = 10
     /// The HRTEM defocus by thickness table sheet's least height, with its readable width (rule 4).
     static let hrtemTableMinimumHeight: CGFloat = 480
+    /// The Drift tab's chart beside its table: it grows with the area, and the rest of a wide one is the table's (rule 4).
+    static let driftChartWidth: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (200, 360, 420)
     /// The Diffraction room's tables (#1041), tabs of the shell's bottom area since #1094 and #1112: the table's header and
     /// `diffractionTableRows` rows at the system table's row height, which the bottom area at its ideal height holds in a 1400 × 876
     /// window under the area's tab header (`LayoutPolicy.paneHeaderHeight` and a divider), so an indexed pattern's Spots table shows
@@ -72,15 +74,11 @@ extension LayoutPolicy {
     static let mapsPoleMarkerRadius: CGFloat = 3.5
     static let mapsHistogramTickHeight: CGFloat = 8
 
-    /// A chart in the inspector: about 90 pt for the curve, the rest for its axes' numbers and names.
-    static let inspectorChartHeight: CGFloat = 150
-    /// The transfer function under a simulated image: its curve, a line of words over it and one under it.
-    static let transferChartHeight: CGFloat = 160
     /// The Diffraction room's 2.4 sections (rule 4): the Find Phases sheet and its ranking table, the powder chart, a
     /// relationship's index field in Precipitate and a family's line in the zone-axis map's legend.
     static let findPhasesSheet: (min: CGSize, idealWidth: CGFloat) = (CGSize(width: 620, height: 360), 700)
     static let findPhasesTableMinimum: CGFloat = 180
-    static let powderChartHeight: CGFloat = 160
+    static let powderChartHeight: CGFloat = 140
     static let precipitateIndexFieldWidth: CGFloat = 72
     /// Wide enough to show a dash and a dot pattern (#923).
     static let zoneAxisLegendLine = CGSize(width: 18, height: 4)

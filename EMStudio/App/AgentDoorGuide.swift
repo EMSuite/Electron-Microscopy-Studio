@@ -199,7 +199,9 @@ extension MacTEMAgentDoor {
             4. Grains. `get_grains` lists the grain table (sort size for the largest first) and, with histogram, the KAM, GOS or \
             grain size distribution. `select_grains` selects grains as the table does.
             5. Slip. `set_maps` load picks the load axis and slip_systems with slip_phase the phase's slip-system file; the derived \
-            Schmid layer and each grain's largest Schmid factor follow.
+            Schmid layer and each grain's largest Schmid factor follow. sample_x_on_map says where the sample's X points on the map; \
+            the slip traces follow it. Most straight twin boundaries of an fcc metal lie along a {111} trace; if only a few do, it is a \
+            quarter turn off. A half turn does not show in the traces.
             6. Texture. `set_maps` texture_phase computes a phase's pole figures, IPF density and ODF sections (orix's); \
             `get_maps_picture` which texture draws them, and get_maps gives each figure's maximum in multiples of random.
 
@@ -262,8 +264,15 @@ extension MacTEMAgentDoor {
             holds beside them.
             6. Stacks. `set_image_room` frame or step moves through a stack's frames; hold_contrast keeps one contrast window so a \
             change of brightness between frames shows.
+            7. The sum of a series. `set_series` run true takes the drift out of the frames and adds them; `get_series` says running, \
+            then the sum's line and warnings. The sum opens in a tab of its own (`list_windows`). A frame that is doubted stays in \
+            the sum until leave_out names it.
+            8. Edits. `edit_image` crops, turns, flips, bins or smooths a copy; the file stays as it is. Edit before drawing marks: an \
+            edit that moves the picture is refused while marks are on it.
 
             What to check:
+            - After a sum, compare `get_image` of the sum with one frame: details must be as sharp, and `get_series`' drift must be \
+            smooth from frame to frame. A lone jump, or a warning about frames held loosely, says to look at those frames.
             - Look at the outlines on `get_image` after Show Objects: an object that is two touching particles, or noise counted as \
             objects, says the threshold, sigma or minimum area is off.
             - Edge objects are not counted (they are cut); the areal density is edge-corrected. Report counted and edge together.

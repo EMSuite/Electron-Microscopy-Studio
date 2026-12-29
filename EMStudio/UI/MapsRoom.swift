@@ -50,32 +50,15 @@ struct MapsRoom: View {
         let session = appState.maps
         let state = appState.mapsRoom
         Group {
-            if session.isOpening {
-                VStack(spacing: 12) {
-                    ProgressView().progressViewStyle(.linear).frame(maxWidth: EDXLayout.openingBarWidth)
-                        .accessibilityLabel("Opening orientation map")
-                    Text("Opening orientation map").font(.headline)
-                    Button("Stop") { session.stop() }
-                        .keyboardShortcut(.cancelAction)
-                        .accessibilityIdentifier("maps.opening.stop")
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityIdentifier("maps.opening")
+            if let file = session.opening {
+                OpeningScreen(file, room: .maps) { session.stop() }
             } else if let document = session.document {
                 MapsCentre(session: session, state: state, patterns: patternsDataset.map { _ in appState.ebsd }, map: document.map)
                     .id(document.id)
                 // The window shows Grains, then Slip, on its own the first time each has something to list (`MapsRoomState.offer`).
                 .modifier(MapsOffersTables(session: session, state: state))
             } else {
-                ContentUnavailableView {
-                    Label("No orientation map open", systemImage: "map")
-                } description: {
-                    Text("Open an indexed map (.ang, .ctf, an .h5oina saved without patterns, or orix's .h5) or an EBSD pattern file that carries one, or try the demo map from the Help menu.")
-                } actions: {
-                    Button("Open Orientation Map…") { state.requestImport() }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("maps.openMap")
-                }
+                EmptyRoomScreen(room: .maps) { state.requestImport() }
             }
         }
         .onChange(of: state.importRequest) { showImporter = true }
@@ -340,7 +323,7 @@ struct MapPane: View {
                 guard SEMMapPointer.isOnImage(value.location, geometry: geometry) else { return }
                 toggle(SEMMapPointer.position(at: value.location, geometry: geometry))
             }, including: mode == .panAndGrab ? .all : .subviews)
-            .pictureEdge()
+            .border(.separator)
             .zoomPan(zoomModel, box: box, onHover: { phase in hovered(phase, geometry: geometry) })
             .zoomPanWheel(zoomModel, box: box)
             .zoomKeepsScale(zoomModel, box: box)
@@ -463,8 +446,8 @@ enum MapsBandLayout {
 }
 
 /// The picked point in the Detail (#1089; before, an inset on the map, and before #1064 half the room): the pattern there as the Patterns
-/// room shows it when the map came with its patterns, else (design §3) the point's unit cell in the sample frame seen down z (x to the
-/// right, y down, as the map); with it the point's place, its colour on the map, its phase and its Euler angles.
+/// room shows it when the map came with its patterns, else (design §3) the point's unit cell as it lies in the map, seen from above; with
+/// it the point's place, its colour on the map, its phase and its Euler angles.
 struct MapsPointDetail: View {
     /// What `OrientationMapSession.orientation(at:)` gives for an indexed point.
     typealias PointOrientation = (phase: CrystalPhase, euler: SIMD3<Double>, rotation: SIMD4<Double>, rgb: SIMD3<Double>, direction: SampleDirection)
@@ -545,19 +528,18 @@ struct MapsPointDetail: View {
         }
     }
 
-    /// The unit cell of the point's phase in the sample frame, far edges first and fainter.
+    /// The unit cell of the point's phase as it lies in the map (`MapsRoomFormat.unitCellOnMap`), far edges first and fainter.
     private func cell(_ found: PointOrientation) -> some View {
-        let edges = OrientationMaps.unitCellEdges(phase: found.phase, rotation: found.rotation)
+        let edges = MapsRoomFormat.unitCellOnMap(phase: found.phase, rotation: found.rotation, sampleX: session.document?.sampleX ?? .up)
         return Canvas { context, size in
             let scale = min(size.width, size.height) * 0.42
             let centre = CGPoint(x: size.width / 2, y: size.height / 2)
-            // Far edges first and fainter, so the cell reads in depth (z into the sample is away from the viewer).
-            for (a, b) in edges.sorted(by: { $0.0.z + $0.1.z > $1.0.z + $1.1.z }) {
+            for (a, b) in edges {
                 var path = Path()
                 path.move(to: CGPoint(x: centre.x + a.x * scale, y: centre.y + a.y * scale))
                 path.addLine(to: CGPoint(x: centre.x + b.x * scale, y: centre.y + b.y * scale))
                 let depth = (a.z + b.z) / 2
-                context.stroke(path, with: .color(.primary.opacity(depth > 0 ? 0.35 : 0.9)), lineWidth: depth > 0 ? 1 : 2)
+                context.stroke(path, with: .color(.primary.opacity(depth < 0 ? 0.35 : 0.9)), lineWidth: depth < 0 ? 1 : 2)
             }
         }
         .frame(width: side, height: side)

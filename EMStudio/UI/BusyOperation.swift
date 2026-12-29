@@ -108,7 +108,10 @@ enum BusyOperation {
                                fitting: analysis?.isFitting == true)
         case .image:
             if let thermal = appState.simulatingDocument?.multislice.thermalProgress { return simulating(thermal) }
-            return appState.scanningSTEMDocument != nil ? scanningSentence : nil
+            if appState.scanningSTEMDocument != nil { return scanningSentence }
+            return appState.summingItem?.series.flatMap { series in
+                series.stage.map { SeriesWords.running($0, again: series.isMeasuringAgain) + "…" }
+            }
         default:
             return nil
         }
@@ -124,7 +127,7 @@ enum BusyOperation {
         case .patterns: appState.ebsd.isBusy
         case .indexing: appState.indexing.isBusy
         case .maps: appState.maps.isBusy
-        case .image: appState.simulatingDocument != nil || appState.scanningSTEMDocument != nil
+        case .image: appState.simulatingDocument != nil || appState.scanningSTEMDocument != nil || appState.summingItem != nil
         // The CBED run only: Index and the ring fit show on the room's own button, as before (#1021).
         case .diffraction: appState.runningCBEDDocument != nil
         case .fft: false
@@ -185,7 +188,7 @@ enum BusyOperation {
         case .maps: appState.maps.isOpening || appState.maps.isSegmenting || appState.maps.isTexturing
         case .diffraction: appState.openItems.selected.map { $0.diffraction.isFitting || $0.diffraction.isIndexing } ?? false
             || appState.runningCBEDDocument != nil
-        case .image: appState.simulatingDocument != nil || appState.scanningSTEMDocument != nil
+        case .image: appState.simulatingDocument != nil || appState.scanningSTEMDocument != nil || appState.summingItem != nil
         case .fft: false
         }
     }

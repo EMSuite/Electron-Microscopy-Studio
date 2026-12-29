@@ -53,44 +53,6 @@ nonisolated final class DiffractionPanesTests: XCTestCase {
         XCTAssertEqual(DiffractionPowderPeakFormat.copyText([], table: table), "", "nothing selected copies nothing")
     }
 
-    /// The strongest sticks have their indices over them, each name free of the others and of a taller stick beside it, and none beyond the
-    /// plot: centred, or moved to one side of its stick. Red under: names in the table's order; a name crossed by the stick next to it; the
-    /// first of two equal sticks centred, which left the second without a name.
-    func testAPowderSticksNameStandsFree() {
-        /// How far each name's middle is from its stick; nil for a stick without one. "111" is 21.75 wide.
-        func shifts(_ tops: [SIMD2<Double>], _ strength: [Double], width: Double = 200) -> [Double?] {
-            let boxes = PowderNames.boxes(Array(repeating: "111", count: tops.count), over: tops, strength: strength, width: width)
-            return zip(boxes, tops).map { box, top in box.map { ($0.low.x + $0.high.x) / 2 - top.x } }
-        }
-        // y down: the stick at 60 is the tallest. It would run through the name of the one 8 points beside it, so that name begins at its stick.
-        XCTAssertEqual(shifts([SIMD2(68, 40), SIMD2(60, 20), SIMD2(140, 50)], [80, 100, 60]), [9.875, 0, 0])
-        XCTAssertEqual(shifts([SIMD2(100, 80), SIMD2(108, 20)], [20, 100]), [-9.875, 0], "the tall one on the other side")
-        XCTAssertEqual(shifts([SIMD2(100, 20), SIMD2(106, 20)], [100, 100]), [-9.875, 9.875], "two equal ones have a side each")
-        XCTAssertEqual(shifts([SIMD2(92, 20), SIMD2(100, 80), SIMD2(108, 20)], [100, 20, 99]), [-9.875, nil, 9.875], "no room between two tall ones")
-        XCTAssertEqual(shifts([SIMD2(60, 20), SIMD2(66, 24), SIMD2(72, 20)], [100, 80, 99]), [-9.875, nil, 9.875], "the stronger ones' names")
-        XCTAssertEqual(shifts([SIMD2(3, 20), SIMD2(198, 20)], [100, 100]), [9.875, -9.875], "no name past the plot's edge")
-        XCTAssertEqual(shifts([SIMD2(60, 20), SIMD2(140, 98)], [100, 1]), [0, nil], "a stick under 2 % is a dot at the foot")
-        let box = PowderNames.boxes(["111"], over: [SIMD2(60, 20)], strength: [100], width: 200)[0]
-        XCTAssertEqual(box?.high.y ?? 0, 20 - PowderNames.gap, accuracy: 1e-9)
-    }
-
-    /// Every chart has the shared look: axes, numbers and grid from `plotAxes`, none of its own, and its words for VoiceOver after them.
-    /// Red under: a chart that sets a scale or an axis itself, as all seven did.
-    func testEveryChartHasTheSharedLook() throws {
-        let folder = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("EMStudio/UI")
-        var charts = 0
-        for name in try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() where name.hasSuffix(".swift") {
-            let text = try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
-            let here = text.matches(of: /\bChart ?[({]/).count
-            charts += here
-            XCTAssertEqual(text.components(separatedBy: ".plotAxes(").count - 1, here, name)
-            XCTAssertEqual(text.components(separatedBy: ".spokenChart(").count - 1, here, name)
-            for own in [".chartXAxis", ".chartYAxis", ".chartXScale", ".chartYScale", ".chartLegend"] { XCTAssertFalse(text.contains(own), "\(name): \(own)") }
-        }
-        XCTAssertGreaterThanOrEqual(charts, 7)
-    }
-
     /// The sections hold rows and buttons; the results are drawn in the panes. Identifiers kept for the door.
     func testTheSectionsHoldRowsAndThePanesTheResults() throws {
         let holder = try ui("DiffractionHolderSection.swift")

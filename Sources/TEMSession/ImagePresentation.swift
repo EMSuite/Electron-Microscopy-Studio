@@ -47,10 +47,6 @@ package nonisolated struct CanvasPixels: Sendable, Equatable {
     /// Display values of about 65 536 pixels, sorted (`DisplayWindow.sortedSample`): what a quantile window is read from. Made with the
     /// canvas, so off the main actor, where a window then costs two look-ups while a stack is scrubbed or a pane is drawn again.
     package private(set) var sample: [Float] = []
-    /// How many pixels an 8- or 16-bit image drawn as it is has at each whole number of `rawRange`. The histogram draws any part of the range
-    /// from it: around the contrast window where one hot pixel stretches the range, and without the gaps that 256 levels leave between 96
-    /// bars. Empty for every other canvas, whose histogram draws a part of the range from `sample`. A display, never a number.
-    package private(set) var levelCounts: [UInt32] = []
 
     /// A canvas of display values already normalised.
     package init(width: Int, height: Int, normalized: [Float], contentVersion: Int, rawRange: ClosedRange<Float>?,
@@ -85,17 +81,6 @@ package nonisolated struct CanvasPixels: Sendable, Equatable {
         return canvas
     }
 
-    /// This canvas with its `levelCounts` of the stored `values`, which its `rawRange` spans.
-    private func countingLevels(_ values: [some FixedWidthInteger & UnsignedInteger]) -> CanvasPixels {
-        guard let rawRange else { return self }
-        let low = Int(rawRange.lowerBound)
-        var counts = [UInt32](repeating: 0, count: Int(rawRange.upperBound) - low + 1)
-        for value in values { counts[Int(value) - low] += 1 }
-        var canvas = self
-        canvas.levelCounts = counts
-        return canvas
-    }
-
     /// The canvas of raw `pixels`: the pixels themselves (shared, not copied), their finite range, the version and the
     /// histogram. Built off the main actor at open (`AppState.canvas(for:)`, the Patterns room's map and pattern).
     package static func make(width: Int, height: Int, pixels: [Float]) -> CanvasPixels {
@@ -118,12 +103,12 @@ package nonisolated struct CanvasPixels: Sendable, Equatable {
             let range = Float(v.min() ?? 0)...Float(v.max() ?? 0)
             return CanvasPixels(width: w, height: h, values: [], native: image.stored, scale: .raw(range: range),
                                 contentVersion: nativeVersion(v, width: w, height: h), rawRange: range,
-                                histogram: IntensityHistogram.compute(stored: v)).sampled().countingLevels(v)
+                                histogram: IntensityHistogram.compute(stored: v)).sampled()
         case .uint16(let v):
             let range = Float(v.min() ?? 0)...Float(v.max() ?? 0)
             return CanvasPixels(width: w, height: h, values: [], native: image.stored, scale: .raw(range: range),
                                 contentVersion: nativeVersion(v, width: w, height: h), rawRange: range,
-                                histogram: IntensityHistogram.compute(stored: v)).sampled().countingLevels(v)
+                                histogram: IntensityHistogram.compute(stored: v)).sampled()
         case .float32(let v):
             return make(width: w, height: h, pixels: v)
         }
@@ -476,11 +461,6 @@ package final class ImagePresentation {
     /// always does something and the whole range is one click away from an image as it opened.
     package func resetRange() {
         if contrast == .automatic, defaultWindow != nil { showFullRange() } else { resetWindow() }
-    }
-
-    /// What `resetRange` does next, for the link's tooltip.
-    package var resetRangeHelp: String {
-        contrast == .automatic || defaultWindow == nil ? "Show the full range of values" : "Back to Auto, the range without the few extreme pixels"
     }
 
     package init() {}

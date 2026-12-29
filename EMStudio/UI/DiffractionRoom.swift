@@ -98,7 +98,8 @@ struct DiffractionRoom: View {
         }
         // A computed pattern's centre is known; only a measured one is looked for (#1350). Here, not in the inspector, which may be hidden or
         // on its Info tab.
-        .task(id: item.session.image.map { [item.id.uuidString, "\($0.width)", "\($0.height)"] }) {
+        // `made`'s edits count: a turned square is another picture of the same size.
+        .task(id: item.session.image.map { [item.id.uuidString, "\($0.width)", "\($0.height)", "\(item.made == nil ? 0 : item.session.generation)"] }) {
             guard let image = item.session.image, DiffractionSections.kind(of: item.url) == .measured,
                   DiffractionSections.notAPattern(item.url) == nil else { return }
             item.diffraction.bind(image)
@@ -192,8 +193,7 @@ private struct DiffractionPatternPanel: View {
         let entries = DiffractionLegend.entries(
             overlayShown: !simulated.isEmpty, phase: analysis.crystal.name,
             hasFound: analysis.spots.contains { $0.row != nil && $0.column != nil },
-            hasUnexplained: analysis.indexSpotRows.contains { $0.hkl == nil }, hasDoubleDiffraction: simulated.contains(where: \.isDoubleDiffraction),
-            variants: shownVariants)
+            hasUnexplained: analysis.indexSpotRows.contains { $0.hkl == nil }, hasDoubleDiffraction: simulated.contains(where: \.isDoubleDiffraction))
         // The drawn orientation's nearest zone axis once it was tilted, turned or flipped by hand, or while no Index answer is shown (#787):
         // "Al · 2.1° from [001] · set by hand".
         let place: String? = if !SimulationEmptyState.isShown(for: item), let line = analysis.orientationHeaderLine(locale: .autoupdatingCurrent) { line } else { nil }
@@ -213,15 +213,6 @@ private struct DiffractionPatternPanel: View {
             DiffractionHeaderScale(item: item, analysis: analysis, entries: entries, plan: plan)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-    }
-
-    /// The precipitate whose variants stand on the pattern, and whether double diffraction adds spots between the two crystals; nil while no
-    /// variant's spot is drawn.
-    private var shownVariants: (name: String, hasAdded: Bool)? {
-        let variants = item.diffractionVariants
-        guard variants.isShown, case .success(let set)? = variants.variants(analysis: analysis, image: image), !set.spots.isEmpty else { return nil }
-        guard case .success(let added)? = variants.addedSpots(analysis: analysis, image: image) else { return (set.precipitate, false) }
-        return (set.precipitate, !added.spots.isEmpty)
     }
 }
 
@@ -305,13 +296,31 @@ private struct DiffractionMarkKey: View {
         HStack(spacing: DiffractionHeaderPlan.entrySpacing) {
             ForEach(shown, id: \.spoken) { entry in
                 HStack(spacing: DiffractionHeaderPlan.markSpacing) {
-                    SpotMarkSample(entry.mark, hollow: entry.isHollow)
+                    DiffractionMarkSample(entry: entry)
                     Text(entry.text).lineLimit(1).fixedSize()
                 }
             }
         }
         .help(DiffractionLegend.spoken(entries))
         .modifier(MarkKeyAccessibility(entries: entries))
+    }
+}
+
+/// A mark as the pattern draws it, beside its word in the key: the suite's, or the hollow dot of a spot that double diffraction adds.
+private struct DiffractionMarkSample: View {
+    let entry: DiffractionLegend.Entry
+
+    var body: some View {
+        if entry.isHollow {
+            Canvas { context, size in
+                context.drawHollowDots([SizedMark(point: CGPoint(x: size.width / 2, y: size.height / 2), radius: 3.4)], increasedContrast: false)
+            }
+            .frame(width: DiffractionHeaderPlan.keyMark, height: DiffractionHeaderPlan.keyMark)
+            .pictureMarks()
+            .accessibilityHidden(true)
+        } else {
+            SpotMarkSample(entry.mark)
+        }
     }
 }
 
@@ -322,7 +331,7 @@ private struct DiffractionKeyPlate: View {
     var body: some View {
         PictureKey {
             ForEach(entries, id: \.spoken) { entry in
-                PictureKeyRow(entry.text) { SpotMarkSample(entry.mark, hollow: entry.isHollow) }
+                PictureKeyRow(entry.text) { DiffractionMarkSample(entry: entry) }
             }
         }
         .fixedSize()
@@ -503,7 +512,7 @@ private struct DiffractionPatternPane: View {
             let centre = analysis.centre ?? .imageCentre(width: image.width, height: image.height)
             let half = liveHalf ?? view.viewHalfSide(for: image)
             let layout = DiffractionLayout(box: box, width: image.width, height: image.height, centre: centre, halfSide: half)
-            let pattern = ZStack { layers(box: box, half: half, layout: layout, pane: geo.size) }.frame(width: box.width, height: box.height).pictureEdge()
+            let pattern = ZStack { layers(box: box, half: half, layout: layout) }.frame(width: box.width, height: box.height)
             furnished(spoken(answering(pattern, half: half, layout: layout), layout: layout), half: half, layout: layout)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: LayoutPolicy.pictureAlignment)
         }
@@ -517,7 +526,7 @@ private struct DiffractionPatternPane: View {
 
     /// The pattern, and what is drawn on it.
     @ViewBuilder
-    private func layers(box: CGSize, half: Double, layout: DiffractionLayout, pane: CGSize) -> some View {
+    private func layers(box: CGSize, half: Double, layout: DiffractionLayout) -> some View {
         // The found spots where they stand on screen: their rings, and what the predicted spots' dots and labels keep clear of.
         let found = DiffractionMarks.found(analysis.spots, unexplained: DiffractionLegend.unexplained(in: analysis.indexSpotRows)) {
             layout.point(column: $0, row: $1)
@@ -546,7 +555,7 @@ private struct DiffractionPatternPane: View {
                               beam: analysis.centre.map { layout.point(column: $0.column, row: $0.row) }, found: found, layout: layout,
                               view: view, drag: drag.flatMap { radii(from: $0.start, to: $0.end, layout: layout) },
                               showsAnnulus: DiffractionViewState.drawsAnnulus(url: item.url),
-                              taken: standingPlates(half: half, found: found, layout: layout, pane: pane))
+                              taken: standingWords(half: half, found: found, layout: layout))
             .allowsHitTesting(false)
         // The shown variants of a precipitate (#808), pink diamonds, under the measured marks; placed off the main actor, the last
         // placement drawn until the next lands.
@@ -557,7 +566,7 @@ private struct DiffractionPatternPane: View {
                     VariantSpotsOverlay(pixels: variants.pixels(of: set, analysis: analysis, image: image), layout: layout)
                     if case .success(let added)? = variants.addedSpots(analysis: analysis, image: image) {
                         VariantSpotsOverlay(pixels: variants.pixels(of: added, analysis: analysis, image: image), layout: layout,
-                                            hollow: true)
+                                            dashed: true)
                     }
                 }
             }
@@ -584,10 +593,10 @@ private struct DiffractionPatternPane: View {
     /// The zoom against the pattern's own extent.
     private func zoom(half: Double) -> CGFloat { CGFloat(view.fitHalfSide(for: image) / half) }
 
-    /// The plates that stand on the pattern wherever the spots lie, which the names of the spots keep clear of: the zoom buttons', the key's,
-    /// the scale bar's, the zoom badge's, each fitted ring's d and the selected spot's. The spot under the pointer has its d over what is there.
-    private func standingPlates(half: Double, found: [DiffractionMarks.Found], layout: DiffractionLayout, pane: CGSize) -> [CGRect] {
-        var plates = [PicturePlates.zoomButtons(over: layout.box, in: pane)]
+    /// The plates of the words that stand on the pattern wherever the spots lie, which the names of the spots keep clear of: the key, the
+    /// scale bar, the zoom badge, each fitted ring's d and the selected spot's. The spot under the pointer has its d over what is there.
+    private func standingWords(half: Double, found: [DiffractionMarks.Found], layout: DiffractionLayout) -> [CGRect] {
+        var plates: [CGRect] = []
         if !key.isEmpty { plates.append(DiffractionHeaderPlan.keyPlate(key)) }
         if let perPoint = barUnitsPerPoint(layout) {
             plates.append(PicturePlates.scaleBar(unitsPerPoint: perPoint, unit: DiffractionScaleBar.unit, in: layout.box))
@@ -1044,10 +1053,11 @@ private struct DiffractionOverlay: View {
                 }
             }
             for mark in [SpotMark.found, .unexplained] {
-                ctx.drawSpots(mark, at: found.filter { $0.mark == mark && $0.id != selection }.map(\.point))
+                ctx.drawFound(mark, at: found.filter { $0.mark == mark && $0.id != selection }.map(\.point),
+                              width: DiffractionMarks.width(increasedContrast: high))
             }
             if let selected = found.first(where: { $0.id == selection }) {
-                ctx.drawSpots(selected.mark, at: [selected.point], selected: true)
+                ctx.drawFound(selected.mark, at: [selected.point], width: DiffractionMarks.width(selected: true, increasedContrast: high))
             }
             for spot in found {
                 if shown.contains(spot.id), let text = labels[spot.id] { words.append((text, spot.point, DiffractionMarkLabels.spotOffset)) }
@@ -1084,7 +1094,7 @@ private struct SimulatedSpotsOverlay: View {
     let drag: (Double, Double)?
     /// The Ring tool's annulus is drawn: never on a simulated pattern (#1149).
     let showsAnnulus: Bool
-    /// The plates of the words that stand on the pattern already, and the zoom buttons: no label under one.
+    /// The plates of the words that stand on the pattern already: no label under one.
     let taken: [CGRect]
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -1112,9 +1122,12 @@ private struct SimulatedSpotsOverlay: View {
             taken: taken.map { (low: SIMD2(Double($0.minX), Double($0.minY)), high: SIMD2(Double($0.maxX), Double($0.maxY))) },
             picture: SIMD2(Double(layout.box.width), Double(layout.box.height)))
         let drawn = spots.filter { DiffractionMarks.showsDot(at: layout.point(column: $0.column, row: $0.row), found: found) }
-        let reflections = drawn.filter { !$0.isDoubleDiffraction }, added = drawn.filter(\.isDoubleDiffraction)
         Canvas { ctx, _ in
-            func points(_ spots: [ZoneAxisOverlay.Spot]) -> [CGPoint] { spots.map { layout.point(column: $0.column, row: $0.row) } }
+            func marks(hollow: Bool) -> [SizedMark] {
+                drawn.filter { $0.isDoubleDiffraction == hollow }.map {
+                    SizedMark(point: layout.point(column: $0.column, row: $0.row), radius: DiffractionMarks.radius($0))
+                }
+            }
             if let beam {
                 var guide = ctx
                 if !placed.isEmpty {
@@ -1135,8 +1148,8 @@ private struct SimulatedSpotsOverlay: View {
                     }
                 }
             }
-            ctx.drawSpots(.predicted, at: points(reflections), strengths: reflections.map(\.relative))
-            ctx.drawSpots(.predicted, at: points(added), hollow: true)
+            ctx.drawDots(marks(hollow: false))
+            ctx.drawHollowDots(marks(hollow: true), increasedContrast: isHigh)
             ctx.labelsOnPicture { layer in
                 for label in placed {
                     layer.draw(Text(label.spot.label).font(DiffractionMarks.labelFont).foregroundStyle(.white),
@@ -1149,17 +1162,23 @@ private struct SimulatedSpotsOverlay: View {
     }
 }
 
-/// The shown variants' spots (#808): a pink diamond per merged spot, larger where the spot should be stronger; a spot several variants
-/// predict is one diamond. A diamond, not the matrix's ring or dot, so the two are told apart without colour (#923).
+/// The shown variants' spots (#808): a pink diamond per merged spot, its size growing with the square root of its intensity against
+/// the strongest; a spot several variants predict is one diamond. A diamond, not the matrix's ring or dot, so the two are told apart
+/// without colour (#923).
 private struct VariantSpotsOverlay: View {
     let pixels: [VariantPixel]
     let layout: DiffractionLayout
-    /// Spots double diffraction adds (#809): hollow diamonds of one size, as the matrix's are hollow dots.
-    var hollow = false
+    /// Spots double diffraction adds (#809): dashed diamonds of the smallest size.
+    var dashed = false
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        let points = pixels.map { layout.point(column: $0.column, row: $0.row) }, strengths = pixels.map(\.relative), isHollow = hollow
-        Canvas { ctx, _ in ctx.drawSpots(.secondPhase, at: points, strengths: strengths, hollow: isHollow) }
+        let layout = layout, dashed = dashed
+        let width = DiffractionMarks.width(increasedContrast: contrast == .increased)
+        let marks = pixels.map {
+            SizedMark(point: layout.point(column: $0.column, row: $0.row), radius: DiffractionMarks.diamondRadius(relative: Double($0.relative)))
+        }
+        Canvas { ctx, _ in ctx.drawDiamonds(marks, color: .pink, width: width, dash: dashed ? [2, 2] : []) }
             .pictureMarks()
             .accessibilityHidden(true)
     }

@@ -70,7 +70,7 @@ nonisolated enum DiffractionMarkLabels {
 nonisolated enum DiffractionLegend {
     nonisolated struct Entry: Equatable, Sendable {
         let mark: SpotMark
-        /// The hollow mark of a predicted spot that double diffraction adds.
+        /// The hollow dot of a predicted spot that double diffraction adds.
         var isHollow = false
         let text: String
         /// The entry in full, for the tooltip and VoiceOver: "ring: a found spot".
@@ -80,7 +80,6 @@ nonisolated enum DiffractionLegend {
     static let foundWord = "found"
     static let unexplainedWord = "unexplained"
     static let predictedWord = "predicted"
-    static let precipitateWord = "precipitate"
     static let addedWords = (full: "double diffraction", short: "double")
 
     /// The marks Index left unexplained: the found spots whose row in Index's table has no hkl.
@@ -89,39 +88,28 @@ nonisolated enum DiffractionLegend {
     }
 
     /// The key's entries: none while no predicted spot is drawn; the found ring when spots were found, the unexplained one when Index left
-    /// any, then the predicted dot with the phase's name, and the hollow one when double diffraction adds spots. `variants` is the precipitate
-    /// whose variants are drawn: its diamond, and the hollow one for what double diffraction adds between the two crystals.
-    static func entries(overlayShown: Bool, phase: String, hasFound: Bool, hasUnexplained: Bool, hasDoubleDiffraction: Bool = false,
-                        variants: (name: String, hasAdded: Bool)? = nil) -> [Entry] {
-        guard overlayShown || variants != nil else { return [] }
+    /// any, then the predicted dot with the phase's name, and the hollow one when double diffraction adds spots.
+    static func entries(overlayShown: Bool, phase: String, hasFound: Bool, hasUnexplained: Bool, hasDoubleDiffraction: Bool = false) -> [Entry] {
+        guard overlayShown else { return [] }
         var entries: [Entry] = []
         if hasFound { entries.append(Entry(mark: .found, text: foundWord, spoken: "ring: a found spot")) }
         if hasFound, hasUnexplained {
             entries.append(Entry(mark: .unexplained, text: unexplainedWord, spoken: "dashed orange ring: a found spot that Index did not explain"))
         }
-        if overlayShown {
-            entries.append(Entry(mark: .predicted, text: phase, spoken: "dot: a spot predicted for \(phase), hidden where a found ring stands on it"))
-        }
-        if overlayShown, hasDoubleDiffraction {
+        entries.append(Entry(mark: .predicted, text: phase, spoken: "dot: a spot predicted for \(phase), hidden where a found ring stands on it"))
+        if hasDoubleDiffraction {
             entries.append(Entry(mark: .predicted, isHollow: true, text: addedWords.full, spoken: "hollow dot: a spot that only double diffraction gives"))
-        }
-        if let variants {
-            entries.append(Entry(mark: .secondPhase, text: variants.name, spoken: "diamond: a spot predicted for the variants of \(variants.name)"))
-        }
-        if let variants, variants.hasAdded {
-            entries.append(Entry(mark: .secondPhase, isHollow: true, text: addedWords.full,
-                                 spoken: "hollow diamond: a spot that only double diffraction between the two crystals gives"))
         }
         return entries
     }
 
-    /// The key's forms for the header, the fullest first: a phase's name gives way to a shorter word, then "found" goes (a plain ring
+    /// The key's forms for the header, the fullest first: the phase's name gives way to a shorter word, then "found" goes (a plain ring
     /// about a spot says it). An entry goes whole, never a cut word, and the marks a reader cannot guess are named in every form.
     static func forms(_ entries: [Entry]) -> [[Entry]] {
         let short = entries.map { entry in
             if entry.isHollow { return Entry(mark: entry.mark, isHollow: true, text: addedWords.short, spoken: entry.spoken) }
-            let word = entry.mark == .predicted ? predictedWord : entry.mark == .secondPhase ? precipitateWord : entry.text
-            return entry.text.count > word.count ? Entry(mark: entry.mark, text: word, spoken: entry.spoken) : entry
+            return entry.mark == .predicted && entry.text.count > predictedWord.count
+                ? Entry(mark: .predicted, text: predictedWord, spoken: entry.spoken) : entry
         }
         return [entries, short, short.filter { $0.mark != .found }].reduce(into: []) { forms, form in if forms.last != form { forms.append(form) } }
     }
@@ -233,15 +221,6 @@ nonisolated enum PicturePlates {
         let width = max(CGFloat(length / unitsPerPoint), words) + 2 * PictureLook.horizontalPadding
         return CGRect(x: corner == .topTrailing ? size.width - footerMargin - width : footerMargin,
                       y: corner == .bottomLeading ? size.height - footerMargin - height : footerMargin, width: width, height: height)
-    }
-
-    /// What the zoom buttons in the corner of a pane (`pictureZoomControl`) take of its picture, which hangs from the pane's top in the middle
-    /// of its width (`LayoutPolicy.pictureAlignment`); empty where they stand beside it or under it.
-    static func zoomButtons(over picture: CGSize, in pane: CGSize) -> CGRect {
-        let corner = PictureControlMetrics.zoomCorner
-        let buttons = CGRect(origin: CGPoint(x: (pane.width + picture.width) / 2 - corner.width, y: pane.height - corner.height), size: corner)
-        let covered = buttons.intersection(CGRect(origin: .zero, size: picture))
-        return covered.isEmpty ? .zero : covered
     }
 
     /// The zoom badge's plate in the top trailing corner.

@@ -6,15 +6,15 @@
 //        reciprocal axes in Å⁻¹ with the zero at the centre. The EELS and EDS rooms' cubes follow in their own change (#819).
 //
 //        The save panel offers "<file stem>" in the file's folder, with "Leave out file names" as every export does; the write runs off
-//        the main actor and the infobar reports it, or the app's alert says why it was refused (too little free space among them,
+//        the main actor and the infobar reports it, or the window's panel says why it was refused (too little free space among them,
 //        before anything is written).
 //
 
-import AppKit
 import FormatoCore
 import FormatoHSPY
 import ShellExport
 import SpectroEELS
+import SwiftUI
 import TEMCore
 import TEMSession
 import UniformTypeIdentifiers
@@ -97,16 +97,17 @@ enum HyperSpyExportPanel {
         }
         guard let item = appState.openItems.selected, let image = item.session.image else { return nil }
         let name = HyperSpyExport.stem(image.fileName)
-        let directory = ExportPanels.defaultFolder(for: item.url)
+        let directory = ExportPanels.defaultFolder(for: item.fileURL)
         let beam = image.voltage.map { $0 / 1000 }
         if appState.navigation.workspaceArea == .diffraction {
             let analysis = item.diffraction
             let header = analysis.exportHeader(image: image)
             let scale = header.deltaQ.map { HyperSpyExport.PatternScale(deltaQ: $0, centreRow: header.centreRow, centreColumn: header.centreColumn) }
             let record = ExportSnapshot.imageSource(of: item, image: image, software: software).map {
-                ExportMethods.diffractionRecord(app: ExportSnapshot.methodsApp(), source: $0, header: header,
-                                                rows: analysis.figureReadout(image: image), exportKind: "diffraction-hspy",
-                                                isCompared: analysis.familiesNameThePattern)
+                ExportSnapshot.withMadeSteps(ExportMethods.diffractionRecord(app: ExportSnapshot.methodsApp(), source: $0, header: header,
+                                                                             rows: analysis.figureReadout(image: image), exportKind: "diffraction-hspy",
+                                                                             isCompared: analysis.familiesNameThePattern),
+                                             of: item)
             }
             return Snapshot(content: .image(image, .electronDiffraction, scale: scale), record: record,
                             beamEnergyKeV: beam ?? analysis.volts(for: image).map { $0 / 1000 }, name: name, directory: directory)
@@ -171,7 +172,7 @@ enum HyperSpyExportPanel {
             }
         }
         guard let window = ExportPanels.hostWindow(for: appState), appState.exportsWriting == 0 else {
-            NSSound.beep()
+            PanelDoor.beep()
             return nil
         }
         let fileNames = ExportPanels.rememberedFileNameChoice()

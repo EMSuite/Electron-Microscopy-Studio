@@ -2,7 +2,7 @@
 //  SessionPanels.swift
 //  Role: File > Save to Session and the actions of the Measure tail:
 //        the first save's panel, the later saves
-//        through the stored grant, the refusal alert, the infobar event, Show in Finder, and restoring from a session
+//        through the stored grant, the refusal's message, the infobar event, Show in Finder, and restoring from a session
 //        file the user chose; and the question before a file with unsaved marks closes (`askToClose`; the rule is
 //        `CloseGuard`'s), whose Save to Session saves here. What is saved and restored is TEMSession's (`SessionSaving`,
 //        `SessionOpening`, `OpenItem.adopt`); the bookmarks are `SessionGrants`'; nothing is written here.
@@ -23,7 +23,6 @@
 //
 
 import SwiftUI
-import AppKit
 import TEMCore
 import TEMSession
 
@@ -36,7 +35,7 @@ enum SessionPanels {
     /// the first, or one whose grant no longer resolves, asks for the file.
     static func save(appState: AppState) {
         guard appState.navigation.workspaceArea == .image, let item = appState.openItems.selected, item.canSave else {
-            NSSound.beep()
+            PanelDoor.beep()
             return
         }
         Task.immediate { await run(item, appState: appState) }
@@ -63,12 +62,12 @@ enum SessionPanels {
         guard panelItems.insert(item.id).inserted else { return }
         defer { panelItems.remove(item.id) }
         guard let window = ExportPanels.hostWindow(for: appState) else {
-            NSSound.beep()
+            PanelDoor.beep()
             return
         }
         guard let expected = try? SessionSidecarFile.sidecarURL(forSource: item.sessionSource) else { return }
         let delegate = PanelRule(expected: expected)
-        let panel = NSSavePanel()
+        let panel = SavePanel()
         panel.nameFieldStringValue = expected.lastPathComponent
         panel.nameFieldLabel = "Save As:"
         panel.prompt = "Save"
@@ -88,7 +87,7 @@ enum SessionPanels {
         }
     }
 
-    /// A save that failed: the alert; for a file another app changed, the alert offers Replace (a destructive choice that
+    /// A save that failed: the window's panel; for a file another app changed, an alert offers Replace (a destructive choice that
     /// names what is lost) and Cancel, and Replace saves over it once.
     private static func failed(_ error: any Error, item: OpenItem, target: () -> SessionSaving.Target,
                                appState: AppState) async {
@@ -99,7 +98,7 @@ enum SessionPanels {
             return
         }
         guard failure?.offersReplace == true, let window = ExportPanels.hostWindow(for: appState) else {
-            appState.present(error)
+            tell(error, item: item, target: target(), appState: appState)
             return
         }
         let name = item.sessionFileName ?? "the session file"
@@ -111,13 +110,29 @@ enum SessionPanels {
             finish(try await SessionSaving.replaceAndSave(item, to: target()), item: item, appState: appState)
         } catch {
             if (error as? SessionSaving.Failure)?.dropsGrant == true { SessionGrants.drop(for: item) }
-            appState.present(error)
+            tell(error, item: item, target: target(), appState: appState)
         }
+    }
+
+    /// Says why the session file was not written, and that the marks are not lost when the app keeps them (#1378).
+    static func tell(_ error: any Error, item: OpenItem, target: SessionSaving.Target, appState: AppState) {
+        appState.present(error)
+        var text = ErrorDetail.text(error)
+        // Denied at the place just chosen in the panel: choosing it again would not help, the folder has to let the app write.
+        if case .url = target, let failure = error as? SessionSaving.Failure, failure.isDenied {
+            text = "Could not save \(item.sessionFileName ?? "the session file"). The folder of the image does not allow writing. "
+                + "Change that in Finder with Get Info, then save again."
+        }
+        if appState.work.keepsMarks(of: item) {
+            text += " The marks are kept in \(AppName.display) and come back when the image opens again."
+        }
+        appState.errorMessage = text
+        appState.statusText = "Error: " + text
     }
 
     /// The image was read again with other pixels: the alert says so and offers Save Anyway (the marks are then written
     /// against the image as it is now) and Cancel.
-    private static func saveAnyway(item: OpenItem, target: () -> SessionSaving.Target, on window: NSWindow,
+    private static func saveAnyway(item: OpenItem, target: () -> SessionSaving.Target, on window: PanelWindow,
                                    appState: AppState) async {
         let name = item.sessionFileName ?? "the session file"
         guard await confirm(title: SessionFormat.pixelsChangedTitle(image: item.url.lastPathComponent),
@@ -132,17 +147,17 @@ enum SessionPanels {
         }
     }
 
-    /// WHY APPKIT: SwiftUI's alert cannot be raised from here, `ContentView`'s alert (the shell, frozen) has no second
-    /// choice, and `NSAlert` gives the destructive role and the sheet. True when the user chose Replace.
-    private static func confirmReplace(name: String, on window: NSWindow) async -> Bool {
+    /// WHY A PANEL: SwiftUI's alert cannot be raised from here, the window's panel asks nothing, and `NSAlert` gives the destructive role
+    /// and the sheet on the Mac. True when the user chose Replace.
+    private static func confirmReplace(name: String, on window: PanelWindow) async -> Bool {
         await confirm(title: SessionFormat.replaceTitle(name: name), detail: SessionFormat.replaceDetail,
                       action: "Replace", on: window)
     }
 
     /// A warning sheet with a destructive `action` and Cancel (Esc); true when the user chose `action`. A window closed under it
     /// is Cancel (`sheetButton`), so the save that asked ends, and the file's next ⌘S asks again.
-    static func confirm(title: String, detail: String, action: String, on window: NSWindow) async -> Bool {
-        let alert = NSAlert()
+    static func confirm(title: String, detail: String, action: String, on window: PanelWindow) async -> Bool {
+        let alert = QuestionSheet()
         alert.alertStyle = .warning
         alert.messageText = title
         alert.informativeText = detail
@@ -153,22 +168,10 @@ enum SessionPanels {
         return await sheetButton(alert, on: window) == 0
     }
 
-    /// `alert` as a sheet on `window`, and the index of the button that ended it (0 the first). A window that closes under its
-    /// sheet takes the sheet with it and never calls the completion handler (`ExportPanels.present`), so the await would hang for
-    /// the life of the process, holding the save that asked and its file's place in `panelItems`: the sheet is ended as `.cancel`
-    /// when the window is about to close, an index outside the buttons, and the observer goes when the sheet is over.
-    static func sheetButton(_ alert: NSAlert, on window: NSWindow) async -> Int {
-        let observer = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window,
-                                                              queue: .main) { _ in
-            MainActor.assumeIsolated {
-                if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .cancel) }
-            }
-        }
-        defer { NotificationCenter.default.removeObserver(observer) }
-        let response: Int = await withCheckedContinuation { continuation in
-            alert.beginSheetModal(for: window) { continuation.resume(returning: $0.rawValue) }
-        }
-        return response - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+    /// `alert` as a sheet on `window`, and the index of the button that ended it (0 the first); a window that closes under it gives
+    /// an index outside the buttons (`QuestionDoor.button`).
+    static func sheetButton(_ alert: QuestionSheet, on window: PanelWindow) async -> Int {
+        await QuestionDoor.button(alert, on: window)
     }
 
     private static func finish(_ saved: SessionSaving.Saved, item: OpenItem, appState: AppState) {
@@ -179,7 +182,7 @@ enum SessionPanels {
     }
 
     /// Holds the panel to the derived name and folder (`SessionSaving.panelRefusal`).
-    private final class PanelRule: NSObject, NSOpenSavePanelDelegate {
+    private final class PanelRule: NSObject, PanelRules {
         let expected: URL
         init(expected: URL) { self.expected = expected }
 
@@ -197,7 +200,7 @@ enum SessionPanels {
     /// Save closes them; Cancel keeps them. With another sheet up nothing can be asked: a beep, and the files stay open.
     static func askToClose(_ request: CloseRequest, appState: AppState) {
         guard let window = ExportPanels.hostWindow(for: appState) else {
-            NSSound.beep()
+            PanelDoor.beep()
             appState.answerClose(.cancel, to: request)
             return
         }
@@ -216,8 +219,8 @@ enum SessionPanels {
     /// The close question as a warning sheet, its buttons `CloseGuard.closeButtons`' (Save to Session, the destructive Don't Save,
     /// Cancel on Esc; with no save offered Cancel comes first and takes Return). A window that closes under its sheet is Cancel
     /// (`sheetButton`).
-    private static func closeAnswer(_ request: CloseRequest, on window: NSWindow) async -> CloseGuard.Answer {
-        let alert = NSAlert()
+    private static func closeAnswer(_ request: CloseRequest, on window: PanelWindow) async -> CloseGuard.Answer {
+        let alert = QuestionSheet()
         alert.alertStyle = .warning
         alert.messageText = request.title
         alert.informativeText = request.detail
@@ -235,12 +238,12 @@ enum SessionPanels {
     /// sheet and not SwiftUI's alert, as the answer to one question can bring up the next.
     static func askToCloseRoom(_ request: RoomCloseRequest, appState: AppState) {
         guard let window = ExportPanels.hostWindow(for: appState) else {
-            NSSound.beep()
+            PanelDoor.beep()
             appState.roomCloseRequest = nil
             return
         }
         Task.immediate {
-            let alert = NSAlert()
+            let alert = QuestionSheet()
             alert.alertStyle = .warning
             alert.messageText = request.title
             alert.informativeText = request.question
@@ -256,7 +259,7 @@ enum SessionPanels {
 
     // MARK: A mark the record would not take
 
-    /// Says why a mark, a move or a width was not recorded: the alert, the infobar and an announcement. A
+    /// Says why a mark, a move or a width was not recorded: the window's panel, the infobar and an announcement. A
     /// nil refusal on `.added` is a mark that was taken, and says nothing.
     static func markRefused(_ refusal: SessionLineage.Refusal?, _ action: MarkRefusalText.Action, appState: AppState) {
         if action == .added, refusal == nil { return }
@@ -278,9 +281,39 @@ enum SessionPanels {
         try? SessionSidecarFile.sidecarURL(forSource: item.sessionSource)
     }
 
+    /// Go Back to Session File…: asks, then shows the marks and the scale the session file holds now in place of those in the window.
+    static func goBack(_ item: OpenItem, undoManager: UndoManager?, appState: AppState) {
+        guard let window = ExportPanels.hostWindow(for: appState) else { PanelDoor.beep(); return }
+        let name = item.sessionFileName ?? "the session file"
+        Task.immediate {
+            guard await confirm(title: SessionFormat.goBackTitle(name: name), detail: SessionFormat.goBackDetail, action: "Go Back", on: window)
+            else { return }
+            // An undo from before would put marks back into another record.
+            guard await goBack(item, name: name, appState: appState) else { return }
+            undoManager?.removeAllActions(withTarget: item.measurements)
+            undoManager?.removeAllActions(withTarget: item)
+        }
+    }
+
+    /// The same, once it is answered.
+    @discardableResult
+    static func goBack(_ item: OpenItem, name: String, appState: AppState) async -> Bool {
+        let (wentBack, outcome) = await item.goBackToSessionFile()
+        guard wentBack else {
+            appState.errorMessage = switch outcome {
+            case .none, .needsAccess: SessionFormat.chosenLine(outcome, adopted: false, name: name) + " The marks in this window are unchanged."
+            case .restored(let file) where !file.lineage.isReadOnly: "The picture or its marks changed while \(name) was read. Go back again."
+            case .refused, .restored, .kept: "The marks in \(name) could not be shown on this picture. The marks in this window are unchanged."
+            }
+            return false
+        }
+        appState.statusText = SessionFormat.chosenLine(outcome, adopted: true, name: name)
+        return true
+    }
+
     /// The user chose `url` in the file importer to restore the marks of `item`: bookmarked, then read and decided as at
-    /// open, and adopted when the file holds marks that fit (only into an empty lineage).
-    static func restoreChosen(_ url: URL, into item: OpenItem, appState: AppState) async {
+    /// open, and adopted when the file holds marks that fit. Marks drawn or kept here stay: Save and Go Back then know the file.
+    static func restoreChosen(_ url: URL, into item: OpenItem, undoManager: UndoManager? = nil, appState: AppState) async {
         guard let expected = expectedSidecar(of: item),
               SessionSaving.panelRefusal(chosen: url, expected: expected) == nil else {
             appState.errorMessage = "Choose “\(expectedSidecar(of: item)?.lastPathComponent ?? "the session file")”, "
@@ -293,9 +326,27 @@ enum SessionPanels {
         guard let (outcome, identity, image) = await item.chosenOutcome(url) else { return }
         if case .needsAccess = outcome { return }
         if case .none = outcome {} else { SessionGrants.store(bookmark, for: item) }
-        let adopted = item.adopt(outcome, identity: identity, on: image)
-        if adopted { item.takeRestoredScale() }
-        appState.statusText = SessionFormat.chosenLine(outcome, adopted: adopted, name: expected.lastPathComponent)
-            + (adopted ? AppState.sessionSuffix(of: item) : "")
+        let name = expected.lastPathComponent
+        // The databar's switch turned while the file was read: its marks would land on the other picture.
+        guard item.openedIdentity == identity else {
+            appState.statusText = SessionFormat.changedLine(name: name)
+            return
+        }
+        var adopted = item.adopt(outcome, identity: identity, on: image)
+        if adopted {
+            item.takeRestoredScale()
+        } else if item.measurements.lineage.liveNodes.isEmpty, item.measurements.kept == nil, item.goBack(to: outcome) {
+            // Every mark drawn here was removed again: their steps go, as an undo would put them into the file's record.
+            undoManager?.removeAllActions(withTarget: item.measurements)
+            undoManager?.removeAllActions(withTarget: item)
+            adopted = true
+        } else if await item.meet(outcome, at: url, identity: identity, on: image) {
+            appState.statusText = SessionFormat.metLine(name: name)
+            return
+        } else if item.sidecarNeedsAccess {
+            appState.statusText = SessionFormat.changedLine(name: name)
+            return
+        }
+        appState.statusText = SessionFormat.chosenLine(outcome, adopted: adopted, name: name) + (adopted ? AppState.sessionSuffix(of: item) : "")
     }
 }

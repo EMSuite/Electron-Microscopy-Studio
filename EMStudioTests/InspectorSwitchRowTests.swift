@@ -7,7 +7,6 @@
 //  phonons`, the Diffraction inspector's switches said "Show simulated spots" beside a row "Overlay"; no `DecadeAxis`.
 //
 
-import ShellControls
 import XCTest
 @testable import EMStudio
 
@@ -54,10 +53,14 @@ nonisolated final class InspectorSwitchRowTests: XCTestCase {
         XCTAssertTrue(try source("EMStudio/UI/DiffractionRoomInspector.swift").contains(#"Picker("hkl labels""#))
     }
 
-    /// The STEM detector's chart numbers its intensity in powers of ten, never "1,0E-7" (#1040), and eight decades at every other one.
-    func testTheDetectorChartsAxisReadsPowersOfTen() throws {
-        XCTAssertTrue(try source("EMStudio/UI/SimulationSTEMSection.swift").contains(#"PlotAxis.log("Intensity", profile.intensities, about: 4)"#))
-        XCTAssertEqual(PlotAxis.log("Intensity", [3e-8, 0.5], about: 4).ticks.map(\.label), ["10⁻⁸", "10⁻⁶", "10⁻⁴", "10⁻²", "10⁰"])
-        XCTAssertEqual(PlotAxis.log("Intensity", [2e-3, 0.5], about: 4).ticks.map(\.label), ["10⁻³", "10⁻²", "10⁻¹", "10⁰"])
+    func testTheDetectorChartsAxisReadsPowersOfTen() {
+        XCTAssertEqual(DecadeAxis.label(1e-7), "10⁻⁷")
+        XCTAssertEqual(DecadeAxis.label(1), "10⁰")
+        XCTAssertEqual(DecadeAxis.label(1e-2), "10⁻²")
+        XCTAssertEqual(DecadeAxis.label(10), "10¹")
+        // Eight decades crowd a 100 pt chart: every other one, from the top.
+        XCTAssertEqual(DecadeAxis.values([3e-8, 0.5]).map(DecadeAxis.label), ["10⁻⁸", "10⁻⁶", "10⁻⁴", "10⁻²", "10⁰"])
+        XCTAssertEqual(DecadeAxis.values([2e-3, 0.5]).map(DecadeAxis.label), ["10⁻³", "10⁻²", "10⁻¹", "10⁰"])
+        XCTAssertEqual(DecadeAxis.values([0, -1]), [])
     }
 }

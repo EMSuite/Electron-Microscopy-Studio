@@ -26,10 +26,4 @@ extension IntensityHistogram {
     package nonisolated static func compute(stored pixels: [UInt16]) -> IntensityHistogram? {
         compute(stored: pixels, bins: binCount)
     }
-
-    /// The value at `fraction` of the data's range, never outside it: a contrast handle is dragged past the chart's end as easily as to it,
-    /// and an edge below the lowest value the file holds would dim the picture with nothing on the chart to show why.
-    package nonisolated func value(at fraction: Float) -> Float {
-        min(max(minimum + fraction * (maximum - minimum), minimum), maximum)
-    }
 }

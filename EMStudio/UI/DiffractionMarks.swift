@@ -4,7 +4,7 @@
 //        its own place; one that Index left unexplained is the same ring dashed and orange; a predicted spot is a dot at its place, left
 //        out where the ring of a found spot already stands there. The dot's size keeps the spot's intensity, a spot that double
 //        diffraction adds is a hollow dot, a precipitate's variants are pink diamonds. `DiffractionMarks` is the policy, pure, so the
-//        tests read it as data; EMSuiteUI draws every mark (`drawSpots`), so the key and both apps show the same ones.
+//        tests read it as data; the drawing under it keeps every mark's dark edge (`PictureLook`), in the canvas's own points.
 //
 
 import Foundation
@@ -37,11 +37,25 @@ nonisolated enum DiffractionMarks {
         found.allSatisfy { $0.isUnexplained || SpotMark.showsPrediction(point, foundAt: $0.point) }
     }
 
-    /// A predicted spot's dot in points: by its intensity against the strongest, or the one size of a hollow dot, for the intensity of a spot
-    /// that double diffraction adds is not computed.
+    /// The share of the strongest spot's amplitude, held to 0...1.
+    private static func amplitude(_ relative: Double) -> CGFloat { CGFloat(min(max(relative, 0), 1).squareRoot()) }
+
+    /// A predicted spot's dot in points, by the square root of its intensity against the strongest: 1.2 for the weakest, 3.4 for the
+    /// strongest.
+    static func dotRadius(relative: Double) -> CGFloat { 1.2 + 2.2 * amplitude(relative) }
+
+    /// The hollow dot of a spot that double diffraction adds. One size, for its intensity is not computed, and wide enough to stay open.
+    static let hollowRadius: CGFloat = 2.6
+    /// The line of a hollow dot, thinner than a ring's so its middle stays open.
+    static let hollowWidth: CGFloat = 1.2
+
+    /// A predicted spot's dot, hollow or filled.
     static func radius(_ spot: ZoneAxisOverlay.Spot) -> CGFloat {
-        spot.isDoubleDiffraction ? SpotMark.hollowRadius : SpotMark.dotRadius(strength: spot.relative)
+        spot.isDoubleDiffraction ? hollowRadius : dotRadius(relative: spot.relative)
     }
+
+    /// A variant's diamond in points, middle to corner: 3 for the weakest, 9 for the strongest, by the square root of the intensity.
+    static func diamondRadius(relative: Double) -> CGFloat { 3 + 6 * amplitude(relative) }
 
     /// How far a label keeps from the place of a predicted spot (`HKLLabelPlacement`'s `radius`): past the ring of the found spot it
     /// explains, else past the dot, each with its dark edge.
@@ -50,13 +64,62 @@ nonisolated enum DiffractionMarks {
         return Double((isRinged ? SpotMark.ringRadius : radius(spot)) + PictureLook.edge)
     }
 
-    /// The width of a fitted ring's line and of the centre's cross: the selected row's is heavier, and Increase Contrast thickens both (#799).
+    /// A line's width on the pattern: the selected row's mark is heavier, and Increase Contrast thickens every line (#799).
     static func width(selected: Bool = false, increasedContrast: Bool) -> CGFloat {
         OverlaySignal.width(selected ? PictureLook.selectedMarkWidth : PictureLook.markWidth, increasedContrast: increasedContrast)
     }
 
     /// The type of the words on the pattern, the hkl and the d.
     static var labelFont: Font { PictureLook.labelFont.weight(.semibold) }
+}
+
+/// One dot, hollow dot or diamond to draw.
+nonisolated struct SizedMark: Equatable, Sendable {
+    let point: CGPoint
+    let radius: CGFloat
+}
+
+// delete at EMSuiteUI <next>: sized and hollow spots
+extension GraphicsContext {
+    /// The rings of found spots, each kind in one pass.
+    nonisolated func drawFound(_ mark: SpotMark, at points: [CGPoint], width: CGFloat) {
+        guard !points.isEmpty else { return }
+        strokeOnPicture(Self.circles(points.map { SizedMark(point: $0, radius: SpotMark.ringRadius) }), with: mark.ink.color, width: width,
+                        dash: mark.dash)
+    }
+
+    /// Filled dots of their own sizes, all in one pass: the dark edge, then the ink.
+    nonisolated func drawDots(_ dots: [SizedMark]) {
+        guard !dots.isEmpty else { return }
+        let path = Self.circles(dots)
+        stroke(path, with: .color(.black.opacity(PictureLook.edgeOpacity)), lineWidth: 2 * PictureLook.edge)
+        fill(path, with: .color(SpotMark.predicted.ink.color))
+    }
+
+    /// Hollow dots: small open rings in the predicted spots' ink.
+    nonisolated func drawHollowDots(_ dots: [SizedMark], increasedContrast: Bool) {
+        guard !dots.isEmpty else { return }
+        strokeOnPicture(Self.circles(dots), with: SpotMark.predicted.ink.color,
+                        width: OverlaySignal.width(DiffractionMarks.hollowWidth, increasedContrast: increasedContrast))
+    }
+
+    /// Diamonds of their own sizes in `color`, dashed or solid over one solid dark edge.
+    nonisolated func drawDiamonds(_ marks: [SizedMark], color: Color, width: CGFloat, dash: [CGFloat]) {
+        guard !marks.isEmpty else { return }
+        let path = Path { path in
+            for mark in marks { path.addPath(Path(OverlaySignal.diamond(centre: mark.point, radius: mark.radius))) }
+        }
+        strokeOnPicture(path, with: color, width: width, dash: dash, join: .miter)
+    }
+
+    private nonisolated static func circles(_ marks: [SizedMark]) -> Path {
+        Path { path in
+            for mark in marks {
+                path.addEllipse(in: CGRect(x: mark.point.x - mark.radius, y: mark.point.y - mark.radius,
+                                           width: 2 * mark.radius, height: 2 * mark.radius))
+            }
+        }
+    }
 }
 
 /// The pattern's scale bar: the room's reciprocal unit per point on screen.

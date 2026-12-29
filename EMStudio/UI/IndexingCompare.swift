@@ -139,7 +139,7 @@ private struct IndexingCompareTile: View {
             .coordinateSpace(.named(SEMMapPointer.space))
             .clipped()
             .contentShape(Rectangle())
-            .pictureEdge()
+            .border(.separator)
             .zoomPan(zoomModel, box: box, onHover: { phase in hovered(phase, geometry: geometry) })
             .zoomPanWheel(zoomModel, box: box)
 
@@ -207,12 +207,16 @@ private struct IndexingCompareTile: View {
 
 // MARK: - The histogram
 
-/// The disorientation histogram: one bar per degree, the median and the 2° limit, the bar under the pointer read in the status line,
+/// The disorientation histogram: one bar per degree, the median and the 2° line, the bar under the pointer read in the status line,
 /// the picked point's angle marked.
 private struct IndexingCompareHistogram: View {
     let session: IndexingSession
     let state: IndexingRoomState
     @State private var pointerX: Double?
+
+    /// The axis titles as Strings, so `.value` takes its StringProtocol overload (the trap `FFTRadialChart` notes).
+    private let xTitle = "Disorientation (°)"
+    private let yTitle = "Points"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -252,35 +256,32 @@ private struct IndexingCompareHistogram: View {
 
     private func chart(_ comparison: IndexingComparison, _ histogram: AngleHistogram) -> some View {
         let bins = IndexingCompareFormat.drawnBins(histogram)
+        let top = histogram.edges.last ?? 1
         let picked = session.patterns.pinned
         let pickedAngle = session.patterns.dataset.flatMap { comparison.degrees(at: picked.row * $0.scanColumns + picked.column) }
-        let lines = IndexingCompareFormat.lines(comparison, picked: pickedAngle)
         return Chart {
-            bars(bins)
-            ForEach(lines) { line in
-                RuleMark(x: .value(line.words, line.degrees)).plotInk(Self.ink(line.id))
+            ForEach(bins) { bin in
+                BarMark(xStart: .value(xTitle, bin.low), xEnd: .value(xTitle, bin.high), y: .value(yTitle, bin.count))
+                    .foregroundStyle(Color.accentColor)
+            }
+            if let median = comparison.medianDegrees {
+                RuleMark(x: .value("Median", median))
+                    .foregroundStyle(.primary)
+            }
+            RuleMark(x: .value("Threshold", IndexingComparison.thresholdDegrees))
+                .foregroundStyle(.secondary)
+                .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            if let pickedAngle {
+                RuleMark(x: .value("Picked point", pickedAngle))
+                    .foregroundStyle(.orange)
             }
         }
+        .chartXScale(domain: 0...top)
         .chartXSelection(value: $pointerX)
-        .plotAxes(x: .spanning("Disorientation (°)", 0 ... (histogram.edges.last ?? 1), locale: UnitDisplay.reader),
-                  y: IndexingCompareFormat.pointsAxis(bins.map(\.count)),
-                  key: lines.map { PlotKeyEntry($0.words, ink: Self.ink($0.id)) })
-        .spokenChart("Disorientation histogram", IndexingCompareFormat.footer(comparison, a: session.compareA, b: session.compareB))
+        .chartXAxisLabel(alignment: .center) { Text(xTitle) }
+        .chartYAxisLabel { Text(yTitle) }
         .accessibilityIdentifier("indexing.compare.histogram")
-    }
-
-    private static func ink(_ line: IndexingCompareFormat.Line.Kind) -> PlotInk {
-        switch line {
-        case .median: .model
-        case .threshold: .background
-        case .picked: .selected
-        }
-    }
-
-    @ChartContentBuilder private func bars(_ bins: [IndexingCompareFormat.Bin]) -> some ChartContent {
-        ForEach(bins) { bin in
-            BarMark(xStart: .value("From", bin.low), xEnd: .value("To", bin.high), y: .value("Points", Double(bin.count)))
-                .foregroundStyle(PlotInk.measured)
-        }
+        .accessibilityLabel("Disorientation histogram")
+        .accessibilityValue(IndexingCompareFormat.footer(comparison, a: session.compareA, b: session.compareB))
     }
 }

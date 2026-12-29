@@ -145,13 +145,16 @@ package nonisolated struct ReadRequest: Sendable {
     package let keepsDatabar: Bool
     /// Told, from the reader's own context, each time the read moves to a later stage (`OpenItem.openStage`).
     package let stage: @Sendable (OpenStage) -> Void
+    /// Where the marks the app kept for the image are; nil for a file opened without them, and for a re-read.
+    package let keptMarks: KeptMarksPlace?
 
-    package init(url: URL, bookmark: Data?, part: VeloxImagePart? = nil, keepsDatabar: Bool = false,
+    package init(url: URL, bookmark: Data?, part: VeloxImagePart? = nil, keepsDatabar: Bool = false, keptMarks: KeptMarksPlace? = nil,
                  stage: @escaping @Sendable (OpenStage) -> Void = { _ in }) {
         self.url = url
         self.bookmark = bookmark
         self.part = part
         self.keepsDatabar = keepsDatabar
+        self.keptMarks = keptMarks
         self.stage = stage
     }
 }
@@ -185,12 +188,16 @@ package nonisolated struct OpenedImage: Sendable {
     package let identity: SessionSourceIdentity?
     /// What the sidecar beside the file made of this read, decided off the main actor. Only a file's first read acts on it.
     package let sidecar: SidecarOutcome
+    /// The app kept marks for the file that are not this picture's: they stay as they are.
+    package let leavesKeptMarks: Bool
     /// Set when the file is an image stack read on demand: `image` is its first frame and the item keeps the source, which reads the
     /// others one at a time (`OpenItems.showFrame`). Such an item has no bookmark, so it is never evicted: only one frame is resident.
     package let stack: ImageStackSource?
     /// Whether a grant for the session file is stored after this read (its first read may drop one that no longer
     /// resolves); nil leaves the item's `hasGrant` as it was.
     package let hasGrant: Bool?
+    /// The text file that may hold the scale of a picture without one, when the system does not let the app read it (`SEMTextFile.closed`).
+    package let closedScaleFile: String?
     /// The measured image that stands beside a computed one in `image` (Place Beside); nil for any other image.
     package let beside: Beside?
 
@@ -210,8 +217,11 @@ package nonisolated struct OpenedImage: Sendable {
                  url: URL, thumbnail: Thumbnail?, bookmark: Data?,
                  identity: SessionSourceIdentity? = nil, sidecar: SidecarOutcome = .none, stack: ImageStackSource? = nil,
                  hasGrant: Bool? = nil, sem: SEMImageMetadata? = nil, databar: CanvasPixels? = nil,
-                 databarCut: ImageDatabar? = nil, keepsDatabar: Bool = false, beside: Beside? = nil) {
+                 databarCut: ImageDatabar? = nil, keepsDatabar: Bool = false, beside: Beside? = nil, leavesKeptMarks: Bool = false,
+                 closedScaleFile: String? = nil) {
         self.beside = beside
+        self.leavesKeptMarks = leavesKeptMarks
+        self.closedScaleFile = closedScaleFile
         self.sem = sem
         self.databar = databar
         self.databarCut = databarCut
@@ -387,6 +397,10 @@ package final class OpenItem: Identifiable {
     package fileprivate(set) var failedFrame: Int?
     @ObservationIgnored fileprivate var frameGeneration = 0
     @ObservationIgnored fileprivate var frameTask: Task<Void, Never>?
+    /// The sum of this stack's frames with their drift taken out: its settings, run and result; nil for a single image.
+    package fileprivate(set) var series: DriftSumModel?
+    /// What this item is made of, when the app made its image from another one; nil for a file's.
+    package fileprivate(set) var made: MadeImage?
     /// Opaque to every view, and re-made by every read: a renewed one is no news, so it is not observed.
     @ObservationIgnored package fileprivate(set) var bookmark: Data?
     /// The work of an earlier opening on its way back (`restore(_:in:)`, #1378): the item's `work` until the image has it.
@@ -395,6 +409,8 @@ package final class OpenItem: Identifiable {
     @ObservationIgnored var isBringingBack = false
     /// Whether the file opened with its databar in the picture, as marks its session file holds on the whole picture ask.
     @ObservationIgnored package fileprivate(set) var keptDatabarAtOpen = false
+    /// The app kept marks for this file that are not this picture's (`OpenedImage.leavesKeptMarks`).
+    @ObservationIgnored package fileprivate(set) var leavesKeptMarks = false
     /// Why the last read failed, for a row that cannot show its image; nil after a read that succeeded.
     package fileprivate(set) var readFailure: String?
 
@@ -406,6 +422,8 @@ package final class OpenItem: Identifiable {
     /// A session file is beside the image and macOS has not given the app access to read it: saving is off until the
     /// user chooses it.
     package var sidecarNeedsAccess = false
+    /// The text file that may hold this picture's scale and that the app may not read; nil for a picture that opened with a scale.
+    package fileprivate(set) var closedScaleFile: String?
     /// A grant for the session file is stored, so a save writes without asking where ("Save to Session" without the
     /// ellipsis). Observed, unlike the defaults it mirrors: set by a read and wherever the app stores or drops a grant.
     package var hasGrant = false
@@ -500,6 +518,7 @@ package final class OpenItem: Identifiable {
         // Also without pixels: the item can go cold while a chosen file is read.
         particles.reset()
         guard let scaled = session.image else { return }
+        fft.scaleChanged(to: scaled)
         measurements.refresh(on: scaled)
         summary = ImageSummary(scaled, thumbnail: summary?.thumbnail)
     }
@@ -528,7 +547,34 @@ package final class OpenItem: Identifiable {
                 return false
             }
             return true
+        case .kept(let kept):
+            sidecarNeedsAccess = kept.beside == .needsAccess
+            do throws(ImageMeasurements.RestoreRefusal) {
+                try measurements.restore(kept, opened: identity, on: image)
+            } catch {
+                return false
+            }
+            return true
         }
+    }
+
+    /// The marks and the scale of the session file in place of those shown, which are let go. False, changing nothing, when the
+    /// session file does not hold any for this picture. `outcome` is of `session.fileImage`: the picture as the file calibrates it.
+    package func goBack(to outcome: SidecarOutcome) -> Bool {
+        guard case .restored(let file) = outcome, !file.lineage.isReadOnly, let identity = openedIdentity, session.image != nil else { return false }
+        let hadScale = measurements.handScale != nil
+        measurements.clear()
+        session.setHandScale(nil)
+        guard let image = session.image else { return false }
+        measurements.noteOpened(identity)
+        guard adopt(outcome, identity: identity, on: image) else { return false }
+        if hadScale {
+            particles.reset()
+            fft.scaleChanged(to: image)
+            summary = ImageSummary(image, thumbnail: summary?.thumbnail)
+        }
+        takeRestoredScale()
+        return true
     }
 
     /// Whether a read has ever answered; false for a file's first read (which, failing, removes the item).
@@ -583,13 +629,17 @@ package final class OpenItem: Identifiable {
             presentation.showsScaleBar = showsBar
             diffractionView.presentation.showsScaleBar = showsBar
         }
-        // An image opens without its half percent of outliers, a render or a simulated image on its full range.
-        presentation.defaultQuantiles = ImagePresentation.openingQuantiles(url: url, notes: opened.image.notes)
+        // An image opens without its half percent of outliers, a render or a simulated image on its full range, and so does a copy of one.
+        presentation.defaultQuantiles = ImagePresentation.openingQuantiles(url: fileURL, notes: opened.image.notes)
+        closedScaleFile = opened.closedScaleFile
         presentation.show(opened.canvas)
         databar = opened.databar
         databarCut = opened.databarCut
         keepsDatabar = opened.keepsDatabar
-        if first { keptDatabarAtOpen = opened.keepsDatabar }
+        if first {
+            keptDatabarAtOpen = opened.keepsDatabar
+            leavesKeptMarks = opened.leavesKeptMarks
+        }
         pictureHoldsDatabar = opened.keepsDatabar
         measurements.refresh(on: image)
         // The session record: only a file's first read restores — a re-read of a cold item never swaps the marks —
@@ -604,6 +654,8 @@ package final class OpenItem: Identifiable {
         if let source = opened.stack {
             stack?.release()
             stack = source
+            series?.close()
+            series = DriftSumModel(series: FrameSeries(source))
             frame = 0
             requestedFrame = 0
             frameFailure = nil
@@ -645,7 +697,7 @@ package final class OpenItem: Identifiable {
         guard residency == .resident else { return }
         // A simulated image that gets a measured one beside it, loses it or gets another starts over: a window set by hand is in the
         // counts of the picture it was set on. A move of the simulation's own settings keeps it.
-        let quantiles = ImagePresentation.openingQuantiles(url: url, notes: opened.image.notes, beside: opened.beside?.notes)
+        let quantiles = ImagePresentation.openingQuantiles(url: fileURL, notes: opened.image.notes, beside: opened.beside?.notes)
         if opened.beside != beside || quantiles != presentation.defaultQuantiles {
             presentation.resetWindow()
             presentation.defaultQuantiles = quantiles
@@ -658,6 +710,7 @@ package final class OpenItem: Identifiable {
     /// summary. False when the session refused it.
     @discardableResult
     private func replaceImage(with opened: OpenedImage) -> Bool {
+        let before = session.image
         sessionToken = session.beginOpen()
         guard session.finishOpen(sessionToken, image: opened.image, url: opened.url, metadata: opened.metadata, sem: opened.sem,
                                  handScale: measurements.handScale) else { return false }
@@ -665,8 +718,9 @@ package final class OpenItem: Identifiable {
         presentation.show(opened.canvas)
         measurements.refresh(on: image)
         // The particle report and the mask preview belong to the pixels they were measured on: another frame or a recomputed
-        // image drops them, as a re-read with other pixels does (#1203).
-        particles.reset()
+        // image drops them, as a re-read with other pixels does (#1203). A simulation draws its images again after every undo in it, and
+        // mostly they are the same.
+        if !particles.isUntouched, before?.measuresLike(image) != true { particles.reset() }
         // The FFT room drops its spots when it next shows this picture: a step on the one before has nothing to go back to.
         fft.forgetSteps(unlessOn: opened.canvas.contentVersion)
         summary = ImageSummary(image, thumbnail: opened.thumbnail ?? summary?.thumbnail)
@@ -691,8 +745,9 @@ package final class OpenItem: Identifiable {
     /// The Databar switch: the picture with its databar (`keeps`), or without it. The other picture, its canvas and its identity are
     /// made off the main actor from the pixels held, and shown when they are ready; a newer turn of the switch drops an older one.
     /// Nil, making nothing, without a databar or when the picture shown is the one asked for.
+    /// `when`, asked as the other picture is ready, can still leave everything as it is; `then` runs in the same step as the picture changes.
     @discardableResult
-    package func setKeepsDatabar(_ keeps: Bool) -> Task<Void, Never>? {
+    package func setKeepsDatabar(_ keeps: Bool, when isWanted: (@MainActor () -> Bool)? = nil, then: (@MainActor () -> Void)? = nil) -> Task<Void, Never>? {
         guard residency == .resident, let cut = databarCut, keeps != keepsDatabar, let shown = session.fileImage else { return nil }
         keepsDatabar = keeps
         databarTask?.cancel()
@@ -710,16 +765,28 @@ package final class OpenItem: Identifiable {
                                      thumbnail: canvas.thumbnail(maxSide: Thumbnail.defaultMaxSide), bookmark: nil, identity: identity,
                                      sem: sem, databar: keeps ? nil : CanvasPixels.make(image: cut.strip), databarCut: cut, keepsDatabar: keeps)
             if Task.isCancelled { return }
-            await self?.publishDatabar(opened, generation: generation)
+            await self?.publishDatabar(opened, generation: generation, when: isWanted, then: then)
         }
         databarTask = task
         return task
     }
 
+    /// Returns once a turn of the switch under way is shown.
+    func databarSettled() async { await databarTask?.value }
+
     /// Shows the picture the Databar switch asked for. The marks and the regions stay on their pixels: a databar at the top moves them.
-    private func publishDatabar(_ opened: OpenedImage, generation: Int) {
-        guard generation == databarGeneration, residency == .resident, let cut = opened.databarCut, replaceImage(with: opened) else { return }
-        defer { bringBackPictureWork() }
+    private func publishDatabar(_ opened: OpenedImage, generation: Int, when isWanted: (@MainActor () -> Bool)?, then: (@MainActor () -> Void)?) {
+        guard generation == databarGeneration, residency == .resident, let cut = opened.databarCut else { return }
+        guard isWanted?() ?? true else {
+            databarTask = nil
+            keepsDatabar = pictureHoldsDatabar
+            return
+        }
+        guard replaceImage(with: opened) else { return }
+        defer {
+            then?()
+            bringBackPictureWork()
+        }
         databarTask = nil
         databar = opened.databar
         pictureHoldsDatabar = opened.keepsDatabar
@@ -731,9 +798,22 @@ package final class OpenItem: Identifiable {
         func moved(_ region: PixelCrop) -> PixelCrop {
             PixelCrop(row: region.row + shift, col: region.col, height: region.height, width: region.width)
         }
+        // The regions its steps go back to are where the picture was before.
+        particles.steps.forget()
         if let region = particles.settings.region { particles.setRegion(moved(region)) }
         // One that no longer fits is cleared when the FFT room shows the picture (`FFTAnalysis.show`).
         if let region = fft.region { fft.setRegion(moved(region), committed: true) }
+    }
+
+    /// What the session file beside the image, or the one granted for it, makes of `image`, off the main actor.
+    package func sessionFileOutcome(opened identity: SessionSourceIdentity, image: CalibratedImage) async -> SidecarOutcome {
+        let source = sessionSource
+        return await Self.grantedOutcome(source: source, opened: identity, image: image)
+    }
+
+    @concurrent
+    private static func grantedOutcome(source: URL, opened: SessionSourceIdentity, image: CalibratedImage) async -> SidecarOutcome {
+        SessionGrants.outcome(source: source, opened: opened, image: image)
     }
 
     // MARK: A session file the person chose
@@ -746,14 +826,16 @@ package final class OpenItem: Identifiable {
         guard let image = session.image, let identity = openedIdentity else { return nil }
         let source = sessionSource
         let outcome = await Self.outcome(of: sidecar, source: source, opened: identity, image: image)
-        guard case .refused = outcome, databarRowsLeftOut > 0, let cut = databarCut, let scan = session.fileImage,
-              measurements.marks.isEmpty, measurements.lineage.nodes.isEmpty else { return (outcome, identity, image) }
-        let whole = await Self.wholeOutcome(of: sidecar, source: source, scan: scan, cut: cut, byteSize: identity.byteSize)
+        guard case .refused = outcome, databarCut != nil, measurements.marks.isEmpty, measurements.lineage.nodes.isEmpty else {
+            return (outcome, identity, image)
+        }
+        let turned = await turnedOutcome(at: sidecar)
         // Looked at again: a mark drawn while the file was read keeps its picture.
-        guard case .restored = whole, measurements.marks.isEmpty, measurements.lineage.nodes.isEmpty, let turned = setKeepsDatabar(true) else { return (outcome, identity, image) }
-        await turned.value
-        guard databarRowsLeftOut == 0, let shown = session.image, let its = openedIdentity else { return nil }
-        return (whole, its, shown)
+        guard case .restored = turned, openedIdentity == identity, measurements.marks.isEmpty, measurements.lineage.nodes.isEmpty,
+              let turning = setKeepsDatabar(!keepsDatabar) else { return (outcome, identity, image) }
+        await turning.value
+        guard let shown = session.image, let its = openedIdentity, its != identity else { return nil }
+        return (turned, its, shown)
     }
 
     @concurrent
@@ -761,11 +843,21 @@ package final class OpenItem: Identifiable {
         SessionOpening.outcome(source: source, sidecar: sidecar, opened: opened, image: image)
     }
 
-    /// The outcome for `scan` with its databar back.
+    /// What the session file at `sidecar` (nil: the one beside the image, or granted for it) makes of the other picture of the image: with
+    /// its databar back, or without it. `.none` for an image without one.
+    func turnedOutcome(at sidecar: URL? = nil) async -> SidecarOutcome {
+        guard let cut = databarCut, let shown = session.fileImage, let identity = openedIdentity else { return .none }
+        return await Self.turnedOutcome(of: sidecar, source: sessionSource, shown: shown, cut: cut, whole: !pictureHoldsDatabar,
+                                        byteSize: identity.byteSize)
+    }
+
     @concurrent
-    private static func wholeOutcome(of sidecar: URL, source: URL, scan: CalibratedImage, cut: ImageDatabar, byteSize: Int64) async -> SidecarOutcome {
-        let whole = cut.whole(with: scan)
-        return SessionOpening.outcome(source: source, sidecar: sidecar, opened: SessionSourceIdentity.of(whole, fileByteSize: byteSize), image: whole)
+    private static func turnedOutcome(of sidecar: URL?, source: URL, shown: CalibratedImage, cut: ImageDatabar, whole: Bool,
+                                      byteSize: Int64) async -> SidecarOutcome {
+        let image = whole ? cut.whole(with: shown) : cut.scan(of: shown)
+        let opened = SessionSourceIdentity.of(image, fileByteSize: byteSize)
+        guard let sidecar else { return SessionGrants.outcome(source: source, opened: opened, image: image) }
+        return SessionOpening.outcome(source: source, sidecar: sidecar, opened: opened, image: image)
     }
 
     // MARK: The scale set by hand (#1317)
@@ -793,6 +885,7 @@ package final class OpenItem: Identifiable {
         guard let image = session.image else { return }
         measurements.restate(on: image)
         particles.reset()
+        fft.scaleChanged(to: image)
         summary = ImageSummary(image, thumbnail: summary?.thumbnail)
     }
 
@@ -841,6 +934,8 @@ package final class OpenItem: Identifiable {
     fileprivate func closeStack() {
         frameTask?.cancel()
         frameTask = nil
+        series?.close()
+        series = nil
         stack?.release()
     }
 
@@ -866,6 +961,8 @@ package final class OpenItem: Identifiable {
     /// the particle analysis after the item is closed or goes cold (#562, #617).
     fileprivate func releasePixels() {
         session.release()
+        made?.edits.close()
+        made = nil
         presentation.releaseCanvas()
         fft.release()
         diffractionView.presentation.releaseCanvas()
@@ -911,7 +1008,7 @@ package final class OpenItems {
     }
 
     /// Told of every read that failed — a file that could not be opened (its item is removed) and an evicted file that
-    /// could not be read again (its item stays, cold) — except a read that was dropped. The app shows its alert.
+    /// could not be read again (its item stays, cold) — except a read that was dropped. The app says why in its window.
     @ObservationIgnored package var onReadFailure: (@MainActor (URL, any Error) -> Void)?
     /// Told of every frame of an image stack that could not be read, with the sentence the item keeps in `frameFailure`, except
     /// the failure of a request a newer one replaced. The app puts it in the status line.
@@ -919,11 +1016,24 @@ package final class OpenItems {
     /// Told of each Diffraction room result that lands on an item (#1113): a calibration on a ring, an Index answer
     /// (`DiffractionAnalysis.onEvent`). The app writes it as an Output line.
     @ObservationIgnored package var onDiffractionEvent: (@MainActor (OpenItem, DiffractionEvent) -> Void)?
+    /// Told when an image the app made shows another picture, and whether its places moved (a turn, a crop, a new sum; not a smoothing): what
+    /// Edit > Undo would put back on it was measured on the picture before.
+    @ObservationIgnored package var onPictureChanged: (@MainActor (OpenItem, _ moved: Bool) -> Void)?
     /// Told of each step of Edit > Undo in a room of an image, on whichever item it was made (#1408). The app brings that item in front.
     @ObservationIgnored package var onStep: (@MainActor (OpenItem, OpenItem.StepModel, UndoOutcome) -> Void)?
 
+    /// Where the marks kept for an item are read from with its first read; nil gives it none.
+    @ObservationIgnored package var marksStore: ((OpenItem) -> WorkStore?)?
+
+    private func marksPlace(_ item: OpenItem) -> KeptMarksPlace? {
+        guard item.keepsWork, let store = marksStore?(item) else { return nil }
+        return KeptMarksPlace(store: store, section: item.marksSection)
+    }
+
     /// Told when an item's first read has answered: the app then gives the image the work kept from its last opening (#1378).
     @ObservationIgnored package var onFirstRead: ((OpenItem) -> Void)?
+    /// Told when the file of an item that went cold was read again: it may have been written anew since.
+    @ObservationIgnored package var onReread: ((OpenItem) -> Void)?
     /// Told before an item is closed, while it still holds everything.
     @ObservationIgnored package var onClose: ((OpenItem) -> Void)?
 
@@ -955,10 +1065,10 @@ package final class OpenItems {
         item.requestFrame(frame, reader: frameReader, owner: self)
     }
 
-    /// Replaces the pixels of an item the app computes (an HRTEM image, `DemoDocuments.isHRTEM`) with `opened`; nothing for a file's
-    /// item, whose pixels are only ever the file's.
+    /// Replaces the pixels of an item the app computes (an HRTEM image, `DemoDocuments.isHRTEM`; one made from another image,
+    /// `OpenItem.made`) with `opened`; nothing for a file's item, whose pixels are only ever the file's.
     package func showComputed(_ item: OpenItem, _ opened: OpenedImage) {
-        guard DemoDocuments.isHRTEM(item.url) || DemoDocuments.isCBED(item.url) || DemoDocuments.isSTEM(item.url) else { return }
+        guard item.made != nil || DemoDocuments.isHRTEM(item.url) || DemoDocuments.isCBED(item.url) || DemoDocuments.isSTEM(item.url) else { return }
         item.publishComputed(opened)
     }
 
@@ -1033,12 +1143,7 @@ package final class OpenItems {
                     continue
                 }
                 let item = OpenItem(url: url, fileIdentity: identity, part: part, notRead: held?.notRead, lastSelected: tick())
-                item.diffraction.onEvent = { [weak self, weak item] event in
-                    guard let item else { return }
-                    self?.onDiffractionEvent?(item, event)
-                }
-                item.tellSteps { [weak self] item, model, outcome in self?.onStep?(item, model, outcome) }
-                items.append(item)
+                add(item)
                 opened.append(item)
                 first = first ?? item
             }
@@ -1049,6 +1154,29 @@ package final class OpenItems {
         for item in opened { enqueue(item, atFront: false) }
         restoreSelected()
         return OpenOutcome(opened: opened.map(\.id), alreadyOpen: alreadyOpen)
+    }
+
+    /// Adds an image the app made (`MadeImage`) as an item of its own and selects it. Nothing is read: `opened` is the image.
+    @discardableResult
+    package func open(_ made: MadeImage, _ opened: OpenedImage) -> OpenItem {
+        let item = OpenItem(url: opened.url, fileIdentity: FileIdentity(path: opened.url.path), part: nil, notRead: nil, lastSelected: tick())
+        item.made = made
+        if DemoDocuments.isSimulated(item.fileURL) { item.diffractionView.opensOnFullRange() }
+        made.opens()
+        add(item)
+        item.beginReading()
+        item.publish(opened, movedTo: nil)
+        select(item.id)
+        return item
+    }
+
+    private func add(_ item: OpenItem) {
+        item.diffraction.onEvent = { [weak self, weak item] event in
+            guard let item else { return }
+            self?.onDiffractionEvent?(item, event)
+        }
+        item.tellSteps { [weak self] item, model, outcome in self?.onStep?(item, model, outcome) }
+        items.append(item)
     }
 
     // MARK: Closing and selecting
@@ -1151,7 +1279,7 @@ package final class OpenItems {
         while let item = nextQueued() {
             let generation = item.readGeneration
             let request = ReadRequest(url: item.url, bookmark: item.hasBeenRead ? item.bookmark : nil, part: item.part,
-                                      keepsDatabar: item.keepsDatabar) { stage in
+                                      keepsDatabar: item.keepsDatabar, keptMarks: item.hasBeenRead ? nil : marksPlace(item)) { stage in
                 // Held only for the read's life; a stage that lands after the read ended is dropped (`reached`).
                 Task { @MainActor in item.reached(stage, generation: generation) }
             }
@@ -1185,9 +1313,10 @@ package final class OpenItems {
             if first {
                 // Closed or cold meanwhile: nothing was published, and there is no work to follow yet.
                 if item.hasBeenRead { onFirstRead?(item) }
-            } else if let work = item.workToRestore {
+            } else {
+                onReread?(item)
                 // It went cold before its work was back.
-                item.restore(work, in: self)
+                if let work = item.workToRestore { item.restore(work, in: self) }
             }
             evictToBudget()
         case .failure(let error):

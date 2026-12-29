@@ -49,14 +49,19 @@ nonisolated final class DiffractionMarksTests: XCTestCase {
         XCTAssertTrue(DiffractionMarks.showsDot(at: at, found: [found(101, 101, unexplained: true)]))
     }
 
-    /// A label clears the dot as EMSuiteUI draws it: by the square root of the spot's intensity, and the one size of a hollow dot.
-    /// Mutation: one size for all, or the hollow dot sized by an intensity nobody computed - red.
+    /// The dot carries the intensity the ring's size carried, by its square root; double diffraction's dot is hollow and of one size, a
+    /// variant's diamond keeps its sizes. Mutation: one size for all, the intensity itself for its root, or a size past the strongest - red.
     func testTheDotsSizeIsTheIntensitys() {
-        XCTAssertEqual(DiffractionMarks.radius(spot(0)), 1.2, accuracy: 1e-12)
+        XCTAssertEqual(DiffractionMarks.dotRadius(relative: 0), 1.2, accuracy: 1e-12)
+        XCTAssertEqual(DiffractionMarks.dotRadius(relative: 0.25), 2.3, accuracy: 1e-12)
+        XCTAssertEqual(DiffractionMarks.dotRadius(relative: 1), 3.4, accuracy: 1e-12)
+        XCTAssertEqual(DiffractionMarks.dotRadius(relative: 7), 3.4, accuracy: 1e-12, "held to the strongest")
         XCTAssertEqual(DiffractionMarks.radius(spot(0.25)), 2.3, accuracy: 1e-12)
-        XCTAssertEqual(DiffractionMarks.radius(spot(1)), 3.4, accuracy: 1e-12)
-        XCTAssertEqual(DiffractionMarks.radius(spot(0, doubled: true)), SpotMark.hollowRadius)
-        XCTAssertLessThan(DiffractionMarks.radius(spot(1)), SpotMark.ringRadius / 2, "a dot never reads as a ring")
+        XCTAssertEqual(DiffractionMarks.radius(spot(0, doubled: true)), DiffractionMarks.hollowRadius)
+        XCTAssertGreaterThan(DiffractionMarks.hollowRadius, DiffractionMarks.hollowWidth * 2, "its middle stays open")
+        XCTAssertLessThan(DiffractionMarks.dotRadius(relative: 1), SpotMark.ringRadius / 2, "a dot never reads as a ring")
+        XCTAssertEqual(DiffractionMarks.diamondRadius(relative: 0), 3)
+        XCTAssertEqual(DiffractionMarks.diamondRadius(relative: 1), 9)
     }
 
     /// A label keeps off the found ring about its spot, else off the dot, each with its dark edge. Mutation: the dot's radius beside a
@@ -100,9 +105,7 @@ nonisolated final class DiffractionMarksTests: XCTestCase {
             XCTAssertEqual(ink.green, Double(shared.green), accuracy: 1e-3)
             XCTAssertEqual(ink.blue, Double(shared.blue), accuracy: 1e-3)
         }
-        for strength in [0, 0.25, 1] {
-            XCTAssertEqual(FigureExport.dotSize(relative: strength), Double(SpotMark.dotRadius(strength: strength)), accuracy: 1e-12)
-        }
+        XCTAssertEqual(FigureExport.dotSize(relative: 0.25), Double(DiffractionMarks.dotRadius(relative: 0.25)), accuracy: 1e-12)
     }
 
     /// A measured pattern opens in gray with its brightest 0.2 % white; a person's window and colour stay, and Reset Range returns to the

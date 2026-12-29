@@ -74,13 +74,12 @@ struct ImageRoomDisplayRows: View {
                 .fixedSize()
                 .accessibilityIdentifier(colormapID)
             }
-            if let canvas = presentation.canvas, let histogram = canvas.histogram {
+            if let histogram = presentation.canvas?.histogram {
                 if let quantiles = presentation.defaultQuantiles { contrastRow(quantiles) }
                 IntensityHistogramView(histogram: histogram,
                                        low: edge(\.windowLow, default: histogram.minimum),
                                        high: edge(\.windowHigh, default: histogram.maximum),
-                                       reset: presentation.resetRange, resetHelp: presentation.resetRangeHelp,
-                                       detail: HistogramDetail(levels: canvas.levelCounts, orSorted: canvas.sample))
+                                       reset: presentation.resetRange)
             } else {
                 InspectorNote("No finite value: there is no histogram.")
             }
@@ -154,10 +153,6 @@ struct IntensityHistogramView: View {
     @Binding var low: Float
     @Binding var high: Float
     let reset: () -> Void
-    /// What the link under the histogram does, for its tooltip.
-    let resetHelp: String
-    /// The picture's values, for the part of the range that the chart draws where a few of them stretch it.
-    let detail: HistogramDetail
 
     private var span: Float { histogram.maximum - histogram.minimum }
 
@@ -165,7 +160,13 @@ struct IntensityHistogramView: View {
     private func fraction(of raw: Binding<Float>) -> Binding<Float> {
         Binding(
             get: { span > 0 ? min(max((raw.wrappedValue - histogram.minimum) / span, 0), 1) : 0 },
-            set: { raw.wrappedValue = histogram.value(at: $0) })
+            set: { raw.wrappedValue = Self.edge(at: $0, from: histogram.minimum, to: histogram.maximum) })
+    }
+
+    /// The raw value at `fraction` of the data's range, never outside it: a handle is dragged past the chart's end as easily as to it, and
+    /// an edge below the lowest value the file holds would dim the picture with nothing on the chart to show why.
+    static func edge(at fraction: Float, from minimum: Float, to maximum: Float) -> Float {
+        min(max(minimum + fraction * (maximum - minimum), minimum), maximum)
     }
 
     var body: some View {
@@ -173,7 +174,7 @@ struct IntensityHistogramView: View {
             counts: histogram.counts,
             statistics: HistogramStatistics(minimum: histogram.minimum, maximum: histogram.maximum, mean: Float(histogram.mean)),
             rangeLo: fraction(of: $low), rangeHi: fraction(of: $high),
-            reset: reset, resetHelp: resetHelp, detail: detail)
+            reset: reset)
             .padding(.vertical, 2)
     }
 }

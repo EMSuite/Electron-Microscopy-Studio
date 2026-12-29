@@ -33,7 +33,7 @@ final class PadImageExport {
         write(snapshot.defaultName, "csv") { try await snapshot.write(to: $0) }
     }
 
-    private func write(_ name: String, _ type: String, _ body: @escaping @Sendable (URL) async throws -> Void) {
+    func write(_ name: String, _ type: String, _ body: @escaping @Sendable (URL) async throws -> Void) {
         guard !isWriting else { return }
         isWriting = true
         failure = nil

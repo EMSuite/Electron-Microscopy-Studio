@@ -4,6 +4,7 @@
 //        (`AgentDoorSettingsSection`), the same in both apps; this view keeps the preference and opens or closes the door when it changes.
 //
 
+#if os(macOS)
 import ShellAgentDoor
 import SwiftUI
 
@@ -52,3 +53,4 @@ struct AgentSettingsView: View {
         .task(id: folderBookmark) { folderPath = await AgentFolder.shownPath(bookmark: folderBookmark) }
     }
 }
+#endif

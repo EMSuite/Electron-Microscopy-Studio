@@ -1,4 +1,5 @@
 // Adapted from mac4DSTEM (mac4DSTEM/App/mac4DSTEMApp.swift).
+#if os(macOS)
 import ShellHelp
 import ShellLayout
 import TEMCore
@@ -9,44 +10,9 @@ import TEMSession
 import ShellEDXModel
 import ShellSpectroscopy
 
-/// Finder integration stays in App/; the window and its controls stay SwiftUI.
-@MainActor enum DatasetLocationActions {
-    static func reveal(url: URL) {
-        NSWorkspace.shared.activateFileViewerSelecting([url])
-    }
-}
-
-private struct FocusedAppStateKey: FocusedValueKey {
-    typealias Value = AppState
-}
-
-extension FocusedValues {
-    var appState: AppState? {
-        get { self[FocusedAppStateKey.self] }
-        set { self[FocusedAppStateKey.self] = newValue }
-    }
-}
-
-/// The focused image window's own close (`DismissWindowAction` called in that window): with several windows, File > Close Window
-/// closes the one in front, which a dismiss by the scene's id does not name.
-struct CloseWindowAction {
-    let close: @MainActor () -> Void
-}
-
-private struct FocusedCloseWindowKey: FocusedValueKey {
-    typealias Value = CloseWindowAction
-}
-
-extension FocusedValues {
-    var closeImageWindow: CloseWindowAction? {
-        get { self[FocusedCloseWindowKey.self] }
-        set { self[FocusedCloseWindowKey.self] = newValue }
-    }
-}
-
 /// A window, one of several (one file per window, 2026-11-10, as mac4DSTEM's dataset windows): each has its own `AppState`, made on
 /// the first read in `body` and never again (`LazyAppState`). The app knows its windows through `AppWindows`: which is in front (a
-/// Finder open goes there), what quitting would lose over all of them, and a window closed with marks not saved, whose state is
+/// Finder open goes there), what quitting would lose over all of them, and a window closed with marks the app could not keep, whose state is
 /// parked there and shown again by the next window, so closing a window loses nothing (the single window's promise, ADR 007).
 private struct ImageWindow: View {
     /// A File-menu action asked for while no window was focused (`MenuActionRelay`).
@@ -465,3 +431,4 @@ struct EMStudioApp: App {
         HowToCiteWindow(windows: windows)
     }
 }
+#endif

@@ -174,6 +174,13 @@ nonisolated final class AgentDoorMapsTests: XCTestCase {
         XCTAssertFalse(slip.refused, slip.text)
         XCTAssertEqual(state.maps.slipFiles[entry.id], file)
         XCTAssertEqual(state.maps.loadDirection, .y)
+        // How the sample lies on the map (#1497): the file's usual way, and what the door or the inspector says instead.
+        XCTAssertEqual(state.maps.document?.sampleX, .up, "an .ang")
+        let turned = try await call("set_maps", ["sample_x_on_map": "right"])
+        XCTAssertFalse(turned.refused, turned.text)
+        XCTAssertEqual(state.maps.document?.sampleX, .right)
+        XCTAssertEqual((try json(turned.text)["slip"] as? [String: Any])?["sample_x_on_map"] as? String, "right")
+        state.maps.setSampleX(.up)
         let unfit = SlipSystemFile.allCases.first { !MapsRoomFormat.slipChoices(entry.phase).contains($0) }
         if let unfit {
             let refused = try await call("set_maps", ["slip_phase": entry.id, "slip_systems": unfit.rawValue])

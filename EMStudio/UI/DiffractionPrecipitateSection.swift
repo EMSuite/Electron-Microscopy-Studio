@@ -55,7 +55,7 @@ struct DiffractionPrecipitateSection: View {
                 Toggle("Double diffraction", isOn: Binding(get: { variants.doubleDiffraction },
                                                              set: { on in change(.changeDoubleDiffraction) { $0.doubleDiffraction = on } }))
                     .toggleStyle(.switch).labelsHidden()
-                    .help("Also draws, as hollow pink diamonds, the spots a beam diffracted by one crystal and again by another adds (g₁ + g₂ between the matrix and a variant)")
+                    .help("Also draws, as dashed pink diamonds, the spots a beam diffracted by one crystal and again by another adds (g₁ + g₂ between the matrix and a variant)")
                     .accessibilityIdentifier("diffraction.precipitate.doubleDiffraction")
             }
             DiffractionRelationshipFields(relationship: variants.relationship, matrix: analysis.crystal.name) { new in

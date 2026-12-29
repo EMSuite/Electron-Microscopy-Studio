@@ -7,7 +7,6 @@
 //  simulated image keep the full range.
 //
 
-import ImagoCore
 import XCTest
 import ShellMetal
 import TEMCore
@@ -74,7 +73,6 @@ nonisolated final class MapDisplayWindowTests: XCTestCase {
         XCTAssertEqual(image.contrast, .automatic)
         XCTAssertEqual(try XCTUnwrap(image.windowLow), 4.995, accuracy: 0.05)
         XCTAssertEqual(try XCTUnwrap(image.windowHigh), 994.005, accuracy: 0.05, "the hot pixel is outside the window")
-        XCTAssertEqual(image.resetRangeHelp, "Show the full range of values", "the link's tooltip says what the click does")
 
         image.resetRange()
         XCTAssertEqual(image.contrast, .fullRange)
@@ -90,7 +88,6 @@ nonisolated final class MapDisplayWindowTests: XCTestCase {
 
         image.windowHigh = 100
         XCTAssertEqual(image.contrast, .own)
-        XCTAssertEqual(image.resetRangeHelp, "Back to Auto, the range without the few extreme pixels")
         image.resetRange()
         XCTAssertEqual(image.contrast, .automatic, "a window set by hand goes back to Auto first")
     }
@@ -103,9 +100,6 @@ nonisolated final class MapDisplayWindowTests: XCTestCase {
         mask.show(Self.canvas([Float](repeating: 0, count: 9999) + [1]))
         XCTAssertEqual(mask.contrast, .automatic)
         XCTAssertNil(mask.windowLow)
-        mask.windowHigh = 0.5
-        XCTAssertEqual(mask.resetRangeHelp, "Show the full range of values", "there is no other window to go back to")
-        mask.windowHigh = nil
         XCTAssertEqual(mask.displayFractions.high, 1)
         mask.resetRange()
         XCTAssertEqual(mask.contrast, .automatic, "there is nothing to open: the full range is shown")
@@ -273,16 +267,10 @@ nonisolated final class MapDisplayWindowTests: XCTestCase {
 
     /// A histogram handle dragged past the chart's end puts the edge on the file's lowest or highest value, not beyond it. Mutation: the
     /// fraction taken as it comes, which stored −248 for a press at the far left of a file of 35…60000.
-    func testAHandleNeverSetsAnEdgeOutsideTheFilesRange() throws {
-        let file = try XCTUnwrap(IntensityHistogram.compute([35, 700, 60000] as [Float]))
-        XCTAssertEqual(file.value(at: -0.005), 35)
-        XCTAssertEqual(file.value(at: 1.2), 60000)
-        XCTAssertEqual(try XCTUnwrap(IntensityHistogram.compute([0, 100] as [Float])).value(at: 0.5), 50)
-        // Both apps' handles go through it.
-        let root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
-        for file in ["EMStudio/UI/ImageRoomDisplay.swift", "EMStudioPad/Image/PadImageSettings.swift"] {
-            XCTAssertTrue(try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8).contains("= histogram.value(at: $0) }"), file)
-        }
+    @MainActor func testAHandleNeverSetsAnEdgeOutsideTheFilesRange() {
+        XCTAssertEqual(IntensityHistogramView.edge(at: -0.005, from: 35, to: 60000), 35)
+        XCTAssertEqual(IntensityHistogramView.edge(at: 1.2, from: 35, to: 60000), 60000)
+        XCTAssertEqual(IntensityHistogramView.edge(at: 0.5, from: 0, to: 100), 50)
     }
 
     /// The Stack section says what the frames are drawn on: a window of their own, their whole range, or the one that is held.
