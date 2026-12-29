@@ -37,14 +37,18 @@ and under the one in front its rooms. What the file holds decides the room it op
 
 - **TEM**: DigitalMicrograph (.dm3, .dm4: images, and image stacks one frame at a time), Velox (.emd: every detector image, a DPC image as its two parts, a frame series one frame at a time), TIA (.ser with its .emi), TIFF and MRC images (a stack saved by Fiji or ImageJ keeps its scale); EDS spectrum images from Velox and GMS,
   EELS spectrum images, line scans and single spectra from GMS, TIA spectra and spectrum images in the EDS or EELS room, and single .msa spectra.
-- **HyperSpy**: a .hspy file's images, EELS and EDS spectrum images and spectra, each in its room (several in one file
-  open together, as a Velox file's do), read with FormatoKit's reader.
+- **HyperSpy**: a .hspy or .zspy file's images, EELS and EDS spectrum images and spectra, each in its room (several in one file
+  open together, as a Velox file's do), read with FormatoKit's reader. A .zspy opens as the folder HyperSpy writes or packed in one zip.
+- **NumPy arrays**: a .npy file of two dimensions as an image, of three as an image series, one frame at a time. Two equal
+  dimensions side by side are the image and the third its frames (20 × 512 × 512, or 512 × 512 × 20); of any other three the frames
+  are the first, or the last in an array in Fortran order, as MATLAB's are, and the image says how they were taken. The file states no
+  scale, so it is typed or fitted. A 4D-STEM scan in a .npy file opens in 4DSTEM Studio.
 - **Pictures**: a pattern or image saved as PNG or JPEG (from a paper or a camera export) opens as a picture, not counts;
   its scale is typed or fitted to a ring of a known phase.
 - **SEM images**: TIFF from Thermo Fisher (FEI), Zeiss and Tescan, read with the microscope's settings, JEOL .img
   and .map files, and BMP or TIFF from a Hitachi or JEOL SEM, whose scale is in the text file saved with it.
 - **SEM-EDS**: Bruker .bcf and .spx, EDAX .spd, .lsd and .spc, JEOL .pts, .eds and .asw, Oxford Instruments .h5oina
-  (AZtec), and an SEM spectrum in a HyperSpy .hspy file.
+  (AZtec), and an SEM spectrum in a HyperSpy .hspy or .zspy file.
 - **EBSD and TKD patterns**: h5ebsd from kikuchipy, Bruker, EDAX and Oxford Instruments (.h5oina), EDAX .up1 and .up2,
   Oxford .ebsp and NORDIF Pattern.dat.
 - **Orientation maps**: .ang, .ctf, Oxford .h5oina saved without patterns (AZtec's map export), and .h5 maps from orix, Bruker

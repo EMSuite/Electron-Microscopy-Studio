@@ -1,6 +1,6 @@
-// An image stack read on demand: a multi-page TIFF (or an ImageJ stack) and a DigitalMicrograph image stack (#536) open as one frame at a
+// An image stack read on demand: a multi-page TIFF (or an ImageJ stack), a DigitalMicrograph image stack (#536) and a NumPy array of images open as one frame at a
 // time (`ImageFrames`, TEMImages, which the iPad app shares). The kit reads the bytes of ONE frame, so showing frame N touches that frame
-// and no other (a memory-peak test pins it). A Velox image of several frames (`openVelox`, #1202) is the same: one HDF5 hyperslab a frame. The file's sandbox scope is
+// and no other (a memory-peak test pins it); only of a NumPy array whose frames are not in one piece it passes over the whole file. A Velox image of several frames (`openVelox`, #1202) is the same: one HDF5 hyperslab a frame. The file's sandbox scope is
 // held for the source's life (`ScopeHold`), because frames are read long after the open that granted it. The kit does the reading and the calibration; this file is the seam to `CalibratedImage`.
 import Foundation
 import Synchronization
@@ -68,7 +68,7 @@ package nonisolated final class ImageStackSource: Sendable {
     /// Lets go of the file's sandbox scope (the item closed). Frames read after this may be refused by the sandbox.
     package func release() { hold?.release() }
 
-    /// The stack the file at `path` opens on, a TIFF series or a DigitalMicrograph image stack (`ImageFrames`); nil for a single image and for
+    /// The stack the file at `path` opens on, a TIFF series, a DigitalMicrograph image stack or a NumPy array of images (`ImageFrames`); nil for a single image and for
     /// anything else the single-image reader answers for or refuses in words.
     package static func open(path: String, hold: ScopeHold? = nil) throws -> ImageStackSource? {
         let opened: ImageFrames?
@@ -77,7 +77,11 @@ package nonisolated final class ImageStackSource: Sendable {
         }
         return opened.map { frames in
             ImageStackSource(path: path, frameCount: frames.frameCount, width: frames.width, height: frames.height, x: frames.x, y: frames.y,
-                             acquisition: frames.acquisition, hold: hold) { try frames.frame($0) }
+                             acquisition: frames.acquisition, hold: hold) { index in
+                do { return try frames.frame(index) } catch let refusal as NPYImageReader.Refusal {   // the file changed since the open
+                    throw ImageOpening.Refusal.npy(file: formatoDisplayFileName(path), refusal)
+                }
+            }
         }
     }
 
