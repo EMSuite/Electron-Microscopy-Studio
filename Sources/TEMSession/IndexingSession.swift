@@ -840,7 +840,7 @@ package final class IndexingSession {
     /// `locale` as the Dictionary section's size row writes it (`UnitDisplay.number`): "2,675°" in German, where three significant
     /// digits by FormatStyle read "2,68°".
     nonisolated package static func dictionaryStartLine(points: Int, phases: [String], resolution: Double, metric: String,
-                                                        locale: Locale = .autoupdatingCurrent) -> String {
+                                                        locale: Locale = UnitDisplay.reader) -> String {
         let at = "\(UnitDisplay.number(resolution, locale: locale))° (\(metric))"
         guard phases.count != 1 else { return "Indexing \(points) patterns against the \(phases[0]) dictionary at \(at)…" }
         return "Indexing \(points) patterns against \(phases.count) dictionaries (\(phases.joined(separator: ", "))) at \(at); "
@@ -948,11 +948,14 @@ package final class IndexingSession {
         chunkPhase = nil
         if refining {
             refinedRun?.wasStopped = true
-            refinedRun?.unusable = runUnusable.positions
+            // Read before the assignment, which holds the run while its right side is made: Swift ends the app on a read inside it.
+            let landed = refinedRun?.result.rowsDone ?? 0
+            refinedRun?.unusable = runUnusable.positions(inFirst: landed)
             if let r = refinedRun?.result { onEvent?("Stopped refinement at row \(r.rowsDone) of \(r.scanRows); the refined rows stay") }
         } else if let stopped {
             runs[stopped]?.wasStopped = true
-            runs[stopped]?.unusable = runUnusable.positions
+            let landed = runs[stopped]?.result.rowsDone ?? 0
+            runs[stopped]?.unusable = runUnusable.positions(inFirst: landed)
             if let result = runs[stopped]?.result {
                 if result.method == .dictionary {
                     onEvent?("Stopped dictionary indexing after \(chunksDone) of \(chunksTotal) chunks; \(result.rowsDone) of \(result.scanRows) rows were indexed and stay")
@@ -1043,7 +1046,8 @@ package final class IndexingSession {
         // started below as the Dictionary stage ends reads them through its own copy of the plan, taken as it starts, and lets go
         // of them when it ends.
         defer { releasePatterns(ofRefinement: refined, method: finished) }
-        let unusable = runUnusable.positions
+        let landed = (refined ? refinedRun : finished.flatMap { runs[$0] })?.result.rowsDone ?? 0
+        let unusable = runUnusable.positions(inFirst: landed)
         if refined {
             refinedRun?.failure = failure
             refinedRun?.unusable = unusable

@@ -18,7 +18,16 @@ import ShellSpectroscopy
 
 extension MacTEMAgentDoor {
     /// Every tool the door offers: the read-only ones and the guide, then the ones that act.
-    static var allTools: [AgentTool] { tools + guideTools + folderTools + roomTools + verbTools + edsTools + patternsTools + indexingTools + mapsTools + eelsTools + imageTools + fftTools + diffractionTools + indexTools + phaseTools + diffractionScienceTools + simulationTools + hrtemTools + cbedSTEMTools + sessionTools + methodsTools }
+    static var allTools: [AgentTool] { (tools + guideTools + folderTools + roomTools + verbTools + edsTools + patternsTools + indexingTools + mapsTools + eelsTools + imageTools + fftTools + diffractionTools + indexTools + phaseTools + diffractionScienceTools + simulationTools + hrtemTools + cbedSTEMTools + sessionTools + methodsTools).map(answering) }
+
+    /// `tool` with every number in its answer written with a decimal point, whatever the Mac's region: a text whose `locale` is the reader's
+    /// (`UnitDisplay.reader`) is read by a program here.
+    static func answering(_ tool: AgentTool) -> AgentTool {
+        let run = tool.run
+        return AgentTool(name: tool.name, title: tool.title, summary: tool.summary, input: tool.input, parameters: tool.parameters, acts: tool.acts) { call in
+            UnitDisplay.$asked.withValue(UnitDisplay.point) { run(call) }
+        }
+    }
 
     /// The EDS room's tools on the window's `EDXSession`, each acting one leaving its Output line.
     static let edsTools: [AgentTool] = EDXAgentTools.tools { ($0 as? AppState)?.edx }.map { said($0) } + [edsMapsTool]

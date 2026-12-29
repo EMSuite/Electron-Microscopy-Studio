@@ -761,6 +761,27 @@ nonisolated final class FFTStepsTests: XCTestCase {
         }
     }
 
+    /// A file closed while its search runs, with a step still on the window's undo list: neither keeps the room's model, which holds the picture.
+    @MainActor func testNeitherARunningSearchNorAStepKeepsAClosedFilesPicture() async throws {
+        let runs = Runs(), undo = UndoManager()
+        undo.groupsByEvent = false
+        weak var closed: FFTAnalysis?
+        await runs.hold()
+        try await {
+            let analysis = openingRoom(runs)
+            closed = analysis
+            analysis.show(FFTAnalysisTests.plant(), contentVersion: 1)
+            try await waitUntil("the finder", seconds: 5) { analysis.isFindingSpots }
+            undo.beginUndoGrouping()
+            analysis.setMaskRadius(9, undoManager: undo)
+            undo.endUndoGrouping()
+            XCTAssertTrue(undo.canUndo)
+        }()
+        try await waitUntil("the model gone, the finder still held", seconds: 5) { closed == nil }
+        undo.undo()                                         // finds nothing, and does no harm
+        await runs.letGo()
+    }
+
     /// The search on open is made when the file's picture is back: another frame looked at meanwhile in the Image room, or a drag of the kept
     /// region back to its place, does not end it.
     @MainActor func testTheSearchOnOpenIsStillMade() async throws {

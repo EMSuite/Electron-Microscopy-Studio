@@ -77,6 +77,9 @@ nonisolated final class PatternErrorTextTests: XCTestCase {
         let processed = try XCTUnwrap(try rescaleOnly.process(access, background: nil))
         XCTAssertEqual(stored.bytes, processed.bytes, "what Process holds")
         XCTAssertEqual(dictionary.positions, hough.positions)
+        // A run reads ahead of the rows it lands: one ended early names only patterns of rows it landed.
+        hough.add(EBSDPosition(row: 4, column: 0))
+        XCTAssertEqual(hough.positions(inFirst: 3), [EBSDPosition(row: 0, column: 1)])
 
         // Normalise makes float32: the flat pattern's place holds NaN for the dictionary, as Process leaves it.
         var normalize = rescaleOnly

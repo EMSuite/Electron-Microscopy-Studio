@@ -63,7 +63,7 @@ nonisolated enum SEMMapPointer {
 
     /// A map's spoken value: "1200 rows by 1500 columns, at row 1100 column 7", every number never grouped (`IndexingInfoFormat.count`).
     /// A `String`, so `.accessibilityValue` does not take it as a localized key, which grouped "1.200 rows" in German.
-    static func spokenMap(rows: Int, columns: Int, at pick: EBSDPosition, locale: Locale = .autoupdatingCurrent) -> String {
+    static func spokenMap(rows: Int, columns: Int, at pick: EBSDPosition, locale: Locale = UnitDisplay.reader) -> String {
         let n = { (v: Int) in IndexingInfoFormat.count(v, locale: locale) }
         return "\(n(rows)) \(UnitDisplay.noun(rows, "row", "rows")) by \(n(columns)) \(UnitDisplay.noun(columns, "column", "columns")), "
             + "at row \(n(pick.row)) column \(n(pick.column))"
@@ -73,7 +73,7 @@ nonisolated enum SEMMapPointer {
     /// image's value, the numbers the status line shows over the map (`EBSDBrowsing.mapReadout`) but heard without hovering (#327):
     /// "60 rows by 80 columns, at row 3 column 4, mean 118.3, r2 c1 12034".
     static func spokenPinnedMap(rows: Int, columns: Int, at pick: EBSDPosition, mean: Float?, map: (label: String, value: Float)?,
-                                locale: Locale = .autoupdatingCurrent) -> String {
+                                locale: Locale = UnitDisplay.reader) -> String {
         var text = spokenMap(rows: rows, columns: columns, at: pick, locale: locale)
         if let mean { text += ", mean \(UnitDisplay.number(Double(mean), digits: 4, locale: locale))" }
         if let map { text += ", \(map.label) \(UnitDisplay.number(Double(map.value), digits: 6, locale: locale))" }
@@ -81,7 +81,7 @@ nonisolated enum SEMMapPointer {
     }
 
     /// The picked point's spoken value: "row 1100, column 7", never grouped.
-    static func spokenPosition(_ pick: EBSDPosition, locale: Locale = .autoupdatingCurrent) -> String {
+    static func spokenPosition(_ pick: EBSDPosition, locale: Locale = UnitDisplay.reader) -> String {
         "row \(IndexingInfoFormat.count(pick.row, locale: locale)), column \(IndexingInfoFormat.count(pick.column, locale: locale))"
     }
 }

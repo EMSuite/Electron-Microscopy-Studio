@@ -349,6 +349,7 @@ private struct DiffractionPatternPane: View {
     let view: DiffractionViewState
     let rows: [DiffractionReadoutRow]
     @Environment(AppState.self) private var appState
+    @AppStorage(LaueZoneSettings.circlesKey) private var showsLaueZoneCircles = LaueZoneSettings.circlesDefault
     @Environment(\.undoManager) private var undoManager
     /// A drag on the pattern is going on; false again also when the system ends it, which `onEnded` is not told.
     @GestureState private var isDragging = false
@@ -457,6 +458,12 @@ private struct DiffractionPatternPane: View {
                            gamma: Float(display.gamma), pixelScale: canvas.scale, nativePixels: canvas.metalNative,
                            transfer: canvas.transfer)
                 .displayTransform(MetalDisplayTransform(paneSize: box, imageBox: box, zoom: layout.zoom, offset: layout.offset))
+                .allowsHitTesting(false)
+        }
+        if showsLaueZoneCircles, analysis.simulation.isShown {
+            let centre = analysis.centre ?? .imageCentre(width: image.width, height: image.height)
+            LaueZoneCircles(rings: item.laueZoneRings(image: image), centre: layout.point(column: centre.column, row: centre.row),
+                            scale: layout.pointsPerPixel)
                 .allowsHitTesting(false)
         }
         // The simulated spots of the typed zone axis (#782), under the measured marks; redrawn whenever the zone axis, its turn,
@@ -1258,7 +1265,10 @@ private struct DiffractionSpotTable: View {
                 Text(DiffractionSpotFormat.cell(.delta, row)).monospacedDigit()
                     .accessibilityIdentifier("diffraction.spots.\(row.number).delta")
             }.width(min: 48, ideal: 54)
-            TableColumn(header(.phase), value: \.phase) { row in Text(DiffractionSpotFormat.cell(.phase, row)) }.width(min: 44, ideal: 60)
+            TableColumn(header(.phase), value: \.phase) { row in
+                // An outer Laue zone's words are longer than the column.
+                Text(DiffractionSpotFormat.cell(.phase, row)).help(DiffractionSpotFormat.cell(.phase, row))
+            }.width(min: 44, ideal: 60)
             if showsDynamical {
                 TableColumn(header(.dynamical), value: \.dynamicalKey) { row in
                     Text(DiffractionSpotFormat.cell(.dynamical, row)).monospacedDigit()
@@ -1288,17 +1298,17 @@ private struct DiffractionSpotTable: View {
 /// decimal mark. Pure.
 nonisolated enum DiffractionValueFormat {
     /// Δq to five decimals, "0,01250" in a comma locale; "" while there is no scale.
-    static func scale(_ deltaQ: Double?, locale: Locale = .autoupdatingCurrent) -> String {
+    static func scale(_ deltaQ: Double?, locale: Locale = UnitDisplay.reader) -> String {
         deltaQ.map { Num.fixed($0, 5, locale: locale) } ?? ""
     }
 
     /// The half-side to three decimals, "79,412".
-    static func halfSide(_ half: Double, locale: Locale = .autoupdatingCurrent) -> String {
+    static func halfSide(_ half: Double, locale: Locale = UnitDisplay.reader) -> String {
         Num.fixed(half, 3, locale: locale)
     }
 
     /// A row's d to five decimals, "2,03910"; "" for a row that has none.
-    static func spacing(_ d: Double?, locale: Locale = .autoupdatingCurrent) -> String {
+    static func spacing(_ d: Double?, locale: Locale = UnitDisplay.reader) -> String {
         d.map { Num.fixed($0, 5, locale: locale) } ?? ""
     }
 }

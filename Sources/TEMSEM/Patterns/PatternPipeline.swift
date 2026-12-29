@@ -498,7 +498,7 @@ package nonisolated struct PatternPipeline: Sendable, Equatable, Codable {
     /// streamed patterns, neither of which holds the scan. The sentence's numbers are in `locale` (the reader's: the status line shows
     /// it), as `UnitDisplay.fixed` writes them: "about 40,2 GB" in German.
     package func processAdmission(for dataset: EBSDDataset, heldBytes: Int, physicalMemory: UInt64,
-                                  locale: Locale = .autoupdatingCurrent) -> Refusal? {
+                                  locale: Locale = UnitDisplay.reader) -> Refusal? {
         let total = estimatedProcessBytes(for: dataset) + Double(max(heldBytes, 0))
         let memory = Double(physicalMemory)
         guard total > memory / 2 else { return nil }

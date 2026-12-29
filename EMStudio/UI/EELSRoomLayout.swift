@@ -92,8 +92,8 @@ nonisolated enum EELSResultsColumns {
     static let cellAllowance: CGFloat = 12
     /// Edge: "Ba M45" semibold, 48 pt, and the 16-pt mark of a refused edge after a 4-pt gap.
     static let edgeMinimum: CGFloat = 82
-    /// I: "-8.888e-6 ± 8.8e-5", 121 pt (the EDS room's net counts column).
-    static let intensityMinimum: CGFloat = 134
+    /// I: "8.8888e-6 ± 8.8e-9", about 123 pt.
+    static let intensityMinimum: CGFloat = 138
     /// at% and wt%: "100.000 ± 0.010", 104 pt (the EDS room's at% and wt% columns); "below detection" is 97 pt.
     static let percentMinimum: CGFloat = 116
 }
