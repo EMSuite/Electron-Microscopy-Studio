@@ -9,7 +9,7 @@
 # DerivedData. Nothing is launched and no journey runs: a green run says the journeys compile, not that they pass.
 # On-screen verification stays with ui.yml and with a person.
 #
-# WHEN: a pull request that touches the journeys, the Xcode project, the gate script or this file, and by hand. A change
+# WHEN: a pull request into `main` (not into `integration`: there by hand only) that touches the journeys, the Xcode project, the gate script or this file, and by hand. A change
 # to the app's sources alone cannot break the journeys' build (they import no app module), so it takes no macOS runner
 # here. ci.yml runs the same gate nightly, on main. Not a required check, and not fit to be one as it stands: a workflow
 # with a paths filter reports nothing on a pull request outside its paths, and a required check that never reports
@@ -43,6 +43,8 @@ env:
 jobs:
   ui-build:
     name: UI journeys build (compiled, not run)
+    # Not on a pull request into `integration`: the owner's Mac builds the journeys there, by hand (INTEGRATION in ci.yml's header).
+    if: github.event_name != 'pull_request' || github.base_ref != 'integration'
     runs-on: macos-26
     # Margin, not measurement: the app and the kits at -O from a cold DerivedData, then the journeys. Tighten it from
     # the first green runs.

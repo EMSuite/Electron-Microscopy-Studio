@@ -39,6 +39,14 @@
 # tools/run-tests.sh or tools/lib/) counts as code, so a pull request that edits it runs `unit`. What the skip gives up is
 # the inventory's live-docs check on that pull request; the nightly runs it on main.
 #
+# INTEGRATION: a pull request into `integration` starts no unit tests and no journeys build by itself. Its full run is on the owner's Mac,
+# and GitHub has five Macs for the whole organisation (on 29 Dec 2026 43 jobs waited, most of them for code that Mac had already tested).
+# To ask for the unit tests: the label `github-runner`, then a push or a re-run of all jobs. `unit` otherwise shows as skipped, which on
+# this branch is no green test: a comment on the pull request says which run on the Mac counts, and that run includes the iPad app
+# (`unit` builds it only on GitHub's Macs; or start ipad.yml by hand). After a change of the base to `main`, push once more: GitHub does
+# not start this workflow again by itself, and a skipped check counts as passed. The label `periphery`, and a change of audit.yml, still
+# take a Mac. The Linux jobs run as always.
+#
 # NIGHTLY (cron 01:00 UTC) and by hand (workflow_dispatch) only, never on a push, a tag or a pull request:
 #   * the unit job first restores and fetches the SEM reference datasets (tools/parity/sem/fetch-data.sh into the
 #     gitignored References/sem-data, sem-parity.yml's cache), so the parity cases whose input is a fetched dataset
@@ -152,7 +160,7 @@ jobs:
       issues: read          # the label read below
       pull-requests: read
     outputs:
-      macos: ${{ steps.light.outputs.macos || steps.files.outputs.macos }}
+      macos: ${{ steps.light.outputs.macos || steps.asked.outputs.macos || steps.files.outputs.macos }}
       light: ${{ steps.light.outputs.light }}
       mac: ${{ steps.mac.outputs.mac }}
     steps:
@@ -184,6 +192,20 @@ jobs:
             fi
           done <<< "$files"
           echo "macos=$macos" | tee -a "$GITHUB_OUTPUT"
+      - name: Into integration only when asked for (INTEGRATION in the header)
+        id: asked
+        if: github.event_name == 'pull_request' && github.base_ref == 'integration'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          # The labels as they are now, so that one put on later counts on a re-run. No answer: no Mac, the label can be asked for again.
+          labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/${{ github.event.pull_request.number }}/labels" --jq '.[].name') || { labels=""; echo "the labels could not be read"; }
+          if grep -qx 'github-runner' <<< "$labels"; then
+            echo "labelled github-runner: the files decide"
+          else
+            echo "into integration without the label github-runner: no macOS job here"; echo "macos=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Light run for a Release PR (LIGHT in the header)
         id: light
         if: github.event_name == 'workflow_dispatch' && inputs.light
