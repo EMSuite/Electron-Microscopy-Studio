@@ -40,14 +40,15 @@ package nonisolated enum MarkFormat {
                          factor: unit.perMetre, unit: unit.label)
     }
 
-    /// How many significant digits of a length are shown (#1440): at most four, and no decimal finer than a tenth of a pixel, so that 5.185 nm in
-    /// pixels of 26 pm reads "5.19 nm", and a length in pixels has at most one decimal. Whole units are never rounded away for the pixel's sake
-    /// (a line of 4 px set to 55 nm reads "55 nm"), and a line of a pixel or two keeps two digits. `value` is in the unit shown, `pixels` the same line's length in pixels. Every length on
-    /// screen takes its digits here: the row, the picture, the chart's summary and the Results tray. Files keep every digit.
+    /// How many significant digits of a length are shown (#1440): at most four, and no decimal finer than a twentieth of a pixel: that rule
+    /// moves a length by a quarter of a pixel at most, and 5.185 nm in pixels of 26 pm reads "5.19 nm". A length in pixels has one decimal. Two
+    /// digits are always shown, and whole units are never rounded away for the pixel's sake (a line of 4 px set to 55 nm reads "55 nm").
+    /// `value` is in the unit shown, `pixels` the same line's length in pixels. A length along a line drawn on an image takes its digits here,
+    /// in the row, on the picture, beside its profile's chart and in the Results tray. Files keep every digit.
     package static func lengthDigits(_ value: Double, pixels: Double) -> Int {
         guard value.isFinite, value != 0, pixels.isFinite, pixels > 0 else { return 4 }
-        // The margin is for a pixel of 0.1 computed as 0.1 + 1e-17.
-        let finest = (log10(abs(value) / pixels) - 1 - 1e-9).rounded(.up)
+        // The margin is for a pixel of 0.2 computed as 0.2 + 1e-17.
+        let finest = (log10(abs(value) / pixels / 20) - 1e-9).rounded(.up)
         let digits = log10(abs(value)).rounded(.down) + 1 + max(0, -finest)
         return Int(min(max(digits, 2), 4))
     }
@@ -139,17 +140,22 @@ package nonisolated enum MarkFormat {
         return kept
     }
 
+    /// A position along `mark`, in the unit of `chartPositions`, with the digits of the mark's own length.
+    package static func position(_ value: Double, along mark: ImageMark, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = UnitDisplay.reader) -> String {
+        guard mark.points.count == 2 else { return UnitDisplay.number(value, digits: 4, locale: locale) }
+        let axes = shown(x: x, y: y)
+        let line = ImageMeasurement.distance(mark.points[0], mark.points[1], x: axes.x, y: axes.y)
+        return lengthNumber(value, pixels: line.physical.map { value * line.pixels / $0 } ?? value, locale: locale)
+    }
+
     /// The chart's spoken overview: how many samples, how long the line (the row's digits), the lowest and the highest value.
-    package static func profileSummary(_ profile: LineProfile, x: AxisCalibration?, y: AxisCalibration?, locale: Locale = UnitDisplay.reader) -> String {
+    package static func profileSummary(_ profile: LineProfile, of mark: ImageMark, x: AxisCalibration?, y: AxisCalibration?,
+                                       locale: Locale = UnitDisplay.reader) -> String {
         guard let low = profile.samples.min(), let high = profile.samples.max() else { return "No samples" }
         let (positions, unit) = chartPositions(profile, x: x, y: y)
-        let length = positions.last ?? 0
-        // The line's length in pixels: from the scale where the pixels are square, else as many as its samples, which lie a pixel apart at most.
-        let axes = shown(x: x, y: y)
-        let scale = unit == "px" ? 1 : axes.x.flatMap { x in axes.y.flatMap { x.scale == $0.scale ? abs(x.scale) : nil } }
-        let pixels = scale.map { length / $0 } ?? Double(profile.samples.count - 1)
+        let length = position(positions.last ?? 0, along: mark, x: x, y: y, locale: locale)
         let spokenUnit = unit == "px" ? "pixels" : unit
-        return "\(profile.samples.count) samples over \(lengthNumber(length, pixels: pixels, locale: locale)) \(spokenUnit); "
+        return "\(profile.samples.count) samples over \(length) \(spokenUnit); "
             + "lowest \(UnitDisplay.number(low, digits: 6, locale: locale)), highest \(UnitDisplay.number(high, digits: 6, locale: locale))"
     }
 }

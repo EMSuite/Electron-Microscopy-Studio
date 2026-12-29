@@ -196,7 +196,7 @@ nonisolated enum ResultsFormat {
         }
     }
 
-    /// One sentence for VoiceOver: "Distance 1, 12.43 nm, 50.02 pixels, <badge>, recorded as s7".
+    /// One sentence for VoiceOver: "Distance 1, 12.4 nm, 50 pixels, <badge>, recorded as s7".
     static func spoken(_ row: ResultRow, value: String, badge: String) -> String {
         let words = value.replacing(" · ", with: ", ").replacing(" px", with: " pixels").replacing("Å⁻¹/px", with: UnitWords("Å⁻¹/px").spoken)
         return "\(row.label), \(FFTRoomFormat.spoken(words)), \(badge.replacing(" · ", with: " ")), \(row.lineage.map { "recorded as \($0)" } ?? "not recorded")"

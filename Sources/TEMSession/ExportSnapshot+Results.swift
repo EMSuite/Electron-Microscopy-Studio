@@ -1,6 +1,6 @@
 //
 //  ExportSnapshot+Results.swift
-//  Role: every measurement of one image as one CSV, for the Mac's Export Results… and the iPad's Image room: distances, angles and profile lengths
+//  Role: every measurement of one image as one CSV, what the Mac's Export Results… writes, in code the iPad can call: distances, angles and profile lengths
 //        in the file's unit and in pixels with their points, and on the Mac the other rooms' results of the file. The header states the pixel
 //        size, where it comes from when it was set by hand, and where the marks are kept.
 //
@@ -59,9 +59,11 @@ extension ExportSnapshot {
         let formatter = ISO8601DateFormatter()
         formatter.timeZone = timeZone
         if input.needsAccess { return "A session file beside the image was not read." }
-        if input.newerVersion == nil, input.sidecar == .none, input.hasMarks, input.canEverSave, !input.isSaving { return "Not saved in a session file." }
+        if input.newerVersion == nil, input.sidecar == .none, input.hasMarks, input.canEverSave { return "Not saved in a session file." }
         // What an undo left out, and what the app itself keeps, is for the person at the screen; it says nothing about the session file.
         var input = input
+        // A save under way has kept nothing yet: the line says what was so before it.
+        input.isSaving = false
         input.isKept = false
         input.leavesKeptMarks = false
         input.notes.removeAll(where: \.isAboutAnUndo)

@@ -78,7 +78,7 @@ nonisolated final class MarkFormatTests: XCTestCase {
         XCTAssertEqual(value(distance, Self.axis(0.5, "nm"), nil), "47.2 px", "one axis calibrated is not a length")
     }
 
-    /// At most four significant digits and no decimal finer than a tenth of a pixel, the same for a distance and a profile (#1440): in pixels of
+    /// At most four significant digits and no decimal finer than a twentieth of a pixel, the same for a distance and a profile (#1440): in pixels of
     /// 26 pm a length reads "5.19 nm" and "3.06 nm". Red before: "5.185 nm" beside a profile's "3.06 nm"; "7.965 px".
     func testALengthHasTheDigitsItsPixelsSupport() {
         let fine = Self.axis(0.026, "nm"), inMetres = Self.axis(2.6e-11, "m")
@@ -87,8 +87,8 @@ nonisolated final class MarkFormatTests: XCTestCase {
             XCTAssertEqual(value(Self.mark(.distance, [(0, 0), (199.45, 0)]), scale, scale), "5.19 nm · 199.4 px")
             XCTAssertEqual(value(Self.mark(.profile, [(0, 0), (117.7, 0)]), scale, scale), "Profile · 3.06 nm")
         }
-        // (length, pixels, digits): a tenth of a pixel is 0.1, 0.01, 1 and 20 of the unit; then a whole unit is kept, and four digits at most.
-        let cases: [(Double, Double, Int)] = [(47.23, 47.23, 3), (4.723, 47.23, 3), (472.3, 47.23, 3), (9446, 47.23, 4), (55, 4, 2), (1234.56, 1234.56, 4),
+        // (length, pixels, digits): pixels of 1, 0.1, 10, 200, 0.11 and 0.21; a whole unit is kept, and four digits at most, two at least.
+        let cases: [(Double, Double, Int)] = [(47.23, 47.23, 3), (4.723, 47.23, 3), (472.3, 47.23, 3), (9446, 47.23, 4), (2.354, 21.4, 3), (4.494, 21.4, 2), (55, 4, 2), (1234.56, 1234.56, 4),
                                               (0.262, 10, 2), (2.1, 1, 2), (1.4, 1.4, 2), (0.3, 3, 2), (0, 0, 4), (.infinity, 1, 4)]
         for (length, pixels, digits) in cases {
             XCTAssertEqual(MarkFormat.lengthDigits(length, pixels: pixels), digits, "\(length) over \(pixels) px")
@@ -176,16 +176,28 @@ nonisolated final class MarkFormatTests: XCTestCase {
     func testTheProfileSummaryCountsLengthAndExtremes() {
         let plain = Self.ramp(x: nil, y: nil)
         let profile = LineProfile.sample(plain, from: ImagePoint(x: 0, y: 1), to: ImagePoint(x: 4, y: 1), width: 1)
-        let summary = MarkFormat.profileSummary(profile, x: nil, y: nil, locale: Self.posix)
+        let along = Self.mark(.profile, [(0, 1), (4, 1)])
+        let summary = MarkFormat.profileSummary(profile, of: along, x: nil, y: nil, locale: Self.posix)
         XCTAssertEqual(summary, "5 samples over 4 pixels; lowest 0, highest 4")
-        // The row's digits: 117.7 px of 26 pm.
-        let fine = Self.axis(0.026, "nm")
-        let line = LineProfile(samples: [0, 1], positions: [0, 3.0602], unit: "nm", isPhysical: true, width: 1)
-        XCTAssertEqual(MarkFormat.profileSummary(line, x: fine, y: fine, locale: Self.posix), "2 samples over 3.06 nm; lowest 0, highest 1")
         // A line with a non-finite end has no samples (TEMCore's answer): "No samples", never a crash on min/max.
         let empty = LineProfile.sample(plain, from: ImagePoint(x: .nan, y: 0), to: ImagePoint(x: 4, y: 0), width: 1)
         XCTAssertTrue(empty.samples.isEmpty)
-        XCTAssertEqual(MarkFormat.profileSummary(empty, x: nil, y: nil, locale: Self.posix), "No samples")
+        XCTAssertEqual(MarkFormat.profileSummary(empty, of: along, x: nil, y: nil, locale: Self.posix), "No samples")
+    }
+
+    /// The summary and a position read on the chart have the row's digits, also where the pixels are not square. Red before: "123" in the
+    /// summary (three digits whatever the pixels); "5.186 nm" beside the iPad's chart for a row of "5.19 nm".
+    func testAChartsLengthsHaveTheRowsDigits() {
+        for (px, sx, sy, text) in [(123.456, 1.0, 1.0, "123.5"), (199.45, 0.026, 0.026, "5.19"), (10.2, 0.201, 0.2011, "2.1"), (10.2, 0.199, 0.21, "2.03")] {
+            let x = Self.axis(sx, "nm"), y = Self.axis(sy, "nm"), mark = Self.mark(.profile, [(0, 0), (px, 0)])
+            let line = LineProfile(samples: [0, 1], positions: [0, px * sx], unit: "nm", isPhysical: true, width: 1)
+            XCTAssertEqual(value(mark, x, y), "Profile · \(text) nm")
+            XCTAssertEqual(MarkFormat.profileSummary(line, of: mark, x: x, y: y, locale: Self.posix), "2 samples over \(text) nm; lowest 0, highest 1")
+            XCTAssertEqual(MarkFormat.position(px * sx, along: mark, x: x, y: y, locale: Self.posix), text)
+        }
+        let plain = Self.mark(.profile, [(0, 0), (30, 40)])
+        XCTAssertEqual(MarkFormat.position(12.34567, along: plain, x: nil, y: nil, locale: Self.posix), "12.3")
+        XCTAssertEqual(MarkFormat.position(0, along: plain, x: nil, y: nil, locale: Self.posix), "0")
     }
 
     /// The row's spoken form names the kind (a profile's own text already does), reads "px" as "pixels" and the separator

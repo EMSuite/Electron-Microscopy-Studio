@@ -46,7 +46,7 @@ private struct ImageProfilePane: View {
     var body: some View {
         let image = session.imageOrBlank
         if let mark = measurements.mark(measurements.selection), mark.kind == .profile, let profile = measurements.profiles[mark.id] {
-            MeasureProfileChart(profile: profile, x: image.x, y: image.y)
+            MeasureProfileChart(profile: profile, mark: mark, x: image.x, y: image.y)
                 .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
                 .accessibilityIdentifier("image.profile.chart")
         } else {

@@ -274,8 +274,8 @@ nonisolated final class ResultsWiringTests: XCTestCase {
         XCTAssertNil(ExportSnapshot.resultsSnapshot(in: items, software: Self.software), "an export is of the file on screen")
     }
 
-    /// Every measurement of an image in one file, with the pixel size set by hand and where it comes from: what the iPad's Image room and the
-    /// Mac's Export Results… both write. Red under: a kind of mark left out; the lengths in the file's own scale; the scale's source not said.
+    /// Every measurement of an image in one file, with the pixel size set by hand and where it comes from: what the
+    /// Mac's Export Results… writes and an iPad's Image room can. Red under: a kind of mark left out; the lengths in the file's own scale; the scale's source not said.
     @MainActor func testEveryMeasurementIsInTheFileWithItsUnitAndTheScalesSource() async throws {
         let (_, item, _) = try await twoItems()
         let image = try XCTUnwrap(item.session.image)
@@ -310,6 +310,9 @@ nonisolated final class ResultsWiringTests: XCTestCase {
         var input = SessionTailInput(item: a)
         input.needsAccess = true
         XCTAssertEqual(ExportSnapshot.sessionHeader(input), "A session file beside the image was not read.")
+        input.needsAccess = false
+        input.isSaving = true
+        XCTAssertEqual(ExportSnapshot.sessionHeader(input), "Not saved in a session file.", "a save under way has kept nothing yet; red before: \"Saving…\"")
     }
 
     /// "Leave out file names" leaves the image's name out of the whole results CSV, the session line's file name included, and changes no other
