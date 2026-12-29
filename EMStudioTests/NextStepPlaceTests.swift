@@ -73,7 +73,7 @@ nonisolated final class NextStepPlaceTests: XCTestCase {
     }
 
     /// An image series in Measure (#1382): the line's place is there before Align and Sum, while it runs, with its result, and over the sum,
-    /// whose line has no verb; one image has none. Red before: the picture rose by 22 points while the frames were summed, and fell back.
+    /// whose line has no verb; one image has none. Red before: the line went while the frames were summed, and the picture moved up and back.
     @MainActor func testThePictureStaysWhereItIsWhileASeriesIsSummed() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("NextStepPlaceTests-\(UUID().uuidString).tif")
         addTeardownBlock { try? FileManager.default.removeItem(at: url) }

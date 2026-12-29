@@ -3,8 +3,9 @@
 //  Role: the one line above the picture that says what to do next in the room shown (#1347): the verb to press and what it does, or
 //        why it cannot run yet; once the step has its result, what came out and the step that follows, with a button that goes there.
 //        Every word is on screen, none on hover. What the verb does and what it waits for are the toolbar button's own
-//        (`RoomPrimaryAction`), so the line and the button cannot disagree. No line in a room without a verb, with nothing open, or
-//        while something runs: the toolbar shows the run. EDS keeps its line then, because it fits again after every change.
+//        (`RoomPrimaryAction`), so the line and the button cannot disagree. No line in a room without a verb (but the sum of
+//        an image series has its own, #1382), with nothing open, or while something runs: the toolbar shows the run. EDS keeps its line
+//        then, because it fits again after every change.
 //        A finished step's line is its result's header (#1348): what the numbers cover (the whole scan or a region, `subject`), the
 //        numbers a person came for, and below them every warning in the kit's own words (`warnings`).
 //
@@ -86,7 +87,8 @@ extension AppState {
     /// Whether the room shown keeps the line's place, with words in it or not: the step on screen has a verb. A run, a fit or a result
     /// changes the words, never this, so the picture under the line stays where it is (#1397). Only a person changes it, by another step or
     /// by Frozen phonons, which gives an HRTEM image its verb. In the Image room a run elsewhere lends its Stop to the other steps; no line
-    /// comes with it. Measure has a line for an image series, and for the sum of one, whose own line needs no verb (#1382).
+    /// comes with it. Measure has a line for an image series. The sum of one has its own, which needs no verb: in Measure, and wherever
+    /// there is something to doubt about it (#1382).
     var keepsNextStepPlace: Bool {
         if madeSumLine(locale: .autoupdatingCurrent) != nil { return true }
         guard RoomPrimaryAction.current(self)?.title != nil else { return false }
