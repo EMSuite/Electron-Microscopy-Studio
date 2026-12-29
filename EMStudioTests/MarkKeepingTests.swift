@@ -452,6 +452,49 @@ nonisolated final class MarkKeepingTests: XCTestCase {
         }
     }
 
+    /// The image is written anew at another size while it is out of memory, with a session file of its own, and that file is chosen over the
+    /// scale set before: a save still asks before it replaces its marks. Mutation: a file whose picture the kept scale does not fit taken for
+    /// the one it was set on, and written over once the new pixels are accepted.
+    @MainActor func testChoosingTheSessionFileOfAnImageOfAnotherSize() async throws {
+        func picture(_ dims: [Int32]) -> Data {
+            let axis = DM4TestFile.Axis(origin: 0, scale: 0.5, units: "nm")
+            return DM4TestFile.file([DM4TestFile.object(name: "Image", dims: dims, axes: [axis, axis])])
+        }
+        let (url, store) = try planted()
+        try picture([16, 12]).write(to: url)
+        let (state, item) = try await open(url, store)
+        let scale = try XCTUnwrap(HandScale(pixels: 4, length: 10, unit: "nm"))
+        XCTAssertNil(item.setScale(scale))
+        let other = url.deletingLastPathComponent().appendingPathComponent("other.dm4")
+        try picture([16, 12]).write(to: other)
+        await state.open(urls: [other])?.value
+        state.openItems.budgetBytes = 1
+        XCTAssertEqual(item.residency, .cold, "setup: it went cold")
+
+        try picture([20, 14]).write(to: url)
+        let (_, theirs) = try await open(url, nil)
+        try draw(theirs, to: 2)
+        try await save(theirs)
+        state.openItems.select(item.id)
+        state.openItems.restoreSelected()
+        await state.openItems.settled()
+        XCTAssertEqual(item.session.image?.width, 20, "setup: read again")
+        item.sidecarNeedsAccess = true
+        await SessionPanels.restoreChosen(try SessionSidecarFile.sidecarURL(forSource: url), into: item, appState: state)
+        addTeardownBlock { @MainActor in SessionGrants.drop(for: item) }
+        XCTAssertEqual(item.measurements.handScale, scale)
+        XCTAssertEqual(item.measurements.sidecar, .none)
+        XCTAssertTrue(item.measurements.notes.contains(.sessionFileDiffers))
+
+        item.measurements.acceptNewPixels(try XCTUnwrap(item.openedIdentity))
+        do {
+            try await save(item)
+            XCTFail("marks of someone else were written over without a question")
+        } catch let failure as SessionSaving.Failure {
+            XCTAssertTrue(failure.offersReplace)
+        }
+    }
+
     /// Save to Session in a folder that takes no file: nothing is written, the person is told what to do and that the marks are not lost,
     /// and they come back. Red before: "Save again and choose the file in the panel", which fails the same way, and no word on the marks.
     @MainActor func testSavingInAFolderThatIsReadOnly() async throws {
