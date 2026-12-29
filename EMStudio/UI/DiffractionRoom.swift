@@ -629,8 +629,8 @@ private struct DiffractionPatternPane: View {
             }
             // The zoom against the pattern's own extent, once it is not 1× (§6); the zoom buttons have the bottom corner.
             .overlay(alignment: .topTrailing) {
-                PictureZoomBadge(zoom: zoom(half: half), hint: "Fit, or a double-click with the Ring tool, shows the whole pattern again.",
-                                 identifier: "diffraction.zoomBadge")
+                PictureZoomBadge(zoom: zoom(half: half),
+                                 hint: "Fit, or a double-click with the Ring tool, shows the whole pattern again.", identifier: "diffraction.zoomBadge")
                     .padding(PicturePlates.badgeMargin)
             }
             // A Simulation document with no phase shown (#907): the empty state covers the pattern, where Cancel in Add Phase leaves it.

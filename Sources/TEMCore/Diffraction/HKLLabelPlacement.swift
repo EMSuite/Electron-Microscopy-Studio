@@ -149,6 +149,35 @@ package nonisolated enum HKLLabelPlacement {
         return placed
     }
 
+    /// Where the numbers of the found spots stand, one box for each of `found`, in its order, once the names have their places: right of its
+    /// ring, where no name stands; else left of it or at one of a label's own places, the first that meets no word, no ring and no dot. In a
+    /// net too dense for that a number may lie on the edge of another ring, never on a word. With no place at all it stands right of its ring
+    /// all the same: every ring has its number.
+    ///
+    /// - Parameters:
+    ///   - sizes: The size of each number's plate, points.
+    ///   - dots: The predicted spots' marks.
+    ///   - taken: The boxes of the words that stand already.
+    ///   - picture: The picture's size in points: every number stands whole inside it.
+    package static func placeNumbers(of found: [FoundRing], sizes: [SIMD2<Double>], dots: [(centre: SIMD2<Double>, radius: Double)] = [],
+                                     taken: [Box] = [], picture: SIMD2<Double>) -> [Box] {
+        let marks = found.map { (centre: $0.centre, radius: $0.radius) } + dots
+        var placed: [Box] = []
+        for (ring, size) in zip(found, sizes) {
+            let half = size / 2, beside = SIMD2(ring.radius + labelOffset + half.x, 0)
+            let right: Box = (low: ring.centre + beside - half, high: ring.centre + beside + half)
+            let left: Box = (low: ring.centre - beside - half, high: ring.centre - beside + half)
+            let words = taken + placed
+            let free = ([right, left] + places(about: ring.centre, reach: ring.radius, size: size)).filter { box in
+                isInside(box, picture) && !words.contains { meet(box, $0) }
+            }
+            // The share of a mark's reach that the number keeps from it.
+            func first(_ share: Double) -> Box? { free.first { box in marks.allSatisfy { clears(box, $0.centre, $0.radius * share) } } }
+            placed.append(first(1) ?? first(0.5) ?? moved(right, into: picture))
+        }
+        return placed
+    }
+
     /// The boxes a label of `size` tries about a mark at `p` that reaches `reach`, in order: above it and below it, centred; its four
     /// corners, below right first; then, for a dense net, centred on each diagonal as near as the mark allows, which is the middle between
     /// four spots of a square net.
@@ -204,7 +233,7 @@ package nonisolated enum HKLLabelPlacement {
     }
 
     /// Whether `box` stands whole in a picture of `size`, `edgeMargin` from its edges.
-    static func isInside(_ box: Box, _ size: SIMD2<Double>) -> Bool {
+    package static func isInside(_ box: Box, _ size: SIMD2<Double>) -> Bool {
         box.low.x >= edgeMargin && box.low.y >= edgeMargin && box.high.x <= size.x - edgeMargin && box.high.y <= size.y - edgeMargin
     }
 

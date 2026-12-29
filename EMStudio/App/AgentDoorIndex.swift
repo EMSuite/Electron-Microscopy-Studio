@@ -190,9 +190,9 @@ extension MacTEMAgentDoor {
         AgentTool(name: "get_diffraction_picture", title: "Diffraction picture",
                   summary: "The pattern shown now as the Diffraction room draws it (its log or linear display, colormap, window and "
                       + "gamma; a CBED pattern at the stored thickness shown), with the Ring tool's annulus as two dashed white circles, "
-                      + "the fitted rings as yellow outlines with their d, the found spots as cyan rings numbered as the Spots table "
-                      + "numbers them (orange and dashed where Index did not explain one) and, with the overlay on, the simulated spots "
-                      + "as cyan dots, the strongest labelled with their hkl.",
+                      + "the fitted rings as yellow outlines with their d, the found spots as cyan rings, beside each its number in the "
+                      + "Spots table (orange and dashed where Index did not explain one) and, with the overlay on, the simulated spots "
+                      + "as cyan dots, the strongest labelled with their hkl, above or below where there is room.",
                   input: .windowPicture) { call in
             guard let appState = call.window?.state as? AppState else { return notAWindowRefusal }
             switch diffractionItem(appState) {
@@ -429,37 +429,42 @@ nonisolated enum DiffractionPicture {
                       size: (width: Int, height: Int)? = nil) -> [ImageExport.Mark] {
         let pointsPerPixel = size.map { 1 / Double(ScaleBarMath.overlayScale(width: $0.width, height: $0.height)) } ?? 1
         func place(_ p: ImagePoint) -> SIMD2<Double> { SIMD2(p.x, p.y) * pointsPerPixel }
+        let outlines = rings.map { ImageExport.Mark(kind: .ring, points: $0.points, width: 1, label: $0.label) }
         var found: [HKLLabelPlacement.FoundRing] = [], measured: [ImageExport.Mark] = []
-        for ring in rings {
-            measured.append(ImageExport.Mark(kind: .ring, points: ring.points, width: 1, label: ring.label))
-        }
         for (i, spot) in spots.enumerated() {
             guard let row = spot.row, let column = spot.column else { continue }
             let kind: ImageExport.MarkKind = unexplained.contains(spot.id) ? .unexplainedSpot : .foundSpot, at = ImagePoint(x: column, y: row)
             found.append(HKLLabelPlacement.FoundRing(centre: place(at), radius: ImageExport.spotReach(kind), isExplained: kind == .foundSpot))
             measured.append(ImageExport.Mark(kind: kind, points: [at], width: 1, label: "\(i + 1)"))
         }
-        // The numbers and the rings' d stand where the export puts them, so the hkl keep clear of their plates.
-        var taken: [HKLLabelPlacement.Box] = []
-        var picture: SIMD2<Double>?
-        if let size {
-            for mark in measured {
-                guard let plate = ImageExport.labelPlate(mark, width: size.width, height: size.height) else { continue }
-                // A pixel's centre is drawn half a pixel in.
-                let low = ImagePoint(x: Double(plate.minX) - 0.5, y: Double(plate.minY) - 0.5)
-                let high = ImagePoint(x: Double(plate.maxX) - 0.5, y: Double(plate.maxY) - 0.5)
-                taken.append((low: place(low), high: place(high)))
-            }
-            picture = SIMD2(Double(size.width), Double(size.height)) * pointsPerPixel
+        // A ring's d stands where the export puts it. The hkl keep clear of it and of the marks, and the numbers then take what room is left.
+        let picture = size.map { SIMD2(Double($0.width), Double($0.height)) * pointsPerPixel }
+        func plate(_ mark: ImageExport.Mark) -> CGRect? { size.flatMap { ImageExport.labelPlate(mark, width: $0.width, height: $0.height) } }
+        var words: [HKLLabelPlacement.Box] = outlines.compactMap(plate).map { d in
+            // A pixel's centre is drawn half a pixel in.
+            (low: place(ImagePoint(x: Double(d.minX) - 0.5, y: Double(d.minY) - 0.5)), high: place(ImagePoint(x: Double(d.maxX) - 0.5, y: Double(d.maxY) - 0.5)))
         }
         var circles: [HKLLabelPlacement.Circle] = []
         if let annulus {
             circles = [annulus.inner, annulus.outer].map { HKLLabelPlacement.Circle(centre: place(annulus.centre), radius: $0 * pointsPerPixel) }
         }
+        let dotReach = ImageExport.spotReach(.simulatedSpot)
         let placed = HKLLabelPlacement.place(
-            simulated, mode: labelMode, point: { place(ImagePoint(x: $0.column, y: $0.row)) },
-            radius: { _ in ImageExport.spotReach(.simulatedSpot) }, beam: centre.map(place), found: found, circles: circles, taken: taken,
-            picture: picture)
+            simulated, mode: labelMode, point: { place(ImagePoint(x: $0.column, y: $0.row)) }, radius: { _ in dotReach }, beam: centre.map(place),
+            found: found, circles: circles, taken: words, picture: picture)
+        words += placed.map { (low: $0.low, high: $0.high) }
+        if let picture {
+            let sizes = measured.map { mark -> SIMD2<Double> in
+                var number = mark
+                number.labelCentre = mark.points[0]
+                return plate(number).map { SIMD2(Double($0.width), Double($0.height)) * pointsPerPixel } ?? .zero
+            }
+            let dots = simulated.map { (centre: place(ImagePoint(x: $0.column, y: $0.row)), radius: dotReach) }
+            for (i, box) in HKLLabelPlacement.placeNumbers(of: found, sizes: sizes, dots: dots, taken: words, picture: picture).enumerated() {
+                let middle = (box.low + box.high) / 2 / pointsPerPixel
+                measured[i].labelCentre = ImagePoint(x: middle.x, y: middle.y)
+            }
+        }
         let places = Dictionary(placed.map { ($0.spot.hkl, $0.middle / pointsPerPixel) }, uniquingKeysWith: { first, _ in first })
         var out = simulated.map { s in
             ImageExport.Mark(kind: .simulatedSpot, points: [ImagePoint(x: s.column, y: s.row)], width: 1,
@@ -474,6 +479,6 @@ nonisolated enum DiffractionPicture {
                 out.append(ImageExport.Mark(kind: .annulus, points: points, width: 1, label: ""))
             }
         }
-        return out + measured
+        return out + outlines + measured
     }
 }

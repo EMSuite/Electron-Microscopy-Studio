@@ -342,8 +342,8 @@ nonisolated final class AgentDoorIndexTests: XCTestCase {
         XCTAssertEqual(unexplained.map(\.label), ["1"], "numbered as the Spots table numbers it")
     }
 
-    /// In the picture the hkl keep clear of the found spots' numbers and of a ring's d, which the export draws later, and none is cut by the
-    /// edge. Red before: the numbers' plates covered the names.
+    /// In the picture the hkl keep clear of a ring's d and the found spots' numbers of the hkl, and none is cut by the edge. Red before: the
+    /// numbers' plates covered the names; then the numbers came first and took the names' places, and one name was left.
     func testThePicturesNamesKeepClearOfTheNumbers() throws {
         var simulated: [ZoneAxisOverlay.Spot] = [], marked: [MeasuredSpot] = []
         for h in -4 ... 4 {
@@ -363,7 +363,7 @@ nonisolated final class AgentDoorIndexTests: XCTestCase {
             marks.filter { isNamed($0.kind) }.compactMap { ImageExport.labelPlate($0, width: 320, height: 320) }
         }
         let names = plates { $0 == .simulatedSpot }, others = plates { $0 != .simulatedSpot }
-        XCTAssertGreaterThan(names.count, 20)
+        XCTAssertGreaterThan(names.count, 50)
         XCTAssertEqual(others.count, marked.count + 1)
         for name in names {
             XCTAssertTrue(CGRect(x: 0, y: 0, width: 320, height: 320).contains(name), "\(name)")

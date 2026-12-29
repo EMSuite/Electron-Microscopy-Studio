@@ -332,6 +332,55 @@ nonisolated final class DiffractionLabelsTests: XCTestCase {
         XCTAssertEqual(DiffractionLegend.forms(one).map { $0.map(\.text) }, [["Si"]])
     }
 
+    // MARK: The numbers of the found spots (the agent's picture)
+
+    /// On a net of found and indexed spots the names come first, above or below their rings, and every ring has its number beside it, on no
+    /// word. Red before: the numbers came first, up and to the right of the rings, where they took every place a name has; of 80 names one
+    /// was left.
+    func testTheNumbersLeaveTheNamesTheirPlaces() {
+        let nets: [(spacing: Double, edge: Double, mode: HKLLabelMode, least: Int)] = [(38, 8, .all, 65), (34, 60, .all, 80), (80, 20, .all, 80),
+                                                                                       (30, 60, .strongest, 16)]
+        for (spacing, edge, mode, least) in nets {
+            let side = 8 * spacing + 2 * edge, middle = SIMD2(side / 2, side / 2), picture = SIMD2(side, side), spots = lattice(count: 80, spacing: spacing)
+            func at(_ spot: ZoneAxisOverlay.Spot) -> SIMD2<Double> { SIMD2(spot.column, spot.row) + middle }
+            let rings = spots.map { HKLLabelPlacement.FoundRing(centre: at($0) + SIMD2(0.6, 0), radius: 8.5, isExplained: true) }
+            let names = HKLLabelPlacement.place(spots, mode: mode, point: at, radius: { _ in 3.5 }, beam: middle, found: rings, picture: picture)
+            XCTAssertGreaterThanOrEqual(names.count, least, "\(spacing) points")
+            let sizes = spots.indices.map { SIMD2(6.7 * Double("\($0 + 1)".count) + 2, 13) }
+            let numbers = HKLLabelPlacement.placeNumbers(of: rings, sizes: sizes, dots: spots.map { (centre: at($0), radius: 3.5) },
+                                                         taken: names.map { (low: $0.low, high: $0.high) }, picture: picture)
+            XCTAssertEqual(numbers.count, 80)
+            for (i, box) in numbers.enumerated() {
+                XCTAssertTrue(HKLLabelPlacement.isInside(box, picture), "\(i + 1) at \(spacing) points")
+                for name in names { XCTAssertFalse(HKLLabelPlacement.meet(box, (name.low, name.high)), "\(i + 1) on \(name.spot.label)") }
+                for other in numbers[(i + 1)...] { XCTAssertFalse(HKLLabelPlacement.meet(box, other), "\(i + 1) at \(spacing) points") }
+            }
+            // From 34 points on a number lies on no ring either, but where the picture ends beside its own.
+            guard edge > 10, spacing >= 34 else { continue }
+            for (i, box) in numbers.enumerated() {
+                for (k, ring) in rings.enumerated() { XCTAssertTrue(HKLLabelPlacement.clears(box, ring.centre, ring.radius), "\(i + 1) on ring \(k + 1)") }
+            }
+        }
+    }
+
+    /// A number stands right of its ring, left of it where the right is taken, and in a net without room on the edge of the next ring rather
+    /// than on a word; each stays inside the picture. Mutation: no number where no place is free - red.
+    func testEveryRingKeepsItsNumber() {
+        let size = SIMD2(15.0, 12), picture = SIMD2(160.0, 160)
+        func number(at centre: SIMD2<Double> = SIMD2(80, 80), taken: [HKLLabelPlacement.Box] = []) -> HKLLabelPlacement.Box {
+            HKLLabelPlacement.placeNumbers(of: [.init(centre: centre, radius: 8.5, isExplained: false)], sizes: [size], taken: taken, picture: picture)[0]
+        }
+        XCTAssertEqual(number().low, SIMD2(89.5, 74), "right of the ring, at its height")
+        XCTAssertEqual(number(taken: [(low: SIMD2(100, 70), high: SIMD2(140, 90))]).high, SIMD2(70.5, 86), "left of it where a word stands on the right")
+        XCTAssertEqual(number(at: SIMD2(150, 80)).high, SIMD2(140.5, 86), "and at the picture's right edge")
+
+        let spots = lattice(count: 48, spacing: 18)
+        let rings = spots.map { HKLLabelPlacement.FoundRing(centre: SIMD2($0.column + 80, $0.row + 80), radius: 8.5, isExplained: true) }
+        let numbers = HKLLabelPlacement.placeNumbers(of: rings, sizes: Array(repeating: size, count: 48), picture: picture)
+        XCTAssertEqual(numbers.count, 48)
+        for box in numbers { XCTAssertTrue(HKLLabelPlacement.isInside(box, picture)) }
+    }
+
     // MARK: The header
 
     private static let tool = (name: "Ring tool", hint: "Drag from the inner to the outer edge of a ring.")

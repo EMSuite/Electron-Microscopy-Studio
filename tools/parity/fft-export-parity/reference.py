@@ -334,7 +334,7 @@ def check(planted, out, only):
     lut = open(os.path.join(planted, "gray.lut"), "rb").read()
     assert all(lut[4 * i + k] == i for i in range(256) for k in range(3))
     rep = Report()
-    stats = dict(profile_rel=0.0, grey_diff=0, q_rel=0.0, ring_centroid=0.0, ring_radius=0.0, bar_run=0.0)
+    stats = dict(profile_rel=0.0, grey_diff=0, q_rel=0.0, ring_centre=0.0, ring_radius=0.0, bar_run=0.0)
     for c in man["cases"]:
         if only and c["name"] not in only:
             continue
