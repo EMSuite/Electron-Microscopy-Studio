@@ -370,48 +370,132 @@ nonisolated final class AppWindowsTests: XCTestCase {
         XCTAssertEqual(session.current?.files.map(\.path), [a.standardizedFileURL.path, b.standardizedFileURL.path])
     }
 
-    /// A window asked for by `openInTabs` is a tab request, taken once by the window that comes up; a file another window holds asks
+    /// A window that comes up with a file from `openInTabs` has a place beside the window that asked, given once; a file another window holds asks
     /// for none. Red under: the new window left a window of its own (driven 2026-11-10); every new window, New Window too, made a tab.
     @MainActor func testOnlyAWindowOpenedForAFileIsMadeATab() async throws {
         let windows = AppWindows()
         windows.openWindow = {}
-        XCTAssertNil(windows.takeTabRequest(), "File > New Window and a restored window stay windows of their own")
+        func newWindow() async -> AppState {
+            let state = AppState(launch: LaunchOptions(arguments: []))
+            await windows.handWaiting(to: state)?.value
+            return state
+        }
+        let own = await newWindow()
+        XCTAssertNil(own.tabRequest, "File > New Window and a restored window stay windows of their own")
         let a = try plantedCopy(named: "a.dm4"), b = try plantedCopy(named: "b.dm4")
         let first = AppState(launch: LaunchOptions(arguments: []))
         windows.enroll(first)
         await first.open(urls: [a, b])?.value
-        XCTAssertTrue(windows.takeTabRequest()?.asker === first, "b's window is a tab beside a")
-        XCTAssertNil(windows.takeTabRequest(), "once")
-        first.open(urls: [a])
-        XCTAssertNil(windows.takeTabRequest(), "a is open here: no window, no tab")
+        let second = await newWindow()
+        XCTAssertTrue(second.tabRequest?.asker === first, "b's window is a tab beside a")
+        let third = await newWindow()
+        XCTAssertNil(third.tabRequest, "once")
+        await first.open(urls: [a])?.value
+        let fourth = await newWindow()
+        XCTAssertNil(fourth.tabRequest, "a is open here: no window, no tab")
     }
 
-    /// Three files opened at once: the second and the third window both become tabs of the window that asked, in the files' order, though the second
-    /// one finds the third in front when it looks for its place (#1496). Real windows, on screen before their view enters them, as SwiftUI brings
-    /// them up. Red under: a new window joins the frontmost other one, which left the first alone and made a second window of the other two.
-    @MainActor func testFilesOpenedAtOnceAreTabsOfTheWindowThatAsked() async throws {
+    /// Real windows, on screen before their view enters them, as SwiftUI brings them up.
+    @MainActor private final class TabbedWindows {
         let windows = AppWindows()
-        var opened: [NSWindow] = []
-        defer { for window in opened { window.close() } }
-        @discardableResult func bringUp() -> AppState {
-            let state = AppState(launch: LaunchOptions(arguments: []))
+        private(set) var opened: [(window: NSWindow, state: AppState)] = []
+        /// The tabs of the first window, as the places of their windows in `opened`: the files' order when they stand right.
+        var tabs: [Int?] { (opened[0].window.tabbedWindows ?? [opened[0].window]).map { tab in opened.firstIndex { $0.window === tab } } }
+        var front: Int? { opened.firstIndex { $0.window === opened[0].window.tabGroup?.selectedWindow } }
+
+        /// The first window, and `files` asked for by it, each with a window on screen whose view has not entered it.
+        init(files: Int) {
+            bringUp()
+            enter(0)
+            windows.openWindow = { [weak self] in self?.bringUp() }
+            windows.openInTabs((0..<files).map { URL(fileURLWithPath: "/nowhere/\($0).dm4") }, from: opened[0].state)
+        }
+
+        private func bringUp() {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled, .closable, .resizable],
                                   backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.tabbingIdentifier = "files-opened-at-once"
             window.orderFront(nil)
-            window.contentView = NSHostingView(rootView: WindowTabbing(state: state, windows: windows))
-            window.contentView?.layoutSubtreeIfNeeded()
-            windows.enroll(state)
-            opened.append(window)
+            opened.append((window, AppState(launch: LaunchOptions(arguments: []))))
+        }
+
+        /// The view enters its window.
+        func enter(_ at: Int) {
+            opened[at].window.contentView = NSHostingView(rootView: WindowTabbing(state: opened[at].state, windows: windows))
+            opened[at].window.contentView?.layoutSubtreeIfNeeded()
+            windows.enroll(opened[at].state)
+        }
+
+        /// The window takes its file.
+        func take(_ at: Int) { windows.handWaiting(to: opened[at].state) }
+
+        func wait(forTabs count: Int) async throws {
+            for _ in 0..<200 where tabs.count != count { try await Task.sleep(for: .milliseconds(10)) }
+        }
+
+        func close() { for (window, _) in opened { window.close() } }
+    }
+
+    /// Three files opened at once: the second and the third window both become tabs of the window that asked, in the files' order, though the second
+    /// one finds the third in front when it looks for its place (#1496). Red under: a new window joins the frontmost other one, which left the
+    /// first alone and made a second window of the other two.
+    @MainActor func testFilesOpenedAtOnceAreTabsOfTheWindowThatAsked() async throws {
+        let app = TabbedWindows(files: 2)
+        defer { app.close() }
+        for at in 1...2 { app.enter(at) }
+        for at in 1...2 { app.take(at) }
+        try await app.wait(forTabs: 3)
+        XCTAssertEqual(app.tabs, [0, 1, 2], "one window, the tabs in the files' order")
+        XCTAssertEqual(app.front, 2)
+    }
+
+    /// The windows of one open come up in any order, and a window may have its file before its view is in place: the tabs stand in the files' order,
+    /// the last in front. Red before: the view that entered its window first took the first place, whatever file it got (1, 3, 2, on the Mac 29 Dec).
+    @MainActor func testTabsStandInTheFilesOrderWhicheverWindowIsReadyFirst() async throws {
+        let app = TabbedWindows(files: 3)
+        defer { app.close() }
+        app.enter(3)
+        app.enter(2)
+        for at in 1...3 { app.take(at) }
+        try await app.wait(forTabs: 3)
+        XCTAssertEqual(app.tabs, [0, 2, 3])
+        app.enter(1)
+        try await app.wait(forTabs: 4)
+        XCTAssertEqual(app.tabs, [0, 1, 2, 3])
+        XCTAssertEqual(app.front, 3)
+    }
+
+    /// A tab's place does not hang on the tab shown when it comes: here the person is back on the first. Red before: it came right behind that one.
+    @MainActor func testATabsPlaceIsNotTheShownTabs() async throws {
+        let app = TabbedWindows(files: 2)
+        defer { app.close() }
+        app.enter(1)
+        app.take(1)
+        try await app.wait(forTabs: 2)
+        app.opened[0].window.makeKeyAndOrderFront(nil)
+        app.enter(2)
+        app.take(2)
+        try await app.wait(forTabs: 3)
+        XCTAssertEqual(app.tabs, [0, 1, 2])
+    }
+
+    /// The next open starts right behind the window that asks, before the tabs of an earlier one, as a new tab does in Safari.
+    @MainActor func testEachOpenHasItsOwnOrder() {
+        func state(open: Int, place: Int) -> AppState {
+            let state = AppState(launch: LaunchOptions(arguments: []))
+            state.tabRequest = AppWindows.TabRequest(asker: nil, open: open, place: place)
             return state
         }
-        let first = bringUp()
-        windows.openWindow = { bringUp() }
-        windows.openInTabs(["b.dm4", "c.dm4"].map { URL(fileURLWithPath: "/nowhere/\($0)") }, from: first)
-        XCTAssertEqual(opened.count, 3)
-        for _ in 0..<200 where opened[0].tabGroup?.windows.count != 3 { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertEqual(opened[0].tabGroup?.windows.map(ObjectIdentifier.init), opened.map(ObjectIdentifier.init), "one window, the tabs in the files' order")
+        let asker = AppState(launch: LaunchOptions(arguments: [])), old = state(open: 1, place: 1)
+        let new = [state(open: 2, place: 0), state(open: 2, place: 2)]
+        let tabs = [new[1], old, asker, new[0]]
+        func request(_ open: Int, _ place: Int) -> AppWindows.TabRequest { AppWindows.TabRequest(asker: asker, open: open, place: place) }
+        XCTAssertTrue(AppWindows.tabBefore(request(3, 0), among: tabs) === asker)
+        XCTAssertTrue(AppWindows.tabBefore(request(2, 1), among: tabs) === new[0])
+        XCTAssertTrue(AppWindows.tabInFront(of: request(2, 1), among: tabs) === new[1])
+        XCTAssertNil(AppWindows.tabInFront(of: request(2, 3), among: tabs))
+        XCTAssertNil(AppWindows.tabBefore(request(3, 0), among: [old]), "the asker is gone")
     }
 
     /// Quitting closes every window: the record keeps them all. Red under: the record left with the last window's file (driven

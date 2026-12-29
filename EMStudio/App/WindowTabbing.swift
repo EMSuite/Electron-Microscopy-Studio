@@ -23,7 +23,7 @@ struct WindowTabbing: NSViewRepresentable {
     private final class Probe: NSView {
         private weak var state: AppState?
         private weak var windows: AppWindows?
-        /// The window's tab request has been answered (`AppWindows.takeTabRequest`): once per window.
+        /// The window has been put where its `AppState.tabRequest` says: once per window.
         private var placed = false
         /// The window's `willClose` (a real close, not a tab going behind another): its state lets go of its files (`AppWindows.windowWillClose`).
         nonisolated(unsafe) private var closeObserver: (any NSObjectProtocol)?
@@ -41,8 +41,8 @@ struct WindowTabbing: NSViewRepresentable {
 
         /// Runs when the view enters its window. The mode alone came too late: AppKit had already decided the window was not a tab
         /// (driven 2026-11-10, System Settings' "Prefer tabs" at its default). So a window asked for as a tab (`AppWindows.openInTabs`)
-        /// is added to the tab group of the window that asked for it once it is on screen, AppKit's own `addTabbedWindow(_:ordered:)`, after the
-        /// tab shown there, so the files of one open keep their order. The asker closed meanwhile: the window in front takes its place.
+        /// is added to the tab group of the window that asked for it once it is on screen (`join`). It learns that with its file
+        /// (`AppWindows.handWaiting`), which can come before its view enters the window or after.
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window else { return }
@@ -54,6 +54,7 @@ struct WindowTabbing: NSViewRepresentable {
             }
             state?.closeWindow = { [weak window] in window?.close() }
             state?.sheetWindow = { [weak window] in window }
+            state?.joinTabs = { [weak self, weak window] in self?.join(window) }
             if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
             closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) {
                 [weak self] _ in
@@ -62,22 +63,33 @@ struct WindowTabbing: NSViewRepresentable {
                     self.windows?.windowWillClose(state)
                 }
             }
-            guard !placed else { return }
+            join(window)
+        }
+
+        /// Puts the window behind the tab of the file before its own, else behind the asker's (`AppWindows.tabBefore`), whichever tab is shown by then:
+        /// two windows that came up together stood as 1, 3, 2. AppKit's own `addTabbedWindow(_:ordered:)`. The asker closed meanwhile: the
+        /// window in front takes its place.
+        private func join(_ window: NSWindow?) {
+            guard !placed, let state, let windows, let request = state.tabRequest else { return }
             placed = true
-            guard let request = windows?.takeTabRequest() else { return }
             Task { @MainActor [weak window] in
                 guard let window, (window.tabbedWindows?.count ?? 1) <= 1 else { return }
+                let own = request.asker?.sheetWindow?() as? NSWindow
                 // A tab behind another is not on screen: the tab shown stands for its group. A minimised asker comes back from the Dock with its new
                 // tab. One that has just closed is none of these, and its state may have moved into this very window (`stateForNewWindow`).
-                let shown = (request.asker?.sheetWindow?() as? NSWindow).map { $0.tabGroup?.selectedWindow ?? $0 }
+                let shown = own.map { $0.tabGroup?.selectedWindow ?? $0 }
                 let asker = shown.flatMap { $0 !== window && ($0.isVisible || $0.isMiniaturized || NSApp.isHidden) ? $0 : nil }
                 if let asker, asker.isMiniaturized { asker.deminiaturize(nil) }
                 let front = NSApp.orderedWindows.first {
                     $0 !== window && $0.isVisible && !($0 is NSPanel) && $0.tabbingIdentifier == window.tabbingIdentifier
                 }
                 guard let host = asker ?? front else { return }
-                host.addTabbedWindow(window, ordered: .above)
-                window.makeKeyAndOrderFront(nil)
+                let group = host.tabbedWindows ?? [host]
+                let tabs = windows.onScreen.filter { state in group.contains { $0 === state.sheetWindow?() } }
+                let before = AppWindows.tabBefore(request, among: tabs)?.sheetWindow?() as? NSWindow
+                (before ?? host).addTabbedWindow(window, ordered: .above)
+                let last = AppWindows.tabInFront(of: request, among: tabs)?.sheetWindow?() as? NSWindow
+                (last ?? window).makeKeyAndOrderFront(nil)
             }
         }
     }
