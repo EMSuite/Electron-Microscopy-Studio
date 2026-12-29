@@ -31,7 +31,8 @@ nonisolated final class ExportMethodsTests: XCTestCase {
     private func lineage() throws -> SessionLineage {
         var lineage = SessionLineage()
         _ = try lineage.add(kind: SessionLineage.Kind.distance,
-                            parameters: ["x1": "10.5", "y1": "20.0", "x2": "40.25", "y2": "20.0"],
+                            parameters: SessionMarks.parameters(of: SessionMark(kind: .distance, points: [ImagePoint(x: 10.5, y: 20), ImagePoint(x: 40.25, y: 20)]),
+                                                                object: "ImageList.1"),
                             results: ["pixels": "29.75", "length": "2.975", "unit": "nm", "scale_x": "0.1", "unit_x": "nm",
                                       "scale_y": "0.1", "unit_y": "nm"],
                             recorded: 1_791_900_000_123)
@@ -56,6 +57,33 @@ nonisolated final class ExportMethodsTests: XCTestCase {
         built.kits = []
         let golden = try MethodsRecord.decode(String(contentsOf: Self.goldens.appendingPathComponent("image-png.json"), encoding: .utf8))
         XCTAssertEqual(built, golden)
+    }
+
+    /// Only what is measured in pixels is in px (#1282): not the image's name in the file, not a frame, not a length typed for the scale. The
+    /// first frame, which every image has, is not named. Red before: "object ImageList.1 px", "frame 0 px", "length 100 px" and "unit µm px".
+    func testOnlyPixelsAreInPixels() throws {
+        var lineage = SessionLineage()
+        let profile = SessionMark(kind: .profile, points: [ImagePoint(x: 1, y: 2), ImagePoint(x: 3, y: 4)], width: 5)
+        _ = try lineage.add(kind: SessionLineage.Kind.profile, parameters: SessionMarks.parameters(of: profile, object: "7", frame: "3"),
+                            results: [:], recorded: 0)
+        let scale = try XCTUnwrap(HandScale(pixels: 200, length: 100, unit: "µm"))
+        _ = try lineage.add(kind: HandScale.nodeKind, parameters: scale.parameters(object: "7"), results: scale.results, recorded: 0)
+        let made = ExportMethods.steps(from: lineage)
+        func words(_ quantities: [MethodsRecord.Quantity]) -> [String] {
+            quantities.map { quantity in
+                let value: String = switch quantity.value {
+                case .number(let number): UnitDisplay.number(number, locale: UnitDisplay.point)
+                case .text(let text): "“\(text)”"
+                default: "?"
+                }
+                return [quantity.name, value, quantity.units].compactMap { $0 }.joined(separator: " ")
+            }
+        }
+        XCTAssertEqual(words(made.steps[0].settings), ["frame 3", "object “7”", "width 5 px", "x1 1 px", "x2 3 px", "y1 2 px", "y2 4 px"])
+        XCTAssertEqual(words(made.steps[1].settings), ["length 100 µm", "object “7”", "pixels 200 px"])
+        XCTAssertEqual(made.steps[1].method, "the pixel size set by hand from a line of known length")
+        XCTAssertEqual(words(made.results).map { $0.split(separator: " ").dropFirst().joined(separator: " ") }, ["scale 0.5 µm/px"])
+        XCTAssertFalse(MethodsParagraph.text(for: try record()).contains("ImageList.1 px"))
     }
 
     // MARK: - Inside the files

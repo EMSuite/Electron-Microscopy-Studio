@@ -102,12 +102,13 @@ package nonisolated struct CBEDPattern: Sendable, Equatable {
     }
 
     /// "CBED · Si [1 1 1] · 200 kV · 6.5 mrad · 84 nm · Lobato, infinite projection, 1 Å slices · static lattice · Metal (float32)",
-    /// the design's line; a tilted run names its tilt after the thickness ("· beam tilt 35, 6.53 mrad (x, y)").
-    package func methodLine(at index: Int) -> String {
-        func n(_ v: Double, _ digits: Int = 3) -> String { UnitDisplay.number(v, digits: digits) }
+    /// the design's line; a tilted run names its tilt after the thickness ("· beam tilt 35, 6.53 mrad (x, y)"). A file quotes it, so its
+    /// numbers have a point; a view passes the reader's locale.
+    package func methodLine(at index: Int, locale: Locale = UnitDisplay.point) -> String {
+        func n(_ v: Double, _ digits: Int = 3) -> String { UnitDisplay.number(v, digits: digits, locale: locale) }
         let t = thicknessesNM[min(max(index, 0), thicknessesNM.count - 1)]
         return (["CBED", specimen, "\(n(volts / 1000, 4)) kV", "\(n(semiangleMrad)) mrad", "\(n(t)) nm"]
-                + (CBEDTilt.methodPart(tiltMrad).map { [$0] } ?? [])
+                + (CBEDTilt.methodPart(tiltMrad, locale: locale).map { [$0] } ?? [])
                 + ["Lobato, infinite projection, \(n(SimulationSpecimen.sliceThickness)) Å slices", "static lattice",
                    onMetal ? "Metal (float32)" : "exact (float64)"])
             .joined(separator: " · ")

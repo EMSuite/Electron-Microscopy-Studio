@@ -267,6 +267,13 @@ how a number and a time are written, and that depends on where they go (#302).
   `IndexingRefineSettings.words(locale:)`, `IndexingMasterPattern.summary(locale:)` (over its `energyWords(locale:)`)
   and `DictionaryIndexingPlan.energyWords(locale:)`.
 
+An image's notes are such a record: the files quote them, so a simulated image's method line has a point there, and where the Image room
+shows the notes as they are.
+
+`tools/lib/check_exports.py` reads exported files, from the Mac app or the iPad app, as a script would (CSV, `.xy`, the PNGs' text
+chunks, the methods record) and names what it could not use; `--absent` looks for a name that "Leave out file names" should have left out, and
+`--shown` for the texts the screen showed. `ExportedTablesTests` writes such a folder.
+
 Which of the two each writer uses:
 
 | File | Written by | Its numbers and dates |

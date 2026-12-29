@@ -54,12 +54,13 @@ nonisolated final class QuickLookExtensionTests: XCTestCase {
 
     /// App Store validation refuses an extension whose versions are not its app's. Mutation: a version set in one target - red.
     func testEachExtensionCarriesTheAppsVersions() throws {
+        let app = try XCTUnwrap(Bundle.main.bundleIdentifier)
         for name in ["QuickLookThumbnail", "QuickLookPreview"] {
             let plist = try info(ofExtension: name)
             for key in ["CFBundleShortVersionString", "CFBundleVersion"] {
                 XCTAssertEqual(plist[key] as? String, Bundle.main.object(forInfoDictionaryKey: key) as? String, "\(name) \(key)")
             }
-            XCTAssertEqual(plist["CFBundleIdentifier"] as? String, "com.mac4dstem.macTEM.\(name)")
+            XCTAssertEqual(plist["CFBundleIdentifier"] as? String, "\(app).\(name)", "an extension's identifier starts with its app's")
         }
     }
 }

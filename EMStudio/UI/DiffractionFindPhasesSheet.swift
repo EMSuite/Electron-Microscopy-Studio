@@ -196,7 +196,7 @@ struct DiffractionFindPhasesSheet: View {
 
     private func use(_ candidates: [DiffractionPhaseCandidate]) {
         guard let chosen = selectedCandidate(candidates) else { return }
-        item.diffraction.setCrystal(chosen.crystal)
+        item.diffraction.show(chosen.crystal, undoManager: appState.undoManager)
         appState.statusText = "\(chosen.crystal.name) is the room's crystal"
     }
 }

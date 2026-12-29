@@ -49,9 +49,14 @@ package nonisolated struct ImageFrames: Sendable {
     /// series or anything else the single-image reader should answer for, a page layout or series the kit refuses among them (a compression
     /// it does not read): the single-image reader then refuses the file in a sentence that names it (#531), where the kit's own error would
     /// carry neither the name nor plain words. The scale is read in every length unit a Fiji file names, as a single picture's is (#1424).
+    ///
+    /// A file with the tags of a maker whose own reading FormatoKit does not port (Zeiss SEM, TVIPS, Olympus SIS, JEOL, Hamamatsu) is read as any
+    /// TIFF; the kit's default refuses it. (An Olympus SIS file that begins with a JPEG thumbnail stays refused, for its layout.) The SEM record gives
+    /// a Zeiss file its pixel size, stack or single image (`SEMImageMetadata.calibrated`).
     private static func tiff(path: String) throws -> ImageFrames? {
         let signals: TIFFSignals
-        do { signals = try TIFFSignals(path: path, options: TIFFReadOptions(imageJUnits: true)) } catch is TIFFError { return nil }
+        let options = TIFFReadOptions(vendorBranches: .readAsGeneric, imageJUnits: true)
+        do { signals = try TIFFSignals(path: path, options: options) } catch is TIFFError { return nil }
         guard let series = signals.series.first, series.shape.count == 3, series.shape[0] > 1, series.dataType.components == 1 else { return nil }
         let signal = try signals.signal(series: 0)
         guard signal.axes.count == 3 else { return nil }

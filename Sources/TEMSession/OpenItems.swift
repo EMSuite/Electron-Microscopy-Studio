@@ -31,6 +31,7 @@ import Foundation
 import Observation
 import FormatoCore
 import ImagoCore
+import ShellUndo
 import TEMCore
 
 // MARK: - Values
@@ -880,6 +881,8 @@ package final class OpenItems {
     /// Told of each Diffraction room result that lands on an item (#1113): a calibration on a ring, an Index answer
     /// (`DiffractionAnalysis.onEvent`). The app writes it as an Output line.
     @ObservationIgnored package var onDiffractionEvent: (@MainActor (OpenItem, DiffractionEvent) -> Void)?
+    /// Told of each step of Edit > Undo in the Diffraction room, on whichever item it was made (#1408). The app brings that item in front.
+    @ObservationIgnored package var onDiffractionStep: (@MainActor (OpenItem, OpenItem.DiffractionModel, UndoOutcome) -> Void)?
 
     /// Told when an item's first read has answered: the app then gives the image the work kept from its last opening (#1378).
     @ObservationIgnored package var onFirstRead: ((OpenItem) -> Void)?
@@ -996,6 +999,7 @@ package final class OpenItems {
                     guard let item else { return }
                     self?.onDiffractionEvent?(item, event)
                 }
+                item.tellDiffractionSteps { [weak self] item, model, outcome in self?.onDiffractionStep?(item, model, outcome) }
                 items.append(item)
                 opened.append(item)
                 first = first ?? item
@@ -1168,6 +1172,7 @@ package final class OpenItems {
 
     private func remove(_ item: OpenItem, selectionPreferred: OpenItem.ID?) {
         onClose?(item)
+        item.forgetDiffractionSteps()
         item.cancelRead()
         item.closeStack()
         item.multislice.stop()   // a frozen-phonon run ends with its document (#896), freeing the one-run gate

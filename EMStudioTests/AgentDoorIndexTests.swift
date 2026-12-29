@@ -232,6 +232,37 @@ nonisolated final class AgentDoorIndexTests: XCTestCase {
         XCTAssertEqual(analysis.simulation.excitationError, 0.01)
     }
 
+    /// One call of an agent, as one event of the app.
+    @MainActor private func undoable(_ undo: UndoManager, _ name: String, _ arguments: [String: Any]) async throws {
+        undo.beginUndoGrouping()
+        let answer = try await call(name, arguments)
+        undo.endUndoGrouping()
+        XCTAssertFalse(answer.refused, answer.text)
+    }
+
+    /// Each call that turns the simulated spots is one step with the name of what it did (#1408).
+    @MainActor func testEachTurnIsOneNamedUndo() async throws {
+        let (state, item) = try await diffractionWindow()
+        let analysis = item.diffraction, undo = UndoManager()
+        undo.groupsByEvent = false
+        state.undoManager = undo
+        let calls: [(name: String, arguments: [String: Any])] = [
+            ("Change Zone Axis", ["zone_axis": "0 1 1", "tilt_down": 2]), ("Change In-Plane Rotation", ["turn_by": 10]),
+            ("Tilt Simulated Spots", ["tilt_across": 1]), ("Flip 180°", ["flip": true]),
+        ]
+        var drawn = [analysis.drawnOrientation]
+        for (name, arguments) in calls {
+            try await undoable(undo, "set_zone_axis", arguments)
+            XCTAssertEqual(undo.undoActionName, name)
+            drawn.append(analysis.drawnOrientation)
+        }
+        for index in calls.indices.reversed() {
+            undo.undo()
+            XCTAssertEqual(analysis.drawnOrientation, drawn[index], "undone: \(calls[index].name)")
+        }
+        XCTAssertFalse(undo.canUndo)
+    }
+
     /// #1003: the picture is the pattern shown now, with the room's display. A CBED item's pixels replaced at the same size (another
     /// stored thickness) and the Log switch each give another picture, with the room never drawn on screen. Red before: the door
     /// refused while the room had not drawn the pattern, and once it had, it drew that first canvas whatever pixels or Log followed.
