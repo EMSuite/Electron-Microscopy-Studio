@@ -97,7 +97,7 @@ extension AppState {
         return failedStep ?? finishedStep(locale: locale) ?? NextStep.line(verb: verb, isEnabled: action.isEnabled, help: action.help)
     }
 
-    /// The last run of the room shown failed: its own words, until the next run. The verb stays in the toolbar.
+    /// The last run of the room shown failed: its own words, until the next run or, for particles, another setting. The verb stays in the toolbar.
     private var failedStep: NextStep? {
         let failure: String? = switch navigation.workspaceArea {
         case .image: imageRoomStep == .particles ? openItems.selected?.particles.failure : nil

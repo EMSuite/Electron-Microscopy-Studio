@@ -357,6 +357,7 @@ struct ParticleRegionOverlay: View {
             }
         }
         .endsUndoDrag(of: analysis.steps, whenNoLonger: isDragging)
+        .id(ObjectIdentifier(analysis))   // another file selected in mid-drag: this one goes, and ends the drag it began
         .accessibilityHidden(true)   // the section's Region row says where it is, and its buttons draw and clear it
     }
 
@@ -366,13 +367,14 @@ struct ParticleRegionOverlay: View {
             .onChanged { draw($0) }
             .onEnded { value in
                 draw(value)
-                analysis.steps.endDrag()
                 analysis.setDrawingRegion(false)
             }
     }
 
     private func draw(_ value: DragGesture.Value) {
-        guard let crop = ParticleRegion.drawn(from: geometry.imagePoint(atPanePoint: value.startLocation),
+        // Off in mid-drag, by an agent's call or another step: the samples still coming draw nothing.
+        guard analysis.isDrawingRegion,
+              let crop = ParticleRegion.drawn(from: geometry.imagePoint(atPanePoint: value.startLocation),
                                               to: geometry.imagePoint(atPanePoint: value.location),
                                               width: geometry.imageWidth, height: geometry.imageHeight),
               crop != analysis.settings.region else { return }

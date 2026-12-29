@@ -90,6 +90,22 @@ nonisolated final class ParticleStepsTests: XCTestCase {
         XCTAssertNil(analysis.settings.region)
     }
 
+    /// Another step of the room, or an agent's call, ends the drawing while the button is down: the drag is a step, and so is what follows.
+    @MainActor func testADragCutShortIsItsOwnStep() {
+        let room = Room(), analysis = room.analysis, undo = room.undo, region = PixelCrop(row: 10, col: 10, height: 30, width: 40)
+        room.setMinimumArea(9)
+        analysis.setDrawingRegion(true)
+        room.act {
+            analysis.dragRegion(to: region, undoManager: undo)
+            analysis.setDrawingRegion(false)
+        }
+        undo.undo()
+        XCTAssertNil(analysis.settings.region)
+        XCTAssertEqual(analysis.settings.minimumArea, 9)
+        undo.redo()
+        XCTAssertEqual(analysis.settings.region, region)
+    }
+
     /// The outlines, the tint, the selected object and Show Objects itself change no setting.
     @MainActor func testWhatIsLookedAtIsNoStep() async {
         let room = Room(), analysis = room.analysis
@@ -157,6 +173,13 @@ nonisolated final class ParticleStepsTests: XCTestCase {
         analysis.selectedLabel = 1
         room.undo.undo()
         XCTAssertNil(analysis.selectedLabel)
+
+        analysis.selectedLabel = 1
+        await room.showObjects()
+        XCTAssertEqual(analysis.selectedLabel, 1, "the same objects again")
+        room.setMinimumArea(20)
+        await room.showObjects()
+        XCTAssertNil(analysis.selectedLabel, "a run with other settings")
     }
 
     /// A run that failed says so until the settings go back to objects that are there.

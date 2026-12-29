@@ -95,7 +95,11 @@ package final class ParticleAnalysis {
     /// The region to analyse (nil: the whole image); a change makes the report stale, as any setting does.
     package func setRegion(_ region: PixelCrop?) { setSettings { $0.region = region } }
 
-    package func setDrawingRegion(_ on: Bool) { isDrawingRegion = on }
+    /// Off also ends a drag still going (another step or an agent's call while the button is down): it is one step, and the next is its own.
+    package func setDrawingRegion(_ on: Bool) {
+        if !on { steps.endDrag() }
+        isDrawingRegion = on
+    }
 
     package func hideObjects() { showsObjects = false; selectedLabel = nil }
 
@@ -159,9 +163,11 @@ package final class ParticleAnalysis {
         showsObjects = true
         // The settings went back to the objects shown while it ran: those stay, and these wait for a redo.
         if isCurrent, new.settings != settings { return keptReport = new }
-        if let report, report.settings != new.settings { keptReport = report }
+        if let report, report.settings != new.settings {
+            keptReport = report
+            selectedLabel = nil                             // its number names another object here
+        }
         report = new
-        if let sel = selectedLabel, !new.objects.contains(where: { $0.id == sel }) { selectedLabel = nil }
     }
 
     private func fail(_ why: String, with asked: ParticleSettings, generation gen: Int) {
