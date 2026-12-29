@@ -241,7 +241,7 @@ final class AppState {
         openItems.onFrameFailure = { [weak self] in self?.report(event: $0, in: nil) }
         // A Diffraction room result (#1113): Calibrate on Ring and Index leave their line in Output, as the EBSD rooms' runs do.
         openItems.onDiffractionEvent = { [weak self] item, event in self?.report(event, on: item) }
-        openItems.onDiffractionStep = { [weak self] item, model, outcome in self?.showDiffractionStep(of: item, in: model, outcome) }
+        openItems.onStep = { [weak self] item, model, outcome in self?.showStep(of: item, in: model, outcome) }
         // Every session's event line: the infobar, the SEM rooms' session record, and VoiceOver for a line that ends something.
         edx.onEvent = { [weak self] in self?.report(event: $0, in: nil) }
         edx.onFailure = { [weak self] in self?.present($0) }

@@ -1,18 +1,20 @@
 //
-//  DiffractionUndoShownTests.swift
-//  An undo is seen (#1408; DiffractionUndoShown.swift): a window has one Edit > Undo for all its files, so a step of a pattern that is not on
-//  screen brings its file, the Diffraction room and the part with the section in front; a step that no longer fits says so and moves nothing.
+//  UndoShownTests.swift
+//  An undo is seen (#1408; UndoShown.swift): a window has one Edit > Undo for all its files, so a step of a file that is not on
+//  screen brings it, its room and, in Diffraction, the part with the section in front; a step that no longer fits says so and moves nothing.
 //  Red before: ⌘Z changed a file nobody was looking at.
 //
 
 import Foundation
+import ImagoCore
+import ImagoFFT
 import ShellUndo
 import TEMCore
 import TEMSession
 import XCTest
 @testable import EMStudio
 
-nonisolated final class DiffractionUndoShownTests: XCTestCase {
+nonisolated final class UndoShownTests: XCTestCase {
     /// The demo pattern open in the Diffraction room, and an undo manager.
     @MainActor private func pattern() async throws -> (AppState, OpenItem, UndoManager) {
         let state = AppState(launch: LaunchOptions(arguments: []))
@@ -121,6 +123,32 @@ nonisolated final class DiffractionUndoShownTests: XCTestCase {
         state.selectionDidChange()
         XCTAssertEqual(state.statusText, "", "the next file ends it")
         await running.value
+    }
+
+    /// The FFT room's steps bring it in front, and a filter run the undo ended is said there too. The step undone after it, before the window has
+    /// followed, ends nothing, and leaves that line. Red under: the file of the line forgotten by the next step.
+    @MainActor func testAnFFTStepIsSeenAndSaysWhatItStopped() async throws {
+        let (state, pattern, undo) = try await pattern()
+        await state.open(urls: [DemoDocuments.latticeURL])?.value
+        let item = try XCTUnwrap(state.openItems.selected), image = try XCTUnwrap(item.session.image), fft = item.fft
+        fft.show(image, contentVersion: try XCTUnwrap(item.presentation.canvas).contentVersion)
+        step(undo) { fft.setMaskRadius(5, undoManager: undo) }
+        step(undo) { fft.commitRegion(PixelCrop(row: 0, col: 0, height: 128, width: 128), .changeRegion, undoManager: undo) }
+        state.openItems.select(pattern.id)
+        state.selectWorkspace(.diffraction)
+        state.selectionDidChange()
+        fft.runFilter()
+        XCTAssertTrue(fft.isFiltering)
+        undo.undo()
+        XCTAssertNil(fft.region)
+        XCTAssertEqual(state.openItems.selected?.id, item.id)
+        XCTAssertEqual(state.navigation.workspaceArea, .fft)
+        let line = AppState.line(.filter, fileName: image.fileName)
+        XCTAssertEqual(state.statusText, line)
+        undo.undo()
+        XCTAssertEqual(fft.maskRadius, FFTMask.defaultRadius)
+        state.selectionDidChange()
+        XCTAssertEqual(state.statusText, line)
     }
 
     @MainActor func testAStepThatNoLongerFitsSaysSoAndMovesNothing() async throws {
