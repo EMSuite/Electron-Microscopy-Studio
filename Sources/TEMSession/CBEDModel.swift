@@ -11,6 +11,7 @@ import DiffractoCore
 import DiffractoScattering
 import Foundation
 import Observation
+import ShellUndo
 import TEMCore
 
 @Observable
@@ -28,15 +29,29 @@ package final class CBEDModel {
     /// Why the last run gave no pattern, in the kit's or the plan's words.
     package private(set) var failure: String?
     @ObservationIgnored private var patternKey: RunKey?
+    /// What the patterns shown were made of, which their picture's overlay draws.
+    @ObservationIgnored package private(set) var origin: Origin?
+    /// The settings the failure is about.
+    @ObservationIgnored private var failureKey: RunKey?
     /// The run going: its key, its number (told apart from a cancelled run of the same key) and its task.
     @ObservationIgnored private var running: (key: RunKey, number: Int, task: Task<Void, Never>)?
     @ObservationIgnored private var runNumber = 0
+    /// The patterns a newer run replaced: of the settings before.
+    @ObservationIgnored private var kept: (key: RunKey, pattern: CBEDPattern, thicknessIndex: Int?, origin: Origin?)?
+    /// The steps of Edit > Undo (`SimulationSteps.swift`).
+    @ObservationIgnored package private(set) lazy var steps = UndoRecorder<CBEDModel, PartsChange<Setup>>(self, read: {
+        Setup(isConvergent: $0.isConvergent, settings: $0.settings)
+    }, write: { model, setup, _ in
+        model.isConvergent = setup.isConvergent
+        if model.settings != setup.settings { model.failure = nil }
+        model.settings = setup.settings
+    })
 
     /// The default thickness shown, nm.
     package static let shownThicknessNM = 10.0
 
     package nonisolated struct RunKey: Equatable, Sendable {
-        /// The specimen: `SimulationModel.sourceIdentity`, the phase's or the atom model's with its beam axis (#953).
+        /// The specimen: `SimulationModel.runIdentity`, the phase's or the atom model's with its beam axis (#953).
         // periphery:ignore - read by the synthesized == (and hash)
         let source: String
         let zoneAxis: SIMD3<Int>
@@ -48,6 +63,24 @@ package final class CBEDModel {
         /// zone axis. A new tilt is a new run (#1013).
         package let tiltMrad: SIMD2<Double>
         let settings: CBEDSettings
+    }
+
+    /// The specimen, beam and orientation of a run. The document may ask for others by the time its patterns are drawn.
+    package nonisolated struct Origin: Sendable {
+        /// Nil for an atom model, whose spots are not the phase's.
+        package let crystal: DiffractionCrystal?
+        package let zoneAxis: SIMD3<Int>
+        package let beamKV: Double?
+        package let inPlaneDegrees: Double
+        package let tiltMrad: SIMD2<Double>
+
+        package init(crystal: DiffractionCrystal?, zoneAxis: SIMD3<Int>, beamKV: Double?, inPlaneDegrees: Double, tiltMrad: SIMD2<Double>) {
+            self.crystal = crystal
+            self.zoneAxis = zoneAxis
+            self.beamKV = beamKV
+            self.inPlaneDegrees = inPlaneDegrees
+            self.tiltMrad = tiltMrad
+        }
     }
 
     package init() {}
@@ -64,12 +97,13 @@ package final class CBEDModel {
             && new.thicknessStepNM.isFinite && new.thicknessStepNM > 0 && new.thicknessStepNM <= new.largestThicknessNM
             && CBEDSettings.angularStepRangeMrad.contains(new.angularStepMrad) && CBEDSettings.edgeRangeMrad.contains(new.edgeMrad)
         guard valid else { return false }
+        if new != settings { failure = nil }
         settings = new
         return true
     }
 
     /// Fit Discs: back to the largest semiangle that keeps the discs apart.
-    package func fitDiscs() { settings.semiangleMrad = nil }
+    package func fitDiscs() { changeSettings { $0.semiangleMrad = nil } }
 
     package func setThicknessIndex(_ index: Int) { thicknessIndex = max(0, index) }
 
@@ -90,7 +124,7 @@ package final class CBEDModel {
     /// Whether the stored patterns are those of `key`.
     package func isCurrent(_ key: RunKey?) -> Bool { key != nil && patternKey == key }
 
-    /// The key of a run for this specimen (`SimulationModel.sourceIdentity`), axis, strain limit, voltage, semiangle and beam tilt.
+    /// The key of a run for this specimen (`SimulationModel.runIdentity`), axis, strain limit, voltage, semiangle and beam tilt.
     package func key(source: String, zoneAxis: SIMD3<Int>, maximumStrain: Double, volts: Double, semiangleMrad: Double,
                      tiltMrad: SIMD2<Double> = .zero) -> RunKey {
         RunKey(source: source, zoneAxis: zoneAxis, maximumStrain: maximumStrain, volts: volts, semiangleMrad: semiangleMrad,
@@ -107,14 +141,18 @@ package final class CBEDModel {
     /// call for the run going waits for it; a call for another key cancels it and starts its own (newest wins, whoever calls: the
     /// section's task, Show CBED Pattern, the door). It holds `SimulationGate` while it runs; with another document's run going it
     /// starts nothing and says so. `shortestG` is the first ring the edge must hold (`CBEDRun.edgeSentence`).
-    package func update(_ key: RunKey, built: SimulationSpecimen.Built, specimen: String, shortestG: Double? = nil) async {
+    package func update(_ key: RunKey, built: SimulationSpecimen.Built, specimen: String, shortestG: Double? = nil, origin: Origin? = nil) async {
         guard !isCurrent(key) else { return }
+        if takeKept(key) {
+            if running != nil { stop() }
+            return
+        }
         if let running, running.key == key {
             await running.task.value
             return
         }
         guard SimulationGate.shared.acquire(ObjectIdentifier(self)) else {
-            failure = SimulationGate.busySentence
+            fail(SimulationGate.busySentence, key: key)
             return
         }
         running?.task.cancel()
@@ -132,10 +170,38 @@ package final class CBEDModel {
                 Result { try CBEDRun.run(built, settings: settings, semiangleMrad: key.semiangleMrad, volts: key.volts, specimen: specimen,
                                          shortestG: shortestG, tiltMrad: key.tiltMrad, zoneAxis: key.zoneAxis, progress: report) }
             }
-            self?.land(result, key: key, number: number)
+            self?.land(result, key: key, origin: origin, number: number)
         }
         running = (key, number, task)
         await task.value
+    }
+
+    private func keepPattern() {
+        if let pattern, let patternKey { kept = (patternKey, pattern, thicknessIndex, origin) }
+    }
+
+    private func fail(_ sentence: String, key: RunKey) {
+        failure = sentence
+        failureKey = key
+    }
+
+    /// Whether `takeKept` can do anything: a run is kept, or a failure may be of other settings.
+    package var hasKept: Bool { kept != nil || failure != nil }
+
+    /// Shows the patterns kept when they are of `key`; those shown are kept in their place. Returns whether it did. A failure of other
+    /// settings goes.
+    @discardableResult
+    package func takeKept(_ key: RunKey) -> Bool {
+        if failureKey != key { failure = nil }
+        guard let run = kept, run.key == key, patternKey != key else { return false }
+        kept = nil
+        keepPattern()
+        pattern = run.pattern
+        patternKey = run.key
+        origin = run.origin
+        thicknessIndex = run.thicknessIndex
+        failure = nil
+        return true
     }
 
     /// Stop: the run going ends; the stored patterns stay.
@@ -147,8 +213,14 @@ package final class CBEDModel {
         SimulationGate.shared.release(ObjectIdentifier(self))
     }
 
+    /// The document closes: something may hold the model a while longer, but not the patterns kept for an undo.
+    package func close() {
+        stop()
+        kept = nil
+    }
+
     /// Lands run `number`'s answer while it is still the run going (a stopped or replaced run's answer is dropped).
-    private func land(_ result: Result<CBEDPattern, any Error>, key: RunKey, number: Int) {
+    private func land(_ result: Result<CBEDPattern, any Error>, key: RunKey, origin: Origin?, number: Int) {
         guard running?.number == number else { return }
         running = nil
         isComputing = false
@@ -156,14 +228,15 @@ package final class CBEDModel {
         SimulationGate.shared.release(ObjectIdentifier(self))
         switch result {
         case .success(let made):
+            keepPattern()
             pattern = made
             patternKey = key
+            self.origin = origin
             failure = nil
             if let thicknessIndex, thicknessIndex >= made.patterns.count { self.thicknessIndex = nil }
         case .failure(let error):
             guard !(error is CancellationError) else { return }
-            patternKey = nil
-            failure = ErrorDetail.text(error)
+            fail(ErrorDetail.text(error), key: key)
         }
     }
 

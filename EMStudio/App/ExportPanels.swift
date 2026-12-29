@@ -102,7 +102,7 @@ enum ExportPanels {
     /// `onCopyCommand` answers ⌘C only while a view has focus, and the pattern has none (its keys are the pane's own).
     static func copyDiffractionFigure(appState: AppState) {
         guard appState.exportsWriting == 0, let snapshot = ExportSnapshot.diffractionFigureSnapshot(of: appState) else {
-            PanelDoor.beep()
+            PanelDoor.refuse(appState.exportsWriting > 0 ? stillWriting : "There is no pattern to copy a figure of.")
             return
         }
         appState.exportsWriting += 1
@@ -279,9 +279,14 @@ enum ExportPanels {
     /// and said nothing would read as broken.
     private static func hostWindowOrBeep(for appState: AppState) -> PanelWindow? {
         if appState.exportsWriting == 0, let window = hostWindow(for: appState) { return window }
-        PanelDoor.beep()
+        PanelDoor.refuse(whyNoPanel(for: appState))
         return nil
     }
+
+    /// Why no panel came up, for a window that shows no beep (`PanelDoor.refuse`).
+    static let windowIsAsking = "Answer what is open in this window first."
+    static let stillWriting = "An export is still being written. Try again when it is done."
+    static func whyNoPanel(for appState: AppState) -> String { appState.exportsWriting > 0 ? stillWriting : windowIsAsking }
 
     // MARK: The panels
 
@@ -341,7 +346,7 @@ enum ExportPanels {
     }
 
     static func resultsPanel(for snapshot: ExportResultsSnapshot) -> SavePanel {
-        savePanel(type: .commaSeparatedText, name: snapshot.defaultName, directory: snapshot.directory, message: snapshot.message)
+        savePanel(type: .commaSeparatedText, name: snapshot.defaultName, directory: snapshot.directory, message: ResultsFormat.exportMessage(snapshot.rows))
     }
 
     static func profilePanel(for snapshot: ExportProfileSnapshot) -> SavePanel {

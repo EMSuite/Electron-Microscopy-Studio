@@ -49,7 +49,7 @@ nonisolated final class ExportPanelsTests: XCTestCase {
         XCTAssertNil(ExportPanels.defaultFolder(for: older))
 
         let root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath().deletingLastPathComponent().deletingLastPathComponent()
-        for file in ["Sources/TEMSession/ExportSnapshot", "Sources/TEMSession/FFTExportSnapshot", "EMStudio/App/ResultsExportSnapshot"] {
+        for file in ["Sources/TEMSession/ExportSnapshot", "Sources/TEMSession/FFTExportSnapshot", "Sources/TEMSession/ExportSnapshot+Results"] {
             let source = try String(contentsOf: root.appendingPathComponent(file + ".swift"), encoding: .utf8)
             XCTAssertFalse(source.contains("directory: url?.deletingLastPathComponent()"), file)
             XCTAssertFalse(source.contains("directory: item.url.deletingLastPathComponent()"), file)

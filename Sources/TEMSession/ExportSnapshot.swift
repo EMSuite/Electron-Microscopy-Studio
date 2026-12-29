@@ -241,7 +241,7 @@ package enum ExportSnapshot {
     /// The infobar, and the VoiceOver announcement, when a vector figure is written (#822).
     package nonisolated static func figureDoneLine(name: String, widthMM: Double, barLeftOut: Bool) -> String {
         let width = "\(Int(widthMM.rounded())) mm wide"
-        return barLeftOut ? "Exported \(name) without the scale bar (the image has no scale) — \(width)" : "Exported \(name) — \(width)"
+        return barLeftOut ? "Exported \(name) without the scale bar (the picture is too small for it) — \(width)" : "Exported \(name) — \(width)"
     }
 
     /// The infobar, and the VoiceOver announcement, when the CSV is written.
@@ -339,8 +339,9 @@ package enum ExportSnapshot {
             defaults: ExportImageDefaults(scaleBar: presentation.showsScaleBar, marks: true, offersMarks: !marks.isEmpty))
     }
 
-    /// The unit and factor a profile's positions are shown in when that differs from the file's (`MarkFormat.shown`, the
-    /// chart's rule): a metre axis in nm, µm or mm; nil when it is the same, or the profile is in pixels.
+    /// The unit and factor a profile's positions are written in when that differs from the file's (`MarkFormat.shown`): a metre axis in nm, µm or
+    /// mm, one unit for every line of an image, also a long one the chart shows in the next (`MarkFormat.long`); nil when it is the same, or the
+    /// profile is in pixels.
     package nonisolated static func shownPositions(of profile: LineProfile, x: AxisCalibration?, y: AxisCalibration?)
         -> (unit: String, factor: Double)? {
         let axes = MarkFormat.shown(x: x, y: y)

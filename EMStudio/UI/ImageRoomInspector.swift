@@ -79,7 +79,7 @@ struct ImageRoomSettings: View {
         case .microscope:
             // A Simulation document's HRTEM image (#894): the voltage and the optics its Defocus and Thickness image through.
             if let item, let simulation = appState.simulationDocument(ofHRTEM: item) {
-                SimulationMicroscopeSection(model: simulation.multislice, analysis: simulation.diffraction) {
+                SimulationMicroscopeSection(simulation: simulation) {
                     appState.refreshHRTEMImage(of: simulation)
                 }
             }
@@ -198,7 +198,8 @@ struct ImageRoomSetScale: View {
                 InspectorValueRow("Pixel size", SetScaleFormat.preview(scale))
             }
             // One sentence: what to do next, or which line counts.
-            InspectorNote(SetScaleFormat.hint(hasLine: pixels != nil, hasLength: entry.length() != nil))
+            InspectorNote(SetScaleFormat.hint(hasLine: pixels != nil, hasLength: entry.length() != nil, usesSelection: SetScaleFormat.usesSelection(item.measurements),
+                                              hidesDatabar: item.databarCut != nil && !item.keepsDatabar))
             InspectorActionRow {
                 Button("Cancel") { tools.scaleEntry = nil }
                     .accessibilityIdentifier("image.scale.cancel")

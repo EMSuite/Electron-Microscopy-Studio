@@ -58,7 +58,7 @@ enum ImageTIFFExport {
             }
         }
         guard let window = ExportPanels.hostWindow(for: appState) else {
-            PanelDoor.beep()
+            PanelDoor.refuse(ExportPanels.windowIsAsking)
             return nil
         }
         let fileNames = ExportPanels.rememberedFileNameChoice()

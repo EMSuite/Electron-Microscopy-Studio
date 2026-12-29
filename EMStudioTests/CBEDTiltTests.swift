@@ -236,7 +236,9 @@ nonisolated final class CBEDTiltTests: XCTestCase {
         XCTAssertNil(CBEDTilt.methodPart(.zero))
         XCTAssertEqual(CBEDTilt.methodPart(SIMD2(35, 6.53)), "beam tilt 35, 6.53 mrad (x, y)")
         XCTAssertEqual(CBEDTilt.methodPart(SIMD2(35, 6.53), locale: Locale(identifier: "de_DE")), "beam tilt 35; 6,53 mrad (x, y)")
-        XCTAssertEqual(CBEDTilt.note(SIMD2(35, 6.53), zoneAxis: SIMD3(1, 1, 0)),
+        XCTAssertEqual(CBEDTilt.note(SIMD2(35, 6.53), zoneAxis: SIMD3(1, 1, 0), locale: UnitDisplay.point),
                        "The beam is tilted 2.04° off [110] by hand: 35, 6.53 mrad along the rows and columns.")
+        XCTAssertEqual(CBEDTilt.note(SIMD2(35, 6.53), zoneAxis: SIMD3(1, 1, 0), locale: Locale(identifier: "de_DE")),
+                       "The beam is tilted 2,04° off [110] by hand: 35; 6,53 mrad along the rows and columns.")
     }
 }

@@ -163,16 +163,7 @@ extension FFTAnalysis {
 package nonisolated struct FFTSetupChange: UndoChange {
     package typealias State = FFTAnalysis.Setup
 
-    /// One part a step takes back as a whole.
-    private struct Part {
-        let isSame: (State, State) -> Bool
-        let take: (inout State, State) -> Void
-
-        init<Value: Equatable>(_ path: WritableKeyPath<State, Value>) {
-            isSame = { $0[keyPath: path] == $1[keyPath: path] }
-            take = { $0[keyPath: path] = $1[keyPath: path] }
-        }
-    }
+    private typealias Part = SetupPart<State>
 
     private static var parts: [Part] {
         [Part(\.region), Part(\.preprocess), Part(\.spots), Part(\.finder), Part(\.maskRadius), Part(\.maskEdge), Part(\.filterParameters),

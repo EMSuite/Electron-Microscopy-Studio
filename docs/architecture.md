@@ -252,6 +252,10 @@ have a stand-in on iPad that does nothing yet. `docs/ipad-doors.tsv` lists every
 work that replaces it; `tools/lib/ipad_doors.py` fails the lint job when a place is missing from the list or the list names one that is gone. It also fails
 for an `import AppKit` or a type of AppKit's outside `#if os(macOS)`.
 
+The iPad's own files: `Shell/` has the window (`PadWindow`), the list of rooms (`PadRooms`) and what a room is (`PadRoom`); each room has a
+folder of its own beside it, with its open files, its screen in the shared frame and its exports. A new room needs its folder and one line in
+`PadRooms.all`. Diffraction is the exception: a pattern is an open image, so `PadImages` chooses between the two screens.
+
 ## The UI contract
 
 mac4DSTEM's, unchanged (its `docs/architecture.md`, "The UI contract"):
@@ -312,7 +316,7 @@ Which of the two each writer uses:
 | Image PNG | `ImageExport` (`Sources/TEMCore/Data/ImageExport.swift`), from `ExportSnapshot` | Mark labels: `MarkFormat.value(…, locale: labelLocale)`. Scale bar: ImagoKit's `ScaleBarMath` writes the number, `UnitDisplay.label` the unit. Description chunk: JSON built by hand, numbers by `description`. |
 | Image and series TIFF | `ImageTIFF` (`Sources/TEMCore/Data/ImageTIFF.swift`) | Binary values at the bit depth held; the ImageJ description's numbers by `description`. |
 | Drift CSV | `DriftSum.csv` (`Sources/TEMCore/Data/DriftExport.swift`) | `%.17g` (`CSVText.number`). |
-| Line profile, results, radial profile and spots CSV | `Sources/TEMCore/Data/ProfileCSV.swift`, `ResultsCSV.swift` and `FFTExport.swift`, over ImagoKit's CSV writers | `%.17g` (`CSVText.number`). The results CSV's `session:` line: `ExportSnapshot.sessionHeader` (`EMStudio/App/ResultsExportSnapshot.swift`), ISO 8601 with the zone's offset. The spots CSV's note: `FFTRoomFormat.accuracyNote(…, locale: labelLocale)` (`Sources/TEMSession/FFTExportSnapshot.swift`). |
+| Line profile, results, radial profile and spots CSV | `Sources/TEMCore/Data/ProfileCSV.swift`, `ResultsCSV.swift` and `FFTExport.swift`, over ImagoKit's CSV writers | `%.17g` (`CSVText.number`). The results CSV's `session:` line: `ExportSnapshot.sessionHeader` (`Sources/TEMSession/ExportSnapshot+Results.swift`), ISO 8601 with the zone's offset. The spots CSV's note: `FFTRoomFormat.accuracyNote(…, locale: labelLocale)` (`Sources/TEMSession/FFTExportSnapshot.swift`). |
 | Maps and Texture PNG | `MapsFigure` (`EMStudio/App/MapsRoomState.swift`) | `scaleBarLabel`, `rangeLabel` and `mrdLabel`, whose `locale` defaults to `labelLocale`. |
 | EELS maps PNG | `EMStudio/UI/EELSRoom.swift` | Each tile's `EELSMapTile.detailText(locale: labelLocale)`. |
 | Grains and histogram CSV | `MapsRoomFormat.grainsCSV` and `histogramCSV` (`EMStudio/App/MapsRoomState.swift`) | `String(format:)`, `%.6g`. |
