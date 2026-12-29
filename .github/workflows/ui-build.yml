@@ -43,6 +43,8 @@ env:
 jobs:
   ui-build:
     name: UI journeys build (compiled, not run)
+    # Not on a pull request into `integration`: the owner's Mac builds the journeys there, by hand (INTEGRATION in ci.yml's header).
+    if: github.event_name != 'pull_request' || github.base_ref != 'integration'
     runs-on: macos-26
     # Margin, not measurement: the app and the kits at -O from a cold DerivedData, then the journeys. Tighten it from
     # the first green runs.
