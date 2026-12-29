@@ -39,10 +39,13 @@
 # tools/run-tests.sh or tools/lib/) counts as code, so a pull request that edits it runs `unit`. What the skip gives up is
 # the inventory's live-docs check on that pull request; the nightly runs it on main.
 #
-# INTEGRATION: a pull request into `integration` runs no macOS job unless it asks for one. Its full run is on the owner's Mac, and GitHub
-# has five Macs for the whole organisation (on 29 Dec 2026 43 jobs waited, most of them for code that Mac had already tested). To ask: the
-# label `github-runner`, then a push or `gh api -X POST repos/<repo>/actions/runs/<run>/rerun`. `unit` then shows as skipped, which on this
-# branch is no green test: the pull request's comments say which run on the Mac counts. The Linux jobs run as always.
+# INTEGRATION: a pull request into `integration` starts no unit tests and no journeys build by itself. Its full run is on the owner's Mac,
+# and GitHub has five Macs for the whole organisation (on 29 Dec 2026 43 jobs waited, most of them for code that Mac had already tested).
+# To ask for the unit tests: the label `github-runner`, then a push or a re-run of all jobs. `unit` otherwise shows as skipped, which on
+# this branch is no green test: a comment on the pull request says which run on the Mac counts, and that run includes the iPad app
+# (`unit` builds it only on GitHub's Macs; or start ipad.yml by hand). After a change of the base to `main`, push once more: GitHub does
+# not start this workflow again by itself, and a skipped check counts as passed. The label `periphery`, and a change of audit.yml, still
+# take a Mac. The Linux jobs run as always.
 #
 # NIGHTLY (cron 01:00 UTC) and by hand (workflow_dispatch) only, never on a push, a tag or a pull request:
 #   * the unit job first restores and fetches the SEM reference datasets (tools/parity/sem/fetch-data.sh into the
@@ -197,11 +200,11 @@ jobs:
         run: |
           set -uo pipefail
           # The labels as they are now, so that one put on later counts on a re-run. No answer: no Mac, the label can be asked for again.
-          labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/${{ github.event.pull_request.number }}/labels" --jq '.[].name') || labels=""
+          labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/${{ github.event.pull_request.number }}/labels" --jq '.[].name') || { labels=""; echo "the labels could not be read"; }
           if grep -qx 'github-runner' <<< "$labels"; then
             echo "labelled github-runner: the files decide"
           else
-            echo "no label github-runner: no macOS job here"; echo "macos=false" >> "$GITHUB_OUTPUT"
+            echo "into integration without the label github-runner: no macOS job here"; echo "macos=false" >> "$GITHUB_OUTPUT"
           fi
       - name: Light run for a Release PR (LIGHT in the header)
         id: light
