@@ -15,7 +15,7 @@ import UniformTypeIdentifiers
 final class PadRooms {
     /// Every room of the app. A new room has its line here; the rest of it is in its own folder.
     static func all() -> [any PadRoom] {
-        [PadImages()]
+        [PadImages(), PadMaps()]
     }
 
     /// The room that came to the front last stands first.
