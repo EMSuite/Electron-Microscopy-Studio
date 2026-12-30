@@ -51,10 +51,8 @@ extension PadSimulationPage {
             await multislice.simulate(crystal: analysis.simulatedPhase, zoneAxis: analysis.simulation.zoneAxis,
                                       current: { (analysis.simulatedPhase, analysis.simulation.zoneAxis) }) {
                 self?.refreshHRTEM()
-                self?.room?.keepAwake()
             }
             self?.refreshHRTEM()
-            self?.room?.keepAwake()
         }
     }
 
@@ -104,7 +102,9 @@ extension PadSimulationPage {
     }
 
     func endFocus(isTakenBack: Bool) {
-        if isTakenBack { item.lens.steps.cancelDrag() } else { item.lens.steps.endDrag() }
+        if isTakenBack { item.lens.steps.cancelDrag() }
+        // One taken back takes no other until it has ended.
+        item.lens.steps.endDrag()
         refreshHRTEM()
     }
 

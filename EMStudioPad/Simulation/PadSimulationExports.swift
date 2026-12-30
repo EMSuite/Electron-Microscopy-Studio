@@ -52,7 +52,8 @@ struct PadSimulationExports: View {
 
     private func writeSpots() {
         guard let image = page.item.session.image else { return }
-        let text = ExportSnapshot.diffractionSpotsCSV(page.item.diffraction, image: image, openItems: items, simulation: true)
+        let text = ExportSnapshot.diffractionSpotsCSV(page.item.diffraction, image: image, openItems: items, simulation: true,
+                                                      dynamical: page.item.dynamicalBeams)
         export.write("\(page.name) spots", "csv") { url in
             try text.write(to: url, atomically: true, encoding: .utf8)
             return nil

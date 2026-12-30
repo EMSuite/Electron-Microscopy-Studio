@@ -138,6 +138,8 @@ private struct PadSpotMarks: View {
                 }
             }
             .pictureMarks()
+            // The names have the room the placement counted for them; a pinch makes more.
+            .dynamicTypeSize(...DynamicTypeSize.large)
         }
         .allowsHitTesting(false)
     }

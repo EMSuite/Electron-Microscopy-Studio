@@ -35,6 +35,7 @@ final class PadSimulations: PadRoom {
             page.undone(outcome.name, of: model)
         }
         observeSystem()
+        keepAwake()
     }
 
     // MARK: What iPadOS asks of an app that computes for minutes
@@ -59,7 +60,12 @@ final class PadSimulations: PadRoom {
     }
 
     /// Nobody touches the iPad during a run: it would lock, and the run would stop.
-    func keepAwake() { UIApplication.shared.isIdleTimerDisabled = isRunning }
+    /// Asked again at each start and end: a run begins some time after its button was pressed.
+    private func keepAwake() {
+        UIApplication.shared.isIdleTimerDisabled = withObservationTracking { isRunning } onChange: { [weak self] in
+            Task { @MainActor in self?.keepAwake() }
+        }
+    }
 
     // MARK: The room the window sees
 
@@ -134,7 +140,6 @@ final class PadSimulations: PadRoom {
         for picture in page.pictures { items.close(picture.id) }
         items.close(page.item.id)
         if let next = pages.keys.first { items.select(next) }
-        keepAwake()
         undo.refresh()
     }
 

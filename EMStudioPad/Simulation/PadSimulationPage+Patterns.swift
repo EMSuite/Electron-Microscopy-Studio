@@ -46,7 +46,9 @@ extension PadSimulationPage {
     }
 
     func endTilt(isTakenBack: Bool) {
-        if isTakenBack { item.diffraction.steps.cancelDrag() } else { item.diffraction.steps.endDrag() }
+        if isTakenBack { item.diffraction.steps.cancelDrag() }
+        // One taken back takes no other until it has ended.
+        item.diffraction.steps.endDrag()
         settle()
     }
 
@@ -95,9 +97,7 @@ extension PadSimulationPage {
         Task { [weak self] in
             await document.compute()
             self?.refreshCBED()
-            self?.room?.keepAwake()
         }
-        room?.keepAwake()
     }
 
     /// Goes through the patterns the run stored.
@@ -109,7 +109,7 @@ extension PadSimulationPage {
 
     /// Puts the stored pattern into its item, with the crystal, the axis and the tilt of its own run for the names.
     func refreshCBED(thicknessOnly: Bool = false) {
-        guard let image = item.cbed.image(name: name + " CBED") else { return }
+        guard let image = item.cbed.image(name: (item.cbed.origin?.crystal?.name ?? name) + " CBED") else { return }
         if !thicknessOnly, let origin = item.cbed.origin { CBEDDocument.draw(origin, on: cbedPicture.diffraction) }
         drawNames()
         show(image, in: cbedPicture)

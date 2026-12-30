@@ -150,10 +150,7 @@ final class PadSimulationPage: Identifiable {
         Task { [weak self] in
             await document.simulate {
                 self?.refresh()
-                self?.room?.keepAwake()
             }
-            // Not in the guard below: the page may be closed.
-            defer { self?.room?.keepAwake() }
             // The next run may have begun meanwhile.
             guard let self, self.runNumber == number else { return }
             self.isStopping = false
@@ -169,7 +166,6 @@ final class PadSimulationPage: Identifiable {
         case .cbed: item.cbed.stop()
         case .stem: stopSTEM()
         }
-        room?.keepAwake()
     }
 
     func stop() { for step in SimulationStep.allCases { stop(step) } }
@@ -190,7 +186,9 @@ final class PadSimulationPage: Identifiable {
 
     /// Puts the image of the run and the ring now into the picture's item.
     func refresh() {
-        guard let image = document.picture(name: name + " STEM") else { return }
+        // An image keeps the name of its own crystal ("Silicon [0 0 1]" in its run) when another one is chosen.
+        let specimen = stem.scan.map { scan in scan.specimen.range(of: " [", options: .backwards).map { String(scan.specimen[..<$0.lowerBound]) } ?? scan.specimen }
+        guard let image = document.picture(name: (specimen ?? name) + " STEM") else { return }
         let canvas = ImageFileReading.canvas(for: image)
         room?.items.showComputed(picture, OpenedImage(image: image, canvas: canvas, metadata: AcquisitionMetadata(), url: picture.url,
                                                         thumbnail: canvas.thumbnail(maxSide: Thumbnail.defaultMaxSide), bookmark: nil))
@@ -210,8 +208,11 @@ final class PadSimulationPage: Identifiable {
         isChoosing = false
         if let shown = PadSimulationSteps.showing(name, of: model, from: step, isDynamical: item.multislice.isDynamical) { step = shown }
         _ = item.multislice.followUndo(kV: item.diffraction.typedBeamKV, crystal: crystal, zoneAxis: item.diffraction.simulation.zoneAxis)
+        if crystal == nil { step = .crystal }
         settle()
         refreshHRTEM()
+        // Another number of vibrations is no other key of the view's own task.
+        Task { await updateWaves() }
     }
 
     /// A setting of the STEM image (the probe, the detector), as one step.
@@ -288,7 +289,8 @@ final class PadSimulationPage: Identifiable {
     private func followCrystal() {
         guard vibratingPhase != crystal?.phaseID else { return }
         let multislice = item.multislice
-        if let vibratingPhase { vibrations[vibratingPhase] = multislice.thermal }
+        // At rest it keeps the amplitudes it had.
+        if let vibratingPhase, let thermal = multislice.thermal { vibrations[vibratingPhase] = thermal }
         vibratingPhase = crystal?.phaseID
         guard let vibratingPhase, let now = multislice.thermal else { return }
         var own = vibrations[vibratingPhase] ?? HRTEMThermal.defaults(for: crystal?.structure.sites.map(\.z) ?? [])
