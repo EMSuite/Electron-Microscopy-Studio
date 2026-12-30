@@ -1418,7 +1418,7 @@ used to need the same three files.
 file with a ring, a spot or a scale kept from there opens in it again. The first step is Calibrate: the beam found, the scale from a standard's
 ring, and the spacing of rings and spots; Index and Thickness say that they are not on iPad yet. The ring in hand hangs on the pattern's
 centre and one point of the ring, and dragging the centre leaves that point where it is. A measured pattern opens on its 1st to 99th
-percentile with gamma 2. Every fit, the table, the CSV and the figure's numbers are the Mac's.
+percentile. Every fit, the table, the CSV and the figure's numbers are the Mac's.
 
 **Why.** A fingertip covers the two circles of an annulus the Mac draws, so one circle is dragged and the fit looks a twelfth of the radius
 to each side; Search sets it otherwise. On the Mac's window (0 to 99.8 %) the rings of the public gold pattern `au_xgrating_20cm.tif` are black
