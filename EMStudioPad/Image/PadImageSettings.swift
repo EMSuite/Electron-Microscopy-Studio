@@ -294,7 +294,6 @@ private struct PadFileSection: View {
         } else if page.item.hasMarks, page.measurements.isDirty {
             InspectorNote("Marks and a scale set by hand are kept in the app and come back when the image opens again.")
         }
-        if page.item.fft.work != nil { InspectorNote("The work in FFT stays until the image or the app closes. It is not saved on iPad yet.") }
         if let left = page.item.keptMarksLeft { InspectorNote(left.sentence) }
         if page.item.canGoBack, !page.measurements.notes.contains(.sessionFileDiffers) {
             InspectorNote("The marks were changed. The session file beside the image still has its own.")
