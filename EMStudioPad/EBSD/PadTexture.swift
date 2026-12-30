@@ -35,7 +35,8 @@ final class PadTexture {
         let phases = Self.phases(of: document)
         let kept = wanted ?? phaseID
         let id = phases.contains { $0.id == kept } ? kept : phases.max { document.phaseCounts[$0.id] ?? 0 < document.phaseCounts[$1.id] ?? 0 }?.id
-        if id != phaseID { figures = [] }
+        // Never the figures of another phase or of the map lying otherwise under the new words.
+        figures = []
         phaseID = id
         guard let id else {
             isWorking = false

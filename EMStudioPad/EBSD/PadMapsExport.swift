@@ -54,16 +54,15 @@ struct PadMapsExportMenu: View {
     private func grains() {
         let session = room.session
         export.write("\(stem) grains", "csv") { url in
+            try await PadMapsExport.settle(room)
             try await PadMapsExport.write(to: url) { folder in await PadMapsExport.grains(of: session, into: folder) }
             return nil
         }
     }
 
     private func boundaries() {
-        guard let histogram = room.facts?.histogram else { return }
-        let text = PadMapsExport.csv(histogram)
         export.write("\(stem) boundary angles", "csv") { url in
-            try text.write(to: url, atomically: true, encoding: .utf8)
+            try await PadMapsExport.boundaries(of: room).write(to: url, atomically: true, encoding: .utf8)
             return nil
         }
     }
@@ -81,6 +80,16 @@ struct PadMapsExportMenu: View {
 enum PadMapsExport {
     struct Failure: LocalizedError {
         let errorDescription: String?
+    }
+
+    /// Waits for the grains of the settings on screen, so no file holds those of the settings before.
+    static func settle(_ room: PadMaps) async throws {
+        guard await room.settled() else { throw Failure(errorDescription: room.failure ?? "The grains were not found.") }
+    }
+
+    static func boundaries(of room: PadMaps) async throws -> String {
+        try await settle(room)
+        return room.facts.map { csv($0.histogram) } ?? ""
     }
 
     nonisolated static func fileWords(_ words: String) -> String { words.replacing("/", with: "-").replacing(":", with: "-") }

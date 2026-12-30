@@ -91,6 +91,18 @@ nonisolated final class PadMapsTests: XCTestCase {
         XCTAssertEqual(room.session.analysisSettings.minimumSize, 10)
     }
 
+    /// Red under: a search for grains that lands although its setting was taken back meanwhile.
+    @MainActor func testGrainsOfASettingTakenBackDoNotLand() async throws {
+        let room = try await opened(), before = try XCTUnwrap(room.session.analysis).table
+        room.set(.change(.init("Smallest Grain"))) { $0.analysis.minimumSize = 200 }
+        while !room.isAnalysing, room.session.analysisIsStale { await Task.yield() }
+        room.set(.change(.init("Smallest Grain"))) { $0.analysis.minimumSize = 10 }
+        let isSettled = await room.settled()
+        XCTAssertTrue(isSettled)
+        XCTAssertEqual(room.session.analysis?.table, before)
+        XCTAssertFalse(room.session.analysisIsStale)
+    }
+
     /// Red under: the grain table under another name than Files is given, or another text than the Mac's.
     @MainActor func testTheExportsHoldTheMacsTableAndTheMap() async throws {
         let room = try await opened()

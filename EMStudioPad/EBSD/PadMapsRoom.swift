@@ -98,7 +98,7 @@ struct PadMapsRoom: View {
         let mean = PadMapFormat.mean(analysis, cut: room.facts?.cut ?? [])
         guard room.hasPoint else { return PadSentence(.result, mean.title, detail: mean.doubt ?? "Touch a grain to read it.") }
         if let row = session.selectedRow {
-            return PadSentence(.result, "This grain \(PadMapFormat.diameter(row, in: analysis))",
+            return PadSentence(.result, "This grain \(PadMapFormat.diameter(row, in: analysis))\(room.facts?.cut.contains(row.id) == true ? " or more" : "")",
                                detail: [mean.title, mean.doubt].compactMap(\.self).joined(separator: ", "))
         }
         guard session.orientation(at: session.pinned) != nil else { return PadSentence(.empty, "No indexed point here", detail: mean.title) }

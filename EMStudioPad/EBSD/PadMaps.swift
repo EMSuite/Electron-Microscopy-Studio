@@ -118,7 +118,8 @@ final class PadMaps {
             session.setSampleX(next.sampleX)
             if let document = session.document { texture.show(document) }
         }
-        if session.analysis == nil || session.analysisIsStale { analyse() }
+        // Back to the settings of the grains on screen while others are looked for: that search must not land.
+        if session.analysis == nil || session.analysisIsStale || session.isSegmenting { analyse() }
     }
 
     // MARK: Grains
@@ -142,6 +143,15 @@ final class PadMaps {
     }
 
     var isAnalysing: Bool { session.isSegmenting }
+
+    /// Waits for the grains of the settings as they are and answers whether they are there: a number still being typed is set as an export begins.
+    func settled() async -> Bool {
+        while let running = analysing {
+            await running.value
+            if running == analysing { break }
+        }
+        return session.analysis != nil && !session.analysisIsStale && facts != nil
+    }
 
     func pick(row: Int, column: Int) {
         failure = nil
@@ -204,7 +214,8 @@ nonisolated enum PadMapSecond: String, CaseIterable { case point = "Point", boun
 nonisolated struct PadGrainFacts: Sendable {
     /// Grains that touch the map's edge: their size is only a least one.
     let cut: Set<Int>
-    /// The angle across every pair of neighbouring points that lie on two grains of one phase, degrees.
+    /// The angle across every boundary drawn on the map between two points of one phase, degrees. As on the Mac that includes the outlines of
+    /// regions too small to be a grain.
     let angles: [Double]
     let histogram: MisorientationHistogram
 
