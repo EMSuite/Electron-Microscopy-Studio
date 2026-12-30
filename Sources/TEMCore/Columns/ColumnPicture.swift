@@ -29,7 +29,7 @@ package nonisolated struct ColumnRange: Equatable, Sendable {
         return factor * power
     }
 
-    /// `middle` to a hundredth of the reach's first digit: the ends read 0.255 and not 0.25501, and no colour moves by a shade.
+    /// `middle` to a hundredth of the reach's first digit: the ends read 0.255 and not 0.25501, and no colour moves by more than a shade.
     package static func readable(middle: Double, reach: Double) -> Double {
         guard middle.isFinite, reach.isFinite, reach > 0 else { return middle }
         let perUnit = pow(10, 2 - floor(log10(reach)))
