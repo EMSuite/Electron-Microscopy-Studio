@@ -5,9 +5,12 @@
 
 import CoreGraphics
 import Foundation
+import ShellEDXModel
 import ShellLibrary
+import SpectroCore
 import SwiftUI
 import TEMCore
+import TEMSession
 
 extension PadEDS: PadRoom {
     var landings: Set<FileInventory.Landing> { [.eds] }

@@ -10,6 +10,7 @@ import ShellControls
 import ShellEDXModel
 import ShellLibrary
 import ShellSpectroscopy
+import SpectroCore
 import TEMCore
 import TEMSession
 import XCTest

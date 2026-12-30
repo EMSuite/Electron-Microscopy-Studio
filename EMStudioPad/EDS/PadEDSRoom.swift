@@ -9,6 +9,7 @@ import ShellEDXModel
 import ShellPad
 import ShellSpectroscopy
 import ShellUndo
+import SpectroCore
 import SwiftUI
 import TEMCore
 import TEMSession
@@ -29,7 +30,6 @@ struct PadEDSRoom: View {
                 Button("Start Over", role: .destructive) { appState.startOver(request) }
                 Button("Cancel", role: .cancel) {}
             } message: { Text($0.detail) }
-            .onChange(of: room.session.hasImage) { _, hasImage in if !hasImage { room.fileIsGone() } }
     }
 
     private var framed: some View {
@@ -52,9 +52,10 @@ struct PadEDSRoom: View {
         return framed
             .onChange(of: room.step) { forget() }
             .onChange(of: room.state.tool) { forget() }
-            .onChange(of: session.region) { forget() }
-            .onChange(of: session.picks.map(\.symbol)) { forget() }
-            .onChange(of: session.isFitting) { forget() }
+            // Auto ID and work that comes back change these too: they must not take away what the room has to say about the file.
+            .onChange(of: session.region) { export.forget() }
+            .onChange(of: session.picks.map(\.symbol)) { export.forget() }
+            .onChange(of: session.isFitting) { export.forget() }
             // The first composition shows its table; after that the tray stays as the person leaves it.
             .onChange(of: session.fit != nil) { _, hasFit in
                 if hasFit, room.step == .composition { withAnimation(reducesMotion ? nil : .smooth) { frame.show(.results) } }
@@ -62,8 +63,7 @@ struct PadEDSRoom: View {
     }
 
     private func forget() {
-        // What did not fit of the kept work is said after the file's own first spectrum and elements have come in.
-        if !room.session.isBusy { room.notice = nil }
+        room.notice = nil
         export.forget()
     }
 

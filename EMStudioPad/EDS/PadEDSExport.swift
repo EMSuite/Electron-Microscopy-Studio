@@ -11,6 +11,7 @@ import SwiftUI
 import TEMBase
 import TEMCore
 import TEMSession
+import UniformTypeIdentifiers
 
 struct PadEDSExportMenu: View {
     let room: PadEDS

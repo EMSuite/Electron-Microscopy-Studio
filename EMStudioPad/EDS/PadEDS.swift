@@ -47,7 +47,16 @@ final class PadEDS {
     init(workStore: WorkStore? = .standard()) {
         appState = AppState(workStore: workStore)
         appState.navigation.workspaceArea = .edx
-        let edx = appState.edx, bound = edx.onBind
+        let edx = appState.edx, bound = edx.onBind, leaves = edx.onWillReplace, said = appState.work.onEvent
+        // The Mac's status line, which the iPad does not have: work that is not kept, or could not be read, has to be known.
+        appState.work.onEvent = { [weak self] line in
+            said?(line)
+            if !line.hasPrefix("Restored the work") { self?.notice = line }
+        }
+        edx.onWillReplace = { [weak self] in
+            leaves?()
+            self?.fileLeaves()
+        }
         edx.onBind = { [weak self] source in
             bound?(source)
             self?.arrived()
@@ -111,14 +120,15 @@ final class PadEDS {
     /// Closes the file; the Mac's question comes first where work on it could not be kept.
     func close() { appState.requestCloseDocument(.eds) }
 
-    /// The file has left the room.
-    func fileIsGone() {
+    /// The file is closed, or the next one takes its place.
+    private func fileLeaves() {
         keep(nil)
         fileID = nil
         notice = nil
     }
 
     func quantify() {
+        notice = nil
         PendingEdits.run {
             self.step = .composition
             self.session.quantify()
@@ -137,16 +147,20 @@ final class PadEDS {
         appState.navigation.workspaceArea = .edx
         if session.isSingleSpectrum, step == .maps { step = .elements }
         state.tool = .pointer
-        notice = session.workLeftOut
         arrival?.yield(.bound)
-        Task { await appState.addSEMToEDS() }
+        let file = fileID
+        Task {
+            await appState.addSEMToEDS()
+            await appState.edsRestore?.value
+            if fileID == file, let leftOut = session.workLeftOut { notice = leftOut }
+        }
     }
 
-    /// The Mac's rule for a file that is read whole, with this iPad's memory.
+    /// The Mac's peak for a file that is read whole, against the share of the memory iPadOS lets one app have: about 60 %, an estimate. The
+    /// Mac's own rule leaves 4 GB to others, which is all some iPads have.
     @concurrent
     private nonisolated static func isTooLarge(_ url: URL) async -> Bool {
-        RoomSizeRule.refusal(fileName: url.lastPathComponent, storedBytes: RoomSizeRule.readBytes(path: url.path), room: .eds,
-                             memory: ProcessInfo.processInfo.physicalMemory) != nil
+        RoomSizeRule.peakFactor(.eds) * Double(RoomSizeRule.readBytes(path: url.path)) > 0.6 * Double(ProcessInfo.processInfo.physicalMemory)
     }
 }
 
