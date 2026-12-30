@@ -245,7 +245,8 @@ extension MacTEMAgentDoor {
                     ? "No simulated spots to write: show them (simulate_pattern overlay true)."
                     : "No indexed spots to write: index_pattern first."))
             }
-            return writeAgentFile(ExportSnapshot.diffractionSpotsCSV(analysis, image: image, openItems: openItems, simulation: simulation),
+            return writeAgentFile(ExportSnapshot.diffractionSpotsCSV(analysis, image: image, openItems: openItems, simulation: simulation,
+                                                                     dynamical: item.dynamicalBeams),
                                   file: file, fallback: DiffractionReadoutExport.spotsBaseName(of: image.fileName) + ".csv")
         case "readout_csv":
             guard !(analysis.rings.isEmpty && analysis.spots.isEmpty) else {

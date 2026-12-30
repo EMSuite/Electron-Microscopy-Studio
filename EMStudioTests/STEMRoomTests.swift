@@ -153,7 +153,7 @@ nonisolated final class STEMPadExportTests: XCTestCase {
         XCTAssertLessThanOrEqual(differences.max() ?? 255, 1)
     }
 
-    private static func bytes(_ url: URL) throws -> (size: [Int], values: [UInt8]) {
+    static func bytes(_ url: URL) throws -> (size: [Int], values: [UInt8]) {
         let source = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))
         let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
         let data = try XCTUnwrap(image.dataProvider?.data) as Data

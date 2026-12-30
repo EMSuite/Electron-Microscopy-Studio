@@ -547,7 +547,7 @@ package final class DiffractionAnalysis {
         return "Show the specimen's phase under Phases (Add Phase… opens a CIF or the Materials Project): the standard \(standard.name) only calibrates"
     }
 
-    package func crystalRefused(_ words: String) { cifRefusal = words }
+    package func crystalRefused(_ words: String?) { cifRefusal = words }
 
     /// Another crystal: Index's answer and orientation were the old crystal's.
     private func dropIndex() {
@@ -913,13 +913,18 @@ package final class DiffractionAnalysis {
                                              volts: volts, cameraLengthMM: cameraLengthMM, phase: crystal.name, cell: crystal.structure.cell)
     }
 
-    /// A Simulation document's Spots CSV: the table's columns and rows under the file and the settings they were simulated at.
-    package func simulatedSpotsExportText(image: CalibratedImage) -> String {
+    /// A Simulation document's Spots CSV: the table's columns and rows under the file and the settings they were simulated at:
+    /// turned by hand, how far off which axis; with `dynamical`, its beams with their intensities and how they were computed.
+    package func simulatedSpotsExportText(image: CalibratedImage, dynamical: DynamicalBeams? = nil) -> String {
         // A file's numbers are written locale-free (`%g`), whatever the reader's decimal mark.
         func g(_ v: Double) -> String { String(format: "%.6g", v) }
         let kV = volts(for: image).map { "\(g($0 / 1000)) kV" } ?? "no beam energy"
-        let line = "\(crystal.name) \(ZoneAxisText.text(simulation.zoneAxis)), turn \(g(simulation.inPlaneDegrees))°, \(kV), L \(g(cameraLengthMM)) mm"
-        return PatternIndexing.csv(rows: simulatedSpotRows(image: image), fileName: image.fileName, line: line, lineName: "simulation")
+        let typed = "\(crystal.name) \(ZoneAxisText.text(simulation.zoneAxis)), turn \(g(simulation.inPlaneDegrees))°"
+        let near = isTurnedByHand ? drawnOrientation?.nearestZoneAxis(cell: crystal.structure.cell) : nil
+        let place = near.map { PatternIndexing.place(phase: crystal.name, zoneAxis: $0.uvw, angle: $0.angle, locale: UnitDisplay.point) + " · set by hand" } ?? typed
+        let line = "\(place), \(kV), L \(g(cameraLengthMM)) mm" + (dynamical.map { " · \($0.methodLine(locale: UnitDisplay.point))" } ?? "")
+        let rows = simulatedSpotRows(image: image, dynamical: dynamical).map { $0.withDynamical(dynamical) }
+        return PatternIndexing.csv(rows: rows, fileName: image.fileName, line: line, lineName: "simulation", isDynamical: dynamical != nil)
     }
 
     /// The centre moved since Index answered (#1205): each spot's q, d, hkl and misfit were measured about the old one. The header

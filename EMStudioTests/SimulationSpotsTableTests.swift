@@ -9,7 +9,9 @@
 import XCTest
 import DiffractoCore
 import DiffractoGeometry
+import TEMBase
 import TEMCore
+import TEMImages
 import TEMSession
 @testable import EMStudio
 
@@ -65,6 +67,41 @@ nonisolated final class SimulationSpotsTableTests: XCTestCase {
         XCTAssertEqual(csv.count, 4 + rows.count)
         let line = try XCTUnwrap(csv.first { $0.hasPrefix("\(moved.number),2 0 0,") }).split(separator: ",", omittingEmptySubsequences: false)
         XCTAssertEqual(try XCTUnwrap(Double(line[3])), lambda * 1_000 * g200, accuracy: 1e-7)
+
+        // Turned by hand it is on no typed axis. Mutation: the tilted spots under "[0 0 1], turn 0°".
+        analysis.turnByHand(to: ZoneAxisOverlay.tilted(try XCTUnwrap(analysis.drawnOrientation), drag: SIMD2(40, 0)))
+        let turned = analysis.simulatedSpotsExportText(image: image).split(separator: "\n").map(String.init)
+        XCTAssertTrue(turned[2].contains("2.0° from") && turned[2].contains("set by hand"), turned[2])
+        XCTAssertFalse(turned[2].contains("turn 0°"), turned[2])
+    }
+
+    /// A dynamical pattern's file lists the beams the table lists, with their intensities. Mutation: the kinematic spots in their place.
+    @MainActor func testTheCSVOfADynamicalPatternHasItsBeams() async throws {
+        let item = try await Self.simulation()
+        await item.multislice.updateExitWaves(crystal: item.diffraction.simulatedPhase, zoneAxis: item.diffraction.simulation.zoneAxis)
+        let image = try XCTUnwrap(item.session.image)
+        item.diffraction.bind(image)
+        let beams = try XCTUnwrap(item.dynamicalBeams), rows = item.simulatedSpotRows(image: image)
+        let csv = item.diffraction.simulatedSpotsExportText(image: image, dynamical: beams).split(separator: "\n").map(String.init)
+        XCTAssertTrue(csv[2].contains("Dynamical"), csv[2])
+        XCTAssertEqual(csv[3], PatternIndexing.csvColumns + ",dynamical_percent")
+        XCTAssertEqual(csv.count, 4 + rows.count)
+        let first = try XCTUnwrap(rows.first), written = try XCTUnwrap(csv[4].split(separator: ",").last.flatMap { Double($0) })
+        XCTAssertEqual(written, try XCTUnwrap(first.dynamicalPercent), accuracy: 1e-6)
+    }
+
+    @MainActor private static func simulation() async throws -> OpenItem {
+        let items = OpenItems(frameReader: ImageFileReading.readFrame(_:_:), reader: ImageFileReading.read(_:)), url = DemoDocuments.simulationURL(1)
+        _ = items.open(urls: [url])
+        await items.settled()
+        let item = try XCTUnwrap(items.items.first)
+        item.diffraction.setCrystal(.phase(PhaseCrystal(id: "mp-149", name: "Si", structure: CrystalPresets.silicon)))
+        item.diffraction.setZoneAxis(SIMD3(1, 1, 0))
+        item.diffraction.simulation.isShown = true
+        item.lens.setVoltage(kV: 200)
+        item.multislice.setThickness(nm: 2)
+        item.multislice.setDynamical(true)
+        return item
     }
 
     /// The table writes R in mm to three decimals, a dash without it, and VoiceOver hears the unit (a measured pattern's rows read R px
