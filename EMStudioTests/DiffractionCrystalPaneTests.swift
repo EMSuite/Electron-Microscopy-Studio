@@ -29,7 +29,7 @@ nonisolated final class DiffractionCrystalPaneTests: XCTestCase {
 
     @MainActor func testTheCellIsDrawnAsVESTADrawsIt() throws {
         let si = try XCTUnwrap(StandardCrystals.named("Si"))
-        let silicon = DiffractionCrystalScenes.scene(for: .preset(si))
+        let silicon = DiffractionCrystalScenes.coordination(for: .preset(si)).scene
         XCTAssertEqual(silicon.atoms.count, 18)
         XCTAssertEqual(silicon.bonds.count, 16)
         XCTAssertTrue(silicon.atoms.allSatisfy { $0.atomicNumber == 14 })
@@ -38,9 +38,47 @@ nonisolated final class DiffractionCrystalPaneTests: XCTestCase {
         XCTAssertEqual(CrystalPaneModel.bonds(si.structure).count, si.structure.bonds.count / 2, "each bond once")
 
         let al = try XCTUnwrap(StandardCrystals.named("Al"))
-        let aluminium = DiffractionCrystalScenes.scene(for: .preset(al))
+        let aluminium = DiffractionCrystalScenes.coordination(for: .preset(al)).scene
         XCTAssertEqual(aluminium.atoms.count, 14)
         XCTAssertEqual(aluminium.bonds.count, 0)
+    }
+
+    /// SrTiO3 (Pm-3m, a = 3.905 Å), its sites written out.
+    nonisolated static var titanate: DiffractionCrystal {
+        let places: [(z: Int, at: SIMD3<Double>)] = [(38, SIMD3(0, 0, 0)), (22, SIMD3(0.5, 0.5, 0.5)), (8, SIMD3(0.5, 0.5, 0)),
+                                                     (8, SIMD3(0.5, 0, 0.5)), (8, SIMD3(0, 0.5, 0.5))]
+        let structure = CrystalStructure(cell: UnitCell(a: 3.905, b: 3.905, c: 3.905, alphaDeg: 90, betaDeg: 90, gammaDeg: 90),
+                                         sites: places.map { AtomSite(z: $0.z, fractional: $0.at) }, operations: [])
+        return .phase(PhaseCrystal(id: "test-sto", name: "SrTiO3", structure: structure))
+    }
+
+    /// SrTiO3 with the kit's bonds: one whole octahedron round the titanium in the middle of the cell, and none round strontium. An
+    /// element has none, so the Style control does not offer them. Red before: the pane drew a plain scene, without polyhedra.
+    @MainActor func testTheKitsBondsGiveTheTitanatesOctahedron() throws {
+        let drawn = DiffractionCrystalScenes.coordination(for: Self.titanate)
+        let octahedron = try XCTUnwrap(drawn.polyhedra.first)
+        XCTAssertEqual(drawn.polyhedra.count, 1)
+        XCTAssertEqual(octahedron.corners.count, 6)
+        XCTAssertEqual(drawn.completed.atoms[octahedron.centre].atomicNumber, 22)
+        XCTAssertTrue(octahedron.corners.allSatisfy { drawn.completed.atoms[$0].atomicNumber == 8 })
+
+        let silicon = DiffractionCrystalScenes.coordination(for: .preset(try XCTUnwrap(StandardCrystals.named("Si"))))
+        XCTAssertTrue(silicon.polyhedra.isEmpty)
+    }
+
+    /// The style and the lens are one document's view state, as the Unit cell switch is: ball and stick in parallel projection until
+    /// the reader chooses, and a name no style has is ball and stick.
+    @MainActor func testTheStyleAndTheLensAreTheDocuments() {
+        let view = DiffractionViewState(), other = DiffractionViewState()
+        XCTAssertEqual(view.crystalAppearance, CrystalAppearance(style: .ballAndStick, perspective: false))
+        for style in CrystalStyle.allCases {
+            view.crystalAppearance = CrystalAppearance(style: style, perspective: true)
+            XCTAssertEqual(view.crystalAppearance, CrystalAppearance(style: style, perspective: true))
+        }
+        XCTAssertTrue(view.showsCrystalInPerspective, "View > Crystal in Perspective is the section's switch")
+        XCTAssertEqual(other.crystalAppearance, CrystalAppearance())
+        view.crystalStyle = "wireframe"
+        XCTAssertEqual(view.crystalAppearance.style, .ballAndStick)
     }
 
     @MainActor func testThePaneFollowsTheSimulatedSpotsAndTurnsThem() throws {
@@ -83,7 +121,9 @@ nonisolated final class DiffractionCrystalPaneTests: XCTestCase {
         XCTAssertTrue(room.contains("if let pane = DiffractionSidePaneView.shown(part: part, view: view, analysis: analysis) { WorkspaceCentre(storageKey: DiffractionCrystalSplit.storageKey,"), "the split is stored")
         XCTAssertTrue(room.contains("} else { WorkspaceCentre { patternPanel(analysis: analysis, view: view, rows: rows) } }"), "hidden, the pattern takes the room")
         XCTAssertEqual(DiffractionCrystalSplit.storageKey, "diffraction.crystalSplit")
-        XCTAssertTrue(try FFTRoomWiringTests.squeezedUI("DiffractionSidePane.swift").contains("DiffractionCrystalPane(analysis: analysis, showsUnitCell: view.showsUnitCell,"))
+        XCTAssertTrue(try FFTRoomWiringTests.squeezedUI("DiffractionSidePane.swift").contains("DiffractionCrystalPane(analysis: analysis, showsUnitCell: view.showsUnitCell, appearance: view.crystalAppearance,"))
+        // Red before: a slab's words lay over the picture and hid the axes in its corner.
+        XCTAssertFalse(try FFTRoomWiringTests.squeezedUI("DiffractionCrystalPane.swift").contains(".overlay("), "nothing lies over the crystal")
         let a = DiffractionAnalysis()
         a.simulation.isShown = false
         view.showsCrystal = true

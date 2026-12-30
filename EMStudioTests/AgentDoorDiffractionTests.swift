@@ -10,6 +10,7 @@
 
 import Foundation
 import ShellAgentDoor
+import ShellCrystal
 import ShellExport
 import ShellLayout
 import TEMCore
@@ -82,6 +83,41 @@ nonisolated final class AgentDoorDiffractionTests: XCTestCase {
 
     @MainActor private func readout(_ room: [String: Any]) throws -> [[String: Any]] {
         try XCTUnwrap(room["readout"] as? [[String: Any]], "\(room)")
+    }
+
+    /// The crystal pane's style on a measured pattern (EMSuiteUI#202): SrTiO3 is offered its octahedra and the door sets them, gold has
+    /// none, and with no crystal drawn yet nothing speaks against them. Mutation: polyhedra never offered, or offered to gold - red.
+    @MainActor func testPolyhedraWhereTheCrystalDrawnHasThem() async throws {
+        let (_, item) = try await diffractionWindow()
+        let analysis = item.diffraction, view = item.diffractionView
+        analysis.simulation.isShown = false
+        analysis.setCrystal(.preset(try XCTUnwrap(StandardCrystals.named("Au"))))
+        XCTAssertNil(DiffractionCrystalScenes.noPolyhedra(item, chosen: false), "no crystal is drawn")
+        XCTAssertNil(DiffractionCrystalScenes.noPolyhedra(item, chosen: false, next: StandardCrystals.named("Al")), "nor will one be")
+
+        analysis.simulation.isShown = true
+        let gold = try await call("set_diffraction", ["crystal_style": "polyhedra"])
+        XCTAssertTrue(gold.refused, gold.text)
+        XCTAssertTrue(gold.text.contains(CrystalStyle.noPolyhedra(chosen: false)), gold.text)
+
+        analysis.setCrystal(DiffractionCrystalPaneTests.titanate)
+        let set = try await call("set_diffraction", ["crystal_style": "polyhedra"])
+        XCTAssertFalse(set.refused, set.text)
+        XCTAssertEqual(view.crystalAppearance.style, .polyhedra)
+        let pane = try json(try await call("get_crystal_view").text)
+        XCTAssertEqual(pane["style"] as? String, "polyhedra")
+        XCTAssertEqual(pane["has_polyhedra"] as? Bool, true)
+        // What is drawn: the octahedron's six Ti-O, not the Sr-O sticks of ball and stick beside them.
+        XCTAssertEqual((pane["crystal"] as? [String: Any])?["bonds"] as? Int, 6)
+        XCTAssertGreaterThan(DiffractionCrystalScenes.coordination(shownFor: item).scene.bonds.count, 6)
+
+        // The style stays through a change of crystal, and the note says what is drawn instead.
+        analysis.setCrystal(.preset(try XCTUnwrap(StandardCrystals.named("Au"))))
+        XCTAssertEqual(DiffractionCrystalScenes.noPolyhedra(item, chosen: true), CrystalStyle.noPolyhedra(chosen: true))
+        view.crystalAppearance.style = .ballAndStick
+        let together = try await call("set_diffraction", ["crystal": "Al", "crystal_style": "polyhedra"])
+        XCTAssertTrue(together.refused, together.text)
+        XCTAssertEqual(analysis.crystal.name, "Au", "a refused call changes nothing")
     }
 
     /// Mutation: calibrate not reaching fitRing with the family, the scale not the analysis' calibration, add_spot not adding the

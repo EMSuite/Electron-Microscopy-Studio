@@ -7,6 +7,7 @@
 //
 
 import ShellControls
+import ShellCrystal
 import ShellInspector
 import ShellPhaseLibrary
 import ShellUndo
@@ -74,7 +75,7 @@ struct DiffractionRoomSettings: View {
         case .holder: DiffractionHolderSection(item: item)
         case .simulation: DiffractionSimulationSection(item: item)
         case .specimen: SimulationSpecimenSection(item: item)
-        case .crystalView: DiffractionCrystalViewSection(view: view)
+        case .crystalView: DiffractionCrystalViewSection(item: item, view: view)
         case .precipitate: DiffractionPrecipitateSection(item: item)
         case .powder: DiffractionPowderSection(item: item)
         case .rings: DiffractionRingsSection(session: item.session, analysis: analysis, view: view, fitsRings: DiffractionSections.fitsRings(kind))
@@ -536,19 +537,38 @@ private struct DiffractionOrientationRows: View {
     }
 }
 
-/// The crystal pane beside the pattern (#789): the unit cell's edges. The pane is shown or hidden from View > Show Crystal, a
-/// layout choice, not a setting.
+/// The crystal pane beside the pattern (#789): the style, the unit cell's edges and the lens. The pane is shown or hidden from View >
+/// Show Crystal, a layout choice, not a setting.
 private struct DiffractionCrystalViewSection: View {
-    let view: DiffractionViewState
+    let item: OpenItem
+    @Bindable var view: DiffractionViewState
 
     var body: some View {
+        let polyhedraAreOn = view.crystalAppearance.style == .polyhedra
+        // Not asked while the pane is hidden: it lays out the cell, and the control is dimmed anyway.
+        let noPolyhedra = view.showsCrystal ? DiffractionCrystalScenes.noPolyhedra(item, chosen: polyhedraAreOn) : nil
         InspectorSection("Crystal View") {
+            InspectorRow("Style") {
+                CrystalStylePicker(selection: $view.crystalAppearance.style, noPolyhedra: noPolyhedra)
+                    .labelsHidden().fixedSize()
+                    .disabled(!view.showsCrystal)
+                    .accessibilityIdentifier("diffraction.crystal.style")
+            }
+            // In sight only where the pane does not draw the chosen style: every metal has none, and nobody asked there. Else the
+            // control's help says why Polyhedra is dimmed.
+            if polyhedraAreOn, let noPolyhedra { InspectorNote(noPolyhedra) }
             InspectorRow("Unit cell") {
                 Toggle("Unit cell", isOn: Binding(get: { view.showsUnitCell }, set: { view.showsUnitCell = $0 }))
                     .toggleStyle(.switch).labelsHidden()
                     .disabled(!view.showsCrystal)
                     .help("Draw the unit cell's edges in the crystal pane")
                     .accessibilityIdentifier("diffraction.crystal.unitCell")
+            }
+            InspectorRow("Perspective") {
+                CrystalPerspectiveToggle(isOn: $view.showsCrystalInPerspective)
+                    .toggleStyle(.switch).labelsHidden()
+                    .disabled(!view.showsCrystal)
+                    .accessibilityIdentifier("diffraction.crystal.perspective")
             }
         }
     }
