@@ -108,7 +108,7 @@ struct PadThicknessSettings: View {
         InspectorSection("Phase") {
             PadIndexPhaseRows(page: page, phases: phases, standardNote: "The thickness needs the crystal\u{2019}s atoms: choose its phase.")
         }
-        InspectorSection("Microscope") { PadVoltageRow(page: page) }.id(PadIndexSettings.voltageID)
+        InspectorSection("Microscope") { PadPatternVoltageRow(page: page) }.id(PadIndexSettings.voltageID)
         PadContrastSection(presentation: page.view.presentation)
         PadPatternFileSection(room: room, page: page)
     }

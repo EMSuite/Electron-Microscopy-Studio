@@ -22,7 +22,7 @@ struct PadIndexSettings: View {
 
     var body: some View {
         InspectorSection("Phase") { PadIndexPhaseRows(page: page, phases: phases) }
-        InspectorSection("Microscope") { PadVoltageRow(page: page) }.id(Self.voltageID)
+        InspectorSection("Microscope") { PadPatternVoltageRow(page: page) }.id(Self.voltageID)
         InspectorSection("Index") { PadIndexRows(page: page) }
         InspectorSection("Predicted Spots") { PadPredictedRows(page: page) }
         PadContrastSection(presentation: page.view.presentation)
@@ -62,7 +62,7 @@ struct PadIndexPhaseRows: View {
     }
 }
 
-struct PadVoltageRow: View {
+struct PadPatternVoltageRow: View {
     let page: PadPatternPage
 
     var body: some View {
