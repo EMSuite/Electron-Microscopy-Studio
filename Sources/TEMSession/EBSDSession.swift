@@ -621,7 +621,7 @@ package final class EBSDSession {
     }
 
     @concurrent
-    nonisolated private static func read(_ url: URL) async throws -> Document {
+    package nonisolated static func read(_ url: URL) async throws -> Document {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let opened = try EBSDOpening.openWithMap(url: url)

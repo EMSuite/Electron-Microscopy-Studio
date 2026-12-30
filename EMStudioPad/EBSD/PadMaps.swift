@@ -1,7 +1,7 @@
 //
 //  PadMaps.swift
-//  Role: the EBSD room's state on iPad: one orientation map (the Mac's `OrientationMapSession` with its reader, colours and grains), the step, the
-//        tool in hand and what the second picture shows. The grains are found as soon as a map is open and again when a setting changes; the
+//  Role: the EBSD room's state on iPad: one orientation map (the Mac's `OrientationMapSession` with its reader, colours and grains) or a scan with
+//        its patterns and their indexing (`PadScan.swift`), the step, the tool in hand and what the second picture shows. The grains are found as soon as a map is open and again when a setting changes; the
 //        settings go to the window's undo.
 //
 
@@ -20,19 +20,31 @@ import TEMSession
 @Observable
 final class PadMaps {
     let session = OrientationMapSession()
-    var step = PadMapStep.maps
+    let patterns = EBSDSession()
+    let indexing: IndexingSession
+    let work: WorkKeeping
+    var step = PadMapStep.maps {
+        didSet { if step != oldValue { arrive() } }
+    }
     var tool = PadMapTool.probe {
-        didSet { canvasHeld?.tool = shape }
+        didSet {
+            canvasHeld?.tool = shape
+            scanHeld?.tool = shape
+        }
     }
     /// What stands beside the map.
     var second = PadMapSecond.point
     /// A point or a grain was picked; until then the map's origin is not one.
-    private(set) var hasPoint = false
+    var hasPoint = false
     private(set) var facts: PadGrainFacts?
     let texture = PadTexture()
     let undo = UndoAvailability()
     /// Why the grains could not be found, or an undo changed nothing.
     var failure: String?
+    /// What the patterns or the indexing could not do.
+    var problem: String?
+    /// The run ended because the app left the screen: iPadOS gives an app out of sight neither time nor the graphics chip.
+    var stoppedOutOfSight = false
     private(set) var fileID: UUID?
 
     /// The window's undo manager, handed in by the window.
@@ -43,6 +55,18 @@ final class PadMaps {
     @ObservationIgnored private var canvasHeld: CanvasModel?
     @ObservationIgnored private var access: LibraryAccess?
     @ObservationIgnored private var analysing: Task<Void, Never>?
+    @ObservationIgnored let patternZoom = PaneZoomModel()
+    @ObservationIgnored var scanZoom = PaneZoomModel()
+    /// The canvases over the scan's map and over a pattern.
+    @ObservationIgnored var scanHeld: CanvasModel?
+    @ObservationIgnored var patternHeld: CanvasModel?
+    /// The last run Maps was given: a map chosen there since then stays.
+    @ObservationIgnored var handedRun: Int?
+    /// The choices the undo list knows, and as they were for its next step.
+    @ObservationIgnored var known: IndexingChoices?
+    @ObservationIgnored var before: UndoRecorder<PadMaps, ValueChange<IndexingChoices>>.Snapshot?
+    @ObservationIgnored lazy var choiceSteps = UndoRecorder<PadMaps, ValueChange<IndexingChoices>>(
+        self, scope: { $0.fileID }, read: { $0.indexing.choices }, write: { room, choices, _ in room.bringBack(choices) })
 
     /// What an undo brings back.
     nonisolated struct Setup: Equatable, Sendable {
@@ -54,37 +78,84 @@ final class PadMaps {
     @ObservationIgnored private lazy var steps = UndoRecorder<PadMaps, ValueChange<Setup>>(
         self, scope: { $0.fileID }, read: { $0.setup }, write: { room, setup, _ in
             room.apply(setup)
+            if room.step == .patterns || room.step == .index { room.step = .maps }
             room.comeForward()
         })
 
-    init() {
+    init(workStore: WorkStore? = .standard()) {
+        indexing = IndexingSession(patterns: patterns)
+        work = WorkKeeping(store: workStore)
         // The slip pane is not on iPad yet, so its lines are not either.
         session.showsSlipTraces = false
         session.onFailure = { [weak self] in self?.failure = ErrorDetail.text($0) }
+        connect()
     }
 
     // MARK: The map
 
-    /// The map at `url` once it is on screen. Until then, and after a refusal or Stop, the map before it stays.
+    /// The map or the scan at `url` once it is on screen. Until then, and after a refusal or Stop, what was open before it stays.
     func open(_ url: URL, access: LibraryAccess? = nil) async throws {
-        let document = try await OrientationMapSession.read(url)
-        try Task.checkCancellation()
-        clear()
+        if await Self.hasPatterns(url) {
+            let document = try await EBSDSession.read(url)
+            try Task.checkCancellation()
+            close()
+            begin(access)
+            step = .patterns
+            await patterns.bind(document).value
+            adopt()
+        } else {
+            let document = try await OrientationMapSession.read(url)
+            try Task.checkCancellation()
+            close()
+            begin(access)
+            if step == .patterns || step == .index { step = .maps }
+            await show(document)
+        }
+    }
+
+    private func begin(_ access: LibraryAccess?) {
         self.access = access
         fileID = UUID()
-        await session.bind(document).value
+    }
+
+    /// Reads the file's names, not its data.
+    @concurrent private nonisolated static func hasPatterns(_ url: URL) async -> Bool {
+        FileRouting.inventory(path: url.path).landings.contains(.patterns)
+    }
+
+    /// Puts a map on screen, its grains and its texture after it.
+    func show(_ document: OrientationMapSession.Document, at point: EBSDPosition = .origin) async {
+        let file = fileID
+        await session.bind(document, pinned: point).value
+        guard file == fileID, session.document?.id == document.id else { return }
+        examine()
+    }
+
+    /// Finds the grains and the texture of the map on screen.
+    func examine() {
+        guard let document = session.document else { return }
         analyse()
         texture.show(document)
     }
 
     func close() {
+        if patterns.hasDataset { patterns.close() }
         clear()
         session.close()
     }
 
     private func clear() {
         steps.forget()
+        choiceSteps.forget()
         undo.refresh()
+        known = nil
+        before = nil
+        handedRun = nil
+        scanHeld = nil
+        patternHeld = nil
+        scanZoom = PaneZoomModel()
+        problem = nil
+        stoppedOutOfSight = false
         analysing?.cancel()
         access?.release()
         access = nil
@@ -156,7 +227,9 @@ final class PadMaps {
     func pick(row: Int, column: Int) {
         failure = nil
         hasPoint = true
-        session.pin(EBSDPosition(row: row, column: column))
+        let position = EBSDPosition(row: row, column: column)
+        session.pin(position)
+        if let dataset = patterns.dataset, session.isOnScan(of: dataset) { patterns.pin(position) }
     }
 
     /// A press on the selected row lets go of it.
@@ -173,7 +246,7 @@ final class PadMaps {
 
     // MARK: The canvas
 
-    private var shape: CanvasShape? { tool == .probe ? .spot : nil }
+    var shape: CanvasShape? { tool == .probe ? .spot : nil }
 
     /// The canvas over the map. It keeps no marks: a touch picks the point under it.
     var canvas: CanvasModel {

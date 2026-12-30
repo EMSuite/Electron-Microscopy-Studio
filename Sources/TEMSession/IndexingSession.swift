@@ -235,6 +235,8 @@ package final class IndexingSession {
     }
 
     @ObservationIgnored var runTask: Task<Void, Never>?
+    /// When the run in flight began, less the time worked before it was continued; nil when that time is not known.
+    @ObservationIgnored var runBegan: Date?
     /// The runs working at once (#622): a run waits for the one it replaced to end before it starts, so this stays at one.
     @ObservationIgnored package let runOverlap = RunOverlap()
     @ObservationIgnored private var patternTask: Task<Void, Never>?
@@ -778,7 +780,8 @@ package final class IndexingSession {
         }
     }
 
-    private func indexWithHough(_ document: EBSDSession.Document, source: IndexingSource) -> Task<Void, Never> {
+    /// With `old` it goes on after that run's last row and keeps its rows (`continueIndexing()`).
+    func indexWithHough(_ document: EBSDSession.Document, source: IndexingSource, after old: IndexingRun? = nil) -> Task<Void, Never> {
         let inputs = currentInputs
         let key = ProbeKey(pipeline: inputs.pipeline, settings: inputs.settings, kind: source.kind, generation: generation)
         let cached = probe?.key == key ? probe?.probe.reading(source) : nil
@@ -791,19 +794,21 @@ package final class IndexingSession {
         let run = runGeneration
         let overlap = runOverlap
         let unusable = UnusablePatterns()
+        old?.unusable.forEach(unusable.add)
         runUnusable = unusable
         setAside(.hough)
-        runs[.hough] = IndexingRun(id: run, result: IndexingResult(scanRows: rows, scanColumns: columns, phases: inputs.phases), inputs: inputs,
+        let first = old?.result.rowsDone ?? 0
+        runs[.hough] = IndexingRun(id: run, result: old?.result ?? IndexingResult(scanRows: rows, scanColumns: columns, phases: inputs.phases), inputs: inputs,
                                    source: source.kind, projectionCenter: IndexingPlan.meanProjectionCenter(detector))
-        isIndexing = true; runningMethod = .hough; progress = 0; chunksDone = 0; chunksTotal = 0
+        isIndexing = true; runningMethod = .hough; progress = Double(first) / Double(max(rows, 1)); chunksDone = 0; chunksTotal = 0
         if !IndexingLayer.layers(for: .hough).contains(layer) { layer = .ipfZ }
         palette = IndexingPalette(layer: layer, phases: inputs.phases)
         clearBestMatch()
         refreshMap()
         refreshBandRows()
         refreshComparison()
-        onEvent?("Indexing \(rows * columns) patterns with Hough (\(inputs.phases.map(\.name).joined(separator: ", ")))…")
-        let started = Date()
+        onEvent?("\(old == nil ? "Indexing" : "Continuing at row \(first): indexing") \(rows * columns) patterns with Hough (\(inputs.phases.map(\.name).joined(separator: ", ")))…")
+        let started = began(after: old)
         landings = 0
         let task = Task.detached(priority: .userInitiated) { [weak self] in
             if let previous { await previous.value }
@@ -811,13 +816,13 @@ package final class IndexingSession {
             let interval = Signposts.begin("sem.index.hough"); defer { Signposts.end(interval) }
             // The rows indexed and not yet landed: they go to the window together, at most every `landingInterval` (#1395). A narrow scan's rows
             // come faster than a window redraws, and the run waits for each landing. The first row lands at once.
-            var waiting: [[HoughIndexer.Solution]] = [], next = 0
+            var waiting: [[HoughIndexer.Solution]] = [], next = first
             do {
                 let built = try cached ?? IndexingProbe(source: source, settings: settings)
                 let plan = try IndexingPlan(probe: built, phases: phases, settings: settings, detector: detector)
                 await self?.landPlan(plan, probe: built, key: key, run: run)
                 var landed: ContinuousClock.Instant?
-                for row in 0..<rows {
+                for row in first..<rows {
                     try Task.checkCancellation()
                     waiting.append(try await plan.indexRow(row, unusable: unusable))
                     if row + 1 < rows, let landed, landed.duration(to: .now) < Self.landingInterval { continue }
@@ -856,7 +861,8 @@ package final class IndexingSession {
     /// one sampling for every phase of a group), the plans built (one per phase on), then each block of rows read once and matched
     /// against every phase's dictionary in turn, chunk by chunk, its rows landing when every phase has matched them (merged as
     /// kikuchipy's `merge_crystal_maps` merges the phases' maps, `IndexingResult.land(_:rows:)`). One phase makes today's calls.
-    private func indexWithDictionary(_ document: EBSDSession.Document, source: IndexingSource) -> Task<Void, Never> {
+    /// With `old` it goes on after that run's last block (`continueIndexing()`).
+    func indexWithDictionary(_ document: EBSDSession.Document, source: IndexingSource, after old: IndexingRun? = nil) -> Task<Void, Never> {
         let inputs = currentInputs
         let on = phasesOn, masters = mastersOn
         let keys = on.compactMap { samplingKey(for: $0) }
@@ -871,13 +877,15 @@ package final class IndexingSession {
         let run = runGeneration
         let overlap = runOverlap
         let unusable = UnusablePatterns()
+        old?.unusable.forEach(unusable.add)
         runUnusable = unusable
         setAside(.dictionary)
-        runs[.dictionary] = IndexingRun(id: run, result: IndexingResult(scanRows: rows, scanColumns: columns, phases: inputs.phases,
+        let done = old?.result.rowsDone ?? 0
+        runs[.dictionary] = IndexingRun(id: run, result: old?.result ?? IndexingResult(scanRows: rows, scanColumns: columns, phases: inputs.phases,
                                                                         metric: settings.metric),
                                         inputs: inputs, source: source.kind, projectionCenter: IndexingPlan.meanProjectionCenter(detector))
         refinedRun = nil   // a refinement of the run replaced goes with it
-        isIndexing = true; runningMethod = .dictionary; progress = 0; chunksDone = 0; chunksTotal = 0; chunkPhase = nil
+        isIndexing = true; runningMethod = .dictionary; progress = Double(done) / Double(max(rows, 1)); chunksDone = 0; chunksTotal = 0; chunkPhase = nil
         if !IndexingLayer.layers(for: .dictionary).contains(layer) { layer = .ipfZ }
         palette = IndexingPalette(layer: layer, phases: inputs.phases)
         clearBestMatch()
@@ -891,7 +899,7 @@ package final class IndexingSession {
         Task { [weak self] in
             for await chunk in chunks { self?.chunkMerged(chunk.done, phase: chunk.phase, run: run) }
         }
-        let started = Date()
+        let started = began(after: old)
         let task = Task.detached(priority: .userInitiated) { [weak self] in
             defer { chunkSink.finish() }
             if let previous { await previous.value }
@@ -911,8 +919,14 @@ package final class IndexingSession {
                 let perBlock = plans.map(\.chunksPerBlock)
                 await self?.landDictionaryPlans(plans, sampled: byKey, chunks: perBlock.joined().reduce(0, +), run: run)
                 var before = 0
-                for (k, block) in first.blocks.enumerated() {
+                for (k, whole) in first.blocks.enumerated() {
                     try Task.checkCancellation()
+                    // The rows a run before this one matched are there.
+                    guard whole.upperBound > done else {
+                        before += perBlock.reduce(0) { $0 + $1[k] }
+                        continue
+                    }
+                    let block = max(whole.lowerBound, done)..<whole.upperBound
                     // Read once, matched against every phase's dictionary.
                     let experimental = try await first.readBlock(block, unusable: unusable)
                     var matched: [DictionaryIndexing.Result] = []
@@ -959,6 +973,7 @@ package final class IndexingSession {
             if let r = refinedRun?.result { onEvent?("Stopped refinement at row \(r.rowsDone) of \(r.scanRows); the refined rows stay") }
         } else if let stopped {
             runs[stopped]?.wasStopped = true
+            runs[stopped]?.spent = runBegan.map { Date().timeIntervalSince($0) }
             let landed = runs[stopped]?.result.rowsDone ?? 0
             runs[stopped]?.unusable = runUnusable.positions(inFirst: landed)
             if let result = runs[stopped]?.result {
@@ -1058,6 +1073,7 @@ package final class IndexingSession {
             refinedRun?.unusable = unusable
         } else if let finished {
             runs[finished]?.failure = failure
+            runs[finished]?.spent = failure == nil ? nil : runBegan.map { Date().timeIntervalSince($0) }
             runs[finished]?.unusable = unusable
         }
         keepEndedRun(ofRefinement: refined, method: finished)
@@ -1087,7 +1103,7 @@ package final class IndexingSession {
             onEvent?("Refined \(r.result.indexedCount) of \(r.result.pointCount) patterns (\(r.refinement?.settings.target.noun ?? "")) in "
                 + "\(SessionEventFormat.fixed(seconds, 1)) s" + change + left)
         } else if let finished {
-            runs[finished]?.seconds = seconds
+            runs[finished]?.seconds = runBegan == nil ? nil : seconds
             if let result = runs[finished]?.result {
                 // A run against several phases says how many points each took.
                 let byPhase = result.method == .dictionary && result.phases.count > 1

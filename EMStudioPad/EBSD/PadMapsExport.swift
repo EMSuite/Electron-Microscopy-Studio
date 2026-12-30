@@ -18,6 +18,14 @@ struct PadMapsExportMenu: View {
     let export: PadExport
 
     var body: some View {
+        switch room.step {
+        case .patterns: PadScanExportItems(room: room, export: export)
+        case .index: PadRunExportItems(room: room, export: export)
+        case .maps, .texture: maps
+        }
+    }
+
+    @ViewBuilder private var maps: some View {
         let session = room.session
         Menu("Map", systemImage: "map") {
             ForEach(FigureExport.Format.allCases, id: \.self) { format in

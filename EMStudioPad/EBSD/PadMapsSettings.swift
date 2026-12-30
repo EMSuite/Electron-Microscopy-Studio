@@ -18,7 +18,9 @@ struct PadMapsSettings: View {
     let room: PadMaps
 
     var body: some View {
-        if let document = room.session.document {
+        if room.isOnPatterns {
+            PadScanSettings(room: room)
+        } else if let document = room.session.document {
             if room.step == .texture { PadTextureRows(room: room, document: document) }
             PadColourRows(session: room.session, room: room)
             PadGrainRows(room: room)
@@ -142,6 +144,16 @@ private struct PadMapFileRows: View {
 
     var body: some View {
         InspectorSection("Map") {
+            if room.session.sources.count > 1 {
+                InspectorRow("Source") {
+                    Picker("Source", selection: Binding(get: { document.id }, set: { room.show(source: $0) })) {
+                        ForEach(room.session.sources, id: \.id) { Text(verbatim: MapsRoomFormat.sourceTitle($0)).tag($0.id) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .accessibilityIdentifier("pad.maps.source")
+                }
+            }
             if document.dx > 0 { InspectorValueRow("Step size", PadMapFormat.step(document)) }
             InspectorRow("X on the map", help: "Where the sample\u{2019}s X points on the map. The crystal and the pole figures follow it.") {
                 Picker("X on the map", selection: Binding(get: { document.sampleX }, set: { x in room.set(.change(.init("X on the Map"))) { $0.sampleX = x } })) {
@@ -154,7 +166,7 @@ private struct PadMapFileRows: View {
             InspectorNote("The usual way of the program that wrote the file, not read from it.")
             InspectorValueRow("Format", document.format)
             InspectorActionRow {
-                Button("Close Map") { PendingEdits.run { room.close() } }.accessibilityIdentifier("pad.maps.close")
+                Button(room.patterns.hasDataset ? "Close Scan" : "Close Map") { PendingEdits.run { room.close() } }.accessibilityIdentifier("pad.maps.close")
             }
         }
     }

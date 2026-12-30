@@ -27,7 +27,7 @@ struct IndexingRoomSettings: View {
     var body: some View {
         let session = appState.indexing
         if let dataset = session.patterns.dataset {
-            IndexingCalibrationSection(session: session, dataset: dataset)
+            IndexingCalibrationSection(session: session, dataset: dataset) { appState.selectWorkspace(.patterns) }
             PaneDisplaySection(map: session.showsScalarMap ? session.mapPresentation : nil, pattern: session.patternPresentation, room: "indexing",
                                mapColormapID: "indexing.map.colormap", patternColormapID: "indexing.pattern.colormap") {
                 IndexingDisplayRows(session: session)
@@ -53,10 +53,10 @@ struct IndexingRoomSettings: View {
 
 /// What the indexer takes from the Patterns room (design §4): the patterns as the pipeline makes them, the mean projection centre, the
 /// tilts and the pattern's size; the settings live in Patterns, so the one action goes there.
-private struct IndexingCalibrationSection: View {
-    @Environment(AppState.self) private var appState
+struct IndexingCalibrationSection: View {
     let session: IndexingSession
     let dataset: EBSDDataset
+    let editInPatterns: () -> Void
 
     private var patternsRow: String {
         switch session.source() {
@@ -87,7 +87,7 @@ private struct IndexingCalibrationSection: View {
             }
             InspectorValueRow("Pattern", "\(session.patternShape.columns > 0 ? session.patternShape.columns : dataset.patternColumns) × \(session.patternShape.rows > 0 ? session.patternShape.rows : dataset.patternRows) px")
             InspectorActionRow {
-                Button("Edit in Patterns") { appState.selectWorkspace(.patterns) }
+                Button("Edit in Patterns", action: editInPatterns)
                     .help("The processing, the background and the geometry are the Patterns room's; a change there stales this room's result")
                     .accessibilityIdentifier("indexing.editInPatterns")
             }
@@ -150,8 +150,7 @@ private struct IndexingDisplayRows: View {
 
 /// The phases indexed against (design §4): the file's crystal map's, then those added; each with its colour on the Phase map, its
 /// space group and reflector list, and a switch. A phase is edited by picking it: its reflector list and Remove.
-private struct IndexingPhasesSection: View {
-    @Environment(AppState.self) private var appState
+struct IndexingPhasesSection: View {
     let session: IndexingSession
     @State private var preset = IndexingPhase.presets.first?.name ?? "Ni"
     @State private var edited: String?
@@ -233,11 +232,11 @@ private struct IndexingPhasesSection: View {
                         session.addPhase(try IndexingPhase.fromCIF(loaded.structure, name: name))
                         edited = session.phases.last?.name
                     } catch {
-                        appState.present(error)
+                        session.onFailure?(error)
                     }
                 }
             case .failure(let error):
-                appState.present(error)
+                session.onFailure?(error)
             }
         }
     }
@@ -281,7 +280,7 @@ private struct IndexingPhaseRow: View {
 /// How Index indexes (design §4, D-SEM-91): Hough or Dictionary, full width; the caption under it says what Dictionary needs while no
 /// master pattern is open. Picking a method shows its section below and its last run on the map (D-SEM-97); before it has one, the
 /// run on screen stays.
-private struct IndexingMethodSection: View {
+struct IndexingMethodSection: View {
     let session: IndexingSession
 
     var body: some View {
@@ -306,8 +305,7 @@ private struct IndexingMethodSection: View {
 /// (a pop-up per phase on, the shipped Ni 20 kV one open from the start, others opened here; a phase takes the latest opened of its
 /// name and space group until one is picked), orix's sampling resolution with the dictionaries' sizes, the metric, the matches kept,
 /// the signal mask, and how the run cuts the work (memory, not a setting).
-private struct IndexingDictionarySection: View {
-    @Environment(AppState.self) private var appState
+struct IndexingDictionarySection: View {
     let session: IndexingSession
     @State private var importing = false
 
@@ -397,7 +395,7 @@ private struct IndexingDictionarySection: View {
         .fileImporter(isPresented: $importing, allowedContentTypes: [UTType(filenameExtension: "h5") ?? .data, UTType(filenameExtension: "hdf5") ?? .data]) { result in
             switch result {
             case .success(let url): session.openMasterPattern(url: url)
-            case .failure(let error): appState.present(error)
+            case .failure(let error): session.onFailure?(error)
             }
         }
     }
@@ -432,7 +430,7 @@ private struct IndexingMasterRows: View {
 // MARK: - Hough
 
 /// pyEBSDindex's `EBSDIndexer` parameters (design §4), kikuchipy's tutorial values by default (D-SEM-83).
-private struct IndexingHoughSection: View {
+struct IndexingHoughSection: View {
     let session: IndexingSession
 
     private var settings: HoughIndexingSettings { session.settings }
@@ -519,7 +517,7 @@ private struct IndexingHoughSection: View {
 /// kikuchipy's refinement (design §3, §4, D-SEM-109): a stage after Dictionary that Index runs while the switch is on (Index →
 /// Refine, the stale stages in order; a current Dictionary run is refined alone): what moves, the trust region (kikuchipy's
 /// tutorial's 2° and 0.05), the one solver ported (D-SEM-86), and the held refinement's mean score before and after and its PC.
-private struct IndexingRefineSection: View {
+struct IndexingRefineSection: View {
     let session: IndexingSession
 
     private var settings: IndexingRefineSettings { session.refineSettings }

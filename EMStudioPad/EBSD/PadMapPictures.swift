@@ -48,7 +48,7 @@ struct PadMapPicture: View {
 }
 
 /// The picked point, seen on every colour of a map.
-private struct PadMapPoint: View {
+struct PadMapPoint: View {
     let at: CGPoint
 
     var body: some View {
@@ -185,7 +185,7 @@ private struct PadFieldPane<Switch: View, Content: View>: View {
     }
 }
 
-private struct PadFieldWords: View {
+struct PadFieldWords: View {
     let words: String
     init(_ words: String) { self.words = words }
     var body: some View { Text(words).foregroundStyle(.padSecondary).multilineTextAlignment(.center) }

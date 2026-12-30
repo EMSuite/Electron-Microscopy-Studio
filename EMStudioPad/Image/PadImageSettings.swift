@@ -216,11 +216,12 @@ private struct PadScaleEntryRows: View {
 /// The histogram with the window's two edges, the colour maps and the gamma.
 struct PadContrastSection: View {
     @Bindable var presentation: ImagePresentation
+    var title = "Contrast"
     /// Grey first, as microscopes show it.
     private static let maps: [(ColormapKind, String)] = [(.gray, "Gray"), (.inferno, "Inferno"), (.viridis, "Viridis"), (.rdbu, "RdBu")]
 
     var body: some View {
-        InspectorSection("Contrast") {
+        InspectorSection(title) {
             if let histogram = presentation.canvas?.histogram {
                 let span = histogram.maximum - histogram.minimum
                 HistogramChart(counts: histogram.counts,
