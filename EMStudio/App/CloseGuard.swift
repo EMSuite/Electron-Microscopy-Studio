@@ -337,14 +337,14 @@ extension AppState {
     private func isWorking(_ area: WorkspaceArea) -> Bool {
         switch area {
         // A restored file's own steps on their way back are kept already (#1378).
-        case .edx: edx.isBusy && !work.restoring.contains(.eds)
+        case .edx: edx.isBusy && !isEDSReturning
         case .eels: isEELSRoomBusy && !eels.isReturning
         // A CBED run and a STEM scan take minutes and belong to their Simulation document, selected or not (#1211).
         case .diffraction: openItems.items.contains(where: { $0.diffraction.isFitting || $0.diffraction.isIndexing || $0.cbed.isComputing })
         case .patterns: ebsd.isBusy && ebsd.returning == nil
         case .indexing: indexing.isBusy
         case .maps: maps.isBusy
-        case .image: simulatingDocument != nil || openItems.items.contains(where: { $0.stem.isRunning })
+        case .image: simulatingDocument != nil || summingItem != nil || openItems.items.contains(where: { $0.stem.isRunning })
         case .fft: false
         }
     }

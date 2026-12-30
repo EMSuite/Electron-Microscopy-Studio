@@ -311,10 +311,10 @@ nonisolated enum FFTSourceGround {
         }
     }
 
-    /// The place for `words`, and with `hasBar` the colour bar, under a picture of `picture` points in the middle of a pane of `pane` points,
-    /// clear of the zoom buttons; nil when there is none, and then nothing is drawn on the ground.
+    /// The place for `words`, and with `hasBar` the colour bar, under a picture of `picture` points that hangs from the top of a pane of `pane`
+    /// points in the middle of its width, clear of the zoom buttons; nil when there is none, and then nothing is drawn on the ground.
     static func place(picture: CGSize, in pane: CGSize, hasBar: Bool, words: [String]) -> Place? {
-        let left = max((pane.width - picture.width) / 2, 0), top = (pane.height + picture.height) / 2 + gap
+        let left = max((pane.width - picture.width) / 2, 0), top = picture.height + gap
         /// The frame of something `height` high in the width it gets: the pane's above the zoom buttons, else what they leave beside them.
         func frame(atLeast least: CGFloat, height: (CGFloat) -> CGFloat) -> CGRect? {
             let grounds = [(right: pane.width, bottom: pane.height - zoomButtons.height), (right: pane.width - zoomButtons.width, bottom: pane.height)]
@@ -634,6 +634,7 @@ struct FFTSourceImagePane: View {
                 .border(.separator)
                 .zoomPan(zoomModel, box: box)
                 .zoomPanWheel(zoomModel, box: box)
+                .zoomKeepsScale(zoomModel, box: box)
                 .contextMenu { contextMenu }
 
             PaneFooter {
@@ -652,16 +653,15 @@ struct FFTSourceImagePane: View {
             }
         }
         .frame(width: box.width, height: box.height)
-        // Centred, as Preview centres a photo.
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: .topLeading) {
-            if let ground { groundWords(layer, in: ground) }
-        }
         .fftPaneAccessibility(label: FFTPaneFormat.paneName(of: view),
                               value: FFTPaneFormat.spokenSubject(crop: analysis.region, width: image.width, height: image.height),
                               identifier: "fft.sourcePane")
         .accessibilityHint(ZoomPan.accessibilityHint)
         .zoomPanAccessibilityActions(zoomModel, box: box)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: LayoutPolicy.pictureAlignment)
+        .overlay(alignment: .topLeading) {
+            if let ground { groundWords(layer, in: ground) }
+        }
         .pictureZoomControl(zoomModel)
     }
 

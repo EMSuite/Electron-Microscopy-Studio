@@ -50,17 +50,22 @@ nonisolated final class ResultsFormatTests: XCTestCase {
 
     // MARK: The Value column
 
-    /// A distance reads as the Image room's row does: length in the shown unit at 4 digits, then pixels. The oracle is
+    /// A distance reads as the Image room's row does: length in the shown unit, then pixels. The oracle is
     /// `MarkFormat.value` itself. Red under: a Velox metre length shown in metres; the pixels dropped; the file's unit used for a
     /// metre axis.
     func testADistanceReadsAsTheImageRoomsRowDoes() {
         // Anisotropic nm pixels: 60 columns of 0.5 and 80 rows of 0.8 nm: sqrt(30² + 64²) = 70.68 nm in 100 px.
         let a = ImagePoint(x: 0, y: 0), b = ImagePoint(x: 60, y: 80)
-        XCTAssertEqual(value(distance(a, b, x: Self.nm, y: Self.tall), x: Self.nm, y: Self.tall), "70.68 nm · 100 px")
+        XCTAssertEqual(value(distance(a, b, x: Self.nm, y: Self.tall), x: Self.nm, y: Self.tall), "70.7 nm · 100 px")
         // A Velox pixel is in metres: 1000 px of 4.46179e-11 m are 44.6179 nm.
         let far = ImagePoint(x: 1000, y: 0)
         XCTAssertEqual(value(distance(a, far, x: Self.velox, y: Self.velox), x: Self.velox, y: Self.velox), "44.62 nm · 1000 px")
         XCTAssertEqual(value(distance(a, b, x: nil, y: nil), x: nil, y: nil), "100 px")
+        // A long one goes on to the next unit as in the row: 19,433 px of 6.54 nm are 127,092 nm.
+        let coarse = AxisCalibration(scale: 6.54e-9, unit: "m", origin: 0), across = ImagePoint(x: 19_433, y: 0)
+        XCTAssertEqual(value(distance(a, across, x: coarse, y: coarse), x: coarse, y: coarse), "127.1 µm · 19430 px")
+        XCTAssertEqual(value(distance(a, across, x: coarse, y: coarse), x: coarse, y: coarse),
+                       MarkFormat.value(ImageMark(kind: .distance, points: [a, across]), x: coarse, y: coarse, locale: Self.en))
         for (x, y) in [(Self.nm, Self.tall), (Self.velox, Self.velox), (nil, nil)] as [(AxisCalibration?, AxisCalibration?)] {
             let mark = ImageMark(kind: .distance, points: [a, far])
             XCTAssertEqual(value(distance(a, far, x: x, y: y), x: x, y: y), MarkFormat.value(mark, x: x, y: y, locale: Self.en))
@@ -79,7 +84,7 @@ nonisolated final class ResultsFormatTests: XCTestCase {
         XCTAssertEqual(value(zero, x: nil, y: nil), "No angle: an arm has zero length")
     }
 
-    /// A profile as the Image room's row: "Profile · 25 nm" at 3 digits, "Profile · 50 px" without a calibration. Red under: the
+    /// A profile as the Image room's row: "Profile · 25 nm", "Profile · 50 px" without a calibration. Red under: the
     /// kind's word dropped; the width shown in place of the length.
     func testAProfileReadsAsTheImageRoomsRowDoes() {
         let a = ImagePoint(x: 0, y: 0), b = ImagePoint(x: 30, y: 40)
@@ -138,7 +143,7 @@ nonisolated final class ResultsFormatTests: XCTestCase {
         let d = distance(ImagePoint(x: 0, y: 0), ImagePoint(x: 60, y: 80), x: Self.nm, y: Self.tall)
         let v = value(d, x: Self.nm, y: Self.tall)
         XCTAssertEqual(ResultsFormat.spoken(d, value: v, badge: ResultsFormat.badge(d)),
-                       "Distance 1, 70.68 nm, 100 pixels, Closed form, recorded as s1")
+                       "Distance 1, 70.7 nm, 100 pixels, Closed form, recorded as s1")
         XCTAssertEqual(ResultsFormat.spoken(spotRow(), value: "d 0.4 nm · |q| 2.5 nm⁻¹", badge: "Spot centroid"),
                        "Spot 1, d 0.4 nm, |q| 2.5 nm⁻¹, Spot centroid, not recorded")
         XCTAssertEqual(ResultsFormat.spoken(spotRow(), value: "Δq 0.0125 Å⁻¹/px", badge: "Ring calibration"),
@@ -154,7 +159,7 @@ nonisolated final class ResultsFormatTests: XCTestCase {
         let rows = ResultsTrayRow.rows(measured, image: image, session: [], locale: Self.en)
         XCTAssertEqual(rows.map(\.section), ["Marks", "FFT Spots"])
         XCTAssertEqual(ResultsTrayRow.copyText(rows).components(separatedBy: "\n"), [
-            "Distance 1\t70.68 nm · 100 px\t\tImage · mark",
+            "Distance 1\t70.7 nm · 100 px\t\tImage · mark",
             "Spot 1\td 0.4 nm · |q| 2.5 nm⁻¹\t\tFFT · the whole image",
         ])
         XCTAssertEqual(ResultsTrayRow.copyText([]), "")
@@ -168,7 +173,7 @@ nonisolated final class ResultsFormatTests: XCTestCase {
             XCTAssertEqual(parts.value, value, line: line)
             XCTAssertEqual(parts.uncertainty, uncertainty, line: line)
         }
-        check("70.68 nm · 100 px", "70.68 nm · 100 px", "")
+        check("70.7 nm · 100 px", "70.7 nm · 100 px", "")
         check("12.3 ± 0.4 at% · 10.1 ± 0.3 wt%", "12.3 at% · 10.1 wt%", "0.4 at% · 0.3 wt%")
         check("34.5 at% · I 4.318e7 ± 2.1e5", "34.5 at% · I 4.318e7", "2.1e5")
         check("net 7242 ± 122 counts · at%: no k-factor", "net 7242 counts · at%: no k-factor", "122 counts")
@@ -251,6 +256,15 @@ nonisolated final class ResultsFormatTests: XCTestCase {
         XCTAssertEqual(ResultsFormat.note(.init("method", nil, text: "Window 0.5 to 1.25 eV, exSpy 0.3.2, tables v1.5.0, 20.5 mrad."), locale: de),
                        "Method in full: Window 0,5 to 1,25 eV, exSpy 0.3.2, tables v1.5.0, 20,5 mrad.")
         XCTAssertEqual(ResultsFormat.field(.init("region", nil, text: "Grain 1.2"), locale: de).text, "Grain 1.2", "a name")
+        let why = "no line of B lies in the fitted range (0.2–20 keV)"
+        let noAt = ResultRow(id: "n", product: .edsComposition, label: "B", entries: [.init("net", 900, unit: "counts"), .init("at", nil, unit: "at%", text: why)])
+        XCTAssertEqual(ResultsFormat.value(noAt, x: nil, y: nil, locale: de), "net 900 counts · at%: no line of B lies in the fitted range (0,2–20 keV)")
+        let refused = ResultRow(id: "r", product: .edsComposition, label: "B", entries: [], refusal: why)
+        XCTAssertEqual(ResultsFormat.value(refused, x: nil, y: nil, locale: de), "No line of B lies in the fitted range (0,2–20 keV)")
+        XCTAssertEqual(ResultsFormat.value(refused, x: nil, y: nil, locale: Self.en), "No line of B lies in the fitted range (0.2–20 keV)")
+        // Value and the field round alike, also half way between two decimals. Red before: "0.524" over "0.523".
+        let thick = ResultRow(id: "t", product: .eelsThickness, label: "t", entries: [.init("t_over_lambda", 0.5235)])
+        XCTAssertEqual(ResultsFormat.value(thick, x: nil, y: nil, locale: Self.en), "t/λ " + ResultsFormat.field(thick.entries[0], in: thick, locale: Self.en).text)
 
         let bound = ResultRow(id: "b", product: .edsComposition, label: "Cu", entries: [.init("net", 0, unit: "counts", text: ResultRow.edsAtBound), .init("net_sigma", 12, unit: "counts")])
         let net = ResultsFormat.listed(bound)
@@ -286,6 +300,19 @@ nonisolated final class ResultsFormatTests: XCTestCase {
             ResultsFormat.field(try XCTUnwrap(row.entry(name)), in: row, x: Self.velox, y: Self.velox, locale: Self.en).text
         }
         XCTAssertEqual(try text("length", row), "44.62 nm")
+        // The field, Value and the Image room's row have the same digits (#1440). Red before: "5.186 nm" and "199.4 px" in the fields.
+        let fine = AxisCalibration(scale: 2.6e-11, unit: "m", origin: 0), b = ImagePoint(x: 199.45, y: 0)
+        let short = distance(ImagePoint(x: 0, y: 0), b, x: fine, y: fine)
+        func field(_ name: String) throws -> String {
+            ResultsFormat.field(try XCTUnwrap(short.entry(name)), in: short, x: fine, y: fine, locale: Self.en).text
+        }
+        XCTAssertEqual("\(try field("length")) · \(try field("length_px"))", "5.19 nm · 199.4 px")
+        XCTAssertEqual(ResultsFormat.value(short, x: fine, y: fine, locale: Self.en), "5.19 nm · 199.4 px")
+        // 9 px of 0.25 nm lie half way between 2.2 and 2.3: the row, Value and the field round to the same one.
+        let quarter = AxisCalibration(scale: 2.5e-10, unit: "m", origin: 0)
+        let half = distance(ImagePoint(x: 0, y: 0), ImagePoint(x: 9, y: 0), x: quarter, y: quarter)
+        XCTAssertEqual(ResultsFormat.value(half, x: quarter, y: quarter, locale: Self.en), "2.2 nm · 9 px")
+        XCTAssertEqual(ResultsFormat.field(try XCTUnwrap(half.entry("length")), in: half, x: quarter, y: quarter, locale: Self.en).text, "2.2 nm")
         let spot = ResultRow(id: "s", product: .spot, label: "Spot 1", entries: [.init("d", 2.351449e-10, unit: "m"), .init("q", 4.252697e9, unit: "1/m")])
         XCTAssertEqual(try text("d", spot), "0.2351 nm")
         XCTAssertEqual(try text("q", spot), "4.253 nm⁻¹")
@@ -326,8 +353,6 @@ nonisolated final class ResultsFormatTests: XCTestCase {
         XCTAssertEqual(ResultsFormat.count(12), "12 results")
         XCTAssertEqual(ResultsFormat.count(12), "12 results")
         XCTAssertEqual(ResultsFormat.count(1), "1 result")
-        XCTAssertEqual(ResultsFormat.session(firstLine: "Saved at 14:03 to scan.dm4.mactem.h5."), "Saved at 14:03 to scan.dm4.mactem.h5.")
-        XCTAssertEqual(ResultsFormat.session(firstLine: nil), "No marks in this file's session record.")
     }
 
     /// #1031: the empty state names every room that sends rows here, from the groups' owners, not Image and FFT alone.
@@ -349,9 +374,9 @@ nonisolated final class ResultsFormatTests: XCTestCase {
     /// The save panel starts as the bare stem plus ".results" (the content type adds ".csv"): "scan.results" for "scan.dm4". Red
     /// under: the file's extension kept ("scan.dm4.results"); ".csv" added by hand.
     func testTheExportName() {
-        XCTAssertEqual(ResultsFormat.exportName(fileName: "scan.dm4"), "scan.results")
-        XCTAssertEqual(ResultsFormat.exportName(fileName: "scan.v2.tif"), "scan.v2.results")
-        XCTAssertEqual(ResultsFormat.exportName(fileName: ""), "image.results")
+        XCTAssertEqual(ExportSnapshot.resultsName(fileName: "scan.dm4"), "scan.results")
+        XCTAssertEqual(ExportSnapshot.resultsName(fileName: "scan.v2.tif"), "scan.v2.results")
+        XCTAssertEqual(ExportSnapshot.resultsName(fileName: ""), "image.results")
     }
 
     func testTheExportWords() {

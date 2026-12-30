@@ -75,14 +75,19 @@ nonisolated final class SessionEventSpeechTests: XCTestCase {
         XCTAssertFalse(speech.contains("accessibilitySpeechAnnouncementPriority"))
     }
 
-    /// Each of the five sessions' `onEvent` goes through `report(event:in:)`. Red under: a closure that sets `statusText` itself again.
+    /// Each of the five sessions' `onEvent` goes through `report(event:in:)`, the EDS room's by `report(eds:)`, which holds a line back only
+    /// while kept work comes back. Red under: a closure that sets `statusText` itself again, or `report(eds:)` ending elsewhere.
     func testEverySessionsEventGoesThroughReport() throws {
         let app = try source("EMStudio/App/AppState.swift")
         let closures = app.components(separatedBy: ".onEvent = ").dropFirst().map { text in String(text.prefix { $0 != "\n" }) }
         XCTAssertEqual(closures.count, 5, "edx, eels, ebsd, maps and indexing")
         for closure in closures {
-            XCTAssertTrue(closure.contains("self?.report(event: $0, in: "), closure)
+            XCTAssertTrue(closure.contains("self?.report(event: $0, in: ") || closure.contains("self?.report(eds: $0)"), closure)
         }
+        XCTAssertEqual(closures.count { $0.contains("report(eds:") }, 1, "the EDS room's alone")
+        let work = try source("EMStudio/App/AppState+Work.swift")
+        let eds = try XCTUnwrap(work.components(separatedBy: "func report(eds line: String) {").dropFirst().first).components(separatedBy: "\n    }")[0]
+        XCTAssertTrue(eds.hasSuffix("\n        report(event: line, in: nil)"), eds)
     }
 
     /// `report` keeps what the closures did: the infobar line, and the SEM room's line in the session record (a start line not kept);

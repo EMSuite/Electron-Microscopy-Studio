@@ -25,6 +25,7 @@ later.
 ```sh
 xcodebuild -project EMStudio.xcodeproj -scheme EMStudio -destination 'platform=macOS' build
 tools/run-tests.sh unit         # the unit tests, and no compiler warning: run these before you open a pull request
+tools/run-tests.sh changed      # only the unit tests your changes need, for in between (tools/lib/tests_for_change.py)
 tools/run-tests.sh core         # the package's targets build alone, with no warning (the layering check)
 tools/run-tests.sh inventory    # repository checks (notices, large files, harness list, UI identifiers)
 ```

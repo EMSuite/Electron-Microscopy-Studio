@@ -10,6 +10,7 @@
 
 import ShellControls
 import ShellInspector
+import ShellUndo
 import SwiftUI
 import TEMCore
 import TEMSession
@@ -17,6 +18,7 @@ import UniformTypeIdentifiers
 
 struct SimulationSpecimenSection: View {
     let item: OpenItem
+    @Environment(\.undoManager) private var undoManager
     /// The Atom Model… panel is up.
     @State private var choosingModel = false
     /// Why the last model chosen was not opened, in the design's words.
@@ -34,7 +36,7 @@ struct SimulationSpecimenSection: View {
         InspectorSection("Specimen") {
             InspectorRow("Source") {
                 Picker("Source", selection: Binding(get: { model.atomModel == nil ? Source.phase : .model }, set: { source in
-                    if source == .phase { model.useAtomModel(nil) } else { choosingModel = true }
+                    if source == .phase { model.steps.perform(.usePhase, in: undoManager) { $0.useAtomModel(nil) } } else { choosingModel = true }
                 })) {
                     Text("Phase").tag(Source.phase)
                     Text(model.atomModel?.name ?? "Atom Model…").tag(Source.model)
@@ -46,7 +48,9 @@ struct SimulationSpecimenSection: View {
             if let atomModel = model.atomModel {
                 InspectorRow("Beam along") {
                     SegmentedPicker(label: "Beam along", items: AtomModelSpecimen.BeamAxis.allCases.map { ($0, .title($0.rawValue)) },
-                                    selection: Binding(get: { model.beamAxis }, set: { model.setBeamAxis($0) }))
+                                    selection: Binding(get: { model.beamAxis }, set: { axis in
+                                        model.steps.perform(.changeBeamDirection, in: undoManager) { $0.setBeamAxis(axis) }
+                                    }))
                     .help("The model's cell axis the beam runs along")
                     .accessibilityIdentifier("simulation.specimen.beamAxis")
                 }
@@ -67,7 +71,9 @@ struct SimulationSpecimenSection: View {
                 }
             } else {
                 InspectorRow("Thickness") {
-                    OptionalNumericField(title: "Thickness", value: model.thicknessNM, format: thicknessFormat, unit: "nm") { model.setThickness(nm: $0) }
+                    OptionalNumericField(title: "Thickness", value: model.thicknessNM, format: thicknessFormat, unit: "nm") { nm in
+                        model.steps.perform(.changeThickness, in: undoManager) { $0.setThickness(nm: nm) }
+                    }
                         .help("The specimen's thickness along the beam; it is built from whole periods of the crystal, the nearest number to this "
                               + "(0.5 to 200 nm)")
                         .accessibilityIdentifier("simulation.specimen.thickness")
@@ -95,7 +101,9 @@ struct SimulationSpecimenSection: View {
             case .failure(let refusal):
                 InspectorWarning(refusal.sentence)
                 if let strain = refusal.acceptableStrain, let crystal {
-                    Button("Build with Strain") { model.acceptStrain(strain, crystal: crystal, zoneAxis: zoneAxis) }
+                    Button("Build with Strain") {
+                        model.steps.perform(.buildWithStrain, in: undoManager) { $0.acceptStrain(strain, crystal: crystal, zoneAxis: zoneAxis) }
+                    }
                         .help("Builds the specimen with the strain named above")
                         .accessibilityIdentifier("simulation.specimen.useAnyway")
                 }
@@ -135,7 +143,7 @@ struct SimulationSpecimenSection: View {
             }
             readingModel = false
             switch read {
-            case .success(let atomModel): model.useAtomModel(atomModel)
+            case .success(let atomModel): model.steps.perform(.openAtomModel, in: undoManager) { $0.useAtomModel(atomModel) }
             case .failure(let refusal): modelRefusal = refusal.sentence
             }
         }

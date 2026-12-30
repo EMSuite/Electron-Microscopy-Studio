@@ -37,6 +37,38 @@ nonisolated final class ControlPlacementRoomsTests: XCTestCase {
         }
     }
 
+    /// Every picture hangs from the top of its pane, a zoomed one keeps its scale when the pane changes size, and all stand on the shared
+    /// ground (#1397). Red under: a pane that centres its picture, or whose picture shrinks as the bottom area opens.
+    func testPicturesHangFromTheTopAndKeepTheirScale() throws {
+        // The databar's strip and the compared pair are aligned as well as the pictures in them.
+        for (name, tops, zooms, grounds) in [
+            ("ImagePane.swift", 2, 1, 1), ("FFTSourceImagePane.swift", 1, 1, 0), ("FFTSpectrumImagePane.swift", 1, 1, 0), ("FFTRoom.swift", 0, 0, 1),
+            ("DiffractionRoom.swift", 1, 0, 1), ("MapsRoom.swift", 1, 1, 1), ("PatternsRoom.swift", 2, 2, 1), ("IndexingRoom.swift", 3, 3, 1),
+            ("IndexingCompare.swift", 2, 1, 1), ("EELSRoom.swift", 0, 0, 1),
+        ] {
+            let source = try ui(name)
+            XCTAssertEqual(source.components(separatedBy: "alignment: LayoutPolicy.pictureAlignment)").count - 1, tops, name)
+            XCTAssertEqual(source.components(separatedBy: ".zoomKeepsScale(zoomModel, box: box)").count - 1, zooms, name)
+            XCTAssertEqual(source.components(separatedBy: ".background(PictureStage(), ignoresSafeAreaEdges: [])").count - 1, grounds, name)
+        }
+    }
+
+    /// Gray says "picture": the ground stands behind the panes that show one, and a chart, a table or the Detail beside or under it keeps the
+    /// window's own. Red under: the transfer function, the histogram of two compared maps, the powder pattern or a map's Detail on the gray.
+    func testChartsAndTablesKeepTheWindowsGround() throws {
+        let ground = ".background(PictureStage(), ignoresSafeAreaEdges: [])"
+        for (name, words) in [
+            ("ImagePane.swift", ".padding(8) .clipped() \(ground) } var body: some View { VStack(spacing: 0) { picturePane "),
+            ("DiffractionRoom.swift", "DiffractionPatternPanel(item: item, analysis: analysis, view: view, rows: rows) \(ground) }"),
+            ("DiffractionSidePane.swift", ".background(pane == .powder ? AnyShapeStyle(.clear) : AnyShapeStyle(PictureStage()), ignoresSafeAreaEdges: [])"),
+            ("IndexingCompare.swift", "IndexingCompareMaps(session: session, state: state, dataset: dataset) \(ground) } trailing: { IndexingCompareHistogram("),
+            ("MapsRoom.swift", ".modifier(MapsKeyedRoom(session: session, patterns: patterns, keyboard: $keyboard)) \(ground)"),
+            ("EELSRoom.swift", "zoom: $state.mapView) \(ground) } bottom: {"),
+        ] {
+            XCTAssertTrue(try ui(name).contains(words), name)
+        }
+    }
+
     /// Every segmented control of the Image room is the full-width `SegmentedPicker`, none a `Picker` in a row; ids kept.
     /// Red under: a `.pickerStyle(.segmented)` back, a leading `InspectorRow` label, an identifier dropped.
     func testImageRoomSegmentedControlsAreSegmentedPickers() throws {

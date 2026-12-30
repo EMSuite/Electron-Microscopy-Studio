@@ -173,13 +173,23 @@ package enum ExportSnapshot {
     package static func imageMethods(of item: OpenItem, image: CalibratedImage, exportKind: String, drawn: [String],
                              software: String) -> MethodsRecord? {
         guard let source = imageSource(of: item, image: image, software: software) else { return nil }
-        return ExportMethods.imageRecord(app: methodsApp(), exportKind: exportKind, source: source,
-                                         lineage: item.measurements.lineage, drawn: drawn)
+        return withMadeSteps(ExportMethods.imageRecord(app: methodsApp(), exportKind: exportKind, source: source,
+                                                       lineage: item.measurements.lineage, drawn: drawn), of: item)
+    }
+
+    /// `record` with how the image was made before anything was measured on it: a series' sum, the edits. As it is for a file's.
+    package static func withMadeSteps(_ record: MethodsRecord, of item: OpenItem) -> MethodsRecord {
+        guard let made = item.made else { return record }
+        var record = record
+        record.steps.insert(contentsOf: made.steps, at: 0)
+        return record
     }
 
     /// A file's image as a record's source: its name, size, pixel fingerprint and calibrations; nil for a file read from nothing
     /// (a demo in memory).
     package static func imageSource(of item: OpenItem, image: CalibratedImage, software: String) -> MethodsRecord.Source? {
+        // An image the app made is of the file it was made from; its steps say how (`withMadeSteps`).
+        if let made = item.made { return made.source }
         guard let identity = item.openedIdentity else { return nil }
         return ExportMethods.source(ExportSource(image: image, software: software), byteCount: Int(identity.byteSize),
                                     fingerprint: identity.pixelSHA256, kind: "image")
@@ -231,7 +241,7 @@ package enum ExportSnapshot {
     /// The infobar, and the VoiceOver announcement, when a vector figure is written (#822).
     package nonisolated static func figureDoneLine(name: String, widthMM: Double, barLeftOut: Bool) -> String {
         let width = "\(Int(widthMM.rounded())) mm wide"
-        return barLeftOut ? "Exported \(name) without the scale bar (the image has no scale) — \(width)" : "Exported \(name) — \(width)"
+        return barLeftOut ? "Exported \(name) without the scale bar (the picture is too small for it) — \(width)" : "Exported \(name) — \(width)"
     }
 
     /// The infobar, and the VoiceOver announcement, when the CSV is written.
@@ -329,8 +339,9 @@ package enum ExportSnapshot {
             defaults: ExportImageDefaults(scaleBar: presentation.showsScaleBar, marks: true, offersMarks: !marks.isEmpty))
     }
 
-    /// The unit and factor a profile's positions are shown in when that differs from the file's (`MarkFormat.shown`, the
-    /// chart's rule): a metre axis in nm, µm or mm; nil when it is the same, or the profile is in pixels.
+    /// The unit and factor a profile's positions are written in when that differs from the file's (`MarkFormat.shown`): a metre axis in nm, µm or
+    /// mm, one unit for every line of an image, also a long one the chart shows in the next (`MarkFormat.long`); nil when it is the same, or the
+    /// profile is in pixels.
     package nonisolated static func shownPositions(of profile: LineProfile, x: AxisCalibration?, y: AxisCalibration?)
         -> (unit: String, factor: Double)? {
         let axes = MarkFormat.shown(x: x, y: y)
@@ -357,7 +368,7 @@ package enum ExportSnapshot {
     /// One item's snapshots: its own owners and nothing else.
     package static func imageSnapshot(of item: OpenItem, software: String = softwareName()) -> ExportImageSnapshot? {
         guard let image = item.session.image,
-              var snapshot = imageSnapshot(image: image, url: item.url, presentation: item.presentation,
+              var snapshot = imageSnapshot(image: image, url: item.fileURL, presentation: item.presentation,
                                            measurements: item.measurements, software: software) else { return nil }
         snapshot.methods = imageMethods(of: item, image: image, exportKind: "image-png", drawn: [], software: software)
         return snapshot
@@ -365,7 +376,7 @@ package enum ExportSnapshot {
 
     package static func profileSnapshot(of item: OpenItem, software: String = softwareName()) -> ExportProfileSnapshot? {
         guard let image = item.session.image,
-              var snapshot = profileSnapshot(image: image, url: item.url, measurements: item.measurements, software: software)
+              var snapshot = profileSnapshot(image: image, url: item.fileURL, measurements: item.measurements, software: software)
         else { return nil }
         snapshot.methods = imageMethods(of: item, image: image, exportKind: "profile-csv",
                                         drawn: ["the selected line profile's samples"], software: software)

@@ -17,6 +17,8 @@ nonisolated struct StartOverRequest: Equatable, Sendable {
     /// Which file of its room: the answer is for no other that has come in its place.
     let document: String
     let name: String
+    /// Marks kept for the file earlier that do not fit its picture go too: nothing else clears them.
+    var deletesKeptMarks = false
 
     var title: String { "Start over on “\(name)”?" }
     /// What goes and what stays, by what the document has.
@@ -24,6 +26,7 @@ nonisolated struct StartOverRequest: Equatable, Sendable {
         switch target {
         case .image:
             "The FFT, diffraction and particle work on this file is cleared. The file, its marks and the scale set in Image stay as they are."
+                + (deletesKeptMarks ? " The marks kept for it earlier, which do not fit its picture, are deleted." : "")
         case .ebsdDataset, .orientationMap:
             "The processing, the phases and the indexing done on this scan are cleared. The file stays as it is."
         case .eds:
@@ -71,9 +74,10 @@ extension AppState {
             letGoOfFresh(URL(fileURLWithPath: eels.filePath))
         }
         eels.onBind = { [weak self] loaded, url in
-            // A document made in memory (the demo) has no file to find its work by.
-            guard let self, let url, !freshOpens.contains(url) else { return }
+            // A document made in memory has no file to find its work by.
+            guard let self, let url, !DemoDocuments.isAnyDemo(url), !freshOpens.contains(url) else { return }
             work.follow(.eels, file: url, name: loaded.fileName, section: "eels", read: { [weak eels] in eels?.work },
+                        joined: { $0.joined(with: $1) },
                         complete: { [weak eels] saved, _ in eels?.complete(from: saved) },
                         restore: { [weak eels] saved, _ in eels?.restore(saved) })
         }
@@ -81,14 +85,13 @@ extension AppState {
         edx.onWillReplace = { [weak self] in
             guard let self else { return }
             work.leave(.eds)
-            edsRestore = nil; edsCameBack = false
+            edsRestore = nil; edsCameBack = false; edsReturned = nil
             semEDS.clear()   // the same file opened again may hold something else by now
             if let url = edsFile { letGoOfFresh(url) }
         }
         edx.onBind = { [weak self] source in
-            // A spectrum image made in memory (the demo) has no file; the shipped spectrum opens the same way each time.
-            guard let self, let url = edsFile, url.standardizedFileURL != DemoDocuments.Shipped.semEDSSpectrum.url?.standardizedFileURL,
-                  !freshOpens.contains(url) else { return }
+            // A spectrum image made in memory has no file.
+            guard let self, let url = edsFile, !DemoDocuments.isAnyDemo(url), !freshOpens.contains(url) else { return }
             edsRestore = work.follow(.eds, file: url, name: source.metadata.fileName, section: "eds",
                                      read: { [weak self] in self?.edsSavedWork },
                                      complete: { [weak self, weak source] saved, _ in
@@ -97,8 +100,18 @@ extension AppState {
                                          return nil
                                      },
                                      restore: { [weak self, weak source] saved, _ in
-                                         guard let self, let source, let coming = edx.restore(saved.room, on: source) else { return nil }
+                                         guard let self, let source else { return nil }
+                                         isRestoringEDS = true
+                                         defer { isRestoringEDS = false }
+                                         guard let coming = edx.restore(saved.room, on: source) else { return nil }
                                          edsCameBack = saved.hasFileElements
+                                         edsReturned = edx.work
+                                         edsSteps = saved.steps
+                                         Task { [weak self] in
+                                             await coming.value
+                                             await self?.edx.settled()
+                                             self?.edsReturned = nil   // from here on what runs is the person's
+                                         }
                                          return coming
                                      })
         }
@@ -112,7 +125,7 @@ extension AppState {
             if let url = ebsd.document?.url { letGoOfFresh(url) }
         }
         ebsd.onOpened = { [weak self] document in
-            guard let self, let url = document.url, !IndexingSession.isDemoScan(document), !freshOpens.contains(url) else { return }
+            guard let self, let url = document.url, !DemoDocuments.isAnyDemo(url), !freshOpens.contains(url) else { return }
             work.follow(.patterns, file: url, name: document.fileName, section: "patterns", read: { [weak ebsd, weak indexing] () -> PatternsWork? in
                 guard let ebsd, let indexing else { return nil }
                 return PatternsWork(ebsd, indexing)
@@ -129,9 +142,9 @@ extension AppState {
 
     /// The file at `url` leaves a room or the sidebar: opened again it has its kept work, unless one of its images is still open (a spectrum
     /// image follows the image selected, so its room lets go of the file and takes it again while the file stays open).
-    private func letGoOfFresh(_ url: URL, closing: OpenItem? = nil) {
-        let path = url.standardizedFileURL.path
-        guard !openItems.items.contains(where: { $0 !== closing && $0.url.standardizedFileURL.path == path }) else { return }
+    func letGoOfFresh(_ url: URL, closing: OpenItem? = nil) {
+        let path = FreshOpens.path(url)
+        guard !openItems.items.contains(where: { $0 !== closing && FreshOpens.path($0.url) == path }) else { return }
         freshOpens.remove(url)
     }
 
@@ -148,6 +161,22 @@ extension AppState {
     func openEDS(_ url: URL) -> Task<Void, Never> {
         edsOpened = url
         return holdingFolder(of: url) { edx.open(url: $0) }
+    }
+
+    /// Whether all that runs in the EDS room is what it makes again of the work that came back with its file, which is kept: the check of the fit and
+    /// the composition maps go on once the work is there. A step the work does not ask for is the person's: a slow one is not in `EDXSession.work`.
+    var isEDSReturning: Bool {
+        guard let edsReturned else { return work.restoring.contains(.eds) }
+        guard let steps = edsSteps, edx.work == edsReturned else { return false }
+        return (steps.isQuantified || !(edx.isFitting || edx.isChecking)) && (steps.hasMaps || edx.mapsState != .running)
+            && (steps.isAutoIDDue || edx.autoID != .running)
+    }
+
+    /// A line of the EDS room. As the work comes back the room says again that the file opened, over the line that names the work; it is said
+    /// only where it tells what could not be used.
+    func report(eds line: String) {
+        if isRestoringEDS, edx.workLeftOut == nil { return }
+        report(event: line, in: nil)
     }
 
     /// What the person did in the EDS room; nil while it only holds the elements an SEM file names, which the app picked.
@@ -172,7 +201,7 @@ extension AppState {
     var canStartOver: Bool {
         guard let target = documentTarget else { return false }
         return switch target {
-        case .image: openItems.selected?.hasWorkToClear ?? false
+        case .image: openItems.selected.map { $0.hasWorkToClear || $0.hasKeptMarksToDelete } ?? false
         case .ebsdDataset, .orientationMap: closesTheScan(target) && (ebsd.work != nil || indexing.work != nil)
         case .eels: eels.work != nil
         case .eds: edsWork != nil && !work.restoring.contains(.eds)   // the work on its way back would come after the start
@@ -188,7 +217,8 @@ extension AppState {
         case .eds: edx.source?.metadata.fileName
         case .eels: eels.source?.fileName
         }
-        startOverRequest = StartOverRequest(target: target, document: documentIdentity(target), name: name ?? "this file")
+        startOverRequest = StartOverRequest(target: target, document: documentIdentity(target), name: name ?? "this file",
+                                            deletesKeptMarks: target == .image && openItems.selected?.hasKeptMarksToDelete == true)
     }
 
     /// Tells the file `target` stands for now from another in the same room.
@@ -206,7 +236,12 @@ extension AppState {
         startOverRequest = nil
         guard request.target == documentTarget, request.document == documentIdentity(request.target), canStartOver else { return }
         switch request.target {
-        case .image: openItems.selected?.startOver()
+        case .image:
+            openItems.selected?.startOver()
+            if request.deletesKeptMarks, let item = openItems.selected, let why = work.deleteKeptMarks(of: item) {
+                report(event: "The marks kept for \(request.name) could not be deleted: \(why)", in: nil)
+                return
+            }
         case .ebsdDataset, .orientationMap: ebsd.startOver()
         case .eels:
             // Aligned cubes are read again from the file, inside its folder's grant; the room says why when it cannot.
@@ -217,7 +252,7 @@ extension AppState {
             }
             return
         case .eds:
-            edsCameBack = false
+            edsCameBack = false; edsReturned = nil
             edx.startOver()
             Task { await semEDS.pickFileElements(in: edx) }
         }

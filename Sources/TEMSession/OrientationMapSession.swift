@@ -147,6 +147,8 @@ package final class OrientationMapSession {
     }()
     /// The keys of the map's indexed phases with a point group, in phase id order, once made.
     package private(set) var keys: [PhaseKey] = []
+    /// No phase of the map has a point group, so no key will come. Not said while the keys are still being made.
+    package var hasNoColourKey: Bool { document != nil && texturePhases.isEmpty }
 
     // MARK: Analysis (P5-04)
 

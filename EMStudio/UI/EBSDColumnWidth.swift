@@ -62,8 +62,8 @@ nonisolated struct EBSDColumnWidth: Equatable, Sendable {
     static let phase = EBSDColumnWidth(min: 38, ideal: 46)
     /// The same in the Results, whose columns share out the room that is left: all of it goes here, up to "not indexed".
     static let resultsPhase = EBSDColumnWidth(min: 38, ideal: 74)
-    /// "{200}", "{10-11}".
-    static let family = EBSDColumnWidth(min: 36, ideal: 46)
+    /// "{200}", "{10-11}" under "Family" (33 pt). One width: given a lesser one, the system's table took it in every window and wrote "Fam…".
+    static let family = EBSDColumnWidth(min: 48, ideal: 48)
 
     /// The Bands table's columns, in their order.
     static let bands: [EBSDColumnWidth] = [.rank, .signedPixels, .fourFigures, .peak, .bandWidth, .family, .bandFit]

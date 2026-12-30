@@ -140,6 +140,10 @@ nonisolated final class DriftSumModelTests: XCTestCase {
         XCTAssertTrue(data[3].hasSuffix(",no"), data[3])
         XCTAssertFalse(lines.contains { $0.contains("frame 1 of 6") })
 
+        let unsummed = DriftSum.csv(measurement, sum: nil, source: source).split(separator: "\n").map(String.init)
+        XCTAssertTrue(unsummed.contains { $0.hasPrefix("# sum: none") })
+        XCTAssertTrue(unsummed.last?.hasSuffix(",") == true, "no frame is said to be in a sum that was not made")
+
         let steps = DriftSum.steps(result) + ImageEdit.steps([.turnLeft, .smooth(sigma: 1)])
         XCTAssertEqual(steps.map(\.name), ["Drift measurement", "Sum", "Turned 90° left", "Smoothed with a Gaussian of 1 px"])
         XCTAssertEqual(steps[1].settings.last, .init(name: "frames left out", value: .text("3")))

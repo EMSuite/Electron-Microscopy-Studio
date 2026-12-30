@@ -60,8 +60,8 @@ package nonisolated enum FigureExport {
     }
 
     /// The figure of the image: its picture across the style's width, then the marks (when `options.marks`) and the scale bar
-    /// (when `options.scaleBar` and the image is calibrated) as vectors. `barLeftOut` is true when the bar was asked for and the
-    /// image has no scale for it. Throws `ExportFile.Failure.tooLarge` above `ImageExport.maximumSide`, as the PNG does.
+    /// (when `options.scaleBar`) as vectors. `barLeftOut` is true when the bar was asked for and the picture is too small for it
+    /// (`barPlan`). Throws `ExportFile.Failure.tooLarge` above `ImageExport.maximumSide`, as the PNG does.
     package static func scene(source: ExportSource, display: ImageExport.Display, marks: [ImageExport.Mark], options: ImageExport.Options,
                               width: FigureStyle.Width) throws -> (scene: FigureScene, barLeftOut: Bool) {
         guard display.width <= ImageExport.maximumSide, display.height <= ImageExport.maximumSide else {
@@ -73,7 +73,7 @@ package nonisolated enum FigureExport {
         let k = style.widthPoints / Double(display.width)
         let height = Double(display.height) * k
         var layers: [FigureLayer] = [.raster(raster, frame: FigureRect(x: 0, y: 0, width: style.widthPoints, height: height))]
-        let plan = options.scaleBar ? ImageExport.scaleBarPlan(x: source.x, y: source.y, width: display.width, height: display.height) : nil
+        let plan = options.scaleBar ? barPlan(source: source, display: display, pointsPerPixel: k, height: height, typeSize: style.typeSize) : nil
         if options.marks {
             layers += markLayers(marks, pointsPerPixel: k, picture: CGSize(width: style.widthPoints, height: height), typeSize: style.typeSize,
                                  bar: plan.map { barPlate($0, pointsPerPixel: k, height: height, typeSize: style.typeSize) })
@@ -122,16 +122,18 @@ package nonisolated enum FigureExport {
 
     private static func box(_ rect: FigureRect) -> HKLLabelPlacement.Box { (SIMD2(rect.x, rect.y), SIMD2(rect.x + rect.width, rect.y + rect.height)) }
 
-    /// The plate of a word: the word with a point at each side, and one em high.
+    /// The plate of a word: the word with a point at each side, and one em high; higher under an "Å", whose ring rides above the capitals and
+    /// was cut by the plate of the word over it.
     package static func plateSize(_ word: String, typeSize: Double) -> CGSize {
-        CGSize(width: wordWidth(word, typeSize: typeSize) + 2, height: typeSize)
+        let hasRing = word.precomposedStringWithCanonicalMapping.contains("\u{C5}")
+        return CGSize(width: wordWidth(word, typeSize: typeSize) + 2, height: typeSize * (hasRing ? 1.2 : 1))
     }
 
     /// `word` centred on its plate.
-    static func wordLayers(_ word: String, on plate: CGRect, typeSize: Double, color: FigureColor) -> [FigureLayer] {
+    package static func wordLayers(_ word: String, on plate: CGRect, typeSize: Double, color: FigureColor) -> [FigureLayer] {
         [.path(.rectangle(FigureRect(x: plate.minX, y: plate.minY, width: plate.width, height: plate.height), fill: plateColor)),
-         // Helvetica stands 0.72 em tall on its baseline and hangs 0.21 below it.
-         .text(FigureText(word, at: FigurePoint(x: plate.midX - wordWidth(word, typeSize: typeSize) / 2, y: plate.midY + 0.26 * typeSize), color: color))]
+         // Helvetica stands 0.72 em tall on its baseline, 0.93 with the ring of an "Å", and hangs 0.21 below it.
+         .text(FigureText(word, at: FigurePoint(x: plate.midX - wordWidth(word, typeSize: typeSize) / 2, y: plate.maxY - 0.24 * typeSize), color: color))]
     }
 
     /// Where the value of a mark at `points` stands: beside a line or outside an angle as on the screen (`MarkDrawing`), above and to the
@@ -215,6 +217,15 @@ package nonisolated enum FigureExport {
         let ticks = ends.count == 2 ? MarkDrawing.ticks(from: ends[0], to: ends[1], length: endTick) : []
         let lines = [points] + ticks.map { [FigurePoint(x: $0.0.x, y: $0.0.y), FigurePoint(x: $0.1.x, y: $0.1.y)] }
         return edged(lines.map { FigurePath(points: $0, stroke: markColor, lineWidth: markLineWidth) })
+    }
+
+    /// The bar's length and label (ImagoKit's `ScaleBarMath`, as the PNG's), or nil when its plate is wider than half the picture or higher than
+    /// all of it. Measured in the figure's points: a 64-pixel image has no room for a bar in the PNG's pixels, and plenty across 90 mm (#1217).
+    static func barPlan(source: ExportSource, display: ImageExport.Display, pointsPerPixel k: Double, height: Double, typeSize: Double) -> ScaleBarPlan? {
+        guard let plan = ScaleBarMath.plan(x: source.x, y: source.y, width: display.width, height: display.height, unitLabel: UnitDisplay.label)
+        else { return nil }
+        let plate = barPlate(plan, pointsPerPixel: k, height: height, typeSize: typeSize)
+        return plate.width <= Double(display.width) * k / 2 && plate.y >= 0 ? plan : nil
     }
 
     /// The scale bar's plate at the bottom left of a picture `height` points high.
@@ -373,8 +384,12 @@ package nonisolated enum FigureExport {
         }
         if !extras.table.isEmpty {
             bottom += typeSize
-            scene.layers.append(.table(FigureTable(origin: FigurePoint(x: 0, y: bottom), columnWidths: tableColumnWidths(typeSize: typeSize),
-                                                   anchors: tableAnchors, header: tableHeader, rows: extras.table)))
+            // A column no row has a value in is left out: a pattern without a phase has no hkl and nothing listed.
+            let columns = tableHeader.indices.filter { column in extras.table.contains { !$0[column].isEmpty } }
+            let widths = tableColumnWidths(typeSize: typeSize)
+            scene.layers.append(.table(FigureTable(origin: FigurePoint(x: 0, y: bottom), columnWidths: columns.map { widths[$0] },
+                                                   anchors: columns.map { tableAnchors[$0] }, header: columns.map { tableHeader[$0] },
+                                                   rows: extras.table.map { row in columns.map { row[$0] } })))
             bottom += Double(extras.table.count + 1) * rowHeight
         }
         scene.heightMM = bottom / FigureScene.pointsPerMillimetre
@@ -410,7 +425,7 @@ package nonisolated enum FigureExport {
             layers += edged([FigureMarkers(shape: .cross, centers: unexplained, size: spotRing, stroke: unexplainedColor, lineWidth: markLineWidth)])
         }
         let typeSize = made.scene.style.typeSize, height = made.scene.heightPoints
-        let plan = scaleBar ? ImageExport.scaleBarPlan(x: source.x, y: source.y, width: display.width, height: display.height) : nil
+        let plan = scaleBar ? barPlan(source: source, display: display, pointsPerPixel: k, height: height, typeSize: typeSize) : nil
         if labels {
             layers += patternWords(overlay, spots: spots, hasTable: !extras.table.isEmpty,
                                    bar: plan.map { barPlate($0, pointsPerPixel: k, height: height, typeSize: typeSize) },
@@ -484,7 +499,9 @@ package nonisolated enum FigureExport {
         /// a d), nearer to its own mark than to another ring or dot: a word between two is read as the wrong one's. False where there is no room.
         func write(_ words: String, at i: Int, beside: Bool) -> Bool {
             let at = rings[i].centre, word = size(words), low = at + SIMD2(reach + 1, -word.y)
-            let others: [SIMD2<Double>] = dots + rings.indices.filter { $0 != i }.map { rings[$0].centre }
+            // A prediction in this very ring is no neighbour: beside a dot off the ring's middle every place seemed the dot's, and the spot had no word.
+            let others: [SIMD2<Double>] = dots.filter { HKLLabelPlacement.clears(($0, $0), at, reach) }
+                + rings.indices.filter { $0 != i }.map { rings[$0].centre }
             let places = (beside ? [(low: low, high: low + word)] : []) + HKLLabelPlacement.places(nextTo: at, reach: reach, size: word, in: picture)
             let box = places.first { (box: HKLLabelPlacement.Box) -> Bool in
                 guard isClear(box) else { return false }

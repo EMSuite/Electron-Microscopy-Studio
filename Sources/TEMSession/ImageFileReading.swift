@@ -54,7 +54,7 @@ package nonisolated enum ImageFileReading {
             // and restores with it) and what the sidecar beside it makes of it, as for a single image. Inside the live scope.
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
             let identity = stack.identity(firstFrame: first, fileByteSize: size)
-            let kept = request.keptMarks?.marks(ofFileAt: url)
+            let found = request.keptMarks?.read(ofFileAt: url) ?? KeptMarksRead(), kept = found.marks
             let sidecar = SessionGrants.outcome(source: sessionSource, opened: identity, image: first).with(kept, opened: identity, image: first) {
                 SessionGrants.contents(source: sessionSource)
             }
@@ -63,7 +63,7 @@ package nonisolated enum ImageFileReading {
                                thumbnail: canvas.thumbnail(maxSide: Thumbnail.defaultMaxSide),
                                bookmark: nil, identity: identity, sidecar: sidecar, stack: stack,
                                hasGrant: SessionGrants.bookmark(forSource: sessionSource) != nil, sem: sem,
-                               leavesKeptMarks: kept.map { $0.restored(on: identity, x: first.x, y: first.y) == nil } ?? false)
+                               keptMarksLeft: found.left(on: identity, image: first))
         }
         let (picture, metadata, sem, cut) = try decode(url, part: request.part, keepsDatabar: request.keepsDatabar)
         try Task.checkCancellation()
@@ -71,7 +71,7 @@ package nonisolated enum ImageFileReading {
         // The display copy and its thumbnail, and the identity of the pixels just read (what saved marks describe), side by side:
         // each passes over every pixel, and on a 19433 × 19320 SEM TIFF each is seconds (macEM#562).
         let size = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? LinkedFile.byteCount(ofFileAt: url) ?? 0)   // a .zspy folder states none
-        let kept = request.bookmark == nil ? request.keptMarks?.marks(ofFileAt: url) : nil
+        let found = (request.bookmark == nil ? request.keptMarks : nil)?.read(ofFileAt: url) ?? KeptMarksRead(), kept = found.marks
         // Marks saved on the picture with its databar in it (by a version that did not find the databar, or with the switch off) belong
         // to that picture: the file opens on it, its Databar switch off.
         let marked = request.bookmark == nil && !request.keepsDatabar ? wholePicture(markedAt: sessionSource, kept: kept, scan: picture, cut: cut, size: size) : nil
@@ -93,13 +93,16 @@ package nonisolated enum ImageFileReading {
                 return SessionGrants.outcome(source: sessionSource, opened: SessionSourceIdentity.of(other, fileByteSize: size), image: other)
             }, file: { SessionGrants.contents(source: sessionSource) }) : SidecarOutcome.none
         try Task.checkCancellation()
+        // Another maker's record in the file: its scale is in no text file.
+        let hasRecord = sem != nil || !metadata.isEmpty
+        let closedScaleFile = image.x?.isCalibrated == true || hasRecord ? nil : SEMTextFile.closed(beside: url)
         // Nil when none can be made: the item then keeps its pixels for its life (`OpenItems`' memory rule).
         let bookmark = try? SecurityScopedBookmark.make(for: url)
         return OpenedImage(image: image, canvas: canvas, metadata: metadata, url: url,
                            thumbnail: thumbnail, bookmark: bookmark, identity: identity, sidecar: sidecar,
                            hasGrant: SessionGrants.bookmark(forSource: sessionSource) != nil, sem: sem,
                            databar: keepsDatabar ? nil : cut.map { Self.canvas(for: $0.strip) }, databarCut: cut, keepsDatabar: keepsDatabar,
-                           leavesKeptMarks: kept.map { $0.restored(on: identity, x: image.x, y: image.y) == nil } ?? false)
+                           keptMarksLeft: found.left(on: identity, image: image), closedScaleFile: closedScaleFile)
     }
 
     /// The frames of the file at `url` when it is a stack read on demand (a multi-page TIFF, a DigitalMicrograph image stack, a NumPy array of images; the

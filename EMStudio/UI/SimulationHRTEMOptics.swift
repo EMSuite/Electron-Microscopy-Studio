@@ -12,23 +12,23 @@
 import Charts
 import ShellControls
 import ShellInspector
+import ShellUndo
 import SwiftUI
 import TEMCore
 import TEMSession
 
 struct SimulationMicroscopeSection: View {
-    let model: SimulationModel
-    /// The document's diffraction state: its typed beam energy is the voltage of both its pattern and its image.
-    let analysis: DiffractionAnalysis
+    let simulation: OpenItem
     /// Called after every change, so the image follows.
     let changed: () -> Void
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
-        let optics = model.optics
+        let optics = simulation.multislice.optics
         InspectorSection("Microscope") {
             InspectorRow("Voltage") {
                 OptionalNumericField(title: "Voltage", value: optics.volts / 1000, format: wholeFormat, unit: "kV") { kV in
-                    if set({ $0.volts = kV * 1000 }) { analysis.typedBeamKV = kV }
+                    change(.changeVoltage) { $0.setVoltage(kV: kV) }
                 }
                 .help("The beam energy of the document, its pattern's and its image's; a new voltage computes the exit waves again")
                 .accessibilityIdentifier("simulation.microscope.voltage")
@@ -36,7 +36,7 @@ struct SimulationMicroscopeSection: View {
             InspectorRow("Optics") {
                 let current = HRTEMPreset.of(optics)
                 Picker("Optics", selection: Binding(get: { current },
-                                                    set: { preset in set { $0 = preset.applied(to: $0) } })) {
+                                                    set: { preset in set(.changeOptics) { $0 = preset.applied(to: $0) } })) {
                     // Custom is the state the fields put the optics in, never a choice: picking it would change nothing.
                     ForEach(HRTEMPreset.allCases.filter { $0 != .custom || current == .custom }, id: \.self) { preset in
                         Text(preset.rawValue).tag(preset).disabled(preset == .custom)
@@ -47,20 +47,20 @@ struct SimulationMicroscopeSection: View {
                 .accessibilityIdentifier("simulation.microscope.optics")
             }
             InspectorRow("Cₛ") {
-                OptionalNumericField(title: "Spherical aberration", value: optics.csMM, format: fineFormat, unit: "mm") { cs in set { $0.csMM = cs } }
+                OptionalNumericField(title: "Spherical aberration", value: optics.csMM, format: fineFormat, unit: "mm") { cs in set(.changeSphericalAberration) { $0.csMM = cs } }
                     .help("Spherical aberration, Cₛ")
                     .accessibilityIdentifier("simulation.microscope.cs")
             }
             InspectorRow("Focal spread") {
                 OptionalNumericField(title: "Focal spread", value: optics.focalSpreadNM, format: fineFormat, unit: "nm") { spread in
-                    set { $0.focalSpreadNM = spread }
+                    set(.changeFocalSpread) { $0.focalSpreadNM = spread }
                 }
                 .help("The 1/e half-width of the focal spread (temporal coherence); 0 for none")
                 .accessibilityIdentifier("simulation.microscope.focalSpread")
             }
             InspectorRow("Angular spread") {
                 OptionalNumericField(title: "Angular spread", value: optics.angularSpreadMrad, format: fineFormat, unit: "mrad") { spread in
-                    set { $0.angularSpreadMrad = spread }
+                    set(.changeAngularSpread) { $0.angularSpreadMrad = spread }
                 }
                 .help("The beam's divergence (spatial coherence); 0 for none, abTEM's default")
                 .accessibilityIdentifier("simulation.microscope.angularSpread")
@@ -68,12 +68,14 @@ struct SimulationMicroscopeSection: View {
         }
     }
 
-    /// Edits the optics through the model's one validated path; true when the edit was kept (and the image follows).
-    @discardableResult
-    private func set(_ edit: (inout HRTEMOptics) -> Void) -> Bool {
-        guard model.changeOptics(edit) else { return false }
+    /// Edits the optics through the model's one validated path, as one step.
+    private func set(_ name: UndoName, _ edit: (inout HRTEMOptics) -> Void) {
+        change(name) { $0.model.changeOptics(edit) }
+    }
+
+    private func change(_ name: UndoName, _ edit: (SimulationLens) -> Void) {
+        simulation.lens.steps.perform(name, in: undoManager, edit)
         changed()
-        return true
     }
 }
 
@@ -87,8 +89,8 @@ struct HRTEMTransferStrip: View {
     var body: some View {
         if DemoDocuments.isHRTEM(item.url), let simulation = appState.simulationDocument(ofHRTEM: item) {
             let model = simulation.multislice
+            Divider()
             VStack(alignment: .leading, spacing: 4) {
-                Divider()
                 switch Result(catching: { try HRTEMTransferCurve.of(model.optics, defocusNM: model.effectiveDefocusNM) }) {
                 case .success(let curve):
                     let reach = curve.frequencies.last ?? 0
@@ -98,6 +100,7 @@ struct HRTEMTransferStrip: View {
                     InspectorWarning("No transfer function: \(ErrorDetail.text(error))", font: .callout)
                 }
             }
+            .padding(8)
         }
     }
 }

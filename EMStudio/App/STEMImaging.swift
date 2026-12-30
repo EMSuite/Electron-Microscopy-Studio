@@ -3,7 +3,7 @@
 //  Role: a Simulation document's STEM image in the Image room (#913, plan row MA10). The image is an item of its own, "STEM of
 //        Simulation 1" (`DemoDocuments.stemURL`), as the HRTEM image is (SimulationImaging.swift), so the Image, FFT and Profile tools
 //        work on it. The document's `STEMModel` holds the run; every slice that lands, and every move of the band, redraws the item's
-//        pixels (`OpenItems.showComputed`). Nothing here makes a number.
+//        pixels (`OpenItems.showComputed`). What the run is made of and the picture it gives are `STEMDocument`'s, shared with the iPad.
 //
 
 import FormatoCore
@@ -66,47 +66,20 @@ extension AppState {
         }
     }
 
-    /// Why the probe wraps onto its own copies in `simulation`'s box (`STEMImage.wrapSentence`), for the run of the settings now.
-    func stemWrapSentence(of simulation: OpenItem) -> String? {
-        guard case .success(let run) = stemRun(of: simulation) else { return nil }
-        let box = run.built.slabBox
-        return STEMImage.wrapSentence(thicknessNM: box.z / 10, boxAngstrom: min(box.x, box.y),
-                                      semiangleMrad: simulation.stem.settings.semiangleMrad, volts: run.key.volts)
-    }
+    /// Why the probe wraps onto its own copies in `simulation`'s box (`STEMDocument.wrapSentence`), for the run of the settings now.
+    func stemWrapSentence(of simulation: OpenItem) -> String? { simulation.stemDocument.wrapSentence() }
 
-    /// The run's key for `simulation`'s specimen (the atom model when one is open, else the phase), optics and vibrations now, with
-    /// the specimen built at least 20 Å across; or why there is none, in the room's words.
-    func stemRun(of simulation: OpenItem) -> Result<(key: STEMModel.RunKey, built: SimulationSpecimen.Built, specimen: String), STEMRefusal> {
-        let analysis = simulation.diffraction, model = simulation.multislice
-        let crystal = analysis.simulatedPhase
-        guard let source = model.sourceIdentity(crystal: crystal) else { return .failure(STEMRefusal(sentence: "Add a phase to simulate.")) }
-        guard let kV = analysis.typedBeamKV else { return .failure(STEMRefusal(sentence: "Type the beam energy to simulate.")) }
-        let zoneAxis = analysis.simulation.zoneAxis
-        switch model.thermalSpecimen(crystal: crystal, zoneAxis: zoneAxis) {
-        case .failure(let refusal): return .failure(STEMRefusal(sentence: refusal.sentence))
-        case .success(let built):
-            let key = simulation.stem.key(source: source, zoneAxis: model.sourceZoneAxis(zoneAxis), thicknessNM: model.thicknessNM,
-                                          maximumStrain: model.maximumStrain(crystal: crystal, zoneAxis: zoneAxis), volts: kV * 1000,
-                                          csMM: model.optics.csMM, thermal: model.thermal)
-            return .success((key, built, model.sourceName(crystal: crystal, zoneAxis: zoneAxis) ?? source))
-        }
-    }
+    /// The run `simulation`'s settings ask for, or why there is none (`STEMDocument.run`).
+    func stemRun(of simulation: OpenItem) -> Result<STEMDocument.Run, STEMRefusal> { simulation.stemDocument.run() }
 
-    /// Simulate (and Continue) for `simulation`'s STEM image, the image's toolbar verb, ⌘R and the door's run_stem (#1047): the run of the specimen, optics and vibrations now, the image redrawn
+    /// Simulate (and Continue) for `simulation`'s STEM image, the image's toolbar verb, ⌘R and the door's run_stem (#1047), the image redrawn
     /// as each slice lands. Returns when the run ends.
     func simulateSTEM(of simulation: OpenItem) async {
-        guard case .success(let run) = stemRun(of: simulation) else { return }
-        let model = simulation.stem
-        let settings = model.settings, built = run.built, specimen = run.specimen
-        let csMM = simulation.multislice.optics.csMM, thermal = simulation.multislice.thermal, volts = run.key.volts
-        await model.simulate(run.key, isWanted: { [weak self, weak simulation] in
-            guard let self, let simulation, case .success(let now) = stemRun(of: simulation) else { return false }
-            return now.key == run.key
-        }, prepare: {
-            try STEMImage.prepare(built, settings: settings, csMM: csMM, volts: volts, thermal: thermal, specimen: specimen)
-        }, landed: { [weak self] in self?.refreshSTEMImage(of: simulation) })
-        refreshSTEMImage(of: simulation)
+        await simulation.stemDocument.simulate { [weak self] in self?.refreshSTEMImage(of: simulation) }
     }
+
+    /// The run the settings now have from before, in place of the one shown (`STEMModel.takeKept`).
+    func takeKeptSTEM(of simulation: OpenItem) { simulation.stemDocument.takeKept() }
 
     /// After an Open's items have landed: a STEM image among them is selected in the Image room and drawn from its document's run
     /// when there is one.
@@ -119,20 +92,12 @@ extension AppState {
 
     /// Puts the image of `simulation`'s run, for its band at the HRTEM field of view, into its STEM item, in whichever window holds
     /// it: the placeholder while a new run has no position yet, so the last run's image never stands for this one ("computing" while
-    /// the run goes, else "not computed yet", #1022). Nothing while the band gives no image (the section says why:
-    /// `STEMModel.bandRefusal`) or the item is closed.
+    /// the run goes, else "not computed yet", #1022), and while the band gives no image of a run just shown again. Nothing while the band
+    /// gives none of the run on screen (the section says why: `STEMModel.bandRefusal`) or the item is closed.
     func refreshSTEMImage(of simulation: OpenItem) {
         let url = DemoDocuments.stemURL(of: simulation.url)
         guard let held = pairedItem(at: url) else { return }
-        let image: CalibratedImage
-        if simulation.stem.scan?.isEmpty == true {
-            image = DemoDocuments.stemPlaceholder(name: url.lastPathComponent, computing: simulation.stem.isRunning)
-        } else if case .success(let drawn)? = simulation.stem.image(fieldOfViewNM: simulation.multislice.optics.fieldOfViewNM,
-                                                                     name: url.lastPathComponent) {
-            image = drawn
-        } else {
-            return
-        }
+        guard let image = simulation.stemDocument.picture(name: url.lastPathComponent) else { return }
         let canvas = Self.canvas(for: image)
         held.state.openItems.showComputed(held.item, OpenedImage(image: image, canvas: canvas, metadata: AcquisitionMetadata(), url: url,
                                                                  thumbnail: canvas.thumbnail(maxSide: Thumbnail.defaultMaxSide),
@@ -140,9 +105,4 @@ extension AppState {
         // The open's line was written for the placeholder (64 × 64 px): say the image's size and scale (#1005).
         if !(simulation.stem.scan?.isEmpty ?? true) { held.state.restateOpenedLine(of: held.item, image: image) }
     }
-}
-
-/// Why a STEM run cannot start, in the room's words.
-struct STEMRefusal: Error, Equatable {
-    let sentence: String
 }

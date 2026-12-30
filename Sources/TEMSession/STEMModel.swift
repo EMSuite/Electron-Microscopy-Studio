@@ -10,6 +10,7 @@
 
 import Foundation
 import Observation
+import ShellUndo
 import TEMCore
 
 @Observable
@@ -26,15 +27,38 @@ package final class STEMModel {
     package private(set) var progress: Double?
     /// Why the last run gave no image, in the kit's or the plan's words.
     package private(set) var failure: String?
+    /// The run that `failure` is of; nil when there was none, or another document's run was in the way.
+    package private(set) var failedKey: RunKey?
+    /// A new run is being prepared, so `scan` is still the one before.
+    package private(set) var isPreparing = false
     @ObservationIgnored private var scanKey: RunKey?
     @ObservationIgnored private var running: (number: Int, task: Task<Void, Never>, stop: STEMImage.StopRequest)?
     @ObservationIgnored private var runNumber = 0
+    /// Counts the runs shown, and the one whose image was drawn last: a band that gives no image leaves the last one only while it is of the
+    /// same run.
+    @ObservationIgnored private var scanNumber = 0
+    @ObservationIgnored private var drawnScanNumber = 0
+    package var isDrawn: Bool { drawnScanNumber == scanNumber }
+    package func markDrawn() { drawnScanNumber = scanNumber }
+    /// The run a newer one replaced, without its potential: of the settings before.
+    @ObservationIgnored private var kept: (key: RunKey, scan: STEMScan)?
+    /// The steps of Edit > Undo (`SimulationSteps.swift`).
+    @ObservationIgnored package private(set) lazy var steps = UndoRecorder<STEMModel, PartsChange<Setup>>(self, read: {
+        Setup(settings: $0.settings, detector: Setup.Detector(preset: $0.detector, customBand: $0.customBand))
+    }, write: { model, setup, _ in
+        if model.settings != setup.settings { model.failure = nil }
+        model.settings = setup.settings
+        model.detector = setup.detector.preset
+        model.customBand = setup.detector.customBand
+    })
     /// A stopped run holds its potential for Continue.
     @ObservationIgnored package private(set) var keepsPotential = false
+    /// Tests only: runs before each slice, and what it throws is the slice's error.
+    @ObservationIgnored package var beforeSlice: (() throws -> Void)?
 
     /// What a run is of: the specimen, the optics' Cs and voltage, the vibrations and the settings. Another key needs a new run.
     package nonisolated struct RunKey: Equatable, Sendable {
-        /// The specimen: `SimulationModel.sourceIdentity`, the phase's or the atom model's with its beam axis (#953).
+        /// The specimen: `SimulationModel.runIdentity`, the phase's or the atom model's with its beam axis (#953).
         // periphery:ignore - read by the synthesized == (and hash)
         let source: String
         // periphery:ignore - read by the synthesized == (and hash)
@@ -67,8 +91,14 @@ package final class STEMModel {
     package var collectedMrad: Double { scan?.settings.collectMrad ?? settings.collectMrad }
 
     /// Why the band gives no image: it runs past the angles collected (a preset after Collect to was lowered). Nil when it fits.
-    package var bandRefusal: String? {
-        let band = band, collected = collectedMrad
+    package var bandRefusal: String? { refusal(of: band, collected: collectedMrad) }
+
+    /// The same for a new run of the settings now, whatever run is held: its preset's band and its angles are the settings'.
+    package var nextBandRefusal: String? {
+        refusal(of: detector?.band(semiangleMrad: settings.semiangleMrad).snapped() ?? customBand, collected: settings.collectMrad)
+    }
+
+    private func refusal(of band: STEMBand, collected: Double) -> String? {
         guard band.outer > collected else { return nil }
         func n(_ v: Double) -> String { UnitDisplay.number(v, digits: 3) }
         return "\(detector?.title ?? "The band") runs to \(n(band.outer)) mrad, past the \(n(collected)) mrad collected: choose a band "
@@ -88,6 +118,7 @@ package final class STEMModel {
         guard valid else { return false }
         // The collection angle is whole rings, so every band edge is a ring edge.
         new.collectMrad = (new.collectMrad / STEMSettings.ringMrad).rounded() * STEMSettings.ringMrad
+        if new != settings { failure = nil }
         settings = new
         return true
     }
@@ -133,7 +164,7 @@ package final class STEMModel {
     /// Whether the run held is of `key` (Simulate continues it rather than starting again).
     package func holds(_ key: RunKey) -> Bool { scan != nil && scanKey == key }
 
-    /// The key of a run for this specimen (`SimulationModel.sourceIdentity`), optics and vibrations with the settings now.
+    /// The key of a run for this specimen (`SimulationModel.runIdentity`), optics and vibrations with the settings now.
     package func key(source: String, zoneAxis: SIMD3<Int>, thicknessNM: Double, maximumStrain: Double, volts: Double,
                      csMM: Double, thermal: HRTEMThermal?) -> RunKey {
         RunKey(source: source, zoneAxis: zoneAxis, thicknessNM: thicknessNM, maximumStrain: maximumStrain, volts: volts,
@@ -147,8 +178,13 @@ package final class STEMModel {
     package func simulate(_ key: RunKey, slice: Duration = .seconds(1), isWanted: @escaping @MainActor () -> Bool,
                           prepare: @escaping @Sendable () throws -> STEMScan, landed: @escaping () -> Void = {}) async {
         guard !isRunning else { return }
+        if takeKept(key) {
+            landed()
+            if scan?.isComplete == true { return }
+        }
         guard SimulationGate.shared.acquire(ObjectIdentifier(self)) else {
             failure = SimulationGate.busySentence
+            failedKey = nil
             return
         }
         runNumber += 1
@@ -156,7 +192,9 @@ package final class STEMModel {
         isRunning = true
         progress = nil
         failure = nil
+        failedKey = nil
         let held = holds(key) ? scan : nil
+        isPreparing = held == nil
         // The potential of another run would lie beside the new one's.
         if held == nil { releasePreparation() }
         let stop = STEMImage.StopRequest()
@@ -170,11 +208,15 @@ package final class STEMModel {
                 if let held { current = held } else {
                     current = try await offMainActor { Result { try prepare() } }.get()
                     guard let self, self.running?.number == number else { return }
+                    self.keepScan()
                     self.scan = current
                     self.scanKey = key
+                    self.scanNumber += 1
+                    self.isPreparing = false
                     landed()
                 }
                 while !current.isComplete, !stop.isRequested, !Task.isCancelled {
+                    try self?.beforeSlice?()
                     current = try await STEMImage.advance(current, slice: slice, stop: stop, progress: report)
                     guard let self, self.running?.number == number else { return }
                     self.scan = current
@@ -182,12 +224,40 @@ package final class STEMModel {
                 }
                 self?.end(number, failure: nil)
             } catch {
-                self?.end(number, failure: ErrorDetail.text(error))
+                // After Stop the round under way is given up anyway: iPadOS refuses the GPU to an app that went out of sight meanwhile. An
+                // error that stays comes back with Continue.
+                self?.end(number, failure: stop.isRequested ? nil : ErrorDetail.text(error), of: key)
+                self?.releasePreparation()
             }
         }
         running = (number, task, stop)
         await task.value
         watchKept(of: number, isWanted)
+    }
+
+    private func keepScan() {
+        guard var scan, let scanKey, !scan.isEmpty else { return }
+        scan.releasePreparation()
+        kept = (scanKey, scan)
+    }
+
+    /// Whether `takeKept` can do anything: a run is kept, or a failure may be of other settings.
+    package var hasKept: Bool { kept != nil || failure != nil }
+
+    /// Shows the run kept when it is of `key`; the one shown is kept in its place. Returns whether it did. Nothing while a run goes: it lands
+    /// first. A failure of other settings goes.
+    @discardableResult
+    package func takeKept(_ key: RunKey) -> Bool {
+        if let failedKey, failedKey != key { failure = nil }
+        guard let run = kept, run.key == key, scanKey != key, !isRunning else { return false }
+        kept = nil
+        keepScan()
+        keepsPotential = false
+        scan = run.scan
+        scanKey = run.key
+        scanNumber += 1
+        failure = nil
+        return true
     }
 
     /// Frees the potential the stopped run `number` keeps once `isWanted` turns false: whatever setting changed, in whichever room, the
@@ -226,17 +296,21 @@ package final class STEMModel {
         running?.task.cancel()
         running = nil
         isRunning = false
+        isPreparing = false
         progress = nil
+        kept = nil
         releasePreparation()
         SimulationGate.shared.release(ObjectIdentifier(self))
     }
 
-    private func end(_ number: Int, failure: String?) {
+    private func end(_ number: Int, failure: String?, of key: RunKey? = nil) {
         guard running?.number == number else { return }
         running = nil
         isRunning = false
+        isPreparing = false
         progress = nil
         self.failure = failure
+        failedKey = failure == nil ? nil : key
         // Only a run paused after a round has a potential to go on with; a finished, failed or cancelled one keeps nothing.
         if failure == nil, !Task.isCancelled, let scan, !scan.isComplete, !scan.isEmpty { keepsPotential = true } else { releasePreparation() }
         SimulationGate.shared.release(ObjectIdentifier(self)) { [weak self] in self?.releasePreparation() }

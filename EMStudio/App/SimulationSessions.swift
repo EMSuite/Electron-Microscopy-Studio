@@ -16,7 +16,6 @@
 //  Not kept: Open Recent and Reopen Last Session do not list a session file yet, and closing a changed Simulation document asks nothing.
 //
 
-import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 import TEMCore
@@ -60,7 +59,7 @@ enum SimulationSessions {
     /// File > Save Simulation (⌘S).
     static func save(appState: AppState) {
         guard canSave(appState), let item = appState.openItems.selected else {
-            NSSound.beep()
+            PanelDoor.refuse("There is no simulation to save here.")
             return
         }
         Task.immediate { await run(item, appState: appState) }
@@ -72,10 +71,10 @@ enum SimulationSessions {
             return
         }
         guard let window = ExportPanels.hostWindow(for: appState) else {
-            NSSound.beep()
+            PanelDoor.refuse(ExportPanels.windowIsAsking)
             return
         }
-        let panel = NSSavePanel()
+        let panel = SavePanel()
         panel.nameFieldStringValue = files.byItem[item.id]?.deletingPathExtension().lastPathComponent ?? item.url.lastPathComponent
         panel.allowedContentTypes = [contentType]
         panel.prompt = "Save"

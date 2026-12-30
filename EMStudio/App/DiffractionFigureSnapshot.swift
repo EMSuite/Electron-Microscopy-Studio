@@ -75,10 +75,12 @@ nonisolated struct DiffractionFigureSnapshot: Sendable {
     private func methodsRecord(_ methods: MethodsRecord?, kind: String, scaleBar: Bool, labels: Bool, legend: Bool, table: Bool) -> MethodsRecord? {
         var record = methods
         record?.exportKind = "diffraction-figure-\(kind)"
-        var drawn = ["the pattern as displayed (log, window, gamma and colormap)", "the measured rings and spots", "the simulated spots"]
+        var drawn = ["the pattern as displayed (log, window, gamma and colormap)", "the measured rings and spots"]
+        if !overlay.simulated.isEmpty { drawn.append("the simulated spots") }
         let hasTable = table && !self.table.isEmpty
         if labels {
-            let words = if overlay.labelMode == .off { "the d of the rings and of the spots" }
+            let hasNames = overlay.labelMode != .off && (!overlay.simulated.isEmpty || overlay.spots.contains { $0.family != nil })
+            let words = if !hasNames { "the d of the rings and of the spots" }
             else if hasTable { "the d of the rings, the hkl of the spots and the d of each spot that no hkl finds in the table" }
             else { "the d of the rings, and the hkl and the d of the spots" }
             drawn.append(words + ", where there is room")
@@ -130,14 +132,13 @@ extension ExportSnapshot {
                                                   simulated: simulated, labelMode: mode)
         var snapshot = DiffractionFigureSnapshot(
             source: source, display: display(canvas: canvas, presentation: item.diffractionView.presentation), overlay: overlay,
-            defaultName: imageName(fileName: image.fileName), directory: ExportPanels.defaultFolder(for: item.url),
+            defaultName: imageName(fileName: image.fileName), directory: ExportPanels.defaultFolder(for: item.fileURL),
             hasLabels: !rows.isEmpty || (mode != .off && !simulated.isEmpty), table: FigureExport.tableRows(rows),
             showsScaleBar: item.diffractionView.presentation.showsScaleBar)
-        if let identity = item.openedIdentity {
-            let methodsSource = ExportMethods.source(ExportSource(image: image, software: software), byteCount: Int(identity.byteSize),
-                                                     fingerprint: identity.pixelSHA256, kind: "image")
-            snapshot.methods = ExportMethods.diffractionRecord(app: methodsApp(), source: methodsSource, header: header, rows: rows,
-                                                               exportKind: "diffraction-figure")
+        if let methodsSource = imageSource(of: item, image: image, software: software) {
+            snapshot.methods = withMadeSteps(ExportMethods.diffractionRecord(app: methodsApp(), source: methodsSource, header: header, rows: rows,
+                                                                             exportKind: "diffraction-figure",
+                                                                             isCompared: analysis.familiesNameThePattern), of: item)
         }
         return snapshot
     }

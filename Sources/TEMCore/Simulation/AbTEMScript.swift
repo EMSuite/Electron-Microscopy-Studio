@@ -57,7 +57,7 @@ package nonisolated enum AbTEMScript {
     /// "Electron Microscopy Studio 2.6.0, SimulatoKit 0.7.0": the app and the kit the run was made with.
     package static func writtenBy(appVersion: String) -> String {
         let kit = SEMReferenceVersions.builtWith.first { $0.name == "SimulatoKit" }.map { ", SimulatoKit \($0.value)" } ?? ""
-        return "\(AppName.display) \(appVersion)\(kit)"
+        return "\(AppName.writer) \(appVersion)\(kit)"
     }
 
     /// The script's file name: "Si [1 1 0] HRTEM.py", with a path separator or colon in the phase's name made a hyphen.

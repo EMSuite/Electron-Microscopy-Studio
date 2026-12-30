@@ -18,6 +18,7 @@ import DiffractoScattering
 import Foundation
 import ImagoCore
 import Observation
+import ShellUndo
 import TEMCore
 
 @Observable
@@ -45,6 +46,8 @@ package final class SimulationModel {
     package private(set) var isComputing = false
     /// Why the last run gave no exit waves, in the kit's words; nil after one that did.
     package private(set) var computeFailure: String?
+    /// The settings the failure is about.
+    @ObservationIgnored private var failureKey: ExitKey?
     /// Why the last image could not be made from the stored waves; nil after one that was.
     package private(set) var imageFailure: String?
     @ObservationIgnored private var exitKey: ExitKey?
@@ -71,6 +74,12 @@ package final class SimulationModel {
     /// Slice steps per second of a frozen-phonon run on this Mac, by grid: the plan line's time, measured once per grid.
     package private(set) var measuredRates: [GridSize: Double] = [:]
     @ObservationIgnored private var thermalTask: Task<Void, Never>?
+    /// What the frozen-phonon run going is of.
+    @ObservationIgnored private var thermalKey: ExitKey?
+    /// The configurations the run going was asked for, and the planes it stores.
+    @ObservationIgnored private var thermalTotal = 0
+    @ObservationIgnored private var thermalPlanes: [Int] = []
+    @ObservationIgnored private var isClosed = false
     /// The vibrations set before frozen phonons were last turned off.
     @ObservationIgnored private var lastThermal: HRTEMThermal?
     @ObservationIgnored private var thermalCache: (key: Key, result: Result<SimulationSpecimen.Built, SimulationSpecimen.Refusal>)?
@@ -78,7 +87,7 @@ package final class SimulationModel {
     package nonisolated struct ThermalProgress: Sendable, Equatable {
         /// The configuration running, from 1.
         package let configuration: Int
-        package let configurations: Int
+        package var configurations: Int
         /// How far through it, 0...1; nil before the kit counts.
         package var fraction: Double?
 
@@ -167,13 +176,72 @@ package final class SimulationModel {
         let thermal: Bool
     }
 
+    /// The frozen-phonon run that gave way to another one or to the static lattice, as it stood: as large as the one shown.
+    @ObservationIgnored private var kept: KeptRun?
+
+    private struct KeptRun {
+        let key: ExitKey
+        let waves: HRTEMExitWaves
+        let convergence: Convergence?
+        let thicknessIndex: Int?
+    }
+
+    /// The specimen's steps of Edit > Undo (`SimulationSteps.swift`).
+    @ObservationIgnored package private(set) lazy var steps =
+        UndoRecorder<SimulationModel, PartsChange<SpecimenSetup>>(self, read: { $0.setup }, write: { model, setup, _ in model.take(setup) })
+
+    package var setup: SpecimenSetup {
+        SpecimenSetup(thicknessNM: thicknessNM, acceptedStrain: acceptedStrain, source: SpecimenSetup.Source(atomModel: atomModel, beamAxis: beamAxis),
+                      isDynamical: isDynamical)
+    }
+
     package init() {}
+
+    /// The specimen a step of Edit > Undo brings back. Its values were all kept once; `followUndo` ends the run going when they are not its own.
+    private func take(_ setup: SpecimenSetup) {
+        thicknessNM = setup.thicknessNM
+        acceptedStrain = setup.acceptedStrain
+        if setup.source.atomModel != atomModel { show(setup.source.atomModel) }
+        if setup.source.beamAxis != beamAxis { turn(to: setup.source.beamAxis) }
+        isDynamical = setup.isDynamical
+    }
+
+    /// The microscope, the vibrations and Place Beside a step brings back; the voltage is the document's.
+    func take(_ setup: SimulationLensSetup) {
+        let volts = setup.beamKV.map { $0 * 1000 } ?? optics.volts
+        optics = setup.optics
+        optics.volts = volts
+        defocusNM = setup.defocusNM
+        thermal = setup.thermal
+        if let progress = thermalProgress, let thermal {
+            thermalProgress?.configurations = max(progress.configuration, min(thermalTotal, thermal.configurations))
+        }
+        if setup.beside != beside { setBeside(setup.beside) }
+    }
+
+    /// After an undo or a redo in the document: takes the document's voltage, and stops the frozen-phonon run going when it is of another
+    /// specimen, optics or vibrations than the ones now, or stores other planes than the number of configurations now (#1235). Returns
+    /// whether it stopped one.
+    package func followUndo(kV: Double?, crystal: DiffractionCrystal?, zoneAxis: SIMD3<Int>) -> Bool {
+        if let kV, kV.isFinite, kV > 0, optics.volts != kV * 1000 { optics.volts = kV * 1000 }
+        let now = source(crystal: crystal, zoneAxis: zoneAxis).map { exitKeyFor($0) }
+        dropFailure(ofOthersThan: now)
+        guard isSimulating, thermalTask?.isCancelled == false,
+              now != thermalKey || thermalPlanesNow(crystal: crystal, zoneAxis: zoneAxis).map({ $0 != thermalPlanes }) == true
+        else { return false }
+        stop()
+        return true
+    }
 
     /// Simulates `model` in the phase's place, or the phase again (nil). Stops a run going: its configurations are of another
     /// specimen. The model's slab is built off the main actor; until it lands the specimen is "building".
     package func useAtomModel(_ model: AtomModelSpecimen?) {
         guard model != atomModel else { return }
         stop()
+        show(model)
+    }
+
+    private func show(_ model: AtomModelSpecimen?) {
         atomModel = model
         // A model has no reflections: Dynamical runs on a phase only (#953).
         if model != nil { isDynamical = false }
@@ -186,6 +254,10 @@ package final class SimulationModel {
     package func setBeamAxis(_ axis: AtomModelSpecimen.BeamAxis) {
         guard axis != beamAxis else { return }
         stop()
+        turn(to: axis)
+    }
+
+    private func turn(to axis: AtomModelSpecimen.BeamAxis) {
         beamAxis = axis
         scheduleModelBuild()
     }
@@ -196,6 +268,17 @@ package final class SimulationModel {
         if let atomModel { return "\(atomModel.identity) \(beamAxis.rawValue) \(modelSlabsRevision)" }
         return crystal?.identity
     }
+
+    /// What a run of the CBED pattern or the STEM image is of. Without the count of slabs landed, which grows each time one is built: a run
+    /// of a model turned and turned back is still of that model. A view that asks follows the slabs all the same.
+    package func runIdentity(crystal: DiffractionCrystal?) -> String? {
+        guard let atomModel else { return crystal?.identity }
+        _ = modelSlabsRevision
+        return "\(atomModel.identity) \(beamAxis.rawValue)"
+    }
+
+    /// Returns when the slabs of the atom model shown are built; at once without one.
+    package func modelSlabsBuilt() async { await modelBuildTask?.value }
 
     /// The name a run's patterns and images carry: the model along its beam axis, else the phase down `zoneAxis`; nil with neither.
     package func sourceName(crystal: DiffractionCrystal?, zoneAxis: SIMD3<Int>) -> String? {
@@ -445,17 +528,20 @@ package final class SimulationModel {
     /// Image, the door). A finished run lands even when its caller went away: its result is valid for its key.
     package func updateExitWaves(crystal: DiffractionCrystal?, zoneAxis: SIMD3<Int>) async {
         guard thermal == nil else {
-            // Frozen phonons are not live: Simulate runs them.
+            // Frozen phonons are not live: Simulate runs them, but one that ran for these settings is shown again.
             cancelRun()
+            takeKept(crystal: crystal, zoneAxis: zoneAxis)
             return
         }
         guard let source = source(crystal: crystal, zoneAxis: zoneAxis), !exitWavesAreCurrent(crystal: crystal, zoneAxis: zoneAxis) else {
             // The stored waves are what is asked for (or there is nothing to ask): a run for anything else must not land over them.
             cancelRun()
+            dropFailure(ofOthersThan: source(crystal: crystal, zoneAxis: zoneAxis).map { exitKeyFor($0) })
             return
         }
         guard case .success(let built) = specimen(crystal: crystal, zoneAxis: zoneAxis) else {
             cancelRun()
+            keepRun()
             exitWaves = nil
             dynamicalSpots = nil
             exitKey = nil
@@ -500,6 +586,8 @@ package final class SimulationModel {
         guard running?.number == number else { return }
         running = nil
         isComputing = false
+        if case .failure(let error) = result, error is CancellationError { return }
+        keepRun()
         switch result {
         case .success(let (waves, spots)):
             exitWaves = waves
@@ -509,12 +597,50 @@ package final class SimulationModel {
             computeFailure = nil
             if let thicknessIndex, thicknessIndex >= waves.waves.count { self.thicknessIndex = nil }
         case .failure(let error):
-            guard !(error is CancellationError) else { return }
             exitWaves = nil
             dynamicalSpots = nil
             exitKey = nil
             computeFailure = ErrorDetail.text(error)
+            failureKey = key
         }
+    }
+
+    /// A failure says nothing about other settings than its own.
+    private func dropFailure(ofOthersThan key: ExitKey?) {
+        if computeFailure != nil, failureKey != key { computeFailure = nil }
+    }
+
+    /// Keeps the stored frozen-phonon run before others take its place. A static lattice's waves are not kept: they are computed again at once.
+    private func keepRun() {
+        guard !isClosed, let exitWaves, let exitKey, exitWaves.thermal != nil, !exitWaves.configurations.isEmpty else { return }
+        kept = KeptRun(key: exitKey, waves: exitWaves, convergence: convergence, thicknessIndex: thicknessIndex)
+    }
+
+    /// Shows the frozen-phonon run kept when it is of the specimen, optics and vibrations now; the one shown is kept in its place. Two runs of
+    /// the same vibrations, of 10 and of 100 configurations, store other planes (#1235): there the one with the planes of the count asked for
+    /// now is shown. Returns whether it did.
+    @discardableResult
+    package func takeKept(crystal: DiffractionCrystal?, zoneAxis: SIMD3<Int>) -> Bool {
+        let now = source(crystal: crystal, zoneAxis: zoneAxis).map { exitKeyFor($0) }
+        dropFailure(ofOthersThan: now)
+        guard let run = kept, !isSimulating, now == run.key else { return false }
+        if exitKey == run.key {
+            guard let planes = thermalPlanesNow(crystal: crystal, zoneAxis: zoneAxis), run.waves.planePeriods == planes,
+                  exitWaves?.planePeriods != planes else { return false }
+        }
+        cancelRun()
+        kept = nil
+        keepRun()
+        thicknessIndex = run.thicknessIndex
+        computeFailure = nil
+        store(run.waves, key: run.key, convergence: run.convergence)
+        return true
+    }
+
+    /// The planes a frozen-phonon run of the settings now stores.
+    private func thermalPlanesNow(crystal: DiffractionCrystal?, zoneAxis: SIMD3<Int>) -> [Int]? {
+        guard let thermal, case .success(let built) = thermalSpecimen(crystal: crystal, zoneAxis: zoneAxis) else { return nil }
+        return try? HRTEMImage.thermalPlanePeriods(built, optics: optics, thermal: thermal)
     }
 
     /// The stored wave the image shows: the one set, kept in range, else the thickest; nil before the first run.
@@ -647,6 +773,12 @@ package final class SimulationModel {
                           current: (() -> (crystal: DiffractionCrystal?, zoneAxis: SIMD3<Int>))? = nil,
                           landed: @escaping () -> Void = {}) async {
         guard let source = source(crystal: crystal, zoneAxis: zoneAxis), let thermal, thermalTask == nil else { return }
+        if takeKept(crystal: crystal, zoneAxis: zoneAxis) {
+            landed()
+            if thermalRunIsComplete(crystal: crystal, zoneAxis: zoneAxis) { return }
+        }
+        let key = exitKeyFor(source)
+        failureKey = key
         guard SimulationGate.shared.owner == nil else {
             computeFailure = "Another document is simulating; this one can run when it ends."
             return
@@ -658,7 +790,6 @@ package final class SimulationModel {
             computeFailure = refusal.sentence
             return
         }
-        let key = exitKeyFor(source)
         let optics = optics
         let start: HRTEMExitWaves
         do {
@@ -679,13 +810,18 @@ package final class SimulationModel {
         computeFailure = nil
         let id = ObjectIdentifier(self)
         _ = SimulationGate.shared.acquire(id)
+        thermalKey = key
         let total = thermal.configurations
+        thermalTotal = total
+        thermalPlanes = start.planePeriods
+        let asked = current ?? { (crystal: crystal, zoneAxis: zoneAxis) }
         thermalProgress = ThermalProgress(configuration: start.configurations.count + 1, configurations: total)
         let task = Task { [weak self] in
             var ensemble = start
             for index in start.configurations.count ..< total {
-                guard !Task.isCancelled, let model = self else { break }
-                model.thermalProgress = ThermalProgress(configuration: index + 1, configurations: total)
+                // A smaller count, from an undo, ends the run there.
+                guard !Task.isCancelled, let model = self, index < model.thermal?.configurations ?? 0 else { break }
+                model.thermalProgress = ThermalProgress(configuration: index + 1, configurations: min(total, model.thermal?.configurations ?? total))
                 let progress: @Sendable (Double?) -> Void = { [weak model] fraction in
                     Task { @MainActor in
                         guard let model, model.thermalProgress?.configuration == index + 1 else { return }
@@ -697,9 +833,7 @@ package final class SimulationModel {
                     Result { try HRTEMImage.addingConfiguration(to: before, built: built, optics: optics, thermal: thermal, index: index,
                                                                 progress: progress) }
                 }
-                let now = current?() ?? (crystal: crystal, zoneAxis: zoneAxis)
-                guard !Task.isCancelled, let nowSource = model.source(crystal: now.crystal, zoneAxis: now.zoneAxis), model.exitKeyFor(nowSource) == key
-                else { break }
+                guard !Task.isCancelled, model.asks(for: key, asked()) else { break }
                 switch made {
                 case .success(let grown):
                     ensemble = grown
@@ -707,28 +841,64 @@ package final class SimulationModel {
                     let change = await offMainActor {
                         try? HRTEMImage.convergence(stored, thicknessIndex: shown, defocusNM: defocus, optics: imaging)
                     }
+                    // Read again: an undo meanwhile may have the static lattice on screen. After a Stop the configuration stays.
+                    guard model.asks(for: key, asked()) else { break }
                     model.landConfiguration(stored, key: key, convergence: change.map { Convergence(change: $0, defocusNM: defocus, thicknessIndex: shown) })
                     landed()
                 case .failure(let error):
-                    if !(error is CancellationError) { model.computeFailure = ErrorDetail.text(error) }
+                    if !(error is CancellationError) {
+                        model.computeFailure = ErrorDetail.text(error)
+                        model.failureKey = key
+                    }
                 }
                 if case .failure = made { break }
             }
+            if self?.endedShort(of: total, key: key) == true { landed() }
             SimulationGate.shared.release(id)
             self?.endSimulation()
         }
         thermalTask = task
         await task.value
+        // Settings undone while it ran have the run before; this one waits for a redo.
+        let now = asked()
+        if takeKept(crystal: now.crystal, zoneAxis: now.zoneAxis) { landed() }
+    }
+
+    private func asks(for key: ExitKey, _ now: (crystal: DiffractionCrystal?, zoneAxis: SIMD3<Int>)) -> Bool {
+        source(crystal: now.crystal, zoneAxis: now.zoneAxis).map { exitKeyFor($0) == key } ?? false
     }
 
     /// Stop: ends the frozen-phonon run within a slice; the configurations that finished stay, and Continue adds the rest.
     package func stop() { thermalTask?.cancel() }
+
+    /// The document closes: something may hold the model a while longer, but not the run kept for an undo.
+    package func close() {
+        isClosed = true
+        stop()
+        cancelRun()
+        kept = nil
+    }
+
+    /// A run that a smaller number ended has every configuration asked for, so its image is of so many, not "2 of 6". Returns whether it is.
+    private func endedShort(of total: Int, key: ExitKey) -> Bool {
+        guard let now = thermal, now.configurations < total, exitKey == key, let waves = exitWaves, var ran = waves.thermal,
+              ran.sigmas == now.sigmas, ran.configurations == total, (now.configurations ..< total).contains(waves.configurations.count) else { return false }
+        ran.configurations = waves.configurations.count
+        store(HRTEMExitWaves(configurations: waves.configurations, planePeriods: waves.planePeriods, periodNM: waves.periodNM, volts: waves.volts,
+                             apertureMrad: waves.apertureMrad, specimen: waves.specimen, thermal: ran), key: key, convergence: convergence)
+        return true
+    }
 
     private func shownIndex(of waves: HRTEMExitWaves) -> Int {
         min(thicknessIndex ?? (waves.planePeriods.count - 1), waves.planePeriods.count - 1)
     }
 
     private func landConfiguration(_ ensemble: HRTEMExitWaves, key: ExitKey, convergence: Convergence?) {
+        if exitKey != key || exitWaves?.planePeriods != ensemble.planePeriods { keepRun() }
+        store(ensemble, key: key, convergence: convergence)
+    }
+
+    private func store(_ ensemble: HRTEMExitWaves, key: ExitKey, convergence: Convergence?) {
         exitWaves = ensemble
         // The beams are read on the static lattice only (#911): a thermal ensemble's would need the mean over configurations.
         dynamicalSpots = .failure(DynamicalAbsence(sentence: Self.thermalDynamicalSentence))
@@ -743,6 +913,7 @@ package final class SimulationModel {
 
     private func endSimulation() {
         thermalTask = nil
+        thermalKey = nil
         thermalProgress = nil
     }
 

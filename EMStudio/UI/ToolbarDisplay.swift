@@ -14,11 +14,21 @@ import TEMSession
 
 /// The toolbar's centre line of a window (`state`).
 enum ToolbarDisplay {
-    /// What the toolbar's centre shows: nothing without a document or while it loads; the running work while busy (`BusyOperation`);
+    /// What the toolbar's centre shows: nothing without a document or while it loads; the running work while busy (`BusyOperation`), an open that fills the centre without its clock;
     /// else "file · room · size". While the shown room is idle and another room's run goes on, that run under its room's name, with its
     /// fraction and clock (`BusyOperation.backgroundRoom`), so the window never reads idle while it works.
     @MainActor
     static func state(_ appState: AppState) -> ToolbarDisplayState? {
+        let line = roomLine(appState)
+        // The centre counts the seconds of the file it opens (`OpeningScreen`): here the open has its name and no second clock.
+        if appState.isOpenShownInCentre, case let .busy(operation, progress, _)? = line {
+            return .busy(operation: operation, progress: progress, metrics: { _ in nil })
+        }
+        return line
+    }
+
+    @MainActor
+    private static func roomLine(_ appState: AppState) -> ToolbarDisplayState? {
         let room = appState.navigation.workspaceArea
         if let other = BusyOperation.backgroundRoom(appState), let operation = BusyOperation.backgroundOperation(room: other, appState: appState) {
             return .busy(operation: operation, progress: RoomProgress.fraction(room: other, appState: appState),
@@ -52,8 +62,7 @@ enum ToolbarDisplay {
             }
             // The open of the scan is this room's work too while it is shown (`BusyOperation.isBusy`): the open's own line, as Patterns reads.
             if session.patterns.isOpening, let operation = BusyOperation.toolbarOperation(room: .patterns, appState: appState) {
-                return .busy(operation: operation, progress: nil,
-                             metrics: { now in RunClock.reading(since: appState.busySince[.patterns], progress: nil, now: now) })
+                return .busy(operation: operation, progress: nil, metrics: { _ in nil })
             }
             return .idle(file: session.patterns.fileName, room: room.title, detail: EBSDBrowsing.capsuleDetail(dataset), help: "Scan width × height in points, of patterns of width × height in pixels")
         case .maps:

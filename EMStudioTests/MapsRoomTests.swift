@@ -222,6 +222,18 @@ nonisolated final class MapsRoomTests: XCTestCase {
 
     // MARK: - The session
 
+    /// While a map's colour keys are still being made the room does not say that there are none. Red before: "No indexed phase with a point
+    /// group: no colour key" stood beside a map of iron, 432, for as long as a large map was drawn.
+    @MainActor func testAKeyOnItsWayIsNotAMissingKey() async throws {
+        let session = OrientationMapSession()
+        XCTAssertFalse(session.hasNoColourKey, "no map, nothing to say")
+        let document = try await OrientationMapSession.read(Self.sdss)
+        let drawn = session.bind(document)
+        XCTAssertTrue(session.keys.isEmpty, "setup: the keys are not made yet")
+        XCTAssertFalse(session.hasNoColourKey)
+        await drawn.value
+    }
+
     /// The session's layers land, the keys of both phases are made, and the orientation pane's point is the map's.
     @MainActor func testTheSessionDrawsEveryLayerAndTheKeys() async throws {
         let session = OrientationMapSession()

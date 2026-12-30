@@ -1,0 +1,65 @@
+file	place	on iPad	why	replaced by
+EMStudio/App/AppDelegate.swift	*	stand-in	the quit question, a Finder open of several files and the window of a background launch are AppKit's; the iPad app does not yet read the phase library or collect crash reports at its launch	plan 2.1b
+EMStudio/App/Doors/FinderDoor.swift	reveal	real	Files has no call that selects a file; the iPad says which folder it is in	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	AlternatingRowBackgroundBehavior	mac	the word alternatingRowBackgrounds takes	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	KeyedGesture	stand-in	a gesture with a key held; the views leave it out on iPad	plan 2.1c
+EMStudio/App/Doors/MacCommandsOnPad.swift	MoveCommandDirection	real	the arrow of onMoveCommand, a type iPadOS lacks	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	PadCheckboxStyle	real	a box with a tick; iPadOS has only the switch	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	PadPointerShape	mac	the pointers the rooms ask for by name	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	UITestingPlacement	mac	moves a UI test's windows onto the main screen; an iPad's app has the one screen	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	alternatingRowBackgrounds	mac	iPad tables have no stripes	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	checkbox	real	the name of that style	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	highPriorityGesture	stand-in	drops a KeyedGesture: Command-click on a grain of the Maps room; the iPad needs a way by touch	plan 2.1c
+EMStudio/App/Doors/MacCommandsOnPad.swift	modifiers	stand-in	makes a gesture ask for a key; see KeyedGesture	plan 2.1c
+EMStudio/App/Doors/MacCommandsOnPad.swift	onCopyCommand	real	Command-C of a keyboard; there is no Edit menu item	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	onDeleteCommand	real	the Delete keys of a keyboard; there is no Edit menu item	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	onModifierKeysChanged	stand-in	Option held shows the spectra of the pixel under the pointer in the EELS room; the iPad needs a way by touch	plan 2.1c
+EMStudio/App/Doors/MacCommandsOnPad.swift	onMoveCommand	real	the arrow keys of a keyboard	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	pointerStyle	mac	a finger has no pointer to shape	-
+EMStudio/App/Doors/MacCommandsOnPad.swift	simultaneousGesture	stand-in	drops a KeyedGesture: Command-click on a grain of the Maps room; the iPad needs a way by touch	plan 2.1c
+EMStudio/App/Doors/PanelDoor.swift	*	mac	the Mac's side of the panels: AppKit's own types; the iPad's is PanelDoorOnPad	-
+EMStudio/App/Doors/PanelDoorOnPad.swift	OpenPanel	real	what an open panel is told; Files offers the file or the folder	-
+EMStudio/App/Doors/PanelDoorOnPad.swift	PanelAccessory	real	an export's options, a section of the sheet	-
+EMStudio/App/Doors/PanelDoorOnPad.swift	PanelAccessoryContent	real	the options as the sheet draws them	-
+EMStudio/App/Doors/PanelDoorOnPad.swift	PanelAnswer	real	how a panel ended	-
+EMStudio/App/Doors/PanelDoorOnPad.swift	PanelDoor	real	a panel as a sheet of our own, and a sentence where the Mac beeps	-
+EMStudio/App/Doors/PanelDoorOnPad.swift	PanelOptionsLayout	real	the options under each other; the Mac has them in one row	-
+EMStudio/App/Doors/PanelDoorOnPad.swift	PanelRules	real	the rule a chosen place is held to; the sheet shows its sentence	-
+EMStudio/App/Doors/PanelDoorOnPad.swift	PanelWindow	real	UIWindow	-
+EMStudio/App/Doors/PanelDoorOnPad.swift	PanelWindowReader	real	names the window a view is in; WindowTabbing does it on the Mac	-
+EMStudio/App/Doors/PanelDoorOnPad.swift	PendingAnswer	real	the answer an action waits for, given once	-
+EMStudio/App/Doors/PanelDoorOnPad.swift	SavePanel	real	what a save panel is told; the sheet has the name, the options and the folder	-
+EMStudio/App/Doors/PanelDoorOnPad.swift	answer	real	shows a sheet over whatever is on the window and waits for it	-
+EMStudio/App/Doors/PanelDoorOnPad.swift	attachedSheet	real	the panel or question that is up on a window	-
+EMStudio/App/Doors/PanelDoorOnPad.swift	top	real	what stands over everything else on a window	-
+EMStudio/App/Doors/PanelSheetOnPad.swift	PanelController	real	the sheet's controller	-
+EMStudio/App/Doors/PanelSheetOnPad.swift	PanelFolders	real	the folders Files gave the app	-
+EMStudio/App/Doors/PanelSheetOnPad.swift	PanelRun	real	one panel on screen	-
+EMStudio/App/Doors/PanelSheetOnPad.swift	PanelSheet	real	what the panel looks like	-
+EMStudio/App/Doors/PasteboardDoor.swift	copy ×2	real	the general pasteboard of either system	-
+EMStudio/App/Doors/QuestionDoor.swift	QuestionDoor	real	the question as the system's alert	-
+EMStudio/App/Doors/QuestionDoor.swift	QuestionSheet	real	a question's words and buttons	-
+EMStudio/App/Doors/RefusalNoteOnPad.swift	RefusalNote	real	the sentence that stands for the Mac's beep	-
+EMStudio/App/Doors/ScopedBookmarksOnPad.swift	securityScopeAllowOnlyReadAccess	real	an iPad bookmark carries its grant without an option	-
+EMStudio/App/Doors/ScopedBookmarksOnPad.swift	withSecurityScope	real	an iPad bookmark carries its grant without an option	-
+EMStudio/App/Doors/TextDrawingDoor.swift	DrawnColor	real	NSColor or UIColor	-
+EMStudio/App/Doors/TextDrawingDoor.swift	DrawnFont	real	NSFont or UIFont	-
+EMStudio/App/Doors/TextDrawingDoor.swift	draw	real	text into a bitmap, by either system	-
+EMStudio/App/EMStudioApp.swift	*	stand-in	the Mac app's entry point, windows and menus; the iPad app has its own entry point, without the menus so far	plan 2.1b
+EMStudio/App/HowToCite.swift	HowToCiteWindow	stand-in	a window of its own for the citation; the view inside builds on iPad, nothing opens it yet	plan 2.1b
+EMStudio/App/ModifierKeys.swift	held	stand-in	which keys are held at a click; the iPad says none, with a keyboard too	plan 2.1c
+EMStudio/App/RelatedFileAccess.swift	grant	stand-in	the Mac grants the file of the same name beside a picked one (an .ang with its .up1); iPadOS grants the picked file alone, so the iPad has to ask for the folder	plan 2.1b
+EMStudio/App/RelatedFileAccess.swift	init	mac	sets the picked file a related item belongs to	-
+EMStudio/App/RelatedFileAccess.swift	primaryPresentedItemURL	mac	the picked file a related item belongs to	-
+EMStudio/App/SelectAllCommand.swift	onSelectAllCommand	real	the Edit menu's item; on iPad Command-A of a keyboard	-
+EMStudio/App/SessionPanels.swift	namesPanelWindow	real	names a state's window; WindowTabbing does it on the Mac	-
+EMStudio/App/WindowTabbing.swift	*	mac	tabs of windows; an iPad window shows one file	-
+EMStudio/UI/AgentSettingsView.swift	*	mac	the switches of the agent door, which listens on the Mac alone; EMSuiteUI's section is the Mac's	-
+EMStudio/UI/LongTable.swift	body	stand-in	Copy and Select All of the Edit menu; a table on iPad has neither yet	plan 2.1c
+EMStudio/UI/LongTable.swift	edge	mac	the pointer over a column's edge	-
+EMStudio/UI/LongTable.swift	held	real	a tap picks one row, as no key is held	-
+EMStudio/UI/LongTable.swift	pressed	real	Command-C is taken as a key on the Mac	-
+EMStudio/UI/SettingsWindow.swift	SettingsSection	mac	no Agents section: the agent door listens on the Mac alone	-
+EMStudio/UI/SettingsWindow.swift	body	mac	no Agents section: the agent door listens on the Mac alone	-
+EMStudio/UI/SettingsWindow.swift	systemImage	mac	no Agents section: the agent door listens on the Mac alone	-
+EMStudio/UI/SettingsWindow.swift	title	mac	no Agents section: the agent door listens on the Mac alone	-

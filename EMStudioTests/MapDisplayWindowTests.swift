@@ -268,9 +268,9 @@ nonisolated final class MapDisplayWindowTests: XCTestCase {
     /// A histogram handle dragged past the chart's end puts the edge on the file's lowest or highest value, not beyond it. Mutation: the
     /// fraction taken as it comes, which stored −248 for a press at the far left of a file of 35…60000.
     @MainActor func testAHandleNeverSetsAnEdgeOutsideTheFilesRange() {
-        XCTAssertEqual(IntensityHistogramView.edge(at: -0.005, from: 35, to: 60000), 35)
-        XCTAssertEqual(IntensityHistogramView.edge(at: 1.2, from: 35, to: 60000), 60000)
-        XCTAssertEqual(IntensityHistogramView.edge(at: 0.5, from: 0, to: 100), 50)
+        XCTAssertEqual(DisplayWindow.edge(at: -0.005, from: 35, to: 60000), 35)
+        XCTAssertEqual(DisplayWindow.edge(at: 1.2, from: 35, to: 60000), 60000)
+        XCTAssertEqual(DisplayWindow.edge(at: 0.5, from: 0, to: 100), 50)
     }
 
     /// The Stack section says what the frames are drawn on: a window of their own, their whole range, or the one that is held.
