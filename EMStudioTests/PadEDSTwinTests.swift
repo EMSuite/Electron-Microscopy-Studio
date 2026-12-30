@@ -1,7 +1,8 @@
 //
 //  PadEDSTwinTests.swift
 //  The iPad's EDS exports against the Mac app: the Mac opens the same file, finds the elements by its own Auto ID, quantifies the whole map and
-//  makes its own table and spectrum, and each is the iPad's file to the last character. Not for this folder: a table of a region, or after a
+//  makes its own table and spectrum, and each is the iPad's file to the last character, but for the number of steps the solver took: the two systems
+//  round differently in the last bits, below every number written. Not for this folder: a table of a region, or after a
 //  change of the elements or the method. Opt-in: $EMS_PAD_EXPORTS is a folder of CSVs the iPad app wrote (tools/runner); the files they were
 //  made of are in $MACEM_DATA/stem-edx.
 //
@@ -21,7 +22,7 @@ nonisolated final class PadEDSTwinTests: XCTestCase {
         let sources = try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: RealDataFolder.path + "/stem-edx"), includingPropertiesForKeys: nil)
         var compared = 0
         for source in sources where source.pathExtension == "emd" {
-            let mine = tables.filter { $0.lastPathComponent.hasPrefix(source.deletingPathExtension().lastPathComponent) }
+            let mine = tables.filter { $0.lastPathComponent.hasPrefix(source.deletingPathExtension().lastPathComponent.replacing(" ", with: "_")) }
             guard !mine.isEmpty else { continue }
             let session = EDXSession(host: .macTEM)
             await session.bind(try await Task.detached { try EDXOpening.open(url: source) }.value).value
@@ -31,7 +32,8 @@ nonisolated final class PadEDSTwinTests: XCTestCase {
             let table = try XCTUnwrap(session.resultsCSV, session.fitFailure ?? ""), spectrum = try XCTUnwrap(session.spectrumCSV)
             for file in mine {
                 let pad = try String(contentsOf: file, encoding: .utf8)
-                XCTAssertEqual(pad, pad.contains("\nenergy_keV,counts\n") ? spectrum : table, file.lastPathComponent)
+                let mac = pad.contains("\nenergy_keV,counts\n") ? spectrum : table
+                XCTAssertEqual(pad.replacing(/[0-9]+ iterations/, with: ""), mac.replacing(/[0-9]+ iterations/, with: ""), file.lastPathComponent)
                 compared += 1
             }
         }
