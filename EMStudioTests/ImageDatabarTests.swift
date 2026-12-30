@@ -3,6 +3,7 @@
 //  The databar found from the pixels, and the Calibration section's Databar switch (#1315). `DatabarPicture` has no vendor record.
 //
 
+import DiffractoGeometry
 import Foundation
 import ImagoCore
 import ShellUndo
@@ -164,7 +165,7 @@ nonisolated final class ImageDatabarTests: XCTestCase {
     }
 
     /// The centre a person set, and the spots measured about it, stay on their pixels too: a spacing is a distance from that point. Red
-    /// before: the centre went to the picture's middle. Mutations: the work not carried; carried without the databar's rows.
+    /// before: the centre went to the picture's middle. Mutations: the centre not carried; carried without the databar's rows.
     @MainActor func testTheDiffractionCentreAndSpotsStayOnTheirPixels() async throws {
         for (top, rows) in [(true, 30.0), (false, 0)] {
             for spots in [[], [MeasuredSpot(clickRow: 40, clickColumn: 60, row: 41.5, column: 60.25, radius: nil, refusal: nil)]] {
@@ -175,13 +176,27 @@ nonisolated final class ImageDatabarTests: XCTestCase {
                 await item.diffraction.restore(work, on: image).value
                 for (keeps, shift) in [(true, rows), (false, 0)] {
                     await item.setKeepsDatabar(keeps)?.value
-                    try await waitUntil("the centre back") { item.diffraction.centre?.source == .ring }
                     XCTAssertEqual(item.diffraction.centre, DiffractionCentre(row: 70.5 + shift, column: 50.25, source: .ring), "top: \(top)")
                     XCTAssertEqual(item.diffraction.spots.map(\.row), spots.map { $0.row.map { $0 + shift } })
                     XCTAssertEqual(item.diffraction.spots.map(\.clickRow), spots.map { $0.clickRow + shift })
                 }
             }
         }
+    }
+
+    /// A ring that was fitted keeps its fit: fitted again, it could read the databar. Mutation: the rings fitted again.
+    func testAFittedRingMovesWithItsPicture() throws {
+        let fit = EllipseCalibrationFit(centerQX: 70, centerQY: 50, a: 40, b: 38, theta: 0.3, normalizedResidual: 0.01, conicResidual: 0.02,
+                                        sampleCount: 900, occupiedAngularBins: 36, model: .conic,
+                                        profile: nil, profileFallbackReason: nil)
+        let ring = MeasuredRing(innerRadius: 35, outerRadius: 45, fit: RingRadiusFit(fit: fit, report: nil, refusals: []), refusal: nil, isCalibrating: true)
+        let moved = ring.shifted(byRows: 30)
+        XCTAssertEqual(moved.id, ring.id)
+        XCTAssertEqual(moved.fit?.fit?.centerQX, 100)
+        XCTAssertEqual(moved.fit?.fit?.centerQY, 50)
+        XCTAssertEqual(moved.ellipse, ring.ellipse)
+        XCTAssertTrue(moved.isCalibrating)
+        XCTAssertEqual(ring.shifted(byRows: 0), ring)
     }
 
     /// The region an undo went back to would lie on other pixels once the picture has moved: its steps go. At the bottom nothing moves.

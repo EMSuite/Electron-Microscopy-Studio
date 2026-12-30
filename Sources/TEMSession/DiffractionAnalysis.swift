@@ -345,11 +345,29 @@ package final class DiffractionAnalysis {
         if let image { bind(image); findCentreOnOpen(image) }
     }
 
-    /// The Databar switch has changed the picture's size, by `rows` at its top: the centre, the rings and the spots stay on their pixels.
-    /// `work` is what was there before. Without any of them the room starts anew on `image`, as it opens.
-    package func goOn(with work: DiffractionSavedWork?, on image: CalibratedImage, shiftedBy rows: Int) {
-        guard let work, work.centre != nil || !work.rings.isEmpty || !work.spots.isEmpty else { return }
-        restore(work.shifted(byRows: Double(rows)), on: image)
+    /// The Databar switch has changed the picture's height, by `rows` at its top: the centre, the rings and the spots stay on their pixels, and
+    /// what was fitted stays as it was measured (a new fit could read the databar's rows). Without any of them the room starts anew on `image`.
+    package func pictureChanged(to image: CalibratedImage, shiftedBy rows: Int) {
+        guard boundSize != nil else { return }
+        let rows = Double(rows)
+        // Work still on its way back is about the picture before.
+        if let restoring {
+            restore(restoring.shifted(byRows: rows), on: image)
+            return
+        }
+        let held = centre, isTheRoomsOwn = held.map { DiffractionSavedWork.Centre($0).isTheRoomsOwn } ?? true
+        let chosenKMax = kMax == openingKMax ? nil : kMax
+        bind(image)
+        if let chosenKMax { setKMax(chosenKMax) }
+        guard let held, !isTheRoomsOwn || !rings.isEmpty || !spots.isEmpty else { return }
+        func moved(_ centre: DiffractionCentre) -> DiffractionCentre {
+            DiffractionCentre(row: centre.row + rows, column: centre.column, source: centre.source)
+        }
+        centre = moved(held)
+        centreSearched = true
+        ringCentres = ringCentres.mapValues(moved)
+        rings = rings.map { $0.shifted(byRows: rows) }
+        spots = spots.map { $0.shifted(byRows: rows) }
     }
 
     /// Everything of `work` but Index's answer.
