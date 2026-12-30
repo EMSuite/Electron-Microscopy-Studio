@@ -31,6 +31,12 @@ nonisolated final class PanelDoorOnPadTests: XCTestCase {
         try? FileManager.default.removeItem(at: folder)
     }
 
+    /// The state is read in a body, as in the app: read by the test itself, its changes reach no view.
+    private struct Asking: View {
+        let state: AppState
+        var body: some View { Color.clear.asksBeforeClosing(state) }
+    }
+
     /// A window of the test's own on the app's screen.
     @MainActor private func shownWindow(_ content: some View = Color.clear) throws -> UIWindow {
         let scene = try XCTUnwrap(PanelDoor.mainWindow?.windowScene, "the iPad app has a window")
@@ -247,7 +253,7 @@ nonisolated final class PanelDoorOnPadTests: XCTestCase {
     /// window, or does not follow the request - red.
     @MainActor func testTheQuestionBeforeClosingIsAskedOnTheStatesOwnWindow() async throws {
         let state = AppState()
-        let window = try shownWindow(Color.clear.asksBeforeClosing(state))
+        let window = try shownWindow(Asking(state: state))
         try await waitUntil("the state's window") { state.sheetWindow?() === window }
         state.closeRequest = CloseRequest(items: [], keeping: nil, question: "2 marks are not saved.", canSave: true)
         try await waitUntil("the question") { window.attachedSheet?.isBeingPresented == false }
@@ -263,7 +269,7 @@ nonisolated final class PanelDoorOnPadTests: XCTestCase {
     /// An action of the Mac app, unchanged, writes its file on iPad.
     @MainActor func testAnExportOfTheMacAppWritesItsFile() async throws {
         let state = AppState()
-        let window = try shownWindow(Color.clear.asksBeforeClosing(state))
+        let window = try shownWindow(Asking(state: state))
         try await waitUntil("the state's window") { state.sheetWindow?() === window }
         ExportPanels.exportText(ExportTextFile(text: "d,I\n1,2\n", name: "Rings", type: .commaSeparatedText, fileExtension: "csv", source: nil,
                                                message: "The rings as a table."), appState: state)
@@ -284,6 +290,7 @@ nonisolated final class PanelDoorOnPadTests: XCTestCase {
         let note = try XCTUnwrap(notes().first)
         XCTAssertGreaterThan(note.bounds.height, 40)
         XCTAssertTrue(window.bounds.contains(note.frame), "\(note.frame) in \(window.bounds)")
+        XCTAssertGreaterThan(note.frame.minY, window.bounds.midY, "at the lower edge")
         XCTAssertFalse(note.isUserInteractionEnabled, "a touch goes to what is under it")
         XCTAssertGreaterThan(RefusalNote.duration(of: ExportPanels.stillWriting), .seconds(3.9))
     }

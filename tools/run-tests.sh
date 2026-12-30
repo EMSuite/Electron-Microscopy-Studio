@@ -8,6 +8,10 @@
 #               each skipped test is named with its XCTSkip's reason, and one that tools/unit-skips.allow does not list
 #               fails (tools/lib/unit-skips.sh); a compiler warning in the app's own sources and tests is listed and
 #               fails (tools/lib/app-warnings.sh), as `core` fails one in the package
+#   changed [base]
+#               only the unit test classes that the changes since origin/integration (or base) need, named by
+#               tools/lib/tests_for_change.py; it runs the full suite when it cannot tell. For one pull request while it is worked on:
+#               it reconciles no names, skips or warnings, so `unit` still runs on every joined tree and before an update
 #   core        `swift build` of the package from a fresh scratch path: TEMBase, TEMImages, TEMSEM, TEMCore and TEMSession — the layering gate
 #               (a package target cannot reach the app's App/ or UI/), the Swift 6 gate, and zero warnings
 #   scientific  the reference harnesses (the `scientific` array below): every one runs, a red one does not stop the rest,
@@ -105,12 +109,21 @@ executed_tests_from_json() {
 # the top-level type declared before it in its file. A helper type or a top-level func named test… is attributed
 # to the wrong name on purpose: it then fails the reconciliation instead of being counted. A name is everything up to
 # its parenthesis, not [[:alnum:]_]: awk matches bytes, and a letter such as Å is two (testÅngström ran but was not
-# declared, 2026-10-12).
+# declared, 2026-10-12). What stands under `#if os(iOS)` or `#if !os(macOS)`, or after the #else of `#if os(macOS)`, is no test of the
+# Mac app: the iPad's test target runs it (tools/lib/ipad-app.sh).
 declared_tests() {  # <tests dir>
   local -a files=("$1"/**/*.swift(N.))
   (( ${#files} )) || return 0
   awk '
-    FNR == 1 { type = "(file scope)" }
+    FNR == 1 { type = "(file scope)"; depth = 0; pad = 0 }
+    /^[[:space:]]*#if[[:space:]]/ {
+      condition = $0; sub(/^[[:space:]]*#if[[:space:]]+/, "", condition); sub(/[[:space:]]*(\/\/.*)?$/, "", condition)
+      depth++; mac[depth] = (condition == "os(macOS)")
+      if (!pad && (condition == "os(iOS)" || condition == "!os(macOS)")) pad = depth
+      next }
+    /^[[:space:]]*#else/ { if (pad == depth) pad = 0; else if (!pad && mac[depth]) pad = depth; next }
+    /^[[:space:]]*#endif/ { if (pad == depth) pad = 0; if (depth) depth--; next }
+    pad { next }
     /^(@[[:alnum:]_]+(\([^)]*\))?[[:space:]]+|(public|package|internal|fileprivate|private|open|final|nonisolated)[[:space:]]+)*(class|extension|struct|enum|actor)[[:space:]]+[[:alpha:]_]/ {
       match($0, /(class|extension|struct|enum|actor)[[:space:]]+[[:alnum:]_]+/)
       type = substr($0, RSTART, RLENGTH); sub(/^[[:alpha:]]+[[:space:]]+/, "", type) }
@@ -249,7 +262,9 @@ unit_tests() (
       xcrun xcresulttool get test-results tests --path "$work/unit.xcresult" \
         | jq -r '.. | objects | select(.nodeType? == "Test Case" and .result? == "Failed") | "FAILED " + .name' | sort -u | head -40
     fi
-    return $(( failed == 0 ? 0 : 1 ))
+    # No test at all is no pass, and a build or test host that failed says so in xcodebuild's own code alone.
+    if (( total == 0 )); then echo "unit: none of these classes ran"; return $(( rc == 0 ? 1 : rc )); fi
+    return $(( failed == 0 ? rc : 1 ))
   fi
   if ! reconcile_test_names "$work/unit.xcresult" "$ROOT/EMStudioTests"; then
     return $(( rc == 0 ? 1 : rc ))
@@ -843,6 +858,12 @@ real_files() {
 
 case "${1:-unit}" in
   unit) require_free_space 4 "the xcodebuild unit suite"; unit_tests ;;
+  changed)
+    # Exit 3: no test looks at what changed. An empty list with exit 0 is the full suite.
+    needed_status=0; needed="$(python3 "$ROOT/tools/lib/tests_for_change.py" "${2:-origin/integration}" --filter)" || needed_status=$?
+    if (( needed_status == 3 )); then echo "changed: no unit test looks at what changed, so none ran"; exit 0; fi
+    (( needed_status == 0 )) || exit $needed_status
+    require_free_space 4 "the xcodebuild unit suite"; MACTEM_ONLY_TESTING="$needed" unit_tests ;;
   core) core_build ;;
   scientific) require_free_space 4 "the science harnesses"; run_harnesses "$ROOT/tools/parity" "${scientific[@]}" ;;
   inventory) inventory ;;
@@ -850,5 +871,5 @@ case "${1:-unit}" in
   ui) shift; require_free_space 4 "the UI journeys"; ui_tests "$@" ;;
   ui-build) require_free_space 4 "the UI journeys' build"; ui_build ;;
   real-files) require_free_space 4 "the real-file sweep"; real_files ;;
-  *) echo "Usage: tools/run-tests.sh [unit|core|scientific|inventory|release-build|ui [Journey ...]|ui-build|real-files]" >&2; exit 64 ;;
+  *) echo "Usage: tools/run-tests.sh [unit|changed [base]|core|scientific|inventory|release-build|ui [Journey ...]|ui-build|real-files]" >&2; exit 64 ;;
 esac

@@ -16,4 +16,13 @@ package nonisolated struct EDSSavedWork: FileWork {
     package var hasFileElements: Bool
 
     package init(room: EDXWork, hasFileElements: Bool) { self.room = room; self.hasFileElements = hasFileElements }
+
+    /// The steps the room makes again by itself with `room`, read by the names its files hold them under: the module gives no others out.
+    package struct Steps: Decodable, Equatable, Sendable {
+        package var isQuantified: Bool
+        package var isAutoIDDue: Bool
+        private var mapMode: String
+        package var hasMaps: Bool { mapMode != EDXMapMode.net.rawValue }
+    }
+    package var steps: Steps? { (try? JSONEncoder().encode(room)).flatMap { try? JSONDecoder().decode(Steps.self, from: $0) } }
 }

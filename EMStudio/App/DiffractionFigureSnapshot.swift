@@ -75,10 +75,12 @@ nonisolated struct DiffractionFigureSnapshot: Sendable {
     private func methodsRecord(_ methods: MethodsRecord?, kind: String, scaleBar: Bool, labels: Bool, legend: Bool, table: Bool) -> MethodsRecord? {
         var record = methods
         record?.exportKind = "diffraction-figure-\(kind)"
-        var drawn = ["the pattern as displayed (log, window, gamma and colormap)", "the measured rings and spots", "the simulated spots"]
+        var drawn = ["the pattern as displayed (log, window, gamma and colormap)", "the measured rings and spots"]
+        if !overlay.simulated.isEmpty { drawn.append("the simulated spots") }
         let hasTable = table && !self.table.isEmpty
         if labels {
-            let words = if overlay.labelMode == .off { "the d of the rings and of the spots" }
+            let hasNames = overlay.labelMode != .off && (!overlay.simulated.isEmpty || overlay.spots.contains { $0.family != nil })
+            let words = if !hasNames { "the d of the rings and of the spots" }
             else if hasTable { "the d of the rings, the hkl of the spots and the d of each spot that no hkl finds in the table" }
             else { "the d of the rings, and the hkl and the d of the spots" }
             drawn.append(words + ", where there is room")
@@ -142,7 +144,8 @@ extension ExportSnapshot {
             showsScaleBar: item.diffractionView.presentation.showsScaleBar)
         if let methodsSource = imageSource(of: item, image: image, software: software) {
             snapshot.methods = withMadeSteps(ExportMethods.diffractionRecord(app: methodsApp(), source: methodsSource, header: header, rows: rows,
-                                                                             exportKind: "diffraction-figure"), of: item)
+                                                                             exportKind: "diffraction-figure",
+                                                                             isCompared: analysis.familiesNameThePattern), of: item)
         }
         return snapshot
     }

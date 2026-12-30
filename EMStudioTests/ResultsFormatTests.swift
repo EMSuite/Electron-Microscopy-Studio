@@ -61,6 +61,11 @@ nonisolated final class ResultsFormatTests: XCTestCase {
         let far = ImagePoint(x: 1000, y: 0)
         XCTAssertEqual(value(distance(a, far, x: Self.velox, y: Self.velox), x: Self.velox, y: Self.velox), "44.62 nm · 1000 px")
         XCTAssertEqual(value(distance(a, b, x: nil, y: nil), x: nil, y: nil), "100 px")
+        // A long one goes on to the next unit as in the row: 19,433 px of 6.54 nm are 127,092 nm.
+        let coarse = AxisCalibration(scale: 6.54e-9, unit: "m", origin: 0), across = ImagePoint(x: 19_433, y: 0)
+        XCTAssertEqual(value(distance(a, across, x: coarse, y: coarse), x: coarse, y: coarse), "127.1 µm · 19430 px")
+        XCTAssertEqual(value(distance(a, across, x: coarse, y: coarse), x: coarse, y: coarse),
+                       MarkFormat.value(ImageMark(kind: .distance, points: [a, across]), x: coarse, y: coarse, locale: Self.en))
         for (x, y) in [(Self.nm, Self.tall), (Self.velox, Self.velox), (nil, nil)] as [(AxisCalibration?, AxisCalibration?)] {
             let mark = ImageMark(kind: .distance, points: [a, far])
             XCTAssertEqual(value(distance(a, far, x: x, y: y), x: x, y: y), MarkFormat.value(mark, x: x, y: y, locale: Self.en))

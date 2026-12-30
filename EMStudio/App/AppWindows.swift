@@ -24,7 +24,8 @@ import TEMSession
 final class FreshOpens {
     private var paths: Set<String> = []
 
-    private static func path(_ url: URL) -> String { url.resolvingSymlinksInPath().standardizedFileURL.path }
+    /// How two addresses of one file are known for one, through a link too.
+    static func path(_ url: URL) -> String { url.resolvingSymlinksInPath().standardizedFileURL.path }
 
     var isEmpty: Bool { paths.isEmpty }
     func contains(_ url: URL) -> Bool { paths.contains(Self.path(url)) }

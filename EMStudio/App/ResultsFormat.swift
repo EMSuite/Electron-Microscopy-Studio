@@ -141,11 +141,11 @@ nonisolated enum ResultsFormat {
     }
 
     /// A length in the file's unit as the Image room shows it: a metre axis in nm, µm or mm (`MarkFormat.shown`), any other unit
-    /// as `UnitWords` spells it.
+    /// as `UnitWords` spells it, and a long one in the next larger unit (`MarkFormat.long`).
     static func lengthShown(_ value: Double, unit: String, x: AxisCalibration?, y: AxisCalibration?) -> (value: Double, unit: String) {
         let axes = MarkFormat.shown(x: x, y: y)
-        if let shownUnit = axes.unit { return (value * axes.factor, UnitWords(shownUnit).label) }
-        return (value, UnitWords(unit).label)
+        let shown = axes.unit == nil ? value : value * axes.factor, long = MarkFormat.long(shown, unit: axes.unit ?? unit)
+        return (shown * long.factor, UnitWords(long.unit).label)
     }
 
     /// The From column: where the measurement was made.

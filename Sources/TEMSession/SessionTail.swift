@@ -33,14 +33,15 @@ package struct SessionTailInput: Equatable {
     package var canEverSave = true
     /// What is not in the session file comes back when the file opens again (`WorkKeeping.keepsMarks`).
     package var isKept = false
-    /// Marks kept for the file earlier do not fit the picture (`OpenItem.leavesKeptMarks`).
-    package var leavesKeptMarks = false
+    /// Marks kept for the file earlier that are not shown (`OpenItem.keptMarksLeft`).
+    package var keptMarksLeft: KeptMarksLeft?
     /// The app made the image from another one: a sum, an edited copy.
     package var isMade = false
 
     package nonisolated init(fileName: String?, sidecar: ImageMeasurements.Sidecar, notes: [ImageMeasurements.Note], needsAccess: Bool, newerVersion: Int?,
                              hasMarks: Bool, hasScale: Bool = false, isDirty: Bool, canSave: Bool, isSaving: Bool, savedAt: Date?,
-                             recording: SessionLineage.Refusal? = nil, canEverSave: Bool = true, isKept: Bool = false, leavesKeptMarks: Bool = false,
+                             recording: SessionLineage.Refusal? = nil, canEverSave: Bool = true, isKept: Bool = false,
+                             keptMarksLeft: KeptMarksLeft? = nil,
                              isMade: Bool = false) {
         self.fileName = fileName
         self.sidecar = sidecar
@@ -56,7 +57,7 @@ package struct SessionTailInput: Equatable {
         self.recording = recording
         self.canEverSave = canEverSave
         self.isKept = isKept
-        self.leavesKeptMarks = leavesKeptMarks
+        self.keptMarksLeft = keptMarksLeft
         self.isMade = isMade
     }
 }
@@ -89,6 +90,10 @@ package enum SessionFormat {
     package static func tail(_ input: SessionTailInput, locale: Locale = UnitDisplay.reader, savedTime: ((Date) -> String)? = nil) -> SessionTail {
         let name = input.fileName ?? "the session file"
         var tail = SessionTail()
+        let left: [SessionTailLine] = input.keptMarksLeft.map { left in
+            let wayOut = if case .otherPicture = left { " File > Start Over… deletes them." } else { "" }
+            return [SessionTailLine(kind: .note, text: left.sentence + wayOut)]
+        } ?? []
         if input.needsAccess {
             tail.lines = [
                 .init(kind: .warning(symbol: "lock.fill"),
@@ -96,6 +101,7 @@ package enum SessionFormat {
                 .init(kind: .note, text: "Saving is off until you choose it, so its marks are not overwritten."),
             ]
             if input.isKept, input.isDirty, input.hasMarks || input.hasScale { tail.lines.append(.init(kind: .note, text: "What you set here is kept in \(AppName.display).")) }
+            tail.lines += left
             tail.chooseFile = input.hasMarks && !input.isKept ? "Remove the marks drawn here to restore the session file's marks." : ""
             return tail
         }
@@ -105,6 +111,7 @@ package enum SessionFormat {
                       text: "\(name) was written by a newer \(AppName.display) (lineage version \(version)); its marks are not shown."),
                 .init(kind: .note, text: savingOff(name, refused: false)),
             ]
+            tail.lines += left
             tail.showsFinder = true
             return tail
         }
@@ -114,6 +121,7 @@ package enum SessionFormat {
                 .init(kind: .note, text: capitalised(reason)),
                 .init(kind: .note, text: savingOff(name, refused: true, isKept: input.isKept)),
             ]
+            tail.lines += left
             tail.showsFinder = true
             return tail
         }
@@ -160,10 +168,7 @@ package enum SessionFormat {
                 tail.lines.append(.init(kind: .warning(symbol: "exclamationmark.triangle.fill"), text: note.sentence))
             }
         }
-        if input.leavesKeptMarks {
-            tail.lines.append(.init(kind: .note, text: "Marks kept for this file earlier do not fit this picture. They stay as they are, and marks "
-                + "drawn now are not kept beside them."))
-        }
+        tail.lines += left
         if let refusal = input.recording {
             tail.lines.append(.init(kind: .warning(symbol: "exclamationmark.triangle.fill"),
                                     text: MarkRefusalText.standing(refusal)))
@@ -173,7 +178,7 @@ package enum SessionFormat {
         return tail
     }
 
-    /// The state line for marks on a file that can never be saved to a session file (a demo image made in memory).
+    /// The state line for marks on a file that can never be saved to a session file (a demo).
     package static let notKept = "Marks on demo images are not kept in a session file."
     package static let madeNotKept = madeNotKeptInFile + " Export Results… writes them down."
     /// The same in an export itself.

@@ -4,7 +4,6 @@
 //        library's panel, a dropped file, the undo manager and an export on its way to Files.
 //
 
-import ShellInspector
 import ShellLibrary
 import ShellPad
 import SwiftUI
@@ -65,24 +64,31 @@ private struct PadStartPage: View {
     let export: PadExport
 
     var body: some View {
-        PadFrame(state: frame, document: document, steps: [PadStep<Int>](), step: .constant(0), stage: PadStage(panes: []), sentence: sentence,
+        PadFrame(state: frame, document: document, steps: [PadStep<Int>](), step: .constant(0), stage: stage, sentence: sentence,
                  undo: PadUndo(canUndo: false, canRedo: false, undo: {}, redo: {})) { _ in
             EmptyView()
         } notice: {
             LibraryView(model: library, contentTypes: rooms.contentTypes)
         } settings: {
-            InspectorNote("Open a file to see its settings.")
+            EmptyView()
         } export: {
             EmptyView()
         }
     }
 
-    private var stage: String { rooms.opening?.room?.openStage ?? "Opening\u{2026}" }
-    private var document: PadDocument? { rooms.opening.map { PadDocument(name: $0.name, detail: stage) } }
+    /// Nothing to set before a file is open, and none while the first one is read: no empty panel stands beside the library.
+    private var stage: PadStage<Never> {
+        var stage = PadStage<Never>(panes: [])
+        stage.hasSettings = false
+        return stage
+    }
+
+    private var openStage: String { rooms.opening?.room?.openStage ?? "Opening\u{2026}" }
+    private var document: PadDocument? { rooms.opening.map { PadDocument(name: $0.name, detail: openStage) } }
 
     private var sentence: PadSentence {
         // An export may end after the last file was closed.
         if let said = export.sentence { return said }
-        return rooms.opening == nil ? PadSentence(.empty, "Open a file", detail: "\(rooms.fileKinds) from Files.") : PadSentence(.working(nil), stage)
+        return rooms.opening == nil ? PadSentence(.empty, "Open a file", detail: "\(rooms.fileKinds) from Files.") : PadSentence(.working(nil), openStage)
     }
 }

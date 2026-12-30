@@ -29,7 +29,7 @@
 //  not change with V1-13.
 //
 //  The shell's feedback channels: `statusText` (the infobar's line, each also an Output line), `errorMessage` and
-//  `problem` (the panel at the foot of the window),
+//  `problem` (the panel over the window's data),
 //  `closeRequest` (the question before files with unsaved marks close), `openImageRequest` (the open panel's request
 //  counter) and `lastOpen` (the newest Open in flight, which a test awaits).
 //
@@ -66,6 +66,11 @@ final class AppState {
     @ObservationIgnored var edsRestore: Task<Void, Never>?
     /// Work kept from an earlier opening came back to the EDS room with the elements an SEM file names already picked: they are not picked over it.
     @ObservationIgnored var edsCameBack = false
+    /// The work given back to the EDS room, until its last step has been made again, and those steps (`isEDSReturning`).
+    @ObservationIgnored var edsReturned: EDXWork?
+    @ObservationIgnored var edsSteps: EDSSavedWork.Steps?
+    /// The EDS room is being given its work, in this very call.
+    @ObservationIgnored var isRestoringEDS = false
     let eels = EELSSession()
     /// The Patterns room's dataset, position and pictures (TEMSession) and its view state (App/).
     let ebsd: EBSDSession
@@ -151,7 +156,7 @@ final class AppState {
         }
     }
 
-    /// The error as the panel at the foot of the window shows it (`AppProblem.swift`).
+    /// The error as the panel over the window's data shows it (`AppProblem.swift`).
     private(set) var problem: Problem?
     /// The file it is about, for Try Again and Show in Finder.
     private(set) var problemFile: URL?
@@ -267,7 +272,7 @@ final class AppState {
         openItems.onDiffractionEvent = { [weak self] item, event in self?.report(event, on: item) }
         openItems.onStep = { [weak self] item, model, outcome in self?.showStep(of: item, in: model, outcome) }
         // Every session's event line: the infobar, the SEM rooms' session record, and VoiceOver for a line that ends something.
-        edx.onEvent = { [weak self] in self?.report(event: $0, in: nil) }
+        edx.onEvent = { [weak self] in self?.report(eds: $0) }
         edx.onFailure = { [weak self] in self?.present($0) }
         eels.onEvent = { [weak self] in self?.report(event: $0, in: nil) }
         eels.onFailure = { [weak self] in self?.present($0) }
@@ -308,6 +313,15 @@ final class AppState {
         if launch.demoPattern { openDemo(.diffraction) }
         if launch.demoStack, let url = try? DemoDocuments.stackFile() { open(urls: [url]) }
         if let side = launch.demoLargeImageSide, let url = try? DemoDocuments.largeImageFile(side: side) { open(urls: [url]) }
+        if launch.demoDamagedFile, let url = try? DemoDocuments.damagedFile() { open(urls: [url]) }
+        if launch.demoLargeMap {
+            Task {
+                guard let url = try? await DemoDocuments.largeMapFile(rows: 1000) else { return }
+                // The window is on screen by then: a journey sees the whole open, not its end.
+                try? await Task.sleep(for: .seconds(5))
+                open(urls: [url])
+            }
+        }
         if launch.demoSEMImage, let url = try? DemoDocuments.semImageFile() { open(urls: [url]) }
         if launch.demoSpectrumFile, let url = try? DemoDocuments.spectrumFile() { open(urls: [url]) }
         if launch.demoSEMSpectrum { openDemo(.semSpectrum) }

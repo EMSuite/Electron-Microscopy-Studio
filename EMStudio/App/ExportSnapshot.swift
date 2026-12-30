@@ -52,7 +52,8 @@ extension ExportSnapshot {
         }
     }
 
-    /// The Diffraction room's readout CSV with its methods record inside (#817).
+    /// The Diffraction room's readout CSV with its methods record inside (#817). The readout compares with the standard even where no phase was
+    /// chosen; the file's header names it, and so does its record, unlike a figure's (`familiesNameThePattern`).
     static func diffractionCSV(_ analysis: DiffractionAnalysis, image: CalibratedImage, openItems: OpenItems) -> String {
         let header = analysis.exportHeader(image: image), rows = analysis.readout(image: image)
         return embeddingMethods(in: DiffractionExport.text(rows: rows, header: header), of: image, openItems: openItems) {

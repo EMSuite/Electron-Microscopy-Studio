@@ -100,6 +100,33 @@ nonisolated final class MarkFormatTests: XCTestCase {
         XCTAssertEqual(value(Self.mark(.profile, [(0, 0), (123.456, 0)]), nil, nil), "Profile · 123.5 px")
     }
 
+    /// A line of 19,433 px on pixels of 6.54 nm is 127,091.82 nm: with four digits "127100 nm", beside a scale bar of 20 µm (the first play on iPad).
+    /// Five figures go on to the next unit, four stay, whatever the file's unit; the chart, its summary and a position on it follow the row.
+    func testALongLengthReadsInTheNextUnit() throws {
+        for (scale, unit) in [(6.54, "nm"), (6.54e-9, "m")] {
+            let axis = Self.axis(scale, unit)
+            func line(_ kind: ImageMark.Kind, _ px: Double) -> ImageMark { Self.mark(kind, [(0, 0), (px, 0)]) }
+            XCTAssertEqual(MarkFormat.short(line(.distance, 19_433), x: axis, y: axis, locale: Self.posix), "127.1 \(Self.micro)m")
+            XCTAssertEqual(value(line(.profile, 19_433), axis, axis), "Profile · 127.1 \(Self.micro)m")
+            // 1000 px are 6540 nm; 1529 px are 9999.66 nm, which four digits round to 10,000.
+            XCTAssertEqual(MarkFormat.short(line(.distance, 1000), x: axis, y: axis, locale: Self.posix), "6540 nm")
+            XCTAssertEqual(MarkFormat.short(line(.distance, 1529), x: axis, y: axis, locale: Self.posix), "10 \(Self.micro)m")
+
+            let profile = LineProfile(samples: [0, 1], positions: [0, 19_433 * scale], unit: unit, isPhysical: true, width: 1)
+            let shown = MarkFormat.chartPositions(profile, x: axis, y: axis)
+            XCTAssertEqual(shown.unit, "\(Self.micro)m")
+            XCTAssertEqual(try XCTUnwrap(shown.positions.last), 127.09182, accuracy: 1e-9)
+            XCTAssertEqual(MarkFormat.profileSummary(profile, of: line(.profile, 19_433), x: axis, y: axis, locale: Self.posix),
+                           "2 samples over 127.1 \(Self.micro)m; lowest 0, highest 1")
+            // 100 px along it: 0.654 µm, to a twentieth of a pixel.
+            XCTAssertEqual(MarkFormat.position(0.654, along: line(.profile, 19_433), x: axis, y: axis, locale: Self.posix), "0.654")
+        }
+        let um = Self.axis(3, "\(Self.micro)m"), angstrom = Self.axis(2, "A")
+        XCTAssertEqual(MarkFormat.short(Self.mark(.distance, [(0, 0), (4000, 0)]), x: um, y: um, locale: Self.posix), "12 mm")
+        XCTAssertEqual(MarkFormat.short(Self.mark(.distance, [(0, 0), (6000, 0)]), x: angstrom, y: angstrom, locale: Self.posix), "1200 nm")
+        XCTAssertEqual(MarkFormat.short(Self.mark(.distance, [(0, 0), (19_433, 0)]), x: nil, y: nil, locale: Self.posix), "19430 px")
+    }
+
     // MARK: Angle
 
     /// A = (10, 0), vertex (0, 0), C = (10, 10) on pixels 1 × 2 nm: arms (10, 0) and (10, 20) nm, atan2(200, 100) =

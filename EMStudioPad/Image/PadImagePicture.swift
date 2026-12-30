@@ -19,7 +19,7 @@ struct PadImagePicture: View {
 
     var body: some View {
         let canvas = page.canvas, presentation = page.item.presentation
-        PictureCanvas(canvas, fit: context.fit, clear: context.clear, label: page.spoken, value: page.value) { geometry in
+        PictureCanvas(canvas, fit: context.fit, clear: context.clear, covered: context.covered, label: page.spoken, value: page.value) { geometry in
             if let pixels = presentation.canvas {
                 PadCanvasPixels(pixels: pixels, colormap: presentation.colormap, window: presentation.displayFractions, gamma: Float(presentation.gamma), geometry: geometry)
             }
@@ -34,11 +34,23 @@ struct PadImagePicture: View {
                     .padding(.bottom, page.item.databarHeight(in: context.fit))
             }
         }
+        .modifier(PadCanvasHandles(canvas: canvas, context: context))
         .onChange(of: canvas.selection) { page.select($1) }
         .onChange(of: page.measurements.marks, initial: true) { page.refresh() }
         #if DEBUG
         .playsCanvasSeries(on: canvas)
         #endif
+    }
+}
+
+/// Tells the frame where the selected mark's handles are, so the zoom buttons give way to them. A view of its own: a pinch moves them all.
+struct PadCanvasHandles: ViewModifier {
+    let canvas: CanvasModel
+    let context: PadPictureContext
+
+    func body(content: Content) -> some View {
+        let geometry = canvas.geometry, mark = canvas.marks.first { $0.id == canvas.selection }
+        content.padHandles((mark?.handles ?? []).map(geometry.point(ofPixel:)), isDrawing: canvas.touch.isActive, in: context)
     }
 }
 

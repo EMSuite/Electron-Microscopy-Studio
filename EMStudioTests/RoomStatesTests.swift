@@ -80,6 +80,25 @@ nonisolated final class RoomStatesTests: XCTestCase {
         }
     }
 
+    /// While a file opens the inspector must not say that none is open, nor ask for one: it says what its tab is for, true before the file
+    /// and while it opens. Red before: "No orientation map open. Open an .ang or .ctf map…" beside "Opening large-scan.ang".
+    func testTheInspectorIsTrueWhileAFileOpens() throws {
+        var texts = [OpenItemRowFormat.welcomeInspectorPrompt]
+        for (file, room, words) in [("EELSRoomInspector", "eels", EmptyRoom.eels), ("PatternsRoomInspector", "patterns", .patterns),
+                                    ("IndexingRoomInspector", "indexing", .indexing), ("MapsRoomInspector", "maps", .maps)] {
+            texts += [words.settings, words.info]
+            let view = try source("EMStudio/UI/\(file).swift")
+            XCTAssertTrue(view.contains("InspectorPlaceholder(EmptyRoom.\(room).settings)"), file)
+            XCTAssertTrue(view.contains("InspectorPlaceholder(EmptyRoom.\(room).info)"), file)
+            XCTAssertFalse(view.contains("ContentUnavailableView(\"No "), file)
+        }
+        XCTAssertFalse(try source("EMStudio/UI/WorkspaceInspector.swift").contains("No image open"))
+        for text in texts {
+            XCTAssertFalse(text.hasPrefix("No ") || text.hasPrefix("Open "), text)
+            XCTAssertTrue(text.hasSuffix(" here."), text)
+        }
+    }
+
     // MARK: Errors
 
     /// A file that did not open: named in the title, the cause in plain words, the codes kept for Copy Details, and the ways out with
@@ -187,11 +206,28 @@ nonisolated final class RoomStatesTests: XCTestCase {
         XCTAssertNil(state.problem)
     }
 
+    /// The two files the journey presses the buttons on (RoomStatesJourney): the damaged one is refused by name with the ways out of a file,
+    /// the large map is a whole one, so its open would end by itself.
+    @MainActor func testTheJourneysFilesAreWhatTheyShouldBe() async throws {
+        let state = AppState(launch: LaunchOptions(arguments: ["--demo-damaged-file"]))
+        try await waitUntil("the damaged file to be refused", seconds: 30) { state.problem != nil }
+        XCTAssertEqual(state.problem?.title, "Can't open damaged.dm4")
+        XCTAssertEqual(state.problem?.waysOut.contains(.showInFiles), true)
+        XCTAssertNotNil(state.problemActions[.showInFiles])
+
+        let url = try await DemoDocuments.largeMapFile(rows: 3)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let map = OrientationMapSession()
+        await map.open(url: url).value
+        XCTAssertEqual(map.document?.map.pointCount, 6000)
+    }
+
     /// The window has no error alert, and the panel hangs on the whole column, so a table that fills it does not hide the error.
     func testTheWindowShowsErrorsInAPanel() throws {
         XCTAssertFalse(try source("EMStudio/UI/ContentView.swift").contains("errorMessage"))
         let column = try source("EMStudio/UI/WorkspaceView.swift")
         let panel = try XCTUnwrap(column.range(of: ".problemPanel(")).lowerBound
         XCTAssertGreaterThan(panel, try XCTUnwrap(column.range(of: ".modifier(ResultsTrayHost())")).lowerBound, "outside the canvas")
+        XCTAssertTrue(column.contains("topInset: LayoutPolicy.steadyRowHeight + 8 + LayoutPolicy.paneHeaderHeight"), "at the head, below the next step and the pane's header; RoomStatesJourney measures it against the zoom")
     }
 }

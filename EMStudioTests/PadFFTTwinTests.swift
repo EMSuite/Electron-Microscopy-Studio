@@ -2,7 +2,7 @@
 //  PadFFTTwinTests.swift
 //  The iPad's spots against the Mac app: the region is read back from each spots CSV the iPad app wrote, the Mac app opens the same file by
 //  its own open, transforms the same region, finds its spots at the same defaults, measures the bins the finger touched beside them and
-//  writes its own CSV. The two agree line by line, every number to the last digit. Opt-in: $EMS_PAD_SPOTS is a folder of spots CSVs of runs in
+//  writes its own CSV. The two agree line by line: words, bins and flags exactly, measured numbers to 1e-7 (`differences`). Opt-in: $EMS_PAD_SPOTS is a folder of spots CSVs of runs in
 //  which no found spot was removed (tools/runner); the files they name are found below $MACEM_DATA.
 //
 
@@ -14,8 +14,39 @@ import XCTest
 @testable import EMStudio
 
 nonisolated final class PadFFTTwinTests: XCTestCase {
-    /// A row without its first column: after a touched spot was removed the iPad's numbers have a gap that the Mac's do not.
-    private func row(_ line: String) -> String { line.split(separator: ",", maxSplits: 1).last.map(String.init) ?? line }
+    /// How far a measured number may lie from the Mac's, relative. Not zero: the transform comes from the system's own library, and the
+    /// iPad's is another build of it, the likely reason. Seen on 29 December 2026: three files equal to the last digit, and in a fourth, whose box of 224 px is no
+    /// power of two, d off by up to 2.0e-9 and qx by up to 1.2e-8. No screen shows a digit of that size; another pixel in the box or
+    /// another bin moves a number far more.
+    private static let tolerance = 1e-7
+
+    /// What differs between two rows of spots, by column of `SpotsCSV`. The first column is left out: after a touched spot was removed the
+    /// iPad's numbers have a gap that the Mac's do not. qx and qy are held against |q|: on an axis one of them is nearly zero, and a
+    /// difference relative to itself says nothing there. Every other column (mask, neighbour, the bin touched) is equal or it differs.
+    private static func differences(_ pad: String, _ mac: String) -> [String] {
+        let ours = pad.components(separatedBy: ","), theirs = mac.components(separatedBy: ",")
+        guard ours.count == 13, theirs.count == 13 else { return pad == mac ? [] : ["\(pad) is not \(mac)"] }
+        let measured: Set = [1, 2, 5, 6, 7, 8, 9, 10], components: Set = [7, 8]
+        return (1..<13).compactMap { column in
+            let a = ours[column], b = theirs[column]
+            if a == b { return nil }
+            if measured.contains(column), let x = Double(a), let y = Double(b), let q = Double(theirs[6]),
+               abs(x - y) <= tolerance * abs(components.contains(column) ? q : y) { return nil }
+            return "column \(column + 1): \(a) is not \(b)"
+        }
+    }
+
+    /// Red under: a tolerance on a bin or a flag, one wide enough for another peak, or one that a spot on an axis breaks.
+    func testOnlyAMeasuredNumberMayDifferAndOnlyInItsLastDigits() {
+        let mac = "3,2.35,4.25,1,0,0.235,4.25,0.0001,4.25,112.01,140.5,112,141"
+        XCTAssertEqual(Self.differences("4,2.350000004,4.25,1,0,0.2350000004,4.25,0.00010001,4.25,112.0100001,140.5,112,141", mac), [])
+        for (column, other) in [(2, "2.350001"), (4, "0"), (5, "1"), (6, "0.2350001"), (8, "0.000101"), (10, "112.0101"), (12, "113"), (13, "nan")] {
+            var cells = mac.components(separatedBy: ",")
+            cells[column - 1] = other
+            XCTAssertEqual(Self.differences(cells.joined(separator: ","), mac).count, 1, "column \(column)")
+        }
+        XCTAssertEqual(Self.differences("3,2.35", mac).count, 1)
+    }
 
     /// Red under: another pixel in the region, a finder at other settings, a touch read as another bin, or an export of its own on iPad.
     @MainActor func testEverySpotTheIPadWroteIsTheMacsOwn() async throws {
@@ -56,7 +87,12 @@ nonisolated final class PadFFTTwinTests: XCTestCase {
             let mac = try String(contentsOf: written, encoding: .utf8).components(separatedBy: "\n").filter { !$0.isEmpty }
             // The methods record names the app's build and the time; the numbers are in the other lines.
             XCTAssertEqual(pad.filter { $0.hasPrefix("#") && !$0.hasPrefix("# methods") }, mac.filter { $0.hasPrefix("#") && !$0.hasPrefix("# methods") }, name)
-            XCTAssertEqual(pad.filter { !$0.hasPrefix("#") }.map(row), mac.filter { !$0.hasPrefix("#") }.map(row), name)
+            let ours = pad.filter { !$0.hasPrefix("#") }, theirs = mac.filter { !$0.hasPrefix("#") }
+            XCTAssertEqual(ours.count, theirs.count, name)
+            XCTAssertEqual(ours.first, theirs.first, name)
+            for (line, macs) in zip(ours, theirs).dropFirst() {
+                XCTAssertEqual(Self.differences(line, macs), [], "\(name), spot \(line.prefix { $0 != "," })")
+            }
             XCTAssertEqual(clicked.count, mac.count { !$0.hasPrefix("#") } - 1, "a row of the iPad's file was not read")
         }
     }

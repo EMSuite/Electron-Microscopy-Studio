@@ -36,7 +36,11 @@ ImageDatabarTests.testAPublicSEMPictureOpensAsItsScanAlone	real-data	the public 
 OpenItemScanSizeTests.testAVeloxSpectrumImageRowIsTheScanTheEDSRoomReads	real-data	the Velox example files under References/mac4DSTEM/velox-parity, which no repository commits
 PadDistanceTests.testALineAFingerDrewIsAsLongOnTheMac	real-data	the public HAADF survey image of Zenodo 10609594 under $MACEM_DATA/public/zenodo-10609594
 PadExportTwinTests.testEveryProfileTheIPadWroteIsTheMacsOwn	real-data	opt-in ($EMS_PAD_EXPORTS): the CSV files the iPad app wrote, played with EMSuite tools/runner
+<<<<<<< HEAD
 PadPatternTests.testEveryPatternTheIPadWroteIsTheMacsOwn	real-data	opt-in ($EMS_PAD_PATTERNS): the patterns the iPad app worked on, its kept work and its CSV files, played with EMSuite tools/runner
+=======
+PadExportTwinTests.testEveryTableOfMeasurementsTheIPadWroteIsTheMacsOwn	real-data	opt-in ($EMS_PAD_EXPORTS): the same, for the tables of all measurements
+>>>>>>> origin/integration
 PadFFTTwinTests.testEverySpotTheIPadWroteIsTheMacsOwn	real-data	opt-in ($EMS_PAD_SPOTS): the spots CSV files the iPad app wrote, played with EMSuite tools/runner
 RealFileSweepTests.testEveryRealFileLandsInARoomOrIsRefusedInPlainWords	real-data	opt-in (tools/run-tests.sh real-files, MACTEM_REAL_FILES=1), then the owner's $MACEM_DATA: every file macEM claims
 SEMBackgroundParityTests.testWholeSetF2ChainWithinOneGreyLevel	real-data	the whole-set references (background_reference.py --whole-set) under $MACEM_DATA/sem/nickel_ebsd_large, which fetch-data.sh does not write
