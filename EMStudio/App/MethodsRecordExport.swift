@@ -98,7 +98,8 @@ enum MethodsRecordExport {
         case .diffraction:
             let analysis = item.diffraction
             return ExportMethods.diffractionRecord(app: app, source: origin, header: analysis.exportHeader(image: image),
-                                                   rows: analysis.readout(image: image), exportKind: exportKind)
+                                                   rows: analysis.figureReadout(image: image), exportKind: exportKind,
+                                                   isCompared: analysis.familiesNameThePattern)
         case .eels, .edx, .patterns, .indexing, .maps:
             return nil
         }

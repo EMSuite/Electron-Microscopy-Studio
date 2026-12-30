@@ -1,7 +1,7 @@
 //
 //  PadImageSettings.swift
-//  Role: the Image room's settings on iPad, in inspector rows: the selected mark, the scale, the contrast, the file's databar and frames, and
-//        the list of marks. Every value is the shared item's; nothing here computes one.
+//  Role: the Image room's settings on iPad, in inspector rows: the selected profile's width, the scale, the contrast, the file's databar
+//        and frames. Every value is the shared item's; nothing here computes one. What was measured stands in the tray.
 //
 
 import ImagoCore
@@ -30,7 +30,6 @@ struct PadImageSettings: View {
             }
             PadContrastSection(presentation: page.item.presentation)
             PadFileSection(room: room, page: page)
-            if page.measurements.marks.count > 1 { PadMarksSection(page: page, image: image) }
         } else if let item = room.items.selected {
             // On its way, or not read again after its memory was needed: the person can still close it.
             InspectorSection("File") {
@@ -262,6 +261,7 @@ private struct PadFileSection: View {
             notes
             InspectorActionRow {
                 if item.canGoBack { PadGoBackButton(page: page) }
+                if item.hasKeptMarksToDelete { PadDeleteKeptMarksButton(room: room, item: item) }
                 PadCloseButton(room: room, item: item)
             }
         }
@@ -288,9 +288,7 @@ private struct PadFileSection: View {
             InspectorNote("Marks and a scale set by hand are kept in the app and come back when the image opens again.")
         }
         if page.item.fft.work != nil { InspectorNote("The work in FFT stays until the image or the app closes. It is not saved on iPad yet.") }
-        if page.item.leavesKeptMarks {
-            InspectorNote("Marks kept for this file earlier do not fit this picture. They stay as they are.")
-        }
+        if let left = page.item.keptMarksLeft { InspectorNote(left.sentence) }
         if page.item.canGoBack, !page.measurements.notes.contains(.sessionFileDiffers) {
             InspectorNote("The marks were changed. The session file beside the image still has its own.")
         }
@@ -313,26 +311,19 @@ private struct PadGoBackButton: View {
     }
 }
 
-/// All marks of the image; a press selects one on the picture.
-private struct PadMarksSection: View {
-    let page: PadImagePage
-    let image: CalibratedImage
+/// Deletes marks kept for the file that do not fit its picture, once it is confirmed: those drawn now can then be kept.
+private struct PadDeleteKeptMarksButton: View {
+    let room: PadImages
+    let item: OpenItem
+    @State private var isAsking = false
 
     var body: some View {
-        InspectorSection("Marks") {
-            ForEach(Array(page.measurements.marks.enumerated()), id: \.element.id) { place, mark in
-                Button { page.canvas.selection = mark.id } label: {
-                    InspectorValueRow(MarkFormat.kindName(mark.kind), MarkFormat.alone(mark, x: image.x, y: image.y))
-                }
-                .buttonStyle(.plain)
-                .fontWeight(page.measurements.selection == mark.id ? .semibold : nil)
-                .accessibilityAddTraits(page.measurements.selection == mark.id ? .isSelected : [])
-                .accessibilityIdentifier("pad.image.mark.\(place + 1)")
+        Button("Delete Kept Marks…") { isAsking = true }
+            .accessibilityIdentifier("pad.image.deleteKeptMarks")
+            .confirmationDialog("Delete the marks kept for this file earlier?", isPresented: $isAsking, titleVisibility: .visible) {
+                Button("Delete", role: .destructive) { room.deleteKeptMarks(of: item) }
+            } message: {
+                Text("They do not fit this picture. The marks drawn on it now stay and are kept from then on. This cannot be undone.")
             }
-            InspectorActionRow {
-                Button("Delete All", role: .destructive) { page.removeAll() }
-                    .accessibilityIdentifier("pad.image.deleteAll")
-            }
-        }
     }
 }

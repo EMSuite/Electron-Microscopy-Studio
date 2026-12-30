@@ -54,7 +54,6 @@ struct MapsRoom: View {
                 OpeningScreen(file, room: .maps) { session.stop() }
             } else if let document = session.document {
                 MapsCentre(session: session, state: state, patterns: patternsDataset.map { _ in appState.ebsd }, map: document.map)
-                    .background(PictureStage(), ignoresSafeAreaEdges: [])
                     .id(document.id)
                 // The window shows Grains, then Slip, on its own the first time each has something to list (`MapsRoomState.offer`).
                 .modifier(MapsOffersTables(session: session, state: state))
@@ -136,6 +135,7 @@ private struct MapsCentre: View {
             MapsMapControls(session: session, staleness: appState.mapsStaleness)
         }
         .modifier(MapsKeyedRoom(session: session, patterns: patterns, keyboard: $keyboard))
+        .background(PictureStage(), ignoresSafeAreaEdges: [])
         .onAppear {
             // Once the new panel stands, so the arrows go on after a flip.
             if keys.panelAppeared(in: arrangement) { Task { keyboard = .room } }
@@ -591,7 +591,7 @@ struct MapsColourKey: View {
         VStack(alignment: .leading, spacing: 4) {
             switch MapsKeyKind.of(session.layer) {
             case .ipf(let direction):
-                if session.keys.isEmpty, session.hasMap {
+                if session.hasNoColourKey {
                     Text("No indexed phase with a point group: no colour key").font(.caption).foregroundStyle(.secondary)
                 }
                 if room != nil {

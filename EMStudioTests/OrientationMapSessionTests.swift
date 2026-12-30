@@ -44,6 +44,7 @@ nonisolated final class OrientationMapSessionTests: XCTestCase {
         XCTAssertEqual(session.notIndexedCount, document.notIndexedCount)
         XCTAssertTrue(session.canSegment)
         XCTAssertNil(session.segmentBlocker)
+        XCTAssertTrue(session.hasNoColourKey, "no phase of this map has a point group")
 
         // 200 moves of the pointer, each the status line's words (the pointer picks nothing, D-SEM-110): under 2 s with the stored grid
         // (well under 0.1 s on the dev Mac; generous for a shared runner).

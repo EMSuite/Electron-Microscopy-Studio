@@ -37,39 +37,14 @@ struct PadFFTSpots: View {
     }
 
     private func header(_ spots: [FFTSpot], _ angles: [FFTSpot.ID: FFTSpotAngles.Angle]) -> some View {
-        PadFFTColumns {
+        PadTableColumns {
             Text("Spot")
             Text("Spacing")
             Text("Spatial frequency")
             Text("Angle")
             Text("Contrast")
         }
-        .font(.subheadline)
-        .foregroundStyle(.padSecondary)
-        .padding(.bottom, 4)
-        .accessibilityHidden(true)
-    }
-}
-
-/// Five columns, the first as wide as a number needs, the others alike.
-private struct PadFFTColumns<Content: View>: View {
-    @ViewBuilder let content: Content
-    @ScaledMetric private var number = 44.0
-    @ScaledMetric private var value = 104.0
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Group(subviews: content) { columns in
-                ForEach(Array(columns.enumerated()), id: \.offset) { index, column in
-                    if index == 0 {
-                        column.frame(width: number, alignment: .leading)
-                    } else {
-                        column.lineLimit(1).fixedSize().frame(minWidth: value, maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-            }
-        }
-        .padding(.horizontal, 12)
+        .padTableHeader()
     }
 }
 
@@ -83,11 +58,7 @@ private struct PadFFTSpotRow: View {
         let isSelected = page.analysis.selection == spot.id
         Button { page.select(spot) } label: {
             Group { if isWide { row } else { block } }
-                .monospacedDigit()
-                .padding(.vertical, 6)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .background(isSelected ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 10))
-                .contentShape(.rect)
+                .padTableRow(isSelected: isSelected)
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight)
@@ -113,7 +84,7 @@ private struct PadFFTSpotRow: View {
 
     @ViewBuilder private var row: some View {
         if let measured = spot.measured {
-            PadFFTColumns {
+            PadTableColumns {
                 number
                 HStack(spacing: 6) {
                     Text(FFTRoomFormat.length(measured.d, unit: measured.units))

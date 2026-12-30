@@ -22,7 +22,7 @@ struct PadFFTImagePicture: View {
 
     var body: some View {
         let canvas = page.imageCanvas, presentation = page.item.presentation
-        PictureCanvas(canvas, fit: context.fit, clear: context.clear, color: MarkInk.region.color, label: { _ in label }, value: { _ in nil }) { geometry in
+        PictureCanvas(canvas, fit: context.fit, clear: context.clear, covered: context.covered, color: MarkInk.region.color, label: { _ in label }, value: { _ in nil }) { geometry in
             if let pixels = presentation.canvas {
                 PadCanvasPixels(pixels: pixels, colormap: presentation.colormap, window: presentation.displayFractions, gamma: Float(presentation.gamma), geometry: geometry)
             }
@@ -34,6 +34,7 @@ struct PadFFTImagePicture: View {
                     .padding(.bottom, page.item.databarHeight(in: context.fit))
             }
         }
+        .modifier(PadCanvasHandles(canvas: canvas, context: context))
         .onChange(of: canvas.touch.live) { page.follow($1) }
         .onChange(of: canvas.selection) { page.refresh() }
         .onChange(of: canvas.tool) { page.followCanvas() }
@@ -60,7 +61,7 @@ struct PadFFTTransformPicture: View {
     var body: some View {
         let canvas = page.transformCanvas, analysis = page.analysis
         let waits = analysis.spectrum != nil && !analysis.isSpectrumCurrent
-        PictureCanvas(canvas, fit: context.fit, clear: context.clear, color: MarkInk.measure.color, label: { _ in "Spot" }, value: { _ in nil }) { geometry in
+        PictureCanvas(canvas, fit: context.fit, clear: context.clear, covered: context.covered, color: MarkInk.measure.color, label: { _ in "Spot" }, value: { _ in nil }) { geometry in
             if let spectrum = analysis.spectrum {
                 ZStack(alignment: .topLeading) {
                     PadCanvasPixels(pixels: spectrum.canvas, colormap: .gray,

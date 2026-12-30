@@ -128,6 +128,14 @@ final class PadImages {
         page?.hold(tool)
     }
 
+    /// Deletes the marks kept for the file of `item` that do not fit its picture.
+    func deleteKeptMarks(of item: OpenItem) {
+        failure = nil
+        guard let why = work.deleteKeptMarks(of: item) else { return }
+        failure = Failure("The marks kept for \(item.url.lastPathComponent) could not be deleted")
+        failure?.reason = why
+    }
+
     /// Closes the image: its pixels, its marks, its undo and the access to its file go.
     func close(_ item: OpenItem) {
         failure = nil

@@ -164,4 +164,16 @@ extension EELSSavedWork {
         }
         return work
     }
+
+    /// This work with `saved`, for a file closed before its record was read. Nil where one of the two would take the place of the other's edges,
+    /// regions and lines, or references: there is no room open any more to see it in. No stage counts as run: with choices added, what ran is no longer theirs.
+    package nonisolated func joined(with saved: EELSSavedWork) -> EELSSavedWork? {
+        func hasEdges(_ work: EELSSavedWork) -> Bool { !work.edges.isEmpty || !work.windows.isEmpty || !work.fitOnly.isEmpty }
+        func hasRegions(_ work: EELSSavedWork) -> Bool { !work.regions.isEmpty || !work.lines.isEmpty }
+        guard !(hasEdges(self) && hasEdges(saved)), !(hasRegions(self) && hasRegions(saved)),
+              references.isEmpty || saved.references.isEmpty else { return nil }
+        var both = filled(from: saved)
+        both.ran = [:]
+        return both
+    }
 }

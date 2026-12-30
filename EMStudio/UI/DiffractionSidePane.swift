@@ -68,6 +68,8 @@ struct DiffractionSidePaneView: View {
                 DiffractionPowderPane(item: item)
             }
         }
+        // The powder pattern is a chart, so it stands on the window's ground.
+        .background(pane == .powder ? AnyShapeStyle(.clear) : AnyShapeStyle(PictureStage()), ignoresSafeAreaEdges: [])
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("diffraction.sidePane")
     }

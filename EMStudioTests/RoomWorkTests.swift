@@ -512,8 +512,8 @@ nonisolated final class RoomWorkTests: XCTestCase {
         first.eels.setMeanFreePath(.given(nanometres: 90))
         await first.eels.align()?.value
         XCTAssertEqual(first.eels.alignState, .current, first.eels.failure ?? "not aligned")
-        // Closed before its record is open, a file's work is asked about (`WorkKeeping.flush`), not kept: Align here takes less than that.
-        try await waitUntil("the record looked for") { first.work.restoring.isEmpty }
+        // Not waited for the record: Align can land before it is open (it does on iPad), and the work is kept either way. The test below
+        // forces that order.
         first.eels.close()
         XCTAssertNil(first.eels.work)
 
@@ -531,6 +531,55 @@ nonisolated final class RoomWorkTests: XCTestCase {
         await third.eels.open(url: url).value
         try await waitUntil("the record looked for") { third.work.restoring.isEmpty }
         XCTAssertNil(third.eels.work)
+    }
+
+    /// A file closed in the turn it opened in, before anything could be read of its record, keeps what was done on it, and a second such
+    /// visit adds to the first. Red before: closed that early, or another file opened in its place, the work was gone without a word, and
+    /// `testAnEELSFileReopensWithItsWork` failed whenever the first Align had landed before the record was read.
+    @MainActor func testAnEELSFileClosedAtOnceKeepsItsWork() async throws {
+        let folder = try temporaryFolder()
+        let url = folder.appendingPathComponent("kept.dm4")
+        try FileManager.default.copyItem(at: Self.plantedEELSFile, to: url)
+        let store = WorkStore(folder: folder.appendingPathComponent("Work"))
+        let first = AppState(workStore: store)
+        first.eels.bind(try EELSOpening.open(url: url), from: url)
+        first.eels.setMeanFreePath(.given(nanometres: 90))
+        first.eels.close()
+
+        let second = AppState(workStore: store)
+        second.eels.bind(try EELSOpening.open(url: url), from: url)
+        second.eels.setBeamEnergy(123)
+        second.eels.bind(try EELSOpening.open(url: Self.plantedEELSFile), from: nil)   // another document in its place
+
+        let third = AppState(workStore: store)
+        await third.eels.open(url: url).value
+        try await waitUntil("the work is back") { third.eels.work != nil && third.work.restoring.isEmpty }
+        XCTAssertEqual(third.eels.meanFreePath, .given(nanometres: 90))
+        XCTAssertEqual(third.eels.work?.beamEnergyKeV, 123)
+    }
+
+    /// Edges, regions or references on both sides are not joined: one side would be gone unseen. Mutations: each part of the guard left out.
+    @MainActor func testEELSWorkIsJoinedOnlyWhereNothingGoes() {
+        var own = EELSSavedWork(), saved = EELSSavedWork()
+        own.beamEnergyKeV = 200; own.ran = ["align": 1]
+        saved.beamEnergyKeV = 300; saved.convergenceMrad = 10
+        saved.edges = [EELSSavedWork.Edge(CoreLossEdge(element: "Ti", subshell: "L3", onsetEV: 456))]
+        let both = own.joined(with: saved)
+        XCTAssertEqual(both?.beamEnergyKeV, 200)
+        XCTAssertEqual(both?.convergenceMrad, 10)
+        XCTAssertEqual(both?.edges, saved.edges)
+        XCTAssertEqual(both?.ran, [:])
+        var edges = own, regions = own, references = own
+        edges.edges = [EELSSavedWork.Edge(CoreLossEdge(element: "O", subshell: "K", onsetEV: 532))]
+        let line = EDXLine(name: "Line 1", number: 1, from: PixelPoint(x: 0, y: 0), to: PixelPoint(x: 1, y: 1))
+        regions.lines = [EELSSavedWork.Line(line)]
+        references.references = [EELSReference(name: "Si", origin: .imported("silicon.msa"), curve: EELSPlotCurve(origin: 0, step: 1, counts: [1]))]
+        for work in [edges, regions, references] {
+            XCTAssertNil(work.joined(with: work))
+            XCTAssertNotNil(own.joined(with: work))
+        }
+        XCTAssertNil(edges.joined(with: saved))
+        XCTAssertNotNil(regions.joined(with: saved))
     }
 
     // MARK: EDS
@@ -576,6 +625,62 @@ nonisolated final class RoomWorkTests: XCTestCase {
         let third = try await edsWindow(url, store)
         XCTAssertNil(third.edsWork)
         XCTAssertFalse(third.edx.picks.contains { $0.symbol == "Cu" })
+    }
+
+    /// The work given back is what the status line says last, and the steps the room makes again do not count as work to lose: Quit asks only
+    /// once something else is done. Red before: "Opened …" took the line's place, and Quit asked while the fit was checked. Mutations: any busy room taken
+    /// for one that returns; the room's own line said over it.
+    @MainActor func testEDSWorkComingBackIsNothingToLose() async throws {
+        let folder = try temporaryFolder(), store = WorkStore(folder: folder.appendingPathComponent("Work"))
+        let url = folder.appendingPathComponent("spectrum.msa")
+        try FileManager.default.copyItem(at: try DemoDocuments.spectrumFile(), to: url)
+        let first = try await edsWindow(url, store)
+        first.edx.toggle("Cu")
+        await first.edx.quantify()?.value
+        await first.edx.settled()
+        first.edx.close()
+
+        let second = AppState(launch: LaunchOptions(arguments: []), workStore: store)
+        await second.edx.open(url: url).value
+        try await waitUntil("the work is back") { second.edsReturned != nil }
+        XCTAssertEqual(second.statusText, "Restored the work on spectrum.msa")
+        // Every step of the way back, the last ones after the record's own restore has ended.
+        try await waitUntil("the steps made again") {
+            XCTAssertNil(second.quitQuestion)
+            return !second.edx.isBusy && second.work.restoring.isEmpty
+        }
+        XCTAssertNotNil(second.edx.fit)
+        try await waitUntil("the return is over") { !second.isEDSReturning }
+        // The same Quantify again, by the person now: nothing in the work tells it apart.
+        let fit = second.edx.quantify()
+        XCTAssertTrue(try XCTUnwrap(second.quitQuestion).contains("still working"))
+        await fit?.value
+        await second.edx.settled()
+    }
+
+    /// A step the work that came back does not ask for is the person's, though a fit or a map that is not done is not in the room's work yet: Quit
+    /// asks while it runs. Red before (within #1532): the work was equal to what came back, so a slow fit went without a question.
+    /// Mutation: the work alone compared.
+    @MainActor func testAStepStartedWhileEDSWorkComesBackIsAskedFor() async throws {
+        let folder = try temporaryFolder(), store = WorkStore(folder: folder.appendingPathComponent("Work"))
+        let url = folder.appendingPathComponent("spectrum.msa")
+        try FileManager.default.copyItem(at: try DemoDocuments.spectrumFile(), to: url)
+        let first = try await edsWindow(url, store)
+        first.edx.toggle("Cu")
+        let steps = try XCTUnwrap(EDSSavedWork(room: try XCTUnwrap(first.edsWork), hasFileElements: false).steps)
+        XCTAssertFalse(steps.isQuantified || steps.hasMaps || steps.isAutoIDDue)
+        first.edx.close()
+
+        let second = try await edsWindow(url, store)
+        try await waitUntil("the return is over") { !second.isEDSReturning }
+        second.edsReturned = second.edx.work   // as while its last step is still being made
+        XCTAssertTrue(second.isEDSReturning)
+        let fit = second.edx.quantify()
+        XCTAssertTrue(second.edx.isFitting)
+        XCTAssertEqual(second.edx.work, second.edsReturned, "setup: a fit that is not done is not in the work")
+        XCTAssertTrue(try XCTUnwrap(second.quitQuestion).contains("still working"))
+        await fit?.value
+        await second.edx.settled()
     }
 
     /// The elements an SEM file names are picked by the app: no work of the person's, and one taken out stays out when the file opens
@@ -668,13 +773,65 @@ nonisolated final class RoomWorkTests: XCTestCase {
         XCTAssertFalse(state.freshOpens.contains(url))
     }
 
+    /// The same for a file reached through a linked folder: its images and the list of files opened as new name it by one address. Red before:
+    /// the first image closed ended it.
+    @MainActor func testAFileOpenedAsNewThroughALinkStaysSo() async throws {
+        let source = try XCTUnwrap(Bundle(for: RoomWorkTests.self).url(forResource: "velox-detectors", withExtension: "emd"))
+        let folder = try temporaryFolder(), real = folder.appendingPathComponent("real"), link = folder.appendingPathComponent("link")
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let url = real.appendingPathComponent("detectors.emd"), linked = link.appendingPathComponent("detectors.emd")
+        try FileManager.default.copyItem(at: source, to: url)
+        let state = AppState(launch: LaunchOptions(arguments: []), workStore: WorkStore(folder: folder.appendingPathComponent("Work")))
+        state.freshOpens.insert(linked)
+        await state.open(urls: [linked])?.value
+        // A room that holds the file by its other address lets go of it: an image of it is still open.
+        state.letGoOfFresh(url)
+        XCTAssertTrue(state.freshOpens.contains(linked))
+        for item in state.openItems.items { state.openItems.close(item.id) }
+        XCTAssertFalse(state.freshOpens.contains(linked))
+    }
+
+    // MARK: The demos
+
+    /// A demo opens the same way each time, whatever was done on it: shipped, written to the temporary folder, or made in memory. Red before:
+    /// the spot pattern came back with the work done on it, so a reference measurement on it could start on an earlier one's.
+    /// What the app sets as a demo opens (the spot pattern's crystal) is there each time. A demo takes no session file either.
+    @MainActor func testADemoKeepsNoWork() async throws {
+        let pattern = try XCTUnwrap(DemoDocuments.Shipped.nanowirePattern.url, "DemoData/ is not in the bundle")
+        for url in [pattern, try DemoDocuments.stackFile(), DemoDocuments.latticeURL] {
+            XCTAssertTrue(DemoDocuments.isAnyDemo(url), url.path)
+            let store = WorkStore(folder: try temporaryFolder())
+            for _ in 0..<2 {
+                let state = AppState(launch: LaunchOptions(arguments: []), workStore: store)
+                await state.open(urls: [url])?.value
+                await state.openItems.settled()
+                XCTAssertTrue(state.work.restoring.isEmpty)
+                let item = try XCTUnwrap(state.openItems.selected)
+                XCTAssertNil(item.work?.holder, url.path)
+                item.diffractionHolder.setTilts(alphaDeg: 12, betaDeg: -3)
+                XCTAssertNotNil(item.work?.holder)
+                XCTAssertFalse(item.canTakeASave, url.path)
+                XCTAssertFalse(SessionTailInput(item: item).canEverSave)
+                state.openItems.close(item.id)
+                XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: store.folder.path), [], url.path)
+            }
+        }
+        for shipped in DemoDocuments.Shipped.all { XCTAssertTrue(DemoDocuments.isAnyDemo(try XCTUnwrap(shipped.url)), shipped.relativePath) }
+        XCTAssertFalse(DemoDocuments.isAnyDemo(URL(fileURLWithPath: "/Users/x/DemoData/twinned_nanowire_frame.hspy")))
+        let state = AppState(launch: LaunchOptions(arguments: []), workStore: WorkStore(folder: try temporaryFolder()))
+        await state.edx.open(url: try DemoDocuments.spectrumFile()).value
+        XCTAssertFalse(state.work.keeps(.eds))
+    }
+
     // MARK: A file
 
     /// A stack closed on its third page with particle settings opens there again in a new window; Start Over opens it as new. Mutation:
     /// the work read after the item let go of its pixels; the frame shown after the work, which drops it.
     @MainActor func testAFileReopensWithItsWork() async throws {
-        let store = WorkStore(folder: try temporaryFolder())
-        let url = try DemoDocuments.stackFile()
+        let folder = try temporaryFolder(), store = WorkStore(folder: folder.appendingPathComponent("Work"))
+        let demo = try DemoDocuments.stackFile(), url = folder.appendingPathComponent(demo.lastPathComponent)
+        try FileManager.default.copyItem(at: demo, to: url)   // a copy: the demo itself keeps no work
 
         func opened() async throws -> (AppState, OpenItem) {
             let state = AppState(workStore: store)

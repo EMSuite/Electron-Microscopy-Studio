@@ -982,7 +982,9 @@ file a person picks, not its neighbours. The app keeps them (2026-12-28, "Marks 
 **What.** The app keeps the work done on a file in the Image, FFT, Particles, Diffraction, EDS, EELS, Patterns and Indexing rooms (not yet
 in Maps) in its own folder (Application Support, `WorkStore`), one JSON record a room, found again by the file's contents (its size and the
 SHA-256 of its first and last MiB), so a moved or renamed file has it and nothing is written beside the data. It is written as it changes,
-and before a file closes or the app quits; what is done while a file's work is still coming back is written too. What a room finds by itself
+and before a file closes or the app quits; what is done while a file's work is still
+coming back is written too. A file closed before its record was read has its work written then: in EELS joined with what is there,
+elsewhere only where nothing is there, and Output says so if not; the marks go on from those they came back with. What a room finds by itself
 on opening is not work and is not kept, and the frame shown and the Databar switch are kept but never replace work done before. A result is
 made again from its choices, as only cheap steps run by themselves (13 Dec): the steps that can be long, a filter run in the FFT room,
 Process, the EELS stages, and Quantify and the composition maps of EDS, only when they took up to 10 s the last time, else they wait for
@@ -1005,11 +1007,15 @@ keep them. Save to Session writes the session file as before, and the record the
 session file stays as it is: a save over one that has changed since asks first, and Go Back to Session File… shows its marks instead. The
 other rule, the session file first, would have dropped unsaved marks without a word whenever a colleague had saved theirs.
 A file written anew while its image is open is another file to the record: read again, its marks are kept for what it is now, unless it has
-kept marks already, which stay; not read again, the close asks. A second copy of the same bytes shares the record. Marks in it are
-never written over by the other copy's: that one's are then not kept, the room says so, and its close asks. A session file from a newer version is never written over nor gone back to. One that macOS keeps from the app can be chosen
+kept marks already, which stay; not read again, the close asks. A second copy of the same bytes shares the record, and
+opened second it is given the first one's marks, to change or remove as its own. Otherwise marks in the record are never written over by the
+other copy's: that one's are then not kept, the room says so, and its close asks. Each looks at the record when a file closes, and when the app
+quits or goes to the background, and writes its marks again where the other has removed them.
+Marks kept that do not fit the picture, or that a newer version of the app kept, stay and are named in the room; marks drawn then are not
+kept. File > Start Over… deletes the first kind (on iPad, Delete Kept Marks…), never the second. A session file from a newer version is never written over nor gone back to. One that macOS keeps from the app can be chosen
 under kept marks, which stay; iPad offers Go Back to Session File too, as deleting every mark there would otherwise hide the file's for good.
 
-**The demo scans keep nothing**, so a tutorial starts the same way each time. Nor does a file the agent door opens with `fresh`.
+**The demos keep nothing**, those shipped with the app included, so a tutorial or a reference measurement starts the same way each time. Nor does a file the agent door opens with `fresh`.
 
 **What would reverse it.** People who need the work to travel with the data to another Mac: the records can then be exported into the
 session file, whose format has room for them.
@@ -1320,7 +1326,7 @@ not open by itself.
 
 ## 2026-12-29 — An error is part of the window, not an alert
 
-**What.** A file that did not open, a failed export or a refused mark stands as a panel at the foot of the window (EMSuiteUI's `problemPanel`): what
+**What.** A file that did not open, a failed export or a refused mark stands as a panel at the head of the window's data (EMSuiteUI's `problemPanel`; at its foot it covered the scale bar and the zoom buttons, #1517): what
 did not happen, why in one sentence, the ways out that fit the cause, and Copy Details with the system's codes. It stays until it is closed or
 answered, and the next Open takes it away. Where the centre has nothing else to show (a file that can't be read again, a first EELS map that was
 refused) the same words fill it. An open the person stopped says nothing. Questions that need an answer first (Start Over, closing files with
@@ -1375,8 +1381,10 @@ picture. A scale set by hand measures the spots again on the same bins, on the M
 while the FFT is shown. Find Spots selects no spot: the last it lists is the weakest, and its spacing stood as the answer.
 
 **Why.** The same image and the same box have to give the same spacing on both. `PadFFTTwinTests` checks it from outside, as the Image room's
-test does: the Mac app transforms the region an iPad CSV names, finds and measures the same spots and writes the same CSV. A finger is
-wider than the distance between a ring and its bin, so a touch near a ring means the ring.
+test does: the Mac app transforms the region an iPad CSV names, finds and measures the same spots and writes the same CSV. Words, bins and
+flags are equal; measured numbers agree to 1e-7, the transform comes from the system, which is another build on iPad (seen: spacings
+up to 2e-9 apart in a box of 224 px, three other files equal to the last digit). A finger is wider than the distance between a ring and its bin, so a
+touch near a ring means the ring.
 
 **Not yet.** The masked inverse, strain, the HRTEM filters, the radial profile's chart (its CSV can be exported) and the comparison with a phase.
 

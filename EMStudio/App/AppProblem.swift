@@ -1,6 +1,6 @@
 //
 //  AppProblem.swift
-//  Role: an error of the app as the panel at the foot of the window says it (ShellStates' `Problem`): a file that did not open is named in
+//  Role: an error of the app as the panel over the window's data says it (ShellStates' `Problem`): a file that did not open is named in
 //        the title, with the ways out that make sense for its cause; anything else keeps its sentence. The panel stays until it is closed
 //        or answered, and the data under it stays in use: an alert stopped the whole window for a file that did not open.
 //
